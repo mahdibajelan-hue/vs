@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DEFAULT_SECTION_PLAN, WALL_STEP_MAX_IN, fitupRows, wallStep, lineSections, nextJointNos, sectionOf, sectionOfJoint } from './sections.ts'
+import { DEFAULT_SECTION_PLAN, allSections, WALL_STEP_MAX_IN, fitupRows, wallStep, lineSections, nextJointNos, sectionOf, sectionOfJoint } from './sections.ts'
 
 const plan = { ...DEFAULT_SECTION_PLAN, startKm: 38 }
 assert.equal(sectionOf(38, plan), 1)
@@ -55,4 +55,13 @@ assert.equal(wallStep({ thkIn: null }, { thkIn: 0.688 }), null)
   const rows = fitupRows(v.slots, [])
   assert.match(rows[0].remark, /3\/32″ \(ASME B31.8 App. I-1.2\).*Fig. I-5/)
   assert.equal(rows[1].remark, undefined)
+}
+
+// the whole line from section 1: the empty sections before (and up to) the strung stretch are there too
+{
+  const plan0 = { ...DEFAULT_SECTION_PLAN, startKm: 0 }
+  const strungAt40 = lineSections([{ key: 'A', raw: 'A', km: 40.2, lengthM: 12, thkIn: 0.562, odIn: 42 }], [], plan0)
+  const all = allSections(strungAt40, plan0)
+  assert.deepEqual([all.length, all[0].sec, all[0].fromKm, all[0].pipes.length, all[40].pipes.length], [41, 1, 0, 0, 1])
+  assert.equal(allSections([], plan0, 5).length, 5)
 }

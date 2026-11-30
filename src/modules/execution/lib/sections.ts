@@ -78,6 +78,18 @@ export function lineSections(pipes: StrungPipe[], joints: JointRec[], plan: Sect
 }
 
 /**
+ * Every section from section 1 to the last one with work on it (or `upTo`), the empty ones included, so the whole line
+ * from the start km can be reached — not only the stretch strung so far.
+ */
+export function allSections(views: SectionView[], plan: SectionPlan, upTo = 0): SectionView[] {
+  const by = new Map(views.map((v) => [v.sec, v]))
+  const max = Math.min(5000, Math.max(upTo, ...views.map((v) => v.sec), 0))
+  const out: SectionView[] = []
+  for (let sec = 1; sec <= max; sec++) out.push(by.get(sec) ?? { sec, ...sectionRange(sec, plan), pipes: [], slots: [], stats: { slots: 0, fitted: 0, welded: 0, rtOk: 0, repairs: 0, coated: 0, ready: false, unsigned: [], cleared: false } })
+  return out
+}
+
+/**
  * The next joint numbers of a section, in the project's own style: «W45» after «W44», «12» after «11». A section without
  * joints yet starts at 1, written like the project's other joints; a project without joints numbers them W1, W2 … (W = weld).
  */

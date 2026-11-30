@@ -9,13 +9,14 @@ import { projectParties } from '../lib/projectParties'
 import { chainText } from '../lib/chainage'
 import { registerKey, welderQualified } from '../lib/registers'
 import { stringRows, yardPipes, type YardPipe } from '../lib/pipeYard'
-import { DEFAULT_SECTION_PLAN, lineSections, sectionRange, type JointRec, type SectionPlan, type SectionView, type Slot, type StrungPipe } from '../lib/sections'
+import { DEFAULT_SECTION_PLAN, allSections, lineSections, type JointRec, type SectionPlan, type SectionView, type Slot, type StrungPipe } from '../lib/sections'
 import { OPEN_FOR_ENTRY, PASSES, SIDES, bendRow, bendsByPipe, coatRow, dayReport, jointRecords, jointStage, lineEndKm, loweredSections, loweringRow, repairRow, rtRow, stampField, strungPipes, weldRow,
   type BendInput, type CoatInput, type JointStage, type LowerInput, type RepairInput, type RtInput, type Stamps } from '../lib/lineWork'
 import { fa } from '../components/common'
 import { KmInput } from '../components/KmInput'
 import { LineStrip, thicknessColors } from '../components/LineStrip'
 import { SectionBoard } from '../components/SectionBoard'
+import { SectionRail } from '../components/SectionRail'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
 
@@ -65,6 +66,8 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   const strung = useMemo(() => strungPipes(m.lines, m.reports, pipeList), [m.lines, m.reports, pipeList])
   const joints = useMemo(() => jointRecords(m.lines, m.reports), [m.lines, m.reports])
   const sections = useMemo(() => lineSections(strung, joints.filter((j) => j.before && j.after), plan), [strung, joints, plan])
+  // every section from section 1 (empty ones too) for the rails, so the whole line can be reached
+  const lineAll = useMemo(() => allSections(sections, plan), [sections, plan])
   const lowered = useMemo(() => loweredSections(m.lines, m.reports), [m.lines, m.reports])
   const colors = useMemo(() => thicknessColors([...pipeList.map((p) => p.wtIn)]), [pipeList])
   const cur = modeOf(mode)
@@ -122,10 +125,10 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           onSave={async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'سکشن‌بندی پروژه ذخیره شد.' } : { ok: false, text: 'سکشن‌بندی ذخیره نشد.' }); return ok }} onNext={() => setMode('string')} />}
         {mode === 'string' && <StringStage projectId={projectId} pipeList={pipeList} strung={strung} lines={m.lines} reports={m.reports} colors={colors} disabled={!canRecord || busy}
           onString={(rows, n) => commit('string', rows, `ریسهٔ ${fa(n)} شاخه`)} />}
-        {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={sections} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}
+        {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={lineAll} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}
           onAdd={(rows) => { if (canRecord) void commit('fitup', rows, `${fa(rows.length)} سرجوش فیت‌آپ`) }} /> : <Empty />)}
         {(mode === 'bend' || mode === 'weld' || mode === 'rt' || mode === 'repair' || mode === 'coat') && (sections.length
-          ? <LineStage mode={mode} sections={sections} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
+          ? <LineStage mode={mode} sections={lineAll} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
               lastStamps={lastStamps(m.lines, m.reports)} date={date} disabled={!canRecord || busy}
               onBend={(p, b) => commit('bend', [bendRow(p, b)], `خم لولهٔ ${p.raw}`)}
               onWeld={(js, stamps, vt) => commit('welding', js.map(({ j, after }) => weldRow(j, after, stamps, vt)), `جوش ${fa(js.length)} سرجوش`)}
@@ -343,16 +346,15 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
   const jm = mode === 'bend' ? null : mode
   const waits = (s: Slot) => !!jm && !!s.joint && TARGET[jm].includes(jointStage(s.joint))
   // open on the section where the work stands: bending → the newest strung section; the joint steps → the first with joints waiting
-  const startSec = jm ? (sections.find((s) => s.slots.some(waits))?.sec ?? sections[0].sec) : sections[sections.length - 1].sec
+  const startSec = jm ? (sections.find((s) => s.slots.some(waits))?.sec ?? [...sections].reverse().find((s) => s.pipes.length)?.sec ?? sections[0].sec) : ([...sections].reverse().find((s) => s.pipes.length)?.sec ?? sections[0].sec)
   const [cur, setCur] = useState(startSec)
   const [q, setQ] = useState('')
   const [flash, setFlash] = useState('')
   const [pipe, setPipe] = useState<StrungPipe | null>(null)
   const [sel, setSel] = useState<Slot[]>([])
   const v = sections.find((s) => s.sec === cur) ?? sections[0]
-  const strip = useRef<HTMLDivElement>(null), rail = useRef<HTMLElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
   const mc = modeOf(mode).c
-  useEffect(() => { rail.current?.querySelector('.sb-sec.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [cur])
   useEffect(() => {
     const el = flash ? strip.current?.querySelector(`[data-pipe="${CSS.escape(flash)}"]`) : strip.current?.querySelector(jm ? '.sb-slot.wait' : '.sb-cell:last-child')
     el?.scrollIntoView({ block: 'nearest', inline: 'center' })
@@ -370,15 +372,13 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
   const save = async (ok: Promise<boolean>) => { if (await ok) setSel([]) }
   return (
     <div className="lw-line" style={{ ['--mc' as string]: mc }}>
-      <nav className="sb-rail" ref={rail} aria-label="سکشن‌ها">
-        {sections.map((s) => { const w = s.slots.filter(waits).length; const done = jm ? s.slots.filter((x) => x.joint && ORDER.indexOf(jointStage(x.joint)) > ORDER.indexOf(TARGET[jm][TARGET[jm].length - 1])).length : 0; return (
-          <button key={s.sec} type="button" className={`sb-sec${s.sec === cur ? ' on' : ''}${s.stats.cleared ? ' ready' : ''}`} aria-pressed={s.sec === cur} onClick={() => { setCur(s.sec); setSel([]) }}>
+      <SectionRail sections={sections} cur={v.sec} onPick={(n) => { setCur(n); setSel([]); setPipe(null) }} card={(s) => { const w = s.slots.filter(waits).length; const done = jm ? s.slots.filter((x) => x.joint && ORDER.indexOf(jointStage(x.joint)) > ORDER.indexOf(TARGET[jm][TARGET[jm].length - 1])).length : 0; return (
+          <button key={s.sec} type="button" className={`sb-sec${s.sec === cur ? ' on' : ''}${s.stats.cleared ? ' ready' : ''}`} aria-pressed={s.sec === cur} onClick={() => { setCur(s.sec); setSel([]); setPipe(null) }}>
             <b>سکشن {fa(s.sec)}</b><small dir="ltr">{chainText(s.fromKm)} – {chainText(s.toKm)}</small>
             <span className="sb-bar" aria-hidden><i style={{ width: `${s.stats.slots ? Math.round((jm ? done : s.pipes.filter((p) => bends.has(p.key)).length) / (jm ? s.stats.slots : Math.max(1, s.pipes.length)) * 100) : 0}%` }} /></span>
             <small>{jm ? (w ? `${fa(w)} سرجوش ${WAIT_FA[jm]}` : `${fa(done)} سرجوش گذشته از این گام`) : `${fa(s.pipes.length)} لوله · ${fa(s.pipes.filter((p) => bends.has(p.key)).length)} خم`}</small>
           </button>
-        ) })}
-      </nav>
+        ) }} />
       <div className="lw-find">
         <label className="lw-search"><Search size={14} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') find() }} placeholder={mode === 'bend' ? 'شمارهٔ لوله (مثلاً P123)' : 'شمارهٔ لوله یا سرجوش (P123 / W45)'} dir="ltr" aria-label="جستجو روی خط" /></label>
         <button type="button" className="im-btn im-btn-sm" onClick={find}>پیدا کن</button>
@@ -386,7 +386,8 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
         {jm && <span className="lw-help">{waiting.length ? <>سرجوش‌های رنگی {WAIT_FA[jm]}‌اند؛ یکی یا چند تا را بزنید. {waiting.length > 1 && <button type="button" className="im-link" onClick={() => setSel(waiting)}>انتخاب همهٔ {fa(waiting.length)} سرجوش این سکشن</button>}</> : `در این سکشن سرجوشی ${WAIT_FA[jm]} نیست.`}</span>}
         {mode === 'bend' && <span className="lw-help">روی لوله بزنید تا جهت و زاویهٔ خم را ثبت کنید؛ لوله‌های خم‌شده نشانه دارند.</span>}
       </div>
-      <LineStrip ref={strip} view={v} colors={colors} label={`سکشن ${v.sec}`}
+      {v.pipes.length === 0 ? <p className="lw-secempty">در سکشن {fa(v.sec)} (کیلومتر <span dir="ltr">{chainText(v.fromKm)} – {chainText(v.toKm)}</span>) هنوز لوله‌ای ریسه نشده است.</p> : null}
+      {v.pipes.length > 0 && <LineStrip ref={strip} view={v} colors={colors} label={`سکشن ${v.sec}`}
         look={(p) => { const b = bends.get(p.key); return {
           cls: `${flash === p.key ? 'flash ' : ''}${b ? 'bent ' : ''}${pipe?.key === p.key ? 'picked' : ''}`,
           mark: b ? <span className="lw-bendmark" title={[b.lr, b.so].filter(Boolean).join(' · ')}>{b.so.startsWith('OB') ? <ChevronUp size={11} /> : b.so.startsWith('SB') ? <ChevronDown size={11} /> : b.lr.startsWith('IPL') ? <CornerUpLeft size={11} /> : <CornerUpRight size={11} />}</span> : undefined,
@@ -403,7 +404,7 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
           const Icon = modeOf(mode).icon
           return <button type="button" className={`sb-slot free wait${isSel(s) ? ' sel' : ''}`} disabled={disabled} aria-pressed={isSel(s)} onClick={() => setSel((a) => (isSel(s) ? a.filter((x) => x.before.key !== s.before.key) : [...a, s]))} title={`سرجوش ${j.no} — ${STAGE_FA[st]}`}>
             <span className="sb-dot">{isSel(s) ? <Check size={12} strokeWidth={3} /> : <Icon size={12} />}</span><small>{j.no}</small><JointDots j={j} /></button>
-        }} />
+        }} />}
       {mode === 'bend' && pipe && <BendPanel key={pipe.key} pipe={pipe} existing={bends.get(pipe.key)} disabled={disabled} onClose={() => setPipe(null)} onSave={async (b) => { if (await onBend(pipe, b)) setPipe(null) }} />}
       {mode === 'weld' && sel.length > 0 && <WeldPanel joints={sel} welders={welders} quals={quals} last={last} date={date} disabled={disabled} onClose={() => setSel([])}
         onSave={async (stamps, vt) => { if (await onWeld(sel.map((s) => ({ j: s.joint!, after: s.after })), stamps, vt)) setSel([]) }} />}
@@ -585,7 +586,7 @@ function PlanStage({ plan, saved, strung, canPlan, onSave, onNext }: { plan: Sec
   const changed = d.startKm !== plan.startKm || d.lengthM !== plan.lengthM || d.maxJoints !== plan.maxJoints
   const preview = useMemo(() => lineSections(strung, [], d), [strung, d])
   // the sections over the strung line, or the first five from the start when nothing is strung yet
-  const shown = preview.length ? preview.map((v) => ({ sec: v.sec, fromKm: v.fromKm, toKm: v.toKm, pipes: v.pipes.length })) : [1, 2, 3, 4, 5].map((sec) => ({ sec, ...sectionRange(sec, d), pipes: 0 }))
+  const shown = allSections(preview, d, 5).map((v) => ({ sec: v.sec, fromKm: v.fromKm, toKm: v.toKm, pipes: v.pipes.length }))
   return (
     <div className="lw-plan im-card">
       <div className="lw-plan-intro">

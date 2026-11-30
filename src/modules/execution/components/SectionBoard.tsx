@@ -3,6 +3,7 @@ import { AlertTriangle, Check, GitCommitHorizontal, Settings2, Sparkles, X } fro
 import { fa } from './common'
 import { KmInput } from './KmInput'
 import { LineStrip, thicknessColors } from './LineStrip'
+import { SectionRail } from './SectionRail'
 import { chainText } from '../lib/chainage'
 import { fitupRows, wallStep, type SectionPlan, type SectionView, type Slot } from '../lib/sections'
 
@@ -40,8 +41,6 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
   const strip = useRef<HTMLDivElement>(null)
   // bring the guide's suggestion into view when a section opens
   useEffect(() => { const el = strip.current?.querySelector('.sb-slot.sug, .sb-slot.free'); el?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [cur])
-  const rail = useRef<HTMLElement>(null)
-  useEffect(() => { rail.current?.querySelector('.sb-sec.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [cur])
 
   const isSel = (s: Slot) => sel.some((x) => slotId(x) === slotId(s))
   const toggle = (s: Slot) => setSel((a) => (a.some((x) => slotId(x) === slotId(s)) ? a.filter((x) => slotId(x) !== slotId(s)) : [...a, s]))
@@ -78,16 +77,14 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
         )}
 
         {sections.length === 0 ? <p className="py-empty">هنوز لوله‌ای با کیلومتر ریسه ثبت نشده است؛ ابتدا گزارش ریسه (با محل ریسه) ثبت شود.</p> : <>
-          <nav className="sb-rail" ref={rail} aria-label="سکشن‌ها">
-            {sections.map((s) => { const pct = s.stats.slots ? s.stats.fitted / s.stats.slots : 0; const mine = sel.filter((x) => x.sec === s.sec).length; return (
+          <SectionRail sections={sections} cur={v?.sec ?? cur} onPick={setCur} card={(s) => { const pct = s.stats.slots ? s.stats.fitted / s.stats.slots : 0; const mine = sel.filter((x) => x.sec === s.sec).length; return (
               <button key={s.sec} type="button" className={`sb-sec${s.sec === cur ? ' on' : ''}${s.stats.cleared ? ' ready' : ''}`} aria-pressed={s.sec === cur} onClick={() => setCur(s.sec)}>
                 <b>سکشن {fa(s.sec)}</b>
                 <small dir="ltr">{chainText(s.fromKm)} – {chainText(s.toKm)}</small>
                 <span className="sb-bar" aria-hidden><i style={{ width: `${Math.round(pct * 100)}%` }} /></span>
                 <small>{s.stats.cleared ? 'آمادهٔ لوله‌گذاری' : `${fa(s.stats.fitted)} از ${fa(s.stats.slots)} سرجوش`}{mine ? ` · +${fa(mine)}` : ''}</small>
               </button>
-            ) })}
-          </nav>
+            ) }} />
 
           {v && <>
             <div className="sb-stats">
@@ -108,7 +105,8 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
               <span className="sb-legend" aria-hidden><i className="k-done" />ثبت‌شده <i className="k-mine" />در این گزارش <i className="k-sel" />انتخاب شما <i className="k-free" />آزاد</span>
             </div>
 
-            <LineStrip ref={strip} view={v} colors={thkColor} label={`لوله‌ها و سرجوش‌های سکشن ${v.sec} به ترتیب کیلومتر`} slot={(s) => s.kind === 'done' || s.kind === 'mine' ? (
+            {v.pipes.length === 0 && <p className="lw-secempty">در سکشن {fa(v.sec)} (کیلومتر <span dir="ltr">{chainText(v.fromKm)} – {chainText(v.toKm)}</span>) هنوز لوله‌ای ریسه نشده است.</p>}
+            {v.pipes.length > 0 && <LineStrip ref={strip} view={v} colors={thkColor} label={`لوله‌ها و سرجوش‌های سکشن ${v.sec} به ترتیب کیلومتر`} slot={(s) => s.kind === 'done' || s.kind === 'mine' ? (
                 <span className={`sb-slot ${s.kind}`} title={`سرجوش ${s.joint!.no} (سکشن ${s.joint!.sec}) · ${s.before.raw} ← ${s.after.raw}${s.joint!.welded ? ' · جوش‌شده' : ''}${s.joint!.rtOk ? ' · رادیوگرافی قبول' : s.joint!.rtRep ? ' · نیاز به تعمیر' : ''}${s.joint!.coated ? ' · عایق‌شده' : ''}`}>
                   <span className="sb-dot"><Check size={12} strokeWidth={3} /></span><small>{s.joint!.no}</small>
                   <span className="sb-steps" aria-hidden><i className={s.joint!.welded ? 'on' : ''} /><i className={s.joint!.rtOk ? 'on' : s.joint!.rtRep ? (s.joint!.repaired ? 'fix' : 'bad') : ''} /><i className={s.joint!.coated ? 'on' : ''} /></span>
@@ -119,7 +117,7 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
                   {w?.over && <span className="sb-wt" aria-label="اختلاف ضخامت بیش از حد مجاز"><AlertTriangle size={10} strokeWidth={2.6} /></span>}
                   <span className="sb-dot">{isSel(s) ? <Check size={12} strokeWidth={3} /> : '+'}</span>
                   <small>{isSel(s) ? noOf.get(`${s.before.raw}|${s.after.raw}`.toUpperCase()) : s.suggested ? 'پیشنهاد' : ''}</small>
-                </button> })()} />
+                </button> })()} />}
           </>}
         </>}
 

@@ -1133,3 +1133,16 @@ button.lw-scard:focus-visible { outline: 2px solid var(--k); outline-offset: 2px
 .sb-wacc input { margin-top: 4px; width: auto; }
 .sb-wbtn { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { .sb-wwarn { animation: none; } }
+/* the section rail: previous / next and a jump to any section of the line */
+.sb-railwrap { display: grid; gap: 0; }
+.sb-railbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 20px 8px; }
+.sb-railbtn { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--im-line); background: var(--im-panel); color: var(--im-text); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: border-color 140ms ease, transform 140ms cubic-bezier(.23,1,.32,1); }
+.sb-railbtn:hover:not(:disabled) { border-color: var(--mc, #10b981); }
+.sb-railbtn:active:not(:disabled) { transform: scale(.97); }
+.sb-railbtn:disabled { opacity: .45; cursor: default; }
+.sb-jump { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--im-muted); }
+.sb-jump select { width: auto; min-width: 320px; height: 32px; }
+.sb-railsum { margin-inline-start: auto; font-size: 11.5px; color: var(--im-muted); }
+.lw-secempty { margin: 12px 20px; padding: 26px 16px; text-align: center; font-size: 13px; color: var(--im-muted); border: 1px dashed var(--im-line); border-radius: 16px; }
+@media (max-width: 640px) { .sb-railbar { padding-inline: 12px; } .sb-jump { flex: 1 1 100%; order: -1; } .sb-jump select { flex: 1; min-width: 0; } .sb-railsum { margin-inline-start: 0; } }
+@media (prefers-reduced-motion: reduce) { .sb-railbtn { transition: none; } }
