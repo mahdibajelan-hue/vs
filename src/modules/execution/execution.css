@@ -1212,3 +1212,14 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
   .ex-paper > * + *, .rs-sheet > * + * { margin-top: 10px; }
   .rs-pair thead { display: table-header-group; }
 }
+
+/* the site report: the machinery list starts on a page of its own, after the manpower list */
+.rs-sheet + .rs-sheet { break-before: page; page-break-before: always; }
+@media print {
+  /* tighter list rows in print, so the signatures still fit under the machinery list */
+  .rs-pair td { padding-block: 0; line-height: 1.18; font-size: 10px; }
+  .rs-pair td.rs-secrow { padding-block: 1px; }
+  /* the prepared-date line never stays behind its signature boxes */
+  .ex-sign-meta { break-after: avoid; page-break-after: avoid; }
+  .ex-sign-row > div { min-height: 92px; }
+}

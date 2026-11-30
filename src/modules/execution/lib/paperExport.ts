@@ -39,12 +39,29 @@ async function paperFrame(node: HTMLElement): Promise<{ frame: HTMLIFrameElement
   return { frame, doc, body, landscape, dispose: () => frame.remove() }
 }
 
-/** Print the paper (signatures included) on A4, scaled to the page width. */
-export async function printPaper(node: HTMLElement): Promise<void> {
+/** the running head of a paper of more than one page: which project and report every sheet belongs to, and its page number */
+export interface PaperHead { project: string; title: string; reportNo: string }
+/** printable A4 height at 96 dpi for the print margins below: portrait 297 − 24 mm, landscape 210 − 24 mm */
+const A4_H = { portrait: 1032, landscape: 707 }
+const cssStr = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, ' ')}"`
+
+/**
+ * Print the paper (signatures included) on A4, scaled to the page width. A paper longer than one page carries a running
+ * head on every page after the first (project · report · number) and «صفحه n از N» on every page, in the page margin —
+ * so a loose sheet still says where it belongs.
+ */
+export async function printPaper(node: HTMLElement, head?: PaperHead): Promise<void> {
   const p = await paperFrame(node)
-  const zoom = Math.min(1, A4_PX[p.landscape ? 'landscape' : 'portrait'] / p.body.scrollWidth)
+  const orient = p.landscape ? 'landscape' : 'portrait'
+  const zoom = Math.min(1, A4_PX[orient] / p.body.scrollWidth)
+  const pages = (p.body.scrollHeight * zoom) / A4_H[orient]
+  const running = head && pages > 1.02
+    ? `@page{margin:16mm 8mm 8mm;@top-right{content:${cssStr(`${head.project} — ${head.title} — ${head.reportNo}`)};font:600 8.5pt Vazirmatn,Tahoma,sans-serif;color:#374151;direction:rtl;vertical-align:bottom;padding-bottom:3mm}
+       @top-left{content:"صفحهٔ " counter(page, persian) " از " counter(pages, persian);font:700 9pt Vazirmatn,Tahoma,sans-serif;color:#111827;vertical-align:bottom;padding-bottom:3mm}}
+       @page:first{@top-right{content:none}}`
+    : '@page{margin:8mm}'
   const st = p.doc.createElement('style')
-  st.textContent = `@page{size:A4 ${p.landscape ? 'landscape' : 'portrait'};margin:8mm}@media print{body{width:auto;padding:0}#paper{zoom:${zoom}}.no-print{display:none!important}tr{break-inside:avoid}}`
+  st.textContent = `@page{size:A4 ${orient}}${running}@media print{body{width:auto;padding:0}#paper{zoom:${zoom}}.no-print{display:none!important}tr{break-inside:avoid}}`
   p.doc.head.appendChild(st)
   const win = p.frame.contentWindow!
   const done = () => setTimeout(p.dispose, 400)
@@ -54,25 +71,76 @@ export async function printPaper(node: HTMLElement): Promise<void> {
   setTimeout(p.dispose, 60_000) // a browser that never fires afterprint
 }
 
+/**
+ * Where the PDF pages of a long sheet are cut (in the sheet's own pixels): never through a table row or a block, and at
+ * every forced page break of the paper (a form page, the machinery list …); a page is cut as low as it can be.
+ */
+function cutPoints(body: HTMLElement, pageH: number): number[] {
+  const top = body.getBoundingClientRect().top
+  const y = (e: Element, edge: 'top' | 'bottom') => e.getBoundingClientRect()[edge] - top
+  const soft = new Set<number>(), hard = new Set<number>()
+  for (const e of body.querySelectorAll('tr, .ex-paper > *, .rs-sheet > *, .ex-sign-block, .ex-legal, .ex-brand, .fp-page, .wd-page, p, li')) soft.add(Math.round(y(e, 'bottom')))
+  for (const e of body.querySelectorAll('*')) {
+    const cs = getComputedStyle(e)
+    if (cs.breakBefore === 'page' || cs.pageBreakBefore === 'always') hard.add(Math.round(y(e, 'top')))
+    if ((cs.breakAfter === 'page' || cs.pageBreakAfter === 'always') && e.nextElementSibling) hard.add(Math.round(y(e, 'bottom')))
+  }
+  const total = body.scrollHeight, cuts: number[] = []
+  let at = 0
+  while (total - at > pageH) {
+    const limit = at + pageH
+    const forced = [...hard].filter((h) => h > at + 40 && h <= limit).sort((a, b) => a - b)[0]
+    const best = forced ?? [...soft].filter((h) => h > at + pageH * 0.45 && h <= limit).sort((a, b) => b - a)[0] ?? limit
+    cuts.push(best); at = best
+  }
+  return cuts
+}
+
 /** The printed paper (as shown in the preview, signatures included) saved as an A4 PDF: drawn at the sheet's own width,
- *  laid on as many pages as it needs; a wide sheet goes on landscape pages. */
-export async function exportPaperPdf(node: HTMLElement, filename: string): Promise<void> {
+ *  cut into pages between rows and at its page breaks; a wide sheet goes on landscape pages. A sheet of more than one
+ *  page carries the same running head and page numbers as the print. */
+export async function exportPaperPdf(node: HTMLElement, filename: string, head?: PaperHead): Promise<void> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')])
   const p = await paperFrame(node)
+  // the PDF is drawn on screen: give it the print's tighter lists and block flow, so it has the print's pages
+  const tight = p.doc.createElement('style')
+  tight.textContent = '.ex-paper,.rs-sheet{display:block!important}.ex-paper>*+*,.rs-sheet>*+*{margin-top:10px}.rs-pair td{padding-block:0;line-height:1.18;font-size:10px}.rs-pair td.rs-secrow{padding-block:1px}.ex-sign-row>div{min-height:92px}'
+  p.doc.head.appendChild(tight)
+  await new Promise((r) => setTimeout(r, 60))
   try {
     const canvas = await html2canvas(p.body, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: PAPER_W + 40, width: p.body.scrollWidth, height: p.body.scrollHeight })
     const pdf = new jsPDF({ orientation: p.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' })
     const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 8
-    const w = pw - m * 2, pxPerMm = canvas.width / w, sliceH = Math.floor((ph - m * 2) * pxPerMm)
-    for (let y = 0, page = 0; y < canvas.height; y += sliceH, page++) {
+    const w = pw - m * 2, pxPerMm = canvas.width / w, k = canvas.width / p.body.scrollWidth
+    const fullH = (ph - m * 2) * pxPerMm
+    const multi = !!head && canvas.height > fullH * 1.02
+    const headMm = multi ? 8 : 0
+    const cuts = cutPoints(p.body, ((ph - m * 2 - headMm) * pxPerMm) / k).map((c) => Math.round(c * k))
+    const edges = [0, ...cuts, canvas.height]
+    const n = edges.length - 1
+    for (let i = 0; i < n; i++) {
+      const y = edges[i], h = edges[i + 1] - y
       const part = document.createElement('canvas')
-      part.width = canvas.width; part.height = Math.min(sliceH, canvas.height - y)
-      part.getContext('2d')!.drawImage(canvas, 0, y, canvas.width, part.height, 0, 0, canvas.width, part.height)
-      if (page) pdf.addPage()
-      pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, w, part.height / pxPerMm)
+      part.width = canvas.width; part.height = h
+      part.getContext('2d')!.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h)
+      if (i) pdf.addPage()
+      if (multi) pdf.addImage(headImage(head!, i + 1, n, canvas.width, headMm * pxPerMm, i > 0), 'PNG', m, m, w, headMm)
+      pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m + headMm, w, h / pxPerMm)
     }
     pdf.save(`${safe(filename)}.pdf`)
   } finally { p.dispose() }
+}
+/** the running head of one PDF page, drawn by the browser (it shapes Persian text; the PDF library cannot) */
+function headImage(head: PaperHead, page: number, pages: number, width: number, height: number, withTitle: boolean): string {
+  const c = document.createElement('canvas'); c.width = width; c.height = Math.round(height)
+  const g = c.getContext('2d')!
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
+  const fs = Math.round(c.height * 0.42), fa = (x: number) => x.toLocaleString('fa-IR')
+  g.textBaseline = 'middle'; g.direction = 'rtl'
+  if (withTitle) { g.font = `600 ${fs}px Vazirmatn, Tahoma, sans-serif`; g.fillStyle = '#374151'; g.textAlign = 'right'; g.fillText(`${head.project} — ${head.title} — ${head.reportNo}`, c.width - 4, c.height / 2) }
+  g.font = `700 ${fs}px Vazirmatn, Tahoma, sans-serif`; g.fillStyle = '#111827'; g.textAlign = 'left'; g.fillText(`صفحهٔ ${fa(page)} از ${fa(pages)}`, 4, c.height / 2)
+  g.fillStyle = '#9ca3af'; g.fillRect(0, c.height - 2, c.width, 2)
+  return c.toDataURL('image/png')
 }
 
 /** a field as the paper shows it: option labels, chainage as 40+109, dates in the Persian calendar */

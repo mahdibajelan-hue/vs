@@ -281,9 +281,11 @@ export function PaperModal({ c, onClose, side }: { c: PaperCtx; onClose: () => v
   const ref = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState<'' | 'pdf' | 'xlsx' | 'print'>('')
   const title = c.form ? c.form.title : 'گزارش وضعیت کارگاه'
-  const savePdf = async () => { if (!ref.current) return; setBusy('pdf'); try { await exportPaperPdf(ref.current, `${c.report.reportNo} ${title}`) } finally { setBusy('') } }
+  // every page of a paper longer than one page says which project and report it belongs to, and its number
+  const head = { project: c.projectName, title, reportNo: c.report.reportNo }
+  const savePdf = async () => { if (!ref.current) return; setBusy('pdf'); try { await exportPaperPdf(ref.current, `${c.report.reportNo} ${title}`, head) } finally { setBusy('') } }
   // printing goes through its own page (printPaper): the module's screen never reaches the printer, so no blank sheet
-  const print = async () => { if (!ref.current) return; setBusy('print'); try { await printPaper(ref.current) } finally { setBusy('') } }
+  const print = async () => { if (!ref.current) return; setBusy('print'); try { await printPaper(ref.current, head) } finally { setBusy('') } }
   const saveXlsx = async () => { setBusy('xlsx'); try { await exportReportXlsx({ title, projectName: c.projectName, orgName: c.orgName, report: c.report, form: c.form, lines: c.lines, resources: c.resources }) } finally { setBusy('') } }
   return (
     <ModalPortal>
