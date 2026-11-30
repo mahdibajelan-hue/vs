@@ -302,6 +302,14 @@ function Lowering({ c }: { c: PaperCtx }) {
             <tr className="fp-tot"><td colSpan={6}>Total (m)</td><td>{f2(sumM)}</td><td>{sumN}</td><td colSpan={2} /></tr>
           </tbody>
         </table>
+        {main.some((l) => ['trenchDepthM', 'trenchWidthM', 'trenchOk', 'padHeightCm', 'padSpacingM', 'padOk', 'holVoltKv'].some((k) => d(l, k) !== '')) && (
+          <table className="fp-tbl">
+            <thead><tr><th colSpan={9}>Trench, Padding &amp; Holiday Check</th></tr>
+              <tr><th>Line/Sec No.</th><th>Trench Depth (m)</th><th>Trench Width (m)</th><th>Trench (Civil)</th><th>Pillow Height (cm)</th><th>Pillow Spacing (m)</th><th>Padding (Civil)</th><th>Holiday Voltage (kV)</th><th>Holiday Result</th></tr></thead>
+            <tbody>{main.map((l, i) => <tr key={i}><td>{d(l, 'lineSec')}</td><td>{d(l, 'trenchDepthM')}</td><td>{d(l, 'trenchWidthM')}</td><td>{({ acc: 'ACC', rej: 'REJ' } as Record<string, string>)[d(l, 'trenchOk')] ?? ''}</td>
+              <td>{d(l, 'padHeightCm')}</td><td>{d(l, 'padSpacingM')}</td><td>{({ acc: 'ACC', rej: 'REJ' } as Record<string, string>)[d(l, 'padOk')] ?? ''}</td><td>{d(l, 'holVoltKv')}</td><td>{hol(l)}</td></tr>)}</tbody>
+          </table>
+        )}
         <div className="fp-low-split">
           <table className="fp-tbl">
             <thead><tr><th colSpan={7}>Passage With Crossing</th></tr><tr><th rowSpan={2}>No.</th><th rowSpan={2}>Line/Sec<br />No</th><th rowSpan={2}>Crossing<br />Name/Type</th><th colSpan={2}>Weld No.</th><th rowSpan={2}>Length(m)</th><th rowSpan={2}>Holiday<br />result</th></tr><tr><th>From</th><th>To</th></tr></thead>

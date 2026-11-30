@@ -17,14 +17,20 @@ export const sectionRange = (sec: number, plan: SectionPlan) => ({ fromKm: plan.
 
 export interface StrungPipe { key: string; raw: string; km: number; lengthM: number; thkIn: number | null; odIn: number | null }
 /** a fit-up already recorded (another report, or a row of the one being written: `mine`) */
-export interface JointRec { before: string; after: string; sec: string; no: string; mine?: boolean; welded?: boolean; rtOk?: boolean; rtRep?: boolean; coated?: boolean }
+export interface JointRec {
+  before: string; after: string; sec: string; no: string; mine?: boolean
+  welded?: boolean; rtOk?: boolean; rtRep?: boolean; repaired?: boolean; coated?: boolean
+  /** the film's finding when a repair is needed (carried to the repair row) */ rtDefect?: string; rtRepKind?: string; rtReport?: string; rtReqNo?: string
+  /** the welders' stamps of the welding row */ stamps?: Record<string, string>
+  /** the minutes of this joint's steps not approved yet */ unsigned?: string[]
+}
 
 export type SlotKind = 'free' | 'done' | 'mine' | 'boundary' | 'gap' | 'blocked'
 /** the place between two strung pipes, in chainage order: where a joint is (or can be) made */
 export interface Slot { before: StrungPipe; after: StrungPipe; km: number; sec: number; kind: SlotKind; joint?: JointRec; suggested?: boolean; why?: string }
 export interface SectionView {
   sec: number; fromKm: number; toKm: number; pipes: StrungPipe[]; slots: Slot[]
-  stats: { slots: number; fitted: number; welded: number; rtOk: number; coated: number; ready: boolean }
+  stats: { slots: number; fitted: number; welded: number; rtOk: number; repairs: number; coated: number; ready: boolean; unsigned: string[]; cleared: boolean }
 }
 
 /** the strung line cut into sections: pipes in chainage order and, between neighbours, the joint slots */
@@ -33,7 +39,7 @@ export function lineSections(pipes: StrungPipe[], joints: JointRec[], plan: Sect
   const byPair = new Map<string, JointRec>(), usedAsBefore = new Set<string>(), usedAsAfter = new Set<string>()
   for (const j of joints) { byPair.set(`${j.before}|${j.after}`, j); usedAsBefore.add(j.before); usedAsAfter.add(j.after) }
   const out = new Map<number, SectionView>()
-  const view = (sec: number) => { let v = out.get(sec); if (!v) { const r = sectionRange(sec, plan); v = { sec, ...r, pipes: [], slots: [], stats: { slots: 0, fitted: 0, welded: 0, rtOk: 0, coated: 0, ready: false } }; out.set(sec, v) } return v }
+  const view = (sec: number) => { let v = out.get(sec); if (!v) { const r = sectionRange(sec, plan); v = { sec, ...r, pipes: [], slots: [], stats: { slots: 0, fitted: 0, welded: 0, rtOk: 0, repairs: 0, coated: 0, ready: false, unsigned: [], cleared: false } }; out.set(sec, v) } return v }
   sorted.forEach((p, i) => {
     const sec = sectionOf(p.km, plan)
     view(sec).pipes.push(p)
@@ -53,9 +59,12 @@ export function lineSections(pipes: StrungPipe[], joints: JointRec[], plan: Sect
   for (const v of out.values()) {
     const inner = v.slots.filter((s) => s.kind !== 'boundary' && s.kind !== 'gap')
     const js = v.slots.filter((s) => s.joint).map((s) => s.joint!)
-    v.stats = { slots: inner.length, fitted: js.length, welded: js.filter((j) => j.welded).length, rtOk: js.filter((j) => j.rtOk).length, coated: js.filter((j) => j.coated).length, ready: false }
-    // ready for lowering: every joint inside the section made, welded, passed by radiography and coated
+    v.stats = { slots: inner.length, fitted: js.length, welded: js.filter((j) => j.welded).length, rtOk: js.filter((j) => j.rtOk).length, repairs: js.filter((j) => j.rtRep).length,
+      coated: js.filter((j) => j.coated).length, ready: false, unsigned: [...new Set(js.flatMap((j) => j.unsigned ?? []))].sort(), cleared: false }
+    // the work is done: every joint inside the section made, welded, passed by radiography (after any repair) and coated
     v.stats.ready = v.stats.slots > 0 && v.stats.fitted === v.stats.slots && js.every((j) => j.welded && j.rtOk && j.coated)
+    // cleared for lowering: the work is done AND every minute behind it is approved
+    v.stats.cleared = v.stats.ready && v.stats.unsigned.length === 0
     // the guide: free slots next to a joint already made (the fit-up front), else the first free slot of the section
     const free = v.slots.filter((s) => s.kind === 'free')
     for (let i = 0; i < v.slots.length; i++) {
@@ -84,7 +93,26 @@ export function nextJointNos(sec: string, count: number, joints: { sec: string; 
   return out
 }
 
-/** the fit-up rows a pick adds: section, joint number, the two pipes and the facts of the pipe after the joint */
+/**
+ * ASME B31.8, Mandatory Appendix I (End Preparations for Buttwelding), I-1.2 «Unequal Internal Diameters»: the wall
+ * thicknesses of the two ends welded together may differ by at most 3/32 in (2.38 mm). A bigger step is flagged at fit-up;
+ * the work may go on when the user accepts the responsibility, with the bevel made to Fig. I-5 «Acceptable Design for
+ * Unequal Wall Thickness».
+ */
+export const WALL_STEP_MAX_IN = 3 / 32
+export function wallStep(a: { thkIn: number | null }, b: { thkIn: number | null }): { diffIn: number; diffMm: number; over: boolean } | null {
+  if (a.thkIn == null || b.thkIn == null) return null
+  const diffIn = Math.round(Math.abs(a.thkIn - b.thkIn) * 10000) / 10000
+  // wall thicknesses are written to three decimals, where 3/32 in is 0.094 in: over only when the step shows above that
+  return { diffIn, diffMm: Math.round(diffIn * 25.4 * 100) / 100, over: Math.round(diffIn * 1000) > Math.round(WALL_STEP_MAX_IN * 1000) }
+}
+export const wallStepNote = (a: { thkIn: number | null }, b: { thkIn: number | null }) => {
+  const w = wallStep(a, b)
+  return w?.over ? `اختلاف ضخامت ${a.thkIn}″/${b.thkIn}″ = ${w.diffIn}″ (${w.diffMm} mm) بیش از 3/32″ (ASME B31.8 App. I-1.2) — ادامه با قبول مسئولیت؛ لبه‌سازی طبق Fig. I-5` : ''
+}
+
+/** the fit-up rows a pick adds: section, joint number, the two pipes and the facts of the pipe after the joint (and the
+ *  wall-thickness note when the two ends differ by more than 3/32 in) */
 export function fitupRows(slots: Slot[], joints: { sec: string; no: string }[]): Record<string, unknown>[] {
   const bySec = new Map<number, Slot[]>()
   for (const s of slots) bySec.set(s.sec, [...(bySec.get(s.sec) ?? []), s])
@@ -92,7 +120,8 @@ export function fitupRows(slots: Slot[], joints: { sec: string; no: string }[]):
   for (const [sec, ss] of bySec) {
     const nos = nextJointNos(String(sec), ss.length, joints)
     ss.sort((a, b) => a.km - b.km).forEach((s, i) => out.push({ km: s.km, row: { sec: String(sec), jointNo: nos[i], pipeNo2: s.before.raw, pipeNo: s.after.raw,
-      ...(s.after.lengthM ? { lengthM: s.after.lengthM } : {}), ...(s.after.thkIn != null ? { thkIn: s.after.thkIn } : {}), ...(s.after.odIn != null ? { sizeIn: s.after.odIn } : {}) } }))
+      ...(s.after.lengthM ? { lengthM: s.after.lengthM } : {}), ...(s.after.thkIn != null ? { thkIn: s.after.thkIn } : {}), ...(s.after.odIn != null ? { sizeIn: s.after.odIn } : {}),
+      ...(wallStepNote(s.before, s.after) ? { remark: wallStepNote(s.before, s.after) } : {}) } }))
   }
   return out.sort((a, b) => a.km - b.km).map((x) => x.row)
 }

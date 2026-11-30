@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Layers, ListChecks, Search, Spline, Warehouse, X } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { ArrowDownToLine, Check, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Search, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useExecutionStore } from '../store/useExecutionStore'
@@ -9,8 +9,9 @@ import { projectParties } from '../lib/projectParties'
 import { chainText } from '../lib/chainage'
 import { registerKey, welderQualified } from '../lib/registers'
 import { stringRows, yardPipes, type YardPipe } from '../lib/pipeYard'
-import { DEFAULT_SECTION_PLAN, lineSections, type JointRec, type SectionPlan, type Slot, type StrungPipe } from '../lib/sections'
-import { OPEN_FOR_ENTRY, PASSES, SIDES, bendRow, bendsByPipe, dayReport, jointRecords, lineEndKm, stampField, strungPipes, weldRow, type BendInput, type Stamps } from '../lib/lineWork'
+import { DEFAULT_SECTION_PLAN, lineSections, sectionRange, type JointRec, type SectionPlan, type SectionView, type Slot, type StrungPipe } from '../lib/sections'
+import { OPEN_FOR_ENTRY, PASSES, SIDES, bendRow, bendsByPipe, coatRow, dayReport, jointRecords, jointStage, lineEndKm, loweredSections, loweringRow, repairRow, rtRow, stampField, strungPipes, weldRow,
+  type BendInput, type CoatInput, type JointStage, type LowerInput, type RepairInput, type RtInput, type Stamps } from '../lib/lineWork'
 import { fa } from '../components/common'
 import { KmInput } from '../components/KmInput'
 import { LineStrip, thicknessColors } from '../components/LineStrip'
@@ -18,19 +19,31 @@ import { SectionBoard } from '../components/SectionBoard'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
 
-type Mode = 'string' | 'bend' | 'fitup' | 'weld'
-const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse }[] = [
-  { id: 'string', form: 'string', label: 'ریسه از دپو', hint: 'لوله‌ها را دسته‌ای از دپو بردارید و روی خط بچینید', icon: Warehouse },
-  { id: 'bend', form: 'bend', label: 'خمکاری', hint: 'لوله را روی خط پیدا کنید، جهت و زاویهٔ خم را بزنید', icon: Spline },
-  { id: 'fitup', form: 'fitup', label: 'فیت‌آپ', hint: 'جای سرجوش‌ها را بین لوله‌ها علامت بزنید', icon: GitCommitHorizontal },
-  { id: 'weld', form: 'welding', label: 'جوشکاری', hint: 'سرجوش را بزنید و مهر جوشکاران هر پاس را بگذارید', icon: Flame },
+type Mode = 'plan' | 'string' | 'bend' | 'fitup' | 'weld' | 'rt' | 'repair' | 'coat' | 'lower'
+type JointMode = 'weld' | 'rt' | 'repair' | 'coat'
+/** the steps of the line, in the order the work goes; each has its colour, used again on the joints' marks */
+const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse; c: string }[] = [
+  { id: 'plan', form: '', label: 'سکشن‌بندی', hint: 'محل برش سکشن‌ها روی کیلومتراژ: از کجا شروع شود، هر سکشن چند متر و حداکثر چند سرجوش', icon: Ruler, c: '#6366f1' },
+  { id: 'string', form: 'string', label: 'ریسه از دپو', hint: 'لوله‌ها را دسته‌ای از دپو بردارید و روی خط بچینید', icon: Warehouse, c: '#14b8a6' },
+  { id: 'bend', form: 'bend', label: 'خمکاری', hint: 'لوله را روی خط پیدا کنید، جهت و زاویهٔ خم را بزنید', icon: Spline, c: '#ec4899' },
+  { id: 'fitup', form: 'fitup', label: 'فیت‌آپ', hint: 'جای سرجوش‌ها را بین لوله‌ها علامت بزنید', icon: GitCommitHorizontal, c: '#10b981' },
+  { id: 'weld', form: 'welding', label: 'جوشکاری', hint: 'سرجوش را بزنید و مهر جوشکاران هر پاس را بگذارید', icon: Flame, c: '#f59e0b' },
+  { id: 'rt', form: 'rt_report', label: 'رادیوگرافی', hint: 'نتیجهٔ فیلم هر سرجوش جوش‌شده: قبول، یا تعمیر با نوع و محل عیب', icon: ScanLine, c: '#38bdf8' },
+  { id: 'repair', form: 'weld_repair', label: 'تعمیرات', hint: 'سرجوش‌هایی که فیلمشان تعمیر خواسته: جوشکار تعمیر، محل عیب و بازرسی چشمی؛ بعد دوباره رادیوگرافی می‌شوند', icon: Wrench, c: '#ef4444' },
+  { id: 'coat', form: 'fj_coating', label: 'عایق‌کاری', hint: 'پوشش سرجوش‌های قبول‌شده در رادیوگرافی: ضخامت در ساعت ۱۲، ۳، ۶ و ۹ و نتیجه', icon: ShieldCheck, c: '#a78bfa' },
+  { id: 'lower', form: 'lowering', label: 'لوله‌گذاری', hint: 'سکشن‌هایی که همهٔ عملیات و صورتجلسه‌هایشان تأیید شده، با کنترل کانال، بالشتک و هالیدی در کانال خوابانده می‌شوند', icon: ArrowDownToLine, c: '#84cc16' },
 ]
+/** which joints each step works on */
+const TARGET: Record<JointMode, JointStage[]> = { weld: ['weld'], rt: ['rt', 'rert'], repair: ['repair'], coat: ['coat'] }
+const ORDER: JointStage[] = ['weld', 'rt', 'repair', 'rert', 'coat', 'done']
+const modeOf = (id: Mode) => MODES.find((x) => x.id === id)!
 
 /**
- * «میز کار خط» — the site's work entered on a picture of the line instead of in tables: strings from the depot, bends
- * on a pipe, joints between pipes, welders on a joint. Every act becomes rows of that day's site minute of its form
- * (one per day and front), which is then completed, signed and sent like any minute; its rows can still be corrected
- * in the minute's table.
+ * «میز کار خط» — the site's work entered on a picture of the line instead of in tables: sections cut on the chainage,
+ * strings from the depot, bends on a pipe, joints between pipes, welders on a joint, radiography, repairs, field-joint
+ * coating and, for a section whose work and minutes are all approved, the lowering into the trench. Every act becomes
+ * rows of that day's site minute of its form (one per day and front), which is then completed, signed and sent like any
+ * minute; its rows can still be corrected in the minute's table.
  */
 export function LineWorkspace({ projectId }: { projectId: string; sub?: string; onGo?: unknown }) {
   const m = useExecutionModel(projectId)
@@ -39,7 +52,8 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   const regPipes = useEpcStore((x) => x.pipes), regWelders = useEpcStore((x) => x.welders), regQuals = useEpcStore((x) => x.quals)
   useEffect(() => { void useEpcStore.getState().refreshRegisters(projectId) }, [projectId])
   const pipeList = useMemo(() => regPipes.filter((p) => p.projectId === projectId), [regPipes, projectId])
-  const [mode, setMode] = useState<Mode>('string')
+  // the first visit starts with the sections: where the line is cut decides every section number after it
+  const [mode, setMode] = useState<Mode>(() => (m.settings.sectionPlan ? 'string' : 'plan'))
   const [date, setDate] = useState(m.today)
   const fronts = useMemo(() => [...new Set([...m.settings.expectedFronts, ...m.reports.map((r) => r.front).filter(Boolean)])], [m.settings.expectedFronts, m.reports])
   const [front, setFront] = useState(() => m.reports.filter((r) => ['string', 'fitup', 'welding', 'bend'].includes(r.formKey)).sort((a, b) => b.reportDate.localeCompare(a.reportDate))[0]?.front ?? fronts[0] ?? '')
@@ -51,12 +65,18 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   const strung = useMemo(() => strungPipes(m.lines, m.reports, pipeList), [m.lines, m.reports, pipeList])
   const joints = useMemo(() => jointRecords(m.lines, m.reports), [m.lines, m.reports])
   const sections = useMemo(() => lineSections(strung, joints.filter((j) => j.before && j.after), plan), [strung, joints, plan])
+  const lowered = useMemo(() => loweredSections(m.lines, m.reports), [m.lines, m.reports])
   const colors = useMemo(() => thicknessColors([...pipeList.map((p) => p.wtIn)]), [pipeList])
-  const cur = MODES.find((x) => x.id === mode)!
-  const minute = dayReport(m.reports, cur.form, date, front)
+  const cur = modeOf(mode)
+  const minute = cur.form ? dayReport(m.reports, cur.form, date, front) : undefined
   const minuteRows = minute ? (m.linesByReport.get(minute.id) ?? []).length : 0
+  // what waits for each step, across the whole line
+  const waiting = useMemo(() => {
+    const st = joints.map(jointStage), n = (xs: JointStage[]) => st.filter((x) => xs.includes(x)).length
+    return { weld: n(TARGET.weld), rt: n(TARGET.rt), repair: n(TARGET.repair), coat: n(TARGET.coat), lower: sections.filter((s) => s.stats.cleared && !lowered.has(String(s.sec))).length } as Partial<Record<Mode, number>>
+  }, [joints, sections, lowered])
 
-  /** write rows into the day's minute of the mode's form and say where they went */
+  /** write rows into the day's minute of the form and say where they went */
   const commit = async (form: string, rows: Record<string, unknown>[], what: string) => {
     if (!rows.length) return false
     setBusy(true)
@@ -69,6 +89,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   }
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6000); return () => clearTimeout(t) }, [toast])
   const openMinute = (id: string) => useExecutionStore.getState().setFocus(id, 'daily')
+  const welders = regWelders.filter((w) => w.projectId === projectId && w.kind !== 'coater' && w.status === 'active')
 
   return (
     <div className="lw" dir="rtl">
@@ -80,35 +101,41 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
         </div>
       </header>
 
-      <nav className="lw-modes" role="tablist" aria-label="عملیات">
-        {MODES.map((x, i) => { const r = dayReport(m.reports, x.form, date, front); const n = r ? (m.linesByReport.get(r.id) ?? []).length : 0; return (
-          <button key={x.id} type="button" role="tab" aria-selected={mode === x.id} className={mode === x.id ? 'on' : ''} onClick={() => setMode(x.id)}>
-            <span className="lw-step">{fa(i + 1)}</span><x.icon size={17} aria-hidden /><b>{x.label}</b>{n > 0 && <em title={`${fa(n)} ردیف در صورتجلسهٔ ${r!.reportNo}`}>{fa(n)}</em>}
-          </button>
-        ) })}
-      </nav>
+      <StageBar mode={mode} onMode={setMode} count={(x) => { const r = x.form ? dayReport(m.reports, x.form, date, front) : undefined; return { rows: r ? (m.linesByReport.get(r.id) ?? []).length : 0, reportNo: r?.reportNo ?? '', wait: waiting[x.id] ?? 0 } }} />
 
-      <div className="lw-minute">
-        <ListChecks size={15} aria-hidden />
-        {minute
-          ? <span>صورتجلسهٔ امروز: <b dir="ltr">{minute.reportNo}</b> · {fa(minuteRows)} ردیف · {OPEN_FOR_ENTRY.includes(minute.status) ? 'در حال تکمیل' : 'ارسال‌شده — ردیف تازه نمی‌گیرد'}</span>
-          : <span>صورتجلسهٔ «{cur.label}» برای {fmtD(date)} هنوز ساخته نشده؛ با اولین ثبت ساخته می‌شود.</span>}
-        {minute && <button type="button" className="im-btn im-btn-sm" onClick={() => openMinute(minute.id)}>باز کردن صورتجلسه (ویرایش ردیف‌ها، امضا و ارسال)</button>}
-        <small className="lw-hint">{cur.hint}</small>
-      </div>
+      {mode !== 'plan' && (
+        <div className="lw-minute" style={{ ['--mc' as string]: cur.c }}>
+          <ListChecks size={15} aria-hidden />
+          {minute
+            ? <span>صورتجلسهٔ امروز: <b dir="ltr">{minute.reportNo}</b> · {fa(minuteRows)} ردیف · {OPEN_FOR_ENTRY.includes(minute.status) ? 'در حال تکمیل' : 'ارسال‌شده — ردیف تازه نمی‌گیرد'}</span>
+            : <span>صورتجلسهٔ «{cur.label}» برای {fmtD(date)} هنوز ساخته نشده؛ با اولین ثبت ساخته می‌شود.</span>}
+          {minute && <button type="button" className="im-btn im-btn-sm" onClick={() => openMinute(minute.id)}>باز کردن صورتجلسه (ویرایش ردیف‌ها، امضا و ارسال)</button>}
+          <small className="lw-hint">{cur.hint}</small>
+        </div>
+      )}
+      {mode !== 'plan' && mode !== 'lower' && <Legend colors={colors} mode={mode} />}
 
       {!canRecord && <p className="im-card lw-ro">نقش شما در این پروژه ثبت گزارش ندارد؛ می‌توانید خط را ببینید.</p>}
 
       <div className="lw-stage" key={mode}>
+        {mode === 'plan' && <PlanStage plan={plan} saved={!!m.settings.sectionPlan} strung={strung} canPlan={ex.can(projectId, 'configure')}
+          onSave={async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'سکشن‌بندی پروژه ذخیره شد.' } : { ok: false, text: 'سکشن‌بندی ذخیره نشد.' }); return ok }} onNext={() => setMode('string')} />}
         {mode === 'string' && <StringStage projectId={projectId} pipeList={pipeList} strung={strung} lines={m.lines} reports={m.reports} colors={colors} disabled={!canRecord || busy}
           onString={(rows, n) => commit('string', rows, `ریسهٔ ${fa(n)} شاخه`)} />}
-        {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={sections} plan={plan} joints={joints} canPlan={ex.can(projectId, 'configure')} onPlan={(p) => ex.saveSettings(projectId, { sectionPlan: p })}
+        {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={sections} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}
           onAdd={(rows) => { if (canRecord) void commit('fitup', rows, `${fa(rows.length)} سرجوش فیت‌آپ`) }} /> : <Empty />)}
-        {(mode === 'bend' || mode === 'weld') && (sections.length
-          ? <LineStage mode={mode} sections={sections} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={regWelders.filter((w) => w.projectId === projectId && w.kind !== 'coater' && w.status === 'active')} quals={regQuals.filter((q) => q.projectId === projectId)}
+        {(mode === 'bend' || mode === 'weld' || mode === 'rt' || mode === 'repair' || mode === 'coat') && (sections.length
+          ? <LineStage mode={mode} sections={sections} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
               lastStamps={lastStamps(m.lines, m.reports)} date={date} disabled={!canRecord || busy}
               onBend={(p, b) => commit('bend', [bendRow(p, b)], `خم لولهٔ ${p.raw}`)}
-              onWeld={(js, stamps, vt) => commit('welding', js.map(({ j, after }) => weldRow(j, after, stamps, vt)), `جوش ${fa(js.length)} سرجوش`)} />
+              onWeld={(js, stamps, vt) => commit('welding', js.map(({ j, after }) => weldRow(j, after, stamps, vt)), `جوش ${fa(js.length)} سرجوش`)}
+              onRt={(xs) => commit('rt_report', xs.map(({ s, x }) => rtRow(s.joint!, s.after, x)), `نتیجهٔ رادیوگرافی ${fa(xs.length)} سرجوش`)}
+              onRepair={(xs) => commit('weld_repair', xs.map(({ s, x }) => repairRow(s.joint!, x)), `تعمیر ${fa(xs.length)} سرجوش`)}
+              onCoat={(xs) => commit('fj_coating', xs.map(({ s, x }) => coatRow(s.joint!, x)), `عایق ${fa(xs.length)} سرجوش`)} />
+          : <Empty />)}
+        {mode === 'lower' && (sections.length
+          ? <LowerStage sections={sections} lowered={lowered} disabled={!canRecord || busy} onOpen={openMinute}
+              onLower={(v, x) => commit('lowering', [loweringRow(v, x)], `لوله‌گذاری سکشن ${fa(v.sec)}`)} />
           : <Empty />)}
       </div>
 
@@ -121,6 +148,94 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * The steps of the line in one row: each with its colour and icon, the rows of today's minute and what waits for it.
+ * The active step's background slides from step to step (it says where you are going, not decoration).
+ */
+function StageBar({ mode, onMode, count }: { mode: Mode; onMode: (m: Mode) => void; count: (x: (typeof MODES)[number]) => { rows: number; reportNo: string; wait: number } }) {
+  const nav = useRef<HTMLElement>(null)
+  const [pill, setPill] = useState<CSSProperties>({ opacity: 0 })
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = nav.current?.querySelector<HTMLElement>('button[aria-selected="true"]')
+      if (!el) return
+      setPill({ width: el.offsetWidth, height: el.offsetHeight, transform: `translate(${el.offsetLeft}px, ${el.offsetTop}px)`, ['--sc' as string]: modeOf(mode).c, opacity: 1 })
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+    place()
+    const ro = new ResizeObserver(place); if (nav.current) ro.observe(nav.current)
+    return () => ro.disconnect()
+  }, [mode])
+  return (
+    <nav className="lw-stages" ref={nav} role="tablist" aria-label="مراحل کار خط">
+      <span className="lw-pill" style={pill} aria-hidden />
+      {MODES.map((x, i) => { const c = count(x); const on = mode === x.id; return (
+        <Fragment key={x.id}>
+          {i > 0 && <span className="lw-join" aria-hidden />}
+          <button type="button" role="tab" aria-selected={on} className={on ? 'on' : ''} style={{ ['--sc' as string]: x.c }} onClick={() => onMode(x.id)}
+            title={`${x.hint}${c.rows ? ` — ${fa(c.rows)} ردیف در صورتجلسهٔ ${c.reportNo}` : ''}`}>
+            <span className="lw-sico"><x.icon size={15} aria-hidden /></span>
+            <span className="lw-slab"><b>{x.label}</b>{c.wait > 0 ? <small>{fa(c.wait)} {x.id === 'lower' ? 'سکشن آماده' : 'منتظر'}</small> : <small className="lw-snum">{`گام ${fa(i + 1)}`}</small>}</span>
+            {c.rows > 0 && <em aria-label={`${fa(c.rows)} ردیف امروز`}>{fa(c.rows)}</em>}
+          </button>
+        </Fragment>
+      ) })}
+    </nav>
+  )
+}
+
+/** what the colours and marks on the line mean */
+function Legend({ colors, mode }: { colors: Map<number, string>; mode: Mode }) {
+  const thk = [...colors].sort((a, b) => a[0] - b[0])
+  return (
+    <details className="lw-legend">
+      <summary><Info size={14} aria-hidden /> راهنمای رنگ‌ها و نشانه‌ها</summary>
+      <div className="lw-legend-body">
+        <section>
+          <h4>رنگ لوله‌ها = ضخامت دیواره</h4>
+          <p>هر ضخامت یک رنگ دارد؛ در دپو، روی خط و در همهٔ خلاصه‌ها همان رنگ است.</p>
+          <ul>{thk.length ? thk.map(([t, c]) => <li key={t}><i className="lg-pipe" style={{ ['--c' as string]: c }} /> <span dir="ltr">{fa(t, 3)}″</span></li>) : <li>هنوز لوله‌ای در شناسنامه نیست.</li>}
+            <li><i className="lg-pipe" style={{ ['--c' as string]: '#64748b' }} /> ضخامت نامعلوم</li>
+            <li><span className="lw-bendmark lg-static"><CornerUpRight size={11} /></span> لولهٔ خم‌شده (جهت خم روی نشانه)</li></ul>
+        </section>
+        <section>
+          <h4>سه نشانهٔ بالای هر سرجوش</h4>
+          <p>از چپ به راست (هم‌جهت با کیلومتر)، سه گام بعد از فیت‌آپ؛ خاکستری یعنی هنوز انجام نشده.</p>
+          <ul>
+            <li><span className="sb-steps lg-static" dir="ltr"><i className="on" /><i /><i /></span> ۱ — جوش‌شده (نارنجی)</li>
+            <li><span className="sb-steps lg-static" dir="ltr"><i /><i className="on" /><i /></span> ۲ — رادیوگرافی قبول (آبی)</li>
+            <li><span className="sb-steps lg-static" dir="ltr"><i /><i className="bad" /><i /></span> ۲ — فیلم تعمیر خواسته (قرمز)</li>
+            <li><span className="sb-steps lg-static" dir="ltr"><i /><i className="fix" /><i /></span> ۲ — تعمیر شده، منتظر رادیوگرافی دوباره</li>
+            <li><span className="sb-steps lg-static" dir="ltr"><i /><i /><i className="on" /></span> ۳ — عایق سرجوش انجام شده (بنفش)</li>
+          </ul>
+        </section>
+        <section>
+          <h4>دایرهٔ سرجوش</h4>
+          <ul>
+            {mode === 'fitup' ? <>
+              <li><span className="lg-dot free">+</span> جای آزاد سرجوش؛ بزنید تا انتخاب شود</li>
+              <li><span className="lg-dot sug">+</span> پیشنهاد سامانه (ادامهٔ جبههٔ فیت‌آپ)</li>
+              <li><span className="lg-dot sel"><Check size={10} strokeWidth={3} /></span> انتخاب شما</li>
+              <li><span className="lg-dot done"><Check size={10} strokeWidth={3} /></span> سرجوش ثبت‌شده</li>
+            </> : <>
+              <li><span className="lg-dot wait" style={{ ['--mc' as string]: modeOf(mode).c }} /> منتظر همین گام؛ بزنید تا انتخاب شود</li>
+              <li><span className="lg-dot done"><Check size={10} strokeWidth={3} /></span> این گام را گذرانده</li>
+              <li><span className="lg-dot ahead" /> هنوز به این گام نرسیده</li>
+            </>}
+          </ul>
+        </section>
+        <section>
+          <h4>روی خط</h4>
+          <ul>
+            <li><span className="lg-end" /> انتهای سکشن: برای ورود کرالر رادیوگرافی باز می‌ماند و بعداً تای‌این می‌شود</li>
+            <li><b className="lg-gap">≈</b> فاصله یا هم‌پوشانی در کیلومتر ریسه (لولهٔ میانی ریسه نشده)</li>
+          </ul>
+        </section>
+      </div>
+    </details>
   )
 }
 
@@ -212,14 +327,23 @@ function pyramid(n: number): number[][] {
   return rows.reverse()
 }
 
-/* ── bending and welding: on the line ───────────────────────────────────────────────────── */
-function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: last, date, disabled, onBend, onWeld }: {
-  mode: 'bend' | 'weld'; sections: ReturnType<typeof lineSections>; colors: Map<number, string>; bends: Map<string, { lr: string; so: string; result: string }>
+/* ── bending, welding, radiography, repair, coating: on the line ───────────────────────── */
+const parseNum = (v: string) => { const n = Number(v.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٫,]/g, '.')); return v.trim() === '' || !Number.isFinite(n) ? null : n }
+const STAGE_FA: Record<JointStage, string> = { weld: 'منتظر جوش', rt: 'منتظر رادیوگرافی', repair: 'نیازمند تعمیر', rert: 'تعمیرشده — منتظر رادیوگرافی دوباره', coat: 'منتظر عایق', done: 'همهٔ گام‌ها انجام شده' }
+const WAIT_FA: Record<JointMode, string> = { weld: 'منتظر جوش', rt: 'منتظر رادیوگرافی', repair: 'منتظر تعمیر', coat: 'منتظر عایق' }
+/** the three marks over a joint: welded · radiography · coating */
+const JointDots = ({ j }: { j: JointRec }) => <span className="sb-steps" aria-hidden><i className={j.welded ? 'on' : ''} /><i className={j.rtOk ? 'on' : j.rtRep ? (j.repaired ? 'fix' : 'bad') : ''} /><i className={j.coated ? 'on' : ''} /></span>
+
+function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: last, date, disabled, onBend, onWeld, onRt, onRepair, onCoat }: {
+  mode: 'bend' | JointMode; sections: SectionView[]; colors: Map<number, string>; bends: Map<string, { lr: string; so: string; result: string }>
   welders: { key: string; raw: string; fullName: string; id: string }[]; quals: { welderId: string }[]; lastStamps: Stamps; date: string; disabled: boolean
   onBend: (p: StrungPipe, b: BendInput) => Promise<boolean>; onWeld: (js: { j: JointRec; after?: StrungPipe }[], stamps: Stamps, vt: 'acc' | 'rej' | '') => Promise<boolean>
+  onRt: (xs: { s: Slot; x: RtInput }[]) => Promise<boolean>; onRepair: (xs: { s: Slot; x: RepairInput }[]) => Promise<boolean>; onCoat: (xs: { s: Slot; x: CoatInput }[]) => Promise<boolean>
 }) {
-  // open on the section where the work stands: bending → the newest strung section; welding → the first with joints waiting for the welder
-  const startSec = mode === 'weld' ? (sections.find((s) => s.slots.some((x) => x.joint && !x.joint.welded))?.sec ?? sections[0].sec) : sections[sections.length - 1].sec
+  const jm = mode === 'bend' ? null : mode
+  const waits = (s: Slot) => !!jm && !!s.joint && TARGET[jm].includes(jointStage(s.joint))
+  // open on the section where the work stands: bending → the newest strung section; the joint steps → the first with joints waiting
+  const startSec = jm ? (sections.find((s) => s.slots.some(waits))?.sec ?? sections[0].sec) : sections[sections.length - 1].sec
   const [cur, setCur] = useState(startSec)
   const [q, setQ] = useState('')
   const [flash, setFlash] = useState('')
@@ -227,11 +351,12 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
   const [sel, setSel] = useState<Slot[]>([])
   const v = sections.find((s) => s.sec === cur) ?? sections[0]
   const strip = useRef<HTMLDivElement>(null), rail = useRef<HTMLElement>(null)
+  const mc = modeOf(mode).c
   useEffect(() => { rail.current?.querySelector('.sb-sec.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [cur])
   useEffect(() => {
-    const el = flash ? strip.current?.querySelector(`[data-pipe="${CSS.escape(flash)}"]`) : strip.current?.querySelector(mode === 'weld' ? '.sb-slot.wait' : '.sb-cell:last-child')
+    const el = flash ? strip.current?.querySelector(`[data-pipe="${CSS.escape(flash)}"]`) : strip.current?.querySelector(jm ? '.sb-slot.wait' : '.sb-cell:last-child')
     el?.scrollIntoView({ block: 'nearest', inline: 'center' })
-  }, [cur, flash, mode])
+  }, [cur, flash, jm])
   const find = () => {
     const k = registerKey(q); if (!k) return
     for (const s of sections) {
@@ -241,15 +366,16 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
     setFlash('?')
   }
   const isSel = (s: Slot) => sel.some((x) => x.before.key === s.before.key)
-  const waiting = v.slots.filter((s) => s.joint && !s.joint.welded)
+  const waiting = v.slots.filter(waits)
+  const save = async (ok: Promise<boolean>) => { if (await ok) setSel([]) }
   return (
-    <div className="lw-line">
+    <div className="lw-line" style={{ ['--mc' as string]: mc }}>
       <nav className="sb-rail" ref={rail} aria-label="سکشن‌ها">
-        {sections.map((s) => { const w = s.slots.filter((x) => x.joint && !x.joint.welded).length; return (
-          <button key={s.sec} type="button" className={`sb-sec${s.sec === cur ? ' on' : ''}${s.stats.ready ? ' ready' : ''}`} aria-pressed={s.sec === cur} onClick={() => { setCur(s.sec); setSel([]) }}>
+        {sections.map((s) => { const w = s.slots.filter(waits).length; const done = jm ? s.slots.filter((x) => x.joint && ORDER.indexOf(jointStage(x.joint)) > ORDER.indexOf(TARGET[jm][TARGET[jm].length - 1])).length : 0; return (
+          <button key={s.sec} type="button" className={`sb-sec${s.sec === cur ? ' on' : ''}${s.stats.cleared ? ' ready' : ''}`} aria-pressed={s.sec === cur} onClick={() => { setCur(s.sec); setSel([]) }}>
             <b>سکشن {fa(s.sec)}</b><small dir="ltr">{chainText(s.fromKm)} – {chainText(s.toKm)}</small>
-            <span className="sb-bar" aria-hidden><i style={{ width: `${s.stats.slots ? Math.round((mode === 'weld' ? s.stats.welded : s.stats.fitted) / s.stats.slots * 100) : 0}%` }} /></span>
-            <small>{mode === 'weld' ? (w ? `${fa(w)} سرجوش منتظر جوش` : `${fa(s.stats.welded)} جوش‌شده`) : `${fa(s.pipes.length)} لوله · ${fa(s.pipes.filter((p) => bends.has(p.key)).length)} خم`}</small>
+            <span className="sb-bar" aria-hidden><i style={{ width: `${s.stats.slots ? Math.round((jm ? done : s.pipes.filter((p) => bends.has(p.key)).length) / (jm ? s.stats.slots : Math.max(1, s.pipes.length)) * 100) : 0}%` }} /></span>
+            <small>{jm ? (w ? `${fa(w)} سرجوش ${WAIT_FA[jm]}` : `${fa(done)} سرجوش گذشته از این گام`) : `${fa(s.pipes.length)} لوله · ${fa(s.pipes.filter((p) => bends.has(p.key)).length)} خم`}</small>
           </button>
         ) })}
       </nav>
@@ -257,7 +383,7 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
         <label className="lw-search"><Search size={14} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') find() }} placeholder={mode === 'bend' ? 'شمارهٔ لوله (مثلاً P123)' : 'شمارهٔ لوله یا سرجوش (P123 / W45)'} dir="ltr" aria-label="جستجو روی خط" /></label>
         <button type="button" className="im-btn im-btn-sm" onClick={find}>پیدا کن</button>
         {flash === '?' && <span className="lw-miss">روی خط پیدا نشد (ریسه نشده یا شماره اشتباه است)</span>}
-        {mode === 'weld' && <span className="lw-help">{waiting.length ? <>سرجوش‌های نارنجی منتظر جوش‌اند؛ یکی یا چند تا را بزنید. {waiting.length > 1 && <button type="button" className="im-link" onClick={() => setSel(waiting)}>انتخاب همهٔ {fa(waiting.length)} سرجوش این سکشن</button>}</> : 'در این سکشن سرجوش فیت‌آپ‌شدهٔ بی‌جوش نیست.'}</span>}
+        {jm && <span className="lw-help">{waiting.length ? <>سرجوش‌های رنگی {WAIT_FA[jm]}‌اند؛ یکی یا چند تا را بزنید. {waiting.length > 1 && <button type="button" className="im-link" onClick={() => setSel(waiting)}>انتخاب همهٔ {fa(waiting.length)} سرجوش این سکشن</button>}</> : `در این سکشن سرجوشی ${WAIT_FA[jm]} نیست.`}</span>}
         {mode === 'bend' && <span className="lw-help">روی لوله بزنید تا جهت و زاویهٔ خم را ثبت کنید؛ لوله‌های خم‌شده نشانه دارند.</span>}
       </div>
       <LineStrip ref={strip} view={v} colors={colors} label={`سکشن ${v.sec}`}
@@ -267,22 +393,118 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
           onClick: mode === 'bend' && !disabled ? () => setPipe(p) : undefined, pressed: pipe?.key === p.key,
         } }}
         slot={(s) => {
-          if (mode === 'bend' || !s.joint) return <span className={`sb-slot ${s.joint ? 'done' : 'mute'}`}><span className="sb-dot">{s.joint ? <Check size={11} strokeWidth={3} /> : ''}</span></span>
-          if (s.joint.welded) return <span className="sb-slot done" title={`سرجوش ${s.joint.no} جوش شده`}><span className="sb-dot"><Flame size={12} /></span><small>{s.joint.no}</small></span>
-          return <button type="button" className={`sb-slot free wait${isSel(s) ? ' sel' : ''}`} disabled={disabled} aria-pressed={isSel(s)} onClick={() => setSel((a) => (isSel(s) ? a.filter((x) => x.before.key !== s.before.key) : [...a, s]))} title={`سرجوش ${s.joint.no} — منتظر جوش`}>
-            <span className="sb-dot">{isSel(s) ? <Check size={12} strokeWidth={3} /> : <Flame size={12} />}</span><small>{s.joint.no}</small></button>
+          if (!s.joint) return <span className="sb-slot mute"><span className="sb-dot" /></span>
+          const j = s.joint, st = jointStage(j)
+          if (!jm) return <span className="sb-slot done" title={`سرجوش ${j.no} · ${STAGE_FA[st]}`}><span className="sb-dot"><Check size={11} strokeWidth={3} /></span><small>{j.no}</small><JointDots j={j} /></span>
+          if (!waits(s)) {
+            const past = ORDER.indexOf(st) > ORDER.indexOf(TARGET[jm][TARGET[jm].length - 1])
+            return <span className={`sb-slot ${past ? 'done' : 'ahead'}`} title={`سرجوش ${j.no} · ${STAGE_FA[st]}`}><span className="sb-dot">{past ? <Check size={11} strokeWidth={3} /> : ''}</span><small>{j.no}</small><JointDots j={j} /></span>
+          }
+          const Icon = modeOf(mode).icon
+          return <button type="button" className={`sb-slot free wait${isSel(s) ? ' sel' : ''}`} disabled={disabled} aria-pressed={isSel(s)} onClick={() => setSel((a) => (isSel(s) ? a.filter((x) => x.before.key !== s.before.key) : [...a, s]))} title={`سرجوش ${j.no} — ${STAGE_FA[st]}`}>
+            <span className="sb-dot">{isSel(s) ? <Check size={12} strokeWidth={3} /> : <Icon size={12} />}</span><small>{j.no}</small><JointDots j={j} /></button>
         }} />
       {mode === 'bend' && pipe && <BendPanel key={pipe.key} pipe={pipe} existing={bends.get(pipe.key)} disabled={disabled} onClose={() => setPipe(null)} onSave={async (b) => { if (await onBend(pipe, b)) setPipe(null) }} />}
       {mode === 'weld' && sel.length > 0 && <WeldPanel joints={sel} welders={welders} quals={quals} last={last} date={date} disabled={disabled} onClose={() => setSel([])}
         onSave={async (stamps, vt) => { if (await onWeld(sel.map((s) => ({ j: s.joint!, after: s.after })), stamps, vt)) setSel([]) }} />}
+      {mode === 'rt' && sel.length > 0 && <RtPanel key={sel.length} joints={sel} disabled={disabled} onClose={() => setSel([])} onSave={(xs) => save(onRt(xs))} />}
+      {mode === 'repair' && sel.length > 0 && <RepairPanel key={sel.length} joints={sel} welders={welders} disabled={disabled} onClose={() => setSel([])} onSave={(xs) => save(onRepair(xs))} />}
+      {mode === 'coat' && sel.length > 0 && <CoatPanel key={sel.length} joints={sel} disabled={disabled} onClose={() => setSel([])} onSave={(xs) => save(onCoat(xs))} />}
     </div>
+  )
+}
+
+const ACC = (on: 'acc' | 'rej' | 'rep' | '', set: (v: 'acc' | 'rej') => void, labels: [string, string] = ['قبول', 'رد']) => (
+  <span className="lw-res" role="radiogroup">{(['acc', 'rej'] as const).map((r) => <button key={r} type="button" role="radio" aria-checked={on === r} className={on === r ? `on ${r}` : ''} onClick={() => set(r)}>{r === 'acc' ? labels[0] : labels[1]}</button>)}</span>
+)
+const PanelHead = ({ joints, title, onClose }: { joints: Slot[]; title: string; onClose: () => void }) => (
+  <header><div><b>{title} — {joints.length === 1 ? `سرجوش ${joints[0].joint!.no}` : `${fa(joints.length)} سرجوش`}</b><small dir="ltr">{joints.slice(0, 6).map((s) => s.joint!.no).join(' · ')}{joints.length > 6 ? ' …' : ''}</small></div>
+    <button type="button" className="im-modal-close" onClick={onClose} aria-label="بستن"><X size={15} /></button></header>
+)
+
+/* ── radiography: the film's verdict per joint ─────────────────────────────────────────── */
+function RtPanel({ joints, disabled, onClose, onSave }: { joints: Slot[]; disabled: boolean; onClose: () => void; onSave: (xs: { s: Slot; x: RtInput }[]) => Promise<void> }) {
+  const [req, setReq] = useState('')
+  const [xs, setXs] = useState<Record<string, Omit<RtInput, 'rtReqNo'>>>(() => Object.fromEntries(joints.map((s) => [s.before.key, { result: 'acc', repairKind: 'RS', defect: '' }])))
+  const put = (k: string, p: Partial<Omit<RtInput, 'rtReqNo'>>) => setXs((o) => ({ ...o, [k]: { ...o[k], ...p } }))
+  const reps = Object.values(xs).filter((x) => x.result === 'rep').length
+  return (
+    <aside className="lw-panel lw-jp im-card" aria-label="نتیجهٔ رادیوگرافی">
+      <PanelHead joints={joints} title="رادیوگرافی" onClose={onClose} />
+      <label className="lw-field"><span>شمارهٔ درخواست RT</span><input dir="ltr" value={req} onChange={(e) => setReq(e.target.value)} placeholder="اختیاری" /></label>
+      <p className="lw-note">نتیجهٔ فیلم هر سرجوش را بزنید. برای «تعمیر»، نوع تعمیر و نوع و محل عیب را بنویسید؛ سرجوش به گام «تعمیرات» می‌رود و بعد از تعمیر دوباره رادیوگرافی می‌شود.</p>
+      <div className="lw-jrows">
+        {joints.map((s) => { const x = xs[s.before.key]; const again = jointStage(s.joint!) === 'rert'; return (
+          <div key={s.before.key} className={`lw-jrow${x.result === 'rep' ? ' bad' : ''}`}>
+            <b dir="ltr">{s.joint!.no}{again && <small className="lw-tag">دوباره</small>}</b>
+            <span className="lw-res" role="radiogroup" aria-label={`نتیجهٔ ${s.joint!.no}`}>{(['acc', 'rep'] as const).map((r) => <button key={r} type="button" role="radio" aria-checked={x.result === r} className={x.result === r ? `on ${r === 'acc' ? 'acc' : 'rej'}` : ''} onClick={() => put(s.before.key, { result: r })}>{r === 'acc' ? 'قبول' : 'تعمیر'}</button>)}</span>
+            {x.result === 'rep' && <span className="lw-jmore">
+              <select value={x.repairKind} onChange={(e) => put(s.before.key, { repairKind: e.target.value })} aria-label="نوع تعمیر">{['RS', 'RT', 'CO', 'RC'].map((k) => <option key={k}>{k}</option>)}</select>
+              <input dir="ltr" value={x.defect} onChange={(e) => put(s.before.key, { defect: e.target.value })} placeholder="نوع و محل عیب (PO 120-125)" aria-label="نوع و محل عیب" />
+            </span>}
+          </div>
+        ) })}
+      </div>
+      <button type="button" className="im-btn im-btn-primary lw-save" disabled={disabled} onClick={() => void onSave(joints.map((s) => ({ s, x: { ...xs[s.before.key], rtReqNo: req } })))}>
+        <Check size={15} /> ثبت رادیوگرافی {fa(joints.length)} سرجوش{reps ? ` (${fa(reps)} تعمیر)` : ''}</button>
+    </aside>
+  )
+}
+
+/* ── repair: who repaired, where, and the visual check ─────────────────────────────────── */
+function RepairPanel({ joints, welders, disabled, onClose, onSave }: { joints: Slot[]; welders: { raw: string; fullName: string; id: string }[]; disabled: boolean; onClose: () => void; onSave: (xs: { s: Slot; x: RepairInput }[]) => Promise<void> }) {
+  const [xs, setXs] = useState<Record<string, RepairInput>>(() => Object.fromEntries(joints.map((s) => [s.before.key, { stamp: '', defectType: '', defectLoc: '', vtCheck: 'acc' }])))
+  const put = (k: string, p: Partial<RepairInput>) => setXs((o) => ({ ...o, [k]: { ...o[k], ...p } }))
+  return (
+    <aside className="lw-panel lw-jp im-card" aria-label="تعمیر جوش">
+      <PanelHead joints={joints} title="تعمیر" onClose={onClose} />
+      <p className="lw-note">یافتهٔ فیلم هر سرجوش زیر شماره‌اش آمده. جوشکار تعمیر و محل عیب را بزنید؛ پس از ثبت، سرجوش دوباره به گام «رادیوگرافی» برمی‌گردد.</p>
+      <div className="lw-jrows">
+        {joints.map((s) => { const j = s.joint!, x = xs[s.before.key]; return (
+          <div key={s.before.key} className="lw-jrow lw-jrow-col">
+            <div className="lw-jtop"><b dir="ltr">{j.no}</b><small>فیلم: <span dir="ltr">{[j.rtRepKind, j.rtDefect].filter(Boolean).join(' · ') || '—'}</span>{j.rtReport && <> · گزارش <span dir="ltr">{j.rtReport}</span></>}</small></div>
+            <span className="lw-jmore">
+              <select value={x.stamp} onChange={(e) => put(s.before.key, { stamp: e.target.value })} aria-label="جوشکار تعمیر"><option value="">جوشکار تعمیر…</option>{welders.map((w) => <option key={w.id} value={w.raw}>{w.raw} — {w.fullName || '—'}</option>)}</select>
+              <input dir="ltr" value={x.defectLoc} onChange={(e) => put(s.before.key, { defectLoc: e.target.value })} placeholder="محل عیب (cm 119-125)" aria-label="محل عیب" />
+              {ACC(x.vtCheck, (v) => put(s.before.key, { vtCheck: v }), ['VT قبول', 'VT رد'])}
+            </span>
+          </div>
+        ) })}
+      </div>
+      <button type="button" className="im-btn im-btn-primary lw-save" disabled={disabled} onClick={() => void onSave(joints.map((s) => ({ s, x: xs[s.before.key] })))}><Check size={15} /> ثبت تعمیر {fa(joints.length)} سرجوش</button>
+    </aside>
+  )
+}
+
+/* ── field-joint coating: thickness around the clock and the verdict ───────────────────── */
+function CoatPanel({ joints, disabled, onClose, onSave }: { joints: Slot[]; disabled: boolean; onClose: () => void; onSave: (xs: { s: Slot; x: CoatInput }[]) => Promise<void> }) {
+  const blank: CoatInput = { thk12: null, thk3: null, thk6: null, thk9: null, result: 'acc', remark: '' }
+  const [xs, setXs] = useState<Record<string, CoatInput>>(() => Object.fromEntries(joints.map((s) => [s.before.key, { ...blank }])))
+  const [raw, setRaw] = useState<Record<string, string>>({})
+  const put = (k: string, p: Partial<CoatInput>) => setXs((o) => ({ ...o, [k]: { ...o[k], ...p } }))
+  const clock = [['thk12', '۱۲'], ['thk3', '۳'], ['thk6', '۶'], ['thk9', '۹']] as const
+  const copyFirst = () => { const f = xs[joints[0].before.key]; setXs((o) => Object.fromEntries(Object.keys(o).map((k) => [k, { ...o[k], thk12: f.thk12, thk3: f.thk3, thk6: f.thk6, thk9: f.thk9 }]))); setRaw((r) => { const out = { ...r }; for (const s of joints) for (const [c] of clock) out[`${s.before.key}|${c}`] = r[`${joints[0].before.key}|${c}`] ?? ''; return out }) }
+  return (
+    <aside className="lw-panel lw-jp im-card" aria-label="عایق سرجوش">
+      <PanelHead joints={joints} title="عایق‌کاری" onClose={onClose} />
+      <p className="lw-note">ضخامت پوشش (میکرون) در ساعت‌های ۱۲، ۳، ۶ و ۹ و نتیجهٔ بازرسی. {joints.length > 1 && <button type="button" className="im-link" onClick={copyFirst}>ضخامت‌های سرجوش اول برای همه</button>}</p>
+      <div className="lw-jrows">
+        {joints.map((s) => { const x = xs[s.before.key]; return (
+          <div key={s.before.key} className={`lw-jrow lw-jrow-col${x.result === 'rej' ? ' bad' : ''}`}>
+            <div className="lw-jtop"><b dir="ltr">{s.joint!.no}</b>{ACC(x.result, (v) => put(s.before.key, { result: v }))}</div>
+            <span className="lw-clock">{clock.map(([f, l]) => <label key={f}><span>ساعت {l}</span><input inputMode="decimal" dir="ltr" value={raw[`${s.before.key}|${f}`] ?? ''} onChange={(e) => { setRaw((r) => ({ ...r, [`${s.before.key}|${f}`]: e.target.value })); put(s.before.key, { [f]: parseNum(e.target.value) }) }} aria-label={`ضخامت ساعت ${l} — ${s.joint!.no}`} /></label>)}</span>
+          </div>
+        ) })}
+      </div>
+      <button type="button" className="im-btn im-btn-primary lw-save" disabled={disabled} onClick={() => void onSave(joints.map((s) => ({ s, x: xs[s.before.key] })))}><Check size={15} /> ثبت عایق {fa(joints.length)} سرجوش</button>
+    </aside>
   )
 }
 
 /* ── the bend of one pipe: direction icons, angle, ovality ─────────────────────────────── */
 function BendPanel({ pipe, existing, disabled, onClose, onSave }: { pipe: StrungPipe; existing?: { lr: string; so: string; result: string }; disabled: boolean; onClose: () => void; onSave: (b: BendInput) => Promise<void> }) {
   const [b, setB] = useState<BendInput>({ plan: '', planDeg: null, profile: '', profileDeg: null, ovalPct: null, ovalMm: null, result: 'acc' })
-  const num = (v: string) => { const n = Number(v.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٫,]/g, '.')); return v.trim() === '' || !Number.isFinite(n) ? null : n }
+  const num = parseNum
   const planA = b.plan ? (b.planDeg ?? 0) * (b.plan === 'IPL' ? -1 : 1) : 0, profA = b.profile ? (b.profileDeg ?? 0) * (b.profile === 'OB' ? -1 : 1) : 0
   const ok = (b.plan && (b.planDeg ?? 0) > 0) || (b.profile && (b.profileDeg ?? 0) > 0)
   const Dir = ({ v, label, icon: I, group }: { v: string; label: string; icon: typeof CornerUpLeft; group: 'plan' | 'profile' }) => {
@@ -353,5 +575,147 @@ function WeldPanel({ joints, welders, quals, last, date, disabled, onClose, onSa
       </div>
       <button type="button" className="im-btn im-btn-primary lw-save" disabled={disabled || !filled} onClick={() => void onSave(stamps, vt)}><Check size={15} /> ثبت جوش {joints.length === 1 ? `سرجوش ${joints[0].joint!.no}` : `${fa(joints.length)} سرجوش`}</button>
     </aside>
+  )
+}
+
+/* ── step 0: where the line is cut into sections ───────────────────────────────────────── */
+function PlanStage({ plan, saved, strung, canPlan, onSave, onNext }: { plan: SectionPlan; saved: boolean; strung: StrungPipe[]; canPlan: boolean; onSave: (p: SectionPlan) => Promise<boolean>; onNext: () => void }) {
+  const [d, setD] = useState<SectionPlan>(plan)
+  const [busy, setBusy] = useState(false)
+  const changed = d.startKm !== plan.startKm || d.lengthM !== plan.lengthM || d.maxJoints !== plan.maxJoints
+  const preview = useMemo(() => lineSections(strung, [], d), [strung, d])
+  // the sections over the strung line, or the first five from the start when nothing is strung yet
+  const shown = preview.length ? preview.map((v) => ({ sec: v.sec, fromKm: v.fromKm, toKm: v.toKm, pipes: v.pipes.length })) : [1, 2, 3, 4, 5].map((sec) => ({ sec, ...sectionRange(sec, d), pipes: 0 }))
+  return (
+    <div className="lw-plan im-card">
+      <div className="lw-plan-intro">
+        <span className="lw-plan-ico" aria-hidden><Ruler size={22} /></span>
+        <div>
+          <b>{saved ? 'سکشن‌بندی پروژه' : 'گام اول: سکشن‌بندی خط'}</b>
+          <p>خط سکشن به سکشن در کانال خوابانده می‌شود (حدود ۱۰۰۰ متر و کمتر از ۱۰۰ سرجوش). هر سکشن جدا فیت‌آپ، جوش، رادیوگرافی و عایق می‌شود و وقتی همهٔ عملیات و صورتجلسه‌هایش تأیید شد، آمادهٔ لوله‌گذاری است. دو سر هر سکشن برای ورود کرالر رادیوگرافی باز می‌ماند و بعداً تای‌این می‌شود.</p>
+        </div>
+      </div>
+      <div className="lw-plan-form">
+        <label><span>کیلومتر شروع سکشن ۱</span><KmInput value={d.startKm} onValue={(n) => setD({ ...d, startKm: n ?? 0 })} label="کیلومتر شروع سکشن ۱" /></label>
+        <label><span>طول هر سکشن (متر)</span><input type="number" min={100} step={50} value={d.lengthM} disabled={!canPlan} onChange={(e) => setD({ ...d, lengthM: Math.max(100, Number(e.target.value) || 1000) })} /></label>
+        <label><span>حداکثر سرجوش هر سکشن</span><input type="number" min={10} value={d.maxJoints} disabled={!canPlan} onChange={(e) => setD({ ...d, maxJoints: Math.max(10, Number(e.target.value) || 100) })} /></label>
+        {canPlan
+          ? <button type="button" className="im-btn im-btn-primary" disabled={busy || (saved && !changed)} onClick={async () => { setBusy(true); await onSave(d); setBusy(false) }}><Check size={15} /> {saved ? 'ذخیرهٔ تغییر سکشن‌بندی' : 'ذخیرهٔ سکشن‌بندی'}</button>
+          : <small className="im-helper">تعریف سکشن‌ها با نقش «پیکربندی» پروژه است.</small>}
+        {saved && <button type="button" className="im-btn" onClick={onNext}>رفتن به ریسه از دپو</button>}
+      </div>
+      <div className="lw-ruler" dir="ltr" aria-label="پیش‌نمایش سکشن‌ها روی کیلومتراژ">
+        {shown.map((x) => (
+          <div key={x.sec} className="lw-rseg">
+            <b dir="rtl">سکشن {fa(x.sec)}</b>
+            <span className="lw-rbar" aria-hidden><i style={{ width: `${Math.min(100, (x.pipes * 12) / d.lengthM * 100)}%` }} /></span>
+            <small>{chainText(x.fromKm)} – {chainText(x.toKm)}</small>
+            <small dir="rtl">{x.pipes ? `${fa(x.pipes)} لولهٔ ریسه‌شده` : 'بدون لوله'}</small>
+          </div>
+        ))}
+      </div>
+      {saved && changed && <p className="lw-note">تغییر سکشن‌بندی فقط شمارهٔ سکشنِ سرجوش‌های تازه را عوض می‌کند؛ سرجوش‌های ثبت‌شده شمارهٔ سکشن خود را نگه می‌دارند.</p>}
+    </div>
+  )
+}
+
+/* ── lowering: sections in work, ready for lowering, lowered ───────────────────────────── */
+function LowerStage({ sections, lowered, disabled, onOpen, onLower }: {
+  sections: SectionView[]; lowered: Map<string, { reportNo: string; reportId: string; approved: boolean; date: string }>; disabled: boolean
+  onOpen: (reportId: string) => void; onLower: (v: SectionView, x: LowerInput) => Promise<boolean>
+}) {
+  const [open, setOpen] = useState<SectionView | null>(null)
+  const work = sections.filter((s) => !lowered.has(String(s.sec)) && !s.stats.cleared)
+  const ready = sections.filter((s) => !lowered.has(String(s.sec)) && s.stats.cleared)
+  const done = sections.filter((s) => lowered.has(String(s.sec)))
+  const pct = (n: number, of: number) => `${of ? Math.round((n / of) * 100) : 0}%`
+  const Col = ({ k, title, hint, n, children }: { k: string; title: string; hint: string; n: number; children: React.ReactNode }) => (
+    <section className={`lw-col lw-col-${k}`} aria-label={title}>
+      <header><b>{title}</b><em>{fa(n)}</em></header><small className="lw-col-hint">{hint}</small>
+      <div className="lw-cards">{n ? children : <p className="lw-col-empty">—</p>}</div>
+    </section>
+  )
+  return (
+    <div className="lw-lower">
+      <Col k="work" title="در حال کار" hint="عملیات یا صورتجلسه‌ای هنوز مانده" n={work.length}>
+        {work.map((s) => { const st = s.stats; return (
+          <article key={s.sec} className="lw-scard">
+            <header><b>سکشن {fa(s.sec)}</b><small dir="ltr">{chainText(s.fromKm)} – {chainText(s.toKm)}</small></header>
+            <ul className="lw-steps4">
+              {[['فیت‌آپ', st.fitted, '#10b981'], ['جوش', st.welded, '#f59e0b'], ['رادیوگرافی', st.rtOk, '#38bdf8'], ['عایق', st.coated, '#a78bfa']].map(([l, n, c]) => (
+                <li key={String(l)}><span>{l}</span><span className="lw-mbar" aria-hidden><i style={{ width: pct(Number(n), st.slots), background: String(c) }} /></span><small>{fa(Number(n))}/{fa(st.slots)}</small></li>
+              ))}
+            </ul>
+            {st.repairs > 0 && <p className="lw-flag bad">{fa(st.repairs)} سرجوش در انتظار تعمیر یا رادیوگرافی دوباره</p>}
+            {st.ready && st.unsigned.length > 0 && <p className="lw-flag">عملیات کامل؛ منتظر تأیید صورتجلسه‌های <span dir="ltr">{st.unsigned.slice(0, 4).join('، ')}{st.unsigned.length > 4 ? ' …' : ''}</span></p>}
+            {!st.slots && <p className="lw-flag">هنوز سرجوشی در این سکشن فیت‌آپ نشده</p>}
+          </article>
+        ) })}
+      </Col>
+      <Col k="ready" title="آمادهٔ لوله‌گذاری" hint="همهٔ سرجوش‌ها جوش، رادیوگرافی و عایق شده و صورتجلسه‌ها تأیید شده‌اند" n={ready.length}>
+        {ready.map((s) => (
+          <button key={s.sec} type="button" className="lw-scard lw-scard-go" disabled={disabled} onClick={() => setOpen(s)}>
+            <header><b>سکشن {fa(s.sec)}</b><small dir="ltr">{chainText(s.fromKm)} – {chainText(s.toKm)}</small></header>
+            <span className="lw-scard-sum">{fa(s.pipes.length)} لوله · {fa(s.stats.slots)} سرجوش · {fa(s.pipes.reduce((t, p) => t + p.lengthM, 0), 0)} متر</span>
+            <span className="lw-scard-cta"><ArrowDownToLine size={14} aria-hidden /> کنترل و لوله‌گذاری</span>
+          </button>
+        ))}
+      </Col>
+      <Col k="done" title="لوله‌گذاری‌شده" hint="در کانال خوابانده شده" n={done.length}>
+        {done.map((s) => { const l = lowered.get(String(s.sec))!; return (
+          <button key={s.sec} type="button" className="lw-scard" onClick={() => onOpen(l.reportId)}>
+            <header><b>سکشن {fa(s.sec)}</b><small dir="ltr">{chainText(s.fromKm)} – {chainText(s.toKm)}</small></header>
+            <span className="lw-scard-sum">صورتجلسهٔ <span dir="ltr">{l.reportNo}</span> · {fmtD(l.date)}</span>
+            <span className={`lw-badge ${l.approved ? 'ok' : ''}`}>{l.approved ? 'تأییدشده' : 'منتظر امضای ناظران'}</span>
+          </button>
+        ) })}
+      </Col>
+      {open && <LowerPanel v={open} disabled={disabled} onClose={() => setOpen(null)} onSave={async (x) => { if (await onLower(open, x)) setOpen(null) }} />}
+    </div>
+  )
+}
+
+/** the checks before a section goes into the trench: trench and padding (civil inspector), holiday test (coating inspector) */
+function LowerPanel({ v, disabled, onClose, onSave }: { v: SectionView; disabled: boolean; onClose: () => void; onSave: (x: LowerInput) => Promise<void> }) {
+  const [x, setX] = useState<{ trenchDepthM: string; trenchWidthM: string; trenchOk: '' | 'acc' | 'rej'; padHeightCm: string; padSpacingM: string; padOk: '' | 'acc' | 'rej'; holVoltKv: string; holidayOk: '' | 'acc' | 'rej'; remark: string }>(
+    { trenchDepthM: '', trenchWidthM: '', trenchOk: '', padHeightCm: '', padSpacingM: '', padOk: '', holVoltKv: '', holidayOk: '', remark: '' })
+  const all = x.trenchOk === 'acc' && x.padOk === 'acc' && x.holidayOk === 'acc'
+  const anyRej = [x.trenchOk, x.padOk, x.holidayOk].includes('rej')
+  const js = v.slots.filter((s) => s.joint).map((s) => s.joint!.no)
+  const N = (k: keyof typeof x, label: string, unit: string) => <label className="lw-field"><span>{label}</span><span className="lw-unit"><input inputMode="decimal" dir="ltr" value={x[k]} onChange={(e) => setX({ ...x, [k]: e.target.value })} /><em>{unit}</em></span></label>
+  const Check3 = ({ k, yes, no }: { k: 'trenchOk' | 'padOk' | 'holidayOk'; yes: string; no: string }) => (
+    <span className="lw-res lw-res-wide" role="radiogroup">{(['acc', 'rej'] as const).map((r) => <button key={r} type="button" role="radio" aria-checked={x[k] === r} className={x[k] === r ? `on ${r}` : ''} onClick={() => setX({ ...x, [k]: r })}>{r === 'acc' ? yes : no}</button>)}</span>
+  )
+  return (
+    <div className="im-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="im-modal lw-lowmodal" role="dialog" aria-modal="true" aria-label={`لوله‌گذاری سکشن ${v.sec}`}>
+        <header className="lw-low-head">
+          <span className="lw-low-ico" aria-hidden><ArrowDownToLine size={20} /></span>
+          <div><div className="im-modal-title">لوله‌گذاری سکشن {fa(v.sec)}</div>
+            <small><span dir="ltr">{chainText(v.pipes[0]?.km ?? v.fromKm)} – {chainText((v.pipes[v.pipes.length - 1]?.km ?? v.toKm) + (v.pipes[v.pipes.length - 1]?.lengthM ?? 0) / 1000)}</span> · {fa(v.pipes.length)} لوله · {fa(js.length)} سرجوش (<span dir="ltr">{js[0]} … {js[js.length - 1]}</span>) · {fa(v.pipes.reduce((t, p) => t + p.lengthM, 0), 1)} متر</small></div>
+          <button type="button" className="im-modal-close" onClick={onClose} aria-label="بستن"><X size={16} /></button>
+        </header>
+        <div className="lw-low-body">
+          <fieldset className="lw-check"><legend><span className="lw-who civil">ناظر سیویل</span> ابعاد کانال</legend>
+            <div className="lw-check-row">{N('trenchDepthM', 'عمق کانال', 'm')}{N('trenchWidthM', 'عرض کف کانال', 'm')}</div>
+            <Check3 k="trenchOk" yes="ابعاد کانال مطابق نقشه است" no="مطابق نیست" /></fieldset>
+          <fieldset className="lw-check"><legend><span className="lw-who civil">ناظر سیویل</span> بالشتک‌ها (Pillow / Sandbag)</legend>
+            <div className="lw-check-row">{N('padHeightCm', 'ارتفاع بالشتک', 'cm')}{N('padSpacingM', 'فاصلهٔ بالشتک‌ها', 'm')}</div>
+            <Check3 k="padOk" yes="تعداد و ابعاد بالشتک‌ها مناسب است" no="مناسب نیست" /></fieldset>
+          <fieldset className="lw-check"><legend><span className="lw-who coat">ناظر عایق</span> تست هالیدی</legend>
+            <div className="lw-check-row">{N('holVoltKv', 'ولتاژ دستگاه', 'kV')}</div>
+            <Check3 k="holidayOk" yes="هیچ منفذی در پوشش دیده نشد" no="منفذ دیده شد" /></fieldset>
+          <label className="lw-field"><span>توضیحات</span><input value={x.remark} onChange={(e) => setX({ ...x, remark: e.target.value })} /></label>
+          <p className={`lw-note${anyRej ? ' bad' : ''}`}>{anyRej ? 'تا همهٔ کنترل‌ها قبول نشوند سکشن را نمی‌توان خواباند؛ ایراد را برطرف و دوباره کنترل کنید (منفذهای هالیدی پیش از خواباندن تعمیر می‌شوند).'
+            : 'با ثبت، یک ردیف در صورتجلسهٔ «Lowering and Holiday» امروز ساخته می‌شود؛ آن صورتجلسه به امضای ناظر عایق (هالیدی) و ناظر سیویل (کانال و بالشتک) می‌رسد.'}</p>
+        </div>
+        <footer className="py-foot">
+          <button type="button" className="im-btn" onClick={onClose}>انصراف</button>
+          <button type="button" className="im-btn im-btn-primary" disabled={disabled || !all} onClick={() => void onSave({
+            trenchDepthM: parseNum(x.trenchDepthM), trenchWidthM: parseNum(x.trenchWidthM), trenchOk: true, padHeightCm: parseNum(x.padHeightCm), padSpacingM: parseNum(x.padSpacingM), padOk: true,
+            holVoltKv: parseNum(x.holVoltKv), holidayOk: true, remark: x.remark })}><ArrowDownToLine size={15} /> ثبت لوله‌گذاری سکشن {fa(v.sec)}</button>
+        </footer>
+      </div>
+    </div>
   )
 }

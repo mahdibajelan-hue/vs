@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, GitCommitHorizontal, Settings2, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Check, GitCommitHorizontal, Settings2, Sparkles, X } from 'lucide-react'
 import { fa } from './common'
 import { KmInput } from './KmInput'
 import { LineStrip, thicknessColors } from './LineStrip'
 import { chainText } from '../lib/chainage'
-import { fitupRows, type SectionPlan, type SectionView, type Slot } from '../lib/sections'
+import { fitupRows, wallStep, type SectionPlan, type SectionView, type Slot } from '../lib/sections'
 
 const slotId = (s: Slot) => `${s.before.key}|${s.after.key}`
 
@@ -29,6 +29,11 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
   const [planOpen, setPlanOpen] = useState(false)
   const [draft, setDraft] = useState<SectionPlan>(plan)
   const [busy, setBusy] = useState(false)
+  // ASME B31.8 App. I-1.2: picked joints whose two walls differ by more than 3/32 in wait for the user's acceptance
+  const [warn, setWarn] = useState(false)
+  const [accept, setAccept] = useState(false)
+  const steps = useMemo(() => sel.map((s) => ({ s, w: wallStep(s.before, s.after) })).filter((x) => x.w?.over), [sel])
+  const add = () => { if (steps.length && !warn) { setAccept(false); setWarn(true); return } onAdd(preview); setSel([]); setWarn(false) }
   const v = sections.find((s) => s.sec === cur) ?? sections[0]
   const preview = useMemo(() => fitupRows(sel, joints), [sel, joints])
   const noOf = useMemo(() => new Map(preview.map((r) => [`${r.pipeNo2}|${r.pipeNo}`.toUpperCase(), String(r.jointNo)])), [preview])
@@ -75,11 +80,11 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
         {sections.length === 0 ? <p className="py-empty">هنوز لوله‌ای با کیلومتر ریسه ثبت نشده است؛ ابتدا گزارش ریسه (با محل ریسه) ثبت شود.</p> : <>
           <nav className="sb-rail" ref={rail} aria-label="سکشن‌ها">
             {sections.map((s) => { const pct = s.stats.slots ? s.stats.fitted / s.stats.slots : 0; const mine = sel.filter((x) => x.sec === s.sec).length; return (
-              <button key={s.sec} type="button" className={`sb-sec${s.sec === cur ? ' on' : ''}${s.stats.ready ? ' ready' : ''}`} aria-pressed={s.sec === cur} onClick={() => setCur(s.sec)}>
+              <button key={s.sec} type="button" className={`sb-sec${s.sec === cur ? ' on' : ''}${s.stats.cleared ? ' ready' : ''}`} aria-pressed={s.sec === cur} onClick={() => setCur(s.sec)}>
                 <b>سکشن {fa(s.sec)}</b>
                 <small dir="ltr">{chainText(s.fromKm)} – {chainText(s.toKm)}</small>
                 <span className="sb-bar" aria-hidden><i style={{ width: `${Math.round(pct * 100)}%` }} /></span>
-                <small>{s.stats.ready ? 'آمادهٔ لوله‌گذاری' : `${fa(s.stats.fitted)} از ${fa(s.stats.slots)} سرجوش`}{mine ? ` · +${fa(mine)}` : ''}</small>
+                <small>{s.stats.cleared ? 'آمادهٔ لوله‌گذاری' : `${fa(s.stats.fitted)} از ${fa(s.stats.slots)} سرجوش`}{mine ? ` · +${fa(mine)}` : ''}</small>
               </button>
             ) })}
           </nav>
@@ -91,7 +96,8 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
               <span className="st weld"><i />جوش <b>{fa(v.stats.welded)}</b></span>
               <span className="st rt"><i />رادیوگرافی قبول <b>{fa(v.stats.rtOk)}</b></span>
               <span className="st coat"><i />عایق سرجوش <b>{fa(v.stats.coated)}</b></span>
-              {v.stats.ready && <span className="sb-ready"><Check size={13} /> همهٔ عملیات تأیید شده — آمادهٔ لوله‌گذاری</span>}
+              {v.stats.cleared ? <span className="sb-ready"><Check size={13} /> همهٔ عملیات انجام و صورتجلسه‌ها تأیید شده — آمادهٔ لوله‌گذاری</span>
+                : v.stats.ready && <span className="sb-warn">عملیات کامل است؛ {fa(v.stats.unsigned.length)} صورتجلسه هنوز تأیید نشده</span>}
               {v.stats.fitted + sel.filter((x) => x.sec === v.sec).length > plan.maxJoints && <span className="sb-warn">بیش از {fa(plan.maxJoints)} سرجوش در این سکشن</span>}
             </div>
 
@@ -105,24 +111,39 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
             <LineStrip ref={strip} view={v} colors={thkColor} label={`لوله‌ها و سرجوش‌های سکشن ${v.sec} به ترتیب کیلومتر`} slot={(s) => s.kind === 'done' || s.kind === 'mine' ? (
                 <span className={`sb-slot ${s.kind}`} title={`سرجوش ${s.joint!.no} (سکشن ${s.joint!.sec}) · ${s.before.raw} ← ${s.after.raw}${s.joint!.welded ? ' · جوش‌شده' : ''}${s.joint!.rtOk ? ' · رادیوگرافی قبول' : s.joint!.rtRep ? ' · نیاز به تعمیر' : ''}${s.joint!.coated ? ' · عایق‌شده' : ''}`}>
                   <span className="sb-dot"><Check size={12} strokeWidth={3} /></span><small>{s.joint!.no}</small>
-                  <span className="sb-steps" aria-hidden><i className={s.joint!.welded ? 'on' : ''} /><i className={s.joint!.rtOk ? 'on' : s.joint!.rtRep ? 'bad' : ''} /><i className={s.joint!.coated ? 'on' : ''} /></span>
+                  <span className="sb-steps" aria-hidden><i className={s.joint!.welded ? 'on' : ''} /><i className={s.joint!.rtOk ? 'on' : s.joint!.rtRep ? (s.joint!.repaired ? 'fix' : 'bad') : ''} /><i className={s.joint!.coated ? 'on' : ''} /></span>
                 </span>)
               : s.kind === 'blocked' ? <span className="sb-slot blocked" title={s.why}><span className="sb-dot">!</span></span>
-              : <button type="button" className={`sb-slot free${s.suggested ? ' sug' : ''}${isSel(s) ? ' sel' : ''}`} aria-pressed={isSel(s)} onClick={() => toggle(s)}
-                  title={`سرجوش بین ${s.before.raw} و ${s.after.raw} · km ${chainText(s.km)}${s.suggested ? ' · پیشنهاد سامانه: ادامهٔ جبههٔ فیت‌آپ' : ''}`}>
+              : (() => { const w = wallStep(s.before, s.after); return <button type="button" className={`sb-slot free${s.suggested ? ' sug' : ''}${isSel(s) ? ' sel' : ''}${w?.over ? ' wstep' : ''}`} aria-pressed={isSel(s)} onClick={() => toggle(s)}
+                  title={`سرجوش بین ${s.before.raw} و ${s.after.raw} · km ${chainText(s.km)}${s.suggested ? ' · پیشنهاد سامانه: ادامهٔ جبههٔ فیت‌آپ' : ''}${w?.over ? ` · اختلاف ضخامت ${w.diffIn}″ (${w.diffMm} mm) بیش از 3/32″ — ASME B31.8 App. I-1.2` : ''}`}>
+                  {w?.over && <span className="sb-wt" aria-label="اختلاف ضخامت بیش از حد مجاز"><AlertTriangle size={10} strokeWidth={2.6} /></span>}
                   <span className="sb-dot">{isSel(s) ? <Check size={12} strokeWidth={3} /> : '+'}</span>
                   <small>{isSel(s) ? noOf.get(`${s.before.raw}|${s.after.raw}`.toUpperCase()) : s.suggested ? 'پیشنهاد' : ''}</small>
-                </button>} />
+                </button> })()} />
           </>}
         </>}
 
+        {warn && steps.length > 0 && (
+          <div className="sb-wwarn" role="alertdialog" aria-label="اختلاف ضخامت بیش از حد مجاز">
+            <header><AlertTriangle size={18} aria-hidden /><b>اختلاف ضخامت دو سر لوله بیش از حد مجاز</b></header>
+            <p>طبق ASME B31.8، پیوست اجباری I (End Preparations for Buttwelding)، بند I-1.2 «Unequal Internal Diameters»، حداکثر اختلاف ضخامت دو سر لوله‌هایی که به هم جوش می‌شوند <b dir="ltr">3/32″ (2.38 mm)</b> است. در این سرجوش‌ها بیشتر است:</p>
+            <ul>{steps.map(({ s, w }) => <li key={s.before.key}><b dir="ltr">{noOf.get(`${s.before.raw}|${s.after.raw}`.toUpperCase())}</b> <span dir="ltr">{s.before.raw} {s.before.thkIn}″ → {s.after.raw} {s.after.thkIn}″</span> · اختلاف <b dir="ltr">{w!.diffIn}″ ({w!.diffMm} mm)</b></li>)}</ul>
+            <p>برای لبه‌سازی (Bevel) این سرجوش‌ها به <b dir="ltr">Fig. I-5 «Acceptable Design for Unequal Wall Thickness»</b> همان استاندارد رجوع شود. یادداشت این موضوع در ستون REMARK صورتجلسهٔ فیت‌آپ می‌نشیند.</p>
+            <label className="sb-wacc"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> مسئولیت ادامهٔ کار را می‌پذیرم؛ لبه‌سازی طبق Fig. I-5 انجام می‌شود.</label>
+            <div className="sb-wbtn">
+              <button type="button" className="im-btn im-btn-sm" onClick={() => setWarn(false)}>بازگشت</button>
+              {steps.length < sel.length && <button type="button" className="im-btn im-btn-sm" onClick={() => { setSel((a) => a.filter((x) => !steps.some((t) => t.s.before.key === x.before.key))); setWarn(false) }}>کنار گذاشتن این {fa(steps.length)} سرجوش</button>}
+              <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!accept} onClick={add}><Check size={14} /> ثبت با قبول مسئولیت</button>
+            </div>
+          </div>
+        )}
         <footer className="py-foot">
           <div className="sb-picked">
             {preview.length === 0 ? <span className="im-helper" style={{ margin: 0 }}>روی دایره‌های «+» بین لوله‌ها بزنید؛ سامانه شمارهٔ سکشن و سرجوش را می‌دهد.</span>
               : preview.slice(0, 6).map((r) => <span key={String(r.jointNo) + r.sec} className="sb-chip"><b>{String(r.jointNo)}</b><small>سکشن {fa(Number(r.sec))} · {String(r.pipeNo2)} ← {String(r.pipeNo)}</small></span>)}
             {preview.length > 6 && <span className="im-helper" style={{ margin: 0 }}>و {fa(preview.length - 6)} سرجوش دیگر</span>}
           </div>
-          <button type="button" className="im-btn im-btn-primary" disabled={!preview.length} onClick={() => { onAdd(preview); setSel([]) }}><Check size={15} /> {inline ? `ثبت ${fa(preview.length)} سرجوش در صورتجلسهٔ فیت‌آپ` : `افزودن ${fa(preview.length)} سرجوش به گزارش`}</button>
+          <button type="button" className="im-btn im-btn-primary" disabled={!preview.length} onClick={add}><Check size={15} /> {inline ? `ثبت ${fa(preview.length)} سرجوش در صورتجلسهٔ فیت‌آپ` : `افزودن ${fa(preview.length)} سرجوش به گزارش`}</button>
         </footer>
     </Shell>
   )

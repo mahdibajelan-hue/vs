@@ -1,5 +1,5 @@
 import { registerKey, type Pipe } from './registers'
-import type { JointRec, StrungPipe } from './sections'
+import type { JointRec, SectionView, StrungPipe } from './sections'
 
 /**
  * The line workbench («میز کار خط»): site work entered on a picture of the line — strings from the depot, bends on a
@@ -26,19 +26,50 @@ export function strungPipes(lines: LineLite[], reports: ReportLite[], pipes: Pip
   return [...byKey.values()]
 }
 
-/** the fit-ups made (with their weld / radiography / coating state); `extra` = rows of a record being written */
+/**
+ * The fit-ups made, with the state of each joint along the line of work: welded → radiography (accepted, or a repair
+ * is needed → repaired → radiographed again) → field-joint coating. `unsigned` lists the minutes behind those steps
+ * that are not approved yet (a section is cleared for lowering only when every step is done AND signed off).
+ * `extra` = rows of a fit-up record being written.
+ */
 export function jointRecords(lines: LineLite[], reports: ReportLite[], exclude?: string, extra: Record<string, unknown>[] = []): JointRec[] {
-  const formOf = formMap(reports), ls = live(lines)
+  const rep = new Map(reports.map((r) => [r.id, r])), ls = live(lines)
   const k = (sec: unknown, no: unknown) => `${registerKey(sec)}|${registerKey(no)}`
-  const welded = new Set<string>(), rtOk = new Set<string>(), rtRep = new Set<string>(), coated = new Set<string>()
+  interface Ev { date: string; r: ReportLite; d: Record<string, unknown> }
+  const welds = new Map<string, Ev>(), rts = new Map<string, Ev[]>(), repairs = new Map<string, Ev[]>(), coats = new Map<string, Ev>()
+  const push = (m: Map<string, Ev[]>, key: string, e: Ev) => m.set(key, [...(m.get(key) ?? []), e])
   for (const l of ls) {
-    const f = formOf.get(l.reportId), d = l.detail, key = k(d.sec, d.weldNo ?? d.jointNo)
-    if (f === 'welding') welded.add(key)
-    else if (f === 'rt_report') (d.result === 'acc' ? rtOk : rtRep).add(key)
-    else if (f === 'fj_coating' && d.result !== 'rej') coated.add(key)
+    const r = rep.get(l.reportId); if (!r) continue
+    const d = l.detail, key = k(d.sec, d.weldNo ?? d.jointNo), e = { date: r.reportDate, r, d }
+    if (r.formKey === 'welding') welds.set(key, e)
+    else if (r.formKey === 'rt_report' && (d.result === 'acc' || d.result === 'rep')) push(rts, key, e)
+    else if (r.formKey === 'weld_repair' && d.repairDone === 'done') push(repairs, key, e)
+    else if (r.formKey === 'fj_coating' && d.result !== 'rej') coats.set(key, e)
   }
-  const rec = (d: Record<string, unknown>, mine: boolean): JointRec => { const key = k(d.sec, d.jointNo); return { before: registerKey(d.pipeNo2), after: registerKey(d.pipeNo), sec: String(d.sec ?? ''), no: String(d.jointNo ?? ''), mine, welded: welded.has(key), rtOk: rtOk.has(key), rtRep: rtRep.has(key) && !rtOk.has(key), coated: coated.has(key) } }
-  return [...ls.filter((l) => l.reportId !== exclude && formOf.get(l.reportId) === 'fitup').map((l) => rec(l.detail, false)), ...extra.filter((d) => d.jointNo || d.pipeNo).map((d) => rec(d, true))]
+  const byDate = (a: Ev, b: Ev) => a.date.localeCompare(b.date)
+  const no = (r: ReportLite) => r.reportNo || r.id
+  const rec = (d: Record<string, unknown>, mine: boolean, fit?: ReportLite): JointRec => {
+    const key = k(d.sec, d.jointNo), w = welds.get(key), c = coats.get(key)
+    // the last radiography decides; a repair counts when it is not older than the last «repair needed»
+    const rt = (rts.get(key) ?? []).sort(byDate), last = rt[rt.length - 1]
+    const rtOk = last?.d.result === 'acc', rtRep = last?.d.result === 'rep'
+    const fix = rtRep ? (repairs.get(key) ?? []).sort(byDate).filter((x) => x.date >= last.date).pop() : undefined
+    const unsigned = [...new Set([fit, w?.r, last?.r, fix?.r, c?.r].filter((r): r is ReportLite => !!r && r.status !== 'approved').map(no))]
+    return { before: registerKey(d.pipeNo2), after: registerKey(d.pipeNo), sec: String(d.sec ?? ''), no: String(d.jointNo ?? ''), mine, welded: !!w, rtOk, rtRep, repaired: !!fix, coated: !!c,
+      ...(rtRep ? { rtDefect: String(last.d.defect ?? ''), rtRepKind: String(last.d.repairKind ?? ''), rtReport: no(last.r), rtReqNo: String(last.d.rtReqNo ?? '') } : {}),
+      ...(w ? { stamps: Object.fromEntries(Object.entries(w.d).filter(([f, v]) => f.startsWith('stamp') && v).map(([f, v]) => [f, String(v)])) } : {}),
+      unsigned }
+  }
+  return [...ls.filter((l) => l.reportId !== exclude && rep.get(l.reportId)?.formKey === 'fitup').map((l) => rec(l.detail, false, rep.get(l.reportId))), ...extra.filter((d) => d.jointNo || d.pipeNo).map((d) => rec(d, true))]
+}
+
+/** where a joint stands in the line of work: the next thing it waits for */
+export type JointStage = 'weld' | 'rt' | 'repair' | 'rert' | 'coat' | 'done'
+export function jointStage(j: JointRec): JointStage {
+  if (!j.welded) return 'weld'
+  if (j.rtRep) return j.repaired ? 'rert' : 'repair'
+  if (!j.rtOk) return 'rt'
+  return j.coated ? 'done' : 'coat'
 }
 
 /** the bends made, by pipe: their two directions (for the mark on the pipe) */
@@ -88,5 +119,69 @@ export function weldRow(j: JointRec, after: StrungPipe | undefined, stamps: Stam
   if (after) { row.lengthM = after.lengthM; if (after.thkIn != null) row.thkIn = after.thkIn; if (after.odIn != null) row.sizeIn = after.odIn }
   for (const [f, v] of Object.entries(stamps)) if (v) row[f] = v
   if (vt) row.vt = vt
+  return row
+}
+
+/* ── radiography, repair, field-joint coating ──────────────────────────────────────────── */
+export interface RtInput { result: 'acc' | 'rep'; repairKind: string; defect: string; rtReqNo: string }
+/** a radiography report row: the joint, the pipe's size and wall, the film's verdict */
+export function rtRow(j: JointRec, after: StrungPipe | undefined, x: RtInput): Record<string, unknown> {
+  const row: Record<string, unknown> = { sec: j.sec, weldNo: j.no, result: x.result }
+  if (x.rtReqNo.trim()) row.rtReqNo = x.rtReqNo.trim()
+  if (after?.odIn != null) row.odIn = after.odIn
+  if (after?.thkIn != null) row.thkIn = after.thkIn
+  if (x.result === 'rep') { if (x.repairKind) row.repairKind = x.repairKind; if (x.defect.trim()) row.defect = x.defect.trim() }
+  return row
+}
+export interface RepairInput { stamp: string; defectType: string; defectLoc: string; vtCheck: 'acc' | 'rej' | '' }
+/** a weld repair row: the repaired joint, who repaired it, the defect (carried from the film) and the visual check */
+export function repairRow(j: JointRec, x: RepairInput): Record<string, unknown> {
+  const row: Record<string, unknown> = { sec: j.sec, weldNo: j.no, repairDone: 'done' }
+  if (x.stamp.trim()) row.stamp = x.stamp.trim()
+  const dt = x.defectType.trim() || [j.rtRepKind, j.rtDefect].filter(Boolean).join(' ')
+  if (dt) row.defectType = dt
+  if (x.defectLoc.trim()) row.defectLoc = x.defectLoc.trim()
+  if (x.vtCheck) row.vtCheck = x.vtCheck
+  if (j.rtReport) row.rtReportNo = j.rtReport
+  if (j.rtReqNo) row.rtReqNo = j.rtReqNo
+  return row
+}
+export interface CoatInput { thk12: number | null; thk3: number | null; thk6: number | null; thk9: number | null; result: 'acc' | 'rej'; remark: string }
+/** a field-joint coating row: the coating thickness at 12, 3, 6 and 9 o'clock and the verdict */
+export function coatRow(j: JointRec, x: CoatInput): Record<string, unknown> {
+  const row: Record<string, unknown> = { sec: j.sec, weldNo: j.no, result: x.result }
+  for (const f of ['thk12', 'thk3', 'thk6', 'thk9'] as const) if (x[f] != null) row[f] = x[f]
+  if (x.remark.trim()) row.remark = x.remark.trim()
+  return row
+}
+
+/* ── lowering ──────────────────────────────────────────────────────────────────────────── */
+/** the sections lowered into the trench, from the lowering minutes («Line/Sec No.» of a «Main» row) */
+export function loweredSections(lines: LineLite[], reports: ReportLite[]): Map<string, { reportNo: string; reportId: string; approved: boolean; date: string }> {
+  const rep = new Map(reports.map((r) => [r.id, r])), out = new Map<string, { reportNo: string; reportId: string; approved: boolean; date: string }>()
+  for (const l of live(lines)) {
+    const r = rep.get(l.reportId)
+    if (r?.formKey !== 'lowering' || l.detail.kind === 'crossing') continue
+    const sec = registerKey(l.detail.lineSec).replace(/^SEC[\s.:-]*/, '')
+    if (sec) out.set(sec, { reportNo: r.reportNo || r.id, reportId: r.id, approved: r.status === 'approved', date: r.reportDate })
+  }
+  return out
+}
+export interface LowerInput {
+  trenchDepthM: number | null; trenchWidthM: number | null; trenchOk: boolean
+  padHeightCm: number | null; padSpacingM: number | null; padOk: boolean
+  holVoltKv: number | null; holidayOk: boolean; remark: string
+}
+/** the lowering & holiday row of one section: its joints and chainage, the trench and padding checks (civil) and the holiday test (coating) */
+export function loweringRow(v: SectionView, x: LowerInput): Record<string, unknown> {
+  const js = v.slots.filter((s) => s.joint).map((s) => s.joint!.no)
+  const first = v.pipes[0], last = v.pipes[v.pipes.length - 1]
+  const lenM = v.pipes.reduce((t, p) => t + p.lengthM, 0)
+  const row: Record<string, unknown> = { kind: 'main', lineSec: String(v.sec), loweredM: Math.round(lenM * 100) / 100, loweredNo: v.pipes.length, holiday: x.holidayOk ? 'acc' : 'rej',
+    trenchOk: x.trenchOk ? 'acc' : 'rej', padOk: x.padOk ? 'acc' : 'rej' }
+  if (js.length) { row.weldFrom = js[0]; row.weldTo = js[js.length - 1] }
+  if (first) { row.kmFrom = first.km; row.kmTo = Math.round((last.km + last.lengthM / 1000) * 1000) / 1000 }
+  for (const f of ['trenchDepthM', 'trenchWidthM', 'padHeightCm', 'padSpacingM', 'holVoltKv'] as const) if (x[f] != null) row[f] = x[f]
+  if (x.remark.trim()) row.remark = x.remark.trim()
   return row
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { bendRow, bendsByPipe, carriedHeader, dayReport, jointRecords, lineEndKm, stampField, strungPipes, weldRow } from './lineWork.ts'
+import { bendRow, bendsByPipe, carriedHeader, coatRow, dayReport, jointRecords, jointStage, loweredSections, loweringRow, lineEndKm, repairRow, rtRow, stampField, strungPipes, weldRow } from './lineWork.ts'
+import { DEFAULT_SECTION_PLAN, lineSections } from './sections.ts'
 import { registerKey } from './registers.ts'
 
 const pipe = (raw, wt, len) => ({ id: raw, projectId: 'p', key: registerKey(raw), raw, entryDate: '2026-10-27', heatNo: '', odIn: 42, wtIn: wt, lengthM: len, grade: '', coating: '', supplier: '', wayBill: '', materialId: null, entryLineId: null, receiptId: null, status: 'in_stock', note: '' })
@@ -41,4 +42,45 @@ assert.equal(bendRow(sp[1], { plan: '', planDeg: null, profile: 'OB', profileDeg
 assert.equal(stampField('Root', 'C'), 'stampRootC')
 assert.deepEqual(weldRow(js[0], sp[1], { stampRoot: 'A1', stampHot: '', stampCapC: '4' }, 'acc'),
   { sec: '3', weldNo: 'J-1', pipeNo: 'SP-2', lengthM: 12.2, thkIn: 0.688, sizeIn: 42, stampRoot: 'A1', stampCapC: '4', vt: 'acc' })
+
+// the line of work after welding: radiography → repair → radiography again → coating, and the minutes behind it
+{
+  const R = (id, formKey, reportDate, status = 'approved', reportNo = id) => ({ id, formKey, reportDate, front: 'F', status, data: {}, reportNo })
+  const rs = [R('S', 'string', '2026-11-01'), R('F', 'fitup', '2026-11-02'), R('W', 'welding', '2026-11-03'), R('T1', 'rt_report', '2026-11-04'), R('P', 'weld_repair', '2026-11-05'),
+    R('T2', 'rt_report', '2026-11-06', 'submitted', 'RT-002'), R('C', 'fj_coating', '2026-11-07')]
+  const L = (id, reportId, detail) => ({ id, reportId, status: 'pending', detail })
+  const base = [L('1', 'S', { pipeNo: 'P1', km: 40, lengthM: 12 }), L('2', 'S', { pipeNo: 'P2', km: 40.012, lengthM: 12 }), L('3', 'S', { pipeNo: 'P3', km: 40.024, lengthM: 12 }),
+    L('4', 'F', { sec: '3', jointNo: 'W1', pipeNo2: 'P1', pipeNo: 'P2' }), L('5', 'F', { sec: '3', jointNo: 'W2', pipeNo2: 'P2', pipeNo: 'P3' }),
+    L('6', 'W', { sec: '3', weldNo: 'W1', stampRoot: 'A1' }), L('7', 'W', { sec: '3', weldNo: 'W2' })]
+  const st = (ls) => Object.fromEntries(jointRecords(ls, rs).map((j) => [j.no, jointStage(j)]))
+  assert.deepEqual(st(base), { W1: 'rt', W2: 'rt' })
+  const withRt = [...base, L('8', 'T1', { sec: '3', weldNo: 'W1', result: 'rep', repairKind: 'RS', defect: 'PO 120' }), L('9', 'T1', { sec: '3', weldNo: 'W2', result: 'acc' })]
+  assert.deepEqual(st(withRt), { W1: 'repair', W2: 'coat' })
+  const j1 = jointRecords(withRt, rs).find((j) => j.no === 'W1')
+  assert.deepEqual([j1.rtDefect, j1.rtRepKind, j1.rtReport, j1.stamps], ['PO 120', 'RS', 'T1', { stampRoot: 'A1' }])
+  assert.deepEqual(repairRow(j1, { stamp: 'A1', defectType: '', defectLoc: 'cm 120', vtCheck: 'acc' }),
+    { sec: '3', weldNo: 'W1', repairDone: 'done', stamp: 'A1', defectType: 'RS PO 120', defectLoc: 'cm 120', vtCheck: 'acc', rtReportNo: 'T1' })
+  const fixed = [...withRt, L('10', 'P', { sec: '3', weldNo: 'W1', repairDone: 'done' })]
+  assert.equal(st(fixed).W1, 'rert') // repaired: radiography again
+  const reshot = [...fixed, L('11', 'T2', { sec: '3', weldNo: 'W1', result: 'acc' })]
+  assert.equal(st(reshot).W1, 'coat')
+  const coated = [...reshot, L('12', 'C', { sec: '3', weldNo: 'W1', result: 'acc' }), L('13', 'C', { sec: '3', weldNo: 'W2', result: 'acc' })]
+  assert.deepEqual(st(coated), { W1: 'done', W2: 'done' })
+  // the work is done but the second radiography minute is not approved: done, not cleared
+  const plan = { ...DEFAULT_SECTION_PLAN, startKm: 38 }
+  const sec = (ls, reps = rs) => lineSections(strungPipes(ls, reps, []), jointRecords(ls, reps), plan)[0]
+  assert.deepEqual([sec(coated).stats.ready, sec(coated).stats.cleared, sec(coated).stats.unsigned], [true, false, ['RT-002']])
+  const signed = rs.map((r) => ({ ...r, status: 'approved' }))
+  assert.equal(sec(coated, signed).stats.cleared, true)
+  assert.equal(sec(withRt).stats.repairs, 1)
+
+  const v = sec(coated)
+  assert.deepEqual(rtRow(v.slots[0].joint, v.slots[0].after, { result: 'rep', repairKind: 'RS', defect: ' PO ', rtReqNo: 'Q-7' }), { sec: '3', weldNo: 'W1', result: 'rep', rtReqNo: 'Q-7', repairKind: 'RS', defect: 'PO' })
+  assert.deepEqual(rtRow(v.slots[0].joint, undefined, { result: 'acc', repairKind: 'RS', defect: 'x', rtReqNo: '' }), { sec: '3', weldNo: 'W1', result: 'acc' })
+  assert.deepEqual(coatRow(v.slots[0].joint, { thk12: 2.1, thk3: null, thk6: 2.4, thk9: 2.2, result: 'acc', remark: '' }), { sec: '3', weldNo: 'W1', result: 'acc', thk12: 2.1, thk6: 2.4, thk9: 2.2 })
+  assert.deepEqual(loweringRow(v, { trenchDepthM: 2.1, trenchWidthM: 1.6, trenchOk: true, padHeightCm: 30, padSpacingM: null, padOk: true, holVoltKv: 15, holidayOk: true, remark: '' }),
+    { kind: 'main', lineSec: '3', loweredM: 36, loweredNo: 3, holiday: 'acc', trenchOk: 'acc', padOk: 'acc', weldFrom: 'W1', weldTo: 'W2', kmFrom: 40, kmTo: 40.036, trenchDepthM: 2.1, trenchWidthM: 1.6, padHeightCm: 30, holVoltKv: 15 })
+  const lw = loweredSections([L('a', 'LW', { kind: 'main', lineSec: 'Sec 3' }), L('b', 'LW', { kind: 'crossing', lineSec: '4' })], [R('LW', 'lowering', '2026-11-09', 'submitted', 'LOW-001')])
+  assert.deepEqual([...lw.keys()], ['3']); assert.equal(lw.get('3').approved, false); assert.equal(lw.get('3').reportNo, 'LOW-001')
+}
 console.log('lineWork ok')

@@ -32,11 +32,15 @@ const FORM_DISC: Record<string, string> = { fitup: 'weld', tie_in: 'weld', lower
 export const disciplineOf = (formKey: string, group: string | undefined, own: Record<string, string> = {}): string => own[formKey] || FORM_DISC[formKey] || GROUP_DISC[group ?? ''] || 'line'
 export const disciplineLabel = (k: string) => DISCIPLINES.find((d) => d.key === k)?.label ?? k
 
-/** the per-form slots: a specialist role takes the person and the title of the form's discipline */
-export const desiredSlots = (roles: SignRole[], discOf: (formKey: string) => string = () => 'line'): SlotRow[] => roles.flatMap((r) => [...new Set(r.forms)].map((f) => {
-  if (!r.specialists) return { formKey: f, slotKey: r.key, label: r.label, party: r.party, userId: r.userId, sort: r.sort, required: r.required }
-  const d = discOf(f)
-  return { formKey: f, slotKey: r.key, label: `${r.label} — ${disciplineLabel(d)}`, party: r.party, userId: r.specialists[d] ?? null, sort: r.sort, required: r.required }
+/** forms checked by a second specialist as well: lowering is signed by the coating inspector (holiday test) AND the civil
+ *  inspector (trench dimensions and padding) */
+export const EXTRA_DISCIPLINES: Record<string, string[]> = { lowering: ['civil'] }
+/** the per-form slots: a specialist role takes the person and the title of the form's discipline (one slot per discipline) */
+export const desiredSlots = (roles: SignRole[], discOf: (formKey: string) => string = () => 'line'): SlotRow[] => roles.flatMap((r) => [...new Set(r.forms)].flatMap((f): SlotRow[] => {
+  if (!r.specialists) return [{ formKey: f, slotKey: r.key, label: r.label, party: r.party, userId: r.userId, sort: r.sort, required: r.required }]
+  const d = discOf(f), sp = r.specialists
+  const slot = (disc: string, key: string): SlotRow => ({ formKey: f, slotKey: key, label: `${r.label} — ${disciplineLabel(disc)}`, party: r.party, userId: sp[disc] ?? null, sort: r.sort, required: r.required })
+  return [slot(d, r.key), ...(EXTRA_DISCIPLINES[f] ?? []).filter((x) => x !== d).map((x) => slot(x, `${r.key}_${x}`))]
 }))
 const same = (a: SlotRow, b: SlotRow) => a.label === b.label && a.party === b.party && a.userId === b.userId && a.sort === b.sort && a.required === b.required
 /** what must change in the slot table so it equals the roles: rows to write, ids to remove */

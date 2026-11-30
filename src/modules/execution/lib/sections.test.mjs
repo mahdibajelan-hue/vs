@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DEFAULT_SECTION_PLAN, fitupRows, lineSections, nextJointNos, sectionOf, sectionOfJoint } from './sections.ts'
+import { DEFAULT_SECTION_PLAN, WALL_STEP_MAX_IN, fitupRows, wallStep, lineSections, nextJointNos, sectionOf, sectionOfJoint } from './sections.ts'
 
 const plan = { ...DEFAULT_SECTION_PLAN, startKm: 38 }
 assert.equal(sectionOf(38, plan), 1)
@@ -18,11 +18,11 @@ assert.deepEqual(secs[0].slots.map((s) => s.kind), ['done', 'free', 'boundary'])
 assert.equal(secs[0].slots[1].suggested, true) // next to the joint already made
 assert.deepEqual(secs[1].slots.map((s) => s.kind), ['free', 'gap']) // D|E free, E|F 36 m apart
 assert.equal(secs[1].slots[0].suggested, true) // no joint yet in the section: its first free slot
-assert.deepEqual(secs[0].stats, { slots: 2, fitted: 1, welded: 1, rtOk: 1, coated: 1, ready: false })
+assert.deepEqual(secs[0].stats, { slots: 2, fitted: 1, welded: 1, rtOk: 1, repairs: 0, coated: 1, ready: false, unsigned: [], cleared: false })
 // a pipe end used elsewhere blocks the slot
 assert.equal(lineSections(pipes, [...joints, { before: 'B', after: 'X', sec: '3', no: 'J-9' }], plan)[0].slots[1].kind, 'blocked')
 // ready: every inner joint made and accepted
-assert.equal(lineSections(pipes.slice(0, 3), [...joints, { before: 'B', after: 'C', sec: '3', no: 'J-8', welded: true, rtOk: true, coated: true }], plan)[0].stats.ready, true)
+assert.equal(lineSections(pipes.slice(0, 3), [...joints, { before: 'B', after: 'C', sec: '3', no: 'J-8', welded: true, rtOk: true, coated: true }], plan)[0].stats.cleared, true) // done, and no minute is waiting for approval
 
 // joint numbers in the project's style, per section
 assert.deepEqual(nextJointNos('3', 2, [{ sec: '3', no: 'J-0007' }, { sec: '3', no: 'J-0002' }]), ['J-0008', 'J-0009'])
@@ -42,3 +42,17 @@ assert.deepEqual(rows, [
 assert.equal(sectionOfJoint('j-0007', [{ sec: '3', no: 'J-0007' }]), '3')
 assert.equal(sectionOfJoint('J-0001', [{ sec: '3', no: 'J-0001' }, { sec: '4', no: 'J-0001' }]), null)
 console.log('sections ok')
+
+// ASME B31.8 App. I-1.2: at most 3/32 in between the two walls welded together
+assert.equal(WALL_STEP_MAX_IN, 0.09375)
+assert.deepEqual(wallStep({ thkIn: 0.562 }, { thkIn: 0.688 }), { diffIn: 0.126, diffMm: 3.2, over: true })
+assert.equal(wallStep({ thkIn: 0.594 }, { thkIn: 0.688 }).over, false) // exactly 3/32″ (0.094″ rounded) is allowed
+assert.equal(wallStep({ thkIn: 0.5 }, { thkIn: 0.59375 }).over, false)
+assert.equal(wallStep({ thkIn: null }, { thkIn: 0.688 }), null)
+{
+  const Q = (k, km, thk) => ({ key: k, raw: k, km, lengthM: 12, thkIn: thk, odIn: 42 })
+  const v = lineSections([Q('A', 40.0, 0.562), Q('B', 40.012, 0.688), Q('C', 40.024, 0.688)], [], { ...DEFAULT_SECTION_PLAN, startKm: 38 })[0]
+  const rows = fitupRows(v.slots, [])
+  assert.match(rows[0].remark, /3\/32″ \(ASME B31.8 App. I-1.2\).*Fig. I-5/)
+  assert.equal(rows[1].remark, undefined)
+}
