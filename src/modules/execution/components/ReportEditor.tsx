@@ -38,7 +38,7 @@ import { PipeYard } from './PipeYard'
 import { BendDir } from './BendDir'
 import { SectionBoard } from './SectionBoard'
 import { DEFAULT_SECTION_PLAN, lineSections, nextJointNos, sectionOf, sectionOfJoint, type SectionPlan } from '../lib/sections'
-import { jointRecords, strungPipes } from '../lib/lineWork'
+import { bendText, bendsByPipe, jointRecords, strungPipes } from '../lib/lineWork'
 import { yardPipes } from '../lib/pipeYard'
 import { ResourceSheet } from './ResourceSheet'
 import { chainText } from '../lib/chainage'
@@ -236,7 +236,17 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
     setCarried(true); setRes(lastRows); setDirty(true)
   }, [carried, editable, lastRows, res, r.formKey])
   const orgName = (id: string | null) => orgs.find((o) => o.id === id)?.name ?? ''
-  const paperCtx = (): PaperCtx => ({ projectName: project?.officialName ?? '', orgName: orgName(head.contractorOrgId || null), signatures: reportSigs, people: ex.people, report: { ...r, ...head, contractorOrgId: head.contractorOrgId || null, data: form && !data.weather && siteDay?.data.weather ? { ...data, weather: siteDay.data.weather } : data }, form, lines: asLines(), resources: asRes().filter(resUsed), stoppages: stops.map((s) => ({ id: s.key, reportId, category: s.category, hours: s.hours, description: s.description, materialId: s.materialId, issueRef: null, responsibility: s.responsibility ?? '', critical: !!s.critical, noticeDate: s.noticeDate ?? null, noticeRef: s.noticeRef ?? '', assessNote: s.assessNote ?? '' })) as Stoppage[], acts: m.actById, prev: before, baseOf: (a: Activity) => m.baseOf(a, head.reportDate), metrics })
+  // the welding / fit-up sheet: each pipe's wall, length, size and bend from the register and the bend records, for rows
+  // written without them (the sheet places a weld's length under its wall's column)
+  const regPipesAll = useEpcStore((x) => x.pipes)
+  const pipeFacts = useMemo(() => {
+    if (r.formKey !== 'welding' && r.formKey !== 'fitup') return undefined
+    const bends = bendsByPipe(m.lines, m.reports), out = new Map<string, { thkIn: number | null; lengthM: number | null; odIn: number | null; bend: string }>()
+    for (const p of regPipesAll) if (p.projectId === m.projectId) out.set(p.key, { thkIn: p.wtIn, lengthM: p.lengthM, odIn: p.odIn, bend: bendText(bends.get(p.key)) })
+    for (const [k, b] of bends) if (!out.has(k)) out.set(k, { thkIn: null, lengthM: null, odIn: null, bend: bendText(b) })
+    return out
+  }, [r.formKey, regPipesAll, m.lines, m.reports, m.projectId])
+  const paperCtx = (): PaperCtx => ({ pipeFacts, projectName: project?.officialName ?? '', orgName: orgName(head.contractorOrgId || null), signatures: reportSigs, people: ex.people, report: { ...r, ...head, contractorOrgId: head.contractorOrgId || null, data: form && !data.weather && siteDay?.data.weather ? { ...data, weather: siteDay.data.weather } : data }, form, lines: asLines(), resources: asRes().filter(resUsed), stoppages: stops.map((s) => ({ id: s.key, reportId, category: s.category, hours: s.hours, description: s.description, materialId: s.materialId, issueRef: null, responsibility: s.responsibility ?? '', critical: !!s.critical, noticeDate: s.noticeDate ?? null, noticeRef: s.noticeRef ?? '', assessNote: s.assessNote ?? '' })) as Stoppage[], acts: m.actById, prev: before, baseOf: (a: Activity) => m.baseOf(a, head.reportDate), metrics })
   const saved = new Set(m.stoppages.filter((x) => x.reportId === reportId).map((x) => x.id))
   const raise = async (s: StopRow) => {
     const mat = s.materialId ? mm.materials.find((x) => x.id === s.materialId) : undefined

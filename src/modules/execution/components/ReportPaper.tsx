@@ -35,6 +35,8 @@ export interface PaperCtx {
   metrics?: MetricRow[]
   /** electronic signatures of the report (frozen images); printed in the template's signature boxes or, without bindings, as a row under the form */
   signatures?: ReportSignature[]
+  /** welding / fit-up sheets: a pipe's wall, length, size and bend (register + bend records), by pipe key */
+  pipeFacts?: Map<string, { thkIn: number | null; lengthM: number | null; odIn: number | null; bend: string }>
 }
 
 const WEATHER_FA: Record<string, string> = { sunny: 'آفتابی', partly: 'نیمه‌ابری', cloudy: 'ابری', rainy: 'بارانی', snowy: 'برفی', stormy: 'طوفانی (باد و خاک)' }

@@ -107,6 +107,9 @@ export function bendRow(p: StrungPipe, b: BendInput): Record<string, unknown> {
     dirLR: deg(b.plan, b.planDeg), dirSO: deg(b.profile, b.profileDeg), ...(b.ovalPct != null ? { ovalPct: b.ovalPct } : {}), ...(b.ovalMm != null ? { ovalMm: b.ovalMm } : {}), result: b.result }
 }
 
+/** a pipe's bend as the sheets write it: «IPR 6° · SB 3°» */
+export const bendText = (b?: { lr: string; so: string }) => (b ? [b.lr, b.so].filter(Boolean).join(' · ') : '')
+
 /* ── welding ───────────────────────────────────────────────────────────────────────────── */
 /** the eight stamp cells of the welding sheet: four passes, on the R and the C side */
 export const PASSES = [{ k: 'Root', fa: 'ریشه' }, { k: 'Hot', fa: 'گرم' }, { k: 'Fill', fa: 'پرکن' }, { k: 'Cap', fa: 'روکش' }] as const
@@ -114,9 +117,10 @@ export const SIDES = [{ k: '', fa: 'سمت R' }, { k: 'C', fa: 'سمت C' }] as 
 export const stampField = (pass: string, side: string) => `stamp${pass}${side}`
 export type Stamps = Record<string, string>
 /** one welding row per joint: the joint, the pipe after it with its facts, the welders' stamps and the visual check */
-export function weldRow(j: JointRec, after: StrungPipe | undefined, stamps: Stamps, vt: 'acc' | 'rej' | ''): Record<string, unknown> {
+export function weldRow(j: JointRec, after: StrungPipe | undefined, stamps: Stamps, vt: 'acc' | 'rej' | '', bend?: { lr: string; so: string }): Record<string, unknown> {
   const row: Record<string, unknown> = { sec: j.sec, weldNo: j.no, pipeNo: after?.raw ?? j.after }
   if (after) { row.lengthM = after.lengthM; if (after.thkIn != null) row.thkIn = after.thkIn; if (after.odIn != null) row.sizeIn = after.odIn }
+  const b = bendText(bend); if (b) row.bendDeg = b
   for (const [f, v] of Object.entries(stamps)) if (v) row[f] = v
   if (vt) row.vt = vt
   return row

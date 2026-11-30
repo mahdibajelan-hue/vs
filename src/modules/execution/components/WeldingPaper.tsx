@@ -3,6 +3,7 @@ import type { PaperCtx } from './ReportPaper'
 import type { ReportLine } from '../types'
 import { mk, usePaperFixes } from './paperFix'
 import { useReportFixes } from '../store/useFixStore'
+import { registerKey } from '../lib/registers'
 
 const ROWS_PER_PAGE = 20
 /** Jalali date written like the paper form: 1402.10.11 */
@@ -19,14 +20,35 @@ export const thicknessSet = (raw: unknown): number[] => {
 }
 
 /** The daily welding report laid out exactly like the paper form: titles, two-line welder-stamp rows (R / C), THK summary and signature boxes — 20 welds per page. */
+/**
+ * The four wall-thickness columns A–D: the minute's own set when every row's wall is in it; otherwise the rows' walls
+ * (thinnest first) completed with the set's — so a weld's length always has its column.
+ */
+export function thicknessColumns(set: number[], rowThk: number[]): number[] {
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.0005
+  const rows = [...new Set(rowThk.filter((t) => t > 0).map((t) => Math.round(t * 1000) / 1000))].sort((a, b) => a - b)
+  if (rows.every((t) => set.some((x) => same(x, t)))) return set
+  const out = rows.slice(0, 4)
+  for (const x of set) if (out.length < 4 && x > 0 && !out.some((t) => same(t, x))) out.push(x)
+  out.sort((a, b) => a - b)
+  while (out.length < 4) out.push(0)
+  return out
+}
+
 export function WeldingPaper({ c }: { c: PaperCtx }) {
   const r = c.report
   usePaperFixes(useReportFixes(r.id))
   const fit = c.form?.key === 'fitup' // the fit-up report is the same sheet without the welder stamps
   const wk = fit ? 'jointNo' : 'weldNo'
-  const thk = thicknessSet(r.data.thkSet)
-  const colOf = (l: ReportLine) => thk.findIndex((t) => t > 0 && Math.abs(t - n(l.detail.thkIn)) < 0.0005)
   const lines = c.lines
+  // a row's pipe facts: as written, else from the pipe register and the bend records
+  const fact = (l: ReportLine) => c.pipeFacts?.get(registerKey(l.detail.pipeNo))
+  const thkOf = (l: ReportLine) => n(l.detail.thkIn) || fact(l)?.thkIn || 0
+  const lenOf = (l: ReportLine) => (d(l, 'lengthM') !== '' ? n(l.detail.lengthM) : fact(l)?.lengthM ?? null)
+  const sizeOf = (l: ReportLine) => d(l, 'sizeIn') || (fact(l)?.odIn != null ? String(fact(l)!.odIn) : '')
+  const bendOf = (l: ReportLine) => d(l, 'bendDeg') || fact(l)?.bend || ''
+  const thk = thicknessColumns(thicknessSet(r.data.thkSet), lines.map(thkOf))
+  const colOf = (l: ReportLine) => thk.findIndex((t) => t > 0 && Math.abs(t - thkOf(l)) < 0.0005)
   const pages = Math.max(1, Math.ceil(lines.length / ROWS_PER_PAGE))
   const pr = (key: string, i: number) => (c.metrics ?? []).filter((m) => m.metric.key === key && Math.abs(n(m.group) - thk[i]) < 0.0005).reduce((s, m) => s + m.prior, 0)
   const priorLen = thk.map((_, i) => pr('len', i)), priorJ = thk.map((_, i) => pr('joints', i))
@@ -38,7 +60,7 @@ export function WeldingPaper({ c }: { c: PaperCtx }) {
       {Array.from({ length: pages }, (_, p) => {
         const slice = lines.slice(p * ROWS_PER_PAGE, (p + 1) * ROWS_PER_PAGE)
         const before = lines.slice(0, p * ROWS_PER_PAGE)
-        const sumLen = (ls: ReportLine[]) => thk.map((_, i) => ls.filter((l) => colOf(l) === i).reduce((s, l) => s + n(l.detail.lengthM), 0))
+        const sumLen = (ls: ReportLine[]) => thk.map((_, i) => ls.filter((l) => colOf(l) === i).reduce((s, l) => s + (lenOf(l) ?? 0), 0))
         const cntJ = (ls: ReportLine[]) => thk.map((_, i) => ls.filter((l) => colOf(l) === i).length)
         const yLen = sumLen(before).map((x, i) => x + priorLen[i]), tLen = sumLen(slice)
         const yJ = cntJ(before).map((x, i) => x + priorJ[i]), tJ = cntJ(slice)
@@ -84,8 +106,8 @@ export function WeldingPaper({ c }: { c: PaperCtx }) {
                     <tr key={r} className="wd-top">
                       {r === 0 && [<td key="a" className="wd-edge" />, <td key="b" className="wd-edge" />, <td key="c" className="wd-edge" />]}
                       <td rowSpan={2} className="wd-pcell">{l ? mk(l, 'pipeNo', d(l, 'pipeNo')) : ''}</td>
-                      {thk.map((_, j) => <td key={j} rowSpan={2}>{l && ci === j && d(l, 'lengthM') !== '' ? mk(l, 'lengthM', n(l.detail.lengthM).toFixed(2)) : ''}</td>)}
-                      <td rowSpan={2}>{l ? mk(l, 'sizeIn', d(l, 'sizeIn')) : ''}</td><td rowSpan={2}>{l ? mk(l, 'bendDeg', d(l, 'bendDeg')) : ''}</td>
+                      {thk.map((_, j) => <td key={j} rowSpan={2}>{l && ci === j && lenOf(l) != null ? mk(l, 'lengthM', lenOf(l)!.toFixed(2)) : ''}</td>)}
+                      <td rowSpan={2}>{l ? mk(l, 'sizeIn', sizeOf(l)) : ''}</td><td rowSpan={2} className="wd-bendv">{l ? mk(l, 'bendDeg', bendOf(l)) : ''}</td>
                       {!fit && <><td className="wd-rc">R</td>{stamp(l, '')}</>}
                       <td rowSpan={2} className="wd-vt">{l ? ({ acc: 'ACC', rej: 'REJ' } as Record<string, string>)[d(l, fit ? 'result' : 'vt')] ?? d(l, fit ? 'result' : 'vt') : ''}</td><td rowSpan={2} className="wd-remark">{l ? mk(l, 'remark', d(l, 'remark')) : ''}</td>
                     </tr>

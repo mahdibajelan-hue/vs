@@ -136,7 +136,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           ? <LineStage mode={mode} sections={lineAll} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
               lastStamps={lastStamps(m.lines, m.reports)} date={date} disabled={!canRecord || busy}
               onBend={(p, b) => commit('bend', [bendRow(p, b)], `خم لولهٔ ${p.raw}`)}
-              onWeld={(js, stamps, vt) => commit('welding', js.map(({ j, after }) => weldRow(j, after, stamps, vt)), `جوش ${fa(js.length)} سرجوش`)}
+              onWeld={(js, stamps, vt) => { const bends = bendsByPipe(m.lines, m.reports); return commit('welding', js.map(({ j, after }) => weldRow(j, after, stamps, vt, after ? bends.get(after.key) : undefined)), `جوش ${fa(js.length)} سرجوش`) }}
               onRt={(xs) => commit('rt_report', xs.map(({ s, x }) => rtRow(s.joint!, s.after, x)), `نتیجهٔ رادیوگرافی ${fa(xs.length)} سرجوش`)}
               onRepair={(xs) => commit('weld_repair', xs.map(({ s, x }) => repairRow(s.joint!, x)), `تعمیر ${fa(xs.length)} سرجوش`)}
               onCoat={(xs) => commit('fj_coating', xs.map(({ s, x }) => coatRow(s.joint!, x)), `عایق ${fa(xs.length)} سرجوش`)} />
@@ -556,12 +556,23 @@ function WeldPanel({ joints, welders, quals, last, date, disabled, onClose, onSa
   // a welder must hold a valid qualification for the wall and size of every joint picked
   const check = (w: { id: string }) => { const qs = quals.filter((q) => q.welderId === w.id) as Parameters<typeof welderQualified>[0]
     const bad = joints.map((s) => welderQualified(qs, { date, thk: s.after.thkIn, dia: s.after.odIn })).find((r) => !r.ok); return bad ? bad.reasons.join('، ') : '' }
-  const put = (raw: string) => { setStamps((x) => ({ ...x, [at]: x[at] === raw ? '' : raw })); const i = cells.findIndex((c) => c.f === at); if (i < cells.length - 1) setAt(cells[i + 1].f) }
+  // on large sizes two welders work each side at once (four on the joint, one per quarter): each cell then holds two stamps, «B4, A1»
+  const [pair, setPair] = useState(false)
+  const inCell = (f: string) => String(stamps[f] ?? '').split(/[,،/]+/).map((x) => x.trim()).filter(Boolean)
+  const next = () => { const i = cells.findIndex((c) => c.f === at); if (i < cells.length - 1) setAt(cells[i + 1].f) }
+  const put = (raw: string) => {
+    if (!pair) { setStamps((x) => ({ ...x, [at]: x[at] === raw ? '' : raw })); next(); return }
+    const cur = inCell(at), has = cur.includes(raw)
+    const list = has ? cur.filter((x) => x !== raw) : cur.length >= 2 ? [cur[1], raw] : [...cur, raw]
+    setStamps((x) => ({ ...x, [at]: list.join(', ') }))
+    if (!has && list.length === 2) next()
+  }
   const filled = Object.values(stamps).filter(Boolean).length
   return (
     <aside className="lw-panel lw-weld im-card" aria-label="مهر جوشکاران">
       <header><div><b>{joints.length === 1 ? `سرجوش ${joints[0].joint!.no}` : `${fa(joints.length)} سرجوش`}</b><small dir="ltr">{joints.slice(0, 6).map((s) => s.joint!.no).join(' · ')}{joints.length > 6 ? ' …' : ''}</small></div><button type="button" className="im-modal-close" onClick={onClose} aria-label="بستن"><X size={15} /></button></header>
-      <p className="lw-note">خانهٔ هر پاس را بزنید و جوشکار را از پایین انتخاب کنید؛ مکان‌نما خودش به خانهٔ بعد می‌رود. {Object.keys(last).length > 0 && <button type="button" className="im-link" onClick={() => setStamps(last)}>مثل آخرین سرجوش جوش‌شده</button>}</p>
+      <label className="lw-pair"><input type="checkbox" checked={pair} onChange={(e) => setPair(e.target.checked)} /> <span>دو جوشکار در هر سمت (چهار جوشکار هم‌زمان روی ربع‌ها) — در هر خانه دو مهر، مثل <bdi dir="ltr">B4, A1</bdi></span></label>
+      <p className="lw-note">خانهٔ هر پاس را بزنید و جوشکار{pair ? 'ان (دو نفر)' : ''} را از پایین انتخاب کنید؛ مکان‌نما {pair ? 'پس از مهر دوم' : 'خودش'} به خانهٔ بعد می‌رود. {Object.keys(last).length > 0 && <button type="button" className="im-link" onClick={() => setStamps(last)}>مثل آخرین سرجوش جوش‌شده</button>}</p>
       <div className="lw-grid" role="grid" aria-label="پاس‌ها">
         <span /> {SIDES.map((s) => <b key={s.k}>{s.fa}</b>)}
         {PASSES.map((p) => <Fragment key={p.k}>
@@ -571,7 +582,7 @@ function WeldPanel({ joints, welders, quals, last, date, disabled, onClose, onSa
       </div>
       <div className="lw-welders" role="listbox" aria-label="جوشکاران">
         {welders.length === 0 ? <span className="im-helper">جوشکاری در شناسنامهٔ جوشکاران پروژه ثبت نشده است.</span> : welders.map((w) => { const why = check(w); return (
-          <button key={w.id} type="button" role="option" aria-selected={stamps[at] === w.raw} className={`lw-welder${why ? ' warn' : ''}`} title={why ? `صلاحیت: ${why}` : w.fullName} onClick={() => put(w.raw)}>
+          <button key={w.id} type="button" role="option" aria-selected={inCell(at).includes(w.raw)} className={`lw-welder${why ? ' warn' : ''}`} title={why ? `صلاحیت: ${why}` : w.fullName} onClick={() => put(w.raw)}>
             <b dir="ltr">{w.raw}</b><small>{w.fullName || '—'}</small>{why && <em>!</em>}
           </button>
         ) })}

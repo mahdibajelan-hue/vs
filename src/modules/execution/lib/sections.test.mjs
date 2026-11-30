@@ -53,8 +53,9 @@ assert.equal(wallStep({ thkIn: null }, { thkIn: 0.688 }), null)
   const Q = (k, km, thk) => ({ key: k, raw: k, km, lengthM: 12, thkIn: thk, odIn: 42 })
   const v = lineSections([Q('A', 40.0, 0.562), Q('B', 40.012, 0.688), Q('C', 40.024, 0.688)], [], { ...DEFAULT_SECTION_PLAN, startKm: 38 })[0]
   const rows = fitupRows(v.slots, [])
-  assert.match(rows[0].remark, /3\/32″ \(ASME B31.8 App. I-1.2\).*Fig. I-5/)
-  assert.equal(rows[1].remark, undefined)
+  assert.match(rows[0].wallNote, /3\/32″ \(ASME B31.8 App. I-1.2\).*Fig. I-5/)
+  assert.equal(rows[0].remark, undefined) // not printed
+  assert.equal(rows[1].wallNote, undefined)
 }
 
 // the whole line from section 1: the empty sections before (and up to) the strung stretch are there too

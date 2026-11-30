@@ -162,7 +162,7 @@ export const wallStepNote = (a: { thkIn: number | null }, b: { thkIn: number | n
 }
 
 /** the fit-up rows a pick adds: section, joint number, the two pipes and the facts of the pipe after the joint (and the
- *  wall-thickness note when the two ends differ by more than 3/32 in) */
+ *  wall-thickness warning, kept with the row, when the two ends differ by more than 3/32 in) */
 export function fitupRows(slots: Slot[], joints: { sec: string; no: string }[]): Record<string, unknown>[] {
   const bySec = new Map<number, Slot[]>()
   for (const s of slots) bySec.set(s.sec, [...(bySec.get(s.sec) ?? []), s])
@@ -171,7 +171,8 @@ export function fitupRows(slots: Slot[], joints: { sec: string; no: string }[]):
     const nos = nextJointNos(String(sec), ss.length, joints)
     ss.sort((a, b) => a.km - b.km).forEach((s, i) => out.push({ km: s.km, row: { sec: String(sec), jointNo: nos[i], pipeNo2: s.before.raw, pipeNo: s.after.raw,
       ...(s.after.lengthM ? { lengthM: s.after.lengthM } : {}), ...(s.after.thkIn != null ? { thkIn: s.after.thkIn } : {}), ...(s.after.odIn != null ? { sizeIn: s.after.odIn } : {}),
-      ...(wallStepNote(s.before, s.after) ? { remark: wallStepNote(s.before, s.after) } : {}) } }))
+      // kept with the row as a warning (its history), not printed: the REMARK column stays the site's own
+      ...(wallStepNote(s.before, s.after) ? { wallNote: wallStepNote(s.before, s.after) } : {}) } }))
   }
   return out.sort((a, b) => a.km - b.km).map((x) => x.row)
 }
