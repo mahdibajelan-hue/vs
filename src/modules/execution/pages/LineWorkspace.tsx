@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ArrowDownToLine, Check, PenLine, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Search, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
+import { ArrowDownToLine, Check, PenLine, Truck, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Search, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useExecutionStore } from '../store/useExecutionStore'
@@ -17,15 +17,17 @@ import { KmInput } from '../components/KmInput'
 import { LineStrip, thicknessColors } from '../components/LineStrip'
 import { SectionBoard } from '../components/SectionBoard'
 import { SectionRail } from '../components/SectionRail'
+import { DeliveryStage } from '../components/DeliveryStage'
 import { ReportEditor } from '../components/ReportEditor'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
 
-type Mode = 'plan' | 'string' | 'bend' | 'fitup' | 'weld' | 'rt' | 'repair' | 'coat' | 'lower'
+type Mode = 'plan' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | 'rt' | 'repair' | 'coat' | 'lower'
 type JointMode = 'weld' | 'rt' | 'repair' | 'coat'
 /** the steps of the line, in the order the work goes; each has its colour, used again on the joints' marks */
 const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse; c: string }[] = [
   { id: 'plan', form: '', label: 'سکشن‌بندی', hint: 'محل برش سکشن‌ها روی کیلومتراژ: از کجا شروع شود، هر سکشن چند متر و حداکثر چند سرجوش', icon: Ruler, c: '#6366f1' },
+  { id: 'entry', form: 'pipe_entry', label: 'ورود لوله', hint: 'کامیون‌ها و تریلی‌هایی که لوله را از کارخانهٔ پوشش می‌آورند: بار هر کامیون با طول و ضخامت بارنامه در دپو تخلیه می‌شود', icon: Truck, c: '#2563eb' },
   { id: 'string', form: 'string', label: 'ریسه از دپو', hint: 'لوله‌ها را دسته‌ای از دپو بردارید و روی خط بچینید', icon: Warehouse, c: '#14b8a6' },
   { id: 'bend', form: 'bend', label: 'خمکاری', hint: 'لوله را روی خط پیدا کنید، جهت و زاویهٔ خم را بزنید', icon: Spline, c: '#ec4899' },
   { id: 'fitup', form: 'fitup', label: 'فیت‌آپ', hint: 'جای سرجوش‌ها را بین لوله‌ها علامت بزنید', icon: GitCommitHorizontal, c: '#10b981' },
@@ -95,6 +97,22 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   const openMinute = (id: string) => useExecutionStore.getState().setFocus(id, 'daily')
   // the minute's paper with its signatures, over the workbench: sign (and send) without leaving the line
   const [paper, setPaper] = useState<string | null>(null)
+  // the gate: what is known of the deliveries (pipe numbers, origins, depots, walls, size)
+  const gate = useMemo(() => {
+    const entryIds = new Set(m.reports.filter((r) => r.formKey === 'pipe_entry').map((r) => r.id))
+    const rows = m.lines.filter((l) => entryIds.has(l.reportId) && l.status !== 'rejected')
+    const uniq = (xs: unknown[]) => [...new Set(xs.map((x) => String(x ?? '').trim()).filter(Boolean))]
+    const heads = m.reports.filter((r) => r.formKey === 'pipe_entry')
+    const sizes = pipeList.map((p) => p.odIn).filter((x): x is number => x != null)
+    const commonSize = sizes.length ? [...sizes.reduce((mm, x) => mm.set(x, (mm.get(x) ?? 0) + 1), new Map<number, number>())].sort((a, b) => b[1] - a[1])[0][0] : null
+    const walls = [...new Set(pipeList.map((p) => p.wtIn).filter((x): x is number => x != null))].sort((a, b) => a - b)
+    return {
+      known: [...pipeList.map((p) => p.raw), ...rows.map((l) => String(l.detail.pipeNo ?? ''))],
+      origins: uniq([...rows.map((l) => l.detail.origin), ...heads.map((r) => r.data?.origin)]),
+      depots: uniq([...rows.map((l) => l.detail.depot), ...heads.map((r) => r.data?.depot)]),
+      walls: walls.length ? walls : [0.406, 0.438, 0.562, 0.688, 0.75], size: commonSize,
+    }
+  }, [m.reports, m.lines, pipeList])
   const welders = regWelders.filter((w) => w.projectId === projectId && w.kind !== 'coater' && w.status === 'active')
 
   return (
@@ -127,6 +145,9 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
       <div className="lw-stage" key={mode}>
         {mode === 'plan' && <PlanStage plan={plan} saved={!!m.settings.sectionPlan} strung={strung} canPlan={ex.can(projectId, 'configure')}
           onSave={async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'سکشن‌بندی پروژه ذخیره شد.' } : { ok: false, text: 'سکشن‌بندی ذخیره نشد.' }); return ok }} onNext={() => setMode('string')} />}
+        {mode === 'entry' && <DeliveryStage key={date} date={date} known={gate.known} origins={gate.origins} depots={gate.depots} thicknesses={gate.walls} defaultSize={gate.size}
+          today={minute ? (m.linesByReport.get(minute.id) ?? []) : []} colors={colors} disabled={!canRecord || busy}
+          onSave={(rows, t) => commit('pipe_entry', rows, `ورود ${fa(rows.length)} شاخه با ${t.truckNo ? `کامیون ${t.truckNo}` : `بارنامهٔ ${t.billNo}`}`)} />}
         {mode === 'string' && <StringStage projectId={projectId} pipeList={pipeList} strung={strung} lines={m.lines} reports={m.reports} colors={colors} disabled={!canRecord || busy}
           onString={(rows, n) => commit('string', rows, `ریسهٔ ${fa(n)} شاخه`)} />}
         {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={lineAll} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}

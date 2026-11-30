@@ -21,7 +21,8 @@ export function yardPipes(pipes: Pipe[], lines: LineLite[], reports: ReportLite[
   return pipes.filter((p) => p.status === 'in_stock' && !strung.has(p.key)).map((p) => {
     const l = p.entryLineId ? line.get(p.entryLineId) : undefined
     const r = l ? rep.get(l.reportId) : undefined
-    const depot = String(r?.data?.depot ?? '').trim() || String(r?.front ?? '').trim() || NO_DEPOT
+    // the row's own depot (each truck of a day may unload at another depot), else the minute's, else its front
+    const depot = String(l?.detail.depot ?? '').trim() || String(r?.data?.depot ?? '').trim() || String(r?.front ?? '').trim() || NO_DEPOT
     return { key: p.key, raw: p.raw, lengthM: p.lengthM, wtIn: p.wtIn, odIn: p.odIn, depot, entryDate: p.entryDate, pending: !!l && l.status === 'pending' }
   }).sort((a, b) => a.entryDate.localeCompare(b.entryDate) || a.raw.localeCompare(b.raw, 'en', { numeric: true })) // first in, first out
 }
