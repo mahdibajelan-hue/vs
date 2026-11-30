@@ -24,6 +24,7 @@ import { RES_COL, byPath, fixPath, type ReportFix } from '../lib/reviewFixes'
 import { FixMark } from './ReviewSheet'
 import { ResourceSheet } from './ResourceSheet'
 import { chainText } from '../lib/chainage'
+import { JALALI_MONTHS, isoToJalali, jalaliWeekday } from '../../../lib/jalali'
 
 export interface PaperCtx {
   projectName: string; orgName: string; people: Map<string, string>
@@ -167,18 +168,27 @@ function ReportPaperBody({ c }: { c: PaperCtx }) {
   const lbl = (m: Record<string, string>) => (v: unknown) => m[String(v ?? '')] ?? '—'
   const n1 = (k: string, unit = '') => (r.data[k] != null && r.data[k] !== '' ? `${fa(Number(r.data[k]), 1)}${unit}` : '—')
   const info: [string, ReactNode][] = [
-    ['تاریخ گزارش', fmtD(r.reportDate)], ['پیمانکار', c.orgName || '—'], ['جبهه کاری', r.front || '—'], ['ایستگاه / محدوده', r.station || '—'],
+    // the site report carries its date in the title block and the contractor in the letterhead
+    ...(form ? ([['تاریخ گزارش', fmtD(r.reportDate)], ['پیمانکار', c.orgName || '—']] as [string, ReactNode][]) : []), ['جبهه کاری', r.front || '—'], ['ایستگاه / محدوده', r.station || '—'],
     ['شیفت', r.shift === 'night' ? 'شب' : 'روز'], ['آب‌وهوا', fx(fixPath.data('weather'), WEATHER_FA[String(r.data.weather ?? '')] ?? '—', lbl(WEATHER_FA))],
     ...(!form ? ([['دمای کمینه (°C)', fx(fixPath.data('tempMin'), n1('tempMin'))], ['دمای بیشینه (°C)', fx(fixPath.data('tempMax'), n1('tempMax'))], ['رطوبت', fx(fixPath.data('humidity'), n1('humidity', '٪'))], ['وضعیت کارگاه', fx(fixPath.data('siteStatus'), SITE_FA[String(r.data.siteStatus ?? '')] ?? '—', lbl(SITE_FA))], ['وضعیت زمین', fx(fixPath.data('groundStatus'), GROUND_FA[String(r.data.groundStatus ?? '')] ?? '—', lbl(GROUND_FA))], ['ساعت کار مفید', fx(fixPath.data('usefulHours'), n1('usefulHours'))]] as [string, ReactNode][]) : []),
     ...(form ? form.header.filter((h) => r.data[h.key] != null && r.data[h.key] !== '').map((h) => [h.label, fx(fixPath.data(h.key), optLabel(form, h.key, r.data[h.key]), (v) => optLabel(form, h.key, v))] as [string, ReactNode]) : []),
   ]
   return (
     <div className="ex-paper mt-printable">
-      <header className="ex-paper-head">
-        <div><small style={{ color: '#4b5563' }}>{c.projectName}</small><h2>{title}</h2>{form && <small style={{ color: '#6b7280' }}>{form.en}</small>}</div>
-        <div style={{ textAlign: 'end', display: 'grid', gap: 2 }}><span>شمارهٔ گزارش: <b>{r.reportNo}</b></span><span>وضعیت: <b>{REPORT_STATUS_LABEL_FA[r.status]}</b></span>{r.completionOf && <span style={{ color: '#9a3412' }}>گزارش تکمیلی</span>}</div>
-      </header>
-      <div className="ex-paper-info">{info.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+      {form ? (
+        <header className="ex-paper-head">
+          <div><small style={{ color: '#4b5563' }}>{c.projectName}</small><h2>{title}</h2><small style={{ color: '#6b7280' }}>{form.en}</small></div>
+          <div style={{ textAlign: 'end', display: 'grid', gap: 2 }}><span>شمارهٔ گزارش: <b>{r.reportNo}</b></span><span>وضعیت: <b>{REPORT_STATUS_LABEL_FA[r.status]}</b></span>{r.completionOf && <span style={{ color: '#9a3412' }}>گزارش تکمیلی</span>}</div>
+        </header>
+      ) : (
+        <header className="ex-site-head">
+          <div className="ex-site-meta"><span>شمارهٔ گزارش: <b>{r.reportNo}</b></span>{r.completionOf && <span style={{ color: '#9a3412' }}>گزارش تکمیلی</span>}</div>
+          <div className="ex-site-title"><small>گزارش روزانه وضعیت کارگاه</small><h2>{c.projectName || title}</h2><span>{dayTitle(r.reportDate)}</span></div>
+          <div className="ex-site-meta end"><span>وضعیت: <b>{REPORT_STATUS_LABEL_FA[r.status]}</b></span></div>
+        </header>
+      )}
+      <div className={`ex-paper-info${form ? '' : ' compact'}`}>{info.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
 
       {!form ? (c.lines.length > 0 &&
         <table>
@@ -258,6 +268,13 @@ function ReportPaperBody({ c }: { c: PaperCtx }) {
       <footer className="ex-paper-foot"><span>نسخهٔ بایگانی — سامانهٔ فرین</span><span>{r.reportNo}{form ? ` · ${FORM_BY_KEY[form.key]?.sheet}` : ''}</span><span>چاپ: {new Date().toLocaleDateString('fa-IR')}</span></footer>
     </div>
   )
+}
+
+const WEEKDAY_FA = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
+/** «سه‌شنبه ۹ آذر ۱۴۰۵»: the report's day, written out */
+function dayTitle(iso: string): string {
+  const j = isoToJalali(iso); if (!j) return fmtD(iso)
+  return `${WEEKDAY_FA[jalaliWeekday(j.jy, j.jm, j.jd)]} ${j.jd.toLocaleString('fa-IR')} ${JALALI_MONTHS[j.jm - 1]} ${j.jy.toLocaleString('fa-IR', { useGrouping: false })}`
 }
 
 export function PaperModal({ c, onClose, side }: { c: PaperCtx; onClose: () => void; /** shown under the paper, not printed: the signatures of the archive view */ side?: ReactNode }) {
