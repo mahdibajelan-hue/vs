@@ -48,7 +48,6 @@ export function WeldingPaper({ c }: { c: PaperCtx }) {
           <div key={p} className="wd-page">
             <table className="wd-head">
               <tbody>
-                <tr className="wd-logos"><td>{c.orgName}</td><td>{c.projectName}</td><td>Consultant</td></tr>
                 <tr><td colSpan={3} className="wd-fa">{c.projectName}</td></tr>
                 <tr><td colSpan={3} className="wd-title">{fit ? 'DAILY FIT UP REPORT' : 'DAILY WELDING REPORT'}</td></tr>
                 <tr><td colSpan={2} className="wd-spec">{String(r.data.pipeSpec ?? '')}</td><td className="wd-wps">WPS NO. :{String(r.data.wpsNo ?? '')}</td></tr>

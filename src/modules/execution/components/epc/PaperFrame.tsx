@@ -8,19 +8,23 @@ import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore
 import { projectParties } from '../../lib/projectParties'
 
 const LABEL: Record<keyof Parties, string> = { employer: 'کارفرما', consultant: 'مشاور', contractor: 'پیمانکار' }
+/** right to left on the page: the consultant, the employer in the middle, the contractor */
+const ORDER: (keyof Parties)[] = ['consultant', 'employer', 'contractor']
 
 /** Official letterhead (names + logos of the three parties) above and the fixed contractual-reservation text below every printed report. The letterhead frozen into the report at first submission is used when present, so old reports keep their historical header. */
-export function PaperFrame({ projectId, letterhead, children }: { projectId: string; letterhead?: Report['letterhead']; children: ReactNode }) {
+export function PaperFrame({ projectId, letterhead, draft, children }: { projectId: string; letterhead?: Report['letterhead']; /** not fully signed yet: «draft — not valid» over the whole paper */ draft?: boolean; children: ReactNode }) {
   const parties = usePartyBrand(projectId, letterhead)
   const legal = useEpcStore((s) => s.legalByProject.get(projectId))
   const available = useEpcStore((s) => s.available)
   useEffect(() => { if (available) void useEpcStore.getState().loadLegal(projectId) }, [available, projectId])
-  const show = (Object.keys(LABEL) as (keyof Parties)[]).filter((k) => parties[k]?.name || parties[k]?.logo)
+  const show = ORDER.filter((k) => parties[k]?.name || parties[k]?.logo)
   return (
-    <div className="mt-printable ex-wrap">
+    <div className={`mt-printable ex-wrap${draft ? ' ex-is-draft' : ''}`}>
+      {draft && <div className="ex-draft-mark" aria-hidden />}
+      {draft && <p className="ex-draft-note">پیش‌نویس — فاقد اعتبار تا تکمیل امضاها</p>}
       {show.length > 0 && (
-        <div className="ex-brand" style={{ gridTemplateColumns: `repeat(${show.length}, 1fr)` }}>
-          {show.map((k) => <div key={k}>{parties[k].logo && <img src={parties[k].logo} alt={`لوگوی ${LABEL[k]}`} />}<b dir="auto">{parties[k].name}</b><small>{LABEL[k]}</small></div>)}
+        <div className="ex-brand" dir="rtl" style={{ gridTemplateColumns: show.map((k) => (k === 'employer' ? '1.25fr' : '1fr')).join(' ') }}>
+          {show.map((k) => <div key={k} className={`ex-brand-${k}`}>{parties[k].logo && <img src={parties[k].logo} alt={`لوگوی ${LABEL[k]}`} />}<b dir="auto">{parties[k].name}</b><small>{LABEL[k]}</small></div>)}
         </div>
       )}
       {children}

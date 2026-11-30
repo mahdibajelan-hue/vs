@@ -19,15 +19,12 @@ const kmTxt = (v: unknown) => chainText(v)
 const tick = (on: boolean) => (on ? '✓' : '')
 const pad = <T,>(n: number, list: T[]): (T | undefined)[] => Array.from({ length: n }, (_, i) => list[i])
 
-function Logos({ c }: { c: PaperCtx }) {
-  return <div className="fp-logos"><div>{c.orgName}</div><div>{c.projectName}</div><div>Consultant</div></div>
-}
 function Sign({ c, left, right }: { c: PaperCtx; left: string; right: string }) {
   const r = c.report, who = (u: string | null) => (u ? c.people.get(u) ?? '' : '')
   return <div className="fp-sign"><div><b>{left}</b><span dir="auto">{who(r.submittedBy ?? r.createdBy)}</span></div><div><b>{right}</b><span dir="auto">{r.reviewedAt && (r.status === 'approved' || r.status === 'partially_approved') ? who(r.reviewedBy) : ''}</span></div></div>
 }
 function Frame({ c, children }: { c: PaperCtx; children: ReactNode }) {
-  return <div className="mt-printable fp-wrap"><div className="fp-page"><Logos c={c} /><div className="fp-proj">{c.projectName}</div>{children}<small className="fp-foot">{c.report.reportNo} · نسخهٔ بایگانی — سامانهٔ فرین</small></div></div>
+  return <div className="mt-printable fp-wrap"><div className="fp-page"><div className="fp-proj">{c.projectName}</div>{children}<small className="fp-foot">{c.report.reportNo} · نسخهٔ بایگانی — سامانهٔ فرین</small></div></div>
 }
 const Notes = ({ c }: { c: PaperCtx }) => <div className="fp-notes"><b>توضیحات:</b> {c.report.notes}</div>
 
@@ -117,7 +114,7 @@ function CoatTest({ c }: { c: PaperCtx }) {
     <div className="mt-printable fp-wrap">
       {sheets.map((l, p) => (
         <div key={p} className="fp-page fp-bo">
-          <div className="fp-bo-head"><div>{c.orgName}</div><div className="fp-proj2">{c.projectName}</div><div>Consultant</div></div>
+          <div className="fp-proj">{c.projectName}</div>
           <div className="fp-bo-meta" dir="ltr"><span>Date:</span><b>{jd(r.reportDate)}</b><span>Contract No.:</span><b>{String(r.data.contractNo ?? '')}</b><span>Form No :</span><b>{String(r.data.formNo ?? '')}</b></div>
           <div className="fp-band fp-title">گزارش عملیات تست پوشش سرجوش</div>
           <div className="fp-bo-row"><span>شماره سرجوش : <b>{d(l, 'weldNo')}</b></span><span>شماره سکشن : <b>{d(l, 'sec')}</b></span><span>ساعت : <b>{d(l, 'testTime')}</b></span></div>
@@ -176,7 +173,6 @@ function StringPaper({ c }: { c: PaperCtx }) {
         const nL = yL.map((x, i) => x + tL[i]), nJ = yJ.map((x, i) => x + tJ[i])
         return (
           <div key={p} className="fp-page" dir="rtl">
-            <div className="fp-logos"><div>{c.orgName}</div><div>{c.projectName}</div><div>Consultant</div></div>
             <div className="fp-proj">{c.projectName}</div>
             <div className="fp-band fp-title">گزارش روزانه عملیات ریسه</div>
             <div className="fp-line"><span>شماره گزارش : <b>{r.reportNo}</b></span><span>صفحه : <b>{fa(p + 1)} از {fa(pages)}</b></span><span>تاریخ : <b>{fmtD(r.reportDate)}</b></span></div>
@@ -217,7 +213,7 @@ function RtRequest({ c }: { c: PaperCtx }) {
         const st = (l: ReportLine | undefined, suf: '' | 'C') => (['Root', 'Hot', 'Fill', 'Cap'] as const).map((k) => <td key={k}>{d(l, `stamp${k}${suf}`)}</td>)
         return (
           <div key={p} className="fp-page" dir="ltr">
-            <div className="fp-logos"><div>{c.orgName}</div><div>{c.projectName}</div><div>Consultant</div></div>
+            <div className="fp-proj">{c.projectName}</div>
             <div className="fp-band fp-title fp-en">Radioghraphy Request - Full</div>
             <div className="fp-rt-line"><span><b>Project :</b> {c.projectName}</span><b>{String(r.data.pipeSpec ?? '')}</b></div>
             <div className="fp-rt-line"><span><b>Date :</b> {jd(r.reportDate)}</span><span><b>REQ NO:</b> {String(r.data.reqNo ?? '')}</span><span><b>PAGE:</b> {p + 1} <b>OF</b> {pages}</span></div>
@@ -250,8 +246,8 @@ function PipeEntry({ c }: { c: PaperCtx }) {
         const rows = pad(PER, c.lines.slice(p * PER, (p + 1) * PER))
         return (
           <div key={p} className="fp-page" dir="rtl">
-            <div className="fp-logos"><div>{c.orgName}</div><div>{c.projectName}</div><div>Consultant</div></div>
-            <div className="fp-line fp-meta3"><span>شماره گزارش <b>{r.reportNo}</b></span><span className="fp-grow">صورتجلسه ورود لوله‌های ۳۰ اینچ به کارگاه</span><span>تاریخ تنظیم : <b>{fmtD(r.reportDate)}</b></span></div>
+            <div className="fp-proj">{c.projectName}</div>
+            <div className="fp-line fp-meta3"><span>شماره گزارش <b>{r.reportNo}</b></span><span className="fp-grow">صورتجلسه ورود لوله‌های ۳۰ اینچ به کارگاه</span><span>تاریخ گزارش : <b>{fmtD(r.reportDate)}</b></span></div>
             <table className="fp-tbl fp-pe" dir="ltr">
               <thead><tr><th>ردیف</th><th>شماره<br />WAY BILL</th><th>شماره لوله</th><th>طول بارنامه<br />(m)</th><th>ضخامت<br />(in)</th><th>سایز<br />(in)</th><th>شماره بارنامه</th><th>شماره کامیون</th><th>تاریخ بارگیری</th><th>تاریخ تخلیه</th><th className="fp-wide">وضعیت</th></tr></thead>
               <tbody>{rows.map((l, i) => <tr key={i} className={i === c.lines.length - p * PER && c.lines.length > 0 ? 'fp-strike' : undefined}><td>{p * PER + i + 1}</td><td>{mk(l, 'wayBill', d(l, 'wayBill'))}</td><td>{mk(l, 'pipeNo', d(l, 'pipeNo'))}</td><td>{mk(l, 'lengthM', l && l.detail.lengthM !== '' && l.detail.lengthM != null ? Number(l.detail.lengthM).toFixed(2) : '')}</td><td>{mk(l, 'thkIn', l && l.detail.thkIn !== '' && l.detail.thkIn != null ? `${Number(l.detail.thkIn).toFixed(3)}"` : '')}</td><td>{mk(l, 'sizeIn', d(l, 'sizeIn'))}</td><td>{mk(l, 'billNo', d(l, 'billNo'))}</td><td>{mk(l, 'truckNo', d(l, 'truckNo'))}</td><td>{jd2(l?.detail.loadDate)}</td><td>{jd2(l?.detail.unloadDate)}</td><td>{mk(l, 'status', d(l, 'status'))}</td></tr>)}</tbody>
@@ -290,7 +286,7 @@ function Lowering({ c }: { c: PaperCtx }) {
   return (
     <div className="mt-printable fp-wrap">
       <div className="fp-page fp-low" dir="ltr">
-        <div className="fp-low-head"><div>{c.orgName}</div><div className="fp-low-t">{c.projectName}</div><div>Consultant</div></div>
+        <div className="fp-proj">{c.projectName}</div>
         <div className="fp-low-row"><span><b>Contract No.:</b> {String(r.data.contractNo ?? '')}</span><span className="fp-band2">ITP PIPELINE</span><span><b>Form No.:</b> {String(r.data.formNo ?? '')}</span></div>
         <div className="fp-low-title">Lowering and Holiday Report</div>
         <div className="fp-low-info"><span><b>Specification Refrence:</b> {String(r.data.specRef ?? '')}</span><span><b>Report No:</b> {r.reportNo}</span><span><b>Date:</b> {jd(r.reportDate)}</span></div>
@@ -345,7 +341,6 @@ function TieIn({ c }: { c: PaperCtx }) {
   return (
     <div className="mt-printable fp-wrap">
       <div className="fp-page" dir="rtl">
-        <div className="fp-logos"><div>{c.orgName}</div><div>{c.projectName}</div><div>Consultant</div></div>
         <div className="fp-proj">{c.projectName}</div>
         <div className="fp-band fp-title">گزارش روزانه عملیات TIE- IN &amp; CONNECTION</div>
         <div className="fp-line fp-meta3"><span>شماره گزارش : <b>{r.reportNo}</b></span><span>تاریخ گزارش : <b>{fmtD(r.reportDate)}</b></span></div>

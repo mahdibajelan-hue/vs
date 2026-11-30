@@ -52,7 +52,9 @@ export function ReportPaper({ c }: { c: PaperCtx }) {
   useEffect(() => { if (letterhead === undefined) void useExecutionStore.getState().loadLetterhead(c.report.id) }, [letterhead, c.report.id])
   const settings = useExecutionStore((s) => s.settingsByProject.get(c.report.projectId))
   const [preview, setPreview] = useState(false)
-  const slotKeys = useFormSlots(c.report.projectId, c.report.formKey).map((x) => x.slotKey)
+  const slots = useFormSlots(c.report.projectId, c.report.formKey), slotKeys = slots.map((x) => x.slotKey)
+  // issued once every required signature is on it (a form without signature slots: once approved); until then a draft
+  const draft = !isIssued(c.report, slots, c.signatures)
   const approved = c.form ? templates.find((t) => t.formKey === c.form!.key && t.status === 'approved') : undefined
   // the built-in paper stays the default for every form; the approved sheet is used only when the form was switched to template mode after its conformity was signed, or for an explicit experimental preview
   const choice = paperChoice({ mode: c.form ? printModeOf(settings, c.form.key) : 'legacy', hasApproved: !!approved, preview })
@@ -81,9 +83,15 @@ export function ReportPaper({ c }: { c: PaperCtx }) {
       )}
       {letterhead === undefined
         ? <p className="im-helper" role="status" style={{ padding: 16 }}>در حال خواندن سربرگ گزارش…</p>
-        : <PaperFrame projectId={c.report.projectId} letterhead={letterhead}><div className={slotKeys.length ? 'ex-has-slots' : undefined}><ReportPaperBody c={c} /><FixesTable reportId={c.report.id} /><SignatureRow c={c} /></div></PaperFrame>}
+        : <PaperFrame projectId={c.report.projectId} letterhead={letterhead} draft={draft}><div className={slotKeys.length ? 'ex-has-slots' : undefined}><ReportPaperBody c={c} /><FixesTable reportId={c.report.id} /><SignatureRow c={c} /></div></PaperFrame>}
     </>
   )
+}
+/** the paper is issued (valid) when every required signature slot is signed; a form without slots, when it is approved */
+export function isIssued(r: { status: string }, slots: { slotKey: string; required: boolean }[], signatures?: { slotKey: string }[]) {
+  const need = slots.filter((x) => x.required)
+  if (!need.length) return r.status === 'approved'
+  return need.every((x) => signatures?.some((g) => g.slotKey === x.slotKey))
 }
 /** the approved sheet holds every signature itself: bound «sign:» cells, or caption + empty box found on the sheet */
 export function sheetCarriesSigns(t: FormTemplateRow, slotKeys: string[]) {
@@ -96,8 +104,12 @@ export function sheetCarriesSigns(t: FormTemplateRow, slotKeys: string[]) {
  *  boxes stay empty for a wet signature. A form without defined slots prints the signatures it has. */
 export function SignatureRow({ c }: { c: PaperCtx }) {
   const slots = useFormSlots(c.report.projectId, c.report.formKey)
-  if (!slots.length) return <SignatureStrip signatures={c.signatures} />
+  // the date the report was drawn up (first sent, else written) — the report's own day is at the top of the paper
+  const prepared = (c.report.submittedAt ?? c.report.createdAt ?? '').slice(0, 10)
+  const head = <div className="ex-sign-meta"><span>تاریخ تنظیم گزارش: <b>{prepared ? fmtD(prepared) : '—'}</b></span><span>شمارهٔ گزارش: <b dir="ltr">{c.report.reportNo}</b></span></div>
+  if (!slots.length) return <div className="ex-sign-block">{head}<SignatureStrip signatures={c.signatures} /></div>
   return (
+    <div className="ex-sign-block">{head}
     <div className="ex-sign-row" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>
       {slots.map((sl) => { const g = c.signatures?.find((x) => x.slotKey === sl.slotKey)
         return (
@@ -108,6 +120,7 @@ export function SignatureRow({ c }: { c: PaperCtx }) {
             <small>{g ? fmtD(g.signedAt.slice(0, 10)) : 'تاریخ و امضا'}</small>
           </div>
         ) })}
+    </div>
     </div>
   )
 }
