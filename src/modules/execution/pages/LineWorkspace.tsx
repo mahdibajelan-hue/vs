@@ -130,6 +130,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
         {mode === 'string' && <StringStage projectId={projectId} pipeList={pipeList} strung={strung} lines={m.lines} reports={m.reports} colors={colors} disabled={!canRecord || busy}
           onString={(rows, n) => commit('string', rows, `ریسهٔ ${fa(n)} شاخه`)} />}
         {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={lineAll} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}
+          onBounds={ex.can(projectId, 'configure') ? async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'طول سکشن تغییر کرد؛ سکشن‌بندی پروژه به‌روز شد.' } : { ok: false, text: 'تغییر طول سکشن ذخیره نشد.' }); return ok } : undefined}
           onAdd={(rows) => { if (canRecord) void commit('fitup', rows, `${fa(rows.length)} سرجوش فیت‌آپ`) }} /> : <Empty />)}
         {(mode === 'bend' || mode === 'weld' || mode === 'rt' || mode === 'repair' || mode === 'coat') && (sections.length
           ? <LineStage mode={mode} sections={lineAll} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
@@ -588,7 +589,7 @@ function WeldPanel({ joints, welders, quals, last, date, disabled, onClose, onSa
 function PlanStage({ plan, saved, strung, canPlan, onSave, onNext }: { plan: SectionPlan; saved: boolean; strung: StrungPipe[]; canPlan: boolean; onSave: (p: SectionPlan) => Promise<boolean>; onNext: () => void }) {
   const [d, setD] = useState<SectionPlan>(plan)
   const [busy, setBusy] = useState(false)
-  const changed = d.startKm !== plan.startKm || d.lengthM !== plan.lengthM || d.maxJoints !== plan.maxJoints
+  const changed = d.startKm !== plan.startKm || d.lengthM !== plan.lengthM || d.maxJoints !== plan.maxJoints || JSON.stringify(d.bounds ?? {}) !== JSON.stringify(plan.bounds ?? {})
   const preview = useMemo(() => lineSections(strung, [], d), [strung, d])
   // the sections over the strung line, or the first five from the start when nothing is strung yet
   const shown = allSections(preview, d, 5).map((v) => ({ sec: v.sec, fromKm: v.fromKm, toKm: v.toKm, pipes: v.pipes.length }))
@@ -620,6 +621,11 @@ function PlanStage({ plan, saved, strung, canPlan, onSave, onNext }: { plan: Sec
           </div>
         ))}
       </div>
+      {Object.keys(d.bounds ?? {}).length > 0 && (
+        <div className="lw-bounds"><b>انتهای سکشن‌هایی که روی کار جابه‌جا شده‌اند</b>
+          <ul>{Object.entries(d.bounds!).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, km]) => <li key={k}>سکشن {fa(Number(k))}: تا کیلومتر <bdi dir="ltr">{chainText(km)}</bdi> {canPlan && <button type="button" className="im-link" onClick={() => { const b = { ...d.bounds }; delete b[k]; setD({ ...d, bounds: b }) }}>بازگشت به طول عادی</button>}</li>)}</ul>
+        </div>
+      )}
       {saved && changed && <p className="lw-note">تغییر سکشن‌بندی فقط شمارهٔ سکشنِ سرجوش‌های تازه را عوض می‌کند؛ سرجوش‌های ثبت‌شده شمارهٔ سکشن خود را نگه می‌دارند.</p>}
     </div>
   )

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, Check, GitCommitHorizontal, Settings2, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, Check, GitCommitHorizontal, Settings2, Sparkles, X } from 'lucide-react'
 import { fa } from './common'
 import { KmInput } from './KmInput'
 import { LineStrip, thicknessColors } from './LineStrip'
 import { SectionRail } from './SectionRail'
 import { chainText } from '../lib/chainage'
-import { fitupRows, wallStep, type SectionPlan, type SectionView, type Slot } from '../lib/sections'
+import { fitupRows, moveSectionEnd, wallStep, type SectionPlan, type SectionView, type Slot } from '../lib/sections'
 
 const slotId = (s: Slot) => `${s.before.key}|${s.after.key}`
 
@@ -16,10 +16,11 @@ const slotId = (s: Slot) => `${s.before.key}|${s.after.key}`
  * open for the radiography crawler. Picking gives each joint its section and the section's next joint number, and
  * the fit-up rows get the two pipes and the facts of the pipe after the joint from the register.
  */
-export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, onClose, inline }: {
+export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, onClose, inline, onBounds }: {
   sections: SectionView[]; plan: SectionPlan; joints: { sec: string; no: string }[]
   canPlan: boolean; onPlan: (p: SectionPlan) => Promise<boolean>; onAdd: (rows: Record<string, unknown>[]) => void; onClose?: () => void
   /** drawn inside a page (the line workbench) instead of over it */ inline?: boolean
+  /** moves a section's end by a few pipes (the line workbench, with the right to configure the project) */ onBounds?: (p: SectionPlan) => Promise<boolean>
 }) {
   const thkColor = useMemo(() => thicknessColors(sections.flatMap((s) => s.pipes.map((p) => p.thkIn))), [sections])
   // open on the section where the fit-up front stands: the first with a suggested free place after joints already made
@@ -35,6 +36,7 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
   const [accept, setAccept] = useState(false)
   // the joint place whose thickness warning was opened by a click on its mark
   const [tip, setTip] = useState<Slot | null>(null)
+  const [resize, setResize] = useState<{ dir: 1 | -1; n: number } | null>(null)
   const steps = useMemo(() => sel.map((s) => ({ s, w: wallStep(s.before, s.after) })).filter((x) => x.w?.over), [sel])
   const add = () => { if (steps.length && !warn) { setAccept(false); setWarn(true); return } onAdd(preview); setSel([]); setWarn(false) }
   const v = sections.find((s) => s.sec === cur) ?? sections[0]
@@ -98,8 +100,29 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
               {v.stats.cleared ? <span className="sb-ready"><Check size={13} /> همهٔ عملیات انجام و صورتجلسه‌ها تأیید شده — آمادهٔ لوله‌گذاری</span>
                 : v.stats.ready && <span className="sb-warn">عملیات کامل است؛ {fa(v.stats.unsigned.length)} صورتجلسه هنوز تأیید نشده</span>}
               {v.stats.fitted + sel.filter((x) => x.sec === v.sec).length > plan.maxJoints && <span className="sb-warn">بیش از {fa(plan.maxJoints)} سرجوش در این سکشن</span>}
+              {onBounds && <button type="button" className="im-btn im-btn-sm sb-resize-btn" aria-expanded={!!resize} onClick={() => setResize(resize ? null : { dir: 1, n: 2 })}><ArrowLeftRight size={13} /> تغییر طول سکشن</button>}
             </div>
 
+            {resize && onBounds && (() => {
+              const r = moveSectionEnd(plan, sections, v.sec, resize.dir * resize.n)
+              return (
+                <div className="sb-resize" role="group" aria-label={`تغییر طول سکشن ${v.sec}`}>
+                  <span className="lw-res" role="radiogroup" aria-label="جهت">
+                    <button type="button" role="radio" aria-checked={resize.dir === 1} className={resize.dir === 1 ? 'on acc' : ''} onClick={() => setResize({ ...resize, dir: 1 })}>بلندتر: لوله از سکشن {fa(v.sec + 1)} بیاید</button>
+                    <button type="button" role="radio" aria-checked={resize.dir === -1} className={resize.dir === -1 ? 'on rej' : ''} onClick={() => setResize({ ...resize, dir: -1 })}>کوتاه‌تر: لوله به سکشن {fa(v.sec + 1)} برود</button>
+                  </span>
+                  <label className="sb-resize-n"><span>تعداد شاخه</span><input type="number" min={1} max={20} value={resize.n} onChange={(e) => setResize({ ...resize, n: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })} /></label>
+                  {'error' in r ? <p className="sb-warn" style={{ margin: 0 }}>{r.error}</p> : <>
+                    <p className="sb-resize-note">لوله‌های <bdi dir="ltr">{r.moved.map((p) => p.raw).join('، ')}</bdi> {resize.dir === 1 ? `از سکشن ${fa(v.sec + 1)} به سکشن ${fa(v.sec)}` : `از سکشن ${fa(v.sec)} به سکشن ${fa(v.sec + 1)}`} می‌روند؛
+                      انتهای سکشن {fa(v.sec)} (محل تای‌این) می‌شود کیلومتر <bdi dir="ltr">{chainText(r.plan.bounds![String(v.sec)])}</bdi>.
+                      {r.recorded.length > 0 && <b className="sb-warn"> {fa(r.recorded.length)} سرجوش فیت‌آپ‌شده (<bdi dir="ltr">{r.recorded.map((j) => j.no).join('، ')}</bdi>) در این بازه هست؛ شمارهٔ سکشن نوشته‌شده در صورتجلسه‌هایشان عوض نمی‌شود و در صورت نیاز همان‌جا اصلاح شود.</b>}</p>
+                    <span className="sb-wbtn">
+                      <button type="button" className="im-btn im-btn-sm" onClick={() => setResize(null)}>انصراف</button>
+                      <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={busy} onClick={async () => { setBusy(true); const ok = await onBounds(r.plan); setBusy(false); if (ok) { setResize(null); setSel([]) } }}><Check size={14} /> ثبت طول جدید سکشن</button>
+                    </span>
+                  </>}
+                </div>
+              ) })()}
             <div className="sb-tools">
               <span className="py-q"><span>انتخاب</span><input type="number" min={1} max={100} value={quick} onChange={(e) => setQuick(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} aria-label="تعداد سرجوش برای انتخاب سریع" />
                 <button type="button" className="im-btn im-btn-sm" disabled={!pending} onClick={() => pickNext(quick)}><Sparkles size={13} /> سرجوش بعدی از جبههٔ کار</button></span>

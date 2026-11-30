@@ -19,7 +19,8 @@ import { LINE_STATUS_LABEL_FA, REPORT_STATUS_LABEL_FA } from '../types'
 import { Chip } from '../../finance/components/fn'
 import { GitCommitHorizontal, Warehouse } from 'lucide-react'
 import { LineStatusChip, ReportStatusChip, fa } from './common'
-import { PaperModal, type PaperCtx } from './ReportPaper'
+import { useAuthStore } from '../../../store/useAuthStore'
+import { isIssued, PaperModal, type PaperCtx } from './ReportPaper'
 import { ActionLines } from './ActionLines'
 import { SignaturesCard } from './SignaturesCard'
 import { ReportPhotos } from '../photos/PhotoParts'
@@ -93,6 +94,8 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
   const [paper, setPaper] = useState(false)
   const [showHist, setShowHist] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [editAsk, setEditAsk] = useState(false)
+  const meId = useAuthStore((x) => x.session?.user.id), isAdminUser = useAuthStore((x) => Boolean(x.profile?.isAdmin))
   const [resSheet, setResSheet] = useState(false) // manpower / machinery shown as the printed sheet instead of the entry panel
 
   const canRecord = ex.can(m.projectId, 'record')
@@ -453,7 +456,21 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
   const signs = <SignaturesCard report={{ id: reportId, projectId: m.projectId, formKey: r.formKey, status: r.status }} dirty={dirty} beforeSend={beforeSend} />
 
   // the archive / workbench view: the paper, and beside it the signatures — sign (and send) without opening the entry tables
-  if (paperOnly) return <PaperModal c={paperCtx()} onClose={onClose} side={<>
+  // «ویرایش» from the paper: a report not fully signed opens in its entry page (rows, steps, signatures); a fully signed one
+  // is final — only the head of supervision reopens it, with an amendment that clears every signature
+  const slotsOfForm = slotsAll.filter((x) => x.projectId === m.projectId && x.formKey === r.formKey && x.active)
+  const issued = isIssued(r, slotsOfForm, reportSigs)
+  const finalSlot = slotsOfForm.filter((x) => x.required && x.party !== 'contractor').sort((a, b) => b.sort - a.sort)[0]
+  const isHead = isAdminUser || (!!finalSlot && finalSlot.userId === meId)
+  const goEdit = () => { onClose(); ex.setFocus(reportId, issued ? 'review' : 'daily') }
+  if (paperOnly) return <PaperModal c={paperCtx()} onClose={onClose} onEdit={issued ? () => setEditAsk(true) : goEdit} side={<>
+    {editAsk && <div className="im-card ex-editask" role="alertdialog" aria-label="ویرایش صورتجلسهٔ امضاشده">
+      <b>این صورتجلسه همهٔ امضاها را دارد و نهایی است.</b>
+      <p>ویرایش آن فقط با «اصلاحیه» ممکن است که <b>سرپرست دستگاه نظارت</b> باز می‌کند. با ثبت اصلاحیه <b>همهٔ امضاها پاک می‌شود</b> (در سابقه می‌ماند) و صورتجلسه دوباره از اول به گردش امضا می‌رود.</p>
+      {isHead
+        ? <span className="ex-editask-btns"><button type="button" className="im-btn" onClick={() => setEditAsk(false)}>انصراف</button><button type="button" className="im-btn im-btn-primary" onClick={goEdit}>رفتن به ثبت اصلاحیه</button></span>
+        : <span className="ex-editask-btns"><span className="im-helper" style={{ margin: 0 }}>شما سرپرست دستگاه نظارتِ این فرم نیستید؛ برای اصلاح، از ایشان بخواهید اصلاحیه باز کنند.</span><button type="button" className="im-btn" onClick={() => setEditAsk(false)}>بستن</button></span>}
+    </div>}
     {issues && <IssuePanel title={issues.title} items={issues.items} onClose={() => setIssues(null)} />}
     <SignaturesCard report={{ id: reportId, projectId: m.projectId, formKey: r.formKey, status: r.status }} beforeSend={beforeSend} />
   </>} />

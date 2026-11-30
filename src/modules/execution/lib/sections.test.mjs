@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DEFAULT_SECTION_PLAN, allSections, WALL_STEP_MAX_IN, fitupRows, wallStep, lineSections, nextJointNos, sectionOf, sectionOfJoint } from './sections.ts'
+import { DEFAULT_SECTION_PLAN, allSections, moveSectionEnd, sectionRange, WALL_STEP_MAX_IN, fitupRows, wallStep, lineSections, nextJointNos, sectionOf, sectionOfJoint } from './sections.ts'
 
 const plan = { ...DEFAULT_SECTION_PLAN, startKm: 38 }
 assert.equal(sectionOf(38, plan), 1)
@@ -64,4 +64,24 @@ assert.equal(wallStep({ thkIn: null }, { thkIn: 0.688 }), null)
   const all = allSections(strungAt40, plan0)
   assert.deepEqual([all.length, all[0].sec, all[0].fromKm, all[0].pipes.length, all[40].pipes.length], [41, 1, 0, 0, 1])
   assert.equal(allSections([], plan0, 5).length, 5)
+}
+
+// a section made longer or shorter on site by a few pipes: the end moves to a pipe's start, the pipes change section
+{
+  const plan0 = { ...DEFAULT_SECTION_PLAN, startKm: 0 }
+  const P2 = (k, km) => ({ key: k, raw: k, km, lengthM: 12, thkIn: 0.562, odIn: 42 })
+  const pipes = [P2('A', 0.964), P2('B', 0.976), P2('C', 0.988), P2('D', 1.0), P2('E', 1.012), P2('F', 1.024), P2('G', 1.036)]
+  const v0 = lineSections(pipes, [{ before: 'D', after: 'E', sec: '2', no: 'W1' }], plan0)
+  assert.deepEqual(v0.map((v) => v.pipes.map((p) => p.key).join('')), ['ABC', 'DEFG'])
+  const longer = moveSectionEnd(plan0, v0, 1, 2) // take D and E into section 1
+  assert.equal(longer.plan.bounds['1'], 1.024)
+  assert.deepEqual(longer.moved.map((p) => p.key), ['D', 'E'])
+  assert.deepEqual(longer.recorded.map((j) => j.no), ['W1']) // the fit-up between D and E was recorded in section 2
+  const v1 = lineSections(pipes, [], longer.plan)
+  assert.deepEqual(v1.map((v) => v.pipes.map((p) => p.key).join('')), ['ABCDE', 'FG'])
+  assert.deepEqual(sectionRange(2, longer.plan), { fromKm: 1.024, toKm: 2 })
+  const shorter = moveSectionEnd(longer.plan, v1, 1, -3) // give C, D, E back
+  assert.deepEqual(lineSections(pipes, [], shorter.plan).map((v) => v.pipes.map((p) => p.key).join('')), ['AB', 'CDEFG'])
+  assert.match(moveSectionEnd(plan0, v0, 1, 4).error, /دست‌کم یک لوله/)
+  assert.match(moveSectionEnd(plan0, v0, 1, -3).error, /دست‌کم یک لوله/)
 }

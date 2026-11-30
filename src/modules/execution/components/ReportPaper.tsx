@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useFormSlots } from './useFormSlots'
-import { FileDown, FileSpreadsheet, Printer } from 'lucide-react'
+import { FileDown, FileSpreadsheet, PenLine, Printer } from 'lucide-react'
 import { exportPaperPdf, exportReportXlsx, printPaper } from '../lib/paperExport'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { fmtD } from '../../finance/components/fn'
@@ -277,7 +277,7 @@ function dayTitle(iso: string): string {
   return `${WEEKDAY_FA[jalaliWeekday(j.jy, j.jm, j.jd)]} ${j.jd.toLocaleString('fa-IR')} ${JALALI_MONTHS[j.jm - 1]} ${j.jy.toLocaleString('fa-IR', { useGrouping: false })}`
 }
 
-export function PaperModal({ c, onClose, side }: { c: PaperCtx; onClose: () => void; /** shown under the paper, not printed: the signatures of the archive view */ side?: ReactNode }) {
+export function PaperModal({ c, onClose, side, onEdit }: { c: PaperCtx; onClose: () => void; /** shown under the paper, not printed: the signatures of the archive view */ side?: ReactNode; /** the archive's «ویرایش»: to the report's entry page */ onEdit?: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState<'' | 'pdf' | 'xlsx' | 'print'>('')
   const title = c.form ? c.form.title : 'گزارش وضعیت کارگاه'
@@ -297,6 +297,7 @@ export function PaperModal({ c, onClose, side }: { c: PaperCtx; onClose: () => v
             <button className="im-btn im-btn-primary" disabled={!!busy} onClick={() => void print()}><Printer size={14} /> {busy === 'print' ? 'آماده‌سازی چاپ…' : 'چاپ'}</button>
             <button className="im-btn" disabled={!!busy} onClick={() => void savePdf()}><FileDown size={14} /> {busy === 'pdf' ? 'در حال ساخت PDF…' : 'ذخیرهٔ PDF'}</button>
             <button className="im-btn" disabled={!!busy} onClick={() => void saveXlsx()} title="فقط داده‌ها، بدون امضا"><FileSpreadsheet size={14} /> {busy === 'xlsx' ? 'در حال ساخت…' : 'ذخیرهٔ اکسل'}</button>
+            {onEdit && <button className="im-btn" onClick={onEdit}><PenLine size={14} /> ویرایش</button>}
             <button className="im-btn" onClick={onClose}>بستن</button>
           </div>
         </div>

@@ -9,11 +9,49 @@ import { registerKey } from './registers'
  * Sections are a fixed grid on the chainage (from `startKm`, every `lengthM`): a pipe belongs to the section its start
  * lies in. The number never changes whatever order the pipes are strung or fitted in.
  */
-export interface SectionPlan { startKm: number; lengthM: number; maxJoints: number }
+export interface SectionPlan {
+  startKm: number; lengthM: number; maxJoints: number
+  /** section ends moved on site (a section made longer or shorter by a few pipes): section number → its end km */
+  bounds?: Record<string, number>
+}
 export const DEFAULT_SECTION_PLAN: SectionPlan = { startKm: 0, lengthM: 1000, maxJoints: 100 }
 
-export const sectionOf = (km: number, plan: SectionPlan): number => Math.max(1, Math.floor(((km - plan.startKm) * 1000 + 1e-6) / plan.lengthM) + 1)
-export const sectionRange = (sec: number, plan: SectionPlan) => ({ fromKm: plan.startKm + ((sec - 1) * plan.lengthM) / 1000, toKm: plan.startKm + (sec * plan.lengthM) / 1000 })
+/** where section `sec` ends: the grid's end, or the end moved on site */
+export const sectionEnd = (sec: number, plan: SectionPlan): number => {
+  if (sec <= 0) return plan.startKm
+  const b = plan.bounds?.[String(sec)]
+  return b != null && Number.isFinite(b) ? b : plan.startKm + (sec * plan.lengthM) / 1000
+}
+export const sectionOf = (km: number, plan: SectionPlan): number => {
+  let s = Math.max(1, Math.floor(((km - plan.startKm) * 1000 + 1e-6) / plan.lengthM) + 1)
+  // a moved end can take a pipe into the section before or after its grid section
+  for (let i = 0; i < 50 && s > 1 && km < sectionEnd(s - 1, plan) - 1e-9; i++) s--
+  for (let i = 0; i < 50 && km >= sectionEnd(s, plan) - 1e-9; i++) s++
+  return s
+}
+export const sectionRange = (sec: number, plan: SectionPlan) => ({ fromKm: sectionEnd(sec - 1, plan), toKm: sectionEnd(sec, plan) })
+
+/**
+ * Move the end of section `sec` by `n` pipes: n > 0 takes the first n pipes of the next section into it (the section is
+ * made longer — the tie-in moves on), n < 0 gives its last |n| pipes to the next section (made shorter). The new end
+ * lies at the start of the first pipe that stays in (or goes to) the next section. Returns the plan with the moved end,
+ * the pipes that change section and the joints already recorded among them (their minutes keep the section written).
+ */
+export function moveSectionEnd(plan: SectionPlan, views: SectionView[], sec: number, n: number): { plan: SectionPlan; moved: StrungPipe[]; recorded: JointRec[] } | { error: string } {
+  const cur = views.find((v) => v.sec === sec), next = views.find((v) => v.sec === sec + 1)
+  if (!n) return { error: 'تعدادی انتخاب نشده است' }
+  if (n > 0) {
+    if (!next || next.pipes.length === 0) return { error: 'سکشن بعد لولهٔ ریسه‌شده‌ای ندارد' }
+    if (n >= next.pipes.length) return { error: `سکشن بعد فقط ${next.pipes.length} لوله دارد؛ دست‌کم یک لوله باید در آن بماند` }
+    const moved = next.pipes.slice(0, n), end = next.pipes[n].km
+    return { plan: { ...plan, bounds: { ...plan.bounds, [String(sec)]: end } }, moved, recorded: next.slots.filter((s) => s.joint && moved.some((p) => p.key === s.before.key || p.key === s.after.key)).map((s) => s.joint!) }
+  }
+  const k = -n
+  if (!cur || cur.pipes.length <= k) return { error: `این سکشن ${cur?.pipes.length ?? 0} لوله دارد؛ دست‌کم یک لوله باید در آن بماند` }
+  const moved = cur.pipes.slice(cur.pipes.length - k), end = moved[0].km
+  if (end <= sectionEnd(sec - 1, plan)) return { error: 'انتهای سکشن نمی‌تواند پیش از شروع آن باشد' }
+  return { plan: { ...plan, bounds: { ...plan.bounds, [String(sec)]: end } }, moved, recorded: cur.slots.filter((s) => s.joint && moved.some((p) => p.key === s.before.key || p.key === s.after.key)).map((s) => s.joint!) }
+}
 
 export interface StrungPipe { key: string; raw: string; km: number; lengthM: number; thkIn: number | null; odIn: number | null }
 /** a fit-up already recorded (another report, or a row of the one being written: `mine`) */
