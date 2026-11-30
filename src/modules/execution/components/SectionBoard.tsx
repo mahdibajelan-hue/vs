@@ -33,6 +33,8 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
   // ASME B31.8 App. I-1.2: picked joints whose two walls differ by more than 3/32 in wait for the user's acceptance
   const [warn, setWarn] = useState(false)
   const [accept, setAccept] = useState(false)
+  // the joint place whose thickness warning was opened by a click on its mark
+  const [tip, setTip] = useState<Slot | null>(null)
   const steps = useMemo(() => sel.map((s) => ({ s, w: wallStep(s.before, s.after) })).filter((x) => x.w?.over), [sel])
   const add = () => { if (steps.length && !warn) { setAccept(false); setWarn(true); return } onAdd(preview); setSel([]); setWarn(false) }
   const v = sections.find((s) => s.sec === cur) ?? sections[0]
@@ -112,22 +114,30 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
                   <span className="sb-steps" aria-hidden><i className={s.joint!.welded ? 'on' : ''} /><i className={s.joint!.rtOk ? 'on' : s.joint!.rtRep ? (s.joint!.repaired ? 'fix' : 'bad') : ''} /><i className={s.joint!.coated ? 'on' : ''} /></span>
                 </span>)
               : s.kind === 'blocked' ? <span className="sb-slot blocked" title={s.why}><span className="sb-dot">!</span></span>
-              : (() => { const w = wallStep(s.before, s.after); return <button type="button" className={`sb-slot free${s.suggested ? ' sug' : ''}${isSel(s) ? ' sel' : ''}${w?.over ? ' wstep' : ''}`} aria-pressed={isSel(s)} onClick={() => toggle(s)}
-                  title={`سرجوش بین ${s.before.raw} و ${s.after.raw} · km ${chainText(s.km)}${s.suggested ? ' · پیشنهاد سامانه: ادامهٔ جبههٔ فیت‌آپ' : ''}${w?.over ? ` · اختلاف ضخامت ${w.diffIn}″ (${w.diffMm} mm) بیش از 3/32″ — ASME B31.8 App. I-1.2` : ''}`}>
-                  {w?.over && <span className="sb-wt" aria-label="اختلاف ضخامت بیش از حد مجاز"><AlertTriangle size={10} strokeWidth={2.6} /></span>}
+              : (() => { const w = wallStep(s.before, s.after); return <span className="sb-wwrap">
+                {w?.over && <button type="button" className={`sb-wt${tip && slotId(tip) === slotId(s) ? ' on' : ''}`} aria-label={`اختلاف ضخامت بیش از حد مجاز بین ${s.before.raw} و ${s.after.raw} — توضیح`} aria-expanded={!!tip && slotId(tip) === slotId(s)}
+                  onClick={() => setTip((t) => (t && slotId(t) === slotId(s) ? null : s))}><AlertTriangle size={10} strokeWidth={2.6} /></button>}
+                <button type="button" className={`sb-slot free${s.suggested ? ' sug' : ''}${isSel(s) ? ' sel' : ''}${w?.over ? ' wstep' : ''}`} aria-pressed={isSel(s)} onClick={() => toggle(s)}
+                  title={`سرجوش بین ${s.before.raw} و ${s.after.raw} · km ${chainText(s.km)}${s.suggested ? ' · پیشنهاد سامانه: ادامهٔ جبههٔ فیت‌آپ' : ''}`}>
                   <span className="sb-dot">{isSel(s) ? <Check size={12} strokeWidth={3} /> : '+'}</span>
                   <small>{isSel(s) ? noOf.get(`${s.before.raw}|${s.after.raw}`.toUpperCase()) : s.suggested ? 'پیشنهاد' : ''}</small>
-                </button> })()} />}
+                </button></span> })()} />}
+            {tip && (() => { const w = wallStep(tip.before, tip.after); return w?.over ? (
+              <div className="sb-wtip" role="note">
+                <header><AlertTriangle size={16} aria-hidden /><b>اختلاف ضخامت بیش از حد مجاز</b><button type="button" className="im-modal-close" onClick={() => setTip(null)} aria-label="بستن"><X size={14} /></button></header>
+                <WallTable rows={[{ key: slotId(tip), no: '', s: tip, w }]} />
+                <WallRule />
+              </div>) : null })()}
           </>}
         </>}
 
         {warn && steps.length > 0 && (
           <div className="sb-wwarn" role="alertdialog" aria-label="اختلاف ضخامت بیش از حد مجاز">
             <header><AlertTriangle size={18} aria-hidden /><b>اختلاف ضخامت دو سر لوله بیش از حد مجاز</b></header>
-            <p>طبق ASME B31.8، پیوست اجباری I (End Preparations for Buttwelding)، بند I-1.2 «Unequal Internal Diameters»، حداکثر اختلاف ضخامت دو سر لوله‌هایی که به هم جوش می‌شوند <b dir="ltr">3/32″ (2.38 mm)</b> است. در این سرجوش‌ها بیشتر است:</p>
-            <ul>{steps.map(({ s, w }) => <li key={s.before.key}><b dir="ltr">{noOf.get(`${s.before.raw}|${s.after.raw}`.toUpperCase())}</b> <span dir="ltr">{s.before.raw} {s.before.thkIn}″ → {s.after.raw} {s.after.thkIn}″</span> · اختلاف <b dir="ltr">{w!.diffIn}″ ({w!.diffMm} mm)</b></li>)}</ul>
-            <p>برای لبه‌سازی (Bevel) این سرجوش‌ها به <b dir="ltr">Fig. I-5 «Acceptable Design for Unequal Wall Thickness»</b> همان استاندارد رجوع شود. یادداشت این موضوع در ستون REMARK صورتجلسهٔ فیت‌آپ می‌نشیند.</p>
-            <label className="sb-wacc"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> مسئولیت ادامهٔ کار را می‌پذیرم؛ لبه‌سازی طبق Fig. I-5 انجام می‌شود.</label>
+            <WallRule />
+            <WallTable rows={steps.map(({ s, w }) => ({ key: slotId(s), no: noOf.get(`${s.before.raw}|${s.after.raw}`.toUpperCase()) ?? '', s, w: w! }))} />
+            <p>یادداشت این موضوع در ستون <bdi dir="ltr">REMARK</bdi> صورتجلسهٔ فیت‌آپ می‌نشیند.</p>
+            <label className="sb-wacc"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> <span>مسئولیت ادامهٔ کار را می‌پذیرم؛ لبه‌سازی طبق <bdi dir="ltr">Fig. I-5</bdi> انجام می‌شود.</span></label>
             <div className="sb-wbtn">
               <button type="button" className="im-btn im-btn-sm" onClick={() => setWarn(false)}>بازگشت</button>
               {steps.length < sel.length && <button type="button" className="im-btn im-btn-sm" onClick={() => { setSel((a) => a.filter((x) => !steps.some((t) => t.s.before.key === x.before.key))); setWarn(false) }}>کنار گذاشتن این {fa(steps.length)} سرجوش</button>}
@@ -154,5 +164,31 @@ function Shell({ inline, onClose, children }: { inline?: boolean; onClose?: () =
     <div className="im-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose?.() }}>
       <div className="im-modal py-modal sb-modal" role="dialog" aria-modal="true" aria-label="سرجوش‌گذاری روی خط">{children}</div>
     </div>
+  )
+}
+
+/** ASME B31.8 App. I-1.2 in plain Persian, the English names of the code kept whole */
+function WallRule() {
+  return (
+    <div className="sb-wrule">
+      <p>طبق استاندارد <bdi dir="ltr">ASME B31.8</bdi>، پیوست اجباری <bdi dir="ltr">I</bdi> (<bdi dir="ltr">End Preparations for Buttwelding</bdi>)، بند <bdi dir="ltr">I-1.2</bdi> (<bdi dir="ltr">Unequal Internal Diameters</bdi>):
+        حداکثر اختلاف ضخامت دو سر لوله‌هایی که به هم جوش می‌شوند <b><bdi dir="ltr">3/32″ = 2.38 mm</bdi></b> است.</p>
+      <p>اگر اختلاف بیشتر است، برای لبه‌سازی (<bdi dir="ltr">Bevel</bdi>) به شکل <bdi dir="ltr">Fig. I-5</bdi> (<bdi dir="ltr">Acceptable Design for Unequal Wall Thickness</bdi>) همین استاندارد رجوع شود؛ ادامهٔ کار با قبول مسئولیت ممکن است.</p>
+    </div>
+  )
+}
+/** the joints with too big a step: the two pipes, their walls and the step, one row each */
+function WallTable({ rows }: { rows: { key: string; no: string; s: Slot; w: { diffIn: number; diffMm: number } }[] }) {
+  const thk = (v: number | null) => (v == null ? '—' : `${v.toFixed(3)}″`)
+  return (
+    <table className="sb-wtbl">
+      <thead><tr>{rows.some((r) => r.no) && <th>سرجوش</th>}<th>لولهٔ قبل</th><th>لولهٔ بعد</th><th>اختلاف ضخامت</th></tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r.key}>{rows.some((x) => x.no) && <td><bdi dir="ltr"><b>{r.no}</b></bdi></td>}
+          <td><bdi dir="ltr">{r.s.before.raw}</bdi> <small><bdi dir="ltr">{thk(r.s.before.thkIn)}</bdi></small></td>
+          <td><bdi dir="ltr">{r.s.after.raw}</bdi> <small><bdi dir="ltr">{thk(r.s.after.thkIn)}</bdi></small></td>
+          <td className="bad"><bdi dir="ltr">{r.w.diffIn.toFixed(3)}″ = {r.w.diffMm.toFixed(2)} mm</bdi></td></tr>
+      ))}</tbody>
+    </table>
   )
 }

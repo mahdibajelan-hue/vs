@@ -452,7 +452,11 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
   // order at the bottom of the form: (photos) → save → signatures — a signature is given on saved data only
   const signs = <SignaturesCard report={{ id: reportId, projectId: m.projectId, formKey: r.formKey, status: r.status }} dirty={dirty} beforeSend={beforeSend} />
 
-  if (paperOnly) return <PaperModal c={paperCtx()} onClose={onClose} />
+  // the archive / workbench view: the paper, and beside it the signatures — sign (and send) without opening the entry tables
+  if (paperOnly) return <PaperModal c={paperCtx()} onClose={onClose} side={<>
+    {issues && <IssuePanel title={issues.title} items={issues.items} onClose={() => setIssues(null)} />}
+    <SignaturesCard report={{ id: reportId, projectId: m.projectId, formKey: r.formKey, status: r.status }} beforeSend={beforeSend} />
+  </>} />
 
   return (
     <div ref={meter.root as React.RefObject<HTMLDivElement>} style={{ display: 'grid', gap: 12 }}>

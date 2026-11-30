@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ArrowDownToLine, Check, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Search, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
+import { ArrowDownToLine, Check, PenLine, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Search, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useExecutionStore } from '../store/useExecutionStore'
@@ -17,6 +17,7 @@ import { KmInput } from '../components/KmInput'
 import { LineStrip, thicknessColors } from '../components/LineStrip'
 import { SectionBoard } from '../components/SectionBoard'
 import { SectionRail } from '../components/SectionRail'
+import { ReportEditor } from '../components/ReportEditor'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
 
@@ -92,6 +93,8 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   }
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6000); return () => clearTimeout(t) }, [toast])
   const openMinute = (id: string) => useExecutionStore.getState().setFocus(id, 'daily')
+  // the minute's paper with its signatures, over the workbench: sign (and send) without leaving the line
+  const [paper, setPaper] = useState<string | null>(null)
   const welders = regWelders.filter((w) => w.projectId === projectId && w.kind !== 'coater' && w.status === 'active')
 
   return (
@@ -112,7 +115,8 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           {minute
             ? <span>صورتجلسهٔ امروز: <b dir="ltr">{minute.reportNo}</b> · {fa(minuteRows)} ردیف · {OPEN_FOR_ENTRY.includes(minute.status) ? 'در حال تکمیل' : 'ارسال‌شده — ردیف تازه نمی‌گیرد'}</span>
             : <span>صورتجلسهٔ «{cur.label}» برای {fmtD(date)} هنوز ساخته نشده؛ با اولین ثبت ساخته می‌شود.</span>}
-          {minute && <button type="button" className="im-btn im-btn-sm" onClick={() => openMinute(minute.id)}>باز کردن صورتجلسه (ویرایش ردیف‌ها، امضا و ارسال)</button>}
+          {minute && <button type="button" className="im-btn im-btn-primary im-btn-sm" onClick={() => setPaper(minute.id)}><PenLine size={13} /> صورتجلسه و امضا</button>}
+          {minute && <button type="button" className="im-btn im-btn-sm" onClick={() => openMinute(minute.id)}>ویرایش ردیف‌ها</button>}
           <small className="lw-hint">{cur.hint}</small>
         </div>
       )}
@@ -137,16 +141,17 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
               onCoat={(xs) => commit('fj_coating', xs.map(({ s, x }) => coatRow(s.joint!, x)), `عایق ${fa(xs.length)} سرجوش`)} />
           : <Empty />)}
         {mode === 'lower' && (sections.length
-          ? <LowerStage sections={sections} lowered={lowered} disabled={!canRecord || busy} onOpen={openMinute}
+          ? <LowerStage sections={sections} lowered={lowered} disabled={!canRecord || busy} onOpen={setPaper}
               onLower={(v, x) => commit('lowering', [loweringRow(v, x)], `لوله‌گذاری سکشن ${fa(v.sec)}`)} />
           : <Empty />)}
       </div>
 
+      {paper && <ReportEditor reportId={paper} model={m} onClose={() => setPaper(null)} paperOnly />}
       {toast && (
         <div className={`lw-toast ${toast.ok ? 'ok' : 'bad'}`} role="status">
           <span className="lw-toast-ico" aria-hidden>{toast.ok ? <Check size={16} strokeWidth={3} /> : <X size={16} strokeWidth={3} />}</span>
           <span>{toast.text}</span>
-          {toast.reportId && <button type="button" className="im-btn im-btn-sm" onClick={() => openMinute(toast.reportId!)}>دیدن صورتجلسه</button>}
+          {toast.reportId && <button type="button" className="im-btn im-btn-sm" onClick={() => { setPaper(toast.reportId!); setToast(null) }}>صورتجلسه و امضا</button>}
           <button type="button" className="lw-toast-x" onClick={() => setToast(null)} aria-label="بستن"><X size={14} /></button>
         </div>
       )}

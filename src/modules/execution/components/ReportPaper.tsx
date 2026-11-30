@@ -260,7 +260,7 @@ function ReportPaperBody({ c }: { c: PaperCtx }) {
   )
 }
 
-export function PaperModal({ c, onClose }: { c: PaperCtx; onClose: () => void }) {
+export function PaperModal({ c, onClose, side }: { c: PaperCtx; onClose: () => void; /** shown under the paper, not printed: the signatures of the archive view */ side?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState<'' | 'pdf' | 'xlsx' | 'print'>('')
   const title = c.form ? c.form.title : 'گزارش وضعیت کارگاه'
@@ -273,7 +273,7 @@ export function PaperModal({ c, onClose }: { c: PaperCtx; onClose: () => void })
       <div className="im-overlay">
         <div className="im-modal" style={{ maxWidth: 1000 }} role="dialog" aria-modal="true" aria-label="پیش‌نمایش چاپ">
           <div className="im-modal-head"><div><h3 className="im-modal-title">{title} — {c.report.reportNo}</h3></div><button className="im-modal-close" onClick={onClose} aria-label="بستن">✕</button></div>
-          <div style={{ padding: '0 18px 8px', overflow: 'auto', maxHeight: '72vh' }}><div ref={ref} style={{ background: '#fff' }}><ReportPaper c={c} /></div></div>
+          <div style={{ padding: '0 18px 8px', overflow: 'auto', maxHeight: '72vh' }}><div ref={ref} style={{ background: '#fff' }}><ReportPaper c={c} /></div>{side && <div className="no-print ex-paper-side">{side}</div>}</div>
           <div className="fn-form-foot no-print">
             <button className="im-btn im-btn-primary" disabled={!!busy} onClick={() => void print()}><Printer size={14} /> {busy === 'print' ? 'آماده‌سازی چاپ…' : 'چاپ'}</button>
             <button className="im-btn" disabled={!!busy} onClick={() => void savePdf()}><FileDown size={14} /> {busy === 'pdf' ? 'در حال ساخت PDF…' : 'ذخیرهٔ PDF'}</button>
