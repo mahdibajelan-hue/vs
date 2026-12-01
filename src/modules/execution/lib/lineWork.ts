@@ -161,6 +161,18 @@ export function rtRequestRow(j: JointRec, after: StrungPipe | undefined, remark:
   return { form: again ? 'rt_request_rp' : 'rt_request', row }
 }
 
+/** the repair radiography request as the crew confirms it: the request type, the repair welder, the segment shot again */
+export interface RtRepairInput { repKind: 'RP' | 'RS' | 'RT'; stNo: string; segment: string; remark: string }
+/** a row of the RP / RS / RT request: the repaired joint with the corrected type, welder and segment */
+export function rtRepairRequestRow(j: JointRec, after: StrungPipe | undefined, x: RtRepairInput): Record<string, unknown> {
+  const row = rtRequestRow({ ...j, repaired: true }, after, x.remark).row
+  row.repKind = x.repKind
+  if (x.stNo.trim()) row.stNo = x.stNo.trim(); else delete row.stNo
+  const seg = x.segment.replace(/^\s*cm\s*[:.]?\s*/i, '').replace(/[()]/g, '').trim()
+  if (seg) row.segment = seg; else delete row.segment
+  return row
+}
+
 /* ── radiography, repair, field-joint coating ──────────────────────────────────────────── */
 export interface RtInput { result: 'acc' | 'rep'; repairKind: string; defect: string; rtReqNo: string }
 /** a radiography report row: the joint, the pipe's size and wall, the film's verdict */
@@ -208,13 +220,28 @@ export function repairRow(j: JointRec, x: RepairInput): Record<string, unknown> 
   if (j.rtReqNo) row.rtReqNo = j.rtReqNo
   return row
 }
-export interface CoatInput { thk12: number | null; thk3: number | null; thk6: number | null; thk9: number | null; result: 'acc' | 'rej'; remark: string }
-/** a field-joint coating row: the coating thickness at 12, 3, 6 and 9 o'clock and the verdict */
+/**
+ * The field-joint coating sheet of one joint (Coating1): the conditions, surface preparation and materials of the day
+ * (`sheet`, the same for the joints coated together), the coating thickness at four points around 3, 6, 9 and 12
+ * o'clock (`points`, key «t12_3» = 12 o'clock, point 3) and the verdict.
+ */
+export interface CoatInput { sheet: Record<string, string | number | null>; points: Record<string, number | null>; result: 'acc' | 'rej'; remark: string }
+/** a field-joint coating row; each clock also gets its thinnest point (`thk12`, `thk3`…) — what the weld file and QC read */
 export function coatRow(j: JointRec, x: CoatInput): Record<string, unknown> {
   const row: Record<string, unknown> = { sec: j.sec, weldNo: j.no, result: x.result }
-  for (const f of ['thk12', 'thk3', 'thk6', 'thk9'] as const) if (x[f] != null) row[f] = x[f]
+  for (const [k, v] of Object.entries(x.sheet)) if (v != null && String(v).trim() !== '') row[k] = typeof v === 'string' ? v.trim() : v
+  for (const h of [3, 6, 9, 12]) {
+    const pts = [1, 2, 3, 4].map((n) => x.points[`t${h}_${n}`]).map((v, i) => { if (v != null && Number.isFinite(v)) row[`t${h}_${i + 1}`] = v; return v }).filter((v): v is number => v != null && Number.isFinite(v))
+    if (pts.length) row[`thk${h}`] = Math.min(...pts)
+  }
   if (x.remark.trim()) row.remark = x.remark.trim()
   return row
+}
+/** the dew point (°C) of the air from its temperature and relative humidity (Magnus formula) */
+export function dewPoint(tC: number, rh: number): number | null {
+  if (!Number.isFinite(tC) || !Number.isFinite(rh) || rh <= 0 || rh > 100) return null
+  const g = Math.log(rh / 100) + (17.62 * tC) / (243.12 + tC)
+  return Math.round(((243.12 * g) / (17.62 - g)) * 10) / 10
 }
 
 /* ── lowering ──────────────────────────────────────────────────────────────────────────── */

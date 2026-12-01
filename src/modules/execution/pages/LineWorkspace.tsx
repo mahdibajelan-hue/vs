@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ArrowDownToLine, Check, Link2, FileSearch, PenLine, Truck, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Search, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
+import { ArrowDownToLine, Check, Link2, FileSearch, PenLine, Truck, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Repeat, Search, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
-import { useExecutionStore } from '../store/useExecutionStore'
+import { useExecutionStore, type ResourceInput } from '../store/useExecutionStore'
 import { useEpcStore } from '../store/useEpcStore'
 import { useModuleStore } from '../../../store/useModuleStore'
 import { useProjectContextStore } from '../../../store/useProjectContextStore'
@@ -12,22 +12,24 @@ import { chainText } from '../lib/chainage'
 import { registerKey, welderQualified } from '../lib/registers'
 import { stringRows, yardPipes, type YardPipe } from '../lib/pipeYard'
 import { DEFAULT_SECTION_PLAN, allSections, lineSections, type JointRec, type SectionPlan, type SectionView, type Slot, type StrungPipe } from '../lib/sections'
-import { OPEN_FOR_ENTRY, PASSES, SIDES, bendRow, bendsByPipe, coatRow, rtRequestRow, dayReport, jointRecords, jointStage, lineEndKm, loweredSections, loweringRow, repairRow, stampField, strungPipes, weldRow,
-  type BendInput, type CoatInput, type JointStage, type LowerInput, type RepairInput, type Stamps } from '../lib/lineWork'
+import { OPEN_FOR_ENTRY, PASSES, SIDES, bendRow, bendsByPipe, coatRow, rtRepairRequestRow, rtRequestRow, dayReport, jointRecords, jointStage, lineEndKm, loweredSections, loweringRow, repairRow, stampField, strungPipes, weldRow,
+  type BendInput, type CoatInput, type JointStage, type LowerInput, type RepairInput, type RtRepairInput, type Stamps } from '../lib/lineWork'
 import { fa } from '../components/common'
 import { KmInput } from '../components/KmInput'
 import { LineStrip, thicknessColors } from '../components/LineStrip'
 import { SectionBoard } from '../components/SectionBoard'
 import { SectionRail } from '../components/SectionRail'
 import { DeliveryStage } from '../components/DeliveryStage'
-import { TieInStage } from '../components/TieInStage'
+import { TieInStage, type CrewLine } from '../components/TieInStage'
+import { EQUIP_CATALOG, MAN_CATALOG } from '../lib/resourceCatalog'
+import { CoatSheet, COAT_MATERIALS } from '../components/CoatSheet'
 import { tieBoundaries, tieInRow } from '../lib/tieIn'
 import { ReportEditor } from '../components/ReportEditor'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
 
-type Mode = 'plan' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | 'rtreq' | 'rt' | 'repair' | 'coat' | 'lower' | 'tiein'
-type JointMode = 'weld' | 'rtreq' | 'rt' | 'repair' | 'coat'
+type Mode = 'plan' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'coat' | 'lower' | 'tiein'
+type JointMode = 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'coat'
 /** the steps of the line, in the order the work goes; each has its colour, used again on the joints' marks */
 const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse; c: string }[] = [
   { id: 'plan', form: '', label: 'سکشن‌بندی', hint: 'محل برش سکشن‌ها روی کیلومتراژ: از کجا شروع شود، هر سکشن چند متر و حداکثر چند سرجوش', icon: Ruler, c: '#6366f1' },
@@ -36,15 +38,16 @@ const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof
   { id: 'bend', form: 'bend', label: 'خمکاری', hint: 'لوله را روی خط پیدا کنید، جهت و زاویهٔ خم را بزنید', icon: Spline, c: '#ec4899' },
   { id: 'fitup', form: 'fitup', label: 'فیت‌آپ', hint: 'جای سرجوش‌ها را بین لوله‌ها علامت بزنید', icon: GitCommitHorizontal, c: '#10b981' },
   { id: 'weld', form: 'welding', label: 'جوشکاری', hint: 'سرجوش را بزنید و مهر جوشکاران هر پاس را بگذارید', icon: Flame, c: '#f59e0b' },
-  { id: 'rtreq', form: 'rt_request', label: 'درخواست رادیوگرافی', hint: 'سرجوش‌های جوش‌شده را برای رادیوگرافی درخواست کنید (فرم Radiography Request با شمارهٔ درخواست و مهر جوشکاران)؛ سرجوش تعمیرشده با فرم RP / RS / RT دوباره درخواست می‌شود', icon: FileSearch, c: '#0ea5e9' },
+  { id: 'rtreq', form: 'rt_request', label: 'درخواست رادیوگرافی', hint: 'سرجوش‌های جوش‌شده را برای رادیوگرافی کامل درخواست کنید (فرم Radiography Request با شمارهٔ درخواست و مهر جوشکاران)', icon: FileSearch, c: '#0ea5e9' },
   { id: 'rt', form: 'rt_report', label: 'نتیجهٔ رادیوگرافی', hint: 'نتیجهٔ فیلم‌ها در ماژول کیفیت تفسیر و با تأیید نهایی بازرس NDT ثبت می‌شود و خودکار در صورتجلسهٔ «گزارش رادیوگرافی» همان روز می‌نشیند؛ این‌جا سرجوش‌های منتظر نتیجه دیده می‌شوند', icon: ScanLine, c: '#38bdf8' },
   { id: 'repair', form: 'weld_repair', label: 'تعمیرات', hint: 'سرجوش‌هایی که فیلمشان تعمیر خواسته: جوشکار تعمیر، محل عیب و بازرسی چشمی؛ بعد دوباره رادیوگرافی می‌شوند', icon: Wrench, c: '#ef4444' },
-  { id: 'coat', form: 'fj_coating', label: 'عایق‌کاری', hint: 'پوشش سرجوش‌های قبول‌شده در رادیوگرافی: ضخامت در ساعت ۱۲، ۳، ۶ و ۹ و نتیجه', icon: ShieldCheck, c: '#a78bfa' },
+  { id: 'rereq', form: 'rt_request_rp', label: 'رادیوگرافی تعمیری', hint: 'سرجوش‌های تعمیرشده: فقط سگمنت تعمیرشده دوباره رادیوگرافی می‌شود — فرم «درخواست رادیوگرافی RP / RS / RT» با جوشکار تعمیر و محل سگمنت؛ نتیجهٔ فیلم مثل بقیه از ماژول کیفیت می‌آید', icon: Repeat, c: '#06b6d4' },
+  { id: 'coat', form: 'fj_coating', label: 'پوشش سرجوش', hint: 'پوشش سرجوش‌های قبول‌شده در رادیوگرافی با برگ «اعمال پوشش سرجوش»: شرایط محیطی، سندبلاست و زبری، غلاف و پرایمر، و ضخامت چهار نقطه در ساعت ۳، ۶، ۹ و ۱۲', icon: ShieldCheck, c: '#a78bfa' },
   { id: 'lower', form: 'lowering', label: 'لوله‌گذاری', hint: 'سکشن‌هایی که همهٔ عملیات و صورتجلسه‌هایشان تأیید شده، با کنترل کانال، بالشتک و هالیدی در کانال خوابانده می‌شوند', icon: ArrowDownToLine, c: '#84cc16' },
   { id: 'tiein', form: 'tie_in', label: 'اتصال نهایی (تای‌این)', hint: 'سر سکشن‌های خوابانده‌شده با سرجوش تای‌این به هم وصل می‌شوند: لوله یا پاپ برش‌خورده، جوشکاران هر نیمه و کروکی؛ فرم «TIE-IN & CONNECTION»', icon: Link2, c: '#f97316' },
 ]
 /** which joints each step works on */
-const TARGET: Record<JointMode, JointStage[]> = { weld: ['weld'], rtreq: ['req', 'rereq'], rt: ['rt', 'rert'], repair: ['repair'], coat: ['coat'] }
+const TARGET: Record<JointMode, JointStage[]> = { weld: ['weld'], rtreq: ['req'], rt: ['rt', 'rert'], repair: ['repair'], rereq: ['rereq'], coat: ['coat'] }
 const ORDER: JointStage[] = ['weld', 'req', 'rt', 'repair', 'rereq', 'rert', 'coat', 'done']
 /** a joint has passed a step when it stands beyond the step's first stage (and does not wait for the step again) */
 const passed = (m: JointMode, st: JointStage) => !TARGET[m].includes(st) && ORDER.indexOf(st) > Math.min(...TARGET[m].map((x) => ORDER.indexOf(x)))
@@ -81,6 +84,33 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   const lineAll = useMemo(() => allSections(sections, plan), [sections, plan])
   const lowered = useMemo(() => loweredSections(m.lines, m.reports), [m.lines, m.reports])
   const ties = useMemo(() => tieBoundaries(sections, m.lines, m.reports), [sections, m.lines, m.reports])
+  // the tie-in crew: today's tie-in minute, else the last one with a crew; the connection section of the catalog first
+  const tieCrew = useMemo(() => {
+    const today = dayReport(m.reports, 'tie_in', date, front)
+    const has = (id: string) => m.resources.some((x) => x.reportId === id)
+    const from = today && has(today.id) ? today : m.reports.filter((r) => r.formKey === 'tie_in' && has(r.id) && r.reportDate <= date).sort((a, b) => b.reportDate.localeCompare(a.reportDate))[0]
+    const saved = from ? m.resources.filter((x) => x.reportId === from.id) : []
+    const sec = (cat: typeof MAN_CATALOG) => cat.find((x) => x.section.includes('اتصال نهایی')) ?? { section: '', items: [] }
+    const lines: CrewLine[] = []
+    for (const [kind, cat] of [['man', MAN_CATALOG], ['equip', EQUIP_CATALOG]] as const) {
+      const sc = sec(cat)
+      for (const name of sc.items) lines.push({ kind, section: sc.section, name, on: 0, off: 0 })
+    }
+    for (const x of saved) {
+      const off = x.kind === 'man' ? x.leaveQty + x.stoppedQty : x.idleQty
+      const at = lines.findIndex((l) => l.kind === x.kind && l.name === x.name && (l.section === x.section || !x.section))
+      if (at >= 0) lines[at] = { ...lines[at], section: x.section || lines[at].section, on: x.activeQty, off }
+      else lines.push({ kind: x.kind, section: x.section, name: x.name, on: x.activeQty, off })
+    }
+    return { lines, from: from ? (from === today ? `صورتجلسهٔ امروز (${from.reportNo})` : `صورتجلسهٔ ${from.reportNo} (${fmtD(from.reportDate)})`) : '' }
+  }, [m.reports, m.resources, date, front])
+  // the sleeve and primer of the last field-joint coating sheet: the same batch is used for days
+  const coatCarried = useMemo(() => {
+    const ids = new Map(m.reports.filter((r) => r.formKey === 'fj_coating').map((r) => [r.id, r.reportDate]))
+    const last = m.lines.filter((l) => ids.has(l.reportId) && l.status !== 'rejected' && COAT_MATERIALS.some((k) => String(l.detail[k] ?? '').trim()))
+      .sort((a, b) => (ids.get(b.reportId)! + String(b.lineNo).padStart(5, '0')).localeCompare(ids.get(a.reportId)! + String(a.lineNo).padStart(5, '0')))[0]
+    return last ? Object.fromEntries(COAT_MATERIALS.map((k) => [k, String(last.detail[k] ?? '')]).filter(([, v]) => v)) : {}
+  }, [m.lines, m.reports])
   const colors = useMemo(() => thicknessColors([...pipeList.map((p) => p.wtIn)]), [pipeList])
   const cur = modeOf(mode)
   const minute = cur.form ? dayReport(m.reports, cur.form, date, front) : undefined
@@ -88,16 +118,16 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   // what waits for each step, across the whole line
   const waiting = useMemo(() => {
     const st = joints.map(jointStage), n = (xs: JointStage[]) => st.filter((x) => xs.includes(x)).length
-    return { weld: n(TARGET.weld), rtreq: n(TARGET.rtreq), rt: n(TARGET.rt), repair: n(TARGET.repair), coat: n(TARGET.coat), lower: sections.filter((s) => s.stats.cleared && !lowered.has(String(s.sec))).length,
+    return { weld: n(TARGET.weld), rtreq: n(TARGET.rtreq), rt: n(TARGET.rt), repair: n(TARGET.repair), rereq: n(TARGET.rereq), coat: n(TARGET.coat), lower: sections.filter((s) => s.stats.cleared && !lowered.has(String(s.sec))).length,
       tiein: ties.filter((b) => !b.done && lowered.has(String(b.from)) && lowered.has(String(b.to))).length } as Partial<Record<Mode, number>>
   }, [joints, sections, lowered, ties])
 
   /** write rows into the day's minute of the form and say where they went */
-  const commit = async (form: string, rows: Record<string, unknown>[], what: string, data?: Record<string, unknown>) => {
+  const commit = async (form: string, rows: Record<string, unknown>[], what: string, data?: Record<string, unknown>, resources?: ResourceInput[]) => {
     if (!rows.length) return false
     setBusy(true)
     const myOrg = ex.roles.find((x) => x.projectId === projectId && x.active && x.organizationId)?.organizationId ?? null
-    const res = await ex.appendToDay({ projectId, formKey: form, date, front, contractorOrgId: projectParties(project, orgs).contractor?.id ?? myOrg, rows, data })
+    const res = await ex.appendToDay({ projectId, formKey: form, date, front, contractorOrgId: projectParties(project, orgs).contractor?.id ?? myOrg, rows, data, resources })
     setBusy(false)
     if ('error' in res) { setToast({ ok: false, text: res.error }); return false }
     setToast({ ok: true, text: `${what} در صورتجلسهٔ ${res.reportNo}${res.created ? ' (تازه ساخته شد)' : ''} ثبت شد.`, reportId: res.reportId })
@@ -163,7 +193,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
         {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={lineAll} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}
           onBounds={ex.can(projectId, 'configure') ? async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'طول سکشن تغییر کرد؛ سکشن‌بندی پروژه به‌روز شد.' } : { ok: false, text: 'تغییر طول سکشن ذخیره نشد.' }); return ok } : undefined}
           onAdd={(rows) => { if (canRecord) void commit('fitup', rows, `${fa(rows.length)} سرجوش فیت‌آپ`) }} /> : <Empty />)}
-        {(mode === 'bend' || mode === 'weld' || mode === 'rtreq' || mode === 'rt' || mode === 'repair' || mode === 'coat') && (sections.length
+        {(mode === 'bend' || mode === 'weld' || mode === 'rtreq' || mode === 'rt' || mode === 'repair' || mode === 'rereq' || mode === 'coat') && (sections.length
           ? <LineStage mode={mode} sections={lineAll} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
               lastStamps={lastStamps(m.lines, m.reports)} date={date} disabled={!canRecord || busy} projectId={projectId}
               onBend={(p, b) => commit('bend', [bendRow(p, b)], `خم لولهٔ ${p.raw}`)}
@@ -178,11 +208,13 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
                 return ok
               }}
               onRepair={(xs) => commit('weld_repair', xs.map(({ s, x }) => repairRow(s.joint!, x)), `تعمیر ${fa(xs.length)} سرجوش`)}
-              onCoat={(xs) => commit('fj_coating', xs.map(({ s, x }) => coatRow(s.joint!, x)), `عایق ${fa(xs.length)} سرجوش`)} />
+              onRtReqRp={(xs, reqNo) => commit('rt_request_rp', xs.map(({ s, x }) => rtRepairRequestRow(s.joint!, s.after, x)), `درخواست رادیوگرافی تعمیری ${fa(xs.length)} سرجوش`, reqNo.trim() ? { reqNo: reqNo.trim() } : undefined)}
+              coatCarried={coatCarried}
+              onCoat={(xs) => commit('fj_coating', xs.map(({ s, x }) => coatRow(s.joint!, x)), `پوشش ${fa(xs.length)} سرجوش`)} />
           : <Empty />)}
         {mode === 'tiein' && (ties.length
-          ? <TieInStage boundaries={ties} lowered={lowered} welders={welders} disabled={!canRecord || busy} onOpen={setPaper}
-              onSave={(b, x) => { const t = tieInRow(b, x); return commit('tie_in', [t.row], `تای‌این سکشن ${fa(b.from)} به ${fa(b.to)}`, t.data) }} />
+          ? <TieInStage key={`${date}|${front}`} boundaries={ties} lowered={lowered} welders={welders} crew={tieCrew.lines} crewFrom={tieCrew.from} disabled={!canRecord || busy} onOpen={setPaper}
+              onSave={(b, x, res) => { const t = tieInRow(b, x); return commit('tie_in', [t.row], `تای‌این سکشن ${fa(b.from)} به ${fa(b.to)}`, t.data, res) }} />
           : <Empty />)}
         {mode === 'lower' && (sections.length
           ? <LowerStage sections={sections} lowered={lowered} disabled={!canRecord || busy} onOpen={setPaper}
@@ -383,15 +415,16 @@ function pyramid(n: number): number[][] {
 /* ── bending, welding, radiography, repair, coating: on the line ───────────────────────── */
 const parseNum = (v: string) => { const n = Number(v.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٫,]/g, '.')); return v.trim() === '' || !Number.isFinite(n) ? null : n }
 const STAGE_FA: Record<JointStage, string> = { weld: 'منتظر جوش', req: 'منتظر درخواست رادیوگرافی', rt: 'درخواست شده — منتظر نتیجهٔ فیلم', repair: 'نیازمند تعمیر', rereq: 'تعمیرشده — منتظر درخواست رادیوگرافی دوباره', rert: 'درخواست دوباره شده — منتظر نتیجهٔ فیلم', coat: 'منتظر عایق', done: 'همهٔ گام‌ها انجام شده' }
-const WAIT_FA: Record<JointMode, string> = { weld: 'منتظر جوش', rtreq: 'منتظر درخواست رادیوگرافی', rt: 'منتظر نتیجهٔ فیلم', repair: 'منتظر تعمیر', coat: 'منتظر عایق' }
+const WAIT_FA: Record<JointMode, string> = { weld: 'منتظر جوش', rtreq: 'منتظر درخواست رادیوگرافی', rt: 'منتظر نتیجهٔ فیلم', repair: 'منتظر تعمیر', rereq: 'منتظر رادیوگرافی تعمیری', coat: 'منتظر پوشش' }
 /** the three marks over a joint: welded · radiography · coating */
 const JointDots = ({ j }: { j: JointRec }) => <span className="sb-steps" aria-hidden><i className={j.welded ? 'on' : ''} /><i className={j.rtOk ? 'on' : j.rtRep ? (j.repaired ? 'fix' : 'bad') : j.requested ? 'req' : ''} /><i className={j.coated ? 'on' : ''} /></span>
 
-function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: last, date, disabled, onBend, onWeld, onRtReq, onRepair, onCoat, projectId }: {
+function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: last, date, disabled, onBend, onWeld, onRtReq, onRtReqRp, onRepair, onCoat, coatCarried, projectId }: {
   mode: 'bend' | JointMode; sections: SectionView[]; colors: Map<number, string>; bends: Map<string, { lr: string; so: string; result: string }>
   welders: { key: string; raw: string; fullName: string; id: string }[]; quals: { welderId: string }[]; lastStamps: Stamps; date: string; disabled: boolean
   onBend: (p: StrungPipe, b: BendInput) => Promise<boolean>; onWeld: (js: { j: JointRec; after?: StrungPipe }[], stamps: Stamps, vt: 'acc' | 'rej' | '') => Promise<boolean>
   onRtReq: (xs: { s: Slot; remark: string }[], reqNo: string) => Promise<boolean>; projectId: string; onRepair: (xs: { s: Slot; x: RepairInput }[]) => Promise<boolean>; onCoat: (xs: { s: Slot; x: CoatInput }[]) => Promise<boolean>
+  onRtReqRp: (xs: { s: Slot; x: RtRepairInput }[], reqNo: string) => Promise<boolean>; coatCarried: Record<string, string>
 }) {
   const jm = mode === 'bend' ? null : mode
   const waits = (s: Slot) => !!jm && !!s.joint && TARGET[jm].includes(jointStage(s.joint))
@@ -402,6 +435,7 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
   const [flash, setFlash] = useState('')
   const [pipe, setPipe] = useState<StrungPipe | null>(null)
   const [sel, setSel] = useState<Slot[]>([])
+  const [sheet, setSheet] = useState(false)
   const v = sections.find((s) => s.sec === cur) ?? sections[0]
   const strip = useRef<HTMLDivElement>(null)
   const mc = modeOf(mode).c
@@ -461,7 +495,15 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
       {mode === 'rtreq' && sel.length > 0 && <RtReqPanel key={sel.length} joints={sel} disabled={disabled} onClose={() => setSel([])} onSave={(xs, no) => save(onRtReq(xs, no))} />}
       {mode === 'rt' && sel.length > 0 && <RtGoQc joints={sel} projectId={projectId} onClose={() => setSel([])} />}
       {mode === 'repair' && sel.length > 0 && <RepairPanel key={sel.length} joints={sel} welders={welders} disabled={disabled} onClose={() => setSel([])} onSave={(xs) => save(onRepair(xs))} />}
-      {mode === 'coat' && sel.length > 0 && <CoatPanel key={sel.length} joints={sel} disabled={disabled} onClose={() => setSel([])} onSave={(xs) => save(onCoat(xs))} />}
+      {mode === 'rereq' && sel.length > 0 && <RtReqRpPanel key={sel.length} joints={sel} welders={welders} disabled={disabled} onClose={() => setSel([])} onSave={(xs, no) => save(onRtReqRp(xs, no))} />}
+      {mode === 'coat' && sel.length > 0 && !sheet && (
+        <aside className="lw-panel lw-jp im-card" aria-label="پوشش سرجوش">
+          <PanelHead joints={sel} title="پوشش سرجوش" onClose={() => setSel([])} />
+          <p className="lw-note">سرجوش‌هایی را که با هم پوشش داده شده‌اند انتخاب کنید؛ شرایط محیطی، سندبلاست، غلاف و پرایمر یک بار برای همه وارد می‌شود و ضخامت هر سرجوش جدا. هر سرجوش یک برگ فرم می‌شود.</p>
+          <button type="button" className="im-btn im-btn-primary lw-save" disabled={disabled} onClick={() => setSheet(true)}><ShieldCheck size={15} /> تکمیل برگ پوشش {fa(sel.length)} سرجوش</button>
+        </aside>
+      )}
+      {mode === 'coat' && sel.length > 0 && sheet && <CoatSheet joints={sel} carried={coatCarried} disabled={disabled} onClose={() => setSheet(false)} onSave={async (xs) => { if (await onCoat(xs)) { setSel([]); setSheet(false) } }} />}
     </div>
   )
 }
@@ -478,13 +520,12 @@ const PanelHead = ({ joints, title, onClose }: { joints: Slot[]; title: string; 
 function RtReqPanel({ joints, disabled, onClose, onSave }: { joints: Slot[]; disabled: boolean; onClose: () => void; onSave: (xs: { s: Slot; remark: string }[], reqNo: string) => Promise<void> }) {
   const [no, setNo] = useState('')
   const [rm, setRm] = useState<Record<string, string>>({})
-  const again = joints.filter((s) => s.joint?.repaired || s.joint?.rtRep).length
   const stampsOf = (j: JointRec, side: '' | 'C') => PASSES.map((p) => j.stamps?.[stampField(p.k, side)] || '—')
   return (
     <aside className="lw-panel lw-jp im-card" aria-label="درخواست رادیوگرافی">
       <PanelHead joints={joints} title="درخواست رادیوگرافی" onClose={onClose} />
       <label className="lw-field"><span>شمارهٔ درخواست (REQ NO)</span><input dir="ltr" value={no} onChange={(e) => setNo(e.target.value)} placeholder="روی سربرگ فرم درخواست می‌نشیند" /></label>
-      <p className="lw-note">مهر جوشکاران هر پاس از صورتجلسهٔ جوشکاری می‌آید (<bdi dir="ltr">L</bdi> سمت چپ لوله و <bdi dir="ltr">R</bdi> سمت راست لوله).{again > 0 && <> {fa(again)} سرجوشِ تعمیرشده با فرم «درخواست رادیوگرافی <bdi dir="ltr">RP / RS / RT</bdi>» درخواست می‌شود.</>}</p>
+      <p className="lw-note">مهر جوشکاران هر پاس از صورتجلسهٔ جوشکاری می‌آید (<bdi dir="ltr">L</bdi> سمت چپ لوله و <bdi dir="ltr">R</bdi> سمت راست لوله).</p>
       <div className="lw-jrows">
         {joints.map((s) => { const j = s.joint!, re = j.repaired || j.rtRep; return (
           <div key={s.before.key} className="lw-jrow lw-jrow-col">
@@ -515,6 +556,34 @@ function RtGoQc({ joints, projectId, onClose }: { joints: Slot[]; projectId: str
   )
 }
 
+/* ── repair radiography request: only the repaired segment is shot again (RP / RS / RT) ── */
+function RtReqRpPanel({ joints, welders, disabled, onClose, onSave }: { joints: Slot[]; welders: { raw: string; fullName: string; id: string }[]; disabled: boolean; onClose: () => void; onSave: (xs: { s: Slot; x: RtRepairInput }[], reqNo: string) => Promise<void> }) {
+  const [no, setNo] = useState('')
+  const [xs, setXs] = useState<Record<string, RtRepairInput>>(() => Object.fromEntries(joints.map((s) => { const r = rtRequestRow(s.joint!, s.after, '').row; return [s.before.key, { repKind: String(r.repKind ?? 'RP') as RtRepairInput['repKind'], stNo: String(r.stNo ?? ''), segment: String(r.segment ?? ''), remark: '' }] })))
+  const put = (k: string, p: Partial<RtRepairInput>) => setXs((o) => ({ ...o, [k]: { ...o[k], ...p } }))
+  return (
+    <aside className="lw-panel lw-jp im-card" aria-label="درخواست رادیوگرافی تعمیری">
+      <PanelHead joints={joints} title="رادیوگرافی تعمیری" onClose={onClose} />
+      <label className="lw-field"><span>شمارهٔ درخواست (REQ NO)</span><input dir="ltr" value={no} onChange={(e) => setNo(e.target.value)} placeholder="روی سربرگ فرم درخواست می‌نشیند" /></label>
+      <p className="lw-note">فقط سگمنت تعمیرشده دوباره رادیوگرافی می‌شود. نوع درخواست، جوشکار تعمیر و محل سگمنت از ثبت گام «تعمیرات» پر شده؛ در صورت نیاز اصلاح کنید.</p>
+      <div className="lw-jrows">
+        {joints.map((s) => { const j = s.joint!, x = xs[s.before.key]; return (
+          <div key={s.before.key} className="lw-jrow lw-jrow-col">
+            <div className="lw-jtop"><b dir="ltr">{j.no}</b><small>فیلم: <span dir="ltr">{[j.rtRepKind, j.rtDefect].filter(Boolean).join(' · ') || '—'}</span></small>
+              <span className="lw-res" role="radiogroup" aria-label={`نوع درخواست ${j.no}`}>{(['RP', 'RS', 'RT'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={x.repKind === k} className={x.repKind === k ? 'on' : ''} onClick={() => put(s.before.key, { repKind: k })}>{k}</button>)}</span></div>
+            <span className="lw-jmore">
+              <select value={x.stNo} onChange={(e) => put(s.before.key, { stNo: e.target.value })} aria-label="جوشکار تعمیر"><option value="">جوشکار تعمیر…</option>{x.stNo && !welders.some((w) => w.raw === x.stNo) && <option value={x.stNo}>{x.stNo}</option>}{welders.map((w) => <option key={w.id} value={w.raw}>{w.raw} — {w.fullName || '—'}</option>)}</select>
+              <input dir="ltr" value={x.segment} onChange={(e) => put(s.before.key, { segment: e.target.value })} placeholder="سگمنت (cm 119-125)" aria-label={`سگمنت تعمیرشده ${j.no}`} />
+            </span>
+            <input value={x.remark} onChange={(e) => put(s.before.key, { remark: e.target.value })} placeholder="ملاحظات (اختیاری)" aria-label={`ملاحظات ${j.no}`} />
+          </div>
+        ) })}
+      </div>
+      <button type="button" className="im-btn im-btn-primary lw-save" disabled={disabled} onClick={() => void onSave(joints.map((s) => ({ s, x: xs[s.before.key] })), no)}><Check size={15} /> ثبت درخواست رادیوگرافی تعمیری {fa(joints.length)} سرجوش</button>
+    </aside>
+  )
+}
+
 /* ── repair: who repaired, where, and the visual check ─────────────────────────────────── */
 function RepairPanel({ joints, welders, disabled, onClose, onSave }: { joints: Slot[]; welders: { raw: string; fullName: string; id: string }[]; disabled: boolean; onClose: () => void; onSave: (xs: { s: Slot; x: RepairInput }[]) => Promise<void> }) {
   const [xs, setXs] = useState<Record<string, RepairInput>>(() => Object.fromEntries(joints.map((s) => [s.before.key, { stamp: '', defectType: '', defectLoc: '', vtCheck: 'acc' }])))
@@ -536,31 +605,6 @@ function RepairPanel({ joints, welders, disabled, onClose, onSave }: { joints: S
         ) })}
       </div>
       <button type="button" className="im-btn im-btn-primary lw-save" disabled={disabled} onClick={() => void onSave(joints.map((s) => ({ s, x: xs[s.before.key] })))}><Check size={15} /> ثبت تعمیر {fa(joints.length)} سرجوش</button>
-    </aside>
-  )
-}
-
-/* ── field-joint coating: thickness around the clock and the verdict ───────────────────── */
-function CoatPanel({ joints, disabled, onClose, onSave }: { joints: Slot[]; disabled: boolean; onClose: () => void; onSave: (xs: { s: Slot; x: CoatInput }[]) => Promise<void> }) {
-  const blank: CoatInput = { thk12: null, thk3: null, thk6: null, thk9: null, result: 'acc', remark: '' }
-  const [xs, setXs] = useState<Record<string, CoatInput>>(() => Object.fromEntries(joints.map((s) => [s.before.key, { ...blank }])))
-  const [raw, setRaw] = useState<Record<string, string>>({})
-  const put = (k: string, p: Partial<CoatInput>) => setXs((o) => ({ ...o, [k]: { ...o[k], ...p } }))
-  const clock = [['thk12', '۱۲'], ['thk3', '۳'], ['thk6', '۶'], ['thk9', '۹']] as const
-  const copyFirst = () => { const f = xs[joints[0].before.key]; setXs((o) => Object.fromEntries(Object.keys(o).map((k) => [k, { ...o[k], thk12: f.thk12, thk3: f.thk3, thk6: f.thk6, thk9: f.thk9 }]))); setRaw((r) => { const out = { ...r }; for (const s of joints) for (const [c] of clock) out[`${s.before.key}|${c}`] = r[`${joints[0].before.key}|${c}`] ?? ''; return out }) }
-  return (
-    <aside className="lw-panel lw-jp im-card" aria-label="عایق سرجوش">
-      <PanelHead joints={joints} title="عایق‌کاری" onClose={onClose} />
-      <p className="lw-note">ضخامت پوشش (میکرون) در ساعت‌های ۱۲، ۳، ۶ و ۹ و نتیجهٔ بازرسی. {joints.length > 1 && <button type="button" className="im-link" onClick={copyFirst}>ضخامت‌های سرجوش اول برای همه</button>}</p>
-      <div className="lw-jrows">
-        {joints.map((s) => { const x = xs[s.before.key]; return (
-          <div key={s.before.key} className={`lw-jrow lw-jrow-col${x.result === 'rej' ? ' bad' : ''}`}>
-            <div className="lw-jtop"><b dir="ltr">{s.joint!.no}</b>{ACC(x.result, (v) => put(s.before.key, { result: v }))}</div>
-            <span className="lw-clock">{clock.map(([f, l]) => <label key={f}><span>ساعت {l}</span><input inputMode="decimal" dir="ltr" value={raw[`${s.before.key}|${f}`] ?? ''} onChange={(e) => { setRaw((r) => ({ ...r, [`${s.before.key}|${f}`]: e.target.value })); put(s.before.key, { [f]: parseNum(e.target.value) }) }} aria-label={`ضخامت ساعت ${l} — ${s.joint!.no}`} /></label>)}</span>
-          </div>
-        ) })}
-      </div>
-      <button type="button" className="im-btn im-btn-primary lw-save" disabled={disabled} onClick={() => void onSave(joints.map((s) => ({ s, x: xs[s.before.key] })))}><Check size={15} /> ثبت عایق {fa(joints.length)} سرجوش</button>
     </aside>
   )
 }

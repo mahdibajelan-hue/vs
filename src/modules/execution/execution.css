@@ -230,6 +230,8 @@
 .fp-bo-sec { display: grid; grid-template-columns: 1fr 150px; border-bottom: 1px solid #000; direction: rtl; } .fp-bo-k { grid-column: 2; grid-row: 1; display: grid; place-items: center; border-inline-start: 1px solid #000; font-weight: 700; padding: 6px; text-align: center; } .fp-bo-v { grid-column: 1; grid-row: 1; padding: 6px 10px; display: grid; gap: 8px; }
 .fp-bo-grid { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; } .fp-bo-k2 { font-weight: 700; text-align: center; }
 .fp-bo-l { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.fp-bo-k small { font-weight: 500; } .fp-gap { flex: 1; }
+.fp-fj-t { margin: 0; border-left: 0; border-right: 0; } .fp-fj-t td, .fp-fj-t th { text-align: center; } .fp-fj-k { width: 150px; font-weight: 700; background: #f3f4f6; }
 .fp-opt { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; } .fp-opt i { width: 16px; height: 16px; border: 1px solid #000; display: inline-grid; place-items: center; font-style: normal; font-weight: 700; font-size: 13px; }
 .fp-eq td:first-child { text-align: start; font-weight: 600; }
 @media print { .fp-wrap { gap: 0; } }
@@ -1335,3 +1337,20 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
 .lw-tie-grid > b { font-size: 11.5px; font-weight: 800; align-self: center; }
 .lw-tie-grid > b:nth-child(-n+3) { align-self: end; text-align: center; color: var(--im-text-muted, #64748b); }
 @media (max-width: 560px) { .lw-tie-grid { grid-template-columns: 1fr 1fr; } .lw-tie-grid > span:first-child, .lw-tie-grid > b:nth-child(4), .lw-tie-grid > b:nth-child(7) { grid-column: 1 / -1; } }
+/* field-joint coating sheet (workbench) */
+.lw-coatmodal { max-width: 760px; }
+.lw-low-ico.coat { background: linear-gradient(140deg, #c4b5fd, #7c3aed); box-shadow: 0 10px 22px -12px #7c3aed; }
+.lw-seg { flex: 1 1 220px; } .lw-seg .lw-res-wide { flex-wrap: wrap; }
+.lw-check-row .lw-field-sm { flex: 1 1 110px; display: grid; } .lw-check-row .lw-field-sm .lw-field { flex: none; }
+.lw-coatj { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--im-line); background: var(--im-panel); }
+.lw-coatj.bad { border-color: #ef4444; }
+.lw-thkgrid { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; font-size: 12px; }
+.lw-thkgrid b { font-weight: 700; color: var(--im-muted); text-align: center; } .lw-thkgrid input { width: 100%; min-width: 0; text-align: center; }
+/* tie-in crew (manpower and machinery) */
+.lw-legend-sum { font-size: 11.5px; font-weight: 600; color: var(--im-muted); }
+.lw-crew-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lw-crew { display: grid; gap: 4px; align-content: start; max-height: 300px; overflow-y: auto; }
+.lw-crew-h, .lw-crew-r { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px; gap: 6px; align-items: center; }
+.lw-crew-h { position: sticky; top: 0; background: var(--im-panel-2); padding-bottom: 4px; font-size: 12px; } .lw-crew-h small { text-align: center; color: var(--im-muted); }
+.lw-crew-r span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lw-crew-r input { width: 100%; min-width: 0; text-align: center; }
+@media (max-width: 640px) { .lw-crew-cols { grid-template-columns: 1fr; } }

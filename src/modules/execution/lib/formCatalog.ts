@@ -32,6 +32,13 @@ const weather: FieldDef = f('weather', 'وضعیت جوی', 'select', { options:
 const pipeSpec = f('pipeSpec', 'مشخصات لوله (Pipe / Grade / Code)', 'text', { hint: 'مثلاً 30" API 5L X60 API 1104', wide: true })
 const wps = f('wpsNo', 'شماره WPS')
 const size = f('sizeIn', 'قطر (in)', 'num', { unit: 'in' })
+const okBad: Opt[] = [{ value: 'ok', label: 'مناسب' }, { value: 'bad', label: 'نامناسب' }]
+const okRej: Opt[] = [{ value: 'ok', label: 'تأیید' }, { value: 'rej', label: 'مردود' }]
+const hasNo: Opt[] = [{ value: 'has', label: 'دارد' }, { value: 'none', label: 'ندارد' }]
+const FJ_WEATHER: Opt[] = [{ value: 'ok', label: 'مناسب' }, { value: 'rainy', label: 'بارانی' }, { value: 'stormy', label: 'طوفانی (باد و خاک)' }]
+const FJ_SAND: Opt[] = [{ value: 'ok', label: 'تأیید' }, { value: 'soil', label: 'خاک زیاد' }, { value: 'wet', label: 'مرطوب' }, { value: 'greasy', label: 'آلوده به چربی' }]
+/** the four clock positions the field-joint coating is measured at (four points at each) */
+export const FJ_CLOCKS = [3, 6, 9, 12] as const
 
 
 export const FORMS: FormDef[] = [
@@ -94,10 +101,22 @@ export const FORMS: FormDef[] = [
     header: [f('spec', 'مرجع مشخصات'), f('ambientC', 'دمای محیط (°C)', 'num'), f('pipeC', 'دمای لوله (°C)', 'num'), f('humidity', 'رطوبت نسبی (٪)', 'num'), f('sandCond', 'وضعیت شن سندبلاست', 'select', { options: [{ value: 'ok', label: 'مناسب' }, { value: 'soil', label: 'خاک زیاد' }, { value: 'wet', label: 'مرطوب' }, { value: 'grain', label: 'دانه‌بندی نامناسب' }] }), f('airPressure', 'فشار هوا (psi)', 'num'), f('cleanliness', 'درجه تمیزی', 'select', { options: [{ value: 'sa25', label: 'SA 2½' }, { value: 'other', label: 'سایر / مردود' }] }), f('roughness', 'زبری سطح (µm)', 'num'), f('insulationType', 'نوع عایق')],
     columns: [sec, f('jointNo', 'شماره اتصال', 'text', { req: true }), f('coatType', 'نوع / جنس پوشش'), f('batchNo', 'شماره بچ'), f('prodDate', 'تاریخ تولید', 'date'), f('primerA', 'پرایمر A'), f('primerB', 'پرایمر B'), f('primerPct', 'درصد حجمی پرایمر', 'num'), f('lengthM', 'متراژ (m)', 'num', { unit: 'm' })],
     metrics: [{ key: 'joints', label: 'تعداد', unit: 'سرجوش', op: 'count' }, { key: 'length', label: 'متراژ', unit: 'm', op: 'sum', fields: ['lengthM'] }] },
-  { key: 'fj_coating', title: 'گزارش روزانه اعمال پوشش سرجوش', en: 'Field-joint coating report', group: 'coating', kind: 'daily', sheet: 'Coating1', signers: ['supervision', 'contractor'],
-    header: [f('time', 'ساعت', 'time'), f('ambientC', 'دمای محیط (°C)', 'num'), f('humidity', 'رطوبت نسبی (٪)', 'num'), f('pipeC', 'دمای سطح لوله (°C)', 'num'), f('dewC', 'نقطه شبنم (°C)', 'num'), f('sandCond', 'وضعیت شن'), f('airOil', 'روغن/رطوبت همراه هوا', 'select', { options: [{ value: 'none', label: 'ندارد' }, { value: 'has', label: 'دارد' }] }), f('cleanliness', 'درجه تمیزی SA2½', 'select', { options: [{ value: 'ok', label: 'تأیید' }, { value: 'redo', label: 'آماده‌سازی مجدد' }, { value: 'rej', label: 'مردود' }] }), f('roughness', 'زبری (حداقل ۶۵ میکرون)', 'num'), f('sleeveType', 'نوع عایق سرجوش'), f('maker', 'سازنده / کشور'), f('prodNo', 'شماره تولید'), f('prodDate', 'تاریخ تولید', 'date'), f('primerType', 'نوع و کد پرایمر'), f('mixRatio', 'نسبت ترکیب')],
-    columns: [sec, weldNo, f('thk12', 'ضخامت ساعت ۱۲ (µm)', 'num'), f('thk3', 'ساعت ۳', 'num'), f('thk6', 'ساعت ۶', 'num'), f('thk9', 'ساعت ۹', 'num'), f('result', 'نتیجه', 'select', { options: accRej }), remark],
-    metrics: [{ key: 'joints', label: 'سرجوش پوشش‌داده‌شده', unit: 'سرجوش', op: 'count' }] },
+  { key: 'fj_coating', title: 'گزارش روزانه عملیات اعمال پوشش سرجوش', en: 'Daily Field-Joint Coating Report', group: 'coating', kind: 'daily', sheet: 'Coating1', signers: ['supervision', 'contractor'],
+    hint: 'هر ردیف یک برگ یک سرجوش است (مثل فرم کاغذی): شرایط محیطی، آماده‌سازی سطح، مشخصات غلاف و پرایمر و ضخامت‌سنجی در ساعت ۳، ۶، ۹ و ۱۲.',
+    header: [f('contractNo', 'Contract No.'), f('formNo', 'Form No.')],
+    columns: [weldNo, sec, f('time', 'ساعت', 'time'),
+      f('humidity', 'رطوبت نسبی (٪)', 'num'), f('ambientC', 'دمای محیط (°C)', 'num'), f('dewC', 'نقطهٔ شبنم (°C)', 'num'), f('pipeC', 'دمای سطح لوله (°C)', 'num'),
+      f('weather', 'وضعیت جوی', 'select', { options: FJ_WEATHER }),
+      f('sandCond', 'وضعیت شن سندبلاست', 'select', { options: FJ_SAND }), f('grading', 'دانه‌بندی', 'select', { options: okBad }),
+      f('airPressure', 'فشار هوای سندبلاست', 'num'), f('airMoist', 'رطوبت همراه هوا', 'select', { options: hasNo }), f('airOil', 'روغن همراه هوا', 'select', { options: hasNo }), f('airOk', 'وضعیت هوای سندبلاست', 'select', { options: okBad }),
+      f('cleanliness', 'درجهٔ تمیزی سطح SA 2½', 'select', { options: [{ value: 'ok', label: 'تأیید' }, { value: 'rej', label: 'مردود' }, { value: 'redo', label: 'آماده‌سازی مجدد' }] }),
+      f('rough1', 'زبری سطح (۱) µm', 'num'), f('rough2', 'زبری (۲)', 'num'), f('rough3', 'زبری (۳)', 'num'), f('rough4', 'زبری (۴)', 'num'), f('roughOk', 'نتیجهٔ زبری (حداقل ۶۵ µm)', 'select', { options: okRej }),
+      f('cutback', 'زبری لوله در محل CUT BACK', 'select', { options: okRej }), f('contam', 'آلودگی سطح (نمک، روغن، گرد و خاک)', 'select', { options: hasNo }),
+      f('maker', 'غلاف — شرکت و کشور سازنده'), f('sleeveType', 'غلاف — نوع عایق سرجوش'), f('prodNo', 'غلاف — شمارهٔ تولید'), f('prodDate', 'غلاف — تاریخ تولید'),
+      f('primerType', 'پرایمر — نوع و کد'), f('baseNo', 'Base-A شمارهٔ تولید'), f('baseDate', 'Base-A تاریخ تولید'), f('baseMix', 'Base-A نسبت ترکیب'), f('cureNo', 'Cure-B شمارهٔ تولید'), f('cureDate', 'Cure-B تاریخ تولید'), f('cureMix', 'Cure-B نسبت ترکیب'),
+      ...FJ_CLOCKS.flatMap((h) => [1, 2, 3, 4].map((n) => f(`t${h}_${n}`, `ضخامت ساعت ${h} — نقطهٔ ${n} (µm)`, 'num'))),
+      f('result', 'نتیجه', 'select', { options: accRej }), remark],
+    metrics: [{ key: 'joints', label: 'سرجوش پوشش‌داده‌شده', unit: 'سرجوش', op: 'count' }, { key: 'accepted', label: 'پذیرفته', unit: 'سرجوش', op: 'count', where: { field: 'result', eq: 'acc' } }] },
   { key: 'bond_test', title: 'گزارش عملیات تست پوشش سرجوش', en: 'Field-joint coating test report', group: 'coating', kind: 'daily', sheet: 'new bond test / bond test', signers: ['supervision', 'contractor'],
     hint: 'هر ردیف یک برگ آزمون یک سرجوش است (مثل فرم کاغذی).',
     header: [f('formNo', 'Form No.', 'text', { hint: 'BO - 054' }), f('contractNo', 'Contract No.'), weather],

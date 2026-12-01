@@ -76,7 +76,7 @@ interface State {
   saveBody: (reportId: string, body: { lines?: LineInput[]; resources?: ResourceInput[]; stoppages?: StoppageInput[] }) => Promise<boolean>
   /** the line workbench: add rows to that day's site minute of a form (front), creating it when the day has none yet;
    *  refused when the day's minute is already sent or decided */
-  appendToDay: (a: { projectId: string; formKey: string; date: string; front: string; contractorOrgId: string | null; rows: Record<string, unknown>[]; /** header fields to set on the day's minute (e.g. the RT request number) */ data?: Record<string, unknown> }) => Promise<{ reportId: string; reportNo: string; created: boolean } | { error: string }>
+  appendToDay: (a: { projectId: string; formKey: string; date: string; front: string; contractorOrgId: string | null; rows: Record<string, unknown>[]; /** header fields to set on the day's minute (e.g. the RT request number) */ data?: Record<string, unknown>; /** manpower and machinery of the act: set on the minute by name (the minute's other rows stay) */ resources?: ResourceInput[] }) => Promise<{ reportId: string; reportNo: string; created: boolean } | { error: string }>
   submitReport: (id: string) => Promise<boolean>
   /** sends the report; returns the explained error (null when sent) so the editor can show it next to the button */
   submitReportMsg: (id: string) => Promise<string | null>
@@ -414,7 +414,15 @@ export const useExecutionStore = create<State>((set, get) => ({
     }
     const keep: LineInput[] = get().lines.filter((l) => l.reportId === rep!.id).sort((x, y) => x.lineNo - y.lineNo)
       .map((l) => ({ id: l.id, activityId: l.activityId, qty: l.qty, kmFrom: l.kmFrom, kmTo: l.kmTo, location: l.location, note: l.note, detail: l.detail, sourceReportId: l.sourceReportId }))
-    const ok = await get().saveBody(rep.id, { lines: [...keep, ...a.rows.map((detail) => ({ detail }))] })
+    let resources: ResourceInput[] | undefined
+    if (a.resources) {
+      const k = (x: { kind: string; section?: string; name: string }) => `${x.kind}|${x.section ?? ''}|${x.name}`
+      const given = new Map(a.resources.map((x) => [k(x), x]))
+      const had = get().resources.filter((x) => x.reportId === rep!.id && !given.has(k(x)))
+        .map((x): ResourceInput => ({ kind: x.kind, section: x.section, name: x.name, totalQty: x.totalQty, activeQty: x.activeQty, idleQty: x.idleQty, leaveQty: x.leaveQty, stoppedQty: x.stoppedQty, nativeQty: x.nativeQty, nonnativeQty: x.nonnativeQty, repairQty: x.repairQty, hours: x.hours, note: x.note }))
+      resources = [...had, ...a.resources]
+    }
+    const ok = await get().saveBody(rep.id, { lines: [...keep, ...a.rows.map((detail) => ({ detail }))], resources })
     return ok ? { reportId: rep.id, reportNo: rep.reportNo, created } : { error: 'ثبت ردیف‌ها در صورتجلسه ممکن نشد.' }
   },
   submitReportMsg: async (id) => {

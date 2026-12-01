@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { bendRow, bendsByPipe, carriedHeader, coatRow, rtRequestRow, dayReport, jointRecords, jointStage, loweredSections, loweringRow, lineEndKm, repairRow, rtRow, stampField, strungPipes, weldRow } from './lineWork.ts'
+import { bendRow, bendsByPipe, carriedHeader, coatRow, dewPoint, rtRepairRequestRow, rtRequestRow, dayReport, jointRecords, jointStage, loweredSections, loweringRow, lineEndKm, repairRow, rtRow, stampField, strungPipes, weldRow } from './lineWork.ts'
 import { DEFAULT_SECTION_PLAN, lineSections } from './sections.ts'
 import { registerKey } from './registers.ts'
 
@@ -77,6 +77,8 @@ assert.deepEqual(weldRow(js[0], sp[1], { stampRoot: 'A1', stampHot: '', stampCap
     assert.deepEqual(rtRequestRow(j0, { thkIn: 0.562, odIn: 42 }, ''), { form: 'rt_request', row: { sec: '3', weldNo: 'W1', thkIn: 0.562, odIn: 42, stampRoot: 'A1' } })
     const jr = jointRecords(fixed, rs).find((j) => j.no === 'W1')
     assert.deepEqual(rtRequestRow(jr, undefined, 'segment 2'), { form: 'rt_request_rp', row: { sec: '3', weldNo: 'W1', repKind: 'RS', stNo: 'B4', segment: '119 - 125', remark: 'PO 120 — segment 2' } })
+    // the crew's corrections on the repair step: type, welder, segment («cm» and brackets dropped)
+    assert.deepEqual(rtRepairRequestRow(jr, { thkIn: 0.562 }, { repKind: 'RT', stNo: '', segment: 'cm (40-48)', remark: '' }), { sec: '3', weldNo: 'W1', thkIn: 0.562, repKind: 'RT', segment: '40-48', remark: 'PO 120' })
   }
   const reshot = [...fixed, L('11', 'T2', { sec: '3', weldNo: 'W1', result: 'acc' })]
   assert.equal(st(reshot).W1, 'coat')
@@ -93,7 +95,10 @@ assert.deepEqual(weldRow(js[0], sp[1], { stampRoot: 'A1', stampHot: '', stampCap
   const v = sec(coated)
   assert.deepEqual(rtRow(v.slots[0].joint, v.slots[0].after, { result: 'rep', repairKind: 'RS', defect: ' PO ', rtReqNo: 'Q-7' }), { sec: '3', weldNo: 'W1', result: 'rep', rtReqNo: 'Q-7', repairKind: 'RS', defect: 'PO' })
   assert.deepEqual(rtRow(v.slots[0].joint, undefined, { result: 'acc', repairKind: 'RS', defect: 'x', rtReqNo: '' }), { sec: '3', weldNo: 'W1', result: 'acc' })
-  assert.deepEqual(coatRow(v.slots[0].joint, { thk12: 2.1, thk3: null, thk6: 2.4, thk9: 2.2, result: 'acc', remark: '' }), { sec: '3', weldNo: 'W1', result: 'acc', thk12: 2.1, thk6: 2.4, thk9: 2.2 })
+  assert.deepEqual(coatRow(v.slots[0].joint, { sheet: { maker: ' Nia ', ambientC: 18, prodNo: '' }, points: { t12_1: 2100, t12_2: 1900, t6_1: 2400, t9_4: null }, result: 'acc', remark: '' }),
+    { sec: '3', weldNo: 'W1', result: 'acc', maker: 'Nia', ambientC: 18, t12_1: 2100, t12_2: 1900, thk12: 1900, t6_1: 2400, thk6: 2400 })
+  assert.equal(dewPoint(20, 50), 9.3)
+  assert.equal(dewPoint(20, 0), null)
   assert.deepEqual(loweringRow(v, { trenchDepthM: 2.1, trenchWidthM: 1.6, trenchOk: true, padHeightCm: 30, padSpacingM: null, padOk: true, holVoltKv: 15, holidayOk: true, remark: '' }),
     { kind: 'main', lineSec: '3', loweredM: 36, loweredNo: 3, holiday: 'acc', trenchOk: 'acc', padOk: 'acc', weldFrom: 'W1', weldTo: 'W2', kmFrom: 40, kmTo: 40.036, trenchDepthM: 2.1, trenchWidthM: 1.6, padHeightCm: 30, holVoltKv: 15 })
   const lw = loweredSections([L('a', 'LW', { kind: 'main', lineSec: 'Sec 3' }), L('b', 'LW', { kind: 'crossing', lineSec: '4' })], [R('LW', 'lowering', '2026-11-09', 'submitted', 'LOW-001')])

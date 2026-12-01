@@ -9,13 +9,14 @@ import { mk, usePaperFixes } from './paperFix'
 import { useReportFixes } from '../store/useFixStore'
 import type { ReportLine } from '../types'
 import { PaperFoot, PaperHead } from './PaperHead'
+import { FJ_CLOCKS } from '../lib/formCatalog'
 
 /**
  * Paper layouts of the technical forms, drawn like the contractor's printed sheets. Every one starts with the same head
  * (project, title band, report number / day / page — `PaperHead`) and ends with the same foot (`PaperFoot`); the
  * signatures are the report's signature row under the paper.
  */
-export const PAPER_FORMS = new Set(['backfill', 'sand', 'rock_shield', 'geotextile', 'bend', 'weld_repair', 'bond_test', 'string', 'rt_request', 'rt_request_rp', 'rt_report', 'pipe_entry', 'lowering', 'tie_in', 'pipe_permit'])
+export const PAPER_FORMS = new Set(['backfill', 'sand', 'rock_shield', 'geotextile', 'bend', 'weld_repair', 'bond_test', 'fj_coating', 'string', 'rt_request', 'rt_request_rp', 'rt_report', 'pipe_entry', 'lowering', 'tie_in', 'pipe_permit'])
 
 const d = (l: ReportLine | undefined, k: string) => (!l || l.detail[k] == null ? '' : String(l.detail[k]))
 const f2 = (x: number) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -158,6 +159,67 @@ function CoatTest({ c }: { c: PaperCtx }) {
           <div className="fp-sign"><div><b>ناظر</b><span dir="auto">{r.reviewedAt && (r.status === 'approved' || r.status === 'partially_approved') ? who(r.reviewedBy) : ''}</span></div><div><b>نماینده پیمانکار</b><span dir="auto">{who(r.submittedBy ?? r.createdBy)}</span></div></div>
         </Page>
       ))}
+    </Wrap>
+  )
+}
+
+/* ---------- field-joint coating (Coating1): one sheet per joint ---------- */
+function FjCoating({ c }: { c: PaperCtx }) {
+  const r = c.report, sheets = c.lines.length ? c.lines : [undefined]
+  const who = (u: string | null) => (u ? c.people.get(u) ?? '' : '')
+  return (
+    <Wrap>
+      {sheets.map((l, p) => {
+        // a row's own value; older minutes kept the conditions and materials on the header
+        const v = (k: string, old?: string) => d(l, k) || h(c, k) || (old ? d(l, old) || h(c, old) : '')
+        const pt = (hr: number, n: number) => d(l, `t${hr}_${n}`) || (n === 1 && ![1, 2, 3, 4].some((i) => d(l, `t${hr}_${i}`)) ? d(l, `thk${hr}`) : '')
+        return (
+          <Page key={p} c={c} page={p + 1} pages={sheets.length} cls="fp-bo fp-fj" info={[['Contract No.', h(c, 'contractNo')], ['Form No.', h(c, 'formNo')]]}>
+            <div className="fp-bo-row"><span>شماره سرجوش : <b dir="ltr">{d(l, 'weldNo')}</b></span><span>شماره سکشن : <b dir="ltr">{d(l, 'sec')}</b></span><span>ساعت : <b dir="ltr">{v('time')}</b></span></div>
+            <div className="fp-bo-sec"><div className="fp-bo-k">شرایط محیطی</div><div className="fp-bo-v">
+              <div className="fp-bo-l"><span>رطوبت نسبی : <b dir="ltr">{v('humidity')}</b> ٪</span><span>درجه حرارت محیط : <b dir="ltr">{v('ambientC')}</b> °C</span></div>
+              <div className="fp-bo-l"><span>نقطه شبنم : <b dir="ltr">{v('dewC')}</b> °C</span><span>درجه حرارت سطح لوله : <b dir="ltr">{v('pipeC')}</b> °C</span></div>
+              <div className="fp-bo-l">وضعیت جوی : <Box on={v('weather') === 'ok'}>مناسب</Box><Box on={v('weather') === 'rainy'}>بارانی</Box><Box on={v('weather') === 'stormy'}>طوفانی (باد و خاک)</Box></div>
+            </div></div>
+            <div className="fp-bo-sec"><div className="fp-bo-k">وضعیت شن سندبلاست</div><div className="fp-bo-v">
+              <div className="fp-bo-l"><Box on={v('sandCond') === 'soil'}>خاک زیاد</Box><Box on={v('sandCond') === 'wet'}>مرطوب</Box><Box on={v('sandCond') === 'greasy'}>آلوده به چربی</Box><Box on={v('sandCond') === 'ok'}>تأیید</Box></div>
+              <div className="fp-bo-l">دانه بندی : <Box on={v('grading') === 'bad'}>نامناسب</Box><Box on={v('grading') === 'ok'}>مناسب</Box></div>
+            </div></div>
+            <div className="fp-bo-sec"><div className="fp-bo-k">وضعیت هوای سندبلاست</div><div className="fp-bo-v">
+              <div className="fp-bo-l"><span>فشار : <b dir="ltr">{v('airPressure')}</b></span>رطوبت همراه هوا : <Box on={v('airMoist') === 'has'}>دارد</Box><Box on={v('airMoist') === 'none'}>ندارد</Box></div>
+              <div className="fp-bo-l">روغن همراه هوا : <Box on={v('airOil') === 'has'}>دارد</Box><Box on={v('airOil') === 'none'}>ندارد</Box><span className="fp-gap" /><Box on={v('airOk') === 'ok'}>مناسب</Box><Box on={v('airOk') === 'bad'}>نامناسب</Box></div>
+            </div></div>
+            <div className="fp-bo-sec"><div className="fp-bo-k">درجه تمیزی سطح <span dir="ltr">SA 2½</span></div><div className="fp-bo-v">
+              <div className="fp-bo-l"><Box on={v('cleanliness') === 'ok'}>تأیید</Box><Box on={v('cleanliness') === 'rej'}>مردود</Box><Box on={v('cleanliness') === 'redo'}>آماده سازی مجدد</Box></div>
+            </div></div>
+            <div className="fp-bo-sec"><div className="fp-bo-k">میزان زبری سطح<br /><small>(حداقل ۶۵ میکرون)</small></div><div className="fp-bo-v">
+              <div className="fp-bo-l">{[1, 2, 3, 4].map((n) => <span key={n}>({fa(n)}) <b dir="ltr">{v(`rough${n}`, n === 1 ? 'roughness' : undefined)}</b></span>)}<span className="fp-gap" /><Box on={v('roughOk') === 'ok'}>تأیید</Box><Box on={v('roughOk') === 'rej'}>مردود</Box></div>
+            </div></div>
+            <div className="fp-bo-sec"><div className="fp-bo-k">وضعیت زبری لوله در محل <span dir="ltr">CUT BACK</span></div><div className="fp-bo-v">
+              <div className="fp-bo-l"><Box on={v('cutback') === 'ok'}>تأیید</Box><Box on={v('cutback') === 'rej'}>مردود</Box></div>
+              <div className="fp-bo-l">آلودگی سطح لوله به نمک، روغن، گرد و خاک و … : <Box on={v('contam') === 'has'}>دارد</Box><Box on={v('contam') === 'none'}>ندارد</Box></div>
+            </div></div>
+            <table className="fp-tbl fp-fj-t" dir="rtl"><tbody>
+              <tr><th rowSpan={2} className="fp-fj-k">مشخصات غلاف حرارتی انقباضی</th><th>نام شرکت و کشور سازنده</th><th>نوع عایق سرجوش</th><th>شماره تولید</th><th>تاریخ تولید</th></tr>
+              <tr><td dir="auto">{v('maker')}</td><td dir="auto">{v('sleeveType')}</td><td dir="ltr">{v('prodNo')}</td><td dir="ltr">{v('prodDate')}</td></tr>
+            </tbody></table>
+            <table className="fp-tbl fp-fj-t" dir="rtl">
+              <thead><tr><th className="fp-fj-k">مشخصات پرایمر اپوکسی دوجزئی</th><th>نوع و کد</th><th>شماره تولید</th><th>تاریخ تولید</th><th>نسبت ترکیب</th></tr></thead>
+              <tbody>
+                <tr><td className="fp-fj-k" dir="ltr">Base - A جزء</td><td rowSpan={2} dir="auto">{v('primerType')}</td><td dir="ltr">{v('baseNo')}</td><td dir="ltr">{v('baseDate')}</td><td dir="auto">{v('baseMix', 'mixRatio')}</td></tr>
+                <tr><td className="fp-fj-k" dir="ltr">Cure - B جزء</td><td dir="ltr">{v('cureNo')}</td><td dir="ltr">{v('cureDate')}</td><td dir="auto">{v('cureMix', 'mixRatio')}</td></tr>
+              </tbody>
+            </table>
+            <table className="fp-tbl fp-fj-t" dir="rtl"><tbody>
+              <tr><th rowSpan={5} className="fp-fj-k">ضخامت سنجی<br />(بر مبنای میکرون)</th><th>موقعیت اندازه گیری</th>{[1, 2, 3, 4].map((n) => <th key={n}>نقطه {fa(n)}</th>)}</tr>
+              {FJ_CLOCKS.map((hr) => <tr key={hr}><th>ساعت {fa(hr)}</th>{[1, 2, 3, 4].map((n) => <td key={n} dir="ltr">{pt(hr, n)}</td>)}</tr>)}
+            </tbody></table>
+            <div className="fp-bo-row"><span>نتیجه : <Box on={d(l, 'result') === 'acc'}>پذیرفته</Box><Box on={d(l, 'result') === 'rej'}>مردود</Box></span></div>
+            <div className="fp-notes"><b>توضیحات :</b> {d(l, 'remark') || r.notes}</div>
+            <div className="fp-sign"><div><b>ناظر</b><span dir="auto">{r.reviewedAt && (r.status === 'approved' || r.status === 'partially_approved') ? who(r.reviewedBy) : ''}</span></div><div><b>نماینده پیمانکار</b><span dir="auto">{who(r.submittedBy ?? r.createdBy)}</span></div></div>
+          </Page>
+        )
+      })}
     </Wrap>
   )
 }
@@ -489,6 +551,7 @@ export function FormPaper({ c }: { c: PaperCtx }) {
     case 'bend': return <Bend c={c} />
     case 'weld_repair': return <WeldRepair c={c} />
     case 'bond_test': return <CoatTest c={c} />
+    case 'fj_coating': return <FjCoating c={c} />
     default: return null
   }
 }
