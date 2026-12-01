@@ -11,9 +11,10 @@ import { endAfterPipes, endRoom, lineSections, sectionEnd, snapToPipe, withEnd, 
  * a given number of pipes, or at a km typed (moved onto the nearest pipe edge). An end can only move where nothing
  * recorded changes section: the room between the last record of the section and the first of the next is shown.
  */
-export function SectionLengths({ plan, saved, strung, recorded, canPlan, onChange }: {
+export function SectionLengths({ plan, saved, strung, recorded, canPlan, onChange, open, onClose }: {
   /** the draft plan */ plan: SectionPlan; /** the plan in use (what is recorded follows it) */ saved: SectionPlan
   strung: StrungPipe[]; recorded: Labelled[]; canPlan: boolean; onChange: (p: SectionPlan) => void
+  /** the section picked on the ruler (only it is shown) */ open: number | null; onClose: () => void
 }) {
   const views = useMemo(() => lineSections(strung, [], plan), [strung, plan])
   const rows = useMemo(() => {
@@ -32,12 +33,14 @@ export function SectionLengths({ plan, saved, strung, recorded, canPlan, onChang
   // sections after follow the new end
   const setEnd = (sec: number, km: number | null) => onChange(withEnd(plan, sec, km, views.some((v) => v.sec === sec + 1 && v.pipes.length > 0)))
   if (!rows.length) return <p className="lw-note">هنوز لوله‌ای ریسه نشده؛ پس از ریسه، طول واقعی هر سکشن این‌جا تنظیم می‌شود.</p>
+  const shown = rows.filter((x) => x.v.sec === open)
+  if (!shown.length) return <p className="lw-note sl-pick">برای اصلاح طول یک سکشن، روی آن در نمایش بالا بزنید. سکشن‌هایی که طولشان تنظیم شده «تنظیم‌شده» دارند.</p>
   return (
     <section className="sl" aria-label="طول سکشن‌ها">
-      <header className="sl-head"><b>طول واقعی سکشن‌ها</b>
+      <header className="sl-head"><b>طول واقعی سکشن {fa(open ?? 0)} <button type="button" className="im-link" onClick={onClose}>بستن</button></b>
         <small>پس از تمام‌شدن ریسهٔ یک سکشن، انتهای آن را روی آخرین لوله یا پس از تعداد شاخهٔ آن بگذارید. انتها فقط در بازه‌ای جابه‌جا می‌شود که چیزی از ثبت‌شده‌ها سکشنش عوض نشود.</small></header>
       <div className="sl-list">
-        {rows.map(({ v, from, to, strungEnd, room, recs, moved }) => {
+        {shown.map(({ v, from, to, strungEnd, room, recs, moved }) => {
           const n = v.pipes.length, lenM = (to - from) * 1000, strungM = v.pipes.reduce((t, p) => t + p.lengthM, 0)
           const byCount = (k: number) => setEnd(v.sec, endAfterPipes(strung, from, k))
           const atStrung = Math.abs(to - strungEnd) < 0.0005

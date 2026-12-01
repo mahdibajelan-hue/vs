@@ -7,17 +7,25 @@ import { registerKey } from './registers'
  * bund over it («گرده‌ماهی»). Each is recorded as a chainage range of a section on that day's minute of its form; what
  * a section still needs is its length minus the ranges already recorded.
  */
-export type GroundLayer = 'sand' | 'rock' | 'backfill' | 'bund'
-export const LAYER_FORM: Record<GroundLayer, string> = { sand: 'sand', rock: 'rock_shield', backfill: 'backfill', bund: 'backfill' }
-export const LAYER_FA: Record<GroundLayer, string> = { sand: 'خاک سرندی', rock: 'راکشیلد', backfill: 'بکفیل', bund: 'گرده‌ماهی' }
+export type GroundLayer = 'sand' | 'rock' | 'geotex' | 'backfill' | 'bund' | 'geogrid'
+export const LAYER_FORM: Record<GroundLayer, string> = { sand: 'sand', rock: 'rock_shield', geotex: 'geotextile', backfill: 'backfill', bund: 'backfill', geogrid: 'geogrid' }
+export const LAYER_FA: Record<GroundLayer, string> = { sand: 'خاک سرندی', rock: 'راکشیلد', geotex: 'ژئوتکستایل', backfill: 'بکفیل', bund: 'گرده‌ماهی', geogrid: 'ژئوگرید' }
+/**
+ * The layers laid only where the ground asks for them, in zones marked on the chainage: rock shield on rocky ground,
+ * and for the bed — by the kind of ground — geotextile, geogrid or both (bed zones).
+ */
+export const ZONED: GroundLayer[] = ['rock', 'geotex', 'geogrid']
+/** the bed reinforcement a zone needs */
+export type BedMethod = 'geotex' | 'geogrid' | 'both'
+export const BED_METHOD_FA: Record<BedMethod, string> = { geotex: 'ژئوتکستایل', geogrid: 'ژئوگرید', both: 'ژئوتکستایل و ژئوگرید' }
 
 interface LineLite { id: string; reportId: string; status: string; detail: Record<string, unknown> }
 interface ReportLite { id: string; formKey: string; reportDate: string; status: string; reportNo?: string }
 
 export interface Span { from: number; to: number }
 export interface GroundDone extends Span { layer: GroundLayer; sec: string; reportId: string; reportNo: string; approved: boolean; rejected: boolean; date: string }
-/** a zone that needs rock shield, marked by the user on the chainage */
-export interface RockZone { id: string; fromKm: number; toKm: number; note: string }
+/** a zone marked by the user on the chainage: rock shield, or bed reinforcement (with its method and the ground) */
+export interface RockZone { id: string; fromKm: number; toKm: number; note: string; method?: BedMethod; soil?: string }
 
 const num = (v: unknown) => { const x = Number(v); return v === '' || v == null || !Number.isFinite(x) ? null : x }
 
@@ -27,7 +35,7 @@ export function groundDone(lines: LineLite[], reports: ReportLite[]): GroundDone
   for (const l of lines) {
     const r = rep.get(l.reportId); if (!r || l.status === 'rejected') continue
     const d = l.detail
-    const layer: GroundLayer | null = r.formKey === 'sand' ? 'sand' : r.formKey === 'rock_shield' ? 'rock' : r.formKey === 'backfill' ? (d.kind === 'bund' ? 'bund' : 'backfill') : null
+    const layer: GroundLayer | null = r.formKey === 'sand' ? 'sand' : r.formKey === 'rock_shield' ? 'rock' : r.formKey === 'geotextile' ? 'geotex' : r.formKey === 'geogrid' ? 'geogrid' : r.formKey === 'backfill' ? (d.kind === 'bund' ? 'bund' : 'backfill') : null
     if (!layer) continue
     const a = num(d.kmFrom), b = num(d.kmTo); if (a == null || b == null || a === b) continue
     out.push({ layer, from: Math.min(a, b), to: Math.max(a, b), sec: String(d.sec ?? ''), reportId: r.id, reportNo: r.reportNo || r.id, approved: r.status === 'approved', rejected: d.result === 'rej', date: r.reportDate })
@@ -56,11 +64,13 @@ export const isDone = (open: Span[]) => metres(open) < 0.5
 
 /** the parts of a section a layer is due on: the whole section, or (rock shield) where it meets a rock zone */
 export function dueSpans(layer: GroundLayer, v: { fromKm: number; toKm: number }, zones: RockZone[]): Span[] {
-  if (layer !== 'rock') return [{ from: v.fromKm, to: v.toKm }]
+  if (!ZONED.includes(layer)) return [{ from: v.fromKm, to: v.toKm }]
+  if (layer !== 'rock') zones = zones.filter((z) => z.method === 'both' || z.method === layer)
   return covered(zones.map((z) => ({ from: Math.min(z.fromKm, z.toKm), to: Math.max(z.fromKm, z.toKm) })), v.fromKm, v.toKm)
 }
 
-export interface GroundInput { fromKm: number; toKm: number; result: 'acc' | 'rej'; remark: string; sheetNo: number | null }
+export interface GroundInput { fromKm: number; toKm: number; result: 'acc' | 'rej'; remark: string; sheetNo: number | null
+  /** the material's own facts: geotextile weight (g/m²), geogrid tensile strength both ways (kN/m), product */ extra?: Record<string, number | string | null> }
 /** the joints inside a range of a section, in chainage order: the first and the last are the row's «Joint From / To» */
 export function jointsIn(v: SectionView, from: number, to: number): string[] {
   return v.slots.filter((s) => s.joint && s.km >= Math.min(from, to) - 1e-6 && s.km <= Math.max(from, to) + 1e-6).sort((a, b) => a.km - b.km).map((s) => s.joint!.no)
@@ -71,7 +81,10 @@ export function groundRow(layer: GroundLayer, v: SectionView, x: GroundInput): R
   const row: Record<string, unknown> = { sec: String(v.sec), kmFrom: Math.round(from * 1000) / 1000, kmTo: Math.round(to * 1000) / 1000, lengthM: Math.round((to - from) * 100000) / 100 }
   if (js.length) { row.jointFrom = js[0]; row.jointTo = js[js.length - 1] }
   if (layer === 'backfill' || layer === 'bund') row.kind = layer
-  if (layer === 'rock') { if (x.sheetNo != null) row.sheetNo = x.sheetNo } else row.result = x.result
+  if (ZONED.includes(layer)) {
+    if (x.sheetNo != null) row[layer === 'rock' ? 'sheetNo' : 'rollNo'] = x.sheetNo
+    for (const [k, v] of Object.entries(x.extra ?? {})) if (v != null && String(v).trim() !== '') row[k] = typeof v === 'string' ? v.trim() : v
+  } else row.result = x.result
   if (x.remark.trim()) row.remark = x.remark.trim()
   return row
 }
@@ -130,7 +143,7 @@ export function recordedItems(joints: JointRec[], pipes: StrungPipe[], lines: Li
     const r = rep.get(l.reportId); if (!r || l.status === 'rejected') continue
     const d = l.detail
     if (r.formKey === 'tie_in') { const km = num(d.km), to = num(d.tieTo); if (km != null && to != null) out.push({ kind: 'tie', no: String(d.weldNo ?? ''), label: String(to), fromKm: km, toKm: km, where: r.reportNo }); continue }
-    if (!['sand', 'rock_shield', 'backfill', 'lowering'].includes(r.formKey) || d.kind === 'crossing') continue
+    if (!['sand', 'rock_shield', 'geotextile', 'geogrid', 'backfill', 'lowering'].includes(r.formKey) || d.kind === 'crossing') continue
     const a = num(d.kmFrom), b = num(d.kmTo), label = registerKey(r.formKey === 'lowering' ? d.lineSec : d.sec).replace(/^SEC[\s.:-]*/, '')
     if (a != null && b != null && a !== b && label) out.push({ kind: 'range', no: r.reportNo || r.id, label, fromKm: Math.min(a, b), toKm: Math.max(a, b), where: r.reportNo })
   }

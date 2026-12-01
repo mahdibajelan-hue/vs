@@ -39,4 +39,12 @@ assert.equal(loweredByKm({ fromKm: 40, toKm: 41, pipes: [{ km: 40, lengthM: 12 }
 assert.equal(loweredByKm({ fromKm: 41, toKm: 42, pipes: [{ km: 41.0, lengthM: 12 }, { km: 41.988, lengthM: 12 }] }, spans)?.reportNo, 'LO2')
 assert.equal(loweredByKm({ fromKm: 42, toKm: 43, pipes: [{ km: 42.0, lengthM: 12 }, { km: 42.988, lengthM: 12 }] }, spans), null)
 assert.equal(loweredByKm({ fromKm: 45, toKm: 46, pipes: [{ km: 45.0, lengthM: 12 }] }, spans), null)
+// bed zones: geotextile and geogrid are due by the zone's method (both → each); their rows carry rolls and the material's facts
+const bed = [{ id: 'a', fromKm: 1.0, toKm: 1.2, note: '', method: 'geotex' }, { id: 'b', fromKm: 1.5, toKm: 1.6, note: '', method: 'both' }, { id: 'c', fromKm: 1.8, toKm: 1.9, note: '', method: 'geogrid' }]
+assert.deepEqual(dueSpans('geotex', { fromKm: 1, toKm: 2 }, bed), [{ from: 1, to: 1.2 }, { from: 1.5, to: 1.6 }])
+assert.deepEqual(dueSpans('geogrid', { fromKm: 1, toKm: 2 }, bed), [{ from: 1.5, to: 1.6 }, { from: 1.8, to: 1.9 }])
+assert.deepEqual(groundRow('geotex', v, { fromKm: 1.0, toKm: 1.2, result: 'acc', remark: '', sheetNo: 4, extra: { gsm: 300, product: ' PP ' } }), { sec: '3', kmFrom: 1, kmTo: 1.2, lengthM: 200, jointFrom: 'W1', jointTo: 'W1', rollNo: 4, gsm: 300, product: 'PP' })
+assert.deepEqual(groundRow('geogrid', v, { fromKm: 1.5, toKm: 1.6, result: 'acc', remark: '', sheetNo: null, extra: { tensileMd: 40, tensileCd: 40 } }).tensileCd, 40)
+const g2 = groundDone([L('g', 'gx', { kmFrom: 1, kmTo: 1.2 }), L('h', 'gg', { kmFrom: 1.5, kmTo: 1.6 })], [R('gx', 'geotextile'), R('gg', 'geogrid')])
+assert.deepEqual(g2.map((d) => d.layer), ['geotex', 'geogrid'])
 console.log('groundWork: ok')

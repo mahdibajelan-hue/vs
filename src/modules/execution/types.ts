@@ -102,6 +102,8 @@ export interface ExSettings {
   formDefs?: import('./lib/formCatalog').FormDefs
   /** the chainage zones that need a rock shield round the pipe (marked on the line workbench) */
   rockZones?: { id: string; fromKm: number; toKm: number; note: string }[]
+  /** the bed reinforcement zones: weak ground needing geotextile, geogrid or both (marked on the line workbench) */
+  bedZones?: { id: string; fromKm: number; toKm: number; note: string; method?: 'geotex' | 'geogrid' | 'both'; soil?: string }[]
 }
 export const DEFAULT_EX_SETTINGS: ExSettings = { weekStart: 0, workDays: [0, 1, 2, 3, 4, 5], overBasePct: 0, blockOverBase: true, reviewDays: 2, gapDueDays: 2, delayNoticeDays: 14, expectedFronts: [], projectStart: '', enabledForms: [] }
 export const WEEKDAY_FA = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']

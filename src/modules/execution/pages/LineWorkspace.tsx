@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ArrowDownToLine, Check, ClipboardList, Link2, FileSearch, PenLine, Truck, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Mountain, Repeat, Search, Shovel, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
+import { ArrowDownToLine, Check, ClipboardList, Grid3x3, Layers2, Link2, FileSearch, PenLine, Truck, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Mountain, Repeat, Search, Shovel, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useExecutionStore, type ResourceInput } from '../store/useExecutionStore'
@@ -28,12 +28,12 @@ import { SiteStage } from '../components/SiteStage'
 import { DAILY_FORMS, inScope } from '../lib/formCatalog'
 import { tieBoundaries, tieCoatKey, tieCoats, tieInRow } from '../lib/tieIn'
 import { GroundStage } from '../components/GroundStage'
-import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, recordedItems, sectionsLeft, type GroundLayer } from '../lib/groundWork'
+import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, recordedItems, sectionsLeft, type GroundLayer, type RockZone } from '../lib/groundWork'
 import { ReportEditor } from '../components/ReportEditor'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
 
-type Mode = 'site' | 'plan' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat' | 'lower' | 'tiein' | 'tiecoat' | 'sand' | 'rock' | 'backfill'
+type Mode = 'site' | 'plan' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat' | 'lower' | 'tiein' | 'tiecoat' | 'sand' | 'rock' | 'geotex' | 'backfill' | 'geogrid'
 type JointMode = 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat'
 /** the steps of the line, in the order the work goes; each has its colour, used again on the joints' marks */
 const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse; c: string }[] = [
@@ -54,8 +54,10 @@ const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof
   { id: 'tiein', form: 'tie_in', label: 'اتصال نهایی (تای‌این)', hint: 'سر سکشن‌های خوابانده‌شده با سرجوش تای‌این به هم وصل می‌شوند: لوله یا پاپ برش‌خورده، جوشکاران هر نیمه و کروکی؛ فرم «TIE-IN & CONNECTION»', icon: Link2, c: '#f97316' },
   { id: 'tiecoat', form: 'fj_coating', label: 'پوشش سرجوش تای‌این', hint: 'سرجوش‌های تای‌این و کانکشن مثل بقیهٔ سرجوش‌ها با برگ «اعمال پوشش سرجوش» پوشش داده می‌شوند', icon: ShieldCheck, c: '#c084fc' },
   { id: 'rock', form: 'rock_shield', label: 'راکشیلد', hint: 'ابتدا مناطقی که راکشیلد لازم دارند روی کیلومتراژ مشخص می‌شوند؛ سپس بازه‌های راکشیلدشدهٔ همان مناطق با تعداد شیت ثبت می‌شود — روی هر سکشنی که لوله‌اش ریسه شده، حتی پیش از جوشکاری و لوله‌گذاری', icon: Mountain, c: '#8b8f98' },
+  { id: 'geotex', form: 'geotextile', label: 'ژئوتکستایل', hint: 'مناطق تحکیم بستر (بسته به نوع زمین: ژئوتکستایل، ژئوگرید یا هر دو) روی کیلومتراژ مشخص می‌شوند؛ ژئوتکستایل با تعداد رول و گرماژ (g/m²) ثبت می‌شود', icon: Layers2, c: '#6f8fc7' },
   { id: 'sand', form: 'sand', label: 'خاک سرندی', hint: 'روی سکشن‌های لوله‌گذاری‌شده: بازهٔ کیلومتری که خاک سرندی دور لوله ریخته شد، با سرجوش ابتدا و انتها و نتیجه', icon: Layers, c: '#e0b04c' },
   { id: 'backfill', form: 'backfill', label: 'بکفیل و گرده‌ماهی', hint: 'پرکردن کانال (بکفیل) و گرده‌ماهی روی آن، بازه به بازه روی هر سکشن؛ هر دو در یک صورتجلسه با دو جدول', icon: Shovel, c: '#b7793a' },
+  { id: 'geogrid', form: 'geogrid', label: 'ژئوگرید', hint: 'تحکیم بستر روی بکفیل در مناطقی که ژئوگرید لازم دارند: تعداد رول و استحکام کششی در دو جهت (MD و CD)', icon: Grid3x3, c: '#2f9e8f' },
 ]
 /** which joints each step works on */
 const TARGET: Record<JointMode, JointStage[]> = { weld: ['weld'], rtreq: ['req'], rt: ['rt'], repair: ['repair'], rereq: ['rereq'], rtrep: ['rert'], coat: ['coat'] }
@@ -132,6 +134,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   // everything recorded with a section number on it: a change of the sections must leave each in its section
   const recorded = useMemo(() => recordedItems(joints, strung, m.lines, m.reports), [joints, strung, m.lines, m.reports])
   const zones = useMemo(() => m.settings.rockZones ?? [], [m.settings.rockZones])
+  const bedZones = useMemo(() => m.settings.bedZones ?? [], [m.settings.bedZones])
   const lowSet = useMemo(() => new Set(lowered.keys()), [lowered])
   const colors = useMemo(() => thicknessColors([...pipeList.map((p) => p.wtIn)]), [pipeList])
   const cur = modeOf(mode)
@@ -143,8 +146,9 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
     return { weld: n(TARGET.weld), rtreq: n(TARGET.rtreq), rt: n(TARGET.rt), repair: n(TARGET.repair), rereq: n(TARGET.rereq), rtrep: n(TARGET.rtrep), coat: n(TARGET.coat), lower: sections.filter((s) => s.stats.cleared && !lowered.has(String(s.sec))).length,
       tiein: ties.filter((b) => !b.done && lowered.has(String(b.from)) && lowered.has(String(b.to))).length,
       tiecoat: ties.filter((b) => b.done && (coatsOfTies.get(tieCoatKey(b))?.result ?? 'rej') === 'rej').length,
-      sand: sectionsLeft(['sand'], sections, lowSet, ground, zones), rock: sectionsLeft(['rock'], sections, new Set(sections.map((v) => String(v.sec))), ground, zones), backfill: sectionsLeft(['backfill', 'bund'], sections, lowSet, ground, zones) } as Partial<Record<Mode, number>>
-  }, [joints, sections, lowered, ties, coatsOfTies, ground, zones, lowSet])
+      sand: sectionsLeft(['sand'], sections, lowSet, ground, zones), rock: sectionsLeft(['rock'], sections, new Set(sections.map((v) => String(v.sec))), ground, zones), backfill: sectionsLeft(['backfill', 'bund'], sections, lowSet, ground, zones),
+      geotex: sectionsLeft(['geotex'], sections, new Set(sections.map((v) => String(v.sec))), ground, bedZones), geogrid: sectionsLeft(['geogrid'], sections, lowSet, ground, bedZones) } as Partial<Record<Mode, number>>
+  }, [joints, sections, lowered, ties, coatsOfTies, ground, zones, bedZones, lowSet])
 
   /** write rows into the day's minute of the form and say where they went */
   const commit = async (form: string, rows: Record<string, unknown>[], what: string, data?: Record<string, unknown>, resources?: ResourceInput[]) => {
@@ -212,7 +216,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           <small className="lw-hint">{cur.hint}</small>
         </div>
       )}
-      {mode !== 'plan' && !['site', 'lower', 'tiein', 'tiecoat', 'sand', 'rock', 'backfill'].includes(mode) && <Legend colors={colors} mode={mode} />}
+      {mode !== 'plan' && !['site', 'lower', 'tiein', 'tiecoat', 'sand', 'rock', 'geotex', 'backfill', 'geogrid'].includes(mode) && <Legend colors={colors} mode={mode} />}
 
       {!canRecord && <p className="im-card lw-ro">نقش شما در این پروژه ثبت گزارش ندارد؛ می‌توانید خط را ببینید.</p>}
 
@@ -265,10 +269,13 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           ? <TieCoatStage key={`${date}|${front}`} boundaries={ties} coats={coatsOfTies} carried={coatCarried} disabled={!canRecord || busy} onOpen={setPaper}
               onCoat={(xs) => commit('fj_coating', xs.map(({ b, x }) => coatRow({ sec: `${b.from}-${b.to}`, no: b.done!.weldNo }, x)), `پوشش ${fa(xs.length)} سرجوش تای‌این`)} />
           : <p className="gw-empty im-card">هنوز سرجوش تای‌اینی ثبت نشده؛ پس از ثبت در گام «اتصال نهایی» این‌جا برای پوشش می‌آید.</p>)}
-        {(mode === 'sand' || mode === 'rock' || mode === 'backfill') && (
-          <GroundStage key={mode} layers={(mode === 'backfill' ? ['backfill', 'bund'] : [mode]) as GroundLayer[]} sections={sections} lowered={mode === 'rock' ? new Set(sections.map((v) => String(v.sec))) : lowSet} done={ground} zones={zones}
+        {(mode === 'sand' || mode === 'rock' || mode === 'geotex' || mode === 'backfill' || mode === 'geogrid') && (
+          <GroundStage key={mode} layers={(mode === 'backfill' ? ['backfill', 'bund'] : [mode]) as GroundLayer[]} sections={sections} lowered={mode === 'rock' || mode === 'geotex' ? new Set(sections.map((v) => String(v.sec))) : lowSet} done={ground} zones={mode === 'geotex' || mode === 'geogrid' ? bedZones : zones}
             canZones={ex.can(projectId, 'configure')} disabled={!canRecord || busy} onOpen={setPaper}
-            onZones={async (op) => { const ok = await ex.saveSettings(projectId, (cur) => ({ rockZones: 'add' in op ? [...(cur.rockZones ?? []).filter((z) => z.id !== op.add.id), op.add] : (cur.rockZones ?? []).filter((z) => z.id !== op.remove) })); setToast(ok ? { ok: true, text: 'مناطق نیازمند راکشیلد ذخیره شد.' } : { ok: false, text: 'مناطق راکشیلد ذخیره نشد.' }); return ok }}
+            onZones={async (op) => {
+              const key = mode === 'geotex' || mode === 'geogrid' ? 'bedZones' : 'rockZones'
+              const ok = await ex.saveSettings(projectId, (cur) => { const list = (cur[key] ?? []) as RockZone[]; return { [key]: 'add' in op ? [...list.filter((z) => z.id !== op.add.id), op.add] : list.filter((z) => z.id !== op.remove) } })
+              setToast(ok ? { ok: true, text: key === 'bedZones' ? 'مناطق تحکیم بستر ذخیره شد.' : 'مناطق نیازمند راکشیلد ذخیره شد.' } : { ok: false, text: 'مناطق ذخیره نشد.' }); return ok }}
             onSave={(layer, v, x) => commit(LAYER_FORM[layer], [groundRow(layer, v, x)], `${LAYER_FA[layer]} سکشن ${fa(v.sec)} (${fa(Math.round(Math.abs(x.toKm - x.fromKm) * 1000))} متر)`)} />
         )}
         {mode === 'lower' && (sections.length
@@ -756,6 +763,8 @@ function WeldPanel({ joints, welders, quals, last, date, disabled, onClose, onSa
 function PlanStage({ plan, saved, strung, recorded, canPlan, onSave, onNext }: { plan: SectionPlan; saved: boolean; strung: StrungPipe[]; recorded: Labelled[]; canPlan: boolean; onSave: (p: SectionPlan) => Promise<boolean>; onNext: () => void }) {
   const [d, setD] = useState<SectionPlan>(plan)
   const [busy, setBusy] = useState(false)
+  // the section whose length is being edited (picked on the ruler); the others stay closed
+  const [openSec, setOpenSec] = useState<number | null>(null)
   const changed = d.startKm !== plan.startKm || d.lengthM !== plan.lengthM || d.maxJoints !== plan.maxJoints || JSON.stringify(d.bounds ?? {}) !== JSON.stringify(plan.bounds ?? {})
   const preview = useMemo(() => lineSections(strung, [], d), [strung, d])
   // what the draft would break among the records (each written with its section), and ends out of order
@@ -782,14 +791,15 @@ function PlanStage({ plan, saved, strung, recorded, canPlan, onSave, onNext }: {
         {saved && <button type="button" className="im-btn" onClick={onNext}>رفتن به ریسه از دپو</button>}
       </div>
       <div className="lw-ruler" dir="ltr" aria-label="پیش‌نمایش سکشن‌ها روی کیلومتراژ">
-        {shown.map((x) => (
-          <div key={x.sec} className="lw-rseg">
-            <b dir="rtl">سکشن {fa(x.sec)}</b>
+        {shown.map((x) => { const on = openSec === x.sec, moved = d.bounds?.[String(x.sec)] != null; return (
+          <button type="button" key={x.sec} className={`lw-rseg${on ? ' on' : ''}${moved ? ' moved' : ''}`} aria-pressed={on} disabled={!x.pipes} onClick={() => setOpenSec(on ? null : x.sec)}
+            title={x.pipes ? 'اصلاح طول این سکشن' : 'هنوز لوله‌ای ریسه نشده'}>
+            <b dir="rtl">سکشن {fa(x.sec)}{moved && <em> · تنظیم‌شده</em>}</b>
             <span className="lw-rbar" aria-hidden><i style={{ width: `${Math.min(100, (x.pipes * 12) / d.lengthM * 100)}%` }} /></span>
-            <small>{chainText(x.fromKm)} – {chainText(x.toKm)}</small>
+            <small>{chainText(x.fromKm)} – {chainText(x.toKm)}</small><small>{Math.round((x.toKm - x.fromKm) * 1000).toLocaleString('en-US')} m</small>
             <small dir="rtl">{x.pipes ? `${fa(x.pipes)} لولهٔ ریسه‌شده` : 'بدون لوله'}</small>
-          </div>
-        ))}
+          </button>
+        ) })}
       </div>
       {disorder > 0 && <p className="lw-note bad">انتهای سکشن {fa(disorder)} پیش از شروع آن افتاده است؛ ترتیب سکشن‌ها را درست کنید.</p>}
       {broken.length > 0 && (
@@ -797,7 +807,7 @@ function PlanStage({ plan, saved, strung, recorded, canPlan, onSave, onNext }: {
           <ul>{broken.slice(0, 8).map((x, i) => <li key={i}>{x.kind === 'joint' ? 'سرجوش' : x.kind === 'tie' ? 'تای‌این' : 'بازهٔ'} <bdi dir="ltr">{x.no}</bdi> — ثبت‌شده در سکشن {fa(Number(x.label) || 0)}{x.kind !== 'joint' ? <> (کیلومتر <bdi dir="ltr">{chainText(x.fromKm)}{x.toKm !== x.fromKm ? ` – ${chainText(x.toKm)}` : ''}</bdi>)</> : null}</li>)}{broken.length > 8 && <li>و {fa(broken.length - 8)} مورد دیگر</li>}</ul>
           <small>شمارهٔ سکشن روی صورتجلسه‌های ثبت‌شده و امضاشده نوشته شده و در شناسنامهٔ سرجوش‌ها هم آمده؛ برای این‌که اطلاعات به هم نریزد، انتهای سکشن فقط در بازهٔ آزادِ هر سکشن جابه‌جا می‌شود.</small></div>
       )}
-      <SectionLengths plan={d} saved={plan} strung={strung} recorded={recorded} canPlan={canPlan} onChange={setD} />
+      <SectionLengths plan={d} saved={plan} strung={strung} recorded={recorded} canPlan={canPlan} onChange={setD} open={openSec} onClose={() => setOpenSec(null)} />
       {saved && changed && !broken.length && !disorder && <p className="lw-note">چیزی از ثبت‌شده‌ها سکشنش عوض نمی‌شود؛ با «ذخیرهٔ تغییر سکشن‌بندی» طول تازه برای همه اعمال می‌شود.</p>}
     </div>
   )

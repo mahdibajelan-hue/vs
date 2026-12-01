@@ -16,7 +16,7 @@ import { FJ_CLOCKS } from '../lib/formCatalog'
  * (project, title band, report number / day / page — `PaperHead`) and ends with the same foot (`PaperFoot`); the
  * signatures are the report's signature row under the paper.
  */
-export const PAPER_FORMS = new Set(['backfill', 'sand', 'rock_shield', 'geotextile', 'bend', 'weld_repair', 'bond_test', 'fj_coating', 'string', 'rt_request', 'rt_request_rp', 'rt_report', 'pipe_entry', 'lowering', 'tie_in', 'pipe_permit'])
+export const PAPER_FORMS = new Set(['backfill', 'sand', 'rock_shield', 'geotextile', 'bend', 'weld_repair', 'bond_test', 'fj_coating', 'string', 'rt_request', 'rt_request_rp', 'rt_report', 'pipe_entry', 'lowering', 'tie_in', 'pipe_permit', 'geogrid'])
 
 const d = (l: ReportLine | undefined, k: string) => (!l || l.detail[k] == null ? '' : String(l.detail[k]))
 const f2 = (x: number) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -80,8 +80,11 @@ function JointKm({ c }: { c: PaperCtx }) {
   )
 }
 
-/* ---------- rock shield: NO, Sec No, Weld No. From/To, Length, Location (Km), Sheet (NO), Remark + statistics ---------- */
+/* ---------- rock shield / geotextile / geogrid: NO, Sec No, Weld No. From/To, Length, Location (Km), Sheet or Roll (NO), the material's facts, Remark + statistics ---------- */
+const ZONE_BASE = ['sec', 'jointFrom', 'jointTo', 'lengthM', 'kmFrom', 'kmTo', 'sheetNo', 'rollNo', 'remark']
 function RockShield({ c }: { c: PaperCtx }) {
+  const rock = c.form?.key === 'rock_shield', cnt = rock ? 'sheetNo' : 'rollNo'
+  const extra = (c.form?.columns ?? []).filter((f) => !ZONE_BASE.includes(f.key))
   const rows = pad(Math.max(10, c.lines.length), c.lines)
   const loc = (l?: ReportLine) => (l && (l.detail.kmFrom != null || l.detail.kmTo != null) ? `${kmTxt(l.detail.kmFrom)} – ${kmTxt(l.detail.kmTo)}` : '')
   const len = (l?: ReportLine) => (l && l.detail.lengthM !== '' && l.detail.lengthM != null ? f2(Number(l.detail.lengthM)) : '')
@@ -89,10 +92,10 @@ function RockShield({ c }: { c: PaperCtx }) {
     <Wrap><Page c={c} info={[['Application Standard', h(c, 'standard') || 'API 1104 - 2021'], ['Contract', h(c, 'contractNo')], ['Weather', h(c, 'weather')]]}>
       <table className="fp-tbl fp-ground" dir="ltr">
         <thead>
-          <tr><th rowSpan={2}>NO</th><th rowSpan={2}>Sec No</th><th colSpan={2}>Weld No.</th><th rowSpan={2}>Length<br />(m)</th><th rowSpan={2}>Location (Km)</th><th rowSpan={2}>Sheet (NO)</th><th rowSpan={2} className="fp-wide">Remark</th></tr>
+          <tr><th rowSpan={2}>NO</th><th rowSpan={2}>Sec No</th><th colSpan={2}>Weld No.</th><th rowSpan={2}>Length<br />(m)</th><th rowSpan={2}>Location (Km)</th><th rowSpan={2}>{rock ? 'Sheet (NO)' : 'Roll (NO)'}</th>{extra.map((f) => <th key={f.key} rowSpan={2}>{f.label}</th>)}<th rowSpan={2} className="fp-wide">Remark</th></tr>
           <tr><th>From</th><th>To</th></tr>
         </thead>
-        <tbody>{rows.map((l, i) => <tr key={i} className={i === c.lines.length && c.lines.length > 0 ? 'fp-strike' : undefined}><td>{i + 1}</td><td>{mk(l, 'sec', d(l, 'sec'))}</td><td>{mk(l, 'jointFrom', d(l, 'jointFrom'))}</td><td>{mk(l, 'jointTo', d(l, 'jointTo'))}</td><td>{mk(l, 'lengthM', len(l))}</td><td>{loc(l)}</td><td>{mk(l, 'sheetNo', d(l, 'sheetNo'))}</td><td>{mk(l, 'remark', d(l, 'remark'))}</td></tr>)}</tbody>
+        <tbody>{rows.map((l, i) => <tr key={i} className={i === c.lines.length && c.lines.length > 0 ? 'fp-strike' : undefined}><td>{i + 1}</td><td>{mk(l, 'sec', d(l, 'sec'))}</td><td>{mk(l, 'jointFrom', d(l, 'jointFrom'))}</td><td>{mk(l, 'jointTo', d(l, 'jointTo'))}</td><td>{mk(l, 'lengthM', len(l))}</td><td>{loc(l)}</td><td>{mk(l, cnt, d(l, cnt))}</td>{extra.map((f) => <td key={f.key}>{mk(l, f.key, d(l, f.key))}</td>)}<td>{mk(l, 'remark', d(l, 'remark'))}</td></tr>)}</tbody>
       </table>
       <Stats c={c} />
       <Notes c={c} />
@@ -576,8 +579,8 @@ function PipePermit({ c }: { c: PaperCtx }) {
 export function FormPaper({ c }: { c: PaperCtx }) {
   usePaperFixes(useReportFixes(c.report.id))
   switch (c.form?.key) {
-    case 'backfill': case 'geotextile': case 'sand': return <JointKm c={c} />
-    case 'rock_shield': return <RockShield c={c} />
+    case 'backfill': case 'sand': return <JointKm c={c} />
+    case 'rock_shield': case 'geotextile': case 'geogrid': return <RockShield c={c} />
     case 'string': return <StringPaper c={c} />
     case 'rt_request': return <RtRequest c={c} />
     case 'rt_request_rp': return <RtRequestRp c={c} />
