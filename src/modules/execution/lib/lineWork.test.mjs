@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { bendRow, bendsByPipe, carriedHeader, coatRow, dayReport, jointRecords, jointStage, loweredSections, loweringRow, lineEndKm, repairRow, rtRow, stampField, strungPipes, weldRow } from './lineWork.ts'
+import { bendRow, bendsByPipe, carriedHeader, coatRow, rtRequestRow, dayReport, jointRecords, jointStage, loweredSections, loweringRow, lineEndKm, repairRow, rtRow, stampField, strungPipes, weldRow } from './lineWork.ts'
 import { DEFAULT_SECTION_PLAN, lineSections } from './sections.ts'
 import { registerKey } from './registers.ts'
 
@@ -53,7 +53,7 @@ assert.deepEqual(weldRow(js[0], sp[1], { stampRoot: 'A1', stampHot: '', stampCap
     L('4', 'F', { sec: '3', jointNo: 'W1', pipeNo2: 'P1', pipeNo: 'P2' }), L('5', 'F', { sec: '3', jointNo: 'W2', pipeNo2: 'P2', pipeNo: 'P3' }),
     L('6', 'W', { sec: '3', weldNo: 'W1', stampRoot: 'A1' }), L('7', 'W', { sec: '3', weldNo: 'W2' })]
   const st = (ls) => Object.fromEntries(jointRecords(ls, rs).map((j) => [j.no, jointStage(j)]))
-  assert.deepEqual(st(base), { W1: 'rt', W2: 'rt' })
+  assert.deepEqual(st(base), { W1: 'req', W2: 'req' }) // welded, not yet requested for radiography
   const withRt = [...base, L('8', 'T1', { sec: '3', weldNo: 'W1', result: 'rep', repairKind: 'RS', defect: 'PO 120' }), L('9', 'T1', { sec: '3', weldNo: 'W2', result: 'acc' })]
   assert.deepEqual(st(withRt), { W1: 'repair', W2: 'coat' })
   const j1 = jointRecords(withRt, rs).find((j) => j.no === 'W1')
@@ -61,7 +61,23 @@ assert.deepEqual(weldRow(js[0], sp[1], { stampRoot: 'A1', stampHot: '', stampCap
   assert.deepEqual(repairRow(j1, { stamp: 'A1', defectType: '', defectLoc: 'cm 120', vtCheck: 'acc' }),
     { sec: '3', weldNo: 'W1', repairDone: 'done', stamp: 'A1', defectType: 'RS PO 120', defectLoc: 'cm 120', vtCheck: 'acc', rtReportNo: 'T1' })
   const fixed = [...withRt, L('10', 'P', { sec: '3', weldNo: 'W1', repairDone: 'done' })]
-  assert.equal(st(fixed).W1, 'rert') // repaired: radiography again
+  assert.equal(st(fixed).W1, 'rereq') // repaired: to be requested again
+  // a request covers the joint as it stands: the first request (before the repair) does not count for the repaired joint
+  {
+    const RQ = { id: 'Q1', formKey: 'rt_request', reportDate: '2026-11-03', front: 'F', status: 'draft', data: { reqNo: 'REQ-12' }, reportNo: 'RTREQ-001' }
+    const RQ2 = { id: 'Q2', formKey: 'rt_request_rp', reportDate: '2026-11-05', front: 'F', status: 'draft', data: {}, reportNo: 'RTRP-001' }
+    const rs2 = [...rs, RQ, RQ2]
+    const st2 = (ls) => Object.fromEntries(jointRecords(ls, rs2).map((j) => [j.no, jointStage(j)]))
+    assert.deepEqual(st2([...base, L('q', 'Q1', { sec: '3', weldNo: 'W1' })]), { W1: 'rt', W2: 'req' })
+    assert.equal(jointRecords([...base, L('q', 'Q1', { sec: '3', weldNo: 'W1' })], rs2).find((j) => j.no === 'W1').reqNo, 'REQ-12')
+    assert.equal(st2([...fixed, L('q', 'Q1', { sec: '3', weldNo: 'W1' })]).W1, 'rereq')
+    assert.equal(st2([...fixed, L('q2', 'Q2', { sec: '3', weldNo: 'W1' })]).W1, 'rert')
+    // the request rows: stamps of the welding row on a first shot; the repair in the remark on a re-shot (RP/RS/RT form)
+    const j0 = jointRecords(base, rs).find((j) => j.no === 'W1')
+    assert.deepEqual(rtRequestRow(j0, { thkIn: 0.562, odIn: 42 }, ''), { form: 'rt_request', row: { sec: '3', weldNo: 'W1', thkIn: 0.562, odIn: 42, stampRoot: 'A1' } })
+    const jr = jointRecords(fixed, rs).find((j) => j.no === 'W1')
+    assert.deepEqual(rtRequestRow(jr, undefined, 'segment 2'), { form: 'rt_request_rp', row: { sec: '3', weldNo: 'W1', remark: 'RS PO 120 — segment 2' } })
+  }
   const reshot = [...fixed, L('11', 'T2', { sec: '3', weldNo: 'W1', result: 'acc' })]
   assert.equal(st(reshot).W1, 'coat')
   const coated = [...reshot, L('12', 'C', { sec: '3', weldNo: 'W1', result: 'acc' }), L('13', 'C', { sec: '3', weldNo: 'W2', result: 'acc' })]

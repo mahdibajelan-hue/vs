@@ -36,7 +36,7 @@ export function jointRecords(lines: LineLite[], reports: ReportLite[], exclude?:
   const rep = new Map(reports.map((r) => [r.id, r])), ls = live(lines)
   const k = (sec: unknown, no: unknown) => `${registerKey(sec)}|${registerKey(no)}`
   interface Ev { date: string; r: ReportLite; d: Record<string, unknown> }
-  const welds = new Map<string, Ev>(), rts = new Map<string, Ev[]>(), repairs = new Map<string, Ev[]>(), coats = new Map<string, Ev>()
+  const welds = new Map<string, Ev>(), rts = new Map<string, Ev[]>(), repairs = new Map<string, Ev[]>(), coats = new Map<string, Ev>(), reqs = new Map<string, Ev[]>()
   const push = (m: Map<string, Ev[]>, key: string, e: Ev) => m.set(key, [...(m.get(key) ?? []), e])
   for (const l of ls) {
     const r = rep.get(l.reportId); if (!r) continue
@@ -45,6 +45,7 @@ export function jointRecords(lines: LineLite[], reports: ReportLite[], exclude?:
     else if (r.formKey === 'rt_report' && (d.result === 'acc' || d.result === 'rep')) push(rts, key, e)
     else if (r.formKey === 'weld_repair' && d.repairDone === 'done') push(repairs, key, e)
     else if (r.formKey === 'fj_coating' && d.result !== 'rej') coats.set(key, e)
+    else if (r.formKey === 'rt_request' || r.formKey === 'rt_request_rp') push(reqs, key, e)
   }
   const byDate = (a: Ev, b: Ev) => a.date.localeCompare(b.date)
   const no = (r: ReportLite) => r.reportNo || r.id
@@ -54,8 +55,12 @@ export function jointRecords(lines: LineLite[], reports: ReportLite[], exclude?:
     const rt = (rts.get(key) ?? []).sort(byDate), last = rt[rt.length - 1]
     const rtOk = last?.d.result === 'acc', rtRep = last?.d.result === 'rep'
     const fix = rtRep ? (repairs.get(key) ?? []).sort(byDate).filter((x) => x.date >= last.date).pop() : undefined
-    const unsigned = [...new Set([fit, w?.r, last?.r, fix?.r, c?.r].filter((r): r is ReportLite => !!r && r.status !== 'approved').map(no))]
+    // the request that covers the joint as it stands: the last one not older than its weld (or its repair, once repaired)
+    const since = fix?.date ?? w?.date ?? ''
+    const req = w ? (reqs.get(key) ?? []).sort(byDate).filter((x) => x.date >= since).pop() : undefined
+    const unsigned = [...new Set([fit, w?.r, req?.r, last?.r, fix?.r, c?.r].filter((r): r is ReportLite => !!r && r.status !== 'approved').map(no))]
     return { before: registerKey(d.pipeNo2), after: registerKey(d.pipeNo), sec: String(d.sec ?? ''), no: String(d.jointNo ?? ''), mine, welded: !!w, rtOk, rtRep, repaired: !!fix, coated: !!c,
+      ...(req ? { requested: true, reqNo: String(req.r.data?.reqNo ?? req.d.rtReqNo ?? '') || no(req.r) } : {}),
       ...(rtRep ? { rtDefect: String(last.d.defect ?? ''), rtRepKind: String(last.d.repairKind ?? ''), rtReport: no(last.r), rtReqNo: String(last.d.rtReqNo ?? '') } : {}),
       ...(w ? { stamps: Object.fromEntries(Object.entries(w.d).filter(([f, v]) => f.startsWith('stamp') && v).map(([f, v]) => [f, String(v)])) } : {}),
       unsigned }
@@ -64,11 +69,16 @@ export function jointRecords(lines: LineLite[], reports: ReportLite[], exclude?:
 }
 
 /** where a joint stands in the line of work: the next thing it waits for */
-export type JointStage = 'weld' | 'rt' | 'repair' | 'rert' | 'coat' | 'done'
+export type JointStage = 'weld' | 'req' | 'rt' | 'repair' | 'rereq' | 'rert' | 'coat' | 'done'
+/**
+ * The next thing a joint waits for: welded → a radiography request (the contractor's «درخواست رادیوگرافی») → the
+ * film's result (the radiography contractor's report) → if a repair is needed: the repair → a request again (RP/RS/RT)
+ * → the result again → field-joint coating. A joint whose result is in without a recorded request still moves on.
+ */
 export function jointStage(j: JointRec): JointStage {
   if (!j.welded) return 'weld'
-  if (j.rtRep) return j.repaired ? 'rert' : 'repair'
-  if (!j.rtOk) return 'rt'
+  if (j.rtRep) return j.repaired ? (j.requested ? 'rert' : 'rereq') : 'repair'
+  if (!j.rtOk) return j.requested ? 'rt' : 'req'
   return j.coated ? 'done' : 'coat'
 }
 
@@ -124,6 +134,23 @@ export function weldRow(j: JointRec, after: StrungPipe | undefined, stamps: Stam
   for (const [f, v] of Object.entries(stamps)) if (v) row[f] = v
   if (vt) row.vt = vt
   return row
+}
+
+/* ── radiography request ───────────────────────────────────────────────────────────────── */
+/**
+ * A radiography request row: the joint, its wall and diameter, the welders' stamps of its welding row (two rows on the
+ * paper, L and R), and a remark. A repaired joint goes on the RP / RS / RT request (`rt_request_rp`) with the repair
+ * written in the remark; a first shot on the full request (`rt_request`).
+ */
+export function rtRequestRow(j: JointRec, after: StrungPipe | undefined, remark: string): { form: 'rt_request' | 'rt_request_rp'; row: Record<string, unknown> } {
+  const again = j.repaired || j.rtRep
+  const row: Record<string, unknown> = { sec: j.sec, weldNo: j.no }
+  if (after?.thkIn != null) row.thkIn = after.thkIn
+  if (after?.odIn != null) row.odIn = after.odIn
+  if (!again) for (const [f, v] of Object.entries(j.stamps ?? {})) if (v) row[f] = v
+  const note = [again ? [j.rtRepKind, j.rtDefect].filter(Boolean).join(' ') : '', remark.trim()].filter(Boolean).join(' — ')
+  if (note) row.remark = note
+  return { form: again ? 'rt_request_rp' : 'rt_request', row }
 }
 
 /* ── radiography, repair, field-joint coating ──────────────────────────────────────────── */

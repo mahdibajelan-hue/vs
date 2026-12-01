@@ -75,7 +75,7 @@ export const FORMS: FormDef[] = [
     hint: 'کروکی پایین فرم از سه ردیف اول جدول ساخته می‌شود.' },
   { key: 'rt_request', title: 'درخواست رادیوگرافی (کامل)', en: 'Radiography Request - Full', group: 'rt', kind: 'daily', sheet: 'Req full', signers: ['contractor', 'consultant'],
     header: [pipeSpec, f('reqNo', 'REQ NO:')],
-    columns: [f('sec', 'sec'), f('weldNo', 'WELD NO', 'text', { req: true }), f('thkIn', 'THK (inch)', 'num'), f('odIn', 'DIA/OD (INCH)', 'num'), f('stampRoot', 'R · Root'), f('stampHot', 'R · Hot'), f('stampFill', 'R · Fill'), f('stampCap', 'R · CAP'), f('stampRootC', 'C · Root'), f('stampHotC', 'C · Hot'), f('stampFillC', 'C · Fill'), f('stampCapC', 'C · CAP'), f('remark', 'Remark', 'text', { wide: true })],
+    columns: [f('sec', 'sec'), f('weldNo', 'WELD NO', 'text', { req: true }), f('thkIn', 'THK (inch)', 'num'), f('odIn', 'DIA/OD (INCH)', 'num'), f('stampRoot', 'L · Root'), f('stampHot', 'L · Hot'), f('stampFill', 'L · Fill'), f('stampCap', 'L · CAP'), f('stampRootC', 'R · Root'), f('stampHotC', 'R · Hot'), f('stampFillC', 'R · Fill'), f('stampCapC', 'R · CAP'), f('remark', 'Remark', 'text', { wide: true })],
     metrics: [{ key: 'welds', label: 'سرجوش درخواستی', unit: 'سرجوش', op: 'count' }] },
   { key: 'rt_request_rp', title: 'درخواست رادیوگرافی RP / RS / RT', en: 'Radiography request RP/RS/RT', group: 'rt', kind: 'daily', sheet: 'Req rp.rs.rt', signers: ['consultant', 'contractor'],
     header: [pipeSpec],

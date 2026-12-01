@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { fmtD } from '../../finance/components/fn'
 import { thicknessSet } from './WeldingPaper'
 import { fa } from './common'
+import { registerKey } from '../lib/registers'
 import type { PaperCtx } from './ReportPaper'
 import { mk, usePaperFixes } from './paperFix'
 import { useReportFixes } from '../store/useFixStore'
@@ -210,21 +211,22 @@ function RtRequest({ c }: { c: PaperCtx }) {
     <div className="mt-printable fp-wrap">
       {Array.from({ length: pages }, (_, p) => {
         const rows = pad(PER, c.lines.slice(p * PER, (p + 1) * PER))
-        const st = (l: ReportLine | undefined, suf: '' | 'C') => (['Root', 'Hot', 'Fill', 'Cap'] as const).map((k) => <td key={k}>{d(l, `stamp${k}${suf}`)}</td>)
+        // a row written without stamps takes them from the joint's welding row
+        const ws = (l: ReportLine | undefined) => (l ? c.weldStamps?.get(`${registerKey(l.detail.sec)}|${registerKey(l.detail.weldNo)}`) : undefined)
+        const st = (l: ReportLine | undefined, suf: '' | 'C') => (['Root', 'Hot', 'Fill', 'Cap'] as const).map((k) => <td key={k}>{d(l, `stamp${k}${suf}`) || ws(l)?.[`stamp${k}${suf}`] || ''}</td>)
         return (
           <div key={p} className="fp-page" dir="ltr">
-            <div className="fp-proj">{c.projectName}</div>
-            <div className="fp-band fp-title fp-en">Radioghraphy Request - Full</div>
+            <div className="fp-band fp-title fp-en">Radioghraphy Request</div>
             <div className="fp-rt-line"><span><b>Project :</b> {c.projectName}</span><b>{String(r.data.pipeSpec ?? '')}</b></div>
             <div className="fp-rt-line"><span><b>Date :</b> {jd(r.reportDate)}</span><span><b>REQ NO:</b> {String(r.data.reqNo ?? '')}</span><span><b>PAGE:</b> {p + 1} <b>OF</b> {pages}</span></div>
             <table className="fp-tbl fp-rt">
               <thead>
                 <tr><th rowSpan={2}>NO</th><th rowSpan={2}>sec</th><th rowSpan={2}>WELD NO</th><th rowSpan={2}>THK (inch)</th><th rowSpan={2}>DIA/OD<br />(INCH)</th><th colSpan={5}>WELDERS STAMP</th><th rowSpan={2} className="fp-wide">Remark</th></tr>
-                <tr><th>R<br />C</th><th>Root</th><th>Hot</th><th>Fill</th><th>CAP</th></tr>
+                <tr><th>L<br />R</th><th>Root</th><th>Hot</th><th>Fill</th><th>CAP</th></tr>
               </thead>
               <tbody>{rows.map((l, i) => [
-                <tr key={`a${i}`} className="fp-top"><td rowSpan={2}>{p * PER + i + 1}</td><td rowSpan={2}>{mk(l, 'sec', d(l, 'sec'))}</td><td rowSpan={2}>{mk(l, 'weldNo', d(l, 'weldNo'))}</td><td rowSpan={2}>{mk(l, 'thkIn', l && l.detail.thkIn !== '' && l.detail.thkIn != null ? `${Number(l.detail.thkIn).toFixed(3)}"` : '')}</td><td rowSpan={2}>{mk(l, 'odIn', d(l, 'odIn'))}</td><td><b>R</b></td>{st(l, '')}<td rowSpan={2}>{mk(l, 'remark', d(l, 'remark'))}</td></tr>,
-                <tr key={`b${i}`}><td><b>C</b></td>{st(l, 'C')}</tr>,
+                <tr key={`a${i}`} className="fp-top"><td rowSpan={2}>{p * PER + i + 1}</td><td rowSpan={2}>{mk(l, 'sec', d(l, 'sec'))}</td><td rowSpan={2}>{mk(l, 'weldNo', d(l, 'weldNo'))}</td><td rowSpan={2}>{mk(l, 'thkIn', l && l.detail.thkIn !== '' && l.detail.thkIn != null ? `${Number(l.detail.thkIn).toFixed(3)}"` : '')}</td><td rowSpan={2}>{mk(l, 'odIn', d(l, 'odIn'))}</td><td><b>L</b></td>{st(l, '')}<td rowSpan={2}>{mk(l, 'remark', d(l, 'remark'))}</td></tr>,
+                <tr key={`b${i}`}><td><b>R</b></td>{st(l, 'C')}</tr>,
               ])}</tbody>
             </table>
             <Sign c={c} left="Contractor" right="Consultant" />

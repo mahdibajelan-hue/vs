@@ -246,7 +246,18 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
     for (const [k, b] of bends) if (!out.has(k)) out.set(k, { thkIn: null, lengthM: null, odIn: null, bend: bendText(b) })
     return out
   }, [r.formKey, regPipesAll, m.lines, m.reports, m.projectId])
-  const paperCtx = (): PaperCtx => ({ pipeFacts, projectName: project?.officialName ?? '', orgName: orgName(head.contractorOrgId || null), signatures: reportSigs, people: ex.people, report: { ...r, ...head, contractorOrgId: head.contractorOrgId || null, data: form && !data.weather && siteDay?.data.weather ? { ...data, weather: siteDay.data.weather } : data }, form, lines: asLines(), resources: asRes().filter(resUsed), stoppages: stops.map((s) => ({ id: s.key, reportId, category: s.category, hours: s.hours, description: s.description, materialId: s.materialId, issueRef: null, responsibility: s.responsibility ?? '', critical: !!s.critical, noticeDate: s.noticeDate ?? null, noticeRef: s.noticeRef ?? '', assessNote: s.assessNote ?? '' })) as Stoppage[], acts: m.actById, prev: before, baseOf: (a: Activity) => m.baseOf(a, head.reportDate), metrics })
+  // the radiography request: each joint's welders' stamps from its welding row, for rows written without them
+  const weldStamps = useMemo(() => {
+    if (r.formKey !== 'rt_request') return undefined
+    const weldIds = new Map(m.reports.filter((x) => x.formKey === 'welding').map((x) => [x.id, x.reportDate]))
+    const out = new Map<string, Record<string, string>>()
+    for (const l of [...m.lines].filter((x) => weldIds.has(x.reportId) && x.status !== 'rejected').sort((a, b) => (weldIds.get(a.reportId) ?? '').localeCompare(weldIds.get(b.reportId) ?? ''))) {
+      const st = Object.fromEntries(Object.entries(l.detail).filter(([k, v]) => k.startsWith('stamp') && v).map(([k, v]) => [k, String(v)]))
+      if (Object.keys(st).length) out.set(`${registerKey(l.detail.sec)}|${registerKey(l.detail.weldNo)}`, st)
+    }
+    return out
+  }, [r.formKey, m.reports, m.lines])
+  const paperCtx = (): PaperCtx => ({ pipeFacts, weldStamps, projectName: project?.officialName ?? '', orgName: orgName(head.contractorOrgId || null), signatures: reportSigs, people: ex.people, report: { ...r, ...head, contractorOrgId: head.contractorOrgId || null, data: form && !data.weather && siteDay?.data.weather ? { ...data, weather: siteDay.data.weather } : data }, form, lines: asLines(), resources: asRes().filter(resUsed), stoppages: stops.map((s) => ({ id: s.key, reportId, category: s.category, hours: s.hours, description: s.description, materialId: s.materialId, issueRef: null, responsibility: s.responsibility ?? '', critical: !!s.critical, noticeDate: s.noticeDate ?? null, noticeRef: s.noticeRef ?? '', assessNote: s.assessNote ?? '' })) as Stoppage[], acts: m.actById, prev: before, baseOf: (a: Activity) => m.baseOf(a, head.reportDate), metrics })
   const saved = new Set(m.stoppages.filter((x) => x.reportId === reportId).map((x) => x.id))
   const raise = async (s: StopRow) => {
     const mat = s.materialId ? mm.materials.find((x) => x.id === s.materialId) : undefined

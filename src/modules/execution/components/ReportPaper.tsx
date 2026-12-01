@@ -37,6 +37,8 @@ export interface PaperCtx {
   signatures?: ReportSignature[]
   /** welding / fit-up sheets: a pipe's wall, length, size and bend (register + bend records), by pipe key */
   pipeFacts?: Map<string, { thkIn: number | null; lengthM: number | null; odIn: number | null; bend: string }>
+  /** radiography request: a joint's welders' stamps from its welding row, by «sec|weld» */
+  weldStamps?: Map<string, Record<string, string>>
 }
 
 const WEATHER_FA: Record<string, string> = { sunny: 'آفتابی', partly: 'نیمه‌ابری', cloudy: 'ابری', rainy: 'بارانی', snowy: 'برفی', stormy: 'طوفانی (باد و خاک)' }

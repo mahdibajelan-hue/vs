@@ -58,6 +58,7 @@ export interface StrungPipe { key: string; raw: string; km: number; lengthM: num
 export interface JointRec {
   before: string; after: string; sec: string; no: string; mine?: boolean
   welded?: boolean; rtOk?: boolean; rtRep?: boolean; repaired?: boolean; coated?: boolean
+  /** a radiography request stands for the joint as it is now (after its weld, or after its last repair) */ requested?: boolean; reqNo?: string
   /** the film's finding when a repair is needed (carried to the repair row) */ rtDefect?: string; rtRepKind?: string; rtReport?: string; rtReqNo?: string
   /** the welders' stamps of the welding row */ stamps?: Record<string, string>
   /** the minutes of this joint's steps not approved yet */ unsigned?: string[]

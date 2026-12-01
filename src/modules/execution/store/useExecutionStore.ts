@@ -76,7 +76,7 @@ interface State {
   saveBody: (reportId: string, body: { lines?: LineInput[]; resources?: ResourceInput[]; stoppages?: StoppageInput[] }) => Promise<boolean>
   /** the line workbench: add rows to that day's site minute of a form (front), creating it when the day has none yet;
    *  refused when the day's minute is already sent or decided */
-  appendToDay: (a: { projectId: string; formKey: string; date: string; front: string; contractorOrgId: string | null; rows: Record<string, unknown>[] }) => Promise<{ reportId: string; reportNo: string; created: boolean } | { error: string }>
+  appendToDay: (a: { projectId: string; formKey: string; date: string; front: string; contractorOrgId: string | null; rows: Record<string, unknown>[]; /** header fields to set on the day's minute (e.g. the RT request number) */ data?: Record<string, unknown> }) => Promise<{ reportId: string; reportNo: string; created: boolean } | { error: string }>
   submitReport: (id: string) => Promise<boolean>
   /** sends the report; returns the explained error (null when sent) so the editor can show it next to the button */
   submitReportMsg: (id: string) => Promise<string | null>
@@ -406,6 +406,11 @@ export const useExecutionStore = create<State>((set, get) => ({
       if (!id) return { error: 'ساخت صورتجلسهٔ این روز ممکن نشد.' }
       rep = get().reports.find((r) => r.id === id); created = true
       if (!rep) return { error: 'صورتجلسهٔ ساخته‌شده پیدا نشد؛ صفحه را تازه کنید.' }
+    }
+    // header fields the act brings (e.g. the radiography request's REQ NO): written on the minute when they change
+    if (a.data && Object.entries(a.data).some(([k, v]) => v !== '' && v != null && rep!.data?.[k] !== v)) {
+      const patch = Object.fromEntries(Object.entries(a.data).filter(([, v]) => v !== '' && v != null))
+      if (!(await get().updateReport(rep.id, { data: { ...(rep.data ?? {}), ...patch } }))) return { error: 'ثبت سربرگ صورتجلسه ممکن نشد.' }
     }
     const keep: LineInput[] = get().lines.filter((l) => l.reportId === rep!.id).sort((x, y) => x.lineNo - y.lineNo)
       .map((l) => ({ id: l.id, activityId: l.activityId, qty: l.qty, kmFrom: l.kmFrom, kmTo: l.kmTo, location: l.location, note: l.note, detail: l.detail, sourceReportId: l.sourceReportId }))

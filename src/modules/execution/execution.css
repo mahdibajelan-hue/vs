@@ -861,7 +861,7 @@
 .sb-slot.sel small { color: #f59e0b; }
 .sb-steps { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); display: inline-flex; gap: 2px; }
 .sb-steps i { width: 6px; height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--im-muted) 35%, transparent); }
-.sb-steps i:nth-child(1).on { background: #f59e0b; } .sb-steps i:nth-child(2).on { background: #38bdf8; } .sb-steps i:nth-child(3).on { background: #a78bfa; } .sb-steps i.bad { background: #ef4444; } .sb-steps i.fix { background: linear-gradient(90deg, #ef4444 50%, #38bdf8 50%); }
+.sb-steps i:nth-child(1).on { background: #f59e0b; } .sb-steps i:nth-child(2).on { background: #38bdf8; } .sb-steps i:nth-child(3).on { background: #a78bfa; } .sb-steps i.bad { background: #ef4444; } .sb-steps i.req { background: transparent; box-shadow: inset 0 0 0 1.5px #38bdf8; } .sb-steps i.fix { background: linear-gradient(90deg, #ef4444 50%, #38bdf8 50%); }
 @keyframes sb-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, #10b981 50%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 .sb-end { flex: none; position: relative; width: 40px; height: 92px; display: grid; place-items: center; }
 .sb-end::before { content: ''; position: absolute; inset: 0 50%; border-inline-start: 2px dashed var(--im-amber, #d97706); }
@@ -1292,3 +1292,7 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
 .dl-note { margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.9; color: var(--im-muted); background: color-mix(in srgb, #2563eb 6%, transparent); }
 @media (max-width: 900px) { .dl { grid-template-columns: 1fr; } .dl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .dl-pipe, .dl-trailer.drive, .dl-today li { animation: none; } }
+
+.lw-stamps { display: grid; gap: 2px; font-size: 11.5px; }
+.lw-stamps > span { display: grid; grid-template-columns: 18px repeat(4, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.lw-stamps b { color: var(--im-muted); } .lw-stamps i { font-style: normal; text-align: center; padding: 1px 2px; border-radius: 5px; background: var(--im-panel); border: 1px solid var(--im-line); }
