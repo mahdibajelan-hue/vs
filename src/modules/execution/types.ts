@@ -98,6 +98,8 @@ export interface ExSettings {
   civilSections?: string[]
   /** pipeline sections (سکشن): the chainage grid fit-up, welding, radiography, coating and lowering are organised by (lib/sections.ts) */
   sectionPlan?: { startKm: number; lengthM: number; maxJoints: number }
+  /** the chainage zones that need a rock shield round the pipe (marked on the line workbench) */
+  rockZones?: { id: string; fromKm: number; toKm: number; note: string }[]
 }
 export const DEFAULT_EX_SETTINGS: ExSettings = { weekStart: 0, workDays: [0, 1, 2, 3, 4, 5], overBasePct: 0, blockOverBase: true, reviewDays: 2, gapDueDays: 2, delayNoticeDays: 14, expectedFronts: [], projectStart: '', enabledForms: [] }
 export const WEEKDAY_FA = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']

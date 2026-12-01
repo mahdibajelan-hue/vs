@@ -61,3 +61,15 @@ export function tieInRow(b: TieBoundary, x: TieInput): { row: Record<string, unk
   if (x.canalN != null) data.canalN = x.canalN
   return { row, data }
 }
+
+/** the field-joint coating of the tie-in welds, by «sec|weld» (the tie-in weld is coated like any other joint) */
+export function tieCoats(lines: LineLite[], reports: ReportLite[]): Map<string, TieDone & { result: string }> {
+  const rep = new Map(reports.map((r) => [r.id, r])), out = new Map<string, TieDone & { result: string }>()
+  for (const l of lines) {
+    const r = rep.get(l.reportId)
+    if (r?.formKey !== 'fj_coating' || l.status === 'rejected') continue
+    out.set(`${registerKey(l.detail.sec)}|${registerKey(l.detail.weldNo)}`, { weldNo: String(l.detail.weldNo ?? ''), reportNo: r.reportNo || r.id, reportId: r.id, approved: r.status === 'approved', date: r.reportDate, result: String(l.detail.result ?? '') })
+  }
+  return out
+}
+export const tieCoatKey = (b: TieBoundary) => `${registerKey(`${b.from}-${b.to}`)}|${registerKey(b.done?.weldNo ?? '')}`

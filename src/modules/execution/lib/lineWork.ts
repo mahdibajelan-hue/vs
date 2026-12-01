@@ -227,7 +227,7 @@ export function repairRow(j: JointRec, x: RepairInput): Record<string, unknown> 
  */
 export interface CoatInput { sheet: Record<string, string | number | null>; points: Record<string, number | null>; result: 'acc' | 'rej'; remark: string }
 /** a field-joint coating row; each clock also gets its thinnest point (`thk12`, `thk3`…) — what the weld file and QC read */
-export function coatRow(j: JointRec, x: CoatInput): Record<string, unknown> {
+export function coatRow(j: { sec: string; no: string }, x: CoatInput): Record<string, unknown> {
   const row: Record<string, unknown> = { sec: j.sec, weldNo: j.no, result: x.result }
   for (const [k, v] of Object.entries(x.sheet)) if (v != null && String(v).trim() !== '') row[k] = typeof v === 'string' ? v.trim() : v
   for (const h of [3, 6, 9, 12]) {

@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Link2, X } from 'lucide-react'
+import { Check, Link2, ShieldCheck, X } from 'lucide-react'
 import { fa } from './common'
 import { chainText } from '../lib/chainage'
 import { fmtD } from '../../finance/components/fn'
-import type { TieBoundary, TieInput } from '../lib/tieIn'
+import { tieCoatKey, type TieBoundary, type TieInput } from '../lib/tieIn'
+import { CoatSheet } from './CoatSheet'
+import type { CoatInput } from '../lib/lineWork'
 import type { ResourceInput } from '../store/useExecutionStore'
 
 /** one line of the tie-in crew: a person's trade or a machine, with how many work today and how many stand */
@@ -115,6 +117,55 @@ function TiePanel({ b, welders, crew, crewFrom, disabled, onClose, onSave }: { b
             rootR: x.rootR, rootL: x.rootL, capR: x.capR, capL: x.capL, routeN: parseNum(x.routeN), canalN: parseNum(x.canalN) }, crewResources(cl, crew))}><Link2 size={15} /> ثبت تای‌این</button>
         </footer>
       </div>
+    </div>
+  )
+}
+
+/**
+ * «پوشش سرجوش تای‌این»: the tie-in welds wait for their field-joint coating like the other joints — pick the ones
+ * coated together and fill the same coating sheet (Coating1); each becomes a sheet of the day's coating minute.
+ */
+export function TieCoatStage({ boundaries, coats, carried, disabled, onOpen, onCoat }: {
+  boundaries: TieBoundary[]; coats: Map<string, { reportNo: string; reportId: string; approved: boolean; date: string; result: string }>; carried: Record<string, string>; disabled: boolean
+  onOpen: (reportId: string) => void; onCoat: (xs: { b: TieBoundary; x: CoatInput }[]) => Promise<boolean>
+}) {
+  const [sel, setSel] = useState<number[]>([])
+  const [sheet, setSheet] = useState(false)
+  const made = boundaries.filter((b) => b.done)
+  const coated = (b: TieBoundary) => { const c = coats.get(tieCoatKey(b)); return c && c.result !== 'rej' ? c : undefined }
+  const wait = made.filter((b) => !coated(b)), done = made.filter((b) => coated(b)), notYet = boundaries.filter((b) => !b.done).length
+  const Col = ({ k, title, hint, n, children }: { k: string; title: string; hint: string; n: number; children: ReactNode }) => (
+    <section className={`lw-col lw-col-${k}`} aria-label={title}><header><b>{title}</b><em>{fa(n)}</em></header><small className="lw-col-hint">{hint}</small>
+      <div className="lw-cards">{n ? children : <p className="lw-col-empty">—</p>}</div></section>
+  )
+  const picked = wait.filter((b) => sel.includes(b.from))
+  return (
+    <div className="lw-lower lw-lower-2">
+      <Col k="ready" title="منتظر پوشش" hint={`سرجوش‌های تای‌این ثبت‌شده؛ آن‌هایی را که با هم پوشش داده شده‌اند انتخاب کنید${notYet ? ` · ${fa(notYet)} محل اتصال هنوز تای‌این نشده` : ''}`} n={wait.length}>
+        {wait.map((b) => { const on = sel.includes(b.from); return (
+          <button key={b.from} type="button" className={`lw-scard lw-scard-go${on ? ' lw-scard-on' : ''}`} aria-pressed={on} disabled={disabled} onClick={() => setSel((a) => (on ? a.filter((x) => x !== b.from) : [...a, b.from]))}>
+            <header><b>سرجوش <bdi dir="ltr">{b.done!.weldNo}</bdi></b><small dir="ltr">{chainText(b.km)}</small></header>
+            <span className="lw-scard-sum">سکشن {fa(b.from)} ← {fa(b.to)} · صورتجلسهٔ <bdi dir="ltr">{b.done!.reportNo}</bdi></span>
+            <span className="lw-scard-cta">{on ? <><Check size={14} aria-hidden /> انتخاب شد</> : <><ShieldCheck size={14} aria-hidden /> انتخاب برای پوشش</>}</span>
+          </button>
+        ) })}
+      </Col>
+      <Col k="done" title="پوشش‌شده" hint="برگ پوشش سرجوش ثبت شده" n={done.length}>
+        {done.map((b) => { const c = coated(b)!; return (
+          <button key={b.from} type="button" className="lw-scard" onClick={() => onOpen(c.reportId)}>
+            <header><b>سرجوش <bdi dir="ltr">{b.done!.weldNo}</bdi></b><small dir="ltr">{chainText(b.km)}</small></header>
+            <span className="lw-scard-sum">صورتجلسهٔ <bdi dir="ltr">{c.reportNo}</bdi> · {fmtD(c.date)}</span>
+            <span className={`lw-badge ${c.approved ? 'ok' : ''}`}>{c.approved ? 'تأییدشده' : 'منتظر امضا'}</span>
+          </button>
+        ) })}
+      </Col>
+      {picked.length > 0 && !sheet && (
+        <div className="lw-selbar" role="status"><ShieldCheck size={16} aria-hidden /><span>{fa(picked.length)} سرجوش تای‌این انتخاب شده</span>
+          <button type="button" className="im-btn im-btn-sm" onClick={() => setSel([])}>لغو انتخاب</button>
+          <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={disabled} onClick={() => setSheet(true)}>تکمیل برگ پوشش</button></div>
+      )}
+      {sheet && picked.length > 0 && <CoatSheet title="پوشش سرجوش تای‌این" joints={picked.map((b) => ({ key: String(b.from), no: b.done!.weldNo }))} carried={carried} disabled={disabled} onClose={() => setSheet(false)}
+        onSave={async (xs) => { if (await onCoat(xs.map(({ key, x }) => ({ b: picked.find((b) => String(b.from) === key)!, x })))) { setSel([]); setSheet(false) } }} />}
     </div>
   )
 }

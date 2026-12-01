@@ -1,0 +1,92 @@
+import type { SectionView } from './sections'
+
+/**
+ * The ground work over a lowered section, layer by layer from the pipe up: sand padding («خاک سرندی»), rock shield
+ * where the ground is rocky («راکشیلد», only in the zones the user marks), backfill of the trench («بکفیل») and the
+ * bund over it («گرده‌ماهی»). Each is recorded as a chainage range of a section on that day's minute of its form; what
+ * a section still needs is its length minus the ranges already recorded.
+ */
+export type GroundLayer = 'sand' | 'rock' | 'backfill' | 'bund'
+export const LAYER_FORM: Record<GroundLayer, string> = { sand: 'sand', rock: 'rock_shield', backfill: 'backfill', bund: 'backfill' }
+export const LAYER_FA: Record<GroundLayer, string> = { sand: 'خاک سرندی', rock: 'راکشیلد', backfill: 'بکفیل', bund: 'گرده‌ماهی' }
+
+interface LineLite { id: string; reportId: string; status: string; detail: Record<string, unknown> }
+interface ReportLite { id: string; formKey: string; reportDate: string; status: string; reportNo?: string }
+
+export interface Span { from: number; to: number }
+export interface GroundDone extends Span { layer: GroundLayer; sec: string; reportId: string; reportNo: string; approved: boolean; rejected: boolean; date: string }
+/** a zone that needs rock shield, marked by the user on the chainage */
+export interface RockZone { id: string; fromKm: number; toKm: number; note: string }
+
+const num = (v: unknown) => { const x = Number(v); return v === '' || v == null || !Number.isFinite(x) ? null : x }
+
+/** every recorded ground range (a rejected result is kept but marked: it does not cover the line) */
+export function groundDone(lines: LineLite[], reports: ReportLite[]): GroundDone[] {
+  const rep = new Map(reports.map((r) => [r.id, r])), out: GroundDone[] = []
+  for (const l of lines) {
+    const r = rep.get(l.reportId); if (!r || l.status === 'rejected') continue
+    const d = l.detail
+    const layer: GroundLayer | null = r.formKey === 'sand' ? 'sand' : r.formKey === 'rock_shield' ? 'rock' : r.formKey === 'backfill' ? (d.kind === 'bund' ? 'bund' : 'backfill') : null
+    if (!layer) continue
+    const a = num(d.kmFrom), b = num(d.kmTo); if (a == null || b == null || a === b) continue
+    out.push({ layer, from: Math.min(a, b), to: Math.max(a, b), sec: String(d.sec ?? ''), reportId: r.id, reportNo: r.reportNo || r.id, approved: r.status === 'approved', rejected: d.result === 'rej', date: r.reportDate })
+  }
+  return out
+}
+
+/** the parts of [from, to] the spans cover, merged and clipped */
+export function covered(spans: Span[], from: number, to: number): Span[] {
+  const s = spans.map((x) => ({ from: Math.max(from, x.from), to: Math.min(to, x.to) })).filter((x) => x.to > x.from).sort((a, b) => a.from - b.from)
+  const out: Span[] = []
+  for (const x of s) { const last = out[out.length - 1]; if (last && x.from <= last.to + 1e-9) last.to = Math.max(last.to, x.to); else out.push({ ...x }) }
+  return out
+}
+/** the parts of [from, to] still open (not covered) */
+export function gaps(spans: Span[], from: number, to: number): Span[] {
+  const out: Span[] = []; let at = from
+  for (const c of covered(spans, from, to)) { if (c.from > at + 1e-9) out.push({ from: at, to: c.from }); at = Math.max(at, c.to) }
+  if (to > at + 1e-9) out.push({ from: at, to })
+  return out
+}
+/** metres of a list of spans (km) */
+export const metres = (xs: Span[]) => xs.reduce((t, x) => t + (x.to - x.from) * 1000, 0)
+/** a range counts as done when less than half a metre of it is open */
+export const isDone = (open: Span[]) => metres(open) < 0.5
+
+/** the parts of a section a layer is due on: the whole section, or (rock shield) where it meets a rock zone */
+export function dueSpans(layer: GroundLayer, v: { fromKm: number; toKm: number }, zones: RockZone[]): Span[] {
+  if (layer !== 'rock') return [{ from: v.fromKm, to: v.toKm }]
+  return covered(zones.map((z) => ({ from: Math.min(z.fromKm, z.toKm), to: Math.max(z.fromKm, z.toKm) })), v.fromKm, v.toKm)
+}
+
+export interface GroundInput { fromKm: number; toKm: number; result: 'acc' | 'rej'; remark: string; sheetNo: number | null }
+/** the joints inside a range of a section, in chainage order: the first and the last are the row's «Joint From / To» */
+export function jointsIn(v: SectionView, from: number, to: number): string[] {
+  return v.slots.filter((s) => s.joint && s.km >= Math.min(from, to) - 1e-6 && s.km <= Math.max(from, to) + 1e-6).sort((a, b) => a.km - b.km).map((s) => s.joint!.no)
+}
+/** the minute's row of one ground range */
+export function groundRow(layer: GroundLayer, v: SectionView, x: GroundInput): Record<string, unknown> {
+  const from = Math.min(x.fromKm, x.toKm), to = Math.max(x.fromKm, x.toKm), js = jointsIn(v, from, to)
+  const row: Record<string, unknown> = { sec: String(v.sec), kmFrom: Math.round(from * 1000) / 1000, kmTo: Math.round(to * 1000) / 1000, lengthM: Math.round((to - from) * 100000) / 100 }
+  if (js.length) { row.jointFrom = js[0]; row.jointTo = js[js.length - 1] }
+  if (layer === 'backfill' || layer === 'bund') row.kind = layer
+  if (layer === 'rock') { if (x.sheetNo != null) row.sheetNo = x.sheetNo } else row.result = x.result
+  if (x.remark.trim()) row.remark = x.remark.trim()
+  return row
+}
+
+/** how many lowered sections a step still has work on (rock shield: only where a zone is) */
+export function sectionsLeft(layers: GroundLayer[], sections: { sec: number; fromKm: number; toKm: number; pipes: { km: number; lengthM: number }[] }[], lowered: Set<string>, done: GroundDone[], zones: RockZone[]): number {
+  return sections.filter((v) => lowered.has(String(v.sec))).filter((v) => { const e = laidExtent(v); return !!e && layers.some((layer) => {
+    const ok = done.filter((d) => d.layer === layer && !d.rejected)
+    return !isDone(dueSpans(layer, e, zones).flatMap((s) => gaps(ok, s.from, s.to)))
+  }) }).length
+}
+
+/** the part of a section the pipe actually lies on (from its first pipe to the end of its last), within the section */
+export function laidExtent(v: { fromKm: number; toKm: number; pipes: { km: number; lengthM: number }[] }): { fromKm: number; toKm: number } | null {
+  if (!v.pipes.length) return null
+  const a = Math.min(...v.pipes.map((p) => p.km)), b = Math.max(...v.pipes.map((p) => p.km + (p.lengthM || 0) / 1000))
+  const from = Math.max(v.fromKm, a), to = Math.min(v.toKm, b)
+  return to > from ? { fromKm: from, toKm: to } : null
+}

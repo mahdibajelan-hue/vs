@@ -41,23 +41,60 @@ function Page({ c, children, page = 1, pages = 1, info, dir = 'rtl', cls = '' }:
 const Wrap = ({ children }: { children: ReactNode }) => <div className="mt-printable fp-wrap">{children}</div>
 const Notes = ({ c }: { c: PaperCtx }) => <div className="fp-notes" dir="rtl"><b>توضیحات:</b> {c.report.notes}</div>
 
-/* ---------- backfill / sand padding / rock shield / geotextile : NO, Sec.No., Joint From/To, Km From/To, Result, Remark + cumulative statistics ---------- */
+/* ---------- the cumulative statistics band under the ground forms: every counter of the form, before / today / until now ---------- */
+function Stats({ c }: { c: PaperCtx }) {
+  const ms = c.form?.metrics ?? [], got = c.metrics ?? []
+  return <>
+    <div className="fp-band">آمار تجمیعی</div>
+    <table className="fp-tbl fp-stat" dir="rtl">
+      <thead><tr><th>شرح عملیات</th><th>تا قبل</th><th>امروز</th><th>تاکنون</th></tr></thead>
+      <tbody>{ms.map((m) => { const g = got.filter((x) => x.metric.key === m.key), sum = (k: 'prior' | 'today' | 'total') => g.reduce((t, x) => t + x[k], 0); return <tr key={m.key}><td><b>{m.label}</b> <small>({m.unit})</small></td><td>{f2(sum('prior'))}</td><td>{f2(sum('today'))}</td><td>{f2(sum('total'))}</td></tr> })}</tbody>
+    </table>
+  </>
+}
+
+/* ---------- sand padding / backfill & bund / geotextile : NO, Sec.No., Joint From/To, Km From/To, Result, Remark — one table per operation + statistics ---------- */
 function JointKm({ c }: { c: PaperCtx }) {
-  const rows = pad(10, c.lines)
+  const k = c.form?.key
+  const parts: { band: string; rows: ReportLine[]; min: number }[] = k === 'backfill'
+    ? [{ band: 'بکفیل', rows: c.lines.filter((l) => l.detail.kind !== 'bund'), min: 5 }, { band: 'گرده ماهی', rows: c.lines.filter((l) => l.detail.kind === 'bund'), min: 5 }]
+    : [{ band: k === 'geotextile' ? 'ژئوتکستایل' : 'خاک سرندی', rows: c.lines, min: 10 }]
   return (
     <Wrap><Page c={c} info={[['Contract No.', h(c, 'contractNo')]]}>
-      <table className="fp-tbl" dir="ltr">
+      {parts.map((p) => (
+        <div key={p.band}>
+          <div className="fp-band fp-band-op">{p.band}</div>
+          <table className="fp-tbl fp-ground" dir="ltr">
+            <thead>
+              <tr><th rowSpan={2}>NO</th><th rowSpan={2}>Sec.No.</th><th colSpan={2}>Joint</th><th colSpan={2}>Km</th><th colSpan={2}>Result</th><th rowSpan={2} className="fp-wide">Remark</th></tr>
+              <tr><th>From</th><th>To</th><th>From</th><th>To</th><th>Acc</th><th>Rej</th></tr>
+            </thead>
+            <tbody>{pad(Math.max(p.min, p.rows.length), p.rows).map((l, i) => <tr key={i} className={i === p.rows.length && p.rows.length > 0 ? 'fp-strike' : undefined}><td>{i + 1}</td><td>{mk(l, 'sec', d(l, 'sec'))}</td><td>{mk(l, 'jointFrom', d(l, 'jointFrom'))}</td><td>{mk(l, 'jointTo', d(l, 'jointTo'))}</td><td>{mk(l, 'kmFrom', kmTxt(l?.detail.kmFrom), kmTxt)}</td><td>{mk(l, 'kmTo', kmTxt(l?.detail.kmTo), kmTxt)}</td><td className="fp-tick">{tick(d(l, 'result') === 'acc')}</td><td className="fp-tick">{tick(d(l, 'result') === 'rej')}</td><td>{mk(l, 'remark', d(l, 'remark'))}</td></tr>)}</tbody>
+          </table>
+        </div>
+      ))}
+      <Stats c={c} />
+      <Notes c={c} />
+      <Sign c={c} left="نماینده پیمانکار" right="نماینده نظارت" />
+    </Page></Wrap>
+  )
+}
+
+/* ---------- rock shield: NO, Sec No, Weld No. From/To, Length, Location (Km), Sheet (NO), Remark + statistics ---------- */
+function RockShield({ c }: { c: PaperCtx }) {
+  const rows = pad(Math.max(10, c.lines.length), c.lines)
+  const loc = (l?: ReportLine) => (l && (l.detail.kmFrom != null || l.detail.kmTo != null) ? `${kmTxt(l.detail.kmFrom)} – ${kmTxt(l.detail.kmTo)}` : '')
+  const len = (l?: ReportLine) => (l && l.detail.lengthM !== '' && l.detail.lengthM != null ? f2(Number(l.detail.lengthM)) : '')
+  return (
+    <Wrap><Page c={c} info={[['Application Standard', h(c, 'standard') || 'API 1104 - 2021'], ['Contract', h(c, 'contractNo')], ['Weather', h(c, 'weather')]]}>
+      <table className="fp-tbl fp-ground" dir="ltr">
         <thead>
-          <tr><th rowSpan={2}>NO</th><th rowSpan={2}>Sec.No.</th><th colSpan={2}>Joint</th><th colSpan={2}>Km</th><th colSpan={2}>Result</th><th rowSpan={2} className="fp-wide">Remark</th></tr>
-          <tr><th>From</th><th>To</th><th>From</th><th>TO</th><th>Acc</th><th>Rej</th></tr>
+          <tr><th rowSpan={2}>NO</th><th rowSpan={2}>Sec No</th><th colSpan={2}>Weld No.</th><th rowSpan={2}>Length<br />(m)</th><th rowSpan={2}>Location (Km)</th><th rowSpan={2}>Sheet (NO)</th><th rowSpan={2} className="fp-wide">Remark</th></tr>
+          <tr><th>From</th><th>To</th></tr>
         </thead>
-        <tbody>{rows.map((l, i) => <tr key={i} className={i === c.lines.length && c.lines.length > 0 ? 'fp-strike' : undefined}><td>{i + 1}</td><td>{mk(l, 'sec', d(l, 'sec'))}</td><td>{mk(l, 'jointFrom', d(l, 'jointFrom'))}</td><td>{mk(l, 'jointTo', d(l, 'jointTo'))}</td><td>{mk(l, 'kmFrom', kmTxt(l?.detail.kmFrom), kmTxt)}</td><td>{mk(l, 'kmTo', kmTxt(l?.detail.kmTo), kmTxt)}</td><td className="fp-tick">{tick(d(l, 'result') === 'acc')}</td><td className="fp-tick">{tick(d(l, 'result') === 'rej')}</td><td>{mk(l, 'remark', d(l, 'remark'))}</td></tr>)}</tbody>
+        <tbody>{rows.map((l, i) => <tr key={i} className={i === c.lines.length && c.lines.length > 0 ? 'fp-strike' : undefined}><td>{i + 1}</td><td>{mk(l, 'sec', d(l, 'sec'))}</td><td>{mk(l, 'jointFrom', d(l, 'jointFrom'))}</td><td>{mk(l, 'jointTo', d(l, 'jointTo'))}</td><td>{mk(l, 'lengthM', len(l))}</td><td>{loc(l)}</td><td>{mk(l, 'sheetNo', d(l, 'sheetNo'))}</td><td>{mk(l, 'remark', d(l, 'remark'))}</td></tr>)}</tbody>
       </table>
-      <div className="fp-band">آمار تجمیعی</div>
-      <table className="fp-tbl fp-stat" dir="rtl">
-        <thead><tr><th>شرح عملیات</th><th>تا روز قبل</th><th>امروز</th><th>تاکنون</th></tr></thead>
-        <tbody>{(c.metrics ?? []).filter((m) => m.prior || m.today).map((m, i) => <tr key={i}><td><b>{m.metric.label}</b></td><td>{f2(m.prior)}</td><td>{f2(m.today)}</td><td>{f2(m.total)}</td></tr>)}</tbody>
-      </table>
+      <Stats c={c} />
       <Notes c={c} />
       <Sign c={c} left="نماینده پیمانکار" right="نماینده نظارت" />
     </Page></Wrap>
@@ -539,7 +576,8 @@ function PipePermit({ c }: { c: PaperCtx }) {
 export function FormPaper({ c }: { c: PaperCtx }) {
   usePaperFixes(useReportFixes(c.report.id))
   switch (c.form?.key) {
-    case 'backfill': case 'rock_shield': case 'geotextile': case 'sand': return <JointKm c={c} />
+    case 'backfill': case 'geotextile': case 'sand': return <JointKm c={c} />
+    case 'rock_shield': return <RockShield c={c} />
     case 'string': return <StringPaper c={c} />
     case 'rt_request': return <RtRequest c={c} />
     case 'rt_request_rp': return <RtRequestRp c={c} />

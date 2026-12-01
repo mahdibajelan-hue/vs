@@ -3,7 +3,6 @@ import { Check, ShieldCheck, X } from 'lucide-react'
 import { fa } from './common'
 import { FJ_CLOCKS } from '../lib/formCatalog'
 import { dewPoint, type CoatInput } from '../lib/lineWork'
-import type { Slot } from '../lib/sections'
 
 const parseNum = (v: string) => { const n = Number(v.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٫,]/g, '.')); return v.trim() === '' || !Number.isFinite(n) ? null : n }
 /** the sheet's fields entered as numbers (the rest are choices or text) */
@@ -11,18 +10,19 @@ const NUMS = ['humidity', 'ambientC', 'dewC', 'pipeC', 'airPressure', 'rough1', 
 /** the materials of the sheet: carried from the last coating sheet of the project (the same batch is used for days) */
 export const COAT_MATERIALS = ['maker', 'sleeveType', 'prodNo', 'prodDate', 'primerType', 'baseNo', 'baseDate', 'baseMix', 'cureNo', 'cureDate', 'cureMix']
 type Opt = [string, string, ('acc' | 'rej')?]
+export interface CoatTarget { key: string; no: string }
 
 /**
  * «پوشش سرجوش» on the line workbench: the field-joint coating sheet (Coating1) of the joints coated together — the
  * conditions, the surface preparation and the sleeve and primer once for all of them, and for each joint the coating
  * thickness at four points around 3, 6, 9 and 12 o'clock with its verdict. Each joint becomes one sheet of the day's minute.
  */
-export function CoatSheet({ joints, carried, disabled, onClose, onSave }: {
-  joints: Slot[]; carried: Record<string, string>; disabled: boolean; onClose: () => void; onSave: (xs: { s: Slot; x: CoatInput }[]) => Promise<void>
+export function CoatSheet({ joints, carried, disabled, onClose, onSave, title = 'پوشش سرجوش' }: {
+  /** the welds coated together: a key and the weld number */ joints: CoatTarget[]; carried: Record<string, string>; disabled: boolean; onClose: () => void; onSave: (xs: { key: string; x: CoatInput }[]) => Promise<void>; title?: string
 }) {
   const [sh, setSh] = useState<Record<string, string>>(() => ({ ...carried }))
   const [pts, setPts] = useState<Record<string, string>>({})
-  const [res, setRes] = useState<Record<string, { result: 'acc' | 'rej'; remark: string }>>(() => Object.fromEntries(joints.map((s) => [s.before.key, { result: 'acc', remark: '' }])))
+  const [res, setRes] = useState<Record<string, { result: 'acc' | 'rej'; remark: string }>>(() => Object.fromEntries(joints.map((s) => [s.key, { result: 'acc', remark: '' }])))
   const put = (k: string) => (e: { target: { value: string } }) => setSh((o) => ({ ...o, [k]: e.target.value }))
   const T = ({ k, label, unit, ltr }: { k: string; label: string; unit?: string; ltr?: boolean }) => (
     <label className="lw-field"><span>{label}</span>{unit
@@ -44,24 +44,24 @@ export function CoatSheet({ joints, carried, disabled, onClose, onSave }: {
   const roughs = [1, 2, 3, 4].map((n) => parseNum(sh[`rough${n}`] ?? '')).filter((x): x is number => x != null)
   const roughLow = roughs.some((x) => x < 65)
   const ptKey = (j: string, h: number, n: number) => `${j}|t${h}_${n}`
-  const copyFirst = () => { const f = joints[0].before.key; setPts((o) => { const out = { ...o }; for (const s of joints) for (const h of FJ_CLOCKS) for (let n = 1; n <= 4; n++) out[ptKey(s.before.key, h, n)] = o[ptKey(f, h, n)] ?? ''; return out }) }
+  const copyFirst = () => { const f = joints[0].key; setPts((o) => { const out = { ...o }; for (const s of joints) for (const h of FJ_CLOCKS) for (let n = 1; n <= 4; n++) out[ptKey(s.key, h, n)] = o[ptKey(f, h, n)] ?? ''; return out }) }
   const save = () => {
     const sheet: CoatInput['sheet'] = {}
     for (const [k, v] of Object.entries(sh)) sheet[k] = NUMS.includes(k) ? parseNum(v) : v
     if (sheet.dewC == null && dewCalc != null) sheet.dewC = dewCalc
     void onSave(joints.map((s) => {
       const points: CoatInput['points'] = {}
-      for (const h of FJ_CLOCKS) for (let n = 1; n <= 4; n++) points[`t${h}_${n}`] = parseNum(pts[ptKey(s.before.key, h, n)] ?? '')
-      return { s, x: { sheet, points, result: res[s.before.key].result, remark: res[s.before.key].remark } }
+      for (const h of FJ_CLOCKS) for (let n = 1; n <= 4; n++) points[`t${h}_${n}`] = parseNum(pts[ptKey(s.key, h, n)] ?? '')
+      return { key: s.key, x: { sheet, points, result: res[s.key].result, remark: res[s.key].remark } }
     }))
   }
-  const names = joints.map((s) => s.joint!.no)
+  const names = joints.map((s) => s.no)
   return (
     <div className="im-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="im-modal lw-lowmodal lw-coatmodal" role="dialog" aria-modal="true" aria-label="پوشش سرجوش">
+      <div className="im-modal lw-lowmodal lw-coatmodal" role="dialog" aria-modal="true" aria-label={title}>
         <header className="lw-low-head">
           <span className="lw-low-ico coat" aria-hidden><ShieldCheck size={20} /></span>
-          <div><div className="im-modal-title">پوشش سرجوش — {names.length === 1 ? <bdi dir="ltr">{names[0]}</bdi> : `${fa(names.length)} سرجوش`}</div>
+          <div><div className="im-modal-title">{title} — {names.length === 1 ? <bdi dir="ltr">{names[0]}</bdi> : `${fa(names.length)} سرجوش`}</div>
             <small>برگ «گزارش روزانه عملیات اعمال پوشش سرجوش»؛ هر سرجوش یک برگ{names.length > 1 && <> · <bdi dir="ltr">{names.slice(0, 6).join(' · ')}{names.length > 6 ? ' …' : ''}</bdi></>}</small></div>
           <button type="button" className="im-modal-close" onClick={onClose} aria-label="بستن"><X size={16} /></button>
         </header>
@@ -99,17 +99,17 @@ export function CoatSheet({ joints, carried, disabled, onClose, onSave }: {
           </fieldset>
           <fieldset className="lw-check"><legend>ضخامت‌سنجی (میکرون) و نتیجه</legend>
             {joints.length > 1 && <button type="button" className="im-link" onClick={copyFirst}>ضخامت‌های سرجوش اول برای همه</button>}
-            {joints.map((s) => { const k = s.before.key, r = res[k]; return (
+            {joints.map((s) => { const k = s.key, r = res[k]; return (
               <div key={k} className={`lw-coatj${r.result === 'rej' ? ' bad' : ''}`}>
-                <div className="lw-jtop"><b dir="ltr">{s.joint!.no}</b>
-                  <span className="lw-res" role="radiogroup" aria-label={`نتیجه ${s.joint!.no}`}>{(['acc', 'rej'] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={r.result === v} className={r.result === v ? `on ${v}` : ''} onClick={() => setRes((o) => ({ ...o, [k]: { ...o[k], result: v } }))}>{v === 'acc' ? 'پذیرفته' : 'مردود'}</button>)}</span></div>
-                <div className="lw-thkgrid" role="group" aria-label={`ضخامت ${s.joint!.no}`}>
+                <div className="lw-jtop"><b dir="ltr">{s.no}</b>
+                  <span className="lw-res" role="radiogroup" aria-label={`نتیجه ${s.no}`}>{(['acc', 'rej'] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={r.result === v} className={r.result === v ? `on ${v}` : ''} onClick={() => setRes((o) => ({ ...o, [k]: { ...o[k], result: v } }))}>{v === 'acc' ? 'پذیرفته' : 'مردود'}</button>)}</span></div>
+                <div className="lw-thkgrid" role="group" aria-label={`ضخامت ${s.no}`}>
                   <span />{[1, 2, 3, 4].map((n) => <b key={n}>نقطهٔ {fa(n)}</b>)}
                   {FJ_CLOCKS.map((h) => [<b key={h}>ساعت {fa(h)}</b>, ...[1, 2, 3, 4].map((n) => (
-                    <input key={`${h}-${n}`} inputMode="decimal" dir="ltr" value={pts[ptKey(k, h, n)] ?? ''} onChange={(e) => setPts((o) => ({ ...o, [ptKey(k, h, n)]: e.target.value }))} aria-label={`ساعت ${h} نقطهٔ ${n} — ${s.joint!.no}`} />
+                    <input key={`${h}-${n}`} inputMode="decimal" dir="ltr" value={pts[ptKey(k, h, n)] ?? ''} onChange={(e) => setPts((o) => ({ ...o, [ptKey(k, h, n)]: e.target.value }))} aria-label={`ساعت ${h} نقطهٔ ${n} — ${s.no}`} />
                   ))])}
                 </div>
-                <input value={r.remark} onChange={(e) => setRes((o) => ({ ...o, [k]: { ...o[k], remark: e.target.value } }))} placeholder="توضیحات (اختیاری)" aria-label={`توضیحات ${s.joint!.no}`} />
+                <input value={r.remark} onChange={(e) => setRes((o) => ({ ...o, [k]: { ...o[k], remark: e.target.value } }))} placeholder="توضیحات (اختیاری)" aria-label={`توضیحات ${s.no}`} />
               </div>
             ) })}
           </fieldset>
