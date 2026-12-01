@@ -8,7 +8,7 @@ export function KmInput({ value, onValue, label, disabled, placeholder }: { valu
   return (
     <input className="km-in" dir="ltr" inputMode="numeric" disabled={disabled} value={text} aria-label={label} placeholder={placeholder ?? '0+000'}
       title="عدد کامل به متر را بنویسید (مثلاً ۱۲۸۴ یعنی 1+284)؛ علامت + خودکار گذاشته می‌شود"
-      onChange={(e) => { const t = chainLive(e.target.value); setText(t); onValue(chainParse(t)) }}
+      onChange={(e) => { const t = chainLive(e.target.value, text); setText(t); onValue(chainParse(t)) }}
       onBlur={() => setText(chainText(chainParse(text)))} />
   )
 }

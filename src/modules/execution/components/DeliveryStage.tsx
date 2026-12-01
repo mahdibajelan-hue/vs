@@ -96,7 +96,7 @@ export function DeliveryStage({ date, known, origins, depots, thicknesses, defau
                 <i style={{ background: c != null ? colors.get(c) ?? '#64748b' : '#64748b' }} /><b dir="ltr">{n}</b>
                 {isDup ? <small>قبلاً وارد شده — ثبت نمی‌شود</small> : <>
                   <input inputMode="decimal" dir="ltr" value={lens[n] ?? ''} placeholder={allLen || 'طول'} onChange={(e) => setLens({ ...lens, [n]: e.target.value })} aria-label={`طول ${n}`} />
-                  <select value={c ?? ''} onChange={(e) => setThks({ ...thks, [n]: e.target.value ? Number(e.target.value) : null })} aria-label={`ضخامت ${n}`}>{[...new Set([...thicknesses, ...(c != null ? [c] : [])])].map((x) => <option key={x} value={x}>{x}″</option>)}</select>
+                  <select dir="ltr" value={c ?? ''} onChange={(e) => setThks({ ...thks, [n]: e.target.value ? Number(e.target.value) : null })} aria-label={`ضخامت ${n}`}>{[...new Set([...thicknesses, ...(c != null ? [c] : [])])].map((x) => <option key={x} value={x}>{x}″</option>)}</select>
                 </>}
               </li>) })}</ul>
           )}

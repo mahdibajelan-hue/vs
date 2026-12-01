@@ -10,7 +10,7 @@ import type { SectionView } from '../lib/sections'
 /** the colour of each layer (the same on the cross-section, the bars and the stage bar) */
 export const LAYER_C: Record<GroundLayer, string> = { sand: '#e0b04c', rock: '#8b8f98', backfill: '#b7793a', bund: '#7fae45' }
 /** what must be under a layer before it is laid */
-const UNDER: Record<GroundLayer, GroundLayer[]> = { sand: [], rock: ['sand'], backfill: ['sand', 'rock'], bund: ['backfill'] }
+const UNDER: Record<GroundLayer, GroundLayer[]> = { sand: [], rock: [], backfill: ['sand', 'rock'], bund: ['backfill'] }
 
 /**
  * The trench in cross-section: the pipe on its bed, the sand padding round it, the rock shield wrapped on it, the
@@ -95,7 +95,7 @@ export function GroundStage({ layers, sections, lowered, done, zones, canZones, 
               <small>{fa(pct)}٪ انجام · {fa(Math.round(t.left))} متر مانده</small>
             </div>
           ) })}
-          <p className="gw-sum-note">{rock ? 'فقط بازه‌هایی که «نیازمند راکشیلد» علامت خورده‌اند حساب می‌شوند.' : `سکشن‌های لوله‌گذاری‌شده: ${fa(views.length)} · کامل: ${fa(views.filter((x) => x.complete).length)}`}</p>
+          <p className="gw-sum-note">{rock ? 'فقط بازه‌هایی که «نیازمند راکشیلد» علامت خورده‌اند حساب می‌شوند؛ راکشیلد روی هر سکشن ریسه‌شده، حتی پیش از جوشکاری، بسته می‌شود.' : `سکشن‌های لوله‌گذاری‌شده: ${fa(views.length)} · کامل: ${fa(views.filter((x) => x.complete).length)}`}</p>
         </div>
       </section>
       {rock && <Zones zones={zones} canEdit={canZones} disabled={disabled} onSave={onZones} />}
@@ -107,7 +107,7 @@ export function GroundStage({ layers, sections, lowered, done, zones, canZones, 
         </div>
       )}
       {!views.length
-        ? <p className="gw-empty im-card">{rock ? (zones.length ? 'منطقهٔ راکشیلدی روی سکشن‌های لوله‌گذاری‌شده نیست؛ پس از لوله‌گذاری این مناطق این‌جا می‌آیند.' : 'ابتدا مناطقی را که راکشیلد لازم دارند با کیلومتر شروع و پایان مشخص کنید.') : 'هنوز سکشنی لوله‌گذاری نشده؛ پس از ثبت لوله‌گذاری، سکشن‌ها این‌جا می‌آیند.'}</p>
+        ? <p className="gw-empty im-card">{rock ? (zones.length ? 'هنوز لوله‌ای در مناطق راکشیلد ریسه نشده؛ پس از ریسه، سکشن‌های این مناطق این‌جا می‌آیند.' : 'ابتدا مناطقی را که راکشیلد لازم دارند با کیلومتر شروع و پایان مشخص کنید.') : 'هنوز سکشنی لوله‌گذاری نشده؛ پس از ثبت لوله‌گذاری، سکشن‌ها این‌جا می‌آیند.'}</p>
         : !list.length ? <p className="gw-empty im-card">{show === 'open' ? 'همهٔ سکشن‌ها کامل شده‌اند.' : 'هنوز سکشنی کامل نشده.'}</p>
         : <div className="gw-grid">
             {list.map(({ v, per, complete }) => (

@@ -30,10 +30,20 @@ export function chainParse(typed: string): number | null {
   return digits ? Number(digits) / 1000 : null
 }
 
-/** the field while typing: metres typed so far shown with the «+» in place (25100 → 25+100; up to 3 digits stay as typed) */
-export function chainLive(typed: string): string {
+/** whole metres as digits → «12+500» (up to 3 digits stay as typed) */
+const flow = (d: string) => (d.length > 3 ? `${d.slice(0, -3)}+${d.slice(-3)}` : d)
+/**
+ * The field while typing: the metres typed so far with the «+» in place (25100 → 25+100). The «+» the field placed
+ * moves with the digits — a digit typed after «1+250» gives «12+500», a digit deleted from «12+500» gives «1+250» —
+ * while a «+» typed by hand («25+1» on the way to «25+100») stays where it is. `prev` is the text before this change.
+ */
+export function chainLive(typed: string, prev?: string): string {
   const t = latin(typed)
-  if (/[+/.٫]/.test(t)) return t
-  const d = t.replace(/\D/g, '')
-  return d.length > 3 ? `${d.slice(0, -3)}+${d.slice(-3)}` : d
+  if (/[/.٫]/.test(t)) return t
+  const plus = t.indexOf('+')
+  if (plus < 0) return flow(t.replace(/\D/g, ''))
+  const a = t.slice(0, plus).replace(/\D/g, ''), b = t.slice(plus + 1).replace(/\D/g, '')
+  const deleting = prev != null && latin(prev).length > t.length
+  if (b.length > 3 || (deleting && b.length < 3) || !a) return flow(a + b)
+  return `${a}+${b}`
 }

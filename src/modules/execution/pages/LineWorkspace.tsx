@@ -49,8 +49,8 @@ const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof
   { id: 'lower', form: 'lowering', label: 'لوله‌گذاری', hint: 'سکشن‌هایی که همهٔ عملیات و صورتجلسه‌هایشان تأیید شده، با کنترل کانال، بالشتک و هالیدی در کانال خوابانده می‌شوند', icon: ArrowDownToLine, c: '#84cc16' },
   { id: 'tiein', form: 'tie_in', label: 'اتصال نهایی (تای‌این)', hint: 'سر سکشن‌های خوابانده‌شده با سرجوش تای‌این به هم وصل می‌شوند: لوله یا پاپ برش‌خورده، جوشکاران هر نیمه و کروکی؛ فرم «TIE-IN & CONNECTION»', icon: Link2, c: '#f97316' },
   { id: 'tiecoat', form: 'fj_coating', label: 'پوشش سرجوش تای‌این', hint: 'سرجوش‌های تای‌این و کانکشن مثل بقیهٔ سرجوش‌ها با برگ «اعمال پوشش سرجوش» پوشش داده می‌شوند', icon: ShieldCheck, c: '#c084fc' },
+  { id: 'rock', form: 'rock_shield', label: 'راکشیلد', hint: 'ابتدا مناطقی که راکشیلد لازم دارند روی کیلومتراژ مشخص می‌شوند؛ سپس بازه‌های راکشیلدشدهٔ همان مناطق با تعداد شیت ثبت می‌شود — روی هر سکشنی که لوله‌اش ریسه شده، حتی پیش از جوشکاری و لوله‌گذاری', icon: Mountain, c: '#8b8f98' },
   { id: 'sand', form: 'sand', label: 'خاک سرندی', hint: 'روی سکشن‌های لوله‌گذاری‌شده: بازهٔ کیلومتری که خاک سرندی دور لوله ریخته شد، با سرجوش ابتدا و انتها و نتیجه', icon: Layers, c: '#e0b04c' },
-  { id: 'rock', form: 'rock_shield', label: 'راکشیلد', hint: 'ابتدا مناطقی که راکشیلد لازم دارند روی کیلومتراژ مشخص می‌شوند؛ سپس بازه‌های راکشیلدشدهٔ همان مناطق با تعداد شیت ثبت می‌شود', icon: Mountain, c: '#8b8f98' },
   { id: 'backfill', form: 'backfill', label: 'بکفیل و گرده‌ماهی', hint: 'پرکردن کانال (بکفیل) و گرده‌ماهی روی آن، بازه به بازه روی هر سکشن؛ هر دو در یک صورتجلسه با دو جدول', icon: Shovel, c: '#b7793a' },
 ]
 /** which joints each step works on */
@@ -137,7 +137,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
     return { weld: n(TARGET.weld), rtreq: n(TARGET.rtreq), rt: n(TARGET.rt), repair: n(TARGET.repair), rereq: n(TARGET.rereq), rtrep: n(TARGET.rtrep), coat: n(TARGET.coat), lower: sections.filter((s) => s.stats.cleared && !lowered.has(String(s.sec))).length,
       tiein: ties.filter((b) => !b.done && lowered.has(String(b.from)) && lowered.has(String(b.to))).length,
       tiecoat: ties.filter((b) => b.done && (coatsOfTies.get(tieCoatKey(b))?.result ?? 'rej') === 'rej').length,
-      sand: sectionsLeft(['sand'], sections, lowSet, ground, zones), rock: sectionsLeft(['rock'], sections, lowSet, ground, zones), backfill: sectionsLeft(['backfill', 'bund'], sections, lowSet, ground, zones) } as Partial<Record<Mode, number>>
+      sand: sectionsLeft(['sand'], sections, lowSet, ground, zones), rock: sectionsLeft(['rock'], sections, new Set(sections.map((v) => String(v.sec))), ground, zones), backfill: sectionsLeft(['backfill', 'bund'], sections, lowSet, ground, zones) } as Partial<Record<Mode, number>>
   }, [joints, sections, lowered, ties, coatsOfTies, ground, zones, lowSet])
 
   /** write rows into the day's minute of the form and say where they went */
@@ -239,7 +239,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
               onCoat={(xs) => commit('fj_coating', xs.map(({ b, x }) => coatRow({ sec: `${b.from}-${b.to}`, no: b.done!.weldNo }, x)), `پوشش ${fa(xs.length)} سرجوش تای‌این`)} />
           : <p className="gw-empty im-card">هنوز سرجوش تای‌اینی ثبت نشده؛ پس از ثبت در گام «اتصال نهایی» این‌جا برای پوشش می‌آید.</p>)}
         {(mode === 'sand' || mode === 'rock' || mode === 'backfill') && (
-          <GroundStage key={mode} layers={(mode === 'backfill' ? ['backfill', 'bund'] : [mode]) as GroundLayer[]} sections={sections} lowered={lowSet} done={ground} zones={zones}
+          <GroundStage key={mode} layers={(mode === 'backfill' ? ['backfill', 'bund'] : [mode]) as GroundLayer[]} sections={sections} lowered={mode === 'rock' ? new Set(sections.map((v) => String(v.sec))) : lowSet} done={ground} zones={zones}
             canZones={ex.can(projectId, 'configure')} disabled={!canRecord || busy} onOpen={setPaper}
             onZones={async (op) => { const ok = await ex.saveSettings(projectId, (cur) => ({ rockZones: 'add' in op ? [...(cur.rockZones ?? []).filter((z) => z.id !== op.add.id), op.add] : (cur.rockZones ?? []).filter((z) => z.id !== op.remove) })); setToast(ok ? { ok: true, text: 'مناطق نیازمند راکشیلد ذخیره شد.' } : { ok: false, text: 'مناطق راکشیلد ذخیره نشد.' }); return ok }}
             onSave={(layer, v, x) => commit(LAYER_FORM[layer], [groundRow(layer, v, x)], `${LAYER_FA[layer]} سکشن ${fa(v.sec)} (${fa(Math.round(Math.abs(x.toKm - x.fromKm) * 1000))} متر)`)} />
