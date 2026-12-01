@@ -57,7 +57,7 @@ interface Props {
   /** the step: one layer, or backfill with its bund */
   layers: GroundLayer[]; sections: SectionView[]; lowered: Set<string>; done: GroundDone[]; zones: RockZone[]
   canZones: boolean; disabled: boolean
-  onZones: (z: RockZone[]) => Promise<boolean>; onOpen: (reportId: string) => void
+  /** adds a zone, or removes one by its id (applied to the zones on the server) */ onZones: (op: { add: RockZone } | { remove: string }) => Promise<boolean>; onOpen: (reportId: string) => void
   onSave: (layer: GroundLayer, v: SectionView, x: GroundInput) => Promise<boolean>
 }
 
@@ -135,7 +135,7 @@ export function GroundStage({ layers, sections, lowered, done, zones, canZones, 
 }
 
 /** the rock zones: where the ground needs a rock shield round the pipe, marked on the chainage */
-function Zones({ zones, canEdit, disabled, onSave }: { zones: RockZone[]; canEdit: boolean; disabled: boolean; onSave: (z: RockZone[]) => Promise<boolean> }) {
+function Zones({ zones, canEdit, disabled, onSave }: { zones: RockZone[]; canEdit: boolean; disabled: boolean; onSave: (op: { add: RockZone } | { remove: string }) => Promise<boolean> }) {
   const [add, setAdd] = useState<{ from: number | null; to: number | null; note: string } | null>(zones.length ? null : { from: null, to: null, note: '' })
   const total = metres(covered(zones.map((z) => ({ from: Math.min(z.fromKm, z.toKm), to: Math.max(z.fromKm, z.toKm) })), -1e9, 1e9))
   const ok = add && add.from != null && add.to != null && add.from !== add.to
@@ -145,7 +145,7 @@ function Zones({ zones, canEdit, disabled, onSave }: { zones: RockZone[]; canEdi
         {canEdit && !add && <button type="button" className="im-btn im-btn-sm" disabled={disabled} onClick={() => setAdd({ from: null, to: null, note: '' })}><Plus size={13} /> افزودن منطقه</button>}</header>
       {zones.length > 0 && <ul className="gw-zlist">{[...zones].sort((a, b) => a.fromKm - b.fromKm).map((z) => (
         <li key={z.id}><b dir="ltr">{chainText(Math.min(z.fromKm, z.toKm))} – {chainText(Math.max(z.fromKm, z.toKm))}</b><small>{fa(Math.round(Math.abs(z.toKm - z.fromKm) * 1000))} متر{z.note ? ` · ${z.note}` : ''}</small>
-          {canEdit && <button type="button" className="gw-zdel" disabled={disabled} onClick={() => void onSave(zones.filter((y) => y.id !== z.id))} aria-label="حذف منطقه"><Trash2 size={13} /></button>}</li>
+          {canEdit && <button type="button" className="gw-zdel" disabled={disabled} onClick={() => void onSave({ remove: z.id })} aria-label="حذف منطقه"><Trash2 size={13} /></button>}</li>
       ))}</ul>}
       {!canEdit && !zones.length && <p className="lw-note">مشخص‌کردن مناطق با کسی است که تنظیمات پروژه را دارد (مثل سکشن‌بندی).</p>}
       {canEdit && add && (
@@ -155,7 +155,7 @@ function Zones({ zones, canEdit, disabled, onSave }: { zones: RockZone[]; canEdi
           <label className="lw-field gw-znote"><span>توضیح (اختیاری)</span><input value={add.note} onChange={(e) => setAdd({ ...add, note: e.target.value })} placeholder="مثلاً زمین سنگی، گذر از تپه" /></label>
           <div className="gw-zbtn">
             {zones.length > 0 && <button type="button" className="im-btn im-btn-sm" onClick={() => setAdd(null)}>انصراف</button>}
-            <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!ok || disabled} onClick={async () => { if (await onSave([...zones, { id: `z${Date.now().toString(36)}`, fromKm: add.from!, toKm: add.to!, note: add.note.trim() }])) setAdd(null) }}><Check size={13} /> ثبت منطقه</button>
+            <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!ok || disabled} onClick={async () => { if (await onSave({ add: { id: `z${Date.now().toString(36)}`, fromKm: add.from!, toKm: add.to!, note: add.note.trim() } })) setAdd(null) }}><Check size={13} /> ثبت منطقه</button>
           </div>
         </div>
       )}

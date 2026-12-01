@@ -54,7 +54,8 @@ interface State {
   myRoles: (projectId: string) => ExRole[]
   can: (projectId: string, action: string) => boolean
   settings: (projectId: string) => ExSettings
-  saveSettings: (projectId: string, patch: Partial<ExSettings>) => Promise<boolean>
+  /** `patch` may be a function of the settings as they are on the server (e.g. add one item to a list) */
+  saveSettings: (projectId: string, patch: Partial<ExSettings> | ((cur: ExSettings) => Partial<ExSettings>)) => Promise<boolean>
   addRole: (projectId: string, userId: string, role: ExRole, organizationId?: string | null) => Promise<boolean>
   setRoleActive: (id: string, active: boolean) => Promise<boolean>
   saveBook: (b: Partial<PriceBook> & { projectId: string; title: string }) => Promise<string | null>
@@ -95,6 +96,12 @@ interface State {
   saveMap: (projectId: string, formKey: string, metricKey: string, groupValue: string, activityId: string | null) => Promise<boolean>
 }
 
+/** the forms whose rows are welds (the server's ex_weld_sync list) */
+const WELD_FORMS = ['fitup', 'welding', 'tie_in', 'rt_request', 'rt_request_rp', 'rt_report', 'weld_repair', 'bond_test', 'fj_coating']
+/** keeps the central weld registry in step with a minute written outside its editor; never blocks the save */
+async function syncWeldIndex(reportId: string, central: boolean) {
+  try { const { useEpcStore } = await import('./useEpcStore'); await useEpcStore.getState().syncWelds(reportId); if (central) await useEpcStore.getState().weldAbsorb(reportId) } catch { /* the editor's next save catches up */ }
+}
 /** files an approved technical form in the archive; failures are silent (the archive page can catch up) */
 async function archiveIfDone(r: { id: string; formKey: string; status: string } | undefined) {
   if (!r || r.formKey === 'work' || !(r.status === 'approved' || r.status === 'partially_approved')) return
@@ -213,7 +220,11 @@ export const useExecutionStore = create<State>((set, get) => ({
   },
 
   saveSettings: async (projectId, patch) => {
-    const next = { ...get().settings(projectId), ...patch }
+    // merged onto the settings as they are on the server now, not this tab's copy: another user's change is kept
+    const cur = await supabase.from('ex_settings').select('values_json').eq('project_id', projectId).maybeSingle()
+    if (report('خواندن تنظیمات اجرا', cur.error)) return false
+    const fresh = (cur.data?.values_json ?? {}) as Partial<ExSettings>
+    const next = { ...get().settings(projectId), ...fresh, ...(typeof patch === 'function' ? patch({ ...get().settings(projectId), ...fresh }) : patch) }
     const { error } = await supabase.from('ex_settings').upsert({ project_id: projectId, values_json: next, updated_at: new Date().toISOString() })
     if (report('ذخیرهٔ تنظیمات اجرا', error)) return false
     await get().fetchAll(); return true
@@ -423,7 +434,10 @@ export const useExecutionStore = create<State>((set, get) => ({
       resources = [...had, ...a.resources]
     }
     const ok = await get().saveBody(rep.id, { lines: [...keep, ...a.rows.map((detail) => ({ detail }))], resources })
-    return ok ? { reportId: rep.id, reportNo: rep.reportNo, created } : { error: 'ثبت ردیف‌ها در صورتجلسه ممکن نشد.' }
+    if (!ok) return { error: 'ثبت ردیف‌ها در صورتجلسه ممکن نشد.' }
+    // the weld forms are indexed in the central weld registry (and archive, when on) — as the minute's editor does on save
+    if (WELD_FORMS.includes(a.formKey)) void syncWeldIndex(rep.id, !!(get().settingsByProject.get(a.projectId) as unknown as { flags?: { centralWeld?: boolean } } | undefined)?.flags?.centralWeld)
+    return { reportId: rep.id, reportNo: rep.reportNo, created }
   },
   submitReportMsg: async (id) => {
     const { error } = await supabase.rpc('ex_report_submit', { p_id: id })

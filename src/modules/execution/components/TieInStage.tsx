@@ -10,8 +10,12 @@ import type { ResourceInput } from '../store/useExecutionStore'
 
 /** one line of the tie-in crew: a person's trade or a machine, with how many work today and how many stand */
 export interface CrewLine { kind: 'man' | 'equip'; section: string; name: string; on: number; off: number }
-/** the crew lines that changed, as the minute's manpower / machinery rows (active and inactive; the total is their sum) */
-export const crewResources = (lines: CrewLine[], was: CrewLine[]): ResourceInput[] => lines.filter((x, i) => x.on !== was[i]?.on || x.off !== was[i]?.off).map((x) => ({
+/**
+ * The crew as the minute's manpower / machinery rows (active and inactive; the total is their sum). Started from today's
+ * minute, only the lines changed are sent (the rest is already on it); started from an earlier day, every line in use
+ * is sent — and the changed ones, so a line cleared to zero is cleared.
+ */
+export const crewResources = (lines: CrewLine[], was: CrewLine[], fromToday: boolean): ResourceInput[] => lines.filter((x, i) => (x.on !== was[i]?.on || x.off !== was[i]?.off) || (!fromToday && (x.on || x.off))).map((x) => ({
   kind: x.kind, section: x.section, name: x.name, totalQty: x.on + x.off, activeQty: x.on, idleQty: x.kind === 'equip' ? x.off : 0, stoppedQty: x.kind === 'man' ? x.off : 0, hours: 0,
 }))
 const parseNum = (v: string) => { const x = Number(v.replace(/[٫,]/g, '.').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))); return v.trim() !== '' && Number.isFinite(x) ? x : null }
@@ -21,9 +25,9 @@ const parseNum = (v: string) => { const x = Number(v.replace(/[٫,]/g, '.').repl
  * waiting for a section to go into the trench, ready to be joined, or joined (with its minute). A join opens the tie-in
  * sheet: the weld, the pipe (or the cut pup) closing the gap and the welders of each half.
  */
-export function TieInStage({ boundaries, lowered, welders, crew, crewFrom, disabled, onOpen, onSave }: {
+export function TieInStage({ boundaries, lowered, welders, crew, crewFrom, crewToday, disabled, onOpen, onSave }: {
   boundaries: TieBoundary[]; lowered: Map<string, unknown>; welders: { id: string; raw: string; fullName: string }[]; disabled: boolean
-  /** the crew lines to start from (today's minute, else the last tie-in minute: `crewFrom` names it) */ crew: CrewLine[]; crewFrom: string
+  /** the crew lines to start from (today's minute, else the last tie-in minute: `crewFrom` names it) */ crew: CrewLine[]; crewFrom: string; /** the crew was read from today's own minute */ crewToday: boolean
   onOpen: (reportId: string) => void; onSave: (b: TieBoundary, x: TieInput, res: ResourceInput[]) => Promise<boolean>
 }) {
   const [open, setOpen] = useState<TieBoundary | null>(null)
@@ -53,12 +57,12 @@ export function TieInStage({ boundaries, lowered, welders, crew, crewFrom, disab
       <Col k="work" title="منتظر لوله‌گذاری" hint="یک یا هر دو سکشن هنوز در کانال خوابانده نشده‌اند (ثبت ممکن است، ولی معمولاً پس از لوله‌گذاری)" n={wait.length}>{wait.map((b) => <Card key={b.from} b={b} />)}</Col>
       <Col k="ready" title="آمادهٔ اتصال" hint="هر دو سکشن در کانال‌اند؛ دو سر را با تای‌این به هم وصل کنید" n={ready.length}>{ready.map((b) => <Card key={b.from} b={b} go />)}</Col>
       <Col k="done" title="اتصال‌شده" hint="تای‌این ثبت شده؛ سرجوش به درخواست رادیوگرافی می‌رود" n={done.length}>{done.map((b) => <Card key={b.from} b={b} />)}</Col>
-      {open && <TiePanel b={open} welders={welders} crew={crew} crewFrom={crewFrom} disabled={disabled} onClose={() => setOpen(null)} onSave={async (x, res) => { if (await onSave(open, x, res)) setOpen(null) }} />}
+      {open && <TiePanel b={open} welders={welders} crew={crew} crewFrom={crewFrom} crewToday={crewToday} disabled={disabled} onClose={() => setOpen(null)} onSave={async (x, res) => { if (await onSave(open, x, res)) setOpen(null) }} />}
     </div>
   )
 }
 
-function TiePanel({ b, welders, crew, crewFrom, disabled, onClose, onSave }: { b: TieBoundary; welders: { id: string; raw: string; fullName: string }[]; crew: CrewLine[]; crewFrom: string; disabled: boolean; onClose: () => void; onSave: (x: TieInput, res: ResourceInput[]) => Promise<void> }) {
+function TiePanel({ b, welders, crew, crewFrom, crewToday, disabled, onClose, onSave }: { b: TieBoundary; welders: { id: string; raw: string; fullName: string }[]; crew: CrewLine[]; crewFrom: string; crewToday: boolean; disabled: boolean; onClose: () => void; onSave: (x: TieInput, res: ResourceInput[]) => Promise<void> }) {
   const [cl, setCl] = useState<CrewLine[]>(crew)
   const [allCrew, setAllCrew] = useState(() => !crew.some((x) => x.on || x.off))
   const setQ = (i: number, k: 'on' | 'off', v: string) => setCl((o) => o.map((x, j) => (j === i ? { ...x, [k]: Math.max(0, Math.round(parseNum(v) ?? 0)) } : x)))
@@ -114,7 +118,7 @@ function TiePanel({ b, welders, crew, crewFrom, disabled, onClose, onSave }: { b
         <footer className="py-foot">
           <button type="button" className="im-btn" onClick={onClose}>انصراف</button>
           <button type="button" className="im-btn im-btn-primary" disabled={disabled || !x.weldNo.trim()} onClick={() => void onSave({ weldNo: x.weldNo, pipeNo: x.pipeNo, lengthM: len, cutM: cut, thkIn: parseNum(x.thkIn), bend: x.bend,
-            rootR: x.rootR, rootL: x.rootL, capR: x.capR, capL: x.capL, routeN: parseNum(x.routeN), canalN: parseNum(x.canalN) }, crewResources(cl, crew))}><Link2 size={15} /> ثبت تای‌این</button>
+            rootR: x.rootR, rootL: x.rootL, capR: x.capR, capL: x.capL, routeN: parseNum(x.routeN), canalN: parseNum(x.canalN) }, crewResources(cl, crew, crewToday))}><Link2 size={15} /> ثبت تای‌این</button>
         </footer>
       </div>
     </div>

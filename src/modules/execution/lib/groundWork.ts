@@ -90,3 +90,27 @@ export function laidExtent(v: { fromKm: number; toKm: number; pipes: { km: numbe
   const from = Math.max(v.fromKm, a), to = Math.min(v.toKm, b)
   return to > from ? { fromKm: from, toKm: to } : null
 }
+
+export interface LowerSpan extends Span { reportNo: string; reportId: string; approved: boolean; date: string }
+/** the chainage ranges lowered into the trench (the «Main» rows of the lowering minutes) */
+export function loweringSpans(lines: LineLite[], reports: ReportLite[]): LowerSpan[] {
+  const rep = new Map(reports.map((r) => [r.id, r])), out: LowerSpan[] = []
+  for (const l of lines) {
+    const r = rep.get(l.reportId)
+    if (r?.formKey !== 'lowering' || l.status === 'rejected' || l.detail.kind === 'crossing') continue
+    const a = num(l.detail.kmFrom), b = num(l.detail.kmTo); if (a == null || b == null || a === b) continue
+    out.push({ from: Math.min(a, b), to: Math.max(a, b), reportNo: r.reportNo || r.id, reportId: r.id, approved: r.status === 'approved', date: r.reportDate })
+  }
+  return out
+}
+/**
+ * The lowering of a section read from the chainage: a minute may name its own sections (another grid than the
+ * workbench's), so a section counts as lowered when the lowered ranges cover the pipe laid on it — but for a few
+ * metres (the open ends kept for the tie-in). Gives the last minute that lowered part of it.
+ */
+export function loweredByKm(v: { fromKm: number; toKm: number; pipes: { km: number; lengthM: number }[] }, spans: LowerSpan[]): LowerSpan | null {
+  const e = laidExtent(v); if (!e) return null
+  const hit = spans.filter((s) => s.to > e.fromKm && s.from < e.toKm); if (!hit.length) return null
+  const open = metres(gaps(hit, e.fromKm, e.toKm)), len = (e.toKm - e.fromKm) * 1000
+  return open <= Math.max(0.5, len * 0.03) ? [...hit].sort((a, b) => b.date.localeCompare(a.date))[0] : null
+}

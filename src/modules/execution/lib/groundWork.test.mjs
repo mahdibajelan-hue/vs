@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { covered, dueSpans, laidExtent, sectionsLeft, gaps, groundDone, groundRow, isDone, metres } from './groundWork.ts'
+import { covered, dueSpans, laidExtent, loweredByKm, loweringSpans, sectionsLeft, gaps, groundDone, groundRow, isDone, metres } from './groundWork.ts'
 
 const R = (id, formKey, status = 'draft') => ({ id, formKey, reportDate: '2026-12-01', status, reportNo: id.toUpperCase() })
 const L = (id, reportId, detail, status = 'pending') => ({ id, reportId, status, detail })
@@ -31,4 +31,12 @@ const secs = [{ sec: 1, fromKm: 0, toKm: 1, pipes: [{ km: 0.5, lengthM: 100 }] }
 const laid = [{ layer: 'sand', from: 0.5, to: 0.6, rejected: false }, { layer: 'sand', from: 1, to: 1.05, rejected: false }]
 assert.equal(sectionsLeft(['sand'], secs, new Set(['1', '2']), laid, []), 1)
 assert.equal(sectionsLeft(['sand'], secs, new Set(['1']), laid, []), 0)
+// lowering read from the chainage: another section grid in the minute, a few metres open at the tie-in ends
+const spans = loweringSpans([L('m', 'lo1', { kind: 'main', lineSec: '3', kmFrom: 40, kmTo: 41.227 }), L('n', 'lo2', { kind: 'main', kmFrom: 41.235, kmTo: 42.5 }), L('c', 'lo2', { kind: 'crossing', kmFrom: 45, kmTo: 46 })],
+  [{ ...R('lo1', 'lowering', 'approved') }, { ...R('lo2', 'lowering'), reportDate: '2026-12-02' }])
+assert.equal(spans.length, 2)
+assert.equal(loweredByKm({ fromKm: 40, toKm: 41, pipes: [{ km: 40, lengthM: 12 }, { km: 40.988, lengthM: 12 }] }, spans)?.reportNo, 'LO1')
+assert.equal(loweredByKm({ fromKm: 41, toKm: 42, pipes: [{ km: 41.0, lengthM: 12 }, { km: 41.988, lengthM: 12 }] }, spans)?.reportNo, 'LO2')
+assert.equal(loweredByKm({ fromKm: 42, toKm: 43, pipes: [{ km: 42.0, lengthM: 12 }, { km: 42.988, lengthM: 12 }] }, spans), null)
+assert.equal(loweredByKm({ fromKm: 45, toKm: 46, pipes: [{ km: 45.0, lengthM: 12 }] }, spans), null)
 console.log('groundWork: ok')

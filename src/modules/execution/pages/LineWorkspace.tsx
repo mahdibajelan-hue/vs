@@ -25,7 +25,7 @@ import { EQUIP_CATALOG, MAN_CATALOG } from '../lib/resourceCatalog'
 import { CoatSheet, COAT_MATERIALS } from '../components/CoatSheet'
 import { tieBoundaries, tieCoatKey, tieCoats, tieInRow } from '../lib/tieIn'
 import { GroundStage } from '../components/GroundStage'
-import { LAYER_FA, LAYER_FORM, groundDone, groundRow, sectionsLeft, type GroundLayer } from '../lib/groundWork'
+import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, sectionsLeft, type GroundLayer } from '../lib/groundWork'
 import { ReportEditor } from '../components/ReportEditor'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
@@ -89,7 +89,12 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   const sections = useMemo(() => lineSections(strung, joints.filter((j) => j.before && j.after), plan), [strung, joints, plan])
   // every section from section 1 (empty ones too) for the rails, so the whole line can be reached
   const lineAll = useMemo(() => allSections(sections, plan), [sections, plan])
-  const lowered = useMemo(() => loweredSections(m.lines, m.reports), [m.lines, m.reports])
+  // lowered sections: by the section a lowering minute names, or by the chainage its rows cover
+  const lowered = useMemo(() => {
+    const out = loweredSections(m.lines, m.reports), spans = loweringSpans(m.lines, m.reports)
+    for (const v of sections) { if (out.has(String(v.sec))) continue; const hit = loweredByKm(v, spans); if (hit) out.set(String(v.sec), hit) }
+    return out
+  }, [m.lines, m.reports, sections])
   const ties = useMemo(() => tieBoundaries(sections, m.lines, m.reports), [sections, m.lines, m.reports])
   // the tie-in crew: today's tie-in minute, else the last one with a crew; the connection section of the catalog first
   const tieCrew = useMemo(() => {
@@ -109,7 +114,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
       if (at >= 0) lines[at] = { ...lines[at], section: x.section || lines[at].section, on: x.activeQty, off }
       else lines.push({ kind: x.kind, section: x.section, name: x.name, on: x.activeQty, off })
     }
-    return { lines, from: from ? (from === today ? `صورتجلسهٔ امروز (${from.reportNo})` : `صورتجلسهٔ ${from.reportNo} (${fmtD(from.reportDate)})`) : '' }
+    return { lines, today: !!from && from === today, from: from ? (from === today ? `صورتجلسهٔ امروز (${from.reportNo})` : `صورتجلسهٔ ${from.reportNo} (${fmtD(from.reportDate)})`) : '' }
   }, [m.reports, m.resources, date, front])
   // the sleeve and primer of the last field-joint coating sheet: the same batch is used for days
   const coatCarried = useMemo(() => {
@@ -226,7 +231,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
               onCoat={(xs) => commit('fj_coating', xs.map(({ s, x }) => coatRow(s.joint!, x)), `پوشش ${fa(xs.length)} سرجوش`)} />
           : <Empty />)}
         {mode === 'tiein' && (ties.length
-          ? <TieInStage key={`${date}|${front}`} boundaries={ties} lowered={lowered} welders={welders} crew={tieCrew.lines} crewFrom={tieCrew.from} disabled={!canRecord || busy} onOpen={setPaper}
+          ? <TieInStage key={`${date}|${front}`} boundaries={ties} lowered={lowered} welders={welders} crew={tieCrew.lines} crewFrom={tieCrew.from} crewToday={tieCrew.today} disabled={!canRecord || busy} onOpen={setPaper}
               onSave={(b, x, res) => { const t = tieInRow(b, x); return commit('tie_in', [t.row], `تای‌این سکشن ${fa(b.from)} به ${fa(b.to)}`, t.data, res) }} />
           : <Empty />)}
         {mode === 'tiecoat' && (ties.some((b) => b.done)
@@ -236,7 +241,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
         {(mode === 'sand' || mode === 'rock' || mode === 'backfill') && (
           <GroundStage key={mode} layers={(mode === 'backfill' ? ['backfill', 'bund'] : [mode]) as GroundLayer[]} sections={sections} lowered={lowSet} done={ground} zones={zones}
             canZones={ex.can(projectId, 'configure')} disabled={!canRecord || busy} onOpen={setPaper}
-            onZones={async (z) => { const ok = await ex.saveSettings(projectId, { rockZones: z }); setToast(ok ? { ok: true, text: 'مناطق نیازمند راکشیلد ذخیره شد.' } : { ok: false, text: 'مناطق راکشیلد ذخیره نشد.' }); return ok }}
+            onZones={async (op) => { const ok = await ex.saveSettings(projectId, (cur) => ({ rockZones: 'add' in op ? [...(cur.rockZones ?? []).filter((z) => z.id !== op.add.id), op.add] : (cur.rockZones ?? []).filter((z) => z.id !== op.remove) })); setToast(ok ? { ok: true, text: 'مناطق نیازمند راکشیلد ذخیره شد.' } : { ok: false, text: 'مناطق راکشیلد ذخیره نشد.' }); return ok }}
             onSave={(layer, v, x) => commit(LAYER_FORM[layer], [groundRow(layer, v, x)], `${LAYER_FA[layer]} سکشن ${fa(v.sec)} (${fa(Math.round(Math.abs(x.toKm - x.fromKm) * 1000))} متر)`)} />
         )}
         {mode === 'lower' && (sections.length
