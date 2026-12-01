@@ -156,7 +156,7 @@ function DayWork({ projectId, onGo }: { projectId: string; onGo: P['onGo'] }) {
         { key: 'a', label: 'ردیف فهرست‌بها', render: (x) => x.acts.length === 1 ? <span>{x.acts[0].itemNo} — {x.acts[0].title}</span> : x.acts.length ? <Chip tone="warn">{fa(x.acts.length)} ردیف با این شمارنده؛ فقط یکی بماند</Chip> : <Chip tone="warn">به ردیفی وصل نیست</Chip> },
       ]} />
       <div className="cs-toolbar" style={{ padding: '10px 14px' }}>
-        {made ? <><Chip tone="good">پیش‌نویس گزارش کارکرد ساخته شد</Chip><button className="im-btn im-btn-sm" onClick={() => onGo('daily', 'work')}>رفتن به گزارش روزانه برای ارسال</button></>
+        {made ? <><Chip tone="good">پیش‌نویس گزارش کارکرد ساخته شد</Chip><button className="im-btn im-btn-sm" onClick={() => onGo('daily', 'line')}>رفتن به گزارش روزانه برای ارسال</button></>
           : r.write && <button className="im-btn im-btn-primary im-btn-sm" disabled={!ready.length || busy} onClick={() => void make()}>{busy ? 'در حال ساخت…' : `ساخت پیش‌نویس گزارش کارکرد (${fa(ready.length)} ردیف)`}</button>}
         {rows.some((x) => x.acts.length !== 1) && <span className="im-helper" style={{ margin: 0 }}>برای وصل کردن، در «تنظیمات ← مقادیر پیمان» شمارندهٔ ردیف مربوط را روی همین مورد بگذارید.</span>}
       </div>

@@ -13,6 +13,8 @@ import { Chip, Section } from '../../finance/components/fn'
 import { fa } from '../components/common'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { EpcGate } from '../components/epc/EpcBanner'
+import { FormDefsEditor } from '../components/FormDefsEditor'
+import type { FormDefs } from '../lib/formCatalog'
 import { fmtD } from '../../finance/components/fn'
 
 const ST_FA = { draft: 'پیش‌نویس', approved: 'مصوب (فعال)', retired: 'بازنشسته' } as const
@@ -40,8 +42,16 @@ function Inner({ projectId }: { projectId: string }) {
   const [d, setD] = useState({ key: '', title: '', headers: 'تاریخ، شمارهٔ گزارش، محل', cols: 'شرح، مقدار، توضیحات', rows: 15 })
   const split = (x: string) => x.split(/[،,\n]/).map((v) => v.trim()).filter(Boolean)
   const preview = d.title.trim() ? designGrid({ formKey: d.key || 'new_form', title: d.title, headerLabels: split(d.headers), columns: split(d.cols).map((label) => ({ label })), rows: Math.min(40, Math.max(1, d.rows)), signers: ['نماینده پیمانکار', 'نماینده دستگاه نظارت'] }) : null
+  const defs = (useExecutionStore((x) => x.settingsByProject.get(projectId)) as unknown as { formDefs?: FormDefs } | undefined)?.formDefs ?? {}
+  const reports = useExecutionStore((x) => x.reports)
+  const canDefine = useExecutionStore((x) => x.can(projectId, 'configure'))
   return (
     <div style={{ display: 'grid', gap: 12 }}>
+      <Section title="فرم‌های فنی — ساختار ثبت" hint="همهٔ صورتجلسه‌های میز کار خط و کارگاه: عنوان، فیلدهای سربرگ و ستون‌های جدول هر فرم را برای این پروژه تغییر دهید یا فیلد و فرم تازه اضافه کنید. تغییرات بلافاصله در میز کار، ویرایشگر صورتجلسه و برگهٔ چاپی اعمال می‌شود.">
+        <FormDefsEditor defs={defs} canEdit={canDefine} usedBy={(k) => reports.filter((r) => r.projectId === projectId && r.formKey === k).length}
+          onSave={(fn) => ex.saveSettings(projectId, (cur) => ({ formDefs: fn(cur.formDefs ?? {}) }))} />
+      </Section>
+      <h3 className="fd-sub">قالب‌های چاپی (Excel)</h3>
       <p className="im-helper" style={{ margin: 0 }}>هر فرم مصوب یک «الگوی منجمد» است: چیدمان و متن ثابت آن هرگز تغییر نمی‌کند؛ فقط سلول‌های نگاشت‌شده از اطلاعات پروژه و گزارش پر می‌شوند. تا وقتی نسخه‌ای تصویب نشده، همان چاپ فعلی سامانه استفاده می‌شود. {!can && 'ثبت و تأیید فقط با مدیر پروژه/سامانه است.'}</p>
       {[...BUNDLED_TEMPLATES, ...[...new Set(epc.templates.map((t) => t.formKey))].filter((k) => !BUNDLED_TEMPLATES.some((b) => b.formKey === k)).map((k) => { const t = epc.templates.find((x) => x.formKey === k)!; return { formKey: k, title: t.title, layout: t.layout, bindings: t.bindings, renderer: 'static' as const } })].map((b) => {
         const mine = epc.templates.filter((t) => t.formKey === b.formKey)

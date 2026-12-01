@@ -4,7 +4,7 @@ import { FileDown, FileSpreadsheet, PenLine, Printer } from 'lucide-react'
 import { exportPaperPdf, exportReportXlsx, printPaper } from '../lib/paperExport'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { fmtD } from '../../finance/components/fn'
-import { SIGNER_LABEL_FA, STOPPAGE_CATEGORY_FA, type FormDef } from '../lib/formCatalog'
+import { SIGNER_LABEL_FA, STOPPAGE_CATEGORY_FA, addedFields, type FieldDef, type FormDef } from '../lib/formCatalog'
 import type { MetricRow } from '../lib/forms'
 import { REPORT_STATUS_LABEL_FA, type Activity, type Report, type ReportLine, type ReportResource, type Stoppage } from '../types'
 import { fa } from './common'
@@ -160,12 +160,32 @@ export function FixesTable({ reportId }: { reportId: string }) {
     </>
   )
 }
+/**
+ * «اطلاعات تکمیلی»: the fields a project added to a form that has its own drawn sheet (settings → form library) have no
+ * cell on that sheet; they are printed under it — the header ones as a row of cells, the table ones per row.
+ */
+function AddedFields({ c }: { c: PaperCtx }) {
+  const add = c.form ? addedFields(c.form) : []
+  if (!add.length) return null
+  const head = add.filter((f) => c.form!.header.some((x) => x.key === f.key)), cols = add.filter((f) => c.form!.columns.some((x) => x.key === f.key))
+  const val = (f: FieldDef, v: unknown) => { const s = v == null ? '' : String(v); return f.options?.find((o) => o.value === s)?.label ?? (f.kind === 'km' && s ? chainText(s) : s) }
+  const rows = c.lines.filter((l) => cols.some((f) => val(f, l.detail[f.key])))
+  if (!head.some((f) => val(f, c.report.data[f.key])) && !rows.length) return null
+  return (
+    <div className="mt-printable fp-wrap fp-added" dir="rtl">
+      <div className="fp-band">اطلاعات تکمیلی</div>
+      {head.length > 0 && <div className="fp-head-info">{head.map((f) => <span key={f.key}><small>{f.label}</small><b dir="auto">{val(f, c.report.data[f.key]) || '—'}</b></span>)}</div>}
+      {rows.length > 0 && <table className="fp-tbl"><thead><tr><th>ردیف</th><th>سکشن</th><th>سرجوش / شماره</th>{cols.map((f) => <th key={f.key}>{f.label}{f.unit ? ` (${f.unit})` : ''}</th>)}</tr></thead>
+        <tbody>{rows.map((l) => <tr key={l.id}><td>{fa(c.lines.indexOf(l) + 1)}</td><td dir="ltr">{String(l.detail.sec ?? '')}</td><td dir="ltr">{String(l.detail.weldNo ?? l.detail.jointNo ?? l.detail.pipeNo ?? '')}</td>{cols.map((f) => <td key={f.key} dir="auto">{val(f, l.detail[f.key])}</td>)}</tr>)}</tbody></table>}
+    </div>
+  )
+}
 function ReportPaperBody({ c }: { c: PaperCtx }) {
   const { report: r, form } = c
   const fixes = byPath(useReportFixes(r.id))
   const fx = (path: string, node: ReactNode, show: (v: unknown) => ReactNode = (v) => (v == null || v === '' ? '—' : Number.isFinite(Number(v)) ? fa(Number(v), 3) : String(v))) => { const f: ReportFix | undefined = fixes.get(path); return f ? <FixMark fix={f} show={show}>{node}</FixMark> : node }
-  if (form?.key === 'welding' || form?.key === 'fitup') return <WeldingPaper c={c} />
-  if (form && PAPER_FORMS.has(form.key)) return <FormPaper c={c} />
+  if (form?.key === 'welding' || form?.key === 'fitup') return <><WeldingPaper c={c} /><AddedFields c={c} /></>
+  if (form && PAPER_FORMS.has(form.key)) return <><FormPaper c={c} /><AddedFields c={c} /></>
   const title = form ? form.title : 'گزارش وضعیت کارگاه'
   const signers = form ? form.signers : (['project_control', 'site_head', 'supervision', 'employer'] as const)
   const who = (u: string | null) => (u ? c.people.get(u) ?? 'کاربر' : '')

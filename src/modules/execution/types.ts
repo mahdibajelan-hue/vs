@@ -98,6 +98,8 @@ export interface ExSettings {
   civilSections?: string[]
   /** pipeline sections (سکشن): the chainage grid fit-up, welding, radiography, coating and lowering are organised by (lib/sections.ts) */
   sectionPlan?: { startKm: number; lengthM: number; maxJoints: number }
+  /** the project's form definitions: edits of the built-in technical forms and its own forms (settings → form library) */
+  formDefs?: import('./lib/formCatalog').FormDefs
   /** the chainage zones that need a rock shield round the pipe (marked on the line workbench) */
   rockZones?: { id: string; fromKm: number; toKm: number; note: string }[]
 }

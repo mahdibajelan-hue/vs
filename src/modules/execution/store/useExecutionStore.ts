@@ -1,4 +1,5 @@
 import { OPEN_FOR_ENTRY, carriedHeader, dayReport } from '../lib/lineWork'
+import { applyFormDefs } from '../lib/formCatalog'
 import { keepReads } from '../../../lib/keepReads'
 import { currentWriteScope } from './useScopeStore'
 import { create } from 'zustand'
@@ -227,7 +228,9 @@ export const useExecutionStore = create<State>((set, get) => ({
     const next = { ...get().settings(projectId), ...fresh, ...(typeof patch === 'function' ? patch({ ...get().settings(projectId), ...fresh }) : patch) }
     const { error } = await supabase.from('ex_settings').upsert({ project_id: projectId, values_json: next, updated_at: new Date().toISOString() })
     if (report('ذخیرهٔ تنظیمات اجرا', error)) return false
-    await get().fetchAll(); return true
+    // the saved settings are put in place at once (a full reload of the module is not needed for a setting)
+    const sm = new Map(get().settingsByProject); sm.set(projectId, { ...DEFAULT_EX_SETTINGS, ...next }); set({ settingsByProject: sm })
+    return true
   },
   addRole: async (projectId, userId, role, organizationId) => {
     const { error } = await supabase.from('ex_project_roles').upsert({ project_id: projectId, user_id: userId, role, organization_id: organizationId ?? null, active: true }, { onConflict: 'project_id,user_id,role' })
@@ -535,3 +538,9 @@ onScopeChange((sc) => {
   const c = useExecutionStore.getState().coverage
   useExecutionStore.setState({ coreLoaded: covers(c.core, sc), loaded: covers(c.full, sc) })
 })
+
+/* the open project's form definitions (settings → technical form library) are put in force wherever forms are read */
+import('../../../store/useProjectContextStore').then(({ useProjectContextStore }) => {
+  const sync = () => { const pid = useProjectContextStore.getState().projectId; applyFormDefs(pid ? useExecutionStore.getState().settingsByProject.get(pid)?.formDefs : undefined) }
+  useExecutionStore.subscribe(sync); useProjectContextStore.subscribe(sync); sync()
+}).catch(() => { /* forms stay as shipped */ })

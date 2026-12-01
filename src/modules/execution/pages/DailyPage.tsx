@@ -11,7 +11,6 @@ import { useModuleStore } from '../../../store/useModuleStore'
 import { useProjectContextStore } from '../../../store/useProjectContextStore'
 import { Chip, DataTable, KpiCard, fmtD, type Col } from '../../finance/components/fn'
 import { ReportEditor } from '../components/ReportEditor'
-import { DayView } from './DayView'
 import { ArchiveCalendar } from './ArchiveCalendar'
 import { ReportStatusChip, Empty, fa } from '../components/common'
 import { REPORT_STATUS_LABEL_FA, type Report, type ReportStatus } from '../types'
@@ -41,14 +40,9 @@ export function DailyPage({ projectId, sub, scope = 'execution' }: { projectId: 
     if (id) setOpen(id)
   }
   if (open) return <ReportEditor reportId={open} model={m} onClose={() => setOpen(null)} />
-  // the execution module's day page: the daily work report and the day's site minutes, one tile each
+  // the day's entry (site status report and every site minute) is the line workbench; here the archive
   // the archive of the daily reports: a calendar, each report opens on its signed paper
   if (!isWork && scope === 'execution') return <ArchiveCalendar model={m} />
-  if (isWork && scope === 'execution') return (
-    <div style={{ display: 'grid', gap: 14 }}>
-      <DayView model={m} canRecord={canRecord} onOpen={setOpen} onCreate={(k, d, f) => void create(k, d, f)} />
-    </div>
-  )
 
   const cols: Col<Report>[] = [
     { key: 'n', label: 'شماره', render: (r) => <span className="strong fn-code">{r.reportNo}</span>, sort: (r) => r.reportNo },

@@ -170,6 +170,58 @@ export const FORMS: FormDef[] = [
 export const FORM_BY_KEY: Record<string, FormDef> = Object.fromEntries(FORMS.map((x) => [x.key, x]))
 export const DAILY_FORMS = FORMS.filter((x) => x.kind === 'daily')
 
+/* ── the project's own form definitions (settings → technical form library) ─────────────────────────────────────── */
+/** a change to one field of a built-in form: its label, help, unit, choices, whether it must be filled, or hidden */
+export interface FieldEdit { label?: string; hint?: string; unit?: string; req?: boolean; hidden?: boolean; options?: Opt[] }
+/** a project's change to a built-in form: texts, field edits, and fields added to its header or its table */
+export interface FormEdit { title?: string; en?: string; hint?: string; header?: Record<string, FieldEdit>; columns?: Record<string, FieldEdit>; addHeader?: FieldDef[]; addColumns?: FieldDef[] }
+/** what a project keeps in its settings: edits of the built-in forms and its own forms */
+export interface FormDefs { edits?: Record<string, FormEdit>; custom?: FormDef[] }
+
+/** the forms as the program ships them (the edits are always applied to these, never on top of each other) */
+export const BASE_FORMS: readonly FormDef[] = FORMS.map((f) => ({ ...f, header: f.header.map((x) => ({ ...x })), columns: f.columns.map((x) => ({ ...x })) }))
+export const BASE_KEYS = new Set(BASE_FORMS.map((f) => f.key))
+const editField = (f: FieldDef, e?: FieldEdit): FieldDef | null => {
+  if (!e) return f
+  if (e.hidden && !f.req) return null
+  const out: FieldDef = { ...f }
+  if (e.label?.trim()) out.label = e.label.trim()
+  if (e.hint !== undefined) out.hint = e.hint || undefined
+  if (e.unit !== undefined) out.unit = e.unit || undefined
+  if (e.req !== undefined && !BASE_REQ.has(f.key)) out.req = e.req
+  if (e.options?.length && f.options) out.options = f.options.map((o) => ({ ...o, label: e.options!.find((x) => x.value === o.value)?.label || o.label })).concat(e.options.filter((x) => !f.options!.some((o) => o.value === x.value)))
+  return out
+}
+/** fields the program itself needs filled (a weld number, a result…): they stay required and shown */
+const BASE_REQ = new Set(BASE_FORMS.flatMap((f) => [...f.header, ...f.columns].filter((x) => x.req).map((x) => x.key)))
+/** one built-in form with a project's edit */
+export function editedForm(b: FormDef, e?: FormEdit): FormDef {
+  if (!e) return { ...b, header: [...b.header], columns: [...b.columns] }
+  const header = b.header.map((x) => editField(x, e.header?.[x.key])).filter((x): x is FieldDef => !!x).concat((e.addHeader ?? []).filter((x) => !b.header.some((y) => y.key === x.key)))
+  const columns = b.columns.map((x) => editField(x, e.columns?.[x.key])).filter((x): x is FieldDef => !!x).concat((e.addColumns ?? []).filter((x) => !b.columns.some((y) => y.key === x.key)))
+  return { ...b, title: e.title?.trim() || b.title, en: e.en?.trim() || b.en, hint: e.hint !== undefined ? e.hint || undefined : b.hint, header, columns }
+}
+let appliedSig = ''
+/**
+ * Puts a project's form definitions in force: every list of forms the program reads (FORMS, FORM_BY_KEY, DAILY_FORMS)
+ * is rebuilt in place from the shipped forms with the project's edits, and its own forms are added after them.
+ * Returns true when something changed.
+ */
+export function applyFormDefs(defs: FormDefs | undefined): boolean {
+  const sig = JSON.stringify(defs ?? {})
+  if (sig === appliedSig) return false
+  appliedSig = sig
+  const next = BASE_FORMS.map((b) => editedForm(b, defs?.edits?.[b.key]))
+  for (const c of defs?.custom ?? []) if (c?.key && !BASE_KEYS.has(c.key) && !next.some((x) => x.key === c.key)) next.push({ ...c, header: c.header ?? [], columns: c.columns ?? [], metrics: c.metrics ?? [], signers: c.signers?.length ? c.signers : ['contractor', 'supervision'], kind: c.kind ?? 'daily' })
+  FORMS.splice(0, FORMS.length, ...next)
+  for (const k of Object.keys(FORM_BY_KEY)) delete FORM_BY_KEY[k]
+  for (const f of next) FORM_BY_KEY[f.key] = f
+  DAILY_FORMS.splice(0, DAILY_FORMS.length, ...next.filter((x) => x.kind === 'daily'))
+  return true
+}
+/** the fields a project added to a built-in form (they have no place on the form's own sheet: printed under it) */
+export const addedFields = (f: FormDef): FieldDef[] => { const b = BASE_FORMS.find((x) => x.key === f.key); return b ? [...f.header, ...f.columns].filter((x) => ![...b.header, ...b.columns].some((y) => y.key === x.key)) : [] }
+
 /** Fields every form shares (kept in columns of ex_reports rather than in `data`). */
 export const COMMON_FIELDS = ['پروژه', 'قرارداد / پیمانکار', 'تاریخ شمسی', 'شماره گزارش (خودکار)', 'جبهه کاری', 'ایستگاه / محدوده', 'شیفت', 'وضعیت آب‌وهوا', 'امضای نماینده پیمانکار و دستگاه نظارت']
 
