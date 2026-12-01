@@ -41,7 +41,7 @@ export function DefectForm({ weld, crew, odMm, init, onSave, onCancel }: { weld:
     })
     setBusy(false); if (ok) onCancel()
   }
-  const SRC = { crew: 'از ترکیب ثبت‌شدهٔ اکیپ', half: 'از نیمهٔ گزارش جوشکاری (سمت مسیر / کانال)', pass: 'همهٔ جوشکاران این پاس', none: '' }
+  const SRC = { crew: 'از ترکیب ثبت‌شدهٔ اکیپ', half: 'از نیمهٔ گزارش جوشکاری (سمت راست R / سمت چپ L)', pass: 'همهٔ جوشکاران این پاس', none: '' }
   return (
     <form className="wq-form wq-defect-form" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <label className="is-wide"><span>نوع ناپیوستگی (کد API 1104)</span>

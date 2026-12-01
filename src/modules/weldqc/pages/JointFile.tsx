@@ -149,7 +149,7 @@ export function JointFile({ weld, onBack }: { weld: repo.QcWeld; onBack: () => v
               <div className="wq-weld-split"><WeldClock crew={row.crew} sides={weld.sides} defects={defects.map((d) => ({ code: codeOf(d), clock: d.clock, pass: d.pass, verdict: d.verdict }))} nameOf={q.nameOf} /><CrewTable crew={row.crew} sides={weld.sides} nameOf={q.nameOf} /></div>
               {crewLack.map((x) => <p key={x.pass} className="ps-hint is-warn">پاس «{PASS_FA[x.pass]}»: {fa(x.have)} جوشکار ثبت شده است؛ برای قطر {fa((od ?? 0) / 25.4, 0)} اینچ دست‌کم {fa(x.need)} جوشکار لازم است.</p>)}
               {crewOpen && <CrewEditor weld={weld} crew={row.crew} onClose={() => setCrewOpen(false)} />}
-              <p className="ps-meta">منبع: گزارش جوشکاری {weld.welding?.reportNo ?? '—'} ({faDate(weld.weldDate || null)}) — ستون‌های R (سمت مسیر) و C (سمت کانال) به ترتیب ربع‌های ۱–۲ و ۳–۴ گرفته می‌شوند تا ترکیب دقیق ربع‌ها ثبت شود.</p>
+              <p className="ps-meta">منبع: گزارش جوشکاری {weld.welding?.reportNo ?? '—'} ({faDate(weld.weldDate || null)}) — ردیف‌های R (سمت راست لوله) و L (سمت چپ لوله) به ترتیب ربع‌های ۱–۲ و ۳–۴ گرفته می‌شوند تا ترکیب دقیق ربع‌ها ثبت شود.</p>
             </section>
           )}
 

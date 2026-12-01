@@ -8,6 +8,7 @@ import { CODE_FA, CODE_TYPE } from '../lib/api1104'
 import { QUAD_SHORT, type Quadrant } from '../lib/crew'
 import { PASSES } from '../lib/analytics'
 import { codeOf, fa, faDate, useQc } from '../lib/useQc'
+import { writeRtResult } from '../lib/rtMinute'
 import { FilmConvert, type Converted } from './FilmConvert'
 import { densityIssue } from '../lib/coverage'
 import { circOf, clockOfMm, defaultFilmCount, mmOfClock, plan, repairZone } from '../lib/filmplan'
@@ -131,6 +132,16 @@ export function DefectTable({ defects, films, canRemove }: { defects: repo.Defec
   )
 }
 
+/** the NDT inspector's final approval of a round, then its result on the day's radiography report (the daily minute) */
+async function signAndReport(e: repo.Evaluation, force: boolean) {
+  const st = useWqStore.getState()
+  const verdict = await repo.sign(e.weldId, force, st.me())
+  const weld = st.welds.find((w) => w.id === e.weldId)
+  if (!weld || !st.projectId) return
+  const err = await writeRtResult(st.projectId, weld, verdict ?? e.overall, e.round, st.defects)
+  if (err) throw new Error(`تأیید نهایی ثبت شد، اما ردیف «گزارش رادیوگرافی» نوشته نشد: ${err}`)
+}
+
 export function EvalCard({ e, defects, round }: { e: repo.Evaluation; defects: repo.Defect[]; round: number }) {
   const st = useWqStore(); const [force, setForce] = useState(false)
   const lastRound = round >= st.crit.maxRepairs
@@ -143,7 +154,7 @@ export function EvalCard({ e, defects, round }: { e: repo.Evaluation; defects: r
         : st.caps.approve ? (
           <div className="wq-sign">
             {lastRound && e.overall === 'repair' && <label className="wq-check"><input type="checkbox" checked={force} onChange={(x) => setForce(x.target.checked)} /> سقف دو تعمیر تکمیل شده؛ نتیجه به «برش» تبدیل شود</label>}
-            <button type="button" className="ps-btn is-ok" onClick={() => void st.run(force || e.overall !== 'repair' ? 'تأیید نهایی ثبت شد و پرونده بسته شد' : 'تأیید نهایی ثبت شد؛ اکنون مهندس ناظر جوش تعمیر را ثبت می‌کند', () => repo.sign(e.weldId, force, st.me()))}><Signature size={15} aria-hidden /> تأیید نهایی بازرس NDT</button>
+            <button type="button" className="ps-btn is-ok" onClick={() => void st.run(`${force || e.overall !== 'repair' ? 'تأیید نهایی ثبت شد و پرونده بسته شد' : 'تأیید نهایی ثبت شد؛ اکنون مهندس ناظر جوش تعمیر را ثبت می‌کند'} — نتیجه در «گزارش رادیوگرافی» امروز نوشته شد`, () => signAndReport(e, force))}><Signature size={15} aria-hidden /> تأیید نهایی بازرس NDT</button>
           </div>
         ) : <p className="ps-hint">منتظر تأیید نهایی بازرس NDT.</p>}
       {lastRound && e.overall === 'repair' && e.signedAt && <p className="ps-hint is-warn">سقف تعمیر تکمیل شده؛ طبق رویه، برش کامل لازم است.</p>}

@@ -62,6 +62,7 @@ export function jointRecords(lines: LineLite[], reports: ReportLite[], exclude?:
     return { before: registerKey(d.pipeNo2), after: registerKey(d.pipeNo), sec: String(d.sec ?? ''), no: String(d.jointNo ?? ''), mine, welded: !!w, rtOk, rtRep, repaired: !!fix, coated: !!c,
       ...(req ? { requested: true, reqNo: String(req.r.data?.reqNo ?? req.d.rtReqNo ?? '') || no(req.r) } : {}),
       ...(rtRep ? { rtDefect: String(last.d.defect ?? ''), rtRepKind: String(last.d.repairKind ?? ''), rtReport: no(last.r), rtReqNo: String(last.d.rtReqNo ?? '') } : {}),
+      ...(fix ? { repStamp: String(fix.d.stamp ?? ''), repLoc: String(fix.d.defectLoc ?? '') } : {}),
       ...(w ? { stamps: Object.fromEntries(Object.entries(w.d).filter(([f, v]) => f.startsWith('stamp') && v).map(([f, v]) => [f, String(v)])) } : {}),
       unsigned }
   }
@@ -121,9 +122,9 @@ export function bendRow(p: StrungPipe, b: BendInput): Record<string, unknown> {
 export const bendText = (b?: { lr: string; so: string }) => (b ? [b.lr, b.so].filter(Boolean).join(' · ') : '')
 
 /* ── welding ───────────────────────────────────────────────────────────────────────────── */
-/** the eight stamp cells of the welding sheet: four passes, on the R and the C side */
+/** the eight stamp cells of the welding sheet: four passes, on the pipe's left side (L, stored as «…C») and right side (R) */
 export const PASSES = [{ k: 'Root', fa: 'ریشه' }, { k: 'Hot', fa: 'گرم' }, { k: 'Fill', fa: 'پرکن' }, { k: 'Cap', fa: 'روکش' }] as const
-export const SIDES = [{ k: '', fa: 'سمت R' }, { k: 'C', fa: 'سمت C' }] as const
+export const SIDES = [{ k: 'C', fa: 'L — سمت چپ' }, { k: '', fa: 'R — سمت راست' }] as const
 export const stampField = (pass: string, side: string) => `stamp${pass}${side}`
 export type Stamps = Record<string, string>
 /** one welding row per joint: the joint, the pipe after it with its facts, the welders' stamps and the visual check */
@@ -148,7 +149,14 @@ export function rtRequestRow(j: JointRec, after: StrungPipe | undefined, remark:
   if (after?.thkIn != null) row.thkIn = after.thkIn
   if (after?.odIn != null) row.odIn = after.odIn
   if (!again) for (const [f, v] of Object.entries(j.stamps ?? {})) if (v) row[f] = v
-  const note = [again ? [j.rtRepKind, j.rtDefect].filter(Boolean).join(' ') : '', remark.trim()].filter(Boolean).join(' — ')
+  // a repaired joint: only its repaired segment is shot again — the request type, the repair welder and the segment
+  if (again) {
+    const k = (j.rtRepKind ?? '').toUpperCase()
+    row.repKind = k === 'RS' || k === 'RT' ? k : 'RP'
+    if (j.repStamp) row.stNo = j.repStamp
+    if (j.repLoc) row.segment = j.repLoc.replace(/^\s*cm\s*[:.]?\s*/i, '').replace(/[()]/g, '').trim()
+  }
+  const note = [again ? j.rtDefect ?? '' : '', remark.trim()].filter(Boolean).join(' — ')
   if (note) row.remark = note
   return { form: again ? 'rt_request_rp' : 'rt_request', row }
 }
@@ -164,6 +172,29 @@ export function rtRow(j: JointRec, after: StrungPipe | undefined, x: RtInput): R
   if (x.result === 'rep') { if (x.repairKind) row.repairKind = x.repairKind; if (x.defect.trim()) row.defect = x.defect.trim() }
   return row
 }
+/**
+ * The radiography report row a film interpretation gives (quality module, once the NDT inspector signs the round): the
+ * joint, its request number, size and wall, the verdict — accepted, repair, or cut-out (written as repair «CO») — and
+ * the rejected indications with their place («IF 25mm @3h»). `round` > 0 is the film of a repair.
+ */
+export interface RtResultInput {
+  sec: string; weldNo: string; reqNo?: string; odIn?: number | null; thkIn?: number | null; round: number
+  verdict: 'accept' | 'repair' | 'cut_out'
+  defects: { code: string; lengthMm: number; clock: number | null; positionMm?: number | null; verdict: string | null }[]
+}
+export function rtResultRow(x: RtResultInput): Record<string, unknown> {
+  const row: Record<string, unknown> = { sec: x.sec, weldNo: x.weldNo, result: x.verdict === 'accept' ? 'acc' : 'rep', source: 'qc' }
+  if (x.verdict === 'cut_out') row.repairKind = 'CO'
+  if (x.reqNo) row.rtReqNo = x.reqNo
+  if (x.odIn != null && Number.isFinite(x.odIn)) row.odIn = x.odIn
+  if (x.thkIn != null && Number.isFinite(x.thkIn)) row.thkIn = x.thkIn
+  if (x.round > 0) row.round = x.round
+  const where = (dd: RtResultInput['defects'][number]) => (dd.clock != null ? ` @${Math.round(dd.clock * 10) / 10}h` : dd.positionMm ? ` cm ${Math.round(dd.positionMm / 10)}` : '')
+  const bad = x.defects.filter((dd) => dd.verdict && dd.verdict !== 'accept').map((dd) => `${dd.code || '?'} ${Math.round(dd.lengthMm)}mm${where(dd)}`)
+  if (bad.length) row.defect = bad.join(' · ')
+  return row
+}
+
 export interface RepairInput { stamp: string; defectType: string; defectLoc: string; vtCheck: 'acc' | 'rej' | '' }
 /** a weld repair row: the repaired joint, who repaired it, the defect (carried from the film) and the visual check */
 export function repairRow(j: JointRec, x: RepairInput): Record<string, unknown> {

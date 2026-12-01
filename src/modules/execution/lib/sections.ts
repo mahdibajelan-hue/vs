@@ -61,6 +61,7 @@ export interface JointRec {
   /** a radiography request stands for the joint as it is now (after its weld, or after its last repair) */ requested?: boolean; reqNo?: string
   /** the film's finding when a repair is needed (carried to the repair row) */ rtDefect?: string; rtRepKind?: string; rtReport?: string; rtReqNo?: string
   /** the welders' stamps of the welding row */ stamps?: Record<string, string>
+  /** the last repair: its welder's stamp and the repaired segment (cm), for the repair radiography request */ repStamp?: string; repLoc?: string
   /** the minutes of this joint's steps not approved yet */ unsigned?: string[]
 }
 

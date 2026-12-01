@@ -248,7 +248,7 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
   }, [r.formKey, regPipesAll, m.lines, m.reports, m.projectId])
   // the radiography request: each joint's welders' stamps from its welding row, for rows written without them
   const weldStamps = useMemo(() => {
-    if (r.formKey !== 'rt_request') return undefined
+    if (r.formKey !== 'rt_request' && r.formKey !== 'rt_request_rp') return undefined
     const weldIds = new Map(m.reports.filter((x) => x.formKey === 'welding').map((x) => [x.id, x.reportDate]))
     const out = new Map<string, Record<string, string>>()
     for (const l of [...m.lines].filter((x) => weldIds.has(x.reportId) && x.status !== 'rejected').sort((a, b) => (weldIds.get(a.reportId) ?? '').localeCompare(weldIds.get(b.reportId) ?? ''))) {
@@ -257,7 +257,17 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
     }
     return out
   }, [r.formKey, m.reports, m.lines])
-  const paperCtx = (): PaperCtx => ({ pipeFacts, weldStamps, projectName: project?.officialName ?? '', orgName: orgName(head.contractorOrgId || null), signatures: reportSigs, people: ex.people, report: { ...r, ...head, contractorOrgId: head.contractorOrgId || null, data: form && !data.weather && siteDay?.data.weather ? { ...data, weather: siteDay.data.weather } : data }, form, lines: asLines(), resources: asRes().filter(resUsed), stoppages: stops.map((s) => ({ id: s.key, reportId, category: s.category, hours: s.hours, description: s.description, materialId: s.materialId, issueRef: null, responsibility: s.responsibility ?? '', critical: !!s.critical, noticeDate: s.noticeDate ?? null, noticeRef: s.noticeRef ?? '', assessNote: s.assessNote ?? '' })) as Stoppage[], acts: m.actById, prev: before, baseOf: (a: Activity) => m.baseOf(a, head.reportDate), metrics })
+  // weld repair sheet: the radiography requested again for a repaired joint (RT Request no. — Yes / No)
+  const reRequests = useMemo(() => {
+    if (r.formKey !== 'weld_repair') return undefined
+    const reqs = new Map(m.reports.filter((x) => x.formKey === 'rt_request_rp').map((x) => [x.id, x]))
+    const out = new Map<string, { reqNo: string; date: string }>()
+    for (const l of m.lines) { const q = reqs.get(l.reportId); if (!q || l.status === 'rejected') continue
+      const k = `${registerKey(l.detail.sec)}|${registerKey(l.detail.weldNo)}`, prev = out.get(k)
+      if (!prev || prev.date <= q.reportDate) out.set(k, { reqNo: String(q.data?.reqNo ?? '') || q.reportNo, date: q.reportDate }) }
+    return out
+  }, [r.formKey, m.reports, m.lines])
+  const paperCtx = (): PaperCtx => ({ pipeFacts, weldStamps, reRequests, projectName: project?.officialName ?? '', orgName: orgName(head.contractorOrgId || null), signatures: reportSigs, people: ex.people, report: { ...r, ...head, contractorOrgId: head.contractorOrgId || null, data: form && !data.weather && siteDay?.data.weather ? { ...data, weather: siteDay.data.weather } : data }, form, lines: asLines(), resources: asRes().filter(resUsed), stoppages: stops.map((s) => ({ id: s.key, reportId, category: s.category, hours: s.hours, description: s.description, materialId: s.materialId, issueRef: null, responsibility: s.responsibility ?? '', critical: !!s.critical, noticeDate: s.noticeDate ?? null, noticeRef: s.noticeRef ?? '', assessNote: s.assessNote ?? '' })) as Stoppage[], acts: m.actById, prev: before, baseOf: (a: Activity) => m.baseOf(a, head.reportDate), metrics })
   const saved = new Set(m.stoppages.filter((x) => x.reportId === reportId).map((x) => x.id))
   const raise = async (s: StopRow) => {
     const mat = s.materialId ? mm.materials.find((x) => x.id === s.materialId) : undefined

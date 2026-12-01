@@ -3,8 +3,8 @@ import type { Pass } from './rules'
 /**
  * Who welded which part of a weld. Three sources, the most precise one wins for each pass:
  *   1. the crew recorded in this module — pass × quadrant (1 = 12–3, 2 = 3–6, 3 = 6–9, 4 = 9–12 o'clock), or the whole pass (0);
- *   2. the halves of the daily welding report — «R» (route side) and «C» (canal side) columns of the welding form, the
- *      0–180 / 180–0 columns of the tie-in form; route side is taken as quadrants 1–2, canal side as 3–4;
+ *   2. the halves of the daily welding report — «R» (right side of the pipe) and «L» (left side, stored as the «…C» columns) rows of the welding form, the
+ *      0–180 / 180–0 columns of the tie-in form; the right side is taken as quadrants 1–2, the left side as 3–4;
  *   3. otherwise every welder stamped on that pass.
  * A defect at a clock position is charged to the welders of its pass in its quadrant.
  */

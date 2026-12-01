@@ -1,0 +1,93 @@
+import { useState, type ReactNode } from 'react'
+import { Link2, X } from 'lucide-react'
+import { fa } from './common'
+import { chainText } from '../lib/chainage'
+import { fmtD } from '../../finance/components/fn'
+import type { TieBoundary, TieInput } from '../lib/tieIn'
+
+const parseNum = (v: string) => { const x = Number(v.replace(/[٫,]/g, '.').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))); return v.trim() !== '' && Number.isFinite(x) ? x : null }
+
+/**
+ * «اتصال نهایی (تای‌این)» on the line workbench: every join between two neighbouring sections, sorted by where it stands —
+ * waiting for a section to go into the trench, ready to be joined, or joined (with its minute). A join opens the tie-in
+ * sheet: the weld, the pipe (or the cut pup) closing the gap and the welders of each half.
+ */
+export function TieInStage({ boundaries, lowered, welders, disabled, onOpen, onSave }: {
+  boundaries: TieBoundary[]; lowered: Map<string, unknown>; welders: { id: string; raw: string; fullName: string }[]; disabled: boolean
+  onOpen: (reportId: string) => void; onSave: (b: TieBoundary, x: TieInput) => Promise<boolean>
+}) {
+  const [open, setOpen] = useState<TieBoundary | null>(null)
+  const both = (b: TieBoundary) => lowered.has(String(b.from)) && lowered.has(String(b.to))
+  const wait = boundaries.filter((b) => !b.done && !both(b)), ready = boundaries.filter((b) => !b.done && both(b)), done = boundaries.filter((b) => b.done)
+  const Col = ({ k, title, hint, n, children }: { k: string; title: string; hint: string; n: number; children: ReactNode }) => (
+    <section className={`lw-col lw-col-${k}`} aria-label={title}>
+      <header><b>{title}</b><em>{fa(n)}</em></header><small className="lw-col-hint">{hint}</small>
+      <div className="lw-cards">{n ? children : <p className="lw-col-empty">—</p>}</div>
+    </section>
+  )
+  const Join = ({ b }: { b: TieBoundary }) => (
+    <span className="lw-tie-viz" aria-hidden><i className={lowered.has(String(b.from)) ? 'in' : ''} /><b className={b.done ? 'on' : ''} /><i className={lowered.has(String(b.to)) ? 'in' : ''} /></span>
+  )
+  const Card = ({ b, go }: { b: TieBoundary; go?: boolean }) => (
+    <button type="button" className={`lw-scard${go ? ' lw-scard-go' : ''}`} disabled={go && disabled} onClick={() => (b.done ? onOpen(b.done.reportId) : setOpen(b))}>
+      <header><b>سکشن {fa(b.from)} ← {fa(b.to)}</b><small dir="ltr">{chainText(b.km)}</small></header>
+      <Join b={b} />
+      <span className="lw-scard-sum"><bdi dir="ltr">{b.last.raw}</bdi> ⟷ <bdi dir="ltr">{b.first.raw}</bdi></span>
+      {b.done
+        ? <><span className="lw-scard-sum">سرجوش <bdi dir="ltr">{b.done.weldNo}</bdi> · صورتجلسهٔ <bdi dir="ltr">{b.done.reportNo}</bdi> · {fmtD(b.done.date)}</span><span className={`lw-badge ${b.done.approved ? 'ok' : ''}`}>{b.done.approved ? 'تأییدشده' : 'منتظر امضا'}</span></>
+        : <span className="lw-scard-cta"><Link2 size={14} aria-hidden /> ثبت تای‌این</span>}
+    </button>
+  )
+  return (
+    <div className="lw-lower">
+      <Col k="work" title="منتظر لوله‌گذاری" hint="یک یا هر دو سکشن هنوز در کانال خوابانده نشده‌اند (ثبت ممکن است، ولی معمولاً پس از لوله‌گذاری)" n={wait.length}>{wait.map((b) => <Card key={b.from} b={b} />)}</Col>
+      <Col k="ready" title="آمادهٔ اتصال" hint="هر دو سکشن در کانال‌اند؛ دو سر را با تای‌این به هم وصل کنید" n={ready.length}>{ready.map((b) => <Card key={b.from} b={b} go />)}</Col>
+      <Col k="done" title="اتصال‌شده" hint="تای‌این ثبت شده؛ سرجوش به درخواست رادیوگرافی می‌رود" n={done.length}>{done.map((b) => <Card key={b.from} b={b} />)}</Col>
+      {open && <TiePanel b={open} welders={welders} disabled={disabled} onClose={() => setOpen(null)} onSave={async (x) => { if (await onSave(open, x)) setOpen(null) }} />}
+    </div>
+  )
+}
+
+function TiePanel({ b, welders, disabled, onClose, onSave }: { b: TieBoundary; welders: { id: string; raw: string; fullName: string }[]; disabled: boolean; onClose: () => void; onSave: (x: TieInput) => Promise<void> }) {
+  const [x, setX] = useState({ weldNo: `TI-${b.from}`, pipeNo: b.first.raw, lengthM: String(b.first.lengthM), cutM: '', thkIn: b.first.thkIn != null ? String(b.first.thkIn) : '', bend: '', rootR: '', rootL: '', capR: '', capL: '', routeN: '', canalN: '' })
+  const put = (k: keyof typeof x) => (e: { target: { value: string } }) => setX({ ...x, [k]: e.target.value })
+  const F = ({ k, label, unit, ltr = true }: { k: keyof typeof x; label: string; unit?: string; ltr?: boolean }) => (
+    <label className="lw-field"><span>{label}</span>{unit ? <span className="lw-unit"><input inputMode="decimal" dir="ltr" value={x[k]} onChange={put(k)} /><em>{unit}</em></span> : <input dir={ltr ? 'ltr' : undefined} value={x[k]} onChange={put(k)} list={k.startsWith('root') || k.startsWith('cap') ? 'lw-tie-welders' : undefined} />}</label>
+  )
+  const len = parseNum(x.lengthM), cut = parseNum(x.cutM)
+  return (
+    <div className="im-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="im-modal lw-lowmodal" role="dialog" aria-modal="true" aria-label={`تای‌این سکشن ${b.from} به ${b.to}`}>
+        <header className="lw-low-head">
+          <span className="lw-low-ico tie" aria-hidden><Link2 size={20} /></span>
+          <div><div className="im-modal-title">اتصال نهایی سکشن {fa(b.from)} به سکشن {fa(b.to)}</div>
+            <small>کیلومتر <span dir="ltr">{chainText(b.km)}</span> · انتهای <bdi dir="ltr">{b.last.raw}</bdi> به ابتدای <bdi dir="ltr">{b.first.raw}</bdi></small></div>
+          <button type="button" className="im-modal-close" onClick={onClose} aria-label="بستن"><X size={16} /></button>
+        </header>
+        <div className="lw-low-body">
+          <fieldset className="lw-check"><legend>سرجوش و لولهٔ اتصال</legend>
+            <div className="lw-check-row">{F({ k: 'weldNo', label: 'شمارهٔ سرجوش' })}{F({ k: 'pipeNo', label: 'شمارهٔ لوله / پاپ' })}</div>
+            <div className="lw-check-row">{F({ k: 'lengthM', label: 'طول لوله L(1)', unit: 'm' })}{F({ k: 'cutM', label: 'طول برش‌شده', unit: 'm' })}{F({ k: 'thkIn', label: 'ضخامت', unit: 'in' })}</div>
+            {len != null && cut != null && cut > 0 && <p className="lw-note">طول باقی‌مانده L(2): <b dir="ltr">{(len - cut).toFixed(2)} m</b> — روی کروکی فرم چاپ می‌شود.</p>}
+            {F({ k: 'bend', label: 'خم (اختیاری)', ltr: true })}
+          </fieldset>
+          <fieldset className="lw-check"><legend>مهر جوشکاران (WELDERS ID)</legend>
+            <div className="lw-tie-grid" role="group" aria-label="مهر جوشکاران">
+              <span /><b>R — سمت راست <bdi dir="ltr">(0-180)</bdi></b><b>L — سمت چپ <bdi dir="ltr">(180-0)</bdi></b>
+              <b>ROOT &amp; HOT</b>{F({ k: 'rootR', label: 'ریشه و گرم · R' })}{F({ k: 'rootL', label: 'ریشه و گرم · L' })}
+              <b>FILLING &amp; CAP</b>{F({ k: 'capR', label: 'پرکن و روکش · R' })}{F({ k: 'capL', label: 'پرکن و روکش · L' })}
+            </div>
+            <datalist id="lw-tie-welders">{welders.map((w) => <option key={w.id} value={w.raw}>{w.fullName}</option>)}</datalist>
+            <div className="lw-check-row">{F({ k: 'routeN', label: 'جوشکاران سمت مسیر', unit: 'نفر' })}{F({ k: 'canalN', label: 'جوشکاران سمت کانال', unit: 'نفر' })}</div>
+          </fieldset>
+          <p className="lw-note">با ثبت، یک ردیف در صورتجلسهٔ «TIE-IN &amp; CONNECTION» امروز ساخته می‌شود و محل کار، کیلومتر، جوشکاران و «TIE IN SEC {fa(b.from)} TO SEC {fa(b.to)}» روی سربرگ آن می‌نشیند.</p>
+        </div>
+        <footer className="py-foot">
+          <button type="button" className="im-btn" onClick={onClose}>انصراف</button>
+          <button type="button" className="im-btn im-btn-primary" disabled={disabled || !x.weldNo.trim()} onClick={() => void onSave({ weldNo: x.weldNo, pipeNo: x.pipeNo, lengthM: len, cutM: cut, thkIn: parseNum(x.thkIn), bend: x.bend,
+            rootR: x.rootR, rootL: x.rootL, capR: x.capR, capL: x.capL, routeN: parseNum(x.routeN), canalN: parseNum(x.canalN) })}><Link2 size={15} /> ثبت تای‌این</button>
+        </footer>
+      </div>
+    </div>
+  )
+}

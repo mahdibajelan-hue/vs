@@ -1,13 +1,11 @@
-import { fmtD } from '../../finance/components/fn'
 import type { PaperCtx } from './ReportPaper'
 import type { ReportLine } from '../types'
 import { mk, usePaperFixes } from './paperFix'
 import { useReportFixes } from '../store/useFixStore'
 import { registerKey } from '../lib/registers'
+import { PaperFoot, PaperHead } from './PaperHead'
 
 const ROWS_PER_PAGE = 20
-/** Jalali date written like the paper form: 1402.10.11 */
-const jd = (iso: string) => fmtD(iso).replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\//g, '.')
 const d = (l: ReportLine, k: string) => (l.detail[k] == null ? '' : String(l.detail[k]))
 const n = (v: unknown) => { const x = Number(String(v ?? '').replace(/[٫]/g, '.')); return Number.isFinite(x) ? x : 0 }
 const f2 = (x: number) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -19,7 +17,7 @@ export const thicknessSet = (raw: unknown): number[] => {
   return out
 }
 
-/** The daily welding report laid out exactly like the paper form: titles, two-line welder-stamp rows (R / C), THK summary and signature boxes — 20 welds per page. */
+/** The daily welding report laid out exactly like the paper form: titles, two-line welder-stamp rows (L = left side of the pipe, R = right side), THK summary and signature boxes — 20 welds per page. */
 /**
  * The four wall-thickness columns A–D: the minute's own set when every row's wall is in it; otherwise the rows' walls
  * (thinnest first) completed with the set's — so a weld's length always has its column.
@@ -68,14 +66,7 @@ export function WeldingPaper({ c }: { c: PaperCtx }) {
         const sum = (a: number[]) => a.reduce((s, x) => s + x, 0)
         return (
           <div key={p} className="wd-page">
-            <table className="wd-head">
-              <tbody>
-                <tr><td colSpan={3} className="wd-fa">{c.projectName}</td></tr>
-                <tr><td colSpan={3} className="wd-title">{fit ? 'DAILY FIT UP REPORT' : 'DAILY WELDING REPORT'}</td></tr>
-                <tr><td colSpan={2} className="wd-spec">{String(r.data.pipeSpec ?? '')}</td><td className="wd-wps">WPS NO. :{String(r.data.wpsNo ?? '')}</td></tr>
-                <tr><td colSpan={3} className="wd-meta"><span><b>Report Number:</b> {r.reportNo}</span><span><b>Page:</b> {p + 1} <b>OF</b> {pages}</span><span><b>Date:</b> {jd(r.reportDate)}</span></td></tr>
-              </tbody>
-            </table>
+            <PaperHead c={c} page={p + 1} pages={pages} title={fit ? 'گزارش روزانه فیت‌آپ' : 'گزارش روزانه جوشکاری'} en={fit ? 'DAILY FIT UP REPORT' : 'DAILY WELDING REPORT'} info={[['Pipe', <span dir="ltr">{String(r.data.pipeSpec ?? '')}</span>], ['WPS NO.', <span dir="ltr">{String(r.data.wpsNo ?? '')}</span>]]} />
             <table className="wd-tbl">
               <thead>
                 <tr>
@@ -83,7 +74,7 @@ export function WeldingPaper({ c }: { c: PaperCtx }) {
                   <th colSpan={4}>Length &amp; Thickness(inch)</th><th rowSpan={3}>SIZE<br />(inch)</th><th rowSpan={3} className="wd-bend">BEND<br />(DEGREE)</th>
                   {fit ? <th rowSpan={3}>RESULT</th> : <><th colSpan={5}>WELDERS STAMP</th><th rowSpan={3}>VT<br />Result</th></>}<th rowSpan={3} className="wd-remark">REMARK</th>
                 </tr>
-                <tr><th>(A)</th><th>(B)</th><th>(C)</th><th>(D)</th>{!fit && <><th rowSpan={2}>R<br />C</th><th rowSpan={2}>Root</th><th rowSpan={2}>Hot</th><th rowSpan={2}>Fill</th><th rowSpan={2}>CAP</th></>}</tr>
+                <tr><th>(A)</th><th>(B)</th><th>(C)</th><th>(D)</th>{!fit && <><th rowSpan={2}>L<br />R</th><th rowSpan={2}>Root</th><th rowSpan={2}>Hot</th><th rowSpan={2}>Fill</th><th rowSpan={2}>CAP</th></>}</tr>
                 <tr>{thk.map((t, i) => <th key={i}>{th(t)}</th>)}</tr>
               </thead>
               <tbody>
@@ -100,7 +91,7 @@ export function WeldingPaper({ c }: { c: PaperCtx }) {
                     ]
                   }
                   if (r === ROWS_PER_PAGE * 2) return <tr key={r}>{Array.from({ length: fit ? 9 : 14 }, (_, j) => <td key={j} />)}</tr>
-                  if (r % 2 === 1) return <tr key={r}>{left(lk)}{!fit && <><td className="wd-rc">C</td>{stamp(slice[k], 'C')}</>}</tr>
+                  if (r % 2 === 1) return <tr key={r}>{left(lk)}{!fit && <><td className="wd-rc">R</td>{stamp(slice[k], '')}</>}</tr>
                   const l = L, ci = l ? colOf(l) : -1
                   return (
                     <tr key={r} className="wd-top">
@@ -108,7 +99,7 @@ export function WeldingPaper({ c }: { c: PaperCtx }) {
                       <td rowSpan={2} className="wd-pcell">{l ? mk(l, 'pipeNo', d(l, 'pipeNo')) : ''}</td>
                       {thk.map((_, j) => <td key={j} rowSpan={2}>{l && ci === j && lenOf(l) != null ? mk(l, 'lengthM', lenOf(l)!.toFixed(2)) : ''}</td>)}
                       <td rowSpan={2}>{l ? mk(l, 'sizeIn', sizeOf(l)) : ''}</td><td rowSpan={2} className="wd-bendv">{l ? mk(l, 'bendDeg', bendOf(l)) : ''}</td>
-                      {!fit && <><td className="wd-rc">R</td>{stamp(l, '')}</>}
+                      {!fit && <><td className="wd-rc">L</td>{stamp(l, 'C')}</>}
                       <td rowSpan={2} className="wd-vt">{l ? ({ acc: 'ACC', rej: 'REJ' } as Record<string, string>)[d(l, fit ? 'result' : 'vt')] ?? d(l, fit ? 'result' : 'vt') : ''}</td><td rowSpan={2} className="wd-remark">{l ? mk(l, 'remark', d(l, 'remark')) : ''}</td>
                     </tr>
                   )
@@ -137,10 +128,10 @@ export function WeldingPaper({ c }: { c: PaperCtx }) {
               <div><b>Contractor</b><span dir="auto">{who(r.submittedBy ?? r.createdBy)}</span></div>
               <div><b>Consultant</b><span dir="auto">{r.reviewedAt && (r.status === 'approved' || r.status === 'partially_approved') ? who(r.reviewedBy) : ''}</span></div>
             </div>
+            <PaperFoot c={c} page={p + 1} pages={pages} />
           </div>
         )
       })}
-      <small className="wd-foot">{r.reportNo} · نسخهٔ بایگانی — سامانهٔ فرین</small>
     </div>
   )
 }

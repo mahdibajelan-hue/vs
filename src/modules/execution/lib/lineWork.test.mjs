@@ -60,7 +60,7 @@ assert.deepEqual(weldRow(js[0], sp[1], { stampRoot: 'A1', stampHot: '', stampCap
   assert.deepEqual([j1.rtDefect, j1.rtRepKind, j1.rtReport, j1.stamps], ['PO 120', 'RS', 'T1', { stampRoot: 'A1' }])
   assert.deepEqual(repairRow(j1, { stamp: 'A1', defectType: '', defectLoc: 'cm 120', vtCheck: 'acc' }),
     { sec: '3', weldNo: 'W1', repairDone: 'done', stamp: 'A1', defectType: 'RS PO 120', defectLoc: 'cm 120', vtCheck: 'acc', rtReportNo: 'T1' })
-  const fixed = [...withRt, L('10', 'P', { sec: '3', weldNo: 'W1', repairDone: 'done' })]
+  const fixed = [...withRt, L('10', 'P', { sec: '3', weldNo: 'W1', repairDone: 'done', stamp: 'B4', defectLoc: 'cm (119 - 125)' })]
   assert.equal(st(fixed).W1, 'rereq') // repaired: to be requested again
   // a request covers the joint as it stands: the first request (before the repair) does not count for the repaired joint
   {
@@ -76,7 +76,7 @@ assert.deepEqual(weldRow(js[0], sp[1], { stampRoot: 'A1', stampHot: '', stampCap
     const j0 = jointRecords(base, rs).find((j) => j.no === 'W1')
     assert.deepEqual(rtRequestRow(j0, { thkIn: 0.562, odIn: 42 }, ''), { form: 'rt_request', row: { sec: '3', weldNo: 'W1', thkIn: 0.562, odIn: 42, stampRoot: 'A1' } })
     const jr = jointRecords(fixed, rs).find((j) => j.no === 'W1')
-    assert.deepEqual(rtRequestRow(jr, undefined, 'segment 2'), { form: 'rt_request_rp', row: { sec: '3', weldNo: 'W1', remark: 'RS PO 120 — segment 2' } })
+    assert.deepEqual(rtRequestRow(jr, undefined, 'segment 2'), { form: 'rt_request_rp', row: { sec: '3', weldNo: 'W1', repKind: 'RS', stNo: 'B4', segment: '119 - 125', remark: 'PO 120 — segment 2' } })
   }
   const reshot = [...fixed, L('11', 'T2', { sec: '3', weldNo: 'W1', result: 'acc' })]
   assert.equal(st(reshot).W1, 'coat')
@@ -100,3 +100,13 @@ assert.deepEqual(weldRow(js[0], sp[1], { stampRoot: 'A1', stampHot: '', stampCap
   assert.deepEqual([...lw.keys()], ['3']); assert.equal(lw.get('3').approved, false); assert.equal(lw.get('3').reportNo, 'LOW-001')
 }
 console.log('lineWork ok')
+
+// a film interpretation signed in the quality module becomes a row of the radiography report
+{
+  const { rtResultRow } = await import('./lineWork.ts')
+  assert.deepEqual(rtResultRow({ sec: '9', weldNo: 'W12', reqNo: 'RT-15', odIn: 42, thkIn: 0.562, round: 0, verdict: 'accept', defects: [{ code: 'P', lengthMm: 2, clock: 3, verdict: 'accept' }] }),
+    { sec: '9', weldNo: 'W12', result: 'acc', source: 'qc', rtReqNo: 'RT-15', odIn: 42, thkIn: 0.562 })
+  const rep = rtResultRow({ sec: '9', weldNo: 'W13', round: 1, verdict: 'repair', defects: [{ code: 'IF', lengthMm: 25.4, clock: 4.5, verdict: 'repair' }, { code: 'BT', lengthMm: 6, clock: null, positionMm: 1190, verdict: 'repair' }] })
+  assert.equal(rep.result, 'rep'); assert.equal(rep.round, 1); assert.equal(rep.defect, 'IF 25mm @4.5h · BT 6mm cm 119')
+  assert.equal(rtResultRow({ sec: '9', weldNo: 'W14', round: 2, verdict: 'cut_out', defects: [] }).repairKind, 'CO')
+}

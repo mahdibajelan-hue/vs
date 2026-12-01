@@ -24,7 +24,7 @@ export function CrewEditor({ weld, crew, onClose }: { weld: repo.QcWeld; crew: C
   return (
     <div className="wq-panel-light">
       <header className="wq-card-head"><Users size={16} aria-hidden /><h3>ثبت جوشکاران به تفکیک پاس و ربع</h3><button type="button" className="ps-btn is-ghost wq-head-link" onClick={onClose}><X size={14} aria-hidden /> بستن</button></header>
-      <p className="ps-meta">ربع‌ها با نگاه در جهت پیشروی خط: ۱ = ساعت ۱۲ تا ۳، ۲ = ۳ تا ۶، ۳ = ۶ تا ۹، ۴ = ۹ تا ۱۲. ثبت این‌جا بر نیمه‌های گزارش جوشکاری (سمت مسیر / کانال) مقدم است.</p>
+      <p className="ps-meta">ربع‌ها با نگاه در جهت پیشروی خط: ۱ = ساعت ۱۲ تا ۳، ۲ = ۳ تا ۶، ۳ = ۶ تا ۹، ۴ = ۹ تا ۱۲. ثبت این‌جا بر نیمه‌های گزارش جوشکاری (سمت راست R / سمت چپ L) مقدم است.</p>
       <div className="wq-form">
         <label><span>پاس</span><select value={pass} onChange={(e) => setPass(e.target.value as Pass)}>{PASSES.map((p) => <option key={p} value={p}>{PASS_FA[p]}</option>)}</select></label>
         <div className="wq-quads is-wide" role="group" aria-label="ربع‌ها">{([0, 1, 2, 3, 4] as Quadrant[]).map((x) => <button key={x} type="button" aria-pressed={quads.includes(x)} onClick={() => toggle(x)}>{QUAD_FA[x]}</button>)}</div>
