@@ -100,7 +100,7 @@ export function stoppageSummary(c: PeriodCtx, p: Period): StoppageRow[] {
 }
 
 export function statusSummary(c: PeriodCtx, p: Period): { reports: Record<string, number>; lines: Record<string, number> } {
-  const reps = c.reports.filter((r) => r.formKey === 'work' && inP(r, p))
+  const reps = c.reports.filter((r) => r.formKey === 'work' && !r.id.startsWith('form:') && inP(r, p))
   const ids = new Set(reps.map((r) => r.id))
   const reports: Record<string, number> = {}, lines: Record<string, number> = {}
   for (const r of reps) reports[r.status] = (reports[r.status] ?? 0) + 1

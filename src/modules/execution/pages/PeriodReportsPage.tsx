@@ -29,15 +29,16 @@ export function PeriodReportsPage({ projectId, sub }: { projectId: string; sub: 
   const [idx, setIdx] = useState<number | null>(null)
   const period: Period = sub === 'cum' ? { kind: 'month', key: 'ALL', label: `از ابتدای پروژه تا ${jalaliText(m.today)}`, from: first, to: m.today } : periods[Math.min(idx ?? periods.length - 1, periods.length - 1)] ?? (sub === 'week' ? weekOf(m.today, m.settings.weekStart) : monthOf(m.today))
   const pi = periods.indexOf(period)
-  const ctx = { activities: m.activities, reports: m.reports, lines: m.lines, resources: m.resources, stoppages: m.stoppages }
+  // the site minutes' counters linked to price-list activities count as work rows, as in progress and the S-curve
+  const ctx = { activities: m.activities, reports: m.workReports, lines: m.workLines, resources: m.resources, stoppages: m.stoppages }
   const orgName = (id: string | null) => orgs.find((o) => o.id === id)?.name ?? '—'
-  const rows = useMemo(() => activityRows(ctx, period, (a) => m.baseOf(a, period.to), m.employer), [m.reports, m.lines, m.activities, period.key, period.from, period.to]) // eslint-disable-line react-hooks/exhaustive-deps
-  const matrix = useMemo(() => (sub === 'week' ? dailyMatrix(ctx, period) : null), [m.reports, m.lines, m.activities, sub, period.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const dimRows = useMemo(() => byDimension(ctx, period, dim, orgName), [m.reports, m.lines, m.activities, period.key, dim]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => activityRows(ctx, period, (a) => m.baseOf(a, period.to), m.employer), [m.workReports, m.workLines, m.activities, period.key, period.from, period.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  const matrix = useMemo(() => (sub === 'week' ? dailyMatrix(ctx, period) : null), [m.workReports, m.workLines, m.activities, sub, period.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dimRows = useMemo(() => byDimension(ctx, period, dim, orgName), [m.workReports, m.workLines, m.activities, period.key, dim]) // eslint-disable-line react-hooks/exhaustive-deps
   const resRows = useMemo(() => resourceSummary(ctx, period), [m.reports, m.resources, period.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const stopRows = useMemo(() => stoppageSummary(ctx, period), [m.reports, m.stoppages, period.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const st = useMemo(() => statusSummary(ctx, period), [m.reports, m.lines, period.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const base = { activities: m.activities, baselines: m.baselines, blines: m.blines, reports: m.reports, lines: m.lines }
+  const st = useMemo(() => statusSummary(ctx, period), [m.workReports, m.workLines, period.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const base = { activities: m.activities, baselines: m.baselines, blines: m.blines, reports: m.workReports, lines: m.workLines }
   const actualEnd = physicalProgress({ ...base, asOf: period.to, mode: 'approved', groupWeights: m.settings.groupWeights, employer: m.employer }).overall
   const actualStart = physicalProgress({ ...base, asOf: period.from === first ? '0000-01-01' : addDays(period.from, -1), mode: 'approved', groupWeights: m.settings.groupWeights, employer: m.employer }).overall
   const plannedEnd = plannedOverall({ activities: m.activities, baselines: m.baselines, blines: m.blines, asOf: period.to, groupWeights: m.settings.groupWeights }).overall

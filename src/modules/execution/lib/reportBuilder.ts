@@ -9,13 +9,15 @@ import { activityRows, byDimension, dailyMatrix, resourceSummary, statusSummary,
 import { deviationDrivers, physicalProgress, plannedOverall, type EmployerMode } from './progress'
 import { jalaliText, type Period } from './periods'
 import { drDisciplines, drLocations, drNarrative, drRegisters, drResources, type CsData, type DrTable } from './stationDr'
-import { dayHeader, dayNarrative, dayNext, dayProgress, dayReports, resourceBands, sideFont, thicknessRows, type Bands } from './dailyDr'
+import { dayHeader, dayNarrative, dayNext, dayProgress, dayReports, resourceBands, sideFont, type Bands } from './dailyDr'
 import { chainText } from './chainage'
+import { groupText, minuteRows } from './minuteWork'
+import type { FormMap } from '../types'
 
-export type SectionKey = 'dr_progress' | 'dr_ops' | 'dr_man' | 'dr_equip' | 'dr_next' | 'summary' | 'volumes' | 'daily' | 'fronts' | 'resources' | 'stoppages' | 'deviation' | 'status' | 'payable' | 'disciplines' | 'locations' | 'registers' | 'narrative' | 'crew' | 'fleet'
+export type SectionKey = 'minutes' | 'dr_progress' | 'dr_ops' | 'dr_man' | 'dr_equip' | 'dr_next' | 'summary' | 'volumes' | 'daily' | 'fronts' | 'resources' | 'stoppages' | 'deviation' | 'status' | 'payable' | 'disciplines' | 'locations' | 'registers' | 'narrative' | 'crew' | 'fleet'
 export const SECTION_LABEL: Record<SectionKey, string> = {
   dr_progress: 'پیشرفت عملیات اجرایی (برگهٔ DR)', dr_ops: 'شرح عملیات و موانع و مشکلات', dr_man: 'لیست نیروی انسانی', dr_equip: 'لیست ماشین‌آلات و تجهیزات', dr_next: 'پیش‌بینی عملیات اجرایی روز آینده',
-  summary: 'خلاصهٔ مدیریتی', volumes: 'احجام اجرایی به تفکیک فعالیت', daily: 'کارکرد روزانه', fronts: 'عملکرد جبهه‌های کاری', resources: 'نیروی انسانی و ماشین‌آلات',
+  minutes: 'کارکرد عملیات کارگاهی (صورتجلسات)', summary: 'خلاصهٔ مدیریتی', volumes: 'احجام اجرایی به تفکیک فعالیت', daily: 'کارکرد روزانه', fronts: 'عملکرد جبهه‌های کاری', resources: 'نیروی انسانی و ماشین‌آلات',
   stoppages: 'توقفات و علل', deviation: 'انحراف از برنامه (عوامل اصلی)', status: 'وضعیت گزارش‌ها و تأییدها', payable: 'مبنای صورت‌وضعیت (تأییدشده × فی)',
   disciplines: 'روکش احجام به تفکیک دیسیپلین', locations: 'احجام به تفکیک محل اجرا', registers: 'ثبت‌های ایستگاه (پایپینگ، مکانیکال)', narrative: 'اهم فعالیت‌ها و موانع', crew: 'نیروی انسانی به تفکیک بخش', fleet: 'ماشین‌آلات به تفکیک گروه',
 }
@@ -24,13 +26,13 @@ export interface ReportType { key: string; label: string; period: PeriodMode; se
 export const REPORT_TYPES: ReportType[] = [
   // the contractor's daily report (DR) as printed on site — the hydrostatic-test sheet is not part of it
   { key: 'daily', label: 'گزارش روزانه', period: 'day', sections: ['dr_progress', 'dr_ops', 'dr_man', 'dr_equip', 'dr_next'] },
-  { key: 'weekly', label: 'گزارش هفتگی', period: 'week', sections: ['summary', 'volumes', 'daily', 'fronts', 'resources', 'stoppages', 'status'] },
-  { key: 'monthly', label: 'گزارش ماهانه', period: 'month', sections: ['summary', 'volumes', 'fronts', 'resources', 'stoppages', 'deviation', 'status'] },
+  { key: 'weekly', label: 'گزارش هفتگی', period: 'week', sections: ['summary', 'minutes', 'volumes', 'daily', 'fronts', 'resources', 'stoppages', 'status'] },
+  { key: 'monthly', label: 'گزارش ماهانه', period: 'month', sections: ['summary', 'minutes', 'volumes', 'fronts', 'resources', 'stoppages', 'deviation', 'status'] },
   { key: 'activity', label: 'گزارش عملکرد فعالیت', period: 'range', sections: ['volumes', 'daily'] },
-  { key: 'front', label: 'گزارش عملکرد جبههٔ کاری', period: 'range', sections: ['fronts', 'volumes', 'stoppages'] },
+  { key: 'front', label: 'گزارش عملکرد جبههٔ کاری', period: 'range', sections: ['fronts', 'minutes', 'volumes', 'stoppages'] },
   { key: 'resources', label: 'گزارش منابع انسانی و ماشین‌آلات', period: 'range', sections: ['resources'] },
-  { key: 'volumes', label: 'گزارش احجام اجرایی', period: 'range', sections: ['volumes'] },
-  { key: 'progress', label: 'گزارش پیشرفت فیزیکی', period: 'range', sections: ['summary', 'volumes', 'deviation'] },
+  { key: 'volumes', label: 'گزارش احجام اجرایی', period: 'range', sections: ['minutes', 'volumes'] },
+  { key: 'progress', label: 'گزارش پیشرفت فیزیکی', period: 'range', sections: ['summary', 'minutes', 'volumes', 'deviation'] },
   { key: 'deviation', label: 'گزارش انحراف از برنامه', period: 'range', sections: ['deviation'] },
   { key: 'stoppages', label: 'گزارش مشکلات و موانع', period: 'range', sections: ['stoppages', 'status'] },
   { key: 'contractor', label: 'گزارش عملکرد پیمانکار', period: 'range', sections: ['summary', 'fronts', 'stoppages', 'status'] },
@@ -55,6 +57,8 @@ export interface BuildCtx {
   baselines: Baseline[]; blines: BaselineLine[]; baseOf: (a: Activity, asOf: string) => number; employer: EmployerMode; groupWeights?: Record<string, number>
   /** the compressor-station registers, for the DR's piping / mechanical rows */
   cs?: CsData
+  /** the site minutes' counters linked to price-list activities (their total is the activity's quantity) */
+  maps?: FormMap[]
 }
 export interface PayRow { activityId: string; qty: number; unitPrice: number }
 
@@ -95,15 +99,15 @@ export function buildReport(src: BuildCtx, p: Period, type: ReportType, sections
         rows: (() => {
           const acts = dayProgress(c.activities, c.reports, c.lines, p.to, base)
           const rows: Cell[][] = acts.map((r, i) => [{ v: i + 1, n: true }, { v: r.activity.title }, { v: r.activity.unit }, { v: r2(r.base), n: true }, { v: chainText(r.kmFrom) }, { v: chainText(r.kmTo) }, { v: r2(r.prev), n: true }, { v: r2(r.today), n: true }, { v: r2(r.cum), n: true }, { v: r2(r.remaining), n: true }, { v: pctS(r.pct), n: true }, { v: r.note }])
-          // pipe entry, stringing and welding by wall thickness, from the site minutes
+          // every counter of the site minutes (the line workbench's forms), by wall thickness where the form splits it; a
+          // counter linked to a price-list activity is already in that activity's row above
           let k = acts.length
-          for (const t of thicknessRows(c.reports, c.lines, p.to)) {
-            const label = `${t.title} — ${t.thk === -1 ? 'مجموع' : t.thk == null ? 'ضخامت نامشخص' : `ضخامت ${t.thk.toLocaleString('fa-IR')}″`}`
-            rows.push([{ v: t.unit === 'متر' ? '' : ++k, n: true }, { v: t.unit === 'متر' ? '' : label }, { v: t.unit }, { v: '' }, { v: '' }, { v: '' }, { v: r2(t.prev), n: true }, { v: r2(t.today), n: true }, { v: r2(t.cum), n: true }, { v: '' }, { v: '' }, { v: '' }])
+          for (const m of minuteRows(c.reports, c.lines, p.to, p.to, c.maps).filter((x) => !x.activityId)) {
+            rows.push([{ v: ++k, n: true }, { v: `${m.form} — ${m.metric}${m.group ? ` (${groupText(m.group)})` : ''}` }, { v: m.unit }, { v: '—' }, { v: m.period ? chainText(m.kmFrom) : '' }, { v: m.period ? chainText(m.kmTo) : '' }, { v: r2(m.prev), n: true }, { v: r2(m.period), n: true }, { v: r2(m.cum), n: true }, { v: '' }, { v: '' }, { v: '' }])
           }
           return rows
         })(),
-        note: 'کارکرد = مقدار گزارش‌شده (تأییدشده با مقدار تأییدی و در انتظار بررسی)؛ ردیف‌های ردشده شمرده نمی‌شوند.' })
+        note: 'کارکرد = مقدار گزارش‌شده (تأییدشده با مقدار تأییدی و در انتظار بررسی)؛ ردیف‌های ردشده شمرده نمی‌شوند. ردیف‌های صورتجلسه‌ای که به فعالیت فهرست‌بها متصل‌اند در ردیف همان فعالیت آمده‌اند؛ «مقدار کل» بقیه پس از اتصال فرم به فعالیت (تنظیمات) نمایش داده می‌شود.' })
       continue
     }
     if (s === 'dr_ops') {
@@ -125,6 +129,16 @@ export function buildReport(src: BuildCtx, p: Period, type: ReportType, sections
       const rows = n.rows.map((x) => [{ v: x.op }, { v: x.kmFrom }, { v: x.kmTo }, { v: x.unit }, { v: x.qty, n: true }, { v: x.crew }, { v: x.note }])
       tables.push({ key: s, title: 'گزارش پیش‌بینی عملیات اجرایی روز آینده', page: true, head: ['نوع عملیات', 'کیلومتراژ از', 'کیلومتراژ تا', 'واحد', 'مقدار', 'نفر اجرا', 'ملاحظات'], rows,
         note: [n.date ? `تاریخ پیش‌بینی: ${jalaliText(n.date)}` : '', n.hours ? `جمع ساعت کاری: ${faN(n.hours)} ساعت` : '', n.condition].filter(Boolean).join(' · ') || undefined })
+      continue
+    }
+    if (s === 'minutes') {
+      const acts = new Map(c.activities.map((a) => [a.id, a]))
+      const rows = minuteRows(c.reports, c.lines, p.from, p.to, c.maps).map((m, i): Cell[] => {
+        const a = m.activityId ? acts.get(m.activityId) : undefined, total = a ? base(a) : 0
+        return [{ v: i + 1, n: true }, { v: m.form }, { v: `${m.metric}${m.group ? ` (${groupText(m.group)})` : ''}` }, { v: m.unit }, { v: total ? r2(total) : '—', n: !!total }, { v: r2(m.prev), n: true }, { v: r2(m.period), n: true }, { v: r2(m.cum), n: true }, { v: total ? pctS(Math.min(1, m.cum / total)) : '—', n: !!total }]
+      })
+      tables.push({ key: s, title: SECTION_LABEL[s], head: ['ردیف', 'عملیات (صورتجلسه)', 'شاخص', 'واحد', 'مقدار کل', 'تا ابتدای دوره', 'در دوره', 'تجمعی', 'درصد'], rows,
+        note: 'از صورتجلسه‌های ارسال‌شده و تأییدشدهٔ میز کار خط (پیش‌نویس و ردیف‌های ردشده شمرده نمی‌شوند)؛ «مقدار کل» برای شاخص‌هایی که به فعالیت فهرست‌بها متصل‌اند از مقدار همان فعالیت است.' })
       continue
     }
     if (s === 'summary') {

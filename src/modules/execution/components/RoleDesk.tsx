@@ -34,7 +34,7 @@ export function RoleDesk({ m, onGo }: { m: ExecutionModel; onGo: (t: ExTab, s?: 
     const fc = forecast({ curve: m.curve, actual: m.approved.overall, planned: m.planned.overall, activities: m.activities, today: m.today })
     const d = buildDelays({ stoppages: m.stoppages, reports: m.reports, today: m.today, noticeDays: m.settings.delayNoticeDays ?? 14, hoursPerDay: m.settings.workdayHours })
     const employer = ((m.settings as unknown as { employerStep?: string }).employerStep === 'binding' ? 'binding' : 'off') as 'binding' | 'off'
-    const drivers = deviationDrivers({ activities: m.activities, baselines: m.baselines, blines: m.blines, reports: m.reports, lines: m.lines, asOf: m.today, groupWeights: m.settings.groupWeights, employer }).filter((x) => x.points > 0.0005)
+    const drivers = deviationDrivers({ activities: m.activities, baselines: m.baselines, blines: m.blines, reports: m.workReports, lines: m.workLines, asOf: m.today, groupWeights: m.settings.groupWeights, employer }).filter((x) => x.points > 0.0005)
     const waiting = m.reports.filter((r) => r.status === 'submitted' || r.status === 'partially_approved')
     const late = waiting.filter((r) => r.submittedAt && daysBetween(r.submittedAt.slice(0, 10), m.today) > (m.settings.reviewDays ?? 2))
     const returned = m.reports.filter((r) => r.status === 'returned' || r.status === 'incomplete')

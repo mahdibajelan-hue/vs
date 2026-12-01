@@ -76,7 +76,8 @@ export function dayProgress(activities: Activity[], reports: Report[], lines: Re
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String).filter((x) => x.trim()) : [])
 
 /** the day's site-status reports (one per front, or the chosen front) */
-export const dayReports = (reports: Report[], day: string, front?: string) => reports.filter((r) => isReg(r) && r.reportDate === day && !r.completionOf && (!front || r.front === front))
+/** the day's site status reports (the rows the site minutes add to price-list activities, «form:…», are not reports of the day) */
+export const dayReports = (reports: Report[], day: string, front?: string) => reports.filter((r) => isReg(r) && !r.id.startsWith('form:') && r.reportDate === day && !r.completionOf && (!front || r.front === front))
 
 /** operations (12 lines) and obstacles (3 lines) of the day, as on the sheet */
 export function dayNarrative(days: Report[]): { ops: string[]; obstacles: string[] } {

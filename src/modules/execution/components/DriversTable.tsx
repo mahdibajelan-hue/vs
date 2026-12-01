@@ -9,7 +9,7 @@ import { Bar, fa, pct } from './common'
  */
 export function DriversTable({ m, limit = 8, compact = false }: { m: ExecutionModel; limit?: number; compact?: boolean }) {
   const employer = ((m.settings as unknown as { employerStep?: string }).employerStep === 'binding' ? 'binding' : 'off') as 'binding' | 'off'
-  const all = useMemo(() => deviationDrivers({ activities: m.activities, baselines: m.baselines, blines: m.blines, reports: m.reports, lines: m.lines, asOf: m.today, groupWeights: m.settings.groupWeights, employer }), [m, employer])
+  const all = useMemo(() => deviationDrivers({ activities: m.activities, baselines: m.baselines, blines: m.blines, reports: m.workReports, lines: m.workLines, asOf: m.today, groupWeights: m.settings.groupWeights, employer }), [m, employer])
   const behind = all.filter((d) => d.points > 0.0005)
   const gap = behind.reduce((s, d) => s + d.points, 0)
   if (!behind.length) return <p className="im-helper" style={{ margin: 0 }}>هیچ فعالیتی از برنامه عقب نیست.</p>

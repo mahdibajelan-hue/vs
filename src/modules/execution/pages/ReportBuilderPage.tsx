@@ -77,8 +77,8 @@ export function ReportBuilderPage({ projectId }: { projectId: string }) {
   useEffect(() => { if (hasCs) void csLoad(projectId) }, [hasCs, projectId, csLoad])
   const csLines = useCsStore((x) => x.lines), csSpools = useCsStore((x) => x.spools), csWelds = useCsStore((x) => x.welds), csEq = useCsStore((x) => x.equipment), csPacks = useCsStore((x) => x.packs), csRules = useCsStore((x) => x.rules)
   const cs = useMemo(() => ({ lines: csLines, spools: csSpools, welds: csWelds, equipment: csEq, packs: csPacks, rules: csRules }), [csLines, csSpools, csWelds, csEq, csPacks, csRules])
-  const report = useMemo(() => buildReport({ activities: m.activities, reports: m.reports, lines: m.lines, resources: m.resources, stoppages: m.stoppages, baselines: m.baselines, blines: m.blines, baseOf: m.baseOf, employer: m.employer, groupWeights: m.settings.groupWeights, cs: hasCs ? cs : undefined },
-    period, type, sections, filters, pay), [m.activities, m.reports, m.lines, m.resources, m.stoppages, m.baselines, m.blines, m.employer, period, type, sections, filters, pay, cs, hasCs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const report = useMemo(() => buildReport({ activities: m.activities, reports: m.workReports, lines: m.workLines, resources: m.resources, stoppages: m.stoppages, baselines: m.baselines, blines: m.blines, baseOf: m.baseOf, employer: m.employer, groupWeights: m.settings.groupWeights, cs: hasCs ? cs : undefined, maps: m.maps.filter((x) => x.projectId === projectId) },
+    period, type, sections, filters, pay), [m.activities, m.workReports, m.workLines, m.maps, m.resources, m.stoppages, m.baselines, m.blines, m.employer, period, type, sections, filters, pay, cs, hasCs]) // eslint-disable-line react-hooks/exhaustive-deps
   const name = (id: string | null) => (id ? ex.people.get(id) ?? '—' : '')
   const parties = usePartyBrand(projectId)
   const metaFor = (d: Doc | null, t: Tpl | null): DocMeta => {
