@@ -320,7 +320,7 @@ function StageBar({ mode, onMode, count }: { mode: Mode; onMode: (m: Mode) => vo
           {i > 0 && <span className="lw-join" aria-hidden />}
           <button type="button" role="tab" aria-selected={on} className={on ? 'on' : ''} style={{ ['--sc' as string]: x.c }} onClick={() => onMode(x.id)}
             title={`${x.hint}${c.rows ? ` — ${fa(c.rows)} ردیف در صورتجلسهٔ ${c.reportNo}` : ''}`}>
-            <span className="lw-sico"><x.icon size={15} aria-hidden /></span>
+            <span className="lw-sico"><x.icon size={19} strokeWidth={1.9} aria-hidden /></span>
             <span className="lw-slab"><b>{x.label}</b>{c.wait > 0 ? <small>{fa(c.wait)} {x.id === 'lower' ? 'سکشن آماده' : 'منتظر'}</small> : <small className="lw-snum">{`گام ${fa(i + 1)}`}</small>}</span>
             {c.rows > 0 && <em aria-label={`${fa(c.rows)} ردیف امروز`}>{fa(c.rows)}</em>}
           </button>
