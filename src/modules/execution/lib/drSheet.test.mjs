@@ -60,3 +60,18 @@ const grid = tableGrid(t)
 assert.ok(grid.aoa.every((r) => r.length === 13))
 assert.ok(grid.merges.some((m) => m.s.r === 0 && m.s.c === 1 && m.e.c === 2))
 console.log('drSheet: ok')
+
+// the crossings: one operation «عبور از موانع», each crossing a row named by what it crosses
+{
+  const ch = 'فصل ششم - عبور از موانع'
+  const acts = [A('c1', 'اجرای خط لوله در زیر جاده و تا محور 38 متر', 60, { chapter: ch, unit: 'یک قلم' }), A('c2', 'عبور خط لوله از رودخانه قابل انحراف', 61, { chapter: ch, unit: 'یک قلم' }),
+    A('c3', 'اجرای خط لوله در زیر خطوط انتقال و کابلهای زیر زمینی و کانالهای موجود', 62, { chapter: ch, unit: 'یک قلم' }), A('c4', 'نصب لوله های فولادی جهت عبور آبهای سطحی', 63, { chapter: ch, unit: 'یک قلم' }),
+    A('c5', 'عبور لوله از زیر موانع به روش پایپ جکینگ', 64, { chapter: ch, unit: 'یک قلم' }), A('x', 'حفاری کانال در زمین غیر سنگی', 5, { chapter: 'فصل سیزدهم - عملیات خاکی' })]
+  const ls = ['c1', 'c2', 'c3', 'c4', 'c5', 'x'].map((id, i) => L(`k${i}`, 'w1', {}, 'approved', { activityId: id, qty: 1 }))
+  const gg = drSheet({ activities: acts, reports, lines: ls, day, baseOf: () => 2 })
+  assert.deepEqual(gg.map((x) => [x.title, x.kind]), [['حفاری کانال در زمین غیر سنگی', 'activity'], ['عبور از موانع', 'crossing']])
+  assert.deepEqual(gg[1].subs.map((x) => x.label), ['جاده', 'رودخانه', 'کابل و خطوط زیرزمینی', 'مسیل و آبرو', 'پایپ جکینگ'])
+  const rr = drRows(gg)
+  assert.deepEqual([rr[1][1].v, rr[1][1].rs, rr[1][2].v], ['عبور از موانع', 5, 'جاده'])
+}
+console.log('drSheet crossings: ok')

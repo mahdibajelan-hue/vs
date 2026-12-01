@@ -17,8 +17,15 @@ export interface DrLine {
   /** the key of the line's total in `drTotals` (form lines only) and where the total came from */
   key: string; from: 'link' | 'set' | 'sum' | null
 }
+/** the price list's crossings («فصل ششم — عبور از موانع»): one operation on the sheet, each crossing a row under it */
+export const CROSSING_TITLE = 'عبور از موانع'
+export const isCrossing = (a: Pick<Activity, 'chapter' | 'title'>) => /عبور\s*(لوله\s*)?از\s*موانع|کراسینگ|crossing/i.test(a.chapter ?? '') || /^\s*(عبور\s*(خط\s*)?لوله\s*از|کراسینگ)/.test(a.title ?? '')
+const CROSS_KIND: [RegExp, string][] = [[/راه\s*آهن|ریل/, 'راه‌آهن'], [/رودخانه/, 'رودخانه'], [/مسیل|آبرو|آب(\s|‌)?های سطحی|زهکش/, 'مسیل و آبرو'],
+  [/کابل|خطوط انتقال/, 'کابل و خطوط زیرزمینی'], [/خط(\s|‌)?لوله(\s|‌)?(موجود|دیگر)|لوله‌های موجود/, 'خط لوله'], [/پایپ\s*جکینگ|جکینگ/, 'پایپ جکینگ'], [/کانال|نهر|جوی/, 'کانال'], [/جاده|بزرگراه|آزادراه|(^|\s)راه(\s|$)/, 'جاده'], [/HDD|حفاری\s*افقی/i, 'حفاری افقی (HDD)']]
+export const crossingLabel = (title: string) => CROSS_KIND.find(([r]) => r.test(title))?.[1] ?? ''
+
 export interface DrSub { label: string; lines: DrLine[]; sum?: boolean }
-export interface DrGroup { title: string; subs: DrSub[]; kind: 'activity' | 'form' | 'station'; formKey?: string; thick?: boolean }
+export interface DrGroup { title: string; subs: DrSub[]; kind: 'activity' | 'form' | 'station' | 'crossing'; formKey?: string; thick?: boolean }
 
 /** what the sheet shows of each form, in the order of the work */
 export const DR_PROFILE: { form: string; title: string; metrics: string[] }[] = [
@@ -132,12 +139,18 @@ export function drSheet({ activities, reports, lines, day, baseOf, maps = [], to
   const stations = new Map<string, Item>()
   for (const r of prog) {
     const ln: DrLine = { unit: r.activity.unit, total: r.base, kmFrom: r.kmFrom, kmTo: r.kmTo, prev: r.prev, today: r.today, cum: r.cum, note: r.note, key: '', from: null }
-    const st = r.activity.station?.trim()
+    const crossing = isCrossing(r.activity)
+    const st = r.activity.station?.trim() || (crossing ? CROSSING_TITLE : '')
     if (st) {
       const it = stations.get(st)
       if (it) it.g.subs.push({ label: r.activity.title, lines: [ln] })
-      else { const x: Item = { key: [...ord(r.activity), 0], g: { title: st, subs: [{ label: r.activity.title, lines: [ln] }], kind: 'station' } }; stations.set(st, x); items.push(x) }
+      else { const x: Item = { key: [...ord(r.activity), 0], g: { title: st, subs: [{ label: r.activity.title, lines: [ln] }], kind: crossing && !r.activity.station?.trim() ? 'crossing' : 'station' } }; stations.set(st, x); items.push(x) }
     } else items.push({ key: [...ord(r.activity), 0], g: { title: r.activity.title, subs: [{ label: '', lines: [ln] }], kind: 'activity' } })
+  }
+  // a crossing is named by what it passes under or over (the price-list title in full when two would read the same)
+  for (const it of stations.values()) if (it.g.kind === 'crossing') {
+    const short = it.g.subs.map((x) => crossingLabel(x.label))
+    it.g.subs.forEach((x, i) => { if (short[i] && short.filter((y) => y === short[i]).length === 1) x.label = short[i] })
   }
   // an operation stands where its linked activity stands in the price list; one not linked follows the operation before it in the work
   const anchor = new Map<number, readonly [number, string, number]>()
