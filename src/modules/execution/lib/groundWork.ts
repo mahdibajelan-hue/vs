@@ -1,4 +1,5 @@
-import type { SectionView } from './sections'
+import type { JointRec, Labelled, SectionView, StrungPipe } from './sections'
+import { registerKey } from './registers'
 
 /**
  * The ground work over a lowered section, layer by layer from the pipe up: sand padding («خاک سرندی»), rock shield
@@ -113,4 +114,25 @@ export function loweredByKm(v: { fromKm: number; toKm: number; pipes: { km: numb
   const hit = spans.filter((s) => s.to > e.fromKm && s.from < e.toKm); if (!hit.length) return null
   const open = metres(gaps(hit, e.fromKm, e.toKm)), len = (e.toKm - e.fromKm) * 1000
   return open <= Math.max(0.5, len * 0.03) ? [...hit].sort((a, b) => b.date.localeCompare(a.date))[0] : null
+}
+
+/**
+ * Everything recorded on the line with a section number written on it, for checking a change of the sections: the
+ * joints (by their two pipes), the ground and lowering ranges, and the tie-ins (the start of the section after them).
+ */
+export function recordedItems(joints: JointRec[], pipes: StrungPipe[], lines: LineLite[], reports: ReportLite[]): Labelled[] {
+  const byKey = new Map(pipes.map((p) => [p.key, p])), rep = new Map(reports.map((r) => [r.id, r])), out: Labelled[] = []
+  for (const j of joints) {
+    const a = byKey.get(j.before), b = byKey.get(j.after), label = registerKey(j.sec).replace(/^SEC[\s.:-]*/, '')
+    if (a && b && label) out.push({ kind: 'joint', no: j.no, label, fromKm: Math.min(a.km, b.km), toKm: Math.max(a.km, b.km) })
+  }
+  for (const l of lines) {
+    const r = rep.get(l.reportId); if (!r || l.status === 'rejected') continue
+    const d = l.detail
+    if (r.formKey === 'tie_in') { const km = num(d.km), to = num(d.tieTo); if (km != null && to != null) out.push({ kind: 'tie', no: String(d.weldNo ?? ''), label: String(to), fromKm: km, toKm: km, where: r.reportNo }); continue }
+    if (!['sand', 'rock_shield', 'backfill', 'lowering'].includes(r.formKey) || d.kind === 'crossing') continue
+    const a = num(d.kmFrom), b = num(d.kmTo), label = registerKey(r.formKey === 'lowering' ? d.lineSec : d.sec).replace(/^SEC[\s.:-]*/, '')
+    if (a != null && b != null && a !== b && label) out.push({ kind: 'range', no: r.reportNo || r.id, label, fromKm: Math.min(a, b), toKm: Math.max(a, b), where: r.reportNo })
+  }
+  return out
 }

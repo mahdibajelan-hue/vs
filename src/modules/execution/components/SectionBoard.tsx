@@ -115,10 +115,10 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
                   {'error' in r ? <p className="sb-warn" style={{ margin: 0 }}>{r.error}</p> : <>
                     <p className="sb-resize-note">لوله‌های <bdi dir="ltr">{r.moved.map((p) => p.raw).join('، ')}</bdi> {resize.dir === 1 ? `از سکشن ${fa(v.sec + 1)} به سکشن ${fa(v.sec)}` : `از سکشن ${fa(v.sec)} به سکشن ${fa(v.sec + 1)}`} می‌روند؛
                       انتهای سکشن {fa(v.sec)} (محل تای‌این) می‌شود کیلومتر <bdi dir="ltr">{chainText(r.plan.bounds![String(v.sec)])}</bdi>.
-                      {r.recorded.length > 0 && <b className="sb-warn"> {fa(r.recorded.length)} سرجوش فیت‌آپ‌شده (<bdi dir="ltr">{r.recorded.map((j) => j.no).join('، ')}</bdi>) در این بازه هست؛ شمارهٔ سکشن نوشته‌شده در صورتجلسه‌هایشان عوض نمی‌شود و در صورت نیاز همان‌جا اصلاح شود.</b>}</p>
+                      {r.recorded.length > 0 && <b className="sb-warn"> {fa(r.recorded.length)} سرجوش ثبت‌شده (<bdi dir="ltr">{r.recorded.map((j) => j.no).join('، ')}</bdi>) در این بازه هست و سکشنش عوض می‌شود؛ این جابه‌جایی ممکن نیست — تعداد کمتری انتخاب کنید.</b>}</p>
                     <span className="sb-wbtn">
                       <button type="button" className="im-btn im-btn-sm" onClick={() => setResize(null)}>انصراف</button>
-                      <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={busy} onClick={async () => { setBusy(true); const ok = await onBounds(r.plan); setBusy(false); if (ok) { setResize(null); setSel([]) } }}><Check size={14} /> ثبت طول جدید سکشن</button>
+                      <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={busy || r.recorded.length > 0} onClick={async () => { setBusy(true); const ok = await onBounds(r.plan); setBusy(false); if (ok) { setResize(null); setSel([]) } }}><Check size={14} /> ثبت طول جدید سکشن</button>
                     </span>
                   </>}
                 </div>

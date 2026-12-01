@@ -11,7 +11,7 @@ import { projectParties } from '../lib/projectParties'
 import { chainText } from '../lib/chainage'
 import { registerKey, welderQualified } from '../lib/registers'
 import { stringRows, yardPipes, type YardPipe } from '../lib/pipeYard'
-import { DEFAULT_SECTION_PLAN, allSections, lineSections, type JointRec, type SectionPlan, type SectionView, type Slot, type StrungPipe } from '../lib/sections'
+import { DEFAULT_SECTION_PLAN, allSections, lineSections, planImpact, sectionEnd, type Labelled, type JointRec, type SectionPlan, type SectionView, type Slot, type StrungPipe } from '../lib/sections'
 import { OPEN_FOR_ENTRY, PASSES, SIDES, bendRow, bendsByPipe, coatRow, rtRepairRequestRow, rtRequestRow, dayReport, jointRecords, jointStage, lineEndKm, loweredSections, loweringRow, repairRow, stampField, strungPipes, weldRow,
   type BendInput, type CoatInput, type JointStage, type LowerInput, type RepairInput, type RtRepairInput, type Stamps } from '../lib/lineWork'
 import { fa } from '../components/common'
@@ -23,9 +23,10 @@ import { DeliveryStage } from '../components/DeliveryStage'
 import { TieCoatStage, TieInStage, type CrewLine } from '../components/TieInStage'
 import { EQUIP_CATALOG, MAN_CATALOG } from '../lib/resourceCatalog'
 import { CoatSheet, COAT_MATERIALS } from '../components/CoatSheet'
+import { SectionLengths } from '../components/SectionLengths'
 import { tieBoundaries, tieCoatKey, tieCoats, tieInRow } from '../lib/tieIn'
 import { GroundStage } from '../components/GroundStage'
-import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, sectionsLeft, type GroundLayer } from '../lib/groundWork'
+import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, recordedItems, sectionsLeft, type GroundLayer } from '../lib/groundWork'
 import { ReportEditor } from '../components/ReportEditor'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
@@ -125,6 +126,8 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   }, [m.lines, m.reports])
   const coatsOfTies = useMemo(() => tieCoats(m.lines, m.reports), [m.lines, m.reports])
   const ground = useMemo(() => groundDone(m.lines, m.reports), [m.lines, m.reports])
+  // everything recorded with a section number on it: a change of the sections must leave each in its section
+  const recorded = useMemo(() => recordedItems(joints, strung, m.lines, m.reports), [joints, strung, m.lines, m.reports])
   const zones = useMemo(() => m.settings.rockZones ?? [], [m.settings.rockZones])
   const lowSet = useMemo(() => new Set(lowered.keys()), [lowered])
   const colors = useMemo(() => thicknessColors([...pipeList.map((p) => p.wtIn)]), [pipeList])
@@ -201,15 +204,25 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
       {!canRecord && <p className="im-card lw-ro">نقش شما در این پروژه ثبت گزارش ندارد؛ می‌توانید خط را ببینید.</p>}
 
       <div className="lw-stage" key={mode}>
-        {mode === 'plan' && <PlanStage plan={plan} saved={!!m.settings.sectionPlan} strung={strung} canPlan={ex.can(projectId, 'configure')}
+        {mode === 'plan' && <PlanStage plan={plan} saved={!!m.settings.sectionPlan} strung={strung} recorded={recorded} canPlan={ex.can(projectId, 'configure')}
           onSave={async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'سکشن‌بندی پروژه ذخیره شد.' } : { ok: false, text: 'سکشن‌بندی ذخیره نشد.' }); return ok }} onNext={() => setMode('string')} />}
         {mode === 'entry' && <DeliveryStage key={date} date={date} known={gate.known} origins={gate.origins} depots={gate.depots} thicknesses={gate.walls} defaultSize={gate.size}
           today={minute ? (m.linesByReport.get(minute.id) ?? []) : []} colors={colors} disabled={!canRecord || busy}
           onSave={(rows, t) => commit('pipe_entry', rows, `ورود ${fa(rows.length)} شاخه با ${t.truckNo ? `کامیون ${t.truckNo}` : `بارنامهٔ ${t.billNo}`}`)} />}
+        {mode === 'string' && (() => {
+          // the section the stringing has reached, and the one before it: once its stringing is done, its real end is set
+          const live = [...sections].filter((v) => v.pipes.length).sort((a, b) => b.sec - a.sec)
+          const due = live.filter((v) => plan.bounds?.[String(v.sec)] == null).slice(0, 2).sort((a, b) => a.sec - b.sec)
+          return due.length > 0 && ex.can(projectId, 'configure') ? (
+            <div className="lw-endnote" role="note"><Ruler size={15} aria-hidden />
+              <span>پس از تمام‌شدن ریسهٔ {due.map((v) => `سکشن ${fa(v.sec)} (${fa(v.pipes.length)} شاخه، ${fa(Math.round(v.pipes.reduce((t, p) => t + p.lengthM, 0)))} متر)`).join(' و ')}، طول واقعی آن را روی آخرین لوله‌اش تنظیم کنید تا سرجوش‌ها در سکشن درست ثبت شوند.</span>
+              <button type="button" className="im-btn im-btn-sm" onClick={() => setMode('plan')}>تنظیم طول سکشن</button></div>
+          ) : null
+        })()}
         {mode === 'string' && <StringStage projectId={projectId} pipeList={pipeList} strung={strung} lines={m.lines} reports={m.reports} colors={colors} disabled={!canRecord || busy}
           onString={(rows, n) => commit('string', rows, `ریسهٔ ${fa(n)} شاخه`)} />}
         {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={lineAll} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}
-          onBounds={ex.can(projectId, 'configure') ? async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'طول سکشن تغییر کرد؛ سکشن‌بندی پروژه به‌روز شد.' } : { ok: false, text: 'تغییر طول سکشن ذخیره نشد.' }); return ok } : undefined}
+          onBounds={ex.can(projectId, 'configure') ? async (p) => { const bad = planImpact(recorded, plan, p); if (bad.length) { setToast({ ok: false, text: `طول سکشن عوض نشد: ${fa(bad.length)} مورد ثبت‌شده (${bad.slice(0, 4).map((x) => x.no).join('، ')}) سکشن خود را از دست می‌دهد.` }); return false } const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'طول سکشن تغییر کرد؛ سکشن‌بندی پروژه به‌روز شد.' } : { ok: false, text: 'تغییر طول سکشن ذخیره نشد.' }); return ok } : undefined}
           onAdd={(rows) => { if (canRecord) void commit('fitup', rows, `${fa(rows.length)} سرجوش فیت‌آپ`) }} /> : <Empty />)}
         {(mode === 'bend' || mode === 'weld' || mode === 'rtreq' || mode === 'rt' || mode === 'repair' || mode === 'rereq' || mode === 'rtrep' || mode === 'coat') && (sections.length
           ? <LineStage mode={mode} sections={lineAll} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
@@ -726,11 +739,14 @@ function WeldPanel({ joints, welders, quals, last, date, disabled, onClose, onSa
 }
 
 /* ── step 0: where the line is cut into sections ───────────────────────────────────────── */
-function PlanStage({ plan, saved, strung, canPlan, onSave, onNext }: { plan: SectionPlan; saved: boolean; strung: StrungPipe[]; canPlan: boolean; onSave: (p: SectionPlan) => Promise<boolean>; onNext: () => void }) {
+function PlanStage({ plan, saved, strung, recorded, canPlan, onSave, onNext }: { plan: SectionPlan; saved: boolean; strung: StrungPipe[]; recorded: Labelled[]; canPlan: boolean; onSave: (p: SectionPlan) => Promise<boolean>; onNext: () => void }) {
   const [d, setD] = useState<SectionPlan>(plan)
   const [busy, setBusy] = useState(false)
   const changed = d.startKm !== plan.startKm || d.lengthM !== plan.lengthM || d.maxJoints !== plan.maxJoints || JSON.stringify(d.bounds ?? {}) !== JSON.stringify(plan.bounds ?? {})
   const preview = useMemo(() => lineSections(strung, [], d), [strung, d])
+  // what the draft would break among the records (each written with its section), and ends out of order
+  const broken = useMemo(() => (saved ? planImpact(recorded, plan, d) : []), [recorded, plan, d, saved])
+  const disorder = useMemo(() => { const top = Math.max(0, ...Object.keys(d.bounds ?? {}).map(Number)) + 1; for (let k = 1; k <= top; k++) if (sectionEnd(k, d) <= sectionEnd(k - 1, d) + 1e-9) return k; return 0 }, [d])
   // the sections over the strung line, or the first five from the start when nothing is strung yet
   const shown = allSections(preview, d, 5).map((v) => ({ sec: v.sec, fromKm: v.fromKm, toKm: v.toKm, pipes: v.pipes.length }))
   return (
@@ -747,7 +763,7 @@ function PlanStage({ plan, saved, strung, canPlan, onSave, onNext }: { plan: Sec
         <label><span>طول هر سکشن (متر)</span><input type="number" min={100} step={50} value={d.lengthM} disabled={!canPlan} onChange={(e) => setD({ ...d, lengthM: Math.max(100, Number(e.target.value) || 1000) })} /></label>
         <label><span>حداکثر سرجوش هر سکشن</span><input type="number" min={10} value={d.maxJoints} disabled={!canPlan} onChange={(e) => setD({ ...d, maxJoints: Math.max(10, Number(e.target.value) || 100) })} /></label>
         {canPlan
-          ? <button type="button" className="im-btn im-btn-primary" disabled={busy || (saved && !changed)} onClick={async () => { setBusy(true); await onSave(d); setBusy(false) }}><Check size={15} /> {saved ? 'ذخیرهٔ تغییر سکشن‌بندی' : 'ذخیرهٔ سکشن‌بندی'}</button>
+          ? <button type="button" className="im-btn im-btn-primary" disabled={busy || (saved && !changed) || broken.length > 0 || disorder > 0} onClick={async () => { setBusy(true); await onSave(d); setBusy(false) }}><Check size={15} /> {saved ? 'ذخیرهٔ تغییر سکشن‌بندی' : 'ذخیرهٔ سکشن‌بندی'}</button>
           : <small className="im-helper">تعریف سکشن‌ها با نقش «پیکربندی» پروژه است.</small>}
         {saved && <button type="button" className="im-btn" onClick={onNext}>رفتن به ریسه از دپو</button>}
       </div>
@@ -761,12 +777,14 @@ function PlanStage({ plan, saved, strung, canPlan, onSave, onNext }: { plan: Sec
           </div>
         ))}
       </div>
-      {Object.keys(d.bounds ?? {}).length > 0 && (
-        <div className="lw-bounds"><b>انتهای سکشن‌هایی که روی کار جابه‌جا شده‌اند</b>
-          <ul>{Object.entries(d.bounds!).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, km]) => <li key={k}>سکشن {fa(Number(k))}: تا کیلومتر <bdi dir="ltr">{chainText(km)}</bdi> {canPlan && <button type="button" className="im-link" onClick={() => { const b = { ...d.bounds }; delete b[k]; setD({ ...d, bounds: b }) }}>بازگشت به طول عادی</button>}</li>)}</ul>
-        </div>
+      {disorder > 0 && <p className="lw-note bad">انتهای سکشن {fa(disorder)} پیش از شروع آن افتاده است؛ ترتیب سکشن‌ها را درست کنید.</p>}
+      {broken.length > 0 && (
+        <div className="sl-broken" role="alert"><b>این تغییر ثبت نمی‌شود: {fa(broken.length)} مورد ثبت‌شده سکشن خود را از دست می‌دهد</b>
+          <ul>{broken.slice(0, 8).map((x, i) => <li key={i}>{x.kind === 'joint' ? 'سرجوش' : x.kind === 'tie' ? 'تای‌این' : 'بازهٔ'} <bdi dir="ltr">{x.no}</bdi> — ثبت‌شده در سکشن {fa(Number(x.label) || 0)}{x.kind !== 'joint' ? <> (کیلومتر <bdi dir="ltr">{chainText(x.fromKm)}{x.toKm !== x.fromKm ? ` – ${chainText(x.toKm)}` : ''}</bdi>)</> : null}</li>)}{broken.length > 8 && <li>و {fa(broken.length - 8)} مورد دیگر</li>}</ul>
+          <small>شمارهٔ سکشن روی صورتجلسه‌های ثبت‌شده و امضاشده نوشته شده و در شناسنامهٔ سرجوش‌ها هم آمده؛ برای این‌که اطلاعات به هم نریزد، انتهای سکشن فقط در بازهٔ آزادِ هر سکشن جابه‌جا می‌شود.</small></div>
       )}
-      {saved && changed && <p className="lw-note">تغییر سکشن‌بندی فقط شمارهٔ سکشنِ سرجوش‌های تازه را عوض می‌کند؛ سرجوش‌های ثبت‌شده شمارهٔ سکشن خود را نگه می‌دارند.</p>}
+      <SectionLengths plan={d} saved={plan} strung={strung} recorded={recorded} canPlan={canPlan} onChange={setD} />
+      {saved && changed && !broken.length && !disorder && <p className="lw-note">چیزی از ثبت‌شده‌ها سکشنش عوض نمی‌شود؛ با «ذخیرهٔ تغییر سکشن‌بندی» طول تازه برای همه اعمال می‌شود.</p>}
     </div>
   )
 }

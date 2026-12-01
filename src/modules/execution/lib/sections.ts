@@ -16,11 +16,24 @@ export interface SectionPlan {
 }
 export const DEFAULT_SECTION_PLAN: SectionPlan = { startKm: 0, lengthM: 1000, maxJoints: 100 }
 
-/** where section `sec` ends: the grid's end, or the end moved on site */
+/**
+ * Where section `sec` ends: the end set on site, or — counted on from the last end set before it — the plan's length
+ * after it (from the start of the line when none is set): a section ended after its last pipe moves the ones after it.
+ */
 export const sectionEnd = (sec: number, plan: SectionPlan): number => {
   if (sec <= 0) return plan.startKm
   const b = plan.bounds?.[String(sec)]
-  return b != null && Number.isFinite(b) ? b : plan.startKm + (sec * plan.lengthM) / 1000
+  if (b != null && Number.isFinite(b)) return b
+  let at = 0
+  for (const k of Object.keys(plan.bounds ?? {})) { const n = Number(k); if (n < sec && n > at && Number.isFinite(plan.bounds![k])) at = n }
+  return at ? plan.bounds![String(at)] + ((sec - at) * plan.lengthM) / 1000 : plan.startKm + (sec * plan.lengthM) / 1000
+}
+/** the plan with the end of `sec` set, keeping the end of the section after it where it is when that one is under way */
+export function withEnd(plan: SectionPlan, sec: number, km: number | null, nextUnderWay: boolean): SectionPlan {
+  const b = { ...(plan.bounds ?? {}) }
+  if (nextUnderWay && b[String(sec + 1)] == null) b[String(sec + 1)] = Math.round(sectionEnd(sec + 1, plan) * 1e6) / 1e6
+  if (km == null) delete b[String(sec)]; else b[String(sec)] = Math.round(km * 1e6) / 1e6
+  return { ...plan, bounds: b }
 }
 export const sectionOf = (km: number, plan: SectionPlan): number => {
   let s = Math.max(1, Math.floor(((km - plan.startKm) * 1000 + 1e-6) / plan.lengthM) + 1)
@@ -44,13 +57,13 @@ export function moveSectionEnd(plan: SectionPlan, views: SectionView[], sec: num
     if (!next || next.pipes.length === 0) return { error: 'سکشن بعد لولهٔ ریسه‌شده‌ای ندارد' }
     if (n >= next.pipes.length) return { error: `سکشن بعد فقط ${next.pipes.length} لوله دارد؛ دست‌کم یک لوله باید در آن بماند` }
     const moved = next.pipes.slice(0, n), end = next.pipes[n].km
-    return { plan: { ...plan, bounds: { ...plan.bounds, [String(sec)]: end } }, moved, recorded: next.slots.filter((s) => s.joint && moved.some((p) => p.key === s.before.key || p.key === s.after.key)).map((s) => s.joint!) }
+    return { plan: withEnd(plan, sec, end, true), moved, recorded: next.slots.filter((s) => s.joint && moved.some((p) => p.key === s.before.key || p.key === s.after.key)).map((s) => s.joint!) }
   }
   const k = -n
   if (!cur || cur.pipes.length <= k) return { error: `این سکشن ${cur?.pipes.length ?? 0} لوله دارد؛ دست‌کم یک لوله باید در آن بماند` }
   const moved = cur.pipes.slice(cur.pipes.length - k), end = moved[0].km
   if (end <= sectionEnd(sec - 1, plan)) return { error: 'انتهای سکشن نمی‌تواند پیش از شروع آن باشد' }
-  return { plan: { ...plan, bounds: { ...plan.bounds, [String(sec)]: end } }, moved, recorded: cur.slots.filter((s) => s.joint && moved.some((p) => p.key === s.before.key || p.key === s.after.key)).map((s) => s.joint!) }
+  return { plan: withEnd(plan, sec, end, true), moved, recorded: cur.slots.filter((s) => s.joint && moved.some((p) => p.key === s.before.key || p.key === s.after.key)).map((s) => s.joint!) }
 }
 
 export interface StrungPipe { key: string; raw: string; km: number; lengthM: number; thkIn: number | null; odIn: number | null }
@@ -184,4 +197,50 @@ export function sectionOfJoint(no: unknown, joints: { sec: string; no: string }[
   const k = registerKey(no); if (!k) return null
   const secs = [...new Set(joints.filter((j) => registerKey(j.no) === k && j.sec).map((j) => j.sec))]
   return secs.length === 1 ? secs[0] : null
+}
+
+/* ── changing the sections without touching what is recorded ───────────────────────────── */
+/**
+ * Something recorded with a section number written on it: a joint (its two pipes), a ground range (from–to km) or a
+ * tie-in (the start of the section after it). It must stay in the section written on it whatever the section plan.
+ */
+export interface Labelled { kind: 'joint' | 'range' | 'tie'; no: string; label: string; fromKm: number; toKm: number; where?: string }
+const inside = (x: Labelled, plan: SectionPlan) => {
+  const a = sectionOf(x.fromKm + (x.kind === 'range' ? 1e-6 : 0), plan), b = sectionOf(x.toKm - (x.kind === 'range' ? 1e-6 : 0), plan)
+  return a === b && String(a) === x.label
+}
+/**
+ * What a new section plan would break: the records that are in the section written on them under the plan in use, and
+ * would not be under the new one (moved to another section, or cut by a section end). Records whose number already
+ * does not match the plan (an older grid) are left alone.
+ */
+export function planImpact(items: Labelled[], from: SectionPlan, to: SectionPlan): Labelled[] {
+  return items.filter((x) => Number.isFinite(x.fromKm) && Number.isFinite(x.toKm) && inside(x, from) && !inside(x, to))
+}
+/**
+ * Where the end of section `sec` may stand without moving anything recorded: after the last record of the section
+ * and up to the first record of the next one (and inside the two sections).
+ */
+export function endRoom(items: Labelled[], plan: SectionPlan, sec: number): { lo: number; hi: number } {
+  let lo = sectionEnd(sec - 1, plan), hi = sectionEnd(sec + 1, plan)
+  for (const x of items) {
+    if (!inside(x, plan)) continue
+    if (x.label === String(sec)) lo = Math.max(lo, x.toKm)
+    else if (x.label === String(sec + 1)) hi = Math.min(hi, x.fromKm)
+  }
+  return { lo, hi }
+}
+/** the end of a section that holds its first `n` pipes: the start of the pipe after them (or the end of the last) */
+export function endAfterPipes(pipes: StrungPipe[], startKm: number, n: number): number | null {
+  const from = [...pipes].filter((p) => p.km >= startKm - 1e-9).sort((a, b) => a.km - b.km)
+  if (n < 1 || !from.length) return null
+  if (n < from.length) return from[n].km
+  const last = from[from.length - 1]
+  return last.km + last.lengthM / 1000
+}
+/** a typed end moved onto the nearest pipe edge (a pipe is never cut by a section end), within 15 m */
+export function snapToPipe(pipes: StrungPipe[], km: number): number {
+  let best = km, d = 0.015
+  for (const p of pipes) for (const e of [p.km, p.km + p.lengthM / 1000]) if (Math.abs(e - km) < d) { d = Math.abs(e - km); best = e }
+  return Math.round(best * 1e6) / 1e6
 }
