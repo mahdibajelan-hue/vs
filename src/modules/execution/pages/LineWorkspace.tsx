@@ -25,7 +25,6 @@ import { EQUIP_CATALOG, MAN_CATALOG } from '../lib/resourceCatalog'
 import { CoatSheet, COAT_MATERIALS } from '../components/CoatSheet'
 import { SectionLengths } from '../components/SectionLengths'
 import { SiteStage } from '../components/SiteStage'
-import { DAILY_FORMS, inScope } from '../lib/formCatalog'
 import { tieBoundaries, tieCoatKey, tieCoats, tieInRow } from '../lib/tieIn'
 import { GroundStage } from '../components/GroundStage'
 import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, recordedItems, sectionsLeft, type GroundLayer, type RockZone } from '../lib/groundWork'
@@ -37,7 +36,7 @@ type Mode = 'site' | 'plan' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | '
 type JointMode = 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat'
 /** the steps of the line, in the order the work goes; each has its colour, used again on the joints' marks */
 const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse; c: string }[] = [
-  { id: 'site', form: 'work', label: 'وضعیت کارگاه', hint: 'شروع روز: گزارش وضعیت کارگاه (نیروی انسانی، ماشین‌آلات، توقف‌ها و HSE، شرح عملیات و برنامهٔ روز آتی) و صورتجلسه‌هایی که گام جداگانه‌ای روی خط ندارند', icon: ClipboardList, c: '#0ea5e9' },
+  { id: 'site', form: 'work', label: 'وضعیت کارگاه', hint: 'شروع روز: گزارش وضعیت کارگاه (نیروی انسانی، ماشین‌آلات، توقف‌ها و HSE، شرح عملیات و برنامهٔ روز آتی)', icon: ClipboardList, c: '#0ea5e9' },
   { id: 'plan', form: '', label: 'سکشن‌بندی', hint: 'محل برش سکشن‌ها روی کیلومتراژ: از کجا شروع شود، هر سکشن چند متر و حداکثر چند سرجوش', icon: Ruler, c: '#6366f1' },
   { id: 'entry', form: 'pipe_entry', label: 'ورود لوله', hint: 'کامیون‌ها و تریلی‌هایی که لوله را از کارخانهٔ پوشش می‌آورند: بار هر کامیون با طول و ضخامت بارنامه در دپو تخلیه می‌شود', icon: Truck, c: '#2563eb' },
   { id: 'string', form: 'string', label: 'ریسه از دپو', hint: 'لوله‌ها را دسته‌ای از دپو بردارید و روی خط بچینید', icon: Warehouse, c: '#14b8a6' },
@@ -172,8 +171,6 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
     const id = await ex.createReport({ projectId, formKey, reportDate: date, front, contractorOrgId: projectParties(project, orgs).contractor?.id ?? myOrg })
     if (id) setEdit(id); else setToast({ ok: false, text: 'ساخت صورتجلسهٔ این روز ممکن نشد.' })
   }
-  // the day's other minutes: daily forms of the project with no step of their own on the line
-  const otherForms = useMemo(() => { const onLine = new Set(MODES.map((x) => x.form)); return DAILY_FORMS.filter((f) => !onLine.has(f.key) && f.key !== 'work' && inScope(f.key, 'execution') && (!m.settings.enabledForms.length || m.settings.enabledForms.includes(f.key))) }, [m.settings.enabledForms, m.settings.formDefs]) // eslint-disable-line react-hooks/exhaustive-deps
   // the gate: what is known of the deliveries (pipe numbers, origins, depots, walls, size)
   const gate = useMemo(() => {
     const entryIds = new Set(m.reports.filter((r) => r.formKey === 'pipe_entry').map((r) => r.id))
@@ -221,7 +218,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
       {!canRecord && <p className="im-card lw-ro">نقش شما در این پروژه ثبت گزارش ندارد؛ می‌توانید خط را ببینید.</p>}
 
       <div className="lw-stage" key={mode}>
-        {mode === 'site' && <SiteStage reports={m.reports.filter((r) => r.projectId === projectId)} date={date} front={front} canRecord={canRecord} others={otherForms} onOpen={setEdit} onCreate={(k) => void createAndEdit(k)} />}
+        {mode === 'site' && <SiteStage reports={m.reports.filter((r) => r.projectId === projectId)} date={date} front={front} canRecord={canRecord} onOpen={setEdit} onCreate={(k) => void createAndEdit(k)} />}
         {mode === 'plan' && <PlanStage plan={plan} saved={!!m.settings.sectionPlan} strung={strung} recorded={recorded} canPlan={ex.can(projectId, 'configure')}
           onSave={async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'سکشن‌بندی پروژه ذخیره شد.' } : { ok: false, text: 'سکشن‌بندی ذخیره نشد.' }); return ok }} onNext={() => setMode('string')} />}
         {mode === 'entry' && <DeliveryStage key={date} date={date} known={gate.known} origins={gate.origins} depots={gate.depots} thicknesses={gate.walls} defaultSize={gate.size}

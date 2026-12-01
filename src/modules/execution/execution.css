@@ -1482,13 +1482,6 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
 .st-cta { grid-column: 3; justify-self: end; padding: 7px 14px; border-radius: 10px; background: var(--k); color: #fff; font-weight: 800; font-size: 12.5px; }
 .st-approved { --k: #16a34a; } .st-sent { --k: #6366f1; } .st-open { --k: #f59e0b; } .st-rejected { --k: #ef4444; }
 .st-approved .st-state, .st-sent .st-state, .st-open .st-state, .st-rejected .st-state { color: var(--k); }
-.st-others { display: grid; gap: 8px; } .st-others header { display: grid; gap: 2px; } .st-others header b { font-size: 13.5px; } .st-others header small { font-size: 12px; color: var(--im-muted); }
-.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
-.st-tile { --k: #64748b; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; text-align: start; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--im-line); background: var(--im-panel); color: var(--im-text); font: inherit; cursor: pointer; transition: border-color .2s ease, transform .16s ease-out; }
-.st-tile:hover:not(:disabled) { border-color: var(--k); } .st-tile:active:not(:disabled) { transform: scale(.98); } .st-tile:disabled { cursor: default; opacity: .65; }
-.st-tile .st-state { grid-column: 1 / -1; font-size: 11.5px; }
-.st-ico.sm { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--k); background: color-mix(in srgb, var(--k) 12%, transparent); }
-.st-tile .st-main b { font-size: 13px; }
 @media (max-width: 640px) { .st-work { grid-template-columns: auto minmax(0, 1fr); } .st-work .st-state, .st-cta { grid-column: 1 / -1; justify-self: start; } .st-work .st-ico { grid-row: auto; } }
 /* the pipe boundaries start at the chevron's tip (not inside it); the first pipe's left side runs down from the head to the first chevron */
 .wd-tbl tr.wd-top:not(:first-child) td.wd-pcell { border-top-style: hidden; position: relative; }
