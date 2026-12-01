@@ -26,10 +26,6 @@ assert.equal(linked.find((x) => x.metricKey === 'bund').activityId, 'A1')
 
 // the daily report: the site minutes' counters in the same progress table; a period's «minutes» section with the linked activity's total
 const ctx = { activities: [{ id: 'A1', title: 'گرده‌ماهی', unit: 'm', itemNo: '1' }], reports, lines, resources: [], stoppages: [], baselines: [], blines: [], baseOf: () => 2000, employer: 'off', maps: [{ id: 'm', projectId: 'p', formKey: 'backfill', metricKey: 'bund', groupValue: '', activityId: 'A1' }] }
-const dr = buildReport(ctx, { from: '2026-11-30', to: '2026-11-30', label: '', key: 'd' }, typeOf('daily'), ['dr_progress'])
-const titles = dr.tables[0].rows.map((r) => String(r[1].v))
-assert.ok(titles.some((t) => t.startsWith('گزارش روزانه عملیات ریسه') || t.includes('ریسه')))
-assert.ok(!titles.some((t) => t.includes('گرده‌ماهی') && t.includes('—'))) // linked: shown in its activity's row, not again
 const wk = buildReport(ctx, { from: '2026-11-29', to: '2026-12-01', label: '', key: 'w' }, typeOf('weekly'), ['minutes'])
 const bund = wk.tables[0].rows.find((r) => String(r[2].v).includes('گرده'))
 assert.deepEqual([bund[4].v, bund[6].v, bund[8].v], [2000, 500, '۲۵٪'])

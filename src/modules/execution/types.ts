@@ -78,6 +78,8 @@ export interface ExSettings {
   expectedFronts: string[]
   projectStart: string
   enabledForms: string[]
+  /** the daily sheet (DR): the total quantity of each operation the site minutes count, by «form|counter|thickness» ('' = the form's total) */
+  drTotals?: Record<string, number>
   /** relative weight of each weighting basis in the overall progress (default: equal) */
   groupWeights?: Record<string, number>
   /** total engineering contract amount (rial): a document's cost is its weight share of it */

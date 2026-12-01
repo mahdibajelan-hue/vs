@@ -7,10 +7,12 @@ import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useExecutionModel } from '../lib/useExecutionModel'
 import { useExecutionStore } from '../store/useExecutionStore'
 import { jalaliText, periodOf, type Period } from '../lib/periods'
-import { DOC_STATUS_FA, REPORT_TYPES, SECTION_LABEL, buildReport, renderReportHtml, typeOf, type BuiltReport, type DocMeta, type PayRow, type SectionKey } from '../lib/reportBuilder'
+import { DOC_STATUS_FA, REPORT_TYPES, SECTION_LABEL, buildReport, renderReportHtml, tableGrid, typeOf, type BuiltReport, type DocMeta, type PayRow, type SectionKey } from '../lib/reportBuilder'
 import { Empty } from '../components/common'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { usePartyBrand } from '../components/epc/PaperFrame'
+import { DrTotalsEditor } from '../components/DrTotalsEditor'
+import { drSheet } from '../lib/drSheet'
 
 interface Tpl { id: string; reportType: string; title: string; docPrefix: string; sections: SectionKey[]; headerLines: string[]; footer: string; distribution: string }
 interface Doc { id: string; reportType: string; docNo: string; revision: number; title: string; from: string | null; to: string | null; filters: { front?: string; activityIds?: string[] }; report: BuiltReport; status: string; reason: string; distribution: string
@@ -77,8 +79,17 @@ export function ReportBuilderPage({ projectId }: { projectId: string }) {
   useEffect(() => { if (hasCs) void csLoad(projectId) }, [hasCs, projectId, csLoad])
   const csLines = useCsStore((x) => x.lines), csSpools = useCsStore((x) => x.spools), csWelds = useCsStore((x) => x.welds), csEq = useCsStore((x) => x.equipment), csPacks = useCsStore((x) => x.packs), csRules = useCsStore((x) => x.rules)
   const cs = useMemo(() => ({ lines: csLines, spools: csSpools, welds: csWelds, equipment: csEq, packs: csPacks, rules: csRules }), [csLines, csSpools, csWelds, csEq, csPacks, csRules])
-  const report = useMemo(() => buildReport({ activities: m.activities, reports: m.workReports, lines: m.workLines, resources: m.resources, stoppages: m.stoppages, baselines: m.baselines, blines: m.blines, baseOf: m.baseOf, employer: m.employer, groupWeights: m.settings.groupWeights, cs: hasCs ? cs : undefined, maps: m.maps.filter((x) => x.projectId === projectId) },
-    period, type, sections, filters, pay), [m.activities, m.workReports, m.workLines, m.maps, m.resources, m.stoppages, m.baselines, m.blines, m.employer, period, type, sections, filters, pay, cs, hasCs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const report = useMemo(() => buildReport({ activities: m.activities, reports: m.workReports, lines: m.workLines, resources: m.resources, stoppages: m.stoppages, baselines: m.baselines, blines: m.blines, baseOf: m.baseOf, employer: m.employer, groupWeights: m.settings.groupWeights, cs: hasCs ? cs : undefined, maps: m.maps.filter((x) => x.projectId === projectId), drTotals: m.settings.drTotals },
+    period, type, sections, filters, pay), [m.settings.drTotals, m.activities, m.workReports, m.workLines, m.maps, m.resources, m.stoppages, m.baselines, m.blines, m.employer, period, type, sections, filters, pay, cs, hasCs]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the daily sheet as built for the day, for setting the operations' total quantities
+  const showTotals = sections.includes('dr_progress')
+  const drGroups = useMemo(() => (showTotals ? drSheet({ activities: m.activities, reports: m.workReports, lines: m.workLines, day: period.to, baseOf: (a) => m.baseOf(a, period.to), maps: m.maps.filter((x) => x.projectId === projectId), totals: m.settings.drTotals }) : []),
+    [showTotals, m.activities, m.workReports, m.workLines, m.maps, m.settings.drTotals, period.to, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const saveTotals = (changes: Record<string, number | null>) => ex.saveSettings(projectId, (cur) => {
+    const next = { ...(cur.drTotals ?? {}) }
+    for (const [k, v] of Object.entries(changes)) { if (v == null) delete next[k]; else next[k] = v }
+    return { drTotals: next }
+  })
   const name = (id: string | null) => (id ? ex.people.get(id) ?? '—' : '')
   const parties = usePartyBrand(projectId)
   const metaFor = (d: Doc | null, t: Tpl | null): DocMeta => {
@@ -94,7 +105,12 @@ export function ReportBuilderPage({ projectId }: { projectId: string }) {
   const excel = async (r: BuiltReport, file: string) => {
     const XLSX = await import('xlsx'); const wb = XLSX.utils.book_new()
     if (r.kpis.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['شاخص', 'مقدار'], ...r.kpis.map((k) => [k.label, k.value])]), 'خلاصه')
-    for (const t of r.tables) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.head, ...t.rows.map((row) => row.map((c) => c.v))]), t.title.slice(0, 28))
+    const names = new Set<string>()
+    for (const t of r.tables) {
+      const g = tableGrid(t), ws = XLSX.utils.aoa_to_sheet(g.aoa); if (g.merges.length) ws['!merges'] = g.merges
+      let n = t.title.slice(0, 28); for (let i = 2; names.has(n); i++) n = `${t.title.slice(0, 25)} ${i}`
+      names.add(n); XLSX.utils.book_append_sheet(wb, ws, n)
+    }
     XLSX.writeFile(wb, `${file}.xlsx`)
   }
   const issue = async () => {
@@ -149,6 +165,8 @@ export function ReportBuilderPage({ projectId }: { projectId: string }) {
           {flash && <span className="sub" role="status" style={{ alignSelf: 'center' }}>{flash}</span>}
         </div>
       </div>
+
+      {showTotals && <DrTotalsEditor groups={drGroups} totals={m.settings.drTotals ?? {}} canEdit={canConfig} onSave={saveTotals} />}
 
       <div className="im-card" style={{ padding: 0, overflow: 'hidden' }}>
         <iframe title="پیش‌نمایش گزارش" srcDoc={previewHtml} style={{ width: '100%', height: 640, border: 0, background: '#fff' }} />

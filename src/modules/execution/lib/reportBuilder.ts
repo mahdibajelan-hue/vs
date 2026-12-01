@@ -9,9 +9,10 @@ import { activityRows, byDimension, dailyMatrix, resourceSummary, statusSummary,
 import { deviationDrivers, physicalProgress, plannedOverall, type EmployerMode } from './progress'
 import { jalaliText, type Period } from './periods'
 import { drDisciplines, drLocations, drNarrative, drRegisters, drResources, type CsData, type DrTable } from './stationDr'
-import { dayHeader, dayNarrative, dayNext, dayProgress, dayReports, resourceBands, sideFont, type Bands } from './dailyDr'
+import { dayHeader, dayNarrative, dayNext, dayReports, resourceBands, sideFont, type Bands } from './dailyDr'
 import { chainText } from './chainage'
 import { groupText, minuteRows } from './minuteWork'
+import { drSheet, type DrGroup } from './drSheet'
 import type { FormMap } from '../types'
 
 export type SectionKey = 'minutes' | 'dr_progress' | 'dr_ops' | 'dr_man' | 'dr_equip' | 'dr_next' | 'summary' | 'volumes' | 'daily' | 'fronts' | 'resources' | 'stoppages' | 'deviation' | 'status' | 'payable' | 'disciplines' | 'locations' | 'registers' | 'narrative' | 'crew' | 'fleet'
@@ -41,8 +42,13 @@ export const REPORT_TYPES: ReportType[] = [
 ]
 export const typeOf = (k: string) => REPORT_TYPES.find((t) => t.key === k) ?? REPORT_TYPES[2]
 
-export interface Cell { v: string | number; n?: boolean }
+/** a cell; `rs` / `cs` merge it down / across (the cells it covers are left out of the next rows), `b` bold (a total) */
+export interface Cell { v: string | number; n?: boolean; rs?: number; cs?: number; b?: boolean }
 export interface Table { key: SectionKey; title: string; head: string[]; rows: Cell[][]; note?: string
+  /** a header of more than one row (merged cells); `head` stays the flat list of the columns */
+  heads?: Cell[][]
+  /** the columns' printed widths */
+  widths?: string[]
   /** the manpower / machinery list in four bands, as on the daily sheet */
   bands?: Bands
   /** starts a new printed page */
@@ -59,6 +65,8 @@ export interface BuildCtx {
   cs?: CsData
   /** the site minutes' counters linked to price-list activities (their total is the activity's quantity) */
   maps?: FormMap[]
+  /** the daily sheet's total quantities of the operations the minutes count (settings `drTotals`) */
+  drTotals?: Record<string, number>
 }
 export interface PayRow { activityId: string; qty: number; unitPrice: number }
 
@@ -82,6 +90,51 @@ export function narrow(c: BuildCtx, f: { front?: string; activityIds?: string[] 
   }
 }
 
+const DR_HEAD = ['ردیف', 'شرح عملیات', '', 'واحد', 'مقدار کل', 'کیلومتر از', 'کیلومتر تا', 'کارکرد تا روز قبل', 'کارکرد امروز', 'کارکرد تا امروز', 'مقدار باقیمانده', 'درصد پیشرفت تجمعی', 'توضیحات']
+const DR_HEADS: Cell[][] = [
+  [{ v: 'ردیف', rs: 2 }, { v: 'شرح عملیات', cs: 2, rs: 2 }, { v: 'واحد', rs: 2 }, { v: 'مقدار کل', rs: 2 }, { v: 'کیلومتر', cs: 2 }, { v: 'کارکرد تا روز قبل', rs: 2 }, { v: 'کارکرد امروز', rs: 2 }, { v: 'کارکرد تا امروز', rs: 2 }, { v: 'مقدار باقیمانده', rs: 2 }, { v: 'درصد پیشرفت تجمعی', rs: 2 }, { v: 'توضیحات', rs: 2 }],
+  [{ v: 'از' }, { v: 'تا' }],
+]
+const DR_WIDTHS = ['3%', '', '6%', '5%', '7%', '5%', '5%', '8%', '6%', '8%', '7.5%', '6.5%', '9%']
+/** the DR sheet's rows: an operation's number and name down its rows, a thickness down its units */
+export function drRows(groups: DrGroup[]): Cell[][] {
+  const out: Cell[][] = []
+  groups.forEach((g, gi) => {
+    const n = g.subs.reduce((t, x) => t + x.lines.length, 0)
+    const one = g.subs.length === 1 && g.subs[0].label === ''
+    g.subs.forEach((sub, si) => sub.lines.forEach((x, li) => {
+      const row: Cell[] = []
+      if (si === 0 && li === 0) { row.push({ v: gi + 1, n: true, rs: n }, { v: g.title, rs: n, cs: one ? 2 : undefined, b: true }) }
+      if (!one && li === 0) row.push({ v: g.thick && !sub.sum && Number.isFinite(Number(sub.label)) ? Number(sub.label).toLocaleString('fa-IR', { minimumFractionDigits: 3 }) : sub.label, rs: sub.lines.length, n: g.thick && !sub.sum, b: sub.sum })
+      const left = x.total != null ? x.total - x.cum : null
+      row.push({ v: x.unit, b: sub.sum }, { v: x.total != null ? r2(x.total) : '—', n: true, b: sub.sum }, { v: x.today ? chainText(x.kmFrom) : '' }, { v: x.today ? chainText(x.kmTo) : '' },
+        { v: r2(x.prev), n: true, b: sub.sum }, { v: r2(x.today), n: true, b: sub.sum }, { v: r2(x.cum), n: true, b: sub.sum }, { v: left != null ? r2(left) : '—', n: true, b: sub.sum },
+        { v: x.total ? pctS(x.cum / x.total) : '—', n: true, b: sub.sum }, { v: x.note })
+      out.push(row)
+    }))
+  })
+  return out
+}
+
+/** a table as a grid of rows (merged cells spread out, their place left empty) and the merges — for Excel */
+export function tableGrid(t: Table): { aoa: (string | number)[][]; merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] } {
+  const aoa: (string | number)[][] = [], merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [], taken = new Set<string>()
+  const rows: Cell[][] = [...(t.heads ?? [t.head.map((v): Cell => ({ v }))]), ...t.rows]
+  rows.forEach((row, r) => {
+    aoa[r] ??= []
+    let c = 0
+    for (const cell of row) {
+      while (taken.has(`${r}:${c}`)) { aoa[r][c] ??= ''; c++ }
+      const rs = cell.rs ?? 1, cs = cell.cs ?? 1
+      aoa[r][c] = cell.v
+      for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) { taken.add(`${r + i}:${c + j}`); (aoa[r + i] ??= [])[c + j] = '' }
+      if (rs > 1 || cs > 1) merges.push({ s: { r, c }, e: { r: r + rs - 1, c: c + cs - 1 } })
+      c += cs
+    }
+  })
+  return { aoa: aoa.map((r) => Array.from(r, (v) => v ?? '')), merges }
+}
+
 export function buildReport(src: BuildCtx, p: Period, type: ReportType, sections: SectionKey[], filters: { front?: string; activityIds?: string[] } = {}, pay?: PayRow[]): BuiltReport {
   const c = narrow(src, filters)
   const ctx = { activities: c.activities, reports: c.reports, lines: c.lines, resources: c.resources, stoppages: c.stoppages }
@@ -95,19 +148,9 @@ export function buildReport(src: BuildCtx, p: Period, type: ReportType, sections
   for (const s of sections) {
     if (s.startsWith('dr_')) header ??= dayHeader(days)
     if (s === 'dr_progress') {
-      tables.push({ key: s, title: 'گزارش روزانهٔ عملیات اجرایی', page: true, head: ['ردیف', 'شرح عملیات', 'واحد', 'مقدار کل', 'کیلومتراژ از', 'کیلومتراژ تا', 'کارکرد تا روز قبل', 'کارکرد امروز', 'کارکرد تا امروز', 'مقدار باقیمانده', 'درصد پیشرفت تجمعی', 'توضیحات'],
-        rows: (() => {
-          const acts = dayProgress(c.activities, c.reports, c.lines, p.to, base)
-          const rows: Cell[][] = acts.map((r, i) => [{ v: i + 1, n: true }, { v: r.activity.title }, { v: r.activity.unit }, { v: r2(r.base), n: true }, { v: chainText(r.kmFrom) }, { v: chainText(r.kmTo) }, { v: r2(r.prev), n: true }, { v: r2(r.today), n: true }, { v: r2(r.cum), n: true }, { v: r2(r.remaining), n: true }, { v: pctS(r.pct), n: true }, { v: r.note }])
-          // every counter of the site minutes (the line workbench's forms), by wall thickness where the form splits it; a
-          // counter linked to a price-list activity is already in that activity's row above
-          let k = acts.length
-          for (const m of minuteRows(c.reports, c.lines, p.to, p.to, c.maps).filter((x) => !x.activityId)) {
-            rows.push([{ v: ++k, n: true }, { v: `${m.form} — ${m.metric}${m.group ? ` (${groupText(m.group)})` : ''}` }, { v: m.unit }, { v: '—' }, { v: m.period ? chainText(m.kmFrom) : '' }, { v: m.period ? chainText(m.kmTo) : '' }, { v: r2(m.prev), n: true }, { v: r2(m.period), n: true }, { v: r2(m.cum), n: true }, { v: '' }, { v: '' }, { v: '' }])
-          }
-          return rows
-        })(),
-        note: 'کارکرد = مقدار گزارش‌شده (تأییدشده با مقدار تأییدی و در انتظار بررسی)؛ ردیف‌های ردشده شمرده نمی‌شوند. ردیف‌های صورتجلسه‌ای که به فعالیت فهرست‌بها متصل‌اند در ردیف همان فعالیت آمده‌اند؛ «مقدار کل» بقیه پس از اتصال فرم به فعالیت (تنظیمات) نمایش داده می‌شود.' })
+      const groups = drSheet({ activities: c.activities, reports: c.reports, lines: c.lines, day: p.to, baseOf: base, maps: c.maps, totals: c.drTotals })
+      tables.push({ key: s, title: 'گزارش روزانهٔ عملیات اجرایی', page: true, head: DR_HEAD, heads: DR_HEADS, widths: DR_WIDTHS, rows: drRows(groups),
+        note: 'کارکرد = مقدار گزارش‌شده (تأییدشده با مقدار تأییدی و در انتظار بررسی)؛ صورتجلسه‌های پیش‌نویس و ردیف‌های ردشده شمرده نمی‌شوند. عملیات خط از صورتجلسه‌های میز کار خط به تفکیک ضخامت است؛ «مقدار کل» آن‌ها از فعالیت متصل در فهرست‌بها یا از «مقادیر کل برگهٔ روزانه» در گزارش‌ساز است.' })
       continue
     }
     if (s === 'dr_ops') {
@@ -196,13 +239,14 @@ export const DOC_STATUS_FA: Record<string, string> = { preview: 'پیش‌نما
  * control (revision history, distribution) closes the report.
  */
 export function renderReportHtml(r: BuiltReport, m: DocMeta): string {
-  const cell = (c: Cell) => `<td${c.n ? ' class="n"' : ''}>${typeof c.v === 'number' ? num(c.v) : esc(c.v)}</td>`
+  const cell = (c: Cell, th = false) => { const cls = [c.n ? 'n' : '', c.b ? 'b' : ''].filter(Boolean).join(' '), tag = th ? 'th' : 'td'
+    return `<${tag}${cls ? ` class="${cls}"` : ''}${c.rs && c.rs > 1 ? ` rowspan="${c.rs}"` : ''}${c.cs && c.cs > 1 ? ` colspan="${c.cs}"` : ''}>${typeof c.v === 'number' ? num(c.v) : esc(c.v)}</${tag}>` }
   const bands = (t: Table) => { const b = t.bands!; const head = `<tr><th class="sec">قسمت</th><th>${esc(t.head[1])}</th>${b.head.map((h) => `<th class="v">${esc(h)}</th>`).join('')}</tr>`
     return `<div class="bands">${b.bands.map((band) => `<table class="band"><thead>${head}</thead><tbody>${band.map((x) => `<tr${x.vals[0] ? ' class="on"' : ''}>${x.span ? `<td class="sec" rowspan="${x.span}"><span style="font-size:${sideFont(x.section, x.span, 14).toFixed(1)}px">${esc(x.section)}</span></td>` : ''}<td class="nm">${esc(x.name)}</td>${x.vals.map((v) => `<td class="v">${v ? num(v) : '·'}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('')}</div>
       <table class="tot"><tr><th>جمع کل</th>${b.head.map((h, i) => `<td><small>${esc(h)}</small><b>${num(b.total[i])}</b></td>`).join('')}</tr></table>` }
   let first = true
   const table = (t: Table) => { const brk = t.page && !first; first = false
-    return `<section${brk ? ' class="pg"' : ''}><h2>${esc(t.title)}</h2>${t.bands ? bands(t) : t.rows.length ? `<table class="grid"><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((row) => `<tr>${row.map(cell).join('')}</tr>`).join('')}</tbody></table>` : '<p class="empty">در این دوره داده‌ای ثبت نشده است.</p>'}${t.note ? `<p class="note">${esc(t.note)}</p>` : ''}</section>` }
+    return `<section${brk ? ' class="pg"' : ''}><h2>${esc(t.title)}</h2>${t.bands ? bands(t) : t.rows.length ? `<table class="grid${t.heads ? ' dr' : ''}">${t.widths ? `<colgroup>${t.widths.map((w) => `<col${w ? ` style="width:${w}"` : ''}>`).join('')}</colgroup>` : ''}<thead>${(t.heads ?? [t.head.map((v) => ({ v }))]).map((row) => `<tr>${row.map((c) => cell(c, true)).join('')}</tr>`).join('')}</thead><tbody>${t.rows.map((row) => `<tr>${row.map((c) => cell(c)).join('')}</tr>`).join('')}</tbody></table>` : '<p class="empty">در این دوره داده‌ای ثبت نشده است.</p>'}${t.note ? `<p class="note">${esc(t.note)}</p>` : ''}</section>` }
   const superseded = m.status === 'superseded'
   const P = m.parties ?? {}
   const logo = (k: 'employer' | 'consultant' | 'contractor') => (P[k]?.logo ? `<img src="${esc(P[k]!.logo)}" alt="${esc(P[k]!.name ?? '')}">` : P[k]?.name ? `<span class="pn">${esc(P[k]!.name)}</span>` : '')
@@ -220,7 +264,8 @@ export function renderReportHtml(r: BuiltReport, m: DocMeta): string {
 .info{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1.5px solid #222;border-bottom:0;margin-bottom:6px} .info>div{border-bottom:1.5px solid #222;border-inline-start:1px solid #999;padding:2px 6px;font-size:8.3pt} .info span{color:#444}
 .sg{width:100%;border-collapse:collapse;margin-top:6px} .sg th{border:1.5px solid #222;background:#f3f4f6;font-size:8.5pt;padding:3px;width:25%} .sg td{border:1.5px solid #222;height:58px}
 section.pg{break-before:page} h2{font-size:10.5pt;margin:6px 0 4px;text-align:center;background:#e5e7eb;border:1px solid #555;padding:3px}
-table.grid{width:100%;border-collapse:collapse;font-size:8pt} table.grid td{word-break:break-word} table.grid th:first-child{width:32px} table.grid tr{break-inside:avoid} table.grid th,table.grid td{border:1px solid #666;padding:2px 4px} table.grid th{background:#eef0f3;font-weight:700;font-size:8.5pt} td.n{text-align:center;font-variant-numeric:tabular-nums}
+table.grid{width:100%;border-collapse:collapse;font-size:8pt} table.grid td{word-break:break-word} table.grid thead tr:first-child th:first-child{width:32px} table.grid tr{break-inside:avoid} table.grid th,table.grid td{border:1px solid #666;padding:2px 4px} table.grid th{background:#eef0f3;font-weight:700;font-size:8.5pt} td.n{text-align:center;font-variant-numeric:tabular-nums} table.grid .b{font-weight:700;background:#f6f7f9}
+table.dr{font-size:7.6pt;table-layout:fixed} table.dr th{font-size:7.8pt;vertical-align:middle} table.dr td{padding:1px 3px;vertical-align:middle} table.dr td[rowspan]{text-align:center} table.dr td.n{white-space:nowrap}
 .bands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start} .band{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.6pt}
 .band th,.band td{border:1px solid #555;padding:1px 2px;height:14px;line-height:1.2} .band th{background:#e5e7eb} .band .v{width:8.5%;text-align:center} .band th.v{writing-mode:vertical-rl;transform:rotate(180deg);height:40px;padding:2px 0}
 .band .sec{width:9%;padding:0;background:#f9fafb;overflow:hidden} .band td.sec span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);margin:auto;font-weight:700;padding:1px 0;line-height:1.1;max-height:100%} .band .nm{white-space:normal;word-break:break-word;line-height:1.12} .band td{height:auto} .band tr.on td{font-weight:700}
