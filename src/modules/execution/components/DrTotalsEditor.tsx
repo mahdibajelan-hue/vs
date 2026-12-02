@@ -32,8 +32,8 @@ export function DrTotalsEditor({ groups, totals, canEdit, onSave }: {
     }
     // a total from a price-list activity linked to the counter (shown as the hint; a total typed here comes first)
     const linked = new Map<string, number>()
-    for (const s of g?.subs ?? []) for (const l of s.lines) if (l.from === 'link' && l.total != null) linked.set(l.key, l.total)
-    return { p: { form: op.key, title: op.title }, ms: ms.map((m) => ({ key: m.key, unit: m.unit, groupBy: thick })), thick, thks: [...thks].sort((a, b) => Number(a) - Number(b)), linked }
+    for (const s of g?.subs ?? []) for (const l of s.lines) if ((l.from === 'link' || l.from === 'list') && l.total != null) linked.set(l.key, l.total)
+    return { op, p: { form: op.key, title: op.title }, ms: ms.map((m) => ({ key: m.key, unit: m.unit, groupBy: thick })), thick, thks: [...thks].sort((a, b) => Number(a) - Number(b)), linked }
   }), [groups, totals, added])
   const val = (k: string) => (k in draft ? draft[k] : totals[k] ? String(totals[k]) : '')
   const dirty = Object.keys(draft).length > 0
@@ -43,22 +43,22 @@ export function DrTotalsEditor({ groups, totals, canEdit, onSave }: {
     setBusy(true); const ok = await onSave(changes); setBusy(false)
     if (ok) { setDraft({}); setMsg('ذخیره شد.') } else setMsg('ذخیره نشد.')
   }
-  const input = (k: string, linked: Map<string, number>, ph = '') => <input title={linked.has(k) ? 'خالی: مقدار فعالیت متصل در فهرست‌بها' : undefined} type="text" inputMode="decimal" dir="ltr" value={val(k)} placeholder={linked.has(k) ? linked.get(k)!.toLocaleString('fa-IR') : ph} disabled={!canEdit} onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))} aria-label="مقدار کل" />
+  const input = (k: string, linked: Map<string, number>, ph = '') => <input title={linked.has(k) ? 'خالی: مقدار پیمان از فهرست‌بها' : undefined} type="text" inputMode="decimal" dir="ltr" value={val(k)} placeholder={linked.has(k) ? linked.get(k)!.toLocaleString('fa-IR') : ph} disabled={!canEdit} onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))} aria-label="مقدار کل" />
   return (
     <details className="im-card drt">
       <summary><b>مقادیر کل برگهٔ روزانه</b> <small className="sub">مقدار کل عملیات خط به تفکیک ضخامت؛ مبنای «مقدار باقیمانده» و «درصد پیشرفت» گزارش روزانه</small></summary>
       <div className="drt-list">
-        {rows.map(({ p, ms, thick, thks, linked }) => {
+        {rows.map(({ op, p, ms, thick, thks, linked }) => {
           const id = p.form
           return (
             <section key={id} className="drt-op">
               <header><b>{p.title}</b></header>
-              <div className="drt-row drt-units"><span>{thick ? 'ضخامت' : ''}</span>{ms.map((m) => <small key={m.key}>{m.unit}</small>)}</div>
+              <div className="drt-row drt-units"><span>{thick ? (op.groupLabel ? 'نوع' : 'ضخامت') : ''}</span>{ms.map((m) => <small key={m.key}>{m.unit}</small>)}</div>
               {thick && thks.map((t) => (
-                <div key={t} className="drt-row"><span dir="ltr">{faT(t)}″</span>{ms.map((m) => <label key={m.key}>{input(totalKey(p.form, m.key, m.groupBy ? t : ''), linked)}</label>)}</div>
+                <div key={t} className="drt-row"><span dir={op.groupLabel ? undefined : 'ltr'}>{op.groupLabel ? op.groupLabel(t) : `${faT(t)}″`}</span>{ms.map((m) => <label key={m.key}>{input(totalKey(p.form, m.key, m.groupBy ? t : ''), linked)}</label>)}</div>
               ))}
               <div className="drt-row drt-sum"><span>{thick && thks.length ? 'مجموع' : 'کل'}</span>{ms.map((m) => <label key={m.key}>{input(totalKey(p.form, m.key, ''), linked, thick && thks.length ? 'جمع ضخامت‌ها' : '')}</label>)}</div>
-              {thick && canEdit && (
+              {thick && canEdit && !op.groupLabel && (
                 <div className="drt-add">
                   <input type="text" inputMode="decimal" dir="ltr" placeholder="0.406" value={newThk[id] ?? ''} onChange={(e) => setNewThk((x) => ({ ...x, [id]: e.target.value }))} aria-label={`ضخامت تازه برای ${p.title}`} />
                   <button type="button" className="im-btn im-btn-sm" onClick={() => { const t = thkKey(toLatin(newThk[id] ?? '')); if (!t || !Number.isFinite(Number(t)) || Number(t) <= 0) return; setAdded((x) => ({ ...x, [id]: [...(x[id] ?? []), t] })); setNewThk((x) => ({ ...x, [id]: '' })) }}><Plus size={12} /> ضخامت</button>

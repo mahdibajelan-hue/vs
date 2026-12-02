@@ -33,7 +33,7 @@ const g = drSheet({ activities, reports, lines, day, baseOf: (a) => ({ tr1: 5000
 
 // the sheet's rows, row for row as the site prints them — every row each day, then the stations and the crossings
 assert.deepEqual(g.map((x) => x.title), [...DR_OPS.filter((o) => !o.optional).map((o) => o.title), 'ایستگاه لانچر', 'عبور از موانع'])
-assert.deepEqual(g.slice(0, 4).map((x) => x.title), ['برداشت اولیه مسیر', 'نقشه برداری و پیاده سازی مسیر', 'تسطیح و رگلاژ مسیر', 'حفاری کانال'])
+assert.deepEqual(g.slice(0, 4).map((x) => x.title), ['برداشت اولیه مسیر', 'نقشه برداری و پیاده سازی مسیر', 'مسیرسازی (تسطیح و رگلاژ مسیر)', 'حفاری کانال'])
 // trenching: the two price-list rows of it added up as one line (the same unit written two ways); the surcharge left out
 const tr = g.find((x) => x.key === 'trench')
 assert.deepEqual(tr.subs[0].lines.map((x) => [x.prev, x.today, x.cum, x.total]), [[1000, 200, 1200, 6000]])

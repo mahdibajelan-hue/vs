@@ -1543,3 +1543,25 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
 .lw-livebar b { display: inline-flex; gap: 6px; align-items: center; font-size: 13.5px; }
 .lw-livebar label { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; }
 .lw-livebar small { flex-basis: 100%; color: var(--im-muted); font-size: 11.5px; }
+
+/* «مسیرسازی» and «حفاری کانال»: the step's table, the day's entry with its volume, today's stretches */
+.ew { display: grid; gap: 12px; }
+.ew-table, .ew-today-list { padding: 12px 14px; display: grid; gap: 8px; }
+.ew-table > header, .ew-today-list > header { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
+.ew-table > header b, .ew-today-list > header b { font-size: 14px; } .ew-table > header small { color: var(--im-muted); font-size: 11.5px; }
+.ew-scroll { overflow-x: auto; }
+.ew table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 640px; }
+.ew th { text-align: start; font-size: 11.5px; font-weight: 700; color: var(--im-muted); padding: 6px 8px; border-bottom: 1px solid var(--im-line); white-space: nowrap; }
+.ew td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--im-line) 60%, transparent); }
+.ew td.n { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.ew td.ew-today { color: #0e9f6e; }
+.ew tr.ew-sum td { font-weight: 800; background: color-mix(in srgb, var(--im-text) 4%, transparent); }
+.ew tr.ew-len td { color: var(--im-muted); }
+.ew-pct { display: flex; gap: 8px; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ew-bar { display: inline-block; width: 70px; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--im-text) 10%, transparent); overflow: hidden; }
+.ew-bar i { display: block; height: 100%; background: #0e9f6e; border-radius: inherit; }
+.ew-entry legend { display: inline-flex; gap: 6px; align-items: center; font-weight: 800; }
+.ew-calc { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #0e9f6e 8%, var(--im-panel)); font-size: 13px; }
+.ew-calc b { font-variant-numeric: tabular-nums; font-size: 14.5px; }
+.ew-calc .im-btn { margin-inline-start: auto; }
+.ew-hint { color: var(--im-muted); font-size: 11.5px; }

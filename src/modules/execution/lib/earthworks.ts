@@ -1,0 +1,95 @@
+import type { Activity } from '../types'
+
+/**
+ * The earthworks before the pipe: route preparation («مسیرسازی») and trench excavation («حفاری کانال»).
+ *
+ * Trench: each day's stretch is written with its length (from the chainage), width and depth, and the share of rock in
+ * it; the volume is L × W × D, split into soft ground and rock by that share. Route: the volume between two cross
+ * sections (نیم‌رخ) is their average area × the length between them (average end area), classed by the ground type of
+ * the GSI classification, 1 to 8. The contract quantities come from the price list: the trench rows in soft and in rocky
+ * ground, and the excavation rows «خاکبرداری در زمین نوع I … VIII».
+ */
+const r2 = (x: number) => Math.round(x * 100) / 100
+
+export interface TrenchInput { sec: string; kmFrom: number; kmTo: number; widthM: number; depthM: number; rockPct: number; remark: string }
+export function trenchRow(x: TrenchInput): Record<string, unknown> {
+  const a = Math.min(x.kmFrom, x.kmTo), b = Math.max(x.kmFrom, x.kmTo), L = (b - a) * 1000
+  const vol = L * x.widthM * x.depthM, pct = Math.min(100, Math.max(0, x.rockPct))
+  const row: Record<string, unknown> = { kmFrom: Math.round(a * 1000) / 1000, kmTo: Math.round(b * 1000) / 1000, lengthM: r2(L), widthM: x.widthM, depthM: x.depthM, volM3: r2(vol), rockPct: pct, rockM3: r2(vol * pct / 100), soilM3: r2(vol * (100 - pct) / 100) }
+  if (x.sec.trim()) row.sec = x.sec.trim()
+  if (x.remark.trim()) row.remark = x.remark.trim()
+  return row
+}
+
+export interface RouteInput { kmFrom: number; kmTo: number; areaFrom: number; areaTo: number; gsi: number; remark: string }
+/** average end area: the mean of the two cross sections' areas × the length between them */
+export function routeRow(x: RouteInput): Record<string, unknown> {
+  const a = Math.min(x.kmFrom, x.kmTo), b = Math.max(x.kmFrom, x.kmTo), L = (b - a) * 1000
+  const row: Record<string, unknown> = { kmFrom: Math.round(a * 1000) / 1000, kmTo: Math.round(b * 1000) / 1000, lengthM: r2(L), areaFrom: x.areaFrom, areaTo: x.areaTo, volM3: r2(((x.areaFrom + x.areaTo) / 2) * L), gsi: String(Math.round(x.gsi)) }
+  if (x.remark.trim()) row.remark = x.remark.trim()
+  return row
+}
+
+/** the ground types of the GSI classification */
+export const GSI_TYPES = [1, 2, 3, 4, 5, 6, 7, 8]
+const ROMAN: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 }
+export const gsiLabel = (g: string | number) => `نوع ${Number(g).toLocaleString('fa-IR')} (${Object.keys(ROMAN).find((k) => ROMAN[k] === Number(g)) ?? g})`
+const isSurcharge = (a: Pick<Activity, 'title' | 'parentActivityId'>) => !!a.parentActivityId || /^\s*اضافه\s*بها/.test(a.title ?? '')
+const faDigit = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+
+/** a price-list row of trench excavation: in rock or in soft ground (null: not trench excavation) */
+export function trenchGround(a: Pick<Activity, 'title' | 'parentActivityId'>): 'soil' | 'rock' | null {
+  const t = a.title ?? ''
+  if (isSurcharge(a) || !/حفاری\s*کانال|کانال\s*کنی|کندن\s*کانال/.test(t)) return null
+  return /سنگی/.test(t) && !/غیر\s*سنگی/.test(t) ? 'rock' : 'soil'
+}
+/** a price-list row of excavation by ground type («خاکبرداری در زمین نوع III …»): its type 1–8 (null: none) */
+export function gsiOf(a: Pick<Activity, 'title' | 'parentActivityId'>): number | null {
+  const t = faDigit(a.title ?? '')
+  if (isSurcharge(a) || !/خاک\s*برداری|خاکبرداری|گودبرداری/.test(t)) return null
+  const m = /نوع\s*(VIII|VII|VI|IV|V|III|II|I|[1-8])(?![A-Za-z0-9])/.exec(t)
+  return m ? ROMAN[m[1]] ?? Number(m[1]) : null
+}
+
+/** the contract quantities: the trench in soft ground and in rock, the excavation of each ground type */
+export function contractTotals(acts: Activity[], baseOf: (a: Activity) => number) {
+  const trench = { soil: 0, rock: 0 }, gsi = new Map<number, number>()
+  for (const a of acts) {
+    if (a.active === false) continue
+    const t = trenchGround(a); if (t) trench[t] += baseOf(a)
+    const g = gsiOf(a); if (g) gsi.set(g, (gsi.get(g) ?? 0) + baseOf(a))
+  }
+  return { trench, gsi }
+}
+
+export interface EarthRow { key: string; label: string; unit: string; total: number | null; prev: number; today: number; cum: number }
+interface LineLite { reportId: string; status: string; detail: Record<string, unknown> }
+interface ReportLite { id: string; formKey: string; reportDate: string; status: string; completionOf?: string | null }
+const counted = (r: ReportLite) => r.status !== 'draft' && r.status !== 'incomplete' && r.status !== 'rejected' && !r.completionOf
+const num = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
+
+/**
+ * The step's table: for each class (soft ground / rock; or each ground type) the contract quantity, the work before
+ * the day, on the day and to date. Today's own minute counts while it is still a draft (it is being written now);
+ * earlier days count once sent or approved.
+ */
+export function earthTable(form: 'trench' | 'route', lines: LineLite[], reports: ReportLite[], day: string, totals: ReturnType<typeof contractTotals>): EarthRow[] {
+  const rep = new Map(reports.filter((r) => r.formKey === form && r.reportDate <= day && (r.reportDate === day ? r.status !== 'rejected' : counted(r))).map((r) => [r.id, r]))
+  const add = (m: Map<string, [number, number]>, k: string, v: number, today: boolean) => { const x = m.get(k) ?? [0, 0]; x[today ? 1 : 0] += v; m.set(k, x) }
+  const by = new Map<string, [number, number]>()
+  for (const l of lines) {
+    const r = rep.get(l.reportId); if (!r || l.status === 'rejected') continue
+    const t = r.reportDate === day, d = l.detail
+    if (form === 'trench') { add(by, 'length', num(d.lengthM), t); add(by, 'soil', num(d.soilM3), t); add(by, 'rock', num(d.rockM3), t) }
+    else { add(by, `g${num(d.gsi)}`, num(d.volM3), t); add(by, 'length', num(d.lengthM), t) }
+  }
+  const row = (key: string, label: string, unit: string, total: number | null): EarthRow => { const [p, t] = by.get(key) ?? [0, 0]; return { key, label, unit, total, prev: p, today: t, cum: p + t } }
+  if (form === 'trench') {
+    const soil = row('soil', 'حفاری در خاک نرم', 'مترمکعب', totals.trench.soil || null), rock = row('rock', 'حفاری در زمین سنگی', 'مترمکعب', totals.trench.rock || null)
+    const sum: EarthRow = { key: 'vol', label: 'جمع حجم حفاری', unit: 'مترمکعب', total: (totals.trench.soil + totals.trench.rock) || null, prev: soil.prev + rock.prev, today: soil.today + rock.today, cum: soil.cum + rock.cum }
+    return [soil, rock, sum, row('length', 'طول کانال حفاری‌شده', 'متر', null)]
+  }
+  const types = GSI_TYPES.filter((g) => totals.gsi.has(g) || by.has(`g${g}`)).map((g) => row(`g${g}`, `خاکبرداری ${gsiLabel(g)}`, 'مترمکعب', totals.gsi.get(g) ?? null))
+  const all = [...totals.gsi.values()].reduce((s, x) => s + x, 0)
+  return [...types, { key: 'vol', label: 'جمع حجم مسیرسازی', unit: 'مترمکعب', total: all || null, prev: types.reduce((s, x) => s + x.prev, 0), today: types.reduce((s, x) => s + x.today, 0), cum: types.reduce((s, x) => s + x.cum, 0) }, row('length', 'طول مسیر ساخته‌شده', 'متر', null)]
+}

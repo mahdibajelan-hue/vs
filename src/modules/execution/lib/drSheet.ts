@@ -1,5 +1,6 @@
 import { FORMS, type MetricDef } from './formCatalog'
 import { dayProgress } from './dailyDr'
+import { gsiLabel, gsiOf, trenchGround } from './earthworks'
 import type { Activity, FormMap, Report, ReportLine } from '../types'
 
 /**
@@ -29,9 +30,12 @@ export interface DrGroup { key: string; title: string; subs: DrSub[]; kind: 'min
 
 type Src = { form: string; metric: string }
 /** a unit of an operation counted from the minutes: the first of its sources that has rows is the one counted */
-export interface DrUnit { key: string; unit: string; src: Src[]; /** a row that is not this unit's work (a repair's second film) */ skip?: (d: Record<string, unknown>) => boolean }
+export interface DrUnit { key: string; unit: string; src: Src[]; /** a row that is not this unit's work (a repair's second film) */ skip?: (d: Record<string, unknown>) => boolean
+  /** the price-list rows whose quantity is this unit's total (of a group, or of all: null) — the contract quantity */ contract?: (a: Activity, group: string | null) => boolean }
 type Match = (a: Activity) => boolean
-export interface DrOp { key: string; title: string; units?: DrUnit[]; match?: Match; unit?: string; optional?: boolean }
+export interface DrOp { key: string; title: string; units?: DrUnit[]; match?: Match; unit?: string; optional?: boolean
+  /** the sub-rows' names when the minute is grouped by something else than wall thickness (the ground type of the route), and the groups always listed */
+  groupLabel?: (g: string) => string; groupsOf?: (acts: Activity[]) => string[] }
 
 const t = (r: RegExp): Match => (a) => r.test(a.title ?? '')
 const ch = (r: RegExp): Match => (a) => r.test(a.chapter ?? '')
@@ -42,8 +46,13 @@ const u = (key: string, unit: string, ...src: [string, string][]): DrUnit => ({ 
 export const DR_OPS: DrOp[] = [
   { key: 'clear', title: 'برداشت اولیه مسیر', unit: 'متر', match: any(t(/برداشت\s*(اولیه|خاک\s*نباتی|لایه|بوته)|پاک\s*سازی\s*مسیر|ریشه\s*کنی|قطع\s*(درخت|اشجار)/), ch(/تخریب/)) },
   { key: 'survey', title: 'نقشه برداری و پیاده سازی مسیر', unit: 'متر', match: t(/نقشه\s*برداری|پیاده\s*سازی/) },
-  { key: 'grade', title: 'تسطیح و رگلاژ مسیر', unit: 'متر', match: t(/تسطیح|رگلاژ|راه\s*دسترسی|جاده\s*دسترسی/) },
-  { key: 'trench', title: 'حفاری کانال', unit: 'متر', match: t(/حفاری\s*کانال|کانال\s*کنی|کندن\s*کانال|پروفیله/) },
+  // route preparation from the minute «مسیرسازی»: the volume by ground type (GSI 1–8), each type's contract quantity from
+  // the price list's «خاکبرداری در زمین نوع …» rows
+  { key: 'grade', title: 'مسیرسازی (تسطیح و رگلاژ مسیر)', units: [{ ...u('vol', 'مترمکعب', ['route', 'vol']), contract: (a, g) => { const x = gsiOf(a); return x != null && (g == null || String(x) === g) } }, u('length', 'متر', ['route', 'length'])],
+    match: any((a) => gsiOf(a) != null, t(/تسطیح|رگلاژ|راه\s*دسترسی|جاده\s*دسترسی/)), groupLabel: (g) => (g ? gsiLabel(g) : 'نوع نامشخص'), groupsOf: (acts) => [...new Set(acts.map((a) => gsiOf(a)).filter((x): x is number => x != null))].map(String) },
+  // trench excavation from the minute «حفاری کانال»: soft ground and rock, each with its contract quantity, and the length
+  { key: 'trench', title: 'حفاری کانال', units: [{ ...u('soil', 'مترمکعب خاک نرم', ['trench', 'soil']), contract: (a) => trenchGround(a) === 'soil' }, { ...u('rock', 'مترمکعب سنگی', ['trench', 'rock']), contract: (a) => trenchGround(a) === 'rock' }, u('length', 'متر', ['trench', 'length'])],
+    match: any((a) => trenchGround(a) != null, t(/پروفیله/)) },
   { key: 'pipe_entry', title: 'ورود لوله', units: [u('joints', 'شاخه', ['pipe_entry', 'joints']), u('length', 'متر', ['pipe_entry', 'length'])], match: t(/(حمل|تخلیه)\S*\s+(\S+\s+){0,2}لوله/) },
   { key: 'string', title: 'ریسه لوله', units: [u('joints', 'شاخه', ['string', 'joints']), u('length', 'متر', ['string', 'length'])], match: any(ch(/ریسه/), t(/^\s*ریسه/)) },
   { key: 'welding', title: 'خم کاری و جوشکاری لوله', units: [u('joints', 'سرجوش', ['welding', 'joints']), u('len', 'متر', ['welding', 'len'])], match: any(ch(/جوشکاری\s*خط\s*لوله/), t(/خم\s*زدن|جوشکاری\s*لوله|خمکاری/)) },
@@ -162,7 +171,9 @@ export function drSheet({ activities, reports, lines, day, baseOf, maps = [], to
     const thick = units.some((x) => x.m.groupBy)
     const gOf = (m: MetricDef, d: Record<string, unknown>) => (m.groupBy ? thkKey(d[m.groupBy]) : '')
     const groups = new Set<string>()
-    for (const x of units) for (const { l } of x.rows) if (!x.m.where || String(l.detail[x.m.where.field] ?? '') === x.m.where.eq) groups.add(gOf(x.m, l.detail))
+    // the groups come from the units split by them (a unit not split, as the route's length, adds none)
+    for (const x of units) if (!thick || x.m.groupBy) for (const { l } of x.rows) if (!x.m.where || String(l.detail[x.m.where.field] ?? '') === x.m.where.eq) groups.add(gOf(x.m, l.detail))
+    if (thick && op.groupsOf) for (const g of op.groupsOf(linked)) groups.add(g)
     if (thick) for (const k of Object.keys(totals)) { const [ok, uk, g] = k.split('|'); if (ok === op.key && g && units.some((x) => x.u.key === uk) && totals[k] > 0) groups.add(g) }
     const keys = [...groups].sort(byThk)
     const line = (x: (typeof units)[number], g: string | null): DrLine => {
@@ -179,20 +190,28 @@ export function drSheet({ activities, reports, lines, day, baseOf, maps = [], to
       }
       const key = totalKey(op.key, x.u.key, g ?? '')
       const a = linkOf(x.form, x.m.key, g ?? '') ?? (g != null && keys.length === 1 ? linkOf(x.form, x.m.key, '') : null)
-      const total = totals[key] > 0 ? totals[key] : a ? baseOf(a) : null
-      return { unit: x.u.unit, total, kmFrom, kmTo, prev, today, cum: prev + today, note: '', key, from: totals[key] > 0 ? 'set' : a ? 'link' : null }
+      // the contract quantity from the price list's rows of this unit (and group)
+      const cs = x.u.contract ? linked.filter((c) => x.u.contract!(c, g)) : []
+      const fromList = cs.length ? cs.reduce((t, c) => t + baseOf(c), 0) : null
+      const total = totals[key] > 0 ? totals[key] : a ? baseOf(a) : fromList
+      return { unit: x.u.unit, total, kmFrom, kmTo, prev, today, cum: prev + today, note: '', key, from: totals[key] > 0 ? 'set' : a ? 'link' : fromList != null ? 'list' : null }
     }
     const subs: DrSub[] = []
     if (thick && keys.some((k) => k !== '')) {
-      for (const g of keys) subs.push({ label: g || 'ضخامت نامشخص', lines: units.map((x) => line(x, x.m.groupBy ? g : null)) })
-      if (keys.length > 1) subs.push({ label: 'مجموع', sum: true, lines: units.map((x, i) => {
+      // each group shows the units split by it; a unit not split (the route's length) is written once, on the total
+      const split = units.filter((x) => x.m.groupBy), whole = units.filter((x) => !x.m.groupBy)
+      const per = keys.map((g) => ({ label: op.groupLabel ? op.groupLabel(g) : g || 'ضخامت نامشخص', lines: split.map((x) => line(x, g)) }))
+      subs.push(...per)
+      if (keys.length > 1) subs.push({ label: 'مجموع', sum: true, lines: [...split.map((x, i) => {
         const s = line(x, null)
-        if (s.total == null) { const parts = subs.map((p) => p.lines[i].total); if (parts.every((v) => v != null)) { s.total = parts.reduce((a, v) => a + (v ?? 0), 0); s.from = 'sum' } }
+        if (s.total == null) { const parts = per.map((p) => p.lines[i].total); if (parts.every((v) => v != null)) { s.total = parts.reduce((a, v) => a + (v ?? 0), 0); s.from = 'sum' } }
         return s
-      }) })
+      }), ...whole.map((x) => line(x, null))] })
+      else if (whole.length) subs[subs.length - 1].lines.push(...whole.map((x) => line(x, null)))
     } else subs.push({ label: '', lines: units.map((x) => line(x, null)) })
     if (op.optional && !subs.some((s) => s.lines.some((x) => x.cum > 0 || x.total != null))) continue
-    out.push({ key: op.key, title: op.title, kind: 'minutes', subs, thick })
+    // a grouping by something else than wall thickness keeps its names as they are
+    out.push({ key: op.key, title: op.title, kind: 'minutes', subs, thick: thick && !op.groupLabel })
   }
 
   // each station: its disciplines in percent of the work (weighted by each row's amount)

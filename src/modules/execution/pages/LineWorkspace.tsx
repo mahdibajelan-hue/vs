@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ArrowDownToLine, Check, ClipboardList, Grid3x3, Layers2, Link2, FileSearch, PenLine, Truck, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Mountain, Repeat, Search, Shovel, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
+import { ArrowDownToLine, Check, ClipboardList, Grid3x3, Layers2, Link2, FileSearch, PenLine, Truck, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Mountain, Pickaxe, Repeat, Search, Shovel, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useExecutionStore, type ResourceInput } from '../store/useExecutionStore'
@@ -25,6 +25,8 @@ import { EQUIP_CATALOG, MAN_CATALOG } from '../lib/resourceCatalog'
 import { CoatSheet, COAT_MATERIALS } from '../components/CoatSheet'
 import { SectionLengths } from '../components/SectionLengths'
 import { SiteStage } from '../components/SiteStage'
+import { EarthStage } from '../components/EarthStage'
+import { contractTotals, earthTable } from '../lib/earthworks'
 import { liveBoundary, tieBoundaries, tieCoatKey, tieCoats, tieInRow, tieTitle } from '../lib/tieIn'
 import { GroundStage } from '../components/GroundStage'
 import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, recordedItems, sectionsLeft, type GroundLayer, type RockZone } from '../lib/groundWork'
@@ -32,12 +34,14 @@ import { ReportEditor } from '../components/ReportEditor'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
 
-type Mode = 'site' | 'plan' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat' | 'lower' | 'tiein' | 'tiecoat' | 'sand' | 'rock' | 'geotex' | 'backfill' | 'geogrid'
+type Mode = 'site' | 'plan' | 'route' | 'trench' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat' | 'lower' | 'tiein' | 'tiecoat' | 'sand' | 'rock' | 'geotex' | 'backfill' | 'geogrid'
 type JointMode = 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat'
 /** the steps of the line, in the order the work goes; each has its colour, used again on the joints' marks */
 const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse; c: string }[] = [
   { id: 'site', form: 'work', label: 'وضعیت کارگاه', hint: 'شروع روز: گزارش وضعیت کارگاه (نیروی انسانی، ماشین‌آلات، توقف‌ها و HSE، شرح عملیات و برنامهٔ روز آتی)', icon: ClipboardList, c: '#0ea5e9' },
   { id: 'plan', form: '', label: 'سکشن‌بندی', hint: 'محل برش سکشن‌ها روی کیلومتراژ: از کجا شروع شود، هر سکشن چند متر و حداکثر چند سرجوش', icon: Ruler, c: '#6366f1' },
+  { id: 'route', form: 'route', label: 'مسیرسازی', hint: 'حجم مسیرسازی از روی نیم‌رخ‌ها: میانگین مساحت نیم‌رخ ابتدا و انتها × طول بازه، به تفکیک نوع زمین (GSI ۱ تا ۸)؛ مقدار پیمان هر نوع از ردیف‌های خاکبرداری فهرست‌بها', icon: Mountain, c: '#a3a35c' },
+  { id: 'trench', form: 'trench', label: 'حفاری کانال', hint: 'طول، عرض و عمق کانال هر روز و درصد زمین سنگی؛ حجم حفاری به تفکیک خاک نرم و سنگی، با مقدار پیمان هر کدام از فهرست‌بها', icon: Pickaxe, c: '#9a6b3f' },
   { id: 'entry', form: 'pipe_entry', label: 'ورود لوله', hint: 'کامیون‌ها و تریلی‌هایی که لوله را از کارخانهٔ پوشش می‌آورند: بار هر کامیون با طول و ضخامت بارنامه در دپو تخلیه می‌شود', icon: Truck, c: '#2563eb' },
   { id: 'string', form: 'string', label: 'ریسه از دپو', hint: 'لوله‌ها را دسته‌ای از دپو بردارید و روی خط بچینید', icon: Warehouse, c: '#14b8a6' },
   { id: 'bend', form: 'bend', label: 'خمکاری', hint: 'لوله را روی خط پیدا کنید، جهت و زاویهٔ خم را بزنید', icon: Spline, c: '#ec4899' },
@@ -218,6 +222,14 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
       {!canRecord && <p className="im-card lw-ro">نقش شما در این پروژه ثبت گزارش ندارد؛ می‌توانید خط را ببینید.</p>}
 
       <div className="lw-stage" key={mode}>
+        {(mode === 'route' || mode === 'trench') && (() => {
+          const rows = minute ? (m.linesByReport.get(minute.id) ?? []).filter((l) => l.status !== 'rejected').map((l) => l.detail) : []
+          const mine = m.reports.filter((r) => r.projectId === projectId && r.formKey === mode && r.status !== 'rejected').map((r) => r.id)
+          const ends = mine.flatMap((id) => (m.linesByReport.get(id) ?? []).map((l) => Number(l.detail.kmTo))).filter((x) => Number.isFinite(x))
+          return <EarthStage key={`${mode}|${date}|${front}`} form={mode} table={earthTable(mode, m.lines, m.reports.filter((r) => r.projectId === projectId), date, contractTotals(m.activities, (a) => m.baseOf(a, date)))}
+            today={minute ? { rows, reportNo: minute.reportNo, reportId: minute.id } : null} nextKm={ends.length ? Math.max(...ends) : null} disabled={!canRecord || busy} onOpen={setPaper}
+            onSave={(row) => commit(mode, [row], mode === 'trench' ? `حفاری ${fa(Number(row.lengthM))} متر کانال (${fa(Number(row.volM3))} مترمکعب)` : `مسیرسازی ${fa(Number(row.lengthM))} متر (${fa(Number(row.volM3))} مترمکعب)`)} />
+        })()}
         {mode === 'site' && <SiteStage m={m} projectId={projectId} reports={m.reports.filter((r) => r.projectId === projectId)} date={date} front={front} canRecord={canRecord} onOpen={setEdit} onCreate={(k) => void createAndEdit(k)} />}
         {mode === 'plan' && <PlanStage plan={plan} saved={!!m.settings.sectionPlan} strung={strung} recorded={recorded} canPlan={ex.can(projectId, 'configure')}
           onSave={async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'سکشن‌بندی پروژه ذخیره شد.' } : { ok: false, text: 'سکشن‌بندی ذخیره نشد.' }); return ok }} onNext={() => setMode('string')} />}
@@ -266,7 +278,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
         {mode === 'tiecoat' && (ties.some((b) => b.done)
           ? <TieCoatStage key={`${date}|${front}`} boundaries={ties} coats={coatsOfTies} carried={coatCarried} disabled={!canRecord || busy} onOpen={setPaper}
               onCoat={(xs) => commit('fj_coating', xs.map(({ b, x }) => coatRow({ sec: `${b.from}-${b.to}`, no: b.done!.weldNo }, x)), `پوشش ${fa(xs.length)} سرجوش تای‌این`)} />
-          : <p className="gw-empty im-card">هنوز سرجوش تای‌اینی ثبت نشده؛ پس از ثبت در گام «اتصال نهایی» این‌جا برای پوشش می‌آید.</p>)}
+          : <p className="gw-empty im-card">هنوز سرجوش کانکشن یا تای‌اینی ثبت نشده؛ پس از ثبت در گام «کانکشن و تای‌این» این‌جا برای پوشش می‌آید.</p>)}
         {(mode === 'sand' || mode === 'rock' || mode === 'geotex' || mode === 'backfill' || mode === 'geogrid') && (
           <GroundStage key={mode} layers={(mode === 'backfill' ? ['backfill', 'bund'] : [mode]) as GroundLayer[]} sections={sections} lowered={mode === 'rock' || mode === 'geotex' ? new Set(sections.map((v) => String(v.sec))) : lowSet} done={ground} zones={mode === 'geotex' || mode === 'geogrid' ? bedZones : zones}
             canZones={ex.can(projectId, 'configure')} disabled={!canRecord || busy} onOpen={setPaper}
