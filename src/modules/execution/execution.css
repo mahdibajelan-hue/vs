@@ -1565,3 +1565,30 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
 .ew-calc b { font-variant-numeric: tabular-nums; font-size: 14.5px; }
 .ew-calc .im-btn { margin-inline-start: auto; }
 .ew-hint { color: var(--im-muted); font-size: 11.5px; }
+
+/* «مسیرسازی»: the chainage bar, the ground-type chips */
+.rt-board { padding: 12px 14px; display: grid; gap: 8px; }
+.rt-board > header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.rt-board > header b { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.rt-nav { display: inline-flex; gap: 6px; align-items: center; }
+.rt-svgwrap { border-radius: 12px; background: var(--im-panel-2); border: 1px solid var(--im-line); padding: 4px 6px; }
+.rt-svg { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; user-select: none; }
+.rt-track { fill: color-mix(in srgb, var(--im-text) 7%, transparent); stroke: color-mix(in srgb, var(--im-text) 14%, transparent); }
+.rt-span { stroke: rgba(255, 255, 255, .55); stroke-width: 1; cursor: pointer; transition: opacity 160ms ease-out; }
+.rt-span.today { stroke: var(--im-text); stroke-dasharray: 4 3; stroke-width: 1.5; }
+.rt-span.hover { opacity: .8; }
+.rt-sel { fill: color-mix(in srgb, #0ea5e9 22%, transparent); stroke: #0ea5e9; stroke-width: 2; pointer-events: none; }
+.rt-sel.bad { fill: color-mix(in srgb, #ef4444 20%, transparent); stroke: #ef4444; }
+.rt-mark { stroke: #0ea5e9; stroke-width: 2; pointer-events: none; }
+.rt-sec line { stroke: #f97316; stroke-width: 1.5; stroke-dasharray: 3 3; } .rt-sec text { fill: #f97316; font-size: 12px; font-weight: 700; }
+.rt-tick line { stroke: var(--im-muted); } .rt-tick text { fill: var(--im-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.rt-legend { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12px; }
+.rt-legend span { display: inline-flex; gap: 4px; align-items: center; } .rt-legend i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+.rt-legend small { color: var(--im-muted); flex-basis: 100%; }
+.rt-hover { margin: 0; font-size: 12.5px; color: var(--im-muted); }
+.rt-gsi { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.rt-gsi button { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--im-line); background: var(--im-panel); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; transition: transform 140ms ease-out, border-color 160ms ease; }
+.rt-gsi button:active { transform: scale(.97); }
+.rt-gsi button i { width: 16px; height: 16px; border-radius: 5px; background: var(--g); flex: none; }
+.rt-gsi button.on { border-color: var(--g); box-shadow: 0 0 0 2px color-mix(in srgb, var(--g) 45%, transparent); font-weight: 800; }
+.rt-warn { margin: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #ef4444 10%, var(--im-panel)); color: #b91c1c; font-size: 12.5px; }

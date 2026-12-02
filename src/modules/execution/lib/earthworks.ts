@@ -24,14 +24,32 @@ export function trenchRow(x: TrenchInput): Record<string, unknown> {
   return row
 }
 
-export interface RouteInput { kmFrom: number; kmTo: number; areaFrom: number; areaTo: number; gsi: number; remark: string }
-/** average end area: the mean of the two cross sections' areas × the length between them */
+/**
+ * The route's volume is worked out from many cross sections in a spreadsheet or a survey program, so a stretch is written
+ * with its start and end, the volume found there and its ground type — the calculation itself is not entered here.
+ */
+export interface RouteInput { kmFrom: number; kmTo: number; volM3: number; gsi: number; remark: string }
 export function routeRow(x: RouteInput): Record<string, unknown> {
-  const a = Math.min(x.kmFrom, x.kmTo), b = Math.max(x.kmFrom, x.kmTo), L = (b - a) * 1000
-  const row: Record<string, unknown> = { kmFrom: Math.round(a * 1000) / 1000, kmTo: Math.round(b * 1000) / 1000, lengthM: r2(L), areaFrom: x.areaFrom, areaTo: x.areaTo, volM3: r2(((x.areaFrom + x.areaTo) / 2) * L), gsi: String(Math.round(x.gsi)) }
+  const a = Math.min(x.kmFrom, x.kmTo), b = Math.max(x.kmFrom, x.kmTo)
+  const row: Record<string, unknown> = { kmFrom: Math.round(a * 1000) / 1000, kmTo: Math.round(b * 1000) / 1000, lengthM: r2((b - a) * 1000), volM3: r2(x.volM3), gsi: String(Math.round(x.gsi)) }
   if (x.remark.trim()) row.remark = x.remark.trim()
   return row
 }
+
+/** a stretch of the route recorded: where, its ground type and volume, on which minute */
+export interface RouteSpan { from: number; to: number; gsi: number; volM3: number; reportNo: string; reportId: string; date: string; today: boolean }
+export function routeSpans(lines: LineLite[], reports: (ReportLite & { reportNo?: string })[], day: string): RouteSpan[] {
+  const rep = new Map(reports.filter((r) => r.formKey === 'route' && r.status !== 'rejected' && r.reportDate <= day).map((r) => [r.id, r]))
+  const out: RouteSpan[] = []
+  for (const l of lines) {
+    const r = rep.get(l.reportId); if (!r || l.status === 'rejected') continue
+    const a = Number(l.detail.kmFrom), b = Number(l.detail.kmTo); if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) continue
+    out.push({ from: Math.min(a, b), to: Math.max(a, b), gsi: Number(l.detail.gsi) || 0, volM3: Number(l.detail.volM3) || 0, reportNo: r.reportNo || r.id, reportId: r.id, date: r.reportDate, today: r.reportDate === day })
+  }
+  return out.sort((p, q) => p.from - q.from)
+}
+/** a ground type's colour: soft earth to hard rock */
+export const GSI_COLOR = ['#d9c27c', '#c9a65a', '#b88a46', '#9c7449', '#82786c', '#6b7280', '#4b5563', '#334155']
 
 /** the ground types of the GSI classification */
 export const GSI_TYPES = [1, 2, 3, 4, 5, 6, 7, 8]

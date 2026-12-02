@@ -26,7 +26,8 @@ import { CoatSheet, COAT_MATERIALS } from '../components/CoatSheet'
 import { SectionLengths } from '../components/SectionLengths'
 import { SiteStage } from '../components/SiteStage'
 import { EarthStage } from '../components/EarthStage'
-import { contractTotals, earthTable } from '../lib/earthworks'
+import { contractTotals, earthTable, routeSpans } from '../lib/earthworks'
+import { RouteStage } from '../components/RouteStage'
 import { liveBoundary, tieBoundaries, tieCoatKey, tieCoats, tieInRow, tieTitle } from '../lib/tieIn'
 import { GroundStage } from '../components/GroundStage'
 import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, recordedItems, sectionsLeft, type GroundLayer, type RockZone } from '../lib/groundWork'
@@ -40,7 +41,7 @@ type JointMode = 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat'
 const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse; c: string }[] = [
   { id: 'site', form: 'work', label: 'وضعیت کارگاه', hint: 'شروع روز: گزارش وضعیت کارگاه (نیروی انسانی، ماشین‌آلات، توقف‌ها و HSE، شرح عملیات و برنامهٔ روز آتی)', icon: ClipboardList, c: '#0ea5e9' },
   { id: 'plan', form: '', label: 'سکشن‌بندی', hint: 'محل برش سکشن‌ها روی کیلومتراژ: از کجا شروع شود، هر سکشن چند متر و حداکثر چند سرجوش', icon: Ruler, c: '#6366f1' },
-  { id: 'route', form: 'route', label: 'مسیرسازی', hint: 'حجم مسیرسازی از روی نیم‌رخ‌ها: میانگین مساحت نیم‌رخ ابتدا و انتها × طول بازه، به تفکیک نوع زمین (GSI ۱ تا ۸)؛ مقدار پیمان هر نوع از ردیف‌های خاکبرداری فهرست‌بها', icon: Mountain, c: '#a3a35c' },
+  { id: 'route', form: 'route', label: 'مسیرسازی', hint: 'بازه را روی نوار کیلومتراژ انتخاب کنید، نوع زمین (GSI ۱ تا ۸) و حجم محاسبه‌شده از نیم‌رخ‌ها را بزنید؛ مقدار پیمان هر نوع از ردیف‌های خاکبرداری فهرست‌بها', icon: Mountain, c: '#a3a35c' },
   { id: 'trench', form: 'trench', label: 'حفاری کانال', hint: 'طول، عرض و عمق کانال هر روز و درصد زمین سنگی؛ حجم حفاری به تفکیک خاک نرم و سنگی، با مقدار پیمان هر کدام از فهرست‌بها', icon: Pickaxe, c: '#9a6b3f' },
   { id: 'entry', form: 'pipe_entry', label: 'ورود لوله', hint: 'کامیون‌ها و تریلی‌هایی که لوله را از کارخانهٔ پوشش می‌آورند: بار هر کامیون با طول و ضخامت بارنامه در دپو تخلیه می‌شود', icon: Truck, c: '#2563eb' },
   { id: 'string', form: 'string', label: 'ریسه از دپو', hint: 'لوله‌ها را دسته‌ای از دپو بردارید و روی خط بچینید', icon: Warehouse, c: '#14b8a6' },
@@ -226,9 +227,13 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           const rows = minute ? (m.linesByReport.get(minute.id) ?? []).filter((l) => l.status !== 'rejected').map((l) => l.detail) : []
           const mine = m.reports.filter((r) => r.projectId === projectId && r.formKey === mode && r.status !== 'rejected').map((r) => r.id)
           const ends = mine.flatMap((id) => (m.linesByReport.get(id) ?? []).map((l) => Number(l.detail.kmTo))).filter((x) => Number.isFinite(x))
-          return <EarthStage key={`${mode}|${date}|${front}`} form={mode} table={earthTable(mode, m.lines, m.reports.filter((r) => r.projectId === projectId), date, contractTotals(m.activities, (a) => m.baseOf(a, date)))}
+          const table = earthTable(mode, m.lines, m.reports.filter((r) => r.projectId === projectId), date, contractTotals(m.activities, (a) => m.baseOf(a, date)))
+          if (mode === 'route') return <RouteStage key={`${date}|${front}`} table={table} spans={routeSpans(m.lines, m.reports.filter((r) => r.projectId === projectId), date)} plan={plan} nextKm={ends.length ? Math.max(...ends) : null}
+            today={minute ? { reportNo: minute.reportNo, reportId: minute.id } : null} disabled={!canRecord || busy} onOpen={setPaper}
+            onSave={(row) => commit('route', [row], `مسیرسازی ${fa(Number(row.lengthM))} متر (${fa(Number(row.volM3))} مترمکعب)`)} />
+          return <EarthStage key={`${mode}|${date}|${front}`} table={table}
             today={minute ? { rows, reportNo: minute.reportNo, reportId: minute.id } : null} nextKm={ends.length ? Math.max(...ends) : null} disabled={!canRecord || busy} onOpen={setPaper}
-            onSave={(row) => commit(mode, [row], mode === 'trench' ? `حفاری ${fa(Number(row.lengthM))} متر کانال (${fa(Number(row.volM3))} مترمکعب)` : `مسیرسازی ${fa(Number(row.lengthM))} متر (${fa(Number(row.volM3))} مترمکعب)`)} />
+            onSave={(row) => commit('trench', [row], `حفاری ${fa(Number(row.lengthM))} متر کانال (${fa(Number(row.volM3))} مترمکعب)`)} />
         })()}
         {mode === 'site' && <SiteStage m={m} projectId={projectId} reports={m.reports.filter((r) => r.projectId === projectId)} date={date} front={front} canRecord={canRecord} onOpen={setEdit} onCreate={(k) => void createAndEdit(k)} />}
         {mode === 'plan' && <PlanStage plan={plan} saved={!!m.settings.sectionPlan} strung={strung} recorded={recorded} canPlan={ex.can(projectId, 'configure')}

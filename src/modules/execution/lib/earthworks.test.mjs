@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import { contractTotals, earthTable, gsiOf, routeRow, trenchGround, trenchRow } from './earthworks.ts'
+import { contractTotals, earthTable, gsiOf, routeRow, routeSpans, trenchGround, trenchRow } from './earthworks.ts'
 import { drSheet } from './drSheet.ts'
 import { drRows } from './reportBuilder.ts'
 
 // the trench: a trapezoid section ((bottom + top) ÷ 2 × depth) × length, split by the share of rock
 const t = trenchRow({ sec: '3', kmFrom: 12.6, kmTo: 12.5, bottomM: 0.8, topM: 1.6, depthM: 2, rockPct: 25, remark: '' })
 assert.deepEqual([t.kmFrom, t.kmTo, t.lengthM, t.areaM2, t.volM3, t.soilM3, t.rockM3, t.sec], [12.5, 12.6, 100, 2.4, 240, 180, 60, '3'])
-// the route: average end area × length, with its ground type
-const r = routeRow({ kmFrom: 1, kmTo: 1.05, areaFrom: 10, areaTo: 14, gsi: 3, remark: 'تپه' })
-assert.deepEqual([r.lengthM, r.volM3, r.gsi, r.remark], [50, 600, '3', 'تپه'])
+// the route: a stretch with the volume worked out elsewhere (from its cross sections) and its ground type
+const r = routeRow({ kmFrom: 1.05, kmTo: 1, volM3: 600, gsi: 3, remark: 'تپه' })
+assert.deepEqual([r.kmFrom, r.kmTo, r.lengthM, r.volM3, r.gsi, r.remark], [1, 1.05, 50, 600, '3', 'تپه'])
 
 // the contract quantities from the price list
 const A = (id, title, base, extra = {}) => ({ id, title, unit: 'مترمکعب', baseQty: base, active: true, parentActivityId: null, itemNo: id, sort: 0, station: '', chapter: '', weight: 0, unitPrice: 1, ...extra })
@@ -41,4 +41,7 @@ assert.equal(gr.thick, false)
 // the names are printed as they are (not as a wall thickness)
 const rows = drRows(dr)
 assert.ok(rows.some((row) => row.some((c) => c.v === 'نوع ۳ (III)')))
+// the stretches on the chainage bar: today's marked, a rejected minute left out
+const sp = routeSpans([...lines, L('9', 'q9', routeRow({ kmFrom: 2, kmTo: 2.1, volM3: 50, gsi: 7, remark: '' }))], [...reports, { ...R('q9', 'route', '2026-12-02', 'rejected') }], '2026-12-02')
+assert.deepEqual(sp.map((x) => [x.from, x.to, x.gsi, x.volM3, x.today]), [[1, 1.05, 3, 600, false]])
 console.log('earthworks: ok')

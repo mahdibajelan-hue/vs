@@ -131,9 +131,9 @@ export const FORMS: FormDef[] = [
     metrics: [{ key: 'tests', label: 'آزمایش انجام‌شده', unit: 'مورد', op: 'count' }, { key: 'accepted', label: 'پذیرفته', unit: 'مورد', op: 'count', where: { field: 'result', eq: 'acc' } }] },
   // the earthworks before the pipe: route preparation by cross sections and ground type (GSI 1–8), trench by L × W × D
   { key: 'route', title: 'گزارش روزانه عملیات مسیرسازی', en: 'Right-of-way grading daily report', group: 'ground', kind: 'daily', sheet: 'route', signers: ['contractor', 'supervision'],
-    hint: 'حجم هر بازه از روی دو نیم‌رخ ابتدا و انتها: میانگین مساحت دو نیم‌رخ × طول بازه؛ نوع زمین بر پایهٔ GSI از ۱ تا ۸.',
+    hint: 'برای هر بازه، ابتدا و انتها، حجم (محاسبه‌شده از نیم‌رخ‌ها در اکسل یا نرم‌افزار تخصصی) و نوع زمین بر پایهٔ GSI از ۱ تا ۸.',
     header: [f('contractNo', 'Contract NO.')],
-    columns: [f('kmFrom', 'از کیلومتر', 'km', { req: true }), f('kmTo', 'تا کیلومتر', 'km', { req: true }), f('lengthM', 'طول (m)', 'num', { unit: 'm' }), f('areaFrom', 'مساحت نیم‌رخ ابتدا (m²)', 'num', { unit: 'm²' }), f('areaTo', 'مساحت نیم‌رخ انتها (m²)', 'num', { unit: 'm²' }), f('volM3', 'حجم (m³)', 'num', { unit: 'm³' }),
+    columns: [f('kmFrom', 'از کیلومتر', 'km', { req: true }), f('kmTo', 'تا کیلومتر', 'km', { req: true }), f('lengthM', 'طول (m)', 'num', { unit: 'm' }), f('volM3', 'حجم (m³)', 'num', { unit: 'm³', req: true }),
       f('gsi', 'نوع زمین (GSI)', 'select', { req: true, options: [1, 2, 3, 4, 5, 6, 7, 8].map((g) => ({ value: String(g), label: `نوع ${g}` })) }), f('remark', 'توضیحات', 'text', { wide: true })],
     metrics: [{ key: 'vol', label: 'حجم مسیرسازی', unit: 'm³', op: 'sum', fields: ['volM3'], groupBy: 'gsi' }, { key: 'length', label: 'طول مسیر ساخته‌شده', unit: 'm', op: 'sum', fields: ['lengthM'] }] },
   { key: 'trench', title: 'گزارش روزانه عملیات حفاری کانال', en: 'Trench excavation daily report', group: 'ground', kind: 'daily', sheet: 'trench', signers: ['contractor', 'supervision'],
