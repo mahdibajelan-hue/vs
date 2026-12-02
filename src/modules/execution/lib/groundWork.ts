@@ -142,7 +142,7 @@ export function recordedItems(joints: JointRec[], pipes: StrungPipe[], lines: Li
   for (const l of lines) {
     const r = rep.get(l.reportId); if (!r || l.status === 'rejected') continue
     const d = l.detail
-    if (r.formKey === 'tie_in') { const km = num(d.km), to = num(d.tieTo); if (km != null && to != null) out.push({ kind: 'tie', no: String(d.weldNo ?? ''), label: String(to), fromKm: km, toKm: km, where: r.reportNo }); continue }
+    if (r.formKey === 'tie_in') { const km = num(d.km), to = num(d.tieTo); if (km != null && to != null && to > 0) out.push({ kind: 'tie', no: String(d.weldNo ?? ''), label: String(to), fromKm: km, toKm: km, where: r.reportNo }); continue }
     if (!['sand', 'rock_shield', 'geotextile', 'geogrid', 'backfill', 'lowering'].includes(r.formKey) || d.kind === 'crossing') continue
     const a = num(d.kmFrom), b = num(d.kmTo), label = registerKey(r.formKey === 'lowering' ? d.lineSec : d.sec).replace(/^SEC[\s.:-]*/, '')
     if (a != null && b != null && a !== b && label) out.push({ kind: 'range', no: r.reportNo || r.id, label, fromKm: Math.min(a, b), toKm: Math.max(a, b), where: r.reportNo })

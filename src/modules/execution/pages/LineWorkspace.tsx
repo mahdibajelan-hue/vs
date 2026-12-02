@@ -25,7 +25,7 @@ import { EQUIP_CATALOG, MAN_CATALOG } from '../lib/resourceCatalog'
 import { CoatSheet, COAT_MATERIALS } from '../components/CoatSheet'
 import { SectionLengths } from '../components/SectionLengths'
 import { SiteStage } from '../components/SiteStage'
-import { tieBoundaries, tieCoatKey, tieCoats, tieInRow } from '../lib/tieIn'
+import { liveBoundary, tieBoundaries, tieCoatKey, tieCoats, tieInRow, tieTitle } from '../lib/tieIn'
 import { GroundStage } from '../components/GroundStage'
 import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans, recordedItems, sectionsLeft, type GroundLayer, type RockZone } from '../lib/groundWork'
 import { ReportEditor } from '../components/ReportEditor'
@@ -50,8 +50,8 @@ const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof
   { id: 'rtrep', form: 'rt_report', label: 'نتیجهٔ رادیوگرافی تعمیری', hint: 'فیلم سگمنت تعمیرشده در ماژول کیفیت تفسیر می‌شود؛ با تأیید نهایی بازرس NDT نتیجه (قبول، تعمیر دوباره یا برش) در «گزارش رادیوگرافی» همان روز می‌نشیند', icon: ScanLine, c: '#0891b2' },
   { id: 'coat', form: 'fj_coating', label: 'پوشش سرجوش', hint: 'پوشش سرجوش‌های قبول‌شده در رادیوگرافی با برگ «اعمال پوشش سرجوش»: شرایط محیطی، سندبلاست و زبری، غلاف و پرایمر، و ضخامت چهار نقطه در ساعت ۳، ۶، ۹ و ۱۲', icon: ShieldCheck, c: '#a78bfa' },
   { id: 'lower', form: 'lowering', label: 'لوله‌گذاری', hint: 'سکشن‌هایی که همهٔ عملیات و صورتجلسه‌هایشان تأیید شده، با کنترل کانال، بالشتک و هالیدی در کانال خوابانده می‌شوند', icon: ArrowDownToLine, c: '#84cc16' },
-  { id: 'tiein', form: 'tie_in', label: 'اتصال نهایی (تای‌این)', hint: 'سر سکشن‌های خوابانده‌شده با سرجوش تای‌این به هم وصل می‌شوند: لوله یا پاپ برش‌خورده، جوشکاران هر نیمه و کروکی؛ فرم «TIE-IN & CONNECTION»', icon: Link2, c: '#f97316' },
-  { id: 'tiecoat', form: 'fj_coating', label: 'پوشش سرجوش تای‌این', hint: 'سرجوش‌های تای‌این و کانکشن مثل بقیهٔ سرجوش‌ها با برگ «اعمال پوشش سرجوش» پوشش داده می‌شوند', icon: ShieldCheck, c: '#c084fc' },
+  { id: 'tiein', form: 'tie_in', label: 'کانکشن و تای‌این', hint: 'کانکشن: سر سکشن‌های خوابانده‌شده به هم وصل می‌شوند (لوله یا پاپ برش‌خورده، جوشکاران هر نیمه و کروکی)؛ تای‌این: اتصال خط به بخش گازدار؛ هر دو در فرم «TIE-IN & CONNECTION»', icon: Link2, c: '#f97316' },
+  { id: 'tiecoat', form: 'fj_coating', label: 'پوشش سرجوش کانکشن و تای‌این', hint: 'سرجوش‌های کانکشن و تای‌این مثل بقیهٔ سرجوش‌ها با برگ «اعمال پوشش سرجوش» پوشش داده می‌شوند', icon: ShieldCheck, c: '#c084fc' },
   { id: 'rock', form: 'rock_shield', label: 'راکشیلد', hint: 'ابتدا مناطقی که راکشیلد لازم دارند روی کیلومتراژ مشخص می‌شوند؛ سپس بازه‌های راکشیلدشدهٔ همان مناطق با تعداد شیت ثبت می‌شود — روی هر سکشنی که لوله‌اش ریسه شده، حتی پیش از جوشکاری و لوله‌گذاری', icon: Mountain, c: '#8b8f98' },
   { id: 'geotex', form: 'geotextile', label: 'ژئوتکستایل', hint: 'مناطق تحکیم بستر (بسته به نوع زمین: ژئوتکستایل، ژئوگرید یا هر دو) روی کیلومتراژ مشخص می‌شوند؛ ژئوتکستایل با تعداد رول و گرماژ (g/m²) ثبت می‌شود', icon: Layers2, c: '#6f8fc7' },
   { id: 'sand', form: 'sand', label: 'خاک سرندی', hint: 'روی سکشن‌های لوله‌گذاری‌شده: بازهٔ کیلومتری که خاک سرندی دور لوله ریخته شد، با سرجوش ابتدا و انتها و نتیجه', icon: Layers, c: '#e0b04c' },
@@ -260,7 +260,8 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           : <Empty />)}
         {mode === 'tiein' && (ties.length
           ? <TieInStage key={`${date}|${front}`} boundaries={ties} lowered={lowered} welders={welders} crew={tieCrew.lines} crewFrom={tieCrew.from} crewToday={tieCrew.today} disabled={!canRecord || busy} onOpen={setPaper}
-              onSave={(b, x, res) => { const t = tieInRow(b, x); return commit('tie_in', [t.row], `تای‌این سکشن ${fa(b.from)} به ${fa(b.to)}`, t.data, res) }} />
+              secs={sections.filter((v) => v.pipes.length).map((v) => v.sec)} liveFor={(sec, side) => liveBoundary(sections, sec, side, ties.find((t) => t.live === side && (side === 'start' ? t.to : t.from) === sec)?.done)}
+              onSave={(b, x, res) => { const t = tieInRow(b, x); return commit('tie_in', [t.row], tieTitle(b, fa), t.data, res) }} />
           : <Empty />)}
         {mode === 'tiecoat' && (ties.some((b) => b.done)
           ? <TieCoatStage key={`${date}|${front}`} boundaries={ties} coats={coatsOfTies} carried={coatCarried} disabled={!canRecord || busy} onOpen={setPaper}

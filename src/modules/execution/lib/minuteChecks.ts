@@ -13,7 +13,7 @@ const key = (v: unknown) => String(v ?? '').trim().toUpperCase().replace(/\s+/g,
 const joint = (d: Record<string, unknown>, k = 'weldNo') => { const w = key(d[k]); return w ? `${key(d.sec)}|${w}` : '' }
 const km = (v: unknown) => { const x = Number(v); return v === '' || v == null || !Number.isFinite(x) ? null : x }
 const fp = (...p: string[]) => ['chain', ...p].join('|')
-const FA: Record<string, string> = { pipe_entry: 'ورود لوله', string: 'ریسه', fitup: 'فیت‌آپ', welding: 'جوشکاری', tie_in: 'اتصال نهایی', rt_report: 'رادیوگرافی', fj_coating: 'عایق سرجوش',
+const FA: Record<string, string> = { pipe_entry: 'ورود لوله', string: 'ریسه', fitup: 'فیت‌آپ', welding: 'جوشکاری', tie_in: 'کانکشن و تای‌این', rt_report: 'رادیوگرافی', fj_coating: 'عایق سرجوش',
   sand: 'خاک سرندی', rock_shield: 'راکشیلد', geotextile: 'ژئوتکستایل', geogrid: 'ژئوگرید', 'backfill:backfill': 'بکفیل', 'backfill:bund': 'گرده‌ماهی', 'lowering:main': 'لوله‌گذاری' }
 
 export function minuteChecks(reports: Report[], lines: ReportLine[]): DetectedGap[] {

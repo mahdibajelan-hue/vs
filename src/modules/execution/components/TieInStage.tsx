@@ -3,7 +3,7 @@ import { Check, Link2, ShieldCheck, X } from 'lucide-react'
 import { fa } from './common'
 import { chainText } from '../lib/chainage'
 import { fmtD } from '../../finance/components/fn'
-import { tieCoatKey, type TieBoundary, type TieInput } from '../lib/tieIn'
+import { tieCoatKey, tieTitle, type TieBoundary, type TieInput } from '../lib/tieIn'
 import { CoatSheet } from './CoatSheet'
 import type { CoatInput } from '../lib/lineWork'
 import type { ResourceInput } from '../store/useExecutionStore'
@@ -21,17 +21,21 @@ export const crewResources = (lines: CrewLine[], was: CrewLine[], fromToday: boo
 const parseNum = (v: string) => { const x = Number(v.replace(/[٫,]/g, '.').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))); return v.trim() !== '' && Number.isFinite(x) ? x : null }
 
 /**
- * «اتصال نهایی (تای‌این)» on the line workbench: every join between two neighbouring sections, sorted by where it stands —
- * waiting for a section to go into the trench, ready to be joined, or joined (with its minute). A join opens the tie-in
- * sheet: the weld, the pipe (or the cut pup) closing the gap and the welders of each half.
+ * «کانکشن و تای‌این» on the line workbench: every join between two neighbouring sections (a connection), sorted by where
+ * it stands — waiting for a section to go into the trench, ready to be joined, or joined (with its minute) — and the
+ * tie-ins to the gas-filled line at a section's start or end. A join opens its sheet: the weld, the pipe (or the cut pup)
+ * closing the gap and the welders of each half.
  */
-export function TieInStage({ boundaries, lowered, welders, crew, crewFrom, crewToday, disabled, onOpen, onSave }: {
+export function TieInStage({ boundaries, lowered, welders, crew, crewFrom, crewToday, disabled, onOpen, onSave, secs, liveFor }: {
   boundaries: TieBoundary[]; lowered: Map<string, unknown>; welders: { id: string; raw: string; fullName: string }[]; disabled: boolean
+  /** the sections on the line, and the tie-in to the gas-filled line at one's start or end */ secs: number[]; liveFor: (sec: number, side: 'start' | 'end') => TieBoundary | null
   /** the crew lines to start from (today's minute, else the last tie-in minute: `crewFrom` names it) */ crew: CrewLine[]; crewFrom: string; /** the crew was read from today's own minute */ crewToday: boolean
   onOpen: (reportId: string) => void; onSave: (b: TieBoundary, x: TieInput, res: ResourceInput[]) => Promise<boolean>
 }) {
   const [open, setOpen] = useState<TieBoundary | null>(null)
-  const both = (b: TieBoundary) => lowered.has(String(b.from)) && lowered.has(String(b.to))
+  const [liveSec, setLiveSec] = useState(secs[0] ?? 0), [liveSide, setLiveSide] = useState<'start' | 'end'>('start')
+  // a tie-in to the gas-filled line has one section only (the gas line is «section 0»)
+  const both = (b: TieBoundary) => (b.from === 0 || lowered.has(String(b.from))) && (b.to === 0 || lowered.has(String(b.to)))
   const wait = boundaries.filter((b) => !b.done && !both(b)), ready = boundaries.filter((b) => !b.done && both(b)), done = boundaries.filter((b) => b.done)
   const Col = ({ k, title, hint, n, children }: { k: string; title: string; hint: string; n: number; children: ReactNode }) => (
     <section className={`lw-col lw-col-${k}`} aria-label={title}>
@@ -44,19 +48,31 @@ export function TieInStage({ boundaries, lowered, welders, crew, crewFrom, crewT
   )
   const Card = ({ b, go }: { b: TieBoundary; go?: boolean }) => (
     <button type="button" className={`lw-scard${go ? ' lw-scard-go' : ''}`} disabled={go && disabled} onClick={() => (b.done ? onOpen(b.done.reportId) : setOpen(b))}>
-      <header><b>سکشن {fa(b.from)} ← {fa(b.to)}</b><small dir="ltr">{chainText(b.km)}</small></header>
+      <header><b>{b.live ? (b.live === 'start' ? <>تای‌این: خط گازدار ← سکشن {fa(b.to)}</> : <>تای‌این: سکشن {fa(b.from)} ← خط گازدار</>) : <>کانکشن سکشن {fa(b.from)} ← {fa(b.to)}</>}</b><small dir="ltr">{chainText(b.km)}</small></header>
       <Join b={b} />
       <span className="lw-scard-sum"><bdi dir="ltr">{b.last.raw}</bdi> ⟷ <bdi dir="ltr">{b.first.raw}</bdi></span>
       {b.done
         ? <><span className="lw-scard-sum">سرجوش <bdi dir="ltr">{b.done.weldNo}</bdi> · صورتجلسهٔ <bdi dir="ltr">{b.done.reportNo}</bdi> · {fmtD(b.done.date)}</span><span className={`lw-badge ${b.done.approved ? 'ok' : ''}`}>{b.done.approved ? 'تأییدشده' : 'منتظر امضا'}</span></>
-        : <span className="lw-scard-cta"><Link2 size={14} aria-hidden /> ثبت تای‌این</span>}
+        : <span className="lw-scard-cta"><Link2 size={14} aria-hidden /> ثبت کانکشن</span>}
     </button>
   )
   return (
+    <div className="lw-tiewrap">
+    {/* a tie-in: the new line joined to a line already carrying gas, at a section's start or end */}
+    {secs.length > 0 && (
+      <div className="lw-livebar" role="group" aria-label="تای‌این به خط گازدار">
+        <b><Link2 size={15} aria-hidden /> تای‌این به خط گازدار</b>
+        <label>سکشن <select value={liveSec} onChange={(e) => setLiveSec(Number(e.target.value))}>{secs.map((s) => <option key={s} value={s}>{fa(s)}</option>)}</select></label>
+        <label>سمت <select value={liveSide} onChange={(e) => setLiveSide(e.target.value as 'start' | 'end')}><option value="start">ابتدای سکشن</option><option value="end">انتهای سکشن</option></select></label>
+        <button type="button" className="im-btn im-btn-sm" disabled={disabled} onClick={() => { const b = liveFor(liveSec, liveSide); if (b) setOpen(b) }}>ثبت تای‌این</button>
+        <small>کانکشن = اتصال دو سکشن به هم · تای‌این = اتصال خط به بخش گازدار</small>
+      </div>
+    )}
     <div className="lw-lower">
-      <Col k="work" title="منتظر لوله‌گذاری" hint="یک یا هر دو سکشن هنوز در کانال خوابانده نشده‌اند (ثبت ممکن است، ولی معمولاً پس از لوله‌گذاری)" n={wait.length}>{wait.map((b) => <Card key={b.from} b={b} />)}</Col>
-      <Col k="ready" title="آمادهٔ اتصال" hint="هر دو سکشن در کانال‌اند؛ دو سر را با تای‌این به هم وصل کنید" n={ready.length}>{ready.map((b) => <Card key={b.from} b={b} go />)}</Col>
-      <Col k="done" title="اتصال‌شده" hint="تای‌این ثبت شده؛ سرجوش به درخواست رادیوگرافی می‌رود" n={done.length}>{done.map((b) => <Card key={b.from} b={b} />)}</Col>
+      <Col k="work" title="منتظر لوله‌گذاری" hint="یک یا هر دو سکشن هنوز در کانال خوابانده نشده‌اند (ثبت ممکن است، ولی معمولاً پس از لوله‌گذاری)" n={wait.length}>{wait.map((b) => <Card key={`${b.from}-${b.to}`} b={b} />)}</Col>
+      <Col k="ready" title="آمادهٔ کانکشن" hint="هر دو سکشن در کانال‌اند؛ دو سر را با کانکشن به هم وصل کنید" n={ready.length}>{ready.map((b) => <Card key={`${b.from}-${b.to}`} b={b} go />)}</Col>
+      <Col k="done" title="وصل‌شده" hint="کانکشن یا تای‌این ثبت شده؛ سرجوش به درخواست رادیوگرافی می‌رود" n={done.length}>{done.map((b) => <Card key={`${b.from}-${b.to}`} b={b} />)}</Col>
+      </div>
       {open && <TiePanel b={open} welders={welders} crew={crew} crewFrom={crewFrom} crewToday={crewToday} disabled={disabled} onClose={() => setOpen(null)} onSave={async (x, res) => { if (await onSave(open, x, res)) setOpen(null) }} />}
     </div>
   )
@@ -78,7 +94,7 @@ function TiePanel({ b, welders, crew, crewFrom, crewToday, disabled, onClose, on
       )) : <p className="lw-note">هنوز موردی نیست؛ «فهرست کامل» را بزنید.</p>}
     </div>
   ) }
-  const [x, setX] = useState({ weldNo: `TI-${b.from}`, pipeNo: b.first.raw, lengthM: String(b.first.lengthM), cutM: '', thkIn: b.first.thkIn != null ? String(b.first.thkIn) : '', bend: '', rootR: '', rootL: '', capR: '', capL: '', routeN: '', canalN: '' })
+  const [x, setX] = useState({ weldNo: b.live ? `TI-${b.live === 'start' ? b.to : b.from}` : `CN-${b.from}`, pipeNo: b.first.raw, lengthM: String(b.first.lengthM), cutM: '', thkIn: b.first.thkIn != null ? String(b.first.thkIn) : '', bend: '', rootR: '', rootL: '', capR: '', capL: '', routeN: '', canalN: '' })
   const put = (k: keyof typeof x) => (e: { target: { value: string } }) => setX({ ...x, [k]: e.target.value })
   const F = ({ k, label, unit, ltr = true }: { k: keyof typeof x; label: string; unit?: string; ltr?: boolean }) => (
     <label className="lw-field"><span>{label}</span>{unit ? <span className="lw-unit"><input inputMode="decimal" dir="ltr" value={x[k]} onChange={put(k)} /><em>{unit}</em></span> : <input dir={ltr ? 'ltr' : undefined} value={x[k]} onChange={put(k)} list={k.startsWith('root') || k.startsWith('cap') ? 'lw-tie-welders' : undefined} />}</label>
@@ -86,11 +102,11 @@ function TiePanel({ b, welders, crew, crewFrom, crewToday, disabled, onClose, on
   const len = parseNum(x.lengthM), cut = parseNum(x.cutM)
   return (
     <div className="im-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="im-modal lw-lowmodal" role="dialog" aria-modal="true" aria-label={`تای‌این سکشن ${b.from} به ${b.to}`}>
+      <div className="im-modal lw-lowmodal" role="dialog" aria-modal="true" aria-label={tieTitle(b, String)}>
         <header className="lw-low-head">
           <span className="lw-low-ico tie" aria-hidden><Link2 size={20} /></span>
-          <div><div className="im-modal-title">اتصال نهایی سکشن {fa(b.from)} به سکشن {fa(b.to)}</div>
-            <small>کیلومتر <span dir="ltr">{chainText(b.km)}</span> · انتهای <bdi dir="ltr">{b.last.raw}</bdi> به ابتدای <bdi dir="ltr">{b.first.raw}</bdi></small></div>
+          <div><div className="im-modal-title">{tieTitle(b, fa)}</div>
+            <small>کیلومتر <span dir="ltr">{chainText(b.km)}</span> · {b.live ? <>{b.live === 'start' ? 'ابتدای' : 'انتهای'} سکشن، لولهٔ <bdi dir="ltr">{b.first.raw}</bdi> به خط گازدار</> : <>انتهای <bdi dir="ltr">{b.last.raw}</bdi> به ابتدای <bdi dir="ltr">{b.first.raw}</bdi></>}</small></div>
           <button type="button" className="im-modal-close" onClick={onClose} aria-label="بستن"><X size={16} /></button>
         </header>
         <div className="lw-low-body">
@@ -113,12 +129,12 @@ function TiePanel({ b, welders, crew, crewFrom, crewToday, disabled, onClose, on
             <p className="lw-note">{crewFrom ? <>از {crewFrom} پر شد؛ </> : null}تعداد فعال و غیرفعال هر ردیف را بزنید. روی صورتجلسهٔ همین روز می‌نشیند و ثبت بعدی همان روز جایگزینش می‌کند. <button type="button" className="im-link" onClick={() => setAllCrew((v) => !v)}>{allCrew ? 'فقط موارد پرشده' : 'فهرست کامل'}</button></p>
             <div className="lw-crew-cols">{CrewList({ kind: 'man', title: 'نفرات' })}{CrewList({ kind: 'equip', title: 'ماشین‌آلات' })}</div>
           </fieldset>
-          <p className="lw-note">با ثبت، یک ردیف در صورتجلسهٔ «TIE-IN &amp; CONNECTION» امروز ساخته می‌شود و محل کار، کیلومتر، جوشکاران و «TIE IN SEC {fa(b.from)} TO SEC {fa(b.to)}» روی سربرگ آن می‌نشیند.</p>
+          <p className="lw-note">با ثبت، یک ردیف در صورتجلسهٔ «TIE-IN &amp; CONNECTION» امروز ساخته می‌شود و محل کار، کیلومتر، جوشکاران و «{b.live ? (b.live === 'start' ? `TIE IN LIVE LINE TO SEC ${b.to}` : `TIE IN SEC ${b.from} TO LIVE LINE`) : `CONNECTION SEC ${b.from} TO SEC ${b.to}`}» روی سربرگ آن می‌نشیند.</p>
         </div>
         <footer className="py-foot">
           <button type="button" className="im-btn" onClick={onClose}>انصراف</button>
           <button type="button" className="im-btn im-btn-primary" disabled={disabled || !x.weldNo.trim()} onClick={() => void onSave({ weldNo: x.weldNo, pipeNo: x.pipeNo, lengthM: len, cutM: cut, thkIn: parseNum(x.thkIn), bend: x.bend,
-            rootR: x.rootR, rootL: x.rootL, capR: x.capR, capL: x.capL, routeN: parseNum(x.routeN), canalN: parseNum(x.canalN) }, crewResources(cl, crew, crewToday))}><Link2 size={15} /> ثبت تای‌این</button>
+            rootR: x.rootR, rootL: x.rootL, capR: x.capR, capL: x.capL, routeN: parseNum(x.routeN), canalN: parseNum(x.canalN) }, crewResources(cl, crew, crewToday))}><Link2 size={15} /> {b.live ? 'ثبت تای‌این' : 'ثبت کانکشن'}</button>
         </footer>
       </div>
     </div>
@@ -133,7 +149,8 @@ export function TieCoatStage({ boundaries, coats, carried, disabled, onOpen, onC
   boundaries: TieBoundary[]; coats: Map<string, { reportNo: string; reportId: string; approved: boolean; date: string; result: string }>; carried: Record<string, string>; disabled: boolean
   onOpen: (reportId: string) => void; onCoat: (xs: { b: TieBoundary; x: CoatInput }[]) => Promise<boolean>
 }) {
-  const [sel, setSel] = useState<number[]>([])
+  const [sel, setSel] = useState<string[]>([])
+  const bk = (b: TieBoundary) => `${b.from}-${b.to}`
   const [sheet, setSheet] = useState(false)
   const made = boundaries.filter((b) => b.done)
   const coated = (b: TieBoundary) => { const c = coats.get(tieCoatKey(b)); return c && c.result !== 'rej' ? c : undefined }
@@ -142,21 +159,21 @@ export function TieCoatStage({ boundaries, coats, carried, disabled, onOpen, onC
     <section className={`lw-col lw-col-${k}`} aria-label={title}><header><b>{title}</b><em>{fa(n)}</em></header><small className="lw-col-hint">{hint}</small>
       <div className="lw-cards">{n ? children : <p className="lw-col-empty">—</p>}</div></section>
   )
-  const picked = wait.filter((b) => sel.includes(b.from))
+  const picked = wait.filter((b) => sel.includes(bk(b)))
   return (
     <div className="lw-lower lw-lower-2">
-      <Col k="ready" title="منتظر پوشش" hint={`سرجوش‌های تای‌این ثبت‌شده؛ آن‌هایی را که با هم پوشش داده شده‌اند انتخاب کنید${notYet ? ` · ${fa(notYet)} محل اتصال هنوز تای‌این نشده` : ''}`} n={wait.length}>
-        {wait.map((b) => { const on = sel.includes(b.from); return (
-          <button key={b.from} type="button" className={`lw-scard lw-scard-go${on ? ' lw-scard-on' : ''}`} aria-pressed={on} disabled={disabled} onClick={() => setSel((a) => (on ? a.filter((x) => x !== b.from) : [...a, b.from]))}>
+      <Col k="ready" title="منتظر پوشش" hint={`سرجوش‌های کانکشن و تای‌این ثبت‌شده؛ آن‌هایی را که با هم پوشش داده شده‌اند انتخاب کنید${notYet ? ` · ${fa(notYet)} محل اتصال هنوز وصل نشده` : ''}`} n={wait.length}>
+        {wait.map((b) => { const on = sel.includes(bk(b)); return (
+          <button key={bk(b)} type="button" className={`lw-scard lw-scard-go${on ? ' lw-scard-on' : ''}`} aria-pressed={on} disabled={disabled} onClick={() => setSel((a) => (on ? a.filter((x) => x !== bk(b)) : [...a, bk(b)]))}>
             <header><b>سرجوش <bdi dir="ltr">{b.done!.weldNo}</bdi></b><small dir="ltr">{chainText(b.km)}</small></header>
-            <span className="lw-scard-sum">سکشن {fa(b.from)} ← {fa(b.to)} · صورتجلسهٔ <bdi dir="ltr">{b.done!.reportNo}</bdi></span>
+            <span className="lw-scard-sum">{tieTitle(b, fa)} · صورتجلسهٔ <bdi dir="ltr">{b.done!.reportNo}</bdi></span>
             <span className="lw-scard-cta">{on ? <><Check size={14} aria-hidden /> انتخاب شد</> : <><ShieldCheck size={14} aria-hidden /> انتخاب برای پوشش</>}</span>
           </button>
         ) })}
       </Col>
       <Col k="done" title="پوشش‌شده" hint="برگ پوشش سرجوش ثبت شده" n={done.length}>
         {done.map((b) => { const c = coated(b)!; return (
-          <button key={b.from} type="button" className="lw-scard" onClick={() => onOpen(c.reportId)}>
+          <button key={bk(b)} type="button" className="lw-scard" onClick={() => onOpen(c.reportId)}>
             <header><b>سرجوش <bdi dir="ltr">{b.done!.weldNo}</bdi></b><small dir="ltr">{chainText(b.km)}</small></header>
             <span className="lw-scard-sum">صورتجلسهٔ <bdi dir="ltr">{c.reportNo}</bdi> · {fmtD(c.date)}</span>
             <span className={`lw-badge ${c.approved ? 'ok' : ''}`}>{c.approved ? 'تأییدشده' : 'منتظر امضا'}</span>
@@ -164,12 +181,12 @@ export function TieCoatStage({ boundaries, coats, carried, disabled, onOpen, onC
         ) })}
       </Col>
       {picked.length > 0 && !sheet && (
-        <div className="lw-selbar" role="status"><ShieldCheck size={16} aria-hidden /><span>{fa(picked.length)} سرجوش تای‌این انتخاب شده</span>
+        <div className="lw-selbar" role="status"><ShieldCheck size={16} aria-hidden /><span>{fa(picked.length)} سرجوش کانکشن / تای‌این انتخاب شده</span>
           <button type="button" className="im-btn im-btn-sm" onClick={() => setSel([])}>لغو انتخاب</button>
           <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={disabled} onClick={() => setSheet(true)}>تکمیل برگ پوشش</button></div>
       )}
-      {sheet && picked.length > 0 && <CoatSheet title="پوشش سرجوش تای‌این" joints={picked.map((b) => ({ key: String(b.from), no: b.done!.weldNo }))} carried={carried} disabled={disabled} onClose={() => setSheet(false)}
-        onSave={async (xs) => { if (await onCoat(xs.map(({ key, x }) => ({ b: picked.find((b) => String(b.from) === key)!, x })))) { setSel([]); setSheet(false) } }} />}
+      {sheet && picked.length > 0 && <CoatSheet title="پوشش سرجوش کانکشن و تای‌این" joints={picked.map((b) => ({ key: bk(b), no: b.done!.weldNo }))} carried={carried} disabled={disabled} onClose={() => setSheet(false)}
+        onSave={async (xs) => { if (await onCoat(xs.map(({ key, x }) => ({ b: picked.find((b) => bk(b) === key)!, x })))) { setSel([]); setSheet(false) } }} />}
     </div>
   )
 }

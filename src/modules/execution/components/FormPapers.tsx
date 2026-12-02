@@ -546,7 +546,7 @@ function TieIn({ c }: { c: PaperCtx }) {
           <tr className="fp-grey"><td><b>مجموع</b></td><td>{c.lines.length}</td><td>{f2(meters)}</td><td>{c.lines.length + pr('welds', null)}</td><td>{f2(meters + pr('length', null))}</td></tr>
         </tbody>
       </table>
-      <div className="fp-band fp-sk">کروکی : <u dir="ltr">TIE IN SEC {String(hd.tieSecFrom ?? '')} TO SEC {String(hd.tieSecTo ?? '')}</u></div>
+      <div className="fp-band fp-sk">کروکی : <u dir="ltr">{(() => { const end = (v: unknown) => (String(v ?? '') === 'LIVE' ? 'LIVE LINE' : `SEC ${String(v ?? '')}`); return `${hd.workType === 'CONNECTION' ? 'CONNECTION' : 'TIE IN'} ${end(hd.tieSecFrom)} TO ${end(hd.tieSecTo)}` })()}</u></div>
       <div className="fp-sketch" dir="ltr">
         <svg viewBox="0 0 600 70" preserveAspectRatio="none" aria-hidden="true"><rect x="6" y="10" width="588" height="46" rx="22" fill="none" stroke="#000" strokeWidth="1.5" />{sk.slice(1).map((_, i) => <line key={i} x1={200 + i * 200} y1="10" x2={200 + i * 200} y2="56" stroke="#000" strokeWidth="1.5" strokeDasharray="4 3" />)}</svg>
         <div className="fp-sk-cols">{sk.map((l, i) => { const len = Number(l.detail.lengthM) || 0, cut = Number(l.detail.cutM) || 0; return (
