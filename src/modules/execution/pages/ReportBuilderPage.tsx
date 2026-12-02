@@ -25,14 +25,14 @@ const msg = (e: { message: string }) => ERR.find(([r]) => r.test(e.message))?.[1
 const dt = (s: string | null | undefined) => (s ? jalaliText(s.slice(0, 10)) : '')
 
 /** «گزارش‌ساز»: any execution report for any period / front / activity, previewed, printed (PDF), exported (Excel) and formally issued under document control. */
-export function ReportBuilderPage({ projectId }: { projectId: string }) {
+export function ReportBuilderPage({ projectId, initialType }: { projectId: string; /** the type to open with (the old week / month / cumulative pages) */ initialType?: string }) {
   const m = useExecutionModel(projectId)
   const ex = useExecutionStore()
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId))
-  const [typeKey, setTypeKey] = useState('daily')
+  const [typeKey, setTypeKey] = useState(initialType ?? 'daily')
   const type = typeOf(typeKey)
   const [anchor, setAnchor] = useState(m.today)
-  const [from, setFrom] = useState(m.today.slice(0, 8) + '01'), [to, setTo] = useState(m.today)
+  const [from, setFrom] = useState(initialType === 'volumes' ? (m.settings.projectStart || m.reports.filter((r) => r.formKey === 'work').map((r) => r.reportDate).sort()[0] || m.today.slice(0, 8) + '01') : m.today.slice(0, 8) + '01'), [to, setTo] = useState(m.today)
   const [front, setFront] = useState(''), [actId, setActId] = useState('')
   const [sections, setSections] = useState<SectionKey[]>(type.sections)
   const [tplId, setTplId] = useState('')

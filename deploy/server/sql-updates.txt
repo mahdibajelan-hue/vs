@@ -28,3 +28,4 @@ supabase/execution/067_report_amendments.sql
 supabase/execution/068_fix_restarts_signatures.sql
 supabase/execution/069_inbox_sign_turn.sql
 supabase/execution/070_fix_keeps_review_signatures.sql
+supabase/execution/071_sign_after_review.sql

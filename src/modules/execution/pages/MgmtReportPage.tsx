@@ -27,12 +27,15 @@ function Inner({ projectId, sub }: { projectId: string; sub: string }) {
   const look = useEpcStore((s) => s.lookahead).filter((l) => l.projectId === projectId)
   const name = useMasterDataStore((s) => s.projects.find((x) => x.id === projectId)?.officialName ?? '')
   const [anchor, setAnchor] = useState(m.today)
+  // one report, by week or by month (the menu had one item for each)
+  const [kind, setKind] = useState<'week' | 'month'>(sub === 'mgmt-month' ? 'month' : 'week')
   const e = m.ex
   const qcF = useEpcStore((s) => s.findings).filter((x) => x.projectId === projectId), qcN = useEpcStore((s) => s.ncrs).filter((x) => x.projectId === projectId), qcW = useEpcStore((s) => s.welds).filter((x) => x.projectId === projectId && x.status !== 'merged').length
-  const per: Period = periodOf(sub === 'mgmt-month' ? 'month' : 'week', anchor, e.settings.weekStart)
+  const per: Period = periodOf(kind, anchor, e.settings.weekStart)
   const inPer = e.reports.filter((r) => r.formKey === 'work' && r.reportDate >= per.from && r.reportDate <= per.to)
   const repIds = new Set(inPer.map((r) => r.id))
-  const before = cumulative(e.reports, e.lines, { before: per.from, mode: 'approved', employer: e.employer }), upto = cumulative(e.reports, e.lines, { until: per.to, mode: 'approved', employer: e.employer })
+  // the work of the price-list rows — with the site minutes' counters linked to them, as in the progress and the S-curve
+  const before = cumulative(e.workReports, e.workLines, { before: per.from, mode: 'approved', employer: e.employer }), upto = cumulative(e.workReports, e.workLines, { until: per.to, mode: 'approved', employer: e.employer })
   const rows = e.activities.filter((a) => (upto.get(a.id) ?? 0) > (before.get(a.id) ?? 0)).map((a) => ({ a, inP: (upto.get(a.id) ?? 0) - (before.get(a.id) ?? 0), cum: upto.get(a.id) ?? 0, base: e.baseOf(a, per.to) }))
   const res = e.resources.filter((r) => repIds.has(r.reportId)), man = res.filter((r) => r.kind === 'man'), eq = res.filter((r) => r.kind === 'equip')
   const stops = e.stoppages.filter((s) => repIds.has(s.reportId)), byCat = new Map<string, number>(); for (const s of stops) byCat.set(s.category, (byCat.get(s.category) ?? 0) + s.hours)
@@ -43,15 +46,16 @@ function Inner({ projectId, sub }: { projectId: string; sub: string }) {
   const title = (id: string) => e.actById.get(id)?.title ?? '—'
   const crit = m.alerts.filter((a) => a.severity === 'critical')
   // for the director: where the gap comes from, when the work will end at this pace, and who carries the lost time
-  const drivers = deviationDrivers({ activities: e.activities, baselines: e.baselines, blines: e.blines, reports: e.reports, lines: e.lines, asOf: m.today, groupWeights: e.settings.groupWeights }).filter((d) => d.points > 0.0005).slice(0, 3)
+  const drivers = deviationDrivers({ activities: e.activities, baselines: e.baselines, blines: e.blines, reports: e.workReports, lines: e.workLines, asOf: m.today, groupWeights: e.settings.groupWeights }).filter((d) => d.points > 0.0005).slice(0, 3)
   const fc = forecast({ curve: e.curve, actual: e.approved.overall, planned: e.planned.overall, activities: e.activities, today: m.today })
   const dl = buildDelays({ stoppages: e.stoppages, reports: e.reports, today: m.today, noticeDays: e.settings.delayNoticeDays ?? 14, hoursPerDay: e.settings.workdayHours, from: per.from, to: per.to })
   const short = (t: string) => (t.length > 70 ? `${t.slice(0, 70).trim()}…` : t)
   const T = ({ children }: { children: React.ReactNode }) => <h3 style={{ margin: '14px 0 6px', fontSize: 14 }}>{children}</h3>
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <PickFigure projectId={projectId} period={sub === 'mgmt-month' ? 'month' : 'week'} iso={per.to > m.today ? m.today : per.to} />
+      <PickFigure projectId={projectId} period={kind} iso={per.to > m.today ? m.today : per.to} />
       <div className="mt-filters no-print">
+        <span className="rs-toggle" role="group" aria-label="دوره">{(['week', 'month'] as const).map((k) => <button key={k} type="button" className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === 'week' ? 'هفتگی' : 'ماهانه'}</button>)}</span>
         <JalaliDateInput value={anchor} onChange={(v) => setAnchor(v || m.today)} />
         <button className="im-btn im-btn-sm" onClick={() => setAnchor(addDays(per.from, -1))}>دورهٔ قبل</button>
         <button className="im-btn im-btn-sm" onClick={() => setAnchor(addDays(per.to, 1))}>دورهٔ بعد</button>
