@@ -45,7 +45,7 @@ export function ReviewPage({ projectId }: { projectId: string }) {
       if (r.formKey !== 'work') continue
       const ls = (m.linesByReport.get(r.id) ?? []).filter((l) => l.status === 'pending')
       if (!ls.length) continue
-      const before = cumulative(m.reports, m.lines, { before: r.reportDate, excludeReportId: r.id, mode: 'approved' })
+      const before = cumulative(m.workReports, m.workLines, { before: r.reportDate, excludeReportId: r.id, mode: 'approved' })
       const used = new Map<string, number>()
       let fine = true
       for (const l of ls) {
@@ -155,7 +155,7 @@ function ReviewPanel({ reportId, model: m, onClose }: { reportId: string; model:
   const canReview = sentState && (openAm ? isHead : ex.can(m.projectId, 'review'))
   const finalSigned = r.status === 'approved' && !!finalKey && sigs.some((g) => g.reportId === reportId && g.slotKey === finalKey)
   const canReopen = !finalSigned && ex.can(m.projectId, 'reopen') && (r.status === 'approved' || r.status === 'partially_approved' || r.status === 'rejected')
-  const before = cumulative(m.reports, m.lines, { before: r.reportDate, excludeReportId: reportId, mode: 'approved' })
+  const before = cumulative(m.workReports, m.workLines, { before: r.reportDate, excludeReportId: reportId, mode: 'approved' })
   const set = (id: string, p: Partial<Dec>, q: number) => setDec((d) => { const base: Dec = { decision: 'approved', qty: q, note: '' }; return { ...d, [id]: Object.assign(base, d[id], p) } })
   const pending = lines.filter((l) => l.status === 'pending')
   const decided = Object.entries(dec)

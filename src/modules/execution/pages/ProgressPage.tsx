@@ -41,7 +41,7 @@ export function ProgressPage({ projectId }: { projectId: string }) {
       <div className="fn-kpis">
         <KpiCard i={0} label="شاخص عملکرد برنامه (SPI)" value={fc.spi == null ? '—' : (fc.spi).toLocaleString('fa-IR', { maximumFractionDigits: 2 })} tone={fc.spi == null ? 'neutral' : fc.spi >= 0.95 ? 'good' : fc.spi >= 0.8 ? 'warn' : 'bad'} sub="پیشرفت واقعی ÷ برنامه‌ای (۱ = مطابق برنامه)" />
         <KpiCard i={1} label="سرعت اخیر پیشرفت" value={fc.ratePerDay == null ? '—' : `${(fc.ratePerDay * 700).toLocaleString('fa-IR', { maximumFractionDigits: 2 })}٪ در هفته`} sub="میانگین چهار هفتهٔ اخیر (تأییدشده)" />
-        <KpiCard i={2} label="پیش‌بینی پایان با سرعت فعلی" value={fc.forecastFinish ? jalaliText(fc.forecastFinish) : '—'} sub={fc.plannedFinish ? `پایان برنامه‌ای: ${jalaliText(fc.plannedFinish)}` : 'تاریخ پایان برنامه‌ای تعریف نشده'} />
+        <KpiCard i={2} label="پیش‌بینی پایان با سرعت فعلی" value={fc.forecastFinish ? jalaliText(fc.forecastFinish) : fc.tooSlow ? 'با این سرعت نامعلوم' : '—'} sub={fc.plannedFinish ? `پایان برنامه‌ای: ${jalaliText(fc.plannedFinish)}` : 'تاریخ پایان برنامه‌ای تعریف نشده'} />
         <KpiCard i={3} label="تأخیر یا پیشی پایان" value={fc.slipDays == null ? '—' : `${fc.slipDays > 0 ? '+' : ''}${fa(fc.slipDays)} روز`} tone={fc.slipDays == null ? 'neutral' : fc.slipDays > 30 ? 'bad' : fc.slipDays > 0 ? 'warn' : 'good'} sub="پیش‌بینی منهای پایان برنامه‌ای" />
       </div>
       <Tile title="منحنی پیشرفت هفتگی" hint="برنامه (خطی بین تاریخ شروع و پایان هر فعالیت) در برابر کارکرد تأییدشده و ثبت‌شده"><ProgressCurve data={m.curve} /></Tile>

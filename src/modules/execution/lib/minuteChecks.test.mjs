@@ -31,3 +31,14 @@ assert.ok(g.every((x) => x.kind === 'inconsistent' && x.reportId))
 const dr = drSheet({ activities: [], reports, lines, day: '2026-11-30', baseOf: () => 0 })
 assert.equal(dr.find((x) => x.key === 'rt_report').subs[0].lines[0].cum, 1)
 console.log('minuteChecks: ok')
+
+// a pace so low that its finish is decades away is no forecast
+{
+  const { forecast } = await import('./forecast.ts')
+  const curve = [{ date: '2026-01-01', actual: 0, planned: 0 }, { date: '2026-11-01', actual: 0.019, planned: 0.4 }]
+  const f = forecast({ curve, actual: 0.02, planned: 0.48, activities: [{ plannedEnd: '2027-06-30', active: true, approval: 'approved' }], today: '2026-12-01' })
+  assert.equal(f.forecastFinish, null); assert.equal(f.tooSlow, true)
+  const g = forecast({ curve: [{ date: '2026-01-01', actual: 0, planned: 0 }, { date: '2026-11-01', actual: 0.4, planned: 0.4 }], actual: 0.48, planned: 0.48, activities: [{ plannedEnd: '2027-06-30', active: true, approval: 'approved' }], today: '2026-12-01' })
+  assert.ok(g.forecastFinish && !g.tooSlow)
+  console.log('forecast horizon: ok')
+}

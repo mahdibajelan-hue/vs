@@ -13,6 +13,11 @@ export interface Forecast {
   plannedFinish: string | null
   /** forecast − planned, in days (positive = late) */
   slipDays: number | null
+  /**
+   * the recent pace is so low that the finish it implies is no forecast (years past any reasonable end): no date is
+   * given then — say instead that at this pace the work does not finish in a foreseeable time
+   */
+  tooSlow?: boolean
 }
 
 /** Planner's view: schedule performance index and the finish date implied by the last weeks' productivity. */
@@ -28,7 +33,12 @@ export function forecast(a: { curve: CurvePoint[]; actual: number; planned: numb
   if (ref) { const days = daysBetween(ref.date, a.today); if (days >= 7) rate = (a.actual - ref.actual) / days }
   let fin: string | null = null
   if (rate != null && rate > 0) fin = a.actual >= 1 ? a.today : addDays(a.today, Math.ceil((1 - a.actual) / rate))
-  return { spi, ratePerDay: rate != null && rate > 0 ? rate : null, forecastFinish: fin, plannedFinish, slipDays: fin && plannedFinish ? daysBetween(plannedFinish, fin) : null }
+  // a finish more than twice the project's own length past its planned end (or ten years away) is not a forecast
+  const start = a.curve[0]?.date ?? a.today
+  const limit = plannedFinish ? addDays(plannedFinish, 2 * Math.max(daysBetween(start, plannedFinish), 180)) : addDays(a.today, 3650)
+  const tooSlow = !!fin && fin > limit
+  if (tooSlow) fin = null
+  return { spi, ratePerDay: rate != null && rate > 0 ? rate : null, forecastFinish: fin, plannedFinish, slipDays: fin && plannedFinish ? daysBetween(plannedFinish, fin) : null, tooSlow }
 }
 
 export interface ChapterProgress { key: string; title: string; bookId: string | null; weight: number; pct: number; rows: number }
