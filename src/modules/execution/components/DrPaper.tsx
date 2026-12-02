@@ -97,7 +97,7 @@ export function DrModal({ m, projectId, date, site, onClose }: { m: Model; proje
         <div className="im-modal" style={{ maxWidth: 1180 }} role="dialog" aria-modal="true" aria-label={TITLE}>
           <div className="im-modal-head"><div><h3 className="im-modal-title">{TITLE}{site ? ` — ${site.reportNo}` : ''}</h3></div><button className="im-modal-close" onClick={onClose} aria-label="بستن">✕</button></div>
           <div style={{ padding: '0 18px 8px', overflow: 'auto', maxHeight: '74vh' }}>
-            <div ref={ref} style={{ background: '#fff' }}><DrPaper m={m} projectId={projectId} date={date} site={site} /></div>
+            <div ref={ref} className="dr-wide"><DrPaper m={m} projectId={projectId} date={date} site={site} /></div>
             {site && <div className="no-print ex-paper-side"><SignaturesCard report={site} beforeContractor={freeze} /></div>}
           </div>
           <div className="fn-form-foot no-print">

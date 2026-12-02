@@ -1524,7 +1524,8 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
 
 /* the day's DR sheet: under the site status report on the workbench, a paper like the site minutes */
 .st-work.st-dr { --k: #6366f1; }
-.dr-paper { min-width: 920px; }
+/* the whole paper (letterhead, sheet, reservation text) one width: on a phone it scrolls sideways as one piece */
+.dr-wide { min-width: 920px; background: #fff; }
 .dr-paper table.dr-sheet { table-layout: fixed; font-size: 9.5px; }
 .dr-paper .dr-sheet th { text-align: center; vertical-align: middle; font-size: 9px; line-height: 1.25; padding: 3px 2px; }
 .dr-paper .dr-sheet td { padding: 2px 3px; vertical-align: middle; line-height: 1.3; }
@@ -1533,3 +1534,5 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
 .dr-paper .dr-sheet td.b { font-weight: 800; background: #f6f7f9; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .dr-paper .dr-sheet tr { break-inside: avoid; }
 .dr-nosite { margin: 0; padding: 8px 10px; border: 1px dashed #9ca3af; color: #6b7280; font-size: 11px; }
+/* the sheet as wide as the letterhead above it and the reservation text below it */
+.dr-wide .ex-paper.dr-paper { padding-inline: 0; border-inline: 0; border-radius: 0; }
