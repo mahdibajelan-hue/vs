@@ -3,6 +3,7 @@ import { FORMS, FORM_BY_KEY } from './formCatalog'
 import { computeMetrics, inconsistenciesForReport, missingForReport } from './forms'
 import { cumulative, isRegistered, effectiveBase } from './progress'
 import type { Baseline, BaselineLine } from '../types'
+import { minuteChecks } from './minuteChecks'
 import { addDays, daysBetween, jalaliText, periodsBetween, workingDays } from './periods'
 
 export interface CompletenessInput {
@@ -120,6 +121,10 @@ export function detectGaps(c: CompletenessInput): DetectedGap[] {
     }
     for (const [k, q] of fromTech) { const [tid] = k.split('|'); const t = c.reports.find((r) => r.id === tid); if (t && t.status === 'rejected' && q > 0) out.push({ fingerprint: fp('carry-x', k), kind: 'inconsistent', formKey: 'work', periodKey: t.reportDate, front: t.front, subject: `کارکرد گرفته‌شده از ${t.reportNo} (فرم ردشده) هنوز در گزارش کارکرد حساب می‌شود`, existing: { qty: q }, missing: ['حذف یا اصلاح ردیف کارکرد'], dueDate: due(t.reportDate) }) }
   }
+
+  // 8. the site minutes against each other: an item recorded twice, a step on what the step before never had, a stretch of
+  //    trench recorded twice — each would count twice (or count what is not there) on the daily sheet and in the progress
+  out.push(...minuteChecks(c.reports, c.lines))
 
   // 6. paper-form content that is not built (static, from the catalog)
   for (const f of FORMS) for (const [i, nb] of (f.notBuilt ?? []).entries()) out.push({ fingerprint: fp('form', f.key, i), kind: 'form_missing', formKey: f.key, periodKey: '', front: '', subject: `${f.title} — ${nb}`, existing: { sheet: f.sheet }, missing: [nb], dueDate: null })

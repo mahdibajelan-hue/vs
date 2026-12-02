@@ -29,7 +29,7 @@ export interface DrGroup { key: string; title: string; subs: DrSub[]; kind: 'min
 
 type Src = { form: string; metric: string }
 /** a unit of an operation counted from the minutes: the first of its sources that has rows is the one counted */
-export interface DrUnit { key: string; unit: string; src: Src[] }
+export interface DrUnit { key: string; unit: string; src: Src[]; /** a row that is not this unit's work (a repair's second film) */ skip?: (d: Record<string, unknown>) => boolean }
 type Match = (a: Activity) => boolean
 export interface DrOp { key: string; title: string; units?: DrUnit[]; match?: Match; unit?: string; optional?: boolean }
 
@@ -47,7 +47,8 @@ export const DR_OPS: DrOp[] = [
   { key: 'pipe_entry', title: 'ورود لوله', units: [u('joints', 'شاخه', ['pipe_entry', 'joints']), u('length', 'متر', ['pipe_entry', 'length'])], match: t(/(حمل|تخلیه)\S*\s+(\S+\s+){0,2}لوله/) },
   { key: 'string', title: 'ریسه لوله', units: [u('joints', 'شاخه', ['string', 'joints']), u('length', 'متر', ['string', 'length'])], match: any(ch(/ریسه/), t(/^\s*ریسه/)) },
   { key: 'welding', title: 'خم کاری و جوشکاری لوله', units: [u('joints', 'سرجوش', ['welding', 'joints']), u('len', 'متر', ['welding', 'len'])], match: any(ch(/جوشکاری\s*خط\s*لوله/), t(/خم\s*زدن|جوشکاری\s*لوله|خمکاری/)) },
-  { key: 'rt_report', title: 'رادیوگرافی', units: [u('films', 'سرجوش', ['rt_report', 'films'])], match: any(ch(/کنترل\s*کیفیت\s*جوش/), t(/رادیوگرافی|پرتونگاری/)) },
+  // the joints radiographed: a repair's film (round 1, 2 …) shoots a joint already counted
+  { key: 'rt_report', title: 'رادیوگرافی', units: [{ ...u('films', 'سرجوش', ['rt_report', 'films']), skip: (d) => Number(d.round) > 0 }], match: any(ch(/کنترل\s*کیفیت\s*جوش/), t(/رادیوگرافی|پرتونگاری/)) },
   { key: 'coating', title: 'عایقکاری', units: [u('joints', 'سرجوش', ['fj_coating', 'joints'], ['coating_line', 'joints'], ['coating_daily', 'joints']), u('length', 'متر', ['coating_line', 'length'], ['coating_daily', 'length'])], match: t(/عایق\s*کاری|پوشش\s*سرجوش|سرجوش.*عایق/) },
   { key: 'lowering', title: 'لوله گذاری', units: [u('lowM', 'متر', ['lowering', 'lowM'])], match: t(/لوله\s*گذاری|قرار\s*دادن.{0,30}کانال|lowering/i) },
   { key: 'rock_shield', title: 'راکشیلد', units: [u('length', 'متر', ['rock_shield', 'length'])], match: t(/راک\s*شیلد|rock\s*shield/i) },
@@ -168,6 +169,7 @@ export function drSheet({ activities, reports, lines, day, baseOf, maps = [], to
       let prev = 0, today = 0, kmFrom: number | null = null, kmTo: number | null = null
       for (const { l, today: td } of x.rows) {
         if (x.m.where && String(l.detail[x.m.where.field] ?? '') !== x.m.where.eq) continue
+        if (x.u.skip?.(l.detail)) continue
         if (g != null && gOf(x.m, l.detail) !== g) continue
         const v = x.m.op === 'count' ? 1 : (x.m.fields ?? []).reduce((s, k) => s + num(l.detail[k]), 0)
         if (td) {
