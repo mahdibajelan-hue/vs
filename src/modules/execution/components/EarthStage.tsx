@@ -12,7 +12,7 @@ const f2 = (x: number) => fa(Math.round(x * 100) / 100, 2)
  * «مسیرسازی» and «حفاری کانال» on the line workbench. The step's table on top: for each class (soft ground / rock; each
  * ground type of the GSI classification) the contract quantity from the price list, the work before today, today and
  * to date, what remains and the percent. Under it the day's stretch is entered — its chainage, and for the trench the
- * width, depth and rock share; for the route the areas of the two cross sections and the ground type — with the volume
+ * bottom and top widths, the depth (a trapezoid section) and the rock share; for the route the areas of the two cross sections and the ground type — with the volume
  * worked out as it is typed; and the stretches already on today's minute.
  */
 export function EarthStage({ form, table, today, nextKm, disabled, onSave, onOpen }: {
@@ -23,11 +23,11 @@ export function EarthStage({ form, table, today, nextKm, disabled, onSave, onOpe
 }) {
   const trench = form === 'trench'
   const [a, setA] = useState<number | null>(nextKm), [b, setB] = useState<number | null>(null)
-  const [v, setV] = useState({ sec: '', width: '', depth: '', rock: '0', areaFrom: '', areaTo: '', gsi: '1', remark: '' })
+  const [v, setV] = useState({ sec: '', bottom: '', top: '', depth: '', rock: '0', areaFrom: '', areaTo: '', gsi: '1', remark: '' })
   const put = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value })
   const row = useMemo(() => {
     if (a == null || b == null || a === b) return null
-    if (trench) { const w = num(v.width), d = num(v.depth), p = num(v.rock) ?? 0; return w && d ? trenchRow({ sec: v.sec, kmFrom: a, kmTo: b, widthM: w, depthM: d, rockPct: p, remark: v.remark }) : null }
+    if (trench) { const w1 = num(v.bottom), w2 = num(v.top), d = num(v.depth), p = num(v.rock) ?? 0; return w1 && w2 && d ? trenchRow({ sec: v.sec, kmFrom: a, kmTo: b, bottomM: w1, topM: w2, depthM: d, rockPct: p, remark: v.remark }) : null }
     const x1 = num(v.areaFrom), x2 = num(v.areaTo); return x1 != null && x2 != null ? routeRow({ kmFrom: a, kmTo: b, areaFrom: x1, areaTo: x2, gsi: Number(v.gsi), remark: v.remark }) : null
   }, [a, b, v, trench])
   const save = async () => { if (!row) return; if (await onSave(row)) { setA(b); setB(null); setV((o) => ({ ...o, remark: '' })) } }
@@ -57,7 +57,8 @@ export function EarthStage({ form, table, today, nextKm, disabled, onSave, onOpe
         </div>
         {trench ? (
           <div className="lw-check-row">
-            <label className="lw-field"><span>عرض کانال (m)</span><input inputMode="decimal" dir="ltr" value={v.width} onChange={put('width')} /></label>
+            <label className="lw-field"><span>عرض کف (m)</span><input inputMode="decimal" dir="ltr" value={v.bottom} onChange={put('bottom')} /></label>
+            <label className="lw-field"><span>عرض دهانه (m)</span><input inputMode="decimal" dir="ltr" value={v.top} onChange={put('top')} /></label>
             <label className="lw-field"><span>ارتفاع / عمق (m)</span><input inputMode="decimal" dir="ltr" value={v.depth} onChange={put('depth')} /></label>
             <label className="lw-field"><span>زمین سنگی (٪)</span><input inputMode="decimal" dir="ltr" value={v.rock} onChange={put('rock')} /><small className="ew-hint">۰ = همه خاک نرم · ۱۰۰ = همه سنگی</small></label>
           </div>
@@ -71,9 +72,9 @@ export function EarthStage({ form, table, today, nextKm, disabled, onSave, onOpe
         <label className="lw-field"><span>توضیحات</span><input value={v.remark} onChange={put('remark')} /></label>
         <div className="ew-calc" role="status" aria-live="polite">
           {row ? (trench
-            ? <><span>طول <b>{f2(Number(row.lengthM))}</b> متر</span><span>حجم <b>{f2(Number(row.volM3))}</b> m³</span><span>خاک نرم <b>{f2(Number(row.soilM3))}</b></span><span>سنگی <b>{f2(Number(row.rockM3))}</b></span></>
+            ? <><span>طول <b>{f2(Number(row.lengthM))}</b> متر</span><span>سطح مقطع <b>{f2(Number(row.areaM2))}</b> m²</span><span>حجم <b>{f2(Number(row.volM3))}</b> m³</span><span>خاک نرم <b>{f2(Number(row.soilM3))}</b></span><span>سنگی <b>{f2(Number(row.rockM3))}</b></span></>
             : <><span>طول <b>{f2(Number(row.lengthM))}</b> متر</span><span>میانگین نیم‌رخ <b>{f2((Number(row.areaFrom) + Number(row.areaTo)) / 2)}</b> m²</span><span>حجم <b>{f2(Number(row.volM3))}</b> m³</span><span>{gsiLabel(String(row.gsi))}</span></>)
-            : <span className="ew-hint">{trench ? 'کیلومتر ابتدا و انتها، عرض و عمق را بزنید تا حجم حساب شود.' : 'کیلومتر ابتدا و انتها و مساحت دو نیم‌رخ را بزنید تا حجم حساب شود (میانگین دو نیم‌رخ × طول).'}</span>}
+            : <span className="ew-hint">{trench ? 'کیلومتر ابتدا و انتها، عرض کف، عرض دهانه و عمق را بزنید تا حجم حساب شود (مقطع ذوزنقه‌ای).' : 'کیلومتر ابتدا و انتها و مساحت دو نیم‌رخ را بزنید تا حجم حساب شود (میانگین دو نیم‌رخ × طول).'}</span>}
           <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!row || disabled} onClick={() => void save()}><Save size={14} /> ثبت در صورتجلسهٔ امروز</button>
         </div>
       </fieldset>
@@ -81,10 +82,10 @@ export function EarthStage({ form, table, today, nextKm, disabled, onSave, onOpe
       <section className="ew-today-list im-card" aria-label="ثبت‌های امروز">
         <header><b>ثبت‌های امروز</b>{today && <button type="button" className="im-link" onClick={() => onOpen(today.reportId)}>صورتجلسهٔ <bdi dir="ltr">{today.reportNo}</bdi></button>}</header>
         {today?.rows.length ? <div className="ew-scroll"><table>
-          <thead><tr><th>از</th><th>تا</th><th>طول</th>{trench ? <><th>عرض</th><th>عمق</th><th>حجم</th><th>سنگی ٪</th><th>خاک نرم</th><th>سنگی</th></> : <><th>نیم‌رخ ابتدا</th><th>نیم‌رخ انتها</th><th>حجم</th><th>نوع زمین</th></>}</tr></thead>
+          <thead><tr><th>از</th><th>تا</th><th>طول</th>{trench ? <><th>عرض کف</th><th>عرض دهانه</th><th>عمق</th><th>حجم</th><th>سنگی ٪</th><th>خاک نرم</th><th>سنگی</th></> : <><th>نیم‌رخ ابتدا</th><th>نیم‌رخ انتها</th><th>حجم</th><th>نوع زمین</th></>}</tr></thead>
           <tbody>{today.rows.map((d, i) => (
             <tr key={i}><td dir="ltr">{chainText(d.kmFrom)}</td><td dir="ltr">{chainText(d.kmTo)}</td><td className="n">{f2(Number(d.lengthM) || 0)}</td>
-              {trench ? <><td className="n">{f2(Number(d.widthM) || 0)}</td><td className="n">{f2(Number(d.depthM) || 0)}</td><td className="n">{f2(Number(d.volM3) || 0)}</td><td className="n">{fa(Number(d.rockPct) || 0)}</td><td className="n">{f2(Number(d.soilM3) || 0)}</td><td className="n">{f2(Number(d.rockM3) || 0)}</td></>
+              {trench ? <><td className="n">{f2(Number(d.bottomM ?? d.widthM) || 0)}</td><td className="n">{f2(Number(d.topM ?? d.widthM) || 0)}</td><td className="n">{f2(Number(d.depthM) || 0)}</td><td className="n">{f2(Number(d.volM3) || 0)}</td><td className="n">{fa(Number(d.rockPct) || 0)}</td><td className="n">{f2(Number(d.soilM3) || 0)}</td><td className="n">{f2(Number(d.rockM3) || 0)}</td></>
                 : <><td className="n">{f2(Number(d.areaFrom) || 0)}</td><td className="n">{f2(Number(d.areaTo) || 0)}</td><td className="n">{f2(Number(d.volM3) || 0)}</td><td>{d.gsi ? gsiLabel(String(d.gsi)) : '—'}</td></>}</tr>
           ))}</tbody>
         </table></div> : <p className="lw-note">امروز هنوز بازه‌ای ثبت نشده است.</p>}

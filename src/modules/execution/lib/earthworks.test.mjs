@@ -3,9 +3,9 @@ import { contractTotals, earthTable, gsiOf, routeRow, trenchGround, trenchRow } 
 import { drSheet } from './drSheet.ts'
 import { drRows } from './reportBuilder.ts'
 
-// the trench: L × W × D, split by the share of rock
-const t = trenchRow({ sec: '3', kmFrom: 12.6, kmTo: 12.5, widthM: 1.2, depthM: 2, rockPct: 25, remark: '' })
-assert.deepEqual([t.kmFrom, t.kmTo, t.lengthM, t.volM3, t.soilM3, t.rockM3, t.sec], [12.5, 12.6, 100, 240, 180, 60, '3'])
+// the trench: a trapezoid section ((bottom + top) ÷ 2 × depth) × length, split by the share of rock
+const t = trenchRow({ sec: '3', kmFrom: 12.6, kmTo: 12.5, bottomM: 0.8, topM: 1.6, depthM: 2, rockPct: 25, remark: '' })
+assert.deepEqual([t.kmFrom, t.kmTo, t.lengthM, t.areaM2, t.volM3, t.soilM3, t.rockM3, t.sec], [12.5, 12.6, 100, 2.4, 240, 180, 60, '3'])
 // the route: average end area × length, with its ground type
 const r = routeRow({ kmFrom: 1, kmTo: 1.05, areaFrom: 10, areaTo: 14, gsi: 3, remark: 'تپه' })
 assert.deepEqual([r.lengthM, r.volM3, r.gsi, r.remark], [50, 600, '3', 'تپه'])
@@ -23,7 +23,7 @@ assert.deepEqual([tot.trench.soil, tot.trench.rock, [...tot.gsi].sort()], [1000,
 const R = (id, formKey, reportDate, status = 'approved') => ({ id, projectId: 'p', formKey, reportNo: id, reportDate, status, completionOf: null, front: '' })
 const L = (id, reportId, detail) => ({ id, reportId, detail, status: 'pending', qty: 0, activityId: null, kmFrom: null, kmTo: null })
 const reports = [R('t1', 'trench', '2026-12-01'), R('t2', 'trench', '2026-12-02', 'draft'), R('t0', 'trench', '2026-11-30', 'draft'), R('q1', 'route', '2026-12-01')]
-const lines = [L('1', 't1', t), L('2', 't2', trenchRow({ sec: '', kmFrom: 12.6, kmTo: 12.65, widthM: 1, depthM: 2, rockPct: 0, remark: '' })), L('3', 't0', t), L('4', 'q1', r)]
+const lines = [L('1', 't1', t), L('2', 't2', trenchRow({ sec: '', kmFrom: 12.6, kmTo: 12.65, bottomM: 1, topM: 1, depthM: 2, rockPct: 0, remark: '' })), L('3', 't0', t), L('4', 'q1', r)]
 const tt = earthTable('trench', lines, reports, '2026-12-02', tot)
 assert.deepEqual(tt.map((x) => [x.key, x.total, x.prev, x.today, x.cum]), [['soil', 1000, 180, 100, 280], ['rock', 500, 60, 0, 60], ['vol', 1500, 240, 100, 340], ['length', null, 100, 50, 150]])
 const rt = earthTable('route', lines, reports, '2026-12-02', tot)

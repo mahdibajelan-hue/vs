@@ -3,19 +3,22 @@ import type { Activity } from '../types'
 /**
  * The earthworks before the pipe: route preparation («مسیرسازی») and trench excavation («حفاری کانال»).
  *
- * Trench: each day's stretch is written with its length (from the chainage), width and depth, and the share of rock in
- * it; the volume is L × W × D, split into soft ground and rock by that share. Route: the volume between two cross
+ * Trench: each day's stretch is written with its length (from the chainage), its bottom and top widths, its depth and the
+ * share of rock in it; the cross section is a trapezoid, so the volume is (bottom + top) ÷ 2 × depth × length, split into
+ * soft ground and rock by that share. Route: the volume between two cross
  * sections (نیم‌رخ) is their average area × the length between them (average end area), classed by the ground type of
  * the GSI classification, 1 to 8. The contract quantities come from the price list: the trench rows in soft and in rocky
  * ground, and the excavation rows «خاکبرداری در زمین نوع I … VIII».
  */
 const r2 = (x: number) => Math.round(x * 100) / 100
 
-export interface TrenchInput { sec: string; kmFrom: number; kmTo: number; widthM: number; depthM: number; rockPct: number; remark: string }
+export interface TrenchInput { sec: string; kmFrom: number; kmTo: number; /** bottom width */ bottomM: number; /** top width (at the ground) */ topM: number; depthM: number; rockPct: number; remark: string }
+/** the trench's trapezoid section: (bottom + top) ÷ 2 × depth */
+export const trenchArea = (bottomM: number, topM: number, depthM: number) => ((bottomM + topM) / 2) * depthM
 export function trenchRow(x: TrenchInput): Record<string, unknown> {
   const a = Math.min(x.kmFrom, x.kmTo), b = Math.max(x.kmFrom, x.kmTo), L = (b - a) * 1000
-  const vol = L * x.widthM * x.depthM, pct = Math.min(100, Math.max(0, x.rockPct))
-  const row: Record<string, unknown> = { kmFrom: Math.round(a * 1000) / 1000, kmTo: Math.round(b * 1000) / 1000, lengthM: r2(L), widthM: x.widthM, depthM: x.depthM, volM3: r2(vol), rockPct: pct, rockM3: r2(vol * pct / 100), soilM3: r2(vol * (100 - pct) / 100) }
+  const area = trenchArea(x.bottomM, x.topM, x.depthM), vol = L * area, pct = Math.min(100, Math.max(0, x.rockPct))
+  const row: Record<string, unknown> = { kmFrom: Math.round(a * 1000) / 1000, kmTo: Math.round(b * 1000) / 1000, lengthM: r2(L), bottomM: x.bottomM, topM: x.topM, depthM: x.depthM, areaM2: r2(area), volM3: r2(vol), rockPct: pct, rockM3: r2(vol * pct / 100), soilM3: r2(vol * (100 - pct) / 100) }
   if (x.sec.trim()) row.sec = x.sec.trim()
   if (x.remark.trim()) row.remark = x.remark.trim()
   return row
