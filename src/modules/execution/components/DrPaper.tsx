@@ -25,14 +25,24 @@ const TITLE = 'گزارش روزانهٔ عملیات اجرایی'
  * is the daily sheet of the day's site status report («گزارش وضعیت کارگاه»), so it carries that report's number and
  * signatures — signed there or under this sheet — and stays a draft until they are all on it.
  */
+/** the sheet's rows as built now from the minutes and the work reports */
+function useDrRows(m: Model, projectId: string, date: string): Cell[][] {
+  return useMemo(() => drRows(drSheet({ activities: m.activities, reports: m.workReports, lines: m.workLines, day: date, baseOf: (a) => m.baseOf(a, date), maps: m.maps.filter((x) => x.projectId === projectId), totals: m.settings.drTotals })),
+    [m.activities, m.workReports, m.workLines, m.maps, m.settings.drTotals, date, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** the sheet frozen into the site status report when the contractor signs it (what was signed is what is printed) */
+const frozenOf = (site: Report | null): Cell[][] | null => { const d = site?.data?.drSheet as { rows?: Cell[][] } | undefined; return Array.isArray(d?.rows) ? d!.rows! : null }
+const draftish = (r: Report | null) => !r || r.status === 'draft' || r.status === 'returned' || r.status === 'incomplete'
+
 export function DrPaper({ m, projectId, date, site }: { m: Model; projectId: string; date: string; /** the day's site status report (its number and signatures) */ site: Report | null }) {
   const ex = useExecutionStore()
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId))
   const sigs = useEpcStore((s) => s.signatures)
   const slots = useFormSlots(projectId, 'work')
-  const groups = useMemo(() => drSheet({ activities: m.activities, reports: m.workReports, lines: m.workLines, day: date, baseOf: (a) => m.baseOf(a, date), maps: m.maps.filter((x) => x.projectId === projectId), totals: m.settings.drTotals }),
-    [m.activities, m.workReports, m.workLines, m.maps, m.settings.drTotals, date, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = useMemo(() => drRows(groups), [groups])
+  const live = useDrRows(m, projectId, date)
+  // once sent for review the sheet is the one signed; while a draft, the sheet as it stands
+  const frozen = frozenOf(site)
+  const rows = !draftish(site) && frozen ? frozen : live
   const head = useMemo(() => dayHeader(site?.data ? [site] : dayReports(m.workReports, date)), [site, m.workReports, date])
   const report: Report = site ?? ({ id: '', projectId, formKey: 'work', reportNo: '—', reportDate: date, status: 'draft', data: {}, front: '', station: '', shift: 'day' } as unknown as Report)
   const signatures = site ? sigs.filter((g) => g.reportId === site.id) : []
@@ -61,6 +71,22 @@ export function DrPaper({ m, projectId, date, site }: { m: Model; projectId: str
 /** the DR sheet in a window: print, PDF, and the signatures of the day's site status report under it */
 export function DrModal({ m, projectId, date, site, onClose }: { m: Model; projectId: string; date: string; site: Report | null; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  const live = useDrRows(m, projectId, date)
+  // before a contractor signs, the sheet is written into the site status report: the signature covers these numbers (and the
+  // report is not empty when the last contractor signature sends it). Written only when it changed — a change clears the
+  // signatures already given, as any change of a signed draft does.
+  const freeze = async () => {
+    if (!site) return false
+    const cur = frozenOf(site)
+    if (cur && JSON.stringify(cur) === JSON.stringify(live)) return true
+    const had = useEpcStore.getState().signatures.some((g) => g.reportId === site.id)
+    const ok = await useExecutionStore.getState().updateReport(site.id, { data: { ...(site.data ?? {}), drSheet: { rows: live, at: new Date().toISOString() } } })
+    if (!ok) return false
+    await Promise.all([useExecutionStore.getState().reloadReports([site.id]), useEpcStore.getState().loadSignatures(site.id)])
+    // the sheet changed after someone signed: their signature covered other numbers and was cleared — sign again in order
+    if (had) { window.alert('برگهٔ DR از آخرین امضا تغییر کرده بود و نسخهٔ تازه در گزارش ثبت شد؛ امضاهای قبلی پاک شد. لطفاً به ترتیب دوباره امضا کنید.'); return false }
+    return true
+  }
   const [busy, setBusy] = useState<'' | 'pdf' | 'print'>('')
   const head = { project: '', title: TITLE, reportNo: site?.reportNo ?? '' }
   const print = async () => { if (!ref.current) return; setBusy('print'); try { await printPaper(ref.current, head) } finally { setBusy('') } }
@@ -72,7 +98,7 @@ export function DrModal({ m, projectId, date, site, onClose }: { m: Model; proje
           <div className="im-modal-head"><div><h3 className="im-modal-title">{TITLE}{site ? ` — ${site.reportNo}` : ''}</h3></div><button className="im-modal-close" onClick={onClose} aria-label="بستن">✕</button></div>
           <div style={{ padding: '0 18px 8px', overflow: 'auto', maxHeight: '74vh' }}>
             <div ref={ref} style={{ background: '#fff' }}><DrPaper m={m} projectId={projectId} date={date} site={site} /></div>
-            {site && <div className="no-print ex-paper-side"><SignaturesCard report={site} /></div>}
+            {site && <div className="no-print ex-paper-side"><SignaturesCard report={site} beforeContractor={freeze} /></div>}
           </div>
           <div className="fn-form-foot no-print">
             <button className="im-btn im-btn-primary" disabled={!!busy} onClick={() => void print()}><Printer size={14} /> {busy === 'print' ? 'آماده‌سازی چاپ…' : 'چاپ'}</button>
