@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`/vs/cesium/`;import{r as e}from"./useModuleStore-BoZtj8KP.js";import{t}from"./useProjectContextStore-B747AP8_.js";var n=null,r=()=>n,i=()=>{n=null};function a(r,i,a=!1){n=a?null:i,t.getState().setProject(r),e.getState().enterModule(`weldqc`,void 0,a?`coating`:`welders`)}export{a as n,r,i as t};
