@@ -22,7 +22,8 @@ export function SignaturesCard({ report, dirty, beforeSend, beforeSign, beforeCo
   useEffect(() => { void useEpcStore.getState().loadSignatures(report.id) }, [report.id, report.status])
   if (slots.length === 0) return null
   const draftish = report.status === 'draft' || report.status === 'returned' || report.status === 'incomplete'
-  const sent = report.status === 'submitted' || report.status === 'partially_approved'
+  // the supervision signs a report that was sent — also once its rows were approved on the review page (the final box still open)
+  const sent = report.status === 'submitted' || report.status === 'partially_approved' || report.status === 'approved'
   // both contractor signatures on a draft: the draft is locked, a signer cannot take theirs back (only the admin can)
   const contractorDone = slots.some((x) => x.required && x.party === 'contractor') && slots.filter((x) => x.required && x.party === 'contractor').every((x) => sigs.some((g) => g.slotKey === x.slotKey))
   // the last required supervision-side slot: its signature is the final approval of the report
