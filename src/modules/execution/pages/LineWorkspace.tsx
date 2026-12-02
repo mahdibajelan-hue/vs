@@ -218,7 +218,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
       {!canRecord && <p className="im-card lw-ro">نقش شما در این پروژه ثبت گزارش ندارد؛ می‌توانید خط را ببینید.</p>}
 
       <div className="lw-stage" key={mode}>
-        {mode === 'site' && <SiteStage reports={m.reports.filter((r) => r.projectId === projectId)} date={date} front={front} canRecord={canRecord} onOpen={setEdit} onCreate={(k) => void createAndEdit(k)} />}
+        {mode === 'site' && <SiteStage m={m} projectId={projectId} reports={m.reports.filter((r) => r.projectId === projectId)} date={date} front={front} canRecord={canRecord} onOpen={setEdit} onCreate={(k) => void createAndEdit(k)} />}
         {mode === 'plan' && <PlanStage plan={plan} saved={!!m.settings.sectionPlan} strung={strung} recorded={recorded} canPlan={ex.can(projectId, 'configure')}
           onSave={async (p) => { const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'سکشن‌بندی پروژه ذخیره شد.' } : { ok: false, text: 'سکشن‌بندی ذخیره نشد.' }); return ok }} onNext={() => setMode('string')} />}
         {mode === 'entry' && <DeliveryStage key={date} date={date} known={gate.known} origins={gate.origins} depots={gate.depots} thicknesses={gate.walls} defaultSize={gate.size}

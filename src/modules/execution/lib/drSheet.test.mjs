@@ -64,9 +64,9 @@ assert.ok(!g.some((x) => x.title.includes('دال')))
 // the printed rows: number and name down the row's lines, the thickness down its units; percents with ٪
 const rows = drRows(g)
 const peAt = rows.findIndex((r) => r[1]?.v === 'ورود لوله')
-assert.deepEqual([rows[peAt][1].rs, rows[peAt][2].rs, rows[peAt][2].v], [6, 2, '۰٫۴۰۶'])
+assert.deepEqual([rows[peAt][1].rs, rows[peAt][2].rs, rows[peAt][2].v], [6, 2, '۰.۴۰۶'])
 assert.equal(rows[0][1].cs, 2)
-assert.deepEqual([rows[peAt][3].v, rows[peAt][4].v, rows[peAt][10].v, rows[peAt][11].v], ['شاخه', 3267, 3265, '۰٫۰۶٪'])
+assert.deepEqual([rows[peAt][3].v, rows[peAt][4].v, rows[peAt][10].v, rows[peAt][11].v], ['شاخه', 3267, 3265, '۰.۰۶٪'])
 const stRow = rows.find((r) => r[1]?.v === 'ایستگاه لانچر')
 assert.deepEqual([stRow[2].v, stRow[4].v, stRow[9].v], ['سیویل', '۱۰۰٪', '۵۰٪'])
 // the report: one table, a two-row header; for Excel the merges are spread out
@@ -78,3 +78,5 @@ const grid = tableGrid(t)
 assert.ok(grid.aoa.every((r) => r.length === 13))
 assert.ok(grid.merges.some((m) => m.s.r === 0 && m.s.c === 1 && m.e.c === 2))
 console.log('drSheet: ok')
+// numbers as the site writes them: «,» between thousands and «.» before the decimals (not the look-alike ٬ and ٫)
+{ const { fmtNum } = await import('./reportBuilder.ts'); assert.equal(fmtNum(54915.5), '۵۴,۹۱۵.۵'); assert.equal(fmtNum(1250), '۱,۲۵۰'); assert.equal(fmtNum(1.25), '۱.۲۵') }
