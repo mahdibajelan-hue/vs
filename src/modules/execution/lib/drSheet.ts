@@ -3,166 +3,230 @@ import { dayProgress } from './dailyDr'
 import type { Activity, FormMap, Report, ReportLine } from '../types'
 
 /**
- * The first sheet of the contractor's daily report (DR) — «گزارش روزانهٔ عملیات اجرایی» — as printed on site: one row per
- * operation in the order of the work, an operation the site minutes split by wall thickness on sub-rows (0.406, 0.438 …
- * and their total), each with its units (joints and metres), and for every unit: the total quantity, the day's chainage,
- * the work before the day, on the day and to date, what remains and the cumulative percent. A station's activities sit
- * under the station's name. The price-list activities come from the daily work reports; the operations of the line come
- * from the site minutes (sent or approved; a draft or a rejected row counts for nothing). A counter linked to a
- * price-list activity («اتصال فرم فنی به فعالیت») takes that activity's place and its quantity as the total; any other
- * total is the one set for the sheet (settings `drTotals`).
+ * The first sheet of the contractor's daily report (DR) — «گزارش روزانهٔ عملیات اجرایی» — row for row as the site prints
+ * it: route clearing, survey, grading, trenching; pipe delivery, stringing and welding by wall thickness (joints and
+ * metres, and their total); radiography; coating; lowering; rock shield; geotextile; sand padding; fibre optic; backfill;
+ * bund; hydrotest; cathodic protection; each station (civil / mechanical / electrical and instruments, in percent); the
+ * crossings (gullies, rivers, canals, cables, roads, pipelines). Every row is there each day, with or without work.
+ *
+ * A row adds up the price-list rows of its work in one unit (the one the work is reported in); rows of the same work in
+ * another unit (m³ of trenching beside m² of profiling) stay in the volumes report.
+ *
+ * The line's operations are counted from the site minutes (sent or approved; a draft or a rejected row counts for
+ * nothing) — the price-list rows of the same work are not listed again. The other rows add up the price-list activities
+ * of that work (from the daily work reports), one line per unit. A price-list row of no DR row (concrete slabs,
+ * transport, cable lugs …) is in the volumes report, not on this sheet.
  */
 export interface DrLine {
   unit: string; total: number | null; kmFrom: number | null; kmTo: number | null; prev: number; today: number; cum: number; note: string
-  /** the key of the line's total in `drTotals` (form lines only) and where the total came from */
-  key: string; from: 'link' | 'set' | 'sum' | null
+  /** the key of the line's total in `drTotals` (operations counted from the minutes) and where the total came from */
+  key: string; from: 'link' | 'set' | 'sum' | 'list' | null
+  /** the values are percents (a station's discipline) */
+  pct?: boolean
 }
-/** the price list's crossings («فصل ششم — عبور از موانع»): one operation on the sheet, each crossing a row under it */
+export interface DrSub { label: string; lines: DrLine[]; sum?: boolean }
+export interface DrGroup { key: string; title: string; subs: DrSub[]; kind: 'minutes' | 'activity' | 'station' | 'crossing'; thick?: boolean }
+
+type Src = { form: string; metric: string }
+/** a unit of an operation counted from the minutes: the first of its sources that has rows is the one counted */
+export interface DrUnit { key: string; unit: string; src: Src[] }
+type Match = (a: Activity) => boolean
+export interface DrOp { key: string; title: string; units?: DrUnit[]; match?: Match; unit?: string; optional?: boolean }
+
+const t = (r: RegExp): Match => (a) => r.test(a.title ?? '')
+const ch = (r: RegExp): Match => (a) => r.test(a.chapter ?? '')
+const any = (...m: Match[]): Match => (a) => m.some((f) => f(a))
+const u = (key: string, unit: string, ...src: [string, string][]): DrUnit => ({ key, unit, src: src.map(([form, metric]) => ({ form, metric })) })
+
+/** the sheet's rows in order */
+export const DR_OPS: DrOp[] = [
+  { key: 'clear', title: 'برداشت اولیه مسیر', unit: 'متر', match: any(t(/برداشت\s*(اولیه|خاک\s*نباتی|لایه|بوته)|پاک\s*سازی\s*مسیر|ریشه\s*کنی|قطع\s*(درخت|اشجار)/), ch(/تخریب/)) },
+  { key: 'survey', title: 'نقشه برداری و پیاده سازی مسیر', unit: 'متر', match: t(/نقشه\s*برداری|پیاده\s*سازی/) },
+  { key: 'grade', title: 'تسطیح و رگلاژ مسیر', unit: 'متر', match: t(/تسطیح|رگلاژ|راه\s*دسترسی|جاده\s*دسترسی/) },
+  { key: 'trench', title: 'حفاری کانال', unit: 'متر', match: t(/حفاری\s*کانال|کانال\s*کنی|کندن\s*کانال|پروفیله/) },
+  { key: 'pipe_entry', title: 'ورود لوله', units: [u('joints', 'شاخه', ['pipe_entry', 'joints']), u('length', 'متر', ['pipe_entry', 'length'])], match: t(/(حمل|تخلیه)\S*\s+(\S+\s+){0,2}لوله/) },
+  { key: 'string', title: 'ریسه لوله', units: [u('joints', 'شاخه', ['string', 'joints']), u('length', 'متر', ['string', 'length'])], match: any(ch(/ریسه/), t(/^\s*ریسه/)) },
+  { key: 'welding', title: 'خم کاری و جوشکاری لوله', units: [u('joints', 'سرجوش', ['welding', 'joints']), u('len', 'متر', ['welding', 'len'])], match: any(ch(/جوشکاری\s*خط\s*لوله/), t(/خم\s*زدن|جوشکاری\s*لوله|خمکاری/)) },
+  { key: 'rt_report', title: 'رادیوگرافی', units: [u('films', 'سرجوش', ['rt_report', 'films'])], match: any(ch(/کنترل\s*کیفیت\s*جوش/), t(/رادیوگرافی|پرتونگاری/)) },
+  { key: 'coating', title: 'عایقکاری', units: [u('joints', 'سرجوش', ['fj_coating', 'joints'], ['coating_line', 'joints'], ['coating_daily', 'joints']), u('length', 'متر', ['coating_line', 'length'], ['coating_daily', 'length'])], match: t(/عایق\s*کاری|پوشش\s*سرجوش|سرجوش.*عایق/) },
+  { key: 'lowering', title: 'لوله گذاری', units: [u('lowM', 'متر', ['lowering', 'lowM'])], match: t(/لوله\s*گذاری|قرار\s*دادن.{0,30}کانال|lowering/i) },
+  { key: 'rock_shield', title: 'راکشیلد', units: [u('length', 'متر', ['rock_shield', 'length'])], match: t(/راک\s*شیلد|rock\s*shield/i) },
+  { key: 'geotextile', title: 'ژئوتکستایل', units: [u('length', 'متر', ['geotextile', 'length'])], match: any(t(/ژئوتکستایل|geotext/i), ch(/ژئوسنتتیک/)) },
+  { key: 'sand', title: 'خاک سرندی', units: [u('length', 'متر', ['sand', 'length'])], match: t(/سرندی|خاک\s*نرم|padding/i) },
+  { key: 'fiber', title: 'اجرای فیبر نوری', unit: 'متر', match: t(/فیبر|HDPE|داکت|subduct/i) },
+  { key: 'backfill', title: 'بکفیل', units: [u('backfill', 'متر', ['backfill', 'backfill'])], match: t(/پر\s*کردن\s*(مجدد\s*)?کانال|بکفیل|خاکریزی\s*(روی\s*)?(لوله|کانال)/) },
+  { key: 'bund', title: 'گرده ماهی', units: [u('bund', 'متر', ['backfill', 'bund'])], match: t(/گرده\s*ماهی/) },
+  { key: 'geogrid', title: 'ژئوگرید (تحکیم بستر)', units: [u('length', 'متر', ['geogrid', 'length'])], match: t(/ژئوگرید|geogrid/i), optional: true },
+  { key: 'hydro', title: 'تست هیدرواستاتیک', unit: 'متر', match: t(/هیدرو|تست\s*فشار|آزمایش\s*(فشار|مقاومت)\s*(خط|لوله)|آبگیری\s*(خط|لوله)/) },
+  { key: 'cp', title: 'اجرای حفاظت کاتدیک', unit: 'متر', match: any(ch(/حفاظت\s*کاتد/), t(/حفاظت\s*کاتد|بستر\s*آندی|نقاط\s*آزمایش\s*پتانسیل/)) },
+]
+/** which row a price-list activity belongs to — the more specific first (a backfill «to a bund shape» is backfill) */
+const PRIORITY = ['lowering', 'backfill', 'bund', 'sand', 'rock_shield', 'geotextile', 'geogrid', 'coating', 'rt_report', 'welding', 'string', 'pipe_entry', 'fiber', 'hydro', 'cp', 'clear', 'survey', 'grade', 'trench']
+
+/** the price list's crossings («فصل ششم — عبور از موانع»): one row, each kind of crossing a line under it */
 export const CROSSING_TITLE = 'عبور از موانع'
 export const isCrossing = (a: Pick<Activity, 'chapter' | 'title'>) => /عبور\s*(لوله\s*)?از\s*موانع|کراسینگ|crossing/i.test(a.chapter ?? '') || /^\s*(عبور\s*(خط\s*)?لوله\s*از|کراسینگ)/.test(a.title ?? '')
 const CROSS_KIND: [RegExp, string][] = [[/راه\s*آهن|ریل/, 'راه‌آهن'], [/رودخانه/, 'رودخانه'], [/مسیل|آبرو|آب(\s|‌)?های سطحی|زهکش/, 'مسیل و آبرو'],
-  [/کابل|خطوط انتقال/, 'کابل و خطوط زیرزمینی'], [/خط(\s|‌)?لوله(\s|‌)?(موجود|دیگر)|لوله‌های موجود/, 'خط لوله'], [/پایپ\s*جکینگ|جکینگ/, 'پایپ جکینگ'], [/کانال|نهر|جوی/, 'کانال'], [/جاده|بزرگراه|آزادراه|(^|\s)راه(\s|$)/, 'جاده'], [/HDD|حفاری\s*افقی/i, 'حفاری افقی (HDD)']]
+  [/کابل|خطوط انتقال/, 'کابل'], [/خط(\s|‌)?لوله(\s|‌)?(موجود|دیگر)|لوله‌های موجود/, 'خط لوله'], [/پایپ\s*جکینگ|جکینگ/, 'پایپ جکینگ'], [/کانال|نهر|جوی/, 'کانال'], [/جاده|بزرگراه|آزادراه|(^|\s)راه(\s|$)/, 'جاده'], [/HDD|حفاری\s*افقی/i, 'حفاری افقی (HDD)']]
 export const crossingLabel = (title: string) => CROSS_KIND.find(([r]) => r.test(title))?.[1] ?? ''
+/** the crossings the sheet always lists (others when the price list has them) */
+const CROSS_FIXED = ['مسیل و آبرو', 'رودخانه', 'کانال', 'کابل', 'جاده', 'خط لوله']
+/** a station's disciplines */
+const DISC: [RegExp, string][] = [[/برق|ابزار|الکتر|instrument|electric|روشنایی|کابل/i, 'برق و ابزار دقیق'], [/مکانیک|پایپینگ|لوله|شیر|نصب\s*تجهیزات|mechanic|piping/i, 'مکانیکال'], [/.*/, 'سیویل']]
+const discOf = (a: Activity) => DISC.find(([r]) => r.test(`${a.chapter ?? ''} ${a.title ?? ''}`))![1]
 
-export interface DrSub { label: string; lines: DrLine[]; sum?: boolean }
-export interface DrGroup { title: string; subs: DrSub[]; kind: 'activity' | 'form' | 'station' | 'crossing'; formKey?: string; thick?: boolean }
-
-/** what the sheet shows of each form, in the order of the work */
-export const DR_PROFILE: { form: string; title: string; metrics: string[] }[] = [
-  { form: 'pipe_entry', title: 'ورود لوله', metrics: ['joints', 'length'] },
-  { form: 'string', title: 'ریسه لوله', metrics: ['joints', 'length'] },
-  { form: 'bend', title: 'خمکاری لوله', metrics: ['bends'] },
-  { form: 'fitup', title: 'فیت‌آپ (جفت‌کاری)', metrics: ['joints', 'len'] },
-  { form: 'welding', title: 'جوشکاری لوله', metrics: ['joints', 'len'] },
-  { form: 'weld_repair', title: 'تعمیرات جوش', metrics: ['repairs'] },
-  { form: 'rt_report', title: 'رادیوگرافی', metrics: ['films'] },
-  { form: 'tie_in', title: 'اتصال نهایی (Tie-in و Connection)', metrics: ['welds', 'length'] },
-  { form: 'coating_line', title: 'پوشش خط لوله', metrics: ['joints', 'length'] },
-  { form: 'coating_daily', title: 'عایقکاری', metrics: ['joints', 'length'] },
-  { form: 'fj_coating', title: 'عایقکاری سرجوش', metrics: ['joints'] },
-  { form: 'bond_test', title: 'تست پوشش سرجوش', metrics: ['tests'] },
-  { form: 'lowering', title: 'لوله‌گذاری', metrics: ['lowM'] },
-  { form: 'rock_shield', title: 'راکشیلد', metrics: ['length'] },
-  { form: 'geotextile', title: 'ژئوتکستایل', metrics: ['length'] },
-  { form: 'sand', title: 'خاک سرندی', metrics: ['length'] },
-  { form: 'backfill', title: 'بکفیل', metrics: ['backfill'] },
-  { form: 'backfill', title: 'گرده ماهی', metrics: ['bund'] },
-  { form: 'geogrid', title: 'ژئوگرید (تحکیم بستر)', metrics: ['length'] },
-]
-/** minutes that are not work done on the line (a factory permit, a request for radiography) */
-const NOT_WORK = new Set(['work', 'pipe_permit', 'rt_request', 'rt_request_rp'])
 const UNIT_FA: Record<string, string> = { m: 'متر', joint: 'سرجوش', No: 'عدد' }
-export const unitFa = (u: string) => UNIT_FA[u] ?? u
+export const unitFa = (x: string) => UNIT_FA[x] ?? x
 /** a wall thickness as one key (0.75 and 0.750 are the same pipe) */
 export const thkKey = (v: unknown) => { const s = String(v ?? '').replace('٫', '.').trim(); const x = Number(s); return s !== '' && Number.isFinite(x) ? String(x) : s }
-export const totalKey = (form: string, metric: string, group: string) => `${form}|${metric}|${group}`
+export const totalKey = (op: string, unit: string, group: string) => `${op}|${unit}|${group}`
 const num = (v: unknown) => { const x = Number(String(v ?? '').replace('٫', '.')); return Number.isFinite(x) ? x : 0 }
 const kmOf = (v: unknown) => { const x = Number(v); return v === '' || v == null || !Number.isFinite(x) ? null : x }
 const counted = (r: Report) => r.status !== 'draft' && r.status !== 'incomplete' && r.status !== 'rejected' && !r.completionOf && !r.id.startsWith('form:')
 const byThk = (a: string, b: string) => { const x = Number(a), y = Number(b); return a === '' ? 1 : b === '' ? -1 : Number.isFinite(x) && Number.isFinite(y) ? x - y : a.localeCompare(b, 'fa') }
-const ord = (a: Activity) => [a.sort, a.itemNo] as const
-const cmp = (a: readonly [number, string, number], b: readonly [number, string, number]) => a[0] - b[0] || a[1].localeCompare(b[1], 'fa', { numeric: true }) || a[2] - b[2]
+const unitKey = (x: string) => x.replace(/[\s‌]/g, '')
+/** a surcharge row («اضافه بها …») adds to another row's price, not to the work */
+const isSurcharge = (a: Activity) => !!a.parentActivityId || /^\s*اضافه\s*بها/.test(a.title ?? '')
+const isCount = (x: string) => /قلم|عدد|مورد|دستگاه|محل/.test(x)
 
 export interface DrInput {
   activities: Activity[]; reports: Report[]; lines: ReportLine[]; day: string; baseOf: (a: Activity) => number
   maps?: FormMap[]; totals?: Record<string, number>
 }
+/** the DR row a price-list activity is counted in (null: none) */
+export function opOf(a: Activity): string | null {
+  if (isSurcharge(a)) return null
+  if (a.station?.trim()) return 'station'
+  if (isCrossing(a)) return 'crossing'
+  for (const k of PRIORITY) { const op = DR_OPS.find((o) => o.key === k); if (op?.match?.(a)) return k }
+  return null
+}
 
 export function drSheet({ activities, reports, lines, day, baseOf, maps = [], totals = {} }: DrInput): DrGroup[] {
   const acts = new Map(activities.map((a) => [a.id, a]))
-  const linkOf = (form: string, metric: string, group: string) => {
-    const m = maps.find((x) => x.formKey === form && x.metricKey === metric && thkKey(x.groupValue) === group)
-    return m ? acts.get(m.activityId) ?? null : null
-  }
-  // —— the operations of the line, from the site minutes
-  const rep = new Map(reports.filter((r) => !NOT_WORK.has(r.formKey) && counted(r) && r.reportDate <= day).map((r) => [r.id, r]))
+  const linkOf = (form: string, metric: string, group: string) => { const m = maps.find((x) => x.formKey === form && x.metricKey === metric && thkKey(x.groupValue) === group); return m ? acts.get(m.activityId) ?? null : null }
+  // the minutes' rows by form
+  const rep = new Map(reports.filter((r) => r.formKey !== 'work' && counted(r) && r.reportDate <= day).map((r) => [r.id, r]))
   const byForm = new Map<string, { l: ReportLine; today: boolean }[]>()
   for (const l of lines) {
     const r = rep.get(l.reportId); if (!r || l.status === 'rejected') continue
     const xs = byForm.get(r.formKey) ?? []; xs.push({ l, today: r.reportDate === day }); byForm.set(r.formKey, xs)
   }
-  const profile = [...DR_PROFILE]
-  for (const f of FORMS) if (f.kind === 'daily' && f.metrics.length && !NOT_WORK.has(f.key) && !profile.some((p) => p.form === f.key)) profile.push({ form: f.key, title: f.title, metrics: f.metrics.map((m) => m.key) })
-  const formGroups: { at: number; g: DrGroup; linked: Activity[] }[] = []
-  profile.forEach((p, at) => {
-    const f = FORMS.find((x) => x.key === p.form); if (!f) return
-    const ms = p.metrics.map((k) => f.metrics.find((m) => m.key === k)).filter((m): m is MetricDef => !!m); if (!ms.length) return
-    const rows = byForm.get(f.key) ?? []
-    const thick = ms.some((m) => m.groupBy)
+  // the price list's work to the day, and each activity's row on the sheet
+  const prog = new Map(dayProgress(activities, reports, lines, day, baseOf).map((r) => [r.activity.id, r]))
+  const byOp = new Map<string, Activity[]>()
+  for (const a of activities) { if (a.active === false) continue; const k = opOf(a); if (k) byOp.set(k, [...(byOp.get(k) ?? []), a]) }
+  /** the activities of a row added up, one line per unit */
+  const actLines = (as: Activity[], fallbackUnit: string): DrLine[] => {
+    const by = new Map<string, DrLine>()
+    for (const a of as) {
+      const k = unitKey(a.unit || fallbackUnit), p = prog.get(a.id)
+      const x = by.get(k) ?? { unit: a.unit || fallbackUnit, total: 0, kmFrom: null, kmTo: null, prev: 0, today: 0, cum: 0, note: '', key: '', from: 'list' as const }
+      x.total = (x.total ?? 0) + baseOf(a)
+      if (p) {
+        x.prev += p.prev; x.today += p.today; x.cum += p.cum
+        if (p.kmFrom != null) x.kmFrom = x.kmFrom == null ? p.kmFrom : Math.min(x.kmFrom, p.kmFrom)
+        if (p.kmTo != null) x.kmTo = x.kmTo == null ? p.kmTo : Math.max(x.kmTo, p.kmTo)
+        if (p.note && !x.note.includes(p.note)) x.note = x.note ? `${x.note}؛ ${p.note}` : p.note
+      }
+      by.set(k, x)
+    }
+    // one line a row, as on the site's sheet: the unit the work is reported in (then the row's own unit, then the largest)
+    const ls = [...by.values()].filter((x) => x.total || x.cum)
+    const own = unitKey(fallbackUnit)
+    return ls.sort((a, b) => Number(b.cum > 0) - Number(a.cum > 0) || Number(unitKey(b.unit) === own) - Number(unitKey(a.unit) === own) || b.cum - a.cum || (b.total ?? 0) - (a.total ?? 0)).slice(0, 1)
+  }
+  const empty = (unit: string, key = ''): DrLine => ({ unit, total: null, kmFrom: null, kmTo: null, prev: 0, today: 0, cum: 0, note: '', key, from: null })
+
+  const out: DrGroup[] = []
+  for (const op of DR_OPS) {
+    const linked = byOp.get(op.key) ?? []
+    if (!op.units) {
+      const ls = actLines(linked, op.unit ?? '')
+      out.push({ key: op.key, title: op.title, kind: 'activity', subs: [{ label: '', lines: ls.length ? ls : [empty(op.unit ?? '')] }] })
+      continue
+    }
+    // the line's operations from the minutes; each unit from the first of its forms that has rows
+    const units = op.units.map((x) => {
+      const src = x.src.find((s) => byForm.get(s.form)?.length) ?? x.src[0]
+      const m = FORMS.find((f) => f.key === src.form)?.metrics.find((k) => k.key === src.metric)
+      return m ? { u: x, form: src.form, m, rows: byForm.get(src.form) ?? [] } : null
+    }).filter((x): x is { u: DrUnit; form: string; m: MetricDef; rows: { l: ReportLine; today: boolean }[] } => !!x)
+    const hasRows = units.some((x) => x.rows.some(({ l }) => !x.m.where || String(l.detail[x.m.where.field] ?? '') === x.m.where.eq))
+    // no minute of this work at all, but the work reports have it: the price list's rows instead
+    if (!hasRows && linked.some((a) => prog.has(a.id))) {
+      out.push({ key: op.key, title: op.title, kind: 'activity', subs: [{ label: '', lines: actLines(linked, units[0]?.u.unit ?? '') }] })
+      continue
+    }
+    const thick = units.some((x) => x.m.groupBy)
     const gOf = (m: MetricDef, d: Record<string, unknown>) => (m.groupBy ? thkKey(d[m.groupBy]) : '')
-    // the thicknesses: those recorded, and those given a total
     const groups = new Set<string>()
-    for (const { l } of rows) for (const m of ms) if (!m.where || String(l.detail[m.where.field] ?? '') === m.where.eq) groups.add(gOf(m, l.detail))
-    if (thick) for (const k of Object.keys(totals)) { const [fk, mk, g] = k.split('|'); if (fk === f.key && g && ms.some((m) => m.key === mk) && totals[k] > 0) groups.add(g) }
-    const linked: Activity[] = []
+    for (const x of units) for (const { l } of x.rows) if (!x.m.where || String(l.detail[x.m.where.field] ?? '') === x.m.where.eq) groups.add(gOf(x.m, l.detail))
+    if (thick) for (const k of Object.keys(totals)) { const [ok, uk, g] = k.split('|'); if (ok === op.key && g && units.some((x) => x.u.key === uk) && totals[k] > 0) groups.add(g) }
     const keys = [...groups].sort(byThk)
-    const line = (m: MetricDef, g: string | null): DrLine => {
+    const line = (x: (typeof units)[number], g: string | null): DrLine => {
       let prev = 0, today = 0, kmFrom: number | null = null, kmTo: number | null = null
-      for (const { l, today: t } of rows) {
-        if (m.where && String(l.detail[m.where.field] ?? '') !== m.where.eq) continue
-        if (g != null && gOf(m, l.detail) !== g) continue
-        const v = m.op === 'count' ? 1 : (m.fields ?? []).reduce((s, k) => s + num(l.detail[k]), 0)
-        if (t) {
+      for (const { l, today: td } of x.rows) {
+        if (x.m.where && String(l.detail[x.m.where.field] ?? '') !== x.m.where.eq) continue
+        if (g != null && gOf(x.m, l.detail) !== g) continue
+        const v = x.m.op === 'count' ? 1 : (x.m.fields ?? []).reduce((s, k) => s + num(l.detail[k]), 0)
+        if (td) {
           today += v
-          for (const x of [l.detail.kmFrom, l.detail.kmTo, l.detail.km, l.kmFrom, l.kmTo]) { const k = kmOf(x); if (k == null) continue; kmFrom = kmFrom == null ? k : Math.min(kmFrom, k); kmTo = kmTo == null ? k : Math.max(kmTo, k) }
+          for (const y of [l.detail.kmFrom, l.detail.kmTo, l.detail.km, l.kmFrom, l.kmTo]) { const k = kmOf(y); if (k == null) continue; kmFrom = kmFrom == null ? k : Math.min(kmFrom, k); kmTo = kmTo == null ? k : Math.max(kmTo, k) }
         } else prev += v
       }
-      const key = totalKey(f.key, m.key, g ?? '')
-      // a counter linked as a whole stands for the only thickness there is
-      const a = linkOf(f.key, m.key, g ?? '') ?? (g != null && keys.length === 1 ? linkOf(f.key, m.key, '') : null)
-      if (a) linked.push(a)
-      const total = a ? baseOf(a) : totals[key] > 0 ? totals[key] : null
-      return { unit: unitFa(m.unit), total, kmFrom, kmTo, prev, today, cum: prev + today, note: '', key, from: a ? 'link' : total != null ? 'set' : null }
+      const key = totalKey(op.key, x.u.key, g ?? '')
+      const a = linkOf(x.form, x.m.key, g ?? '') ?? (g != null && keys.length === 1 ? linkOf(x.form, x.m.key, '') : null)
+      const total = totals[key] > 0 ? totals[key] : a ? baseOf(a) : null
+      return { unit: x.u.unit, total, kmFrom, kmTo, prev, today, cum: prev + today, note: '', key, from: totals[key] > 0 ? 'set' : a ? 'link' : null }
     }
     const subs: DrSub[] = []
     if (thick && keys.some((k) => k !== '')) {
-      for (const g of keys) subs.push({ label: g || 'ضخامت نامشخص', lines: ms.map((m) => line(m, m.groupBy ? g : null)) })
-      if (keys.length > 1) {
-        const sum = ms.map((m) => {
-          const x = line(m, null)
-          if (x.total == null) { const parts = subs.map((s) => s.lines[ms.indexOf(m)].total); if (parts.every((t) => t != null)) { x.total = parts.reduce((s, t) => s + (t ?? 0), 0); x.from = 'sum' } }
-          return x
-        })
-        subs.push({ label: 'مجموع', lines: sum, sum: true })
-      }
-    } else subs.push({ label: '', lines: ms.map((m) => line(m, null)) })
-    if (!subs.some((s) => s.lines.some((x) => x.cum > 0 || x.total != null))) return
-    formGroups.push({ at, g: { title: p.title, subs, kind: 'form', formKey: f.key, thick }, linked })
-  })
+      for (const g of keys) subs.push({ label: g || 'ضخامت نامشخص', lines: units.map((x) => line(x, x.m.groupBy ? g : null)) })
+      if (keys.length > 1) subs.push({ label: 'مجموع', sum: true, lines: units.map((x, i) => {
+        const s = line(x, null)
+        if (s.total == null) { const parts = subs.map((p) => p.lines[i].total); if (parts.every((v) => v != null)) { s.total = parts.reduce((a, v) => a + (v ?? 0), 0); s.from = 'sum' } }
+        return s
+      }) })
+    } else subs.push({ label: '', lines: units.map((x) => line(x, null)) })
+    if (op.optional && !subs.some((s) => s.lines.some((x) => x.cum > 0 || x.total != null))) continue
+    out.push({ key: op.key, title: op.title, kind: 'minutes', subs, thick })
+  }
 
-  // —— the price-list activities, from the daily work reports (an activity fed only by the minutes is shown in its operation)
-  const fromWork = new Set(lines.filter((l) => l.activityId && !l.reportId.startsWith('form:')).map((l) => l.activityId!))
-  const shownInForms = new Set(formGroups.flatMap((x) => x.linked.map((a) => a.id)))
-  const prog = dayProgress(activities, reports, lines, day, baseOf).filter((r) => !(shownInForms.has(r.activity.id) && !fromWork.has(r.activity.id)))
-  type Item = { key: readonly [number, string, number]; g: DrGroup }
-  const items: Item[] = []
-  const stations = new Map<string, Item>()
-  for (const r of prog) {
-    const ln: DrLine = { unit: r.activity.unit, total: r.base, kmFrom: r.kmFrom, kmTo: r.kmTo, prev: r.prev, today: r.today, cum: r.cum, note: r.note, key: '', from: null }
-    const crossing = isCrossing(r.activity)
-    const st = r.activity.station?.trim() || (crossing ? CROSSING_TITLE : '')
-    if (st) {
-      const it = stations.get(st)
-      if (it) it.g.subs.push({ label: r.activity.title, lines: [ln] })
-      else { const x: Item = { key: [...ord(r.activity), 0], g: { title: st, subs: [{ label: r.activity.title, lines: [ln] }], kind: crossing && !r.activity.station?.trim() ? 'crossing' : 'station' } }; stations.set(st, x); items.push(x) }
-    } else items.push({ key: [...ord(r.activity), 0], g: { title: r.activity.title, subs: [{ label: '', lines: [ln] }], kind: 'activity' } })
-  }
-  // a crossing is named by what it passes under or over (the price-list title in full when two would read the same)
-  for (const it of stations.values()) if (it.g.kind === 'crossing') {
-    const short = it.g.subs.map((x) => crossingLabel(x.label))
-    it.g.subs.forEach((x, i) => { if (short[i] && short.filter((y) => y === short[i]).length === 1) x.label = short[i] })
-  }
-  // an operation stands where its linked activity stands in the price list; one not linked follows the operation before it in the work
-  const anchor = new Map<number, readonly [number, string, number]>()
-  for (const x of formGroups) if (x.linked.length) { const a = [...x.linked].sort((p, q) => cmp([...ord(p), 0], [...ord(q), 0]))[0]; anchor.set(x.at, [...ord(a), 0]) }
-  const plainEnd = items.filter((x) => x.g.kind === 'activity').reduce<readonly [number, string, number]>((m, x) => (cmp(x.key, m) > 0 ? x.key : m), [-Infinity, '', 0])
-  for (const x of formGroups) {
-    let key = anchor.get(x.at)
-    if (!key) {
-      const before = formGroups.filter((y) => y.at < x.at && anchor.has(y.at)).at(-1), after = formGroups.find((y) => y.at > x.at && anchor.has(y.at))
-      key = before ? [anchor.get(before.at)![0], anchor.get(before.at)![1], x.at - before.at] : after ? [anchor.get(after.at)![0], anchor.get(after.at)![1], x.at - after.at] : [plainEnd[0], `${plainEnd[1]}￿`, x.at]
+  // each station: its disciplines in percent of the work (weighted by each row's amount)
+  const st = new Map<string, Activity[]>()
+  for (const a of byOp.get('station') ?? []) { const k = a.station.trim(); st.set(k, [...(st.get(k) ?? []), a]) }
+  for (const [name, as] of st) {
+    const disc = new Map<string, { w: number; prev: number; cum: number; note: string }>()
+    for (const a of as) {
+      const base = baseOf(a); if (!(base > 0)) continue
+      const w = a.weight > 0 ? a.weight : base * (a.unitPrice || 1), p = prog.get(a.id)
+      const d = disc.get(discOf(a)) ?? { w: 0, prev: 0, cum: 0, note: '' }
+      d.w += w; d.prev += w * Math.min(1, (p?.prev ?? 0) / base); d.cum += w * Math.min(1, (p?.cum ?? 0) / base)
+      if (p?.note && !d.note.includes(p.note)) d.note = d.note ? `${d.note}؛ ${p.note}` : p.note
+      disc.set(discOf(a), d)
     }
-    items.push({ key, g: x.g })
+    const subs = ['سیویل', 'مکانیکال', 'برق و ابزار دقیق'].filter((k) => disc.has(k)).map((k) => {
+      const d = disc.get(k)!, prev = (d.prev / d.w) * 100, cum = (d.cum / d.w) * 100
+      return { label: k, lines: [{ unit: 'درصد', total: 100, kmFrom: null, kmTo: null, prev, today: cum - prev, cum, note: d.note, key: '', from: 'list' as const, pct: true }] }
+    })
+    if (subs.length) out.push({ key: `station:${name}`, title: name, kind: 'station', subs })
   }
-  return items.sort((a, b) => cmp(a.key, b.key)).map((x) => x.g)
+
+  // the crossings: each kind counted (a crossing is one «قلم»)
+  const cross = new Map<string, DrLine>()
+  for (const label of CROSS_FIXED) cross.set(label, empty('عدد'))
+  for (const a of byOp.get('crossing') ?? []) {
+    if (!isCount(a.unit)) continue
+    const label = crossingLabel(a.title) || a.title, p = prog.get(a.id)
+    const x = cross.get(label) ?? empty('عدد')
+    x.total = (x.total ?? 0) + baseOf(a); x.from = 'list'
+    if (p) { x.prev += p.prev; x.today += p.today; x.cum += p.cum; if (p.note && !x.note.includes(p.note)) x.note = x.note ? `${x.note}؛ ${p.note}` : p.note }
+    cross.set(label, x)
+  }
+  out.push({ key: 'crossing', title: CROSSING_TITLE, kind: 'crossing', subs: [...cross].map(([label, x]) => ({ label, lines: [x] })) })
+  return out
 }
+
+/** the price-list rows the sheet does not show (no DR row is theirs) — said under the sheet */
+export const offSheet = (activities: Activity[]) => activities.filter((a) => a.active !== false && !isSurcharge(a) && !opOf(a))

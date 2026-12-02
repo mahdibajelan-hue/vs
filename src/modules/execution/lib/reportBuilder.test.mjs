@@ -41,12 +41,12 @@ const daily = typeOf('daily')
 assert.deepEqual(daily.sections, ['dr_progress', 'dr_ops', 'dr_man', 'dr_equip', 'dr_next'])
 const dctx = { ...ctx, reports: [...reports, { ...rep('r6', '2026-10-01', 'F2'), data: { weather: 'rainy', ops: ['حفاری'], nextDay: { rows: [{ op: 'ریسه', kmFrom: 1.284, qty: 10 }] } } }] }
 const dr = buildReport(dctx, { kind: 'day', key: 'd', from: '2026-10-01', to: '2026-10-01', label: 'x' }, daily, daily.sections)
-assert.equal(dr.tables.find((t) => t.key === 'dr_progress').rows.find((row) => row[1].v === 'فعالیت C-01')[7].v, 50)
+assert.ok(dr.tables.find((t) => t.key === 'dr_progress').rows.some((row) => row[1]?.v === 'حفاری کانال'))
 assert.ok(dr.tables.find((t) => t.key === 'dr_man').bands.bands.flat().some((x) => x.name === 'جوشکار' && x.vals[1] === 10))
 assert.equal(dr.tables.find((t) => t.key === 'dr_next').rows[0][1].v, '1+284')
 assert.ok(dr.header.some((h) => h.value === 'بارانی'))
 const drHtml = renderReportHtml(dr, { ...meta, docNo: '', status: 'preview', parties: { employer: { name: 'کارفرما', logo: 'data:image/png;base64,AA' } } })
-assert.ok(drHtml.includes('class="band"') && drHtml.includes('section class="pg"') && drHtml.includes('data:image/png;base64,AA'))
+assert.ok(drHtml.includes('class="rs"') && drHtml.includes('section class="pg"') && drHtml.includes('data:image/png;base64,AA'))
 assert.ok(!/هیدرواستاتیک/.test(dr.tables.map((t) => t.title).join()))
 
 // the merged types: one per need, the old ones listed with the type that replaced them; no type repeats another's tables

@@ -9,10 +9,10 @@ import { activityRows, byDimension, dailyMatrix, resourceSummary, statusSummary,
 import { deviationDrivers, physicalProgress, plannedOverall, type EmployerMode } from './progress'
 import { jalaliText, type Period } from './periods'
 import { drDisciplines, drLocations, drRegisters, type CsData, type DrTable } from './stationDr'
-import { dayHeader, dayNarrative, dayNext, dayReports, resourceBands, sideFont, type Bands } from './dailyDr'
+import { dayHeader, dayNarrative, dayNext, dayReports, resourceBands, type Bands } from './dailyDr'
 import { chainText } from './chainage'
 import { groupText, minuteRows } from './minuteWork'
-import { drSheet, type DrGroup } from './drSheet'
+import { drSheet, offSheet, type DrGroup } from './drSheet'
 import type { FormMap } from '../types'
 
 export type SectionKey = 'minutes' | 'dr_progress' | 'dr_ops' | 'dr_man' | 'dr_equip' | 'dr_next' | 'summary' | 'volumes' | 'daily' | 'fronts' | 'resources' | 'stoppages' | 'deviation' | 'payable' | 'disciplines' | 'locations' | 'registers'
@@ -113,8 +113,10 @@ export function drRows(groups: DrGroup[]): Cell[][] {
       if (si === 0 && li === 0) { row.push({ v: gi + 1, n: true, rs: n }, { v: g.title, rs: n, cs: one ? 2 : undefined, b: true }) }
       if (!one && li === 0) row.push({ v: g.thick && !sub.sum && Number.isFinite(Number(sub.label)) ? Number(sub.label).toLocaleString('fa-IR', { minimumFractionDigits: 3 }) : sub.label, rs: sub.lines.length, n: g.thick && !sub.sum, b: sub.sum })
       const left = x.total != null ? x.total - x.cum : null
-      row.push({ v: x.unit, b: sub.sum }, { v: x.total != null ? r2(x.total) : '—', n: true, b: sub.sum }, { v: x.today ? chainText(x.kmFrom) : '' }, { v: x.today ? chainText(x.kmTo) : '' },
-        { v: r2(x.prev), n: true, b: sub.sum }, { v: r2(x.today), n: true, b: sub.sum }, { v: r2(x.cum), n: true, b: sub.sum }, { v: left != null ? r2(left) : '—', n: true, b: sub.sum },
+      // a station's discipline is in percent
+      const q = (v: number): string | number => (x.pct ? `${faN(r2(v))}٪` : r2(v))
+      row.push({ v: x.unit, b: sub.sum }, { v: x.total != null ? q(x.total) : '—', n: true, b: sub.sum }, { v: x.today ? chainText(x.kmFrom) : '' }, { v: x.today ? chainText(x.kmTo) : '' },
+        { v: q(x.prev), n: true, b: sub.sum }, { v: q(x.today), n: true, b: sub.sum }, { v: q(x.cum), n: true, b: sub.sum }, { v: left != null ? q(left) : '—', n: true, b: sub.sum },
         { v: x.total ? pctS(x.cum / x.total) : '—', n: true, b: sub.sum }, { v: x.note })
       out.push(row)
     }))
@@ -156,7 +158,7 @@ export function buildReport(src: BuildCtx, p: Period, type: ReportType, sections
     if (s === 'dr_progress') {
       const groups = drSheet({ activities: c.activities, reports: c.reports, lines: c.lines, day: p.to, baseOf: base, maps: c.maps, totals: c.drTotals })
       tables.push({ key: s, title: 'گزارش روزانهٔ عملیات اجرایی', page: true, head: DR_HEAD, heads: DR_HEADS, widths: DR_WIDTHS, rows: drRows(groups),
-        note: 'کارکرد = مقدار گزارش‌شده (تأییدشده با مقدار تأییدی و در انتظار بررسی)؛ صورتجلسه‌های پیش‌نویس و ردیف‌های ردشده شمرده نمی‌شوند. عملیات خط از صورتجلسه‌های میز کار خط به تفکیک ضخامت است؛ «مقدار کل» آن‌ها از فعالیت متصل در فهرست‌بها یا از «مقادیر کل برگهٔ روزانه» در گزارش‌ساز است.' })
+        note: ((off) => `عملیات خط (ورود لوله تا گرده ماهی) از صورتجلسه‌های ارسال‌شده و تأییدشدهٔ میز کار خط است و «مقدار کل» آن‌ها از «مقادیر کل برگهٔ روزانه»؛ بقیهٔ ردیف‌ها جمع ردیف‌های همان کار در فهرست‌بها از گزارش‌های کارکرد است. ${off ? `${faN(off)} ردیف دیگر فهرست‌بها (مصالح، حمل، بتن، برق و …) در این برگه نیست و در «گزارش احجام» آمده است.` : ''}`)(offSheet(c.activities).filter((a) => c.lines.some((l) => l.activityId === a.id)).length) })
       continue
     }
     if (s === 'dr_ops') {
@@ -168,7 +170,7 @@ export function buildReport(src: BuildCtx, p: Period, type: ReportType, sections
     if (s === 'dr_man' || s === 'dr_equip') {
       const kind = s === 'dr_man' ? 'man' : 'equip'
       const ids = new Set(days.map((r) => r.id))
-      const b = resourceBands(c.resources.filter((x) => ids.has(x.reportId)), kind)
+      const b = resourceBands(c.resources.filter((x) => ids.has(x.reportId)), kind, 2)
       tables.push({ key: s, title: kind === 'man' ? 'لیست نیروی انسانی' : 'لیست ماشین‌آلات سبک و سنگین و تجهیزات اجرایی', page: true, head: ['قسمت', kind === 'man' ? 'نیروی انسانی' : 'تجهیزات', ...b.head], bands: b,
         rows: [...b.bands.flat().map((r) => [{ v: r.section }, { v: r.name }, ...r.vals.map((v) => ({ v, n: true }))]), [{ v: 'جمع کل' }, { v: '' }, ...b.total.map((v) => ({ v, n: true }))]] })
       continue
@@ -246,8 +248,16 @@ export const DOC_STATUS_FA: Record<string, string> = { preview: 'پیش‌نما
 export function renderReportHtml(r: BuiltReport, m: DocMeta): string {
   const cell = (c: Cell, th = false) => { const cls = [c.n ? 'n' : '', c.b ? 'b' : ''].filter(Boolean).join(' '), tag = th ? 'th' : 'td'
     return `<${tag}${cls ? ` class="${cls}"` : ''}${c.rs && c.rs > 1 ? ` rowspan="${c.rs}"` : ''}${c.cs && c.cs > 1 ? ` colspan="${c.cs}"` : ''}>${typeof c.v === 'number' ? num(c.v) : esc(c.v)}</${tag}>` }
-  const bands = (t: Table) => { const b = t.bands!; const head = `<tr><th class="sec">قسمت</th><th>${esc(t.head[1])}</th>${b.head.map((h) => `<th class="v">${esc(h)}</th>`).join('')}</tr>`
-    return `<div class="bands">${b.bands.map((band) => `<table class="band"><thead>${head}</thead><tbody>${band.map((x) => `<tr${x.vals[0] ? ' class="on"' : ''}>${x.span ? `<td class="sec" rowspan="${x.span}"><span style="font-size:${sideFont(x.section, x.span, 14).toFixed(1)}px">${esc(x.section)}</span></td>` : ''}<td class="nm">${esc(x.name)}</td>${x.vals.map((v) => `<td class="v">${v ? num(v) : '·'}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('')}</div>
+  // the manpower / machinery list as on the site sheet: two halves side by side, each section under a heading row, no text
+  // written down the side (printers and PDF makers lay vertical table text out badly), the grand total at the foot
+  const bands = (t: Table) => { const b = t.bands!, w = b.head.length + 1
+    const lines = (band: Bands['bands'][number] = []) => band.flatMap((x) => [...(x.span > 0 ? [{ sec: x.section } as { sec?: string; name?: string; vals?: number[] }] : []), { name: x.name, vals: x.vals }])
+    // a copy issued before had four bands: their first half on the right side, the rest on the left
+    const h2 = Math.ceil(b.bands.length / 2), L = b.bands.slice(0, h2).flatMap((x) => lines(x)), R = b.bands.slice(h2).flatMap((x) => lines(x))
+    const half = (c?: { sec?: string; name?: string; vals?: number[] }) => (!c ? `<td colspan="${w}" class="rs-e"></td>` : "sec" in c ? `<td colspan="${w}" class="rs-s">${esc(c.sec ?? "")}</td>` : `<td class="rs-n">${esc(c.name)}</td>${c.vals!.map((v) => `<td class="rs-v">${v ? num(v) : '·'}</td>`).join('')}`)
+    const hh = `<th class="rs-nh">${esc(t.head[1])}</th>${b.head.map((h) => `<th>${esc(h)}</th>`).join('')}`
+    const cols = `<col class="rs-cn">${b.head.map(() => '<col>').join('')}`
+    return `<table class="rs"><colgroup>${cols}<col class="rs-cg">${cols}</colgroup><thead><tr>${hh}<th class="rs-g"></th>${hh}</tr></thead><tbody>${Array.from({ length: Math.max(L.length, R.length) }, (_, i) => `<tr>${half(L[i])}<td class="rs-g"></td>${half(R[i])}</tr>`).join('')}</tbody></table>
       <table class="tot"><tr><th>جمع کل</th>${b.head.map((h, i) => `<td><small>${esc(h)}</small><b>${num(b.total[i])}</b></td>`).join('')}</tr></table>` }
   let first = true
   const table = (t: Table) => { const brk = t.page && !first; first = false
@@ -271,9 +281,9 @@ export function renderReportHtml(r: BuiltReport, m: DocMeta): string {
 section.pg{break-before:page} h2{font-size:10.5pt;margin:6px 0 4px;text-align:center;background:#e5e7eb;border:1px solid #555;padding:3px}
 table.grid{width:100%;border-collapse:collapse;font-size:8pt} table.grid td{word-break:break-word} table.grid thead tr:first-child th:first-child{width:32px} table.grid tr{break-inside:avoid} table.grid th,table.grid td{border:1px solid #666;padding:2px 4px} table.grid th{background:#eef0f3;font-weight:700;font-size:8.5pt} td.n{text-align:center;font-variant-numeric:tabular-nums} table.grid .b{font-weight:700;background:#f6f7f9}
 table.dr{font-size:7.6pt;table-layout:fixed} table.dr th{font-size:7.8pt;vertical-align:middle} table.dr td{padding:1px 3px;vertical-align:middle} table.dr td[rowspan]{text-align:center} table.dr td.n{white-space:nowrap}
-.bands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start} .band{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.6pt}
-.band th,.band td{border:1px solid #555;padding:1px 2px;height:14px;line-height:1.2} .band th{background:#e5e7eb} .band .v{width:8.5%;text-align:center} .band th.v{writing-mode:vertical-rl;transform:rotate(180deg);height:40px;padding:2px 0}
-.band .sec{width:9%;padding:0;background:#f9fafb;overflow:hidden} .band td.sec span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);margin:auto;font-weight:700;padding:1px 0;line-height:1.1;max-height:100%} .band .nm{white-space:normal;word-break:break-word;line-height:1.12} .band td{height:auto} .band tr.on td{font-weight:700}
+.rs{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.8pt} .rs col.rs-cn{width:19%} .rs col.rs-cg{width:1%} .rs th,.rs td{border:1px solid #555;padding:1px 3px;line-height:1.3}
+.rs th{background:#e5e7eb;font-size:7.4pt;text-align:center;line-height:1.15;padding:2px 1px} .rs th.rs-nh{text-align:right;padding-inline:4px} .rs td.rs-v{text-align:center;font-variant-numeric:tabular-nums}
+.rs td.rs-n{word-break:break-word} .rs td.rs-s{background:#f3f4f6;font-weight:700;padding:2px 6px} .rs .rs-g{border-block:0;background:transparent;padding:0} .rs td.rs-e{border:0} .rs tr{break-inside:avoid}
 .tot{width:100%;border-collapse:collapse;margin-top:3px} .tot th,.tot td{border:1.5px solid #111;padding:2px 6px;text-align:center} .tot th{background:#e5e7eb;width:16%} .tot small{display:block;font-size:7pt;color:#444}
 .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:4px} .kpi div{border:1px solid #999;padding:4px} .kpi b{display:block;font-size:11pt}
 .note{color:#444;font-size:7.8pt;margin:2px 0} .empty{color:#777;text-align:center}
