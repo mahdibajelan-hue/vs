@@ -50,8 +50,10 @@ assert.equal(wel[5].v, 36); assert.equal(wel[6].v, 36)
 const k = reg.rows.find((r) => String(r[1].v).startsWith('K-101')); assert.equal(k[4].v, '۴۰٪'); assert.equal(k[5].v, '۱۵٪'); assert.equal(k[6].v, '۵۵٪')
 
 // the report type, end to end
-const built = buildReport({ ...ctx, baselines: [], blines: [], cs }, day, typeOf('station_daily'), typeOf('station_daily').sections)
-assert.deepEqual(built.tables.map((t) => t.key), ['disciplines', 'locations', 'registers', 'narrative', 'crew', 'fleet'])
+// the station's sheets are part of the daily report (the old «station daily» type is the daily report)
+assert.equal(typeOf('station_daily').key, 'daily')
+const built = buildReport({ ...ctx, baselines: [], blines: [], cs }, day, typeOf('daily'), ['disciplines', 'locations', 'registers'])
+assert.deepEqual(built.tables.map((t) => t.key), ['disciplines', 'locations', 'registers'])
 
 // count columns (DR-591 «تعداد / حجم»): turbo-compressor foundations 3 of 3, lightning-rod foundations 4 of 6 (+1 today)
 const cctx = { ...ctx, activities: ctx.activities.map((a) => (a.id === 'a1' ? { ...a, unitCount: 3 } : a.id === 'a3' ? { ...a, unitCount: 6 } : a)),

@@ -8,39 +8,46 @@ import type { Activity, Baseline, BaselineLine, Report, ReportLine, ReportResour
 import { activityRows, byDimension, dailyMatrix, resourceSummary, statusSummary, stoppageSummary } from './periodReport'
 import { deviationDrivers, physicalProgress, plannedOverall, type EmployerMode } from './progress'
 import { jalaliText, type Period } from './periods'
-import { drDisciplines, drLocations, drNarrative, drRegisters, drResources, type CsData, type DrTable } from './stationDr'
+import { drDisciplines, drLocations, drRegisters, type CsData, type DrTable } from './stationDr'
 import { dayHeader, dayNarrative, dayNext, dayReports, resourceBands, sideFont, type Bands } from './dailyDr'
 import { chainText } from './chainage'
 import { groupText, minuteRows } from './minuteWork'
 import { drSheet, type DrGroup } from './drSheet'
 import type { FormMap } from '../types'
 
-export type SectionKey = 'minutes' | 'dr_progress' | 'dr_ops' | 'dr_man' | 'dr_equip' | 'dr_next' | 'summary' | 'volumes' | 'daily' | 'fronts' | 'resources' | 'stoppages' | 'deviation' | 'status' | 'payable' | 'disciplines' | 'locations' | 'registers' | 'narrative' | 'crew' | 'fleet'
+export type SectionKey = 'minutes' | 'dr_progress' | 'dr_ops' | 'dr_man' | 'dr_equip' | 'dr_next' | 'summary' | 'volumes' | 'daily' | 'fronts' | 'resources' | 'stoppages' | 'deviation' | 'payable' | 'disciplines' | 'locations' | 'registers'
 export const SECTION_LABEL: Record<SectionKey, string> = {
   dr_progress: 'پیشرفت عملیات اجرایی (برگهٔ DR)', dr_ops: 'شرح عملیات و موانع و مشکلات', dr_man: 'لیست نیروی انسانی', dr_equip: 'لیست ماشین‌آلات و تجهیزات', dr_next: 'پیش‌بینی عملیات اجرایی روز آینده',
-  minutes: 'کارکرد عملیات کارگاهی (صورتجلسات)', summary: 'خلاصهٔ مدیریتی', volumes: 'احجام اجرایی به تفکیک فعالیت', daily: 'کارکرد روزانه', fronts: 'عملکرد جبهه‌های کاری', resources: 'نیروی انسانی و ماشین‌آلات',
-  stoppages: 'توقفات و علل', deviation: 'انحراف از برنامه (عوامل اصلی)', status: 'وضعیت گزارش‌ها و تأییدها', payable: 'مبنای صورت‌وضعیت (تأییدشده × فی)',
-  disciplines: 'روکش احجام به تفکیک دیسیپلین', locations: 'احجام به تفکیک محل اجرا', registers: 'ثبت‌های ایستگاه (پایپینگ، مکانیکال)', narrative: 'اهم فعالیت‌ها و موانع', crew: 'نیروی انسانی به تفکیک بخش', fleet: 'ماشین‌آلات به تفکیک گروه',
+  disciplines: 'روکش احجام به تفکیک دیسیپلین (ایستگاه)', locations: 'احجام به تفکیک محل اجرا (ایستگاه)', registers: 'ثبت‌های ایستگاه (پایپینگ، مکانیکال)',
+  summary: 'خلاصهٔ مدیریتی', minutes: 'کارکرد عملیات کارگاهی (صورتجلسات)', volumes: 'احجام اجرایی به تفکیک فعالیت', daily: 'کارکرد روز به روز', fronts: 'عملکرد جبهه‌های کاری', resources: 'نیروی انسانی و ماشین‌آلات',
+  stoppages: 'توقفات و علل', deviation: 'انحراف از برنامه (عوامل اصلی)', payable: 'مبنای صورت‌وضعیت (تأییدشده × فی)',
 }
+/** the sheets of one day (the contractor's DR, and a station's own sheets) — and those of a period */
+export const DAY_SECTIONS: SectionKey[] = ['dr_progress', 'dr_ops', 'dr_man', 'dr_equip', 'disciplines', 'locations', 'registers', 'dr_next']
+export const STATION_SECTIONS: SectionKey[] = ['disciplines', 'locations', 'registers']
+export const PERIOD_SECTIONS: SectionKey[] = ['summary', 'minutes', 'volumes', 'daily', 'fronts', 'resources', 'stoppages', 'deviation', 'payable']
+/** the sections a report type can carry (a station's sheets only in a project with stations) */
+export const sectionsFor = (t: ReportType, kind: string) => (t.period === 'day' ? DAY_SECTIONS : PERIOD_SECTIONS).filter((s) => kind !== 'pipeline' || !STATION_SECTIONS.includes(s))
 export type PeriodMode = 'day' | 'week' | 'month' | 'range'
 export interface ReportType { key: string; label: string; period: PeriodMode; sections: SectionKey[] }
+/**
+ * The report types, one per need (no two give the same tables): the day's DR; the week and the month; any range's
+ * volumes and progress (by activity with the activity filter); a front's or contractor's work (with the front filter);
+ * resources and stoppages; the statement basis.
+ */
 export const REPORT_TYPES: ReportType[] = [
-  // the contractor's daily report (DR) as printed on site — the hydrostatic-test sheet is not part of it
-  { key: 'daily', label: 'گزارش روزانه', period: 'day', sections: ['dr_progress', 'dr_ops', 'dr_man', 'dr_equip', 'dr_next'] },
-  { key: 'weekly', label: 'گزارش هفتگی', period: 'week', sections: ['summary', 'minutes', 'volumes', 'daily', 'fronts', 'resources', 'stoppages', 'status'] },
-  { key: 'monthly', label: 'گزارش ماهانه', period: 'month', sections: ['summary', 'minutes', 'volumes', 'fronts', 'resources', 'stoppages', 'deviation', 'status'] },
-  { key: 'activity', label: 'گزارش عملکرد فعالیت', period: 'range', sections: ['volumes', 'daily'] },
-  { key: 'front', label: 'گزارش عملکرد جبههٔ کاری', period: 'range', sections: ['fronts', 'minutes', 'volumes', 'stoppages'] },
-  { key: 'resources', label: 'گزارش منابع انسانی و ماشین‌آلات', period: 'range', sections: ['resources'] },
-  { key: 'volumes', label: 'گزارش احجام اجرایی', period: 'range', sections: ['minutes', 'volumes'] },
-  { key: 'progress', label: 'گزارش پیشرفت فیزیکی', period: 'range', sections: ['summary', 'minutes', 'volumes', 'deviation'] },
-  { key: 'deviation', label: 'گزارش انحراف از برنامه', period: 'range', sections: ['deviation'] },
-  { key: 'stoppages', label: 'گزارش مشکلات و موانع', period: 'range', sections: ['stoppages', 'status'] },
-  { key: 'contractor', label: 'گزارش عملکرد پیمانکار', period: 'range', sections: ['summary', 'fronts', 'stoppages', 'status'] },
+  // the contractor's daily report (DR) as printed on site — a station project adds its station sheets
+  { key: 'daily', label: 'گزارش روزانه (DR)', period: 'day', sections: ['dr_progress', 'dr_ops', 'dr_man', 'dr_equip', 'dr_next'] },
+  { key: 'weekly', label: 'گزارش هفتگی', period: 'week', sections: ['summary', 'minutes', 'volumes', 'daily', 'fronts', 'resources', 'stoppages'] },
+  { key: 'monthly', label: 'گزارش ماهانه', period: 'month', sections: ['summary', 'minutes', 'volumes', 'fronts', 'resources', 'stoppages', 'deviation'] },
+  { key: 'volumes', label: 'گزارش احجام و پیشرفت (بازهٔ دلخواه)', period: 'range', sections: ['summary', 'minutes', 'volumes', 'daily', 'deviation'] },
+  { key: 'front', label: 'گزارش عملکرد جبهه / پیمانکار', period: 'range', sections: ['summary', 'fronts', 'minutes', 'volumes', 'resources', 'stoppages'] },
+  { key: 'stoppages', label: 'گزارش منابع، توقفات و موانع', period: 'range', sections: ['resources', 'stoppages'] },
   { key: 'payable', label: 'گزارش اطلاعات صورت‌وضعیت', period: 'range', sections: ['payable', 'volumes'] },
-  { key: 'station_daily', label: 'گزارش روزانهٔ ایستگاه (قالب DR)', period: 'day', sections: ['summary', 'disciplines', 'locations', 'registers', 'narrative', 'crew', 'fleet'] },
 ]
-export const typeOf = (k: string) => REPORT_TYPES.find((t) => t.key === k) ?? REPORT_TYPES[2]
+/** the types merged into others (documents issued under them are listed with the type that replaced them) */
+export const TYPE_ALIAS: Record<string, string> = { activity: 'volumes', progress: 'volumes', deviation: 'volumes', contractor: 'front', resources: 'stoppages', station_daily: 'daily' }
+export const typeOf = (k: string) => REPORT_TYPES.find((t) => t.key === (TYPE_ALIAS[k] ?? k)) ?? REPORT_TYPES[2]
 
 /** a cell; `rs` / `cs` merge it down / across (the cells it covers are left out of the next rows), `b` bold (a total) */
 export interface Cell { v: string | number; n?: boolean; rs?: number; cs?: number; b?: boolean }
@@ -71,7 +78,6 @@ export interface BuildCtx {
 export interface PayRow { activityId: string; qty: number; unitPrice: number }
 
 const STOP_FA: Record<string, string> = { material: 'کمبود مصالح', drawing: 'نقشه و مهندسی', land: 'تحویل زمین', permit: 'مجوز', weather: 'شرایط جوی', equipment: 'خرابی تجهیزات', manpower: 'کمبود نیرو', hse: 'HSE', other: 'سایر', employer: 'کارفرما' }
-const STATUS_FA: Record<string, string> = { draft: 'پیش‌نویس', incomplete: 'ناقص', submitted: 'در انتظار بررسی', partially_approved: 'تأیید جزئی', approved: 'تأییدشده', returned: 'برگشتی', rejected: 'ردشده', pending: 'در انتظار', }
 const r2 = (x: number) => Math.round(x * 100) / 100
 const faN = (x: number) => x.toLocaleString('fa-IR', { maximumFractionDigits: 2 })
 const pctS = (x: number) => `${faN(r2(x * 100))}٪`
@@ -190,7 +196,7 @@ export function buildReport(src: BuildCtx, p: Period, type: ReportType, sections
       const st = statusSummary(ctx, p)
       const reps = Object.values(st.reports).reduce((x, y) => x + y, 0)
       const man = resourceSummary(ctx, p).filter((r) => r.kind === 'man').reduce((x, r) => x + r.avgActive, 0)
-      kpis.push({ label: 'گزارش‌های دوره', value: faN(reps) }, { label: 'تأییدشده', value: faN(st.reports.approved ?? 0) },
+      kpis.push({ label: 'گزارش‌های دوره', value: faN(reps) }, { label: 'تأییدشده', value: faN(st.reports.approved ?? 0) }, { label: 'در انتظار بررسی', value: faN((st.reports.submitted ?? 0) + (st.reports.partially_approved ?? 0)) },
         { label: 'پیشرفت واقعی (تأییدشده)', value: pctS(prog.overall) }, { label: 'پیشرفت برنامه‌ای', value: plan.overall == null ? '—' : pctS(plan.overall) },
         { label: 'انحراف', value: plan.overall == null ? '—' : `${faN(r2((prog.overall - plan.overall) * 100))} واحد درصد` },
         { label: 'میانگین نفرات فعال در روز', value: faN(r2(man)) }, { label: 'ساعات توقف', value: faN(r2(stops.reduce((x, y) => x + y.hours, 0))) })
@@ -205,11 +211,10 @@ export function buildReport(src: BuildCtx, p: Period, type: ReportType, sections
     if (s === 'stoppages') tables.push({ key: s, title: SECTION_LABEL[s], head: ['علت', 'تعداد', 'ساعات'], rows: stops.map((r) => [{ v: STOP_FA[r.category] ?? r.category }, { v: r.count, n: true }, { v: r2(r.hours), n: true }]) })
     if (s === 'deviation') tables.push({ key: s, title: SECTION_LABEL[s], head: ['ردیف', 'فعالیت', 'برنامه‌ای', 'واقعی', 'سهم از انحراف کل (واحد درصد)'],
       rows: deviationDrivers({ ...c, asOf: p.to, groupWeights: c.groupWeights, employer: c.employer }).slice(0, 12).map((d) => [{ v: d.activity.itemNo }, { v: d.activity.title }, { v: pctS(d.planned), n: true }, { v: pctS(d.actual), n: true }, { v: r2(d.points * 100), n: true }]) })
-    if (s === 'status') { const st = statusSummary(ctx, p); tables.push({ key: s, title: SECTION_LABEL[s], head: ['موضوع', 'وضعیت', 'تعداد'], rows: [...Object.entries(st.reports).map(([k, v]) => [{ v: 'گزارش' }, { v: STATUS_FA[k] ?? k }, { v, n: true }]), ...Object.entries(st.lines).map(([k, v]) => [{ v: 'ردیف کارکرد' }, { v: STATUS_FA[k] ?? k }, { v, n: true }])] as Cell[][] }) }
-    if (s === 'disciplines' || s === 'locations' || s === 'registers' || s === 'narrative' || s === 'crew' || s === 'fleet') {
+    if (s === 'disciplines' || s === 'locations' || s === 'registers') {
       const dc = { ...c, baseOf: c.baseOf }
-      const t: DrTable | null = s === 'disciplines' ? drDisciplines(dc, p) : s === 'locations' ? drLocations(dc, p) : s === 'registers' ? (c.cs ? drRegisters(c.cs, p) : null) : s === 'narrative' ? drNarrative(dc, p) : drResources(dc, p, s === 'crew' ? 'man' : 'equip')
-      if (t) tables.push({ key: s, title: t.title, head: t.head, rows: t.rows, note: t.note, page: s === 'locations' || s === 'registers' || s === 'disciplines' })
+      const t: DrTable | null = s === 'disciplines' ? drDisciplines(dc, p) : s === 'locations' ? drLocations(dc, p) : c.cs ? drRegisters(c.cs, p) : null
+      if (t) tables.push({ key: s, title: t.title, head: t.head, rows: t.rows, note: t.note, page: true })
       continue
     }
     if (s === 'payable') {

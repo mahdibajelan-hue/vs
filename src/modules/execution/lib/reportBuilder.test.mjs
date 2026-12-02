@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { buildReport, narrow, renderReportHtml, typeOf } from './reportBuilder.ts'
+import { REPORT_TYPES, buildReport, narrow, renderReportHtml, sectionsFor, typeOf } from './reportBuilder.ts'
 import { monthOf } from './periods.ts'
 
 const act = (id, itemNo, base) => ({ id, itemNo, title: `فعالیت ${itemNo}`, unit: 'm', baseQty: base, unitPrice: 1000, weight: 50, weightGroup: 'C', active: true, approval: 'approved', sort: 0, plannedStart: '2026-09-23', plannedEnd: '2026-10-22' })
@@ -48,4 +48,14 @@ assert.ok(dr.header.some((h) => h.value === 'بارانی'))
 const drHtml = renderReportHtml(dr, { ...meta, docNo: '', status: 'preview', parties: { employer: { name: 'کارفرما', logo: 'data:image/png;base64,AA' } } })
 assert.ok(drHtml.includes('class="band"') && drHtml.includes('section class="pg"') && drHtml.includes('data:image/png;base64,AA'))
 assert.ok(!/هیدرواستاتیک/.test(dr.tables.map((t) => t.title).join()))
+
+// the merged types: one per need, the old ones listed with the type that replaced them; no type repeats another's tables
+assert.deepEqual(['activity', 'progress', 'deviation', 'contractor', 'resources', 'station_daily'].map((k) => typeOf(k).key), ['volumes', 'volumes', 'volumes', 'front', 'stoppages', 'daily'])
+const sig = REPORT_TYPES.map((t) => `${t.period}:${t.sections.join()}`)
+assert.equal(new Set(sig).size, sig.length)
+for (const t of REPORT_TYPES) assert.ok(t.sections.every((s) => sectionsFor(t, 'station').includes(s)), t.key)
+// a pipeline project is not offered the station's sheets; a period is not offered the day's sheets
+assert.ok(!sectionsFor(typeOf('daily'), 'pipeline').includes('registers'))
+assert.ok(!sectionsFor(typeOf('weekly'), 'pipeline').includes('dr_progress'))
+assert.ok(r.kpis.some((k) => k.label === 'در انتظار بررسی'))
 console.log('reportBuilder: ok')

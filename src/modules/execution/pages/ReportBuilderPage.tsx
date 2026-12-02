@@ -7,7 +7,7 @@ import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useExecutionModel } from '../lib/useExecutionModel'
 import { useExecutionStore } from '../store/useExecutionStore'
 import { jalaliText, periodOf, type Period } from '../lib/periods'
-import { DOC_STATUS_FA, REPORT_TYPES, SECTION_LABEL, buildReport, renderReportHtml, tableGrid, typeOf, type BuiltReport, type DocMeta, type PayRow, type SectionKey } from '../lib/reportBuilder'
+import { DOC_STATUS_FA, REPORT_TYPES, SECTION_LABEL, buildReport, sectionsFor, renderReportHtml, tableGrid, typeOf, type BuiltReport, type DocMeta, type PayRow, type SectionKey } from '../lib/reportBuilder'
 import { Empty } from '../components/common'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { usePartyBrand } from '../components/epc/PaperFrame'
@@ -18,7 +18,6 @@ interface Tpl { id: string; reportType: string; title: string; docPrefix: string
 interface Doc { id: string; reportType: string; docNo: string; revision: number; title: string; from: string | null; to: string | null; filters: { front?: string; activityIds?: string[] }; report: BuiltReport; status: string; reason: string; distribution: string
   preparedBy: string | null; preparedAt: string; checkedBy: string | null; checkedAt: string | null; approvedBy: string | null; approvedAt: string | null; templateId: string | null; docKey: string }
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-const ALL_SECTIONS = Object.keys(SECTION_LABEL) as SectionKey[]
 const ERR: [RegExp, string][] = [[/reason_required/, 'برای بازنگری یک مدرک صادرشده، علت بازنگری را بنویسید.'], [/own_document/, 'تهیه‌کنندهٔ مدرک نمی‌تواند خودش آن را بررسی یا تأیید کند.'],
   [/same_checker/, 'تأییدکننده باید غیر از بررسی‌کننده باشد.'], [/superseded/, 'این بازنگری منسوخ شده است؛ نسخهٔ معتبر را بررسی کنید.'], [/bad_state/, 'ترتیب کار: صدور ← بررسی ← تأیید.'],
   [/not_allowed|42501|permission/i, 'دسترسی این کار را ندارید.'], [/does not exist|schema cache/, 'جدول‌های گزارش‌ساز هنوز در پایگاه داده نصب نشده است (048).']]
@@ -63,13 +62,16 @@ export function ReportBuilderPage({ projectId }: { projectId: string }) {
   }, [projectId])
   useEffect(() => { void load() }, [load])
   // the daily report of a project with stations carries the station sheets (progress by location, piping / mechanical registers) before the next-day forecast, as on the site DR
-  const withStations = (k: SectionKey[]) => (typeKey === 'daily' && m.kind !== 'pipeline' ? [...k.filter((x) => x !== 'dr_next'), 'locations', 'registers', ...(k.includes('dr_next') ? ['dr_next'] : [])] as SectionKey[] : k)
-  useEffect(() => { setSections(tpl?.sections.length ? tpl.sections : withStations(type.sections)) }, [typeKey, tplId, m.kind]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the sections this type can carry (a day's sheets or a period's tables; a station's sheets only in a project with stations)
+  const avail = useMemo(() => sectionsFor(type, m.kind), [type, m.kind])
+  const withStations = (k: SectionKey[]) => (typeKey === 'daily' && m.kind !== 'pipeline' ? [...k.filter((x) => x !== 'dr_next'), 'disciplines', 'locations', 'registers', ...(k.includes('dr_next') ? ['dr_next'] : [])] as SectionKey[] : k)
+  // a template saved before the types were merged may name sections that no longer exist
+  useEffect(() => { const t = tpl?.sections.filter((x) => avail.includes(x)) ?? []; setSections(t.length ? t : withStations(type.sections)) }, [typeKey, tplId, m.kind]) // eslint-disable-line react-hooks/exhaustive-deps
   // the statement basis comes from the server (the same function the statements use)
   useEffect(() => {
     if (!sections.includes('payable')) { setPay(undefined); return }
     let live = true
-    void supabase.rpc('ex_payable_basis', { p_project: projectId, p_until: period.to }).then(({ data, error }) => { if (live) setPay(error ? undefined : (data as Row[]).map((r) => ({ activityId: r.activity_id, qty: Number(r.sys_qty), unitPrice: Number(r.unit_price) }))) })
+    void supabase.rpc('ex_payable_basis', { p_project: projectId, p_until: period.to }).then(({ data, error }) => { if (live) setPay(error ? undefined : ((data ?? []) as Row[]).map((r) => ({ activityId: r.activity_id, qty: Number(r.sys_qty), unitPrice: Number(r.unit_price) }))) })
     return () => { live = false }
   }, [sections, projectId, period.to])
 
@@ -135,28 +137,28 @@ export function ReportBuilderPage({ projectId }: { projectId: string }) {
     const lines = window.prompt('سطرهای سربرگ (با «|» جدا کنید؛ مثلاً نام کارفرما | نام پیمانکار):', tpl?.headerLines.join(' | ') ?? '') ?? ''
     const dist = window.prompt('فهرست توزیع پیش‌فرض:', tpl?.distribution ?? '') ?? ''
     const row = { project_id: projectId, report_type: typeKey, title: t.trim(), doc_prefix: prefix.trim(), sections, header: { lines: lines.split('|').map((x) => x.trim()).filter(Boolean) }, distribution: dist.trim(), footer: tpl?.footer ?? '', updated_at: new Date().toISOString() }
-    const { error } = tpl && tpl.reportType === typeKey ? await supabase.from('ex_report_templates').update(row).eq('id', tpl.id) : await supabase.from('ex_report_templates').insert(row)
+    const { error } = tpl && typeOf(tpl.reportType).key === typeKey ? await supabase.from('ex_report_templates').update(row).eq('id', tpl.id) : await supabase.from('ex_report_templates').insert(row)
     if (error) { setFlash(msg(error)); return }
     setFlash('قالب ذخیره شد.'); await load()
   }
   const delTpl = async () => { if (!tpl || !window.confirm(`قالب «${tpl.title}» حذف شود؟ مدارک صادرشده با آن تغییری نمی‌کنند.`)) return; const { error } = await supabase.from('ex_report_templates').update({ active: false }).eq('id', tpl.id); if (error) setFlash(msg(error)); else { setTplId(''); await load() } }
 
   if (!m.activities.length) return <Empty>ابتدا فعالیت‌ها و گزارش‌های روزانه ثبت شود.</Empty>
-  const myDocs = docs.filter((d) => d.reportType === typeKey)
+  const myDocs = docs.filter((d) => typeOf(d.reportType).key === typeKey)
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="im-card" style={{ padding: 12, display: 'grid', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <label>نوع گزارش <select value={typeKey} onChange={(e) => { setTypeKey(e.target.value); setTplId('') }}>{REPORT_TYPES.filter((t) => t.key !== 'station_daily' || m.kind !== 'pipeline').map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></label>
+          <label>نوع گزارش <select value={typeKey} onChange={(e) => { setTypeKey(e.target.value); setTplId('') }}>{REPORT_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></label>
           {type.period === 'range' ? <><label>از <JalaliDateInput value={from} onChange={setFrom} /></label><label>تا <JalaliDateInput value={to} onChange={setTo} /></label></>
             : <label>{type.period === 'day' ? 'روز' : type.period === 'week' ? 'هفتهٔ شامل' : 'ماه شامل'} <JalaliDateInput value={anchor} onChange={setAnchor} /> <small className="sub">{period.label}</small></label>}
           <label>جبهه <select value={front} onChange={(e) => setFront(e.target.value)}><option value="">همه</option>{fronts.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
           <label>فعالیت <select value={actId} onChange={(e) => setActId(e.target.value)} style={{ maxWidth: 260 }}><option value="">همه</option>{m.activities.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.itemNo} {a.title}</option>)}</select></label>
-          <label>قالب <select value={tplId} onChange={(e) => setTplId(e.target.value)}><option value="">پیش‌فرض</option>{tpls.filter((t) => t.reportType === typeKey).map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
+          <label>قالب <select value={tplId} onChange={(e) => setTplId(e.target.value)}><option value="">پیش‌فرض</option>{tpls.filter((t) => typeOf(t.reportType).key === typeKey).map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
           {canConfig && <><button className="im-btn im-btn-sm" onClick={() => void saveTpl()}><Save size={13} /> ذخیرهٔ قالب</button>{tpl && <button className="im-btn im-btn-sm" onClick={() => void delTpl()} aria-label="حذف قالب"><Trash2 size={13} /></button>}</>}
         </div>
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', gap: 10, flexWrap: 'wrap' }}><legend className="sub" style={{ marginBottom: 4 }}>بخش‌های گزارش</legend>
-          {ALL_SECTIONS.map((s) => <label key={s} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input type="checkbox" checked={sections.includes(s)} onChange={(e) => setSections((x) => (e.target.checked ? ALL_SECTIONS.filter((k) => x.includes(k) || k === s) : x.filter((k) => k !== s)))} />{SECTION_LABEL[s]}</label>)}
+          {avail.map((s) => <label key={s} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input type="checkbox" checked={sections.includes(s)} onChange={(e) => setSections((x) => (e.target.checked ? avail.filter((k) => x.includes(k) || k === s) : x.filter((k) => k !== s)))} />{SECTION_LABEL[s]}</label>)}
         </fieldset>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button className="im-btn im-btn-sm" onClick={() => printDoc(report, metaFor(null, tpl))}><Printer size={13} /> چاپ / PDF (پیش‌نمایش)</button>
