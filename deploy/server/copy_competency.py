@@ -42,7 +42,10 @@ select coalesce(json_agg(json_build_object(
   'cols', (select json_agg(json_build_object('n', a.attname, 'gen', a.attgenerated <> '', 'ident', a.attidentity <> '') order by a.attnum)
            from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped),
   'pk', (select json_agg(a.attname order by array_position(p.conkey, a.attnum)) from pg_constraint p
-         join pg_attribute a on a.attrelid = p.conrelid and a.attnum = any(p.conkey) where p.conrelid = c.oid and p.contype = 'p'))), '[]')
+         join pg_attribute a on a.attrelid = p.conrelid and a.attnum = any(p.conkey) where p.conrelid = c.oid and p.contype = 'p'),
+  'uniq', (select json_agg((select json_agg(a.attname order by array_position(u.conkey, a.attnum)) from pg_attribute a where a.attrelid = u.conrelid and a.attnum = any(u.conkey)))
+           from pg_constraint u where u.conrelid = c.oid and u.contype = 'u'),
+  'refd', exists (select 1 from pg_constraint f where f.confrelid = c.oid and f.contype = 'f'))), '[]')
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where c.relkind = 'r' and ((n.nspname = 'public' and (c.relname ~ '^(comp|personality)_' or c.relname in ('profiles', 'rasta_user_module_access', 'user_signatures')))
                         or (n.nspname = 'auth' and c.relname in ('users', 'identities')))
@@ -97,6 +100,7 @@ def row(alias, cols):
 with open(OUT, "w") as f:
     f.write("set client_min_messages = warning;\nbegin;\nset local session_replication_role = replica;\n")
     f.write("create temp table _rep (tbl text, here int, added int, updated int, cloud_newer int, same int);\n")
+    f.write("create temp table _twins (tbl text, twins int, server_newer int, has_children boolean);\n")
 
     # 1. accounts made only on this server
     for key in [("auth", "users"), ("auth", "identities")] + USER_TABLES:
@@ -145,6 +149,27 @@ end $$;\n""".replace("%%", "%"))
             f.write(f"insert into _rep select {lit(key[1])}, count(*), count(*) filter (where not {same}), 0, 0, count(*) filter (where {same}) from {q(tmp)} s;\n")
             f.write(f"insert into {tq} ({rl}) select {rl} from {q(tmp)} s where not {same};\n")
             continue
+        # «twins»: a row of this server with an id the cloud does not have, but the same record by another unique key (a
+        # score of the same assessment and competency, recalculated on each side). Rows nothing else depends on keep the
+        # newer copy; rows other data depends on are listed and stop the copy (to be decided case by case).
+        uniq = [u for u in (cloud[key].get("uniq") or []) if u and all(c in cols for c in u)]
+        if uniq:
+            ts = next((c for c in ("updated_at", "computed_at", "submitted_at", "created_at") if c in cols), None)
+            pkm = " and ".join(f"x.{q(p)} = s.{q(p)}" for p in pk)
+            pkdiff = " or ".join(f"t.{q(p)} is distinct from s.{q(p)}" for p in pk)
+            tw = f"tw_{key[1]}"
+            newer_s = f"(s.{q(ts)} is not null and (t.{q(ts)} is null or s.{q(ts)} >= t.{q(ts)}))" if ts else "true"
+            sel = " union ".join(
+                f"select {', '.join(f's.{q(p)} as {q(chr(115) + p)}' for p in pk)}, {', '.join(f't.{q(p)} as {q(chr(116) + p)}' for p in pk)}, {newer_s} as server_newer"
+                f" from {q(tmp)} s join {tq} t on {' and '.join(f't.{q(c)} = s.{q(c)}' for c in u)}"
+                f" where not exists (select 1 from {tq} x where {pkm}) and ({pkdiff})" for u in uniq)
+            f.write(f"create temp table {q(tw)} as {sel};\n")
+            f.write(f"insert into _twins select {lit(key[1])}, count(*), count(*) filter (where server_newer), {'true' if cloud[key].get('refd') else 'false'} from {q(tw)} having count(*) > 0;\n")
+            if not cloud[key].get("refd"):
+                sk = ", ".join(q('s' + p) for p in pk); tk = ", ".join(q('t' + p) for p in pk); pl = ", ".join(q(p) for p in pk)
+                # server newer: the cloud's twin gives way; cloud newer (or the same age): this server's row is left out
+                f.write(f"delete from {tq} where ({pl}) in (select {tk} from {q(tw)} where server_newer);\n")
+                f.write(f"delete from {q(tmp)} where ({pl}) in (select {sk} from {q(tw)} where not server_newer);\n")
         on = " and ".join(f"t.{q(p)} = s.{q(p)}" for p in pk)
         differ = f"{row('s', cols)} is distinct from {row('t', cols)}"
         newer = "(t.updated_at is null or s.updated_at is null or s.updated_at >= t.updated_at)" if "updated_at" in cols else "true"
@@ -161,6 +186,9 @@ end $$;\n""".replace("%%", "%"))
     f.write("select tbl as \"table\", here as \"on this server\", added, updated, cloud_newer as \"cloud newer\", same from _rep where here > 0 order by tbl = 'accounts (auth.users)' desc, tbl;\n")
     f.write("select coalesce(sum(added), 0) as \"rows added\", coalesce(sum(updated), 0) as \"rows updated\" from _rep;\n")
     f.write("\\echo '    New accounts (people who exist only on this server):'\nselect coalesce(string_agg(email, ', '), '(none)') as accounts from _new_users;\n")
+    f.write("\\echo '    Same record on both sides under different ids (twins) - newer copy kept where nothing depends on the row:'\n")
+    f.write("select tbl as \"table\", twins, server_newer as \"this server newer (replaces cloud)\", twins - server_newer as \"cloud newer (kept)\", case when has_children then 'STOPS: other data depends on these rows' else 'ok' end as action from _twins order by tbl;\n")
+    f.write("do $$ begin if exists (select 1 from _twins where has_children) then raise exception 'Twins in tables other data depends on (see the list above) - nothing was changed. Send this list.'; end if; end $$;\n")
     f.write("commit;\n" if APPLY else "rollback;\n")
 
 for n in notes:
