@@ -5,7 +5,7 @@ name: Build for own server
 # build tools; the server only downloads the finished files from the server-build branch.
 on:
   push:
-    branches: [claude/piping-isometric-tracker-x8y5i1]
+    branches: [main]
   workflow_dispatch: {}
 
 permissions:

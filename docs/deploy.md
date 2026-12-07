@@ -1,6 +1,6 @@
 # Deployment (GitHub Pages)
 
-- Workflow: `.github/workflows/deploy-pages.yml` builds with `GH_PAGES=true` (base `/vs/`) on every push to `claude/piping-isometric-tracker-x8y5i1` and publishes `dist/` to the `gh-pages` branch.
+- Workflow: `.github/workflows/deploy-pages.yml` builds with `GH_PAGES=true` (base `/vs/`) on every push to `main` and publishes `dist/` to the `gh-pages` branch.
 - Pages setting: Settings → Pages → Deploy from a branch → `gh-pages` / `(root)`. Live URL: `https://mahdibajelan-hue.github.io/vs/` (trailing `/vs/` is required).
 - Required repository secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable key only — never a service-role key).
 - GitHub Pages needs a public repo on the free plan. Keep the repo private and host elsewhere (Cloudflare Pages / Netlify / Vercel, build `npm run build`, output `dist`, **no** `GH_PAGES` variable) if the code or history must not be public.
