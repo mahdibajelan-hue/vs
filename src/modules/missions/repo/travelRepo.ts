@@ -1,0 +1,156 @@
+import { supabase, friendlyErrorMessage } from '../platform'
+import { readRules, type AllowanceRules, type Counts, type Leg, type LodgingType, type Participant, type Ticket, type Transport, type Direction } from '../lib/travel'
+
+/**
+ * Travellers, trips, tickets and allowances of a mission (supabase/missions/002_travel_allowances.sql).
+ * Identity of people with a Farin account is read live from the user centre (ms_participant_identity), never stored here.
+ */
+
+type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const KNOWN: Record<string, string> = {
+  legs_incomplete: 'مسیر رفت و برگشت کامل نیست: مبدأ، مقصد، تاریخ و ساعت پیشنهادی و وسیلهٔ نقلیهٔ هر دو مسیر لازم است.',
+  tickets_incomplete: 'برای همهٔ مسافران در مسیرهای هوایی، ریلی و اتوبوس بلیت (با تاریخ و ساعت قطعی) ثبت نشده است.',
+  allowances_not_approved: 'اقلام مشمول هزینهٔ مأموریت هنوز تأیید نشده است.',
+  allowances_incomplete: 'اقلام هزینه برای همهٔ مسافران محاسبه و ذخیره نشده است.',
+  participant_name_required: 'نام همراه لازم است.',
+  ms_allowances_check: 'وقتی تعداد نهایی با مقدار محاسبه‌شده فرق دارد، ثبت دلیل الزامی است.',
+  ms_participants_user: 'این شخص قبلاً به‌عنوان همراه اضافه شده است.',
+  user_hr_info_personnel_code: 'این کد پرسنلی برای کاربر دیگری ثبت شده است.',
+  cannot_approve_own: 'تأیید اقلام مأموریت خود مجاز نیست.',
+  'row-level security': 'برای این کار دسترسی ندارید.',
+  not_allowed: 'برای این کار دسترسی ندارید.',
+}
+export function travelError(e: { message: string } | null | undefined): Error {
+  const m = e?.message ?? ''
+  for (const [k, v] of Object.entries(KNOWN)) if (m.includes(k)) return new Error(v)
+  return new Error(e ? friendlyErrorMessage(e) : 'عملیات انجام نشد')
+}
+const fail = (e: { message: string } | null) => { if (e) throw travelError(e) }
+
+export interface Allowance {
+  id: string; missionId: string; participantId: string
+  computed: Counts; final: Counts; lodgingType: LodgingType | null; reason: string
+  explanation: { start?: unknown; end?: unknown; hours?: number; lines?: string[]; rules?: AllowanceRules }
+  status: 'draft' | 'approved'; approvedBy: string | null; approvedAt: string | null; updatedAt: string
+}
+export interface ChangeRow { id: number; table: string; rowId: string | null; op: string; before: Row | null; after: Row | null; actorId: string | null; at: string }
+export interface HrInfo { personnelCode: string; nationalId: string; birthDate: string | null; orgUnit: string }
+export interface TravelData { participants: Participant[]; legs: Leg[]; tickets: Ticket[]; allowances: Allowance[]; rules: AllowanceRules; log: ChangeRow[] }
+
+const toLeg = (r: Row): Leg => ({
+  id: r.id, missionId: r.mission_id, direction: r.direction, origin: r.origin ?? '', destination: r.destination ?? '', transport: r.transport ?? null,
+  proposedDate: r.proposed_date ?? null, proposedTime: r.proposed_time ?? null, note: r.note ?? '',
+  vehicle: { supplier: r.vehicle?.supplier ?? '', vehicleType: r.vehicle?.vehicleType ?? '', plate: r.vehicle?.plate ?? '', driver: r.vehicle?.driver ?? '' },
+})
+const toTicket = (r: Row): Ticket => ({
+  id: r.id, missionId: r.mission_id, legId: r.leg_id, participantId: r.participant_id, carrier: r.carrier ?? '', ticketNo: r.ticket_no ?? '', seat: r.seat ?? '',
+  departDate: r.depart_date ?? null, departTime: r.depart_time ?? null, arriveDate: r.arrive_date ?? null, arriveTime: r.arrive_time ?? null,
+  price: r.price == null ? null : Number(r.price), filePath: r.file_path ?? null, note: r.note ?? '',
+})
+const toAllowance = (r: Row): Allowance => ({
+  id: r.id, missionId: r.mission_id, participantId: r.participant_id, computed: r.computed, final: r.final, lodgingType: r.lodging_type ?? null,
+  reason: r.reason ?? '', explanation: r.explanation ?? {}, status: r.status, approvedBy: r.approved_by ?? null, approvedAt: r.approved_at ?? null, updatedAt: r.updated_at,
+})
+
+export async function loadRules(): Promise<AllowanceRules> {
+  const { data } = await supabase.from('ms_allowance_rules').select('rules').eq('id', 1).maybeSingle()
+  return readRules((data as Row | null)?.rules)
+}
+export async function saveRules(rules: AllowanceRules): Promise<void> {
+  const { error } = await supabase.from('ms_allowance_rules').update({ rules }).eq('id', 1)
+  fail(error)
+}
+
+export async function loadTravel(missionId: string): Promise<TravelData> {
+  const [ids, legs, tickets, allowances, log, rules] = await Promise.all([
+    supabase.rpc('ms_participant_identity', { p_mission: missionId }),
+    supabase.from('ms_legs').select('*').eq('mission_id', missionId),
+    supabase.from('ms_tickets').select('*').eq('mission_id', missionId),
+    supabase.from('ms_allowances').select('*').eq('mission_id', missionId),
+    supabase.from('ms_change_log').select('*').eq('mission_id', missionId).neq('table_name', 'ms_missions').order('at', { ascending: false }).limit(300),
+    loadRules(),
+  ])
+  fail(ids.error); fail(legs.error)
+  return {
+    participants: ((ids.data ?? []) as Row[]).map((r) => ({
+      id: r.participant_id, missionId, role: r.role, userId: r.user_id ?? null, fullName: r.full_name ?? '', personnelCode: r.personnel_code ?? '',
+      nationalId: r.national_id ?? '', birthDate: r.birth_date ?? null, phone: r.phone ?? '', position: r.job_title ?? '', orgUnit: r.org_unit ?? '', sort: r.sort ?? 0,
+    })),
+    legs: ((legs.data ?? []) as Row[]).map(toLeg).sort((a, b) => (a.direction === 'out' ? -1 : 1) - (b.direction === 'out' ? -1 : 1)),
+    tickets: ((tickets.data ?? []) as Row[]).map(toTicket),
+    allowances: ((allowances.data ?? []) as Row[]).map(toAllowance),
+    rules,
+    log: ((log.data ?? []) as Row[]).map((r) => ({ id: r.id, table: r.table_name, rowId: r.row_id, op: r.op, before: r.before, after: r.after, actorId: r.actor_id, at: r.at })),
+  }
+}
+
+export async function saveLeg(missionId: string, l: { direction: Direction; origin: string; destination: string; transport: Transport | null; proposedDate: string | null; proposedTime: string | null; note: string; vehicle: Leg['vehicle'] }): Promise<void> {
+  const { error } = await supabase.from('ms_legs').upsert({
+    mission_id: missionId, direction: l.direction, origin: l.origin.trim(), destination: l.destination.trim(), transport: l.transport,
+    proposed_date: l.proposedDate, proposed_time: l.proposedTime, note: l.note, vehicle: l.vehicle,
+  }, { onConflict: 'mission_id,direction' })
+  fail(error)
+}
+/** the support officer completes the car details after approval */
+export async function saveVehicle(legId: string, vehicle: Leg['vehicle']): Promise<void> {
+  const { error } = await supabase.from('ms_legs').update({ vehicle }).eq('id', legId)
+  fail(error)
+}
+
+export async function addCompanion(missionId: string, p: { userId: string | null; fullName?: string; personnelCode?: string; nationalId?: string; birthDate?: string | null; phone?: string; position?: string; orgUnit?: string; sort: number }): Promise<void> {
+  const { error } = await supabase.from('ms_participants').insert({
+    mission_id: missionId, role: 'companion', user_id: p.userId, full_name: p.fullName ?? '', personnel_code: p.personnelCode ?? '', national_id: p.nationalId ?? '',
+    birth_date: p.birthDate ?? null, phone: p.phone ?? '', job_title: p.position ?? '', org_unit: p.orgUnit ?? '', sort: p.sort,
+  })
+  fail(error)
+}
+export async function updateCompanion(id: string, p: { fullName: string; personnelCode: string; nationalId: string; birthDate: string | null; phone: string; position: string; orgUnit: string }): Promise<void> {
+  const { error } = await supabase.from('ms_participants').update({
+    full_name: p.fullName, personnel_code: p.personnelCode, national_id: p.nationalId, birth_date: p.birthDate, phone: p.phone, job_title: p.position, org_unit: p.orgUnit,
+  }).eq('id', id)
+  fail(error)
+}
+export async function removeCompanion(id: string): Promise<void> {
+  const { error } = await supabase.from('ms_participants').delete().eq('id', id)
+  fail(error)
+}
+
+export async function saveTicket(t: Omit<Ticket, 'id'> & { id?: string }): Promise<void> {
+  const row = {
+    mission_id: t.missionId, leg_id: t.legId, participant_id: t.participantId, carrier: t.carrier, ticket_no: t.ticketNo, seat: t.seat,
+    depart_date: t.departDate, depart_time: t.departTime, arrive_date: t.arriveDate, arrive_time: t.arriveTime, price: t.price, file_path: t.filePath, note: t.note,
+  }
+  const { error } = await supabase.from('ms_tickets').upsert(row, { onConflict: 'leg_id,participant_id' })
+  fail(error)
+}
+export async function uploadTicketFile(missionId: string, file: File): Promise<string> {
+  const ext = (file.name.split('.').pop() ?? 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin'
+  const path = `${missionId}/${crypto.randomUUID()}.${ext}`
+  const { error } = await supabase.storage.from('ms-tickets').upload(path, file, { upsert: false, contentType: file.type || undefined })
+  fail(error)
+  return path
+}
+export async function ticketFileUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from('ms-tickets').createSignedUrl(path, 300)
+  fail(error)
+  return data!.signedUrl
+}
+
+export async function saveAllowance(a: { missionId: string; participantId: string; computed: Counts; final: Counts; lodgingType: LodgingType | null; reason: string; explanation: Allowance['explanation'] }): Promise<void> {
+  const { error } = await supabase.from('ms_allowances').upsert({
+    mission_id: a.missionId, participant_id: a.participantId, computed: a.computed, final: a.final, lodging_type: a.lodgingType, reason: a.reason.trim(), explanation: a.explanation,
+  }, { onConflict: 'participant_id' })
+  fail(error)
+}
+export async function approveAllowances(missionId: string): Promise<void> {
+  const { error } = await supabase.rpc('ms_approve_allowances', { p_mission: missionId })
+  fail(error)
+}
+
+export async function loadMyHr(userId: string): Promise<HrInfo | null> {
+  const { data } = await supabase.from('user_hr_info').select('*').eq('user_id', userId).maybeSingle()
+  if (!data) return null
+  const r = data as Row
+  return { personnelCode: r.personnel_code ?? '', nationalId: r.national_id ?? '', birthDate: r.birth_date ?? null, orgUnit: r.org_unit ?? '' }
+}

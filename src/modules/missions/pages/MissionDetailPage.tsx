@@ -11,7 +11,8 @@ import { MissionTimeline } from '../components/MissionTimeline'
 import { EvidencePanel } from '../components/EvidencePanel'
 import { IntegrityPanel } from '../components/IntegrityPanel'
 import { DeleteMissionButton } from '../components/DeleteMissionButton'
-import { EVENT_LABEL, type TicketInfo, OBJECTIVE_STATUS_LABEL, OBJECTIVE_STATUS_TONE, VISIT_TYPE_LABEL, PRIORITY_LABEL } from '../types'
+import { TravelSection, TravelLog } from '../components/travel/TravelSection'
+import { EVENT_LABEL, OBJECTIVE_STATUS_LABEL, OBJECTIVE_STATUS_TONE, VISIT_TYPE_LABEL, PRIORITY_LABEL } from '../types'
 import { liveFindings } from '../lib/reportBuilder'
 
 type Tab = 'overview' | 'findings' | 'evidence' | 'history' | 'integrity'
@@ -26,7 +27,6 @@ export function MissionDetailPage({ id }: { id: string }) {
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [ticket, setTicket] = useState<TicketInfo>({})
 
   useEffect(() => {
     openMission(id)
@@ -109,7 +109,7 @@ export function MissionDetailPage({ id }: { id: string }) {
                 <textarea className="ms-textarea" style={{ minHeight: 64 }} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="مثلاً: معیار تحقق هدف دوم را مشخص‌تر بنویسید" />
               </Field>
               <div className="flex flex-wrap gap-2">
-                <button className="ms-btn ms-btn-primary" disabled={busy} onClick={() => act('approve_request')}><Check size={15} aria-hidden /> {m.needsTicket ? 'تأیید و ارسال به امور اداری (بلیط)' : 'تأیید مأموریت'}</button>
+                <button className="ms-btn ms-btn-primary" disabled={busy} onClick={() => act('approve_request')}><Check size={15} aria-hidden /> {m.needsTicket ? 'تأیید و ارسال به پشتیبانی (بلیت)' : 'تأیید مأموریت'}</button>
                 <button className="ms-btn" disabled={busy || !comment.trim()} onClick={() => act('return_request')}><Pencil size={14} aria-hidden /> برگشت برای اصلاح</button>
                 <button className="ms-btn ms-btn-danger" disabled={busy || !comment.trim()} onClick={() => act('reject_request')}><X size={14} aria-hidden /> رد درخواست</button>
               </div>
@@ -147,44 +147,13 @@ export function MissionDetailPage({ id }: { id: string }) {
         </div>
       </Card>
 
-      {/* ---------------------------------------------------------------- Administrative Affairs: ticketing */}
-      {m.status === 'ticketing' && (
-        <Card className="p-5">
-          <SectionHead eyebrow="امور اداری" title="درخواست بلیط هواپیما" action={<Pill tone="warn">منتظر صدور بلیط</Pill>} />
-          <dl className="grid gap-x-8 gap-y-1 text-[12.5px] sm:grid-cols-2">
-            {[['مسافر', `${m.requesterName}${m.requesterPosition ? ` (${m.requesterPosition})` : ''}`], ['همراهان', m.companions.length ? m.companions.join('، ') : 'بدون همراه'], ['مبدأ → مقصد', `${m.originCity || '—'} → ${m.destinationCity || m.destination || '—'}`], ['رفت', shamsiLong(m.startDate)], ['برگشت', shamsiLong(m.endDate)], ['پروژه', m.projectName], ['توضیح کارمند', m.ticketNote || '—']].map(([k, v]) => (
-              <div key={k} className="flex gap-2 border-b py-1.5" style={{ borderColor: 'var(--ms-line)' }}><dt className="ms-muted w-28 shrink-0">{k}</dt><dd className="font-bold">{v}</dd></div>
-            ))}
-          </dl>
-          {isAA ? (
-            <div className="mt-4 flex flex-col gap-3">
-              <p className="text-[12.5px] font-extrabold">پس از رزرو، مشخصات بلیط را ثبت کنید:</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="ایرلاین"><input className="ms-input" value={ticket.airline ?? ''} onChange={(e) => setTicket({ ...ticket, airline: e.target.value })} placeholder="مثلاً ماهان" /></Field>
-                <Field label="شماره پرواز"><input className="ms-input" dir="ltr" value={ticket.flightNo ?? ''} onChange={(e) => setTicket({ ...ticket, flightNo: e.target.value })} placeholder="W5-1234" /></Field>
-                <Field label="ساعت و تاریخ رفت"><input className="ms-input" value={ticket.departAt ?? ''} onChange={(e) => setTicket({ ...ticket, departAt: e.target.value })} placeholder="مثلاً ۱۴۰۵/۰۷/۱۵ ساعت ۰۷:۳۰" /></Field>
-                <Field label="ساعت و تاریخ برگشت"><input className="ms-input" value={ticket.returnAt ?? ''} onChange={(e) => setTicket({ ...ticket, returnAt: e.target.value })} placeholder="مثلاً ۱۴۰۵/۰۷/۱۶ ساعت ۱۸:۰۰" /></Field>
-                <Field label="کد رزرو / شماره بلیط (PNR)"><input className="ms-input" dir="ltr" value={ticket.pnr ?? ''} onChange={(e) => setTicket({ ...ticket, pnr: e.target.value })} /></Field>
-                <Field label="مبلغ بلیط (ریال)"><input className="ms-input" value={ticket.cost ?? ''} onChange={(e) => setTicket({ ...ticket, cost: e.target.value })} /></Field>
-              </div>
-              <Field label="توضیح برای کارمند (اختیاری؛ برای برگشت درخواست الزامی)"><textarea className="ms-textarea" style={{ minHeight: 56 }} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
-              <div className="flex flex-wrap gap-2">
-                <button className="ms-btn ms-btn-primary" disabled={busy || !(ticket.airline || ticket.flightNo || ticket.pnr)} onClick={() => act('issue_ticket', comment, ticket as Record<string, unknown>)}>
-                  <Plane size={15} aria-hidden /> بلیط صادر شد — تأیید و اطلاع به کارمند
-                </button>
-                <button className="ms-btn" disabled={busy || !comment.trim()} onClick={() => act('return_ticket')}><Pencil size={14} aria-hidden /> برگشت به کارمند برای اصلاح</button>
-              </div>
-            </div>
-          ) : (
-            <p className="ms-ink2 mt-3 text-[12.5px] leading-7">درخواست بلیط برای امور اداری ارسال شده است. پس از صدور، مشخصات بلیط همین‌جا نمایش داده می‌شود.</p>
-          )}
-        </Card>
-      )}
+      {/* ---------------------------------------------------------------- travel: route, tickets, allowances */}
+      <TravelSection m={m} isReq={isReq} isMgr={isMgr} isAA={isAA} isSup={isAA || !!user?.isSupport} busy={busy} comment={comment} setComment={setComment} act={act} />
 
       {/* ---------------------------------------------------------------- issued ticket */}
-      {m.ticketIssuedAt && m.needsTicket && m.status !== 'ticketing' && (
+      {m.ticketIssuedAt && m.needsTicket && m.status !== 'ticketing' && Object.values(m.ticket ?? {}).some(Boolean) && (
         <Card className="p-5">
-          <SectionHead eyebrow="بلیط هواپیما" title="مشخصات بلیط صادرشده" action={<Pill tone="good"><Plane size={12} aria-hidden /> صادر شد {shamsi(m.ticketIssuedAt)}</Pill>} />
+          <SectionHead eyebrow="بلیط هواپیما" title="مشخصات بلیط (ثبت به روش قبلی)" action={<Pill tone="good"><Plane size={12} aria-hidden /> صادر شد {shamsi(m.ticketIssuedAt)}</Pill>} />
           <dl className="grid gap-x-8 gap-y-1 text-[12.5px] sm:grid-cols-2">
             {([['ایرلاین', m.ticket.airline], ['شماره پرواز', m.ticket.flightNo], ['رفت', m.ticket.departAt], ['برگشت', m.ticket.returnAt], ['کد رزرو (PNR)', m.ticket.pnr], ['مبلغ', m.ticket.cost]] as [string, string | undefined][]).filter(([, v]) => v).map(([k, v]) => (
               <div key={k} className="flex gap-2 border-b py-1.5" style={{ borderColor: 'var(--ms-line)' }}><dt className="ms-muted w-28 shrink-0">{k}</dt><dd className="font-bold" dir="auto">{v}</dd></div>
@@ -300,6 +269,7 @@ export function MissionDetailPage({ id }: { id: string }) {
               </li>
             ))}
           </ol>
+          <TravelLog missionId={id} />
         </Card>
       )}
     </div>

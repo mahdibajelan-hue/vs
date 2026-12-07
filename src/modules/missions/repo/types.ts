@@ -55,9 +55,11 @@ export interface CurrentUser extends PersonRef {
   isExecutive?: boolean
   /** امور اداری — books flight tickets and approves mission claims. */
   isAdminAffairs: boolean
+  /** پشتیبانی — books the tickets and completes the vehicle details after approval (admin affairs may do it too). */
+  isSupport?: boolean
 }
 
-export type MissionRole = 'executive' | 'admin_affairs' | 'employee'
+export type MissionRole = 'executive' | 'admin_affairs' | 'support' | 'employee'
 export interface RoleAssignment {
   userId: string
   role: MissionRole

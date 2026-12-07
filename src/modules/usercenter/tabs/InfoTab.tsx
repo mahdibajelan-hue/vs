@@ -7,6 +7,7 @@ import { STATUS_LABEL, type UcUser } from '../types'
 import { Badge, Field, Section, StatusBadge, useToast } from '../components/ui'
 import { PhotoCard } from '../components/PhotoCard'
 import { MyAccountCard } from '../components/MyAccountCard'
+import { PersonnelSection } from '../components/PersonnelSection'
 import { useAuthStore } from '../../../store/useAuthStore'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -24,6 +25,7 @@ export function InfoTab({ user, editing, setEditing, onPassword, onStatus }: { u
   const authInfoAvailable = useUserCenterStore((s) => s.authInfoAvailable)
   const { organizations } = useAccessData()
   const isMe = useAuthStore((s) => s.profile?.id) === user.id
+  const amAdmin = useAuthStore((s) => s.profile?.isAdmin)
   const notify = useToast()
   const [form, setForm] = useState({ full_name: user.fullName, position_title: user.positionTitle, organization: user.organization, phone: user.phone })
   const [busy, setBusy] = useState(false)
@@ -158,6 +160,7 @@ export function InfoTab({ user, editing, setEditing, onPassword, onStatus }: { u
         {isMe ? <MyAccountCard /> : (
           <p className="uc-eyebrow m-0 rounded-xl px-4 py-3 leading-7" style={{ background: 'var(--uc-surface-2)', border: '1px solid var(--uc-line)' }}>رمز عبور این کاربر را با «تغییر / بازنشانی» تعیین کنید. امضای نمونه را فقط خود کاربر از پروفایل خودش تعریف می‌کند.</p>
         )}
+        <PersonnelSection userId={user.id} canEdit={!!amAdmin} />
         <Section title="سوابق حساب">
           <dl className="m-0">
             <Row label="تاریخ ایجاد"><span className="inline-flex items-center gap-1.5"><CalendarClock size={13} style={{ color: 'var(--uc-muted)' }} /> {fmtDate(user.authCreatedAt ?? user.createdAt)}</span></Row>

@@ -37,6 +37,9 @@ function fail(error: { message: string } | null | undefined, fallback = 'عمل�
     no_risk_mapping: 'برای این پروژه هنوز پروژه‌ای در مدیریت ریسک متصل نشده است.',
     already_transferred: 'این مورد قبلاً منتقل شده است.',
     request_locked: 'پس از ارسال، مشخصات اصلی درخواست قابل تغییر نیست.',
+    legs_incomplete: 'مسیر رفت و برگشت کامل نیست: مبدأ، مقصد، تاریخ و ساعت پیشنهادی و وسیلهٔ نقلیهٔ هر دو مسیر لازم است.',
+    tickets_incomplete: 'برای همهٔ مسافران در مسیرهای هوایی، ریلی و اتوبوس بلیت (با تاریخ و ساعت قطعی) ثبت نشده است.',
+    allowances_not_approved: 'اقلام مشمول هزینهٔ مأموریت هنوز تأیید نشده است.',
   }
   for (const [k, v] of Object.entries(known)) if (msg.includes(k)) throw new Error(v)
   throw new Error(error ? friendlyErrorMessage(error) : fallback)
@@ -245,8 +248,8 @@ export function createSupabaseRepo(): MissionRepo {
   return {
     async loadCurrentUser(): Promise<CurrentUser> {
       const p = useAuthStore.getState().profile
-      const [mgr, aa, ex] = await Promise.all([supabase.rpc('ms_is_manager'), supabase.rpc('ms_is_admin_affairs'), supabase.rpc('ms_is_executive')])
-      return { id: p?.id ?? '', name: p?.fullName ?? '', position: p?.positionTitle ?? '', isAdmin: !!p?.isAdmin, isManager: mgr.data === true || !!p?.isAdmin, isAdminAffairs: aa.data === true, isExecutive: ex.data === true }
+      const [mgr, aa, ex, sup] = await Promise.all([supabase.rpc('ms_is_manager'), supabase.rpc('ms_is_admin_affairs'), supabase.rpc('ms_is_executive'), supabase.rpc('ms_is_support')])
+      return { id: p?.id ?? '', name: p?.fullName ?? '', position: p?.positionTitle ?? '', isAdmin: !!p?.isAdmin, isManager: mgr.data === true || !!p?.isAdmin, isAdminAffairs: aa.data === true, isExecutive: ex.data === true, isSupport: sup.data === true }
     },
     async listProjects() {
       return [...(await projects()).values()]

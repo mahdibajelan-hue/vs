@@ -7,13 +7,13 @@ import { daysBetween, todayIso } from './fa'
  * The mission workflow and who owns each step:
  *   ۱ کارمند            درخواست مأموریت را ثبت و ارسال می‌کند
  *   ۲ مجری طرح          تأیید اولیه درخواست
- *   ۳ امور اداری        درخواست بلیط هواپیما را انجام و بلیط را ثبت می‌کند
+ *   ۳ پشتیبانی          بلیت هر مسافر در هر مسیر را تهیه و ثبت می‌کند (امور اداری هم می‌تواند)
  *   ۴ کارمند            پس از بازگشت، گزارش بازدید را ثبت می‌کند
  *   ۵ مجری طرح          تأیید گزارش
- *   ۶ امور اداری        تأیید کلیم مأموریت
+ *   ۶ امور اداری        تأیید اقلام مشمول هزینه و کلیم مأموریت
  */
-export const STEPS = ['درخواست', 'تأیید مجری طرح', 'بلیط (امور اداری)', 'بازدید و گزارش', 'تأیید گزارش (مجری)', 'کلیم (امور اداری)']
-export const STEP_OWNER = ['کارمند', 'مجری طرح', 'امور اداری', 'کارمند', 'مجری طرح', 'امور اداری']
+export const STEPS = ['درخواست', 'تأیید مجری طرح', 'بلیت (پشتیبانی)', 'بازدید و گزارش', 'تأیید گزارش (مجری)', 'کلیم (امور اداری)']
+export const STEP_OWNER = ['کارمند', 'مجری طرح', 'پشتیبانی', 'کارمند', 'مجری طرح', 'امور اداری']
 
 /** Index of the step a mission is currently on (STEPS.length = everything done). */
 export function stepIndex(status: MissionStatus): number {
@@ -53,6 +53,7 @@ export function waitingOn(m: Mission): string | null {
     case 'report_review':
       return 'مجری طرح'
     case 'ticketing':
+      return 'پشتیبانی / امور اداری'
     case 'ready_for_claim':
       return 'امور اداری'
     default:
@@ -75,6 +76,7 @@ export function nextStepFor(m: Mission, user: CurrentUser | null): NextStep | nu
   const isReq = m.requesterId === user.id
   const isMgr = user.isManager || m.approverId === user.id
   const isAA = user.isAdminAffairs
+  const isSup = isAA || !!user.isSupport
   switch (m.status) {
     case 'draft':
       return isReq ? { label: 'تکمیل و ارسال درخواست', view: { kind: 'form', id: m.id }, tone: 'accent', hint: 'درخواست هنوز ارسال نشده است.', owner: 'requester' } : null
@@ -83,7 +85,7 @@ export function nextStepFor(m: Mission, user: CurrentUser | null): NextStep | nu
     case 'pending_approval':
       return isMgr ? { label: 'بررسی درخواست', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: 'منتظر تأیید شما (مجری طرح) است.', owner: 'manager' } : null
     case 'ticketing':
-      return isAA ? { label: 'درخواست و ثبت بلیط', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: `بلیط ${m.requesterName} از ${m.originCity || 'مبدأ'} به ${m.destinationCity || m.destination || 'مقصد'}${m.companions.length ? ` (+${m.companions.length} همراه)` : ''}`, owner: 'adminAffairs' } : null
+      return isSup ? { label: 'تهیه و ثبت بلیت', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: `بلیت ${m.requesterName} از ${m.originCity || 'مبدأ'} به ${m.destinationCity || m.destination || 'مقصد'}${m.companions.length ? ` (+${m.companions.length} همراه)` : ''}`, owner: 'adminAffairs' } : null
     case 'approved': {
       if (!isReq) return null
       const late = m.endDate < todayIso() ? daysBetween(m.endDate, todayIso()) : 0

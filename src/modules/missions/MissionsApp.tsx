@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, MapPinned, Plus, Sparkles, Users } from 'lucide-react'
+import { Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, MapPinned, Plus, Sparkles, Users } from 'lucide-react'
 import { BUILD_ID, ModuleHeaderActions, StorageErrorBanner, useDeepLinkStore } from './platform'
 import { useMissionStore } from './store/useMissionStore'
 import { useMsTheme } from './store/useMsTheme'
@@ -16,6 +16,8 @@ import { ReportPage } from './pages/ReportPage'
 import { FindingsPage } from './pages/FindingsPage'
 import { QuestionSetsPage } from './pages/QuestionSetsPage'
 import { RolesPage } from './pages/RolesPage'
+import { AllowanceRulesPage } from './pages/AllowanceRulesPage'
+import { PrintPage } from './pages/PrintPage'
 import './missions.css'
 
 interface Props {
@@ -34,11 +36,12 @@ const NAV: { key: View['kind']; label: string; icon: typeof LayoutDashboard; vie
   { key: 'findings', label: 'یافته‌ها', icon: FileSearch, view: { kind: 'findings' } },
   { key: 'sets', label: 'سؤال‌ها', icon: ListTree, view: { kind: 'sets' } },
   { key: 'roles', label: 'نقش‌ها', icon: Users, view: { kind: 'roles' }, adminOnly: true },
+  { key: 'rules', label: 'قواعد هزینه', icon: Calculator, view: { kind: 'rules' }, adminOnly: true },
 ]
 
 /** The section a deeper page belongs to, so the nav stays lit while inside a mission. */
 function sectionOf(v: View): View['kind'] {
-  if (v.kind === 'form' || v.kind === 'mission' || v.kind === 'interview' || v.kind === 'summary' || v.kind === 'report') return 'list'
+  if (v.kind === 'form' || v.kind === 'mission' || v.kind === 'interview' || v.kind === 'summary' || v.kind === 'report' || v.kind === 'print') return 'list'
   return v.kind
 }
 
@@ -141,6 +144,10 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
             <FindingsPage />
           ) : view.kind === 'roles' ? (
             <RolesPage />
+          ) : view.kind === 'rules' ? (
+            <AllowanceRulesPage />
+          ) : view.kind === 'print' ? (
+            <PrintPage id={view.id} doc={view.doc} />
           ) : (
             <QuestionSetsPage />
           )}

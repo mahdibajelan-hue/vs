@@ -614,3 +614,86 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
   .ms-tl-step.is-now .ms-tl-node::after { animation: none; opacity: 0.35; transform: scale(1.25); }
   .ms-link-arrow, .ms-link:active { transform: none !important; }
 }
+
+/* ---- travel: wizard status bar, transport cards, ticket grid -------------------------------------- */
+.ms-time { width: 6.5rem; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.ms-input[aria-invalid='true'] { border-color: var(--ms-bad); }
+.ms-wiz { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; counter-reset: wiz; }
+.ms-wiz button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 11px 10px; text-align: right;
+  border-radius: 12px; border: 1px solid var(--ms-line); background: var(--ms-panel-2); color: var(--ms-ink-2);
+  font-size: 11px; position: relative; overflow: hidden; transition: border-color .15s, background-color .15s, transform 160ms var(--ms-ease-out);
+}
+.ms-wiz button:active:not(:disabled) { transform: scale(0.98); }
+.ms-wiz button::after { content: ''; position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: var(--ms-line-2); }
+.ms-wiz button b { font-size: 12.5px; color: var(--ms-ink); font-weight: 800; }
+.ms-wiz button .ms-wiz-n { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--ms-muted); }
+.ms-wiz button.is-done::after { background: var(--ms-good); }
+.ms-wiz button.is-done .ms-wiz-n { color: var(--ms-good); }
+.ms-wiz button.is-warn::after { background: var(--ms-warn); }
+.ms-wiz button.is-on { border-color: var(--ms-accent); background: var(--ms-white); box-shadow: 0 0 0 3px var(--ms-accent-soft); }
+.ms-wiz button.is-on::after { background: var(--ms-accent); }
+.ms-wiz button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .ms-wiz { grid-template-columns: repeat(6, minmax(5.4rem, 1fr)); overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; }
+  .ms-wiz button { scroll-snap-align: start; }
+}
+
+.ms-transport { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 760px) { .ms-transport { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ms-transport-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px 12px; border-radius: 14px;
+  border: 1.5px solid var(--ms-line-2); background: var(--ms-white); color: var(--ms-ink-2); text-align: center;
+  transition: border-color .15s, background-color .15s, color .15s, transform 160ms var(--ms-ease-out);
+}
+.ms-transport-card b { font-size: 12.5px; color: var(--ms-ink); }
+.ms-transport-card small { font-size: 10.5px; color: var(--ms-muted); line-height: 1.6; }
+.ms-transport-card:hover:not(:disabled) { border-color: var(--ms-accent); }
+.ms-transport-card:active:not(:disabled) { transform: scale(0.97); }
+.ms-transport-card.is-on { border-color: var(--ms-accent); background: var(--ms-accent-soft); color: var(--ms-accent); }
+.ms-transport-card:disabled { cursor: default; }
+.ms-transport-card:disabled:not(.is-on) { opacity: .5; }
+
+.ms-leg { border-radius: 16px; border: 1px solid var(--ms-line); background: var(--ms-panel-2); padding: 16px; }
+.ms-leg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.ms-leg-dir { display: inline-flex; align-items: center; gap: 6px; font-weight: 900; font-size: 13.5px; }
+.ms-leg-dir i { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--ms-accent); color: #fff; font-style: normal; }
+
+.ms-ttable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.ms-ttable th { letter-spacing: 0; text-transform: none; text-align: right; font-size: 11px; font-weight: 700; color: var(--ms-muted); padding: 6px 8px; border-bottom: 1px solid var(--ms-line-2); white-space: nowrap; }
+.ms-ttable td { padding: 7px 8px; border-bottom: 1px solid var(--ms-line); vertical-align: top; }
+.ms-ttable .ms-c { font-variant-numeric: tabular-nums; text-align: center; }
+.ms-scroll-x { overflow-x: auto; }
+
+/* ---- official A4 forms (cost items, ticket request) ---------------------------------------------- */
+.ms-a4 {
+  width: 210mm; min-height: 297mm; margin: 0 auto; padding: 14mm 13mm; background: #fff; color: #111827;
+  font-size: 11.5px; line-height: 1.9; box-shadow: 0 24px 50px -30px rgba(15,23,42,.45); border-radius: 4px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.ms-a4-wrap { overflow-x: auto; padding: 4px 0 24px; }
+.ms-a4 h1 { font-size: 15.5px; font-weight: 900; text-align: center; margin: 0; line-height: 1.8; }
+.ms-a4-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 10px; }
+.ms-a4-head .meta { font-size: 10.5px; line-height: 1.9; }
+.ms-a4-head .meta:last-child { text-align: left; }
+.ms-a4-sec { margin-top: 10px; }
+.ms-a4-sec > h2 { font-size: 12px; font-weight: 900; margin: 0 0 4px; padding: 3px 8px; background: #eef0f4; border-right: 3px solid #111827; }
+.ms-a4 table { width: 100%; border-collapse: collapse; }
+.ms-a4 th, .ms-a4 td { border: 1px solid #9ca3af; padding: 3px 6px; text-align: right; vertical-align: middle; }
+.ms-a4 th { letter-spacing: 0; text-transform: none; background: #f3f4f6; font-weight: 800; font-size: 10.5px; }
+.ms-a4 td.ms-c, .ms-a4 th.ms-c { text-align: center; font-variant-numeric: tabular-nums; }
+.ms-a4 .kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #9ca3af; }
+.ms-a4 .kv > div { padding: 3px 7px; border-bottom: 1px solid #d1d5db; border-left: 1px solid #d1d5db; }
+.ms-a4 .kv dt { font-size: 9.5px; color: #4b5563; margin: 0; }
+.ms-a4 .kv dd { margin: 0; font-weight: 700; }
+.ms-a4 .note { font-size: 10px; color: #374151; line-height: 1.8; }
+.ms-a4 .signs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.ms-a4 .signs > div { border: 1px solid #9ca3af; min-height: 72px; padding: 5px 7px; font-size: 10px; }
+.ms-a4 .signs b { display: block; font-size: 10.5px; }
+.ms-a4 .stamp { display: inline-block; padding: 1px 8px; border: 1.5px solid currentColor; border-radius: 4px; font-weight: 900; font-size: 10px; }
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  .ms-a4-wrap { overflow: visible; padding: 0; }
+  .ms-a4 { box-shadow: none; border-radius: 0; margin: 0; width: auto; min-height: auto; }
+  #ms-main { overflow: visible !important; padding: 0 !important; }
+}
