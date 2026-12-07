@@ -122,7 +122,15 @@ case "$(grep '^COMPOSE_FILE=' .env | cut -d= -f2-)" in *docker-compose.farin.yml
 ok "public address: $SITE_URL"
 
 say "4/8 Downloading and starting Supabase (5-15 minutes the first time)"
-docker compose pull -q
+# the mirror sometimes answers 403 for one image (it then falls back to Docker Hub, which refuses Iran): try three
+# times, and go on with the images already on this machine when every one of them is there
+pulled=0
+for i in 1 2 3; do docker compose pull -q && { pulled=1; break; }; echo "    the mirror did not answer for every image, trying again ($i/3)"; sleep 15; done
+if [ "$pulled" = 0 ]; then
+  missing=$(for img in $(docker compose config --images); do docker image inspect "$img" >/dev/null 2>&1 || echo "$img"; done)
+  [ -z "$missing" ] || die "Could not download: $missing - the ArvanCloud mirror is not answering; try again later."
+  printf '\033[1;33m    ! could not check for newer images; using the ones already on this server\033[0m\n'
+fi
 docker compose up -d
 for i in $(seq 1 60); do
   [ "$(docker compose ps --format json | jq -s '[.[] | select(.Health=="unhealthy" or .State!="running")] | length')" = 0 ] && break
