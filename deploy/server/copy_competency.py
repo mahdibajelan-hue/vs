@@ -43,8 +43,15 @@ select coalesce(json_agg(json_build_object(
            from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped),
   'pk', (select json_agg(a.attname order by array_position(p.conkey, a.attnum)) from pg_constraint p
          join pg_attribute a on a.attrelid = p.conrelid and a.attnum = any(p.conkey) where p.conrelid = c.oid and p.contype = 'p'),
-  'uniq', (select json_agg((select json_agg(a.attname order by array_position(u.conkey, a.attnum)) from pg_attribute a where a.attrelid = u.conrelid and a.attnum = any(u.conkey)))
-           from pg_constraint u where u.conrelid = c.oid and u.contype = 'u'),
+  -- every unique index other than the primary key (constraints, partial «one lead per panel», expressions
+  -- «md5(stem)»): its key expressions, its WHERE clause and the columns it reads
+  'uniq', (select json_agg(json_build_object(
+              'keys', (select json_agg(pg_get_indexdef(i.indexrelid, k, true) order by k) from generate_series(1, i.indnkeyatts) k),
+              'pred', pg_get_expr(i.indpred, i.indrelid, true),
+              'cols', (select json_agg(a.attname) from pg_attribute a where a.attrelid = c.oid and a.attnum > 0
+                         and (a.attnum = any(i.indkey::int2[]) or a.attnum in (select d.refobjsubid from pg_depend d
+                              where d.classid = 'pg_class'::regclass and d.objid = i.indexrelid and d.refobjid = c.oid)))))
+           from pg_index i where i.indrelid = c.oid and i.indisunique and not i.indisprimary),
   'refd', exists (select 1 from pg_constraint f where f.confrelid = c.oid and f.contype = 'f'))), '[]')
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where c.relkind = 'r' and ((n.nspname = 'public' and (c.relname ~ '^(comp|personality)_' or c.relname in ('profiles', 'rasta_user_module_access', 'user_signatures')))
@@ -152,21 +159,33 @@ end $$;\n""".replace("%%", "%"))
         # «twins»: a row of this server with an id the cloud does not have, but the same record by another unique key (a
         # score of the same assessment and competency, recalculated on each side). Rows nothing else depends on keep the
         # newer copy; rows other data depends on are listed and stop the copy (to be decided case by case).
-        uniq = [u for u in (cloud[key].get("uniq") or []) if u and all(c in cols for c in u)]
+        # A partial unique index («one lead per panel») is a role, not a record: two different people hold it, so the
+        # cloud's choice is kept and this server's conflicting row is left out (listed as «cloud kept»).
+        # The cloud side counts only rows this copy does not replace - a row this server also has takes the server's values.
+        uniq = [u for u in (cloud[key].get("uniq") or []) if u and u.get("keys") and all(c in cols for c in (u.get("cols") or []))]
         if uniq:
             ts = next((c for c in ("updated_at", "computed_at", "submitted_at", "created_at") if c in cols), None)
-            pkm = " and ".join(f"x.{q(p)} = s.{q(p)}" for p in pk)
-            pkdiff = " or ".join(f"t.{q(p)} is distinct from s.{q(p)}" for p in pk)
+            pl = ", ".join(q(p) for p in pk)
             tw = f"tw_{key[1]}"
-            newer_s = f"(s.{q(ts)} is not null and (t.{q(ts)} is null or s.{q(ts)} >= t.{q(ts)}))" if ts else "true"
-            sel = " union ".join(
-                f"select {', '.join(f's.{q(p)} as {q(chr(115) + p)}' for p in pk)}, {', '.join(f't.{q(p)} as {q(chr(116) + p)}' for p in pk)}, {newer_s} as server_newer"
-                f" from {q(tmp)} s join {tq} t on {' and '.join(f't.{q(c)} = s.{q(c)}' for c in u)}"
-                f" where not exists (select 1 from {tq} x where {pkm}) and ({pkdiff})" for u in uniq)
-            f.write(f"create temp table {q(tw)} as {sel};\n")
+            parts = []
+            for u in uniq:
+                ks = ", ".join(f"({k}) as {q('_u' + str(n))}" for n, k in enumerate(u["keys"]))
+                wh = f" where ({u['pred']})" if u.get("pred") else ""
+                tsc = f", {q(ts)} as _ts" if ts else ""
+                on_u = " and ".join(f"t.{q('_u' + str(n))} = s.{q('_u' + str(n))}" for n in range(len(u["keys"])))
+                pkdiff = " or ".join(f"t.{q(p)} is distinct from s.{q(p)}" for p in pk)
+                newer_s = "false" if u.get("pred") else (f"(s._ts is not null and (t._ts is null or s._ts >= t._ts))" if ts else "true")
+                parts.append(
+                    f"select {', '.join(f's.{q(p)} as {q(chr(115) + p)}' for p in pk)}, {', '.join(f't.{q(p)} as {q(chr(116) + p)}' for p in pk)}, {newer_s} as server_newer"
+                    f" from (select {pl}{tsc}, {ks} from {q(tmp)}{wh}) s"
+                    f" join (select {pl}{tsc}, {ks} from {tq} c{wh}) t on {on_u}"
+                    f" where ({pkdiff}) and not exists (select 1 from {q(tmp)} x where {' and '.join(f'x.{q(p)} = t.{q(p)}' for p in pk)})")
+            # one decision per row of this server: it replaces its cloud twins only if it is newer than every one of them
+            sk = ", ".join(q('s' + p) for p in pk); tk = ", ".join(q('t' + p) for p in pk)
+            f.write(f"create temp table {q(tw)} as select {sk}, {tk}, bool_and(bool_and(server_newer)) over (partition by {sk}) as server_newer"
+                    f" from ({' union all '.join(parts)}) p group by {sk}, {tk};\n")
             f.write(f"insert into _twins select {lit(key[1])}, count(*), count(*) filter (where server_newer), {'true' if cloud[key].get('refd') else 'false'} from {q(tw)} having count(*) > 0;\n")
             if not cloud[key].get("refd"):
-                sk = ", ".join(q('s' + p) for p in pk); tk = ", ".join(q('t' + p) for p in pk); pl = ", ".join(q(p) for p in pk)
                 # server newer: the cloud's twin gives way; cloud newer (or the same age): this server's row is left out
                 f.write(f"delete from {tq} where ({pl}) in (select {tk} from {q(tw)} where server_newer);\n")
                 f.write(f"delete from {q(tmp)} where ({pl}) in (select {sk} from {q(tw)} where not server_newer);\n")
