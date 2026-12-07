@@ -21,7 +21,6 @@
     "@supabase/supabase-js": "^2.112.1",
     "@tailwindcss/vite": "^4.3.3",
     "cesium": "^1.144.0",
-    "chart.js": "^4.4.4",
     "clsx": "^2.1.1",
     "dompurify": "^3.4.13",
     "exceljs": "^4.4.0",

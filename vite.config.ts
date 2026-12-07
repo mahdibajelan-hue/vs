@@ -27,7 +27,13 @@ export default defineConfig({
   // whether they ever open that module. rebuildCesium:true instead lets Rollup bundle 'cesium'
   // like any normal import, so it lands inside the module's own React.lazy() chunk and only loads
   // when that module is actually opened.
-  plugins: [react(), tailwindcss(), cesium({ rebuildCesium: true })],
+  // The plugin also puts Cesium's widgets.css into index.html for every page; the viewer imports it itself
+  // (PipelineViewer.tsx), so the global link is dropped and the file loads only with that module.
+  plugins: [react(), tailwindcss(), cesium({ rebuildCesium: true }), {
+    name: 'drop-global-cesium-css',
+    enforce: 'post',
+    transformIndexHtml: (html: string) => html.replace(/\s*<link rel="stylesheet" href="[^"]*cesium\/Widgets\/widgets\.css">/, ''),
+  }],
   // shadcn-style `@/` alias (components/ui, lib/utils) — mirrored in tsconfig.app.json's paths.
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

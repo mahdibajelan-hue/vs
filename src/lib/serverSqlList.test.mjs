@@ -9,7 +9,8 @@ const list = (f) => readFileSync(join(root, 'deploy/server', f), 'utf8').split('
 const updates = list('sql-updates.txt'), baseline = new Set(list('sql-baseline.txt'))
 
 const files = []
-const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? (!['seed', 'rollback', 'tests'].includes(f) && walk(p)) : f.endsWith('.sql') && files.push(relative(root, p)) } }
+// maintenance/: one-off clean-ups run once on the cloud database, never on a fresh server
+const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? (!['seed', 'rollback', 'tests', 'maintenance'].includes(f) && walk(p)) : f.endsWith('.sql') && files.push(relative(root, p)) } }
 walk(join(root, 'supabase'))
 
 const missing = files.filter((f) => !baseline.has(f) && !updates.includes(f))
