@@ -23,7 +23,11 @@ WEB_DIR=/var/www/farin
 REPO=https://github.com/mahdibajelan-hue/vs
 BRANCH=${BRANCH:-main}
 MIRROR=https://docker.arvancloud.ir
-PUBLIC_IP=$(curl -s -m 10 https://api.ipify.org || hostname -I | awk '{print $1}')
+# the address people reach this server at. Outbound traffic can leave through another address (ArvanCloud NAT), so
+# an address given once (PUBLIC_IP=… or the one the domain points to) is remembered and preferred to the lookup
+PUBLIC_IP_FILE=/etc/farin-public-ip
+PUBLIC_IP=${PUBLIC_IP:-$(cat "$PUBLIC_IP_FILE" 2>/dev/null || true)}
+PUBLIC_IP=${PUBLIC_IP:-$(curl -s -m 10 https://api.ipify.org || hostname -I | awk '{print $1}')}
 DOMAIN_FILE=/etc/farin-domain
 DOMAIN=${DOMAIN:-$(cat "$DOMAIN_FILE" 2>/dev/null || true)}
 DOMAIN=$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##')
@@ -72,7 +76,16 @@ cd "$SUPA_DIR"
 if [ -n "$DOMAIN" ]; then
   # Caddy can only get a certificate when the domain already points at this server
   dns_ip=$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')
-  [ "$dns_ip" = "$PUBLIC_IP" ] || die "The domain $DOMAIN points to '${dns_ip:-nothing}', not to this server ($PUBLIC_IP). Fix its DNS A record, wait a few minutes, run again."
+  [ -n "$dns_ip" ] || die "The domain $DOMAIN does not point anywhere yet. Add its DNS A record, wait a few minutes, run again."
+  if [ "$dns_ip" != "$PUBLIC_IP" ]; then
+    # the lookup sees the outbound address, which can differ from the inbound one: the domain's address is taken,
+    # with a warning and ten seconds to stop
+    printf '\033[1;33m    ! the domain points to %s; this server looked itself up as %s (outbound address). Using %s.\033[0m\n' "$dns_ip" "$PUBLIC_IP" "$dns_ip"
+    printf '\033[1;33m      If %s is not this server, stop now (Ctrl+C) and fix the DNS A record.\033[0m\n' "$dns_ip"
+    sleep 10
+    PUBLIC_IP=$dns_ip
+  fi
+  echo "$PUBLIC_IP" > "$PUBLIC_IP_FILE"
   echo "$DOMAIN" > "$DOMAIN_FILE"
   ok "domain $DOMAIN points to this server"
 fi
