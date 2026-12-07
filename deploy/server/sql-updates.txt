@@ -34,3 +34,4 @@ supabase/security/003_private_lifecycle_evidence.sql
 supabase/finance/006_payment_ledger_summary.sql
 supabase/statements/007_serialized_approval.sql
 supabase/weldqc/009_joint_release.sql
+supabase/routeplanner/001_routeplanner.sql
