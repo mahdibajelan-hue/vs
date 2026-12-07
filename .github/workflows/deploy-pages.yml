@@ -1,5 +1,8 @@
 name: Deploy to GitHub Pages
 
+# Farin runs on its own server (ArvanCloud). The GitHub Pages address only sends visitors there, keeping the
+# query string; the app itself is built for the server by server-build.yml.
+
 on:
   push:
     branches: [main]
@@ -17,16 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-        env:
-          GH_PAGES: 'true'
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       # actions/deploy-pages (the GitHub Pages Deployments API) has repeatedly gotten stuck
       # "queued" and timed out for this repo, so every prior deploy silently never shipped.
       # This classic branch-based method (push the built dist/ to gh-pages, Pages configured
@@ -34,5 +27,5 @@ jobs:
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./dist
+          publish_dir: ./deploy/pages-redirect
           force_orphan: true
