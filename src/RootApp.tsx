@@ -29,6 +29,7 @@ const moduleLoaders = {
   SchedulingApp: () => import('./modules/scheduling/SchedulingApp').then((m) => ({ default: m.SchedulingApp })),
   CompetencyApp: () => import('./modules/competency/CompetencyApp').then((m) => ({ default: m.CompetencyApp })),
   EstimatorApp: () => import('./modules/estimator/EstimatorApp').then((m) => ({ default: m.EstimatorApp })),
+  RoutePlannerApp: () => import('./modules/routeplanner/RoutePlannerApp').then((m) => ({ default: m.RoutePlannerApp })),
   LifecycleApp: () => import('./modules/lifecycle/LifecycleApp').then((m) => ({ default: m.LifecycleApp })),
   MissionsApp: () => import('./modules/missions/MissionsApp').then((m) => ({ default: m.MissionsApp })),
   // the land module and its repository load together (one repo per page load, so its init effect keeps a stable dependency)
@@ -72,6 +73,7 @@ const EngineeringApp = lazy(moduleLoaders.EngineeringApp)
 const SchedulingApp = lazy(moduleLoaders.SchedulingApp)
 const CompetencyApp = lazy(moduleLoaders.CompetencyApp)
 const EstimatorApp = lazy(moduleLoaders.EstimatorApp)
+const RoutePlannerApp = lazy(moduleLoaders.RoutePlannerApp)
 const LifecycleApp = lazy(moduleLoaders.LifecycleApp)
 const MissionsApp = lazy(moduleLoaders.MissionsApp)
 const LandAcqApp = lazy(moduleLoaders.LandAcqApp)
@@ -237,6 +239,8 @@ export function RootApp() {
     <CompetencyApp onExitToHub={exitToHub} />
   ) : activeModule === 'estimator' ? (
     <EstimatorApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
+  ) : activeModule === 'routeplanner' ? (
+    <RoutePlannerApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
   ) : activeModule === 'missions' ? (
     <MissionsApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
   ) : activeModule === 'landacq' ? (

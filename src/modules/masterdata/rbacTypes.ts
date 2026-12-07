@@ -13,6 +13,7 @@ export type ModuleKeyRef =
   | 'pipelinedigitaltwin'
   | 'competency'
   | 'estimator'
+  | 'routeplanner'
   | 'lifecycle'
   | 'missions'
   | 'landacq'

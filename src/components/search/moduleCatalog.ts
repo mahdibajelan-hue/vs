@@ -6,6 +6,7 @@ export const MODULE_CATALOG: { key: ModuleKey | 'radar'; fa: string; en: string;
   { key: 'executive', fa: 'مدیریت سبد پروژه‌ها', en: 'Portfolio', words: 'پرتفولیو پورتفولیو سبد برنامه مدیریت اجرایی پورتفوی' },
   { key: 'reporting', fa: 'گزارش هوشمند و تحلیل', en: 'Smart Reporting', words: 'گزارش تحلیل داشبورد هوشمند' },
   { key: 'competency', fa: 'ارزیابی شایستگی عوامل فنی', en: 'Technical Competency', words: 'شایستگی ارزیابی مصاحبه آزمون جوشکار' },
+  { key: 'routeplanner', fa: 'مسیریابی هوشمند خطوط لوله', en: 'Intelligent Pipeline Route Planner', words: 'مسیر مسیریابی KMZ KML GPX GeoJSON نقشه پروفیل ارتفاع طول ژئودزیک' },
   { key: 'estimator', fa: 'برآورد پروژه‌ها', en: 'Project Estimation', words: 'برآورد هزینه تخمین' },
   { key: 'missions', fa: 'مأموریت و گزارش بازدید', en: 'Mission Debrief', words: 'مأموریت ماموریت بازدید سفر' },
   { key: 'landacq', fa: 'تحصیل اراضی', en: 'Land Acquisition', words: 'زمین اراضی پارسل مالک عبور' },

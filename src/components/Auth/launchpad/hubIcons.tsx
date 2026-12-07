@@ -48,6 +48,14 @@ export const IcCompetency = make('IcCompetency', <>
   <path d="m12 5.8 1 2.1 2.3.300-1.7 1.6.400 2.3-2-1.1-2 1.1.400-2.3-1.7-1.6 2.3-.300z" fill="currentColor" fillOpacity=".3" strokeWidth="1.3" />
 </>)
 
+/** مسیریابی هوشمند خطوط لوله — a pipeline route between two stations, with a dashed alternative */
+export const IcRoutePlanner = make('IcRoutePlanner', <>
+  <path d="M4 18.500c3-1 3.500-6.500 7.500-7s5-6 8.500-7" {...tone} strokeWidth="5" strokeOpacity=".35" fill="none" />
+  <circle cx="4" cy="18.5" r="2" /><circle cx="20" cy="4.5" r="2" />
+  <path d="M5.800 17.700c2.700-1.400 3.400-6 7-6.500s4.800-5 5.600-5.900" />
+  <path d="M5.500 20c4 .2 8-.8 10.500-4.500s2.500-7.500 3.500-9" strokeDasharray="2.2 2" />
+</>)
+
 /** مدیریت کاربران و داده‌های پایه — a user with a settings gear */
 export const IcUsersAdmin = make('IcUsersAdmin', <>
   <circle cx="9" cy="7.5" r="3.7" {...tone} />

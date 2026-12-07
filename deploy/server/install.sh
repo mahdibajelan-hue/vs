@@ -192,6 +192,12 @@ $SITE_BLOCK {
 	handle @supabase {
 		reverse_proxy 127.0.0.1:8000
 	}
+	# the Iran base map of the route planner (deploy/server/basemap-iran.sh): PMTiles, fonts and icons
+	handle_path /tiles/* {
+		root * /var/www/farin-tiles
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
 	handle {
 		root * $WEB_DIR
 		@assets path /assets/*

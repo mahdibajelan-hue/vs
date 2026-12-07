@@ -9,6 +9,7 @@ import { PortfolioManagementCard } from './cards/PortfolioManagementCard'
 import { SmartAnalyticsCard } from './cards/SmartAnalyticsCard'
 import { TechnicalCompetencyCard } from './cards/TechnicalCompetencyCard'
 import { ProjectEstimationCard } from './cards/ProjectEstimationCard'
+import { RoutePlannerCard } from './cards/RoutePlannerCard'
 import { UserManagementCard } from './cards/UserManagementCard'
 import { MissionDebriefCard } from './cards/MissionDebriefCard'
 import { SupervisionAttendanceCard } from './cards/SupervisionAttendanceCard'
@@ -29,6 +30,7 @@ const REGULAR_MODULES: { key: ModuleKey; Card: CardComponent }[] = [
   { key: 'executive', Card: PortfolioManagementCard },
   { key: 'reporting', Card: SmartAnalyticsCard },
   { key: 'estimator', Card: ProjectEstimationCard },
+  { key: 'routeplanner', Card: RoutePlannerCard },
   { key: 'missions', Card: MissionDebriefCard },
   { key: 'supervision', Card: SupervisionAttendanceCard },
   { key: 'competency', Card: TechnicalCompetencyCard },

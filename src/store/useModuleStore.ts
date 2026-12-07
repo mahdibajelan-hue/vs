@@ -5,7 +5,7 @@ import { invalidateUrl } from '../lib/urlState'
 import { useProjectContextStore } from './useProjectContextStore'
 
 /** every module, as a runtime list too: an address names one, and anything else in the address is ignored */
-export const MODULE_KEYS = ['pipepulse', 'risk', 'change', 'issues', 'admin', 'reporting', 'executive', 'finance', 'material', 'execution', 'engineering', 'scheduling', 'pipelinedigitaltwin', 'competency', 'estimator', 'lifecycle', 'missions', 'landacq', 'stagegate', 'taskissue', 'supervision', 'projectdashboard', 'healthcenter', 'stakeholders', 'pssr', 'testing', 'statements', 'stationpiping', 'weldqc', 'delivery'] as const
+export const MODULE_KEYS = ['pipepulse', 'risk', 'change', 'issues', 'admin', 'reporting', 'executive', 'finance', 'material', 'execution', 'engineering', 'scheduling', 'pipelinedigitaltwin', 'competency', 'estimator', 'lifecycle', 'missions', 'landacq', 'stagegate', 'taskissue', 'supervision', 'projectdashboard', 'healthcenter', 'stakeholders', 'pssr', 'testing', 'statements', 'stationpiping', 'weldqc', 'delivery', 'routeplanner'] as const
 export type ModuleKey = typeof MODULE_KEYS[number]
 
 /** Modules that belong to one project — reached through the radar (see radar/projectNav.ts for their menu). */
