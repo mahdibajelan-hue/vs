@@ -6,7 +6,8 @@ of both databases, then writes one SQL file that, run on the cloud in one transa
   - adds the user accounts made only on this server (account, login, profile, module access, signature)
   - puts each competency table's rows of this server into a temporary table and compares them with the cloud's:
       new here             -> added
-      changed here         -> the cloud row is replaced, unless the cloud's copy was edited later (updated_at)
+      changed here         -> the cloud row is replaced (this server's copy is the record)
+      clashing cloud row   -> removed where nothing depends on it (same record or role under another id)
       the same             -> left alone
     rows that exist only in the cloud are never touched or removed
   - prints what it found, then ends with ROLLBACK (check) or COMMIT (--apply).
@@ -156,11 +157,9 @@ end $$;\n""".replace("%%", "%"))
             f.write(f"insert into _rep select {lit(key[1])}, count(*), count(*) filter (where not {same}), 0, 0, count(*) filter (where {same}) from {q(tmp)} s;\n")
             f.write(f"insert into {tq} ({rl}) select {rl} from {q(tmp)} s where not {same};\n")
             continue
-        # «twins»: a row of this server with an id the cloud does not have, but the same record by another unique key (a
-        # score of the same assessment and competency, recalculated on each side). Rows nothing else depends on keep the
-        # newer copy; rows other data depends on are listed and stop the copy (to be decided case by case).
-        # A partial unique index («one lead per panel») is a role, not a record: two different people hold it, so the
-        # cloud's choice is kept and this server's conflicting row is left out (listed as «cloud kept»).
+        # «twins»: a cloud row with another id that clashes with a row of this server on a unique key (a score of the same
+        # assessment and competency recalculated on each side; a second «lead» of the same panel). This server's copy is
+        # the record: where nothing else depends on the cloud row it is removed; otherwise the copy stops with the list.
         # The cloud side counts only rows this copy does not replace - a row this server also has takes the server's values.
         uniq = [u for u in (cloud[key].get("uniq") or []) if u and u.get("keys") and all(c in cols for c in (u.get("cols") or []))]
         if uniq:
@@ -174,24 +173,23 @@ end $$;\n""".replace("%%", "%"))
                 tsc = f", {q(ts)} as _ts" if ts else ""
                 on_u = " and ".join(f"t.{q('_u' + str(n))} = s.{q('_u' + str(n))}" for n in range(len(u["keys"])))
                 pkdiff = " or ".join(f"t.{q(p)} is distinct from s.{q(p)}" for p in pk)
-                newer_s = "false" if u.get("pred") else (f"(s._ts is not null and (t._ts is null or s._ts >= t._ts))" if ts else "true")
+                newer_s = "true"  # this server's copy wins (decided: what is on this server is the record)
                 parts.append(
                     f"select {', '.join(f's.{q(p)} as {q(chr(115) + p)}' for p in pk)}, {', '.join(f't.{q(p)} as {q(chr(116) + p)}' for p in pk)}, {newer_s} as server_newer"
                     f" from (select {pl}{tsc}, {ks} from {q(tmp)}{wh}) s"
                     f" join (select {pl}{tsc}, {ks} from {tq} c{wh}) t on {on_u}"
                     f" where ({pkdiff}) and not exists (select 1 from {q(tmp)} x where {' and '.join(f'x.{q(p)} = t.{q(p)}' for p in pk)})")
-            # one decision per row of this server: it replaces its cloud twins only if it is newer than every one of them
             sk = ", ".join(q('s' + p) for p in pk); tk = ", ".join(q('t' + p) for p in pk)
             f.write(f"create temp table {q(tw)} as select {sk}, {tk}, bool_and(bool_and(server_newer)) over (partition by {sk}) as server_newer"
                     f" from ({' union all '.join(parts)}) p group by {sk}, {tk};\n")
             f.write(f"insert into _twins select {lit(key[1])}, count(*), count(*) filter (where server_newer), {'true' if cloud[key].get('refd') else 'false'} from {q(tw)} having count(*) > 0;\n")
             if not cloud[key].get("refd"):
-                # server newer: the cloud's twin gives way; cloud newer (or the same age): this server's row is left out
+                # the cloud's clashing row gives way
                 f.write(f"delete from {tq} where ({pl}) in (select {tk} from {q(tw)} where server_newer);\n")
                 f.write(f"delete from {q(tmp)} where ({pl}) in (select {sk} from {q(tw)} where not server_newer);\n")
         on = " and ".join(f"t.{q(p)} = s.{q(p)}" for p in pk)
         differ = f"{row('s', cols)} is distinct from {row('t', cols)}"
-        newer = "(t.updated_at is null or s.updated_at is null or s.updated_at >= t.updated_at)" if "updated_at" in cols else "true"
+        newer = "true"  # this server's copy replaces a different cloud copy, whichever was edited later
         f.write(f"""insert into _rep select {lit(key[1])}, count(*), count(*) filter (where t.ctid is null),
   count(*) filter (where t.ctid is not null and {differ} and {newer}), count(*) filter (where t.ctid is not null and {differ} and not {newer}),
   count(*) filter (where t.ctid is not null and not {differ}) from {q(tmp)} s left join {tq} t on {on};\n""")
@@ -199,7 +197,11 @@ end $$;\n""".replace("%%", "%"))
         excl = newer.replace("s.", "excluded.")
         conflict = (f"do update set " + ", ".join(f"{q(c)} = excluded.{q(c)}" for c in upd)
                     + f" where {row('t', cols)} is distinct from {row('excluded', cols)} and {excl}") if upd else "do nothing"
-        f.write(f"insert into {tq} as t ({cl}) select {cl} from {q(tmp)} on conflict ({', '.join(q(p) for p in pk)}) {conflict};\n")
+        # two passes: rows that give up a «one per …» role first, then the rows that take one, so a role moving from one
+        # row to another on this server never meets itself half-way (unique indexes are checked row by row)
+        held = " or ".join(f"coalesce(({u['pred']}), false)" for u in uniq if u.get("pred"))
+        for wh in ([f" where not ({held})", f" where ({held})"] if held else [""]):
+            f.write(f"insert into {tq} as t ({cl}) select {cl} from {q(tmp)}{wh} on conflict ({', '.join(q(p) for p in pk)}) {conflict};\n")
 
     f.write("\\pset footer off\n\\echo\n\\echo '    Rows of this server compared with the cloud (added = new, updated = changed here, cloud newer = kept as in the cloud):'\n")
     f.write("select tbl as \"table\", here as \"on this server\", added, updated, cloud_newer as \"cloud newer\", same from _rep where here > 0 order by tbl = 'accounts (auth.users)' desc, tbl;\n")
