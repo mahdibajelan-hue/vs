@@ -203,12 +203,12 @@ end $$;\n""".replace("%%", "%"))
         for wh in ([f" where not ({held})", f" where ({held})"] if held else [""]):
             f.write(f"insert into {tq} as t ({cl}) select {cl} from {q(tmp)}{wh} on conflict ({', '.join(q(p) for p in pk)}) {conflict};\n")
 
-    f.write("\\pset footer off\n\\echo\n\\echo '    Rows of this server compared with the cloud (added = new, updated = changed here, cloud newer = kept as in the cloud):'\n")
+    f.write("\\pset footer off\n\\echo\n\\echo '    Rows of this server compared with the cloud (added = new, updated = changed here, replaces the cloud copy):'\n")
     f.write("select tbl as \"table\", here as \"on this server\", added, updated, cloud_newer as \"cloud newer\", same from _rep where here > 0 order by tbl = 'accounts (auth.users)' desc, tbl;\n")
     f.write("select coalesce(sum(added), 0) as \"rows added\", coalesce(sum(updated), 0) as \"rows updated\" from _rep;\n")
     f.write("\\echo '    New accounts (people who exist only on this server):'\nselect coalesce(string_agg(email, ', '), '(none)') as accounts from _new_users;\n")
-    f.write("\\echo '    Same record on both sides under different ids (twins) - newer copy kept where nothing depends on the row:'\n")
-    f.write("select tbl as \"table\", twins, server_newer as \"this server newer (replaces cloud)\", twins - server_newer as \"cloud newer (kept)\", case when has_children then 'STOPS: other data depends on these rows' else 'ok' end as action from _twins order by tbl;\n")
+    f.write("\\echo '    Same record on both sides under different ids (twins) - this server's copy kept, the cloud's removed where nothing depends on it:'\n")
+    f.write("select tbl as \"table\", twins, server_newer as \"replaced by this server\", case when has_children then 'STOPS: other data depends on these rows' else 'ok' end as action from _twins order by tbl;\n")
     f.write("do $$ begin if exists (select 1 from _twins where has_children) then raise exception 'Twins in tables other data depends on (see the list above) - nothing was changed. Send this list.'; end if; end $$;\n")
     f.write("commit;\n" if APPLY else "rollback;\n")
 
