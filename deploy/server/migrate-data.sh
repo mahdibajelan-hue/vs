@@ -51,12 +51,20 @@ say "1/9 Connecting to the cloud database"
 [ -n "${SRC_PASS:-}" ] || { read -rsp "    Cloud DATABASE password (typing is hidden), then Enter: " SRC_PASS; echo; }
 [ -n "$SRC_PASS" ] || die "No password was entered."
 SRC_CONN=""
-for h in ${SRC_HOST:-aws-1-$REGION.pooler.supabase.com aws-0-$REGION.pooler.supabase.com}; do
-  c="host=$h port=${SRC_PORT:-5432} user=${SRC_USER:-postgres.$REF} dbname=postgres sslmode=${SRC_SSLMODE:-require} connect_timeout=20"
-  if docker exec -e PGPASSWORD="$SRC_PASS" "$DB" psql "$c" -X -tAc 'select 1' >/dev/null 2>"$WORK/connect.err"; then SRC_CONN=$c; break; fi
+# three rounds over both pooler hosts; a project lives on one of them, so "tenant/user not found"
+# from the other host is expected and is not shown - the real reason is the error of the right host
+: > "$WORK/connect.err"
+for round in 1 2 3; do
+  for h in ${SRC_HOST:-aws-1-$REGION.pooler.supabase.com aws-0-$REGION.pooler.supabase.com}; do
+    c="host=$h port=${SRC_PORT:-5432} user=${SRC_USER:-postgres.$REF} dbname=postgres sslmode=${SRC_SSLMODE:-require} connect_timeout=20"
+    if docker exec -e PGPASSWORD="$SRC_PASS" "$DB" psql "$c" -X -tAc 'select 1' >/dev/null 2>"$WORK/try.err"; then SRC_CONN=$c; break 2; fi
+    grep -qi 'tenant/user' "$WORK/try.err" || sed "s|^|$h: |" "$WORK/try.err" >> "$WORK/connect.err"
+  done
+  grep -qi password "$WORK/connect.err" && break
+  [ "$round" = 3 ] || { echo "    no answer yet, trying again in 20 seconds ($round/3)"; sleep 20; }
 done
 if [ -z "$SRC_CONN" ]; then
-  tail -2 "$WORK/connect.err" | sed 's/^/    /'
+  tail -3 "$WORK/connect.err" | sed 's/^/    /'
   grep -qi password "$WORK/connect.err" && die "The cloud database refused the password. Check it (or reset it) and run again."
   die "Could not reach the cloud database. The connection from Iran is sometimes down - try again in a few minutes."
 fi
