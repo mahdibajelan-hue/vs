@@ -20,6 +20,8 @@ import { fa } from '../../../lib/faNum'
 export interface MapRoute { id: string; label: string; color: string; coords: Coord[]; turns: TurnPoint[]; dashed?: boolean }
 export interface MapConstraint { id: string; kind: 'waypoint' | 'no_go'; name: string; geometry: { type: string; coordinates: unknown } }
 export interface MapPoint { id: string; label: string; lon: number; lat: number; color: string }
+/** a feature of a project layer drawn under the routes (zones filled, lines, points) */
+export interface MapOverlay { id: string; label: string; color: string; geometry: { type: string; coordinates: unknown } }
 
 let protocolAdded = false
 maplibregl.setWorkerUrl(workerUrl)
@@ -52,8 +54,9 @@ function styleFor(base: BaseInfo): StyleSpecification {
 
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features })
 
-export function RouteMap({ routes, constraints = [], points = [], height = 520, onPick, pickLabel, fitKey }: {
+export function RouteMap({ routes, constraints = [], points = [], overlays = [], height = 520, onPick, pickLabel, fitKey }: {
   routes: MapRoute[]
+  overlays?: MapOverlay[]
   constraints?: MapConstraint[]
   points?: MapPoint[]
   height?: number
@@ -69,7 +72,7 @@ export function RouteMap({ routes, constraints = [], points = [], height = 520, 
   const [base, setBase] = useState<BaseInfo | null>(null)
   const [cursor, setCursor] = useState<[number, number] | null>(null)
   const [measure, setMeasure] = useState<[number, number][] | null>(null)
-  const [show, setShow] = useState({ routes: true, turns: true, km: true, constraints: true })
+  const [show, setShow] = useState({ routes: true, turns: true, km: true, constraints: true, overlays: true })
   const [panel, setPanel] = useState(false)
   const pickRef = useRef(onPick); pickRef.current = onPick
   const measureRef = useRef(measure); measureRef.current = measure
@@ -93,8 +96,9 @@ export function RouteMap({ routes, constraints = [], points = [], height = 520, 
     })
     const cons = constraints.map((c) => ({ type: 'Feature', properties: { kind: c.kind, label: c.name || (c.kind === 'waypoint' ? 'نقطهٔ اجباری' : 'محدودهٔ ممنوعه'), info: (c.kind === 'waypoint' ? 'نقطهٔ میانی اجباری' : 'محدودهٔ ممنوعه') + (c.name ? ` · ${c.name}` : '') }, geometry: c.geometry }) as GeoJSON.Feature)
     const pts = points.map((p) => ({ type: 'Feature', properties: { kind: 'od', label: p.label, info: `${p.label} · ${p.lat.toFixed(6)}، ${p.lon.toFixed(6)}`, color: p.color }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } }) as GeoJSON.Feature)
-    return { lines: fc(lines), turns: fc([...turns, ...ends, ...pts]), km: fc(km), cons: fc(cons) }
-  }, [routes, constraints, points])
+    const ov = overlays.map((o) => ({ type: 'Feature', properties: { label: o.label, info: o.label, color: o.color }, geometry: o.geometry }) as GeoJSON.Feature)
+    return { lines: fc(lines), turns: fc([...turns, ...ends, ...pts]), km: fc(km), cons: fc(cons), ov: fc(ov) }
+  }, [routes, constraints, points, overlays])
 
   // ── create the map once
   useEffect(() => {
@@ -107,7 +111,11 @@ export function RouteMap({ routes, constraints = [], points = [], height = 520, 
       m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
       m.on('load', () => {
         const add = (id: string, d: GeoJSON.FeatureCollection) => m.addSource(id, { type: 'geojson', data: d })
-        add('rpl-cons', fc([])); add('rpl-lines', fc([])); add('rpl-km', fc([])); add('rpl-pts', fc([])); add('rpl-measure', fc([]))
+        add('rpl-ov', fc([])); add('rpl-cons', fc([])); add('rpl-lines', fc([])); add('rpl-km', fc([])); add('rpl-pts', fc([])); add('rpl-measure', fc([]))
+        m.addLayer({ id: 'ov-fill', type: 'fill', source: 'rpl-ov', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.2 } })
+        m.addLayer({ id: 'ov-edge', type: 'line', source: 'rpl-ov', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': ['get', 'color'], 'line-width': 1 } })
+        m.addLayer({ id: 'ov-line', type: 'line', source: 'rpl-ov', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': ['get', 'color'], 'line-width': 2, 'line-opacity': 0.9 } })
+        m.addLayer({ id: 'ov-pt', type: 'circle', source: 'rpl-ov', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 4, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } })
         m.addLayer({ id: 'cons-fill', type: 'fill', source: 'rpl-cons', filter: ['==', ['get', 'kind'], 'no_go'], paint: { 'fill-color': '#ef4444', 'fill-opacity': 0.18 } })
         m.addLayer({ id: 'cons-edge', type: 'line', source: 'rpl-cons', filter: ['==', ['get', 'kind'], 'no_go'], paint: { 'line-color': '#ef4444', 'line-width': 1.5, 'line-dasharray': [3, 2] } })
         m.addLayer({ id: 'cons-wp', type: 'circle', source: 'rpl-cons', filter: ['==', ['get', 'kind'], 'waypoint'], paint: { 'circle-radius': 7, 'circle-color': '#a855f7', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } })
@@ -127,7 +135,7 @@ export function RouteMap({ routes, constraints = [], points = [], height = 520, 
       m.on('click', (e: MapMouseEvent) => {
         if (measureRef.current) { setMeasure([...measureRef.current, [e.lngLat.lng, e.lngLat.lat]]); return }
         if (pickRef.current) { pickRef.current(e.lngLat.lng, e.lngLat.lat); return }
-        const f = m.queryRenderedFeatures(e.point, { layers: ['pts', 'cons-wp', 'cons-fill', 'route'].filter((l) => m.getLayer(l)) })[0]
+        const f = m.queryRenderedFeatures(e.point, { layers: ['pts', 'cons-wp', 'cons-fill', 'route', 'ov-pt', 'ov-line', 'ov-fill'].filter((l) => m.getLayer(l)) })[0]
         if (!f) return
         const p = f.properties as Record<string, string>
         const html = document.createElement('div')
@@ -150,6 +158,7 @@ export function RouteMap({ routes, constraints = [], points = [], height = 520, 
     ;(m.getSource('rpl-pts') as GeoJSONSource).setData(data.turns)
     ;(m.getSource('rpl-km') as GeoJSONSource).setData(data.km)
     ;(m.getSource('rpl-cons') as GeoJSONSource).setData(data.cons)
+    ;(m.getSource('rpl-ov') as GeoJSONSource).setData(data.ov)
     const key = fitKey ?? 'x'
     if (fitted.current === key) return
     const all: number[][] = [...routes.flatMap((r) => r.coords), ...points.map((p) => [p.lon, p.lat])]
@@ -169,6 +178,7 @@ export function RouteMap({ routes, constraints = [], points = [], height = 520, 
     vis(['pts', 'pts-label'], show.turns)
     vis(['km', 'km-label'], show.km)
     vis(['cons-fill', 'cons-edge', 'cons-wp'], show.constraints)
+    vis(['ov-fill', 'ov-edge', 'ov-line', 'ov-pt'], show.overlays)
   }, [ready, show])
 
   // ── the measuring line
@@ -194,7 +204,7 @@ export function RouteMap({ routes, constraints = [], points = [], height = 520, 
       </div>
       {panel && (
         <div className="rpl-map-panel">
-          {([['routes', 'مسیرها'], ['turns', 'نقاط شروع، پایان و تغییر جهت'], ['km', 'نشانهٔ کیلومتر'], ['constraints', 'قیود (نقاط اجباری، محدوده‌های ممنوعه)']] as const).map(([k, l]) => (
+          {([['routes', 'مسیرها'], ['turns', 'نقاط شروع، پایان و تغییر جهت'], ['km', 'نشانهٔ کیلومتر'], ['constraints', 'قیود (نقاط اجباری، محدوده‌های ممنوعه)'], ['overlays', 'لایه‌های مکانی پروژه']] as const).map(([k, l]) => (
             <button key={k} type="button" onClick={() => setShow((s) => ({ ...s, [k]: !s[k] }))}>{show[k] ? <Eye size={14} /> : <EyeOff size={14} />}{l}</button>
           ))}
           {routes.map((r) => <span key={r.id} className="rpl-legend"><i style={{ background: r.color }} />{r.label}</span>)}

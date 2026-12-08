@@ -181,7 +181,7 @@ export function ProjectsPage({ project, onSelect, onRoutes }: { project: RplProj
                 </div>
               )}
             </div>
-            <p className="rpl-hint">نقاط میانی اجباری و محدوده‌های ممنوعه در این فاز ثبت و روی نقشه نشان داده می‌شوند؛ مسیریابی خودکار در فاز سوم از آن‌ها استفاده می‌کند.</p>
+            <p className="rpl-hint">نقاط میانی اجباری و محدوده‌های ممنوعه در این فاز ثبت و روی نقشه نشان داده می‌شوند؛ «مسیرهای جایگزین» از آن‌ها استفاده می‌کند: نقطهٔ اجباری حتماً پیموده می‌شود و محدودهٔ ممنوعه عبورناپذیر است.</p>
             {fileFeats?.target === 'constraints' && (
               <div className="rpl-pickfile">
                 {fileFeats.feats.map((f, i) => (
