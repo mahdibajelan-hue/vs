@@ -444,3 +444,8 @@
 .sv-dev-btns .im-btn { min-height: 32px; padding: 0 12px; font-size: 12px; }
 
 @media (pointer: coarse) { .sv-iconbtn { width: 44px; height: 44px; } }
+
+/* «ورود و خروج من» — which projects this page covers */
+.sv-me-scope { margin: 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--im-line); line-height: 1.9; font-size: 12.5px; }
+.sv-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: var(--im-accent, #22d3ee); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.sv-link:focus-visible { outline: 2px solid var(--im-accent, #22d3ee); outline-offset: 2px; border-radius: 4px; }

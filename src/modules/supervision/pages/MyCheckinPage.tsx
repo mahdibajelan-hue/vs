@@ -52,7 +52,7 @@ function rpcError(m: string): string {
  * ورود و خروج من — the person checks in and out with their own phone. The location is read only when a button is pressed
  * and checked on the server against the project's sites; time is the server's. Every attempt, accepted or not, is kept.
  */
-export function MyCheckinPage({ links }: { links: MyLink[] }) {
+export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth?: () => void }) {
   const [pid, setPid] = useState(links[0]?.person_id ?? '')
   const link = links.find((l) => l.person_id === pid) ?? links[0]
   const days = useMemo(() => monthDays(thisMonth()), [])
@@ -137,6 +137,12 @@ export function MyCheckinPage({ links }: { links: MyLink[] }) {
         <div className="im-seg" role="tablist" aria-label="پروژه">
           {links.map((l) => <button key={l.person_id} role="tab" aria-selected={l.person_id === link.person_id} className={l.person_id === link.person_id ? 'on' : ''} onClick={() => { setPid(l.person_id); setMsg(null) }}>{l.project_name}</button>)}
         </div>
+      )}
+      {onGoMonth && (
+        <p className="sv-note sv-me-scope">
+          این صفحه فقط {links.length > 1 ? 'پروژه‌هایی' : 'پروژه‌ای'} را نشان می‌دهد که حساب شما در «ساختار و تیم» آن به‌عنوان ناظر کارگاهی ثبت شده است.
+          حضور و غیاب همهٔ پروژه‌هایی که به آن‌ها دسترسی دارید در <button type="button" className="sv-link" onClick={onGoMonth}>«حضور و غیاب»</button> و با انتخاب پروژه از بالای صفحه دیده می‌شود.
+        </p>
       )}
       <section className="sv-me-card">
         <div className="sv-me-who">

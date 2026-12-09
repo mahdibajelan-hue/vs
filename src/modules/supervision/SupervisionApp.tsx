@@ -78,7 +78,7 @@ export function SupervisionApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
 
   const project = useMemo(() => projects.find((p) => p.id === projectId), [projects, projectId])
   const body = () => {
-    if (tab === 'me') return links === null ? null : <MyCheckinPage links={links} />
+    if (tab === 'me') return links === null ? null : <MyCheckinPage links={links} onGoMonth={() => { picked.current = true; setTab('month') }} />
     if (!projectId) return <div className="im-card im-empty">{mdLoaded && !projects.length ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'در حال بارگذاری پروژه‌ها…'}</div>
     switch (tab) {
       case 'month': return <MonthPage month={month} onMonth={setMonth} onGoRoster={() => setTab('roster')} onGoReport={() => setTab('report')} />
