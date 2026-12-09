@@ -84,7 +84,10 @@ export interface MissionRepo {
   /** Resolves the signed-in user, including whether they hold a manager role (admin or missions approve/review permission). */
   loadCurrentUser(): Promise<CurrentUser>
   listProjects(): Promise<ProjectRef[]>
-  listPeople(): Promise<PersonRef[]>
+  /** every user of the system (profiles); `fresh` re-reads instead of using the copy loaded at start */
+  listPeople(fresh?: boolean): Promise<PersonRef[]>
+  /** system admin: correct a user's name and job title (the same record as the user centre) */
+  updatePerson?(userId: string, patch: { name: string; position: string }): Promise<void>
   loadQuestionSets(): Promise<QuestionSet[]>
 
   loadPortfolio(): Promise<PortfolioData>

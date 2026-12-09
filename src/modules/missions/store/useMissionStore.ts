@@ -47,6 +47,8 @@ interface MissionsState {
   loadSignature: () => Promise<void>
   saveSignature: (png: string) => Promise<boolean>
   loadRoles: () => Promise<void>
+  /** re-read the users (a user created after the module opened appears) */
+  reloadPeople: () => Promise<void>
   toggleRole: (userId: string, role: MissionRole, on: boolean) => Promise<void>
   /** True while the engine is analysing an answer (the chat shows a typing indicator). */
   thinking: boolean
@@ -125,6 +127,13 @@ export const useMissionStore = create<MissionsState>()((set, get) => ({
   loadRoles: async () => {
     try {
       set({ roles: await get().repo.listRoles() })
+    } catch (e) {
+      set({ error: FRIENDLY(e) })
+    }
+  },
+  reloadPeople: async () => {
+    try {
+      set({ people: await get().repo.listPeople(true) })
     } catch (e) {
       set({ error: FRIENDLY(e) })
     }

@@ -197,8 +197,12 @@ export function createSupabaseRepo(): MissionRepo {
 
   async function people(): Promise<Map<string, PersonRef>> {
     if (peopleCache) return peopleCache
-    const { data } = await supabase.from('profiles').select('id, full_name, position_title, avatar_url')
-    peopleCache = new Map(((data ?? []) as Row[]).map((p) => [p.id, { id: p.id, name: p.full_name || '—', position: p.position_title ?? '', avatarUrl: p.avatar_url ?? '' }]))
+    const { data } = await supabase.from('profiles').select('id, full_name, position_title, avatar_url, email, account_status')
+    // a user who has not entered a name yet is shown by their e-mail instead of «—»
+    peopleCache = new Map(((data ?? []) as Row[]).map((p) => [p.id, {
+      id: p.id, name: (p.full_name ?? '').trim() || (p.email ? String(p.email).split('@')[0] : '—'), noName: !(p.full_name ?? '').trim(),
+      position: p.position_title ?? '', avatarUrl: p.avatar_url ?? '', email: p.email ?? '', status: p.account_status ?? 'active',
+    }]))
     return peopleCache
   }
   async function projects(): Promise<Map<string, ProjectRef>> {
@@ -256,7 +260,8 @@ export function createSupabaseRepo(): MissionRepo {
     async listProjects() {
       return [...(await projects()).values()]
     },
-    async listPeople() {
+    async listPeople(fresh) {
+      if (fresh) peopleCache = null
       return [...(await people()).values()].sort((a, b) => a.name.localeCompare(b.name, 'fa'))
     },
     async loadQuestionSets() {
@@ -360,6 +365,12 @@ export function createSupabaseRepo(): MissionRepo {
       const { data } = await supabase.from('ms_roles').select('user_id, role')
       return ((data ?? []) as Row[]).map((r) => ({ userId: r.user_id, role: r.role }))
     },
+    async updatePerson(userId, patch) {
+      const { error } = await supabase.rpc('uc_admin_update_user', { p_user: userId, p_patch: { full_name: patch.name.trim(), position_title: patch.position.trim() } })
+      if (error) fail(error)
+      peopleCache = null
+    },
+
     async setRole(userId, role, on) {
       const q = on ? supabase.from('ms_roles').upsert({ user_id: userId, role }) : supabase.from('ms_roles').delete().eq('user_id', userId).eq('role', role)
       const { error } = await q

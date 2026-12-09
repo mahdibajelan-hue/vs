@@ -467,6 +467,11 @@ export interface PersonRef {
   position: string
   /** profile photo (profiles.avatar_url), empty when none */
   avatarUrl?: string
+  email?: string
+  /** true when the user has not entered a name yet (the name shown is taken from the e-mail) */
+  noName?: boolean
+  /** account status in the user centre: active, suspended … */
+  status?: string
 }
 
 export interface ProjectRef {
