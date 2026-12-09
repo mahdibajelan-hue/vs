@@ -820,14 +820,29 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-passbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 .ms-passbar-all, .ms-pass-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .ms-passes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
-.ms-pass-hero { position: relative; margin: -16px -16px 4px; height: 210px; overflow: hidden; border-radius: 0; }
-.ms-pass-hero img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%;
-  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 98%), linear-gradient(to left, transparent 0, #000 8%, #000 92%, transparent 100%);
-  -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, #000 45%, transparent 98%), linear-gradient(to left, transparent 0, #000 8%, #000 92%, transparent 100%); mask-composite: intersect;
+/* «مأموریت‌یار» banner — a slim strip (half the old height) framed like a ticket stub: a white margin and a perforated
+   edge part it from the cards. One sheen crosses it when it appears and again on hover; the picture drifts a little. */
+.ms-pass-hero { position: relative; margin: 0 0 14px; padding: 5px 5px 0; border-radius: 18px; background: #fff;
+  box-shadow: 0 1px 0 rgba(15,23,42,.04), 0 14px 30px -22px rgba(30,64,175,.55); isolation: isolate;
   animation: ms-hero-in 420ms var(--ms-ease-out) both; }
-@keyframes ms-hero-in { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
-@media (max-width: 640px) { .ms-pass-hero { margin: -10px -6px 4px; height: 130px; } }
-@media (prefers-reduced-motion: reduce) { .ms-pass-hero img { animation: none; } }
+.ms-pass-hero-frame { position: relative; height: 96px; overflow: hidden; border-radius: 13px 13px 6px 6px; }
+.ms-pass-hero-frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 62% 41%;
+  transform: scale(1.02); transition: transform 900ms var(--ms-ease-out), object-position 900ms var(--ms-ease-out); }
+/* sheen: a soft diagonal band of light, transform-only */
+.ms-pass-hero-frame::after { content: ''; position: absolute; inset: -20% auto -20% 0; width: 38%; pointer-events: none;
+  background: linear-gradient(100deg, transparent 0, rgba(255,255,255,.08) 30%, rgba(255,255,255,.55) 50%, rgba(255,255,255,.08) 70%, transparent 100%);
+  transform: translateX(-120%) skewX(-12deg); animation: ms-hero-sheen 1300ms 380ms cubic-bezier(.23,1,.32,1) both; }
+/* the white gap between banner and cards, with a perforated tear-off line */
+.ms-pass-hero-gap { position: relative; height: 12px; }
+.ms-pass-hero-gap::before { content: ''; position: absolute; inset: 50% 14px auto; border-top: 2px dashed rgba(30,64,175,.18); transform: translateY(-50%); }
+@media (hover: hover) and (pointer: fine) {
+  .ms-pass-hero:hover .ms-pass-hero-frame img { transform: scale(1.06); object-position: 56% 41%; }
+  .ms-pass-hero:hover .ms-pass-hero-frame::after { animation: ms-hero-sheen 1100ms cubic-bezier(.23,1,.32,1) both; }
+}
+@keyframes ms-hero-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ms-hero-sheen { from { transform: translateX(-120%) skewX(-12deg); } to { transform: translateX(330%) skewX(-12deg); } }
+@media (max-width: 640px) { .ms-pass-hero { padding: 4px 4px 0; border-radius: 14px; } .ms-pass-hero-frame { height: 64px; border-radius: 10px 10px 5px 5px; } }
+@media (prefers-reduced-motion: reduce) { .ms-pass-hero, .ms-pass-hero-frame::after { animation: none; } .ms-pass-hero-frame::after { display: none; } .ms-pass-hero-frame img { transition: none; } }
 .ms-pass-wrap { display: flex; flex-direction: column; gap: 8px; border-radius: 22px; padding: 3px; transition: box-shadow 200ms var(--ms-ease-out); }
 .ms-pass-wrap.is-picked { box-shadow: 0 0 0 2px var(--ms-accent); }
 .ms-pass {

@@ -1,7 +1,8 @@
 name: Deploy to GitHub Pages
 
-# Farin runs on its own server (ArvanCloud). The GitHub Pages address only sends visitors there, keeping the
-# query string; the app itself is built for the server by server-build.yml.
+# Farin runs on its own server (ArvanCloud). The GitHub Pages address sends visitors there, keeping the query string,
+# except a browser that once opened it with ?preview=<code>: that one sees the newest build, working on the Arvan
+# database (deploy/pages-redirect/make-preview.mjs). The server's own build is made by server-build.yml.
 
 on:
   push:
@@ -20,6 +21,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vite build
+        env:
+          HOST_BUILD: 'true'
+      - run: node deploy/pages-redirect/make-preview.mjs dist
       # actions/deploy-pages (the GitHub Pages Deployments API) has repeatedly gotten stuck
       # "queued" and timed out for this repo, so every prior deploy silently never shipped.
       # This classic branch-based method (push the built dist/ to gh-pages, Pages configured
@@ -27,5 +37,5 @@ jobs:
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./deploy/pages-redirect
+          publish_dir: ./dist
           force_orphan: true
