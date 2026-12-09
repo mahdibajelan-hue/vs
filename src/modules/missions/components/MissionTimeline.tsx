@@ -12,7 +12,13 @@ const STEP_ICON: LucideIcon[] = [Send, UserCheck, PenLine, Plane, NotebookPen, F
  * mission was sent back), upcoming = quiet outline. Motion is state indication only: nodes and connectors stagger in once
  * on mount (transform/opacity), and the current step carries a slow ring. `compact` is the icon-only version for list rows.
  */
-export function MissionTimeline({ status, compact, durations }: { status: MissionStatus; compact?: boolean; durations?: (number | null)[] }) {
+export function MissionTimeline({ status, compact, durations, onOpen, active }: {
+  status: MissionStatus; compact?: boolean; durations?: (number | null)[]
+  /** when given, the steps reached so far are buttons that open their document */
+  onOpen?: (step: number, el: HTMLElement) => void
+  /** the step whose document is open */
+  active?: number | null
+}) {
   const idx = stepIndex(status)
   if (idx < 0) return null
   const sentBack = status === 'returned' || status === 'revision_requested'
@@ -31,10 +37,17 @@ export function MissionTimeline({ status, compact, durations }: { status: Missio
             aria-current={state === 'now' ? 'step' : undefined}
             title={`${label} · ${STEP_OWNER[i]}${dur(i) ? ` · ${i === idx ? 'تاکنون ' : ''}${dur(i)}` : ''}`}
           >
-            <span className="ms-tl-node">
-              <Icon size={compact ? 12 : 17} aria-hidden />
-              {state === 'done' && !compact && <span className="ms-tl-tick"><Check size={9} strokeWidth={3.5} aria-hidden /></span>}
-            </span>
+            {onOpen && i <= idx ? (
+              <button type="button" className={`ms-tl-node is-btn ${active === i ? 'is-open' : ''}`} aria-label={`باز کردن ${label}`} aria-expanded={active === i} onClick={(e) => onOpen(i, e.currentTarget)}>
+                <Icon size={compact ? 12 : 17} aria-hidden />
+                {state === 'done' && !compact && <span className="ms-tl-tick"><Check size={9} strokeWidth={3.5} aria-hidden /></span>}
+              </button>
+            ) : (
+              <span className="ms-tl-node">
+                <Icon size={compact ? 12 : 17} aria-hidden />
+                {state === 'done' && !compact && <span className="ms-tl-tick"><Check size={9} strokeWidth={3.5} aria-hidden /></span>}
+              </span>
+            )}
             {!compact && (
               <span className="ms-tl-label">
                 {label}

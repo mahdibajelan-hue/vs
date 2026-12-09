@@ -35,7 +35,6 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
   const bundle = useMissionStore((s) => s.bundle)
   const openMission = useMissionStore((s) => s.openMission)
   const saveRequest = useMissionStore((s) => s.saveRequest)
-  const transition = useMissionStore((s) => s.transition)
   const roles = useMissionStore((s) => s.roles)
   const loadRoles = useMissionStore((s) => s.loadRoles)
   const profile = useAuthStore((s) => s.profile)
@@ -206,10 +205,8 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
     if (e.length) return
     const mid = await saveStep()
     if (!mid) return
-    setSaving(true)
-    const ok = await transition('submit_request', '', mid)
-    setSaving(false)
-    if (ok) go({ kind: 'mission', id: mid })
+    // the request is sent by signing it: show the whole draft as a paper, with «امضا و ارسال» under it
+    go({ kind: 'mission', id: mid, open: 0 })
   }
 
   const legsSummary = (
@@ -432,7 +429,7 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
           ) : correcting ? (
             <button className="ms-btn ms-btn-primary" disabled={saving} onClick={async () => { if (await saveStep()) go({ kind: 'mission', id: id! }) }}><Check size={14} aria-hidden /> ذخیره و بازگشت به مأموریت</button>
           ) : editable ? (
-            <button className="ms-btn ms-btn-primary" disabled={saving} onClick={submit}><Send size={14} aria-hidden /> ارسال برای تأیید</button>
+            <button className="ms-btn ms-btn-primary" disabled={saving} onClick={submit}><Send size={14} aria-hidden /> دیدن پیش‌نویس و امضا</button>
           ) : null}
         </div>
       </div>

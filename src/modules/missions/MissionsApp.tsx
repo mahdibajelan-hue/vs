@@ -135,7 +135,7 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
           ) : view.kind === 'form' ? (
             <MissionFormPage missionId={view.id} />
           ) : view.kind === 'mission' ? (
-            <MissionDetailPage id={view.id} />
+            <MissionDetailPage id={view.id} open={view.open} />
           ) : view.kind === 'interview' ? (
             <InterviewPage id={view.id} />
           ) : view.kind === 'summary' ? (

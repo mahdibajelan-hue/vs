@@ -4,7 +4,7 @@ export type View =
   | { kind: 'dashboard' }
   | { kind: 'list'; filter?: string }
   | { kind: 'form'; id?: string }
-  | { kind: 'mission'; id: string }
+  | { kind: 'mission'; id: string; /** open this step's document on arrival */ open?: number }
   | { kind: 'interview'; id: string }
   | { kind: 'summary'; id: string }
   | { kind: 'report'; id: string }

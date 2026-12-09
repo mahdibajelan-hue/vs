@@ -48,6 +48,10 @@ export function ReportPage({ id }: { id: string }) {
   }
   const isMgr = !!user?.isManager || m.approverId === user?.id
   const canReview = isMgr && m.status === 'report_review'
+  // the report is private to the visitor, the project executive(s) and the system admin (also enforced by the database)
+  if (!(m.requesterId === user?.id || isMgr || user?.isAdmin)) {
+    return <div className="mx-auto max-w-xl"><div className="ms-card p-6 text-center text-[13px] leading-8"><b>گزارش بازدید محرمانه است.</b><br />این گزارش فقط برای متقاضی و مجری طرح قابل مشاهده است.</div></div>
+  }
   const live = liveFindings(bundle.findings)
   const reviewable = live.filter((f) => REVIEW_KINDS.includes(f.kind))
   const criteria = bundle.report?.qualityBreakdown ?? (fallback && bundle.interview ? scoreReport({ mission: m, objectives: bundle.objectives, findings: bundle.findings, evidence: bundle.evidence, state: bundle.interview.state, content }).criteria : [])

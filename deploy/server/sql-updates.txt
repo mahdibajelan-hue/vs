@@ -39,3 +39,4 @@ supabase/missions/002_travel_allowances.sql
 supabase/routeplanner/002_routeplanner_analysis.sql
 supabase/missions/003_form_signatures_corrections.sql
 supabase/missions/004_staged_workflow_daily_logs.sql
+supabase/missions/005_sign_to_act_report_privacy.sql

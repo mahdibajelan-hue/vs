@@ -6,7 +6,7 @@ import { useMissionStore } from '../../store/useMissionStore'
 import { NONE, useTravelStore } from '../../store/useTravelStore'
 import { faNum, shamsi, timeAgoFa } from '../../lib/fa'
 import { DIRECTION_LABEL, missingTickets, type Transport } from '../../lib/travel'
-import { issueTicketRequest, requestReturn, sendTicketRequest, type FormSignature, type TicketRequest } from '../../repo/travelRepo'
+import { issueTicketRequest, requestReturn, sendTicketRequest, signForm, type FormSignature, type TicketRequest } from '../../repo/travelRepo'
 import { MISSION_STATUS_LABEL, type Mission, type MissionStatus, type WorkflowAction } from '../../types'
 import { Card, Field, Pill, SectionHead } from '../ui'
 import { LegLine } from './Legs'
@@ -224,7 +224,7 @@ function RequestCard({ m, r, sigs, isReq, isMgr, isAA, isSup, isAdmin, busy, com
 }
 
 /** the applicant fixes the open return: date, time and transport; a ticket or a car then gets its own request form */
-function ReturnCard({ missionId, estimate }: { missionId: string; estimate: string | null }) {
+export function ReturnCard({ missionId, estimate }: { missionId: string; estimate: string | null }) {
   const run = useTravelStore((s) => s.run)
   const [date, setDate] = useState(estimate ?? '')
   const [time, setTime] = useState<string | null>(null)
@@ -244,7 +244,8 @@ function ReturnCard({ missionId, estimate }: { missionId: string; estimate: stri
       <Field label="توضیح (اختیاری)" className="mt-3"><input className="ms-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثلاً ترجیح پرواز عصر" /></Field>
       <button className="ms-btn ms-btn-primary mt-3" disabled={busy || !ready} onClick={async () => {
         setBusy(true)
-        const ok = await run(() => requestReturn(missionId, { date, time: time!, transport: transport!, note }))
+        // the applicant's request is their signature on the return ticket form; the executive and Administrative Affairs sign next
+        const ok = await run(async () => { const rid = await requestReturn(missionId, { date, time: time!, transport: transport!, note }); if (rid) await signForm(missionId, 'ticket', 'requester', rid) })
         setBusy(false)
         if (ok) await useMissionStore.getState().openMission(missionId)
       }}><Send size={14} aria-hidden /> {transport === 'personal_car' ? 'ثبت زمان برگشت' : 'ثبت و درخواست بلیت برگشت'}</button>

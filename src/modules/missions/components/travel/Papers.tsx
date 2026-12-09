@@ -8,23 +8,23 @@ import { ticketShift } from '../../lib/travel'
 const KEYS = Object.keys(ZERO) as (keyof Counts)[]
 /** the employer's logo (the same file the execution forms use) */
 const COMPANY_LOGO = `${import.meta.env.BASE_URL}form-logo-welding-original.png`
-export const DOC_TITLE: Record<FormDoc, string> = { ticket: 'فرم درخواست تهیهٔ بلیت مأموریت اداری', claim: 'کلیم مأموریت اداری' }
+export const DOC_TITLE: Record<FormDoc, string> = { request: 'فرم درخواست مأموریت اداری', ticket: 'فرم درخواست تهیهٔ بلیت مأموریت اداری', claim: 'کلیم مأموریت اداری' }
 
 /** who signs which box, and what the screen lets the viewer do (nothing of this is printed) */
 export interface SignControls { can: (slot: SignSlot) => boolean; mine: (s: FormSignature) => boolean; onSign: (slot: SignSlot) => void; onUnsign: (id: string) => void; busy?: boolean }
 const SLOTS: { slot: SignSlot; label: Record<FormDoc, string> }[] = [
-  { slot: 'requester', label: { ticket: '۱. متقاضی', claim: 'متقاضی مأموریت' } },
-  { slot: 'manager', label: { ticket: '۲. مجری طرح', claim: 'مجری طرح (مسئول تأیید)' } },
-  { slot: 'support', label: { ticket: 'پشتیبانی', claim: 'پشتیبانی' } },
-  { slot: 'admin_affairs', label: { ticket: '۳. امور اداری (ارسال برای پشتیبانی)', claim: 'امور اداری / مالی' } },
+  { slot: 'requester', label: { request: 'متقاضی', ticket: '۱. متقاضی', claim: 'متقاضی مأموریت' } },
+  { slot: 'manager', label: { request: 'مجری طرح (تأیید)', ticket: '۲. مجری طرح', claim: 'مجری طرح (مسئول تأیید)' } },
+  { slot: 'support', label: { request: 'پشتیبانی', ticket: 'پشتیبانی', claim: 'پشتیبانی' } },
+  { slot: 'admin_affairs', label: { request: 'امور اداری', ticket: '۳. امور اداری (ارسال برای پشتیبانی)', claim: 'امور اداری / مالی' } },
 ]
 /** the ticket request is signed by three, in this order; support acts on it, it does not sign it */
 export const TICKET_SLOTS: SignSlot[] = ['requester', 'manager', 'admin_affairs']
-const DOC_SLOTS: Record<FormDoc, SignSlot[]> = { ticket: TICKET_SLOTS, claim: ['requester', 'manager', 'support', 'admin_affairs'] }
+const DOC_SLOTS: Record<FormDoc, SignSlot[]> = { request: ['requester', 'manager'], ticket: TICKET_SLOTS, claim: ['requester', 'manager', 'admin_affairs'] }
 
 const dash = (v: string | null | undefined) => (v && String(v).trim() ? faNum(String(v)) : '—')
 
-function Head({ title, m, docNo }: { title: string; m: Mission; docNo: string }) {
+export function Head({ title, m, docNo }: { title: string; m: Mission; docNo: string }) {
   return (
     <header className="ms-a4-head">
       <div className="meta">
@@ -43,11 +43,11 @@ function Head({ title, m, docNo }: { title: string; m: Mission; docNo: string })
   )
 }
 
-function KV({ items }: { items: [string, string][] }) {
+export function KV({ items }: { items: [string, string][] }) {
   return <dl className="kv">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 }
 
-function PeopleTable({ people }: { people: Participant[] }) {
+export function PeopleTable({ people }: { people: Participant[] }) {
   return (
     <table>
       <thead><tr><th className="ms-c">ردیف</th><th>نام و نام خانوادگی</th><th>نقش</th><th className="ms-c">کد پرسنلی</th><th className="ms-c">کد ملی</th><th className="ms-c">تاریخ تولد</th><th>سمت / واحد</th><th className="ms-c">تلفن</th></tr></thead>
@@ -64,13 +64,13 @@ function PeopleTable({ people }: { people: Participant[] }) {
   )
 }
 
-function legMeans(l: Leg) {
+export function legMeans(l: Leg) {
   if (!l.transport) return '—'
   const v = l.vehicle
   return isTicketed(l.transport) ? TRANSPORT_LABEL[l.transport] : `${TRANSPORT_LABEL[l.transport]}${v.supplier ? ` — ${v.supplier}` : ''}${v.vehicleType ? `، ${v.vehicleType}` : ''}${v.plate ? `، پلاک ${v.plate}` : ''}${v.driver ? `، راننده: ${v.driver}` : ''}`
 }
 
-function Signs({ doc, sigs, ctl }: { doc: FormDoc; sigs: FormSignature[]; ctl?: SignControls }) {
+export function Signs({ doc, sigs, ctl }: { doc: FormDoc; sigs: FormSignature[]; ctl?: SignControls }) {
   const slots = SLOTS.filter((s) => DOC_SLOTS[doc].includes(s.slot))
   return (
     <div className="signs" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>

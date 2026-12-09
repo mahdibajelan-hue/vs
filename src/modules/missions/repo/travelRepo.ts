@@ -17,7 +17,7 @@ const KNOWN: Record<string, string> = {
   ms_allowances_check: 'وقتی تعداد نهایی با مقدار محاسبه‌شده فرق دارد، ثبت دلیل الزامی است.',
   ms_participants_user: 'این شخص قبلاً به‌عنوان همراه اضافه شده است.',
   user_hr_info_personnel_code: 'این کد پرسنلی برای کاربر دیگری ثبت شده است.',
-  cannot_approve_own: 'تأیید اقلام مأموریت خود مجاز نیست.',
+  cannot_approve_own: 'تأیید یا امضای مأموریتِ خودتان (درخواست، گزارش یا اقلام هزینه) مجاز نیست.',
   signature_required: 'ابتدا امضای نمونهٔ خود را در پروفیل کاربری ثبت کنید؛ همان امضا روی فرم درج می‌شود.',
   not_signable: 'فرم مأموریت لغوشده یا ردشده امضا نمی‌شود.',
   comment_required: 'برای بازگشت به مرحلهٔ قبل، دلیل را بنویسید.',
@@ -28,7 +28,9 @@ const KNOWN: Record<string, string> = {
   vehicle_incomplete: 'برای مسیرهای خودرویی، شرکت تأمین‌کنندهٔ خودرو را ثبت کنید.',
   return_pending: 'بلیت برگشت هنوز درخواست یا تهیه نشده است؛ پیش از ارسال گزارش، برگشت را تعیین کنید.',
   return_not_deferred: 'برگشت این مأموریت باز نیست؛ زمان برگشت در خود درخواست ثبت شده است.',
-  invalid_transition: 'در وضعیت فعلی مأموریت این کار ممکن نیست.',
+  invalid_transition: 'در وضعیت فعلی مأموریت این کار ممکن نیست؛ صفحه را تازه کنید.',
+  objectives_required: 'حداقل یک هدف برای مأموریت لازم است.',
+  conflict_of_interest: 'به دلیل تعارض منافع، این کار برای شما مجاز نیست.',
   'row-level security': 'برای این کار دسترسی ندارید.',
   not_allowed: 'برای این کار دسترسی ندارید.',
 }
@@ -47,7 +49,7 @@ export interface Allowance {
 }
 export interface ChangeRow { id: number; table: string; rowId: string | null; op: string; before: Row | null; after: Row | null; actorId: string | null; at: string }
 export interface HrInfo { personnelCode: string; nationalId: string; birthDate: string | null; orgUnit: string }
-export type FormDoc = 'ticket' | 'claim'
+export type FormDoc = 'request' | 'ticket' | 'claim'
 export type SignSlot = 'requester' | 'manager' | 'support' | 'admin_affairs'
 /** a signature on one of the two official forms (copied from the signer's sample signature when signing) */
 export interface FormSignature { id: string; doc: FormDoc; slot: SignSlot; userId: string; name: string; position: string; image: string; signedAt: string; requestId: string | null }
@@ -135,6 +137,17 @@ export async function signForm(missionId: string, doc: FormDoc, slot: SignSlot, 
   const { error } = await supabase.rpc('ms_sign_form', args)
   fail(error)
 }
+/**
+ * Sign the paper of a step and move the workflow in one go (ms_sign_step): the applicant sends the request, the
+ * executive approves it, Administrative Affairs send the ticket form to support or approve the claim.
+ */
+export type SignStep = 'submit' | 'approve' | 'send_tickets' | 'approve_claim'
+export async function signStep(missionId: string, step: SignStep, comment = '', requestId?: string | null): Promise<void> {
+  const args: Record<string, unknown> = { p_mission: missionId, p_step: step, p_comment: comment }
+  if (requestId) args.p_request = requestId
+  const { error } = await supabase.rpc('ms_sign_step', args)
+  fail(error)
+}
 /** Administrative Affairs send a fully signed ticket request to support */
 export async function sendTicketRequest(requestId: string, note = ''): Promise<void> {
   const { error } = await supabase.rpc('ms_send_ticket_request', { p_request: requestId, p_note: note })
@@ -146,9 +159,10 @@ export async function issueTicketRequest(requestId: string, note = ''): Promise<
   fail(error)
 }
 /** the applicant fixes the open return and, when it needs a ticket or a car, asks for it */
-export async function requestReturn(missionId: string, p: { date: string; time: string; transport: Transport; note: string }): Promise<void> {
-  const { error } = await supabase.rpc('ms_request_return', { p_mission: missionId, p_date: p.date, p_time: p.time, p_transport: p.transport, p_note: p.note })
+export async function requestReturn(missionId: string, p: { date: string; time: string; transport: Transport; note: string }): Promise<string | null> {
+  const { data, error } = await supabase.rpc('ms_request_return', { p_mission: missionId, p_date: p.date, p_time: p.time, p_transport: p.transport, p_note: p.note })
   fail(error)
+  return (data as string | null) ?? null
 }
 
 export async function saveDailyLog(missionId: string, d: DailyLogDraft): Promise<void> {
