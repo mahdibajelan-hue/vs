@@ -823,7 +823,7 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-pass-wrap { display: flex; flex-direction: column; gap: 8px; border-radius: 22px; padding: 3px; transition: box-shadow 200ms var(--ms-ease-out); }
 .ms-pass-wrap.is-picked { box-shadow: 0 0 0 2px var(--ms-accent); }
 .ms-pass {
-  --notch: 12px; position: relative; display: grid; grid-template-columns: 1fr 84px; border-radius: 20px; overflow: hidden; isolation: isolate;
+  --notch: 12px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 84px; max-width: 360px; border-radius: 20px; overflow: hidden; isolation: isolate;
   color: #0f172a;
   /* a soft wash of the carrier colour, a dotted grid and a faint route arc */
   background:
@@ -860,6 +860,9 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-pass-grid .is-wide { grid-column: span 2; }
 .ms-pass-grid dt { font-size: 9.5px; color: #64748b; font-weight: 800; }
 .ms-pass-grid dd { text-align: right; margin: 0; font-size: 13px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-pass-grid > div { min-width: 0; }
+/* a long ticket number wraps inside its column instead of widening the card */
+.ms-pass-grid dd.is-long { white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
 .ms-pass-grid dd.is-big { font-size: 16px; color: var(--b1); }
 .ms-pass-stub {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 10px 4px;

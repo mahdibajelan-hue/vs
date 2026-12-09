@@ -217,8 +217,11 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
             <div><small>مقصد</small><b>{leg.destination || '—'}</b><Clock t={ticket?.arriveTime ?? null} /></div>
           </div>
           <dl className="ms-pass-grid">
-            <div className="is-wide"><dt>مسافر</dt><dd>{person.fullName}{car && others > 0 ? ` +${faNum(others)}` : ''}</dd></div>
+            <div className={leg.transport === 'air' && !car ? '' : 'is-wide'}><dt>مسافر</dt><dd>{person.fullName}{car && others > 0 ? ` +${faNum(others)}` : ''}</dd></div>
+            {/* flight: the flight and ticket numbers stacked in the left column, beside the passenger and the date */}
+            {leg.transport === 'air' && !car && <div><dt>شمارهٔ پرواز</dt><dd dir="ltr">{ticket?.flightNo || '—'}</dd></div>}
             <div><dt>تاریخ</dt><dd>{shamsiLong(date)}</dd></div>
+            {leg.transport === 'air' && !car && <div><dt>شمارهٔ بلیت</dt><dd dir="ltr" className="is-long">{ticket?.ticketNo || '—'}</dd></div>}
             {car ? (
               <>
                 <div><dt>خودرو</dt><dd>{leg.vehicle.vehicleType || TRANSPORT_LABEL[leg.transport!]}</dd></div>
@@ -229,8 +232,6 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
               <>
                 {leg.transport === 'air' ? (
                   <>
-                    <div><dt>شمارهٔ پرواز</dt><dd dir="ltr">{ticket?.flightNo || '—'}</dd></div>
-                    <div className="is-wide"><dt>شمارهٔ بلیت</dt><dd dir="ltr">{ticket?.ticketNo || '—'}</dd></div>
                     <div className="is-wide ms-pass-notice"><dd>حضور در فرودگاه ۱ ساعت قبل از پرواز الزامی است.<br />ضمناً خودروی اداری در مقصد هماهنگ شده است.</dd></div>
                   </>
                 ) : (
