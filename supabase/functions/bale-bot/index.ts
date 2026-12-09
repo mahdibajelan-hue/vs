@@ -120,7 +120,8 @@ Deno.serve(async (req) => {
         if (!l) { notLinked.push(nameOf(id)); continue }
         // greet: true greets everyone the card goes to; a list of user ids greets only those (a batch greets each person once)
         if (body.greet === true || (Array.isArray(body.greet) && (body.greet as unknown[]).map(String).includes(id))) await send(l.chat_id, TICKET_GREETING)
-        await upload('sendPhoto', l.chat_id, 'photo', new Blob([bytes], { type: 'image/png' }), 'travel-card.png', caption)
+        // as a PNG file, not a photo: Bale re-encodes photos to JPEG, which blurs the card and blackens its rounded corners
+        await upload('sendDocument', l.chat_id, 'document', new Blob([bytes], { type: 'image/png' }), 'travel-card.png', caption)
         if (scan) await upload(scan.kind.method, l.chat_id, scan.kind.field, scan.bytes, scan.kind.name, 'اصل بلیت')
         sent.push(nameOf(id))
       }

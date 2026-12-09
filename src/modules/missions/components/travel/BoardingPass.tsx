@@ -131,9 +131,22 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
 }
 
 /** the card as a PNG data URL */
+/** the light surface the exported card sits on: no transparent corners, so nothing turns black in any viewer */
+const EXPORT_BG = '#eef2f7'
 async function cardImage(el: HTMLElement): Promise<string> {
   const { default: html2canvas } = await import('html2canvas-pro')
-  const canvas = await html2canvas(el, { backgroundColor: null, scale: 2, useCORS: true })
+  const canvas = await html2canvas(el, {
+    backgroundColor: EXPORT_BG, scale: 3, useCORS: true,
+    // the renderer cannot draw CSS masks: the tear-off cut-outs become two discs of the surface colour
+    onclone: (_doc, clone) => {
+      clone.style.setProperty('mask', 'none'); clone.style.setProperty('-webkit-mask', 'none')
+      for (const edge of ['top', 'bottom'] as const) {
+        const d = _doc.createElement('span')
+        d.setAttribute('style', `position:absolute;left:73px;${edge}:-9px;width:20px;height:18px;border-radius:50%;background:${EXPORT_BG};z-index:5`)
+        clone.appendChild(d)
+      }
+    },
+  })
   return canvas.toDataURL('image/png')
 }
 function passSummary(m: Mission, d: PassData, others: number): string {

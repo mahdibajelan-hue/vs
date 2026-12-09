@@ -825,6 +825,13 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-pass {
   --notch: 12px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 84px; max-width: 360px; border-radius: 20px; overflow: hidden; isolation: isolate;
   color: #0f172a;
+  /* tear-off cut-outs: two small soft half-rounds where the dashed line meets the top and bottom edges (the stub is on the
+     left, 84px wide). The image export cannot draw masks; it puts discs of the export background there instead (cardImage). */
+  --nx: 83px;
+  -webkit-mask: radial-gradient(ellipse 10px 9px at var(--nx) 0, #0000 0 7.6px, #000 9.2px), radial-gradient(ellipse 10px 9px at var(--nx) 100%, #0000 0 7.6px, #000 9.2px);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(ellipse 10px 9px at var(--nx) 0, #0000 0 7.6px, #000 9.2px), radial-gradient(ellipse 10px 9px at var(--nx) 100%, #0000 0 7.6px, #000 9.2px);
+  mask-composite: intersect;
   /* a soft wash of the carrier colour, a dotted grid and a faint route arc */
   background:
     radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--b2) 16%, transparent) 0%, transparent 55%),
