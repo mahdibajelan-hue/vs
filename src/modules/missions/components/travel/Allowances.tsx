@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BadgeCheck, Calculator, ChevronDown, Pencil, RotateCcw, Save, TriangleAlert, X } from 'lucide-react'
 import { faNum, shamsi } from '../../lib/fa'
-import { calculateFor, COUNT_LABEL, isOverridden, LODGING_LABEL, ZERO, type AllowanceRules, type Counts, type Leg, type LodgingType, type Participant, type Ticket } from '../../lib/travel'
+import { calculateFor, COUNT_LABEL, isOverridden, LODGING_GROUPS, LODGING_LABEL, ZERO, type AllowanceRules, type Counts, type Leg, type LodgingType, type Participant, type Ticket } from '../../lib/travel'
 import { approveAllowances, saveAllowance, type Allowance } from '../../repo/travelRepo'
 import { useTravelStore } from '../../store/useTravelStore'
 import { Field, Pill } from '../ui'
@@ -72,7 +72,7 @@ export function AllowancesPanel({ missionId, legs, participants, tickets, rows, 
                   <Field label="نوع اسکان">
                     <select className="ms-select" value={edit.lodgingType ?? ''} onChange={(e) => setEdit({ ...edit, lodgingType: (e.target.value || null) as LodgingType | null })}>
                       <option value="">—</option>
-                      {(Object.keys(LODGING_LABEL) as LodgingType[]).map((k) => <option key={k} value={k}>{LODGING_LABEL[k]}</option>)}
+                      {LODGING_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.types.map((k) => <option key={k} value={k}>{LODGING_LABEL[k]}</option>)}</optgroup>)}
                     </select>
                   </Field>
                   <Field label={`دلیل اصلاح${!('error' in c) && isOverridden(c.counts, edit.final) ? ' *' : ''}`}><input className="ms-input" value={edit.reason} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} placeholder="مثلاً: ناهار روز دوم توسط کارفرما تأمین شد" /></Field>

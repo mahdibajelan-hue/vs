@@ -17,6 +17,9 @@ interface TravelState {
   clearError: () => void
 }
 
+/** a stable empty list for selectors (a fresh [] on every read makes React re-render forever) */
+export const NONE: never[] = []
+
 export const useTravelStore = create<TravelState>((set, get) => ({
   missionId: null,
   data: null,

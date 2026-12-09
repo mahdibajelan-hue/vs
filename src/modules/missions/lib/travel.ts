@@ -7,7 +7,8 @@
  * THE CALCULATION (every number is reproducible from the rules below, and the explanation lists why):
  *   start  = departure of the outbound trip (the ticket's actual time; the proposed time while there is no ticket)
  *   end    = departure of the return trip (or its arrival, when the rules say so and the ticket has it)
- *   days   = the length of [start, end] in hours ÷ 24, rounded up (or in half days, when the rules say so)
+ *   days   = the calendar days of the mission, the first and the last included (company rule; the rules may also
+ *            count by 24 hours, rounded up or in half days)
  *   a meal = counted once for every calendar day whose meal window overlaps [start, end]
  *            e.g. dinner 18:00–24:00: an outbound departure at 19:30 is inside → one dinner      (rule 1 of the brief)
  *   lodging = counted once for every «night check» time (default 01:00) inside [start, end]
@@ -15,19 +16,26 @@
  * The windows, the check time, the rounding and the end basis are settings (ms_allowance_rules), not code.
  */
 
-export type Transport = 'air' | 'rail' | 'bus' | 'company_car' | 'contractor_car'
+export type Transport = 'air' | 'rail' | 'bus' | 'company_car' | 'contractor_car' | 'personal_car'
 export const TRANSPORT_LABEL: Record<Transport, string> = {
-  air: 'هواپیما', rail: 'قطار', bus: 'اتوبوس', company_car: 'سواری شرکتی', contractor_car: 'وسیلهٔ نقلیهٔ پیمانکار',
+  air: 'هواپیما', rail: 'قطار', bus: 'اتوبوس', company_car: 'سواری شرکتی', contractor_car: 'وسیلهٔ نقلیهٔ پیمانکار', personal_car: 'خودروی شخصی',
 }
 /** transport that is booked with a ticket (the others are a car with a driver) */
 export const TICKETED: ReadonlySet<Transport> = new Set(['air', 'rail', 'bus'])
 export const isTicketed = (t: Transport | null | undefined) => !!t && TICKETED.has(t)
+/** transport that Administrative Affairs request and support provide (a ticket, or a car with a driver) */
+export const needsService = (t: Transport | null | undefined) => !!t && t !== 'personal_car'
 
 export type Direction = 'out' | 'back'
 export const DIRECTION_LABEL: Record<Direction, string> = { out: 'رفت', back: 'برگشت' }
 
-export type LodgingType = 'hotel' | 'guesthouse' | 'caravan'
-export const LODGING_LABEL: Record<LodgingType, string> = { hotel: 'هتل', guesthouse: 'مهمانسرا', caravan: 'کاروان' }
+export type LodgingType = 'hotel' | 'company_facility' | 'dormitory' | 'caravan' | 'guesthouse'
+export const LODGING_LABEL: Record<LodgingType, string> = { hotel: 'هتل (شخصی)', company_facility: 'تسهیلات شرکتی', dormitory: 'خوابگاه', caravan: 'کاروان', guesthouse: 'مهمانسرا' }
+/** the lodging options in two groups, as the company records them */
+export const LODGING_GROUPS: { label: string; types: LodgingType[] }[] = [
+  { label: 'شخصی', types: ['hotel'] },
+  { label: 'تسهیلات شرکتی', types: ['company_facility', 'dormitory', 'caravan', 'guesthouse'] },
+]
 
 export interface Vehicle { supplier: string; vehicleType: string; plate: string; driver: string }
 export interface Leg {
@@ -42,6 +50,8 @@ export interface Leg {
   proposedTime: string | null
   note: string
   vehicle: Vehicle
+  /** the return is left open (one-way ticket): its date is an estimate, its ticket is asked for later */
+  deferred?: boolean
 }
 
 export interface Participant {
@@ -84,8 +94,9 @@ export interface AllowanceRules {
   dinner: MealWindow
   /** a lodging is counted for every time this clock time falls inside the mission */
   lodgingCheck: string
-  /** 'ceil': every started 24 hours is a day; 'half': a remainder of up to 12 hours is half a day */
-  dayMode: 'ceil' | 'half'
+  /** 'calendar': every calendar day from the first to the last (default); 'ceil': every started 24 hours;
+   *  'half': by 24 hours with a remainder of up to 12 hours as half a day */
+  dayMode: 'calendar' | 'ceil' | 'half'
   /** end of the mission: the return departure (default) or the return arrival when the ticket has it */
   endBasis: 'departure' | 'arrival'
 }
@@ -94,7 +105,7 @@ export const DEFAULT_RULES: AllowanceRules = {
   lunch: { from: '12:00', to: '15:00' },
   dinner: { from: '18:00', to: '24:00' },
   lodgingCheck: '01:00',
-  dayMode: 'ceil',
+  dayMode: 'calendar',
   endBasis: 'departure',
 }
 
@@ -160,9 +171,11 @@ export function calculate(start: Moment, end: Moment, rules: AllowanceRules = DE
   const s = toMinutes(start.date, start.time), e = toMinutes(end.date, end.time)
   if (!(e > s)) throw new Error('زمان پایان مأموریت باید بعد از زمان شروع آن باشد.')
   const hours = (e - s) / 60
-  const days = rules.dayMode === 'half'
-    ? Math.floor(hours / 24) + ((hours % 24) === 0 ? 0 : (hours % 24) <= 12 ? 0.5 : 1)
-    : Math.ceil(hours / 24 - 1e-9)
+  const days = rules.dayMode === 'calendar'
+    ? (dayStart(end.date) - dayStart(start.date)) / 1440 + 1
+    : rules.dayMode === 'half'
+      ? Math.floor(hours / 24) + ((hours % 24) === 0 ? 0 : (hours % 24) <= 12 ? 0.5 : 1)
+      : Math.ceil(hours / 24 - 1e-9)
   const counts: Counts = { days: Math.max(rules.dayMode === 'half' ? 0.5 : 1, days), breakfast: 0, lunch: 0, dinner: 0, lodging: 0 }
   const lines: string[] = []
   const meals: ('breakfast' | 'lunch' | 'dinner')[] = ['breakfast', 'lunch', 'dinner']
@@ -184,7 +197,7 @@ export function calculate(start: Moment, end: Moment, rules: AllowanceRules = DE
 export function calculateFor(legs: Leg[], tickets: Ticket[], participantId: string, rules: AllowanceRules = DEFAULT_RULES): Explained | { error: string } {
   const { start, end } = missionSpan(legs, tickets, participantId, rules)
   if (!start) return { error: 'تاریخ و ساعت حرکت رفت ثبت نشده است.' }
-  if (!end) return { error: 'تاریخ و ساعت حرکت برگشت ثبت نشده است.' }
+  if (!end) return { error: legs.find((l) => l.direction === 'back')?.deferred ? 'برگشت هنوز باز است؛ پس از درخواست بلیت برگشت محاسبه می‌شود.' : 'تاریخ و ساعت حرکت برگشت ثبت نشده است.' }
   try { return calculate(start, end, rules) } catch (e) { return { error: e instanceof Error ? e.message : String(e) } }
 }
 
@@ -228,15 +241,19 @@ export function checkLegs(legs: Leg[]): LegProblem[] {
     const l = legs.find((x) => x.direction === dir)
     if (!l) { out.push({ legId: '', text: `مسیر ${DIRECTION_LABEL[dir]} تعریف نشده است.` }); continue }
     const name = `مسیر ${DIRECTION_LABEL[dir]}`
+    // an open return needs only its route and an estimated date; the time and transport come with the return request
+    const open = dir === 'back' && !!l.deferred
     if (!l.origin.trim() || !l.destination.trim()) out.push({ legId: l.id, text: `${name}: مبدأ و مقصد لازم است.` })
+    if (open) { if (!isDate(l.proposedDate)) out.push({ legId: l.id, text: `${name}: تاریخ تقریبی برگشت لازم است.` }); continue }
     if (!isDate(l.proposedDate) || !isTime(l.proposedTime)) out.push({ legId: l.id, text: `${name}: تاریخ و ساعت پیشنهادی حرکت لازم است.` })
     if (!l.transport) out.push({ legId: l.id, text: `${name}: وسیلهٔ نقلیه انتخاب نشده است.` })
-    else if (!isTicketed(l.transport) && !l.vehicle.supplier.trim()) out.push({ legId: l.id, text: `${name}: نام شرکت تأمین‌کنندهٔ خودرو لازم است.` })
   }
   const o = legs.find((x) => x.direction === 'out'), b = legs.find((x) => x.direction === 'back')
-  if (o && b && isDate(o.proposedDate) && isTime(o.proposedTime) && isDate(b.proposedDate) && isTime(b.proposedTime)
-      && toMinutes(b.proposedDate, b.proposedTime) <= toMinutes(o.proposedDate, o.proposedTime)) {
-    out.push({ legId: b.id, text: 'حرکت برگشت باید بعد از حرکت رفت باشد.' })
+  if (o && b && isDate(o.proposedDate) && isDate(b.proposedDate)) {
+    const early = b.deferred || !isTime(o.proposedTime) || !isTime(b.proposedTime)
+      ? b.proposedDate < o.proposedDate
+      : toMinutes(b.proposedDate, b.proposedTime!) <= toMinutes(o.proposedDate, o.proposedTime!)
+    if (early) out.push({ legId: b.id, text: 'حرکت برگشت باید بعد از حرکت رفت باشد.' })
   }
   return out
 }
@@ -267,7 +284,7 @@ export function readRules(raw: unknown): AllowanceRules {
     lunch: win(r.lunch, DEFAULT_RULES.lunch),
     dinner: win(r.dinner, DEFAULT_RULES.dinner),
     lodgingCheck: isTime(r.lodgingCheck) && r.lodgingCheck !== '24:00' ? r.lodgingCheck : DEFAULT_RULES.lodgingCheck,
-    dayMode: r.dayMode === 'half' ? 'half' : 'ceil',
+    dayMode: r.dayMode === 'half' ? 'half' : r.dayMode === 'ceil' ? 'ceil' : 'calendar',
     endBasis: r.endBasis === 'arrival' ? 'arrival' : 'departure',
   }
 }

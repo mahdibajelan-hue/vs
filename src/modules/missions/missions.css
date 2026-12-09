@@ -618,7 +618,7 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 /* ---- travel: wizard status bar, transport cards, ticket grid -------------------------------------- */
 .ms-time { width: 6.5rem; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .ms-input[aria-invalid='true'] { border-color: var(--ms-bad); }
-.ms-wiz { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; counter-reset: wiz; }
+.ms-wiz { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; counter-reset: wiz; }
 .ms-wiz button {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 11px 10px; text-align: right;
   border-radius: 12px; border: 1px solid var(--ms-line); background: var(--ms-panel-2); color: var(--ms-ink-2);
@@ -635,24 +635,83 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-wiz button.is-on::after { background: var(--ms-accent); }
 .ms-wiz button:disabled { opacity: .55; cursor: not-allowed; }
 @media (max-width: 760px) {
-  .ms-wiz { grid-template-columns: repeat(6, minmax(5.4rem, 1fr)); overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; }
+  .ms-wiz { grid-template-columns: repeat(4, minmax(6.5rem, 1fr)); overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; }
   .ms-wiz button { scroll-snap-align: start; }
 }
 
-.ms-transport { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 760px) { .ms-transport { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ms-transport { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1100px) { .ms-transport { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .ms-transport { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ms-transport-card {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px 12px; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px 12px; border-radius: 14px; min-height: 44px;
   border: 1.5px solid var(--ms-line-2); background: var(--ms-white); color: var(--ms-ink-2); text-align: center;
-  transition: border-color .15s, background-color .15s, color .15s, transform 160ms var(--ms-ease-out);
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, box-shadow 200ms var(--ms-ease-out), transform 140ms var(--ms-ease-out);
 }
 .ms-transport-card b { font-size: 12.5px; color: var(--ms-ink); }
 .ms-transport-card small { font-size: 10.5px; color: var(--ms-muted); line-height: 1.6; }
-.ms-transport-card:hover:not(:disabled) { border-color: var(--ms-accent); }
+.ms-transport-ico {
+  position: relative; width: 44px; height: 44px; margin-bottom: 4px; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ms-panel-2); color: var(--ms-ink-2); overflow: visible;
+  transition: background-color 200ms var(--ms-ease-out), color 200ms var(--ms-ease-out);
+}
+.ms-transport-ico > svg { transition: transform 220ms var(--ms-ease-out); }
+.ms-transport-tick {
+  position: absolute; top: -5px; inset-inline-start: -5px; width: 18px; height: 18px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ms-accent); color: #fff; box-shadow: 0 0 0 2px var(--ms-white);
+  opacity: 0; transform: scale(0.6); transition: opacity 160ms var(--ms-ease-out), transform 200ms var(--ms-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ms-transport-card:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ms-accent) 55%, var(--ms-line-2)); }
+  .ms-transport-card:hover:not(:disabled):not(.is-on) .ms-transport-ico > svg { transform: translateX(-2px); }
+}
 .ms-transport-card:active:not(:disabled) { transform: scale(0.97); }
-.ms-transport-card.is-on { border-color: var(--ms-accent); background: var(--ms-accent-soft); color: var(--ms-accent); }
+.ms-transport-card:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
+.ms-transport-card.is-on { border-color: var(--ms-accent); background: var(--ms-accent-soft); box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--ms-accent) 70%, transparent); }
+.ms-transport-card.is-on .ms-transport-ico { background: var(--ms-accent); color: #fff; }
+.ms-transport-card.is-on .ms-transport-ico > svg { animation: ms-transport-in 240ms var(--ms-ease-out); }
+.ms-transport-card.is-on .ms-transport-tick { opacity: 1; transform: scale(1); }
+.ms-transport-card.is-on b { color: var(--ms-accent); }
 .ms-transport-card:disabled { cursor: default; }
 .ms-transport-card:disabled:not(.is-on) { opacity: .5; }
+/* the vehicle arrives from the direction of travel (RTL: from the right) */
+@keyframes ms-transport-in { from { transform: translateX(10px); opacity: 0.2; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ms-transport-card, .ms-transport-ico, .ms-transport-ico > svg, .ms-transport-tick { transition: none; }
+  .ms-transport-card.is-on .ms-transport-ico > svg { animation: none; }
+  .ms-transport-card:active:not(:disabled), .ms-transport-tick { transform: none; }
+}
+
+/* nightly report: the trip's days as chips, and one prompt at a time */
+.ms-days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; }
+.ms-day {
+  position: relative; flex: 0 0 auto; min-width: 5.2rem; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 10px;
+  border-radius: 12px; border: 1px solid var(--ms-line); background: var(--ms-panel-2); color: var(--ms-ink-2); font-size: 10.5px; text-align: right; scroll-snap-align: start;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 140ms var(--ms-ease-out);
+}
+.ms-day b { font-size: 12px; color: var(--ms-ink); font-weight: 800; }
+.ms-day svg { position: absolute; top: 6px; inset-inline-end: 6px; color: var(--ms-good); }
+.ms-day.is-on { border-color: var(--ms-accent); background: var(--ms-white); box-shadow: 0 0 0 3px var(--ms-accent-soft); }
+.ms-day:active:not(:disabled) { transform: scale(0.97); }
+.ms-day:disabled { opacity: .45; cursor: not-allowed; }
+.ms-nightly-dots { display: inline-flex; gap: 5px; }
+.ms-nightly-dots i { width: 7px; height: 7px; border-radius: 999px; background: var(--ms-line-2); transition: background-color 160ms ease, transform 200ms var(--ms-ease-out); }
+.ms-nightly-dots i.is-done { background: var(--ms-good); }
+.ms-nightly-dots i.is-on { background: var(--ms-accent); transform: scale(1.3); }
+.ms-nightly-q { animation: ms-nightly-in 200ms var(--ms-ease-out); }
+@keyframes ms-nightly-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ms-nightly-q { animation: none; } .ms-day, .ms-nightly-dots i { transition: none; } .ms-day:active:not(:disabled) { transform: none; } }
+
+/* the trip of one leg: route, time and transport in one card; an open return folds its time and transport away */
+.ms-trip-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 220ms var(--ms-ease-out), opacity 180ms ease; }
+.ms-trip-fold > div { min-height: 0; overflow: hidden; }
+.ms-trip-fold.is-closed { grid-template-rows: 0fr; opacity: 0; }
+.ms-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--ms-ink-2); cursor: pointer; user-select: none; }
+.ms-switch input { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--ms-line-2); position: relative; margin: 0; cursor: pointer; transition: background-color 160ms ease; }
+.ms-switch input::after { content: ''; position: absolute; top: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform 180ms var(--ms-ease-out); }
+.ms-switch input:checked { background: var(--ms-accent); }
+.ms-switch input:checked::after { transform: translateX(-14px); }
+.ms-switch input:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ms-trip-fold, .ms-switch input, .ms-switch input::after { transition: none; } }
 
 .ms-leg { border-radius: 16px; border: 1px solid var(--ms-line); background: var(--ms-panel-2); padding: 16px; }
 .ms-leg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }

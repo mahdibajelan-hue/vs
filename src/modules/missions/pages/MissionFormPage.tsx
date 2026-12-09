@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Lightbulb, Loader2, Plus, Printer, Save, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Lightbulb, Loader2, Plus, Save, Send, Trash2, UsersRound } from 'lucide-react'
 import { DISCIPLINE_HINT, DISCIPLINE_LABEL, guessDiscipline } from '../lib/discipline'
 import { useAuthStore } from '../platform'
 import { useMissionStore } from '../store/useMissionStore'
@@ -8,25 +8,22 @@ import { useNav } from '../nav'
 import { TOPIC_KEYS_FOR_OBJECTIVES } from '../lib/questionSets'
 import { checkObjective, MEASURE_SUGGESTIONS } from '../lib/objectives'
 import { faNum, todayIso, addDaysIso } from '../lib/fa'
-import { checkLegs, DEFAULT_RULES, isDate, isTicketed, isTime, missingTickets, toMinutes, type Direction, type Leg, type Participant } from '../lib/travel'
+import { checkLegs, isDate, isTicketed, isTime, toMinutes, type Direction, type Leg, type Participant } from '../lib/travel'
 import { loadMyHr, saveLeg } from '../repo/travelRepo'
 import { Card, Field, Pill, SectionHead } from '../components/ui'
 import { EvidencePanel } from '../components/EvidencePanel'
 import { CompanionsEditor, IdentityCard } from '../components/travel/People'
-import { emptyLeg, LegLine, RouteEditor, TransportEditor, type LegDraft } from '../components/travel/Legs'
-import { TicketsPanel } from '../components/travel/Tickets'
-import { AllowancesPanel } from '../components/travel/Allowances'
+import { emptyLeg, LegLine, TripEditor, type LegDraft } from '../components/travel/Legs'
 import { PRIORITY_LABEL, VISIT_TYPE_LABEL, type MissionDiscipline, type Priority, type Visitee, type VisitType } from '../types'
 import type { MissionDraft, ObjectiveDraft } from '../repo/types'
 
 const EMPTY_OBJECTIVE = (): ObjectiveDraft => ({ title: '', measure: '', topicKey: '', priority: 'medium' })
+/** the applicant's four steps; tickets, the car and the claim come later, from Administrative Affairs and support */
 const STEPS = [
-  { title: 'متقاضی و مأموریت', sub: 'هویت، پروژه و اهداف' },
-  { title: 'همراهان', sub: 'کاربران یا ثبت دستی' },
-  { title: 'مسیر و زمان', sub: 'رفت و برگشت پیشنهادی' },
-  { title: 'وسیلهٔ نقلیه', sub: 'هوایی، ریلی، جاده‌ای' },
-  { title: 'بلیت‌ها', sub: 'توسط پشتیبانی' },
-  { title: 'اقلام هزینه و ارسال', sub: 'بازبینی نهایی' },
+  { title: 'متقاضی، همراهان و پروژه', sub: 'هویت، همراهان، محل و ملاقات‌ها' },
+  { title: 'اهداف و موضوعات', sub: 'اهداف، مسائل و خروجی' },
+  { title: 'مسیر، زمان و وسیلهٔ نقلیه', sub: 'رفت و برگشت' },
+  { title: 'بازبینی و ارسال', sub: 'برای تأیید مجری طرح' },
 ]
 type StepState = 'done' | 'warn' | 'todo'
 
@@ -130,34 +127,28 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
   }
   const travellers = participants.length ? participants : [requester]
   const legProblems = checkLegs(asLegs)
-  const routeProblems = legProblems.filter((p) => !/وسیلهٔ نقلیه|تأمین‌کنندهٔ خودرو/.test(p.text))
-  const transportProblems = legProblems.filter((p) => /وسیلهٔ نقلیه|تأمین‌کنندهٔ خودرو/.test(p.text))
-  const ticketGaps = tData ? missingTickets(tData.legs, tData.participants, tData.tickets) : []
-  const anyTicketed = legs.some((l) => isTicketed(l.transport))
+  const anyTicketed = legs.some((l) => !(l.direction === 'back' && l.deferred) && isTicketed(l.transport))
 
-  function missionErrors(forSubmit: boolean): string[] {
-    const e: string[] = []
-    if (!draft.masterProjectId) e.push('پروژه را انتخاب کنید.')
-    if (forSubmit) {
-      if (!draft.destination.trim()) e.push('محل بازدید را بنویسید.')
-      if (!filled.length) e.push('حداقل یک هدف برای مأموریت لازم است.')
-      if (filled.some((o) => !o.measure.trim())) e.push('برای هر هدف معیار تحقق بنویسید تا بتوان نتیجه را سنجید.')
-    }
-    return e
-  }
+  const basicsErrors = (): string[] => [
+    ...(!draft.masterProjectId ? ['پروژه را انتخاب کنید.'] : []),
+    ...(!draft.destination.trim() ? ['محل بازدید را بنویسید.'] : []),
+  ]
+  const goalErrors = (): string[] => [
+    ...(!filled.length ? ['حداقل یک هدف برای مأموریت لازم است.'] : []),
+    ...(filled.some((o) => !o.measure.trim()) ? ['برای هر هدف معیار تحقق بنویسید تا بتوان نتیجه را سنجید.'] : []),
+  ]
   const stepState: StepState[] = [
-    missionErrors(true).length ? (id ? 'warn' : 'todo') : 'done',
-    id ? 'done' : 'todo',
-    routeProblems.length ? (legs.some((l) => l.origin || l.proposedDate) ? 'warn' : 'todo') : 'done',
-    transportProblems.length ? (legs.some((l) => l.transport) ? 'warn' : 'todo') : 'done',
-    transportProblems.length || !tData?.legs.some((l) => l.transport) ? 'todo' : !anyTicketed || (tData.tickets.length > 0 && ticketGaps.length === 0) ? 'done' : 'todo',
-    status === 'draft' || status === 'returned' ? 'todo' : 'done',
+    basicsErrors().length ? (id ? 'warn' : 'todo') : 'done',
+    goalErrors().length ? (objectives.some((o) => o.title.trim()) ? 'warn' : 'todo') : 'done',
+    legProblems.length ? (legs.some((l) => l.origin || l.proposedDate || l.transport) ? 'warn' : 'todo') : 'done',
+    draftLike ? 'todo' : 'done',
   ]
 
   // ---------------------------------------------------------------------------------------------- saving
   /** the mission row, with the cities, dates and ticket flag taken from the legs (they are the source now) */
   async function saveMission(): Promise<string | null> {
     const out = legs.find((l) => l.direction === 'out')!, back = legs.find((l) => l.direction === 'back')!
+    // an open return still gives the estimated end date
     const next: MissionDraft = {
       ...draft,
       requesterPosition: draft.requesterPosition || user?.position || '',
@@ -183,14 +174,16 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
     } catch { return null }
   }
   async function saveLegs(missionId: string): Promise<boolean> {
-    const touched = legs.filter((l) => l.origin || l.destination || l.transport || l.proposedDate || l.proposedTime || l.note)
+    const touched = legs.filter((l) => l.origin || l.destination || l.transport || l.proposedDate || l.proposedTime || l.note || l.deferred)
     if (!touched.length) return true
     return runTravel(async () => { for (const l of touched) await saveLeg(missionId, l) })
   }
   /** save what the current step changed */
   async function saveStep(): Promise<string | null> {
     if (!editable) return id ?? null
-    const e = missionErrors(false)
+    // a draft needs only its project to be saved; the rest is checked when it is sent
+    // (in correction mode the project is locked and not saved, so it is not checked)
+    const e = draft.masterProjectId || correcting ? [] : ['پروژه را انتخاب کنید.']
     setErrors(e)
     if (e.length) { setStep(0); return null }
     setSaving(true)
@@ -202,13 +195,13 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
   }
   async function goStep(n: number) {
     if (n === step) return
-    if (editable && (step === 0 || step === 2 || step === 3 || !id)) { if (!(await saveStep())) return }
+    if (editable && (step < 3 || !id)) { if (!(await saveStep())) return }
     setErrors([])
     setStep(n)
     document.getElementById('ms-main')?.scrollTo({ top: 0, behavior: 'smooth' })
   }
   async function submit() {
-    const e = [...missionErrors(true), ...legProblems.map((p) => p.text)]
+    const e = [...basicsErrors(), ...goalErrors(), ...legProblems.map((p) => p.text)]
     setErrors(e)
     if (e.length) return
     const mid = await saveStep()
@@ -232,12 +225,6 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
             <p className="ms-eyebrow mb-1">{id ? `${bundle?.mission.code ?? ''} · ${editable ? 'ویرایش درخواست' : 'مشاهدهٔ درخواست'}` : 'درخواست جدید'}</p>
             <h1 className="text-[22px] font-black leading-9">درخواست مأموریت</h1>
           </div>
-          {id && (
-            <div className="flex flex-wrap gap-2">
-              <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id, doc: 'ticket' })}><Printer size={14} aria-hidden /> فرم درخواست بلیت</button>
-              <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id, doc: 'cost' })}><Printer size={14} aria-hidden /> کلیم مأموریت اداری</button>
-            </div>
-          )}
         </div>
         {status === 'returned' && bundle?.mission.managerComment && (
           <p className="mt-2 rounded-xl px-4 py-3 text-[12.5px] leading-7" style={{ background: 'color-mix(in srgb, var(--ms-warn) 14%, transparent)', border: '1px solid color-mix(in srgb, var(--ms-warn) 35%, transparent)' }}><b>نظر مجری طرح:</b> {bundle.mission.managerComment}</p>
@@ -254,19 +241,20 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
         ))}
       </nav>
 
-      {correcting && <p className="rounded-xl px-4 py-3 text-[12.5px] leading-7" style={{ background: 'color-mix(in srgb, var(--ms-warn) 14%, transparent)', border: '1px solid color-mix(in srgb, var(--ms-warn) 35%, transparent)' }}><b>حالت اصلاح ({user?.isAdmin ? 'مدیر سامانه' : 'امور اداری'}):</b> زمان‌ها، وسیلهٔ نقلیه، خودرو، همراهان و بلیت‌ها قابل اصلاح است؛ مشخصات متقاضی، پروژه و اهداف قفل است. هر اصلاح در تاریخچه ثبت می‌شود و امضاهای فرم‌ها باطل می‌شود تا دوباره امضا شوند.</p>}
-      {!editable && <p className="ms-card-flat p-4 text-[12.5px] leading-7">این درخواست ارسال شده و دیگر ویرایش‌پذیر نیست. بلیت‌ها و اقلام هزینه در صفحهٔ مأموریت ثبت می‌شوند.</p>}
+      {correcting && <p className="rounded-xl px-4 py-3 text-[12.5px] leading-7" style={{ background: 'color-mix(in srgb, var(--ms-warn) 14%, transparent)', border: '1px solid color-mix(in srgb, var(--ms-warn) 35%, transparent)' }}><b>حالت اصلاح ({user?.isAdmin ? 'مدیر سامانه' : 'امور اداری'}):</b> زمان‌ها، وسیلهٔ نقلیه و همراهان قابل اصلاح است (بلیت و خودرو در صفحهٔ مأموریت)؛ مشخصات متقاضی، پروژه و اهداف قفل است. هر اصلاح در تاریخچه ثبت می‌شود و امضاهای فرم‌ها باطل می‌شود تا دوباره امضا شوند.</p>}
+      {!editable && <p className="ms-card-flat p-4 text-[12.5px] leading-7">این درخواست ارسال شده و دیگر ویرایش‌پذیر نیست. فرم بلیت، بلیت‌ها و کلیم در صفحهٔ مأموریت پیگیری می‌شوند.</p>}
       {travelError && <p role="alert" className="flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-[12.5px]" style={{ background: 'color-mix(in srgb, var(--ms-bad) 12%, transparent)' }}>{travelError}<button className="ms-btn ms-btn-ghost ms-btn-sm" onClick={clearTravelError}>بستن</button></p>}
 
       <fieldset disabled={!editable} className="contents">
         {step === 0 && (
-          <fieldset disabled={correcting} className="contents">
+          <>
+            <fieldset disabled={correcting} className="contents">
             <IdentityCard p={requester} />
             <Card className="p-5">
               <SectionHead eyebrow="مأموریت" title="پروژه و محل بازدید" />
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="پروژه مرتبط *" hint={project?.projectType ? `نوع قرارداد: ${project.projectType}` : undefined}>
-                  <select className="ms-select" value={draft.masterProjectId} onChange={(e) => set('masterProjectId', e.target.value)}>
+                  <select className="ms-select" value={draft.masterProjectId ?? ''} onChange={(e) => set('masterProjectId', e.target.value)}>
                     <option value="">انتخاب پروژه…</option>
                     {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
@@ -292,6 +280,38 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
               </div>
             </Card>
 
+            </fieldset>
+            <Card className="p-5">
+              <SectionHead eyebrow="همراهان" title="همراهان در مأموریت" sub="برای همکاران دارای حساب، مشخصات از مدیریت کاربران خوانده می‌شود؛ برای بقیه، مشخصات کامل و معتبر لازم است." />
+              {id ? <CompanionsEditor missionId={id} participants={participants} canEdit={editable} /> : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="ms-muted text-[12.5px]">همراهان پس از ذخیرهٔ پیش‌نویس اضافه می‌شوند (پروژه را انتخاب کرده باشید).</p>
+                  <button className="ms-btn ms-btn-sm" disabled={saving} onClick={() => saveStep()}><UsersRound size={14} aria-hidden /> ذخیره و افزودن همراه</button>
+                </div>
+              )}
+            </Card>
+            <fieldset disabled={correcting} className="contents">
+            <Card className="p-5">
+              <SectionHead eyebrow="ملاقات" title="افراد و شرکت‌های مورد ملاقات" action={<button className="ms-btn ms-btn-sm" onClick={() => set('visitees', [...draft.visitees, { name: '', org: '', role: '' }])}><Plus size={13} aria-hidden /> افزودن</button>} />
+              {draft.visitees.length === 0 ? <p className="ms-muted text-[12.5px]">هنوز کسی اضافه نشده است. نام طرف‌های ملاقات در سؤال‌های گزارش‌گیری استفاده می‌شود.</p> : (
+                <ul className="flex flex-col gap-3">
+                  {draft.visitees.map((v, i) => (
+                    <li key={i} className="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                      <input className="ms-input" aria-label="نام" placeholder="نام" value={v.name} onChange={(e) => patchVisitee(i, { name: e.target.value })} />
+                      <input className="ms-input" aria-label="شرکت" placeholder="شرکت / سازمان" value={v.org} onChange={(e) => patchVisitee(i, { org: e.target.value })} />
+                      <input className="ms-input" aria-label="سمت" placeholder="سمت" value={v.role} onChange={(e) => patchVisitee(i, { role: e.target.value })} />
+                      <button className="ms-btn ms-btn-ghost ms-btn-icon" aria-label="حذف" onClick={() => set('visitees', draft.visitees.filter((_, j) => j !== i))}><Trash2 size={15} aria-hidden /></button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+            </fieldset>
+          </>
+        )}
+
+        {step === 1 && (
+          <fieldset disabled={correcting} className="contents">
             <Card className="p-5">
               <SectionHead eyebrow="اهداف" title="اهداف مأموریت" sub="هر هدف = یک اقدام مشخص + معیاری که نشان دهد محقق شده است" action={<button className="ms-btn ms-btn-sm" onClick={() => { setObjectives((o) => [...o, EMPTY_OBJECTIVE()]); setSaved(false) }}><Plus size={13} aria-hidden /> هدف جدید</button>} />
               <ul className="flex flex-col gap-4">
@@ -333,20 +353,8 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
             </Card>
 
             <Card className="p-5">
-              <SectionHead eyebrow="ملاقات" title="افراد و شرکت‌های مورد ملاقات" action={<button className="ms-btn ms-btn-sm" onClick={() => set('visitees', [...draft.visitees, { name: '', org: '', role: '' }])}><Plus size={13} aria-hidden /> افزودن</button>} />
-              {draft.visitees.length === 0 ? <p className="ms-muted text-[12.5px]">هنوز کسی اضافه نشده است. نام طرف‌های ملاقات در سؤال‌های گزارش‌گیری استفاده می‌شود.</p> : (
-                <ul className="flex flex-col gap-3">
-                  {draft.visitees.map((v, i) => (
-                    <li key={i} className="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-                      <input className="ms-input" aria-label="نام" placeholder="نام" value={v.name} onChange={(e) => patchVisitee(i, { name: e.target.value })} />
-                      <input className="ms-input" aria-label="شرکت" placeholder="شرکت / سازمان" value={v.org} onChange={(e) => patchVisitee(i, { org: e.target.value })} />
-                      <input className="ms-input" aria-label="سمت" placeholder="سمت" value={v.role} onChange={(e) => patchVisitee(i, { role: e.target.value })} />
-                      <button className="ms-btn ms-btn-ghost ms-btn-icon" aria-label="حذف" onClick={() => set('visitees', draft.visitees.filter((_, j) => j !== i))}><Trash2 size={15} aria-hidden /></button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="mt-4 grid gap-4">
+              <SectionHead eyebrow="موضوعات" title="موضوعات، مسائل و خروجی مورد انتظار" sub="این‌ها پایهٔ سؤال‌های گزارش‌گیری پس از بازدید است." />
+              <div className="grid gap-4">
                 <Field label="موضوعات، مشکلات و مسائل مورد بررسی"><textarea className="ms-textarea" value={draft.topicsOfInterest} onChange={(e) => set('topicsOfInterest', e.target.value)} placeholder="مثلاً: تأخیر شیرآلات ۳۶ اینچ، وضعیت بازرسی کارخانه" /></Field>
                 <Field label="خروجی مورد انتظار از مأموریت"><textarea className="ms-textarea" value={draft.expectedOutput} onChange={(e) => set('expectedOutput', e.target.value)} placeholder="مثلاً: برنامه تحویل مکتوب و صورتجلسه با سازنده" /></Field>
               </div>
@@ -354,44 +362,23 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
           </fieldset>
         )}
 
-        {step === 1 && (
-          <Card className="p-5">
-            <SectionHead eyebrow="همراهان" title="همراهان در مأموریت" sub="برای همکاران دارای حساب، مشخصات از مدیریت کاربران خوانده می‌شود؛ برای بقیه، مشخصات کامل و معتبر لازم است." />
-            {id ? <CompanionsEditor missionId={id} participants={participants} canEdit={editable} /> : <p className="ms-muted text-[12.5px]">ابتدا مرحلهٔ اول را ذخیره کنید.</p>}
-          </Card>
-        )}
-
         {step === 2 && (
           <Card className="p-5">
-            <SectionHead eyebrow="مسیر" title="مسیر و زمان پیشنهادی رفت و برگشت" sub="این زمان پیشنهاد شماست و با زمان قطعی بلیت جداگانه نگه داشته می‌شود. ساعت‌ها ۲۴ ساعته‌اند (مثلاً ۱۹:۳۰)." />
-            <RouteEditor legs={legs} onChange={patchLeg} disabled={!editable} />
-            {routeProblems.length > 0 && legs.some((l) => l.origin || l.proposedDate) && <ul className="mt-3 text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>{routeProblems.map((p) => <li key={p.text}>• {p.text}</li>)}</ul>}
-            {routeProblems.length === 0 && (() => {
+            <SectionHead eyebrow="سفر" title="مسیر، زمان و وسیلهٔ نقلیه" sub="برای هر مسیر، زمان پیشنهادی حرکت و وسیلهٔ نقلیه را انتخاب کنید؛ این زمان کنار زمان قطعی بلیت نگه داشته می‌شود. ساعت‌ها ۲۴ ساعته‌اند (مثلاً ۱۹:۳۰)." />
+            <TripEditor legs={legs} onChange={patchLeg} disabled={!editable} />
+            {anyTicketed && <Field label="توضیح برای تهیهٔ بلیت (سقف قیمت، شرکت ترجیحی…)" className="mt-4"><input className="ms-input" value={draft.ticketNote} onChange={(e) => set('ticketNote', e.target.value)} placeholder="اختیاری" /></Field>}
+            {legProblems.length > 0 && legs.some((l) => l.origin || l.proposedDate || l.transport) && <ul className="mt-3 text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>{legProblems.map((p) => <li key={p.text}>• {p.text}</li>)}</ul>}
+            {legProblems.length === 0 && (() => {
               const o = legs[0], b = legs[1]
-              if (!isDate(o.proposedDate) || !isTime(o.proposedTime) || !isDate(b.proposedDate) || !isTime(b.proposedTime)) return null
-              const h = (toMinutes(b.proposedDate, b.proposedTime) - toMinutes(o.proposedDate, o.proposedTime)) / 60
-              return <p className="ms-ink2 mt-3 text-[12px]">مدت پیشنهادی مأموریت: {faNum(Math.round(h * 10) / 10)} ساعت</p>
+              if (!isDate(o.proposedDate) || !isDate(b.proposedDate)) return null
+              const days = Math.round((Date.parse(b.proposedDate) - Date.parse(o.proposedDate)) / 86400000) + 1
+              const h = !b.deferred && isTime(o.proposedTime) && isTime(b.proposedTime) ? (toMinutes(b.proposedDate, b.proposedTime) - toMinutes(o.proposedDate, o.proposedTime)) / 60 : null
+              return <p className="ms-ink2 mt-3 text-[12px]">مدت {b.deferred ? 'تقریبی ' : ''}مأموریت: {faNum(days)} روز تقویمی{h != null ? ` (${faNum(Math.round(h * 10) / 10)} ساعت)` : ''}</p>
             })()}
           </Card>
         )}
 
         {step === 3 && (
-          <Card className="p-5">
-            <SectionHead eyebrow="سفر" title="وسیلهٔ نقلیهٔ هر مسیر" sub="برای هر مسیر جداگانه انتخاب کنید؛ مسیر برگشت تا وقتی تغییرش ندهید از رفت پیروی می‌کند." />
-            <TransportEditor legs={legs} onChange={patchLeg} disabled={!editable} />
-            <Field label="توضیح برای پشتیبانی (سقف قیمت، شرکت ترجیحی…)" className="mt-4"><input className="ms-input" value={draft.ticketNote} onChange={(e) => set('ticketNote', e.target.value)} placeholder="اختیاری" /></Field>
-            {transportProblems.length > 0 && legs.some((l) => l.transport) && <ul className="mt-3 text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>{transportProblems.map((p) => <li key={p.text}>• {p.text}</li>)}</ul>}
-          </Card>
-        )}
-
-        {step === 4 && (
-          <Card className="p-5">
-            <SectionHead eyebrow="بلیت" title="بلیت هر مسافر در هر مسیر" sub="پس از تأیید مجری طرح، پشتیبانی بلیت‌ها را تهیه و ثبت می‌کند؛ زمان پیشنهادی شما کنار زمان قطعی می‌ماند." />
-            {!tData ? <p className="ms-muted text-[12.5px]">ابتدا مرحلهٔ اول را ذخیره کنید.</p> : !tData.legs.length ? <p className="ms-muted text-[12.5px]">ابتدا مسیرها را در مرحلهٔ ۳ ثبت کنید.</p> : <TicketsPanel legs={tData.legs} participants={tData.participants} tickets={tData.tickets} canEdit={correcting && (!!user?.isAdmin || (!!user?.isAdminAffairs && status !== 'pending_approval'))} />}
-          </Card>
-        )}
-
-        {step === 5 && (
           <>
             <Card className="p-5">
               <SectionHead eyebrow="بازبینی" title="خلاصهٔ درخواست" />
@@ -399,13 +386,25 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
                 <div><dt className="ms-muted text-[11px] font-bold">پروژه</dt><dd className="font-bold">{project?.name ?? '—'}</dd></div>
                 <div><dt className="ms-muted text-[11px] font-bold">محل بازدید</dt><dd className="font-bold">{draft.destination || '—'}</dd></div>
                 <div><dt className="ms-muted text-[11px] font-bold">مسافران</dt><dd className="font-bold">{travellers.map((p) => p.fullName).join('، ')}</dd></div>
+                <div><dt className="ms-muted text-[11px] font-bold">مجری طرح</dt><dd className="font-bold">{people.find((p) => p.id === draft.approverId)?.name ?? '—'}</dd></div>
                 <div><dt className="ms-muted text-[11px] font-bold">اهداف</dt><dd className="font-bold">{faNum(filled.length)} هدف</dd></div>
+                <div><dt className="ms-muted text-[11px] font-bold">افراد مورد ملاقات</dt><dd className="font-bold">{draft.visitees.filter((v) => v.name.trim()).map((v) => v.name).join('، ') || '—'}</dd></div>
                 <div className="sm:col-span-2"><dt className="ms-muted text-[11px] font-bold">مسیرها</dt><dd>{legsSummary}</dd></div>
               </dl>
+              {errors.length === 0 && (basicsErrors().length > 0 || goalErrors().length > 0 || legProblems.length > 0) && (
+                <ul className="mt-4 text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>{[...basicsErrors(), ...goalErrors(), ...legProblems.map((p) => p.text)].map((t) => <li key={t}>• {t}</li>)}</ul>
+              )}
             </Card>
             <Card className="p-5">
-              <SectionHead eyebrow="هزینه" title="اقلام مشمول هزینهٔ مأموریت (پیش‌محاسبه)" sub="بر اساس زمان پیشنهادی؛ پس از ثبت بلیت با زمان قطعی دوباره محاسبه و توسط امور اداری تأیید می‌شود." />
-              <AllowancesPanel missionId={id ?? ''} legs={asLegs} participants={travellers} tickets={tData?.tickets ?? []} rows={tData?.allowances ?? []} rules={tData?.rules ?? DEFAULT_RULES} canEdit={false} canApprove={false} />
+              <SectionHead eyebrow="پس از ارسال" title="مسیر درخواست" />
+              <ol className="ms-ink2 flex flex-col gap-1 text-[12.5px] leading-7">
+                <li>۱. مجری طرح درخواست را بررسی و تأیید می‌کند.</li>
+                {legs.some((l) => l.transport && l.transport !== 'personal_car' && !(l.direction === 'back' && l.deferred)) ? <>
+                  <li>۲. امور اداری فرم درخواست تهیهٔ بلیت را صادر می‌کند؛ این فرم را شما، سپس مجری طرح و امور اداری امضا می‌کنید.</li>
+                  <li>۳. پشتیبانی بلیت یا خودرو را تهیه و ثبت می‌کند و در کارتابل به شما اطلاع داده می‌شود.</li>
+                </> : <li>۲. چون وسیله‌ای برای تهیه نیست، مأموریت بلافاصله برای اجرا آماده می‌شود.</li>}
+                <li>پس از بازدید و تأیید گزارش، کلیم مأموریت اداری محاسبه و توسط امور اداری تأیید می‌شود.</li>
+              </ol>
             </Card>
             <Card className="p-5">
               <SectionHead eyebrow="پیوست" title="مستندات مرتبط" />

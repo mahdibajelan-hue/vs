@@ -23,7 +23,7 @@ export interface Insight {
   weight: number
 }
 
-export const ACTIVE_STATUSES: MissionStatus[] = ['ticketing', 'approved', 'debrief', 'pending_approval', 'report_review', 'ready_for_claim', 'revision_requested', 'returned']
+export const ACTIVE_STATUSES: MissionStatus[] = ['ticket_request', 'ticketing', 'approved', 'debrief', 'pending_approval', 'report_review', 'ready_for_claim', 'revision_requested', 'returned']
 const OPEN_FINDING = (f: Finding) => f.approval !== 'rejected'
 
 export interface Kpis {
@@ -56,7 +56,7 @@ export function computeKpis(p: PortfolioData, today = todayIso()): Kpis {
   return {
     active: m.filter((x) => ACTIVE_STATUSES.includes(x.status)).length,
     awaitingRequestApproval: m.filter((x) => x.status === 'pending_approval').length,
-    awaitingTicket: m.filter((x) => x.status === 'ticketing').length,
+    awaitingTicket: m.filter((x) => x.status === 'ticketing' || x.status === 'ticket_request').length,
     awaitingClaim: m.filter((x) => x.status === 'ready_for_claim').length,
     awaitingReportReview: m.filter((x) => x.status === 'report_review').length,
     completedReports: m.filter((x) => x.status === 'ready_for_claim' || x.status === 'claimed').length,
@@ -198,7 +198,7 @@ export function computeInsights(p: PortfolioData, today = todayIso()): Insight[]
       action: 'از بازدیدکننده بخواهید گزارش‌گیری را شروع کند؛ هرچه دیرتر، جزئیات بیشتری فراموش می‌شود.',
     })
   }
-  const ticketLate = m.filter((x) => x.status === 'ticketing' && x.approvedAt && daysBetween(x.approvedAt.slice(0, 10), today) >= 2 && daysBetween(today, x.startDate) <= 7)
+  const ticketLate = m.filter((x) => (x.status === 'ticketing' || x.status === 'ticket_request') && x.approvedAt && daysBetween(x.approvedAt.slice(0, 10), today) >= 2 && daysBetween(today, x.startDate) <= 7)
   if (ticketLate.length) {
     out.push({
       id: 'ticket-late', tone: 'bad', weight: 92, missionIds: ticketLate.map((x) => x.id),

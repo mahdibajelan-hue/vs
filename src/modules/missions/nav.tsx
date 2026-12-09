@@ -12,7 +12,7 @@ export type View =
   | { kind: 'sets' }
   | { kind: 'roles' }
   | { kind: 'rules' }
-  | { kind: 'print'; id: string; doc: 'cost' | 'ticket' }
+  | { kind: 'print'; id: string; doc: 'cost' | 'ticket'; req?: string }
 
 export interface Nav {
   view: View

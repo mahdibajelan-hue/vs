@@ -1,6 +1,6 @@
 import { faNum, shamsi, todayIso } from '../../lib/fa'
 import { calculateFor, COUNT_LABEL, DIRECTION_LABEL, isOverridden, isTicketed, LODGING_LABEL, TRANSPORT_LABEL, ZERO, type Counts, type Leg, type Participant } from '../../lib/travel'
-import type { FormDoc, FormSignature, SignSlot, TravelData } from '../../repo/travelRepo'
+import type { FormDoc, FormSignature, SignSlot, TicketRequest, TravelData } from '../../repo/travelRepo'
 import type { Mission } from '../../types'
 import { faTime, shiftText } from './inputs'
 import { ticketShift } from '../../lib/travel'
@@ -13,11 +13,14 @@ export const DOC_TITLE: Record<FormDoc, string> = { ticket: 'فرم درخواس
 /** who signs which box, and what the screen lets the viewer do (nothing of this is printed) */
 export interface SignControls { can: (slot: SignSlot) => boolean; mine: (s: FormSignature) => boolean; onSign: (slot: SignSlot) => void; onUnsign: (id: string) => void; busy?: boolean }
 const SLOTS: { slot: SignSlot; label: Record<FormDoc, string> }[] = [
-  { slot: 'requester', label: { ticket: 'متقاضی', claim: 'متقاضی مأموریت' } },
-  { slot: 'manager', label: { ticket: 'مجری طرح', claim: 'مجری طرح (مسئول تأیید)' } },
-  { slot: 'support', label: { ticket: 'پشتیبانی (تهیهٔ بلیت)', claim: 'پشتیبانی' } },
-  { slot: 'admin_affairs', label: { ticket: 'امور اداری', claim: 'امور اداری / مالی' } },
+  { slot: 'requester', label: { ticket: '۱. متقاضی', claim: 'متقاضی مأموریت' } },
+  { slot: 'manager', label: { ticket: '۲. مجری طرح', claim: 'مجری طرح (مسئول تأیید)' } },
+  { slot: 'support', label: { ticket: 'پشتیبانی', claim: 'پشتیبانی' } },
+  { slot: 'admin_affairs', label: { ticket: '۳. امور اداری (ارسال برای پشتیبانی)', claim: 'امور اداری / مالی' } },
 ]
+/** the ticket request is signed by three, in this order; support acts on it, it does not sign it */
+export const TICKET_SLOTS: SignSlot[] = ['requester', 'manager', 'admin_affairs']
+const DOC_SLOTS: Record<FormDoc, SignSlot[]> = { ticket: TICKET_SLOTS, claim: ['requester', 'manager', 'support', 'admin_affairs'] }
 
 const dash = (v: string | null | undefined) => (v && String(v).trim() ? faNum(String(v)) : '—')
 
@@ -68,9 +71,10 @@ function legMeans(l: Leg) {
 }
 
 function Signs({ doc, sigs, ctl }: { doc: FormDoc; sigs: FormSignature[]; ctl?: SignControls }) {
+  const slots = SLOTS.filter((s) => DOC_SLOTS[doc].includes(s.slot))
   return (
-    <div className="signs">
-      {SLOTS.map(({ slot, label }) => {
+    <div className="signs" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>
+      {slots.map(({ slot, label }) => {
         const sg = sigs.find((x) => x.doc === doc && x.slot === slot)
         return (
           <div key={slot}>
@@ -176,31 +180,45 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
           </div>
         )}
         <p className="note" style={{ marginTop: 4 }}>
-          قواعد محاسبه: روز = مدت مأموریت ÷ ۲۴ ساعت {t.rules.dayMode === 'half' ? '(به نیم‌روز)' : '(رو به بالا)'}؛ صبحانه {faNum(t.rules.breakfast.from)}–{faNum(t.rules.breakfast.to)}، ناهار {faNum(t.rules.lunch.from)}–{faNum(t.rules.lunch.to)}، شام {faNum(t.rules.dinner.from)}–{faNum(t.rules.dinner.to)} در هر روزی که بازهٔ وعده با مأموریت هم‌پوشانی دارد؛ عامل اسکان برای هر بار عبور از ساعت {faNum(t.rules.lodgingCheck)} بامداد. پایان مأموریت: {t.rules.endBasis === 'arrival' ? 'زمان رسیدن برگشت' : 'زمان حرکت برگشت'}.
+          قواعد محاسبه: روز = {t.rules.dayMode === 'calendar' ? 'تعداد روزهای تقویمی از شروع تا پایان مأموریت (روز اول و آخر هر دو حساب می‌شوند)' : `مدت مأموریت ÷ ۲۴ ساعت ${t.rules.dayMode === 'half' ? '(به نیم‌روز)' : '(رو به بالا)'}`}؛ صبحانه {faNum(t.rules.breakfast.from)}–{faNum(t.rules.breakfast.to)}، ناهار {faNum(t.rules.lunch.from)}–{faNum(t.rules.lunch.to)}، شام {faNum(t.rules.dinner.from)}–{faNum(t.rules.dinner.to)} در هر روزی که بازهٔ وعده با مأموریت هم‌پوشانی دارد؛ عامل اسکان برای هر بار عبور از ساعت {faNum(t.rules.lodgingCheck)} بامداد. پایان مأموریت: {t.rules.endBasis === 'arrival' ? 'زمان رسیدن برگشت' : 'زمان حرکت برگشت'}.
         </p>
       </section>
 
-      <Signs doc="claim" sigs={t.signatures} ctl={ctl} />
+      <Signs doc="claim" sigs={t.signatures.filter((s) => s.doc === 'claim')} ctl={ctl} />
     </article>
   )
 }
 
-/** «فرم درخواست تهیه بلیت مأموریت اداری» — printable before the tickets exist (request) and after (with the tickets). */
-export function TicketRequestPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?: SignControls }) {
+const REQUEST_STAMP: Record<TicketRequest['status'], [string, string]> = {
+  awaiting_signatures: ['در انتظار امضا (متقاضی، مجری طرح، امور اداری)', '#1d4ed8'],
+  sent: ['ارسال‌شده برای پشتیبانی', '#b45309'],
+  issued: ['بلیت / خودرو تهیه و ثبت شد', '#047857'],
+  cancelled: ['لغوشده', '#6b7280'],
+}
+
+/**
+ * «فرم درخواست تهیه بلیت مأموریت اداری» — one per ticket request (the trip after approval; a later return has its
+ * own form and signatures). Without a request (missions from before the staged workflow) it covers every leg.
+ */
+export function TicketRequestPaper({ m, t, ctl, req }: { m: Mission; t: TravelData; ctl?: SignControls; req?: TicketRequest | null }) {
   const people = [...t.participants].sort((a, b) => (a.role === 'requester' ? -1 : 1) - (b.role === 'requester' ? -1 : 1) || a.sort - b.sort)
-  const issued = t.tickets.length > 0
+  const legs = req ? t.legs.filter((l) => req.directions.includes(l.direction)) : t.legs
+  const sigs = t.signatures.filter((s) => s.doc === 'ticket' && (req ? s.requestId === req.id : !s.requestId))
+  const issued = req ? req.status === 'issued' : t.tickets.length > 0
+  const [stamp, color] = req ? REQUEST_STAMP[req.status] : issued ? ['بلیت‌ها ثبت شده‌اند', '#047857'] : ['درخواست تهیهٔ بلیت', '#1d4ed8']
+  const onlyBack = !!req && req.directions.length === 1 && req.directions[0] === 'back'
   return (
     <article className="ms-a4" aria-label="فرم درخواست تهیه بلیت مأموریت اداری">
-      <Head title={DOC_TITLE.ticket} m={m} docNo={`${m.code}-BL`} />
+      <Head title={onlyBack ? `${DOC_TITLE.ticket} (برگشت)` : DOC_TITLE.ticket} m={m} docNo={req ? `${m.code}-BL-${faNum(req.seq)}` : `${m.code}-BL`} />
       <p className="note" style={{ textAlign: 'center', margin: '-4px 0 6px' }}>
-        وضعیت: <span className="stamp" style={{ color: issued ? '#047857' : '#1d4ed8' }}>{issued ? 'بلیت‌ها ثبت شده‌اند' : 'درخواست تهیهٔ بلیت'}</span>
+        وضعیت: <span className="stamp" style={{ color }}>{stamp}</span>
       </p>
 
       <section className="ms-a4-sec">
         <h2>۱. مشخصات درخواست</h2>
         <KV items={[
           ['متقاضی', m.requesterName], ['پروژه', m.projectName], ['محل بازدید', m.destination || '—'],
-          ['مجری طرح', m.approverName || '—'], ['تاریخ تأیید', m.approvedAt ? shamsi(m.approvedAt) : 'هنوز تأیید نشده'], ['توضیح متقاضی', m.ticketNote || '—'],
+          ['مجری طرح', m.approverName || '—'], ['تاریخ تأیید', m.approvedAt ? shamsi(m.approvedAt) : 'هنوز تأیید نشده'], ['توضیح', req?.note || m.ticketNote || '—'],
         ]} />
       </section>
 
@@ -214,7 +232,7 @@ export function TicketRequestPaper({ m, t, ctl }: { m: Mission; t: TravelData; c
         <table>
           <thead><tr><th>مسیر</th><th>مبدأ ← مقصد</th><th>وسیلهٔ نقلیه</th><th className="ms-c">تاریخ پیشنهادی</th><th className="ms-c">ساعت پیشنهادی</th><th>توضیح</th></tr></thead>
           <tbody>
-            {t.legs.map((l) => (
+            {legs.map((l) => (
               <tr key={l.id}><td>{DIRECTION_LABEL[l.direction]}</td><td>{l.origin || '—'} ← {l.destination || '—'}</td><td>{legMeans(l)}</td><td className="ms-c">{shamsi(l.proposedDate)}</td><td className="ms-c">{faTime(l.proposedTime)}</td><td>{l.note || '—'}</td></tr>
             ))}
           </tbody>
@@ -226,7 +244,7 @@ export function TicketRequestPaper({ m, t, ctl }: { m: Mission; t: TravelData; c
         <table>
           <thead><tr><th>مسیر</th><th>مسافر</th><th>شرکت / شمارهٔ بلیت</th><th className="ms-c">حرکت قطعی</th><th className="ms-c">رسیدن</th><th className="ms-c">صندلی</th><th className="ms-c">مبلغ (ریال)</th><th>اختلاف با پیشنهاد</th></tr></thead>
           <tbody>
-            {t.legs.filter((l) => isTicketed(l.transport)).flatMap((l) => people.map((p) => {
+            {legs.filter((l) => isTicketed(l.transport)).flatMap((l) => people.map((p) => {
               const tk = t.tickets.find((x) => x.legId === l.id && x.participantId === p.id)
               const s = ticketShift(l, tk)
               return (
@@ -239,12 +257,12 @@ export function TicketRequestPaper({ m, t, ctl }: { m: Mission; t: TravelData; c
                 </tr>
               )
             }))}
-            {!t.legs.some((l) => isTicketed(l.transport)) && <tr><td colSpan={8} style={{ textAlign: 'center' }}>هیچ مسیری با هواپیما، قطار یا اتوبوس انجام نمی‌شود.</td></tr>}
+            {!legs.some((l) => isTicketed(l.transport)) && <tr><td colSpan={8} style={{ textAlign: 'center' }}>در این درخواست مسیری با هواپیما، قطار یا اتوبوس نیست؛ خودرو در بند ۳ آمده است.</td></tr>}
           </tbody>
         </table>
       </section>
 
-      <Signs doc="ticket" sigs={t.signatures} ctl={ctl} />
+      <Signs doc="ticket" sigs={sigs} ctl={ctl} />
     </article>
   )
 }

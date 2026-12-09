@@ -147,7 +147,7 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
           ) : view.kind === 'rules' ? (
             <AllowanceRulesPage />
           ) : view.kind === 'print' ? (
-            <PrintPage id={view.id} doc={view.doc} />
+            <PrintPage id={view.id} doc={view.doc} req={view.req} />
           ) : (
             <QuestionSetsPage />
           )}

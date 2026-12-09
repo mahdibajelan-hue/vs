@@ -21,6 +21,14 @@ const KNOWN: Record<string, string> = {
   signature_required: 'ابتدا امضای نمونهٔ خود را در پروفیل کاربری ثبت کنید؛ همان امضا روی فرم درج می‌شود.',
   not_signable: 'فرم مأموریت لغوشده یا ردشده امضا نمی‌شود.',
   comment_required: 'برای بازگشت به مرحلهٔ قبل، دلیل را بنویسید.',
+  signatures_missing: 'هر سه امضای فرم درخواست تهیهٔ بلیت لازم است: متقاضی، مجری طرح و امور اداری.',
+  request_already_sent: 'این فرم درخواست قبلاً برای پشتیبانی ارسال شده و دیگر امضا یا ارسال نمی‌شود.',
+  request_not_sent: 'این درخواست هنوز از طرف امور اداری برای پشتیبانی ارسال نشده است.',
+  request_not_found: 'درخواست تهیهٔ بلیت پیدا نشد.',
+  vehicle_incomplete: 'برای مسیرهای خودرویی، شرکت تأمین‌کنندهٔ خودرو را ثبت کنید.',
+  return_pending: 'بلیت برگشت هنوز درخواست یا تهیه نشده است؛ پیش از ارسال گزارش، برگشت را تعیین کنید.',
+  return_not_deferred: 'برگشت این مأموریت باز نیست؛ زمان برگشت در خود درخواست ثبت شده است.',
+  invalid_transition: 'در وضعیت فعلی مأموریت این کار ممکن نیست.',
   'row-level security': 'برای این کار دسترسی ندارید.',
   not_allowed: 'برای این کار دسترسی ندارید.',
 }
@@ -42,13 +50,34 @@ export interface HrInfo { personnelCode: string; nationalId: string; birthDate: 
 export type FormDoc = 'ticket' | 'claim'
 export type SignSlot = 'requester' | 'manager' | 'support' | 'admin_affairs'
 /** a signature on one of the two official forms (copied from the signer's sample signature when signing) */
-export interface FormSignature { id: string; doc: FormDoc; slot: SignSlot; userId: string; name: string; position: string; image: string; signedAt: string }
-export interface TravelData { participants: Participant[]; legs: Leg[]; tickets: Ticket[]; allowances: Allowance[]; rules: AllowanceRules; log: ChangeRow[]; signatures: FormSignature[] }
+export interface FormSignature { id: string; doc: FormDoc; slot: SignSlot; userId: string; name: string; position: string; image: string; signedAt: string; requestId: string | null }
+export type RequestStatus = 'awaiting_signatures' | 'sent' | 'issued' | 'cancelled'
+/** one «فرم درخواست تهیهٔ بلیت»: the first covers the trip after approval; a later one the open return */
+export interface TicketRequest {
+  id: string; missionId: string; seq: number; directions: Direction[]; status: RequestStatus; note: string
+  createdAt: string; sentAt: string | null; sentBy: string | null; issuedAt: string | null; issuedBy: string | null; issueNote: string
+}
+/** one night's short report during the trip */
+export interface DailyLog { id: string; missionId: string; day: string; done: string; meetings: string; issues: string; decisions: string; tomorrow: string; voice: boolean; updatedAt: string }
+export type DailyLogDraft = Pick<DailyLog, 'day' | 'done' | 'meetings' | 'issues' | 'decisions' | 'tomorrow' | 'voice'>
+export interface TravelData {
+  participants: Participant[]; legs: Leg[]; tickets: Ticket[]; allowances: Allowance[]; rules: AllowanceRules; log: ChangeRow[]
+  signatures: FormSignature[]; requests: TicketRequest[]; dailyLogs: DailyLog[]
+}
 
 const toLeg = (r: Row): Leg => ({
   id: r.id, missionId: r.mission_id, direction: r.direction, origin: r.origin ?? '', destination: r.destination ?? '', transport: r.transport ?? null,
   proposedDate: r.proposed_date ?? null, proposedTime: r.proposed_time ?? null, note: r.note ?? '',
   vehicle: { supplier: r.vehicle?.supplier ?? '', vehicleType: r.vehicle?.vehicleType ?? '', plate: r.vehicle?.plate ?? '', driver: r.vehicle?.driver ?? '' },
+  deferred: !!r.deferred,
+})
+const toRequest = (r: Row): TicketRequest => ({
+  id: r.id, missionId: r.mission_id, seq: r.seq, directions: r.directions ?? [], status: r.status, note: r.note ?? '', createdAt: r.created_at,
+  sentAt: r.sent_at ?? null, sentBy: r.sent_by ?? null, issuedAt: r.issued_at ?? null, issuedBy: r.issued_by ?? null, issueNote: r.issue_note ?? '',
+})
+const toDaily = (r: Row): DailyLog => ({
+  id: r.id, missionId: r.mission_id, day: r.day, done: r.done ?? '', meetings: r.meetings ?? '', issues: r.issues ?? '', decisions: r.decisions ?? '',
+  tomorrow: r.tomorrow ?? '', voice: !!r.voice, updatedAt: r.updated_at,
 })
 const toTicket = (r: Row): Ticket => ({
   id: r.id, missionId: r.mission_id, legId: r.leg_id, participantId: r.participant_id, carrier: r.carrier ?? '', ticketNo: r.ticket_no ?? '', seat: r.seat ?? '',
@@ -70,14 +99,16 @@ export async function saveRules(rules: AllowanceRules): Promise<void> {
 }
 
 export async function loadTravel(missionId: string): Promise<TravelData> {
-  const [ids, legs, tickets, allowances, log, rules, sigs] = await Promise.all([
+  const [ids, legs, tickets, allowances, log, rules, sigs, reqs, days] = await Promise.all([
     supabase.rpc('ms_participant_identity', { p_mission: missionId }),
     supabase.from('ms_legs').select('*').eq('mission_id', missionId),
     supabase.from('ms_tickets').select('*').eq('mission_id', missionId),
     supabase.from('ms_allowances').select('*').eq('mission_id', missionId),
     supabase.from('ms_change_log').select('*').eq('mission_id', missionId).neq('table_name', 'ms_missions').order('at', { ascending: false }).limit(300),
     loadRules(),
-    supabase.from('ms_form_signatures').select('id, doc, slot, user_id, name, position, image, signed_at').eq('mission_id', missionId).is('revoked_at', null),
+    supabase.from('ms_form_signatures').select('id, doc, slot, user_id, name, position, image, signed_at, request_id').eq('mission_id', missionId).is('revoked_at', null),
+    supabase.from('ms_ticket_requests').select('*').eq('mission_id', missionId).order('seq'),
+    supabase.from('ms_daily_logs').select('*').eq('mission_id', missionId).order('day'),
   ])
   fail(ids.error); fail(legs.error)
   return {
@@ -90,12 +121,44 @@ export async function loadTravel(missionId: string): Promise<TravelData> {
     allowances: ((allowances.data ?? []) as Row[]).map(toAllowance),
     rules,
     log: ((log.data ?? []) as Row[]).map((r) => ({ id: r.id, table: r.table_name, rowId: r.row_id, op: r.op, before: r.before, after: r.after, actorId: r.actor_id, at: r.at })),
-    signatures: ((sigs.data ?? []) as Row[]).map((r) => ({ id: r.id, doc: r.doc, slot: r.slot, userId: r.user_id, name: r.name ?? '', position: r.position ?? '', image: r.image, signedAt: r.signed_at })),
+    signatures: ((sigs.data ?? []) as Row[]).map((r) => ({ id: r.id, doc: r.doc, slot: r.slot, userId: r.user_id, name: r.name ?? '', position: r.position ?? '', image: r.image, signedAt: r.signed_at, requestId: r.request_id ?? null })),
+    // before migration 004 the two tables do not exist: the page still works, without the staged ticket requests
+    requests: reqs.error ? [] : ((reqs.data ?? []) as Row[]).map(toRequest),
+    dailyLogs: days.error ? [] : ((days.data ?? []) as Row[]).map(toDaily),
   }
 }
 
-export async function signForm(missionId: string, doc: FormDoc, slot: SignSlot): Promise<void> {
-  const { error } = await supabase.rpc('ms_sign_form', { p_mission: missionId, p_doc: doc, p_slot: slot })
+/** sign a form; a ticket form is signed per request (the first trip, a later return) */
+export async function signForm(missionId: string, doc: FormDoc, slot: SignSlot, requestId?: string | null): Promise<void> {
+  const args: Record<string, unknown> = { p_mission: missionId, p_doc: doc, p_slot: slot }
+  if (requestId) args.p_request = requestId
+  const { error } = await supabase.rpc('ms_sign_form', args)
+  fail(error)
+}
+/** Administrative Affairs send a fully signed ticket request to support */
+export async function sendTicketRequest(requestId: string, note = ''): Promise<void> {
+  const { error } = await supabase.rpc('ms_send_ticket_request', { p_request: requestId, p_note: note })
+  fail(error)
+}
+/** support has booked the tickets / car of a request; the applicant is told in the kartabl */
+export async function issueTicketRequest(requestId: string, note = ''): Promise<void> {
+  const { error } = await supabase.rpc('ms_issue_ticket_request', { p_request: requestId, p_note: note })
+  fail(error)
+}
+/** the applicant fixes the open return and, when it needs a ticket or a car, asks for it */
+export async function requestReturn(missionId: string, p: { date: string; time: string; transport: Transport; note: string }): Promise<void> {
+  const { error } = await supabase.rpc('ms_request_return', { p_mission: missionId, p_date: p.date, p_time: p.time, p_transport: p.transport, p_note: p.note })
+  fail(error)
+}
+
+export async function saveDailyLog(missionId: string, d: DailyLogDraft): Promise<void> {
+  const { error } = await supabase.from('ms_daily_logs').upsert({
+    mission_id: missionId, day: d.day, done: d.done.trim(), meetings: d.meetings.trim(), issues: d.issues.trim(), decisions: d.decisions.trim(), tomorrow: d.tomorrow.trim(), voice: d.voice,
+  }, { onConflict: 'mission_id,day' })
+  fail(error)
+}
+export async function deleteDailyLog(id: string): Promise<void> {
+  const { error } = await supabase.from('ms_daily_logs').delete().eq('id', id)
   fail(error)
 }
 export async function unsignForm(id: string): Promise<void> {
@@ -103,10 +166,12 @@ export async function unsignForm(id: string): Promise<void> {
   fail(error)
 }
 
-export async function saveLeg(missionId: string, l: { direction: Direction; origin: string; destination: string; transport: Transport | null; proposedDate: string | null; proposedTime: string | null; note: string; vehicle: Leg['vehicle'] }): Promise<void> {
+export async function saveLeg(missionId: string, l: { direction: Direction; origin: string; destination: string; transport: Transport | null; proposedDate: string | null; proposedTime: string | null; note: string; vehicle: Leg['vehicle']; deferred?: boolean }): Promise<void> {
+  const open = l.direction === 'back' && !!l.deferred
   const { error } = await supabase.from('ms_legs').upsert({
-    mission_id: missionId, direction: l.direction, origin: l.origin.trim(), destination: l.destination.trim(), transport: l.transport,
-    proposed_date: l.proposedDate, proposed_time: l.proposedTime, note: l.note, vehicle: l.vehicle,
+    mission_id: missionId, direction: l.direction, origin: l.origin.trim(), destination: l.destination.trim(),
+    // an open return keeps only its route and estimated date; time and transport come with the return request
+    transport: open ? null : l.transport, proposed_date: l.proposedDate, proposed_time: open ? null : l.proposedTime, note: l.note, vehicle: l.vehicle, deferred: open,
   }, { onConflict: 'mission_id,direction' })
   fail(error)
 }

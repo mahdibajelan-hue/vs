@@ -39,10 +39,13 @@ export const useNotificationStore = create<NotificationState>()((set, get) => ({
     if (get().loading) return
     set({ loading: true, lastAt: Date.now() })
     try {
-      const [main, fin, land, chg, mat, eng, exe, sv] = await Promise.all([supabase.rpc('my_notifications'), supabase.rpc('my_finance_notifications'), supabase.rpc('my_land_notifications'), supabase.rpc('cm_my_notifications'), supabase.rpc('my_material_notifications'), supabase.rpc('my_engineering_notifications'), supabase.rpc('my_execution_notifications'), supabase.rpc('my_supervision_notifications')])
+      const [mainRaw, fin, land, chg, mat, eng, exe, sv, msn] = await Promise.all([supabase.rpc('my_notifications'), supabase.rpc('my_finance_notifications'), supabase.rpc('my_land_notifications'), supabase.rpc('cm_my_notifications'), supabase.rpc('my_material_notifications'), supabase.rpc('my_engineering_notifications'), supabase.rpc('my_execution_notifications'), supabase.rpc('my_supervision_notifications'), supabase.rpc('my_mission_notifications')])
+      // the missions items come from my_mission_notifications() (by role and stage, with the ticket requests and the nightly
+      // report); the older missions block of my_notifications() is dropped while the new function answers
+      const main = msn.error ? mainRaw : { ...mainRaw, data: ((mainRaw.data as AppNotification[] | null) ?? []).filter((n) => (n as { source?: string }).source !== 'missions') }
       if (main.error && fin.error) throw main.error
       const rank = { warn: 0, action: 1, info: 2 } as const
-      const items = [...((main.data as AppNotification[] | null) ?? []), ...((fin.data as AppNotification[] | null) ?? []), ...((land.data as AppNotification[] | null) ?? []), ...((chg.data as AppNotification[] | null) ?? []), ...((mat.data as AppNotification[] | null) ?? []), ...((eng.data as AppNotification[] | null) ?? []), ...((exe.data as AppNotification[] | null) ?? []), ...((sv.data as AppNotification[] | null) ?? [])].sort((a, b) => rank[a.severity] - rank[b.severity])
+      const items = [...((main.data as AppNotification[] | null) ?? []), ...((fin.data as AppNotification[] | null) ?? []), ...((land.data as AppNotification[] | null) ?? []), ...((chg.data as AppNotification[] | null) ?? []), ...((mat.data as AppNotification[] | null) ?? []), ...((eng.data as AppNotification[] | null) ?? []), ...((exe.data as AppNotification[] | null) ?? []), ...((sv.data as AppNotification[] | null) ?? []), ...((msn.error ? [] : (msn.data as AppNotification[] | null)) ?? [])].sort((a, b) => rank[a.severity] - rank[b.severity])
       set({ items, loadedOnce: true })
       // which project each item belongs to — the radar counts only the chosen project's items
       // (an item's project never changes, so only items not seen before are asked about)

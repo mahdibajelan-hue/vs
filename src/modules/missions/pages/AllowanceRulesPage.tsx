@@ -57,6 +57,7 @@ export function AllowanceRulesPage() {
           <Field label="ساعت سنجش اسکان" hint="هر بار که این ساعت در بازهٔ مأموریت باشد، یک عامل اسکان"><TimeInput value={rules.lodgingCheck} onChange={(v) => setRules({ ...rules, lodgingCheck: v ?? '' })} /></Field>
           <Field label="شمارش روز">
             <select className="ms-select" value={rules.dayMode} onChange={(e) => setRules({ ...rules, dayMode: e.target.value as AllowanceRules['dayMode'] })}>
+              <option value="calendar">روزهای تقویمی از شروع تا پایان (روز اول و آخر هر دو)</option>
               <option value="ceil">هر ۲۴ ساعتِ آغازشده = یک روز</option>
               <option value="half">باقی‌ماندهٔ تا ۱۲ ساعت = نیم‌روز</option>
             </select>

@@ -4,7 +4,9 @@ import { useMissionStore } from '../store/useMissionStore'
 import { useNav } from '../nav'
 import { interviewProgress, topicDef } from '../lib/interviewEngine'
 import { topicTitle } from '../lib/questionSets'
-import { faNum } from '../lib/fa'
+import { faNum, shamsiLong } from '../lib/fa'
+import { NONE, useTravelStore } from '../store/useTravelStore'
+import { digest, prefillTemplate } from '../lib/dailyLogs'
 import { KindBadge, Meter, Pill, ScoreGauge, SeverityDot, TOPIC_ICON } from '../components/ui'
 import { EvidencePanel } from '../components/EvidencePanel'
 import { AttendanceCard } from '../components/AttendanceCard'
@@ -63,8 +65,12 @@ export function InterviewPage({ id }: { id: string }) {
   const bottomRef = useRef<HTMLDivElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
+  // the nightly reports of the trip pre-fill each topic's answer template
+  const nightly = useTravelStore((s) => (s.missionId === id ? s.data?.dailyLogs ?? NONE : NONE))
+  const loadTravel = useTravelStore((s) => s.load)
   useEffect(() => {
     openMission(id)
+    loadTravel(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
@@ -94,13 +100,17 @@ export function InterviewPage({ id }: { id: string }) {
   // Each topic arrives with a pre-filled answer template: put it in the answer box (fresh for every question).
   const pendingId = state?.pending?.id
   const pendingTemplate = state?.pending?.template
+  const pendingKind = state?.pending?.kind
+  const pendingTopic = state?.pending?.topicKey
   useEffect(() => {
     if (pendingTemplate) {
-      setDraft(pendingTemplate)
+      // a topic's first (main) round starts from the nightly notes; the «still missing» round asks only the gaps
+      const lexicon = pendingTopic && sets[0] ? (() => { try { return topicDef(sets[0], pendingTopic).lexicon ?? [] } catch { return [] } })() : []
+      setDraft(pendingKind === 'main' && pendingTopic && nightly.length ? prefillTemplate(pendingTopic, pendingTemplate, nightly, lexicon) : pendingTemplate)
       taRef.current?.scrollTo?.({ top: 0 })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingId])
+  }, [pendingId, nightly.length])
   const progress = state ? interviewProgress(state) : null
 
   const ctx: MissionContext | null = useMemo(() => {
@@ -131,8 +141,8 @@ export function InterviewPage({ id }: { id: string }) {
           ? 'درخواست مأموریت هنوز برای تأیید ارسال نشده است. ابتدا درخواست را ارسال کنید.'
           : m.status === 'pending_approval'
             ? 'درخواست مأموریت هنوز توسط مجری طرح تأیید نشده است. گزارش پس از تأیید و پس از انجام مأموریت قابل ثبت است.'
-            : m.status === 'ticketing'
-              ? 'درخواست شما تأیید شد و منتظر صدور بلیط توسط امور اداری است. پس از صدور بلیط و انجام مأموریت، گزارش را ثبت کنید.'
+            : m.status === 'ticketing' || m.status === 'ticket_request'
+              ? 'درخواست شما تأیید شد و بلیت یا خودروی سفر در حال تهیه است (امور اداری و پشتیبانی). پس از انجام مأموریت، گزارش را ثبت کنید.'
             : m.status === 'report_review' || m.status === 'ready_for_claim' || m.status === 'claimed'
               ? 'گزارش این مأموریت قبلاً ثبت و ارسال شده است.'
               : 'برای این مأموریت امکان ثبت گزارش وجود ندارد.'
@@ -327,6 +337,9 @@ export function InterviewPage({ id }: { id: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="ms-scroll min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6">
         <div className="ms-chat mx-auto max-w-3xl">
+          {nightly.length > 0 && canWrite && (
+            <p className="ms-card-flat mb-3 whitespace-pre-line p-3 text-[12px] leading-7"><b>گزارش‌های شبانه</b>{'\n'}{digest(nightly, (d) => shamsiLong(d))}</p>
+          )}
           {turns.map((t) => (
             <div key={t.id} className={`ms-bubble ${t.role === 'user' ? 'ms-bubble-user' : t.role === 'system' ? 'ms-bubble-system' : `ms-bubble-bot ${t.kind === 'followup' ? 'ms-bubble-follow' : ''}`}`}>
               {t.role === 'assistant' && t.kind === 'followup' && <span className="ms-muted mb-0.5 block text-[10.5px] font-bold">سؤال تکمیلی</span>}

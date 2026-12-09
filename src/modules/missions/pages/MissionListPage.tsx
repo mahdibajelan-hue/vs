@@ -11,9 +11,9 @@ import { MISSION_STATUS_LABEL, VISIT_TYPE_LABEL, type Mission, type MissionStatu
 
 const FILTERS: { key: string; label: string; test: (m: Mission) => boolean }[] = [
   { key: 'all', label: 'همه', test: () => true },
-  { key: 'active', label: 'جاری', test: (m) => ['ticketing', 'approved', 'debrief', 'pending_approval', 'report_review', 'ready_for_claim', 'revision_requested', 'returned'].includes(m.status) },
+  { key: 'active', label: 'جاری', test: (m) => ['ticket_request', 'ticketing', 'approved', 'debrief', 'pending_approval', 'report_review', 'ready_for_claim', 'revision_requested', 'returned'].includes(m.status) },
   { key: 'pending_approval', label: 'منتظر تأیید مجری طرح', test: (m) => m.status === 'pending_approval' },
-  { key: 'ticketing', label: 'منتظر بلیط (امور اداری)', test: (m) => m.status === 'ticketing' },
+  { key: 'ticketing', label: 'منتظر بلیت (اداری / پشتیبانی)', test: (m) => m.status === 'ticketing' || m.status === 'ticket_request' },
   { key: 'report_review', label: 'گزارش منتظر مجری طرح', test: (m) => m.status === 'report_review' },
   { key: 'incomplete', label: 'گزارش ناقص', test: (m) => m.status === 'debrief' || m.status === 'revision_requested' },
   { key: 'claim', label: 'کلیم منتظر امور اداری', test: (m) => m.status === 'ready_for_claim' },

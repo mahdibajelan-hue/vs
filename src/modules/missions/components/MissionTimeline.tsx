@@ -1,13 +1,13 @@
 import type { CSSProperties } from 'react'
-import { Check, FileCheck2, NotebookPen, Plane, Send, UserCheck, Wallet, type LucideIcon } from 'lucide-react'
+import { Check, FileCheck2, NotebookPen, PenLine, Plane, Send, UserCheck, Wallet, type LucideIcon } from 'lucide-react'
 import { STEPS, STEP_OWNER, stepIndex } from '../lib/workflow'
 import type { MissionStatus } from '../types'
 
-/** One icon per workflow step (same order as STEPS): request · executive approval · tickets · visit & report · report approval · claim. */
-const STEP_ICON: LucideIcon[] = [Send, UserCheck, Plane, NotebookPen, FileCheck2, Wallet]
+/** One icon per workflow step (same order as STEPS): request · executive approval · ticket form · tickets · visit & report · report approval · claim. */
+const STEP_ICON: LucideIcon[] = [Send, UserCheck, PenLine, Plane, NotebookPen, FileCheck2, Wallet]
 
 /**
- * The mission's six-step timeline. Done = green with the step's own icon and a tick, current = accent (orange when the
+ * The mission's seven-step timeline. Done = green with the step's own icon and a tick, current = accent (orange when the
  * mission was sent back), upcoming = quiet outline. Motion is state indication only: nodes and connectors stagger in once
  * on mount (transform/opacity), and the current step carries a slow ring. `compact` is the icon-only version for list rows.
  */

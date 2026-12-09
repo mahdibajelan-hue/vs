@@ -47,10 +47,13 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
           <section key={leg.id} className="ms-leg">
             <div className="ms-leg-head">
               <span className="ms-leg-dir">{Icon && <i aria-hidden><Icon size={14} /></i>} مسیر {DIRECTION_LABEL[leg.direction]}: {leg.origin || '—'} ← {leg.destination || '—'}</span>
-              <span className="ms-ink2 text-[11.5px]">پیشنهاد متقاضی: {shamsi(leg.proposedDate)} ساعت {faTime(leg.proposedTime)}{leg.transport ? ` · ${TRANSPORT_LABEL[leg.transport]}` : ''}</span>
+              <span className="ms-ink2 text-[11.5px]">{leg.direction === 'back' && leg.deferred ? `تاریخ تقریبی برگشت: ${shamsi(leg.proposedDate)}` : <>پیشنهاد متقاضی: {shamsi(leg.proposedDate)} ساعت {faTime(leg.proposedTime)}{leg.transport ? ` · ${TRANSPORT_LABEL[leg.transport]}` : ''}</>}</span>
             </div>
 
-            {!leg.transport ? <p className="ms-muted text-[12px]">وسیلهٔ نقلیه تعیین نشده است.</p> : !isTicketed(leg.transport) ? (
+            {leg.direction === 'back' && leg.deferred ? <p className="ms-muted text-[12px]">برگشت باز است؛ بلیت برگشت پس از «درخواست بلیت برگشت» متقاضی تهیه می‌شود.</p>
+              : !leg.transport ? <p className="ms-muted text-[12px]">وسیلهٔ نقلیه تعیین نشده است.</p>
+              : leg.transport === 'personal_car' ? <p className="ms-muted text-[12px]">با خودروی شخصی؛ تهیهٔ بلیت یا خودرو لازم نیست.</p>
+              : !isTicketed(leg.transport) ? (
               car?.legId === leg.id ? (
                 <div className="grid gap-3 sm:grid-cols-4">
                   {([['supplier', 'شرکت تأمین‌کننده'], ['vehicleType', 'نوع خودرو'], ['plate', 'پلاک'], ['driver', 'نام راننده']] as [keyof Vehicle, string][]).map(([k, label]) => (

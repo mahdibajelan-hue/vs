@@ -12,6 +12,9 @@ import { EvidencePanel } from '../components/EvidencePanel'
 import { IntegrityPanel } from '../components/IntegrityPanel'
 import { DeleteMissionButton } from '../components/DeleteMissionButton'
 import { TravelSection, TravelLog } from '../components/travel/TravelSection'
+import { DailyLogCard } from '../components/travel/DailyLogCard'
+import { useTravelStore } from '../store/useTravelStore'
+import { tehranToday } from '../lib/dailyLogs'
 import { EVENT_LABEL, OBJECTIVE_STATUS_LABEL, OBJECTIVE_STATUS_TONE, VISIT_TYPE_LABEL, PRIORITY_LABEL } from '../types'
 import { liveFindings } from '../lib/reportBuilder'
 
@@ -33,6 +36,7 @@ export function MissionDetailPage({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
+  const hasNightly = useTravelStore((s) => s.missionId === id && (s.data?.dailyLogs.length ?? 0) > 0)
   if (!bundle || bundle.mission.id !== id) return null
   const { mission: m, objectives, findings, linked, events, report } = bundle
   const isReq = m.requesterId === user?.id
@@ -109,7 +113,7 @@ export function MissionDetailPage({ id }: { id: string }) {
                 <textarea className="ms-textarea" style={{ minHeight: 64 }} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="مثلاً: معیار تحقق هدف دوم را مشخص‌تر بنویسید" />
               </Field>
               <div className="flex flex-wrap gap-2">
-                <button className="ms-btn ms-btn-primary" disabled={busy} onClick={() => act('approve_request')}><Check size={15} aria-hidden /> {m.needsTicket ? 'تأیید و ارسال به پشتیبانی (بلیت)' : 'تأیید مأموریت'}</button>
+                <button className="ms-btn ms-btn-primary" disabled={busy} onClick={() => act('approve_request')}><Check size={15} aria-hidden /> {m.needsTicket ? 'تأیید و ارسال به امور اداری (فرم بلیت)' : 'تأیید مأموریت'}</button>
                 <button className="ms-btn" disabled={busy || !comment.trim()} onClick={() => act('return_request')}><Pencil size={14} aria-hidden /> برگشت برای اصلاح</button>
                 <button className="ms-btn ms-btn-danger" disabled={busy || !comment.trim()} onClick={() => act('reject_request')}><X size={14} aria-hidden /> رد درخواست</button>
               </div>
@@ -118,7 +122,7 @@ export function MissionDetailPage({ id }: { id: string }) {
 
           {m.status === 'pending_approval' && !isMgr && <p className="ms-ink2 text-[12.5px]">درخواست شما ارسال شده و منتظر تأیید مجری طرح است.</p>}
 
-          {next && !['pending_approval', 'report_review', 'ticketing', 'ready_for_claim'].includes(m.status) && (
+          {next && !['pending_approval', 'report_review', 'ticket_request', 'ticketing', 'ready_for_claim'].includes(m.status) && (
             <div className="flex flex-wrap items-center gap-3">
               <button className="ms-btn ms-btn-primary" onClick={() => go(next.view)}>
                 {m.status === 'approved' || m.status === 'debrief' ? <Play size={15} aria-hidden /> : m.status === 'draft' || m.status === 'returned' ? <Pencil size={14} aria-hidden /> : <Send size={14} aria-hidden />}
@@ -139,7 +143,7 @@ export function MissionDetailPage({ id }: { id: string }) {
             <div><button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'report', id })}><FileText size={14} aria-hidden /> مشاهده گزارش</button></div>
           )}
 
-          {(isReq || isMgr) && ['draft', 'pending_approval', 'returned', 'ticketing', 'approved'].includes(m.status) && (
+          {(isReq || isMgr) && ['draft', 'pending_approval', 'returned', 'ticket_request', 'ticketing', 'approved'].includes(m.status) && (
             <div className="flex flex-wrap gap-2">
               <button className="ms-btn ms-btn-ghost ms-btn-sm" onClick={() => act('cancel', '')} disabled={busy}>لغو مأموریت</button>
             </div>
@@ -149,6 +153,9 @@ export function MissionDetailPage({ id }: { id: string }) {
 
       {/* ---------------------------------------------------------------- travel: route, tickets, allowances */}
       <TravelSection m={m} isReq={isReq} isMgr={isMgr} isAA={isAA} isSup={isAA || !!user?.isSupport} isAdmin={!!user?.isAdmin} busy={busy} comment={comment} setComment={setComment} act={act} />
+
+      {/* ---------------------------------------------------------------- nightly reports during the trip */}
+      {((isReq && ['approved', 'debrief', 'revision_requested'].includes(m.status) && tehranToday() >= m.startDate) || hasNightly) && <DailyLogCard m={m} canWrite={isReq} />}
 
       {/* ---------------------------------------------------------------- issued ticket */}
       {m.ticketIssuedAt && m.needsTicket && m.status !== 'ticketing' && Object.values(m.ticket ?? {}).some(Boolean) && (

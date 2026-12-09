@@ -1,29 +1,37 @@
-import { useEffect } from 'react'
-import { Pencil, Plane, Printer, Route, Undo2, Wrench } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarClock, Check, FileSignature, Pencil, Plane, Printer, Send, Undo2, Wrench } from 'lucide-react'
+import { JalaliDateInput } from '../../platform'
 import { useNav } from '../../nav'
 import { useMissionStore } from '../../store/useMissionStore'
-import { useTravelStore } from '../../store/useTravelStore'
+import { NONE, useTravelStore } from '../../store/useTravelStore'
 import { faNum, shamsi, timeAgoFa } from '../../lib/fa'
-import { isTicketed, missingTickets } from '../../lib/travel'
+import { DIRECTION_LABEL, missingTickets, type Transport } from '../../lib/travel'
+import { issueTicketRequest, requestReturn, sendTicketRequest, type FormSignature, type TicketRequest } from '../../repo/travelRepo'
 import { MISSION_STATUS_LABEL, type Mission, type MissionStatus, type WorkflowAction } from '../../types'
 import { Card, Field, Pill, SectionHead } from '../ui'
 import { LegLine } from './Legs'
 import { TicketsPanel } from './Tickets'
 import { AllowancesPanel } from './Allowances'
+import { TICKET_SLOTS } from './Papers'
+import { TimeInput, TransportCards } from './inputs'
 
-const TICKET_EDIT = ['ticketing', 'approved', 'debrief', 'report_review', 'revision_requested', 'ready_for_claim']
-const NO_ALLOWANCE = ['draft', 'returned', 'rejected', 'cancelled']
+const CLAIM_STAGE: MissionStatus[] = ['ready_for_claim', 'claimed']
+const SLOT_LABEL = { requester: 'متقاضی', manager: 'مجری طرح', admin_affairs: 'امور اداری', support: 'پشتیبانی' } as const
+const REQ_STATUS: Record<TicketRequest['status'], [string, 'warn' | 'info' | 'good' | 'neutral']> = {
+  awaiting_signatures: ['در انتظار امضا', 'warn'], sent: ['نزد پشتیبانی', 'info'], issued: ['تهیه شد', 'good'], cancelled: ['لغوشده', 'neutral'],
+}
 
-/** Route, travellers, tickets and allowances on the mission page, with the support / Administrative Affairs actions. */
 /** one workflow step back (the same mapping as ms_transition('step_back')) */
-export function previousStatus(m: Mission): MissionStatus | null {
+export function previousStatus(m: Mission, hasRequest = false): MissionStatus | null {
   const map: Partial<Record<MissionStatus, MissionStatus>> = {
-    pending_approval: 'returned', ticketing: 'pending_approval', approved: m.needsTicket ? 'ticketing' : 'pending_approval', debrief: 'approved',
+    pending_approval: 'returned', ticket_request: 'pending_approval', ticketing: hasRequest ? 'ticket_request' : 'pending_approval',
+    approved: hasRequest || m.needsTicket ? 'ticketing' : 'pending_approval', debrief: 'approved',
     report_review: 'debrief', revision_requested: 'report_review', ready_for_claim: 'report_review', claimed: 'ready_for_claim',
   }
   return map[m.status] ?? null
 }
 
+/** Route, travellers, the ticket requests (signatures → support → booked), the open return and, after the report, the claim. */
 export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, comment, setComment, act }: {
   m: Mission; isReq: boolean; isMgr: boolean; isAA: boolean; isSup: boolean; isAdmin: boolean; busy: boolean; comment: string; setComment: (v: string) => void
   act: (action: WorkflowAction, c?: string, data?: Record<string, unknown>) => Promise<boolean>
@@ -36,13 +44,15 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, com
   useEffect(() => { load(m.id) }, [m.id, m.status, load])
   if (!data) return null
 
-  const { legs, participants, tickets, allowances, rules } = data
-  const gaps = missingTickets(legs, participants, tickets)
-  const anyTicketed = legs.some((l) => isTicketed(l.transport))
-  const showTickets = legs.length > 0 && (m.status === 'ticketing' || tickets.length > 0 || legs.some((l) => l.transport && !isTicketed(l.transport)))
+  const { legs, participants, tickets, allowances, rules, requests } = data
+  const live = requests.filter((r) => r.status !== 'cancelled')
   const corrector = (isAdmin || isAA) && !['draft', 'cancelled', 'rejected'].includes(m.status)
-  const canTickets = (isSup && TICKET_EDIT.includes(m.status)) || (isAdmin && !['cancelled', 'rejected'].includes(m.status))
-  const prev = previousStatus(m)
+  const prev = previousStatus(m, live.length > 0)
+  const back = legs.find((l) => l.direction === 'back')
+  const returnOpen = !!back?.deferred && ['approved', 'debrief', 'revision_requested'].includes(m.status)
+  // missions from before the staged workflow: tickets straight from support, without a request form
+  const legacyTicketing = m.status === 'ticketing' && live.length === 0
+  const legacyTickets = live.length === 0 && legs.length > 0 && (legacyTicketing || tickets.length > 0)
 
   return (
     <>
@@ -51,8 +61,8 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, com
       <Card className="p-5">
         <SectionHead eyebrow="سفر" title="مسافران و مسیر" action={
           <span className="flex flex-wrap gap-1.5">
-            <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'ticket' })}><Printer size={13} aria-hidden /> فرم درخواست بلیت</button>
-            <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'cost' })}><Printer size={13} aria-hidden /> کلیم مأموریت اداری</button>
+            {(live.length > 0 || legacyTickets) && <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'ticket' })}><Printer size={13} aria-hidden /> فرم درخواست بلیت</button>}
+            {CLAIM_STAGE.includes(m.status) && <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'cost' })}><Printer size={13} aria-hidden /> کلیم مأموریت اداری</button>}
           </span>
         } />
         <div className="grid gap-4 md:grid-cols-2">
@@ -70,10 +80,37 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, com
         {isReq && ['draft', 'returned'].includes(m.status) && <button className="ms-btn ms-btn-sm mt-3" onClick={() => go({ kind: 'form', id: m.id })}><Pencil size={13} aria-hidden /> ویرایش در فرم درخواست</button>}
       </Card>
 
+      {live.map((r) => (
+        <RequestCard key={r.id} m={m} r={r} sigs={data.signatures.filter((s) => s.doc === 'ticket' && s.requestId === r.id)} isReq={isReq} isMgr={isMgr} isAA={isAA} isSup={isSup} isAdmin={isAdmin}
+          busy={busy} comment={comment} setComment={setComment} act={act} />
+      ))}
+
+      {returnOpen && (isReq || isAA || isAdmin) && back && <ReturnCard missionId={m.id} estimate={back.proposedDate} />}
+
+      {legacyTickets && (
+        <Card className="p-5">
+          <SectionHead eyebrow="پشتیبانی" title={legacyTicketing ? 'تهیهٔ بلیت و خودرو' : 'بلیت‌ها و خودرو'} />
+          <TicketsPanel legs={legs} participants={participants} tickets={tickets} canEdit={(isSup && legacyTicketing) || isAdmin} />
+          {legacyTicketing && isSup && (() => {
+            const gaps = missingTickets(legs, participants, tickets)
+            return (
+              <div className="mt-4 flex flex-col gap-3">
+                {gaps.length > 0 && <p className="text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>هنوز بلیت ثبت نشده: {gaps.map((g) => `${DIRECTION_LABEL[g.leg.direction]} (${g.people.map((p) => p.fullName).join('، ')})`).join('؛ ')}</p>}
+                <Field label="توضیح برای متقاضی (اختیاری؛ برای برگشت درخواست الزامی)"><textarea className="ms-textarea" style={{ minHeight: 56 }} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+                <div className="flex flex-wrap gap-2">
+                  <button className="ms-btn ms-btn-primary" disabled={busy || gaps.length > 0} onClick={() => act('issue_ticket', comment)}><Plane size={15} aria-hidden /> بلیت‌ها ثبت شد — اطلاع به متقاضی</button>
+                  <button className="ms-btn" disabled={busy || !comment.trim()} onClick={() => act('return_ticket')}><Pencil size={14} aria-hidden /> برگشت به متقاضی برای اصلاح</button>
+                </div>
+              </div>
+            )
+          })()}
+        </Card>
+      )}
+
       {corrector && (
         <Card className="p-5">
           <SectionHead eyebrow={isAdmin ? 'مدیر سامانه' : 'امور اداری'} title="اصلاح اطلاعات مأموریت" action={<Wrench size={16} className="ms-muted" aria-hidden />} />
-          <p className="ms-ink2 text-[12.5px] leading-7">ساعت و تاریخ حرکت، وسیلهٔ نقلیه، مشخصات خودرو، همراهان و بلیت‌ها را می‌توانید اصلاح کنید. هر اصلاح با نام شما در تاریخچه ثبت می‌شود و امضاهای فرم‌ها را باطل می‌کند تا دوباره امضا شوند.</p>
+          <p className="ms-ink2 text-[12.5px] leading-7">ساعت و تاریخ حرکت، وسیلهٔ نقلیه و همراهان را می‌توانید اصلاح کنید. هر اصلاح با نام شما در تاریخچه ثبت می‌شود و امضاهای فرم‌هایی را که هنوز ارسال نشده‌اند باطل می‌کند تا دوباره امضا شوند.</p>
           <div className="mt-3 flex flex-wrap items-end gap-2">
             {m.status !== 'claimed' && <button className="ms-btn" onClick={() => go({ kind: 'form', id: m.id })}><Pencil size={14} aria-hidden /> ویرایش اطلاعات سفر</button>}
             {m.status === 'claimed' && <p className="ms-muted text-[12px]">مأموریت بسته شده است؛ برای اصلاح ابتدا آن را یک مرحله برگردانید.</p>}
@@ -81,9 +118,9 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, com
           {prev && (
             <div className="mt-4 flex flex-col gap-2 border-t pt-4" style={{ borderColor: 'var(--ms-line)' }}>
               <Field label={`بازگشت به مرحلهٔ «${MISSION_STATUS_LABEL[prev]}» — دلیل (الزامی، برای متقاضی نمایش داده می‌شود)`}>
-                <input className="ms-input" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="مثلاً: ساعت پرواز برگشت تغییر کرد؛ بلیت و کلیم اصلاح و دوباره امضا شود" />
+                <input className="ms-input" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="مثلاً: ساعت پرواز برگشت تغییر کرد؛ فرم بلیت و کلیم اصلاح و دوباره امضا شود" />
               </Field>
-              <button className="ms-btn self-start" disabled={busy || !comment.trim()} onClick={() => { if (confirm(`مأموریت به مرحلهٔ «${MISSION_STATUS_LABEL[prev]}» برگردد؟ امضاهای فرم‌ها باطل می‌شود${['ready_for_claim', 'claimed'].includes(m.status) ? ' و تأیید اقلام هزینه باید دوباره انجام شود' : ''}.`)) void act('step_back') }}>
+              <button className="ms-btn self-start" disabled={busy || !comment.trim()} onClick={() => { if (confirm(`مأموریت به مرحلهٔ «${MISSION_STATUS_LABEL[prev]}» برگردد؟${['ready_for_claim', 'claimed'].includes(m.status) ? ' امضاهای کلیم باطل و تأیید اقلام هزینه باید دوباره انجام شود.' : ''}`)) void act('step_back') }}>
                 <Undo2 size={14} aria-hidden /> بازگشت به مرحلهٔ قبل
               </button>
             </div>
@@ -91,31 +128,127 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, com
         </Card>
       )}
 
-      {showTickets && (
+      {CLAIM_STAGE.includes(m.status) && legs.some((l) => l.transport) && (
         <Card className="p-5">
-          <SectionHead eyebrow="پشتیبانی" title={m.status === 'ticketing' ? 'تهیهٔ بلیت و خودرو' : 'بلیت‌ها و خودرو'} action={m.status === 'ticketing' ? <Pill tone="warn"><Route size={12} aria-hidden /> منتظر تهیهٔ بلیت</Pill> : !anyTicketed ? null : gaps.length ? <Pill tone="warn">بلیت ناقص</Pill> : <Pill tone="good"><Plane size={12} aria-hidden /> ثبت کامل {m.ticketIssuedAt ? shamsi(m.ticketIssuedAt) : ''}</Pill>} />
-          <TicketsPanel legs={legs} participants={participants} tickets={tickets} canEdit={canTickets} />
-          {m.status === 'ticketing' && isSup && (
-            <div className="mt-4 flex flex-col gap-3">
-              {gaps.length > 0 && <p className="text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>هنوز بلیت ثبت نشده: {gaps.map((g) => `${g.leg.direction === 'out' ? 'رفت' : 'برگشت'} (${g.people.map((p) => p.fullName).join('، ')})`).join('؛ ')}</p>}
-              <Field label="توضیح برای متقاضی (اختیاری؛ برای برگشت درخواست الزامی)"><textarea className="ms-textarea" style={{ minHeight: 56 }} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
-              <div className="flex flex-wrap gap-2">
-                <button className="ms-btn ms-btn-primary" disabled={busy || gaps.length > 0} onClick={() => act('issue_ticket', comment)}><Plane size={15} aria-hidden /> بلیت‌ها ثبت شد — تأیید و اطلاع به متقاضی</button>
-                <button className="ms-btn" disabled={busy || !comment.trim()} onClick={() => act('return_ticket')}><Pencil size={14} aria-hidden /> برگشت به متقاضی برای اصلاح</button>
-              </div>
-            </div>
-          )}
-          {m.status === 'ticketing' && !isSup && <p className="ms-ink2 mt-3 text-[12.5px] leading-7">درخواست برای پشتیبانی ارسال شده است؛ پس از تهیه، مشخصات بلیت هر مسافر همین‌جا نمایش داده می‌شود.</p>}
-        </Card>
-      )}
-
-      {legs.some((l) => l.transport) && !NO_ALLOWANCE.includes(m.status) && (m.status !== 'pending_approval' || isMgr || isAA) && (
-        <Card className="p-5">
-          <SectionHead eyebrow="امور اداری" title="اقلام مشمول هزینهٔ مأموریت" sub="محاسبهٔ خودکار از روی بلیت‌ها (یا زمان پیشنهادی تا ثبت بلیت). مقدار محاسبه‌شده و نهایی جداگانه نگه داشته می‌شود." />
-          <AllowancesPanel missionId={m.id} legs={legs} participants={participants} tickets={tickets} rows={allowances} rules={rules} canEdit={isAA || isMgr} canApprove={isAA && !isReq} />
+          <SectionHead eyebrow="امور اداری" title="کلیم مأموریت اداری — اقلام مشمول هزینه" sub="محاسبهٔ خودکار پس از تأیید گزارش: روزها به تقویم، وعده‌ها و اسکان از زمان قطعی بلیت (یا زمان پیشنهادی برای خودرو). امور اداری بررسی، در صورت لزوم اصلاح، تأیید و امضا می‌کند." />
+          <AllowancesPanel missionId={m.id} legs={legs} participants={participants} tickets={tickets} rows={allowances} rules={rules} canEdit={(isAA || isAdmin) && m.status === 'ready_for_claim'} canApprove={isAA && !isReq && m.status === 'ready_for_claim'} />
         </Card>
       )}
     </>
+  )
+}
+
+/** a ticket request: the three signatures, Administrative Affairs sending it, support booking it, the applicant told */
+function RequestCard({ m, r, sigs, isReq, isMgr, isAA, isSup, isAdmin, busy, comment, setComment, act }: {
+  m: Mission; r: TicketRequest; sigs: FormSignature[]; isReq: boolean; isMgr: boolean; isAA: boolean; isSup: boolean; isAdmin: boolean; busy: boolean
+  comment: string; setComment: (v: string) => void; act: (action: WorkflowAction, c?: string) => Promise<boolean>
+}) {
+  const { go } = useNav()
+  const run = useTravelStore((s) => s.run)
+  const data = useTravelStore((s) => s.data)!
+  const people = useMissionStore((s) => s.people)
+  const [note, setNote] = useState('')
+  const [working, setWorking] = useState(false)
+  const legs = data.legs.filter((l) => r.directions.includes(l.direction))
+  const signed = (slot: string) => sigs.find((s) => s.slot === slot)
+  const missing = TICKET_SLOTS.filter((s) => !signed(s))
+  const gaps = missingTickets(legs, data.participants, data.tickets)
+  const carGaps = legs.filter((l) => (l.transport === 'company_car' || l.transport === 'contractor_car') && !l.vehicle.supplier.trim())
+  const dirs = r.directions.map((d) => DIRECTION_LABEL[d]).join(' و ')
+  const [label, tone] = REQ_STATUS[r.status]
+  const mySlot = r.status === 'awaiting_signatures' && ((isReq && !signed('requester')) || (isMgr && !isReq && !signed('manager')) || (isAA && !signed('admin_affairs')))
+  const doIt = async (fn: () => Promise<void>) => { setWorking(true); const ok = await run(fn); setWorking(false); if (ok) { setNote(''); await useMissionStore.getState().openMission(m.id) } }
+  return (
+    <Card className="p-5">
+      <SectionHead
+        eyebrow={r.status === 'sent' ? 'پشتیبانی' : 'امور اداری'}
+        title={`فرم درخواست تهیهٔ بلیت ${faNum(r.seq)} — ${dirs}`}
+        action={<Pill tone={tone}>{label}</Pill>}
+      />
+      <ol className="mb-3 grid gap-2 sm:grid-cols-3" aria-label="امضاهای فرم">
+        {TICKET_SLOTS.map((slot, i) => {
+          const sg = signed(slot)
+          return (
+            <li key={slot} className="flex items-center gap-2 rounded-xl px-3 py-2 text-[12px]" style={{ border: '1px solid var(--ms-line)', background: sg ? 'color-mix(in srgb, var(--ms-good) 10%, transparent)' : 'var(--ms-panel-2)' }}>
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black" style={{ background: sg ? 'var(--ms-good)' : 'var(--ms-line-2)', color: sg ? '#fff' : 'var(--ms-ink-2)' }}>{sg ? <Check size={13} aria-hidden /> : faNum(i + 1)}</span>
+              <span className="min-w-0"><b>{SLOT_LABEL[slot]}</b><br /><span className="ms-muted">{sg ? `${sg.name} · ${timeAgoFa(sg.signedAt)}` : 'امضا نشده'}</span></span>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={`ms-btn ${mySlot ? 'ms-btn-primary' : ''}`} onClick={() => go({ kind: 'print', id: m.id, doc: 'ticket', req: r.id })}>
+          {mySlot ? <FileSignature size={14} aria-hidden /> : <Printer size={14} aria-hidden />} {mySlot ? 'باز کردن فرم و امضا' : 'مشاهده و چاپ فرم'}
+        </button>
+        {r.status === 'awaiting_signatures' && !isAA && <p className="ms-ink2 text-[12px]">پس از سه امضا، امور اداری فرم را برای پشتیبانی می‌فرستد.</p>}
+      </div>
+
+      {r.status === 'awaiting_signatures' && isAA && (
+        <div className="mt-4 flex flex-col gap-2 border-t pt-4" style={{ borderColor: 'var(--ms-line)' }}>
+          {missing.length > 0 && <p className="text-[12px]" style={{ color: 'var(--ms-warn)' }}>امضای {missing.map((s) => SLOT_LABEL[s]).join('، ')} هنوز ثبت نشده است.</p>}
+          <Field label="توضیح برای پشتیبانی (اختیاری)"><input className="ms-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثلاً: پرواز صبح در اولویت است" /></Field>
+          <div className="flex flex-wrap gap-2">
+            <button className="ms-btn ms-btn-primary" disabled={working || missing.length > 0} onClick={() => doIt(() => sendTicketRequest(r.id, note))}><Send size={14} aria-hidden /> ارسال برای پشتیبانی</button>
+            {r.seq === 1 && m.status === 'ticket_request' && <button className="ms-btn" disabled={busy || !comment.trim()} onClick={() => act('return_ticket')}><Pencil size={14} aria-hidden /> برگشت به متقاضی برای اصلاح</button>}
+          </div>
+          {r.seq === 1 && m.status === 'ticket_request' && <Field label="دلیل برگشت به متقاضی (فقط برای برگشت)"><input className="ms-input" value={comment} onChange={(e) => setComment(e.target.value)} /></Field>}
+        </div>
+      )}
+
+      {(r.status === 'sent' || r.status === 'issued') && (
+        <div className="mt-4 flex flex-col gap-3 border-t pt-4" style={{ borderColor: 'var(--ms-line)' }}>
+          <p className="ms-ink2 text-[12px]">
+            {r.sentAt && <>ارسال برای پشتیبانی: {shamsi(r.sentAt)}{r.sentBy ? ` توسط ${people.find((p) => p.id === r.sentBy)?.name ?? 'امور اداری'}` : ''}</>}
+            {r.note && <> · توضیح: {r.note}</>}
+            {r.issuedAt && <> · تهیه شد: {shamsi(r.issuedAt)}</>}
+            {r.issueNote && <> · {r.issueNote}</>}
+          </p>
+          <TicketsPanel legs={legs} participants={data.participants} tickets={data.tickets} canEdit={(isSup && r.status === 'sent') || isAdmin} />
+          {r.status === 'sent' && isSup && (
+            <div className="flex flex-col gap-2">
+              {gaps.length > 0 && <p className="text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>هنوز بلیت ثبت نشده: {gaps.map((g) => `${DIRECTION_LABEL[g.leg.direction]} (${g.people.map((p) => p.fullName).join('، ')})`).join('؛ ')}</p>}
+              {carGaps.length > 0 && <p className="text-[12px]" style={{ color: 'var(--ms-warn)' }}>شرکت تأمین‌کنندهٔ خودروی مسیر {carGaps.map((l) => DIRECTION_LABEL[l.direction]).join(' و ')} را ثبت کنید.</p>}
+              <Field label="توضیح برای متقاضی (اختیاری)"><input className="ms-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثلاً: لطفاً یک ساعت پیش از پرواز در فرودگاه باشید" /></Field>
+              <div className="flex flex-wrap gap-2">
+                <button className="ms-btn ms-btn-primary" disabled={working || gaps.length > 0 || carGaps.length > 0} onClick={() => doIt(() => issueTicketRequest(r.id, note))}><Plane size={14} aria-hidden /> ثبت شد — اطلاع به متقاضی</button>
+                {r.seq === 1 && m.status === 'ticketing' && <button className="ms-btn" disabled={busy || !comment.trim()} onClick={() => act('return_ticket')}><Pencil size={14} aria-hidden /> برگشت به متقاضی برای اصلاح</button>}
+              </div>
+              {r.seq === 1 && m.status === 'ticketing' && <Field label="دلیل برگشت به متقاضی (فقط برای برگشت)"><input className="ms-input" value={comment} onChange={(e) => setComment(e.target.value)} /></Field>}
+            </div>
+          )}
+          {r.status === 'sent' && !isSup && <p className="ms-ink2 text-[12px]">پشتیبانی در حال تهیه است؛ پس از ثبت، مشخصات همین‌جا نمایش داده می‌شود و در کارتابل متقاضی اطلاع داده می‌شود.</p>}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/** the applicant fixes the open return: date, time and transport; a ticket or a car then gets its own request form */
+function ReturnCard({ missionId, estimate }: { missionId: string; estimate: string | null }) {
+  const run = useTravelStore((s) => s.run)
+  const [date, setDate] = useState(estimate ?? '')
+  const [time, setTime] = useState<string | null>(null)
+  const [transport, setTransport] = useState<Transport | null>(null)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ready = !!date && !!time && !!transport
+  return (
+    <Card className="p-5">
+      <SectionHead eyebrow="برگشت" title="درخواست بلیت برگشت" sub={`برگشت این مأموریت باز است${estimate ? ` (تاریخ تقریبی ${shamsi(estimate)})` : ''}. وقتی زمان برگشت معلوم شد، آن را ثبت کنید؛ برای بلیت یا خودرو، فرم درخواست جداگانه با امضاهای خودش صادر می‌شود.`} action={<CalendarClock size={16} className="ms-muted" aria-hidden />} />
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+        <Field label="تاریخ حرکت برگشت *"><JalaliDateInput value={date} onChange={(v) => setDate(v || '')} /></Field>
+        <Field label="ساعت (۲۴ ساعته) *"><TimeInput value={time} onChange={setTime} /></Field>
+      </div>
+      <p className="mb-2 mt-4 text-[12px] font-extrabold">وسیلهٔ نقلیهٔ برگشت</p>
+      <TransportCards name="وسیلهٔ نقلیهٔ برگشت" value={transport} onChange={setTransport} />
+      <Field label="توضیح (اختیاری)" className="mt-3"><input className="ms-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثلاً ترجیح پرواز عصر" /></Field>
+      <button className="ms-btn ms-btn-primary mt-3" disabled={busy || !ready} onClick={async () => {
+        setBusy(true)
+        const ok = await run(() => requestReturn(missionId, { date, time: time!, transport: transport!, note }))
+        setBusy(false)
+        if (ok) await useMissionStore.getState().openMission(missionId)
+      }}><Send size={14} aria-hidden /> {transport === 'personal_car' ? 'ثبت زمان برگشت' : 'ثبت و درخواست بلیت برگشت'}</button>
+    </Card>
   )
 }
 
@@ -131,7 +264,7 @@ const FIELD_LABEL: Record<string, string> = {
 
 /** Field-level change history of the travel records (ms_change_log). */
 export function TravelLog({ missionId }: { missionId: string }) {
-  const log = useTravelStore((s) => (s.missionId === missionId ? s.data?.log ?? [] : []))
+  const log = useTravelStore((s) => (s.missionId === missionId ? s.data?.log ?? NONE : NONE))
   const people = useMissionStore((s) => s.people)
   if (!log.length) return null
   return (

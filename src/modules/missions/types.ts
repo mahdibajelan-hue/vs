@@ -14,6 +14,7 @@ export type MissionStatus =
   | 'pending_approval'
   | 'returned'
   | 'rejected'
+  | 'ticket_request'
   | 'ticketing'
   | 'approved'
   | 'debrief'
@@ -28,7 +29,8 @@ export const MISSION_STATUS_LABEL: Record<MissionStatus, string> = {
   pending_approval: 'در انتظار تأیید مجری طرح',
   returned: 'برگشت‌خورده برای اصلاح',
   rejected: 'ردشده',
-  ticketing: 'در انتظار صدور بلیط (امور اداری)',
+  ticket_request: 'فرم درخواست بلیت — امضا و ارسال (امور اداری)',
+  ticketing: 'در انتظار تهیهٔ بلیت / خودرو (پشتیبانی)',
   approved: 'تأییدشده — آماده اعزام',
   debrief: 'در حال گزارش‌گیری',
   report_review: 'گزارش در انتظار تأیید مجری طرح',
@@ -45,6 +47,7 @@ export const MISSION_STATUS_TONE: Record<MissionStatus, Tone> = {
   pending_approval: 'warn',
   returned: 'warn',
   rejected: 'bad',
+  ticket_request: 'warn',
   ticketing: 'warn',
   approved: 'info',
   debrief: 'accent',
@@ -523,6 +526,8 @@ export const EVENT_LABEL: Record<string, string> = {
   return_report: 'برگشت گزارش برای اصلاح',
   approve_report: 'تأیید نهایی گزارش توسط مجری طرح',
   issue_ticket: 'ثبت بلیت‌ها و تأیید تهیهٔ سفر',
+  send_ticket_request: 'ارسال فرم درخواست بلیت برای پشتیبانی',
+  request_return: 'درخواست بلیت برگشت',
   return_ticket: 'برگشت درخواست بلیت توسط پشتیبانی',
   approve_allowances: 'تأیید اقلام مشمول هزینهٔ مأموریت',
   step_back: 'بازگشت به مرحلهٔ قبل برای اصلاح',

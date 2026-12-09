@@ -7,13 +7,15 @@ import { daysBetween, todayIso } from './fa'
  * The mission workflow and who owns each step:
  *   ۱ کارمند            درخواست مأموریت را ثبت و ارسال می‌کند
  *   ۲ مجری طرح          تأیید اولیه درخواست
- *   ۳ پشتیبانی          بلیت هر مسافر در هر مسیر را تهیه و ثبت می‌کند (امور اداری هم می‌تواند)
- *   ۴ کارمند            پس از بازگشت، گزارش بازدید را ثبت می‌کند
- *   ۵ مجری طرح          تأیید گزارش
- *   ۶ امور اداری        تأیید اقلام مشمول هزینه و کلیم مأموریت
+ *   ۳ امور اداری        فرم درخواست تهیهٔ بلیت را صادر می‌کند؛ متقاضی، مجری طرح و امور اداری امضا می‌کنند و برای پشتیبانی می‌رود
+ *   ۴ پشتیبانی          بلیت یا خودروی هر مسافر در هر مسیر را تهیه و ثبت می‌کند؛ متقاضی در کارتابل باخبر می‌شود
+ *   ۵ کارمند            شب‌ها گزارش کوتاه روز و پس از بازگشت گزارش بازدید را ثبت می‌کند
+ *   ۶ مجری طرح          تأیید گزارش
+ *   ۷ امور اداری        بررسی، تأیید و امضای کلیم مأموریت اداری
+ * A trip by personal car skips ۳ and ۴.
  */
-export const STEPS = ['درخواست', 'تأیید مجری طرح', 'بلیت (پشتیبانی)', 'بازدید و گزارش', 'تأیید گزارش (مجری)', 'کلیم (امور اداری)']
-export const STEP_OWNER = ['کارمند', 'مجری طرح', 'پشتیبانی', 'کارمند', 'مجری طرح', 'امور اداری']
+export const STEPS = ['درخواست', 'تأیید مجری طرح', 'فرم بلیت (اداری)', 'تهیهٔ بلیت (پشتیبانی)', 'بازدید و گزارش', 'تأیید گزارش (مجری)', 'کلیم (امور اداری)']
+export const STEP_OWNER = ['کارمند', 'مجری طرح', 'امور اداری', 'پشتیبانی', 'کارمند', 'مجری طرح', 'امور اداری']
 
 /** Index of the step a mission is currently on (STEPS.length = everything done). */
 export function stepIndex(status: MissionStatus): number {
@@ -23,18 +25,20 @@ export function stepIndex(status: MissionStatus): number {
       return 0
     case 'pending_approval':
       return 1
-    case 'ticketing':
+    case 'ticket_request':
       return 2
+    case 'ticketing':
+      return 3
     case 'approved':
     case 'debrief':
     case 'revision_requested':
-      return 3
-    case 'report_review':
       return 4
-    case 'ready_for_claim':
+    case 'report_review':
       return 5
-    case 'claimed':
+    case 'ready_for_claim':
       return 6
+    case 'claimed':
+      return 7
     default:
       return -1
   }
@@ -52,8 +56,10 @@ export function waitingOn(m: Mission): string | null {
     case 'pending_approval':
     case 'report_review':
       return 'مجری طرح'
+    case 'ticket_request':
+      return 'امضاها و امور اداری'
     case 'ticketing':
-      return 'پشتیبانی / امور اداری'
+      return 'پشتیبانی'
     case 'ready_for_claim':
       return 'امور اداری'
     default:
@@ -67,7 +73,7 @@ export interface NextStep {
   tone: 'accent' | 'warn' | 'good' | 'info'
   hint: string
   /** Whose court the ball is in. */
-  owner: 'requester' | 'manager' | 'adminAffairs'
+  owner: 'requester' | 'manager' | 'adminAffairs' | 'support'
 }
 
 /** What this user can do next with this mission, if anything. */
@@ -76,7 +82,7 @@ export function nextStepFor(m: Mission, user: CurrentUser | null): NextStep | nu
   const isReq = m.requesterId === user.id
   const isMgr = user.isManager || m.approverId === user.id
   const isAA = user.isAdminAffairs
-  const isSup = isAA || !!user.isSupport
+  const isSup = !!user.isSupport
   switch (m.status) {
     case 'draft':
       return isReq ? { label: 'تکمیل و ارسال درخواست', view: { kind: 'form', id: m.id }, tone: 'accent', hint: 'درخواست هنوز ارسال نشده است.', owner: 'requester' } : null
@@ -84,8 +90,12 @@ export function nextStepFor(m: Mission, user: CurrentUser | null): NextStep | nu
       return isReq ? { label: 'اصلاح درخواست', view: { kind: 'form', id: m.id }, tone: 'warn', hint: m.managerComment || m.adminComment || 'درخواست برای اصلاح برگردانده شد.', owner: 'requester' } : null
     case 'pending_approval':
       return isMgr ? { label: 'بررسی درخواست', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: 'منتظر تأیید شما (مجری طرح) است.', owner: 'manager' } : null
+    case 'ticket_request':
+      if (isAA) return { label: 'فرم درخواست بلیت: امضا و ارسال', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: 'فرم را با امضای متقاضی، مجری طرح و امور اداری برای پشتیبانی بفرستید.', owner: 'adminAffairs' }
+      if (isReq || isMgr) return { label: 'امضای فرم درخواست بلیت', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: 'فرم درخواست تهیهٔ بلیت منتظر امضاست.', owner: isReq ? 'requester' : 'manager' }
+      return null
     case 'ticketing':
-      return isSup ? { label: 'تهیه و ثبت بلیت', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: `بلیت ${m.requesterName} از ${m.originCity || 'مبدأ'} به ${m.destinationCity || m.destination || 'مقصد'}${m.companions.length ? ` (+${m.companions.length} همراه)` : ''}`, owner: 'adminAffairs' } : null
+      return isSup || isAA ? { label: 'تهیه و ثبت بلیت / خودرو', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: `سفر ${m.requesterName} از ${m.originCity || 'مبدأ'} به ${m.destinationCity || m.destination || 'مقصد'}${m.companions.length ? ` (+${m.companions.length} همراه)` : ''}`, owner: 'support' } : null
     case 'approved': {
       if (!isReq) return null
       const late = m.endDate < todayIso() ? daysBetween(m.endDate, todayIso()) : 0

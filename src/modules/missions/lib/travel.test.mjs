@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   calculate, calculateFor, checkLegs, checkParticipant, DEFAULT_RULES, isOverridden, missingTickets, missionSpan, normalizeTime,
-  readRules, ticketShift, validNationalId, validPhone,
+  needsService, readRules, ticketShift, validNationalId, validPhone,
 } from './travel.ts'
 
 const M = (date, time) => ({ date, time, source: 'ticket' })
@@ -18,7 +18,7 @@ assert.deepEqual(counts(['2026-12-10', '10:00'], ['2026-12-10', '17:00']), { day
 // ۲. outbound at 19:30 → one dinner on the first evening (rule 1), back the next day at 16:00
 const r2 = calculate(M('2026-12-10', '19:30'), M('2026-12-11', '16:00'))
 assert.equal(r2.counts.dinner, 1); assert.equal(r2.counts.breakfast, 1); assert.equal(r2.counts.lunch, 1)
-assert.equal(r2.counts.lodging, 1, 'the night 10→11 is inside the mission'); assert.equal(r2.counts.days, 1, '20.5 hours is one day')
+assert.equal(r2.counts.lodging, 1, 'the night 10→11 is inside the mission'); assert.equal(r2.counts.days, 2, 'calendar days: 10 and 11')
 assert.ok(r2.lines.some((l) => l.startsWith('2026-12-10') && l.includes('شام')))
 // a departure at 17:00 that ends at 17:30 has no dinner; one that runs to 18:30 has
 assert.equal(counts(['2026-12-10', '08:00'], ['2026-12-10', '17:30']).dinner, 0)
@@ -38,13 +38,15 @@ assert.equal(r4.hours, 61.5)
 // half-day rounding as a setting: 61.5 h → 2.5 days
 assert.equal(calculate(M('2026-12-10', '06:30'), M('2026-12-12', '20:00'), { ...DEFAULT_RULES, dayMode: 'half' }).counts.days, 3, '13.5 h remainder > 12 → a full day')
 assert.equal(calculate(M('2026-12-10', '06:30'), M('2026-12-12', '16:30'), { ...DEFAULT_RULES, dayMode: 'half' }).counts.days, 2.5)
-// days come from hours, not calendar days: 22:00 → next day 08:00 is 10 hours, one day (two calendar days)
-assert.equal(counts(['2026-12-10', '22:00'], ['2026-12-11', '08:00']).days, 1)
+// days are calendar days by default: 22:00 → next day 08:00 touches two days
+assert.equal(counts(['2026-12-10', '22:00'], ['2026-12-11', '08:00']).days, 2)
+// the old hour-based rule is still a setting
+assert.equal(calculate(M('2026-12-10', '22:00'), M('2026-12-11', '08:00'), { ...DEFAULT_RULES, dayMode: 'ceil' }).counts.days, 1)
 
 // ۱۱. across midnight and a Persian month end (1405/09/30 = 2026-12-21 → 1405/10/01): one dinner, one lodging, one breakfast
-assert.deepEqual(counts(['2026-12-21', '21:00'], ['2026-12-22', '08:00']), { days: 1, breakfast: 1, lunch: 0, dinner: 1, lodging: 1 })
+assert.deepEqual(counts(['2026-12-21', '21:00'], ['2026-12-22', '08:00']), { days: 2, breakfast: 1, lunch: 0, dinner: 1, lodging: 1 })
 // across a Gregorian year end too
-assert.deepEqual(counts(['2026-12-31', '20:00'], ['2027-01-01', '13:00']), { days: 1, breakfast: 1, lunch: 1, dinner: 1, lodging: 1 })
+assert.deepEqual(counts(['2026-12-31', '20:00'], ['2027-01-01', '13:00']), { days: 2, breakfast: 1, lunch: 1, dinner: 1, lodging: 1 })
 assert.throws(() => calculate(M('2026-12-10', '10:00'), M('2026-12-10', '09:00')), /بعد از/)
 
 // rules are settings: a later lodging check and a shorter dinner window change the numbers, not the code
@@ -68,7 +70,15 @@ assert.equal(calculateFor(legs, tickets, 'p2').counts.breakfast, 3)
 const miss = missingTickets(legs, people, tickets)
 assert.equal(miss.length, 1); assert.equal(miss[0].leg.id, 'o'); assert.deepEqual(miss[0].people.map((p) => p.id), ['p2'])
 assert.equal(checkLegs(legs).length, 0)
-assert.ok(checkLegs([legs[0], { ...legs[1], vehicle }]).some((p) => p.text.includes('تأمین‌کننده')))
+// the car supplier is recorded by support, not asked of the applicant
+assert.equal(checkLegs([legs[0], { ...legs[1], transport: 'company_car', vehicle }]).length, 0)
+// an open return (one-way ticket) needs only its route and an estimated date
+assert.equal(checkLegs([legs[0], { ...legs[1], deferred: true, proposedTime: null, transport: null }]).length, 0)
+assert.ok(checkLegs([legs[0], { ...legs[1], deferred: true, proposedDate: '' }]).some((p) => p.text.includes('تاریخ تقریبی')))
+assert.ok(checkLegs([legs[0], { ...legs[1], deferred: true, proposedDate: '2026-12-09' }]).some((p) => p.text.includes('بعد از حرکت رفت')))
+// a personal car needs no service from administrative affairs or support
+assert.equal(needsService('personal_car'), false); assert.equal(needsService('air'), true); assert.equal(needsService(null), false)
+assert.equal(readRules({}).dayMode, 'calendar')
 assert.ok(checkLegs([legs[0], { ...legs[1], proposedDate: '2026-12-09' }]).some((p) => p.text.includes('بعد از حرکت رفت')))
 // the end basis «arrival» uses the return ticket's arrival when there is one
 const legsAir = [legs[0], leg('b', 'back', 'air', '2026-12-12', '20:00')]
