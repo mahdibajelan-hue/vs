@@ -6,6 +6,7 @@ import { DIRECTION_LABEL, isTicketed, TRANSPORT_LABEL, type Leg, type Participan
 import { baleSendPhoto, loadCarrierLogos, type TravelData } from '../../repo/travelRepo'
 import type { Mission } from '../../types'
 import { faTime } from './inputs'
+import { code128Widths } from '../../lib/barcode'
 
 /**
  * Tickets shown as boarding passes once support has recorded them — for the applicant, the executive and
@@ -230,10 +231,13 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
             ) : (
               <>
                 <div><dt>{leg.transport === 'air' ? 'پرواز / بلیت' : 'شمارهٔ بلیت'}</dt><dd dir="ltr">{ticket?.ticketNo || '—'}</dd></div>
-                <div><dt>{leg.transport === 'rail' ? 'کوپه / صندلی' : 'صندلی'}</dt><dd dir="ltr" className="is-big">{ticket?.seat || '—'}</dd></div>
+                {leg.transport === 'air'
+                  ? <div className="is-wide ms-pass-notice"><dt>یادآوری</dt><dd>حضور در فرودگاه ۱ ساعت قبل از پرواز الزامی است؛ ضمناً خودروی اداری در مقصد هماهنگ شده است.</dd></div>
+                  : <div><dt>{leg.transport === 'rail' ? 'کوپه / صندلی' : 'صندلی'}</dt><dd dir="ltr" className="is-big">{ticket?.seat || '—'}</dd></div>}
               </>
             )}
           </dl>
+          {!car && <ETicket code={m.code} />}
         </div>
         <div className="ms-pass-stub">
           <span className="ms-pass-code" dir="ltr">{brand.code}</span>
@@ -248,6 +252,24 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
         <button className="ms-btn ms-btn-sm ms-btn-ghost" disabled={busy} onClick={save}><Download size={13} aria-hidden /> ذخیرهٔ تصویر</button>
         {note && <p role={note.ok ? 'status' : 'alert'} className="w-full text-[11.5px]" style={{ color: note.ok ? 'var(--ms-good)' : 'var(--ms-bad)' }}>{note.text}</p>}
       </div>
+    </div>
+  )
+}
+
+/** شناسهٔ الکترونیکی بلیت — a real Code 128 barcode of the mission order number, with the number printed under it */
+function ETicket({ code }: { code: string }) {
+  const widths = code128Widths(code)
+  const total = widths.reduce((a, w) => a + w, 0)
+  let x = 0
+  const bars: { x: number; w: number }[] = []
+  widths.forEach((w, i) => { if (i % 2 === 0) bars.push({ x, w }); x += w })
+  return (
+    <div className="ms-eticket">
+      <div className="ms-eticket-head"><b dir="ltr">E-TICKET</b><span>شناسهٔ الکترونیکی بلیت</span></div>
+      <svg className="ms-eticket-bars" viewBox={`-10 0 ${total + 20} 40`} preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={`بارکد ${code}`}>
+        {bars.map((b) => <rect key={b.x} x={b.x} y={0} width={b.w} height={40} fill="#fff" />)}
+      </svg>
+      <div className="ms-eticket-no"><span>شمارهٔ حکم مأموریت</span><b dir="ltr">{code}</b></div>
     </div>
   )
 }
