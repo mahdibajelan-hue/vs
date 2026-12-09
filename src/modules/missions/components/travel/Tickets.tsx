@@ -9,7 +9,7 @@ import { Field, Pill } from '../ui'
 import { faTime, shiftText, TimeInput, TRANSPORT_ICON } from './inputs'
 
 type Draft = Omit<Ticket, 'id'>
-const blank = (leg: Leg, p: Participant): Draft => ({ missionId: leg.missionId, legId: leg.id, participantId: p.id, carrier: '', ticketNo: '', seat: '', departDate: leg.proposedDate, departTime: null, arriveDate: null, arriveTime: null, price: null, filePath: null, note: '' })
+const blank = (leg: Leg, p: Participant): Draft => ({ missionId: leg.missionId, legId: leg.id, participantId: p.id, carrier: '', ticketNo: '', flightNo: '', seat: '', departDate: leg.proposedDate, departTime: null, arriveDate: null, arriveTime: null, price: null, filePath: null, note: '' })
 
 /**
  * Tickets per person per leg. The proposed time of the leg stays visible next to the ticket's actual time, and the
@@ -96,7 +96,8 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
                           <div className="grid gap-3 py-2 sm:grid-cols-4">
                             <p className="text-[12.5px] font-extrabold sm:col-span-4">بلیت {p.fullName}</p>
                             <Field label="شرکت حمل‌ونقل"><input className="ms-input" value={edit.carrier} onChange={(e) => setEdit({ ...edit, carrier: e.target.value })} placeholder="مثلاً ایران‌ایر / رجا" /></Field>
-                            <Field label="شمارهٔ بلیت / پرواز"><input className="ms-input" dir="ltr" value={edit.ticketNo} onChange={(e) => setEdit({ ...edit, ticketNo: e.target.value })} /></Field>
+                            {leg.transport === 'air' && <Field label="شمارهٔ پرواز"><input className="ms-input" dir="ltr" value={edit.flightNo} placeholder="W5-1072" onChange={(e) => setEdit({ ...edit, flightNo: e.target.value })} /></Field>}
+                            <Field label="شمارهٔ بلیت"><input className="ms-input" dir="ltr" value={edit.ticketNo} onChange={(e) => setEdit({ ...edit, ticketNo: e.target.value })} /></Field>
                             <Field label="صندلی / کوپه"><input className="ms-input" dir="ltr" value={edit.seat} onChange={(e) => setEdit({ ...edit, seat: e.target.value })} /></Field>
                             <Field label="مبلغ (ریال)"><input className="ms-input ms-money" dir="ltr" inputMode="numeric" value={edit.price != null ? faNum(edit.price.toLocaleString('en-US')).replace(/,/g, '٬') : ''} onChange={(e) => { const d = e.target.value.replace(/[^\d۰-۹]/g, '').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))); setEdit({ ...edit, price: d ? Number(d) : null }) }} /></Field>
                             <Field label="تاریخ حرکت *"><JalaliDateInput value={edit.departDate ?? ''} onChange={(v) => setEdit({ ...edit, departDate: v || null })} /></Field>
@@ -123,7 +124,7 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
                       ) : (
                         <tr key={p.id}>
                           <td><b>{p.fullName || '—'}</b>{p.role === 'requester' && <span className="ms-muted"> (متقاضی)</span>}</td>
-                          <td>{t ? <span dir="auto">{[t.carrier, t.ticketNo].filter(Boolean).join(' · ') || '—'}</span> : <Pill tone="warn">ثبت نشده</Pill>}</td>
+                          <td>{t ? <span dir="auto">{[t.carrier, t.flightNo && `پرواز ${t.flightNo}`, t.ticketNo].filter(Boolean).join(' · ') || '—'}</span> : <Pill tone="warn">ثبت نشده</Pill>}</td>
                           <td className="whitespace-nowrap">{t ? `${shamsi(t.departDate)} ${faTime(t.departTime)}` : '—'}</td>
                           <td className="whitespace-nowrap">{t?.arriveDate ? `${shamsi(t.arriveDate)} ${faTime(t.arriveTime)}` : '—'}</td>
                           <td dir="auto">{t?.seat || '—'}</td>

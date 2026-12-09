@@ -87,7 +87,7 @@ const toDaily = (r: Row): DailyLog => ({
   tomorrow: r.tomorrow ?? '', voice: !!r.voice, updatedAt: r.updated_at,
 })
 const toTicket = (r: Row): Ticket => ({
-  id: r.id, missionId: r.mission_id, legId: r.leg_id, participantId: r.participant_id, carrier: r.carrier ?? '', ticketNo: r.ticket_no ?? '', seat: r.seat ?? '',
+  id: r.id, missionId: r.mission_id, legId: r.leg_id, participantId: r.participant_id, carrier: r.carrier ?? '', ticketNo: r.ticket_no ?? '', flightNo: r.flight_no ?? '', seat: r.seat ?? '',
   departDate: r.depart_date ?? null, departTime: r.depart_time ?? null, arriveDate: r.arrive_date ?? null, arriveTime: r.arrive_time ?? null,
   price: r.price == null ? null : Number(r.price), filePath: r.file_path ?? null, note: r.note ?? '',
 })
@@ -223,7 +223,7 @@ export async function removeCompanion(id: string): Promise<void> {
 
 export async function saveTicket(t: Omit<Ticket, 'id'> & { id?: string }): Promise<void> {
   const row = {
-    mission_id: t.missionId, leg_id: t.legId, participant_id: t.participantId, carrier: t.carrier, ticket_no: t.ticketNo, seat: t.seat,
+    mission_id: t.missionId, leg_id: t.legId, participant_id: t.participantId, carrier: t.carrier, ticket_no: t.ticketNo, flight_no: t.flightNo, seat: t.seat,
     depart_date: t.departDate, depart_time: t.departTime, arrive_date: t.arriveDate, arrive_time: t.arriveTime, price: t.price, file_path: t.filePath, note: t.note,
   }
   const { error } = await supabase.from('ms_tickets').upsert(row, { onConflict: 'leg_id,participant_id' })
@@ -287,7 +287,9 @@ export const baleStatus = () => bale<BaleStatus>({ action: 'status' })
 export const baleLink = () => bale<{ linked: boolean; baleName: string }>({ action: 'link' })
 export const baleTest = () => bale<{ sent: boolean }>({ action: 'test' })
 /** send one card image to people of the mission (default: the applicant); returns who got it and who has not linked Bale */
-export const baleSendPhoto = (missionId: string, image: string, caption: string, to?: string[]) => bale<{ sent: string[]; notLinked: string[] }>({ action: 'send_photo', missionId, image, caption, to })
+/** one travel card to Bale; ticketId adds the scanned original of that ticket when there is one, greet sends the greeting first */
+export const baleSendPhoto = (missionId: string, image: string, caption: string, to?: string[], opts: { ticketId?: string; greet?: boolean | string[] } = {}) =>
+  bale<{ sent: string[]; notLinked: string[] }>({ action: 'send_photo', missionId, image, caption, to, ticketId: opts.ticketId, greet: opts.greet ?? false })
 export interface BaleRecipient { userId: string; name: string; linked: boolean }
 export async function baleRecipients(missionId: string): Promise<BaleRecipient[]> {
   const { data, error } = await supabase.rpc('ms_bale_recipients', { p_mission: missionId })

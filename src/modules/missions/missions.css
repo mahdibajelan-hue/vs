@@ -819,7 +819,7 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 /* ---- boarding passes: carrier band with logo, a patterned body, bold route, a perforated stub with QR ---- */
 .ms-passbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 .ms-passbar-all, .ms-pass-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
-.ms-passes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
+.ms-passes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 360px)); gap: 14px; align-items: start; }
 .ms-pass-wrap { display: flex; flex-direction: column; gap: 8px; border-radius: 22px; padding: 3px; transition: box-shadow 200ms var(--ms-ease-out); }
 .ms-pass-wrap.is-picked { box-shadow: 0 0 0 2px var(--ms-accent); }
 .ms-pass {
@@ -890,7 +890,8 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 @media (max-width: 460px) { .ms-pass { grid-template-columns: 1fr 76px; } .ms-pass-route b { font-size: 17px; } }
 
 /* flight card: the reminder in place of the seat, and the e-ticket barcode strip at the foot of the card */
-.ms-pass-grid .ms-pass-notice dd { white-space: normal; font-size: 11px; font-weight: 800; line-height: 1.75; color: color-mix(in srgb, var(--b1) 80%, #0f172a); }
+.ms-pass-grid .ms-pass-notice { margin-top: 2px; }
+.ms-pass-grid .ms-pass-notice dd { white-space: normal; text-align: center; font-size: 10px; font-weight: 800; line-height: 1.85; color: color-mix(in srgb, var(--b1) 80%, #0f172a); }
 .ms-eticket { margin: 10px 12px 0; padding-top: 8px; border-top: 1.5px dashed #cbd5e1; color: #334155; }
 .ms-eticket-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; }
 .ms-eticket-head b { color: var(--b1); font-weight: 900; font-size: 10.5px; }

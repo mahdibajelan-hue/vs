@@ -77,6 +77,8 @@ export interface Ticket {
   participantId: string
   carrier: string
   ticketNo: string
+  /** flight number (air only), apart from the ticket number */
+  flightNo: string
   seat: string
   departDate: string | null
   departTime: string | null

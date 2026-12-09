@@ -89,13 +89,15 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
   /** each card goes to the applicant and to the traveller on it (when they have an account) */
   async function sendPicked() {
     setBusy(true); setReport(null)
-    const sent = new Map<string, number>(), missing = new Set<string>()
+    const sent = new Map<string, number>(), missing = new Set<string>(), greeted = new Set<string>()
     try {
       for (const d of passes.filter((p) => picked.has(p.key))) {
         const el = nodes.current.get(d.key)
         if (!el) continue
         const to = [...new Set([m.requesterId, ...(d.person.userId ? [d.person.userId] : [])])]
-        const r = await baleSendPhoto(m.id, await cardImage(el), passSummary(m, d, others), to)
+        const greet = to.filter((id) => !greeted.has(id))
+        greet.forEach((id) => greeted.add(id))
+        const r = await baleSendPhoto(m.id, await cardImage(el), passSummary(m, d, others), to, { ticketId: d.ticket?.id, greet })
         r.sent.forEach((n) => sent.set(n, (sent.get(n) ?? 0) + 1))
         r.notLinked.forEach((n) => missing.add(n))
       }
@@ -143,7 +145,7 @@ function passSummary(m: Mission, d: PassData, others: number): string {
     `${leg.origin} ← ${leg.destination}`,
     `${shamsiLong(ticket?.departDate ?? leg.proposedDate)} ساعت ${faTime(ticket?.departTime ?? leg.proposedTime)}`,
     car ? [leg.vehicle.supplier, leg.vehicle.vehicleType, leg.vehicle.plate && `پلاک ${leg.vehicle.plate}`, leg.vehicle.driver && `راننده: ${leg.vehicle.driver}`].filter(Boolean).join(' · ')
-      : [brand.name, ticket?.ticketNo && `شماره ${ticket.ticketNo}`, ticket?.seat && `صندلی ${ticket.seat}`].filter(Boolean).join(' · '),
+      : [brand.name, ticket?.flightNo && `پرواز ${ticket.flightNo}`, ticket?.ticketNo && `بلیت ${ticket.ticketNo}`, ticket?.seat && `صندلی ${ticket.seat}`].filter(Boolean).join(' · '),
     `مسافر: ${person.fullName}${car && others > 0 ? ` و ${faNum(others)} همراه` : ''}`,
   ].join('\n')
 }
@@ -173,7 +175,7 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
     setBusy(true); setNote(null)
     try {
       const to = [...new Set([m.requesterId, ...(person.userId ? [person.userId] : [])])]
-      const r = await baleSendPhoto(m.id, await cardImage(ref.current), summary, to)
+      const r = await baleSendPhoto(m.id, await cardImage(ref.current), summary, to, { ticketId: ticket?.id, greet: true })
       setNote({ ok: r.sent.length > 0, text: [r.sent.length ? `فرستاده شد برای ${r.sent.join('، ')}.` : '', r.notLinked.length ? `${r.notLinked.join('، ')} هنوز حساب بله را وصل نکرده‌اند.` : ''].filter(Boolean).join(' ') })
     } catch (e) { setNote({ ok: false, text: e instanceof Error ? e.message : String(e) }) } finally { setBusy(false) }
   }
@@ -225,10 +227,18 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
               </>
             ) : (
               <>
-                <div><dt>{leg.transport === 'air' ? 'پرواز / بلیت' : 'شمارهٔ بلیت'}</dt><dd dir="ltr">{ticket?.ticketNo || '—'}</dd></div>
-                {leg.transport === 'air'
-                  ? <div className="is-wide ms-pass-notice"><dt>یادآوری</dt><dd>حضور در فرودگاه ۱ ساعت قبل از پرواز الزامی است؛ ضمناً خودروی اداری در مقصد هماهنگ شده است.</dd></div>
-                  : <div><dt>{leg.transport === 'rail' ? 'کوپه / صندلی' : 'صندلی'}</dt><dd dir="ltr" className="is-big">{ticket?.seat || '—'}</dd></div>}
+                {leg.transport === 'air' ? (
+                  <>
+                    <div><dt>شمارهٔ پرواز</dt><dd dir="ltr">{ticket?.flightNo || '—'}</dd></div>
+                    <div className="is-wide"><dt>شمارهٔ بلیت</dt><dd dir="ltr">{ticket?.ticketNo || '—'}</dd></div>
+                    <div className="is-wide ms-pass-notice"><dd>حضور در فرودگاه ۱ ساعت قبل از پرواز الزامی است.<br />ضمناً خودروی اداری در مقصد هماهنگ شده است.</dd></div>
+                  </>
+                ) : (
+                  <>
+                    <div><dt>شمارهٔ بلیت</dt><dd dir="ltr">{ticket?.ticketNo || '—'}</dd></div>
+                    <div><dt>{leg.transport === 'rail' ? 'کوپه / صندلی' : 'صندلی'}</dt><dd dir="ltr" className="is-big">{ticket?.seat || '—'}</dd></div>
+                  </>
+                )}
               </>
             )}
           </dl>

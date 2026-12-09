@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chatName, faDate, isBareStart, issueMessage, startCode } from '../../../../supabase/functions/bale-bot/logic.ts'
+import { chatName, faDate, isBareStart, issueMessage, startCode, TICKET_GREETING, ticketFileKind } from '../../../../supabase/functions/bale-bot/logic.ts'
 
 // the link code after /start (case-folded); anything else is not a link
 assert.equal(startCode('/start ab12cd34ef'), 'ab12cd34ef')
@@ -23,4 +23,11 @@ assert.ok(msg.includes('ساعت ۰۷:۴۰ (رسیدن ۰۸:۵۵)'))
 assert.ok(msg.includes('ماهان · شماره W5 1072 · صندلی 14C'))
 assert.ok(msg.includes('برگشت: اهواز ← تهران · سواری شرکتی'))
 assert.ok(msg.includes('پلاک ۱۲ب۳۴۵ · راننده: کریمی'))
+// the greeting, and how a scanned ticket file is sent
+assert.ok(TICKET_GREETING.startsWith('همکار گرامی، سلام\n🎫 بلیت مأموریت اداری شما صادر و ارسال شد.'))
+assert.ok(TICKET_GREETING.endsWith('سفری ایمن، سلامت و خاطره‌انگیز آرزو داریم.'))
+assert.deepEqual(ticketFileKind('m1/abc.PDF'), { method: 'sendDocument', field: 'document', type: 'application/pdf', name: 'ticket.pdf' })
+assert.deepEqual(ticketFileKind('m1/abc.jpg'), { method: 'sendPhoto', field: 'photo', type: 'image/jpeg', name: 'ticket.jpg' })
+assert.equal(ticketFileKind('m1/abc.png').type, 'image/png')
+
 console.log('missions bale bot: all assertions passed')

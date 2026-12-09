@@ -38,3 +38,19 @@ export function issueMessage(code: string, project: string, lines: TicketLine[])
   out.push('\nکارت سفر در سامانهٔ مأموریت قابل مشاهده است.')
   return out.filter((s) => s !== '').join('\n')
 }
+
+/** the greeting each traveller gets in Bale with their ticket */
+export const TICKET_GREETING = [
+  'همکار گرامی، سلام',
+  '🎫 بلیت مأموریت اداری شما صادر و ارسال شد.',
+  'امیدواریم در کنار انجام موفقیت‌آمیز وظایف اداری و مأموریتی، لحظات خوبی را تجربه کنید و حضورتان در مسیر اجرای پروژه‌ها، گامی مؤثر در توسعه زیرساخت‌های انرژی و آبادانی ایران عزیز باشد.',
+  'از طرف «شرکت مهندسی و توسعه گاز»، برایتان سفری ایمن، سلامت و خاطره‌انگیز آرزو داریم.',
+].join('\n')
+
+/** a stored ticket file → how Bale should get it: a picture as a photo, anything else (PDF) as a document */
+export function ticketFileKind(path: string): { method: 'sendPhoto' | 'sendDocument'; field: 'photo' | 'document'; type: string; name: string } {
+  const ext = (path.split('.').pop() ?? '').toLowerCase()
+  const name = `ticket.${ext || 'pdf'}`
+  if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return { method: 'sendPhoto', field: 'photo', type: ext === 'jpg' ? 'image/jpeg' : `image/${ext}`, name }
+  return { method: 'sendDocument', field: 'document', type: ext === 'pdf' ? 'application/pdf' : 'application/octet-stream', name }
+}

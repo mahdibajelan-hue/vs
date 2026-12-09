@@ -44,3 +44,4 @@ supabase/missions/006_bale_links.sql
 supabase/missions/007_carrier_logos_bale_recipients.sql
 supabase/missions/008_cost_rates_claim_amounts.sql
 supabase/supervision/013_unlink_admin_from_demo.sql
+supabase/missions/009_ticket_flight_no.sql

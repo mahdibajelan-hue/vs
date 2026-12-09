@@ -4,12 +4,12 @@
 //                       deploy/server/function-secret.sh BALE_BOT_TOKEN (never stored in the database or the code)
 //   BALE_BOT_USERNAME   optional, default igedc_mission_bot
 //
-// Actions (POST JSON, signed-in user): status · link · test · send_photo {missionId, image, caption, to?: user ids} · notify_issue {requestId}
+// Actions (POST JSON, signed-in user): status · link · test · send_photo {missionId, image, caption, to?: user ids, ticketId?, greet?} · notify_issue {requestId}
 // Linking uses getUpdates (no public webhook is needed): the user taps «شروع» on ble.ir/<bot>?start=<code>, then the app
 // calls «link»; every pending «/start <code>» is matched to its one-time code (ms_bale_new_code) and the updates are confirmed.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { chatName, isBareStart, issueMessage, startCode, type BaleUpdate, type TicketLine } from './logic.ts'
+import { chatName, isBareStart, issueMessage, startCode, TICKET_GREETING, ticketFileKind, type BaleUpdate, type TicketLine } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -94,19 +94,34 @@ Deno.serve(async (req) => {
       if (!to.length) return json({ error: 'not_allowed' }, 403)
       const bytes = Uint8Array.from(atob(image.replace(/^data:image\/\w+;base64,/, '')), (c) => c.charCodeAt(0))
       if (bytes.length < 100 || bytes.length > 8_000_000) return json({ error: 'bad_image' }, 400)
+      // the scanned original of the ticket, when support attached one (ms-tickets bucket), goes along with the card
+      let scan: { bytes: Blob; kind: ReturnType<typeof ticketFileKind> } | null = null
+      if (body.ticketId) {
+        const { data: t } = await db.from('ms_tickets').select('mission_id, file_path').eq('id', String(body.ticketId)).maybeSingle()
+        if (t && t.mission_id === missionId && t.file_path) {
+          const { data: f } = await db.storage.from('ms-tickets').download(t.file_path)
+          if (f && f.size > 0 && f.size < 20_000_000) { const kind = ticketFileKind(t.file_path); scan = { bytes: new Blob([await f.arrayBuffer()], { type: kind.type }), kind } }
+        }
+      }
+      async function upload(method: string, chatId: number, field: string, file: Blob, name: string, cap: string) {
+        const form = new FormData()
+        form.append('chat_id', String(chatId))
+        if (cap) form.append('caption', cap)
+        form.append(field, file, name)
+        const r = await fetch(api(method), { method: 'POST', body: form })
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok || j.ok === false) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
+      }
       const { data: profs } = await db.from('profiles').select('id, full_name').in('id', to)
       const nameOf = (id: string) => (profs ?? []).find((p) => p.id === id)?.full_name || 'کاربر'
       const sent: string[] = [], notLinked: string[] = []
       for (const id of to) {
         const l = await linkOf(id)
         if (!l) { notLinked.push(nameOf(id)); continue }
-        const form = new FormData()
-        form.append('chat_id', String(l.chat_id))
-        form.append('caption', caption)
-        form.append('photo', new Blob([bytes], { type: 'image/png' }), 'travel-card.png')
-        const r = await fetch(api('sendPhoto'), { method: 'POST', body: form })
-        const j = await r.json().catch(() => ({}))
-        if (!r.ok || j.ok === false) throw new Error(`bale_sendPhoto_failed: ${j.description ?? r.status}`)
+        // greet: true greets everyone the card goes to; a list of user ids greets only those (a batch greets each person once)
+        if (body.greet === true || (Array.isArray(body.greet) && (body.greet as unknown[]).map(String).includes(id))) await send(l.chat_id, TICKET_GREETING)
+        await upload('sendPhoto', l.chat_id, 'photo', new Blob([bytes], { type: 'image/png' }), 'travel-card.png', caption)
+        if (scan) await upload(scan.kind.method, l.chat_id, scan.kind.field, scan.bytes, scan.kind.name, 'اصل بلیت')
         sent.push(nameOf(id))
       }
       return json({ sent, notLinked })
