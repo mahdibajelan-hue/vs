@@ -34,7 +34,7 @@ export const LODGING_LABEL: Record<LodgingType, string> = { hotel: 'هتل (شخ
 /** the lodging options in two groups, as the company records them */
 export const LODGING_GROUPS: { label: string; types: LodgingType[] }[] = [
   { label: 'شخصی', types: ['hotel'] },
-  { label: 'تسهیلات شرکتی', types: ['company_facility', 'dormitory', 'caravan', 'guesthouse'] },
+  { label: 'تسهیلات شرکتی', types: ['guesthouse', 'dormitory', 'caravan'] },
 ]
 
 export interface Vehicle { supplier: string; vehicleType: string; plate: string; driver: string }

@@ -201,6 +201,20 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
           </tbody>
         </table>
         {money.some((x) => x.a.missing.length) && <p className="note" style={{ marginTop: 4, color: '#b45309' }}>{[...new Set(money.flatMap((x) => x.a.missing))].join(' ')}</p>}
+        {money.some((x) => x.a.transfers?.length) && (
+          <>
+            <h3 style={{ fontSize: 11.5, fontWeight: 800, margin: '8px 0 4px' }}>ریز ایاب‌وذهاب درون‌شهری</h3>
+            <table>
+              <thead><tr><th>نام</th><th>مسیر</th><th>شرح جابه‌جایی</th><th>شهر</th><th className="ms-c">مبلغ (ریال)</th></tr></thead>
+              <tbody>
+                {money.flatMap(({ p, a }) => (a.transfers ?? []).map((x, i) => (
+                  <tr key={`${p.id}${i}`}><td>{i === 0 ? <b>{p.fullName}</b> : ''}</td><td>{DIRECTION_LABEL[x.direction]}</td><td>{x.label.replace(/\s*\([^)]*\)$/, '')}</td><td>{x.city || '—'}</td><td className="ms-c">{rial(x.amount)}</td></tr>
+                )))}
+                <tr><td colSpan={4}><b>جمع ایاب‌وذهاب درون‌شهری</b></td><td className="ms-c" style={{ fontWeight: 900 }}>{rial(money.reduce((s, x) => s + x.a.transfer, 0))}</td></tr>
+              </tbody>
+            </table>
+          </>
+        )}
         <p className="note" style={{ marginTop: 4 }}>نرخ‌های سال {faNum(money[0]?.a.year ?? '—')} از «تنظیمات»؛ اسکان به نرخ شهر مقصد ({money[0]?.a.lodgingCity || '—'})، ایاب‌وذهاب درون‌شهری برای هر سفر هوایی/ریلی/اتوبوس در شهر مبدأ و مقصد. {approved ? 'مبالغ همان است که هنگام تأیید ذخیره شد.' : ''}</p>
       </section>
 

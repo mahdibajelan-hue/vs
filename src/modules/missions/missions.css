@@ -819,7 +819,7 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 /* ---- boarding passes: carrier band with logo, a patterned body, bold route, a perforated stub with QR ---- */
 .ms-passbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 .ms-passbar-all, .ms-pass-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
-.ms-passes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; }
+.ms-passes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
 .ms-pass-hero { position: relative; margin: -16px -16px 4px; height: 210px; overflow: hidden; border-radius: 0; }
 .ms-pass-hero img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%;
   -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 98%), linear-gradient(to left, transparent 0, #000 8%, #000 92%, transparent 100%);
@@ -830,58 +830,74 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 @media (prefers-reduced-motion: reduce) { .ms-pass-hero img { animation: none; } }
 .ms-pass-wrap { display: flex; flex-direction: column; gap: 8px; border-radius: 22px; padding: 3px; transition: box-shadow 200ms var(--ms-ease-out); }
 .ms-pass-wrap.is-picked { box-shadow: 0 0 0 2px var(--ms-accent); }
-.ms-pass {
-  --notch: 12px; position: relative; display: grid; grid-template-columns: 1fr 84px; border-radius: 20px; overflow: hidden; isolation: isolate;
-  color: #0f172a;
-  /* a soft wash of the carrier colour, a dotted grid and a faint route arc */
-  background:
-    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--b2) 16%, transparent) 0%, transparent 55%),
-    radial-gradient(90% 80% at 0% 100%, color-mix(in srgb, var(--b1) 10%, transparent) 0%, transparent 60%),
-    radial-gradient(circle at 1px 1px, rgb(15 23 42 / .07) 1px, transparent 1.4px) 0 0 / 14px 14px,
-    linear-gradient(180deg, #ffffff, #f8fafc);
-  box-shadow: 0 24px 48px -28px color-mix(in srgb, var(--b1) 60%, rgb(15 23 42 / .6)), 0 0 0 1px rgb(15 23 42 / .07);
+/* the travel card: cream paper, a navy title band, the «مأموریت‌یار» brand, the route box, two data sections and a
+   torn-off stub with a QR code and a Code 39 barcode. No letter-spacing on Persian text and no masks: the saved image
+   (html2canvas) then draws the letters joined and the edges clean. */
+.ms-bp {
+  --navy: #1e3a5f; position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 10px;
+  padding: 0 14px 0; border-radius: 22px; color: #0f172a; background: #fbf7ee;
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(30, 58, 95, .06) 1px, transparent 1.5px),
+    linear-gradient(180deg, #fdfaf3 0%, #f7f1e3 100%);
+  background-size: 16px 16px, auto;
+  border: 1.5px solid #e6dcc6; box-shadow: 0 22px 44px -30px rgba(15, 23, 42, .55);
   animation: ms-pass-in 260ms var(--ms-ease-out) both;
 }
-.ms-pass-main { position: relative; padding: 0 0 12px; min-width: 0; }
-.ms-pass-band {
-  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; color: var(--bi);
-  background: repeating-linear-gradient(135deg, rgb(255 255 255 / .06) 0 10px, transparent 10px 20px), linear-gradient(115deg, var(--b1), var(--b2));
-}
-.ms-pass-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-width: 0; }
-.ms-pass-brand b { font-weight: 900; }
-.ms-pass-logo { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; max-width: 92px; padding: 3px 8px; border-radius: 9px; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .18); }
-.ms-pass-logo img { max-height: 22px; max-width: 80px; object-fit: contain; }
-.ms-pass-kind { font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: rgb(255 255 255 / .18); white-space: nowrap; }
-.ms-pass-water { position: absolute; z-index: -1; inset-inline-end: 30%; top: 40px; color: var(--b1); opacity: .06; transform: rotate(-12deg); pointer-events: none; }
-.ms-pass-water.is-logo { width: 130px; height: 130px; object-fit: contain; opacity: .09; transform: rotate(-10deg); filter: saturate(.8); }
-.ms-pass-route { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; padding: 10px 12px 4px; }
-.ms-pass-route > div:not(.ms-pass-line) { display: flex; flex-direction: column; min-width: 0; }
-.ms-pass-route > div:last-child { align-items: flex-end; text-align: left; }
-.ms-pass-route small { font-size: 10px; color: #64748b; font-weight: 800; }
-.ms-pass-route b { font-size: 19px; font-weight: 900; line-height: 1.45; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ms-pass-time { display: inline-flex; flex-direction: row; direction: ltr; gap: 1px; align-self: flex-start; font-size: 15px; font-weight: 900; color: var(--b1); font-variant-numeric: tabular-nums; }
-.ms-pass-route > div:last-child .ms-pass-time { align-self: flex-end; }
-.ms-pass-line { display: flex; align-items: center; gap: 6px; color: var(--b1); }
-.ms-pass-line i { display: block; width: 16px; border-top: 2px dashed color-mix(in srgb, var(--b1) 45%, transparent); }
-.ms-pass-line svg { transform: scaleX(-1); }
-.ms-pass-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: 4px 12px 0; padding-top: 8px; border-top: 1.5px dashed #cbd5e1; }
-.ms-pass-grid .is-wide { grid-column: span 2; }
-.ms-pass-grid dt { font-size: 9.5px; color: #64748b; font-weight: 800; }
-.ms-pass-grid dd { text-align: right; margin: 0; font-size: 13px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ms-pass-grid dd.is-big { font-size: 16px; color: var(--b1); }
-.ms-pass-stub {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 10px 4px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--b1) 9%, #fff), color-mix(in srgb, var(--b2) 4%, #fff)); border-inline-start: 2px dashed #cbd5e1;
-}
-.ms-pass-stub::before, .ms-pass-stub::after { content: ''; position: absolute; inset-inline-start: calc(var(--notch) / -2 - 1px); width: var(--notch); height: var(--notch); border-radius: 50%; background: var(--ms-panel-2); }
-.ms-pass-stub::before { top: calc(var(--notch) / -2); }
-.ms-pass-stub::after { bottom: calc(var(--notch) / -2); }
-.ms-pass-code { font-size: 13px; font-weight: 900; color: var(--b1); letter-spacing: .08em; }
-.ms-pass-qr { display: inline-flex; padding: 5px; border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgb(15 23 42 / .12); }
-.ms-pass-stub small { font-size: 9px; font-weight: 700; color: #64748b; }
+.ms-bp-water { position: absolute; z-index: -1; left: 50%; top: 46%; width: 62%; transform: translate(-50%, -50%) rotate(-8deg); opacity: .07; pointer-events: none; }
+.ms-bp-tab { align-self: center; margin-top: -1px; padding: 5px 16px 6px; border-radius: 0 0 12px 12px; background: #fff; border: 1.5px solid #e6dcc6; border-top: 0; font-size: 10.5px; font-weight: 800; color: #334155; }
+.ms-bp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ms-bp-title { display: flex; flex-direction: column; padding: 7px 12px; border-radius: 12px; background: var(--navy); color: #fff; box-shadow: 0 6px 14px -10px rgba(15, 23, 42, .8); }
+.ms-bp-title b { font-size: 14px; font-weight: 900; }
+.ms-bp-title small { font-size: 10px; font-weight: 700; opacity: .8; }
+.ms-bp-brand { display: flex; align-items: center; gap: 6px; text-align: left; }
+.ms-bp-brand span { display: flex; flex-direction: column; align-items: flex-end; }
+.ms-bp-brand b { font-size: 17px; font-weight: 900; color: var(--navy); line-height: 1.3; }
+.ms-bp-brand small { font-size: 8.5px; font-weight: 700; color: #64748b; }
+.ms-bp-brand img { width: 34px; height: 34px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px #e2e8f0; }
+.ms-bp-route { position: relative; padding: 10px 12px 12px; border-radius: 16px; background: #fff; border: 1.5px solid #e6dcc6; box-shadow: 0 8px 18px -16px rgba(15, 23, 42, .6); }
+.ms-bp-carrier { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 6px; font-size: 12px; color: var(--c); }
+.ms-bp-carrier img { height: 22px; max-width: 70px; object-fit: contain; }
+.ms-bp-carrier b { font-weight: 900; }
+.ms-bp-cities { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
+.ms-bp-cities > div:not(.ms-bp-path) { display: flex; flex-direction: column; min-width: 0; }
+.ms-bp-cities .to { align-items: flex-end; text-align: left; }
+.ms-bp-cities small { font-size: 10px; font-weight: 800; color: #64748b; }
+.ms-bp-cities b { font-size: 22px; font-weight: 900; line-height: 1.5; color: var(--navy); white-space: nowrap; overflow: hidden; }
+.ms-bp-path { display: flex; align-items: center; gap: 4px; color: var(--c); }
+.ms-bp-path i { display: block; width: 14px; border-top: 2px dashed #94a3b8; }
+.ms-bp-path svg { transform: scaleX(-1); }
+.ms-bp-clock { display: inline-block; direction: ltr; unicode-bidi: bidi-override; font-size: 16px; font-weight: 900; color: var(--c); font-variant-numeric: tabular-nums; }
+.ms-bp-clock.is-plain { font-size: inherit; color: inherit; }
+.ms-bp-cities .from .ms-bp-clock { align-self: flex-start; }
+.ms-bp-cities .to .ms-bp-clock { align-self: flex-end; }
+.ms-bp-span { margin: 8px auto 0; width: fit-content; padding: 2px 10px; border-radius: 999px; background: #f1f5f9; border: 1px solid #e2e8f0; font-size: 10.5px; font-weight: 800; color: #334155; }
+.ms-bp-sec { border-radius: 16px; background: #fff; border: 1.5px solid #e6dcc6; overflow: hidden; }
+.ms-bp-sec h4 { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 6px 10px; background: #f3efe5; border-bottom: 1px solid #e6dcc6; font-size: 11.5px; font-weight: 900; color: var(--navy); }
+.ms-bp-sec dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; padding: 8px 12px 10px; }
+.ms-bp-sec dl .wide { grid-column: 1 / -1; }
+.ms-bp-sec dt { display: flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 800; color: #64748b; }
+.ms-bp-sec dd { margin: 0; font-size: 13px; font-weight: 900; color: #0f172a; text-align: right; overflow: hidden; white-space: nowrap; }
+.ms-bp-sec dl .wide dd { font-size: 15px; }
+.ms-bp-rows { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; }
+.ms-bp-rows > div { display: grid; grid-template-columns: 26px auto 1fr; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fcfbf8; }
+.ms-bp-rows svg { color: #fff; background: var(--navy); border-radius: 7px; padding: 4px; width: 26px; height: 26px; }
+.ms-bp-rows span { font-size: 11px; font-weight: 800; color: #475569; }
+.ms-bp-rows b { font-size: 14px; font-weight: 900; text-align: left; white-space: nowrap; overflow: hidden; }
+/* the tear line with two punched holes (drawn, not cut, so the saved image keeps clean edges) */
+.ms-bp-tear { display: flex; align-items: center; gap: 6px; margin: 2px -14px 0; }
+.ms-bp-tear i { width: 16px; height: 16px; border-radius: 999px; background: #efe6d2; border: 1.5px solid #e6dcc6; flex: none; }
+.ms-bp-tear i:first-child { margin-inline-start: -8px; }
+.ms-bp-tear i:last-child { margin-inline-end: -8px; }
+.ms-bp-tear span { flex: 1; border-top: 2px dashed #d6c9ad; }
+.ms-bp-stub { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; padding: 0 2px; }
+.ms-bp-qr { display: inline-flex; padding: 6px; border-radius: 12px; background: #fff; border: 1.5px solid #e6dcc6; }
+.ms-bp-bar { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 10px 6px; border-radius: 12px; background: #fff; border: 1.5px solid #e6dcc6; min-width: 0; }
+.ms-bp-code { width: 100%; height: 40px; }
+.ms-bp-bar small { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 9.5px; font-weight: 700; color: #334155; white-space: nowrap; overflow: hidden; max-width: 100%; }
+.ms-bp-foot { margin: 0 -14px; padding: 8px 12px 10px; text-align: center; background: var(--navy); color: #fff; font-size: 11px; }
+.ms-bp-foot b { font-weight: 800; }
 .ms-pass-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 4px 2px; }
 @keyframes ms-pass-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
-@media (max-width: 460px) { .ms-pass { grid-template-columns: 1fr 76px; } .ms-pass-route b { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { .ms-pass { animation: none; } .ms-pass-wrap { transition: none; } }
 
 /* ---- the debrief answer box: a template that fits a phone with the keyboard open ------------------------- */
@@ -896,3 +912,6 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 /* while answering the debrief on a phone, the module header steps aside: the conversation needs the height */
 @media (max-width: 640px) { .ms-root.is-immersive > header { display: none; } }
 .ms-root[data-kb] .ms-kb-hide { display: none !important; }
+
+/* money fields: room for every digit and separator, read left to right */
+.ms-money { min-width: 0; width: 100%; text-align: left; padding-inline: 10px; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; }

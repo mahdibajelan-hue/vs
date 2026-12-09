@@ -98,7 +98,7 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
                             <Field label="شرکت حمل‌ونقل"><input className="ms-input" value={edit.carrier} onChange={(e) => setEdit({ ...edit, carrier: e.target.value })} placeholder="مثلاً ایران‌ایر / رجا" /></Field>
                             <Field label="شمارهٔ بلیت / پرواز"><input className="ms-input" dir="ltr" value={edit.ticketNo} onChange={(e) => setEdit({ ...edit, ticketNo: e.target.value })} /></Field>
                             <Field label="صندلی / کوپه"><input className="ms-input" dir="ltr" value={edit.seat} onChange={(e) => setEdit({ ...edit, seat: e.target.value })} /></Field>
-                            <Field label="مبلغ (ریال)"><input className="ms-input" dir="ltr" inputMode="numeric" value={edit.price ?? ''} onChange={(e) => { const d = e.target.value.replace(/[^\d۰-۹]/g, '').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))); setEdit({ ...edit, price: d ? Number(d) : null }) }} /></Field>
+                            <Field label="مبلغ (ریال)"><input className="ms-input ms-money" dir="ltr" inputMode="numeric" value={edit.price != null ? faNum(edit.price.toLocaleString('en-US')).replace(/,/g, '٬') : ''} onChange={(e) => { const d = e.target.value.replace(/[^\d۰-۹]/g, '').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))); setEdit({ ...edit, price: d ? Number(d) : null }) }} /></Field>
                             <Field label="تاریخ حرکت *"><JalaliDateInput value={edit.departDate ?? ''} onChange={(v) => setEdit({ ...edit, departDate: v || null })} /></Field>
                             <Field label="ساعت حرکت *"><TimeInput value={edit.departTime} onChange={(v) => setEdit({ ...edit, departTime: v })} /></Field>
                             <Field label="تاریخ رسیدن"><JalaliDateInput value={edit.arriveDate ?? ''} onChange={(v) => setEdit({ ...edit, arriveDate: v || null })} /></Field>
@@ -127,7 +127,7 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
                           <td className="whitespace-nowrap">{t ? `${shamsi(t.departDate)} ${faTime(t.departTime)}` : '—'}</td>
                           <td className="whitespace-nowrap">{t?.arriveDate ? `${shamsi(t.arriveDate)} ${faTime(t.arriveTime)}` : '—'}</td>
                           <td dir="auto">{t?.seat || '—'}</td>
-                          <td className="ms-c">{t?.price != null ? faNum(t.price.toLocaleString('en-US')) : '—'}</td>
+                          <td className="ms-c">{t?.price != null ? faNum(t.price.toLocaleString('en-US')).replace(/,/g, '٬') : '—'}</td>
                           <td>{shift == null ? '—' : <span style={{ color: shift === 0 ? 'var(--ms-good)' : 'var(--ms-warn)' }}>{shiftText(shift)}</span>}</td>
                           <td className="whitespace-nowrap">
                             {t?.filePath && <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-label="مشاهدهٔ فایل بلیت" onClick={() => openFile(t.filePath!)}><Paperclip size={14} aria-hidden /></button>}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bus, Car, Download, Loader2, MessageCircle, Plane, Share2, TrainFront, type LucideIcon } from 'lucide-react'
+import { Building2, Bus, CalendarDays, Car, Clock3, Download, FileText, Hash, IdCard, Loader2, MessageCircle, Plane, Share2, TrainFront, UserRound, type LucideIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { faNum, shamsiLong } from '../../lib/fa'
 import { DIRECTION_LABEL, isTicketed, TRANSPORT_LABEL, type Leg, type Participant, type Ticket } from '../../lib/travel'
@@ -198,45 +198,73 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
   }
 
+  const kind = car ? 'خودرو' : leg.transport === 'rail' ? 'قطار' : leg.transport === 'bus' ? 'اتوبوس' : 'پرواز'
+  const arrive = ticket?.arriveTime ?? null
+  const span = ticket?.departDate && ticket.departTime && ticket.arriveTime ? minutesBetween(ticket.departDate, ticket.departTime, ticket.arriveDate ?? ticket.departDate, ticket.arriveTime) : null
+  const barcode = `${m.code}-${ticket?.ticketNo || (leg.direction === 'out' ? 'OUT' : 'BACK')}`
   return (
     <div className={`ms-pass-wrap ${picked ? 'is-picked' : ''}`}>
-      <div ref={(el) => { ref.current = el; refCard(el) }} className="ms-pass" style={{ ['--b1' as string]: brand.from, ['--b2' as string]: brand.to, ['--bi' as string]: brand.ink }}>
-        <div className="ms-pass-main">
-          <div className="ms-pass-band">
-            <span className="ms-pass-brand">
-              {logo ? <span className="ms-pass-logo"><img src={logo} alt={brand.name} crossOrigin="anonymous" /></span> : <Icon size={20} aria-hidden />}
-              <b>{brand.name}</b>
-            </span>
-            <span className="ms-pass-kind">{car ? 'کارت خودرو' : 'کارت سفر'} · {DIRECTION_LABEL[leg.direction]}</span>
+      <div ref={(el) => { ref.current = el; refCard(el) }} className="ms-bp" style={{ ['--c' as string]: brand.from, ['--c2' as string]: brand.to }}>
+        {logo && <img className="ms-bp-water" src={logo} alt="" crossOrigin="anonymous" aria-hidden />}
+        <div className="ms-bp-tab">شرکت مهندسی و توسعهٔ گاز ایران</div>
+        <div className="ms-bp-head">
+          <div className="ms-bp-title"><b>کارت {kind} مأموریتی</b><small>{DIRECTION_LABEL[leg.direction]} · {m.code}</small></div>
+          <div className="ms-bp-brand">
+            <span><b>مأموریت‌یار</b><small>دستیار هوشمند سفر و حمل‌ونقل مأموریتی</small></span>
+            <img src={`${import.meta.env.BASE_URL}missions/mission-logo.png`} alt="" />
           </div>
-          {logo ? <img className="ms-pass-water is-logo" src={logo} alt="" crossOrigin="anonymous" aria-hidden /> : <Icon className="ms-pass-water" size={120} strokeWidth={1} aria-hidden />}
-          <div className="ms-pass-route">
-            <div><small>مبدأ</small><b>{leg.origin || '—'}</b><Clock t={time} /></div>
-            <div className="ms-pass-line" aria-hidden><i /><Icon size={18} /><i /></div>
-            <div><small>مقصد</small><b>{leg.destination || '—'}</b><Clock t={ticket?.arriveTime ?? null} /></div>
+        </div>
+
+        <div className="ms-bp-route">
+          <div className="ms-bp-carrier">
+            {logo ? <img src={logo} alt={brand.name} crossOrigin="anonymous" /> : <Icon size={16} aria-hidden />}
+            <b>{brand.name}</b>
           </div>
-          <dl className="ms-pass-grid">
-            <div className="is-wide"><dt>مسافر</dt><dd>{person.fullName}{car && others > 0 ? ` +${faNum(others)}` : ''}</dd></div>
-            <div><dt>تاریخ</dt><dd>{shamsiLong(date)}</dd></div>
+          <div className="ms-bp-cities">
+            <div className="from"><small>مبدأ</small><b>{leg.origin || '—'}</b><Clock t={time} /></div>
+            <div className="ms-bp-path" aria-hidden><i /><Icon size={22} /><i /></div>
+            <div className="to"><small>مقصد</small><b>{leg.destination || '—'}</b><Clock t={arrive} /></div>
+          </div>
+          {span != null && span > 0 && <div className="ms-bp-span">مدت {kind}: {durationFa(span)}</div>}
+        </div>
+
+        <section className="ms-bp-sec">
+          <h4><UserRound size={14} aria-hidden /> مشخصات مسافر و مأموریت اداری</h4>
+          <dl>
+            <div className="wide"><dt>نام و نام خانوادگی</dt><dd>{person.fullName}{car && others > 0 ? ` و ${faNum(others)} همراه` : ''}</dd></div>
+            <div><dt><IdCard size={12} aria-hidden /> کد پرسنلی</dt><dd>{person.personnelCode ? faNum(person.personnelCode) : '—'}</dd></div>
+            <div><dt><IdCard size={12} aria-hidden /> کد ملی</dt><dd>{person.nationalId ? faNum(person.nationalId) : '—'}</dd></div>
+            <div><dt><Building2 size={12} aria-hidden /> واحد سازمانی</dt><dd>{person.orgUnit || person.position || '—'}</dd></div>
+            <div><dt><FileText size={12} aria-hidden /> شمارهٔ مأموریت</dt><dd dir="ltr">{m.code}</dd></div>
+          </dl>
+        </section>
+
+        <section className="ms-bp-sec">
+          <h4><Icon size={14} aria-hidden /> مشخصات {kind} و اطلاعات سفر</h4>
+          <div className="ms-bp-rows">
             {car ? (
               <>
-                <div><dt>خودرو</dt><dd>{leg.vehicle.vehicleType || TRANSPORT_LABEL[leg.transport!]}</dd></div>
-                <div><dt>پلاک</dt><dd>{leg.vehicle.plate || '—'}</dd></div>
-                <div><dt>راننده</dt><dd>{leg.vehicle.driver || '—'}</dd></div>
+                <div><Car size={16} aria-hidden /><span>خودرو</span><b>{[leg.vehicle.vehicleType || TRANSPORT_LABEL[leg.transport!], leg.vehicle.supplier].filter(Boolean).join(' · ')}</b></div>
+                <div><Hash size={16} aria-hidden /><span>پلاک</span><b>{leg.vehicle.plate || '—'}</b></div>
+                <div><UserRound size={16} aria-hidden /><span>راننده</span><b>{leg.vehicle.driver || '—'}</b></div>
               </>
             ) : (
               <>
-                <div><dt>{leg.transport === 'air' ? 'پرواز / بلیت' : 'شمارهٔ بلیت'}</dt><dd dir="ltr">{ticket?.ticketNo || '—'}</dd></div>
-                <div><dt>{leg.transport === 'rail' ? 'کوپه / صندلی' : 'صندلی'}</dt><dd dir="ltr" className="is-big">{ticket?.seat || '—'}</dd></div>
+                <div><Hash size={16} aria-hidden /><span>{leg.transport === 'air' ? 'شمارهٔ پرواز' : 'شمارهٔ بلیت'}</span><b dir="ltr">{ticket?.ticketNo || '—'}</b></div>
+                <div><Icon size={16} aria-hidden /><span>{leg.transport === 'rail' ? 'کوپه / صندلی' : 'صندلی'}</span><b dir="ltr">{ticket?.seat || '—'}</b></div>
               </>
             )}
-          </dl>
+            <div><CalendarDays size={16} aria-hidden /><span>تاریخ حرکت</span><b>{shamsiLong(date)}</b></div>
+            <div><Clock3 size={16} aria-hidden /><span>ساعت حرکت</span><b><Clock t={time} plain /></b></div>
+          </div>
+        </section>
+
+        <div className="ms-bp-tear" aria-hidden><i /><span /><i /></div>
+        <div className="ms-bp-stub">
+          <span className="ms-bp-qr"><QRCodeSVG value={summary} size={74} bgColor="#ffffff" fgColor="#0f172a" level="L" /></span>
+          <span className="ms-bp-bar"><Code39 value={barcode} /><small dir="ltr">* {code39Text(barcode)} *</small></span>
         </div>
-        <div className="ms-pass-stub">
-          <span className="ms-pass-code" dir="ltr">{brand.code}</span>
-          <span className="ms-pass-qr"><QRCodeSVG value={summary} size={58} bgColor="#ffffff" fgColor="#0f172a" level="L" /></span>
-          <small dir="ltr">{m.code}</small>
-        </div>
+        <div className="ms-bp-foot"><b>سفرهای مأموریتی، ساده‌تر و منظم‌تر با مأموریت‌یار</b></div>
       </div>
       <div className="ms-pass-acts ms-no-print">
         <label className="ms-pass-pick"><input type="checkbox" checked={picked} onChange={(e) => onPick(e.target.checked)} /> انتخاب</label>
@@ -249,9 +277,35 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
   )
 }
 
-/** «HH:MM» as three pieces, so it reads left to right in the page and in the saved image alike */
-function Clock({ t }: { t: string | null | undefined }) {
-  if (!t) return <span className="ms-pass-time">—</span>
-  const [h, m] = faTime(t).split(':')
-  return <span className="ms-pass-time" dir="ltr"><span>{h}</span><span>:</span><span>{m}</span></span>
+function minutesBetween(d1: string, t1: string, d2: string, t2: string): number {
+  return (Date.parse(`${d2}T${t2}:00Z`) - Date.parse(`${d1}T${t1}:00Z`)) / 60000
+}
+function durationFa(min: number): string {
+  const h = Math.floor(min / 60), m = Math.round(min % 60)
+  return [h ? `${faNum(h)} ساعت` : '', m ? `${faNum(m)} دقیقه` : ''].filter(Boolean).join(' و ')
+}
+
+/** Code 39 (the characters it can carry: A–Z, 0–9, - . space); a real, scannable barcode */
+const C39: Record<string, string> = {
+  '0': 'nnnwwnwnn', '1': 'wnnwnnnnw', '2': 'nnwwnnnnw', '3': 'wnwwnnnnn', '4': 'nnnwwnnnw', '5': 'wnnwwnnnn', '6': 'nnwwwnnnn', '7': 'nnnwnnwnw', '8': 'wnnwnnwnn', '9': 'nnwwnnwnn',
+  A: 'wnnnnwnnw', B: 'nnwnnwnnw', C: 'wnwnnwnnn', D: 'nnnnwwnnw', E: 'wnnnwwnnn', F: 'nnwnwwnnn', G: 'nnnnnwwnw', H: 'wnnnnwwnn', I: 'nnwnnwwnn', J: 'nnnnwwwnn',
+  K: 'wnnnnnnww', L: 'nnwnnnnww', M: 'wnwnnnnwn', N: 'nnnnwnnww', O: 'wnnnwnnwn', P: 'nnwnwnnwn', Q: 'nnnnnnwww', R: 'wnnnnnwwn', S: 'nnwnnnwwn', T: 'nnnnwnwwn',
+  U: 'wwnnnnnnw', V: 'nwwnnnnnw', W: 'wwwnnnnnn', X: 'nwnnwnnnw', Y: 'wwnnwnnnn', Z: 'nwwnwnnnn', '-': 'nwnnnnwnw', '.': 'wwnnnnwnn', ' ': 'nwwnnnwnn', '*': 'nwnnwnwnn',
+}
+const code39Text = (v: string) => v.toUpperCase().replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).split('').filter((c) => C39[c] && c !== '*').join('').slice(0, 24)
+function Code39({ value }: { value: string }) {
+  const chars = `*${code39Text(value)}*`.split('')
+  const bars: { x: number; w: number }[] = []
+  let x = 0
+  for (const ch of chars) {
+    C39[ch].split('').forEach((e, i) => { const w = e === 'w' ? 3 : 1; if (i % 2 === 0) bars.push({ x, w }); x += w })
+    x += 1 // the gap between characters
+  }
+  return <svg className="ms-bp-code" viewBox={`0 0 ${x} 40`} preserveAspectRatio="none" aria-hidden>{bars.map((b, i) => <rect key={i} x={b.x} y={0} width={b.w} height={40} fill="#0f172a" />)}</svg>
+}
+
+/** «HH:MM» as one left-to-right run, so the saved image keeps it whole and in order */
+function Clock({ t, plain }: { t: string | null | undefined; plain?: boolean }) {
+  // Latin digits, as on any boarding pass: Persian digits around «:» are split apart by the image renderer
+  return <span className={plain ? 'ms-bp-clock is-plain' : 'ms-bp-clock'}>{t ?? '—'}</span>
 }

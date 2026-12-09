@@ -14,7 +14,9 @@ import type { Counts, Leg, LodgingType, Ticket } from './travel'
 
 export interface CityRate { city: string; hotel: number; guesthouse: number; caravan: number; dormitory: number; company_facility: number; transfer: number }
 export interface RateYear { year: number; breakfast: number; lunch: number; dinner: number; note: string; cities: CityRate[] }
-export interface Amounts { breakfast: number; lunch: number; dinner: number; lodging: number; transfer: number; tickets: number; total: number; year: number | null; lodgingCity: string; missing: string[] }
+/** one intra-city transfer: on the way out home → terminal and terminal → workplace; on the way back workplace → terminal and terminal → home */
+export interface Transfer { direction: 'out' | 'back'; label: string; city: string; amount: number }
+export interface Amounts { breakfast: number; lunch: number; dinner: number; lodging: number; transfer: number; tickets: number; total: number; year: number | null; lodgingCity: string; missing: string[]; transfers?: Transfer[] }
 
 /** the row every city without its own rates falls back to */
 export const ANY_CITY = 'سایر شهرها'
@@ -76,21 +78,27 @@ export function claimAmounts(p: {
     else if (p.lodgingType) lodging = p.counts.lodging * (rate[p.lodgingType] ?? 0)
   }
 
-  let transfer = 0
+  // two transfers per leg by air, rail or bus, each at its own city's rate
+  const transfers: Transfer[] = []
   if (year) {
     for (const l of p.legs) {
       if (!l.transport || !TICKETED.has(l.transport) || (l.direction === 'back' && l.deferred)) continue
-      for (const city of [l.origin, l.destination]) {
+      const terminal = l.transport === 'air' ? 'فرودگاه' : l.transport === 'rail' ? 'ایستگاه قطار' : 'پایانه'
+      const pair: [string, string][] = l.direction === 'out'
+        ? [[`منزل ← ${terminal} (${l.origin || '—'})`, l.origin], [`${terminal} ← محل کار (${l.destination || '—'})`, l.destination]]
+        : [[`محل کار ← ${terminal} (${l.origin || '—'})`, l.origin], [`${terminal} ← منزل (${l.destination || '—'})`, l.destination]]
+      for (const [label, city] of pair) {
         const { rate } = cityRate(year, city)
-        if (rate) transfer += rate.transfer
-        else missing.push(`نرخ ایاب‌وذهاب درون‌شهری «${city || '—'}» ثبت نشده است.`)
+        if (!rate) missing.push(`نرخ ایاب‌وذهاب درون‌شهری «${city || '—'}» ثبت نشده است.`)
+        transfers.push({ direction: l.direction, label, city: city?.trim() ?? '', amount: rate?.transfer ?? 0 })
       }
     }
   }
+  const transfer = transfers.reduce((s, x) => s + x.amount, 0)
 
   const tickets = p.tickets.filter((t) => t.participantId === p.participantId).reduce((s, t) => s + (t.price ?? 0), 0)
   const total = breakfast + lunch + dinner + lodging + transfer + tickets
-  return { breakfast, lunch, dinner, lodging, transfer, tickets, total, year: yearNo, lodgingCity, missing: [...new Set(missing)] }
+  return { breakfast, lunch, dinner, lodging, transfer, tickets, total, year: yearNo, lodgingCity, missing: [...new Set(missing)], transfers }
 }
 
 /** «۱٬۲۵۰٬۰۰۰» */

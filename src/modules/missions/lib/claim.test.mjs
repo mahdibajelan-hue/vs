@@ -28,6 +28,9 @@ assert.equal(a.breakfast, 800000); assert.equal(a.lunch, 2700000); assert.equal(
 assert.equal(a.lodging, 8000000, '2 nights × the Ahvaz guesthouse rate')
 assert.equal(a.transfer, (2500000 + 1200000) * 2, 'out: Tehran + Ahvaz; back: Ahvaz + Tehran')
 assert.equal(a.tickets, 60000000)
+assert.deepEqual(a.transfers.map((x) => [x.direction, x.city, x.amount]), [['out', 'تهران', 2500000], ['out', 'اهواز', 1200000], ['back', 'اهواز', 1200000], ['back', 'تهران', 2500000]])
+assert.ok(a.transfers[0].label.startsWith('منزل ← فرودگاه')); assert.ok(a.transfers[1].label.startsWith('فرودگاه ← محل کار'))
+assert.ok(a.transfers[2].label.startsWith('محل کار ← ایستگاه قطار')); assert.ok(a.transfers[3].label.startsWith('ایستگاه قطار ← منزل'))
 assert.equal(a.total, 800000 + 2700000 + 1600000 + 8000000 + 7400000 + 60000000)
 assert.deepEqual(a.missing, [])
 // a car trip has no intra-city transfers; a missing lodging type is reported, not guessed

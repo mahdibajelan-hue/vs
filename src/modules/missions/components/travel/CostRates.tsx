@@ -6,8 +6,8 @@ import { deleteRateYear, loadRateYears, saveRateYear } from '../../repo/travelRe
 import { Field } from '../ui'
 
 const CITY_COLS: { key: keyof Omit<CityRate, 'city'>; label: string }[] = [
-  { key: 'hotel', label: 'هتل' }, { key: 'guesthouse', label: 'مهمانسرا' }, { key: 'caravan', label: 'کاروان' }, { key: 'dormitory', label: 'خوابگاه' },
-  { key: 'company_facility', label: 'تسهیلات شرکتی' }, { key: 'transfer', label: 'ایاب‌وذهاب درون‌شهری (یک سفر)' },
+  { key: 'hotel', label: 'هتل (شخصی)' }, { key: 'guesthouse', label: 'مهمانسرا' }, { key: 'dormitory', label: 'خوابگاه' }, { key: 'caravan', label: 'کاروان' },
+  { key: 'transfer', label: 'ایاب‌وذهاب درون‌شهری (هر جابه‌جایی)' },
 ]
 const blankCity = (city = ''): CityRate => ({ city, hotel: 0, guesthouse: 0, caravan: 0, dormitory: 0, company_facility: 0, transfer: 0 })
 const fa = (s: string | number) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
@@ -15,7 +15,7 @@ const toNum = (v: string) => Number(v.replace(/[^\d۰-۹]/g, '').replace(/[۰-۹
 
 /** a rial amount typed with or without separators, shown with them */
 function Money({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
-  return <input className="ms-input text-center" dir="ltr" inputMode="numeric" aria-label={label} value={value ? rial(value) : ''} placeholder="۰" onChange={(e) => onChange(toNum(e.target.value))} />
+  return <input className="ms-input ms-money" dir="ltr" inputMode="numeric" aria-label={label} value={value ? rial(value) : ''} placeholder="۰" onChange={(e) => onChange(toNum(e.target.value))} />
 }
 
 /**
@@ -81,17 +81,17 @@ export function CostRates() {
 
           <div className="ms-card-flat p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[12.5px] font-extrabold">اسکان (هر شب) و ایاب‌وذهاب درون‌شهری به تفکیک شهر — ریال</p>
+              <p className="text-[12.5px] font-extrabold">اسکان (هر شب) و ایاب‌وذهاب درون‌شهری به تفکیک شهر — ریال <span className="ms-muted font-normal">(مهمانسرا، خوابگاه و کاروان = تسهیلات شرکتی)</span></p>
               <button className="ms-btn ms-btn-sm" onClick={() => set({ cities: [...draft.cities, blankCity()] })}><Plus size={13} aria-hidden /> شهر</button>
             </div>
             <div className="ms-scroll-x">
-              <table className="ms-ttable" style={{ minWidth: 860 }}>
+              <table className="ms-ttable" style={{ minWidth: 900 }}>
                 <thead><tr><th>شهر</th>{CITY_COLS.map((c) => <th key={c.key} className="ms-c">{c.label}</th>)}<th /></tr></thead>
                 <tbody>
                   {draft.cities.map((c, i) => (
                     <tr key={i}>
                       <td style={{ minWidth: 130 }}><input className="ms-input" value={c.city} onChange={(e) => setCity(i, { city: e.target.value })} placeholder="نام شهر" aria-label="نام شهر" /></td>
-                      {CITY_COLS.map((col) => <td key={col.key} style={{ minWidth: 110 }}><Money label={`${col.label} ${c.city}`} value={c[col.key]} onChange={(n) => setCity(i, { [col.key]: n })} /></td>)}
+                      {CITY_COLS.map((col) => <td key={col.key} style={{ minWidth: 150 }}><Money label={`${col.label} ${c.city}`} value={c[col.key]} onChange={(n) => setCity(i, { [col.key]: n })} /></td>)}
                       <td><button className="ms-btn ms-btn-ghost ms-btn-icon" aria-label={`حذف ${c.city || 'ردیف'}`} onClick={() => set({ cities: draft.cities.filter((_, j) => j !== i) })}><Trash2 size={14} aria-hidden /></button></td>
                     </tr>
                   ))}
@@ -99,7 +99,7 @@ export function CostRates() {
               </table>
             </div>
             <p className="ms-muted mt-2 text-[11.5px] leading-6">
-              ردیف «{ANY_CITY}» برای هر شهری که ردیف جدا ندارد به کار می‌رود. ایاب‌وذهاب درون‌شهری برای هر سفر هوایی، ریلی یا اتوبوسی دو بار حساب می‌شود: یک بار در شهر مبدأ (منزل تا فرودگاه یا ایستگاه) و یک بار در شهر مقصد (فرودگاه یا ایستگاه تا محل کار).
+              ردیف «{ANY_CITY}» برای هر شهری که ردیف جدا ندارد به کار می‌رود. ایاب‌وذهاب درون‌شهری برای هر سفر هوایی، ریلی یا اتوبوسی دو بار حساب می‌شود، هر بار به نرخ همان شهر: در رفت، منزل تا فرودگاه یا ایستگاه (شهر مبدأ) و فرودگاه یا ایستگاه تا محل کار (شهر مقصد)؛ در برگشت، محل کار تا فرودگاه یا ایستگاه و فرودگاه یا ایستگاه تا منزل.
             </p>
           </div>
 
