@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
-import { Pencil, Plane, Printer, Route } from 'lucide-react'
+import { Pencil, Plane, Printer, Route, Undo2, Wrench } from 'lucide-react'
 import { useNav } from '../../nav'
 import { useMissionStore } from '../../store/useMissionStore'
 import { useTravelStore } from '../../store/useTravelStore'
 import { faNum, shamsi, timeAgoFa } from '../../lib/fa'
 import { isTicketed, missingTickets } from '../../lib/travel'
-import type { Mission, WorkflowAction } from '../../types'
+import { MISSION_STATUS_LABEL, type Mission, type MissionStatus, type WorkflowAction } from '../../types'
 import { Card, Field, Pill, SectionHead } from '../ui'
 import { LegLine } from './Legs'
 import { TicketsPanel } from './Tickets'
@@ -15,8 +15,17 @@ const TICKET_EDIT = ['ticketing', 'approved', 'debrief', 'report_review', 'revis
 const NO_ALLOWANCE = ['draft', 'returned', 'rejected', 'cancelled']
 
 /** Route, travellers, tickets and allowances on the mission page, with the support / Administrative Affairs actions. */
-export function TravelSection({ m, isReq, isMgr, isAA, isSup, busy, comment, setComment, act }: {
-  m: Mission; isReq: boolean; isMgr: boolean; isAA: boolean; isSup: boolean; busy: boolean; comment: string; setComment: (v: string) => void
+/** one workflow step back (the same mapping as ms_transition('step_back')) */
+export function previousStatus(m: Mission): MissionStatus | null {
+  const map: Partial<Record<MissionStatus, MissionStatus>> = {
+    pending_approval: 'returned', ticketing: 'pending_approval', approved: m.needsTicket ? 'ticketing' : 'pending_approval', debrief: 'approved',
+    report_review: 'debrief', revision_requested: 'report_review', ready_for_claim: 'report_review', claimed: 'ready_for_claim',
+  }
+  return map[m.status] ?? null
+}
+
+export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, comment, setComment, act }: {
+  m: Mission; isReq: boolean; isMgr: boolean; isAA: boolean; isSup: boolean; isAdmin: boolean; busy: boolean; comment: string; setComment: (v: string) => void
   act: (action: WorkflowAction, c?: string, data?: Record<string, unknown>) => Promise<boolean>
 }) {
   const { go } = useNav()
@@ -31,7 +40,9 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, busy, comment, set
   const gaps = missingTickets(legs, participants, tickets)
   const anyTicketed = legs.some((l) => isTicketed(l.transport))
   const showTickets = legs.length > 0 && (m.status === 'ticketing' || tickets.length > 0 || legs.some((l) => l.transport && !isTicketed(l.transport)))
-  const canTickets = isSup && TICKET_EDIT.includes(m.status)
+  const corrector = (isAdmin || isAA) && !['draft', 'cancelled', 'rejected'].includes(m.status)
+  const canTickets = (isSup && TICKET_EDIT.includes(m.status)) || (isAdmin && !['cancelled', 'rejected'].includes(m.status))
+  const prev = previousStatus(m)
 
   return (
     <>
@@ -41,7 +52,7 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, busy, comment, set
         <SectionHead eyebrow="سفر" title="مسافران و مسیر" action={
           <span className="flex flex-wrap gap-1.5">
             <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'ticket' })}><Printer size={13} aria-hidden /> فرم درخواست بلیت</button>
-            <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'cost' })}><Printer size={13} aria-hidden /> اقلام مشمول هزینه</button>
+            <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'cost' })}><Printer size={13} aria-hidden /> کلیم مأموریت اداری</button>
           </span>
         } />
         <div className="grid gap-4 md:grid-cols-2">
@@ -58,6 +69,27 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, busy, comment, set
         </div>
         {isReq && ['draft', 'returned'].includes(m.status) && <button className="ms-btn ms-btn-sm mt-3" onClick={() => go({ kind: 'form', id: m.id })}><Pencil size={13} aria-hidden /> ویرایش در فرم درخواست</button>}
       </Card>
+
+      {corrector && (
+        <Card className="p-5">
+          <SectionHead eyebrow={isAdmin ? 'مدیر سامانه' : 'امور اداری'} title="اصلاح اطلاعات مأموریت" action={<Wrench size={16} className="ms-muted" aria-hidden />} />
+          <p className="ms-ink2 text-[12.5px] leading-7">ساعت و تاریخ حرکت، وسیلهٔ نقلیه، مشخصات خودرو، همراهان و بلیت‌ها را می‌توانید اصلاح کنید. هر اصلاح با نام شما در تاریخچه ثبت می‌شود و امضاهای فرم‌ها را باطل می‌کند تا دوباره امضا شوند.</p>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            {m.status !== 'claimed' && <button className="ms-btn" onClick={() => go({ kind: 'form', id: m.id })}><Pencil size={14} aria-hidden /> ویرایش اطلاعات سفر</button>}
+            {m.status === 'claimed' && <p className="ms-muted text-[12px]">مأموریت بسته شده است؛ برای اصلاح ابتدا آن را یک مرحله برگردانید.</p>}
+          </div>
+          {prev && (
+            <div className="mt-4 flex flex-col gap-2 border-t pt-4" style={{ borderColor: 'var(--ms-line)' }}>
+              <Field label={`بازگشت به مرحلهٔ «${MISSION_STATUS_LABEL[prev]}» — دلیل (الزامی، برای متقاضی نمایش داده می‌شود)`}>
+                <input className="ms-input" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="مثلاً: ساعت پرواز برگشت تغییر کرد؛ بلیت و کلیم اصلاح و دوباره امضا شود" />
+              </Field>
+              <button className="ms-btn self-start" disabled={busy || !comment.trim()} onClick={() => { if (confirm(`مأموریت به مرحلهٔ «${MISSION_STATUS_LABEL[prev]}» برگردد؟ امضاهای فرم‌ها باطل می‌شود${['ready_for_claim', 'claimed'].includes(m.status) ? ' و تأیید اقلام هزینه باید دوباره انجام شود' : ''}.`)) void act('step_back') }}>
+                <Undo2 size={14} aria-hidden /> بازگشت به مرحلهٔ قبل
+              </button>
+            </div>
+          )}
+        </Card>
+      )}
 
       {showTickets && (
         <Card className="p-5">

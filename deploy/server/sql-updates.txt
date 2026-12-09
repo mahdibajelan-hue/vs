@@ -37,3 +37,4 @@ supabase/weldqc/009_joint_release.sql
 supabase/routeplanner/001_routeplanner.sql
 supabase/missions/002_travel_allowances.sql
 supabase/routeplanner/002_routeplanner_analysis.sql
+supabase/missions/003_form_signatures_corrections.sql

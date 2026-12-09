@@ -1,12 +1,24 @@
-import { FarinMark } from '../../platform'
 import { faNum, shamsi, todayIso } from '../../lib/fa'
 import { calculateFor, COUNT_LABEL, DIRECTION_LABEL, isOverridden, isTicketed, LODGING_LABEL, TRANSPORT_LABEL, ZERO, type Counts, type Leg, type Participant } from '../../lib/travel'
-import type { TravelData } from '../../repo/travelRepo'
+import type { FormDoc, FormSignature, SignSlot, TravelData } from '../../repo/travelRepo'
 import type { Mission } from '../../types'
 import { faTime, shiftText } from './inputs'
 import { ticketShift } from '../../lib/travel'
 
 const KEYS = Object.keys(ZERO) as (keyof Counts)[]
+/** the employer's logo (the same file the execution forms use) */
+const COMPANY_LOGO = `${import.meta.env.BASE_URL}form-logo-welding-original.png`
+export const DOC_TITLE: Record<FormDoc, string> = { ticket: 'فرم درخواست تهیهٔ بلیت مأموریت اداری', claim: 'کلیم مأموریت اداری' }
+
+/** who signs which box, and what the screen lets the viewer do (nothing of this is printed) */
+export interface SignControls { can: (slot: SignSlot) => boolean; mine: (s: FormSignature) => boolean; onSign: (slot: SignSlot) => void; onUnsign: (id: string) => void; busy?: boolean }
+const SLOTS: { slot: SignSlot; label: Record<FormDoc, string> }[] = [
+  { slot: 'requester', label: { ticket: 'متقاضی', claim: 'متقاضی مأموریت' } },
+  { slot: 'manager', label: { ticket: 'مجری طرح', claim: 'مجری طرح (مسئول تأیید)' } },
+  { slot: 'support', label: { ticket: 'پشتیبانی (تهیهٔ بلیت)', claim: 'پشتیبانی' } },
+  { slot: 'admin_affairs', label: { ticket: 'امور اداری', claim: 'امور اداری / مالی' } },
+]
+
 const dash = (v: string | null | undefined) => (v && String(v).trim() ? faNum(String(v)) : '—')
 
 function Head({ title, m, docNo }: { title: string; m: Mission; docNo: string }) {
@@ -16,8 +28,8 @@ function Head({ title, m, docNo }: { title: string; m: Mission; docNo: string })
         <div>شمارهٔ مأموریت: <b>{faNum(m.code)}</b></div>
         <div>پروژه: <b>{m.projectName}</b></div>
       </div>
-      <div style={{ textAlign: 'center' }}>
-        <FarinMark size={34} />
+      <div className="title">
+        <img src={COMPANY_LOGO} alt="شرکت مهندسی و توسعهٔ گاز ایران" />
         <h1>{title}</h1>
       </div>
       <div className="meta">
@@ -55,12 +67,36 @@ function legMeans(l: Leg) {
   return isTicketed(l.transport) ? TRANSPORT_LABEL[l.transport] : `${TRANSPORT_LABEL[l.transport]}${v.supplier ? ` — ${v.supplier}` : ''}${v.vehicleType ? `، ${v.vehicleType}` : ''}${v.plate ? `، پلاک ${v.plate}` : ''}${v.driver ? `، راننده: ${v.driver}` : ''}`
 }
 
-function Signs({ labels }: { labels: string[] }) {
-  return <div className="signs">{labels.map((l) => <div key={l}><b>{l}</b>نام، تاریخ و امضا</div>)}</div>
+function Signs({ doc, sigs, ctl }: { doc: FormDoc; sigs: FormSignature[]; ctl?: SignControls }) {
+  return (
+    <div className="signs">
+      {SLOTS.map(({ slot, label }) => {
+        const sg = sigs.find((x) => x.doc === doc && x.slot === slot)
+        return (
+          <div key={slot}>
+            <b>{label[doc]}</b>
+            {sg ? (
+              <>
+                <img className="sig" src={sg.image} alt={`امضای ${sg.name}`} />
+                <span className="who">{sg.name}{sg.position ? ` — ${sg.position}` : ''}</span>
+                <span className="who">{shamsi(sg.signedAt)} ساعت {new Date(sg.signedAt).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+              </>
+            ) : <span className="who">نام، تاریخ و امضا</span>}
+            {ctl && (
+              <span className="ms-no-print sign-ctl">
+                {sg && (ctl.mine(sg)) && <button type="button" disabled={ctl.busy} onClick={() => ctl.onUnsign(sg.id)}>لغو امضا</button>}
+                {ctl.can(slot) && <button type="button" className="is-primary" disabled={ctl.busy} onClick={() => ctl.onSign(slot)}>{sg ? 'امضای دوباره' : 'درج امضا'}</button>}
+              </span>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
-/** «گزارش مشخصات و اقلام مشمول هزینه مأموریت اداری» */
-export function CostItemsPaper({ m, t }: { m: Mission; t: TravelData }) {
+/** «کلیم مأموریت اداری»: mission details and the items the mission allowance is paid for */
+export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?: SignControls }) {
   const people = [...t.participants].sort((a, b) => (a.role === 'requester' ? -1 : 1) - (b.role === 'requester' ? -1 : 1) || a.sort - b.sort)
   const approved = t.allowances.length > 0 && t.allowances.every((a) => a.status === 'approved') && people.every((p) => t.allowances.some((a) => a.participantId === p.id))
   const totals: Counts = { ...ZERO }
@@ -73,8 +109,8 @@ export function CostItemsPaper({ m, t }: { m: Mission; t: TravelData }) {
     return { p, row, computed, final, span: 'error' in c ? null : c }
   })
   return (
-    <article className="ms-a4" aria-label="گزارش مشخصات و اقلام مشمول هزینه مأموریت اداری">
-      <Head title="گزارش مشخصات و اقلام مشمول هزینهٔ مأموریت اداری" m={m} docNo={`${m.code}-HZ`} />
+    <article className="ms-a4" aria-label="کلیم مأموریت اداری">
+      <Head title={DOC_TITLE.claim} m={m} docNo={`${m.code}-HZ`} />
       <p className="note" style={{ textAlign: 'center', margin: '-4px 0 6px' }}>
         وضعیت: <span className="stamp" style={{ color: approved ? '#047857' : '#b45309' }}>{approved ? 'تأییدشده توسط امور اداری' : 'پیش‌نویس — هنوز تأیید نشده'}</span>
       </p>
@@ -144,18 +180,18 @@ export function CostItemsPaper({ m, t }: { m: Mission; t: TravelData }) {
         </p>
       </section>
 
-      <Signs labels={['متقاضی', 'مجری طرح', 'پشتیبانی', 'امور اداری']} />
+      <Signs doc="claim" sigs={t.signatures} ctl={ctl} />
     </article>
   )
 }
 
 /** «فرم درخواست تهیه بلیت مأموریت اداری» — printable before the tickets exist (request) and after (with the tickets). */
-export function TicketRequestPaper({ m, t }: { m: Mission; t: TravelData }) {
+export function TicketRequestPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?: SignControls }) {
   const people = [...t.participants].sort((a, b) => (a.role === 'requester' ? -1 : 1) - (b.role === 'requester' ? -1 : 1) || a.sort - b.sort)
   const issued = t.tickets.length > 0
   return (
     <article className="ms-a4" aria-label="فرم درخواست تهیه بلیت مأموریت اداری">
-      <Head title="فرم درخواست تهیهٔ بلیت مأموریت اداری" m={m} docNo={`${m.code}-BL`} />
+      <Head title={DOC_TITLE.ticket} m={m} docNo={`${m.code}-BL`} />
       <p className="note" style={{ textAlign: 'center', margin: '-4px 0 6px' }}>
         وضعیت: <span className="stamp" style={{ color: issued ? '#047857' : '#1d4ed8' }}>{issued ? 'بلیت‌ها ثبت شده‌اند' : 'درخواست تهیهٔ بلیت'}</span>
       </p>
@@ -208,7 +244,7 @@ export function TicketRequestPaper({ m, t }: { m: Mission; t: TravelData }) {
         </table>
       </section>
 
-      <Signs labels={['متقاضی', 'مجری طرح', 'پشتیبانی (تهیهٔ بلیت)', 'امور اداری']} />
+      <Signs doc="ticket" sigs={t.signatures} ctl={ctl} />
     </article>
   )
 }

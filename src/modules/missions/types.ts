@@ -509,6 +509,7 @@ export type WorkflowAction =
   | 'issue_ticket'
   | 'return_ticket'
   | 'approve_claim'
+  | 'step_back'
   | 'cancel'
 
 export const EVENT_LABEL: Record<string, string> = {
@@ -524,6 +525,7 @@ export const EVENT_LABEL: Record<string, string> = {
   issue_ticket: 'ثبت بلیت‌ها و تأیید تهیهٔ سفر',
   return_ticket: 'برگشت درخواست بلیت توسط پشتیبانی',
   approve_allowances: 'تأیید اقلام مشمول هزینهٔ مأموریت',
+  step_back: 'بازگشت به مرحلهٔ قبل برای اصلاح',
   approve_claim: 'تأیید کلیم مأموریت',
   cancel: 'لغو مأموریت',
   transfer_issue: 'انتقال به مدیریت Issue',

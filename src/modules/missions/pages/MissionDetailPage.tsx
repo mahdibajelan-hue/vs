@@ -148,7 +148,7 @@ export function MissionDetailPage({ id }: { id: string }) {
       </Card>
 
       {/* ---------------------------------------------------------------- travel: route, tickets, allowances */}
-      <TravelSection m={m} isReq={isReq} isMgr={isMgr} isAA={isAA} isSup={isAA || !!user?.isSupport} busy={busy} comment={comment} setComment={setComment} act={act} />
+      <TravelSection m={m} isReq={isReq} isMgr={isMgr} isAA={isAA} isSup={isAA || !!user?.isSupport} isAdmin={!!user?.isAdmin} busy={busy} comment={comment} setComment={setComment} act={act} />
 
       {/* ---------------------------------------------------------------- issued ticket */}
       {m.ticketIssuedAt && m.needsTicket && m.status !== 'ticketing' && Object.values(m.ticket ?? {}).some(Boolean) && (

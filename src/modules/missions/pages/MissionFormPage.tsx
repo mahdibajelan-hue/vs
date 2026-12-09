@@ -87,7 +87,11 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
   }, [tData, id, legsFrom])
 
   const status = bundle && id && bundle.mission.id === id ? bundle.mission.status : 'draft'
-  const editable = ['draft', 'returned'].includes(status)
+  const draftLike = ['draft', 'returned'].includes(status)
+  // after submission the system admin / Administrative Affairs may still correct the travel part (times, transport,
+  // vehicle, companions, tickets); the applicant's identity, project and objectives stay as approved
+  const correcting = !draftLike && !!id && (!!user?.isAdmin || !!user?.isAdminAffairs) && !['claimed', 'cancelled', 'rejected'].includes(status)
+  const editable = draftLike || correcting
   const set = <K extends keyof MissionDraft>(k: K, v: MissionDraft[K]) => { setDraft((d) => ({ ...d, [k]: v })); setSaved(false) }
   const patchObjective = (i: number, p: Partial<ObjectiveDraft>) => { setObjectives((os) => os.map((o, j) => (j === i ? { ...o, ...p } : o))); setSaved(false) }
   const patchVisitee = (i: number, p: Partial<Visitee>) => set('visitees', draft.visitees.map((v, j) => (j === i ? { ...v, ...p } : v)))
@@ -166,6 +170,12 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
     }
     if (next.endDate < next.startDate) next.endDate = next.startDate
     try {
+      if (correcting && id) {
+        // only the fields that follow the travel plan; objectives and the request itself are not touched
+        await useMissionStore.getState().repo.updateMission(id, { originCity: next.originCity, destinationCity: next.destinationCity, startDate: next.startDate, endDate: next.endDate, needsTicket: next.needsTicket, companions: next.companions, ticketNote: next.ticketNote })
+        setDraft(next)
+        return id
+      }
       const newId = await saveRequest(next, filled, id)
       setDraft(next)
       if (!id) { setId(newId); setLegsFrom(newId); loadTravel(newId) }
@@ -225,7 +235,7 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
           {id && (
             <div className="flex flex-wrap gap-2">
               <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id, doc: 'ticket' })}><Printer size={14} aria-hidden /> فرم درخواست بلیت</button>
-              <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id, doc: 'cost' })}><Printer size={14} aria-hidden /> اقلام مشمول هزینه</button>
+              <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id, doc: 'cost' })}><Printer size={14} aria-hidden /> کلیم مأموریت اداری</button>
             </div>
           )}
         </div>
@@ -244,12 +254,13 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
         ))}
       </nav>
 
+      {correcting && <p className="rounded-xl px-4 py-3 text-[12.5px] leading-7" style={{ background: 'color-mix(in srgb, var(--ms-warn) 14%, transparent)', border: '1px solid color-mix(in srgb, var(--ms-warn) 35%, transparent)' }}><b>حالت اصلاح ({user?.isAdmin ? 'مدیر سامانه' : 'امور اداری'}):</b> زمان‌ها، وسیلهٔ نقلیه، خودرو، همراهان و بلیت‌ها قابل اصلاح است؛ مشخصات متقاضی، پروژه و اهداف قفل است. هر اصلاح در تاریخچه ثبت می‌شود و امضاهای فرم‌ها باطل می‌شود تا دوباره امضا شوند.</p>}
       {!editable && <p className="ms-card-flat p-4 text-[12.5px] leading-7">این درخواست ارسال شده و دیگر ویرایش‌پذیر نیست. بلیت‌ها و اقلام هزینه در صفحهٔ مأموریت ثبت می‌شوند.</p>}
       {travelError && <p role="alert" className="flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-[12.5px]" style={{ background: 'color-mix(in srgb, var(--ms-bad) 12%, transparent)' }}>{travelError}<button className="ms-btn ms-btn-ghost ms-btn-sm" onClick={clearTravelError}>بستن</button></p>}
 
       <fieldset disabled={!editable} className="contents">
         {step === 0 && (
-          <>
+          <fieldset disabled={correcting} className="contents">
             <IdentityCard p={requester} />
             <Card className="p-5">
               <SectionHead eyebrow="مأموریت" title="پروژه و محل بازدید" />
@@ -340,7 +351,7 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
                 <Field label="خروجی مورد انتظار از مأموریت"><textarea className="ms-textarea" value={draft.expectedOutput} onChange={(e) => set('expectedOutput', e.target.value)} placeholder="مثلاً: برنامه تحویل مکتوب و صورتجلسه با سازنده" /></Field>
               </div>
             </Card>
-          </>
+          </fieldset>
         )}
 
         {step === 1 && (
@@ -376,7 +387,7 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
         {step === 4 && (
           <Card className="p-5">
             <SectionHead eyebrow="بلیت" title="بلیت هر مسافر در هر مسیر" sub="پس از تأیید مجری طرح، پشتیبانی بلیت‌ها را تهیه و ثبت می‌کند؛ زمان پیشنهادی شما کنار زمان قطعی می‌ماند." />
-            {!tData ? <p className="ms-muted text-[12.5px]">ابتدا مرحلهٔ اول را ذخیره کنید.</p> : !tData.legs.length ? <p className="ms-muted text-[12.5px]">ابتدا مسیرها را در مرحلهٔ ۳ ثبت کنید.</p> : <TicketsPanel legs={tData.legs} participants={tData.participants} tickets={tData.tickets} canEdit={false} />}
+            {!tData ? <p className="ms-muted text-[12.5px]">ابتدا مرحلهٔ اول را ذخیره کنید.</p> : !tData.legs.length ? <p className="ms-muted text-[12.5px]">ابتدا مسیرها را در مرحلهٔ ۳ ثبت کنید.</p> : <TicketsPanel legs={tData.legs} participants={tData.participants} tickets={tData.tickets} canEdit={correcting && (!!user?.isAdmin || (!!user?.isAdminAffairs && status !== 'pending_approval'))} />}
           </Card>
         )}
 
@@ -416,9 +427,11 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
         </p>
         <div className="flex flex-wrap gap-2">
           {step > 0 && <button className="ms-btn" disabled={saving} onClick={() => goStep(step - 1)}><ArrowRight size={14} aria-hidden /> قبلی</button>}
-          {editable && <button className="ms-btn" disabled={saving} onClick={() => saveStep()}><Save size={14} aria-hidden /> ذخیرهٔ پیش‌نویس</button>}
+          {editable && <button className="ms-btn" disabled={saving} onClick={() => saveStep()}><Save size={14} aria-hidden /> {correcting ? 'ذخیرهٔ اصلاحات' : 'ذخیرهٔ پیش‌نویس'}</button>}
           {step < STEPS.length - 1 ? (
             <button className="ms-btn ms-btn-primary" disabled={saving} onClick={() => goStep(step + 1)}>بعدی <ArrowLeft size={14} aria-hidden /></button>
+          ) : correcting ? (
+            <button className="ms-btn ms-btn-primary" disabled={saving} onClick={async () => { if (await saveStep()) go({ kind: 'mission', id: id! }) }}><Check size={14} aria-hidden /> ذخیره و بازگشت به مأموریت</button>
           ) : editable ? (
             <button className="ms-btn ms-btn-primary" disabled={saving} onClick={submit}><Send size={14} aria-hidden /> ارسال برای تأیید</button>
           ) : null}

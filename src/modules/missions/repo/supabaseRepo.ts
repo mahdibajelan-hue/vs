@@ -40,6 +40,7 @@ function fail(error: { message: string } | null | undefined, fallback = 'عمل�
     legs_incomplete: 'مسیر رفت و برگشت کامل نیست: مبدأ، مقصد، تاریخ و ساعت پیشنهادی و وسیلهٔ نقلیهٔ هر دو مسیر لازم است.',
     tickets_incomplete: 'برای همهٔ مسافران در مسیرهای هوایی، ریلی و اتوبوس بلیت (با تاریخ و ساعت قطعی) ثبت نشده است.',
     allowances_not_approved: 'اقلام مشمول هزینهٔ مأموریت هنوز تأیید نشده است.',
+    comment_required: 'برای بازگشت به مرحلهٔ قبل، دلیل را بنویسید.',
   }
   for (const [k, v] of Object.entries(known)) if (msg.includes(k)) throw new Error(v)
   throw new Error(error ? friendlyErrorMessage(error) : fallback)

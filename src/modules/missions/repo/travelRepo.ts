@@ -18,6 +18,9 @@ const KNOWN: Record<string, string> = {
   ms_participants_user: 'این شخص قبلاً به‌عنوان همراه اضافه شده است.',
   user_hr_info_personnel_code: 'این کد پرسنلی برای کاربر دیگری ثبت شده است.',
   cannot_approve_own: 'تأیید اقلام مأموریت خود مجاز نیست.',
+  signature_required: 'ابتدا امضای نمونهٔ خود را در پروفیل کاربری ثبت کنید؛ همان امضا روی فرم درج می‌شود.',
+  not_signable: 'فرم مأموریت لغوشده یا ردشده امضا نمی‌شود.',
+  comment_required: 'برای بازگشت به مرحلهٔ قبل، دلیل را بنویسید.',
   'row-level security': 'برای این کار دسترسی ندارید.',
   not_allowed: 'برای این کار دسترسی ندارید.',
 }
@@ -36,7 +39,11 @@ export interface Allowance {
 }
 export interface ChangeRow { id: number; table: string; rowId: string | null; op: string; before: Row | null; after: Row | null; actorId: string | null; at: string }
 export interface HrInfo { personnelCode: string; nationalId: string; birthDate: string | null; orgUnit: string }
-export interface TravelData { participants: Participant[]; legs: Leg[]; tickets: Ticket[]; allowances: Allowance[]; rules: AllowanceRules; log: ChangeRow[] }
+export type FormDoc = 'ticket' | 'claim'
+export type SignSlot = 'requester' | 'manager' | 'support' | 'admin_affairs'
+/** a signature on one of the two official forms (copied from the signer's sample signature when signing) */
+export interface FormSignature { id: string; doc: FormDoc; slot: SignSlot; userId: string; name: string; position: string; image: string; signedAt: string }
+export interface TravelData { participants: Participant[]; legs: Leg[]; tickets: Ticket[]; allowances: Allowance[]; rules: AllowanceRules; log: ChangeRow[]; signatures: FormSignature[] }
 
 const toLeg = (r: Row): Leg => ({
   id: r.id, missionId: r.mission_id, direction: r.direction, origin: r.origin ?? '', destination: r.destination ?? '', transport: r.transport ?? null,
@@ -63,13 +70,14 @@ export async function saveRules(rules: AllowanceRules): Promise<void> {
 }
 
 export async function loadTravel(missionId: string): Promise<TravelData> {
-  const [ids, legs, tickets, allowances, log, rules] = await Promise.all([
+  const [ids, legs, tickets, allowances, log, rules, sigs] = await Promise.all([
     supabase.rpc('ms_participant_identity', { p_mission: missionId }),
     supabase.from('ms_legs').select('*').eq('mission_id', missionId),
     supabase.from('ms_tickets').select('*').eq('mission_id', missionId),
     supabase.from('ms_allowances').select('*').eq('mission_id', missionId),
     supabase.from('ms_change_log').select('*').eq('mission_id', missionId).neq('table_name', 'ms_missions').order('at', { ascending: false }).limit(300),
     loadRules(),
+    supabase.from('ms_form_signatures').select('id, doc, slot, user_id, name, position, image, signed_at').eq('mission_id', missionId).is('revoked_at', null),
   ])
   fail(ids.error); fail(legs.error)
   return {
@@ -82,7 +90,17 @@ export async function loadTravel(missionId: string): Promise<TravelData> {
     allowances: ((allowances.data ?? []) as Row[]).map(toAllowance),
     rules,
     log: ((log.data ?? []) as Row[]).map((r) => ({ id: r.id, table: r.table_name, rowId: r.row_id, op: r.op, before: r.before, after: r.after, actorId: r.actor_id, at: r.at })),
+    signatures: ((sigs.data ?? []) as Row[]).map((r) => ({ id: r.id, doc: r.doc, slot: r.slot, userId: r.user_id, name: r.name ?? '', position: r.position ?? '', image: r.image, signedAt: r.signed_at })),
   }
+}
+
+export async function signForm(missionId: string, doc: FormDoc, slot: SignSlot): Promise<void> {
+  const { error } = await supabase.rpc('ms_sign_form', { p_mission: missionId, p_doc: doc, p_slot: slot })
+  fail(error)
+}
+export async function unsignForm(id: string): Promise<void> {
+  const { error } = await supabase.rpc('ms_unsign_form', { p_id: id })
+  fail(error)
 }
 
 export async function saveLeg(missionId: string, l: { direction: Direction; origin: string; destination: string; transport: Transport | null; proposedDate: string | null; proposedTime: string | null; note: string; vehicle: Leg['vehicle'] }): Promise<void> {
