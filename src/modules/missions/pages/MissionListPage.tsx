@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowLeft, CalendarDays, ClipboardList, MapPin, Search } from 'lucide-react'
 import { useMissionStore } from '../store/useMissionStore'
 import { useNav } from '../nav'
-import { nextStepFor, stepIndex, waitingOn } from '../lib/workflow'
+import { missionStageTimes, nextStepFor, stepIndex, waitingOn } from '../lib/workflow'
 import { faNum, shamsi, missionDays } from '../lib/fa'
 import { Avatar, Card, EmptyState, Pill, StatusPill } from '../components/ui'
 import { DeleteMissionButton } from '../components/DeleteMissionButton'
@@ -68,11 +68,13 @@ export function MissionListPage({ initialFilter }: { initialFilter?: string }) {
           {shown.map((m) => {
             const next = nextStepFor(m, user)
             const idx = stepIndex(m.status)
+            const st = missionStageTimes(m)
+            const wait = st.currentDays
             return (
               <li key={m.id} className="ms-row">
                   <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:gap-6">
                     <button className="flex min-w-0 flex-1 items-start gap-3 text-right md:max-w-[46rem]" onClick={() => go({ kind: 'mission', id: m.id })}>
-                      <Avatar name={m.requesterName} size={38} />
+                      <Avatar name={m.requesterName} src={m.requesterAvatar} size={38} />
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                           <b className="text-[13.5px]">{m.projectName}</b>
@@ -86,7 +88,7 @@ export function MissionListPage({ initialFilter }: { initialFilter?: string }) {
                           <span className="inline-flex items-center gap-1"><CalendarDays size={12} aria-hidden />{shamsi(m.startDate)} · {faNum(missionDays(m.startDate, m.endDate))} روز</span>
                           <span>{VISIT_TYPE_LABEL[m.visitType]}</span>
                         </span>
-                        {idx >= 0 && <span className="mt-2.5 block"><MissionTimeline status={m.status as MissionStatus} compact /></span>}
+                        {idx >= 0 && <span className="mt-2.5 block"><MissionTimeline status={m.status as MissionStatus} compact durations={st.perStep} /></span>}
                       </span>
                     </button>
                     <div className="flex shrink-0 items-center gap-2 md:w-72 md:gap-3">
@@ -99,6 +101,13 @@ export function MissionListPage({ initialFilter }: { initialFilter?: string }) {
                       )}
                       {m.qualityScore != null && <Pill tone={m.qualityScore >= 75 ? 'good' : m.qualityScore >= 60 ? 'warn' : 'bad'} title="امتیاز کیفیت گزارش">کیفیت {faNum(Math.round(m.qualityScore))}</Pill>}
                       <DeleteMissionButton mission={m} compact />
+                      {wait != null && (
+                        <span className={`ms-wait ms-auto ${m.status !== 'draft' && wait >= 7 ? 'is-bad' : m.status !== 'draft' && wait >= 3 ? 'is-warn' : ''}`}
+                          title={`در مرحلهٔ فعلی از ${shamsi(st.currentSince)}${waitingOn(m) ? ` · منتظر ${waitingOn(m)}` : ''}`}>
+                          <b>{faNum(wait >= 1 ? Math.round(wait) : Math.floor(wait * 24))}</b>
+                          <small>{wait >= 1 ? 'روز در این مرحله' : 'ساعت در این مرحله'}</small>
+                        </span>
+                      )}
                       </div>
                   </div>
               </li>

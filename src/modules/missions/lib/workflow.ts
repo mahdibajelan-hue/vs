@@ -2,6 +2,7 @@ import type { Mission, MissionStatus } from '../types'
 import type { CurrentUser } from '../repo/types'
 import type { View } from '../nav'
 import { daysBetween, todayIso } from './fa'
+import { stageTimes, type StageEvent, type StageTimes } from './stageTimes'
 
 /**
  * The mission workflow and who owns each step:
@@ -112,4 +113,9 @@ export function nextStepFor(m: Mission, user: CurrentUser | null): NextStep | nu
     default:
       return null
   }
+}
+
+/** days per workflow step and days waiting in the current one, from the mission's status changes */
+export function missionStageTimes(m: Mission, events?: StageEvent[]): StageTimes {
+  return stageTimes(m, events ?? m.stageLog ?? [], (s) => stepIndex(s as MissionStatus), STEPS.length)
 }

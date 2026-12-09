@@ -52,6 +52,7 @@ function toMission(r: Row, people: Map<string, PersonRef>, projects: Map<string,
     code: r.code,
     requesterId: r.requester_id,
     requesterName: people.get(r.requester_id)?.name ?? '—',
+    requesterAvatar: people.get(r.requester_id)?.avatarUrl ?? '',
     requesterPosition: r.requester_position ?? '',
     masterProjectId: r.master_project_id,
     discipline: r.discipline ?? 'general',
@@ -196,8 +197,8 @@ export function createSupabaseRepo(): MissionRepo {
 
   async function people(): Promise<Map<string, PersonRef>> {
     if (peopleCache) return peopleCache
-    const { data } = await supabase.from('profiles').select('id, full_name, position_title')
-    peopleCache = new Map(((data ?? []) as Row[]).map((p) => [p.id, { id: p.id, name: p.full_name || '—', position: p.position_title ?? '' }]))
+    const { data } = await supabase.from('profiles').select('id, full_name, position_title, avatar_url')
+    peopleCache = new Map(((data ?? []) as Row[]).map((p) => [p.id, { id: p.id, name: p.full_name || '—', position: p.position_title ?? '', avatarUrl: p.avatar_url ?? '' }]))
     return peopleCache
   }
   async function projects(): Promise<Map<string, ProjectRef>> {
@@ -267,15 +268,23 @@ export function createSupabaseRepo(): MissionRepo {
 
     async loadPortfolio(): Promise<PortfolioData> {
       const [pp, pr] = await Promise.all([people(), projects()])
-      const [m, o, f, i, r] = await Promise.all([
+      const [m, o, f, i, r, ev] = await Promise.all([
         supabase.from('ms_missions').select('*').order('created_at', { ascending: false }),
         supabase.from('ms_objectives').select('*'),
         supabase.from('ms_findings').select('*'),
         supabase.from('ms_interviews').select('*'),
         supabase.from('ms_reports').select('mission_id, quality_score, status, submitted_at, version'),
+        supabase.from('ms_events').select('mission_id, event, detail, created_at').order('created_at').limit(20000),
       ])
       if (m.error) fail(m.error)
-      const missions = ((m.data ?? []) as Row[]).map((x) => toMission(x, pp, pr))
+      // the status changes of each mission: how long it stood in each step
+      const log = new Map<string, { event: string; at: string; to: string | null }[]>()
+      for (const e of (ev.data ?? []) as Row[]) {
+        const l = log.get(e.mission_id) ?? []
+        l.push({ event: e.event, at: e.created_at, to: (e.detail as Row | null)?.to ?? null })
+        log.set(e.mission_id, l)
+      }
+      const missions = ((m.data ?? []) as Row[]).map((x) => ({ ...toMission(x, pp, pr), stageLog: log.get(x.id) ?? [] }))
       const latest = new Map<string, Row>()
       for (const rep of (r.data ?? []) as Row[]) {
         const cur = latest.get(rep.mission_id)

@@ -147,6 +147,10 @@ export interface Mission {
   finalApprovedAt: string | null
   claimedAt: string | null
   createdAt: string
+  /** the requester's profile photo */
+  requesterAvatar?: string
+  /** status changes, for the time spent in each step (loaded with the list) */
+  stageLog?: { event: string; at: string; to?: string | null }[]
 }
 
 export type ObjectiveStatus = 'pending' | 'achieved' | 'partial' | 'not_achieved' | 'follow_up'
@@ -461,6 +465,8 @@ export interface PersonRef {
   id: string
   name: string
   position: string
+  /** profile photo (profiles.avatar_url), empty when none */
+  avatarUrl?: string
 }
 
 export interface ProjectRef {

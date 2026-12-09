@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { Check, FileCheck2, NotebookPen, PenLine, Plane, Send, UserCheck, Wallet, type LucideIcon } from 'lucide-react'
 import { STEPS, STEP_OWNER, stepIndex } from '../lib/workflow'
 import type { MissionStatus } from '../types'
+import { durationText } from '../lib/stageTimes'
 
 /** One icon per workflow step (same order as STEPS): request · executive approval · ticket form · tickets · visit & report · report approval · claim. */
 const STEP_ICON: LucideIcon[] = [Send, UserCheck, PenLine, Plane, NotebookPen, FileCheck2, Wallet]
@@ -11,12 +12,14 @@ const STEP_ICON: LucideIcon[] = [Send, UserCheck, PenLine, Plane, NotebookPen, F
  * mission was sent back), upcoming = quiet outline. Motion is state indication only: nodes and connectors stagger in once
  * on mount (transform/opacity), and the current step carries a slow ring. `compact` is the icon-only version for list rows.
  */
-export function MissionTimeline({ status, compact }: { status: MissionStatus; compact?: boolean }) {
+export function MissionTimeline({ status, compact, durations }: { status: MissionStatus; compact?: boolean; durations?: (number | null)[] }) {
   const idx = stepIndex(status)
   if (idx < 0) return null
   const sentBack = status === 'returned' || status === 'revision_requested'
+  // the time each step took, written small under its connector (the current one counts on, in the accent)
+  const dur = (i: number) => (durations && i <= idx && durations[i] != null ? durationText(durations[i]!) : null)
   return (
-    <ol className={`ms-tl ${compact ? 'is-compact' : ''}`} aria-label="مراحل مأموریت">
+    <ol className={`ms-tl ${compact ? 'is-compact' : ''} ${durations ? 'has-dur' : ''}`} aria-label="مراحل مأموریت">
       {STEPS.map((label, i) => {
         const state = i < idx ? 'done' : i === idx ? 'now' : 'todo'
         const Icon = STEP_ICON[i]
@@ -26,7 +29,7 @@ export function MissionTimeline({ status, compact }: { status: MissionStatus; co
             className={`ms-tl-step is-${state} ${state === 'now' && sentBack ? 'is-warn' : ''}`}
             style={{ '--i': i } as CSSProperties}
             aria-current={state === 'now' ? 'step' : undefined}
-            title={`${label} · ${STEP_OWNER[i]}`}
+            title={`${label} · ${STEP_OWNER[i]}${dur(i) ? ` · ${i === idx ? 'تاکنون ' : ''}${dur(i)}` : ''}`}
           >
             <span className="ms-tl-node">
               <Icon size={compact ? 12 : 17} aria-hidden />
@@ -39,6 +42,7 @@ export function MissionTimeline({ status, compact }: { status: MissionStatus; co
               </span>
             )}
             {i < STEPS.length - 1 && <span className="ms-tl-link" aria-hidden><i /></span>}
+            {dur(i) && <span className={`ms-tl-dur ${i === STEPS.length - 1 ? 'is-last' : ''}`}>{dur(i)}</span>}
           </li>
         )
       })}

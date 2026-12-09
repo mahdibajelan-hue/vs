@@ -6,6 +6,7 @@ import { useMsTheme } from './store/useMsTheme'
 import type { MissionRepo } from './repo/types'
 import { NavContext, type View } from './nav'
 import { ErrorBanner } from './components/ui'
+import { PhotoPrompt } from './components/PhotoPrompt'
 import { DashboardPage } from './pages/DashboardPage'
 import { MissionListPage } from './pages/MissionListPage'
 import { MissionFormPage } from './pages/MissionFormPage'
@@ -122,6 +123,7 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
 
         <main id="ms-main" className="ms-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-24 pt-4 sm:px-5 md:pb-8" style={immersive ? { padding: 0, overflow: 'hidden' } : undefined}>
           {error && !immersive && <ErrorBanner message={error} onClose={clearError} />}
+          {ready && !immersive && view.kind !== 'print' && <PhotoPrompt />}
           {!ready ? (
             <div className="flex h-64 items-center justify-center">
               {loading ? <Loader2 className="animate-spin" style={{ color: 'var(--ms-accent)' }} /> : <p className="ms-muted text-sm">{error ?? 'در حال بارگذاری…'}</p>}

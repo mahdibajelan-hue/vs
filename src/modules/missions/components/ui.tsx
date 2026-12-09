@@ -191,9 +191,11 @@ export function Meter({ value, tone }: { value: number; tone?: 'good' | 'warn' |
   )
 }
 
-export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
+/** a person's profile photo, or their initials while they have none */
+export function Avatar({ name, size = 28, src }: { name: string; size?: number; src?: string | null }) {
   const parts = name.trim().split(/\s+/)
   const ini = (parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')
+  if (src) return <img src={src} alt="" loading="lazy" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size, background: '#fff', border: '1px solid color-mix(in srgb, var(--ms-accent) 35%, transparent)' }} aria-hidden />
   return (
     <span className="inline-flex shrink-0 items-center justify-center rounded-full font-extrabold" style={{ width: size, height: size, fontSize: size * 0.38, background: 'var(--ms-accent-soft)', color: 'var(--ms-accent)', border: '1px solid color-mix(in srgb, var(--ms-accent) 35%, transparent)' }} aria-hidden>
       {ini || '؟'}

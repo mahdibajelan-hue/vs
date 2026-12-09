@@ -3,7 +3,7 @@ import { openRecord } from '../integration/recordSystems'
 import { ArrowRight, BadgeCheck, Plane, CalendarDays, Check, ClipboardCopy, FileText, History, MapPin, Pencil, Play, Send, UserRound, X } from 'lucide-react'
 import { useMissionStore } from '../store/useMissionStore'
 import { useNav } from '../nav'
-import { nextStepFor, stepIndex, waitingOn } from '../lib/workflow'
+import { missionStageTimes, nextStepFor, stepIndex, waitingOn } from '../lib/workflow'
 import { faNum, missionDays, shamsi, shamsiLong, timeAgoFa } from '../lib/fa'
 import { Card, Field, Pill, ScoreGauge, SectionHead, StatusPill } from '../components/ui'
 import { FindingCard } from '../components/FindingCard'
@@ -97,7 +97,7 @@ export function MissionDetailPage({ id }: { id: string }) {
 
         <div className="mt-3 flex justify-end"><DeleteMissionButton mission={m} onDeleted={() => go({ kind: 'list' })} /></div>
 
-        {idx >= 0 && <div className="mt-5"><MissionTimeline status={m.status} /></div>}
+        {idx >= 0 && <div className="mt-5"><MissionTimeline status={m.status} durations={missionStageTimes(m, events.map((e) => ({ event: e.event, at: e.createdAt, to: (e.detail as { to?: string }).to ?? null }))).perStep} /></div>}
 
         {/* ------------------------------------------------------------ actions */}
         <div className="mt-5 flex flex-col gap-3 border-t pt-4" style={{ borderColor: 'var(--ms-line)' }}>
