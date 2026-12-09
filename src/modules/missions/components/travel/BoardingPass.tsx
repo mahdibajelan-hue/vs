@@ -108,11 +108,6 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
 
   return (
     <section aria-label="کارت‌های سفر">
-      {/* the «مأموریت‌یار» banner: a slim strip framed like a ticket stub, a white perforated gap before the cards */}
-      <div className="ms-pass-hero" aria-hidden>
-        <div className="ms-pass-hero-frame"><img src={`${import.meta.env.BASE_URL}missions/mission-banner.webp`} alt="" /></div>
-        <div className="ms-pass-hero-gap" />
-      </div>
       <div className="ms-passbar">
         <b className="text-[13.5px]">کارت‌های سفر ({faNum(passes.length)})</b>
         <label className="ms-passbar-all"><input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(passes.map((p) => p.key)))} /> انتخاب همه</label>
@@ -267,7 +262,7 @@ function ETicket({ code }: { code: string }) {
     <div className="ms-eticket">
       <div className="ms-eticket-head"><b dir="ltr">E-TICKET</b><span>شناسهٔ الکترونیکی بلیت</span></div>
       <svg className="ms-eticket-bars" viewBox={`-10 0 ${total + 20} 40`} preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={`بارکد ${code}`}>
-        {bars.map((b) => <rect key={b.x} x={b.x} y={0} width={b.w} height={40} fill="#fff" />)}
+        {bars.map((b) => <rect key={b.x} x={b.x} y={0} width={b.w} height={40} fill="#0f172a" />)}
       </svg>
       <div className="ms-eticket-no"><span>شمارهٔ حکم مأموریت</span><b dir="ltr">{code}</b></div>
     </div>
