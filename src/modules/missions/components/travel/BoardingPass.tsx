@@ -107,6 +107,8 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
 
   return (
     <section aria-label="کارت‌های سفر">
+      {/* the «مأموریت‌یار» banner, faded into the sheet so it frames the cards rather than sitting on them */}
+      <div className="ms-pass-hero" aria-hidden><img src={`${import.meta.env.BASE_URL}missions/mission-banner.webp`} alt="" /></div>
       <div className="ms-passbar">
         <b className="text-[13.5px]">کارت‌های سفر ({faNum(passes.length)})</b>
         <label className="ms-passbar-all"><input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(passes.map((p) => p.key)))} /> انتخاب همه</label>
@@ -207,7 +209,7 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
             </span>
             <span className="ms-pass-kind">{car ? 'کارت خودرو' : 'کارت سفر'} · {DIRECTION_LABEL[leg.direction]}</span>
           </div>
-          <Icon className="ms-pass-water" size={150} strokeWidth={1} aria-hidden />
+          {logo ? <img className="ms-pass-water is-logo" src={logo} alt="" crossOrigin="anonymous" aria-hidden /> : <Icon className="ms-pass-water" size={120} strokeWidth={1} aria-hidden />}
           <div className="ms-pass-route">
             <div><small>مبدأ</small><b>{leg.origin || '—'}</b><Clock t={time} /></div>
             <div className="ms-pass-line" aria-hidden><i /><Icon size={18} /><i /></div>
@@ -232,7 +234,7 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
         </div>
         <div className="ms-pass-stub">
           <span className="ms-pass-code" dir="ltr">{brand.code}</span>
-          <span className="ms-pass-qr"><QRCodeSVG value={summary} size={70} bgColor="#ffffff" fgColor="#0f172a" level="L" /></span>
+          <span className="ms-pass-qr"><QRCodeSVG value={summary} size={58} bgColor="#ffffff" fgColor="#0f172a" level="L" /></span>
           <small dir="ltr">{m.code}</small>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { calculate, DEFAULT_RULES, readRules, type AllowanceRules, type MealWind
 import { faNum } from '../lib/fa'
 import { Card, Field, SectionHead } from '../components/ui'
 import { TimeInput } from '../components/travel/inputs'
+import { CostRates } from '../components/travel/CostRates'
 
 const MEALS: [keyof Pick<AllowanceRules, 'breakfast' | 'lunch' | 'dinner'>, string][] = [['breakfast', 'صبحانه'], ['lunch', 'ناهار'], ['dinner', 'شام']]
 
@@ -30,10 +31,17 @@ export function AllowanceRulesPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <div>
-        <p className="ms-eyebrow mb-1">تنظیمات</p>
-        <h1 className="text-[22px] font-black leading-9">قواعد محاسبهٔ اقلام مشمول هزینه</h1>
+        <p className="ms-eyebrow mb-1">مأموریت و بازدید پروژه</p>
+        <h1 className="text-[22px] font-black leading-9">تنظیمات</h1>
+      </div>
+      <Card className="p-5">
+        <SectionHead eyebrow="هزینه‌ها" title="نرخ‌های سالانهٔ هزینهٔ مأموریت" sub="کلیم هزینه‌های مأموریت اداری با نرخ‌های سالِ شروع مأموریت محاسبه می‌شود." />
+        <CostRates />
+      </Card>
+      <div>
+        <h2 className="text-[16px] font-black leading-8">قواعد شمارش اقلام مشمول هزینه</h2>
         <p className="ms-ink2 text-[12.5px] leading-7">ساعت‌ها ۲۴ ساعته‌اند. هر وعده برای هر روزی که بازهٔ آن با زمان مأموریت هم‌پوشانی داشته باشد یک بار شمرده می‌شود.</p>
       </div>
       <Card className="p-5">

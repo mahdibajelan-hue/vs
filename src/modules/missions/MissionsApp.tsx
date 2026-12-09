@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, MapPinned, Plus, Sparkles, Users } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { BarChart3, Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, Plus, Sparkles, Users } from 'lucide-react'
 import { BUILD_ID, ModuleHeaderActions, StorageErrorBanner, useDeepLinkStore } from './platform'
 import { useMissionStore } from './store/useMissionStore'
 import { useMsTheme } from './store/useMsTheme'
@@ -18,6 +18,7 @@ import { FindingsPage } from './pages/FindingsPage'
 import { QuestionSetsPage } from './pages/QuestionSetsPage'
 import { RolesPage } from './pages/RolesPage'
 import { AllowanceRulesPage } from './pages/AllowanceRulesPage'
+import { CostReportPage } from './pages/CostReportPage'
 import { PrintPage } from './pages/PrintPage'
 import './missions.css'
 
@@ -31,13 +32,14 @@ interface Props {
   embedded?: boolean
 }
 
-const NAV: { key: View['kind']; label: string; icon: typeof LayoutDashboard; view: View; adminOnly?: boolean }[] = [
+const NAV: { key: View['kind']; label: string; icon: typeof LayoutDashboard; view: View; adminOnly?: boolean; staff?: boolean }[] = [
   { key: 'dashboard', label: 'داشبورد', icon: LayoutDashboard, view: { kind: 'dashboard' } },
   { key: 'list', label: 'مأموریت‌ها', icon: ClipboardList, view: { kind: 'list' } },
   { key: 'findings', label: 'یافته‌ها', icon: FileSearch, view: { kind: 'findings' } },
   { key: 'sets', label: 'سؤال‌ها', icon: ListTree, view: { kind: 'sets' } },
   { key: 'roles', label: 'نقش‌ها', icon: Users, view: { kind: 'roles' }, adminOnly: true },
-  { key: 'rules', label: 'قواعد هزینه', icon: Calculator, view: { kind: 'rules' }, adminOnly: true },
+  { key: 'costs', label: 'گزارش هزینه‌ها', icon: BarChart3, view: { kind: 'costs' }, staff: true },
+  { key: 'rules', label: 'تنظیمات', icon: Calculator, view: { kind: 'rules' }, staff: true },
 ]
 
 /** The section a deeper page belongs to, so the nav stays lit while inside a mission. */
@@ -65,7 +67,8 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
   const clearError = useMissionStore((s) => s.clearError)
   const ai = useMissionStore((s) => s.ai)
   const user = useMissionStore((s) => s.user)
-  const nav = NAV.filter((n) => !n.adminOnly || user?.isAdmin)
+  // «staff»: the system admin, Administrative Affairs and the project executives (the rates and the money of the missions)
+  const nav = NAV.filter((n) => (!n.adminOnly || user?.isAdmin) && (!n.staff || user?.isAdmin || user?.isAdminAffairs || user?.isManager))
 
   useEffect(() => {
     if (repo) setRepo(repo)
@@ -79,14 +82,34 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
   }
   const section = sectionOf(view)
   const immersive = view.kind === 'interview'
+  const rootRef = useRef<HTMLDivElement>(null)
+  // track the visual viewport (it shrinks when the phone keyboard opens) and give its height to the layout
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    // --ms-vvh: from the module's top (below the host's bars) to the bottom of what is visible; --ms-vvh-full: the whole visible height
+    const set = () => {
+      const top = Math.max(0, rootRef.current?.getBoundingClientRect().top ?? 0)
+      document.documentElement.style.setProperty('--ms-vvh', `${Math.round(vv.height - top)}px`)
+      document.documentElement.style.setProperty('--ms-vvh-full', `${Math.round(vv.height)}px`)
+      // the on-screen keyboard is open: secondary rows of the answer box step aside (see .ms-kb-hide)
+      rootRef.current?.toggleAttribute('data-kb', vv.height < window.innerHeight - 140)
+    }
+    set()
+    const later = window.setTimeout(set, 400)
+    vv.addEventListener('resize', set)
+    window.addEventListener('resize', set)
+    return () => { window.clearTimeout(later); vv.removeEventListener('resize', set); window.removeEventListener('resize', set); document.documentElement.style.removeProperty('--ms-vvh'); document.documentElement.style.removeProperty('--ms-vvh-full') }
+  }, [])
 
   return (
     <NavContext.Provider value={{ view, go }}>
-      <div className={`ms-root ${dark ? 'ms-dark' : ''} flex h-screen w-screen flex-col overflow-hidden`} dir="rtl">
+      {/* the visible height of the phone (without the browser bars and the keyboard), not 100vh: the answer box stays on screen */}
+      <div ref={rootRef} className={`ms-root ${dark ? 'ms-dark' : ''} ${immersive ? 'is-immersive' : ''} flex w-screen flex-col overflow-hidden`} style={{ height: 'var(--ms-vvh, 100dvh)' }} dir="rtl">
         <header className="ms-no-print flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-2.5 sm:px-5" style={{ borderColor: 'var(--ms-line-2)', background: 'var(--ms-panel)', boxShadow: '0 10px 24px -18px rgba(15,23,42,.5)' }}>
           <button className="flex min-w-0 items-center gap-2.5 text-right" onClick={() => go({ kind: 'dashboard' })} aria-label="داشبورد مأموریت‌ها">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--ms-accent)', color: 'var(--ms-accent-ink)' }}>
-              <MapPinned size={20} aria-hidden />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: '#fff', boxShadow: '0 0 0 1.5px var(--ms-accent-soft)' }}>
+              <img src={`${import.meta.env.BASE_URL}missions/mission-logo.png`} alt="" width={36} height={36} style={{ objectFit: 'contain' }} />
             </span>
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-[14.5px] font-black">مأموریت و بازدید پروژه</span>
@@ -146,6 +169,8 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
             <FindingsPage />
           ) : view.kind === 'roles' ? (
             <RolesPage />
+          ) : view.kind === 'costs' ? (
+            <CostReportPage />
           ) : view.kind === 'rules' ? (
             <AllowanceRulesPage />
           ) : view.kind === 'print' ? (

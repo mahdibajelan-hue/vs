@@ -6,6 +6,7 @@ import { useTravelStore } from '../../store/useTravelStore'
 import { missionStageTimes, STEPS, stepIndex, waitingOn } from '../../lib/workflow'
 import { durationText } from '../../lib/stageTimes'
 import { calculateFor, DIRECTION_LABEL, missingTickets } from '../../lib/travel'
+import { claimAmounts } from '../../lib/claim'
 import { faNum, shamsi } from '../../lib/fa'
 import { tehranToday } from '../../lib/dailyLogs'
 import { baleNotifyIssue, issueTicketRequest, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
@@ -187,11 +188,18 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
         run: async (c) => {
           // participants without a saved calculation get the computed one, then the claim is signed and approved
           const ok = await run(async () => {
+            // every traveller's row is (re)saved with its amounts at today's rates, so the approved claim keeps its money
             for (const p of t.participants) {
-              if (t.allowances.some((a) => a.participantId === p.id)) continue
+              const row = t.allowances.find((a) => a.participantId === p.id)
               const r = calculateFor(t.legs, t.tickets, p.id, t.rules)
-              if ('error' in r) throw new Error(`${p.fullName}: ${r.error}`)
-              await saveAllowance({ missionId: m.id, participantId: p.id, computed: r.counts, final: r.counts, lodgingType: null, reason: '', explanation: { start: r.start, end: r.end, hours: r.hours, lines: r.lines, rules: t.rules } })
+              if ('error' in r && !row) throw new Error(`${p.fullName}: ${r.error}`)
+              const computed = row?.computed ?? ('error' in r ? null : r.counts)!
+              const final = row?.final ?? computed
+              const amounts = claimAmounts({ counts: final, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates })
+              await saveAllowance({
+                missionId: m.id, participantId: p.id, computed, final, lodgingType: row?.lodgingType ?? null, reason: row?.reason ?? '',
+                explanation: row?.explanation ?? ('error' in r ? {} : { start: r.start, end: r.end, hours: r.hours, lines: r.lines, rules: t.rules }), amounts,
+              })
             }
             await signStep(m.id, 'approve_claim', c)
           })
@@ -201,14 +209,14 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
       acts.push({ key: 'back', label: 'برگشت به مرحلهٔ قبل', icon: <Undo2 size={14} />, reason: 'دلیل برگشت', run: act('step_back') })
     }
     return {
-      title: 'کلیم مأموریت اداری', sub: m.claimedAt ? `تأیید ${shamsi(m.claimedAt)}` : undefined, print: () => go({ kind: 'print', id: m.id, doc: 'cost' }),
+      title: 'کلیم هزینه‌های مأموریت اداری', sub: m.claimedAt ? `تأیید ${shamsi(m.claimedAt)}` : undefined, print: () => go({ kind: 'print', id: m.id, doc: 'cost' }),
       body: t ? (
         <div className="flex flex-col gap-4">
           {m.status === 'ready_for_claim' && isAA && (
             <div className="ms-card p-4">
               <p className="mb-1 text-[13px] font-extrabold">بررسی و اصلاح اقلام</p>
               <p className="ms-muted mb-3 text-[11.5px] leading-6">محاسبهٔ خودکار است؛ اگر لازم است، اصلاح دستی با دلیل ثبت کنید و سپس پایین فرم «امضا و تأیید کلیم» را بزنید.</p>
-              <AllowancesPanel missionId={m.id} legs={t.legs} participants={t.participants} tickets={t.tickets} rows={t.allowances} rules={t.rules} canEdit canApprove={false} />
+              <AllowancesPanel missionId={m.id} legs={t.legs} participants={t.participants} tickets={t.tickets} rows={t.allowances} rules={t.rules} canEdit canApprove={false} startDate={m.startDate} rates={t.rates} />
             </div>
           )}
           <div className="ms-a4-wrap"><CostItemsPaper m={m} t={t} /></div>

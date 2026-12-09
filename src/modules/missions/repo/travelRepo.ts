@@ -1,4 +1,5 @@
 import { supabase, friendlyErrorMessage } from '../platform'
+import type { Amounts, CityRate, RateYear } from '../lib/claim'
 import { readRules, type AllowanceRules, type Counts, type Leg, type LodgingType, type Participant, type Ticket, type Transport, type Direction } from '../lib/travel'
 
 /**
@@ -46,6 +47,8 @@ export interface Allowance {
   computed: Counts; final: Counts; lodgingType: LodgingType | null; reason: string
   explanation: { start?: unknown; end?: unknown; hours?: number; lines?: string[]; rules?: AllowanceRules }
   status: 'draft' | 'approved'; approvedBy: string | null; approvedAt: string | null; updatedAt: string
+  /** the money of the claim as saved (rial); null for rows saved before the rates existed */
+  amounts: Amounts | null; total: number | null
 }
 export interface ChangeRow { id: number; table: string; rowId: string | null; op: string; before: Row | null; after: Row | null; actorId: string | null; at: string }
 export interface HrInfo { personnelCode: string; nationalId: string; birthDate: string | null; orgUnit: string }
@@ -65,6 +68,8 @@ export type DailyLogDraft = Pick<DailyLog, 'day' | 'done' | 'meetings' | 'issues
 export interface TravelData {
   participants: Participant[]; legs: Leg[]; tickets: Ticket[]; allowances: Allowance[]; rules: AllowanceRules; log: ChangeRow[]
   signatures: FormSignature[]; requests: TicketRequest[]; dailyLogs: DailyLog[]
+  /** the yearly cost rates (تنظیمات) */
+  rates: RateYear[]
 }
 
 const toLeg = (r: Row): Leg => ({
@@ -89,6 +94,7 @@ const toTicket = (r: Row): Ticket => ({
 const toAllowance = (r: Row): Allowance => ({
   id: r.id, missionId: r.mission_id, participantId: r.participant_id, computed: r.computed, final: r.final, lodgingType: r.lodging_type ?? null,
   reason: r.reason ?? '', explanation: r.explanation ?? {}, status: r.status, approvedBy: r.approved_by ?? null, approvedAt: r.approved_at ?? null, updatedAt: r.updated_at,
+  amounts: r.amounts && Object.keys(r.amounts).length ? (r.amounts as Amounts) : null, total: r.total == null ? null : Number(r.total),
 })
 
 export async function loadRules(): Promise<AllowanceRules> {
@@ -101,7 +107,7 @@ export async function saveRules(rules: AllowanceRules): Promise<void> {
 }
 
 export async function loadTravel(missionId: string): Promise<TravelData> {
-  const [ids, legs, tickets, allowances, log, rules, sigs, reqs, days] = await Promise.all([
+  const [ids, legs, tickets, allowances, log, rules, sigs, reqs, days, rates] = await Promise.all([
     supabase.rpc('ms_participant_identity', { p_mission: missionId }),
     supabase.from('ms_legs').select('*').eq('mission_id', missionId),
     supabase.from('ms_tickets').select('*').eq('mission_id', missionId),
@@ -111,6 +117,7 @@ export async function loadTravel(missionId: string): Promise<TravelData> {
     supabase.from('ms_form_signatures').select('id, doc, slot, user_id, name, position, image, signed_at, request_id').eq('mission_id', missionId).is('revoked_at', null),
     supabase.from('ms_ticket_requests').select('*').eq('mission_id', missionId).order('seq'),
     supabase.from('ms_daily_logs').select('*').eq('mission_id', missionId).order('day'),
+    loadRateYears(),
   ])
   fail(ids.error); fail(legs.error)
   return {
@@ -127,6 +134,7 @@ export async function loadTravel(missionId: string): Promise<TravelData> {
     // before migration 004 the two tables do not exist: the page still works, without the staged ticket requests
     requests: reqs.error ? [] : ((reqs.data ?? []) as Row[]).map(toRequest),
     dailyLogs: days.error ? [] : ((days.data ?? []) as Row[]).map(toDaily),
+    rates,
   }
 }
 
@@ -234,9 +242,10 @@ export async function ticketFileUrl(path: string): Promise<string> {
   return data!.signedUrl
 }
 
-export async function saveAllowance(a: { missionId: string; participantId: string; computed: Counts; final: Counts; lodgingType: LodgingType | null; reason: string; explanation: Allowance['explanation'] }): Promise<void> {
+export async function saveAllowance(a: { missionId: string; participantId: string; computed: Counts; final: Counts; lodgingType: LodgingType | null; reason: string; explanation: Allowance['explanation']; amounts?: Amounts | null }): Promise<void> {
   const { error } = await supabase.from('ms_allowances').upsert({
     mission_id: a.missionId, participant_id: a.participantId, computed: a.computed, final: a.final, lodging_type: a.lodgingType, reason: a.reason.trim(), explanation: a.explanation,
+    ...(a.amounts ? { amounts: a.amounts, total: Math.round(a.amounts.total) } : {}),
   }, { onConflict: 'participant_id' })
   fail(error)
 }
@@ -321,4 +330,57 @@ export async function removeCarrierLogo(code: string): Promise<void> {
   const { error } = await supabase.from('ms_carrier_logos').delete().eq('code', code)
   fail(error)
   await loadCarrierLogos(true)
+}
+
+// ── yearly cost rates (تنظیمات → هزینه‌ها): meals per year, lodging and intra-city transfer per city
+export async function loadRateYears(): Promise<RateYear[]> {
+  const [y, c] = await Promise.all([supabase.from('ms_rate_years').select('*').order('year'), supabase.from('ms_city_rates').select('*')])
+  if (y.error) return []
+  const num = (v: unknown) => (v == null ? 0 : Number(v))
+  return ((y.data ?? []) as Row[]).map((r) => ({
+    year: r.year, breakfast: num(r.breakfast), lunch: num(r.lunch), dinner: num(r.dinner), note: r.note ?? '',
+    cities: ((c.data ?? []) as Row[]).filter((x) => x.year === r.year).map((x): CityRate => ({
+      city: x.city, hotel: num(x.hotel), guesthouse: num(x.guesthouse), caravan: num(x.caravan), dormitory: num(x.dormitory), company_facility: num(x.company_facility), transfer: num(x.transfer),
+    })).sort((a, b) => a.city.localeCompare(b.city, 'fa')),
+  }))
+}
+/** save one year: its meal rates and exactly these city rows (rows not in the list are removed) */
+export async function saveRateYear(y: RateYear): Promise<void> {
+  const up = await supabase.from('ms_rate_years').upsert({ year: y.year, breakfast: y.breakfast, lunch: y.lunch, dinner: y.dinner, note: y.note, updated_at: new Date().toISOString() })
+  fail(up.error)
+  const cities = y.cities.filter((c) => c.city.trim()).map((c) => ({ ...c, city: c.city.trim() }))
+  const keep = new Set(cities.map((c) => c.city))
+  const { data: old } = await supabase.from('ms_city_rates').select('city').eq('year', y.year)
+  const gone = ((old ?? []) as Row[]).map((r) => r.city as string).filter((c) => !keep.has(c))
+  if (gone.length) fail((await supabase.from('ms_city_rates').delete().eq('year', y.year).in('city', gone)).error)
+  if (cities.length) fail((await supabase.from('ms_city_rates').upsert(cities.map((c) => ({ year: y.year, ...c })), { onConflict: 'year,city' })).error)
+}
+export async function deleteRateYear(year: number): Promise<void> {
+  fail((await supabase.from('ms_rate_years').delete().eq('year', year)).error)
+}
+
+// ── the cost report: every claim row with its mission and traveller (what the reader may see under RLS)
+export interface CostRow {
+  missionId: string; code: string; startDate: string; endDate: string; status: string
+  participantId: string; userId: string | null; name: string; days: number; amounts: Amounts | null; total: number | null; approved: boolean
+}
+export async function loadCostReport(nameOf: (userId: string) => string | undefined): Promise<CostRow[]> {
+  const [al, ms, ps] = await Promise.all([
+    supabase.from('ms_allowances').select('mission_id, participant_id, final, amounts, total, status'),
+    supabase.from('ms_missions').select('id, code, start_date, end_date, status').in('status', ['ready_for_claim', 'claimed']),
+    supabase.from('ms_participants').select('id, mission_id, user_id, full_name'),
+  ])
+  fail(al.error); fail(ms.error)
+  const missions = new Map(((ms.data ?? []) as Row[]).map((m) => [m.id as string, m]))
+  const parts = new Map(((ps.data ?? []) as Row[]).map((p) => [p.id as string, p]))
+  return ((al.data ?? []) as Row[]).filter((a) => missions.has(a.mission_id)).map((a) => {
+    const m = missions.get(a.mission_id)!, p = parts.get(a.participant_id)
+    const userId = (p?.user_id as string | null) ?? null
+    return {
+      missionId: a.mission_id, code: m.code, startDate: m.start_date, endDate: m.end_date, status: m.status,
+      participantId: a.participant_id, userId, name: (userId && nameOf(userId)) || p?.full_name || '—',
+      days: Number(a.final?.days ?? 0), amounts: a.amounts && Object.keys(a.amounts).length ? (a.amounts as Amounts) : null,
+      total: a.total == null ? null : Number(a.total), approved: a.status === 'approved' && m.status === 'claimed',
+    }
+  })
 }

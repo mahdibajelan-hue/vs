@@ -3,6 +3,7 @@ import { BadgeCheck, Calculator, ChevronDown, Pencil, RotateCcw, Save, TriangleA
 import { faNum, shamsi } from '../../lib/fa'
 import { calculateFor, COUNT_LABEL, isOverridden, LODGING_GROUPS, LODGING_LABEL, ZERO, type AllowanceRules, type Counts, type Leg, type LodgingType, type Participant, type Ticket } from '../../lib/travel'
 import { approveAllowances, saveAllowance, type Allowance } from '../../repo/travelRepo'
+import { claimAmounts, rial, type RateYear } from '../../lib/claim'
 import { useTravelStore } from '../../store/useTravelStore'
 import { Field, Pill } from '../ui'
 import { faTime } from './inputs'
@@ -14,8 +15,10 @@ const same = (a: Counts, b: Counts) => !isOverridden(a, b)
  * Mission allowances per traveller: the calculated numbers (from the rules and the tickets, or the proposed times while
  * there is no ticket), the final numbers, and — when they differ — the reason. Both are stored; nothing is overwritten.
  */
-export function AllowancesPanel({ missionId, legs, participants, tickets, rows, rules, canEdit, canApprove }: {
+export function AllowancesPanel({ missionId, legs, participants, tickets, rows, rules, canEdit, canApprove, startDate, rates }: {
   missionId: string; legs: Leg[]; participants: Participant[]; tickets: Ticket[]; rows: Allowance[]; rules: AllowanceRules; canEdit: boolean; canApprove: boolean
+  /** for the money: the mission's start (its Jalali year picks the rates) and the yearly rates */
+  startDate?: string; rates?: RateYear[]
 }) {
   const run = useTravelStore((s) => s.run)
   const [edit, setEdit] = useState<{ pid: string; final: Counts; lodgingType: LodgingType | null; reason: string } | null>(null)
@@ -30,7 +33,8 @@ export function AllowancesPanel({ missionId, legs, participants, tickets, rows, 
     if ('error' in c) { setProblem(c.error); return }
     if (isOverridden(c.counts, final) && !reason.trim()) { setProblem('تعداد نهایی با مقدار محاسبه‌شده فرق دارد؛ دلیل را بنویسید.'); return }
     setBusy(true)
-    const ok = await run(() => saveAllowance({ missionId, participantId: p.id, computed: c.counts, final, lodgingType, reason, explanation: { start: c.start, end: c.end, hours: c.hours, lines: c.lines, rules } }))
+    const amounts = startDate && rates ? claimAmounts({ counts: final, lodgingType, legs, tickets, participantId: p.id, startDate, years: rates }) : null
+    const ok = await run(() => saveAllowance({ missionId, participantId: p.id, computed: c.counts, final, lodgingType, reason, explanation: { start: c.start, end: c.end, hours: c.hours, lines: c.lines, rules }, amounts }))
     setBusy(false)
     if (ok) { setEdit(null); setProblem('') }
   }
@@ -95,6 +99,18 @@ export function AllowancesPanel({ missionId, legs, participants, tickets, rows, 
                     </tbody>
                   </table>
                 </div>
+                {startDate && rates && (() => {
+                  const a = claimAmounts({ counts: shown, lodgingType: row?.lodgingType ?? null, legs, tickets, participantId: p.id, startDate, years: rates })
+                  return (
+                    <div className="ms-scroll-x mt-2">
+                      <table className="ms-ttable">
+                        <thead><tr>{(['صبحانه', 'ناهار', 'شام', 'اسکان', 'ایاب‌وذهاب درون‌شهری', 'بلیت', 'جمع (ریال)'] as const).map((h) => <th key={h} className="ms-c">{h}</th>)}</tr></thead>
+                        <tbody><tr>{[a.breakfast, a.lunch, a.dinner, a.lodging, a.transfer, a.tickets].map((v, i) => <td key={i} className="ms-c">{rial(v)}</td>)}<td className="ms-c font-black">{rial(a.total)}</td></tr></tbody>
+                      </table>
+                      {a.missing.length > 0 && <ul className="mt-1 text-[11.5px] leading-6" style={{ color: 'var(--ms-warn)' }}>{a.missing.map((m) => <li key={m}>• {m}</li>)}</ul>}
+                    </div>
+                  )
+                })()}
                 {row?.reason && <p className="ms-ink2 mt-2 text-[12px] leading-6">دلیل اصلاح: {row.reason}</p>}
                 {stale && <p className="mt-2 flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--ms-warn)' }}><TriangleAlert size={13} aria-hidden /> زمان‌ها پس از ذخیره تغییر کرده‌اند؛ محاسبهٔ جدید با مقدار ذخیره‌شده فرق دارد.</p>}
                 <div className="mt-2 flex flex-wrap gap-2">

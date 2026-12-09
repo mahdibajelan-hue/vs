@@ -38,6 +38,7 @@ const KEYS: Record<string, string[]> = {
   sg_lifecycle_phase_durations: ['phase_code'], sg_lifecycle_phases: ['code'], sg_projects: ['name'], sp_settings: ['master_project_id'],
   sv_month_signoffs: ['master_project_id', 'month'], sv_punch_tokens: ['token'], sv_settings: ['master_project_id'], tm_projects: ['name'],
   tm_users: ['user_id'], tmp_doc_map: [], user_signatures: ['user_id'], user_hr_info: ['user_id'], rpl_settings: ['project_id'],
+  ms_rate_years: ['year'], ms_city_rates: ['year', 'city'], ms_carrier_logos: ['code'], ms_bale_links: ['user_id'],
 }
 // read-only (STABLE) functions the app calls on every page, and the radar's visit log: they change nothing a page reads
 const READ_ONLY_RPC = new Set(['rasta_my_accessible_modules', 'wq_my_caps', 'inbox_my_items', 'inbox_my_delays', 'inbox_my_finance', 'inbox_my_project_work', 'inbox_my_stakeholder_work',

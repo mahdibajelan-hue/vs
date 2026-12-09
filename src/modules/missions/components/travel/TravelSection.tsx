@@ -62,7 +62,7 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, com
         <SectionHead eyebrow="سفر" title="مسافران و مسیر" action={
           <span className="flex flex-wrap gap-1.5">
             {(live.length > 0 || legacyTickets) && <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'ticket' })}><Printer size={13} aria-hidden /> فرم درخواست بلیت</button>}
-            {CLAIM_STAGE.includes(m.status) && <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'cost' })}><Printer size={13} aria-hidden /> کلیم مأموریت اداری</button>}
+            {CLAIM_STAGE.includes(m.status) && <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'print', id: m.id, doc: 'cost' })}><Printer size={13} aria-hidden /> کلیم هزینه‌های مأموریت اداری</button>}
           </span>
         } />
         <div className="grid gap-4 md:grid-cols-2">
@@ -130,8 +130,8 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, com
 
       {CLAIM_STAGE.includes(m.status) && legs.some((l) => l.transport) && (
         <Card className="p-5">
-          <SectionHead eyebrow="امور اداری" title="کلیم مأموریت اداری — اقلام مشمول هزینه" sub="محاسبهٔ خودکار پس از تأیید گزارش: روزها به تقویم، وعده‌ها و اسکان از زمان قطعی بلیت (یا زمان پیشنهادی برای خودرو). امور اداری بررسی، در صورت لزوم اصلاح، تأیید و امضا می‌کند." />
-          <AllowancesPanel missionId={m.id} legs={legs} participants={participants} tickets={tickets} rows={allowances} rules={rules} canEdit={(isAA || isAdmin) && m.status === 'ready_for_claim'} canApprove={isAA && !isReq && m.status === 'ready_for_claim'} />
+          <SectionHead eyebrow="امور اداری" title="کلیم هزینه‌های مأموریت اداری — اقلام مشمول هزینه" sub="محاسبهٔ خودکار پس از تأیید گزارش: روزها به تقویم، وعده‌ها و اسکان از زمان قطعی بلیت (یا زمان پیشنهادی برای خودرو). امور اداری بررسی، در صورت لزوم اصلاح، تأیید و امضا می‌کند." />
+          <AllowancesPanel missionId={m.id} legs={legs} participants={participants} tickets={tickets} rows={allowances} rules={rules} startDate={m.startDate} rates={data.rates} canEdit={(isAA || isAdmin) && m.status === 'ready_for_claim'} canApprove={isAA && !isReq && m.status === 'ready_for_claim'} />
         </Card>
       )}
     </>

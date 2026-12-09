@@ -58,6 +58,8 @@ export function InterviewPage({ id }: { id: string }) {
   const [mode, setMode] = useState<'text' | 'voice'>('text')
   const [interim, setInterim] = useState('')
   const [pane, setPane] = useState<Pane>('chat')
+  // a wide screen shows the answer guide open; a phone keeps it folded
+  const [wide] = useState(() => typeof window === 'undefined' || window.matchMedia?.('(min-width: 1024px)').matches)
   const [editing, setEditing] = useState<Finding | 'new' | null>(null)
   const [skipping, setSkipping] = useState(false)
   const [skipReason, setSkipReason] = useState('')
@@ -368,23 +370,29 @@ export function InterviewPage({ id }: { id: string }) {
       </div>
 
       {canWrite && pending && !inSummary && (
-        <div className="shrink-0 border-t px-3 pb-3 pt-2.5 sm:px-6" style={{ borderColor: 'var(--ms-line)', background: 'color-mix(in srgb, var(--ms-panel) 92%, transparent)' }}>
+        <div className="shrink-0 border-t px-3 pt-2.5 sm:px-6" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderColor: 'var(--ms-line)', background: 'color-mix(in srgb, var(--ms-panel) 92%, transparent)' }}>
           <div className="mx-auto max-w-3xl">
-            {pending.hint && <p className="ms-muted mb-1.5 flex items-start gap-1.5 text-[11.5px] leading-6"><Lightbulb size={13} className="mt-1 shrink-0" aria-hidden /> {pending.hint}</p>}
-            {pending.template && <p className="ms-muted mb-1.5 flex items-start gap-1.5 text-[11.5px] leading-6"><PenLine size={13} className="mt-1 shrink-0" aria-hidden /> قالب پاسخ را کامل کنید: جلوی هر خط بنویسید یا با میکروفون بگویید (متن در جای نشانگر وارد می‌شود).</p>}
+            {/* the how-to lines: always on a wide screen, folded on a phone so the answer box keeps the room */}
+            {(pending.hint || pending.template) && (
+              <details className="ms-howto ms-kb-hide mb-1.5" open={wide}>
+                <summary className="ms-muted flex cursor-pointer items-center gap-1.5 text-[11.5px] font-bold lg:hidden"><Lightbulb size={13} aria-hidden /> راهنمای پاسخ</summary>
+                {pending.hint && <p className="ms-muted flex items-start gap-1.5 text-[11.5px] leading-6"><Lightbulb size={13} className="mt-1 shrink-0" aria-hidden /> {pending.hint}</p>}
+                {pending.template && <p className="ms-muted flex items-start gap-1.5 text-[11.5px] leading-6"><PenLine size={13} className="mt-1 shrink-0" aria-hidden /> قالب پاسخ را کامل کنید: جلوی هر خط بنویسید یا با میکروفون بگویید (متن در جای نشانگر وارد می‌شود).</p>}
+              </details>
+            )}
             {pending.quick && pending.quick.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
+              <div className="ms-kb-hide mb-2 flex flex-wrap gap-1.5">
                 {pending.quick.map((q) => (
                   <button key={q} className="ms-chip" style={{ fontSize: 11.5, padding: '4px 11px' }} disabled={thinking} onClick={() => send(q)}>{q}</button>
                 ))}
               </div>
             )}
-            <div className="flex items-end gap-2">
-              <div className="relative flex-1">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="relative min-w-0 flex-1">
                 <textarea
                   ref={taRef}
-                  className="ms-textarea"
-                  style={pending.template ? { minHeight: 150, maxHeight: 320, paddingLeft: 12, lineHeight: 2 } : { minHeight: 52, maxHeight: 160, paddingLeft: 12 }}
+                  className="ms-textarea ms-answer"
+                  style={pending.template ? { paddingLeft: 12, lineHeight: 2 } : { minHeight: 52, maxHeight: 160, paddingLeft: 12 }}
                   rows={pending.template ? 8 : 2}
                   placeholder={speech.listening ? 'در حال گوش دادن… صحبت کنید' : 'پاسخ خود را بنویسید یا با میکروفون بگویید…'}
                   dir="rtl"
@@ -395,6 +403,7 @@ export function InterviewPage({ id }: { id: string }) {
                   disabled={thinking}
                 />
               </div>
+              <div className="flex shrink-0 gap-2">
               <button
                 className={`ms-btn ms-btn-icon ${speech.listening ? 'ms-mic-live' : ''}`}
                 onClick={() => (speech.listening ? speech.stop() : speech.start())}
@@ -404,11 +413,12 @@ export function InterviewPage({ id }: { id: string }) {
               >
                 {speech.state === 'transcribing' ? <Loader2 size={18} className="animate-spin" aria-hidden /> : speech.supported ? <Mic size={18} aria-hidden /> : <MicOff size={18} aria-hidden />}
               </button>
-              <button className="ms-btn ms-btn-primary ms-btn-icon" onClick={() => send()} disabled={!draft.trim() || thinking || (!!pending.template && draft.trim() === pending.template.trim())} aria-label="ارسال پاسخ">
-                <Send size={17} aria-hidden style={{ transform: 'scaleX(-1)' }} />
+              <button className="ms-btn ms-btn-primary ms-send flex-1 sm:flex-none" onClick={() => send()} disabled={!draft.trim() || thinking || (!!pending.template && draft.trim() === pending.template.trim())} aria-label="ارسال پاسخ">
+                <Send size={17} aria-hidden style={{ transform: 'scaleX(-1)' }} /><span className="sm:hidden">ارسال پاسخ</span>
               </button>
+              </div>
             </div>
-            <div className="mt-1.5 flex items-center justify-between text-[11px]">
+            <div className="ms-kb-hide mt-1.5 flex items-center justify-between text-[11px]">
               <span className={error ? '' : 'ms-muted'} style={error ? { color: 'var(--ms-bad)', fontWeight: 700 } : undefined}>{error || speech.error || (speech.state === 'transcribing' ? 'در حال تبدیل صدا به متن…' : speech.listening ? 'در حال ضبط… پس از پایان صحبت دوباره روی میکروفون بزنید' : speech.supported ? 'برای ارسال: دکمه ارسال یا Ctrl+Enter' : speech.unsupportedReason)}</span>
               <button className="ms-muted underline-offset-2 hover:underline" onClick={() => setSkipping(true)}>این موضوع را رد کن</button>
             </div>
@@ -435,7 +445,7 @@ export function InterviewPage({ id }: { id: string }) {
         </div>
       </div>
 
-      <div className="flex shrink-0 gap-1 border-b px-3 py-1.5 lg:hidden" style={{ borderColor: 'var(--ms-line)' }} role="tablist">
+      <div className="ms-kb-hide flex shrink-0 gap-1 border-b px-3 py-1.5 lg:hidden" style={{ borderColor: 'var(--ms-line)' }} role="tablist">
         {([['chat', 'گفت‌وگو'], ['ledger', `یافته‌ها (${faNum(findings.length)})`], ['topics', 'موضوع‌ها']] as [Pane, string][]).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={pane === k} className={`ms-chip flex-1 justify-center ${pane === k ? 'is-on' : ''}`} onClick={() => setPane(k)}>{l}</button>
         ))}

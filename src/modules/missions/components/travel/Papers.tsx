@@ -3,12 +3,13 @@ import { calculateFor, COUNT_LABEL, DIRECTION_LABEL, isOverridden, isTicketed, L
 import type { FormDoc, FormSignature, SignSlot, TicketRequest, TravelData } from '../../repo/travelRepo'
 import type { Mission } from '../../types'
 import { faTime, shiftText } from './inputs'
+import { claimAmounts, rial } from '../../lib/claim'
 import { ticketShift } from '../../lib/travel'
 
 const KEYS = Object.keys(ZERO) as (keyof Counts)[]
 /** the employer's logo (the same file the execution forms use) */
 const COMPANY_LOGO = `${import.meta.env.BASE_URL}form-logo-welding-original.png`
-export const DOC_TITLE: Record<FormDoc, string> = { request: 'فرم درخواست مأموریت اداری', ticket: 'فرم درخواست تهیهٔ بلیت مأموریت اداری', claim: 'کلیم مأموریت اداری' }
+export const DOC_TITLE: Record<FormDoc, string> = { request: 'فرم درخواست مأموریت اداری', ticket: 'فرم درخواست تهیهٔ بلیت مأموریت اداری', claim: 'کلیم هزینه‌های مأموریت اداری' }
 
 /** who signs which box, and what the screen lets the viewer do (nothing of this is printed) */
 export interface SignControls { can: (slot: SignSlot) => boolean; mine: (s: FormSignature) => boolean; onSign: (slot: SignSlot) => void; onUnsign: (id: string) => void; busy?: boolean }
@@ -99,7 +100,7 @@ export function Signs({ doc, sigs, ctl }: { doc: FormDoc; sigs: FormSignature[];
   )
 }
 
-/** «کلیم مأموریت اداری»: mission details and the items the mission allowance is paid for */
+/** «کلیم هزینه‌های مأموریت اداری»: mission details and the items the mission allowance is paid for */
 export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?: SignControls }) {
   const people = [...t.participants].sort((a, b) => (a.role === 'requester' ? -1 : 1) - (b.role === 'requester' ? -1 : 1) || a.sort - b.sort)
   const approved = t.allowances.length > 0 && t.allowances.every((a) => a.status === 'approved') && people.every((p) => t.allowances.some((a) => a.participantId === p.id))
@@ -112,8 +113,12 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
     if (final) for (const k of KEYS) totals[k] += final[k]
     return { p, row, computed, final, span: 'error' in c ? null : c }
   })
+  // the money: as saved with the row (approved claims keep theirs), otherwise computed with the current rates
+  const money = rows.map(({ p, row, final }) => ({
+    p, a: row?.amounts ?? claimAmounts({ counts: final ?? ZERO, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates }),
+  }))
   return (
-    <article className="ms-a4" aria-label="کلیم مأموریت اداری">
+    <article className="ms-a4" aria-label="کلیم هزینه‌های مأموریت اداری">
       <Head title={DOC_TITLE.claim} m={m} docNo={`${m.code}-HZ`} />
       <p className="note" style={{ textAlign: 'center', margin: '-4px 0 6px' }}>
         وضعیت: <span className="stamp" style={{ color: approved ? '#047857' : '#b45309' }}>{approved ? 'تأییدشده توسط امور اداری' : 'پیش‌نویس — هنوز تأیید نشده'}</span>
@@ -182,6 +187,21 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
         <p className="note" style={{ marginTop: 4 }}>
           قواعد محاسبه: روز = {t.rules.dayMode === 'calendar' ? 'تعداد روزهای تقویمی از شروع تا پایان مأموریت (روز اول و آخر هر دو حساب می‌شوند)' : `مدت مأموریت ÷ ۲۴ ساعت ${t.rules.dayMode === 'half' ? '(به نیم‌روز)' : '(رو به بالا)'}`}؛ صبحانه {faNum(t.rules.breakfast.from)}–{faNum(t.rules.breakfast.to)}، ناهار {faNum(t.rules.lunch.from)}–{faNum(t.rules.lunch.to)}، شام {faNum(t.rules.dinner.from)}–{faNum(t.rules.dinner.to)} در هر روزی که بازهٔ وعده با مأموریت هم‌پوشانی دارد؛ عامل اسکان برای هر بار عبور از ساعت {faNum(t.rules.lodgingCheck)} بامداد. پایان مأموریت: {t.rules.endBasis === 'arrival' ? 'زمان رسیدن برگشت' : 'زمان حرکت برگشت'}.
         </p>
+      </section>
+
+      <section className="ms-a4-sec">
+        <h2>۵. مبالغ (ریال)</h2>
+        <table>
+          <thead><tr><th>نام</th><th className="ms-c">صبحانه</th><th className="ms-c">ناهار</th><th className="ms-c">شام</th><th className="ms-c">اسکان</th><th className="ms-c">ایاب‌وذهاب درون‌شهری</th><th className="ms-c">بلیت</th><th className="ms-c">جمع</th></tr></thead>
+          <tbody>
+            {money.map(({ p, a }) => (
+              <tr key={p.id}><td><b>{p.fullName}</b></td>{[a.breakfast, a.lunch, a.dinner, a.lodging, a.transfer, a.tickets].map((v, i) => <td key={i} className="ms-c">{rial(v)}</td>)}<td className="ms-c" style={{ fontWeight: 900 }}>{rial(a.total)}</td></tr>
+            ))}
+            <tr><td><b>جمع کل</b></td>{(['breakfast', 'lunch', 'dinner', 'lodging', 'transfer', 'tickets'] as const).map((k) => <td key={k} className="ms-c" style={{ fontWeight: 800 }}>{rial(money.reduce((s, x) => s + x.a[k], 0))}</td>)}<td className="ms-c" style={{ fontWeight: 900 }}>{rial(money.reduce((s, x) => s + x.a.total, 0))}</td></tr>
+          </tbody>
+        </table>
+        {money.some((x) => x.a.missing.length) && <p className="note" style={{ marginTop: 4, color: '#b45309' }}>{[...new Set(money.flatMap((x) => x.a.missing))].join(' ')}</p>}
+        <p className="note" style={{ marginTop: 4 }}>نرخ‌های سال {faNum(money[0]?.a.year ?? '—')} از «تنظیمات»؛ اسکان به نرخ شهر مقصد ({money[0]?.a.lodgingCity || '—'})، ایاب‌وذهاب درون‌شهری برای هر سفر هوایی/ریلی/اتوبوس در شهر مبدأ و مقصد. {approved ? 'مبالغ همان است که هنگام تأیید ذخیره شد.' : ''}</p>
       </section>
 
       <Signs doc="claim" sigs={t.signatures.filter((s) => s.doc === 'claim')} ctl={ctl} />
