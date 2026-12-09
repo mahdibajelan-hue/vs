@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, FileUp, Paperclip, Pencil, X } from 'lucide-react'
+import { Check, Copy, FileUp, Paperclip, Pencil, X } from 'lucide-react'
 import { JalaliDateInput } from '../../platform'
 import { faNum, shamsi } from '../../lib/fa'
 import { DIRECTION_LABEL, isDate, isTicketed, isTime, ticketShift, TRANSPORT_LABEL, type Leg, type Participant, type Ticket, type Vehicle } from '../../lib/travel'
@@ -22,6 +22,8 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [car, setCar] = useState<{ legId: string; v: Vehicle } | null>(null)
+  /** fellow travellers usually share the flight: the same details go to those of the leg who have no ticket yet */
+  const [forOthers, setForOthers] = useState(true)
 
   async function save() {
     if (!edit) return
@@ -31,9 +33,19 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
     const ok = await run(async () => {
       const filePath = file ? await uploadTicketFile(edit.missionId, file) : edit.filePath
       await saveTicket({ ...edit, filePath })
+      if (forOthers) for (const p of othersWithout(edit.legId, edit.participantId)) await saveTicket({ ...edit, participantId: p.id, seat: '', filePath, note: '' })
     })
     setBusy(false)
     if (ok) { setEdit(null); setFile(null); setProblem('') }
+  }
+  /** the other travellers of a leg who have no ticket on it yet */
+  const othersWithout = (legId: string, participantId: string) => participants.filter((p) => p.id !== participantId && !tickets.some((x) => x.legId === legId && x.participantId === p.id))
+  async function copyToOthers(t: Ticket) {
+    const others = othersWithout(t.legId, t.participantId)
+    if (!others.length) return
+    setBusy(true)
+    await run(async () => { for (const p of others) await saveTicket({ ...t, id: undefined, participantId: p.id, seat: '', note: '' }) })
+    setBusy(false)
   }
   async function openFile(path: string) {
     try { window.open(await ticketFileUrl(path), '_blank', 'noopener') } catch { /* surfaced by the store on the next write */ }
@@ -95,6 +107,12 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
                               <label className="ms-btn ms-btn-sm cursor-pointer"><FileUp size={14} aria-hidden /> {file ? file.name : edit.filePath ? 'جایگزینی فایل' : 'انتخاب فایل'}<input type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
                             </Field>
                             <Field label="توضیح" className="sm:col-span-2"><input className="ms-input" value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></Field>
+                            {othersWithout(leg.id, p.id).length > 0 && (
+                              <label className="flex items-center gap-2 text-[12px] font-bold sm:col-span-4">
+                                <input type="checkbox" checked={forOthers} onChange={(e) => setForOthers(e.target.checked)} />
+                                همین پرواز / بلیت برای همسفرانِ بدون بلیت هم ثبت شود ({othersWithout(leg.id, p.id).map((o) => o.fullName).join('، ')}) — صندلی هر نفر جدا وارد می‌شود
+                              </label>
+                            )}
                             {problem && <p role="alert" className="text-[12px] sm:col-span-4" style={{ color: 'var(--ms-bad)' }}>{problem}</p>}
                             <div className="flex gap-2 sm:col-span-4">
                               <button className="ms-btn ms-btn-primary ms-btn-sm" disabled={busy} onClick={save}><Check size={14} aria-hidden /> ذخیرهٔ بلیت</button>
@@ -113,6 +131,7 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
                           <td>{shift == null ? '—' : <span style={{ color: shift === 0 ? 'var(--ms-good)' : 'var(--ms-warn)' }}>{shiftText(shift)}</span>}</td>
                           <td className="whitespace-nowrap">
                             {t?.filePath && <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-label="مشاهدهٔ فایل بلیت" onClick={() => openFile(t.filePath!)}><Paperclip size={14} aria-hidden /></button>}
+                            {canEdit && t && othersWithout(leg.id, p.id).length > 0 && <button className="ms-btn ms-btn-ghost ms-btn-sm" disabled={busy} title="کپی این بلیت برای همسفرانِ بدون بلیت" aria-label={`کپی بلیت ${p.fullName} برای همسفران`} onClick={() => copyToOthers(t)}><Copy size={14} aria-hidden /></button>}
                             {canEdit && <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-label={`ثبت بلیت ${p.fullName}`} onClick={() => { setProblem(''); setFile(null); setEdit(t ? { ...t } : blank(leg, p)) }}><Pencil size={14} aria-hidden /></button>}
                           </td>
                         </tr>

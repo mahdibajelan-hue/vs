@@ -135,25 +135,27 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
       }
       // missions from before the staged workflow: tickets straight from support
       const legacy = !req && m.status === 'ticketing' && isSup
+      const issuedView = req ? req.status === 'issued' : !!t && t.tickets.length > 0 && m.status !== 'ticketing'
       if (legacy) acts.push({ key: 'issue', label: 'بلیت‌ها ثبت شد — اطلاع به متقاضی', icon: <Check size={15} />, primary: true, run: act('issue_ticket') })
       return {
-        title: step === 2 ? 'فرم درخواست تهیهٔ بلیت' : 'تهیهٔ بلیت و خودرو',
+        title: step === 2 ? 'فرم درخواست تهیهٔ بلیت' : issuedView ? 'کارت‌های سفر' : 'تهیهٔ بلیت و خودرو',
         sub: req ? `فرم ${faNum(req.seq)} — ${req.directions.map((d) => DIRECTION_LABEL[d]).join(' و ')}` : undefined,
         print: () => go({ kind: 'print', id: m.id, doc: 'ticket', req: req?.id }),
         body: (
           <div className="flex flex-col gap-4">
-            {requests.length > 1 && (
+            {requests.length > 1 && !(step === 3 && issuedView) && (
               <div className="flex flex-wrap gap-1.5">{requests.map((r) => <button key={r.id} className={`ms-chip ${r.id === req?.id ? 'is-on' : ''}`} onClick={() => setOpen({ step, el: open?.el ?? null, req: r.id })}>فرم {faNum(r.seq)} ({r.directions.map((d) => DIRECTION_LABEL[d]).join(' و ')})</button>)}</div>
             )}
-            {t && (req?.status === 'issued' || (!req && t.tickets.length > 0)) && <BoardingPasses m={m} t={t} legs={legs} />}
-            {t && ((step === 3 && isSup && (req?.status === 'sent' || legacy)) || (isAdmin && step === 3)) && (
+            {/* once booked, the travel step is the travel cards only; the ticket form step keeps its paper */}
+            {t && step === 3 && issuedView && <BoardingPasses m={m} t={t} legs={req ? t.legs.filter((l) => requests.some((r) => r.status === 'issued' && r.directions.includes(l.direction))) : legs} />}
+            {t && step === 3 && !issuedView && ((isSup && (req?.status === 'sent' || legacy)) || isAdmin) && (
               <div className="ms-card p-4">
                 <p className="mb-3 text-[13px] font-extrabold">ثبت بلیت یا خودروی هر مسافر</p>
                 <TicketsPanel legs={legs} participants={t.participants} tickets={t.tickets} canEdit />
                 {(gaps.length > 0 || carGaps.length > 0) && <p className="mt-3 text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>{[gaps.length ? `بلیت ثبت نشده: ${gaps.map((g) => `${DIRECTION_LABEL[g.leg.direction]} (${g.people.map((p) => p.fullName).join('، ')})`).join('؛ ')}` : '', carGaps.length ? `شرکت تأمین‌کنندهٔ خودروی ${carGaps.map((l) => DIRECTION_LABEL[l.direction]).join(' و ')}` : ''].filter(Boolean).join(' · ')}</p>}
               </div>
             )}
-            {t && <div className="ms-a4-wrap"><TicketRequestPaper m={m} t={t} req={req} /></div>}
+            {t && !(step === 3 && issuedView) && <div className="ms-a4-wrap"><TicketRequestPaper m={m} t={t} req={req} /></div>}
           </div>
         ),
         acts,
@@ -168,7 +170,6 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
         title: 'بازدید و گزارش', sub: `${shamsi(m.startDate)} تا ${shamsi(m.endDate)}`,
         body: (
           <div className="flex flex-col gap-4">
-            {t && requests.some((r) => r.status === 'issued') && <BoardingPasses m={m} t={t} legs={t.legs} />}
             {!canSeeReport && <p className="ms-card p-4 text-[12.5px] leading-7">گزارش بازدید فقط برای متقاضی و مجری طرح قابل مشاهده است.</p>}
             {isReq && back?.deferred && ['approved', 'debrief', 'revision_requested'].includes(m.status) && <ReturnCard missionId={m.id} estimate={back.proposedDate} />}
             {canSeeReport && (isReq ? ['approved', 'debrief', 'revision_requested'].includes(m.status) && tehranToday() >= m.startDate : (t?.dailyLogs.length ?? 0) > 0) && <DailyLogCard m={m} canWrite={isReq} />}

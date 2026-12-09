@@ -1,22 +1,22 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bus, Car, Download, Loader2, MessageCircle, Plane, Share2, TrainFront, type LucideIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { faNum, shamsiLong } from '../../lib/fa'
 import { DIRECTION_LABEL, isTicketed, TRANSPORT_LABEL, type Leg, type Participant, type Ticket } from '../../lib/travel'
-import { baleSendPhoto, type TravelData } from '../../repo/travelRepo'
+import { baleSendPhoto, loadCarrierLogos, type TravelData } from '../../repo/travelRepo'
 import type { Mission } from '../../types'
 import { faTime } from './inputs'
 
 /**
  * Tickets shown as boarding passes once support has recorded them — for the applicant, the executive and
- * Administrative Affairs. Each carrier gets its own colour band and wordmark (no third-party logos are copied; a
- * carrier we do not know gets a neutral band). A pass can be saved as an image or sent with the phone's share sheet
- * (Bale, WhatsApp, Telegram … whatever is installed).
+ * Administrative Affairs. Each carrier gets its own colours, and its logo once the system admin has uploaded it
+ * (ms_carrier_logos); a carrier we do not know gets a neutral band. Cards can be ticked and sent together to Bale — each
+ * to the applicant and to the traveller it belongs to — or saved / shared one by one.
  */
 
-interface Brand { name: string; code: string; from: string; to: string; ink: string }
+export interface Brand { name: string; code: string; from: string; to: string; ink: string }
 /** a colour scheme per carrier, recognised by name (Persian or Latin) */
-const BRANDS: { match: RegExp; brand: Brand }[] = [
+export const BRANDS: { match: RegExp; brand: Brand }[] = [
   { match: /ماهان|mahan/i, brand: { name: 'ماهان', code: 'W5', from: '#7a1230', to: '#b3263f', ink: '#fff' } },
   { match: /ایران\s*‌?ایر(?!\s*تور)|iran\s*air(?!\s*tour)|هما/i, brand: { name: 'ایران‌ایر', code: 'IR', from: '#0b3d91', to: '#1565c0', ink: '#fff' } },
   { match: /آسمان|aseman/i, brand: { name: 'آسمان', code: 'EP', from: '#0a4a7a', to: '#2a8bc9', ink: '#fff' } },
@@ -54,8 +54,17 @@ const ICON: Record<string, LucideIcon> = { air: Plane, rail: TrainFront, bus: Bu
 
 interface PassData { key: string; leg: Leg; person: Participant; ticket: Ticket | null }
 
+/** the carrier logos (loaded once per page) */
+function useLogos(): Map<string, string> {
+  const [logos, setLogos] = useState<Map<string, string>>(new Map())
+  useEffect(() => { let on = true; loadCarrierLogos().then((m) => on && setLogos(m)); return () => { on = false } }, [])
+  return logos
+}
+
 /** every pass of these legs: one per traveller on a ticketed leg (with a ticket), one per car leg */
 export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs: Leg[] }) {
+  const logos = useLogos()
+  const nodes = useRef(new Map<string, HTMLDivElement>())
   const passes: PassData[] = []
   for (const leg of legs) {
     if (leg.direction === 'back' && leg.deferred) continue
@@ -69,17 +78,79 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
       if (req && leg.vehicle.supplier) passes.push({ key: `${leg.id}car`, leg, person: req, ticket: null })
     }
   }
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(passes.map((p) => p.key)))
+  const [busy, setBusy] = useState(false)
+  const [report, setReport] = useState<{ ok: boolean; text: string } | null>(null)
   if (!passes.length) return null
+  const others = t.participants.length - 1
+  const all = passes.every((p) => picked.has(p.key))
+
+  /** each card goes to the applicant and to the traveller on it (when they have an account) */
+  async function sendPicked() {
+    setBusy(true); setReport(null)
+    const sent = new Map<string, number>(), missing = new Set<string>()
+    try {
+      for (const d of passes.filter((p) => picked.has(p.key))) {
+        const el = nodes.current.get(d.key)
+        if (!el) continue
+        const to = [...new Set([m.requesterId, ...(d.person.userId ? [d.person.userId] : [])])]
+        const r = await baleSendPhoto(m.id, await cardImage(el), passSummary(m, d, others), to)
+        r.sent.forEach((n) => sent.set(n, (sent.get(n) ?? 0) + 1))
+        r.notLinked.forEach((n) => missing.add(n))
+      }
+      const got = [...sent].map(([n, k]) => `${n} (${faNum(k)} کارت)`).join('، ')
+      setReport({ ok: sent.size > 0, text: [got && `در بله فرستاده شد برای: ${got}.`, missing.size ? `${[...missing].join('، ')} هنوز حساب بله را وصل نکرده‌اند.` : ''].filter(Boolean).join(' ') || 'کارتی فرستاده نشد.' })
+    } catch (e) {
+      setReport({ ok: false, text: e instanceof Error ? e.message : String(e) })
+    } finally { setBusy(false) }
+  }
+
   return (
     <section aria-label="کارت‌های سفر">
-      <p className="mb-2 text-[13px] font-extrabold">کارت‌های سفر</p>
-      <div className="ms-passes">{passes.map((p) => <PassCard key={p.key} m={m} d={p} others={t.participants.length - 1} />)}</div>
+      <div className="ms-passbar">
+        <b className="text-[13.5px]">کارت‌های سفر ({faNum(passes.length)})</b>
+        <label className="ms-passbar-all"><input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(passes.map((p) => p.key)))} /> انتخاب همه</label>
+        <button className="ms-btn ms-btn-primary ms-btn-sm" disabled={busy || picked.size === 0} onClick={sendPicked}>
+          {busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <MessageCircle size={13} aria-hidden />} ارسال {faNum(picked.size)} کارت به بله
+        </button>
+        <span className="ms-muted text-[11px]">هر کارت برای متقاضی و برای خود مسافر فرستاده می‌شود.</span>
+      </div>
+      {report && <p role={report.ok ? 'status' : 'alert'} className="mb-2 text-[12px] leading-6" style={{ color: report.ok ? 'var(--ms-good)' : 'var(--ms-bad)' }}>{report.text}</p>}
+      <div className="ms-passes">
+        {passes.map((p) => (
+          <PassCard key={p.key} m={m} d={p} others={others} logo={logos.get(brandOf(p.ticket?.carrier || p.leg.vehicle.supplier || '', p.leg.transport).code) ?? null}
+            picked={picked.has(p.key)} onPick={(on) => setPicked((s) => { const n = new Set(s); if (on) n.add(p.key); else n.delete(p.key); return n })}
+            refCard={(el) => { if (el) nodes.current.set(p.key, el); else nodes.current.delete(p.key) }} />
+        ))}
+      </div>
     </section>
   )
 }
 
-function PassCard({ m, d, others }: { m: Mission; d: PassData; others: number }) {
-  const ref = useRef<HTMLDivElement>(null)
+/** the card as a PNG data URL */
+async function cardImage(el: HTMLElement): Promise<string> {
+  const { default: html2canvas } = await import('html2canvas-pro')
+  const canvas = await html2canvas(el, { backgroundColor: null, scale: 2, useCORS: true })
+  return canvas.toDataURL('image/png')
+}
+function passSummary(m: Mission, d: PassData, others: number): string {
+  const { leg, person, ticket } = d
+  const car = !ticket
+  const brand = brandOf(ticket?.carrier || leg.vehicle.supplier || '', leg.transport)
+  return [
+    `${car ? 'خودروی' : 'بلیت'} ${DIRECTION_LABEL[leg.direction]} مأموریت ${m.code}`,
+    `${leg.origin} ← ${leg.destination}`,
+    `${shamsiLong(ticket?.departDate ?? leg.proposedDate)} ساعت ${faTime(ticket?.departTime ?? leg.proposedTime)}`,
+    car ? [leg.vehicle.supplier, leg.vehicle.vehicleType, leg.vehicle.plate && `پلاک ${leg.vehicle.plate}`, leg.vehicle.driver && `راننده: ${leg.vehicle.driver}`].filter(Boolean).join(' · ')
+      : [brand.name, ticket?.ticketNo && `شماره ${ticket.ticketNo}`, ticket?.seat && `صندلی ${ticket.seat}`].filter(Boolean).join(' · '),
+    `مسافر: ${person.fullName}${car && others > 0 ? ` و ${faNum(others)} همراه` : ''}`,
+  ].join('\n')
+}
+
+function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
+  m: Mission; d: PassData; others: number; logo: string | null; picked: boolean; onPick: (on: boolean) => void; refCard: (el: HTMLDivElement | null) => void
+}) {
+  const ref = useRef<HTMLDivElement | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   const { leg, person, ticket } = d
@@ -89,67 +160,61 @@ function PassCard({ m, d, others }: { m: Mission; d: PassData; others: number })
   const date = ticket?.departDate ?? leg.proposedDate
   const time = ticket?.departTime ?? leg.proposedTime
   const fileName = `${m.code}-${DIRECTION_LABEL[leg.direction]}-${person.fullName}`.replace(/\s+/g, '-')
-  const summary = [
-    `${car ? 'خودروی' : 'بلیت'} ${DIRECTION_LABEL[leg.direction]} مأموریت ${m.code}`,
-    `${leg.origin} ← ${leg.destination}`,
-    `${shamsiLong(date)} ساعت ${faTime(time)}`,
-    car ? [leg.vehicle.supplier, leg.vehicle.vehicleType, leg.vehicle.plate && `پلاک ${leg.vehicle.plate}`, leg.vehicle.driver && `راننده: ${leg.vehicle.driver}`].filter(Boolean).join(' · ')
-      : [brand.name, ticket?.ticketNo && `شماره ${ticket.ticketNo}`, ticket?.seat && `صندلی ${ticket.seat}`].filter(Boolean).join(' · '),
-    `مسافر: ${person.fullName}${car && others > 0 ? ` و ${faNum(others)} همراه` : ''}`,
-  ].join('\n')
+  const summary = passSummary(m, d, others)
 
-  async function image(): Promise<Blob | null> {
+  async function blob(): Promise<Blob | null> {
     if (!ref.current) return null
-    const { default: html2canvas } = await import('html2canvas-pro')
-    const canvas = await html2canvas(ref.current, { backgroundColor: null, scale: 2, useCORS: true })
-    return new Promise((res) => canvas.toBlob((b) => res(b), 'image/png'))
+    const url = await cardImage(ref.current)
+    return (await fetch(url)).blob()
   }
-  /** send the card as an image to the applicant's Bale chat, through the bot */
   async function toBale() {
+    if (!ref.current) return
     setBusy(true); setNote(null)
     try {
-      const blob = await image()
-      if (!blob) throw new Error('تصویر کارت ساخته نشد.')
-      const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(blob) })
-      await baleSendPhoto(m.id, dataUrl, summary)
-      setNote({ ok: true, text: 'کارت در بله برای متقاضی فرستاده شد.' })
+      const to = [...new Set([m.requesterId, ...(person.userId ? [person.userId] : [])])]
+      const r = await baleSendPhoto(m.id, await cardImage(ref.current), summary, to)
+      setNote({ ok: r.sent.length > 0, text: [r.sent.length ? `فرستاده شد برای ${r.sent.join('، ')}.` : '', r.notLinked.length ? `${r.notLinked.join('، ')} هنوز حساب بله را وصل نکرده‌اند.` : ''].filter(Boolean).join(' ') })
     } catch (e) { setNote({ ok: false, text: e instanceof Error ? e.message : String(e) }) } finally { setBusy(false) }
   }
   async function share() {
     setBusy(true)
     try {
-      const blob = await image()
-      const file = blob ? new File([blob], `${fileName}.png`, { type: 'image/png' }) : null
+      const b = await blob()
+      const file = b ? new File([b], `${fileName}.png`, { type: 'image/png' }) : null
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
       if (file && nav.share && nav.canShare?.({ files: [file] })) await nav.share({ files: [file], title: `کارت سفر ${m.code}`, text: summary })
       else if (nav.share) await nav.share({ title: `کارت سفر ${m.code}`, text: summary })
-      else if (blob) download(blob)
+      else if (b) download(b)
     } catch { /* the share sheet was closed */ } finally { setBusy(false) }
   }
   async function save() {
     setBusy(true)
-    try { const blob = await image(); if (blob) download(blob) } finally { setBusy(false) }
+    try { const b = await blob(); if (b) download(b) } finally { setBusy(false) }
   }
-  function download(blob: Blob) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${fileName}.png`; document.body.appendChild(a); a.click(); a.remove()
+  function download(b: Blob) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${fileName}.png`; document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
   }
 
   return (
-    <div className="ms-pass-wrap">
-      <div ref={ref} className="ms-pass" style={{ ['--b1' as string]: brand.from, ['--b2' as string]: brand.to, ['--bi' as string]: brand.ink }}>
+    <div className={`ms-pass-wrap ${picked ? 'is-picked' : ''}`}>
+      <div ref={(el) => { ref.current = el; refCard(el) }} className="ms-pass" style={{ ['--b1' as string]: brand.from, ['--b2' as string]: brand.to, ['--bi' as string]: brand.ink }}>
         <div className="ms-pass-main">
           <div className="ms-pass-band">
-            <span className="ms-pass-brand"><Icon size={18} aria-hidden /> <b>{brand.name}</b></span>
+            <span className="ms-pass-brand">
+              {logo ? <span className="ms-pass-logo"><img src={logo} alt={brand.name} crossOrigin="anonymous" /></span> : <Icon size={20} aria-hidden />}
+              <b>{brand.name}</b>
+            </span>
             <span className="ms-pass-kind">{car ? 'کارت خودرو' : 'کارت سفر'} · {DIRECTION_LABEL[leg.direction]}</span>
           </div>
+          <Icon className="ms-pass-water" size={150} strokeWidth={1} aria-hidden />
           <div className="ms-pass-route">
             <div><small>مبدأ</small><b>{leg.origin || '—'}</b><Clock t={time} /></div>
-            <div className="ms-pass-line" aria-hidden><i /><Icon size={16} /><i /></div>
+            <div className="ms-pass-line" aria-hidden><i /><Icon size={18} /><i /></div>
             <div><small>مقصد</small><b>{leg.destination || '—'}</b><Clock t={ticket?.arriveTime ?? null} /></div>
           </div>
           <dl className="ms-pass-grid">
-            <div><dt>مسافر</dt><dd>{person.fullName}{car && others > 0 ? ` +${faNum(others)}` : ''}</dd></div>
+            <div className="is-wide"><dt>مسافر</dt><dd>{person.fullName}{car && others > 0 ? ` +${faNum(others)}` : ''}</dd></div>
             <div><dt>تاریخ</dt><dd>{shamsiLong(date)}</dd></div>
             {car ? (
               <>
@@ -159,23 +224,23 @@ function PassCard({ m, d, others }: { m: Mission; d: PassData; others: number })
               </>
             ) : (
               <>
-                <div><dt>{leg.transport === 'air' ? 'شمارهٔ پرواز / بلیت' : 'شمارهٔ بلیت'}</dt><dd dir="ltr">{ticket?.ticketNo || '—'}</dd></div>
-                <div><dt>{leg.transport === 'rail' ? 'کوپه / صندلی' : 'صندلی'}</dt><dd dir="ltr">{ticket?.seat || '—'}</dd></div>
-                <div><dt>مأموریت</dt><dd dir="ltr">{m.code}</dd></div>
+                <div><dt>{leg.transport === 'air' ? 'پرواز / بلیت' : 'شمارهٔ بلیت'}</dt><dd dir="ltr">{ticket?.ticketNo || '—'}</dd></div>
+                <div><dt>{leg.transport === 'rail' ? 'کوپه / صندلی' : 'صندلی'}</dt><dd dir="ltr" className="is-big">{ticket?.seat || '—'}</dd></div>
               </>
             )}
           </dl>
         </div>
         <div className="ms-pass-stub">
           <span className="ms-pass-code" dir="ltr">{brand.code}</span>
-          <QRCodeSVG value={summary} size={74} bgColor="transparent" fgColor="#0f172a" level="L" />
+          <span className="ms-pass-qr"><QRCodeSVG value={summary} size={70} bgColor="#ffffff" fgColor="#0f172a" level="L" /></span>
           <small dir="ltr">{m.code}</small>
         </div>
       </div>
       <div className="ms-pass-acts ms-no-print">
-        <button className="ms-btn ms-btn-sm ms-btn-primary" disabled={busy} onClick={toBale}>{busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <MessageCircle size={13} aria-hidden />} ارسال به بلهٔ متقاضی</button>
-        <button className="ms-btn ms-btn-sm" disabled={busy} onClick={share}><Share2 size={13} aria-hidden /> اشتراک‌گذاری</button>
-        <button className="ms-btn ms-btn-sm" disabled={busy} onClick={save}><Download size={13} aria-hidden /> ذخیرهٔ تصویر</button>
+        <label className="ms-pass-pick"><input type="checkbox" checked={picked} onChange={(e) => onPick(e.target.checked)} /> انتخاب</label>
+        <button className="ms-btn ms-btn-sm" disabled={busy} onClick={toBale}>{busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <MessageCircle size={13} aria-hidden />} ارسال به بله</button>
+        <button className="ms-btn ms-btn-sm ms-btn-ghost" disabled={busy} onClick={share}><Share2 size={13} aria-hidden /> اشتراک‌گذاری</button>
+        <button className="ms-btn ms-btn-sm ms-btn-ghost" disabled={busy} onClick={save}><Download size={13} aria-hidden /> ذخیرهٔ تصویر</button>
         {note && <p role={note.ok ? 'status' : 'alert'} className="w-full text-[11.5px]" style={{ color: note.ok ? 'var(--ms-good)' : 'var(--ms-bad)' }}>{note.text}</p>}
       </div>
     </div>

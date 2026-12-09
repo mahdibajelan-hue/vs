@@ -4,7 +4,7 @@
 //                       deploy/server/function-secret.sh BALE_BOT_TOKEN (never stored in the database or the code)
 //   BALE_BOT_USERNAME   optional, default igedc_mission_bot
 //
-// Actions (POST JSON, signed-in user): status · link · test · send_photo {missionId, image, caption} · notify_issue {requestId}
+// Actions (POST JSON, signed-in user): status · link · test · send_photo {missionId, image, caption, to?: user ids} · notify_issue {requestId}
 // Linking uses getUpdates (no public webhook is needed): the user taps «شروع» on ble.ir/<bot>?start=<code>, then the app
 // calls «link»; every pending «/start <code>» is matched to its one-time code (ms_bale_new_code) and the updates are confirmed.
 
@@ -81,23 +81,35 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === 'send_photo') {
+      // one card to one or more people of the mission: the applicant (always allowed) and the traveller on the card
       const missionId = String(body.missionId ?? ''), image = String(body.image ?? ''), caption = String(body.caption ?? '').slice(0, 1000)
       const { data: ok } = await userDb.rpc('ms_bale_can_send', { p_mission: missionId })
       if (!ok) return json({ error: 'not_allowed' }, 403)
       const { data: m } = await db.from('ms_missions').select('requester_id').eq('id', missionId).maybeSingle()
       if (!m) return json({ error: 'mission_not_found' }, 404)
-      const l = await linkOf(m.requester_id)
-      if (!l) return json({ error: 'recipient_not_linked' }, 400)
+      const { data: travellers } = await db.from('ms_participants').select('user_id').eq('mission_id', missionId).not('user_id', 'is', null)
+      const allowed = new Set<string>([m.requester_id, ...((travellers ?? []).map((t) => t.user_id as string))])
+      const wanted = Array.isArray(body.to) && body.to.length ? (body.to as unknown[]).map(String) : [m.requester_id]
+      const to = [...new Set(wanted)].filter((id) => allowed.has(id))
+      if (!to.length) return json({ error: 'not_allowed' }, 403)
       const bytes = Uint8Array.from(atob(image.replace(/^data:image\/\w+;base64,/, '')), (c) => c.charCodeAt(0))
       if (bytes.length < 100 || bytes.length > 8_000_000) return json({ error: 'bad_image' }, 400)
-      const form = new FormData()
-      form.append('chat_id', String(l.chat_id))
-      form.append('caption', caption)
-      form.append('photo', new Blob([bytes], { type: 'image/png' }), 'travel-card.png')
-      const r = await fetch(api('sendPhoto'), { method: 'POST', body: form })
-      const j = await r.json().catch(() => ({}))
-      if (!r.ok || j.ok === false) throw new Error(`bale_sendPhoto_failed: ${j.description ?? r.status}`)
-      return json({ sent: true })
+      const { data: profs } = await db.from('profiles').select('id, full_name').in('id', to)
+      const nameOf = (id: string) => (profs ?? []).find((p) => p.id === id)?.full_name || 'کاربر'
+      const sent: string[] = [], notLinked: string[] = []
+      for (const id of to) {
+        const l = await linkOf(id)
+        if (!l) { notLinked.push(nameOf(id)); continue }
+        const form = new FormData()
+        form.append('chat_id', String(l.chat_id))
+        form.append('caption', caption)
+        form.append('photo', new Blob([bytes], { type: 'image/png' }), 'travel-card.png')
+        const r = await fetch(api('sendPhoto'), { method: 'POST', body: form })
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok || j.ok === false) throw new Error(`bale_sendPhoto_failed: ${j.description ?? r.status}`)
+        sent.push(nameOf(id))
+      }
+      return json({ sent, notLinked })
     }
 
     if (body.action === 'notify_issue') {

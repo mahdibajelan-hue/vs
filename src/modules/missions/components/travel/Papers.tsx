@@ -239,8 +239,9 @@ export function TicketRequestPaper({ m, t, ctl, req }: { m: Mission; t: TravelDa
         </table>
       </section>
 
-      <section className="ms-a4-sec">
-        <h2>۴. بلیت‌های تهیه‌شده {issued ? '' : '(توسط پشتیبانی تکمیل می‌شود)'}</h2>
+      {/* the booked tickets appear on the form once support has issued them */}
+      {issued && <section className="ms-a4-sec">
+        <h2>۴. بلیت‌ها و خودروی تهیه‌شده</h2>
         <table>
           <thead><tr><th>مسیر</th><th>مسافر</th><th>شرکت / شمارهٔ بلیت</th><th className="ms-c">حرکت قطعی</th><th className="ms-c">رسیدن</th><th className="ms-c">صندلی</th><th className="ms-c">مبلغ (ریال)</th><th>اختلاف با پیشنهاد</th></tr></thead>
           <tbody>
@@ -260,7 +261,7 @@ export function TicketRequestPaper({ m, t, ctl, req }: { m: Mission; t: TravelDa
             {!legs.some((l) => isTicketed(l.transport)) && <tr><td colSpan={8} style={{ textAlign: 'center' }}>در این درخواست مسیری با هواپیما، قطار یا اتوبوس نیست؛ خودرو در بند ۳ آمده است.</td></tr>}
           </tbody>
         </table>
-      </section>
+      </section>}
 
       <Signs doc="ticket" sigs={sigs} ctl={ctl} />
     </article>

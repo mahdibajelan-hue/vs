@@ -41,3 +41,4 @@ supabase/missions/003_form_signatures_corrections.sql
 supabase/missions/004_staged_workflow_daily_logs.sql
 supabase/missions/005_sign_to_act_report_privacy.sql
 supabase/missions/006_bale_links.sql
+supabase/missions/007_carrier_logos_bale_recipients.sql

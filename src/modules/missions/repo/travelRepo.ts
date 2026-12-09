@@ -277,7 +277,14 @@ async function bale<T>(body: Record<string, unknown>): Promise<T> {
 export const baleStatus = () => bale<BaleStatus>({ action: 'status' })
 export const baleLink = () => bale<{ linked: boolean; baleName: string }>({ action: 'link' })
 export const baleTest = () => bale<{ sent: boolean }>({ action: 'test' })
-export const baleSendPhoto = (missionId: string, image: string, caption: string) => bale<{ sent: boolean }>({ action: 'send_photo', missionId, image, caption })
+/** send one card image to people of the mission (default: the applicant); returns who got it and who has not linked Bale */
+export const baleSendPhoto = (missionId: string, image: string, caption: string, to?: string[]) => bale<{ sent: string[]; notLinked: string[] }>({ action: 'send_photo', missionId, image, caption, to })
+export interface BaleRecipient { userId: string; name: string; linked: boolean }
+export async function baleRecipients(missionId: string): Promise<BaleRecipient[]> {
+  const { data, error } = await supabase.rpc('ms_bale_recipients', { p_mission: missionId })
+  if (error) return []
+  return ((data ?? []) as Row[]).map((r) => ({ userId: r.user_id, name: r.full_name ?? '', linked: !!r.linked }))
+}
 export const baleNotifyIssue = (requestId: string) => bale<{ sent: boolean }>({ action: 'notify_issue', requestId })
 export async function baleNewCode(): Promise<string> {
   const { data, error } = await supabase.rpc('ms_bale_new_code')
@@ -287,4 +294,31 @@ export async function baleNewCode(): Promise<string> {
 export async function baleUnlink(userId: string): Promise<void> {
   const { error } = await supabase.from('ms_bale_links').delete().eq('user_id', userId)
   fail(error)
+}
+
+// ── carrier logos for the travel cards (public bucket «ms-carrier-logos», set by the system admin)
+let logoCache: Promise<Map<string, string>> | null = null
+export function loadCarrierLogos(fresh = false): Promise<Map<string, string>> {
+  if (!logoCache || fresh) {
+    logoCache = (async () => {
+      const { data, error } = await supabase.from('ms_carrier_logos').select('code, url')
+      return error ? new Map() : new Map(((data ?? []) as Row[]).map((r) => [r.code as string, r.url as string]))
+    })()
+  }
+  return logoCache
+}
+export async function uploadCarrierLogo(code: string, file: File): Promise<void> {
+  const ext = file.type === 'image/svg+xml' ? 'svg' : file.type === 'image/webp' ? 'webp' : file.type === 'image/jpeg' ? 'jpg' : 'png'
+  const path = `${code}.${ext}`
+  const up = await supabase.storage.from('ms-carrier-logos').upload(path, file, { upsert: true, contentType: file.type })
+  fail(up.error)
+  const url = `${supabase.storage.from('ms-carrier-logos').getPublicUrl(path).data.publicUrl}?v=${Date.now()}`
+  const { error } = await supabase.from('ms_carrier_logos').upsert({ code, url, updated_at: new Date().toISOString() })
+  fail(error)
+  await loadCarrierLogos(true)
+}
+export async function removeCarrierLogo(code: string): Promise<void> {
+  const { error } = await supabase.from('ms_carrier_logos').delete().eq('code', code)
+  fail(error)
+  await loadCarrierLogos(true)
 }
