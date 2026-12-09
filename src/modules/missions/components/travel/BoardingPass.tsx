@@ -131,23 +131,36 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
 }
 
 /** the card as a PNG data URL */
-/** the light surface the exported card sits on: no transparent corners, so nothing turns black in any viewer */
-const EXPORT_BG = '#eef2f7'
+/**
+ * The card as a PNG: captured with transparent corners, the two tear-off cut-outs punched out of the picture itself
+ * (the renderer cannot draw CSS masks), then laid on a deep navy surface with a margin and a soft shadow, so the rounded
+ * corners and the cut-outs read clearly in any viewer.
+ */
 async function cardImage(el: HTMLElement): Promise<string> {
   const { default: html2canvas } = await import('html2canvas-pro')
-  const canvas = await html2canvas(el, {
-    backgroundColor: EXPORT_BG, scale: 3, useCORS: true,
-    // the renderer cannot draw CSS masks: the tear-off cut-outs become two discs of the surface colour
-    onclone: (_doc, clone) => {
-      clone.style.setProperty('mask', 'none'); clone.style.setProperty('-webkit-mask', 'none')
-      for (const edge of ['top', 'bottom'] as const) {
-        const d = _doc.createElement('span')
-        d.setAttribute('style', `position:absolute;left:73px;${edge}:-9px;width:20px;height:18px;border-radius:50%;background:${EXPORT_BG};z-index:5`)
-        clone.appendChild(d)
-      }
-    },
+  const S = 3
+  const box = el.getBoundingClientRect()
+  const stub = el.querySelector('.ms-pass-stub')?.getBoundingClientRect()
+  // the dashed line runs along the stub's inner edge (the stub sits on the left in this right-to-left card)
+  const lineX = stub ? stub.right - box.left - 1 : 83
+  const card = await html2canvas(el, {
+    backgroundColor: null, scale: S, useCORS: true,
+    onclone: (_doc, clone) => { clone.style.setProperty('mask', 'none'); clone.style.setProperty('-webkit-mask', 'none') },
   })
-  return canvas.toDataURL('image/png')
+  const c = card.getContext('2d')!
+  c.setTransform(1, 0, 0, 1, 0, 0) // the renderer leaves its own scale on the context
+  c.globalCompositeOperation = 'destination-out'
+  for (const y of [0, card.height]) { c.beginPath(); c.ellipse(lineX * S, y, 10 * S, 9 * S, 0, 0, Math.PI * 2); c.fill() }
+  const pad = 26 * S
+  const out = document.createElement('canvas')
+  out.width = card.width + pad * 2; out.height = card.height + pad * 2
+  const o = out.getContext('2d')!
+  const g = o.createLinearGradient(0, 0, out.width, out.height)
+  g.addColorStop(0, '#16213a'); g.addColorStop(1, '#0b1222')
+  o.fillStyle = g; o.fillRect(0, 0, out.width, out.height)
+  o.shadowColor = 'rgba(0, 0, 0, 0.45)'; o.shadowBlur = 22 * S; o.shadowOffsetY = 8 * S
+  o.drawImage(card, pad, pad)
+  return out.toDataURL('image/png')
 }
 function passSummary(m: Mission, d: PassData, others: number): string {
   const { leg, person, ticket } = d
