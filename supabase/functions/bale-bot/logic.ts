@@ -1,0 +1,40 @@
+// Pure helpers of the «bale-bot» function (no I/O), tested in src/modules/missions/lib/bale.test.mjs.
+
+export interface BaleUpdate { update_id: number; message?: { text?: string; chat?: { id: number; first_name?: string; last_name?: string; username?: string } } }
+
+/** «/start abc123» → the link code (lower case letters and digits, 6–20), else null */
+export function startCode(text: string | undefined): string | null {
+  const m = (text ?? '').trim().match(/^\/start(?:@\S+)?\s+([a-z0-9]{6,20})$/i)
+  return m ? m[1].toLowerCase() : null
+}
+export const isBareStart = (text: string | undefined) => /^\/start(?:@\S+)?$/i.test((text ?? '').trim())
+
+/** the display name of a Bale chat */
+export function chatName(c: { first_name?: string; last_name?: string; username?: string } | undefined): string {
+  return [c?.first_name, c?.last_name].filter(Boolean).join(' ').trim() || (c?.username ? `@${c.username}` : '')
+}
+
+const FA = (s: string | number) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
+export function faDate(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`)) } catch { return FA(iso) }
+}
+
+export interface TicketLine { direction: 'out' | 'back'; origin: string; destination: string; transport: string | null; person: string; carrier: string; ticketNo: string; seat: string; date: string | null; time: string | null; arrive: string | null; vehicle?: { supplier?: string; vehicleType?: string; plate?: string; driver?: string } }
+const DIR: Record<string, string> = { out: 'رفت', back: 'برگشت' }
+const KIND: Record<string, string> = { air: 'پرواز', rail: 'قطار', bus: 'اتوبوس', company_car: 'سواری شرکتی', contractor_car: 'خودروی پیمانکار' }
+
+/** the message the applicant gets in Bale when support has booked the trip */
+export function issueMessage(code: string, project: string, lines: TicketLine[]): string {
+  const out = [`✈️ بلیت / خودروی مأموریت ${code} تهیه شد`, project ? `پروژه: ${project}` : '']
+  for (const l of lines) {
+    const head = `\n${DIR[l.direction] ?? l.direction}: ${l.origin} ← ${l.destination} · ${KIND[l.transport ?? ''] ?? ''}`
+    if (l.vehicle) {
+      out.push(head, `${faDate(l.date)} ساعت ${FA(l.time ?? '—')}`, [l.vehicle.supplier, l.vehicle.vehicleType, l.vehicle.plate && `پلاک ${l.vehicle.plate}`, l.vehicle.driver && `راننده: ${l.vehicle.driver}`].filter(Boolean).join(' · '))
+    } else {
+      out.push(`${head} — ${l.person}`, `${faDate(l.date)} ساعت ${FA(l.time ?? '—')}${l.arrive ? ` (رسیدن ${FA(l.arrive)})` : ''}`, [l.carrier, l.ticketNo && `شماره ${l.ticketNo}`, l.seat && `صندلی ${l.seat}`].filter(Boolean).join(' · '))
+    }
+  }
+  out.push('\nکارت سفر در سامانهٔ مأموریت قابل مشاهده است.')
+  return out.filter((s) => s !== '').join('\n')
+}

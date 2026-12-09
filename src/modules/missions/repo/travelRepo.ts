@@ -251,3 +251,40 @@ export async function loadMyHr(userId: string): Promise<HrInfo | null> {
   const r = data as Row
   return { personnelCode: r.personnel_code ?? '', nationalId: r.national_id ?? '', birthDate: r.birth_date ?? null, orgUnit: r.org_unit ?? '' }
 }
+
+// ── the Bale (بله) bot: supabase/functions/bale-bot (the token lives on the server only)
+export interface BaleStatus { configured: boolean; bot: string; linked: boolean; baleName: string }
+const BALE_ERR: Record<string, string> = {
+  bot_not_configured: 'ربات بله هنوز روی سرور فعال نشده است (کلید ربات ثبت نشده).',
+  not_linked: 'حساب بله شما هنوز وصل نشده است.',
+  recipient_not_linked: 'متقاضی هنوز حساب بله خود را به سامانه وصل نکرده است؛ از او بخواهید در صفحهٔ مأموریت «اتصال به بله» را بزند.',
+  not_allowed: 'برای این کار دسترسی ندارید.',
+  bad_image: 'تصویر کارت ساخته نشد؛ دوباره تلاش کنید.',
+}
+async function bale<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('bale-bot', { body })
+  // a function error carries its JSON body in error.context
+  let msg = (data as { error?: string } | null)?.error ?? ''
+  if (error) {
+    try { msg = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error ?? error.message } catch { msg = error.message }
+  }
+  if (msg) {
+    const known = Object.entries(BALE_ERR).find(([k]) => msg.includes(k))
+    throw new Error(known ? known[1] : msg.includes('bale_') ? `پاسخ بله: ${msg.replace(/^bale_\w+_failed:\s*/, '')}` : `ارتباط با ربات بله برقرار نشد (${msg}).`)
+  }
+  return data as T
+}
+export const baleStatus = () => bale<BaleStatus>({ action: 'status' })
+export const baleLink = () => bale<{ linked: boolean; baleName: string }>({ action: 'link' })
+export const baleTest = () => bale<{ sent: boolean }>({ action: 'test' })
+export const baleSendPhoto = (missionId: string, image: string, caption: string) => bale<{ sent: boolean }>({ action: 'send_photo', missionId, image, caption })
+export const baleNotifyIssue = (requestId: string) => bale<{ sent: boolean }>({ action: 'notify_issue', requestId })
+export async function baleNewCode(): Promise<string> {
+  const { data, error } = await supabase.rpc('ms_bale_new_code')
+  fail(error)
+  return data as string
+}
+export async function baleUnlink(userId: string): Promise<void> {
+  const { error } = await supabase.from('ms_bale_links').delete().eq('user_id', userId)
+  fail(error)
+}

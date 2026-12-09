@@ -8,7 +8,8 @@ import { durationText } from '../../lib/stageTimes'
 import { calculateFor, DIRECTION_LABEL, missingTickets } from '../../lib/travel'
 import { faNum, shamsi } from '../../lib/fa'
 import { tehranToday } from '../../lib/dailyLogs'
-import { issueTicketRequest, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
+import { baleNotifyIssue, issueTicketRequest, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
+import { BaleConnect } from '../travel/BaleConnect'
 import type { MissionBundle, WorkflowAction } from '../../types'
 import { MissionTimeline } from '../MissionTimeline'
 import { Pill } from '../ui'
@@ -123,7 +124,13 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
       const gaps = t && req ? missingTickets(legs, t.participants, t.tickets) : []
       const carGaps = legs.filter((l) => (l.transport === 'company_car' || l.transport === 'contractor_car') && !l.vehicle.supplier.trim())
       if (req && req.status === 'sent' && isSup) {
-        acts.push({ key: 'issue', label: gaps.length || carGaps.length ? 'ابتدا بلیت / خودرو را ثبت کنید' : 'ثبت شد — اطلاع به متقاضی', icon: <Check size={15} />, primary: true, run: async () => (gaps.length || carGaps.length ? false : run(() => issueTicketRequest(req.id, ''))) })
+        acts.push({ key: 'issue', label: gaps.length || carGaps.length ? 'ابتدا بلیت / خودرو را ثبت کنید' : 'ثبت شد — اطلاع به متقاضی', icon: <Check size={15} />, primary: true, run: async () => {
+          if (gaps.length || carGaps.length) return false
+          const ok = await run(() => issueTicketRequest(req.id, ''))
+          // the applicant also gets the details in Bale when their account is linked (best effort; the kartabl item is the record)
+          if (ok) baleNotifyIssue(req.id).catch(() => undefined)
+          return ok
+        } })
         if (req.seq === 1 && m.status === 'ticketing') acts.push({ key: 'ret', label: 'برگشت به متقاضی', icon: <Undo2 size={14} />, reason: 'دلیل برگشت', run: act('return_ticket') })
       }
       // missions from before the staged workflow: tickets straight from support
@@ -222,6 +229,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
         {times.currentDays != null && <span className="ms-muted text-[12px]">{durationText(times.currentDays)} در مرحلهٔ «{STEPS[Math.min(idx, STEPS.length - 1)]}»</span>}
         <span className="ms-muted text-[11.5px]">برای دیدن فرم هر مرحله روی آیکون آن بزنید.</span>
       </div>
+      {isReq && !['draft', 'cancelled', 'rejected', 'claimed'].includes(m.status) && <div className="mt-3"><BaleConnect compact /></div>}
 
       {open && d && (
         <DocSheet origin={open.el} title={d.title} sub={d.sub} onClose={() => setOpen(null)}

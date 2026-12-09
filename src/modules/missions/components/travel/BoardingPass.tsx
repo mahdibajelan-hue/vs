@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import { Bus, Car, Download, Loader2, Plane, Share2, TrainFront, type LucideIcon } from 'lucide-react'
+import { Bus, Car, Download, Loader2, MessageCircle, Plane, Share2, TrainFront, type LucideIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { faNum, shamsiLong } from '../../lib/fa'
 import { DIRECTION_LABEL, isTicketed, TRANSPORT_LABEL, type Leg, type Participant, type Ticket } from '../../lib/travel'
-import type { TravelData } from '../../repo/travelRepo'
+import { baleSendPhoto, type TravelData } from '../../repo/travelRepo'
 import type { Mission } from '../../types'
 import { faTime } from './inputs'
 
@@ -81,6 +81,7 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
 function PassCard({ m, d, others }: { m: Mission; d: PassData; others: number }) {
   const ref = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   const { leg, person, ticket } = d
   const car = !ticket
   const brand = brandOf(ticket?.carrier || leg.vehicle.supplier || '', leg.transport)
@@ -102,6 +103,17 @@ function PassCard({ m, d, others }: { m: Mission; d: PassData; others: number })
     const { default: html2canvas } = await import('html2canvas-pro')
     const canvas = await html2canvas(ref.current, { backgroundColor: null, scale: 2, useCORS: true })
     return new Promise((res) => canvas.toBlob((b) => res(b), 'image/png'))
+  }
+  /** send the card as an image to the applicant's Bale chat, through the bot */
+  async function toBale() {
+    setBusy(true); setNote(null)
+    try {
+      const blob = await image()
+      if (!blob) throw new Error('تصویر کارت ساخته نشد.')
+      const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(blob) })
+      await baleSendPhoto(m.id, dataUrl, summary)
+      setNote({ ok: true, text: 'کارت در بله برای متقاضی فرستاده شد.' })
+    } catch (e) { setNote({ ok: false, text: e instanceof Error ? e.message : String(e) }) } finally { setBusy(false) }
   }
   async function share() {
     setBusy(true)
@@ -161,8 +173,10 @@ function PassCard({ m, d, others }: { m: Mission; d: PassData; others: number })
         </div>
       </div>
       <div className="ms-pass-acts ms-no-print">
-        <button className="ms-btn ms-btn-sm ms-btn-primary" disabled={busy} onClick={share}>{busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Share2 size={13} aria-hidden />} ارسال (بله، پیام‌رسان‌ها…)</button>
+        <button className="ms-btn ms-btn-sm ms-btn-primary" disabled={busy} onClick={toBale}>{busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <MessageCircle size={13} aria-hidden />} ارسال به بلهٔ متقاضی</button>
+        <button className="ms-btn ms-btn-sm" disabled={busy} onClick={share}><Share2 size={13} aria-hidden /> اشتراک‌گذاری</button>
         <button className="ms-btn ms-btn-sm" disabled={busy} onClick={save}><Download size={13} aria-hidden /> ذخیرهٔ تصویر</button>
+        {note && <p role={note.ok ? 'status' : 'alert'} className="w-full text-[11.5px]" style={{ color: note.ok ? 'var(--ms-good)' : 'var(--ms-bad)' }}>{note.text}</p>}
       </div>
     </div>
   )
