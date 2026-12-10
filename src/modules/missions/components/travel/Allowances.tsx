@@ -14,7 +14,7 @@ const same = (a: Counts, b: Counts) => PAID.every((k) => a[k] === b[k]) && a.day
 
 /**
  * «کلیم هزینه‌های مأموریت اداری», the items per traveller. The system counts the meals and lodgings of the mission
- * (محاسبه); Administrative Affairs enter how many of them the traveller paid personally (شخصی) — what the company
+ * (محاسبه); the applicant enters how many of them each traveller paid personally (شخصی) — what the company
  * provided is not paid — and the lodging type. Every change is saved at once with its amounts. Only company staff
  * (travellers with an account) have a claim; people entered by hand are listed apart and left out.
  */
@@ -46,7 +46,7 @@ function Person({ p, missionId, legs, tickets, row, rules, canEdit, startDate, r
   const run = useTravelStore((s) => s.run)
   const c = calculateFor(legs, tickets, p.id, rules)
   const computed: Counts = 'error' in c ? ZERO : c.counts
-  // until Administrative Affairs say otherwise, everything counted is taken as paid personally
+  // until the applicant says otherwise, everything counted is taken as paid personally
   const saved: Counts = row ? { ...row.final, days: computed.days } : computed
   const [personal, setPersonal] = useState<Counts>(saved)
   const [type, setType] = useState<LodgingType | null>(row?.lodgingType ?? null)
@@ -98,7 +98,7 @@ function Person({ p, missionId, legs, tickets, row, rules, canEdit, startDate, r
                   ) : LODGING_LABEL[type ?? 'hotel']}
                 </td></tr>
                 <tr>
-                  <td className="font-bold">شخصی <span className="ms-muted font-normal">(امور اداری)</span></td>
+                  <td className="font-bold">شخصی <span className="ms-muted font-normal">(ثبت متقاضی)</span></td>
                   {PAID.map((k) => (
                     <td key={k} className="ms-c font-bold" style={personal[k] !== computed[k] ? { color: 'var(--ms-warn)' } : undefined}>
                       {canEdit ? (
@@ -113,7 +113,7 @@ function Person({ p, missionId, legs, tickets, row, rules, canEdit, startDate, r
           </div>
           {canEdit ? (
             <input className="ms-input mt-2" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => void save()} placeholder="توضیح (اختیاری) — مثلاً: ناهار روزهای دوم و سوم را کارفرما تأمین کرد" aria-label={`توضیح ${p.fullName}`} />
-          ) : note && <p className="ms-ink2 mt-2 text-[12px] leading-6">توضیح امور اداری: {note}</p>}
+          ) : note && <p className="ms-ink2 mt-2 text-[12px] leading-6">توضیح متقاضی: {note}</p>}
           {PAID.some((k) => personal[k] > computed[k]) && <p className="mt-1 text-[11.5px]" style={{ color: 'var(--ms-warn)' }}>تعداد شخصی از محاسبهٔ سیستم بیشتر است؛ دلیل را در توضیح بنویسید.</p>}
 
           {amounts && (
@@ -125,7 +125,7 @@ function Person({ p, missionId, legs, tickets, row, rules, canEdit, startDate, r
               {amounts.missing.length > 0 && <ul className="mt-1 text-[11.5px] leading-6" style={{ color: 'var(--ms-warn)' }}>{amounts.missing.map((m) => <li key={m}>• {m}</li>)}</ul>}
             </div>
           )}
-          {stale && <p className="mt-2 flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--ms-warn)' }}><TriangleAlert size={13} aria-hidden /> زمان‌های سفر پس از ذخیره تغییر کرده‌اند؛ {canEdit ? 'با تغییر هر عدد، محاسبهٔ جدید ذخیره می‌شود.' : 'امور اداری باید دوباره ذخیره کند.'}</p>}
+          {stale && <p className="mt-2 flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--ms-warn)' }}><TriangleAlert size={13} aria-hidden /> زمان‌های سفر پس از ذخیره تغییر کرده‌اند؛ {canEdit ? 'با تغییر هر عدد، محاسبهٔ جدید ذخیره می‌شود.' : 'متقاضی باید دوباره ذخیره کند.'}</p>}
           {canEdit && !row && <button className="ms-btn ms-btn-sm mt-2" disabled={busy} onClick={() => void save()}>ذخیرهٔ محاسبه</button>}
 
           <button className="ms-btn ms-btn-ghost ms-btn-sm mt-2" aria-expanded={open} onClick={() => setOpen(!open)}><ChevronDown size={13} aria-hidden /> ریز محاسبه</button>

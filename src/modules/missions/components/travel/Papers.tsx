@@ -122,8 +122,8 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
   const money = rows.map(({ p, row, personal }) => ({
     p, a: row?.status === 'approved' && row.amounts ? row.amounts : claimAmounts({ counts: personal ?? ZERO, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates }),
   }))
-  const stage = m.status === 'ready_for_claim' ? m.claimStage ?? 'calc' : null
-  const STATE: Record<string, string> = { calc: 'در حال محاسبه — امور اداری', requester: 'منتظر تأیید متقاضی', manager: 'منتظر تأیید مجری طرح', admin_affairs: 'منتظر ثبت و امضای امور اداری' }
+  const stage = m.status === 'ready_for_claim' ? (m.claimStage === 'calc' ? 'requester' : m.claimStage ?? 'requester') : null
+  const STATE: Record<string, string> = { requester: 'منتظر ثبت اقلام شخصی و امضای متقاضی', manager: 'منتظر تأیید مجری طرح', admin_affairs: 'منتظر ثبت و امضای امور اداری' }
   return (
     <article className="ms-a4" aria-label="کلیم هزینه‌های مأموریت اداری">
       <Head title={DOC_TITLE.claim} m={m} docNo={`${m.code}-HZ`} />
@@ -190,10 +190,10 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
         </table>
         {rows.some((r) => r.row?.reason) && (
           <div className="note" style={{ marginTop: 4 }}>
-            <b>توضیح امور اداری:</b> {rows.filter((r) => r.row?.reason).map((r) => `${r.p.fullName}: ${r.row!.reason}`).join('؛ ')}
+            <b>توضیح متقاضی:</b> {rows.filter((r) => r.row?.reason).map((r) => `${r.p.fullName}: ${r.row!.reason}`).join('؛ ')}
           </div>
         )}
-        <p className="note" style={{ marginTop: 3 }}>«محاسبه» شمار سیستم است و «شخصی» آنچه مسافر خودش پرداخت کرده (ثبت امور اداری)؛ فقط اقلام شخصی پرداخت می‌شود.</p>
+        <p className="note" style={{ marginTop: 3 }}>«محاسبه» شمار سیستم است و «شخصی» آنچه مسافر خودش پرداخت کرده (ثبت متقاضی، تأیید مجری طرح)؛ فقط اقلام شخصی پرداخت می‌شود.</p>
         <p className="note ms-no-print" style={{ marginTop: 4 }}>
           قواعد محاسبه: روز = {t.rules.dayMode === 'calendar' ? 'تعداد روزهای تقویمی از شروع تا پایان مأموریت (روز اول و آخر هر دو حساب می‌شوند)' : `مدت مأموریت ÷ ۲۴ ساعت ${t.rules.dayMode === 'half' ? '(به نیم‌روز)' : '(رو به بالا)'}`}؛ صبحانه {faNum(t.rules.breakfast.from)}–{faNum(t.rules.breakfast.to)}، ناهار {faNum(t.rules.lunch.from)}–{faNum(t.rules.lunch.to)}، شام {faNum(t.rules.dinner.from)}–{faNum(t.rules.dinner.to)} در هر روزی که بازهٔ وعده با مأموریت هم‌پوشانی دارد؛ عامل اسکان برای هر بار عبور از ساعت {faNum(t.rules.lodgingCheck)} بامداد. پایان مأموریت: {t.rules.endBasis === 'arrival' ? 'زمان رسیدن برگشت' : 'زمان حرکت برگشت'}.
         </p>

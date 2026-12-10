@@ -54,3 +54,6 @@ export function ticketFileKind(path: string): { method: 'sendPhoto' | 'sendDocum
   if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return { method: 'sendPhoto', field: 'photo', type: ext === 'jpg' ? 'image/jpeg' : `image/${ext}`, name }
   return { method: 'sendDocument', field: 'document', type: ext === 'pdf' ? 'application/pdf' : 'application/octet-stream', name }
 }
+
+/** the answer to anything written to the bot: it only sends, nobody reads the chat */
+export const NOT_READ_REPLY = 'این ربات فقط کارت سفر و اطلاعات مأموریت را برای شما می‌فرستد و پیام‌ها را نمی‌خواند. برای پیگیری، از کارتابل سامانهٔ مأموریت یا با امور اداری تماس بگیرید.'

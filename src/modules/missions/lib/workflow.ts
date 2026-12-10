@@ -62,7 +62,7 @@ export function waitingOn(m: Mission): string | null {
     case 'ticketing':
       return 'پشتیبانی'
     case 'ready_for_claim':
-      return m.claimStage === 'requester' ? 'تأیید کلیم توسط متقاضی' : m.claimStage === 'manager' ? 'تأیید کلیم توسط مجری طرح' : m.claimStage === 'admin_affairs' ? 'ثبت و امضای امور اداری' : 'امور اداری (اقلام شخصی)'
+      return m.claimStage === 'manager' ? 'تأیید کلیم توسط مجری طرح' : m.claimStage === 'admin_affairs' ? 'ثبت و امضای امور اداری' : 'متقاضی (ثبت اقلام شخصی کلیم)'
     default:
       return null
   }
@@ -109,10 +109,10 @@ export function nextStepFor(m: Mission, user: CurrentUser | null): NextStep | nu
     case 'report_review':
       return isMgr ? { label: 'بررسی گزارش', view: { kind: 'report', id: m.id }, tone: 'warn', hint: 'گزارش منتظر تأیید نهایی شماست.', owner: 'manager' } : null
     case 'ready_for_claim':
-      if (m.claimStage === 'requester') return isReq ? { label: 'بررسی و تأیید کلیم', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: 'امور اداری کلیم هزینه‌ها را محاسبه کرد؛ منتظر تأیید شماست.', owner: 'requester' } : null
+      if (!m.claimStage || m.claimStage === 'requester' || m.claimStage === 'calc') return isReq ? { label: 'ثبت اقلام شخصی و امضای کلیم', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: m.adminComment || 'گزارش تأیید شد؛ اقلامی را که خودتان پرداخت کرده‌اید ثبت و کلیم هزینه‌ها را امضا کنید.', owner: 'requester' } : null
       if (m.claimStage === 'manager') return isMgr && !isReq ? { label: 'تأیید کلیم', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: 'متقاضی کلیم را تأیید کرد؛ منتظر تأیید شما (مجری طرح) است.', owner: 'manager' } : null
       if (m.claimStage === 'admin_affairs') return isAA ? { label: 'ثبت در سامانهٔ نیروی انسانی و امضای کلیم', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: 'متقاضی و مجری طرح کلیم را تأیید کردند.', owner: 'adminAffairs' } : null
-      return isAA ? { label: 'ثبت اقلام شخصی کلیم', view: { kind: 'mission', id: m.id }, tone: 'warn', hint: 'گزارش تأیید شده؛ اقلام شخصی را ثبت و کلیم را برای تأیید متقاضی بفرستید.', owner: 'adminAffairs' } : null
+      return null
     default:
       return null
   }

@@ -131,7 +131,7 @@ export function TravelSection({ m, isReq, isMgr, isAA, isSup, isAdmin, busy, com
       {CLAIM_STAGE.includes(m.status) && legs.some((l) => l.transport) && (
         <Card className="p-5">
           <SectionHead eyebrow="امور اداری" title="کلیم هزینه‌های مأموریت اداری — اقلام مشمول هزینه" sub="محاسبهٔ خودکار پس از تأیید گزارش: روزها به تقویم، وعده‌ها و اسکان از زمان قطعی بلیت (یا زمان پیشنهادی برای خودرو). امور اداری بررسی، در صورت لزوم اصلاح، تأیید و امضا می‌کند." />
-          <AllowancesPanel missionId={m.id} legs={legs} participants={participants} tickets={tickets} rows={allowances} rules={rules} startDate={m.startDate} rates={data.rates} canEdit={isAA && m.status === 'ready_for_claim' && (m.claimStage ?? 'calc') === 'calc'} />
+          <AllowancesPanel missionId={m.id} legs={legs} participants={participants} tickets={tickets} rows={allowances} rules={rules} startDate={m.startDate} rates={data.rates} canEdit={isReq && m.status === 'ready_for_claim' && ['requester', 'calc', null, undefined].includes(m.claimStage)} />
         </Card>
       )}
     </>

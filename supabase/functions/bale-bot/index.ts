@@ -9,7 +9,7 @@
 // calls «link»; every pending «/start <code>» is matched to its one-time code (ms_bale_new_code) and the updates are confirmed.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { chatName, isBareStart, issueMessage, startCode, TICKET_GREETING, ticketFileKind, type BaleUpdate, type TicketLine } from './logic.ts'
+import { chatName, isBareStart, issueMessage, NOT_READ_REPLY, startCode, TICKET_GREETING, ticketFileKind, type BaleUpdate, type TicketLine } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -25,8 +25,13 @@ Deno.serve(async (req) => {
 
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')
   const userDb = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { global: { headers: { Authorization: `Bearer ${jwt}` } } })
-  const { data: u } = await userDb.auth.getUser()
-  if (!u?.user) return json({ error: 'unauthorized' }, 401)
+  // the user is read from their own token: without it a newer client library finds no session and refuses
+  if (!jwt) return json({ error: 'unauthorized: no_token' }, 401)
+  const { data: u, error: ue } = await userDb.auth.getUser(jwt)
+  if (!u?.user) {
+    console.error('bale-bot: user not recognised', ue?.message ?? '')
+    return json({ error: `unauthorized: ${ue?.message ?? 'session'}` }, 401)
+  }
   const me = u.user.id
   const db = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
   const linkOf = async (id: string) => (await db.from('ms_bale_links').select('chat_id, bale_name').eq('user_id', id).maybeSingle()).data as { chat_id: number; bale_name: string } | null
@@ -50,6 +55,7 @@ Deno.serve(async (req) => {
       // read every pending update, link the «/start <code>» ones, then confirm them all
       const updates = (await call('getUpdates', { timeout: 0, limit: 100 })) as BaleUpdate[]
       let last = 0
+      const answered = new Set<number>()
       for (const up of updates ?? []) {
         last = Math.max(last, up.update_id)
         const text = up.message?.text, chat = up.message?.chat
@@ -66,6 +72,10 @@ Deno.serve(async (req) => {
           }
         } else if (isBareStart(text)) {
           await send(chat.id, 'برای اتصال، در سامانهٔ مأموریت دکمهٔ «اتصال به بله» را بزنید تا با کد اختصاصی شما به اینجا برگردید.').catch(() => undefined)
+        } else if (!answered.has(chat.id)) {
+          // nobody reads what is written to the bot: say so once, and where to turn instead
+          answered.add(chat.id)
+          await send(chat.id, NOT_READ_REPLY).catch(() => undefined)
         }
       }
       if (last) await call('getUpdates', { offset: last + 1, timeout: 0, limit: 1 }).catch(() => undefined)

@@ -70,8 +70,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
           : m.status === 'ticketing' && isSup ? { step: 3, label: 'تهیه و ثبت بلیت / خودرو' }
             : ['approved', 'debrief', 'revision_requested'].includes(m.status) && isReq ? { step: 4, label: m.status === 'revision_requested' ? 'اصلاح گزارش بازدید' : 'گزارش شبانه و گزارش بازدید' }
               : m.status === 'report_review' && canApprove ? { step: 5, label: 'بررسی و امضای گزارش' }
-                : m.status === 'ready_for_claim' && isAA && (m.claimStage ?? 'calc') === 'calc' ? { step: 6, label: 'ثبت اقلام شخصی کلیم' }
-                  : m.status === 'ready_for_claim' && isReq && m.claimStage === 'requester' ? { step: 6, label: 'بررسی و امضای کلیم هزینه‌ها' }
+                : m.status === 'ready_for_claim' && isReq && ['requester', 'calc', null, undefined].includes(m.claimStage) ? { step: 6, label: 'ثبت اقلام شخصی و امضای کلیم هزینه‌ها' }
                     : m.status === 'ready_for_claim' && canApprove && m.claimStage === 'manager' ? { step: 6, label: 'بررسی و امضای کلیم' }
                       : m.status === 'ready_for_claim' && isAA && m.claimStage === 'admin_affairs' ? { step: 6, label: 'ثبت در سامانهٔ نیروی انسانی و امضای کلیم' } : null
 
@@ -183,13 +182,13 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
         acts,
       }
     }
-    // step 6: the claim — Administrative Affairs enter the personal items and send it; the applicant and the executive
-    // sign it (or return it); Administrative Affairs enter it in the HR system and sign last
+    // step 6: the claim — the applicant enters the items paid personally and signs; the executive signs (or returns it);
+    // Administrative Affairs enter it in the HR system and sign it for payment (or return it to the applicant)
     const acts: Act[] = []
-    const stage = m.status === 'ready_for_claim' ? m.claimStage ?? 'calc' : null
-    if (stage === 'calc' && isAA && t) {
+    const stage = m.status === 'ready_for_claim' ? (m.claimStage === 'calc' ? 'requester' : m.claimStage ?? 'requester') : null
+    if (stage === 'requester' && isReq && t) {
       acts.push({
-        key: 'send', label: 'ارسال برای تأیید متقاضی', icon: <Send size={15} />, primary: true,
+        key: 'sign', label: 'امضا و ارسال کلیم برای مجری طرح', icon: <FileSignature size={15} />, primary: true,
         run: async (c) => run(async () => {
           // every staff traveller's row is (re)saved with its amounts at today's rates, so the claim keeps its money
           for (const p of t.participants.filter(hasClaim)) {
@@ -204,38 +203,33 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
               explanation: row?.explanation ?? ('error' in r ? {} : { start: r.start, end: r.end, hours: r.hours, lines: r.lines, rules: t.rules }), amounts,
             })
           }
-          await signStep(m.id, 'claim_submit', c)
+          await signStep(m.id, 'claim_requester', c)
         }),
       })
     }
-    if (stage === 'requester' && isReq) {
-      acts.push({ key: 'sign', label: 'امضا و تأیید کلیم (متقاضی)', icon: <FileSignature size={15} />, primary: true, run: sign('claim_requester') })
-      acts.push({ key: 'return', label: 'برگشت به امور اداری', icon: <Undo2 size={14} />, reason: 'چه چیزی باید اصلاح شود؟', run: sign('claim_return') })
-    }
     if (stage === 'manager' && canApprove) {
       acts.push({ key: 'sign', label: 'امضا و تأیید کلیم (مجری طرح)', icon: <FileSignature size={15} />, primary: true, run: sign('claim_manager') })
-      acts.push({ key: 'return', label: 'برگشت به امور اداری', icon: <Undo2 size={14} />, reason: 'چه چیزی باید اصلاح شود؟', run: sign('claim_return') })
+      acts.push({ key: 'return', label: 'برگشت به متقاضی', icon: <Undo2 size={14} />, reason: 'چه چیزی باید اصلاح شود؟', run: sign('claim_return') })
     }
     if (stage === 'admin_affairs' && isAA) {
-      acts.push({ key: 'sign', label: 'در سامانهٔ جامع نیروی انسانی ثبت شد — امضا و تأیید نهایی', icon: <FileSignature size={15} />, primary: true, run: sign('approve_claim') })
-      acts.push({ key: 'return', label: 'برگشت برای اصلاح اقلام', icon: <Undo2 size={14} />, reason: 'دلیل برگشت', run: sign('claim_return') })
+      acts.push({ key: 'sign', label: 'در سامانهٔ جامع نیروی انسانی ثبت شد — امضا و ارسال برای پرداخت', icon: <FileSignature size={15} />, primary: true, run: sign('approve_claim') })
+      acts.push({ key: 'return', label: 'برگشت به متقاضی برای اصلاح', icon: <Undo2 size={14} />, reason: 'چه چیزی باید اصلاح شود؟', run: sign('claim_return') })
     }
     if (stage && isAA) acts.push({ key: 'back', label: 'برگشت به مرحلهٔ قبل (گزارش)', icon: <Undo2 size={14} />, reason: 'دلیل برگشت', run: act('step_back') })
     const STAGE_TEXT: Record<string, string> = {
-      calc: 'امور اداری اقلام شخصی را ثبت می‌کند و کلیم را برای تأیید متقاضی می‌فرستد.',
-      requester: 'منتظر بررسی و امضای متقاضی.',
-      manager: 'متقاضی تأیید کرد؛ منتظر امضای مجری طرح.',
-      admin_affairs: 'متقاضی و مجری طرح تأیید کردند؛ امور اداری پس از ثبت در سامانهٔ جامع نیروی انسانی امضا می‌کند.',
+      requester: 'متقاضی اقلامی را که خودش پرداخت کرده (شخصی) ثبت و کلیم را امضا می‌کند.',
+      manager: 'متقاضی اقلام شخصی را ثبت و امضا کرد؛ منتظر امضای مجری طرح.',
+      admin_affairs: 'متقاضی و مجری طرح امضا کردند؛ امور اداری پس از ثبت در سامانهٔ جامع نیروی انسانی امضا و برای پرداخت ارسال می‌کند.',
     }
     return {
       title: 'کلیم هزینه‌های مأموریت اداری', sub: m.claimedAt ? `تأیید ${shamsi(m.claimedAt)}` : undefined, print: () => go({ kind: 'print', id: m.id, doc: 'cost' }),
       body: t ? (
         <div className="flex flex-col gap-4">
-          {stage && <ClaimStages stage={stage} text={STAGE_TEXT[stage]} returned={stage === 'calc' ? m.adminComment : ''} />}
-          {stage === 'calc' && isAA && (
+          {stage && <ClaimStages stage={stage} text={STAGE_TEXT[stage]} returned={stage === 'requester' ? m.adminComment : ''} />}
+          {stage === 'requester' && isReq && (
             <div className="ms-card p-4">
               <p className="mb-1 text-[13px] font-extrabold">اقلام شخصی هر مسافر</p>
-              <p className="ms-muted mb-3 text-[11.5px] leading-6">سیستم تعداد وعده‌ها و اسکان مأموریت را شمرده است. در ردیف «شخصی» تعدادی را بنویسید که مسافر خودش پرداخت کرده؛ آنچه شرکت تأمین کرده پرداخت نمی‌شود و فقط اقلام شخصی در مبالغ حساب می‌شود. هر تغییر خودکار ذخیره می‌شود. سپس پایین فرم «ارسال برای تأیید متقاضی» را بزنید.</p>
+              <p className="ms-muted mb-3 text-[11.5px] leading-6">سیستم تعداد وعده‌ها و شب‌های اسکان مأموریت را شمرده است. در ردیف «شخصی» تعدادی را بنویسید که خودتان (یا همکار همراهتان) پرداخت کرده‌اید؛ آنچه کارفرما یا شرکت تأمین کرده پرداخت نمی‌شود. نوع اسکان را هم انتخاب کنید. هر تغییر خودکار ذخیره می‌شود؛ سپس پایین فرم «امضا و ارسال کلیم برای مجری طرح» را بزنید.</p>
               <AllowancesPanel missionId={m.id} legs={t.legs} participants={t.participants} tickets={t.tickets} rows={t.allowances} rules={t.rules} canEdit startDate={m.startDate} rates={t.rates} />
             </div>
           )}
@@ -296,7 +290,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
 
 /** where the claim is in its round */
 function ClaimStages({ stage, text, returned }: { stage: string; text: string; returned?: string }) {
-  const steps: [string, string][] = [['calc', 'امور اداری'], ['requester', 'متقاضی'], ['manager', 'مجری طرح'], ['admin_affairs', 'ثبت و امضای امور اداری']]
+  const steps: [string, string][] = [['requester', 'ثبت و امضای متقاضی'], ['manager', 'تأیید مجری طرح'], ['admin_affairs', 'ثبت و امضای امور اداری'], ['paid', 'ارسال برای پرداخت']]
   const at = steps.findIndex(([k]) => k === stage)
   return (
     <div className="ms-card p-4">

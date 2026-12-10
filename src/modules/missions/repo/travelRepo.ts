@@ -149,7 +149,7 @@ export async function signForm(missionId: string, doc: FormDoc, slot: SignSlot, 
  * Sign the paper of a step and move the workflow in one go (ms_sign_step): the applicant sends the request, the
  * executive approves it, Administrative Affairs send the ticket form to support or approve the claim.
  */
-export type SignStep = 'submit' | 'approve' | 'send_tickets' | 'claim_submit' | 'claim_requester' | 'claim_manager' | 'claim_return' | 'approve_claim'
+export type SignStep = 'submit' | 'approve' | 'send_tickets' | 'claim_requester' | 'claim_manager' | 'claim_return' | 'approve_claim'
 export async function signStep(missionId: string, step: SignStep, comment = '', requestId?: string | null): Promise<void> {
   const args: Record<string, unknown> = { p_mission: missionId, p_step: step, p_comment: comment }
   if (requestId) args.p_request = requestId
@@ -270,14 +270,20 @@ const BALE_ERR: Record<string, string> = {
   not_allowed: 'برای این کار دسترسی ندارید.',
   bad_image: 'تصویر کارت ساخته نشد؛ دوباره تلاش کنید.',
 }
-async function bale<T>(body: Record<string, unknown>): Promise<T> {
+async function bale<T>(body: Record<string, unknown>, retried = false): Promise<T> {
   const { data, error } = await supabase.functions.invoke('bale-bot', { body })
+  // an expired sign-in (a page left open for hours, a phone asleep): refresh it once and try again
+  if (error && !retried && (error as { context?: Response }).context?.status === 401) {
+    const { error: re } = await supabase.auth.refreshSession()
+    if (!re) return bale<T>(body, true)
+  }
   // a function error carries its JSON body in error.context
   let msg = (data as { error?: string } | null)?.error ?? ''
   if (error) {
     try { msg = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error ?? error.message } catch { msg = error.message }
   }
   if (msg) {
+    if (msg.startsWith('unauthorized')) throw new Error(`ورود شما به سامانه برای ربات بله شناخته نشد؛ صفحه را تازه کنید (یا یک بار خارج و دوباره وارد شوید) و دوباره بفرستید. (${msg})`)
     const known = Object.entries(BALE_ERR).find(([k]) => msg.includes(k))
     throw new Error(known ? known[1] : msg.includes('bale_') ? `پاسخ بله: ${msg.replace(/^bale_\w+_failed:\s*/, '')}` : `ارتباط با ربات بله برقرار نشد (${msg}).`)
   }
