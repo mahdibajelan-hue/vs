@@ -79,8 +79,14 @@ function userFromRow(r: ProfileRow, auth?: AuthInfoRow): UcUser {
 export const appUrl = () => window.location.origin + window.location.pathname
 
 /** supabase-js wraps non-2xx edge-function replies; the useful Persian message is in the response body. */
-async function edgeCall(body: Record<string, unknown>): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
+async function edgeCall(body: Record<string, unknown>, retried = false): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
   const { data, error } = await supabase.functions.invoke('uc-admin-ops', { body })
+  // an expired or closed sign-in: renew it once and try again; if it cannot be renewed, say what to do
+  if (error && !retried && (error as { context?: Response }).context?.status === 401) {
+    const { error: re } = await supabase.auth.refreshSession()
+    if (!re) return edgeCall(body, true)
+    return { ok: false, error: 'نشست شما بسته شده است (احتمالاً با خروج در دستگاه یا پنجرهٔ دیگری). یک بار از حساب خارج و دوباره وارد شوید، سپس تکرار کنید.' }
+  }
   if (!error) return { ok: true, data: (data ?? {}) as Record<string, unknown> }
   let message = ''
   const ctx = (error as { context?: Response }).context

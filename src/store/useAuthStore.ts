@@ -109,8 +109,10 @@ export const useAuthStore = create<AuthState>()((_set, get) => ({
     return { ok: true }
   },
 
+  // this device only: signing out here must not close the same account on the phone or in another window
+  // (a global sign-out leaves those windows with a token the server functions no longer accept)
   signOut: async () => {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
   },
 
   updatePassword: async (newPassword) => {
@@ -170,6 +172,28 @@ function freshStart() {
   if (typeof window !== 'undefined') window.location.reload()
 }
 
+/**
+ * Is the session still open on the server? Reading data only checks the token's signature, so a session closed
+ * elsewhere (signed out on another device, ended by an admin) keeps «working» until a server function refuses it with
+ * «نشست معتبر نیست». Asked at start and when the app comes back to the foreground; a closed session is ended here too.
+ */
+let lastCheck = 0
+async function checkSessionAlive(force = false) {
+  if (!useAuthStore.getState().session) return
+  if (!force && Date.now() - lastCheck < 60_000) return
+  lastCheck = Date.now()
+  const { error } = await supabase.auth.getUser()
+  const status = (error as { status?: number } | null)?.status
+  if (error && (status === 401 || status === 403 || /session.*(not found|missing|expired)|invalid.*(jwt|token)/i.test(error.message))) {
+    useAuthStore.setState({ authNotice: 'نشست شما بسته شده است (مثلاً با خروج در دستگاه یا پنجرهٔ دیگری). لطفاً دوباره وارد شوید.' })
+    await supabase.auth.signOut({ scope: 'local' })
+  }
+}
+if (typeof window !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void checkSessionAlive() })
+  window.addEventListener('focus', () => void checkSessionAlive())
+}
+
 supabase.auth
   .getSession()
   .then(({ data }) => {
@@ -178,6 +202,7 @@ supabase.auth
       useAuthStore.setState({ profileLoading: true })
       loadProfile(data.session.user.id)
       useModuleAccessStore.getState().fetchAccess()
+      void checkSessionAlive(true)
     }
   })
   .catch(() => {
