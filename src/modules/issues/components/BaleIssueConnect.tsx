@@ -4,14 +4,14 @@ import { supabase } from '../../../lib/supabaseClient'
 
 interface BaleState { configured: boolean; bot: string; linked: boolean; baleName: string }
 
-async function call(action: 'bale_status' | 'bale_link' | 'bale_test'): Promise<BaleState & { sent?: boolean }> {
+async function call(action: 'bale_status' | 'bale_link' | 'bale_test'): Promise<BaleState & { sent?: boolean; sample?: number; project?: string }> {
   const r = await supabase.functions.invoke('im-notify', { body: { action } })
   if (r.error) {
     let detail = ''
     try { detail = ((await (r.error as { context?: Response }).context?.json()) as { error?: string })?.error ?? '' } catch { /* not json */ }
     throw new Error(detail === 'not_linked' ? 'هنوز حساب بله وصل نشده است.' : detail.startsWith('bale_') ? 'پیام‌رسان بله پاسخ نداد؛ کمی بعد دوباره امتحان کنید.' : 'ارتباط با سرور اعلان‌ها برقرار نشد.')
   }
-  return r.data as BaleState & { sent?: boolean }
+  return r.data as BaleState & { sent?: boolean; sample?: number; project?: string }
 }
 
 /**
@@ -66,7 +66,7 @@ export function BaleIssueConnect({ onLinked }: { onLinked?: () => void }) {
         </span>
         {st.linked ? (
           <span className="im-actions">
-            <button className="im-btn im-btn-sm" disabled={busy} onClick={() => run(async () => { await call('bale_test'); setMsg({ ok: true, text: 'پیام آزمایشی در بله فرستاده شد.' }) })}><Send size={13} aria-hidden /> پیام آزمایشی</button>
+            <button className="im-btn im-btn-sm" disabled={busy} onClick={() => run(async () => { const t = await call('bale_test'); setMsg({ ok: true, text: t.sample ? `پیام آزمایشی همراه ${t.sample} نمونه از هشدارهای واقعی پروژهٔ «${t.project}» در بله فرستاده شد.` : 'پیام آزمایشی در بله فرستاده شد (هشداری برای نمونه نداشتید).' }) })}><Send size={13} aria-hidden /> پیام آزمایشی</button>
             <button className="im-btn im-btn-sm" disabled={busy} onClick={() => run(async () => { const { error } = await supabase.rpc('im_bale_unlink'); if (error) throw new Error('قطع اتصال انجام نشد.'); setSt({ ...st, linked: false, baleName: '' }); onLinked?.() })}><Unlink size={13} aria-hidden /> قطع اتصال</button>
           </span>
         ) : code ? (

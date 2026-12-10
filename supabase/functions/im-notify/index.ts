@@ -106,8 +106,20 @@ Deno.serve(async (req) => {
       if (action === 'bale_test') {
         const l = await linkOf()
         if (!l) return json({ error: 'not_linked' }, 400)
-        await say(l.chat_id, '🔔 پیام آزمایشی «مدیریت موانع و اقدامات»: اتصال ربات بله درست کار می‌کند ✅')
-        return json({ sent: true })
+        // a real sample: the person's latest alerts of one project, in the very format the delivery rounds use
+        const { data: recent } = await db.from('im_notif_outbox').select('*').eq('recipient_id', me).eq('channel', 'in_app').is('risk_id', null).not('issue_id', 'is', null).order('id', { ascending: false }).limit(40)
+        const ctx = await contextOf((recent ?? []) as Row[])
+        const first = (recent ?? [])[0] as Row | undefined
+        const project = first ? ctx.get(first.id)?.project ?? '' : ''
+        const seen = new Set<string>(), sample: AlertCtx[] = []
+        for (const r of (recent ?? []) as Row[]) {
+          const a = ctx.get(r.id)
+          if (!a || a.project !== project || seen.has(`${r.rule_key}|${r.issue_id}|${r.task_id}`) || sample.length >= 3) continue
+          seen.add(`${r.rule_key}|${r.issue_id}|${r.task_id}`); sample.push(a)
+        }
+        await say(l.chat_id, '🧪 پیام آزمایشی «مدیریت موانع و اقدامات»: اتصال ربات بله درست کار می‌کند ✅' + (sample.length ? `\nنمونهٔ هشدارهای شما در پروژهٔ «${project || '—'}» در پیام بعد آمده است (این نمونه ارسال واقعی نیست و چیزی در صف ثبت نمی‌شود).` : ''))
+        if (sample.length) for (const text of baleMessages(sample, { appUrl: (env.IM_APP_URL ?? '').trim() })) await say(l.chat_id, text)
+        return json({ sent: true, sample: sample.length, project })
       }
       const l = await linkOf()
       return json({ configured: !!baleToken, bot: baleBot, linked: !!l, baleName: l?.bale_name ?? '' })
