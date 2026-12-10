@@ -11,6 +11,9 @@ import { HelpButton } from '../components/Help'
 import { aiStatus } from '../lib/imAiClient'
 
 /** Read-mostly configuration. Admin-only edits (SLA, category rules) are written straight to the config tables; the workflow graph is shown with a live validity check. */
+/** most severe first (the table came in the database's order: critical, high, low, medium) */
+const SEV_ORDER = ['critical', 'high', 'medium', 'low']
+
 export function SettingsPage() {
   const cfg = useIssueConfigStore()
   const projects = useIssuesStore((s) => s.projects)
@@ -40,7 +43,7 @@ export function SettingsPage() {
       <div className="im-card" style={{ marginBottom: 14 }}>
         <div className="im-section-title">سطح خدمات (SLA) بر اساس شدت</div>
         <div className="im-table-wrap" style={{ border: 'none' }}><table className="im-table"><thead><tr><th>شدت</th><th>مهلت پاسخ اولیه (ساعت)</th><th>هدف رفع (روز)</th></tr></thead>
-          <tbody>{cfg.sla.map((p) => (
+          <tbody>{[...cfg.sla].sort((a, b) => SEV_ORDER.indexOf(a.severity) - SEV_ORDER.indexOf(b.severity)).map((p) => (
             <tr key={p.severity}><td>{IM_PRIORITY_LABEL_FA[p.severity]}</td>
               <td><input style={{ width: 90 }} type="number" min={1} disabled={!isAdmin} defaultValue={p.responseHours} onBlur={async (e) => { const v = Number(e.target.value); if (v > 0 && v !== p.responseHours) flash(await cfg.saveSla({ ...p, responseHours: v })) }} /></td>
               <td><input style={{ width: 90 }} type="number" min={1} disabled={!isAdmin} defaultValue={p.resolveDays} onBlur={async (e) => { const v = Number(e.target.value); if (v > 0 && v !== p.resolveDays) flash(await cfg.saveSla({ ...p, resolveDays: v })) }} /></td></tr>
