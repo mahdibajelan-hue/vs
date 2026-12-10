@@ -51,3 +51,4 @@ supabase/supervision/014_member_privacy.sql
 supabase/access/002_farin_module_label.sql
 supabase/supervision/015_member_own_view.sql
 supabase/access/003_farin_piping_label.sql
+supabase/access/004_same_project_data_for_all.sql
