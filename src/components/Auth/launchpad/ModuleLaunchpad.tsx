@@ -45,7 +45,9 @@ const AREAS = ['area-a', 'area-b', 'area-c', 'area-d', 'area-e', 'area-f', 'area
 export function ModuleLaunchpad({ onSelect, embedded }: { onSelect: (key: 'radar' | ModuleKey) => void; embedded?: boolean }) {
   const isAuthed = useAuthStore((s) => s.isAuthed)
   const accessibleModules = useModuleAccessStore((s) => s.accessibleModules)
-  const visibleModules = REGULAR_MODULES.filter((m) => hasModuleAccess(accessibleModules, m.key))
+  const isAdmin = useAuthStore((s) => !!s.profile?.isAdmin)
+  // users and master data are for the system admin only: nobody else sees the tile
+  const visibleModules = REGULAR_MODULES.filter((m) => hasModuleAccess(accessibleModules, m.key) && (m.key !== 'admin' || isAdmin))
   const locked = !isAuthed
   // The bell's items, counted per module so every tile shows its own share of the bell's total.
   const notifications = useNotificationStore((s) => s.items)

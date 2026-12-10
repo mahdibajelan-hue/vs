@@ -14,6 +14,7 @@ import { MonthPage } from './pages/MonthPage'
 import { MyCheckinPage, loadMyLinks, type MyLink } from './pages/MyCheckinPage'
 import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
+import { supabase } from '../../lib/supabaseClient'
 
 const FacilitiesPage = lazy(() => import('./pages/FacilitiesPage').then((m) => ({ default: m.FacilitiesPage })))
 const ReportPage = lazy(() => import('./pages/ReportPage').then((m) => ({ default: m.ReportPage })))
@@ -73,12 +74,30 @@ export function SupervisionApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
     const saved = safeGet(PROJECT_KEY)
     setProjectId([contextProjectId, saved].find((id) => id && projects.some((p) => p.id === id)) ?? projects[0].id)
   }, [projects, projectId, contextProjectId])
-  useEffect(() => { if (projectId) { safeSet(PROJECT_KEY, projectId); void load(projectId) } }, [projectId, load])
+  // who runs this project's supervision sees the whole module; a supervisor sees only their own check-in
+  const [access, setAccess] = useState<{ manage: boolean } | null>(null)
+  useEffect(() => {
+    if (!projectId) return
+    let live = true
+    setAccess(null)
+    void supabase.rpc('sv_my_access', { p_project: projectId }).then(({ data, error }) => {
+      // an older server without the function: keep the module as it was
+      if (live) setAccess(error ? { manage: true } : { manage: !!(data as { manage?: boolean } | null)?.manage })
+    })
+    return () => { live = false }
+  }, [projectId])
+  const manage = access?.manage ?? false
+  useEffect(() => { if (projectId && manage) { safeSet(PROJECT_KEY, projectId); void load(projectId) } }, [projectId, manage, load])
+  // a supervisor who does not run the project stays on their own page
+  useEffect(() => { if (access && !access.manage && tab !== 'me') setTab('me') }, [access, tab])
   useEffect(() => { resetModuleScroll(); revealTab('.im-nav-tab[aria-selected="true"]') }, [tab])
 
   const project = useMemo(() => projects.find((p) => p.id === projectId), [projects, projectId])
   const body = () => {
-    if (tab === 'me') return links === null ? null : <MyCheckinPage links={links} onGoMonth={() => { picked.current = true; setTab('month') }} />
+    if (tab === 'me') return links === null ? null : links.length === 0 && access && !access.manage
+      ? <div className="im-card im-empty">حساب شما به نفری از دستگاه نظارت این پروژه وصل نیست و به اطلاعات حضور و غیاب دیگران هم دسترسی ندارید. اگر ناظر کارگاهی هستید، از مدیر سامانه بخواهید حساب شما را در «ساختار و تیم» پروژه جلوی نامتان ثبت کند.</div>
+      : <MyCheckinPage links={links} onGoMonth={manage ? () => { picked.current = true; setTab('month') } : undefined} />
+    if (projectId && !access) return <div className="im-skeleton" style={{ height: 240 }} />
     if (!projectId) return <div className="im-card im-empty">{mdLoaded && !projects.length ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'در حال بارگذاری پروژه‌ها…'}</div>
     switch (tab) {
       case 'month': return <MonthPage month={month} onMonth={setMonth} onGoRoster={() => setTab('roster')} onGoReport={() => setTab('report')} />
@@ -103,7 +122,7 @@ export function SupervisionApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
             </div>
           </div>
           <div className="im-actions" style={{ minWidth: 0 }}>
-            {projects.length > 0 && (
+            {projects.length > 0 && (manage || projects.length > 1) && (
               <select className="im-select-pill" value={projectId ?? ''} onChange={(e) => setProjectId(e.target.value || null)} aria-label="پروژه">
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.officialName}</option>)}
               </select>
@@ -112,7 +131,7 @@ export function SupervisionApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
           </div>
         </div>
         <NavScroller label="بخش‌های حضور و غیاب دستگاه نظارت"><nav className="im-nav" role="tablist" aria-label="بخش‌های حضور و غیاب دستگاه نظارت">
-          {((links?.length ?? 0) > 0 ? NAV : [...NAV.filter((n) => n.id !== 'me'), NAV[0]]).map((n) => (
+          {(!manage ? NAV.filter((n) => n.id === 'me') : (links?.length ?? 0) > 0 ? NAV : [...NAV.filter((n) => n.id !== 'me'), NAV[0]]).map((n) => (
             <button key={n.id} role="tab" aria-selected={tab === n.id} className="im-nav-tab" style={{ ['--c' as string]: n.color }} onClick={() => { picked.current = true; setTab(n.id) }}>
               <n.icon size={15} aria-hidden />{n.label}
             </button>

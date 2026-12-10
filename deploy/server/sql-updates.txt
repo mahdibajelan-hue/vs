@@ -47,3 +47,4 @@ supabase/supervision/013_unlink_admin_from_demo.sql
 supabase/missions/009_ticket_flight_no.sql
 supabase/missions/010_claim_personal_flow.sql
 supabase/missions/011_claim_requester_first.sql
+supabase/supervision/014_member_privacy.sql

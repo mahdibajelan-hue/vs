@@ -156,8 +156,19 @@ supabase.auth.onAuthStateChange((_event, session) => {
     useModuleStore.getState().exitToHub()
     useAuthStore.setState({ profile: null, profileLoading: false })
     useModuleAccessStore.getState().reset()
+    // Everything loaded for the account that just left (projects, notifications, kartabl, module data) lives in
+    // memory; the next person to sign in on this browser must start from nothing, so the page starts over.
+    if (prevUserId) freshStart()
   }
+  // a different account signed in without signing out first (another tab): same clean start
+  if (session?.user && prevUserId && session.user.id !== prevUserId) freshStart()
 })
+
+/** forget the place and data of the previous account and reload the page */
+function freshStart() {
+  try { sessionStorage.removeItem('rasta.nav.project') } catch { /* private mode */ }
+  if (typeof window !== 'undefined') window.location.reload()
+}
 
 supabase.auth
   .getSession()

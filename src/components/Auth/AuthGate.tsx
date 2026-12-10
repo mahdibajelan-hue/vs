@@ -1,21 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowRight, Eye, EyeOff } from 'lucide-react'
-import { useAuthStore } from '../../store/useAuthStore'
 import { ROLE_DESCRIPTION_FA, ROLE_LABEL_FA, type UserRole } from '../../types'
 import { LogoFull } from '../common/Logo'
 
-// مدیریت کاربران هر سه ماژول را کنترل می‌کند، پس فقط ادمین سامانه اجازه ورود دارد — کاربران
-// دیگر همین‌جا رد و از سیستم خارج می‌شوند، نه فقط با یک پیام داخل صفحه. RootApp نمایشش می‌دهد
-// وقتی activeModule === 'admin' و کاربر جاری ادمین نیست.
+// مدیریت کاربران فقط برای ادمین سامانه است؛ کاشی آن برای دیگران نمایش داده نمی‌شود و اگر پیوند قدیمی
+// کسی را به اینجا بیاورد، فقط پیام و دکمهٔ بازگشت می‌بیند (از حساب خارج نمی‌شود).
 export function AdminOnlyBlock({ onBack }: { onBack: () => void }) {
-  const signOut = useAuthStore((s) => s.signOut)
-
-  useEffect(() => {
-    signOut()
-  }, [signOut])
-
+  // the tile is hidden from everyone but the system admin; an old link that still lands here just goes back
   return (
-    <Shell title="دسترسی محدود" subtitle="ورود به «مدیریت کاربران» فقط برای ادمین سامانه امکان‌پذیر است. در حال خروج خودکار از این حساب...">
+    <Shell title="دسترسی محدود" subtitle="«مدیریت کاربران و داده‌های پایه» فقط برای ادمین سامانه است.">
       <button
         onClick={onBack}
         className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 px-5 py-2.5 text-sm text-secondary hover:bg-white/5 transition-colors"
