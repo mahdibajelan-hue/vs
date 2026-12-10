@@ -137,8 +137,22 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
  * corners and the cut-outs read clearly in any viewer.
  */
 async function cardImage(el: HTMLElement): Promise<string> {
+  // a card scrolled far out of view can come out empty; bring it into view first
+  el.scrollIntoView({ block: 'nearest' })
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  // phones cap the memory all canvases may use: after several big cards the browser hands back black canvases.
+  // Each picture is checked, and a blank one is made again at a lower resolution.
+  for (const S of [3, 2, 1.5]) {
+    const url = await renderCard(el, S)
+    if (url) return url
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  throw new Error('تصویر کارت ساخته نشد؛ صفحه را تازه کنید و دوباره بفرستید.')
+}
+
+/** one capture at scale S; null when the browser returned an empty or black picture */
+async function renderCard(el: HTMLElement, S: number): Promise<string | null> {
   const { default: html2canvas } = await import('html2canvas-pro')
-  const S = 3
   const box = el.getBoundingClientRect()
   const stub = el.querySelector('.ms-pass-stub')?.getBoundingClientRect()
   // the dashed line runs along the stub's inner edge (the stub sits on the left in this right-to-left card)
@@ -147,21 +161,39 @@ async function cardImage(el: HTMLElement): Promise<string> {
     backgroundColor: null, scale: S, useCORS: true,
     onclone: (_doc, clone) => { clone.style.setProperty('mask', 'none'); clone.style.setProperty('-webkit-mask', 'none') },
   })
-  const c = card.getContext('2d')!
-  c.setTransform(1, 0, 0, 1, 0, 0) // the renderer leaves its own scale on the context
-  c.globalCompositeOperation = 'destination-out'
-  for (const y of [0, card.height]) { c.beginPath(); c.ellipse(lineX * S, y, 10 * S, 9 * S, 0, 0, Math.PI * 2); c.fill() }
-  const pad = 26 * S
   const out = document.createElement('canvas')
-  out.width = card.width + pad * 2; out.height = card.height + pad * 2
-  const o = out.getContext('2d')!
-  const g = o.createLinearGradient(0, 0, out.width, out.height)
-  g.addColorStop(0, '#16213a'); g.addColorStop(1, '#0b1222')
-  o.fillStyle = g; o.fillRect(0, 0, out.width, out.height)
-  o.shadowColor = 'rgba(0, 0, 0, 0.45)'; o.shadowBlur = 22 * S; o.shadowOffsetY = 8 * S
-  o.drawImage(card, pad, pad)
-  return out.toDataURL('image/png')
+  try {
+    const c = card.getContext('2d')
+    if (!c || !card.width || !card.height || blank(c, card.width, card.height)) return null
+    c.setTransform(1, 0, 0, 1, 0, 0) // the renderer leaves its own scale on the context
+    c.globalCompositeOperation = 'destination-out'
+    for (const y of [0, card.height]) { c.beginPath(); c.ellipse(lineX * S, y, 10 * S, 9 * S, 0, 0, Math.PI * 2); c.fill() }
+    const pad = Math.round(26 * S)
+    out.width = card.width + pad * 2; out.height = card.height + pad * 2
+    const o = out.getContext('2d')
+    if (!o) return null
+    const g = o.createLinearGradient(0, 0, out.width, out.height)
+    g.addColorStop(0, '#16213a'); g.addColorStop(1, '#0b1222')
+    o.fillStyle = g; o.fillRect(0, 0, out.width, out.height)
+    o.shadowColor = 'rgba(0, 0, 0, 0.45)'; o.shadowBlur = 22 * S; o.shadowOffsetY = 8 * S
+    o.drawImage(card, pad, pad)
+    if (blank(o, out.width, out.height)) return null
+    return out.toDataURL('image/png')
+  } finally {
+    // hand the memory back at once, or the next cards run out of it
+    card.width = card.height = 0
+    out.width = out.height = 0
+  }
 }
+
+/** the card body is light: a capture whose middle is transparent or nearly black failed */
+function blank(c: CanvasRenderingContext2D, w: number, h: number): boolean {
+  const d = c.getImageData(Math.floor(w * 0.35), Math.floor(h * 0.3), Math.max(1, Math.floor(w * 0.3)), Math.max(1, Math.floor(h * 0.4))).data
+  let lit = 0, n = 0
+  for (let i = 0; i < d.length; i += 4 * 37) { n++; if (d[i + 3] > 200 && d[i] + d[i + 1] + d[i + 2] > 360) lit++ }
+  return lit < n * 0.3
+}
+
 function passSummary(m: Mission, d: PassData, others: number): string {
   const { leg, person, ticket } = d
   const car = !ticket
