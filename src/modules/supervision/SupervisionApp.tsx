@@ -87,9 +87,13 @@ export function SupervisionApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
     return () => { live = false }
   }, [projectId])
   const manage = access?.manage ?? false
-  useEffect(() => { if (projectId && manage) { safeSet(PROJECT_KEY, projectId); void load(projectId) } }, [projectId, manage, load])
-  // a supervisor who does not run the project stays on their own page
-  useEffect(() => { if (access && !access.manage && tab !== 'me') setTab('me') }, [access, tab])
+  const linkedHere = (links ?? []).some((l) => l.project_id === projectId)
+  // a supervisor of this project (not running it) sees their own attendance, facilities and the menu; the server gives
+  // them only their own rows
+  const OWN_TABS: Tab[] = ['me', 'month', 'facilities', 'menu']
+  useEffect(() => { useSupervisionStore.setState({ manage }) }, [manage])
+  useEffect(() => { if (projectId && access && (manage || linkedHere)) { safeSet(PROJECT_KEY, projectId); void load(projectId) } }, [projectId, access, manage, linkedHere, load])
+  useEffect(() => { if (access && !access.manage && !(linkedHere && OWN_TABS.includes(tab)) && tab !== 'me') setTab('me') }, [access, tab, linkedHere]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { resetModuleScroll(); revealTab('.im-nav-tab[aria-selected="true"]') }, [tab])
 
   const project = useMemo(() => projects.find((p) => p.id === projectId), [projects, projectId])
@@ -131,7 +135,7 @@ export function SupervisionApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
           </div>
         </div>
         <NavScroller label="بخش‌های حضور و غیاب دستگاه نظارت"><nav className="im-nav" role="tablist" aria-label="بخش‌های حضور و غیاب دستگاه نظارت">
-          {(!manage ? NAV.filter((n) => n.id === 'me') : (links?.length ?? 0) > 0 ? NAV : [...NAV.filter((n) => n.id !== 'me'), NAV[0]]).map((n) => (
+          {(!manage ? NAV.filter((n) => n.id === 'me' || (linkedHere && OWN_TABS.includes(n.id))).sort((a, b) => (a.id === 'me' ? -1 : b.id === 'me' ? 1 : 0)) : (links?.length ?? 0) > 0 ? NAV : [...NAV.filter((n) => n.id !== 'me'), NAV[0]]).map((n) => (
             <button key={n.id} role="tab" aria-selected={tab === n.id} className="im-nav-tab" style={{ ['--c' as string]: n.color }} onClick={() => { picked.current = true; setTab(n.id) }}>
               <n.icon size={15} aria-hidden />{n.label}
             </button>

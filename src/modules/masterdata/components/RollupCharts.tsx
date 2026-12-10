@@ -4,14 +4,14 @@ import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 
 
 /**
  * Shared Power-BI-style chart primitives for every module's Portfolio/Program/Project rollup
- * page (Risk, Issue Management, PipePulse, Reporting) — one visual system instead of four,
+ * page (Risk, Issue Management, فرین پایپینگ, Reporting) — one visual system instead of four,
  * following the same donut convention already shipped in RiskKpiCharts (center total label,
  * TOOLTIP_STYLE, Legend formatter). Every chart here is click-to-drill: clicking a slice/bar (or
  * its legend chip) calls back with that segment's key so the caller can show the underlying rows
  * — see ChartDrillPanel below for the standard "here's that segment's data" surface.
  *
  * Theme-agnostic by design: colors default to RASTA's global CSS tokens (--bg-panel-solid etc.)
- * so Risk/PipePulse/Reporting need no overrides, while Issue Management (which ships its own
+ * so Risk/فرین پایپینگ/Reporting need no overrides, while Issue Management (which ships its own
  * scoped --im-* dark palette, see issues.css) passes those instead.
  */
 export interface ChartDatum {

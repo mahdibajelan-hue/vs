@@ -84,7 +84,7 @@ function App() {
   }, [isAuthed, fetchProjects, selectProject])
 
   // Arrived here from Project Radar with a project already in context: switch straight to that
-  // project's PipePulse station instead of leaving whichever one was last open, and stay locked
+  // project's فرین پایپینگ station instead of leaving whichever one was last open, and stay locked
   // to it — hide the project list/switcher and the cross-project portfolio view.
   const contextProjectId = useProjectContextStore((s) => s.projectId)
   const [lockedToProject, setLockedToProject] = useState(false)
@@ -150,8 +150,8 @@ function App() {
         <div className="flex flex-1 items-center justify-center">
           <div className="glass-panel max-w-lg rounded-3xl p-10 text-center">
             <LogoFull width={190} className="mx-auto mb-4" />
-            <h1 style={{ fontFamily: "'Montserrat', sans-serif" }} className="mb-2 text-xl font-extrabold tracking-tight">
-              PipePulse
+            <h1 className="mb-2 text-xl font-extrabold">
+              فرین پایپینگ
             </h1>
             <p className="mb-7 text-sm text-secondary leading-7">
               پایش بصری، کنترل پیشرفت و پیش‌بینی عملکرد پروژه‌های پایپینگ — آپلود SVG، ثبت کارکرد، گزارش‌های بصری و

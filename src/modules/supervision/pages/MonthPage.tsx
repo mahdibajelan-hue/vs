@@ -42,6 +42,7 @@ export function MonthPage({ month, onMonth, onGoRoster, onGoReport }: { month: Y
   const locked = useLockedIn(days[0].iso, days[days.length - 1].iso)
   const isLocked = useSupervisionStore((s) => s.isLocked)
   const hand = useSupervisionStore((s) => s.canHand())
+  const manage = useSupervisionStore((s) => s.manage)
   const heads = people.filter((p) => p.isHead && p.active).map((p) => p.fullName)
   const needsReason = useSupervisionStore((s) => s.needsReason)
   const isFuture = useSupervisionStore((s) => s.isFuture)
@@ -63,6 +64,7 @@ export function MonthPage({ month, onMonth, onGoRoster, onGoReport }: { month: Y
     setMsg(null)
     if (isLocked(day)) { setMsg({ ok: false, text: LOCKED_MSG }); return }
     if (isFuture(day)) { setMsg({ ok: false, text: FUTURE_MSG }); return }
+    if (!hand) { setOpen({ kind: 'vehicle', id: v.id, day, el }); return }
     if (!vdays[attKey(v.id, day)] && !needsReason(day) && !fail(await markCar(v, day))) return
     setOpen({ kind: 'vehicle', id: v.id, day, el })
   }
@@ -79,7 +81,7 @@ export function MonthPage({ month, onMonth, onGoRoster, onGoReport }: { month: Y
   const list = view === 'people' ? ppl : cars
   return (
     <div style={{ display: 'grid', gap: 12 }}>
-      <SuspiciousPanel from={days[0].iso} to={days[days.length - 1].iso} compact />
+      {manage && <SuspiciousPanel from={days[0].iso} to={days[days.length - 1].iso} compact />}
       <div className="im-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: 12 }}>
         <MonthNav value={month} onChange={onMonth} />
         <div className="im-seg" role="tablist" aria-label="نوع">
@@ -95,7 +97,9 @@ export function MonthPage({ month, onMonth, onGoRoster, onGoReport }: { month: Y
       <LockNote months={locked} onReport={onGoReport} />
       {view === 'people' && (
         <div className="sv-head-only" role="note">
-          {hand
+          {!manage
+            ? <>این جدول فقط حضور و غیاب خود شما را نشان می‌دهد. ورود و خروج را با گوشی در «ورود و خروج من» بزنید؛ روز بدون تردد شب همان روز خودکار «غایب» می‌شود و اصلاح آن (استراحت، مرخصی، مأموریت…) با سرپرست نظارت است.</>
+            : hand
             ? <>نفرات خودشان با گوشی ورود و خروج می‌زنند؛ روزی که تردد نداشته باشد شب همان روز خودکار «غایب» می‌شود (خانهٔ قرمز توخالی). شما به‌عنوان سرپرست نظارت می‌توانید با زدن روی هر خانه آن را به استراحت، مرخصی، استعلاجی یا مأموریت تبدیل کنید.</>
             : <>ثبت و اصلاح دستی فقط با سرپرست نظارت{heads.length ? ` (${heads.join('، ')})` : ''} است. نفرات خودشان با گوشی ورود و خروج می‌زنند و روز بدون تردد خودکار «غایب» می‌شود. با زدن روی هر خانه جزئیات و سابقهٔ آن را می‌بینید.</>}
         </div>
@@ -261,7 +265,7 @@ function VehicleDayEditor({ v, day, anchor, onClose, onError, reason, onReason }
   const setVehicleDay = useSupervisionStore((s) => s.setVehicleDay)
   const clearVehicleDay = useSupervisionStore((s) => s.clearVehicleDay)
   const late = useSupervisionStore((s) => s.needsReason(day))
-  const blocked = late && reason.trim().length < 5
+  const blocked = !useSupervisionStore.getState().canHand() || (late && reason.trim().length < 5)
   const [d, setD] = useState({ hours: String(row?.hours ?? settings.vehicleHours), km: row?.km == null ? '' : String(row.km) })
   const latest = useRef(d)
   latest.current = d

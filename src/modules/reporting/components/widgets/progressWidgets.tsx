@@ -18,7 +18,7 @@ export const progressLinesWidget: WidgetDefinition<ProjectKpis | null> = {
   defaultReportTypes: ['daily', 'weekly', 'monthly', 'management'],
   compute: ({ bundle }) => (bundle.pipepulse ? computeProjectKpis(bundle.pipepulse.project) : null),
   Render: ({ data }) => {
-    if (data === null) return <UnmappedNotice moduleLabel="PipePulse" />
+    if (data === null) return <UnmappedNotice moduleLabel="فرین پایپینگ" />
     if (data.lineCount === 0) return <EmptyWidgetState text="هنوز خطی برای این پروژه ثبت نشده است" />
     return (
       <div className="space-y-2">
@@ -52,7 +52,7 @@ export const progressMilestonesWidget: WidgetDefinition<Milestone[] | null> = {
   defaultReportTypes: ['weekly', 'monthly', 'management'],
   compute: ({ bundle }) => bundle.pipepulse?.project.milestones ?? null,
   Render: ({ data }) => {
-    if (data === null) return <UnmappedNotice moduleLabel="PipePulse" />
+    if (data === null) return <UnmappedNotice moduleLabel="فرین پایپینگ" />
     if (data.length === 0) return <EmptyWidgetState text="مایلستونی تعریف نشده است" />
     return (
       <div className="flex flex-wrap gap-3">

@@ -61,7 +61,7 @@ async function fetchIssueBundle(sourceProjectIds: string[]): Promise<ProjectInte
 }
 
 /**
- * PipePulse's per-project detail (S-curve, milestones, lines) is inherently single-project — a
+ * فرین پایپینگ's per-project detail (S-curve, milestones, lines) is inherently single-project — a
  * "merged Project" across a whole Program/Portfolio has no coherent meaning, so this stays
  * single-id only. Program/Portfolio-scoped bundles simply carry pipepulse: null; the exec/progress
  * widgets already render their own "no data" state for that (same as an unmapped project today).

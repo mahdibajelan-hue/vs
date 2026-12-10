@@ -184,7 +184,7 @@ export function OnePagerPage({ project }: { project: Project }) {
         )}
 
         <p className="text-[11px] text-center" style={{ color: '#94a3b8' }}>
-          تولید شده توسط PipePulse — {new Date().toLocaleString('fa-IR')}
+          تولید شده توسط فرین — {new Date().toLocaleString('fa-IR')}
         </p>
       </div>
     </div>

@@ -4,7 +4,7 @@ import type { HierarchyPath } from '../lib/useHierarchyPath'
 
 /**
  * Shared "current management level" indicator (spec §9) — پورتفولیو > طرح > پروژه — reused
- * as-is across Risk, Issue Management and PipePulse so the same visual language communicates
+ * as-is across Risk, Issue Management and فرین پایپینگ so the same visual language communicates
  * hierarchy position everywhere, regardless of each module's own styling. Neutral/inherits
  * text color (via `style`, since some modules use scoped CSS vars instead of Tailwind classes)
  * so it drops into any module's header without clashing.

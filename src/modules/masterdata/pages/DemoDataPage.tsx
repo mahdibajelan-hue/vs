@@ -7,7 +7,7 @@ import { seedMaterialDemoData, type MaterialDemoSeedCounts } from '../../materia
 
 /**
  * Admin-only, demo/test-environment tool (spec §31): wipes every Portfolio/Program/Project and
- * every connected module's data (Risk, Issue Management, PipePulse, Reporting) and regenerates a
+ * every connected module's data (Risk, Issue Management, فرین پایپینگ, Reporting) and regenerates a
  * coherent, reproducible sample dataset in their place — run entirely through the app's own
  * authenticated Supabase client. Deliberately not exposed anywhere outside this admin page; this
  * is a destructive action and must stay opt-in.
@@ -71,7 +71,7 @@ export function DemoDataPage() {
             <Database size={15} className="text-red-400" /> داده‌های نمایشی (Demo Data)
           </p>
           <p className="text-[11px] text-muted">
-            تولید یک مجموعه داده منسجم و قابل‌تکرار برای آزمایش تمام ماژول‌ها — ۴ پورتفولیو، ۸ طرح و ۱۶ پروژه پایه، به‌همراه داده کامل ریسک، مدیریت مسائل، PipePulse (خطوط، گزارش کارکرد روزانه، برنامه زمان‌بندی) و گزارش‌گیری (تصمیمات، اقدامات، نقش‌های پروژه) برای هر پروژه — به‌گونه‌ای که گزارش‌های تجمیعی سطح پرتفولیو/طرح (مثلاً ریسک‌های یک پرتفولیو) از همه ماژول‌ها قابل استخراج باشد.
+            تولید یک مجموعه داده منسجم و قابل‌تکرار برای آزمایش تمام ماژول‌ها — ۴ پورتفولیو، ۸ طرح و ۱۶ پروژه پایه، به‌همراه داده کامل ریسک، مدیریت مسائل، فرین پایپینگ (خطوط، گزارش کارکرد روزانه، برنامه زمان‌بندی) و گزارش‌گیری (تصمیمات، اقدامات، نقش‌های پروژه) برای هر پروژه — به‌گونه‌ای که گزارش‌های تجمیعی سطح پرتفولیو/طرح (مثلاً ریسک‌های یک پرتفولیو) از همه ماژول‌ها قابل استخراج باشد.
           </p>
         </div>
 
@@ -79,7 +79,7 @@ export function DemoDataPage() {
           <div className="mb-3 flex items-start gap-2.5 text-xs text-red-300">
             <AlertTriangle size={15} className="mt-0.5 shrink-0" />
             <p className="leading-6">
-              این عملیات <b>تمام</b> داده‌های موجود پورتفولیو، طرح، پروژه، سازمان‌ها و هر چهار ماژول متصل (ریسک، مدیریت مسائل، PipePulse و گزارش‌گیری) — شامل پروژه‌های واقعی ثبت‌شده — را برای
+              این عملیات <b>تمام</b> داده‌های موجود پورتفولیو، طرح، پروژه، سازمان‌ها و هر چهار ماژول متصل (ریسک، مدیریت مسائل، فرین پایپینگ و گزارش‌گیری) — شامل پروژه‌های واقعی ثبت‌شده — را برای
               همیشه حذف کرده و با داده نمایشی جایگزین می‌کند. این عملیات غیرقابل‌بازگشت است و فقط باید در محیط آزمایشی/دمو استفاده شود.
             </p>
           </div>
@@ -137,7 +137,7 @@ export function DemoDataPage() {
                 <span>{result.reviews} بازبینی ریسک</span>
                 <span>{result.riskActions} اقدام ریسک</span>
                 <span>{result.issues} مسئله</span>
-                <span>{result.pipepulseLines} خط PipePulse</span>
+                <span>{result.pipepulseLines} خط فرین پایپینگ</span>
                 <span>{result.dailyLogs} گزارش روزانه</span>
                 <span>{result.decisions} تصمیم</span>
                 <span>{result.actions} اقدام مدیریتی</span>

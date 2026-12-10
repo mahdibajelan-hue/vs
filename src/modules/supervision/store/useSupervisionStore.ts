@@ -78,6 +78,8 @@ const stamp = () => ({ updated_at: new Date().toISOString(), updated_by: useAuth
 
 interface State {
   projectId: string | null
+  /** runs this project's supervision (head, manager, admin…): the whole module; false = a supervisor seeing their own rows */
+  manage: boolean
   loading: boolean
   error: string
   settings: SvSettings
@@ -148,7 +150,7 @@ async function fetchRange(pid: string, from: string, to: string) {
 }
 
 export const useSupervisionStore = create<State>()((set, get) => ({
-  projectId: null, loading: false, error: '', settings: DEFAULT_SETTINGS, people: [], vehicles: [], att: {}, vdays: {}, guests: [], sites: [], punches: [], devices: [], range: null, rangeLoading: false, signoffs: {}, signatures: {},
+  projectId: null, manage: true, loading: false, error: '', settings: DEFAULT_SETTINGS, people: [], vehicles: [], att: {}, vdays: {}, guests: [], sites: [], punches: [], devices: [], range: null, rangeLoading: false, signoffs: {}, signatures: {},
 
   load: async (projectId) => {
     const fresh = get().projectId !== projectId
@@ -194,8 +196,11 @@ export const useSupervisionStore = create<State>()((set, get) => ({
 
   canHand: () => {
     const me = useAuthStore.getState().profile
+    if (me?.isAdmin) return true
+    // a supervisor who does not run the project sees only their own row: no head among it means nothing here
+    if (!get().manage) return false
     const heads = get().people.filter((p) => p.isHead && p.active)
-    return !!me?.isAdmin || !heads.length || heads.some((p) => p.userId === me?.id)
+    return !heads.length || heads.some((p) => p.userId === me?.id)
   },
   needsReason: (day) => day < addDays(todayLocal(), -get().settings.entryGraceDays),
   isFuture: (day) => day > todayLocal(),

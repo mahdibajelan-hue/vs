@@ -77,8 +77,8 @@ export function Sidebar({ page, onPageChange, onNewProject, mobileOpen, onMobile
       <div className="flex items-center gap-2.5 px-5 py-4">
         <Logo size={32} className="shrink-0 rounded-xl shadow-lg shadow-brand-500/20" />
         <div className="leading-tight flex-1 min-w-0">
-          <p style={{ fontFamily: "'Montserrat', sans-serif" }} className="text-sm font-extrabold tracking-wide">
-            PipePulse
+          <p className="text-sm font-extrabold">
+            فرین پایپینگ
           </p>
           <p className="text-[11px] text-muted">Piping Progress Intelligence</p>
         </div>

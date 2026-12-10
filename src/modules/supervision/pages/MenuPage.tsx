@@ -17,6 +17,8 @@ type Draft = Record<string, MenuItem>
 export function MenuPage() {
   const projectId = useSupervisionStore((s) => s.projectId)
   const canEdit = useSupervisionStore((s) => s.canHand)()
+  // the satisfaction figures are for those who run the project; a supervisor sees the menu and gives their own rating
+  const manage = useSupervisionStore((s) => s.manage)
   const [start, setStart] = useState(() => weekStart(todayLocal()))
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start])
   const [menus, setMenus] = useState<SvMenu[]>([])
@@ -47,6 +49,8 @@ export function MenuPage() {
   const scores = useMemo(() => dishScores(recent.menus, recent.ratings), [recent])
   const low = scores.filter((x) => x.low)
   const twoWeeks = useMemo(() => { const ids = new Set(recent.menus.filter((m) => m.day >= addDays(today, -14)).map((m) => m.id)); return overall(recent.ratings.filter((r) => ids.has(r.menuId))) }, [recent, today])
+  /** the short notes given with low scores for a dish (last 30 days, newest first, at most three) */
+  const notesOf = (dish: string) => { const ids = new Set(recent.menus.filter((m) => m.main === dish).map((m) => m.id)); return [...new Set(recent.ratings.filter((r) => ids.has(r.menuId) && r.comment.trim() && r.score <= 2).sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.comment.trim()))].slice(0, 3) }
   const cellAvg = (id: string | undefined) => { const r = ratings.filter((x) => x.menuId === id); return r.length ? { avg: r.reduce((s, x) => s + x.score, 0) / r.length, n: r.length } : null }
 
   const startEdit = () => setDraft(Object.fromEntries(days.flatMap((day) => MEALS.map((meal) => { const m = byCell.get(cellKey(day, meal)); return [cellKey(day, meal), { day, meal, main: m?.main ?? '', side: m?.side ?? '', dessert: m?.dessert ?? '', fruit: m?.fruit ?? '' }] }))))
@@ -95,13 +99,13 @@ export function MenuPage() {
       </div>
       <Flash msg={msg} />
 
-      {(low.length > 0 || twoWeeks.low) && (
+      {manage && (low.length > 0 || twoWeeks.low) && (
         <div className="sv-menu-alarm" role="alert">
           <BellRing size={18} aria-hidden />
           <div>
             <b>رضایت پایین از غذا — به سرپرست نظارت و مدیر پروژه هشدار داده شد</b>
             <ul>
-              {low.map((x) => <li key={x.dish}>«{x.dish}»: {faceFor(x.avg)} میانگین {faNum(x.avg)} از ۵ در {fa(x.n)} نظر — این غذا را از منو بردارید یا دستور پخت را با آشپز بررسی کنید.</li>)}
+              {low.map((x) => <li key={x.dish}>«{x.dish}»: {faceFor(x.avg)} میانگین {faNum(x.avg)} از ۵ در {fa(x.n)} نظر — این غذا را از منو بردارید یا دستور پخت را با آشپز بررسی کنید.{notesOf(x.dish).length > 0 && <> نظرها: {notesOf(x.dish).map((c) => `«${c}»`).join('، ')}</>}</li>)}
               {twoWeeks.low && <li>رضایت کلی دو هفتهٔ اخیر {faceFor(twoWeeks.avg)} {faNum(twoWeeks.avg)} از ۵ ({fa(twoWeeks.n)} نظر){cookSaved && ` برای تیم آشپز «${cookSaved}»`} — تغییر منو یا تیم آشپز را بررسی کنید.</li>}
             </ul>
           </div>
@@ -159,7 +163,7 @@ export function MenuPage() {
                       )}
                       <span className="foot">
                         {v && <Kcal v={v} />}
-                        {a && <span className="sv-menu-score" title={`${FACE_FA[Math.round(a.avg) - 1] ?? ''}، ${fa(a.n)} نظر`}>{faceFor(a.avg)} {faNum(a.avg)}<small>({fa(a.n)})</small></span>}
+                        {manage && a && <span className="sv-menu-score" title={`${FACE_FA[Math.round(a.avg) - 1] ?? ''}، ${fa(a.n)} نظر`}>{faceFor(a.avg)} {faNum(a.avg)}<small>({fa(a.n)})</small></span>}
                       </span>
                     </> : <span className="sv-cal-none">—</span>}
                   </div>
@@ -185,7 +189,8 @@ export function MenuPage() {
       </p>
       {!menus.length && !draft && <p className="sv-note" style={{ margin: 0 }}>برای این هفته منویی ثبت نشده است.{canEdit ? ' «پیشنهاد هفته» یک برنامهٔ متنوع با دسر و میوهٔ فصل می‌چیند (ماهی حداقل یک بار، بدون غذای تکراری، شام‌های سبک، بدون غذاهای کم‌رضایت).' : ''}</p>}
 
-      <div className="im-card">
+      {!manage && <p className="sv-note" style={{ margin: 0 }}>به هر وعده‌ای که خورده‌اید، در «ورود و خروج من» با یک شکلک نظر بدهید؛ اگر راضی نبودید، در یک جمله بنویسید چه اشکالی داشت. جمع‌بندی نظرها برای سرپرست نظارت و مدیر پروژه است.</p>}
+      {manage && <div className="im-card">
         <h2 style={{ fontSize: 15, fontWeight: 900, margin: '0 0 4px' }}>رضایت ناظران در ۳۰ روز اخیر</h2>
         <p className="sv-note" style={{ margin: '0 0 10px' }}>هر ناظر در «ورود و خروج من» به هر وعده با یک شکلک نظر می‌دهد ({FACES.map((f, i) => `${f} ${FACE_FA[i]}`).join('، ')}). غذایی با میانگین {faNum(LOW_DISH_AVG)} یا کمتر از حداقل {fa(LOW_DISH_MIN)} نظر، و رضایت کلی {fa(LOW_COOK_AVG)} یا کمتر در دو هفته (حداقل {fa(LOW_COOK_MIN)} نظر)، برای سرپرست نظارت و مدیر پروژه هشدار می‌فرستد.</p>
         <div className="sv-menu-overall">
@@ -200,11 +205,12 @@ export function MenuPage() {
                 <span className="n">{x.dish}</span>
                 <span className="bar" aria-hidden><i style={{ width: `${(x.avg / 5) * 100}%` }} /></span>
                 <span className="v">{faNum(x.avg)}<small> ({fa(x.n)})</small></span>
+                {notesOf(x.dish).length > 0 && <span className="sv-menu-notes">{notesOf(x.dish).map((c) => <q key={c}>{c}</q>)}</span>}
               </li>
             ))}
           </ul>
         )}
-      </div>
+      </div>}
     </div>
   )
 }

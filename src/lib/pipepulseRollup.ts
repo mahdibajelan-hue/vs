@@ -6,7 +6,7 @@ import type { MasterProject, Portfolio, Program } from '../modules/masterdata/ty
 import { buildHierarchyTree, fetchModuleProjectMappings } from '../modules/masterdata/lib/hierarchyRollup'
 
 /**
- * Portfolio/Program/Project is the platform's single hierarchy, owned by Master Data — PipePulse
+ * Portfolio/Program/Project is the platform's single hierarchy, owned by Master Data — فرین پایپینگ
  * (the original root-level progress-tracking app, table `projects`) never redefines it. Each
  * project is linked to a master_projects row through the shared rasta_project_mappings table
  * (the same mechanism Risk and Issue Management use).
@@ -15,7 +15,7 @@ export function fetchPipePulseProjectMappings(): Promise<Map<string, string>> {
   return fetchModuleProjectMappings('pipepulse')
 }
 
-/** Fetches full project detail (lines + daily logs, needed by computeProjectSchedule) for a set of PipePulse projects — the same 3-query shape `selectProject` already uses per project, just batched across every mapped project. */
+/** Fetches full project detail (lines + daily logs, needed by computeProjectSchedule) for a set of فرین پایپینگ projects — the same 3-query shape `selectProject` already uses per project, just batched across every mapped project. */
 export async function fetchPipePulseProjects(projectIds: string[]): Promise<Map<string, Project>> {
   const map = new Map<string, Project>()
   if (!projectIds.length) return map

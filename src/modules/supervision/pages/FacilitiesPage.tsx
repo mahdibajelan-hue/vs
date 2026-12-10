@@ -28,6 +28,7 @@ export function FacilitiesPage({ month, onMonth, onGoReport }: { month: Ym; onMo
   const loadRange = useSupervisionStore((s) => s.loadRange)
   const rangeLoading = useSupervisionStore((s) => s.rangeLoading)
   const saveGuest = useSupervisionStore((s) => s.saveGuest)
+  const manage = useSupervisionStore((s) => s.manage)
   const deleteGuest = useSupervisionStore((s) => s.deleteGuest)
   const monthRange = (m: Ym) => { const d = monthDays(m); return { from: d[0].iso, to: d[d.length - 1].iso } }
   const [range, setRange] = useState(() => monthRange(month))
@@ -123,7 +124,7 @@ export function FacilitiesPage({ month, onMonth, onGoReport }: { month: Ym; onMo
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="im-btn im-btn-ghost im-btn-sm" onClick={csv}><Download size={14} /> خروجی اکسل (CSV)</button>
             <button className="im-btn im-btn-ghost im-btn-sm" onClick={() => window.print()}><Printer size={14} /> چاپ</button>
-            <button className="im-btn im-btn-primary im-btn-sm" onClick={() => setDraft(blank(inRange(todayLocal()) ? todayLocal() : range.from))}><Plus size={15} /> وعدهٔ مهمان</button>
+            {manage && <button className="im-btn im-btn-primary im-btn-sm" onClick={() => setDraft(blank(inRange(todayLocal()) ? todayLocal() : range.from))}><Plus size={15} /> وعدهٔ مهمان</button>}
           </div>
         </div>
         <div className="sv-range" role="group" aria-label="بازهٔ دلخواه">

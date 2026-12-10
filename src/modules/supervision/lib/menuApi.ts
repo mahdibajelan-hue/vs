@@ -49,7 +49,8 @@ export async function myMenu(personId: string, from: string, to: string): Promis
   return ((data ?? []) as Row[]).map((r) => ({ id: s(r.id), day: s(r.day), meal: r.meal as Meal, main: s(r.main), side: s(r.side), dessert: s(r.dessert), fruit: s(r.fruit), mine: r.mine == null ? null : Number(r.mine) }))
 }
 
-const RATE_ERR: Record<string, string> = { not_linked: 'حساب شما به نفری در این پروژه وصل نیست.', out_of_window: 'هر وعده را فقط همان روز تا دو روز بعد می‌توان نظر داد.', no_menu: 'این وعده در منو نیست.' }
+const RATE_ERR: Record<string, string> = {
+  not_on_site: 'برای روزی که در کارگاه نبوده‌اید (مأموریت، استراحت، مرخصی، استعلاجی یا غیبت) نظر ثبت نمی‌شود.', not_linked: 'حساب شما به نفری در این پروژه وصل نیست.', out_of_window: 'هر وعده را فقط همان روز تا دو روز بعد می‌توان نظر داد.', no_menu: 'این وعده در منو نیست.' }
 export async function rateMeal(menuId: string, score: number, comment = ''): Promise<{ ok: boolean; error?: string }> {
   const { error } = await supabase.rpc('sv_rate_meal', { p_menu: menuId, p_score: score, p_comment: comment })
   if (!error) return { ok: true }

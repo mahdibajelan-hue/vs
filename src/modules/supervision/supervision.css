@@ -449,3 +449,9 @@
 .sv-me-scope { margin: 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--im-line); line-height: 1.9; font-size: 12.5px; }
 .sv-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: var(--im-accent, #22d3ee); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .sv-link:focus-visible { outline: 2px solid var(--im-accent, #22d3ee); outline-offset: 2px; border-radius: 4px; }
+
+/* notes given with low meal scores, under the dish in the satisfaction list */
+.sv-menu-notes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11px; color: var(--im-muted-2); }
+.sv-menu-notes q { quotes: '«' '»'; }
+.sv-rate-why { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+.sv-rate-why .im-input { flex: 1; min-width: 0; }

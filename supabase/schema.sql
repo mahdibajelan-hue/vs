@@ -1,4 +1,4 @@
--- PipePulse — Supabase schema + Row Level Security policies
+-- فرین — Supabase schema + Row Level Security policies
 -- Run this once in the Supabase project's SQL editor (Dashboard → SQL Editor → New query → paste → Run).
 -- Safe to re-run, and safe to run even if you already ran an earlier version of this file —
 -- every statement is guarded with IF NOT EXISTS / OR REPLACE / DROP ... IF EXISTS.
@@ -997,7 +997,7 @@ create index if not exists idx_im_issues_project on im_issues (project_id);
 --     shared by every module ("Project Name is for humans. Project ID is for the
 --     system."). This is Phase 1-6 of the Master Data & Access Architecture:
 --     centralized reference data, purely additive — nothing above is touched, and
---     Risk/Issue/PipePulse keep their own project registries for now. Migrating
+--     Risk/Issue/فرین پایپینگ keep their own project registries for now. Migrating
 --     them onto master_projects.id (via a project_mapping/alias layer) and the
 --     full Role/Permission/Scope model are later phases, deferred.
 --
@@ -1251,7 +1251,7 @@ create table if not exists rasta_modules (
 insert into rasta_modules (key, label_fa) values
   ('risk', 'مدیریت ریسک'),
   ('issues', 'مدیریت مسائل'),
-  ('pipepulse', 'PipePulse'),
+  ('pipepulse', 'فرین پایپینگ'),
   ('reporting', 'گزارش‌گیری هوشمند'),
   ('admin', 'مدیریت کاربران')
 on conflict (key) do nothing;
@@ -1393,7 +1393,7 @@ create policy "rasta_project_role_assignments_write_admin" on rasta_project_role
   for all using (is_admin_user()) with check (is_admin_user());
 
 -- Project Mapping & Alias (spec sections 28-31) — links a source-module project (Risk/Issue/
--- PipePulse's own registry) to its authoritative master_projects row. Never auto-merges;
+-- فرین پایپینگ's own registry) to its authoritative master_projects row. Never auto-merges;
 -- status starts 'suggested' for anything the matcher proposes and only becomes 'confirmed'
 -- once an admin says so (see rasta_project_mapping_status_change_by below).
 create table if not exists rasta_project_mappings (
@@ -1498,7 +1498,7 @@ create index if not exists idx_rasta_project_mappings_master on rasta_project_ma
 create index if not exists idx_rasta_project_mappings_source on rasta_project_mappings (source_module, source_project_id);
 
 -- ============================================================================
--- 14. RASTA Reporting & Management Intelligence — consumes Risk/Issue/PipePulse
+-- 14. RASTA Reporting & Management Intelligence — consumes Risk/Issue/فرین پایپینگ
 --     data (via rasta_project_mappings above) without duplicating it. Only this
 --     module's own entities live here: saved Report Profiles (which widgets, in
 --     which order), immutable Report Snapshots (a point-in-time payload once a
@@ -1556,7 +1556,7 @@ create table if not exists rasta_report_snapshots (
   period_start date,
   period_end date,
   -- Full computed widget output at generation time — the immutable part. Later changes to
-  -- the underlying Risk/Issue/PipePulse data must never alter an already-issued report.
+  -- the underlying Risk/Issue/فرین پایپینگ data must never alter an already-issued report.
   payload jsonb not null,
   widget_ids text[] not null default '{}',
   created_by uuid references profiles (id),
@@ -1733,7 +1733,7 @@ returns boolean as $$
   );
 $$ language sql security definer stable;
 
--- PipePulse
+-- فرین پایپینگ
 drop policy if exists "projects_select_member" on projects;
 create policy "projects_select_member" on projects
   for select using (is_project_member(id) or is_admin_user() or rasta_scope_ok_for_source('pipepulse', id));
@@ -1913,7 +1913,7 @@ create policy "rasta_actions_insert_scoped" on rasta_actions
   for insert with check (rasta_user_can_access_master_project(master_project_id));
 
 -- ----------------------------------------------------------------------------
--- 17d. PipePulse's contractor -> consultant -> owner approval chain was
+-- 17d. فرین پایپینگ's contractor -> consultant -> owner approval chain was
 --      enforced only by which buttons the UI happened to render — the RLS
 --      policies let any project member PATCH approval_status/reviewed_by
 --      directly. Add server-side role checks plus a created_by column so a
@@ -2295,7 +2295,7 @@ create index if not exists idx_master_project_dependencies_depends_on on master_
 --     the hub, owner-side budget/contract/payment control. Deliberately NOT
 --     accounting: no general ledger, no P&L, no contractor internal cost. Attaches
 --     directly to master_projects (no separate project registry / mapping layer
---     like Risk-Issues-PipePulse have, since there's nothing module-specific to
+--     like Risk-Issues-فرین پایپینگ have, since there's nothing module-specific to
 --     alias — a project's financial identity IS the master_projects row).
 --
 --     Four independent concepts, deliberately kept separate per spec rather than
@@ -3178,7 +3178,7 @@ create trigger trg_set_updated_at before update on fin_cashflow_forecasts for ea
 create index if not exists idx_fin_cashflow_forecasts_contract on fin_cashflow_forecasts (contract_id);
 
 -- ============================================================================
--- 25. PipePulse 3D model viewer — FBX upload (e.g. exported from Autodesk
+-- 25. فرین پایپینگ 3D model viewer — FBX upload (e.g. exported from Autodesk
 --     Navisworks Manage) per project, stored in a private bucket and rendered
 --     client-side with three.js. One model per project — mirrors the existing
 --     svg_raw/svg_file_name field-on-projects pattern, except the file itself

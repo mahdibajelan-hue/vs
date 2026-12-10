@@ -23,7 +23,7 @@ export function AboutPage() {
           <h1 className="mb-4 text-xl font-extrabold">درباره ما</h1>
           <div className="space-y-3 text-sm text-secondary leading-8 text-justify">
             <p>
-              PipePulse یک راهکار هوشمند برای پایش و کنترل پیشرفت پروژه‌های پایپینگ است که با اتصال برنامه زمان‌بندی،
+              فرین پایپینگ یک راهکار هوشمند برای پایش و کنترل پیشرفت پروژه‌های پایپینگ است که با اتصال برنامه زمان‌بندی،
               وضعیت واقعی اجرا، ریسک‌ها و گزارش‌های پروژه، دیدی یکپارچه و بصری از عملکرد پروژه ارائه می‌دهد.
             </p>
             <p>
@@ -31,13 +31,13 @@ export function AboutPage() {
               واقعی، شناسایی انحرافات، پیش‌بینی زمان اتمام پروژه و تهیه گزارش‌های مدیریتی را فراهم می‌کند.
             </p>
             <p className="font-medium" style={{ color: GOLD }}>
-              با PipePulse؛ نبض پروژه را ببینید، انحرافات را زودتر شناسایی کنید و پایان پروژه را پیش‌بینی کنید.
+              با فرین پایپینگ؛ نبض پروژه را ببینید، انحرافات را زودتر شناسایی کنید و پایان پروژه را پیش‌بینی کنید.
             </p>
           </div>
 
           <div className="mt-7 flex flex-col items-center gap-1.5 border-t pt-6" style={{ borderColor: 'var(--border-soft)' }}>
-            <p style={{ fontFamily: "'Montserrat', sans-serif" }} className="text-3xl font-extrabold tracking-tight text-brand-300">
-              PipePulse<sup className="text-sm align-super" style={{ color: 'var(--color-brand-400)' }}>™</sup>
+            <p className="text-3xl font-extrabold text-brand-300">
+              فرین پایپینگ<sup className="text-sm align-super" style={{ color: 'var(--color-brand-400)' }}>™</sup>
             </p>
             <p style={{ fontFamily: "'Montserrat', sans-serif", letterSpacing: '0.22em', color: 'var(--color-brand-400)' }} className="text-[11px] font-bold">
               PIPING PROGRESS INTELLIGENCE

@@ -240,14 +240,18 @@ function PhoneCard({ link, status, onRegistered }: { link: MyLink; status: Devic
 function MealRating({ personId }: { personId: string }) {
   const [meals, setMeals] = useState<MyMeal[] | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // after a low score, one line on what was wrong (optional); it reaches the head of supervision with the score
+  const [why, setWhy] = useState<{ id: string; score: number; text: string } | null>(null)
   const today = todayLocal()
   useEffect(() => { setMeals(null); void myMenu(personId, addDays(today, -1), today).then(setMeals) }, [personId, today])
   if (!meals?.length) return null
-  const rate = async (m: MyMeal, score: number) => {
+  const rate = async (m: MyMeal, score: number, comment = '') => {
     setMeals((x) => x?.map((o) => (o.id === m.id ? { ...o, mine: score } : o)) ?? x)
-    const r = await rateMeal(m.id, score)
+    const r = await rateMeal(m.id, score, comment)
     if (!r.ok) setMeals((x) => x?.map((o) => (o.id === m.id ? { ...o, mine: m.mine } : o)) ?? x)
-    setMsg(r.ok ? { ok: true, text: 'نظرتان ثبت شد؛ ممنون.' } : { ok: false, text: r.error ?? 'ثبت نشد' })
+    setMsg(r.ok ? { ok: true, text: comment ? 'نظر و توضیحتان ثبت شد؛ ممنون.' : 'نظرتان ثبت شد؛ ممنون.' } : { ok: false, text: r.error ?? 'ثبت نشد' })
+    if (r.ok && score <= 2 && !comment) setWhy({ id: m.id, score, text: '' })
+    else setWhy(null)
   }
   const shown = [...meals].filter((m) => m.main).reverse()
   return (
@@ -259,6 +263,12 @@ function MealRating({ personId }: { personId: string }) {
           <div className="sv-faces" role="group" aria-label={`نظر دربارهٔ ${m.main}`}>
             {FACES.map((f, i) => <button key={f} aria-pressed={m.mine === i + 1} aria-label={FACE_FA[i]} title={FACE_FA[i]} onClick={() => void rate(m, i + 1)}>{f}</button>)}
           </div>
+          {why?.id === m.id && (
+            <form className="sv-rate-why" onSubmit={(e) => { e.preventDefault(); if (why.text.trim()) void rate(m, why.score, why.text.trim()) }}>
+              <input className="im-input" maxLength={200} autoFocus value={why.text} onChange={(e) => setWhy({ ...why, text: e.target.value })} placeholder="چه اشکالی داشت؟ مثلاً: سرد بود، کم‌نمک، مقدار کم (اختیاری)" aria-label={`توضیح دربارهٔ ${m.main}`} />
+              <button className="im-btn im-btn-sm" type="submit" disabled={!why.text.trim()}>ثبت</button>
+            </form>
+          )}
         </div>
       ))}
       {msg && <p className={`sv-me-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}

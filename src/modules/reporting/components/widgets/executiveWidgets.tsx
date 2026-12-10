@@ -7,7 +7,7 @@ import { EmptyWidgetState, KpiCard } from '../ui'
 
 interface ExecOverviewData {
   progressPercent: number | null
-  /** where the progress came from: the project dashboard engine, or the legacy PipePulse lines */
+  /** where the progress came from: the project dashboard engine, or the legacy فرین پایپینگ lines */
   progressSource?: 'metrics' | 'pipepulse' | null
   plannedPercent?: number | null
   completedLines: number | null
@@ -47,7 +47,7 @@ export const execOverviewWidget: WidgetDefinition<ExecOverviewData> = {
   Render: ({ data }) => (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <KpiCard
-        label={data.progressSource === 'pipepulse' ? 'پیشرفت خطوط (PipePulse)' : 'پیشرفت چرخهٔ عمر'}
+        label={data.progressSource === 'pipepulse' ? 'پیشرفت خطوط (فرین پایپینگ)' : 'پیشرفت چرخهٔ عمر'}
         value={data.progressPercent === null ? '—' : `${data.progressPercent}%`}
         sublabel={data.plannedPercent != null ? `برنامه ${data.plannedPercent}% · ${data.plannedPercent - data.progressPercent! > 0 ? `${Math.round((data.plannedPercent - data.progressPercent!) * 10) / 10} واحد عقب` : 'هم‌پای برنامه'}` : data.lineCount === null ? undefined : `${data.completedLines} از ${data.lineCount} خط تکمیل`}
         // tone only against the plan (council thresholds: ≥ 8 behind material, ≥ 3 watch) — never from the absolute percentage
@@ -84,7 +84,7 @@ export const execSCurveWidget: WidgetDefinition<SCurvePoint[] | null> = {
   compute: ({ bundle }) => (bundle.pipepulse ? computeSCurve(bundle.pipepulse.project) : null),
   Render: ({ data }) =>
     data === null ? (
-      <EmptyWidgetState text="پروژه به PipePulse نگاشت نشده است" />
+      <EmptyWidgetState text="پروژه به فرین پایپینگ نگاشت نشده است" />
     ) : (
       <div style={{ height: 240 }}>
         <SCurveChart data={data} />

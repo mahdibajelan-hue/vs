@@ -52,7 +52,7 @@ export interface HierarchyPortfolioRollup<TSummary, TTotals> {
 
 /**
  * Generic Portfolio -> Program -> Project tree builder shared by every module's rollup (Risk,
- * Issues, PipePulse, Reporting) so the grouping logic — which programs belong to which portfolio,
+ * Issues, فرین پایپینگ, Reporting) so the grouping logic — which programs belong to which portfolio,
  * which projects sit directly under a portfolio with no program — is written once. Each module
  * supplies its own per-project summary shape and its own `aggregate` function for rolling
  * per-project numbers up into program/portfolio totals, since each module's KPIs differ.
