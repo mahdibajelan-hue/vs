@@ -81,6 +81,7 @@ export function PasswordDialog({ user, onClose }: { user: UcUser; onClose: () =>
       notify(res.error ?? 'انجام نشد', 'bad')
       return
     }
+    if ('warning' in res && res.warning) notify(res.warning as string, 'bad')
     setDone({ kind: mode, password: mode === 'set' ? pw : undefined, link: 'link' in res ? (res.link as string | undefined) : undefined })
   }
 

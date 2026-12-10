@@ -75,6 +75,10 @@ function userFromRow(r: ProfileRow, auth?: AuthInfoRow): UcUser {
   }
 }
 
+/** the profile says active, but the auth server still refuses the sign-in («حساب شما مسدود شده است») */
+export const isBanMismatch = (u: Pick<UcUser, 'accountStatus' | 'bannedUntil'>) =>
+  u.accountStatus === 'active' && !!u.bannedUntil && Date.parse(u.bannedUntil) > Date.now()
+
 /** the app's own address: where a sign-in link brings the person back */
 export const appUrl = () => window.location.origin + window.location.pathname
 
@@ -118,6 +122,8 @@ interface UcState {
   updateProfile: (userId: string, patch: Partial<{ full_name: string; position_title: string; phone: string; organization: string; user_type: UserType; is_admin: boolean; avatar_url: string }>) => Promise<Result>
   setStatus: (userId: string, status: AccountStatus, reason: string) => Promise<Result>
   setPassword: (userId: string, password: string, mustChange?: boolean) => Promise<Result>
+  /** opens sign-in at the auth server for an account whose profile is already active */
+  liftLoginBan: (userId: string) => Promise<Result>
   /** a one-time sign-in link (no e-mail): the person opens it and chooses a new password */
   accessLink: (userId: string) => Promise<Result & { link?: string }>
   sendResetEmail: (email: string) => Promise<Result>
@@ -227,6 +233,22 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
 
     setPassword: async (userId, password, mustChange) => {
       const res = await edgeCall({ action: 'set_password', user_id: userId, password, must_change: mustChange === true })
+      if (!res.ok) return { ok: false, error: res.error }
+      // an active account still blocked at sign-in (an earlier unblock that did not reach the auth server) is opened too,
+      // otherwise the new password would meet «حساب شما مسدود شده است»
+      const u = get().users.find((x) => x.id === userId)
+      if (u && isBanMismatch(u)) {
+        const ban = await edgeCall({ action: 'set_ban', user_id: userId, banned: false })
+        await get().load()
+        if (!ban.ok) return { ok: true, warning: `رمز ثبت شد اما ورود این حساب هنوز در سطح احراز هویت بسته است: ${ban.error}` }
+      }
+      return { ok: true }
+    },
+
+    liftLoginBan: async (userId) => {
+      const res = await edgeCall({ action: 'set_ban', user_id: userId, banned: false })
+      await get().load()
+      await get().loadAudit(userId)
       return res.ok ? { ok: true } : { ok: false, error: res.error }
     },
 

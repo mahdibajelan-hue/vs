@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { ArrowRight, Ban, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, UserCog, UserRound } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
-import { useUserCenterStore } from '../store/useUserCenterStore'
+import { isBanMismatch, useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
 import { ALL_ACTIONS, moduleGrantCount } from '../lib/access'
 import { displayName, faNum, hueOf, relTime } from '../lib/format'
@@ -137,6 +137,7 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
             {flags.map((f) => <Badge key={f.text} tone={f.tone}>{f.text}</Badge>)}
           </div>
         )}
+        {isBanMismatch(user) && <BanMismatch userId={user.id} />}
       </header>
 
       {/* ------------------------------------------------------------------ tabs */}
@@ -162,6 +163,21 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
 
       {statusDialog && <StatusDialog user={user} initial={statusDialog} onClose={() => setStatusDialog(null)} />}
       {passwordDialog && <PasswordDialog user={user} onClose={() => setPasswordDialog(false)} />}
+    </div>
+  )
+}
+
+/** the profile is active but the auth server still refuses the sign-in (an earlier unblock did not reach it) */
+function BanMismatch({ userId }: { userId: string }) {
+  const lift = useUserCenterStore((s) => s.liftLoginBan)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  return (
+    <div className="mx-5 mb-5 flex flex-wrap items-center gap-3 rounded-xl p-3" style={{ background: 'color-mix(in srgb, var(--uc-bad) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--uc-bad) 35%, transparent)' }} role="alert">
+      <Ban size={16} style={{ color: 'var(--uc-bad)' }} aria-hidden />
+      <span className="text-[12.5px]" style={{ flex: '1 1 260px' }}>این حساب فعال است، اما ورود آن هنوز در سطح احراز هویت بسته است؛ کاربر هنگام ورود پیام «حساب شما مسدود شده است» می‌بیند.</span>
+      <button className="uc-btn uc-btn-sm" disabled={busy} onClick={async () => { setBusy(true); const r = await lift(userId); setBusy(false); setMsg(r.ok ? '' : r.error ?? '') }}>باز کردن ورود</button>
+      {msg && <span className="w-full text-[12px]" style={{ color: 'var(--uc-bad)' }}>{msg}</span>}
     </div>
   )
 }
