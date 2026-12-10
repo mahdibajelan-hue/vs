@@ -78,7 +78,7 @@ export function Sidebar({ page, onPageChange, onNewProject, mobileOpen, onMobile
         <Logo size={32} className="shrink-0 rounded-xl shadow-lg shadow-brand-500/20" />
         <div className="leading-tight flex-1 min-w-0">
           <p className="text-sm font-extrabold">
-            فرین پایپینگ
+            Farin Piping
           </p>
           <p className="text-[11px] text-muted">Piping Progress Intelligence</p>
         </div>

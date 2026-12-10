@@ -15,7 +15,7 @@ import {
 } from '../lib/pipepulseRollup'
 
 /**
- * Three-level Portfolio -> Program -> Project rollup for فرین پایپینگ (progress/schedule) — mirrors
+ * Three-level Portfolio -> Program -> Project rollup for Farin Piping (progress/schedule) — mirrors
  * the Risk and Issue Management modules' rollup pages, reusing the same shared masterdata
  * hierarchy and the same rasta_project_mappings join (source_module = 'pipepulse').
  */
@@ -77,7 +77,7 @@ export function PortfolioRollupPage({ onOpenProject }: { onOpenProject: (pipepul
         <div>
           <p className="text-sm font-bold">تحلیل سه‌سطحی پیشرفت — پورتفولیو / طرح / پروژه</p>
           <p className="text-[11px] text-muted">
-            ساختار پورتفولیو، طرح و پروژه از ماژول «داده‌های پایه» گرفته می‌شود — {mappedCount} از {masterProjects.length} پروژه به فرین پایپینگ متصل است.
+            ساختار پورتفولیو، طرح و پروژه از ماژول «داده‌های پایه» گرفته می‌شود — {mappedCount} از {masterProjects.length} پروژه به Farin Piping متصل است.
           </p>
         </div>
 
@@ -287,7 +287,7 @@ function ProjectRow({ summary, onOpenProject }: { summary: ProjectProgressSummar
       ) : mapped ? (
         <span className="text-muted">زمان‌بندی تعریف نشده است</span>
       ) : (
-        <span className="text-muted">به فرین پایپینگ متصل نیست</span>
+        <span className="text-muted">به Farin Piping متصل نیست</span>
       )}
     </button>
   )

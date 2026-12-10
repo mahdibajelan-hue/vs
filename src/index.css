@@ -248,7 +248,7 @@ td, th { font-variant-numeric: tabular-nums; }
  * Defense in depth for native <select> dropdown popups. The popup box itself is drawn by the OS
  * and only respects `color-scheme`, not `background`/`color` — normally :root's color-scheme
  * (dark, or light under [data-theme="light"]) is enough, but that's a single global attribute two
- * unrelated modules (فرین پایپینگ, Finance) flip via document.documentElement, and it leaks into every
+ * unrelated modules (Farin Piping, Finance) flip via document.documentElement, and it leaks into every
  * other module's dropdowns for the rest of the session. These rules keep <option> text legible even
  * when a stray color-scheme value slips through. Applied to every <option>, not just `.input`
  * ones — the small unstyled <select> elements in User Management (role/project pickers) hit this

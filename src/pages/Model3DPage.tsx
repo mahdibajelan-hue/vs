@@ -26,7 +26,7 @@ type MeshSelectionTarget =
   | { kind: 'equipment'; equipmentId: string }
 
 /**
- * 3D model viewer (spec: bring a Navisworks-exported model into فرین پایپینگ) with a joint-centric
+ * 3D model viewer (spec: bring a Navisworks-exported model into Farin Piping) with a joint-centric
  * progress-tracking layer on top. Only FBX is supported client-side — Navisworks Manage's other
  * export options (NWD/NWF, DWFX/3D DWF, KML) are either a closed Autodesk format with no in-browser
  * parser, or not real 3D geometry formats. Progress is tracked manually (no auto name-matching):

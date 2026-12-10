@@ -36,7 +36,7 @@ Progress is calculated from field records, not typed in. EPC progress, the proje
 ## Evidence on Hand
 - Two fictional demo projects hold data across every module for training and guidance: «خط ۴۸ اینچ کوهدشت–سرخس» (MAT-DEMO-48) and «خط ۴۲ اینچ سرخس–مشهد» (DEMO-42-SM). They are explicitly hypothetical and must never be presented as real projects or results.
 - There are no customer testimonials, case studies, benchmarks or published metrics. Do not invent any.
-- README.md still describes the earlier فرین پایپینگ product and is out of date.
+- README.md still describes the earlier Farin Piping product and is out of date.
 
 ## Product Principles
 1. Derive, don't ask. A figure shown anywhere should come from the records behind it, and the screen should be able to say which records those are.

@@ -1,6 +1,6 @@
 import type { Joint, Route } from '../types'
 
-/** Standard line-pipe stock length used elsewhere in RASTA (فرین پایپینگ's Schedule module) — kept consistent across modules. */
+/** Standard line-pipe stock length used elsewhere in RASTA (Farin Piping's Schedule module) — kept consistent across modules. */
 export const DEFAULT_STOCK_LENGTH_M = 12
 
 /**

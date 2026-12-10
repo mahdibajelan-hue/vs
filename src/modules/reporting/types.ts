@@ -142,7 +142,7 @@ export type WidgetCategory = 'executive' | 'progress' | 'risk' | 'issue' | 'inte
 
 export const WIDGET_CATEGORY_LABEL_FA: Record<WidgetCategory, string> = {
   executive: 'شاخص‌های اجرایی',
-  progress: 'پیشرفت پروژه (فرین پایپینگ)',
+  progress: 'پیشرفت پروژه (Farin Piping)',
   risk: 'ریسک',
   issue: 'مسائل',
   intelligence: 'هوشمندی و تحلیل',

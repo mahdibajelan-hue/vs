@@ -4,7 +4,7 @@
 -- three legacy products did — and the project list itself (master_projects) was readable by every signed-in user.
 -- After:
 --   • being a member of a project = an access scope covering it, OR a project role in it, OR a place in its team with the
---     person's account linked, OR (as before) a membership in a mapped فرین پایپینگ / Risk / Issues project;
+--     person's account linked, OR (as before) a membership in a mapped Farin Piping / Risk / Issues project;
 --   • every module that checks rasta_user_can_access_master_project (land acquisition, supervision, finance, PSSR,
 --     testing, stakeholders, change management…) follows the same rule — the risk module already counted project roles;
 --   • a person sees in the project list only the projects they are a member of (admins see all).

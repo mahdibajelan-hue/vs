@@ -4,6 +4,7 @@ import { formatJalali } from '../../../lib/jalali'
 import { useSupervisionStore, attKey, LOCKED_MSG, FUTURE_MSG, HEAD_MSG } from '../store/useSupervisionStore'
 import { STATUS_FA, STATUS_MARK, STATUS_ORDER, VSTATUS_FA, VSTATUS_MARK, VSTATUS_ORDER, activeDays, dayDefaults, dayHours, isWorking, mealsOf, personMonth, vehicleMonth } from '../lib/svCalc'
 import { SuspiciousPanel } from '../components/SuspiciousPanel'
+import { YearGrid } from '../components/YearGrid'
 import { fa, faNum, monthDays, recordedUpTo, todayLocal, weekdayFa, type Ym } from '../lib/svMonth'
 import type { SvAttendance, SvPerson, SvSettings, SvStatus, SvVehicle, SvVehicleStatus } from '../types'
 import { Empty, Flash, LockNote, MonthNav, StatusSeg, useLockedIn } from '../components/common'
@@ -19,7 +20,7 @@ const WD = 'شیدسچپج'
  * tap any day to change its status and type the check-in / check-out below it; hours and overtime follow from the times.
  */
 export function MonthPage({ month, onMonth, onGoRoster, onGoReport }: { month: Ym; onMonth: (m: Ym) => void; onGoRoster: () => void; onGoReport?: () => void }) {
-  const [view, setView] = useState<'people' | 'vehicles'>('people')
+  const [view, setView] = useState<'people' | 'vehicles' | 'year'>('people')
   const people = useSupervisionStore((s) => s.people)
   const vehicles = useSupervisionStore((s) => s.vehicles)
   const att = useSupervisionStore((s) => s.att)
@@ -87,13 +88,16 @@ export function MonthPage({ month, onMonth, onGoRoster, onGoReport }: { month: Y
         <div className="im-seg" role="tablist" aria-label="نوع">
           <button role="tab" aria-selected={view === 'people'} className={view === 'people' ? 'on' : ''} onClick={() => { setView('people'); setOpen(null) }}>نفرات ({fa(ppl.length)})</button>
           <button role="tab" aria-selected={view === 'vehicles'} className={view === 'vehicles' ? 'on' : ''} onClick={() => { setView('vehicles'); setOpen(null) }}>خودروها ({fa(cars.length)})</button>
+          <button role="tab" aria-selected={view === 'year'} className={view === 'year' ? 'on' : ''} onClick={() => { setView('year'); setOpen(null) }}>کارکرد سالانه</button>
         </div>
-        <div className="sv-legend">
-          {view === 'people' ? STATUS_ORDER.map((s) => <span key={s} className={`sv-c-${s}`}><i className="sv-dot" />{STATUS_MARK[s]} = {STATUS_FA[s]}</span>) : VSTATUS_ORDER.map((s) => <span key={s} className={`sv-c-${s}`}><i className="sv-dot" />{VSTATUS_MARK[s]} = {VSTATUS_FA[s]}</span>)}
+        <div className="sv-legend" hidden={view === 'year'}>
+          {view !== 'vehicles' ? STATUS_ORDER.map((s) => <span key={s} className={`sv-c-${s}`}><i className="sv-dot" />{STATUS_MARK[s]} = {STATUS_FA[s]}</span>) : VSTATUS_ORDER.map((s) => <span key={s} className={`sv-c-${s}`}><i className="sv-dot" />{VSTATUS_MARK[s]} = {VSTATUS_FA[s]}</span>)}
           {view === 'people' && <span><i className="sv-dot" style={{ ['--c' as string]: 'var(--im-amber)', width: 6, height: 6 }} />اضافه‌کار</span>}
           <span><i className="sv-dot empty" style={{ boxShadow: 'inset 0 0 0 1.5px var(--im-coral)' }} />ثبت‌نشده</span>
         </div>
       </div>
+      {view === 'year' && <YearGrid people={people.filter((p) => p.active || byPerson.has(p.id))} month={month} />}
+      {view !== 'year' && <>
       <LockNote months={locked} onReport={onGoReport} />
       {view === 'people' && (
         <div className="sv-head-only" role="note">
@@ -153,6 +157,7 @@ export function MonthPage({ month, onMonth, onGoRoster, onGoReport }: { month: Y
           <button className="im-btn im-btn-primary im-btn-sm" style={{ width: '100%' }} disabled={needsReason(open.day) && (reasons[open.day] ?? '').trim().length < 5} onClick={() => markDay(open.day)}><UserCheck size={14} /> {view === 'people' ? 'حاضر زدن نفرات بدون گوشیِ ثبت‌نشده' : 'حاضر زدن همهٔ خودروهای ثبت‌نشده'}</button>
         </CellPopover>
       )}
+      </>}
     </div>
   )
 }

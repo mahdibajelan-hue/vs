@@ -29,7 +29,7 @@ export const STATUS_HINT: Record<AccountStatus, string> = {
   blocked: 'ورود به دلیل مسئلهٔ امنیتی یا انضباطی بسته شده است و دلیل آن ثبت می‌شود.',
 }
 
-export const PRODUCT_LABEL: Record<ProductKey, string> = { pipepulse: 'فرین پایپینگ', risk: 'مدیریت ریسک', issues: 'مدیریت مسائل' }
+export const PRODUCT_LABEL: Record<ProductKey, string> = { pipepulse: 'Farin Piping', risk: 'مدیریت ریسک', issues: 'مدیریت مسائل' }
 export const PRODUCTS: ProductKey[] = ['pipepulse', 'risk', 'issues']
 
 export interface UcUser {

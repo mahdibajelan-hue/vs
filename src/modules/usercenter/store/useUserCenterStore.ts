@@ -305,7 +305,7 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
       }))
       let warning: string | undefined
       if (teamRows.length) { const { error } = await supabase.from('master_project_team').insert(teamRows); if (error) warning = `عضویت ثبت شد ولی افزودن به تیم پروژه در داده‌های پایه انجام نشد: ${friendlyErrorMessage(error)}` }
-      // 3 · the legacy products (فرین پایپینگ / Risk / Issues keep their own project members)
+      // 3 · the legacy products (Farin Piping / Risk / Issues keep their own project members)
       const blocked = new Set(acc.moduleAccess.filter((a) => a.userId === user.id && !a.hasAccess).map((a) => a.moduleKey as string))
       for (const product of PRODUCTS) {
         if (!user.isAdmin && blocked.has(product)) continue

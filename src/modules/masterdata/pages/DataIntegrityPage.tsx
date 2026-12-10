@@ -50,7 +50,7 @@ export function DataIntegrityPage() {
       <div>
         <h2 className="text-base font-extrabold">یکپارچگی داده</h2>
         <p className="text-xs text-secondary leading-6">
-          وضعیت اتصال پروژه‌های ماژول‌های ریسک، مسائل و فرین پایپینگ به رجیستری مرکزی پروژه‌ها.
+          وضعیت اتصال پروژه‌های ماژول‌های ریسک، مسائل و Farin Piping به رجیستری مرکزی پروژه‌ها.
         </p>
       </div>
 

@@ -6,5 +6,5 @@ alter table ms_missions disable trigger trg_ms_guard_mission_update;
 update ms_missions set master_project_id = null where master_project_id <> '5aa1afc2-c569-4546-a07f-2ca4160c2e63';
 alter table ms_missions enable trigger trg_ms_guard_mission_update;
 
--- demo-data reset: the فرین پایپینگ projects only their owner may delete through the app (none belong to the kept project)
+-- demo-data reset: the Farin Piping projects only their owner may delete through the app (none belong to the kept project)
 delete from projects;

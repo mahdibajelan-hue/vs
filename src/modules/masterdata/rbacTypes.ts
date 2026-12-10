@@ -115,7 +115,7 @@ export const MAPPING_SOURCE_MODULES: MappingSourceModule[] = ['risk', 'issues', 
 export const MAPPING_SOURCE_MODULE_LABEL_FA: Record<MappingSourceModule, string> = {
   risk: 'مدیریت ریسک',
   issues: 'مدیریت مسائل',
-  pipepulse: 'فرین پایپینگ',
+  pipepulse: 'Farin Piping',
 }
 
 export type MappingStatus = 'suggested' | 'confirmed' | 'rejected' | 'pending_review'

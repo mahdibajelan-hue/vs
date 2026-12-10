@@ -111,7 +111,7 @@ export interface ProjectMapRef {
 }
 
 /**
- * One row per master project (its فرین پایپینگ / Risk / Issues projects are found through the confirmed mappings),
+ * One row per master project (its Farin Piping / Risk / Issues projects are found through the confirmed mappings),
  * then one row per product project that no confirmed mapping points at.
  */
 export function buildProjectRows(args: {

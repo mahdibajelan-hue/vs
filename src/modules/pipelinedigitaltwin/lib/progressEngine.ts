@@ -72,7 +72,7 @@ export function computeProjectProgress(joints: Joint[]): ProjectProgress {
 }
 
 /**
- * Color for the pipe segment between two consecutive joints — mirrors the existing فرین پایپینگ rule
+ * Color for the pipe segment between two consecutive joints — mirrors the existing Farin Piping rule
  * ("a spool only lights up once BOTH its bounding joints are completed", src/lib/model3dColoring.ts):
  * green only when both ends are fully complete, red if either end has an open NCR, amber if either
  * end has started, gray otherwise.

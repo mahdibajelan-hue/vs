@@ -71,7 +71,7 @@ export function ProjectsTab({ user }: { user: UcUser }) {
   const leave = (ids: string[], label: string) =>
     setConfirm({
       title: 'حذف از پروژه',
-      description: `${user.fullName || user.email} از ${label} خارج می‌شود: سمت‌های پروژه، جایگاه در «ساختار و تیم» داده‌های پایه و نقش او در ماژول‌های ریسک، مسائل و فرین پایپینگ همان پروژه حذف می‌شود. دسترسی‌ای که از «محدودهٔ دسترسی» (همه / پورتفولیو / طرح) می‌آید تغییری نمی‌کند.`,
+      description: `${user.fullName || user.email} از ${label} خارج می‌شود: سمت‌های پروژه، جایگاه در «ساختار و تیم» داده‌های پایه و نقش او در ماژول‌های ریسک، مسائل و Farin Piping همان پروژه حذف می‌شود. دسترسی‌ای که از «محدودهٔ دسترسی» (همه / پورتفولیو / طرح) می‌آید تغییری نمی‌کند.`,
       run: async () => {
         const res = await leaveProjects(user, ids)
         notify(res.ok ? 'کاربر از پروژه خارج شد' : (res.error ?? 'انجام نشد'), res.ok ? 'ok' : 'bad')
@@ -201,7 +201,7 @@ export function ProjectsTab({ user }: { user: UcUser }) {
         <footer className="uc-legend border-t px-4 py-3" style={{ borderColor: 'var(--uc-line)' }}>
           <span><Badge tone="ok">عضو پروژه</Badge> سمت در پروژه یا جایگاه در تیم دارد</span>
           <span><Badge tone="info">از محدودهٔ دسترسی</Badge> از «همه / پورتفولیو / طرح» پایین</span>
-          <span><span className="uc-chip" style={{ padding: '1px 8px' }}>● مدیریت ریسک</span> ماژول‌های ریسک، مسائل و فرین پایپینگ برای هر پروژه نقش داخلی خودشان را دارند؛ هنگام افزودن به پروژه خودکار ثبت می‌شود و با کلیک قابل تغییر است</span>
+          <span><span className="uc-chip" style={{ padding: '1px 8px' }}>● مدیریت ریسک</span> ماژول‌های ریسک، مسائل و Farin Piping برای هر پروژه نقش داخلی خودشان را دارند؛ هنگام افزودن به پروژه خودکار ثبت می‌شود و با کلیک قابل تغییر است</span>
         </footer>
       </section>
 
@@ -235,7 +235,7 @@ export function ProjectsTab({ user }: { user: UcUser }) {
       {legacyRows.length > 0 && (
         <section className="uc-card overflow-hidden">
           <button className="flex w-full items-center justify-between gap-3 p-4 text-right" onClick={() => setShowLegacy((v) => !v)} aria-expanded={showLegacy}>
-            <span><span className="uc-section-title">پروژه‌های ریسک، مسائل و فرین پایپینگ که به پروژه‌ای در داده‌های پایه وصل نیستند ({faNum(legacyRows.length)})</span><span className="uc-eyebrow mt-0.5 block">این پروژه‌ها فقط درون همان ماژول وجود دارند؛ پس از وصل کردن به پروژهٔ اصلی در «داده‌های پایه ← نگاشت پروژه‌ها» به فهرست بالا می‌آیند.</span></span>
+            <span><span className="uc-section-title">پروژه‌های ریسک، مسائل و Farin Piping که به پروژه‌ای در داده‌های پایه وصل نیستند ({faNum(legacyRows.length)})</span><span className="uc-eyebrow mt-0.5 block">این پروژه‌ها فقط درون همان ماژول وجود دارند؛ پس از وصل کردن به پروژهٔ اصلی در «داده‌های پایه ← نگاشت پروژه‌ها» به فهرست بالا می‌آیند.</span></span>
             <span className="uc-eyebrow">{showLegacy ? 'بستن' : 'نمایش'}</span>
           </button>
           {showLegacy && <ul className="uc-plist">{legacyRows.map((r) => (

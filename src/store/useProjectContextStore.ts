@@ -8,7 +8,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
  * another module's internals.
  *
  * Forward-looking infrastructure only, as of this commit: nothing in Risk Management, Issue
- * Management or فرین پایپینگ reads from this store yet — each still drives its own in-module
+ * Management or Farin Piping reads from this store yet — each still drives its own in-module
  * project selection exactly as before. Wiring those modules to default their own project
  * picker from this context (and to push their own selection back into it) is a later,
  * separate change; it wasn't safe to make blind, without a live environment to verify it

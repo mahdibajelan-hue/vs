@@ -18,7 +18,7 @@ import { todayTehran } from '../../../lib/today'
  * such limitation and is repeatable on demand (spec: "Reset Demo Data" / "Reload Demo Dataset").
  *
  * Scope: the full Portfolio -> Program -> Project hierarchy (4 / 8 / 16) plus every connected
- * module — Risk, Issue Management, فرین پایپینگ (schematic/schedule/daily-log) and Reporting
+ * module — Risk, Issue Management, Farin Piping (schematic/schedule/daily-log) and Reporting
  * (decisions/actions/role roster) — each with its own project registry reconciled back onto
  * master_projects via rasta_project_mappings, so Portfolio/Program-level rollup reports (e.g.
  * "risks of a portfolio") resolve real data across every module, not just Risk.
@@ -318,10 +318,10 @@ export async function wipeAllDemoData(onProgress?: DemoSeedProgress): Promise<vo
   await step('حذف مسائل...', () => del('im_issues'))
   await step('حذف اعضای پروژه مسائل...', () => supabase.from('im_project_members').delete().neq('project_id', anyId))
   await step('حذف پروژه‌های مدیریت مسائل...', () => del('im_projects'))
-  await step('حذف گزارش‌های روزانه فرین پایپینگ...', () => del('daily_logs'))
-  await step('حذف خطوط فرین پایپینگ...', () => del('lines'))
-  await step('حذف اعضای پروژه فرین پایپینگ...', () => supabase.from('project_members').delete().neq('project_id', anyId))
-  await step('حذف پروژه‌های فرین پایپینگ...', () => del('projects'))
+  await step('حذف گزارش‌های روزانه Farin Piping...', () => del('daily_logs'))
+  await step('حذف خطوط Farin Piping...', () => del('lines'))
+  await step('حذف اعضای پروژه Farin Piping...', () => supabase.from('project_members').delete().neq('project_id', anyId))
+  await step('حذف پروژه‌های Farin Piping...', () => del('projects'))
   await step('حذف فازهای پروژه...', () => del('project_phases'))
   await step('حذف پروژه‌های پایه...', () => del('master_projects'))
   await step('حذف طرح‌ها...', () => del('programs'))
@@ -649,14 +649,14 @@ export async function seedDemoData(onProgress?: DemoSeedProgress): Promise<DemoS
   }
 
   // -------------------------------------------------------------------------
-  // فرین پایپینگ
+  // Farin Piping
   // -------------------------------------------------------------------------
   let lineCounter = 0
   let dailyLogCounter = 0
   const ppProjectIds: string[] = []
 
   for (let projectIndex = 0; projectIndex < PROJECT_DEFS.length; projectIndex++) {
-    onProgress?.(`ایجاد پروژه فرین پایپینگ ${projectIndex + 1} از ${PROJECT_DEFS.length}...`)
+    onProgress?.(`ایجاد پروژه Farin Piping ${projectIndex + 1} از ${PROJECT_DEFS.length}...`)
     const p = PROJECT_DEFS[projectIndex]
     const t = timelines[projectIndex]
 
@@ -670,7 +670,7 @@ export async function seedDemoData(onProgress?: DemoSeedProgress): Promise<DemoS
       })
       .select('id')
       .single()
-    if (ppErr || !ppProjectRow) throw new Error(ppErr?.message ?? 'خطا در ایجاد پروژه فرین پایپینگ')
+    if (ppErr || !ppProjectRow) throw new Error(ppErr?.message ?? 'خطا در ایجاد پروژه Farin Piping')
     const ppProjectId = ppProjectRow.id as string
     ppProjectIds.push(ppProjectId)
 
@@ -818,7 +818,7 @@ export async function seedDemoData(onProgress?: DemoSeedProgress): Promise<DemoS
       .eq('id', ppProjectId)
   }
 
-  onProgress?.('اتصال پروژه‌ها به ماژول فرین پایپینگ...')
+  onProgress?.('اتصال پروژه‌ها به ماژول Farin Piping...')
   await supabase.from('rasta_project_mappings').insert(
     masterProjectIds.map((masterProjectId, i) => ({
       master_project_id: masterProjectId,

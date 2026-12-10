@@ -100,7 +100,7 @@ export function computeEarlyWarnings(bundle: ProjectIntelligenceBundle, today = 
         id: 'wp-progress-gap',
         warning: 'پیشرفت واقعی به‌طور محسوس از برنامه عقب است',
         severity: last.plannedPercent - last.actualPercent >= 20 ? 'critical' : 'attention',
-        source: 'فرین پایپینگ',
+        source: 'Farin Piping',
         date: today,
         explanation: `پیشرفت واقعی ${last.actualPercent}% در برابر برنامه ${last.plannedPercent}% — فاصله ${Math.round(last.plannedPercent - last.actualPercent)} درصد.`,
         recommendedAction: '',
@@ -255,7 +255,7 @@ export function computeExecutiveInsight(bundle: ProjectIntelligenceBundle, metri
       text: `پیشرفت کلی پروژه ${kpis.overallPercent}% است؛ از ${kpis.lineCount} خط، ${kpis.completedLines} خط تکمیل و ${kpis.inProgressLines} خط در حال اجراست.`,
       // absolute progress says nothing about performance without the plan it is measured against
       tone: 'neutral',
-      sourceLabel: 'پیشرفت پروژه (فرین پایپینگ)',
+      sourceLabel: 'پیشرفت پروژه (Farin Piping)',
     })
   }
 

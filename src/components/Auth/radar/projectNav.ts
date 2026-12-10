@@ -58,7 +58,7 @@ export const PROJECT_NAV: ProjectNavGroup[] = [
   ] },
   { id: 'assets', label: 'زمین و دارایی', items: [
     { id: 'landacq', module: 'landacq', label: 'تملک و آزادسازی اراضی', icon: IcLand, accent: '#84cc16' },
-    { id: 'pipepulse', module: 'pipepulse', label: 'فرین پایپینگ', icon: IcPipePulse, accent: '#0ea5e9', kinds: ['pipeline', 'hybrid'] },
+    { id: 'pipepulse', module: 'pipepulse', label: 'Farin Piping', icon: IcPipePulse, accent: '#0ea5e9', kinds: ['pipeline', 'hybrid'] },
     { id: 'twin', module: 'pipelinedigitaltwin', label: 'دوقلوی دیجیتال', icon: IcTwin, accent: '#38bdf8', kinds: ['pipeline', 'hybrid'] },
     { id: 'cstwin', module: 'execution', entry: 'station:twin', label: 'دوقلوی دیجیتال ایستگاه', icon: IcTwin, accent: '#6366f1', kinds: ['compressor_station', 'hybrid'] },
   ] },

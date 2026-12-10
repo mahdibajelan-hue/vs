@@ -167,7 +167,7 @@ export const IcLand = make('IcLand', <>
   <path d="M12 16.500c-3-3.4-4.5-5.9-4.5-8a4.5 4.5 0 0 1 9 0c0 2.1-1.5 4.6-4.5 8z" /><circle cx="12" cy="8.5" r="1.5" />
 </>)
 
-/** فرین پایپینگ — a pipe with a pulse running through it */
+/** Farin Piping — a pipe with a pulse running through it */
 export const IcPipePulse = make('IcPipePulse', <>
   <path d="M2 6.500h20M2 17.500h20" /><path d="M5 4.500v15M19 4.500v15" opacity=".6" />
   <path d="M7 12h2.300l1.4-3 2.2 6 1.4-3H17" />
