@@ -90,6 +90,25 @@ psql_in() { docker exec -i "$DB" psql -h localhost -U supabase_admin -d postgres
 docker ps --format '{{.Names}}' | grep -qx "$DB" || die "the database container ($DB) is not running"
 [ -d "$SRC_DIR/.git" ] && [ -d "$WEB_SRC/.git" ] || die "run install.sh once first"
 
+# 0. notifications of «مدیریت موانع و اقدامات»: deliver the due alerts (Bale bot «Issue Tracker», …) on every run, before
+#    anything that can stop the run. The scheduler's key (IM_CRON_SECRET) is made once, in the functions' secrets.
+FENV=$SUPA_DIR/functions.env
+if [ -f "$FENV" ]; then
+  if ! grep -q '^IM_CRON_SECRET=' "$FENV"; then
+    printf "IM_CRON_SECRET='%s'\n" "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> "$FENV"
+    (cd "$SUPA_DIR" && docker compose up -d functions >/dev/null 2>&1) && sleep 8
+    log "notifications: scheduler key created"
+  fi
+  sec=$(grep '^IM_CRON_SECRET=' "$FENV" | head -1 | cut -d= -f2- | tr -d "'")
+  out=$(curl -s -m 90 -X POST http://127.0.0.1:8000/functions/v1/im-notify -H 'Content-Type: application/json' \
+        -H "x-cron-secret: $sec" -d '{"action":"dispatch"}' 2>&1 || true)
+  case "$out" in
+    *'"delivered"'*) sent=$(printf '%s' "$out" | grep -o '"sent":[0-9]*' | head -1 | cut -d: -f2 || true)
+                     [ "${sent:-0}" -gt 0 ] && log "notifications: $sent sent" ;;
+    *) log "notifications: not delivered ($(printf '%s' "$out" | head -c 160))" ;;
+  esac
+fi
+
 # 1. the code
 git -C "$SRC_DIR" fetch -q --depth 1 origin "$BRANCH" || die "GitHub could not be reached (code)"
 git -C "$WEB_SRC" fetch -q --depth 1 origin server-build || die "GitHub could not be reached (app)"

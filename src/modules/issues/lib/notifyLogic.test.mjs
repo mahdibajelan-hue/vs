@@ -17,3 +17,12 @@ assert.equal(n.outcomeOf({ configured: true, hasContact: true, ok: false, error:
 const d = n.digest(Array.from({ length: 15 }, (_, i) => ({ title: 'T' + i, body: i % 2 ? 'b' : '' })), 3)
 assert.ok(d.title.startsWith('15')); assert.ok(d.body.includes('… و 12 مورد دیگر')); assert.equal(d.body.split('\n').length, 4)
 console.log('notify logic ok')
+// Bale «Issue Tracker»
+assert.equal(n.startCode('/start it3fa9b0c1d2e3f4a5'), 'it3fa9b0c1d2e3f4a5')
+assert.equal(n.startCode('/start'), null); assert.ok(n.isBareStart('/start'))
+assert.equal(n.messengerByBale({ IM_BALE_BOT_TOKEN: ' ' }), false); assert.equal(n.messengerByBale({ IM_BALE_BOT_TOKEN: '1:a' }), true)
+const one = n.baleMessage([{ title: 'گذشتن از سررسید', body: 'اقدام X', level: 2, severity: 'high', code: 'ISS-7' }], 'https://farin.example/')
+assert.ok(one.includes('🟠 گذشتن از سررسید') && one.includes('کد ISS-7 · تشدید سطح ۲') && one.includes('https://farin.example/'))
+const many = n.baleMessage(Array.from({ length: 12 }, (_, i) => ({ title: 'T' + i, body: '', level: 0, severity: 'low' })), '', 10)
+assert.ok(many.startsWith('🔔 ۱۲ هشدار') && many.includes('۱۰) 🔵 T9') && !many.includes('T10') && many.includes('… و ۲ هشدار دیگر'))
+console.log('bale notify ok')

@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useIssuesStore } from '../store/useIssuesStore'
+import { BaleIssueConnect } from './BaleIssueConnect'
 
 interface Prefs { in_app: boolean; email: boolean; sms: boolean; push: boolean; messenger: boolean; quiet_start: number | null; quiet_end: number | null; muted_projects: string[]; contact: { phone?: string; messenger_id?: string } }
 interface Rule { key: string; name: string; description: string; recipients: string[]; escalate_to: string[]; channels: string[]; is_active: boolean; sort: number }
 interface OutRow { channel: string; status: string; c: number }
 
 const DEFAULT: Prefs = { in_app: true, email: true, sms: false, push: false, messenger: false, quiet_start: null, quiet_end: null, muted_projects: [], contact: {} }
-const CH_FA: Record<string, string> = { in_app: 'درون‌برنامه', email: 'ایمیل', sms: 'پیامک', push: 'اعلان فوری (Push)', messenger: 'پیام‌رسان' }
+const CH_FA: Record<string, string> = { in_app: 'درون‌برنامه', email: 'ایمیل', sms: 'پیامک', push: 'اعلان فوری (Push)', messenger: 'پیام‌رسان (بله)' }
 const ROLE_FA: Record<string, string> = { monitor: 'مسئول پایش', response_owner: 'مسئول اقدامات', action_owner: 'مسئول اقدام', project_manager: 'مدیر پروژه', risk_manager: 'مدیر ریسک', management: 'مدیریت ارشد', owner: 'مالک', follow_up: 'پیگیری‌کننده', pursuer: 'مسئول انجام', approver: 'مسئول تأیید', admins: 'مدیران پروژه' }
 const ST_FA: Record<string, string> = { queued: 'در صف', sent: 'ارسال‌شده', read: 'خوانده‌شده', skipped: 'ردشده (کانال غیرفعال/بدون مخاطب)', failed: 'ناموفق' }
 
@@ -55,6 +56,12 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
     if (!error) setRules((rs) => rs.map((x) => (x.key === r.key ? { ...x, is_active: !x.is_active } : x)))
     else flash('فقط مدیر سیستم می‌تواند قاعده‌ها را تغییر دهد')
   }
+  const setRuleChannels = async (r: Rule, ch: string) => {
+    const next = r.channels.includes(ch) ? r.channels.filter((c) => c !== ch) : [...r.channels, ch]
+    const { error } = await supabase.rpc('im_set_rule_channels', { p_key: r.key, p_channels: next })
+    if (!error) setRules((rs) => rs.map((x) => (x.key === r.key ? { ...x, channels: ['in_app', ...next.filter((c) => c !== 'in_app')] } : x)))
+    else flash('فقط مدیر سیستم می‌تواند کانال‌های قاعده را تغییر دهد')
+  }
   const runNow = async () => {
     setBusy(true)
     const r = await supabase.functions.invoke('im-notify', { body: { action: 'dispatch' } })
@@ -81,8 +88,8 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
         </div>
         <div className="im-row">
           <div className="im-field"><label>شمارهٔ موبایل (برای پیامک)</label><input dir="ltr" value={prefs.contact.phone ?? ''} onChange={(e) => setPrefs({ ...prefs, contact: { ...prefs.contact, phone: e.target.value } })} onBlur={() => save(prefs)} placeholder="09xxxxxxxxx" /></div>
-          <div className="im-field"><label>شناسهٔ پیام‌رسان</label><input dir="ltr" value={prefs.contact.messenger_id ?? ''} onChange={(e) => setPrefs({ ...prefs, contact: { ...prefs.contact, messenger_id: e.target.value } })} onBlur={() => save(prefs)} /></div>
         </div>
+        <div style={{ margin: '4px 0 12px' }}><BaleIssueConnect onLinked={load} /></div>
         <div className="im-row">
           <div className="im-field"><label>ساعت سکوت از</label><select value={prefs.quiet_start ?? ''} onChange={(e) => save({ ...prefs, quiet_start: e.target.value === '' ? null : Number(e.target.value) })}><option value="">— ندارد —</option>{hourOpts.map((h) => <option key={h} value={h}>{h}:00</option>)}</select></div>
           <div className="im-field"><label>تا</label><select value={prefs.quiet_end ?? ''} onChange={(e) => save({ ...prefs, quiet_end: e.target.value === '' ? null : Number(e.target.value) })}><option value="">— ندارد —</option>{hourOpts.map((h) => <option key={h} value={h}>{h}:00</option>)}</select></div>
@@ -102,7 +109,9 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
           <tbody>{rules.map((r) => (
             <tr key={r.key}><td><b>{r.name}</b><div className="im-helper">{r.description}</div></td>
               <td>{r.recipients.map((x) => ROLE_FA[x] ?? x).join('، ') || 'ذی‌نفع رویداد'}</td><td>{r.escalate_to.map((x) => ROLE_FA[x] ?? x).join('، ') || '—'}</td>
-              <td style={{ fontSize: 11.5 }}>{r.channels.map((c) => CH_FA[c] ?? c).join('، ')}</td>
+              <td style={{ fontSize: 11.5 }}>{isAdmin
+                ? <span className="im-rule-ch">{(['in_app', 'email', 'sms', 'push', 'messenger'] as const).map((c) => <button key={c} type="button" aria-pressed={r.channels.includes(c)} disabled={c === 'in_app'} onClick={() => setRuleChannels(r, c)}>{CH_FA[c]}</button>)}</span>
+                : r.channels.map((c) => CH_FA[c] ?? c).join('، ')}</td>
               <td><input type="checkbox" disabled={!isAdmin} checked={r.is_active} onChange={() => toggleRule(r)} aria-label={`فعال بودن ${r.name}`} /></td></tr>
           ))}</tbody></table></div>
         <div className="im-helper" style={{ marginTop: 8 }}>تکرار پیام‌ها با کلید یکتا (قاعده + مسئله + گیرنده + سطح تشدید) مهار می‌شود: هر سطح تشدید فقط یک‌بار ارسال می‌شود.</div>
@@ -118,7 +127,7 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
               </span>
             ))}
           </div>
-          <div className="im-helper" style={{ marginBottom: 8 }}>کانال‌های بیرونی فقط وقتی «پیکربندی شده» هستند که آدرس وب‌هوک درگاه (ایمیل/پیامک/…) در تنظیمات توابع Supabase ثبت شده باشد. تا آن زمان اعلان‌ها فقط درون‌برنامه نمایش داده می‌شوند و ردیف‌های بیرونی با وضعیت «ردشده» ثبت می‌شوند — چیزی «ارسال‌شده» نمایش داده نمی‌شود مگر واقعاً ارسال شده باشد.</div>
+          <div className="im-helper" style={{ marginBottom: 8 }}>کانال‌های بیرونی فقط وقتی «پیکربندی شده» هستند که درگاهشان روی سرور ثبت شده باشد: پیام‌رسان با توکن ربات بله (IM_BALE_BOT_TOKEN)، و ایمیل/پیامک/… با آدرس وب‌هوک درگاه. هر کاربر پس از «اتصال به بله» هشدارها را در بله می‌گیرد؛ هشدارهای هر نفر در هر نوبت (هر ۵ دقیقه) در یک پیام جمع می‌شود. تا آن زمان اعلان‌ها فقط درون‌برنامه نمایش داده می‌شوند و ردیف‌های بیرونی با وضعیت «ردشده» ثبت می‌شوند — چیزی «ارسال‌شده» نمایش داده نمی‌شود مگر واقعاً ارسال شده باشد.</div>
           <div className="im-table-wrap" style={{ border: 'none' }}><table className="im-table"><thead><tr><th>کانال</th><th>وضعیت</th><th>تعداد (۲۰۰۰ ردیف اخیر)</th></tr></thead>
             <tbody>{outbox.sort((a, b) => a.channel.localeCompare(b.channel)).map((o) => <tr key={o.channel + o.status}><td>{CH_FA[o.channel] ?? o.channel}</td><td>{ST_FA[o.status] ?? o.status}</td><td>{o.c}</td></tr>)}</tbody></table></div>
           {problems.length > 0 && <div style={{ marginTop: 8 }}>{problems.map((p, k) => <div key={k} className="im-notice" style={{ marginBottom: 4 }}>{CH_FA[p.channel]}: {p.last_error || p.status}</div>)}</div>}

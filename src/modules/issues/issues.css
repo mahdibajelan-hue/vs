@@ -435,3 +435,13 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
 
 /* touch screens: module tabs reach the 44px target */
 @media (pointer: coarse) { .im-nav-tab, .im-tab { min-height: 44px; } }
+
+/* «پیام‌رسان» = Bale bot «Issue Tracker»: link card in «اعلان و تشدید» */
+.im-bale { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--im-sky) 30%, var(--im-line)); background: color-mix(in srgb, var(--im-sky) 7%, transparent); }
+.im-bale-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.im-bale-ico { color: var(--im-sky); flex: none; }
+.im-bale-text { flex: 1 1 240px; min-width: 0; font-size: 12.5px; line-height: 1.9; }
+.im-rule-ch { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.im-rule-ch button { font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--im-line); background: transparent; color: var(--im-muted); cursor: pointer; min-height: 26px; }
+.im-rule-ch button[aria-pressed='true'] { color: var(--im-sky); border-color: color-mix(in srgb, var(--im-sky) 45%, transparent); background: color-mix(in srgb, var(--im-sky) 10%, transparent); }
+.im-rule-ch button:disabled { cursor: default; }
