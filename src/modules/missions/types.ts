@@ -1,3 +1,4 @@
+export type ClaimStage = 'calc' | 'requester' | 'manager' | 'admin_affairs'
 /**
  * Mission & Visit Debrief module (schema.sql Section 61).
  *
@@ -146,6 +147,8 @@ export interface Mission {
   reportSubmittedAt: string | null
   finalApprovedAt: string | null
   claimedAt: string | null
+  /** while ready_for_claim: calc (Administrative Affairs) → requester → manager → admin_affairs (final signature) */
+  claimStage?: ClaimStage | null
   createdAt: string
   /** the requester's profile photo */
   requesterAvatar?: string

@@ -84,6 +84,7 @@ function toMission(r: Row, people: Map<string, PersonRef>, projects: Map<string,
     reportSubmittedAt: r.report_submitted_at,
     finalApprovedAt: r.final_approved_at,
     claimedAt: r.claimed_at,
+    claimStage: r.claim_stage ?? null,
     createdAt: r.created_at,
   }
 }

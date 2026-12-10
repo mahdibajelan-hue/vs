@@ -13,9 +13,9 @@ const KNOWN: Record<string, string> = {
   legs_incomplete: 'مسیر رفت و برگشت کامل نیست: مبدأ، مقصد، تاریخ و ساعت پیشنهادی و وسیلهٔ نقلیهٔ هر دو مسیر لازم است.',
   tickets_incomplete: 'برای همهٔ مسافران در مسیرهای هوایی، ریلی و اتوبوس بلیت (با تاریخ و ساعت قطعی) ثبت نشده است.',
   allowances_not_approved: 'اقلام مشمول هزینهٔ مأموریت هنوز تأیید نشده است.',
-  allowances_incomplete: 'اقلام هزینه برای همهٔ مسافران محاسبه و ذخیره نشده است.',
+  allowances_incomplete: 'اقلام هزینه برای همهٔ مسافران (کارکنان طرح) محاسبه و ذخیره نشده است.',
+  claim_not_confirmed: 'کلیم هنوز به تأیید متقاضی و مجری طرح نرسیده است.',
   participant_name_required: 'نام همراه لازم است.',
-  ms_allowances_check: 'وقتی تعداد نهایی با مقدار محاسبه‌شده فرق دارد، ثبت دلیل الزامی است.',
   ms_participants_user: 'این شخص قبلاً به‌عنوان همراه اضافه شده است.',
   user_hr_info_personnel_code: 'این کد پرسنلی برای کاربر دیگری ثبت شده است.',
   cannot_approve_own: 'تأیید یا امضای مأموریتِ خودتان (درخواست، گزارش یا اقلام هزینه) مجاز نیست.',
@@ -149,7 +149,7 @@ export async function signForm(missionId: string, doc: FormDoc, slot: SignSlot, 
  * Sign the paper of a step and move the workflow in one go (ms_sign_step): the applicant sends the request, the
  * executive approves it, Administrative Affairs send the ticket form to support or approve the claim.
  */
-export type SignStep = 'submit' | 'approve' | 'send_tickets' | 'approve_claim'
+export type SignStep = 'submit' | 'approve' | 'send_tickets' | 'claim_submit' | 'claim_requester' | 'claim_manager' | 'claim_return' | 'approve_claim'
 export async function signStep(missionId: string, step: SignStep, comment = '', requestId?: string | null): Promise<void> {
   const args: Record<string, unknown> = { p_mission: missionId, p_step: step, p_comment: comment }
   if (requestId) args.p_request = requestId
@@ -342,7 +342,7 @@ export async function loadRateYears(): Promise<RateYear[]> {
   return ((y.data ?? []) as Row[]).map((r) => ({
     year: r.year, breakfast: num(r.breakfast), lunch: num(r.lunch), dinner: num(r.dinner), note: r.note ?? '',
     cities: ((c.data ?? []) as Row[]).filter((x) => x.year === r.year).map((x): CityRate => ({
-      city: x.city, hotel: num(x.hotel), guesthouse: num(x.guesthouse), caravan: num(x.caravan), dormitory: num(x.dormitory), company_facility: num(x.company_facility), transfer: num(x.transfer),
+      city: x.city, hotel: num(x.hotel), guesthouse: num(x.guesthouse), caravan: num(x.caravan), dormitory: num(x.dormitory), company_facility: num(x.company_facility), transfer: num(x.transfer), transfer_site: x.transfer_site == null ? num(x.transfer) : num(x.transfer_site),
     })).sort((a, b) => a.city.localeCompare(b.city, 'fa')),
   }))
 }
@@ -375,7 +375,8 @@ export async function loadCostReport(nameOf: (userId: string) => string | undefi
   fail(al.error); fail(ms.error)
   const missions = new Map(((ms.data ?? []) as Row[]).map((m) => [m.id as string, m]))
   const parts = new Map(((ps.data ?? []) as Row[]).map((p) => [p.id as string, p]))
-  return ((al.data ?? []) as Row[]).filter((a) => missions.has(a.mission_id)).map((a) => {
+  // company staff only: people entered by hand (no account) have no claim
+  return ((al.data ?? []) as Row[]).filter((a) => missions.has(a.mission_id) && parts.get(a.participant_id)?.user_id).map((a) => {
     const m = missions.get(a.mission_id)!, p = parts.get(a.participant_id)
     const userId = (p?.user_id as string | null) ?? null
     return {

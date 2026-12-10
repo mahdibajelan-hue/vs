@@ -7,9 +7,10 @@ import { Field } from '../ui'
 
 const CITY_COLS: { key: keyof Omit<CityRate, 'city'>; label: string }[] = [
   { key: 'hotel', label: 'هتل (شخصی)' }, { key: 'guesthouse', label: 'مهمانسرا' }, { key: 'dormitory', label: 'خوابگاه' }, { key: 'caravan', label: 'کاروان' },
-  { key: 'transfer', label: 'ایاب‌وذهاب درون‌شهری (هر جابه‌جایی)' },
+  { key: 'transfer', label: 'ایاب‌وذهاب: منزل ↔ فرودگاه / ایستگاه' },
+  { key: 'transfer_site', label: 'ایاب‌وذهاب: فرودگاه / ایستگاه ↔ محل مأموریت' },
 ]
-const blankCity = (city = ''): CityRate => ({ city, hotel: 0, guesthouse: 0, caravan: 0, dormitory: 0, company_facility: 0, transfer: 0 })
+const blankCity = (city = ''): CityRate => ({ city, hotel: 0, guesthouse: 0, caravan: 0, dormitory: 0, company_facility: 0, transfer: 0, transfer_site: 0 })
 const fa = (s: string | number) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const toNum = (v: string) => Number(v.replace(/[^\d۰-۹]/g, '').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))) || 0
 
@@ -20,7 +21,7 @@ function Money({ value, onChange, label }: { value: number; onChange: (n: number
 
 /**
  * «تنظیمات → هزینه‌ها»: the rates of each Jalali year — meals (the same everywhere) and, per city, lodging by type and
- * one intra-city transfer. The claim of a mission uses the year of its start; a city without a row uses «سایر شهرها».
+ * two intra-city transfers (home ↔ airport / station in the home city, airport / station ↔ workplace in the mission city). The claim of a mission uses the year of its start; a city without a row uses «سایر شهرها».
  */
 export function CostRates() {
   const [years, setYears] = useState<RateYear[] | null>(null)
@@ -99,7 +100,7 @@ export function CostRates() {
               </table>
             </div>
             <p className="ms-muted mt-2 text-[11.5px] leading-6">
-              ردیف «{ANY_CITY}» برای هر شهری که ردیف جدا ندارد به کار می‌رود. ایاب‌وذهاب درون‌شهری برای هر سفر هوایی، ریلی یا اتوبوسی دو بار حساب می‌شود، هر بار به نرخ همان شهر: در رفت، منزل تا فرودگاه یا ایستگاه (شهر مبدأ) و فرودگاه یا ایستگاه تا محل کار (شهر مقصد)؛ در برگشت، محل کار تا فرودگاه یا ایستگاه و فرودگاه یا ایستگاه تا منزل.
+              ردیف «{ANY_CITY}» برای هر شهری که ردیف جدا ندارد به کار می‌رود. ایاب‌وذهاب درون‌شهری برای هر سفر هوایی، ریلی یا اتوبوسی دو بار حساب می‌شود: «منزل ↔ فرودگاه / ایستگاه» به نرخ شهر محل سکونت و «فرودگاه / ایستگاه ↔ محل مأموریت» به نرخ شهر مأموریت (در رفت: منزل تا فرودگاه و فرودگاه تا محل مأموریت؛ در برگشت: محل مأموریت تا فرودگاه و فرودگاه تا منزل).
             </p>
           </div>
 

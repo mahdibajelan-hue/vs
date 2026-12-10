@@ -909,3 +909,13 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-eticket-bars { display: block; width: 100%; height: 34px; margin: 5px 0 4px; }
 .ms-eticket-no { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 9.5px; color: #64748b; font-weight: 800; }
 .ms-eticket-no b { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 11px; color: #0f172a; font-weight: 700; }
+
+/* claim: the four-step round, and the small number boxes of the personal items */
+.ms-claim-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: cs; }
+.ms-claim-steps li { counter-increment: cs; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800; color: var(--ms-ink-3, #64748b); background: var(--ms-surface-2, rgb(148 163 184 / .12)); }
+.ms-claim-steps li::before { content: counter(cs, persian); display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 10.5px; background: rgb(148 163 184 / .25); }
+.ms-claim-steps li.is-done { color: var(--ms-good); }
+.ms-claim-steps li.is-done::before { content: '✓'; background: color-mix(in srgb, var(--ms-good) 20%, transparent); }
+.ms-claim-steps li.is-now { color: var(--ms-accent); box-shadow: inset 0 0 0 1.5px var(--ms-accent); }
+.ms-claim-steps li.is-now::before { background: var(--ms-accent); color: #fff; }
+.ms-claim-num { width: 64px; margin-inline: auto; text-align: center; padding: 4px 6px; }

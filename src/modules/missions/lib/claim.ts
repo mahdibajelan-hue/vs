@@ -2,9 +2,13 @@
  * The money of «کلیم هزینه‌های مأموریت اداری» — pure, no I/O.
  *
  *   meals    = breakfasts × rate + lunches × rate + dinners × rate          (one rate for the whole country, per year)
- *   lodging  = lodging count × the destination city's rate for the lodging type (hotel, guesthouse, caravan …)
- *   transfer = for every leg by air, rail or bus: one intra-city transfer in the city of departure (home → terminal)
- *              and one in the city of arrival (terminal → workplace), at each city's transfer rate
+ *   lodging  = lodging count × the destination city's rate for the lodging type (hotel, guesthouse, caravan …);
+ *              no type chosen counts as a personal hotel
+ *   transfer = for every leg by air, rail or bus, two intra-city transfers, each at its own city's rate for that kind:
+ *              home ↔ airport / station (`transfer`) in the home city, airport / station ↔ workplace (`transfer_site`) in
+ *              the mission city
+ * The counts are the items the traveller paid personally (Administrative Affairs enter them); what the company provided
+ * is not paid. Only travellers with an account (company staff) have a claim — people entered by hand do not.
  *   tickets  = the prices support recorded on the traveller's tickets
  *   total    = the sum
  * Rates are chosen by the Jalali year of the mission's start; a city with no row of its own uses «سایر شهرها».
@@ -12,10 +16,18 @@
  */
 import type { Counts, Leg, LodgingType, Ticket } from './travel'
 
-export interface CityRate { city: string; hotel: number; guesthouse: number; caravan: number; dormitory: number; company_facility: number; transfer: number }
+const LODGING_NAME: Record<LodgingType, string> = { hotel: 'هتل (شخصی)', guesthouse: 'مهمانسرا', dormitory: 'خوابگاه', caravan: 'کاروان', company_facility: 'تسهیلات شرکتی' }
+
+export interface CityRate {
+  city: string; hotel: number; guesthouse: number; caravan: number; dormitory: number; company_facility: number
+  /** home ↔ airport / station / terminal */
+  transfer: number
+  /** airport / station / terminal ↔ the mission's workplace */
+  transfer_site: number
+}
 export interface RateYear { year: number; breakfast: number; lunch: number; dinner: number; note: string; cities: CityRate[] }
 /** one intra-city transfer: on the way out home → terminal and terminal → workplace; on the way back workplace → terminal and terminal → home */
-export interface Transfer { direction: 'out' | 'back'; label: string; city: string; amount: number }
+export interface Transfer { direction: 'out' | 'back'; label: string; city: string; amount: number; kind: 'home' | 'site' }
 export interface Amounts { breakfast: number; lunch: number; dinner: number; lodging: number; transfer: number; tickets: number; total: number; year: number | null; lodgingCity: string; missing: string[]; transfers?: Transfer[] }
 
 /** the row every city without its own rates falls back to */
@@ -55,6 +67,9 @@ export function jalaliMonth(iso: string | null | undefined): number | null {
 
 const TICKETED = new Set(['air', 'rail', 'bus'])
 
+/** a claim is paid to company staff only: travellers with an account, not people entered by hand */
+export const hasClaim = (p: { userId: string | null }) => !!p.userId
+
 /** the amounts of one traveller's claim */
 export function claimAmounts(p: {
   counts: Counts; lodgingType: LodgingType | null; legs: Leg[]; tickets: Ticket[]; participantId: string; startDate: string; years: RateYear[]
@@ -72,10 +87,13 @@ export function claimAmounts(p: {
 
   let lodging = 0
   if (p.counts.lodging > 0 && year) {
-    if (!p.lodgingType) missing.push('نوع اسکان انتخاب نشده است.')
     const { rate } = cityRate(year, lodgingCity)
     if (!rate) missing.push(`نرخ اسکان شهر «${lodgingCity || '—'}» (و «${ANY_CITY}») ثبت نشده است.`)
-    else if (p.lodgingType) lodging = p.counts.lodging * (rate[p.lodgingType] ?? 0)
+    else {
+      const type = p.lodgingType ?? 'hotel'
+      lodging = p.counts.lodging * (rate[type] ?? 0)
+      if (!rate[type]) missing.push(`نرخ «${LODGING_NAME[type]}» برای «${rate.city}» در سال ${yearNo} صفر یا خالی است.`)
+    }
   }
 
   // two transfers per leg by air, rail or bus, each at its own city's rate
@@ -84,13 +102,14 @@ export function claimAmounts(p: {
     for (const l of p.legs) {
       if (!l.transport || !TICKETED.has(l.transport) || (l.direction === 'back' && l.deferred)) continue
       const terminal = l.transport === 'air' ? 'فرودگاه' : l.transport === 'rail' ? 'ایستگاه قطار' : 'پایانه'
-      const pair: [string, string][] = l.direction === 'out'
-        ? [[`منزل ← ${terminal} (${l.origin || '—'})`, l.origin], [`${terminal} ← محل کار (${l.destination || '—'})`, l.destination]]
-        : [[`محل کار ← ${terminal} (${l.origin || '—'})`, l.origin], [`${terminal} ← منزل (${l.destination || '—'})`, l.destination]]
-      for (const [label, city] of pair) {
+      const pair: [string, string, 'home' | 'site'][] = l.direction === 'out'
+        ? [[`منزل ← ${terminal} (${l.origin || '—'})`, l.origin, 'home'], [`${terminal} ← محل مأموریت (${l.destination || '—'})`, l.destination, 'site']]
+        : [[`محل مأموریت ← ${terminal} (${l.origin || '—'})`, l.origin, 'site'], [`${terminal} ← منزل (${l.destination || '—'})`, l.destination, 'home']]
+      for (const [label, city, kind] of pair) {
         const { rate } = cityRate(year, city)
         if (!rate) missing.push(`نرخ ایاب‌وذهاب درون‌شهری «${city || '—'}» ثبت نشده است.`)
-        transfers.push({ direction: l.direction, label, city: city?.trim() ?? '', amount: rate?.transfer ?? 0 })
+        const amount = rate ? (kind === 'home' ? rate.transfer : rate.transfer_site ?? rate.transfer) : 0
+        transfers.push({ direction: l.direction, label, city: city?.trim() ?? '', amount, kind })
       }
     }
   }

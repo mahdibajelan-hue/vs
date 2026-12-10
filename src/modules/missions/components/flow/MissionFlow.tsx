@@ -6,7 +6,7 @@ import { useTravelStore } from '../../store/useTravelStore'
 import { missionStageTimes, STEPS, stepIndex, waitingOn } from '../../lib/workflow'
 import { durationText } from '../../lib/stageTimes'
 import { calculateFor, DIRECTION_LABEL, missingTickets } from '../../lib/travel'
-import { claimAmounts } from '../../lib/claim'
+import { claimAmounts, hasClaim } from '../../lib/claim'
 import { faNum, shamsi } from '../../lib/fa'
 import { tehranToday } from '../../lib/dailyLogs'
 import { baleNotifyIssue, issueTicketRequest, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
@@ -70,7 +70,10 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
           : m.status === 'ticketing' && isSup ? { step: 3, label: 'تهیه و ثبت بلیت / خودرو' }
             : ['approved', 'debrief', 'revision_requested'].includes(m.status) && isReq ? { step: 4, label: m.status === 'revision_requested' ? 'اصلاح گزارش بازدید' : 'گزارش شبانه و گزارش بازدید' }
               : m.status === 'report_review' && canApprove ? { step: 5, label: 'بررسی و امضای گزارش' }
-                : m.status === 'ready_for_claim' && isAA ? { step: 6, label: 'بررسی و امضای کلیم' } : null
+                : m.status === 'ready_for_claim' && isAA && (m.claimStage ?? 'calc') === 'calc' ? { step: 6, label: 'ثبت اقلام شخصی کلیم' }
+                  : m.status === 'ready_for_claim' && isReq && m.claimStage === 'requester' ? { step: 6, label: 'بررسی و امضای کلیم هزینه‌ها' }
+                    : m.status === 'ready_for_claim' && canApprove && m.claimStage === 'manager' ? { step: 6, label: 'بررسی و امضای کلیم' }
+                      : m.status === 'ready_for_claim' && isAA && m.claimStage === 'admin_affairs' ? { step: 6, label: 'ثبت در سامانهٔ نیروی انسانی و امضای کلیم' } : null
 
   function openStep(step: number, el: HTMLElement | null, req?: string) {
     // the report has its own page (with the executive's decision); only those who may read it get there
@@ -180,43 +183,60 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
         acts,
       }
     }
-    // step 6: the claim
+    // step 6: the claim — Administrative Affairs enter the personal items and send it; the applicant and the executive
+    // sign it (or return it); Administrative Affairs enter it in the HR system and sign last
     const acts: Act[] = []
-    if (m.status === 'ready_for_claim' && isAA && t) {
+    const stage = m.status === 'ready_for_claim' ? m.claimStage ?? 'calc' : null
+    if (stage === 'calc' && isAA && t) {
       acts.push({
-        key: 'sign', label: 'امضا و تأیید کلیم', icon: <FileSignature size={15} />, primary: true,
-        run: async (c) => {
-          // participants without a saved calculation get the computed one, then the claim is signed and approved
-          const ok = await run(async () => {
-            // every traveller's row is (re)saved with its amounts at today's rates, so the approved claim keeps its money
-            for (const p of t.participants) {
-              const row = t.allowances.find((a) => a.participantId === p.id)
-              const r = calculateFor(t.legs, t.tickets, p.id, t.rules)
-              if ('error' in r && !row) throw new Error(`${p.fullName}: ${r.error}`)
-              const computed = row?.computed ?? ('error' in r ? null : r.counts)!
-              const final = row?.final ?? computed
-              const amounts = claimAmounts({ counts: final, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates })
-              await saveAllowance({
-                missionId: m.id, participantId: p.id, computed, final, lodgingType: row?.lodgingType ?? null, reason: row?.reason ?? '',
-                explanation: row?.explanation ?? ('error' in r ? {} : { start: r.start, end: r.end, hours: r.hours, lines: r.lines, rules: t.rules }), amounts,
-              })
-            }
-            await signStep(m.id, 'approve_claim', c)
-          })
-          return ok
-        },
+        key: 'send', label: 'ارسال برای تأیید متقاضی', icon: <Send size={15} />, primary: true,
+        run: async (c) => run(async () => {
+          // every staff traveller's row is (re)saved with its amounts at today's rates, so the claim keeps its money
+          for (const p of t.participants.filter(hasClaim)) {
+            const row = t.allowances.find((a) => a.participantId === p.id)
+            const r = calculateFor(t.legs, t.tickets, p.id, t.rules)
+            if ('error' in r && !row) throw new Error(`${p.fullName}: ${r.error}`)
+            const computed = row?.computed ?? ('error' in r ? null : r.counts)!
+            const final = row?.final ?? computed
+            const amounts = claimAmounts({ counts: final, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates })
+            await saveAllowance({
+              missionId: m.id, participantId: p.id, computed, final, lodgingType: row?.lodgingType ?? null, reason: row?.reason ?? '',
+              explanation: row?.explanation ?? ('error' in r ? {} : { start: r.start, end: r.end, hours: r.hours, lines: r.lines, rules: t.rules }), amounts,
+            })
+          }
+          await signStep(m.id, 'claim_submit', c)
+        }),
       })
-      acts.push({ key: 'back', label: 'برگشت به مرحلهٔ قبل', icon: <Undo2 size={14} />, reason: 'دلیل برگشت', run: act('step_back') })
+    }
+    if (stage === 'requester' && isReq) {
+      acts.push({ key: 'sign', label: 'امضا و تأیید کلیم (متقاضی)', icon: <FileSignature size={15} />, primary: true, run: sign('claim_requester') })
+      acts.push({ key: 'return', label: 'برگشت به امور اداری', icon: <Undo2 size={14} />, reason: 'چه چیزی باید اصلاح شود؟', run: sign('claim_return') })
+    }
+    if (stage === 'manager' && canApprove) {
+      acts.push({ key: 'sign', label: 'امضا و تأیید کلیم (مجری طرح)', icon: <FileSignature size={15} />, primary: true, run: sign('claim_manager') })
+      acts.push({ key: 'return', label: 'برگشت به امور اداری', icon: <Undo2 size={14} />, reason: 'چه چیزی باید اصلاح شود؟', run: sign('claim_return') })
+    }
+    if (stage === 'admin_affairs' && isAA) {
+      acts.push({ key: 'sign', label: 'در سامانهٔ جامع نیروی انسانی ثبت شد — امضا و تأیید نهایی', icon: <FileSignature size={15} />, primary: true, run: sign('approve_claim') })
+      acts.push({ key: 'return', label: 'برگشت برای اصلاح اقلام', icon: <Undo2 size={14} />, reason: 'دلیل برگشت', run: sign('claim_return') })
+    }
+    if (stage && isAA) acts.push({ key: 'back', label: 'برگشت به مرحلهٔ قبل (گزارش)', icon: <Undo2 size={14} />, reason: 'دلیل برگشت', run: act('step_back') })
+    const STAGE_TEXT: Record<string, string> = {
+      calc: 'امور اداری اقلام شخصی را ثبت می‌کند و کلیم را برای تأیید متقاضی می‌فرستد.',
+      requester: 'منتظر بررسی و امضای متقاضی.',
+      manager: 'متقاضی تأیید کرد؛ منتظر امضای مجری طرح.',
+      admin_affairs: 'متقاضی و مجری طرح تأیید کردند؛ امور اداری پس از ثبت در سامانهٔ جامع نیروی انسانی امضا می‌کند.',
     }
     return {
       title: 'کلیم هزینه‌های مأموریت اداری', sub: m.claimedAt ? `تأیید ${shamsi(m.claimedAt)}` : undefined, print: () => go({ kind: 'print', id: m.id, doc: 'cost' }),
       body: t ? (
         <div className="flex flex-col gap-4">
-          {m.status === 'ready_for_claim' && isAA && (
+          {stage && <ClaimStages stage={stage} text={STAGE_TEXT[stage]} returned={stage === 'calc' ? m.adminComment : ''} />}
+          {stage === 'calc' && isAA && (
             <div className="ms-card p-4">
-              <p className="mb-1 text-[13px] font-extrabold">بررسی و اصلاح اقلام</p>
-              <p className="ms-muted mb-3 text-[11.5px] leading-6">محاسبهٔ خودکار است؛ اگر لازم است، اصلاح دستی با دلیل ثبت کنید و سپس پایین فرم «امضا و تأیید کلیم» را بزنید.</p>
-              <AllowancesPanel missionId={m.id} legs={t.legs} participants={t.participants} tickets={t.tickets} rows={t.allowances} rules={t.rules} canEdit canApprove={false} startDate={m.startDate} rates={t.rates} />
+              <p className="mb-1 text-[13px] font-extrabold">اقلام شخصی هر مسافر</p>
+              <p className="ms-muted mb-3 text-[11.5px] leading-6">سیستم تعداد وعده‌ها و اسکان مأموریت را شمرده است. در ردیف «شخصی» تعدادی را بنویسید که مسافر خودش پرداخت کرده؛ آنچه شرکت تأمین کرده پرداخت نمی‌شود و فقط اقلام شخصی در مبالغ حساب می‌شود. هر تغییر خودکار ذخیره می‌شود. سپس پایین فرم «ارسال برای تأیید متقاضی» را بزنید.</p>
+              <AllowancesPanel missionId={m.id} legs={t.legs} participants={t.participants} tickets={t.tickets} rows={t.allowances} rules={t.rules} canEdit startDate={m.startDate} rates={t.rates} />
             </div>
           )}
           <div className="ms-a4-wrap"><CostItemsPaper m={m} t={t} /></div>
@@ -271,5 +291,20 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
         </DocSheet>
       )}
     </>
+  )
+}
+
+/** where the claim is in its round */
+function ClaimStages({ stage, text, returned }: { stage: string; text: string; returned?: string }) {
+  const steps: [string, string][] = [['calc', 'امور اداری'], ['requester', 'متقاضی'], ['manager', 'مجری طرح'], ['admin_affairs', 'ثبت و امضای امور اداری']]
+  const at = steps.findIndex(([k]) => k === stage)
+  return (
+    <div className="ms-card p-4">
+      <ol className="ms-claim-steps" aria-label="مراحل تأیید کلیم">
+        {steps.map(([k, label], i) => <li key={k} className={i < at ? 'is-done' : i === at ? 'is-now' : ''} aria-current={i === at ? 'step' : undefined}>{label}</li>)}
+      </ol>
+      <p className="ms-ink2 mt-2 text-[12px] leading-6">{text}</p>
+      {returned && <p className="mt-1 text-[12px] leading-6" style={{ color: 'var(--ms-warn)' }}>برگشت خورده: {returned}</p>}
+    </div>
   )
 }
