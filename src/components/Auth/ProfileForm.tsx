@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Check, Loader2, User } from 'lucide-react'
+import { Camera, Check, ChevronDown, KeyRound, Loader2, PenLine, User } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { PasswordField } from './AuthGate'
@@ -26,6 +26,7 @@ export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSave
   const [passError, setPassError] = useState('')
   const [passInfo, setPassInfo] = useState('')
   const [savingPass, setSavingPass] = useState(false)
+  const [passOpen, setPassOpen] = useState(false)
 
   // Sample signature — printed under the user's mission reports. Saved on its own (not part of «ذخیره تغییرات»).
   const [signature, setSignature] = useState<string | null>(null)
@@ -135,89 +136,70 @@ export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSave
     setPassInfo('رمز عبور با موفقیت تغییر کرد')
     setNewPassword('')
     setConfirmPassword('')
+    setPassOpen(false)
   }
 
+  const initials = (fullName || profile.fullName || '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('')
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col items-center gap-2">
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-full border border-white/10 bg-white/5"
-        >
-          {avatarUrl ? (
-            <img src={avatarUrl} alt="" className="h-full w-full bg-white object-cover" />
-          ) : (
-            <span className="flex h-full w-full items-center justify-center">
-              <User size={28} className="text-muted" />
-            </span>
-          )}
-          <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-            {uploading ? <Loader2 size={16} className="animate-spin text-white" /> : <Camera size={16} className="text-white" />}
+    <div className="pf space-y-4">
+      {/* photo: a round frame with a coloured ring; the camera badge says it can be changed */}
+      <div className="flex flex-col items-center gap-1.5">
+        <button type="button" onClick={() => fileRef.current?.click()} className="pf-avatar" aria-label={avatarUrl ? 'تغییر عکس' : 'افزودن عکس'}>
+          <span className="pf-avatar-in">
+            {avatarUrl ? <img src={avatarUrl} alt="" /> : initials ? <b>{initials}</b> : <User size={30} aria-hidden />}
           </span>
+          <span className="pf-avatar-cam" aria-hidden>{uploading ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}</span>
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) handleAvatarPick(f)
-            e.target.value = ''
-          }}
-        />
-        <p className="text-[11px] text-muted">برای تغییر عکس کلیک کنید</p>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleAvatarPick(f); e.target.value = '' }} />
+        <p className="text-[11px] text-muted">{avatarUrl ? 'تغییر عکس' : 'افزودن عکس (اختیاری)'}</p>
       </div>
 
-      <label className="block">
-        <span className="mb-1 block text-xs text-secondary">نام و نام خانوادگی *</span>
-        <input value={fullName} onChange={(e) => setFullName(e.target.value)} className="input" placeholder="مثلاً مهدی باجلان" />
-      </label>
-      <label className="block">
-        <span className="mb-1 block text-xs text-secondary">سمت در پروژه *</span>
-        <input
-          value={positionTitle}
-          onChange={(e) => setPositionTitle(e.target.value)}
-          className="input"
-          placeholder="مثلاً سرپرست کارگاه، مدیر پروژه"
-        />
-      </label>
-      <label className="block">
-        <span className="mb-1 block text-xs text-secondary">شماره تماس</span>
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} className="input" placeholder="09xxxxxxxxx" dir="ltr" />
-      </label>
-      <div className="space-y-2 rounded-xl border border-white/10 p-3">
-        <p className="text-xs font-bold text-secondary">امضای نمونه</p>
-        <p className="text-[11px] leading-5 text-muted">
-          امضای شما پای گزارش‌های مأموریتی که ارسال می‌کنید درج می‌شود. بدون امضای ثبت‌شده، ارسال گزارش مأموریت ممکن نیست. فقط خودتان می‌توانید آن را ببینید یا تغییر دهید.
-        </p>
+      <section className="pf-card">
+        <label className="pf-field">
+          <span>نام و نام خانوادگی <i>*</i></span>
+          <input value={fullName} onChange={(e) => setFullName(e.target.value)} className="input" placeholder="مثلاً مهدی باجلان" />
+        </label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="pf-field">
+            <span>سمت در پروژه <i>*</i></span>
+            <input value={positionTitle} onChange={(e) => setPositionTitle(e.target.value)} className="input" placeholder="مثلاً ناظر کارگاهی" />
+          </label>
+          <label className="pf-field">
+            <span>شماره تماس</span>
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} className="input" placeholder="09xxxxxxxxx" dir="ltr" inputMode="tel" />
+          </label>
+        </div>
+      </section>
+
+      <section className="pf-card pf-card-sign">
+        <p className="pf-card-title"><PenLine size={14} aria-hidden /> امضای نمونه</p>
+        <p className="text-[11px] leading-5 text-muted">پای فرم‌ها و گزارش‌هایی که امضا می‌کنید درج می‌شود؛ فقط خودتان آن را می‌بینید.</p>
         {signatureLoaded ? <SignaturePad value={signature} onSave={handleSignature} saving={savingSignature} /> : <Loader2 size={14} className="animate-spin text-muted" />}
         {signatureError && <p className="text-xs text-red-400">{signatureError}</p>}
-      </div>
+      </section>
+
       {error && <p className="text-xs text-red-400">{error}</p>}
-      <button
-        onClick={submit}
-        disabled={saving}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-400 disabled:opacity-50 transition-colors"
-      >
+      <button onClick={submit} disabled={saving} className="pf-primary">
         {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
         {mode === 'forced' ? 'ذخیره و ادامه' : 'ذخیره تغییرات'}
       </button>
 
-      <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--border-soft)' }}>
-        <p className="text-xs font-bold text-secondary">تغییر رمز عبور</p>
-        <PasswordField label="رمز عبور جدید" value={newPassword} onChange={setNewPassword} placeholder="حداقل ۶ کاراکتر" />
-        <PasswordField label="تکرار رمز عبور جدید" value={confirmPassword} onChange={setConfirmPassword} />
-        {passError && <p className="text-xs text-red-400">{passError}</p>}
-        {passInfo && <p className="text-xs text-green-400">{passInfo}</p>}
-        <button
-          onClick={submitPassword}
-          disabled={savingPass || !newPassword}
-          className="w-full rounded-xl border border-white/10 px-5 py-2.5 text-sm font-medium text-secondary hover:bg-white/5 disabled:opacity-50 transition-colors"
-        >
-          {savingPass ? 'در حال ذخیره...' : 'تغییر رمز عبور'}
+      {/* the password was already chosen at the first sign-in: changing it stays one tap away, folded */}
+      <div className="pf-pass">
+        <button type="button" className="pf-pass-toggle" aria-expanded={passOpen} onClick={() => setPassOpen(!passOpen)}>
+          <KeyRound size={14} aria-hidden /> تغییر رمز عبور <ChevronDown size={14} className={passOpen ? 'rotate-180' : ''} aria-hidden />
         </button>
+        {passOpen && (
+          <div className="space-y-3 pt-3">
+            <PasswordField label="رمز عبور جدید" value={newPassword} onChange={setNewPassword} placeholder="حداقل ۶ کاراکتر" />
+            <PasswordField label="تکرار رمز عبور جدید" value={confirmPassword} onChange={setConfirmPassword} />
+            {passError && <p className="text-xs text-red-400">{passError}</p>}
+            <button onClick={submitPassword} disabled={savingPass || !newPassword} className="w-full rounded-xl border px-5 py-2.5 text-sm font-medium text-secondary hover:bg-white/5 disabled:opacity-50 transition-colors" style={{ borderColor: 'var(--border-soft)' }}>
+              {savingPass ? 'در حال ذخیره...' : 'ثبت رمز جدید'}
+            </button>
+          </div>
+        )}
+        {passInfo && <p className="pt-2 text-xs text-green-500">{passInfo}</p>}
       </div>
     </div>
   )

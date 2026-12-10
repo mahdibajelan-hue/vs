@@ -2237,3 +2237,37 @@ select option {
 .jdi-close { display: block; width: 100%; margin-top: 10px; padding: 10px; border-radius: 12px; border: 1px solid var(--border, rgba(148, 163, 184, .3)); background: transparent; color: inherit; font: inherit; }
 @keyframes jdi-up { from { transform: translate(-50%, 24px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .jdi-sheet { animation: none; } }
+
+/* ── profile form (first sign-in «تکمیل مشخصات» and «ویرایش پروفایل») ─────────────────────────────── */
+.pf-avatar { position: relative; width: 96px; height: 96px; border-radius: 50%; padding: 3px; cursor: pointer;
+  background: conic-gradient(from 210deg, var(--color-brand-400), #818cf8, #34d399, var(--color-brand-400));
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-brand-500, #0ea5e9) 70%, transparent);
+  transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.pf-avatar:hover { transform: translateY(-1px); }
+.pf-avatar:active { transform: scale(.97); }
+.pf-avatar:focus-visible { outline: 2px solid var(--color-brand-400); outline-offset: 3px; }
+.pf-avatar-in { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; overflow: hidden;
+  background: var(--bg-panel-solid); border: 3px solid var(--bg-panel-solid); color: var(--text-muted); }
+.pf-avatar-in img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.pf-avatar-in b { font-size: 26px; font-weight: 900; color: var(--color-brand-500, #0ea5e9); }
+.pf-avatar-cam { position: absolute; bottom: 2px; inset-inline-start: 2px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--color-brand-500, #0ea5e9); color: #fff; border: 2px solid var(--bg-panel-solid); box-shadow: 0 2px 6px rgb(0 0 0 / .2); }
+.pf-card { display: grid; gap: 12px; padding: 14px; border-radius: 18px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--color-brand-400) 11%, transparent), color-mix(in srgb, #818cf8 7%, transparent));
+  border: 1px solid color-mix(in srgb, var(--color-brand-400) 26%, transparent); }
+.pf-card-sign { background: linear-gradient(160deg, color-mix(in srgb, #34d399 10%, transparent), color-mix(in srgb, var(--color-brand-400) 6%, transparent));
+  border-color: color-mix(in srgb, #34d399 28%, transparent); gap: 8px; }
+.pf-card-title { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; color: var(--text-primary); }
+.pf-field { display: grid; gap: 4px; }
+.pf-field > span { font-size: 11.5px; font-weight: 700; color: var(--text-secondary); }
+.pf-field > span i { font-style: normal; color: #f87171; }
+.pf-primary { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; padding: 11px 20px; border-radius: 14px; font-size: 14px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, var(--color-brand-400), var(--color-brand-500, #0ea5e9) 55%, #6366f1);
+  box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--color-brand-500, #0ea5e9) 80%, transparent); transition: transform 160ms cubic-bezier(.23, 1, .32, 1), opacity 160ms; }
+.pf-primary:active { transform: scale(.98); }
+.pf-primary:disabled { opacity: .55; }
+.pf-pass { border-top: 1px solid var(--border-soft); padding-top: 10px; }
+.pf-pass-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-secondary); padding: 4px 2px; border-radius: 8px; }
+.pf-pass-toggle:hover { color: var(--text-primary); }
+.pf-pass-toggle svg:last-child { transition: transform 200ms cubic-bezier(.23, 1, .32, 1); }
+@media (prefers-reduced-motion: reduce) { .pf-avatar, .pf-primary, .pf-pass-toggle svg { transition: none; } }

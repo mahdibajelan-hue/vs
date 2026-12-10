@@ -74,34 +74,60 @@ export function SignaturePad({
     return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }
   }
 
-  const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId)
-    drawing.current = true
-    last.current = pos(e)
-    const ctx = e.currentTarget.getContext('2d')!
-    ctx.fillStyle = '#111'
-    ctx.beginPath()
-    ctx.arc(last.current.x, last.current.y, 1.6, 0, Math.PI * 2)
-    ctx.fill()
-    setHasInk(true)
-  }
-  const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawing.current || !last.current) return
-    const ctx = e.currentTarget.getContext('2d')!
-    const p = pos(e)
+  // Smooth, unbroken ink: each piece runs from the middle of the previous pair of points to the middle of the next,
+  // bending through the point between them. (Drawing from the raw point to the next midpoint left a gap behind every
+  // piece, so a quick stroke came out as a dashed line.)
+  const mid = useRef<{ x: number; y: number } | null>(null)
+  const pen = (ctx: CanvasRenderingContext2D) => {
     ctx.strokeStyle = '#111'
     ctx.lineWidth = 3
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.beginPath()
-    ctx.moveTo(last.current.x, last.current.y)
-    ctx.quadraticCurveTo(last.current.x, last.current.y, (last.current.x + p.x) / 2, (last.current.y + p.y) / 2)
-    ctx.stroke()
-    last.current = p
   }
-  const up = () => {
+  const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drawing.current = true
+    last.current = pos(e)
+    mid.current = last.current
+    const ctx = e.currentTarget.getContext('2d')!
+    ctx.fillStyle = '#111'
+    ctx.beginPath()
+    ctx.arc(last.current.x, last.current.y, 1.5, 0, Math.PI * 2)
+    ctx.fill()
+    setHasInk(true)
+  }
+  const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawing.current || !last.current || !mid.current) return
+    const ctx = e.currentTarget.getContext('2d')!
+    pen(ctx)
+    // every point the pointer passed since the last frame, not only the latest one
+    const native = e.nativeEvent as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] }
+    const events = native.getCoalescedEvents?.() ?? []
+    const r = e.currentTarget.getBoundingClientRect()
+    const points = (events.length ? events : [native]).map((ev) => ({ x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H }))
+    ctx.beginPath()
+    ctx.moveTo(mid.current.x, mid.current.y)
+    for (const p of points) {
+      const m = { x: (last.current.x + p.x) / 2, y: (last.current.y + p.y) / 2 }
+      ctx.quadraticCurveTo(last.current.x, last.current.y, m.x, m.y)
+      last.current = p
+      mid.current = m
+    }
+    ctx.stroke()
+  }
+  const up = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    // close the stroke: from the last midpoint to where the pointer was lifted
+    if (drawing.current && e && last.current && mid.current) {
+      const ctx = e.currentTarget.getContext('2d')!
+      pen(ctx)
+      ctx.beginPath()
+      ctx.moveTo(mid.current.x, mid.current.y)
+      ctx.lineTo(last.current.x, last.current.y)
+      ctx.stroke()
+    }
     drawing.current = false
     last.current = null
+    mid.current = null
   }
 
   const upload = (file: File) => {
@@ -172,8 +198,9 @@ export function SignaturePad({
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
-        className="w-full cursor-crosshair rounded-xl border border-dashed border-white/25 bg-white"
-        style={{ touchAction: 'none', aspectRatio: `${W} / ${H}` }}
+        className="w-full cursor-crosshair rounded-xl border bg-white"
+        // the frame is a light solid line: a dashed frame read as if the ink itself were dashed
+        style={{ touchAction: 'none', aspectRatio: `${W} / ${H}`, borderColor: 'rgba(15, 23, 42, 0.14)' }}
         aria-label="کادر امضا — با انگشت یا ماوس بکشید"
       />
       <p className="text-[11px] text-muted">با انگشت، قلم یا ماوس داخل کادر امضا کنید، یا تصویر امضای خود را بارگذاری کنید.</p>
