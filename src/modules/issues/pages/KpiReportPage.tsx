@@ -77,7 +77,7 @@ export function KpiReportPage({ onSelectIssue }: { onSelectIssue: (id: string) =
           <Ring value={k.onTimeClosure} color="#34d399" label="بستن به‌موقع (مؤثر)" />
           <Ring value={k.onTimeClosureOriginal} color="#2dd4bf" label="بستن به‌موقع (اولیه)" sub="اثر تمدیدها دیده می‌شود" />
           <Ring value={k.rootCauseCoverage} color="#38bdf8" label="پوشش علت ریشه‌ای" />
-          <Ring value={k.taskOnTime} color="#a78bfa" label="اقدام‌های به‌موقع" />
+          {sc.tasks.length > 0 && <Ring value={k.taskOnTime} color="#a78bfa" label="اقدام‌های به‌موقع" />}
           <Ring value={k.reopenRate} color="#fb7185" label="بازگشایی" sub="کمتر بهتر" />
           <Ring value={k.extensionRate} color="#f59e0b" label="تمدید" sub="کمتر بهتر" />
         </div>
@@ -86,7 +86,8 @@ export function KpiReportPage({ onSelectIssue }: { onSelectIssue: (id: string) =
       <div className="im-chart-grid" style={{ marginBottom: 14 }}>
         <div className="im-card im-chart-card"><div className="im-section-title">مسائل فعال به تفکیک مرحله</div><Donut slices={stageSlices} centerLabel="مسئلهٔ فعال" /></div>
         <div className="im-card im-chart-card"><div className="im-section-title">شدت مسائل فعال</div><Donut slices={sevSlices} centerLabel="مسئلهٔ فعال" /></div>
-        <div className="im-card im-chart-card"><div className="im-section-title">وضعیت اقدام‌ها</div><Donut slices={taskSlices} centerLabel="اقدام" /></div>
+        {/* no actions recorded yet: an empty donut only says «0» */}
+        {sc.tasks.length > 0 && <div className="im-card im-chart-card"><div className="im-section-title">وضعیت اقدام‌ها</div><Donut slices={taskSlices} centerLabel="اقدام" /></div>}
       </div>
 
       <div className="im-chart-grid" style={{ marginBottom: 14 }}>

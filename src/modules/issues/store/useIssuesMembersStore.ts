@@ -41,29 +41,36 @@ export const useIssuesMembersStore = create<IssuesMembersState>()((set, get) => 
     const ids = projectIds.filter((id) => !get().loading[id])
     if (!ids.length) return
     set((s) => ({ loading: { ...s.loading, ...Object.fromEntries(ids.map((id) => [id, true])) } }))
-    const [legacy, people] = await Promise.all([
+    const [legacy, people, managed] = await Promise.all([
       supabase.from('im_project_members').select('project_id, user_id, role').in('project_id', ids),
       supabase.rpc('im_people_many', { p_projects: ids }),
+      supabase.rpc('im_my_managed', { p_projects: ids }),
     ])
+    // the projects I manage (added as admin here, or project manager / executive in «ساختار و تیم»): I am «admin» there
+    const me = useAuthStore.getState().profile?.id
+    const mine = new Set(((managed.data ?? []) as unknown[]).map((x) => String(typeof x === 'object' && x ? Object.values(x)[0] : x)))
     const rolesBy = new Map<string, Map<string, ImUserRole>>()
     for (const r of (legacy.data ?? []) as { project_id: string; user_id: string; role: ImUserRole }[]) { const m = rolesBy.get(r.project_id) ?? new Map(); m.set(r.user_id, r.role); rolesBy.set(r.project_id, m) }
     const next: Record<string, ImProjectMember[]> = Object.fromEntries(ids.map((id) => [id, []]))
     for (const p of (people.data ?? []) as (PeopleRow & { project_id: string })[]) {
-      next[p.project_id]?.push({ userId: p.id, email: p.email ?? '', fullName: p.full_name ?? '', position: p.position_title ?? '', organization: p.organization ?? '', projectRoles: p.project_roles ?? [], role: p.is_admin ? 'admin' : rolesBy.get(p.project_id)?.get(p.id) ?? 'pursuer' })
+      next[p.project_id]?.push({ userId: p.id, email: p.email ?? '', fullName: p.full_name ?? '', position: p.position_title ?? '', organization: p.organization ?? '', projectRoles: p.project_roles ?? [], role: p.is_admin || (p.id === me && mine.has(p.project_id)) ? 'admin' : rolesBy.get(p.project_id)?.get(p.id) ?? 'pursuer' })
     }
     set((s) => ({ membersByProject: { ...s.membersByProject, ...next }, loading: { ...s.loading, ...Object.fromEntries(ids.map((id) => [id, false])) } }))
   },
 
   fetchForProject: async (projectId) => {
     set((s) => ({ loading: { ...s.loading, [projectId]: true } }))
-    const [people, legacy] = await Promise.all([
+    const [people, legacy, managed] = await Promise.all([
       supabase.rpc('im_people', { p_project: projectId }),
       supabase.from('im_project_members').select('user_id, role').eq('project_id', projectId),
+      supabase.rpc('im_my_managed', { p_projects: [projectId] }),
     ])
+    const me = useAuthStore.getState().profile?.id
+    const iManage = ((managed.data ?? []) as unknown[]).length > 0
     const legacyRole = new Map(((legacy.data ?? []) as { user_id: string; role: ImUserRole }[]).map((r) => [r.user_id, r.role]))
     const members: ImProjectMember[] = ((people.data ?? []) as PeopleRow[]).map((p) => ({
       userId: p.id, email: p.email ?? '', fullName: p.full_name ?? '', position: p.position_title ?? '', organization: p.organization ?? '', projectRoles: p.project_roles ?? [],
-      role: p.is_admin ? 'admin' : legacyRole.get(p.id) ?? 'pursuer',
+      role: p.is_admin || (p.id === me && iManage) ? 'admin' : legacyRole.get(p.id) ?? 'pursuer',
     }))
     set((s) => ({ membersByProject: { ...s.membersByProject, [projectId]: members }, loading: { ...s.loading, [projectId]: false } }))
   },

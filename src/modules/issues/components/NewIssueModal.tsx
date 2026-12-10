@@ -22,7 +22,7 @@ const digits = (v: string) => Number(toEn(v).replace(/[^\d]/g, '')) || 0
 const sep = (n: number) => (n ? n.toLocaleString('en-US') : '')
 
 const LV = [[0, 'ندارد'], [1, 'کم'], [2, 'متوسط'], [3, 'زیاد']] as const
-type FieldKey = 'project' | 'title' | 'category' | 'days'
+type FieldKey = 'project' | 'title' | 'category' | 'days' | 'pursuer'
 
 /** Registration form: every required field is marked, a missing/invalid one is explained under the field itself and stays editable. */
 export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaultProjectId: string | null; onClose: () => void; onCreated?: (id: string) => void }) {
@@ -47,6 +47,9 @@ export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaul
   const [followUpId, setFollowUpId] = useState('')
   const [pursuerId, setPursuerId] = useState('')
   const [approverId, setApproverId] = useState('')
+  // the first action, in the same form: most issues are followed without separate actions unless asking for one is this easy
+  const [firstAction, setFirstAction] = useState('')
+  const [firstDays, setFirstDays] = useState(3)
   const [severity, setSeverity] = useState<ImIssuePriority>('medium')
   const [urgency, setUrgency] = useState<ImIssuePriority>('medium')
   const [days, setDays] = useState(7)
@@ -62,7 +65,7 @@ export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaul
   const fetchLessons = useKnowledgeStore((s) => s.fetchAll)
   const [prop, setProp] = useState<Awaited<ReturnType<typeof suggestIssue>> | null>(null)
   const [propBusy, setPropBusy] = useState(false)
-  const refs = { project: useRef<HTMLSelectElement>(null), title: useRef<HTMLInputElement>(null), category: useRef<HTMLSelectElement>(null), days: useRef<HTMLInputElement>(null) }
+  const refs = { project: useRef<HTMLSelectElement>(null), title: useRef<HTMLInputElement>(null), category: useRef<HTMLSelectElement>(null), days: useRef<HTMLInputElement>(null), pursuer: useRef<HTMLSelectElement>(null) }
 
   useEffect(() => { if (!lessonsLoaded) fetchLessons() }, [lessonsLoaded, fetchLessons])
   useEffect(() => { if (!cfg.loaded) cfg.fetch() }, [cfg])
@@ -112,6 +115,8 @@ export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaul
     if (title.trim().length < 4) e.title = title.trim() ? 'عنوان دست‌کم ۴ نویسه باشد' : 'عنوان مسئله را بنویسید'
     if (!category) e.category = 'دسته را انتخاب کنید (قوانین بستن بر اساس دسته اعمال می‌شود)'
     if (!Number.isFinite(days) || days < 1 || days > 365) e.days = 'مهلت باید بین ۱ تا ۳۶۵ روز باشد'
+    // without someone responsible no alert reaches anyone: the late report showed a 150-day issue with nobody on it
+    if (!pursuerId) e.pursuer = 'مسئول انجام را انتخاب کنید (هشدارها و پیگیری به او می‌رسد)'
     return e
   }
 
@@ -119,7 +124,7 @@ export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaul
     setServerError('')
     const e = validate()
     setErrors(e)
-    const first = (['project', 'title', 'category', 'days'] as FieldKey[]).find((k) => e[k])
+    const first = (['project', 'title', 'category', 'days', 'pursuer'] as FieldKey[]).find((k) => e[k])
     if (first) { refs[first].current?.focus(); refs[first].current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return }
     setBusy(true)
     const r = await createIssueV2(projectId, {
@@ -132,6 +137,10 @@ export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaul
     if (t) for (const task of t.tasks) {
       const due = new Date(Date.now() + task.offset_days * 86400000).toISOString().slice(0, 10)
       await addTask(r.id, { title: task.title, executorId: pursuerId || null, approverId: approverId || null, dueDate: due })
+    }
+    if (firstAction.trim()) {
+      const due = new Date(Date.now() + Math.max(1, firstDays) * 86400000).toISOString().slice(0, 10)
+      await addTask(r.id, { title: firstAction.trim(), executorId: pursuerId || null, approverId: approverId || null, dueDate: due })
     }
     setBusy(false)
     onCreated?.(r.id)
@@ -231,10 +240,20 @@ export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaul
                 <div className="im-field"><label htmlFor="ni-fol">پیگیری‌کننده</label>{person(followUpId, setFollowUpId, undefined, 'ni-fol')}</div>
               </div>
               <div className="im-row">
-                <div className="im-field" style={{ marginBottom: 0 }}><label htmlFor="ni-pur">مسئول انجام</label>{person(pursuerId, setPursuerId, undefined, 'ni-pur')}</div>
+                <div className="im-field" style={{ marginBottom: 0 }}><label htmlFor="ni-pur">مسئول انجام *</label>
+                  <select id="ni-pur" ref={refs.pursuer} value={pursuerId} aria-invalid={!!errors.pursuer} onChange={(e) => { setPursuerId(e.target.value); clear('pursuer') }}><option value="">— انتخاب کنید —</option>{members.map((m) => <option key={m.userId} value={m.userId}>{label(m)}</option>)}</select>
+                  {errors.pursuer && <div className="im-err">{errors.pursuer}</div>}</div>
                 <div className="im-field" style={{ marginBottom: 0 }}><label htmlFor="ni-app">مسئول تأیید</label>{person(approverId, setApproverId, undefined, 'ni-app')}</div>
               </div>
               {projectId && members.length === 0 && <div className="im-helper" style={{ marginTop: 8 }}>کاربری با دسترسی به این پروژه یافت نشد؛ در «مدیریت کاربران» دسترسی پروژه را تعریف کنید.</div>}
+            </div>
+
+            <div className="im-card-flat" style={{ marginBottom: 14 }}>
+              <div className="im-section-title" style={{ marginBottom: 8 }}>اولین اقدام <span className="im-helper">اختیاری · به مسئول انجام سپرده می‌شود</span></div>
+              <div className="im-row">
+                <div className="im-field" style={{ marginBottom: 0, flex: 3 }}><label htmlFor="ni-act">چه کاری باید انجام شود؟</label><input id="ni-act" value={firstAction} onChange={(e) => setFirstAction(e.target.value)} placeholder="مثلاً: مکاتبه با مشاور برای تأیید نقشه‌ها" /></div>
+                <div className="im-field" style={{ marginBottom: 0, flex: 1 }}><label htmlFor="ni-act-d">تا چند روز</label><input id="ni-act-d" type="number" min={1} max={90} value={firstDays} onChange={(e) => setFirstDays(parseInt(e.target.value) || 1)} /></div>
+              </div>
             </div>
 
             <div className="im-field"><label htmlFor="ni-crit">معیار پذیرش (رفع واقعی یعنی چه؟)</label><textarea id="ni-crit" style={{ minHeight: 56 }} value={criteria} onChange={(e) => setCriteria(e.target.value)} placeholder="بدون معیار پذیرش، مسئله بسته نمی‌شود" /></div>

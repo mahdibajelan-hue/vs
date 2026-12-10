@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bookmark, Download, Printer, LayoutList, Columns3, GanttChart, Plus, Search, Sparkles, Upload } from 'lucide-react'
+import { Bookmark, Download, Printer, LayoutList, Columns3, GanttChart, Plus, Search, Sparkles, SlidersHorizontal, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { formatJalali } from '../../../lib/jalali'
@@ -27,6 +27,7 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
   const cfg = useIssueConfigStore()
   const users = useUserDirectory()
   const me = useAuthStore((s) => s.profile?.id)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [view, setView] = useState<View>('table')
   const [f, setF] = useState<IssueFilter>({ ...EMPTY_FILTER, ...(lockedProjectId ? { projectId: lockedProjectId } : {}), ...initialFilter })
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'due', dir: 1 })
@@ -104,6 +105,11 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
         </div>
       </div>
 
+      {/* on a phone the filters fold behind one button, so the list starts on the first screen */}
+      <button type="button" className="im-btn im-btn-ghost im-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
+        <SlidersHorizontal size={14} aria-hidden /> فیلترها{activeCount > 0 ? ` (${activeCount})` : ''}
+      </button>
+      <div className={`im-filters-box${filtersOpen ? ' open' : ''}`}>
       <div className="im-actions" style={{ marginBottom: 10 }}>
         <div style={{ position: 'relative', flex: '1 1 320px' }}>
           <Sparkles size={14} style={{ position: 'absolute', right: 11, top: 12, color: 'var(--im-amber)' }} />
@@ -136,9 +142,22 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
           </span>
         ))}
       </div>
+      </div>
 
       {list.length === 0 ? <div className="im-empty"><div className="im-big">🔍</div>مسئله‌ای با این فیلترها یافت نشد</div> : view === 'table' ? (
-        <div className="im-table-wrap">
+        <>
+        {/* phone: one card per issue (the table squeezes to unreadable columns) */}
+        <div className="im-reg-cards">
+          {list.map((i) => (
+            <button key={i.id} className="im-reg-card" onClick={() => onSelectIssue(i.id)}>
+              <span className="im-reg-card-top"><IssueCode issue={i} /><SeverityChip level={i.severity ?? i.priority} /><StageChip stage={stageOf(i)} /></span>
+              <b>{i.title}</b>
+              <span className="im-helper">{projectName(i.projectId)}</span>
+              <span className="im-reg-card-foot"><span>{users.name(i.pursuerId ?? i.followUpId) || 'بدون مسئول'}</span><span>{formatJalali(effectiveDue(i))} <SlaBadge issue={i} /></span></span>
+            </button>
+          ))}
+        </div>
+        <div className="im-table-wrap im-reg-table">
           <table className="im-table">
             <thead><tr>
               <th onClick={() => sortBy('code')}>شناسه{arrow('code')}</th><th onClick={() => sortBy('title')}>عنوان{arrow('title')}</th>
@@ -161,6 +180,7 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
             </tbody>
           </table>
         </div>
+        </>
       ) : view === 'kanban' ? (
         <Kanban list={list} onSelect={onSelectIssue} users={users.name} />
       ) : (

@@ -55,3 +55,6 @@ supabase/access/004_same_project_data_for_all.sql
 supabase/issue_mgmt/024_bale_messenger.sql
 supabase/issue_mgmt/025_delivery_report.sql
 supabase/issue_mgmt/026_write_by_role.sql
+supabase/issue_mgmt/027_team_managers.sql
+supabase/issue_mgmt/028_quieter_alerts.sql
+supabase/issue_mgmt/029_demo_duplicates.sql

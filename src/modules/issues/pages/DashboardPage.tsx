@@ -65,7 +65,10 @@ export function DashboardPage({ onSelectIssue, onOpenRegister, onOpenMyWork }: {
             <button onClick={() => onOpenRegister({ severity: 'critical' })}><Kpi index={2} icon={ShieldAlert} color="#dc2626" label="بحرانی فعال" value={fmt(active.filter((i) => priorityRank(i.severity ?? i.priority) >= 4).length)} /></button>
             <button onClick={() => onOpenRegister({ blockedOnly: true })}><Kpi index={3} icon={Hourglass} color="#8b5cf6" label="مسدود (منتظر تصمیم/منبع)" value={fmt(kpi.blockedCount)} tone={kpi.blockedCount ? 'warn' : 'good'} hint={def('blockedCount')} /></button>
             <Kpi index={4} icon={net >= 0 ? TrendingUp : TrendingDown} color={net >= 0 ? '#22c55e' : '#ef4444'} label="جریان خالص ۳۰ روز" value={`${net > 0 ? '+' : ''}${net}`} tone={net >= 0 ? 'good' : 'bad'} hint={def('backlogNetFlow')} />
-            <Kpi index={5} icon={ListChecks} color="#0ea5e9" label="منتظر تأیید مستقل" value={fmt(kpi.pendingVerification)} hint={def('pendingVerification')} />
+            {/* while no actions are recorded, the sixth tile shows what blocks alerts instead: issues nobody is responsible for */}
+            {tasks.length > 0
+              ? <Kpi index={5} icon={ListChecks} color="#0ea5e9" label="منتظر تأیید مستقل" value={fmt(kpi.pendingVerification)} hint={def('pendingVerification')} />
+              : <Kpi index={5} icon={UserX} color="#f59e0b" label="بدون مسئول انجام" value={fmt(active.filter((i) => !i.pursuerId).length)} tone={active.some((i) => !i.pursuerId) ? 'warn' : 'good'} />}
           </div>
 
           <div className="im-card" style={{ marginBottom: 14 }}>

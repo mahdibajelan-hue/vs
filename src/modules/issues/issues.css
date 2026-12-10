@@ -466,3 +466,22 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
 .im-dr-ch.wait { color: var(--im-amber); border-color: color-mix(in srgb, var(--im-amber) 40%, transparent); }
 .im-dr-ch.no { color: var(--im-coral); border-color: color-mix(in srgb, var(--im-coral) 40%, transparent); }
 @media (max-width: 640px) { .im-dr-bar select { flex: 1 1 140px; } .im-dr-head { grid-template-columns: minmax(0, 1fr) auto; } .im-dr-code { grid-column: 1 / -1; } }
+
+/* views that share one tab («برج کنترل», «پیگیری») */
+.im-subviews { padding: 14px clamp(14px, 2.4vw, 28px) 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+.im-subviews::-webkit-scrollbar { display: none; }
+.im-subviews .im-seg button { white-space: nowrap; }
+
+/* register on a phone: filters fold, one card per issue */
+.im-filter-toggle { display: none; margin-bottom: 10px; }
+.im-reg-cards { display: none; }
+@media (max-width: 640px) {
+  .im-filter-toggle { display: inline-flex; }
+  .im-filters-box:not(.open) { display: none; }
+  .im-reg-table { display: none; }
+  .im-reg-cards { display: grid; gap: 8px; }
+  .im-reg-card { display: grid; gap: 5px; text-align: right; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--im-line); background: var(--im-panel); color: var(--im-text); font: inherit; cursor: pointer; }
+  .im-reg-card b { font-size: 14px; line-height: 1.7; }
+  .im-reg-card-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .im-reg-card-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--im-muted); flex-wrap: wrap; }
+}

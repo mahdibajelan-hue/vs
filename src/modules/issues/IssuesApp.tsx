@@ -1,7 +1,8 @@
 import { useModuleStore } from '../../store/useModuleStore'
+import { useAuthStore } from '../../store/useAuthStore'
 import { PortfolioViewButton } from '../../components/common/PortfolioViewButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, BookOpen, Building2, Plus, Telescope, Bell, CalendarDays, CircleHelp, ClipboardCheck, Gauge, Home, ListChecks, Loader2, OctagonAlert, PieChart, Scale, Settings2, Workflow } from 'lucide-react'
+import { BookOpen, Plus, Bell, CalendarDays, ClipboardCheck, Gauge, ListChecks, Loader2, OctagonAlert, Scale, Settings2, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
 import { useDeepLinkStore } from '../../store/useDeepLinkStore'
@@ -13,7 +14,6 @@ import { useIssuesMembersStore } from './store/useIssuesMembersStore'
 import { useIssueWorkStore } from './store/useIssueWorkStore'
 import { useIssueConfigStore } from './store/useIssueConfigStore'
 import { useDecisionStore } from './store/useDecisionStore'
-import { HubPage } from './pages/HubPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -41,23 +41,24 @@ import { NavScroller } from '../../components/common/NavScroller'
 export type Tab = 'home' | 'issues' | 'tracking' | 'calendar' | 'mywork' | 'decisions' | 'tower' | 'kpi' | 'insights' | 'notifications' | 'knowledge' | 'projects' | 'report' | 'portfolio' | 'settings' | 'help'
 type DrawerTab = 'overview' | 'tasks' | 'extensions' | 'decisions'
 
-const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; help: HelpKey }[] = [
-  { id: 'home', label: 'خانه', icon: Home, color: '#f59e0b', help: 'hub' },
-  { id: 'issues', label: 'مسائل', icon: OctagonAlert, color: '#f97316', help: 'issues' },
-  { id: 'tracking', label: 'پیگیری یکپارچه', icon: ListChecks, color: '#0ea5e9', help: 'tracking' },
-  { id: 'calendar', label: 'تقویم کاری', icon: CalendarDays, color: '#eab308', help: 'calendar' },
+const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; help: HelpKey; managers?: boolean }[] = [
   { id: 'mywork', label: 'کارهای من', icon: ClipboardCheck, color: '#ef4444', help: 'mywork' },
+  { id: 'issues', label: 'مسائل', icon: OctagonAlert, color: '#f97316', help: 'issues' },
+  { id: 'tracking', label: 'پیگیری', icon: ListChecks, color: '#0ea5e9', help: 'tracking' },
+  { id: 'calendar', label: 'تقویم کاری', icon: CalendarDays, color: '#eab308', help: 'calendar' },
   { id: 'decisions', label: 'تصمیم‌ها', icon: Scale, color: '#8b5cf6', help: 'decisions' },
   { id: 'tower', label: 'برج کنترل', icon: Gauge, color: '#6366f1', help: 'tower' },
-  { id: 'kpi', label: 'شاخص‌ها', icon: PieChart, color: '#22c55e', help: 'kpi' },
-  { id: 'insights', label: 'هوش پورتفولیو', icon: Telescope, color: '#14b8a6', help: 'insights' },
-  { id: 'notifications', label: 'اعلان و تشدید', icon: Bell, color: '#f43f5e', help: 'notifications' },
   { id: 'knowledge', label: 'دانش', icon: BookOpen, color: '#ec4899', help: 'knowledge' },
-  { id: 'projects', label: 'پروژه‌ها', icon: Building2, color: '#0891b2', help: 'projects' },
-  { id: 'report', label: 'گزارش تأخیر', icon: BarChart3, color: '#fb923c', help: 'lateReport' },
-  { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#94a3b8', help: 'settings' },
-  { id: 'help', label: 'راهنما', icon: CircleHelp, color: '#64748b', help: 'hub' },
+  { id: 'notifications', label: 'اعلان و تشدید', icon: Bell, color: '#f43f5e', help: 'notifications' },
+  { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#94a3b8', help: 'settings', managers: true },
 ]
+/** pages without a tab of their own: the guide (header button), the project list, and old links to merged pages */
+const HIDDEN: { id: Tab; help: HelpKey }[] = [{ id: 'help', help: 'hub' }, { id: 'projects', help: 'projects' }, { id: 'portfolio', help: 'hub' }]
+/** where the old tabs went (a remembered or linked tab still lands on the right page) */
+const MOVED: Partial<Record<Tab, { tab: Tab; sub?: string }>> = {
+  home: { tab: 'mywork' }, kpi: { tab: 'tower', sub: 'kpi' }, insights: { tab: 'tower', sub: 'insights' }, report: { tab: 'tracking', sub: 'late' },
+}
+const KNOWN = (t: unknown): t is Tab => typeof t === 'string' && (NAV.some((x) => x.id === t) || HIDDEN.some((x) => x.id === t) || t in MOVED)
 
 /** مدیریت موانع و اقدامات — Issue & Task Management. Users, projects and access come from the central platform. */
 export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
@@ -73,7 +74,11 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
   const cfgLoaded = useIssueConfigStore((s) => s.loaded)
   const fetchCfg = useIssueConfigStore((s) => s.fetch)
   const fetchDecisions = useDecisionStore((s) => s.fetchAll)
-  const [tab, setTab] = useRemembered<Tab>('tab', () => { const t = useModuleStore.getState().takeEntryTab(); return NAV.some((n) => n.id === t) ? (t as Tab) : 'home' }, (v) => typeof v === 'string' && NAV.some((x) => x.id === v), 'tab')
+  const [rawTab, setRawTab] = useRemembered<Tab>('tab', () => { const t = useModuleStore.getState().takeEntryTab(); return KNOWN(t) ? t : 'mywork' }, KNOWN, 'tab')
+  const [towerView, setTowerView] = useState<'manage' | 'kpi' | 'insights'>(() => (MOVED[rawTab]?.sub as 'kpi' | 'insights') ?? 'manage')
+  const [trackView, setTrackView] = useState<'all' | 'late'>(() => (MOVED[rawTab]?.sub === 'late' ? 'late' : 'all'))
+  const tab: Tab = MOVED[rawTab]?.tab ?? rawTab
+  const setTab = (t: Tab) => { const m = MOVED[t]; if (m?.sub && m.tab === 'tower') setTowerView(m.sub as 'kpi' | 'insights'); if (m?.sub === 'late') setTrackView('late'); setRawTab(m?.tab ?? t) }
   const [newIssueProjectId, setNewIssueProjectId] = useState<string | null | 'pick'>(null)
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null)
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('overview')
@@ -125,10 +130,13 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, pendingLink, clearLink])
 
-  const cur = useMemo(() => NAV.find((n) => n.id === tab)!, [tab])
+  const cur = useMemo(() => NAV.find((n) => n.id === tab) ?? HIDDEN.find((n) => n.id === tab) ?? NAV[0], [tab])
+  // settings are for the people who run a project here (and the system admin)
+  const me = useAuthStore((st) => st.profile?.id)
+  const platformAdmin = useAuthStore((st) => !!st.profile?.isAdmin)
+  const isManager = platformAdmin || Object.values(membersByProject).some((ms) => ms.some((m) => m.userId === me && m.role === 'admin'))
   useEffect(() => { resetModuleScroll(); revealTab('.im-nav-tab[aria-selected="true"]') }, [tab])
 
-  const go = (t: Tab) => setTab(t)
 
   return (
     <div className="im-root" dir="rtl">
@@ -151,12 +159,12 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
             {locked && <PortfolioViewButton module="issues" tab="portfolio" />}
             {tab !== 'help' && <HelpButton topic={cur.help} label="راهنمای این بخش" />}
             <button className="im-btn im-btn-primary im-btn-lg im-head-new" onClick={() => openNew()}><Plus size={18} strokeWidth={2.6} /> مسئلهٔ جدید</button>
-            <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setTab(tab === 'help' ? 'home' : 'help')} guideActive={tab === 'help'} />
+            <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setTab(tab === 'help' ? 'mywork' : 'help')} guideActive={tab === 'help'} />
           </div>
         </div>
         <NavScroller label="بخش‌های مدیریت موانع و اقدامات"><nav className="im-nav" role="tablist" aria-label="بخش‌های مدیریت موانع و اقدامات">
           {/* inside one project the portfolio-wide tabs live in the portfolio view instead */}
-          {NAV.filter((n) => !locked || (n.id !== 'insights' && n.id !== 'portfolio' && n.id !== 'projects')).map((n) => (
+          {NAV.filter((n) => !n.managers || isManager).map((n) => (
             <button key={n.id} role="tab" aria-selected={tab === n.id} className="im-nav-tab" style={{ ['--c' as string]: n.color }} onClick={() => setTab(n.id)}>
               <n.icon size={15} aria-hidden />{n.label}
             </button>
@@ -174,20 +182,24 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
             <div style={{ display: 'flex', justifyContent: 'center' }}><Loader2 size={20} className="animate-spin" style={{ color: 'var(--im-accent)' }} aria-label="در حال بارگذاری" /></div>
           </div>
         ) : (
-          <div key={tab + (tab === 'issues' ? registerKey : '')}>
-            {tab === 'home' && <HubPage onGo={go} />}
-            {tab === 'issues' && <RegisterPage onSelectIssue={openIssue} onNewIssue={() => openNew()} initialFilter={registerFilter} />}
-            {tab === 'tracking' && <TrackingPage onOpen={openIssue} />}
-            {tab === 'calendar' && <CalendarPage onOpen={openIssue} />}
+          <div key={tab + (tab === 'issues' ? registerKey : '') + (tab === 'tower' ? towerView : '') + (tab === 'tracking' ? trackView : '')}>
             {tab === 'mywork' && <MyWorkPage onOpen={openIssue} />}
+            {tab === 'issues' && <RegisterPage onSelectIssue={openIssue} onNewIssue={() => openNew()} initialFilter={registerFilter} />}
+            {tab === 'tracking' && <>
+              <SubViews value={trackView} onChange={setTrackView} items={[['all', 'همهٔ موارد'], ['late', 'گزارش تأخیر (قابل چاپ)']]} />
+              {trackView === 'all' ? <TrackingPage onOpen={openIssue} /> : <div className="im-page"><ReportPage onSelectIssue={openIssue} /></div>}
+            </>}
+            {tab === 'calendar' && <CalendarPage onOpen={openIssue} />}
             {tab === 'decisions' && <DecisionsPage onOpenIssue={(id) => openIssue(id, 'decisions')} />}
-            {tab === 'tower' && <DashboardPage onSelectIssue={openIssue} onOpenMyWork={() => setTab('mywork')} onOpenRegister={(f) => goRegister({ stage: 'active', ...f })} />}
-            {tab === 'kpi' && <KpiReportPage onSelectIssue={openIssue} />}
-            {tab === 'insights' && <PortfolioInsightsPage onSelectIssue={openIssue} />}
+            {tab === 'tower' && <>
+              <SubViews value={towerView} onChange={setTowerView} items={[['manage', 'نمای مدیریتی'], ['kpi', 'شاخص‌ها و نمودارها'], ...(locked ? [] : [['insights', 'هوش پورتفولیو'] as [string, string]])]} />
+              {towerView === 'kpi' ? <KpiReportPage onSelectIssue={openIssue} />
+                : towerView === 'insights' && !locked ? <PortfolioInsightsPage onSelectIssue={openIssue} />
+                : <DashboardPage onSelectIssue={openIssue} onOpenMyWork={() => setTab('mywork')} onOpenRegister={(f) => goRegister({ stage: 'active', ...f })} />}
+            </>}
             {tab === 'notifications' && <NotificationsPage />}
             {tab === 'knowledge' && <KnowledgePage onOpenIssue={openIssue} />}
             {tab === 'projects' && <ProjectsPage onOpenProject={(id) => { setScope(id); setTab('tracking') }} />}
-            {tab === 'report' && <div className="im-page"><ReportPage onSelectIssue={openIssue} /></div>}
             {tab === 'portfolio' && <div className="im-page"><MovedToPortfolio /></div>}
             {tab === 'settings' && <SettingsPage />}
             {tab === 'help' && <HelpPage />}
@@ -202,6 +214,15 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
       )}
       {selectedIssueId && <IssueDrawer key={selectedIssueId + drawerTab} issueId={selectedIssueId} initialTab={drawerTab} onClose={() => setSelectedIssueId(null)} />}
     </div>
+  )
+}
+
+/** the views that share one tab (e.g. «برج کنترل»: management view, indicators, portfolio intelligence) */
+function SubViews<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [string, string][] }) {
+  return (
+    <div className="im-subviews"><div className="im-seg" role="tablist">
+      {items.map(([id, label]) => <button key={id} role="tab" aria-selected={value === id} className={value === id ? 'on' : ''} onClick={() => onChange(id as T)}>{label}</button>)}
+    </div></div>
   )
 }
 
