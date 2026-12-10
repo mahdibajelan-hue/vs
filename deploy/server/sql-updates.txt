@@ -53,3 +53,4 @@ supabase/supervision/015_member_own_view.sql
 supabase/access/003_farin_piping_label.sql
 supabase/access/004_same_project_data_for_all.sql
 supabase/issue_mgmt/024_bale_messenger.sql
+supabase/issue_mgmt/025_delivery_report.sql

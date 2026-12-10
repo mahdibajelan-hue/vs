@@ -3,6 +3,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useIssuesStore } from '../store/useIssuesStore'
 import { BaleIssueConnect } from './BaleIssueConnect'
+import { DeliveryReport } from './DeliveryReport'
 
 interface Prefs { in_app: boolean; email: boolean; sms: boolean; push: boolean; messenger: boolean; quiet_start: number | null; quiet_end: number | null; muted_projects: string[]; contact: { phone?: string; messenger_id?: string } }
 interface Rule { key: string; name: string; description: string; recipients: string[]; escalate_to: string[]; channels: string[]; is_active: boolean; sort: number }
@@ -101,7 +102,7 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
         {scope === 'issues' && projects.length > 0 && (
           <div style={{ marginTop: 10 }}>
             <div className="im-helper" style={{ marginBottom: 4 }}>بی‌صدا کردن پروژه‌ها (تشدیدهای سطح ۳ همچنان می‌رسند):</div>
-            <div className="im-actions">{projects.map((p) => <label key={p.id} className="im-chip" style={{ cursor: 'pointer' }}><input type="checkbox" checked={prefs.muted_projects.includes(p.id)} onChange={(e) => save({ ...prefs, muted_projects: e.target.checked ? [...prefs.muted_projects, p.id] : prefs.muted_projects.filter((x) => x !== p.id) })} /> {p.name}</label>)}</div>
+            <div className="im-actions">{projects.map((p) => <label key={p.id} className="im-chip" style={{ cursor: 'pointer', whiteSpace: 'normal', maxWidth: '100%' }}><input type="checkbox" checked={prefs.muted_projects.includes(p.id)} onChange={(e) => save({ ...prefs, muted_projects: e.target.checked ? [...prefs.muted_projects, p.id] : prefs.muted_projects.filter((x) => x !== p.id) })} /> {p.name}</label>)}</div>
           </div>
         )}
       </div>
@@ -119,6 +120,8 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
           ))}</tbody></table></div>
         <div className="im-helper" style={{ marginTop: 8 }}>تکرار پیام‌ها با کلید یکتا (قاعده + مسئله + گیرنده + سطح تشدید) مهار می‌شود: هر سطح تشدید فقط یک‌بار ارسال می‌شود.</div>
       </div>}
+
+      {scope === 'issues' && <DeliveryReport />}
 
       {isAdmin && (
         <div className="im-card">
