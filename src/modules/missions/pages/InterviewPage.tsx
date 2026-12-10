@@ -85,6 +85,9 @@ export function InterviewPage({ id }: { id: string }) {
         const at = el && el.selectionStart != null && el.selectionStart <= d.length ? el.selectionStart : d.length
         const before = d.slice(0, at)
         const sep = before && !/[\s:：]$/.test(before) ? ' ' : before.endsWith(':') || before.endsWith('：') ? ' ' : ''
+        // the cursor moves past the new words, so the next sentence of a long dictation follows instead of jumping ahead
+        const caret = (before + sep + chunk).length
+        requestAnimationFrame(() => { try { el?.setSelectionRange(caret, caret) } catch { /* not a text box any more */ } })
         return before + sep + chunk + d.slice(at)
       })
     }

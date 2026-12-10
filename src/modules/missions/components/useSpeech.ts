@@ -21,8 +21,12 @@ function nativeCtor(): SpeechCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 
+const ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 const canRecord = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
-const MAX_SECONDS = 120
+const MAX_SECONDS = 110
+/** a safety stop for a forgotten microphone: about half an hour of speech */
+const MAX_TOTAL_BYTES = 30_000_000
+const MAX_MINUTES = 30
 
 export type VoiceState = 'idle' | 'listening' | 'transcribing'
 
@@ -55,6 +59,9 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
   const recRef = useRef<SpeechRec | null>(null)
   const mediaRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: number } | null>(null)
   const nativeBroken = useRef(false)
+  /** the user has pressed the microphone and not yet stopped: the browser recogniser is restarted whenever it ends */
+  const wantRef = useRef(false)
+  const startedAt = useRef(0)
   const gotNativeText = useRef(false)
   const cb = useRef(onText)
   cb.current = onText
@@ -78,55 +85,69 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
     if (m.rec.state !== 'inactive') m.rec.stop()
   }, [])
 
+  /** turn one recorded segment into text; segments are queued so their text arrives in the order spoken */
+  const transcribe = useCallback(async (blob: Blob) => {
+    if (blob.size < 1500) return
+    let stage = 'decode'
+    try {
+      const { base64 } = await blobToWavBase64(blob)
+      stage = 'transcribe'
+      const text = await transcribeViaGateway(base64)
+      if (text) cb.current(text, '')
+    } catch (e) {
+      const why = (e instanceof Error ? e.message : String(e)).slice(0, 240)
+      if (/429|quota|RESOURCE_EXHAUSTED/i.test(why)) {
+        setError('سهمیه سرویس هوش مصنوعی (Gemini) تمام شده است. تا بازنشانی سهمیه یا فعال‌سازی صورتحساب، از دکمه میکروفون روی صفحه‌کلید گوشی (دیکته) در همین کادر پاسخ استفاده کنید.')
+        return
+      }
+      setError(
+        stage === 'decode'
+          ? `پردازش صدای ضبط‌شده در این مرورگر ممکن نبود (${why}). پاسخ را تایپ کنید.`
+          : `تبدیل صدا به متن انجام نشد (${why}). دوباره تلاش کنید یا پاسخ را تایپ کنید.`,
+      )
+    }
+  }, [])
+
   const startCloud = useCallback(async () => {
     setError('')
+    let stream: MediaStream
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
-      const rec = new MediaRecorder(stream)
-      const chunks: Blob[] = []
-      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-      rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop())
-        mediaRef.current = null
-        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/mp4' })
-        if (blob.size < 1500) {
-          setState('idle')
-          setError('صدایی ضبط نشد؛ دوباره تلاش کنید و نزدیک‌تر به میکروفون صحبت کنید.')
-          return
-        }
-        setState('transcribing')
-        let stage = 'decode'
-        try {
-          const { base64 } = await blobToWavBase64(blob)
-          stage = 'transcribe'
-          const text = await transcribeViaGateway(base64)
-          if (text) cb.current(text, '')
-          else setError('صدایی تشخیص داده نشد؛ دوباره تلاش کنید.')
-        } catch (e) {
-          const why = (e instanceof Error ? e.message : String(e)).slice(0, 240)
-          if (/429|quota|RESOURCE_EXHAUSTED/i.test(why)) {
-            setError('سهمیه سرویس هوش مصنوعی (Gemini) تمام شده است. تا بازنشانی سهمیه یا فعال‌سازی صورتحساب، از دکمه میکروفون روی صفحه‌کلید گوشی (دیکته) در همین کادر پاسخ استفاده کنید.')
-            return
-          }
-          setError(
-            stage === 'decode'
-              ? `پردازش صدای ضبط‌شده در این مرورگر ممکن نبود (${why}). پاسخ را تایپ کنید.`
-              : `تبدیل صدا به متن انجام نشد (${why}). دوباره تلاش کنید یا پاسخ را تایپ کنید.`,
-          )
-        } finally {
-          setState('idle')
-        }
-      }
-      const timer = window.setTimeout(() => rec.state !== 'inactive' && rec.stop(), MAX_SECONDS * 1000)
-      mediaRef.current = { rec, stream, chunks, timer }
-      rec.start()
-      setState('listening')
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
     } catch (e) {
       setState('idle')
       const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError')
       setError(denied ? 'دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر اجازه میکروفون را فعال کنید.' : 'میکروفون در دسترس نیست.')
+      return
     }
-  }, [])
+    wantRef.current = true
+    let queue: Promise<void> = Promise.resolve()
+    let total = 0
+    // a long talk is cut into segments of MAX_SECONDS on the same microphone stream: the next segment starts the moment
+    // the previous one ends (nothing is lost in between), and each is transcribed while the talk goes on
+    const begin = () => {
+      const rec = new MediaRecorder(stream)
+      const chunks: Blob[] = []
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
+      rec.onstop = () => {
+        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/mp4' })
+        const last = mediaRef.current?.rec === rec
+        if (last) { stream.getTracks().forEach((t) => t.stop()); mediaRef.current = null; setState('transcribing') }
+        queue = queue.then(() => transcribe(blob))
+        if (last) void queue.then(() => { setState('idle'); if (!total) setError('صدایی ضبط نشد؛ دوباره تلاش کنید و نزدیک‌تر به میکروفون صحبت کنید.') })
+      }
+      rec.addEventListener('dataavailable', (e) => { total += e.data.size })
+      const timer = window.setTimeout(() => {
+        // keep listening: start the next segment, then close this one
+        if (rec.state === 'inactive') return
+        if (wantRef.current && total < MAX_TOTAL_BYTES) begin()
+        rec.stop()
+      }, MAX_SECONDS * 1000)
+      mediaRef.current = { rec, stream, chunks, timer }
+      rec.start()
+    }
+    begin()
+    setState('listening')
+  }, [transcribe])
 
   const startNative = useCallback(() => {
     const C = nativeCtor()
@@ -135,7 +156,8 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
     gotNativeText.current = false
     const rec = new C()
     rec.lang = 'fa-IR'
-    rec.continuous = true
+    // Chrome on Android repeats earlier words in continuous mode; there each sentence is its own session, restarted below
+    rec.continuous = !ANDROID
     rec.interimResults = true
     rec.onresult = (e) => {
       let finalChunk = ''
@@ -149,6 +171,9 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
       cb.current(finalChunk, interim)
     }
     rec.onerror = (e) => {
+      // a pause is not an error: the session simply ends and is restarted
+      if (e.error === 'no-speech' && wantRef.current && gotNativeText.current) return
+      wantRef.current = false
       recRef.current = null
       setState('idle')
       if (e.error === 'not-allowed') {
@@ -166,6 +191,11 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
     }
     rec.onend = () => {
       const heard = gotNativeText.current
+      // phones end the recogniser after a sentence or a short pause: carry on until the user presses stop
+      if (wantRef.current && recRef.current === rec && (heard || Date.now() - startedAt.current < 8000) && Date.now() - startedAt.current < MAX_MINUTES * 60_000) {
+        try { rec.start(); return } catch { /* a fresh session cannot start here: end normally */ }
+      }
+      wantRef.current = false
       recRef.current = null
       setState((s) => (s === 'listening' ? 'idle' : s))
       // Some mobile browsers start and end instantly without delivering any text: use the cloud path next time.
@@ -175,10 +205,13 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
       }
     }
     recRef.current = rec
+    wantRef.current = true
+    startedAt.current = Date.now()
     try {
       rec.start()
       setState('listening')
     } catch {
+      wantRef.current = false
       nativeBroken.current = true
       setState('idle')
       if (cloud) void startCloud()
@@ -192,12 +225,14 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
   }, [state, startNative, startCloud, cloud])
 
   const stop = useCallback(() => {
+    wantRef.current = false
     recRef.current?.stop()
     stopMedia()
   }, [stopMedia])
 
   useEffect(
     () => () => {
+      wantRef.current = false
       recRef.current?.stop()
       const m = mediaRef.current
       if (m) {
