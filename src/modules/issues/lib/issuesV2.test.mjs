@@ -304,3 +304,22 @@ import * as cal from './imCalendar.ts'
   assert.ok(adv.every((a) => a.why && a.todo))
   console.log('intel lib ok')
 }
+
+// weekly meeting report: per project, last 7 days
+{
+  const { weeklyReport } = await import('./imWeekly.ts')
+  const base = { description: '', approverId: null, priority: 'medium', deadlineDays: 7, actionDate: null, status: 'open', closedAt: null, createdBy: null, updatedAt: '2026-12-01', source: 'manual', relatedActionId: null }
+  const iss = [
+    { ...base, id: 'a', projectId: 'P', title: 'late', code: 'ISS-1', stage: 'in_progress', severity: 'high', pursuerId: 'u1', deadlineDate: '2026-12-01', createdAt: '2026-11-01T08:00:00Z' },
+    { ...base, id: 'b', projectId: 'P', title: 'new', code: 'ISS-2', stage: 'registered', severity: 'low', pursuerId: null, deadlineDate: '2026-12-30', createdAt: '2026-12-08T08:00:00Z' },
+    { ...base, id: 'c', projectId: 'P', title: 'closed', code: 'ISS-3', stage: 'closed', severity: 'low', pursuerId: 'u1', deadlineDate: '2026-12-05', closedAt: '2026-12-09', createdAt: '2026-11-20T08:00:00Z' },
+    { ...base, id: 'd', projectId: 'Q', title: 'old closed', code: 'ISS-4', stage: 'closed', severity: 'low', pursuerId: 'u1', deadlineDate: '2026-10-05', closedAt: '2026-10-09', createdAt: '2026-10-01T08:00:00Z' },
+  ]
+  const r = weeklyReport(iss, [{ id: 'x', code: 'DEC-1', projectId: 'P', issueId: 'a', title: 't', question: '', requestedBy: null, deciderId: 'u2', neededBy: '2026-12-07', status: 'pending', chosenOption: null, rationale: '', decidedAt: null, createdAt: '' }], [{ id: 'P', name: 'پروژه' }, { id: 'Q', name: 'دیگر' }], '2026-12-10')
+  assert.equal(r.from, '2026-12-04'); assert.equal(r.projects.length, 1) // Q had nothing this week
+  const w = r.projects[0]
+  assert.deepEqual([w.open, w.created.length, w.closed.length, w.overdue.length, w.noPursuer.length], [2, 1, 1, 1, 1])
+  assert.equal(w.overdue[0].late, 9); assert.equal(w.decisions[0].late, 3)
+  assert.deepEqual(r.totals, { open: 2, created: 1, closed: 1, overdue: 1, critical: 1, decisions: 1, noPursuer: 1 })
+  console.log('weekly report ok')
+}

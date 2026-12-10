@@ -13,7 +13,7 @@ const CH: Record<string, string> = { in_app: 'درون‌برنامه', messenge
 const RULE: Record<string, string> = {
   assigned: 'ارجاع', approval_requested: 'درخواست تأیید', extension_requested: 'درخواست تمدید', reopened: 'بازگشایی', due_soon: 'نزدیک سررسید',
   overdue: 'گذشتن از سررسید', overdue_critical: 'تأخیر شدید', blocked_long: 'انسداد طولانی', stale: 'بی‌حرکت', response_sla: 'مهلت پاسخ',
-  verify_waiting: 'منتظر تأیید', decision_overdue: 'تصمیم معوق',
+  verify_waiting: 'منتظر تأیید', decision_overdue: 'تصمیم معوق', manual_reminder: 'یادآوری دستی',
 }
 const fa = (n: number) => n.toLocaleString('fa-IR')
 const when = (iso: string | null) => {

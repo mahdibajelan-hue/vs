@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
   // 2) deliver due rows
   const { data: rows } = await db.from('im_notif_outbox').select('*').neq('channel', 'in_app').eq('status', 'queued').lte('scheduled_at', new Date().toISOString()).lt('attempts', 5).order('level', { ascending: false }).limit(300)
   const stats = { sent: 0, skipped: 0, retry: 0, failed: 0 }
-  type Row = { id: number; rule_key: string; task_id: string | null; channel: string; recipient_id: string; title: string; body: string; level: number; severity: string; attempts: number; issue_id: string | null; risk_id: string | null; payload: { code?: string } | null }
+  type Row = { id: number; rule_key: string; task_id: string | null; channel: string; recipient_id: string; title: string; body: string; level: number; severity: string; attempts: number; issue_id: string | null; risk_id: string | null; payload: { code?: string; note?: string } | null }
   async function settle(r: Row, o: ReturnType<typeof outcomeOf>) {
     const patch = o.status === 'sent' ? { status: 'sent', sent_at: new Date().toISOString(), attempts: r.attempts + 1, last_error: '' }
       : o.status === 'skipped' ? { status: 'skipped', last_error: o.error }
@@ -195,6 +195,7 @@ Deno.serve(async (req) => {
         registered: dc ? (dc.created_at as string) : t ? null : ((i?.identified_at as string) || (i?.created_at as string) || null),
         extensions: Number((t ?? i)?.extension_count ?? 0) || 0,
         blocked: ((t?.blocked_note as string) || (i?.blocked_note as string) || '').slice(0, 120),
+        note: (r.payload?.note ?? '').slice(0, 300),
       })
     }
     return out

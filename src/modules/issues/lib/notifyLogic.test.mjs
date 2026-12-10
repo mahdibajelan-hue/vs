@@ -31,4 +31,6 @@ assert.equal(two.length, 1); assert.ok(two[0].includes('🏗 پروژه: A (۲ �
 const big = n.baleMessages(Array.from({ length: 30 }, (_, i) => al({ project: 'P' + (i % 3), body: 'x'.repeat(200) })), { today: '2026-12-10' })
 assert.ok(big.length > 1 && big.every((x) => x.length <= 4096) && big.at(-1).includes('🧭 راهنما'))
 assert.equal(n.tehranToday(Date.parse('2026-12-09T21:00:00Z')), '2026-12-10')
+const [rem] = n.baleMessages([{ rule: 'manual_reminder', title: 'یادآوری از مهدی باجلان: ISS-9', body: '', level: 1, severity: 'medium', code: 'ISS-9', project: 'P', note: 'تا فردا' }], { today: '2026-12-10' })
+assert.ok(rem.includes('یادآوری از مهدی باجلان') && rem.includes('💬 یادداشت: تا فردا') && rem.includes('فرستندهٔ یادآوری'))
 console.log('bale notify ok')

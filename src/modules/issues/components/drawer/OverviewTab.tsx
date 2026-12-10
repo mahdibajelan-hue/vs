@@ -18,6 +18,9 @@ import { useIssueWorkStore } from '../../store/useIssueWorkStore'
 import { useIssueConfigStore } from '../../store/useIssueConfigStore'
 import { useUserDirectory } from '../../lib/useUsers'
 import type { ImAttachment } from '../../lib/issueDataV2'
+import { RemindButton } from '../RemindButton'
+import { isActiveIssue } from '../../lib/imModel'
+import { useAuthStore } from '../../../../store/useAuthStore'
 
 export function OverviewTab({ issue, tasks, attachments, roles }: { issue: ImIssue; tasks: ImTask[]; attachments: ImAttachment[]; roles: string[] }) {
   const users = useUserDirectory()
@@ -42,6 +45,9 @@ export function OverviewTab({ issue, tasks, attachments, roles }: { issue: ImIss
   const [draft, setDraft] = useState({ title: issue.title, description: issue.description, severity: (issue.severity ?? issue.priority) as ImIssuePriority, urgency: (issue.urgency ?? 'medium') as ImIssuePriority, category: issue.category ?? '', location: issue.location ?? '', discipline: issue.discipline ?? '', ownerId: issue.ownerId ?? '', followUpId: issue.followUpId ?? '', pursuerId: issue.pursuerId ?? '', approverId: issue.approverId ?? '' })
 
   const isStaff = roles.includes('admin') || roles.includes('owner') || roles.includes('follow_up')
+  const me = useAuthStore((st) => st.profile?.id)
+  // a manager, the owner, the follow-up or the approver can nudge the pursuer now instead of waiting for escalation
+  const canRemind = (isStaff || roles.includes('approver')) && !!issue.pursuerId && issue.pursuerId !== me && isActiveIssue(issue)
   const next = useMemo(() => allowedNext(cfg.transitions, stage, roles), [cfg.transitions, stage, roles])
   const cat = cfg.categories.find((c) => c.key === issue.category)
   const blockers = closeBlockers({ ...issue, resolutionSummary: resolution, acceptanceCriteria: criteria }, tasks, attachments.filter((a) => a.kind === 'resolution_evidence').length, cat)
@@ -132,7 +138,10 @@ export function OverviewTab({ issue, tasks, attachments, roles }: { issue: ImIss
           {issue.blockedSince && <div className="im-notice bad" style={{ marginTop: 10 }}>این مسئله به‌دلیل اقدام مسدود در انتظار است ({IM_BLOCK_KIND_FA[issue.blockedKind ?? ''] ?? 'نامشخص'}) از {formatJalali(issue.blockedSince.slice(0, 10))}</div>}
           <div className="im-kv"><span>مسئلهٔ مادر (سطح شرکت)</span><span>{parent ? <span><span className="im-code">{parent.code}</span> {parent.title}</span> : '—'}{isStaff && parentCandidates.length > 0 && <select style={{ width: 'auto', marginRight: 8, padding: 5 }} value={issue.corporateIssueId ?? ''} onChange={(e) => patchIssue(issue.id, { corporate_issue_id: e.target.value || null }, 'پیوند به مسئلهٔ مادر')} aria-label="مسئلهٔ مادر"><option value="">— بدون مادر —</option>{parentCandidates.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.title}</option>)}</select>}</span></div>
           {children.length > 0 && <div className="im-kv"><span>مسائل فرزند</span><span>{children.length} مسئله در {new Set(children.map((c) => c.projectId)).size} پروژه</span></div>}
-          {isStaff && <div style={{ marginTop: 10 }}><button className="im-btn im-btn-ghost im-btn-sm" onClick={() => setEditing(true)}><Pencil size={13} /> ویرایش مشخصات</button></div>}
+          {(isStaff || canRemind) && <div className="im-actions" style={{ marginTop: 10 }}>
+            {isStaff && <button className="im-btn im-btn-ghost im-btn-sm" onClick={() => setEditing(true)}><Pencil size={13} /> ویرایش مشخصات</button>}
+            {canRemind && <RemindButton issueId={issue.id} pursuerName={users.name(issue.pursuerId)} compact />}
+          </div>}
         </div>
       )}
 

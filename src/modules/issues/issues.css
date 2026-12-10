@@ -485,3 +485,18 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
   .im-reg-card-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .im-reg-card-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--im-muted); flex-wrap: wrap; }
 }
+
+/* «یادآوری به مسئول» */
+.im-remind { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.im-remind-box { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.im-remind-box input { width: min(260px, 100%); min-height: 32px; font-size: 13px; }
+
+/* «گزارش هفتگی جلسه» */
+.im-week-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: 10px; margin-bottom: 14px; }
+.im-week-tiles div { border: 1px solid var(--im-line); border-radius: 14px; padding: 10px 12px; background: var(--im-panel); }
+.im-week-tiles b { display: block; font-size: 26px; line-height: 1.2; }
+.im-week-tiles span { font-size: 12px; color: var(--im-muted); }
+.im-week-tiles .bad b { color: var(--im-coral); }
+.im-week-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--im-line); }
+.im-week-open { display: grid; gap: 2px; text-align: right; background: none; border: 0; color: var(--im-text); font: inherit; cursor: pointer; flex: 1 1 320px; min-width: 0; }
+.im-week-side { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }

@@ -71,7 +71,7 @@ export const TASK_FA: Record<string, string> = { not_started: 'شروع‌نشد
 export const RULE_FA: Record<string, string> = {
   assigned: 'ارجاع جدید', approval_requested: 'درخواست تأیید رفع', extension_requested: 'درخواست تمدید مهلت', reopened: 'بازگشایی مسئله',
   due_soon: 'نزدیک سررسید', overdue: 'گذشتن از سررسید', overdue_critical: 'تأخیر مسئلهٔ با شدت بالا', blocked_long: 'انسداد طولانی',
-  stale: 'مسئلهٔ بی‌حرکت', response_sla: 'گذشتن مهلت پاسخ اولیه', verify_waiting: 'اقدام منتظر تأیید', decision_overdue: 'تصمیم معوق',
+  stale: 'مسئلهٔ بی‌حرکت', manual_reminder: 'یادآوری دستی', response_sla: 'گذشتن مهلت پاسخ اولیه', verify_waiting: 'اقدام منتظر تأیید', decision_overdue: 'تصمیم معوق',
 }
 /** what the person is expected to do, per rule — the line that turns an alert into a next step */
 export const NEXT_STEP: Record<string, string> = {
@@ -87,6 +87,7 @@ export const NEXT_STEP: Record<string, string> = {
   response_sla: 'مسئله را بررسی و به مرحلهٔ بعد ببرید (مهلت پاسخ اولیه گذشته است).',
   verify_waiting: 'اقدام انجام‌شده را بررسی و تأیید کنید.',
   decision_overdue: 'تصمیم را ثبت کنید؛ اقدام‌های وابسته منتظر آن هستند.',
+  manual_reminder: 'وضعیت و پیشرفت را همین امروز در سامانه ثبت کنید؛ فرستندهٔ یادآوری پیگیر آن است.',
 }
 
 /** «۱۲ آذر ۱۴۰۵» from 2026-12-03 */
@@ -107,10 +108,13 @@ export interface AlertCtx {
   decision?: { code: string; title: string; neededBy?: string | null; decider?: string } | null
   responsible?: string; followUp?: string; approver?: string
   due?: string | null; registered?: string | null; extensions?: number; blocked?: string
+  /** a manual reminder's short note */
+  note?: string
 }
 
 function alertBlock(a: AlertCtx, today: string): string {
-  const what = RULE_FA[a.rule] || a.title.split(':')[0].trim() || a.title
+  // a manual reminder keeps its own title («یادآوری از …»): who sent it matters
+  const what = (a.rule === 'manual_reminder' ? a.title.split(':')[0].trim() : RULE_FA[a.rule]) || a.title.split(':')[0].trim() || a.title
   const tags = [a.level > 0 ? LEVEL_FA[Math.min(3, a.level)] : '', SEV_FA[a.severity] ? `شدت ${SEV_FA[a.severity]}` : ''].filter(Boolean).join(' · ')
   const out = [`${SEV_ICON[a.severity] ?? '🔔'} ${FA(what)}${tags ? ` — ${tags}` : ''}`]
   out.push(`📌 ${a.code ? `${a.code} · ` : ''}${a.issueTitle || a.body}`)
@@ -129,6 +133,7 @@ function alertBlock(a: AlertCtx, today: string): string {
   if (state) out.push(`🚦 وضعیت: ${state}`)
   const people = [a.followUp ? `پیگیری: ${a.followUp}` : '', a.approver ? `تأیید: ${a.approver}` : ''].filter(Boolean).join(' · ')
   if (people) out.push(`👥 ${people}`)
+  if (a.note) out.push(`💬 یادداشت: ${a.note}`)
   if (NEXT_STEP[a.rule]) out.push(`✅ اقدام لازم: ${NEXT_STEP[a.rule]}`)
   return out.join('\n')
 }

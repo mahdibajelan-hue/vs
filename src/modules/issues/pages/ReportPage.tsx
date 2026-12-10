@@ -4,12 +4,15 @@ import { useIssuesMembersStore } from '../store/useIssuesMembersStore'
 import { IM_STATUS_LABEL_FA } from '../types'
 import { formatJalali } from '../../../lib/jalali'
 import { isIssueOpen, isoDiffDays, todayIso } from '../lib/issueRing'
+import { RemindButton } from '../components/RemindButton'
+import { useUserDirectory } from '../lib/useUsers'
 
 export function ReportPage({ onSelectIssue }: { onSelectIssue: (id: string) => void }) {
   const projects = useIssuesStore((s) => s.projects)
   const issues = useIssuesStore((s) => s.issues)
   const membersByProject = useIssuesMembersStore((s) => s.membersByProject)
   const today = todayIso()
+  const users = useUserDirectory()
 
   const overdue = useMemo(() => {
     return issues
@@ -43,7 +46,7 @@ export function ReportPage({ onSelectIssue }: { onSelectIssue: (id: string) => v
             const approver = members.find((m) => m.userId === i.approverId)
             const severity = delayDays > 7 ? 'var(--im-coral)' : 'var(--im-amber)'
             return (
-              <button key={i.id} className="im-issue-card" style={{ alignItems: 'flex-start' }} onClick={() => onSelectIssue(i.id)}>
+              <div key={i.id} className="im-issue-card" role="button" tabIndex={0} style={{ alignItems: 'flex-start', cursor: 'pointer' }} onClick={() => onSelectIssue(i.id)} onKeyDown={(e) => e.key === 'Enter' && onSelectIssue(i.id)}>
                 <div
                   className="im-ring-wrap"
                   style={{ width: 52, height: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(232,93,78,0.12)', borderRadius: '50%' }}
@@ -58,12 +61,13 @@ export function ReportPage({ onSelectIssue }: { onSelectIssue: (id: string) => v
                   <div className="im-issue-meta">
                     <span className="im-chip">{proj?.name ?? '—'}</span>
                     <span className="im-chip">مهلت: {formatJalali(i.deadlineDate)}</span>
-                    <span className="im-chip">مسئول انجام: {pursuer?.fullName || pursuer?.email || '—'}</span>
+                    <span className="im-chip">مسئول انجام: {pursuer?.fullName || pursuer?.email || (i.pursuerId ? users.name(i.pursuerId) : 'تعیین نشده')}</span>
                     <span className="im-chip">تایید: {approver?.fullName || approver?.email || '—'}</span>
                     <span className={`im-status-tag im-st-${i.status}`}>{IM_STATUS_LABEL_FA[i.status]}</span>
                   </div>
+                  {i.pursuerId && <div style={{ marginTop: 6 }}><RemindButton issueId={i.id} pursuerName={pursuer?.fullName || users.name(i.pursuerId)} compact /></div>}
                 </div>
-              </button>
+              </div>
             )
           })}
         </div>

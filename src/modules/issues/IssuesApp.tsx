@@ -22,6 +22,7 @@ import { CalendarPage } from './pages/CalendarPage'
 import { MyWorkPage } from './pages/MyWorkPage'
 import { KpiReportPage } from './pages/KpiReportPage'
 import { ReportPage } from './pages/ReportPage'
+import { WeeklyReportPage } from './pages/WeeklyReportPage'
 import { PortfolioInsightsPage } from './pages/PortfolioInsightsPage'
 import { DecisionsPage } from './pages/DecisionsPage'
 import { KnowledgePage } from './pages/KnowledgePage'
@@ -76,7 +77,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
   const fetchDecisions = useDecisionStore((s) => s.fetchAll)
   const [rawTab, setRawTab] = useRemembered<Tab>('tab', () => { const t = useModuleStore.getState().takeEntryTab(); return KNOWN(t) ? t : 'mywork' }, KNOWN, 'tab')
   const [towerView, setTowerView] = useState<'manage' | 'kpi' | 'insights'>(() => (MOVED[rawTab]?.sub as 'kpi' | 'insights') ?? 'manage')
-  const [trackView, setTrackView] = useState<'all' | 'late'>(() => (MOVED[rawTab]?.sub === 'late' ? 'late' : 'all'))
+  const [trackView, setTrackView] = useState<'all' | 'late' | 'weekly'>(() => (MOVED[rawTab]?.sub === 'late' ? 'late' : 'all'))
   const tab: Tab = MOVED[rawTab]?.tab ?? rawTab
   const setTab = (t: Tab) => { const m = MOVED[t]; if (m?.sub && m.tab === 'tower') setTowerView(m.sub as 'kpi' | 'insights'); if (m?.sub === 'late') setTrackView('late'); setRawTab(m?.tab ?? t) }
   const [newIssueProjectId, setNewIssueProjectId] = useState<string | null | 'pick'>(null)
@@ -186,8 +187,8 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
             {tab === 'mywork' && <MyWorkPage onOpen={openIssue} />}
             {tab === 'issues' && <RegisterPage onSelectIssue={openIssue} onNewIssue={() => openNew()} initialFilter={registerFilter} />}
             {tab === 'tracking' && <>
-              <SubViews value={trackView} onChange={setTrackView} items={[['all', 'همهٔ موارد'], ['late', 'گزارش تأخیر (قابل چاپ)']]} />
-              {trackView === 'all' ? <TrackingPage onOpen={openIssue} /> : <div className="im-page"><ReportPage onSelectIssue={openIssue} /></div>}
+              <SubViews value={trackView} onChange={setTrackView} items={[['all', 'همهٔ موارد'], ['late', 'گزارش تأخیر'], ['weekly', 'گزارش هفتگی جلسه']]} />
+              {trackView === 'all' ? <TrackingPage onOpen={openIssue} /> : trackView === 'weekly' ? <WeeklyReportPage onOpen={openIssue} /> : <div className="im-page"><ReportPage onSelectIssue={openIssue} /></div>}
             </>}
             {tab === 'calendar' && <CalendarPage onOpen={openIssue} />}
             {tab === 'decisions' && <DecisionsPage onOpenIssue={(id) => openIssue(id, 'decisions')} />}
