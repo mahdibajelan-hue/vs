@@ -21,7 +21,7 @@
 // taps «شروع»; «bale_link» — and every «dispatch» — reads the pending «/start <code>» messages and stores the chat.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { BALE_BAD_CODE, BALE_HOW, BALE_LINKED, BALE_NOT_READ, baleMessage, chatName, EXTERNAL_CHANNELS, isBareStart, messengerByBale, outcomeOf, providerFor, startCode, type BaleUpdate, type Channel } from './logic.ts'
+import { BALE_BAD_CODE, BALE_HOW, BALE_LINKED, BALE_NOT_READ, baleMessages, chatName, type AlertCtx, EXTERNAL_CHANNELS, isBareStart, messengerByBale, outcomeOf, providerFor, startCode, type BaleUpdate, type Channel } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
   // 2) deliver due rows
   const { data: rows } = await db.from('im_notif_outbox').select('*').neq('channel', 'in_app').eq('status', 'queued').lte('scheduled_at', new Date().toISOString()).lt('attempts', 5).order('level', { ascending: false }).limit(300)
   const stats = { sent: 0, skipped: 0, retry: 0, failed: 0 }
-  type Row = { id: number; channel: string; recipient_id: string; title: string; body: string; level: number; severity: string; attempts: number; issue_id: string | null; risk_id: string | null; payload: { code?: string } | null }
+  type Row = { id: number; rule_key: string; task_id: string | null; channel: string; recipient_id: string; title: string; body: string; level: number; severity: string; attempts: number; issue_id: string | null; risk_id: string | null; payload: { code?: string } | null }
   async function settle(r: Row, o: ReturnType<typeof outcomeOf>) {
     const patch = o.status === 'sent' ? { status: 'sent', sent_at: new Date().toISOString(), attempts: r.attempts + 1, last_error: '' }
       : o.status === 'skipped' ? { status: 'skipped', last_error: o.error }
@@ -138,12 +138,63 @@ Deno.serve(async (req) => {
     stats[o.status]++
   }
 
-  // 2a) the messenger through Bale: everything one person has now goes in one message
+  // the context of each Bale alert: project, issue, action, people and dates — so a person on several projects can follow it up
+  async function contextOf(list: Row[]): Promise<Map<number, AlertCtx>> {
+    const ids = <T,>(xs: (T | null | undefined)[]) => [...new Set(xs.filter((x): x is T => x != null && x !== ''))]
+    const issueIds = ids(list.map((r) => r.issue_id)), taskIds = ids(list.map((r) => r.task_id))
+    const decCodes = ids(list.map((r) => r.title.match(/DEC-\d+/)?.[0]))
+    const [{ data: issues }, { data: tasks }, { data: decs }] = await Promise.all([
+      issueIds.length ? db.from('im_issues').select('id, project_id, code, title, stage, severity, pursuer_id, owner_id, follow_up_id, approver_id, resolve_due_date, deadline_date, created_at, identified_at, extension_count, blocked_kind, blocked_note').in('id', issueIds) : { data: [] },
+      taskIds.length ? db.from('im_issue_tasks').select('id, title, status, progress, due_date, executor_id, accountable_id, approver_id, extension_count, blocked_note').in('id', taskIds) : { data: [] },
+      decCodes.length ? db.from('im_decisions').select('code, title, needed_by, decider_id, created_at').in('code', decCodes) : { data: [] },
+    ])
+    const iss = new Map((issues ?? []).map((x) => [x.id as string, x]))
+    const tks = new Map((tasks ?? []).map((x) => [x.id as string, x]))
+    const dcs = new Map((decs ?? []).map((x) => [x.code as string, x]))
+    const projIds = ids((issues ?? []).map((x) => x.project_id as string))
+    const [{ data: projs }, { data: maps }] = await Promise.all([
+      projIds.length ? db.from('im_projects').select('id, name').in('id', projIds) : { data: [] },
+      projIds.length ? db.from('rasta_project_mappings').select('source_project_id, master_project_id').eq('source_module', 'issues').eq('status', 'confirmed').in('source_project_id', projIds) : { data: [] },
+    ])
+    const masterIds = ids((maps ?? []).map((m) => m.master_project_id as string))
+    const { data: masters } = masterIds.length ? await db.from('master_projects').select('id, short_name, official_name').in('id', masterIds) : { data: [] }
+    const projName = (pid: string) => {
+      const m = (maps ?? []).find((x) => x.source_project_id === pid)
+      const mp = m && (masters ?? []).find((x) => x.id === m.master_project_id)
+      return (mp && (mp.short_name || mp.official_name)) || (projs ?? []).find((x) => x.id === pid)?.name || ''
+    }
+    const people = ids([...(issues ?? []).flatMap((x) => [x.pursuer_id, x.owner_id, x.follow_up_id, x.approver_id]), ...(tasks ?? []).flatMap((x) => [x.executor_id, x.accountable_id, x.approver_id]), ...(decs ?? []).map((x) => x.decider_id)] as (string | null)[])
+    const { data: profs } = people.length ? await db.from('profiles').select('id, full_name').in('id', people) : { data: [] }
+    const nm = (id: string | null | undefined) => (id && (profs ?? []).find((x) => x.id === id)?.full_name) || ''
+    const out = new Map<number, AlertCtx>()
+    for (const r of list) {
+      const i = r.issue_id ? iss.get(r.issue_id) : undefined
+      const t = r.task_id ? tks.get(r.task_id) : undefined
+      const dc = dcs.get(r.title.match(/DEC-\d+/)?.[0] ?? '')
+      out.set(r.id, {
+        rule: r.rule_key, title: r.title, body: r.body, level: r.level, severity: (i?.severity as string) || r.severity,
+        code: (i?.code as string) || r.payload?.code || null, project: i ? projName(i.project_id as string) : '', issueTitle: (i?.title as string) || r.body,
+        stage: (i?.stage as string) || '',
+        task: t ? { title: t.title as string, status: t.status as string, progress: t.progress as number | null, due: t.due_date as string | null } : null,
+        decision: dc ? { code: dc.code as string, title: dc.title as string, neededBy: dc.needed_by as string | null } : null,
+        responsible: dc ? nm(dc.decider_id) : t ? nm(t.executor_id) || nm(t.accountable_id) : nm(i?.pursuer_id) || nm(i?.owner_id),
+        followUp: nm(i?.follow_up_id), approver: t ? nm(t.approver_id) || nm(i?.approver_id) : nm(i?.approver_id),
+        due: (i?.resolve_due_date as string) || (i?.deadline_date as string) || null,
+        registered: dc ? (dc.created_at as string) : t ? null : ((i?.identified_at as string) || (i?.created_at as string) || null),
+        extensions: Number((t ?? i)?.extension_count ?? 0) || 0,
+        blocked: ((t?.blocked_note as string) || (i?.blocked_note as string) || '').slice(0, 120),
+      })
+    }
+    return out
+  }
+
+  // 2a) the messenger through Bale: everything one person has now goes in one message (or a few, under Bale's limit)
   const all = (rows ?? []) as Row[]
   const viaBale = messengerByBale(env)
   if (viaBale) {
     const byUser = new Map<string, Row[]>()
     for (const r of all.filter((x) => x.channel === 'messenger')) byUser.set(r.recipient_id, [...(byUser.get(r.recipient_id) ?? []), r])
+    const ctx = byUser.size ? await contextOf([...byUser.values()].flat()).catch((e) => { console.error('im-notify: context', e instanceof Error ? e.message : e); return new Map<number, AlertCtx>() }) : new Map<number, AlertCtx>()
     if (byUser.size) {
       const { data: links } = await db.from('im_bale_links').select('user_id, chat_id').in('user_id', [...byUser.keys()])
       const chatOf = new Map((links ?? []).map((l) => [l.user_id as string, l.chat_id as number]))
@@ -152,7 +203,8 @@ Deno.serve(async (req) => {
         let ok = false, error = ''
         if (chat) {
           try {
-            await say(chat, baleMessage(list.map((r) => ({ title: r.title, body: r.body, level: r.level, severity: r.severity, code: r.payload?.code ?? null })), (env.IM_APP_URL ?? '').trim()))
+            const alerts = list.map((r) => ctx.get(r.id) ?? { rule: r.rule_key, title: r.title, body: r.body, level: r.level, severity: r.severity, code: r.payload?.code ?? null })
+            for (const text of baleMessages(alerts, { appUrl: (env.IM_APP_URL ?? '').trim() })) await say(chat, text)
             ok = true
           } catch (e) { error = e instanceof Error ? e.message : 'network_error' }
         }
@@ -166,9 +218,10 @@ Deno.serve(async (req) => {
   for (const r of all.filter((x) => !(viaBale && x.channel === 'messenger'))) {
     const ch = r.channel as Channel
     if (!profiles.has(r.recipient_id)) {
-      const [{ data: p }, { data: pref }] = await Promise.all([db.from('profiles').select('email').eq('id', r.recipient_id).maybeSingle(), db.from('im_notif_prefs').select('contact').eq('user_id', r.recipient_id).maybeSingle()])
+      const [{ data: p }, { data: pref }] = await Promise.all([db.from('profiles').select('email, phone').eq('id', r.recipient_id).maybeSingle(), db.from('im_notif_prefs').select('contact').eq('user_id', r.recipient_id).maybeSingle()])
+      // SMS goes to the sign-up mobile number unless the person set another one in «اعلان و تشدید»
       const c = (pref?.contact ?? {}) as Record<string, string>
-      profiles.set(r.recipient_id, { email: p?.email ?? '', phone: c.phone ?? '', messenger: c.messenger_id ?? '' })
+      profiles.set(r.recipient_id, { email: p?.email ?? '', phone: (c.phone ?? '').trim() || (p?.phone ?? ''), messenger: c.messenger_id ?? '' })
     }
     const who = profiles.get(r.recipient_id)!
     const to = ch === 'email' ? who.email : ch === 'sms' ? who.phone : ch === 'messenger' ? who.messenger : r.recipient_id

@@ -15,6 +15,8 @@ const ST_FA: Record<string, string> = { queued: 'در صف', sent: 'ارسال�
 
 export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = false }: { isAdmin: boolean; scope?: 'issues' | 'risk'; hideRules?: boolean }) {
   const me = useAuthStore((s) => s.profile?.id)
+  // the mobile number given at sign-up is the default for SMS; another number can be written here (e.g. Bale on a second SIM)
+  const signupPhone = useAuthStore((s) => s.profile?.phone ?? '')
   const projects = useIssuesStore((s) => s.projects)
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT)
   const [rules, setRules] = useState<Rule[]>([])
@@ -87,7 +89,8 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
           {(['email', 'sms', 'push', 'messenger'] as const).map((c) => <label key={c} className="im-chip" style={{ cursor: 'pointer' }}><input type="checkbox" checked={prefs[c]} onChange={(e) => save({ ...prefs, [c]: e.target.checked })} /> {CH_FA[c]}</label>)}
         </div>
         <div className="im-row">
-          <div className="im-field"><label>شمارهٔ موبایل (برای پیامک)</label><input dir="ltr" value={prefs.contact.phone ?? ''} onChange={(e) => setPrefs({ ...prefs, contact: { ...prefs.contact, phone: e.target.value } })} onBlur={() => save(prefs)} placeholder="09xxxxxxxxx" /></div>
+          <div className="im-field"><label>شمارهٔ موبایل (برای پیامک)</label><input dir="ltr" value={prefs.contact.phone ?? signupPhone} onChange={(e) => setPrefs({ ...prefs, contact: { ...prefs.contact, phone: e.target.value } })} onBlur={() => save(prefs)} placeholder="09xxxxxxxxx" />
+            {signupPhone && (prefs.contact.phone == null || prefs.contact.phone === signupPhone) && <div className="im-helper">همان شماره‌ای است که در ثبت‌نام وارد کرده‌اید؛ اگر پیامک را روی شمارهٔ دیگری می‌خواهید، آن را عوض کنید.</div>}</div>
         </div>
         <div style={{ margin: '4px 0 12px' }}><BaleIssueConnect onLinked={load} /></div>
         <div className="im-row">

@@ -60,21 +60,108 @@ export function messengerByBale(env: Record<string, string | undefined>): boolea
 const FA = (s: string | number) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const LEVEL_FA = ['', 'تشدید سطح ۱', 'تشدید سطح ۲', 'تشدید سطح ۳']
 const SEV_ICON: Record<string, string> = { critical: '🔴', high: '🟠', medium: '🟡', low: '🔵' }
+const SEV_FA: Record<string, string> = { critical: 'بحرانی', high: 'بالا', medium: 'متوسط', low: 'کم' }
+export const STAGE_FA: Record<string, string> = {
+  registered: 'ثبت‌شده', validated: 'اعتبارسنجی‌شده', analysis: 'تحلیل علت', action_plan: 'برنامهٔ اقدام', in_progress: 'در حال رفع',
+  resolution_review: 'بررسی نتیجهٔ رفع', effectiveness_check: 'راستی‌آزمایی اثربخشی', closed: 'بسته‌شده', returned: 'بازگشت برای اصلاح',
+  reopened: 'بازگشایی‌شده', cancelled: 'ابطال‌شده', duplicate: 'تکراری',
+}
+export const TASK_FA: Record<string, string> = { not_started: 'شروع‌نشده', in_progress: 'در حال انجام', blocked: 'مسدود', pending_verification: 'منتظر تأیید', done: 'انجام و تأییدشده', cancelled: 'لغوشده' }
+/** the alert's name (the outbox title carries numbers of the moment it was made, e.g. «تأخیر ۸ روزه»; the due line is fresh) */
+export const RULE_FA: Record<string, string> = {
+  assigned: 'ارجاع جدید', approval_requested: 'درخواست تأیید رفع', extension_requested: 'درخواست تمدید مهلت', reopened: 'بازگشایی مسئله',
+  due_soon: 'نزدیک سررسید', overdue: 'گذشتن از سررسید', overdue_critical: 'تأخیر مسئلهٔ با شدت بالا', blocked_long: 'انسداد طولانی',
+  stale: 'مسئلهٔ بی‌حرکت', response_sla: 'گذشتن مهلت پاسخ اولیه', verify_waiting: 'اقدام منتظر تأیید', decision_overdue: 'تصمیم معوق',
+}
+/** what the person is expected to do, per rule — the line that turns an alert into a next step */
+export const NEXT_STEP: Record<string, string> = {
+  assigned: 'مسئله را بررسی و برنامهٔ اقدام آن را ثبت کنید.',
+  approval_requested: 'نتیجهٔ رفع را بررسی کنید و تأیید یا برگشت دهید.',
+  extension_requested: 'دربارهٔ درخواست تمدید مهلت تصمیم بگیرید.',
+  reopened: 'علت بازگشایی را ببینید و اقدام اصلاحی را از سر بگیرید.',
+  due_soon: 'پیش از سررسید پیشرفت را ثبت کنید؛ اگر نمی‌رسد، به‌موقع درخواست تمدید دهید.',
+  overdue: 'پیشرفت را ثبت کنید یا با ذکر دلیل درخواست تمدید دهید؛ در غیر این صورت به سطح بالاتر تشدید می‌شود.',
+  overdue_critical: 'فوری: وضعیت را ثبت کنید و با مدیر پروژه هماهنگ کنید؛ این مورد به مدیریت تشدید شده است.',
+  blocked_long: 'مانعِ انسداد را رفع کنید یا تصمیم لازم را از تصمیم‌گیرنده بخواهید.',
+  stale: 'وضعیت و پیشرفت مسئله را به‌روز کنید.',
+  response_sla: 'مسئله را بررسی و به مرحلهٔ بعد ببرید (مهلت پاسخ اولیه گذشته است).',
+  verify_waiting: 'اقدام انجام‌شده را بررسی و تأیید کنید.',
+  decision_overdue: 'تصمیم را ثبت کنید؛ اقدام‌های وابسته منتظر آن هستند.',
+}
 
-export interface MsgRow { title: string; body: string; level: number; severity: string; code?: string | null; risk?: boolean }
+/** «۱۲ آذر ۱۴۰۵» from 2026-12-03 */
+export function faDate(iso: string | null | undefined): string {
+  if (!iso) return ''
+  try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`)) } catch { return FA(iso.slice(0, 10)) }
+}
+/** whole days from a to b (dates as yyyy-mm-dd) */
+export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b.slice(0, 10)}T12:00:00Z`) - Date.parse(`${a.slice(0, 10)}T12:00:00Z`)) / 86_400_000)
+/** today's date in Tehran */
+export const tehranToday = (now = Date.now()) => new Date(now + 3.5 * 3_600_000).toISOString().slice(0, 10)
 
-/** one Bale message for everything one person has in this run: one alert in full, several as a numbered list */
-export function baleMessage(rows: MsgRow[], appUrl = '', max = 10): string {
-  const line = (r: MsgRow) => {
-    const head = `${SEV_ICON[r.severity] ?? '🔔'} ${r.title}`
-    const tags = [r.code ? `کد ${r.code}` : '', r.level > 0 ? LEVEL_FA[Math.min(3, r.level)] : ''].filter(Boolean).join(' · ')
-    return [head, r.body, tags].filter(Boolean).join('\n')
+/** everything known about one alert, for a message a manager of many projects can act on */
+export interface AlertCtx {
+  rule: string; title: string; body: string; level: number; severity: string
+  code?: string | null; project?: string; issueTitle?: string; stage?: string
+  task?: { title: string; status?: string; progress?: number | null; due?: string | null } | null
+  decision?: { code: string; title: string; neededBy?: string | null; decider?: string } | null
+  responsible?: string; followUp?: string; approver?: string
+  due?: string | null; registered?: string | null; extensions?: number; blocked?: string
+}
+
+function alertBlock(a: AlertCtx, today: string): string {
+  const what = RULE_FA[a.rule] || a.title.split(':')[0].trim() || a.title
+  const tags = [a.level > 0 ? LEVEL_FA[Math.min(3, a.level)] : '', SEV_FA[a.severity] ? `شدت ${SEV_FA[a.severity]}` : ''].filter(Boolean).join(' · ')
+  const out = [`${SEV_ICON[a.severity] ?? '🔔'} ${FA(what)}${tags ? ` — ${tags}` : ''}`]
+  out.push(`📌 ${a.code ? `${a.code} · ` : ''}${a.issueTitle || a.body}`)
+  if (a.task) out.push(`🔧 اقدام: ${a.task.title}`)
+  if (a.decision) out.push(`⚖️ تصمیم: ${a.decision.code} · ${a.decision.title}`)
+  if (a.responsible) out.push(`👤 ${a.decision ? 'تصمیم‌گیرنده' : 'مسئول اقدام'} ⬅️ ${a.responsible}`)
+  const due = a.decision?.neededBy || a.task?.due || a.due
+  if (due) {
+    const d = daysBetween(due, today)
+    const rel = d > 0 ? `⏳ ${FA(d)} روز گذشته` : d === 0 ? '⏳ امروز' : `${FA(-d)} روز مانده`
+    out.push(`📅 مهلت: ${faDate(due)} ⬅️ ${rel}`)
   }
-  const link = appUrl ? `\n\n🔗 پیگیری در سامانه: ${appUrl}` : ''
-  if (rows.length === 1) return `🔔 هشدار مدیریت موانع و اقدامات\n\n${line(rows[0])}${link}`
-  const shown = rows.slice(0, max).map((r, i) => `${FA(i + 1)}) ${line(r)}`).join('\n\n')
-  const more = rows.length > max ? `\n\n… و ${FA(rows.length - max)} هشدار دیگر` : ''
-  return `🔔 ${FA(rows.length)} هشدار مدیریت موانع و اقدامات\n\n${shown}${more}${link}`
+  if (a.registered) out.push(`🗓 ثبت: ${faDate(a.registered)} (${FA(Math.max(0, daysBetween(a.registered, today)))} روز پیش)`)
+  const state = [a.task?.status ? `اقدام ${TASK_FA[a.task.status] ?? a.task.status}` : '', a.stage ? `مسئله در مرحلهٔ ${STAGE_FA[a.stage] ?? a.stage}` : '',
+    a.task?.progress != null ? `پیشرفت ${FA(a.task.progress)}٪` : '', a.extensions ? `${FA(a.extensions)} بار تمدید` : '', a.blocked ? `مسدود: ${a.blocked}` : ''].filter(Boolean).join(' · ')
+  if (state) out.push(`🚦 وضعیت: ${state}`)
+  const people = [a.followUp ? `پیگیری: ${a.followUp}` : '', a.approver ? `تأیید: ${a.approver}` : ''].filter(Boolean).join(' · ')
+  if (people) out.push(`👥 ${people}`)
+  if (NEXT_STEP[a.rule]) out.push(`✅ اقدام لازم: ${NEXT_STEP[a.rule]}`)
+  return out.join('\n')
+}
+
+const RULE = '━━━━━━━━━━━━━━'
+const LIMIT = 3800 // Bale's limit is 4096 characters a message
+
+/**
+ * Everything one person has in this round, grouped by project (a manager of several projects sees at once which one
+ * each alert belongs to), split into messages under Bale's length limit.
+ */
+export function baleMessages(alerts: AlertCtx[], opts: { appUrl?: string; today?: string } = {}): string[] {
+  const today = opts.today ?? tehranToday()
+  const byProject = new Map<string, AlertCtx[]>()
+  for (const a of alerts) byProject.set(a.project || 'بدون پروژه', [...(byProject.get(a.project || 'بدون پروژه') ?? []), a])
+  const head = `🔔 مدیریت موانع و اقدامات\n${alerts.length === 1 ? 'یک هشدار برای شما' : `${FA(alerts.length)} هشدار برای شما`} · ${faDate(today)}`
+  const foot = `${RULE}\n🧭 راهنما: در سامانهٔ فرین ← «مدیریت موانع و اقدامات»، کد مسئله را جستجو کنید و پیشرفت، درخواست تمدید یا تأیید را همان‌جا ثبت کنید.${opts.appUrl ? `\n🔗 ${opts.appUrl}` : ''}`
+  const blocks: string[] = []
+  for (const [project, list] of byProject) {
+    list.forEach((a, i) => {
+      const title = i === 0 ? `${RULE}\n🏗 پروژه: ${project}${list.length > 1 ? ` (${FA(list.length)} مورد)` : ''}\n${RULE}\n` : '┄┄┄┄┄┄┄┄┄┄\n'
+      blocks.push(title + alertBlock(a, today))
+    })
+  }
+  const msgs: string[] = []
+  let cur = head
+  for (const b of blocks) {
+    if (cur.length + b.length + 2 > LIMIT) { msgs.push(cur); cur = '🔔 ادامهٔ هشدارها' }
+    cur += '\n\n' + b
+  }
+  if (cur.length + foot.length + 2 > LIMIT) { msgs.push(cur); cur = foot } else cur += '\n\n' + foot
+  msgs.push(cur)
+  return msgs
 }
 
 export const BALE_LINKED = 'حساب بله شما به «مدیریت موانع و اقدامات» فرین وصل شد ✅\nاز این پس هشدارهای اقدام‌های باز، سررسیدهای گذشته و تصمیم‌های معوق شما همین‌جا فرستاده می‌شود.'
