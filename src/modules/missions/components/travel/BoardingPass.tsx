@@ -7,6 +7,7 @@ import { baleSendPhoto, loadCarrierLogos, type TravelData } from '../../repo/tra
 import type { Mission } from '../../types'
 import { faTime } from './inputs'
 import { code128Widths } from '../../lib/barcode'
+import { trimLogo } from '../../lib/trimLogo'
 
 /**
  * Tickets shown as boarding passes once support has recorded them — for the applicant, the executive and
@@ -58,7 +59,16 @@ interface PassData { key: string; leg: Leg; person: Participant; ticket: Ticket 
 /** the carrier logos (loaded once per page) */
 function useLogos(): Map<string, string> {
   const [logos, setLogos] = useState<Map<string, string>>(new Map())
-  useEffect(() => { let on = true; loadCarrierLogos().then((m) => on && setLogos(m)); return () => { on = false } }, [])
+  useEffect(() => {
+    let on = true
+    // each logo without its blank margin, so it fills its box on the card (and in the image sent to Bale)
+    loadCarrierLogos().then(async (m) => {
+      const out = new Map<string, string>()
+      await Promise.all([...m].map(async ([k, url]) => { out.set(k, await trimLogo(url)) }))
+      if (on) setLogos(out)
+    })
+    return () => { on = false }
+  }, [])
   return logos
 }
 

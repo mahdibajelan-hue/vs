@@ -848,11 +848,11 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 }
 .ms-pass-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-width: 0; }
 .ms-pass-brand b { font-weight: 900; }
-.ms-pass-logo { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; max-width: 92px; padding: 3px 8px; border-radius: 9px; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .18); }
-.ms-pass-logo img { max-height: 22px; max-width: 80px; object-fit: contain; }
+.ms-pass-logo { display: inline-flex; align-items: center; justify-content: center; height: 36px; min-width: 36px; max-width: 118px; padding: 3px 7px; border-radius: 10px; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .18); }
+.ms-pass-logo img { max-height: 30px; max-width: 104px; object-fit: contain; }
 .ms-pass-kind { font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: rgb(255 255 255 / .18); white-space: nowrap; }
 .ms-pass-water { position: absolute; z-index: -1; inset-inline-end: 30%; top: 40px; color: var(--b1); opacity: .06; transform: rotate(-12deg); pointer-events: none; }
-.ms-pass-water.is-logo { width: 130px; height: 130px; object-fit: contain; opacity: .09; transform: rotate(-10deg); filter: saturate(.8); }
+.ms-pass-water.is-logo { width: 220px; height: 170px; inset-inline-end: 24%; top: 28px; object-fit: contain; opacity: .09; transform: rotate(-10deg); filter: saturate(.8); }
 .ms-pass-route { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; padding: 10px 12px 4px; }
 .ms-pass-route > div:not(.ms-pass-line) { display: flex; flex-direction: column; min-width: 0; }
 .ms-pass-route > div:last-child { align-items: flex-end; text-align: left; }
