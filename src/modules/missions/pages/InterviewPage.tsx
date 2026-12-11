@@ -19,6 +19,9 @@ import { liveFindings } from '../lib/reportBuilder'
 import { MsModal } from '../components/MsModal'
 import { AnswerForm } from '../components/AnswerForm'
 import { extrasOf, filledCount, textOf, valuesFrom } from '../lib/answerForm'
+import { isReported, stationLine, stationPrefill } from '../lib/stationReport'
+import { loadPlan, syncStationEvidence } from '../repo/planRepo'
+import type { PlanItem } from '../lib/visitPlan'
 
 type Pane = 'chat' | 'ledger' | 'topics'
 
@@ -81,9 +84,13 @@ export function InterviewPage({ id }: { id: string }) {
   // the nightly reports of the trip pre-fill each topic's answer template
   const nightly = useTravelStore((s) => (s.missionId === id ? s.data?.dailyLogs ?? NONE : NONE))
   const loadTravel = useTravelStore((s) => s.load)
+  // the station reports of the trip: they pre-fill the report, and their photos join the mission's evidence
+  const [stations, setStations] = useState<PlanItem[]>([])
   useEffect(() => {
     openMission(id)
     loadTravel(id)
+    loadPlan(id).then(setStations).catch(() => setStations([]))
+    syncStationEvidence(id).catch(() => 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
@@ -132,7 +139,9 @@ export function InterviewPage({ id }: { id: string }) {
     if (pendingTemplate) {
       // a topic's first (main) round starts from the nightly notes; the «still missing» round asks only the gaps
       const lexicon = pendingTopic && sets[0] ? (() => { try { return topicDef(sets[0], pendingTopic).lexicon ?? [] } catch { return [] } })() : []
-      const filled = pendingKind === 'main' && pendingTopic && nightly.length ? prefillTemplate(pendingTopic, pendingTemplate, nightly, lexicon) : pendingTemplate
+      // the station reports first (structured), then the nightly notes fill what is still empty
+      const fromStations = pendingKind === 'main' && pendingTopic ? stationPrefill(pendingTopic, pendingTemplate, stations) : pendingTemplate
+      const filled = pendingKind === 'main' && pendingTopic && nightly.length ? prefillTemplate(pendingTopic, fromStations, nightly, lexicon) : fromStations
       let saved: { vals?: Record<number, string>; free?: string } | null = null
       try { saved = JSON.parse(localStorage.getItem(`ms-ans:${id}:${pendingId}`) ?? 'null') } catch { saved = null }
       setVals(saved?.vals ?? valuesFrom(pendingTemplate, filled))
@@ -146,7 +155,7 @@ export function InterviewPage({ id }: { id: string }) {
     }
     micLineRef.current = null; setMicLine(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingId, nightly.length])
+  }, [pendingId, nightly.length, stations.length])
   const progress = state ? interviewProgress(state) : null
   // the answer in progress survives leaving the page
   useEffect(() => {
@@ -230,6 +239,15 @@ export function InterviewPage({ id }: { id: string }) {
                 <p className="ms-ink2 mt-4 text-[13px] leading-8">
                   اول بخش‌هایی را که در این بازدید حرفی درباره‌شان ندارید با «موردی نبود» کنار بگذارید؛ فقط بقیه پرسیده می‌شود. هر سؤال خانهٔ خودش و میکروفون خودش را دارد.
                 </p>
+                {stations.length > 0 && (() => {
+                  const live = stations.filter((x) => x.status !== 'skipped'), done = live.filter((x) => isReported(x)).length
+                  return (
+                    <div className="ms-card-flat mt-3 flex flex-wrap items-center gap-2 p-3 text-[12.5px] leading-7">
+                      <span className="min-w-0 flex-1">گزارش <b>{faNum(done)}</b> از {faNum(live.length)} ایستگاه برنامهٔ بازدید ثبت شده است؛ {done ? 'خانه‌های گزارش نهایی از روی آن‌ها پر می‌شود.' : 'اگر ایستگاه‌ها را گزارش کنید، بیشتر گزارش نهایی خودکار پر می‌شود.'}</span>
+                      {done < live.length && <button className="ms-btn ms-btn-sm" onClick={() => go({ kind: 'mission', id, focus: 'plan' })}>تکمیل گزارش ایستگاه‌ها</button>}
+                    </div>
+                  )
+                })()}
                 <ul className="ms-triage mt-3" aria-label="بخش‌های گزارش">
                   {plan.map((k) => {
                     const def = topicDef(set, k)
@@ -403,6 +421,12 @@ export function InterviewPage({ id }: { id: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="ms-scroll min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6">
         <div className="ms-chat mx-auto max-w-3xl">
+          {canWrite && stations.some((x) => isReported(x)) && (
+            <div className="ms-card-flat mb-3 p-3 text-[12px] leading-7">
+              <b>گزارش ایستگاه‌های سفر</b> <span className="ms-muted">— خانه‌های گزارش از روی این‌ها پر شده است؛ فقط بازبینی و تکمیل کنید.</span>
+              <ul className="mt-1">{stations.filter((x) => x.status !== 'skipped').map((x) => <li key={x.id}>• {faNum(stationLine(x))}</li>)}</ul>
+            </div>
+          )}
           {nightly.length > 0 && canWrite && (
             <p className="ms-card-flat mb-3 whitespace-pre-line p-3 text-[12px] leading-7"><b>گزارش‌های شبانه</b>{'\n'}{digest(nightly, (d) => shamsiLong(d))}</p>
           )}

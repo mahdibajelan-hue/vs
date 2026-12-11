@@ -90,3 +90,57 @@ export function stationLine(item: Pick<PlanItem, 'title' | 'status' | 'checklist
   const res = item.status === 'done' ? 'انجام شد' : item.status === 'partial' ? 'ناقص' : item.status === 'not_done' ? 'انجام نشد' : item.status === 'skipped' ? 'حذف شد' : 'بدون گزارش'
   return `${item.title} (${res})${bits.length ? `: ${bits.join('؛ ')}` : ''}${r.reason?.trim() ? ` — دلیل: ${r.reason.trim()}` : ''}${issues.length ? ` — ${issues.length} مشکل` : ''}`
 }
+
+// ------------------------------------------------------------------------------------- into the final report
+
+const FA_D = (n: number) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
+type Reported = Pick<PlanItem, 'title' | 'status' | 'checklist'> & { report?: StationReport }
+
+/** writes `value` after the first empty «label…:» line of the template; false when there is none */
+function fillEmpty(lines: string[], label: string, value: string, from = 0): number {
+  if (!value.trim()) return -1
+  for (let i = from; i < lines.length; i++) {
+    const m = lines[i].match(/^([^:：]{1,120})[:：]\s*$/u)
+    if (m && norm(m[1]).startsWith(norm(label))) { lines[i] = `${lines[i].replace(/\s*$/u, '')} ${value}`; return i }
+  }
+  return -1
+}
+
+/**
+ * The answer template of a topic of the final report, pre-filled from the station reports of the trip: the overall
+ * picture, the progress numbers, the problems (with their severity) and the agreed actions. Only empty lines are filled.
+ */
+export function stationPrefill(topicKey: string, template: string, items: Reported[]): string {
+  const live = items.filter((x) => x.status !== 'skipped')
+  if (!template || !live.some((x) => x.status !== 'planned' || x.report?.reportedAt)) return template
+  const lines = template.split('\n')
+  const ans = (k: string) => live.map((x) => x.report?.answers?.[k]?.trim()).filter((v): v is string => !!v)
+  if (topicKey === 'overview') {
+    const done = live.filter((x) => x.status === 'done').length
+    const notes = [...ans('outcome'), ...ans('observation')].slice(0, 3)
+    fillEmpty(lines, 'ارزیابی کلی', `${FA_D(done)} از ${FA_D(live.length)} ایستگاه برنامه انجام شد${notes.length ? `؛ ${notes.join('؛ ')}` : ''}`)
+  }
+  if (topicKey === 'progress') {
+    fillEmpty(lines, 'پیشرفت واقعی', ans('actual')[0] ?? '')
+    fillEmpty(lines, 'پیشرفت برنامه', ans('planned')[0] ?? '')
+    fillEmpty(lines, 'فعالیت‌ها یا بخش‌های عقب‌تر', ans('deviation').join('؛ '))
+  }
+  if (topicKey === 'issues_risks') {
+    const sev: Record<Severity, string> = { low: 'شدت کم', medium: 'شدت متوسط', high: 'شدت زیاد', critical: 'بحرانی' }
+    const issues = live.flatMap((x) => stationIssues(x).map((i) => `${i.text} (${sev[i.severity]} — ${x.title})`))
+    const reasons = live.filter((x) => (x.status === 'partial' || x.status === 'not_done') && x.report?.reason?.trim()).map((x) => `«${x.title}» ${x.status === 'partial' ? 'ناقص ماند' : 'انجام نشد'}: ${x.report!.reason!.trim()}`)
+    fillEmpty(lines, 'نگرانی، مانع یا ریسک', [...issues, ...reasons].join('؛ '))
+  }
+  if (topicKey === 'actions') {
+    const acts = live.flatMap((x) => x.report?.actions ?? []).filter((a) => a.what.trim())
+    let at = 0
+    acts.forEach((a, i) => {
+      const row = fillEmpty(lines, `اقدام ${FA_D(i + 1)}`, a.what.trim(), at)
+      if (row < 0) return
+      fillEmpty(lines, 'مسئول', a.who.trim(), row + 1)
+      fillEmpty(lines, 'مهلت', a.due.trim(), row + 1)
+      at = row + 1
+    })
+  }
+  return lines.join('\n')
+}
