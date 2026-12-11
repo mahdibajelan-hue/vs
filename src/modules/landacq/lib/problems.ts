@@ -75,7 +75,7 @@ export function problemsOf(a: Analysis, today: string): ProblemReport {
   const sev: ProblemSeverity = a.stay || compliance || crit === 'critical' ? 'critical' : bad.length > 0 || crit === 'high' ? 'high' : 'medium'
   const head = `قطعهٔ ${p.code}${p.title ? ` (${p.title})` : ''}، ${fmtKmRange(p.kmStart, p.kmEnd)}`
   const cur = currentStage(p)
-  const status = `وضعیت فعلی: ${a.released ? (a.stay ? 'تصرف شده ولی عملیات متوقف است' : 'آزاد برای اجرا') : cur ? `مرحلهٔ «${STAGE_LABEL[cur.key]}»` : '—'} · Criticality ${faNum(a.crit.score)} از ۱۰۰ (${crit}) · احتمال تأخیر ${faNum(a.forecast.probability)}٪`
+  const status = `وضعیت فعلی: ${a.released ? (a.stay ? 'تصرف شده ولی عملیات متوقف است' : 'آزاد برای اجرا') : cur ? `مرحلهٔ «${STAGE_LABEL[cur.key]}»` : '—'} · درجهٔ اهمیت ${faNum(a.crit.score)} از ۱۰۰ (${crit}) · احتمال تأخیر ${faNum(a.forecast.probability)}٪`
   const la = lastActionOf(p, [], today)
   const next = cur?.plannedDate ? `انجام «${STAGE_LABEL[cur.key]}» تا ${fmtDate(cur.plannedDate)}` : cur ? `انجام «${STAGE_LABEL[cur.key]}»` : ''
   const track = `آخرین اقدام: ${la ? `${la.text} (${fmtDateShort(la.date)})` : 'اقدامی ثبت نشده است'}${next ? `\nاقدام بعدی: ${next}` : ''}`
@@ -107,6 +107,6 @@ export function issueDraftFor(a: Analysis, today: string): Draft {
   const la = lastActionOf(p, [], today)
   const cur = currentStage(p)
   const sev: ProblemSeverity = a.crit.level === 'critical' ? 'critical' : a.crit.level === 'high' ? 'high' : 'medium'
-  const description = `قطعهٔ ${p.code}${p.title ? ` (${p.title})` : ''}، ${fmtKmRange(p.kmStart, p.kmEnd)}\n\nوضعیت: ${a.released ? 'آزاد برای اجرا' : cur ? `مرحلهٔ «${STAGE_LABEL[cur.key]}»` : '—'} · Criticality ${faNum(a.crit.score)} از ۱۰۰\nآخرین اقدام: ${la ? `${la.text} (${fmtDateShort(la.date)})` : 'اقدامی ثبت نشده است'}${cur ? `\nاقدام بعدی: انجام «${STAGE_LABEL[cur.key]}»${cur.plannedDate ? ` تا ${fmtDate(cur.plannedDate)}` : ''}` : ''}`
+  const description = `قطعهٔ ${p.code}${p.title ? ` (${p.title})` : ''}، ${fmtKmRange(p.kmStart, p.kmEnd)}\n\nوضعیت: ${a.released ? 'آزاد برای اجرا' : cur ? `مرحلهٔ «${STAGE_LABEL[cur.key]}»` : '—'} · درجهٔ اهمیت ${faNum(a.crit.score)} از ۱۰۰\nآخرین اقدام: ${la ? `${la.text} (${fmtDateShort(la.date)})` : 'اقدامی ثبت نشده است'}${cur ? `\nاقدام بعدی: انجام «${STAGE_LABEL[cur.key]}»${cur.plannedDate ? ` تا ${fmtDate(cur.plannedDate)}` : ''}` : ''}`
   return { severity: sev, description, params: { description, severity: sev, deadline_days: sev === 'critical' ? 3 : sev === 'high' ? 7 : 14 } }
 }

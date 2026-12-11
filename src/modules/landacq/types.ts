@@ -98,6 +98,8 @@ export interface Owner {
   payment: PaymentStatus
   released: boolean
   notes: string
+  /** Paid to this owner according to the payments ledger (set by lib/ledger; undefined = no ledger payment matched the owner). */
+  ledgerPaid?: number
 }
 
 /** Metadata only — the module never stores files. */
@@ -253,6 +255,8 @@ export interface Parcel {
   stages: Stage[]
   owners: Owner[]
   docs: DocMeta[]
+  /** Date every owner was paid in full according to the payments ledger (set by lib/ledger; closes the Article 9 payment clock). */
+  ledgerSettled?: string | null
 }
 
 export interface Activity {
@@ -347,6 +351,28 @@ export interface LandProjectData {
   roles: RoleAssignment[]
   crossings: Crossing[]
   payments: Payment[]
+  /** What the signed-in user may do here (from la_my_caps; the database enforces the same rules). Absent = demo/offline. */
+  caps?: LandCaps
+}
+
+export interface LandCaps {
+  edit: boolean
+  delete: boolean
+  /** Void or correct recorded payments (project manager, executive, admin). */
+  payments: boolean
+  configure: boolean
+  /** Number of role assignments in the project, and the chain steps nobody holds. */
+  roles: number
+  missing: LandRole[]
+}
+
+/** A person of the project team and the land role their position suggests. */
+export interface RoleSuggestion {
+  userId: string
+  name: string
+  position: string
+  suggested: LandRole
+  assigned: LandRole | null
 }
 
 export interface ProjectOption {

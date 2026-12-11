@@ -1,4 +1,4 @@
-import type { Activity, ApprovalStatus, Crossing, DocMeta, LandProjectData, Payment, LandRole, Owner, Parcel, Person, Plot, ProjectOption, ReviewAction, RouteInfo, Stage, TransferTarget } from '../types'
+import type { Activity, ApprovalStatus, Crossing, DocMeta, LandProjectData, Payment, LandRole, Owner, Parcel, Person, Plot, ProjectOption, ReviewAction, RouteInfo, Stage, TransferTarget, RoleSuggestion } from '../types'
 
 /** The editable fields of a parcel (everything but its children and ids). */
 export type ParcelFields = Omit<Parcel, 'id' | 'masterProjectId' | 'stages' | 'owners' | 'docs' | 'riskId' | 'issueId' | 'scheduleWarningId' | 'isDemo' | 'legal' | 'nextDeadline' | 'nextDeadlineLabel' | 'approvalStatus' | 'approvalNote' | 'plots' | 'kind' | 'stationType' | 'siteLon' | 'siteLat' | 'priceException' | 'planStart'> & Partial<Pick<Parcel, 'legal' | 'nextDeadline' | 'nextDeadlineLabel' | 'kind' | 'stationType' | 'siteLon' | 'siteLat' | 'priceException' | 'planStart'>>
@@ -41,7 +41,11 @@ export interface LandRepo {
   deleteCrossing(id: string): Promise<void>
   transferCrossing(id: string, target: 'issue' | 'risk', params?: Record<string, unknown>): Promise<{ id: string }>
   savePayment(masterProjectId: string, p: PaymentInput): Promise<Payment>
-  deletePayment(id: string): Promise<void>
+  /** Payments are never deleted: a payment is voided with a written reason (project manager / executive). */
+  voidPayment(id: string, reason: string): Promise<void>
+  roleSuggestions(masterProjectId: string): Promise<RoleSuggestion[]>
+  /** Gives the suggested role to team members who have none yet; returns how many were set. */
+  applyRoleSuggestions(masterProjectId: string): Promise<number>
   listPeople(): Promise<Person[]>
   setRole(masterProjectId: string, userId: string, role: LandRole | null): Promise<void>
   saveActivity(masterProjectId: string, a: ActivityInput): Promise<Activity>

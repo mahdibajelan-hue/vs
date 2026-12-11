@@ -1,6 +1,6 @@
 import type { CriticalityLevel, Parcel } from '../types'
 import { isReleased, stageProgress } from './workflow'
-import { stayActive } from './legal'
+import { legalClocks, stayActive } from './legal'
 import { faNum } from './fa'
 
 export interface Factor {
@@ -36,10 +36,25 @@ const FLAG_LABEL = { sensitive_area: 'منطقهٔ حساس', has_facilities: '�
  * The score of land that is already being acquired shrinks with workflow progress (up to −40%), because the
  * uncertainty is being retired; released land scores 0.
  */
-export function criticality(p: Parcel): Criticality {
+/**
+ * Article 9: land taken into possession is free for the works, but if the owners are not paid within the legal 3 months they can ask the
+ * court to stop the works. So released Art. 9 land whose payment clock is due soon or already missed still carries a live risk.
+ */
+export function art9PaymentRisk(p: Parcel, today: string | undefined): 'overdue' | 'due_soon' | null {
+  if (!today || p.acquisitionRoute !== 'art9') return null
+  const c = legalClocks(p, today).find((x) => x.key === 'art9_payment')
+  return c?.status === 'overdue' ? 'overdue' : c?.status === 'due_soon' ? 'due_soon' : null
+}
+
+export function criticality(p: Parcel, today?: string): Criticality {
   // An owner's court stay of the works (Article 9 note) is a live construction stopper even though possession was taken.
   if (stayActive(p)) return { score: 90, level: 'critical', factors: [{ key: 'stay', label: 'عملیات اجرایی به دستور دادگاه متوقف است (تبصرهٔ ماده ۹)', points: 90 }], resolved: false }
-  if (isReleased(p)) return { score: 0, level: 'low', factors: [], resolved: true }
+  if (isReleased(p)) {
+    const pay = art9PaymentRisk(p, today)
+    if (pay === 'overdue') return { score: 80, level: 'critical', factors: [{ key: 'art9_unpaid', label: 'مهلت سه‌ماههٔ پرداخت پس از تصرف (ماده ۹) گذشته؛ مالک می‌تواند توقف عملیات بگیرد', points: 80 }], resolved: false }
+    if (pay === 'due_soon') return { score: 55, level: 'high', factors: [{ key: 'art9_unpaid', label: 'مهلت پرداخت پس از تصرف (ماده ۹) نزدیک است', points: 55 }], resolved: false }
+    return { score: 0, level: 'low', factors: [], resolved: true }
+  }
   const f: Factor[] = []
   const add = (key: string, label: string, points: number) => points > 0 && f.push({ key, label, points })
 

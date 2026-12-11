@@ -153,7 +153,12 @@ button.la-kpi:active { transform: scale(0.98); }
 .la-bar { display: flex; height: 12px; overflow: hidden; border-radius: 99px; background: var(--la-surface-3); }
 .la-bar > i { display: block; height: 100%; transition: flex-grow 0.5s var(--la-ease); }
 
-@media (max-width: 720px) { .la-drawer { left: 8px !important; width: calc(100vw - 16px); min-width: 0; } .la-kpi-value { font-size: 21px; } }
+/* phones: the parcel panel takes the whole screen (field work), the four-step strip gives its room to the content */
+@media (max-width: 720px) {
+  .la-drawer { left: 0 !important; top: 0 !important; width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; min-width: 0; min-height: 0; border-radius: 0; border: 0; resize: none; }
+  .la-kpi-value { font-size: 21px; }
+}
+.la-tab-more { border-style: dashed; }
 @media (prefers-reduced-motion: reduce) {
   .la-rise, .la-drawer, .la-toast, .la-skeleton, .la-pulse { animation-duration: 0.01ms; animation-iteration-count: 1; }
   .la-tab::after, .la-bar > i { transition: none; }
@@ -242,3 +247,6 @@ button.la-kpi:active { transform: scale(0.98); }
 
 /* touch screens (site phones): steps, tabs and the help button reach the 44px target */
 @media (pointer: coarse) { .la-tab, .la-step { min-height: 44px; } .la-help-btn { min-height: 44px; min-width: 44px; } }
+
+/* phones: the four-step strip gives its room to the content (after the .la-steps rule so it wins) */
+@media (max-width: 720px) { .la-steps { display: none; } }

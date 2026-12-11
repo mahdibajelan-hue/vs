@@ -47,10 +47,10 @@ export function OwnersTab({ a }: { a: Analysis }) {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <Badge color={AGREEMENT_COLOR[o.agreement]}>{AGREEMENT_LABEL[o.agreement]}</Badge>
-                  <Badge color={PAYMENT_COLOR[o.payment]}>{PAYMENT_LABEL[o.payment]}</Badge>
+                  <Badge color={PAYMENT_COLOR[o.payment]} title={o.ledgerPaid != null ? 'از روی پرداخت‌های ثبت‌شده در «مالی»' : 'وضعیت دستی؛ پرداختی به نام این مالک در «مالی» ثبت نشده'}>{PAYMENT_LABEL[o.payment]}{o.ledgerPaid == null && o.payment !== 'unpaid' ? ' (دستی)' : ''}</Badge>
                   <Badge color={o.released ? '#22c55e' : '#94a3b8'}>{o.released ? 'آزاد شد' : 'آزادسازی نشده'}</Badge>
                 </div>
-                <p className="la-eyebrow m-0 mt-2">برآورد {fmtMoney(o.estAmount)} · نهایی {fmtMoney(o.finalAmount)}</p>
+                <p className="la-eyebrow m-0 mt-2">برآورد {fmtMoney(o.estAmount)} · نهایی {fmtMoney(o.finalAmount)}{o.ledgerPaid != null ? ` · پرداخت‌شده ${fmtMoney(o.ledgerPaid)}` : ''}</p>
               </li>
             ))}
           </ul>
@@ -77,7 +77,7 @@ function OwnerDialog({ parcelId, owner, onClose, onSave }: { parcelId: string; o
         <Field label="اطلاعات تماس"><input className="la-input" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} /></Field>
         <Field label="سهم مالک (٪)"><input className="la-input la-num" type="number" min={0} max={100} step="any" value={f.sharePct ?? ''} onChange={(e) => setF({ ...f, sharePct: num(e.target.value) })} /></Field>
         <Field label="وضعیت توافق"><select className="la-select" value={f.agreement} onChange={(e) => setF({ ...f, agreement: e.target.value as AgreementStatus })}>{(Object.keys(AGREEMENT_LABEL) as AgreementStatus[]).map((k) => <option key={k} value={k}>{AGREEMENT_LABEL[k]}</option>)}</select></Field>
-        <Field label="وضعیت پرداخت"><select className="la-select" value={f.payment} onChange={(e) => setF({ ...f, payment: e.target.value as PaymentStatus })}>{(Object.keys(PAYMENT_LABEL) as PaymentStatus[]).map((k) => <option key={k} value={k}>{PAYMENT_LABEL[k]}</option>)}</select></Field>
+        <Field label={owner?.ledgerPaid != null ? 'وضعیت پرداخت (از دفتر پرداخت‌ها)' : 'وضعیت پرداخت'}><select className="la-select" disabled={owner?.ledgerPaid != null} title={owner?.ledgerPaid != null ? 'با ثبت پرداخت در «مالی» خودکار به‌روز می‌شود' : undefined} value={f.payment} onChange={(e) => setF({ ...f, payment: e.target.value as PaymentStatus })}>{(Object.keys(PAYMENT_LABEL) as PaymentStatus[]).map((k) => <option key={k} value={k}>{PAYMENT_LABEL[k]}</option>)}</select></Field>
         <Field label="مبلغ برآوردی (ریال)"><input className="la-input la-num" type="number" min={0} value={f.estAmount ?? ''} onChange={(e) => setF({ ...f, estAmount: num(e.target.value) })} /></Field>
         <Field label="مبلغ نهایی (ریال)"><input className="la-input la-num" type="number" min={0} value={f.finalAmount ?? ''} onChange={(e) => setF({ ...f, finalAmount: num(e.target.value) })} /></Field>
         <label className="flex cursor-pointer items-center gap-2 text-[12.5px] sm:col-span-2"><input type="checkbox" checked={f.released} onChange={(e) => setF({ ...f, released: e.target.checked })} /> زمین این مالک آزادسازی شده است</label>

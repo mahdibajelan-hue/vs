@@ -120,7 +120,7 @@ export function ParcelsPage() {
                       <span className="la-eyebrow block truncate leading-6">{OWNERSHIP_LABEL[r.parcel.ownershipClass]} · {LAND_TYPE_LABEL[r.parcel.landType]}{r.parcel.custodian ? ` · ${r.parcel.custodian}` : ''} · {r.released ? 'آماده برای اجرا' : cur ? STAGE_LABEL[cur.key] : '—'}</span>
                     </span>
                     <span className="hidden w-24 shrink-0 sm:block" aria-hidden><span className="la-bar" style={{ height: 6 }}><i style={{ flexGrow: r.progress, background: progressColor(r.progress) }} /><i style={{ flexGrow: 1 - r.progress }} /></span></span>
-                    {r.status !== 'critical' && <span className="hidden shrink-0 md:block"><StatusBadge status={r.status} /></span>}
+                    {r.status !== 'critical' && <span className="hidden shrink-0 md:block"><StatusBadge status={r.status} payRisk={r.payRisk} /></span>}
                     <LevelBadge level={r.crit.level} score={r.crit.score} />
                   </button>
                   <button className="la-btn la-btn-ghost la-btn-icon me-2" onClick={() => setSplitting(r.parcel.id)} aria-label={`برش قطعه ${r.parcel.code}`} title="برش قطعه در یک کیلومتر"><Scissors size={14} /></button>

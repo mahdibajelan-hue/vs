@@ -5,7 +5,9 @@ import type { AcqRoute, Stage, StageStatus } from '../../types'
 import type { Analysis } from '../../lib/kpis'
 import { useLandStore } from '../../store/useLandStore'
 import { ART9_STEP_HINT, ROUTE_HINT, ROUTE_LABEL, STAGE_LABEL, STAGE_STATUS_LABEL } from '../../lib/labels'
-import { currentStage, orderOf, stageDelay, stageOf } from '../../lib/workflow'
+import { currentStage, orderOf, skippedSteps, stageDelay, stageOf } from '../../lib/workflow'
+import { canEditData } from '../../lib/approval'
+import { useAuthStore } from '../../platform'
 import { fmtDateShort, faNum, fmtDuration } from '../../lib/fa'
 import { Badge } from '../ui'
 import { HelpButton } from '../Help'
@@ -24,18 +26,30 @@ export function WorkflowTab({ a }: { a: Analysis }) {
   const today = useLandStore((s) => s.today)
   const cur = currentStage(p)
   const [open, setOpen] = useState<string | null>(cur?.key ?? null)
+  const role = useLandStore((s) => s.data?.myRole ?? null)
+  const caps = useLandStore((s) => s.data?.caps)
+  const isAdmin = !!useAuthStore((s) => s.profile?.isAdmin)
+  // the acquisition route is approved data: it locks with the parcel (the steps themselves keep moving)
+  const routeLocked = !canEditData(p, role, isAdmin, caps?.edit ?? true)
+  const skipped = skippedSteps(p)
 
   return (
     <div className="flex flex-col gap-4 p-5">
       <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="مسیر تحصیل">
         {(Object.keys(ROUTE_LABEL) as AcqRoute[]).map((r) => (
-          <button key={r} role="radio" aria-checked={p.acquisitionRoute === r} onClick={() => update(p.id, { acquisitionRoute: r })} className="rounded-xl p-3 text-right" style={{ border: `1px solid ${p.acquisitionRoute === r ? 'var(--la-accent)' : 'var(--la-line)'}`, background: p.acquisitionRoute === r ? 'var(--la-accent-soft)' : 'var(--la-surface-2)', fontFamily: 'inherit', color: 'inherit', cursor: 'pointer' }}>
+          <button key={r} role="radio" aria-checked={p.acquisitionRoute === r} disabled={routeLocked && p.acquisitionRoute !== r} onClick={() => p.acquisitionRoute !== r && update(p.id, { acquisitionRoute: r })} className="rounded-xl p-3 text-right" style={{ border: `1px solid ${p.acquisitionRoute === r ? 'var(--la-accent)' : 'var(--la-line)'}`, background: p.acquisitionRoute === r ? 'var(--la-accent-soft)' : 'var(--la-surface-2)', fontFamily: 'inherit', color: 'inherit', cursor: 'pointer' }}>
             <span className="block text-[12.5px] font-bold">{ROUTE_LABEL[r]}</span>
             <span className="la-eyebrow mt-1 block leading-6">{ROUTE_HINT[r]}</span>
           </button>
         ))}
       </div>
 
+      {skipped.length > 0 && (
+        <div role="note" className="rounded-xl p-3 text-[12.5px] leading-7" style={{ background: 'color-mix(in srgb, #f59e0b 12%, var(--la-surface))', border: '1px solid color-mix(in srgb, #f59e0b 45%, transparent)' }}>
+          <b>ترتیب مراحل رعایت نشده است.</b> مرحلهٔ بعدی شروع یا انجام شده، اما {faNum(skipped.length)} مرحلهٔ پیش از آن هنوز «شروع نشده» است: {skipped.map((k) => STAGE_LABEL[k]).join('، ')}.
+          {' '}{p.acquisitionRoute === 'art9' ? 'در مسیر ماده ۹ این مراحل پس از تصرف هم باید انجام و ثبت شوند تا پرداخت به مالک مستند باشد.' : 'اگر انجام شده‌اند وضعیتشان را ثبت کنید، وگرنه «لازم نیست» بزنید تا پیشرفت و برنامه درست حساب شود.'}
+        </div>
+      )}
       <section className="la-card-flat flex flex-col gap-3 p-4" aria-label="برنامهٔ این قطعه">
         <p className="la-title m-0 flex items-center gap-1.5">برنامهٔ تحصیل این قطعه <HelpButton topic="plan" /></p>
         <div className="grid gap-3 sm:grid-cols-[1fr_130px_auto] sm:items-end">

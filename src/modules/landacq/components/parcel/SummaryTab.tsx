@@ -66,7 +66,7 @@ export function SummaryTab({ a }: { a: Analysis }) {
       {/* ---------------------------------------------------------------- criticality */}
       <section className="la-card-flat p-4">
         <div className="flex items-center justify-between gap-3">
-          <p className="la-title m-0 flex items-center gap-2"><Gauge size={15} /> Land Criticality Score</p>
+          <p className="la-title m-0 flex items-center gap-2"><Gauge size={15} /> درجهٔ اهمیت زمین (۰ تا ۱۰۰)</p>
           <span className="text-[22px] font-bold la-num" style={{ color: LEVEL_COLOR[a.crit.level] }}>{faNum(a.crit.score)}</span>
         </div>
         <div className="la-bar mt-2.5" aria-hidden><i style={{ flexGrow: a.crit.score, background: LEVEL_COLOR[a.crit.level] }} /><i style={{ flexGrow: 100 - a.crit.score }} /></div>

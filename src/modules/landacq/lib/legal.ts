@@ -59,7 +59,8 @@ const DEFS: Def[] = [
     rule: 'دستگاه اجرایی مکلف است حداکثر تا سه ماه از تاریخ تصرف، قیمت عادلهٔ مصوب این قانون را پرداخت یا تودیع کند.',
     consequence: 'پس از مهلت، مالک می‌تواند از دادگاه توقف عملیات اجرایی را تا زمان پرداخت بخواهد؛ دادگاه خارج از نوبت رسیدگی می‌کند.',
     start: (p) => (stageOf(p, 'art9_possession')?.status === 'done' ? stageOf(p, 'art9_possession')?.actualDate ?? stageOf(p, 'art9_possession')?.plannedDate ?? null : null),
-    done: (p) => (stageOf(p, 'payment')?.status === 'done' ? stageOf(p, 'payment')?.actualDate ?? '0000-00-00' : null),
+    // closed by the payment step, a deposit with the registry, or the ledger showing every owner paid in full
+    done: (p) => (stageOf(p, 'payment')?.status === 'done' ? stageOf(p, 'payment')?.actualDate ?? '0000-00-00' : L(p).depositDate ?? p.ledgerSettled ?? null),
     due: months(3),
   },
 ]
@@ -77,10 +78,10 @@ function build(def: Def, p: Parcel, today: string): LegalClock | null {
 }
 
 /** Is an owner's court stay of the works in force (Article 9 note)? It lifts the moment payment/deposit is made. */
-export function stayActive(p: Pick<Parcel, 'legal' | 'stages' | 'acquisitionRoute'>): boolean {
+export function stayActive(p: Pick<Parcel, 'legal' | 'stages' | 'acquisitionRoute' | 'ledgerSettled'>): boolean {
   const l = p.legal ?? {}
   if (!l.stayOrderDate || l.stayLiftedDate) return false
-  return !(p.acquisitionRoute === 'art9' && stageOf(p, 'payment')?.status === 'done')
+  return !(p.acquisitionRoute === 'art9' && (stageOf(p, 'payment')?.status === 'done' || !!l.depositDate || !!p.ledgerSettled))
 }
 
 /** Every legal clock that has started for this parcel (finished ones included), most urgent first. */

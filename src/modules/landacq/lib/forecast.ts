@@ -56,7 +56,7 @@ export const heuristicPredictor: DelayPredictor = {
     } else {
       prob = 0.1 + crit.score / 250
     }
-    if (crit.score >= 50) { prob += 0.2 * (crit.score / 100); drivers.push({ label: `امتیاز Criticality ${faNum(crit.score)}`, weight: 0.2 * (crit.score / 100) }) }
+    if (crit.score >= 50) { prob += 0.2 * (crit.score / 100); drivers.push({ label: `درجهٔ اهمیت ${faNum(crit.score)}`, weight: 0.2 * (crit.score / 100) }) }
     if (stageDelay > 0) { const w = Math.min(0.2, stageDelay / 90 * 0.2); prob += w; drivers.push({ label: `${faNum(stageDelay)} روز تأخیر در مراحل تحصیل`, weight: w }) }
     if (p.flags.past_dispute) { prob += 0.08; drivers.push({ label: 'سابقهٔ اختلاف', weight: 0.08 }) }
     if (p.disputeProbability >= 50) { prob += 0.07; drivers.push({ label: `احتمال اختلاف ${faNum(p.disputeProbability)}٪`, weight: 0.07 }) }

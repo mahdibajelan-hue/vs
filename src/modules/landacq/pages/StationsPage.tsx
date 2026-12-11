@@ -51,7 +51,7 @@ export function StationsPage() {
                           <span className="block text-[13px] font-bold">{r.parcel.title || r.parcel.code} <span className="la-km la-eyebrow">KM {fmtKm(r.parcel.kmStart)}</span></span>
                           <span className="la-eyebrow block truncate leading-6">{r.parcel.areaM2 ? `${faNum(r.parcel.areaM2)} متر مربع · ` : ''}{r.released ? 'آماده برای اجرا' : cur ? STAGE_LABEL[cur.key] : '—'} · {APPROVAL_LABEL[r.parcel.approvalStatus]}</span>
                         </span>
-                        <span className="hidden md:block"><StatusBadge status={r.status} /></span>
+                        <span className="hidden md:block"><StatusBadge status={r.status} payRisk={r.payRisk} /></span>
                         <LevelBadge level={r.crit.level} score={r.crit.score} />
                       </button>
                     </li>

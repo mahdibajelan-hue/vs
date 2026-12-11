@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ShieldAlert, Plus, Trash2 } from 'lucide-react'
+import { Ban, ShieldAlert, Plus } from 'lucide-react'
 import type { Analysis } from '../../lib/kpis'
 import { useLandStore } from '../../store/useLandStore'
 import { useAuthStore } from '../../platform'
@@ -10,6 +10,9 @@ import { Field } from '../ui'
 import { HelpButton } from '../Help'
 import { MoneyInput } from '../MoneyInput'
 import { PaymentDialog } from '../PaymentDialog'
+import { canEditData, canWorkSteps } from '../../lib/approval'
+import { VoidPaymentDialog } from '../VoidPaymentDialog'
+import type { Payment } from '../../types'
 
 const VERDICT = { ok: { label: 'قیمت در محدودهٔ متعارف', color: '#22c55e' }, low: { label: 'قیمت غیرمتعارف — بسیار پایین', color: '#f59e0b' }, high: { label: 'قیمت غیرمتعارف — بسیار بالا', color: '#ef4444' } } as const
 
@@ -23,7 +26,10 @@ export function FinanceTab({ a }: { a: Analysis }) {
   const setPrice = useLandStore((s) => s.setLandPrice)
   const request = useLandStore((s) => s.requestPriceException)
   const decide = useLandStore((s) => s.decidePriceException)
-  const delPay = useLandStore((s) => s.deletePayment)
+  const caps = useLandStore((s) => s.data?.caps)
+  const editable = canEditData(p, role, isAdmin, caps?.edit ?? true)
+  const steps = canWorkSteps(role, isAdmin, caps?.edit ?? true)
+  const [voiding, setVoiding] = useState<Payment | null>(null)
   const [area, setArea] = useState<number | null>(p.areaM2)
   const [unit, setUnit] = useState<number | null>(() => { const u = unitPrice(p); return u == null ? null : Math.round(u) })
   const [reason, setReason] = useState('')
@@ -43,8 +49,8 @@ export function FinanceTab({ a }: { a: Analysis }) {
   }
   return (
     <div className="flex flex-col gap-4 p-5">
-      <section className="la-card-flat grid gap-3 p-4 sm:grid-cols-2">
-        <p className="la-title m-0 flex items-center gap-1.5 sm:col-span-2">قیمت زمین <HelpButton topic="price" /></p>
+      <fieldset disabled={!editable} className="la-card-flat m-0 grid gap-3 p-4 sm:grid-cols-2" style={{ minWidth: 0 }}>
+        <p className="la-title m-0 flex items-center gap-1.5 sm:col-span-2">قیمت زمین <HelpButton topic="price" />{!editable && <span className="la-eyebrow font-normal">· قفل (قطعه ارسال یا تأیید شده)</span>}</p>
         <Field label="مساحت (متر مربع)"><input className="la-input la-num" type="number" min={0} value={area ?? ''} onChange={(e) => setArea(e.target.value === '' ? null : Number(e.target.value))} /></Field>
         <Field label="قیمت هر متر مربع (ریال)"><MoneyInput value={unit} onChange={setUnit} /></Field>
         <div className="sm:col-span-2">
@@ -52,7 +58,7 @@ export function FinanceTab({ a }: { a: Analysis }) {
           {verdict && <p className="m-0 mt-1 text-[12.5px] font-bold" style={{ color: VERDICT[verdict].color }}>{VERDICT[verdict].label}</p>}
         </div>
         <div className="sm:col-span-2"><button className="la-btn la-btn-primary" onClick={save}>ثبت قیمت</button></div>
-      </section>
+      </fieldset>
 
       <section className="la-card-flat p-4">
         <p className="la-title m-0">قیمت مورد انتظار</p>
@@ -91,7 +97,7 @@ export function FinanceTab({ a }: { a: Analysis }) {
       <section className="la-card-flat p-4">
         <div className="flex items-center justify-between gap-3">
           <p className="la-title m-0">پرداخت‌های این قطعه</p>
-          <button className="la-btn la-btn-sm" onClick={() => setDialog(true)}><Plus size={13} /> ثبت پرداخت</button>
+          {steps && <button className="la-btn la-btn-sm" onClick={() => setDialog(true)}><Plus size={13} /> ثبت پرداخت</button>}
         </div>
         {mine.length === 0 ? <p className="la-eyebrow mt-2">پرداختی ثبت نشده است.</p> : (
           <ul className="m-0 mt-2 list-none p-0">
@@ -99,13 +105,14 @@ export function FinanceTab({ a }: { a: Analysis }) {
               <li key={x.id} className="flex items-center gap-3 py-2 text-[12.5px]" style={{ borderTop: '1px solid var(--la-line)' }}>
                 <span className="min-w-0 flex-1"><b>{PAYMENT_LABEL[x.category]}</b> · {x.payee}<span className="la-eyebrow block">{fmtDateShort(x.paidDate)}{x.ref ? ` · ${x.ref}` : ''}</span></span>
                 <b className="la-num">{fmtMoney(x.amount)}</b>
-                <button className="la-btn la-btn-ghost la-btn-icon" aria-label="حذف پرداخت" onClick={() => delPay(x.id)}><Trash2 size={14} /></button>
+                {(caps ? caps.payments : canDecide) && <button className="la-btn la-btn-ghost la-btn-icon" aria-label="ابطال پرداخت" title="ابطال با دلیل" onClick={() => setVoiding(x)}><Ban size={14} /></button>}
               </li>
             ))}
           </ul>
         )}
       </section>
       {dialog && <PaymentDialog parcelId={p.id} onClose={() => setDialog(false)} />}
+      {voiding && <VoidPaymentDialog payment={voiding} onClose={() => setVoiding(null)} />}
     </div>
   )
 }

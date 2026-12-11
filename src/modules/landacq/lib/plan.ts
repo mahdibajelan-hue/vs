@@ -27,19 +27,20 @@ export function lastActionOf(p: Parcel, events: LandEvent[] = [], today = '9999-
 // ------------------------------------------------------------------------------------------------ readiness
 /** Ready: free to build. Restricted: not yet free but on track to be before the work arrives. Not ready: will not be free in time. Critical: needs action now. */
 export type Readiness = 'ready' | 'restricted' | 'not_ready' | 'critical'
-export const READINESS_LABEL: Record<Readiness, string> = { ready: 'Ready', restricted: 'Restricted', not_ready: 'Not Ready', critical: 'Critical' }
+export const READINESS_LABEL: Record<Readiness, string> = { ready: 'آماده', restricted: 'مشروط', not_ready: 'ناآماده', critical: 'بحرانی' }
 export const READINESS_FA: Record<Readiness, string> = { ready: 'آماده اجرا', restricted: 'مشروط', not_ready: 'آماده نیست', critical: 'بحرانی' }
 export const READINESS_COLOR: Record<Readiness, string> = { ready: '#22c55e', restricted: '#eab308', not_ready: '#f97316', critical: '#ef4444' }
 export const READINESS_ORDER: Readiness[] = ['ready', 'restricted', 'not_ready', 'critical']
 export const READINESS_HINT: Record<Readiness, string> = {
   ready: 'زمین آزاد است و جبهه می‌تواند کار کند.',
-  restricted: 'زمین هنوز آزاد نشده، اما با روند فعلی پیش از رسیدن جبهه آزاد می‌شود؛ اجرا مشروط به ادامهٔ روند است.',
+  restricted: 'زمین هنوز آزاد نشده اما با روند فعلی پیش از رسیدن جبهه آزاد می‌شود، یا زمین ماده ۹ است و پرداخت به مالک عقب افتاده؛ اجرا مشروط است.',
   not_ready: 'با روند فعلی زمین دیرتر از نیاز برنامه آزاد می‌شود یا تحصیلش هنوز شروع نشده.',
-  critical: 'باید همین حالا اقدام شود: زمان شروع تحصیل گذشته، توقف دادگاهی یا Criticality بحرانی.',
+  critical: 'باید همین حالا اقدام شود: زمان شروع تحصیل گذشته، توقف دادگاهی یا درجهٔ اهمیت بحرانی.',
 }
 
 export function readinessOf(a: Analysis): Readiness {
-  if (a.released) return 'ready'
+  // free land whose Article 9 payment is late can be stopped by a court at any time: build on it only conditionally
+  if (a.released) return a.payRisk ? 'restricted' : 'ready'
   if (a.stay || a.crit.level === 'critical' || a.early.state === 'action_required') return 'critical'
   if (a.early.state === 'delay_expected') return 'not_ready'
   if (a.early.state === 'unscheduled' && !isStarted(a.parcel)) return 'not_ready'

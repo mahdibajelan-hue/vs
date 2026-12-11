@@ -95,7 +95,7 @@ console.log('states', JSON.stringify(dist), 'levels', JSON.stringify(rows.reduce
   assert.ok(Math.abs(fr.reduce((n, f) => n + f.length, 0) - 100) < 0.5, 'fronts cover the route')
   for (let i = 1; i < fr.length; i++) assert.ok(fr[i].readiness !== fr[i - 1].readiness, 'neighbouring fronts differ')
   assert.ok(fr.some((f) => f.readiness === 'ready') && fr.some((f) => f.readiness !== 'ready'))
-  assert.ok(rs.filter((r) => r.released).every((r) => readinessOf(r) === 'ready'))
+  assert.ok(rs.filter((r) => r.released && !r.payRisk).every((r) => readinessOf(r) === 'ready')); assert.ok(rs.filter((r) => r.released && r.payRisk).every((r) => readinessOf(r) === 'restricted'), 'free Art. 9 land with the owner unpaid is only conditionally ready')
   const adv = adviseFronts(fr, d2.activities, TODAY)
   assert.ok(adv.every((x) => x.blocked.readiness === 'not_ready' || x.blocked.readiness === 'critical') && adv.every((x) => x.idleDays >= 0))
   assert.ok(conflictsOf(rs).every((c) => c.gapDays > 0))

@@ -66,3 +66,4 @@ supabase/missions/015_bot_settings.sql
 supabase/missions/016_station_reports.sql
 supabase/missions/017_station_findings.sql
 supabase/missions/018_added_on_trip.sql
+supabase/landacq/001_access_lock.sql

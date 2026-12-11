@@ -1,6 +1,6 @@
 import type { Activity, LandSettings, Parcel } from '../types'
 import { addDays, diffDays } from './dates'
-import { criticality, ownerCountOf, type Criticality } from './scoring'
+import { art9PaymentRisk, criticality, ownerCountOf, type Criticality } from './scoring'
 import { ACTION_RANK, earlyAction, type EarlyAction } from './schedule'
 import { displayStatus, type DisplayStatus } from './status'
 import { heuristicPredictor, type DelayForecast, DELAY_HIGHLIGHT_THRESHOLD } from './forecast'
@@ -20,6 +20,8 @@ export interface Analysis {
   /** Legal clocks of the 1358 law that have started for this parcel (see lib/legal). */
   clocks: LegalClock[]
   stay: boolean
+  /** Article 9 land that is free but whose owners are unpaid near or past the legal 3 months (works may be stopped). */
+  payRisk: 'overdue' | 'due_soon' | null
   progress: number
   length: number
 }
@@ -27,7 +29,7 @@ export interface Analysis {
 export function analyze(parcels: Parcel[], activities: Activity[], today: string, settings: Pick<LandSettings, 'bufferDays' | 'horizonDays'>): Analysis[] {
   return parcels
     .map((parcel) => {
-      const crit = criticality(parcel)
+      const crit = criticality(parcel, today)
       return {
         parcel,
         crit,
@@ -37,6 +39,7 @@ export function analyze(parcels: Parcel[], activities: Activity[], today: string
         released: isReleased(parcel) && !stayActive(parcel),
         clocks: legalClocks(parcel, today),
         stay: stayActive(parcel),
+        payRisk: art9PaymentRisk(parcel, today),
         progress: stageProgress(parcel),
         length: Math.max(0, parcel.kmEnd - parcel.kmStart),
       }
@@ -76,9 +79,9 @@ export function computeKpis(rows: Analysis[], totalKm: number, today: string, se
     totalKm,
     releasedKm: sum((r) => r.released),
     acquiringKm: sum((r) => r.status === 'acquiring'),
-    riskKm: sum((r) => !r.released && (r.crit.level === 'high' || r.crit.level === 'critical')),
+    riskKm: sum((r) => (!r.released || r.payRisk != null) && (r.crit.level === 'high' || r.crit.level === 'critical')),
     parcelCount: rows.length,
-    criticalCount: rows.filter((r) => !r.released && r.crit.level === 'critical').length,
+    criticalCount: rows.filter((r) => (!r.released || r.payRisk != null) && r.crit.level === 'critical').length,
     ownerCount: rows.reduce((n, r) => n + ownerCountOf(r.parcel), 0),
     disputeCount: rows.filter((r) => !r.released && (r.parcel.acquisitionRoute === 'dispute' || r.parcel.disputeProbability >= 50 || r.parcel.owners.some((o) => o.agreement === 'refused' || o.agreement === 'legal'))).length,
     progressPct: Math.round(weighted * 100),
@@ -106,7 +109,7 @@ export function lengthByStatus(rows: Analysis[]): Record<DisplayStatus, number> 
  */
 export function criticalConstraints(rows: Analysis[]): Analysis[] {
   return rows
-    .filter((r) => !r.released && (r.early.state === 'action_required' || r.early.state === 'delay_expected' || ((r.crit.level === 'critical' || r.crit.level === 'high') && r.early.needBy != null) || r.forecast.probability >= DELAY_HIGHLIGHT_THRESHOLD))
+    .filter((r) => (r.released ? r.payRisk === 'overdue' : (r.early.state === 'action_required' || r.early.state === 'delay_expected' || ((r.crit.level === 'critical' || r.crit.level === 'high') && r.early.needBy != null) || r.forecast.probability >= DELAY_HIGHLIGHT_THRESHOLD)))
     .sort((a, b) => ACTION_RANK[a.early.state] - ACTION_RANK[b.early.state] || (a.early.needBy ?? '9999').localeCompare(b.early.needBy ?? '9999') || b.crit.score - a.crit.score)
 }
 
@@ -122,6 +125,12 @@ export interface ActionItem {
   daysFromToday: number
   severity: 'critical' | 'high' | 'medium' | 'low'
 }
+
+/**
+ * «اقدام‌های عقب‌افتاده» — the one definition used everywhere (control tower, the actions tab badge, the overdue-actions report):
+ * every action whose date has already passed: overdue workflow steps, missed legal deadlines and acquisitions that should have started.
+ */
+export const lateActions = (actions: ActionItem[]): ActionItem[] => actions.filter((x) => x.daysFromToday < 0 && x.kind !== 'upcoming_stage')
 
 /** Upcoming + overdue actions across the route, soonest first. */
 export function buildActions(rows: Analysis[], today: string, settings: Pick<LandSettings, 'horizonDays'>): ActionItem[] {

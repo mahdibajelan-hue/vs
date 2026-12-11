@@ -1,5 +1,5 @@
 import { supabase } from '../platform'
-import type { Activity, ApprovalEntry, ApprovalStatus, Crossing, DocMeta, Payment, LandEvent, LandProjectData, LinkedStatus, Owner, Parcel, Plot, RouteInfo, Stage, TransferTarget } from '../types'
+import type { Activity, ApprovalEntry, ApprovalStatus, Crossing, DocMeta, Payment, LandCaps, LandEvent, LandProjectData, LinkedStatus, Owner, Parcel, Plot, RouteInfo, Stage, TransferTarget } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
 import { makeStages, STAGE_ORDER } from '../lib/workflow'
 import type { ActivityInput, DemoBundle, DocInput, LandRepo, OwnerInput, ParcelDraft, ParcelFields, PlotInput, CrossingInput, PaymentInput } from './types'
@@ -14,6 +14,12 @@ function fail(e: { message?: string; code?: string }): never {
     no_issue_mapping: 'برای این پروژه نگاشت تأییدشدهٔ مدیریت مسائل تعریف نشده است',
     not_allowed: 'شما اجازهٔ این عملیات را ندارید',
     comment_required: 'برای برگشت‌دادن، توضیح لازم است',
+    parcel_locked: 'این قطعه برای بررسی ارسال یا تأیید شده و قفل است؛ برای اصلاح باید «برگشت برای اصلاح» یا «بازگشایی» شود',
+    reviewer_read_only: 'نقش شما بررسی و تأیید است؛ ورود و اصلاح اطلاعات با پیمانکار است',
+    delete_not_allowed: 'حذف به مجوز «حذف» در ماژول تملک نیاز دارد',
+    price_decision_not_allowed: 'تصمیم دربارهٔ قیمت استثنایی با مدیر پروژه یا مجری طرح است',
+    reason_required: 'دلیل ابطال را بنویسید (دست‌کم چند کلمه)',
+    not_found_or_already_voided: 'این پرداخت قبلاً ابطال شده است',
   }
   const key = Object.keys(map).find((k) => m.includes(k))
   throw new Error(key ? map[key] : e.code === '42501' ? 'شما اجازهٔ این عملیات را ندارید' : m || 'خطای ناشناخته')
@@ -80,7 +86,7 @@ export function createSupabaseRepo(): LandRepo {
     },
 
     async load(masterProjectId): Promise<LandProjectData> {
-      const [route, parcels, activities, events, linked, approvals, roles, myRole, crossings, payments, finLines] = await Promise.all([
+      const [route, parcels, activities, events, linked, approvals, roles, myRole, crossings, payments, finLines, caps] = await Promise.all([
         supabase.from('la_routes').select('*').eq('master_project_id', masterProjectId).maybeSingle(),
         supabase.from('la_parcels').select('*').eq('master_project_id', masterProjectId).order('km_start'),
         supabase.from('la_activities').select('*').eq('master_project_id', masterProjectId).order('sequence'),
@@ -93,6 +99,7 @@ export function createSupabaseRepo(): LandRepo {
         supabase.from('la_payments').select('*').eq('master_project_id', masterProjectId).eq('status', 'posted').order('paid_date'),
         // the approved land budget is owned by Finance (budget lines of kind 'land'); the land module only shows it
         supabase.from('fin_budget_lines').select('approved_amount, title').eq('master_project_id', masterProjectId).eq('kind', 'land').eq('is_active', true),
+        supabase.rpc('la_my_caps', { p_master_project_id: masterProjectId }),
       ])
       chk(route); chk(parcels); chk(activities); chk(events)
       const ids = ((parcels.data ?? []) as Row[]).map((p) => p.id)
@@ -116,6 +123,7 @@ export function createSupabaseRepo(): LandRepo {
         roles: roles.error ? [] : ((roles.data ?? []) as Row[]).map((x) => ({ userId: x.user_id, role: x.role })),
         payments: payments.error ? [] : ((payments.data ?? []) as Row[]).map(paymentFromRow),
         crossings: crossings.error ? [] : ((crossings.data ?? []) as Row[]).map(crossingFromRow),
+        caps: caps.error || !caps.data ? undefined : (caps.data as LandCaps),
         myRole: myRole.error ? null : ((myRole.data as string | null) ?? null) as LandProjectData['myRole'],
       }
     },
@@ -172,9 +180,19 @@ export function createSupabaseRepo(): LandRepo {
       if (error) fail(error)
       return paymentFromRow(data as Row)
     },
-    async deletePayment(id) {
+    async voidPayment(id, reason) {
       // never a hard delete: the payment is voided (kept with its reason and audit trail) and drops out of both modules' sums
-      chk(await supabase.rpc('fin_void_land_payment', { p_id: id, p_reason: 'ابطال از ماژول تحصیل اراضی' }))
+      chk(await supabase.rpc('fin_void_land_payment', { p_id: id, p_reason: reason }))
+    },
+    async roleSuggestions(masterProjectId) {
+      const { data, error } = await supabase.rpc('la_role_suggestions', { p_master_project_id: masterProjectId })
+      if (error) fail(error)
+      return ((data ?? []) as Row[]).map((r) => ({ userId: r.user_id, name: r.full_name ?? '', position: r.position_title ?? '', suggested: r.suggested, assigned: r.assigned ?? null }))
+    },
+    async applyRoleSuggestions(masterProjectId) {
+      const { data, error } = await supabase.rpc('la_apply_role_suggestions', { p_master_project_id: masterProjectId })
+      if (error) fail(error)
+      return Number(data ?? 0)
     },
     async saveCrossing(masterProjectId, c) {
       const { data, error } = await supabase.from('la_crossings').upsert({ ...crossingRow(masterProjectId, c), updated_at: new Date().toISOString() }).select('*').single()

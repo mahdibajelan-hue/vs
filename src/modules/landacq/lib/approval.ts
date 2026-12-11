@@ -44,13 +44,23 @@ export function allowedActions(status: ApprovalStatus, role: LandRole | null, is
 }
 export const NEXT_STATUS: Record<ReviewAction, ApprovalStatus | 'draft'> = { submit: 'submitted', approve: 'consultant_approved', attest: 'legal_attested', final: 'approved', return: 'draft', reopen: 'draft' }
 
+export const isReviewer = (role: LandRole | null): boolean => role === 'consultant' || role === 'employer_legal' || role === 'project_manager'
+
 /**
- * May this user change the parcel's data? Data entry belongs to the contractor while the parcel is a draft. Users with no project role
- * keep the older permission-based behaviour (`canEditByPermission`), so existing projects are not locked out.
+ * May this user change the parcel's own data (fields, owners, documents, UTM plots)? Mirrors the database guard (la_guard_parcel_data):
+ * the executive and admins always; reviewers never; the contractor (or a user with no role but the module's edit permission) only while
+ * the parcel is a draft — after «ارسال برای بررسی» it is locked until it is returned or reopened.
  */
 export function canEditData(p: Pick<Parcel, 'approvalStatus'>, role: LandRole | null, isAdmin: boolean, canEditByPermission: boolean): boolean {
   if (isAdmin || role === 'executive') return true
-  if (role === 'contractor') return p.approvalStatus === 'draft'
-  if (role) return false
+  if (isReviewer(role)) return false
+  if (p.approvalStatus !== 'draft') return false
+  return role === 'contractor' || canEditByPermission
+}
+
+/** May this user move the workflow steps and record payments? Work goes on after approval (expert visit, payment, undertaking …). */
+export function canWorkSteps(role: LandRole | null, isAdmin: boolean, canEditByPermission: boolean): boolean {
+  if (isAdmin || role === 'executive' || role === 'contractor') return true
+  if (isReviewer(role)) return false
   return canEditByPermission
 }

@@ -101,8 +101,15 @@ export function createMemoryRepo(projects: ProjectOption[], initialRole: LandRol
       s.payments = x.id ? s.payments.map((q) => (q.id === x.id ? saved : q)) : [...s.payments, saved]
       return saved
     },
-    async deletePayment(id) {
+    async voidPayment(id, reason) {
+      if (reason.trim().length < 5) throw new Error('دلیل ابطال را بنویسید')
       for (const s of stores.values()) s.payments = s.payments.filter((q) => q.id !== id)
+    },
+    async roleSuggestions() {
+      return []
+    },
+    async applyRoleSuggestions() {
+      return 0
     },
     async saveCrossing(masterProjectId, c: CrossingInput) {
       const s = get(masterProjectId)

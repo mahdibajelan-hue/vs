@@ -53,7 +53,7 @@ export function MapPage() {
             label="معنای رنگ‌ها"
             value={mode}
             onChange={setMode}
-            options={[{ value: 'status', label: 'وضعیت' }, { value: 'criticality', label: 'Criticality' }, { value: 'ownership', label: 'مالکیت' }, { value: 'stage', label: 'پیشرفت مراحل' }]}
+            options={[{ value: 'status', label: 'وضعیت' }, { value: 'criticality', label: 'درجهٔ اهمیت' }, { value: 'ownership', label: 'مالکیت' }, { value: 'stage', label: 'پیشرفت مراحل' }]}
           />
         }
       >

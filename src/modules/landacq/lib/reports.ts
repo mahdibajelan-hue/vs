@@ -1,6 +1,6 @@
 import type { Activity, LandSettings, LinkedStatus, Parcel } from '../types'
 import type { Analysis } from './kpis'
-import { buildActions, criticalConstraints } from './kpis'
+import { buildActions, criticalConstraints, lateActions } from './kpis'
 import { adviseFronts, conflictsOf, frontsOf, lastActionOf, READINESS_FA, type Front } from './plan'
 import { fmtKmRange } from './dates'
 import { faNum, fmtDateShort } from './fa'
@@ -56,14 +56,14 @@ export function buildReports(ctx: ReportCtx): Report[] {
   const constraints = criticalConstraints(rows)
   const risk = (days: number, from: number) => unreleased.filter((r) => r.early.daysToNeedBy != null && r.early.daysToNeedBy > from && r.early.daysToNeedBy <= days && (r.early.state === 'delay_expected' || r.early.state === 'start_soon' || r.early.state === 'action_required' || r.crit.level === 'high' || r.crit.level === 'critical'))
   const buckets: [string, Analysis[]][] = [['تا ۳۰ روز', risk(30, -9999)], ['۳۱ تا ۶۰ روز', risk(60, 30)], ['۶۱ تا ۹۰ روز', risk(90, 60)]]
-  const overdue = buildActions(rows, today, settings).filter((x) => x.daysFromToday < 0 && x.kind !== 'upcoming_stage')
+  const overdue = lateActions(buildActions(rows, today, settings))
   const readyFronts = fronts.filter((f) => f.readiness === 'ready').sort((a, b) => b.length - a.length)
   const conflicts = conflictsOf(rows)
 
   return [
     {
-      key: 'critical', title: 'Critical Land Report', fa: 'نقاط بحرانی تملک', hint: 'قطعه‌هایی که Criticality بحرانی دارند، متوقف دادگاهی‌اند یا زمان شروع تحصیلشان گذشته است.',
-      columns: ['قطعه', 'مالکیت', 'Criticality', 'مرحلهٔ فعلی', 'نیاز اجرایی', 'مسئله'],
+      key: 'critical', title: 'گزارش نقاط بحرانی', fa: 'نقاط بحرانی تملک', hint: 'قطعه‌هایی که درجهٔ اهمیت بحرانی دارند، متوقف دادگاهی‌اند یا زمان شروع تحصیلشان گذشته است.',
+      columns: ['قطعه', 'مالکیت', 'درجهٔ اهمیت', 'مرحلهٔ فعلی', 'نیاز اجرایی', 'مسئله'],
       rows: critical.map((r) => ({ parcelId: r.parcel.id, hot: true, cells: [where(r), OWNERSHIP_LABEL[r.parcel.ownershipClass], `${LEVEL_LABEL[r.crit.level]} (${faNum(r.crit.score)})`, currentStage(r.parcel) ? STAGE_LABEL[currentStage(r.parcel)!.key] : '—', day(r.early.needBy), issueOf(ctx, r)] })),
     },
     {
@@ -73,7 +73,7 @@ export function buildReports(ctx: ReportCtx): Report[] {
     },
     {
       key: 'upcoming', title: 'Upcoming Land Risk', fa: 'ریسک تملک ۳۰ / ۶۰ / ۹۰ روز آینده', hint: 'قطعه‌های آزادنشده‌ای که فعالیت اجرایی در این بازه‌ها به آن‌ها می‌رسد و ریسک تأخیر دارند.',
-      columns: ['بازه', 'قطعه', 'نیاز اجرایی', 'روز مانده', 'احتمال تأخیر', 'Criticality'],
+      columns: ['بازه', 'قطعه', 'نیاز اجرایی', 'روز مانده', 'احتمال تأخیر', 'درجهٔ اهمیت'],
       rows: buckets.flatMap(([label, list]) => list.sort((a, b) => (a.early.daysToNeedBy ?? 0) - (b.early.daysToNeedBy ?? 0)).map((r) => ({ parcelId: r.parcel.id, cells: [label, where(r), day(r.early.needBy), num(r.early.daysToNeedBy ?? 0), `${faNum(r.forecast.probability)}٪`, LEVEL_LABEL[r.crit.level]] }))),
     },
     {

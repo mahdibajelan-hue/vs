@@ -10,7 +10,7 @@ export const STATUS_LABEL: Record<DisplayStatus, string> = {
   released: 'آزاد',
   acquiring: 'در حال تحصیل',
   risk: 'دارای ریسک',
-  critical: 'Critical',
+  critical: 'بحرانی',
   natural: 'منابع طبیعی / ملی',
   governmental: 'دولتی / سازمانی',
   review: 'نیازمند بررسی',

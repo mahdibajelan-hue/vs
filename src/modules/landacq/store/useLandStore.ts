@@ -1,15 +1,16 @@
 import { create } from 'zustand'
 import { useMemo } from 'react'
 import { useAuthStore, useProjectContextStore } from '../platform'
-import type { Activity, Crossing, PlanParams, DocMeta, LandProjectData, LandRole, Owner, Parcel, Person, Plot, ProjectOption, ReviewAction, RouteInfo, Stage, StageKey, TransferTarget } from '../types'
+import type { Activity, Crossing, PlanParams, DocMeta, LandProjectData, LandRole, Owner, Parcel, Person, Plot, ProjectOption, ReviewAction, RoleSuggestion, RouteInfo, Stage, StageKey, TransferTarget } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
 import type { ActivityInput, DocInput, LandRepo, OwnerInput, ParcelDraft, ParcelFields, PlotInput, CrossingInput, PaymentInput } from '../repo/types'
-import { canEditData } from '../lib/approval'
+import { canEditData, canWorkSteps } from '../lib/approval'
 import { buildDemo } from '../repo/demoSeed'
 import { addDays, todayIso } from '../lib/dates'
 import { isStarted, makeStages, orderOf, setStageWeightOverrides, setStepDayOverrides } from '../lib/workflow'
 import { applyPlan, buildSchedule, candidatesOf, startOf } from '../lib/autoplan'
 import { nextDeadline } from '../lib/legal'
+import { withLedger } from '../lib/ledger'
 import { crossingState } from '../lib/facilities'
 import { benchmarkFor, priceAllowed } from '../lib/pricing'
 import { analyze, buildActions, computeKpis, criticalConstraints, lengthByStatus, type Analysis } from '../lib/kpis'
@@ -41,7 +42,11 @@ interface LandState {
   deleteCrossing: (id: string) => Promise<void>
   transferCrossing: (id: string, target: 'issue' | 'risk', params?: Record<string, unknown>) => Promise<boolean>
   savePayment: (p: PaymentInput) => Promise<void>
-  deletePayment: (id: string) => Promise<void>
+  /** Voids a recorded payment with a written reason (project manager / executive); payments are never deleted. */
+  voidPayment: (id: string, reason: string) => Promise<boolean>
+  /** Land roles the project team's positions suggest, and applying them to people without a role. */
+  roleSuggestions: () => Promise<RoleSuggestion[]>
+  applyRoleSuggestions: () => Promise<number>
   /** The project's land-acquisition budget (rial); asked for at the start of the project. */
   saveBudget: (amount: number | null, note: string) => Promise<void>
   /**
@@ -103,8 +108,9 @@ export const useLandStore = create<LandState>()((set, get) => {
   const patchData = (f: (d: LandProjectData) => LandProjectData) => set((s) => (s.data ? { data: f(s.data) } : s))
   /** Keeps parcels.next_deadline (what the header bell reads) equal to the nearest open legal deadline. */
   const syncDeadline = async (id: string) => {
-    const p = get().data?.parcels.find((x) => x.id === id)
-    if (!p) return
+    const raw = get().data?.parcels.find((x) => x.id === id)
+    if (!raw) return
+    const p = withLedger([raw], get().data?.payments ?? [])[0]
     const nd = nextDeadline(p, get().today)
     const date = nd?.date ?? null
     const label = nd?.label ?? ''
@@ -146,10 +152,18 @@ export const useLandStore = create<LandState>()((set, get) => {
     if (!p) return false
     const role = st.data?.myRole ?? null
     const isAdmin = !!useAuthStore.getState().profile?.isAdmin
-    const ok = canEditData(p, role, isAdmin, true) || (onlyLegal && role === 'employer_legal')
-    if (!ok) set({ error: 'ورود و ویرایش اطلاعات فقط برای پیمانکار و پیش از ارسال برای بررسی ممکن است.' })
+    const ok = canEditData(p, role, isAdmin, st.data?.caps?.edit ?? true) || (onlyLegal && role === 'employer_legal')
+    if (!ok) set({ error: p.approvalStatus !== 'draft' && !isReviewerRole(role) ? 'این قطعه برای بررسی ارسال یا تأیید شده و اطلاعاتش قفل است؛ برای اصلاح باید «برگشت برای اصلاح» یا «بازگشایی» شود.' : 'ورود و ویرایش اطلاعات با پیمانکار است و فقط پیش از ارسال برای بررسی ممکن است.' })
     return ok
   }
+  /** Workflow steps, planning and payments keep moving after approval; reviewers stay out of them. */
+  const stepsAllowed = (): boolean => {
+    const st = get()
+    const ok = canWorkSteps(st.data?.myRole ?? null, !!useAuthStore.getState().profile?.isAdmin, st.data?.caps?.edit ?? true)
+    if (!ok) set({ error: 'نقش شما بررسی و تأیید است؛ پیشبرد مراحل و ثبت پرداخت با پیمانکار است.' })
+    return ok
+  }
+  const isReviewerRole = (r: LandRole | null) => r === 'consultant' || r === 'employer_legal' || r === 'project_manager'
   /** Run a repo operation; on failure show the error and re-sync from the server so the screen never lies. */
   const run = async <T>(op: () => Promise<T>, fallback?: T): Promise<T | undefined> => {
     try {
@@ -216,15 +230,37 @@ export const useLandStore = create<LandState>()((set, get) => {
 
     savePayment: async (x) => {
       const pid = get().projectId
-      if (!pid) return
+      if (!pid || (!x.isDemo && !stepsAllowed())) return
       await run(async () => {
         const saved = await repo().savePayment(pid, x)
         patchData((d) => ({ ...d, payments: (x.id ? d.payments.map((q) => (q.id === saved.id ? saved : q)) : [...d.payments, saved]).sort((a, b) => a.paidDate.localeCompare(b.paidDate)) }))
+        if (saved.parcelId) void syncDeadline(saved.parcelId) // an owner paid in full may close the Article 9 clock
       })
     },
-    deletePayment: async (id) => {
-      patchData((d) => ({ ...d, payments: d.payments.filter((q) => q.id !== id) }))
-      await run(() => repo().deletePayment(id))
+    voidPayment: async (id, reason) => {
+      const ok = await run(async () => {
+        const pid = get().data?.payments.find((q) => q.id === id)?.parcelId
+        await repo().voidPayment(id, reason.trim())
+        patchData((d) => ({ ...d, payments: d.payments.filter((q) => q.id !== id) }))
+        if (pid) void syncDeadline(pid)
+        return true
+      })
+      return !!ok
+    },
+    roleSuggestions: async () => {
+      const pid = get().projectId
+      if (!pid) return []
+      return (await run(() => repo().roleSuggestions(pid))) ?? []
+    },
+    applyRoleSuggestions: async () => {
+      const pid = get().projectId
+      if (!pid) return 0
+      const n = await run(async () => {
+        const k = await repo().applyRoleSuggestions(pid)
+        await get().reload()
+        return k
+      })
+      return n ?? 0
     },
     saveBudget: async (amount, note) => {
       const route = get().data?.route
@@ -335,13 +371,20 @@ export const useLandStore = create<LandState>()((set, get) => {
     },
 
     updateParcel: async (id, patch) => {
-      if (!allowed(id, Object.keys(patch).every((k) => k === 'legal'))) return
+      const keys = Object.keys(patch)
+      const planning = keys.every((k) => k === 'planStart' || k === 'estDurationDays')
+      if (planning ? !stepsAllowed() : !allowed(id, keys.every((k) => k === 'legal'))) return
       patchParcel(id, (p) => ({ ...p, ...patch }))
       await run(() => repo().updateParcel(id, patch))
       await syncDeadline(id)
     },
 
     deleteParcel: async (id) => {
+      const caps = get().data?.caps
+      if (caps && !caps.delete && !get().data?.parcels.find((x) => x.id === id)?.isDemo) {
+        set({ error: 'حذف قطعه به مجوز «حذف» در ماژول تملک نیاز دارد.' })
+        return
+      }
       if (!allowed(id)) return
       await run(async () => {
         await repo().deleteParcel(id)
@@ -368,7 +411,7 @@ export const useLandStore = create<LandState>()((set, get) => {
 
     planParcel: async (parcelId, start, estDays) => {
       const p = get().data?.parcels.find((x) => x.id === parcelId)
-      if (!p || !allowed(parcelId)) return
+      if (!p || !stepsAllowed()) return
       setStepDayOverrides(get().data?.route?.settings.stepDays); setStageWeightOverrides(get().data?.route?.settings.stageWeights)
       const patch: Partial<ParcelFields> = { planStart: start }
       if (estDays !== undefined) patch.estDurationDays = estDays
@@ -414,7 +457,7 @@ export const useLandStore = create<LandState>()((set, get) => {
     },
 
     setStage: async (parcelId, key, patch) => {
-      if (!allowed(parcelId)) return
+      if (!stepsAllowed()) return
       const p = get().data?.parcels.find((x) => x.id === parcelId)
       const cur = p?.stages.find((s) => s.key === key)
       if (!p || !cur) return
@@ -599,7 +642,7 @@ export function useLandAnalysis(): LandAnalysis & { settings: typeof DEFAULT_SET
   return useMemo(() => {
     const settings = { ...DEFAULT_SETTINGS, ...(data?.route?.settings ?? {}) }
     setStepDayOverrides(settings.stepDays); setStageWeightOverrides(settings.stageWeights)
-    const all = analyze(data?.parcels ?? [], data?.activities ?? [], today, settings)
+    const all = analyze(withLedger(data?.parcels ?? [], data?.payments ?? []), data?.activities ?? [], today, settings)
     const rows = all.filter((r) => r.parcel.kind !== 'station')
     const stations = all.filter((r) => r.parcel.kind === 'station')
     const crossings = (data?.crossings ?? []).map((c) => ({ c, st: crossingState(c, data?.activities ?? [], today) }))

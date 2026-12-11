@@ -147,7 +147,7 @@ const rc = legalClocks(reg, '2026-04-01'); assert.equal(rc.find((c) => c.key ===
 console.log('landacq/legal: all assertions passed')
 
 // ---- approval chain, UTM, measuring
-import { allowedActions, canEditData } from './approval.ts'
+import { allowedActions, canEditData, canWorkSteps } from './approval.ts'
 assert.deepEqual(allowedActions('draft', 'contractor', false), ['submit']); assert.deepEqual(allowedActions('draft', 'consultant', false), [])
 assert.deepEqual(allowedActions('submitted', 'consultant', false), ['approve', 'return']); assert.deepEqual(allowedActions('submitted', 'employer_legal', false), [])
 assert.deepEqual(allowedActions('consultant_approved', 'employer_legal', false), ['attest', 'return'])
@@ -155,7 +155,9 @@ assert.deepEqual(allowedActions('legal_attested', 'project_manager', false), ['f
 assert.deepEqual(allowedActions('approved', 'project_manager', false), ['reopen']); assert.deepEqual(allowedActions('approved', 'contractor', false), [])
 assert.ok(allowedActions('submitted', null, true).includes('approve'), 'admin may act in any step')
 assert.ok(canEditData({ approvalStatus: 'draft' }, 'contractor', false, false)); assert.ok(!canEditData({ approvalStatus: 'submitted' }, 'contractor', false, true))
-assert.ok(!canEditData({ approvalStatus: 'draft' }, 'consultant', false, true)); assert.ok(canEditData({ approvalStatus: 'submitted' }, null, false, true)); assert.ok(!canEditData({ approvalStatus: 'draft' }, null, false, false))
+assert.ok(!canEditData({ approvalStatus: 'draft' }, 'consultant', false, true)); assert.ok(!canEditData({ approvalStatus: 'submitted' }, null, false, true), 'the lock holds for users without a role too'); assert.ok(!canEditData({ approvalStatus: 'draft' }, null, false, false))
+assert.ok(canEditData({ approvalStatus: 'approved' }, 'executive', false, false)); assert.ok(canEditData({ approvalStatus: 'draft' }, null, false, true))
+assert.ok(canWorkSteps('contractor', false, false)); assert.ok(!canWorkSteps('project_manager', false, true)); assert.ok(canWorkSteps(null, false, true))
 import { toUtm, fromUtm, polygonMetrics, utmZoneOf } from './utm.ts'
 const esb = toUtm(40.7484, -73.9857); assert.equal(esb.zone, 18); assert.ok(Math.abs(esb.e - 585628) < 3 && Math.abs(esb.n - 4511322) < 3)
 const rt = toUtm(35.6892, 51.389); assert.equal(rt.zone, 39); const back = fromUtm(rt.e, rt.n, rt.zone, rt.north); assert.ok(Math.abs(back[0] - 51.389) < 1e-8 && Math.abs(back[1] - 35.6892) < 1e-8)
@@ -335,3 +337,37 @@ assert.equal(Object.entries(_w).filter(([k]) => _o({ acquisitionRoute: 'normal',
   assert.ok(!allowedActions('submitted', 'contractor', false).includes('approve'))
 }
 console.log('my tasks ok')
+
+// ---- review fixes: Article 9 payment risk, one payment ledger, step order, one «late actions» count ----
+{
+  const { art9PaymentRisk, criticality: crit } = await import('./scoring.ts')
+  const { withLedger, normName } = await import('./ledger.ts')
+  const { skippedSteps } = await import('./workflow.ts')
+  const { legalClocks: clocks } = await import('./legal.ts')
+  const { lateActions } = await import('./kpis.ts')
+  const { readinessOf } = await import('./plan.ts')
+  const dn = (key, d) => ({ key, status: 'done', responsible: '', plannedDate: d, actualDate: d, note: '' })
+  const a9 = mkp({ id: 'a9', owners: [{ id: 'o1', parcelId: 'a9', name: 'علي رضايي', contact: '', sharePct: 100, agreement: 'agreed', estAmount: 100, finalAmount: 100, payment: 'unpaid', released: false, notes: '' }] })
+  a9.stages = a9.stages.map((s) => (['art9_necessity', 'art9_minutes', 'art9_possession'].includes(s.key) ? dn(s.key, '2026-03-21') : s))
+  // possession on 1405/01/01, 3 months → overdue after 1405/04/01; released land is not «low» while the owner is unpaid
+  assert.equal(art9PaymentRisk(a9, '2026-07-10'), 'overdue')
+  assert.equal(crit(a9, '2026-07-10').level, 'critical'); assert.equal(crit(a9).score, 0, 'without a date the old score holds')
+  const [row] = analyze([a9], [], '2026-07-10', { bufferDays: 10, horizonDays: 60 })
+  assert.equal(row.released, true); assert.equal(row.payRisk, 'overdue'); assert.equal(readinessOf(row), 'restricted')
+  // the ledger: a payment to «علی رضایی» (other spelling) of the full amount marks the owner paid and closes the Art. 9 clock
+  assert.equal(normName('علي  رضايي'), normName('علی‌رضایی'))
+  const [paid] = withLedger([a9], [{ parcelId: 'a9', category: 'owner', payee: 'علی رضایی', amount: 100, paidDate: '2026-06-01' }])
+  assert.equal(paid.owners[0].payment, 'paid'); assert.equal(paid.owners[0].ledgerPaid, 100); assert.equal(paid.ledgerSettled, '2026-06-01')
+  assert.equal(clocks(paid, '2026-07-10').find((c) => c.key === 'art9_payment').status, 'done')
+  assert.equal(art9PaymentRisk(paid, '2026-07-10'), null)
+  const [part] = withLedger([a9], [{ parcelId: 'a9', category: 'owner', payee: 'علی رضایی', amount: 40, paidDate: '2026-06-01' }])
+  assert.equal(part.owners[0].payment, 'partial'); assert.equal(part.ledgerSettled, null)
+  const [other] = withLedger([a9], [{ parcelId: 'a9', category: 'owner', payee: 'کس دیگر', amount: 100, paidDate: '2026-06-01' }])
+  assert.equal(other.owners[0].payment, 'unpaid', 'an unmatched payee keeps the hand-set status')
+  // step order: payment under way while ten steps never started
+  const so = mk(); setStage(so, 'payment', 'in_progress')
+  assert.equal(skippedSteps(so).length, 11); assert.equal(skippedSteps(setStage(mk(), 'identification', 'in_progress')).length, 0)
+  // one definition of late actions
+  assert.deepEqual(lateActions([{ daysFromToday: -1, kind: 'overdue_stage' }, { daysFromToday: -2, kind: 'upcoming_stage' }, { daysFromToday: 3, kind: 'legal_deadline' }, { daysFromToday: -5, kind: 'legal_deadline' }]).length, 2)
+}
+console.log('review fixes ok')

@@ -20,7 +20,7 @@ export function ScheduleTab({ a }: { a: Analysis }) {
     return (
       <div className="p-5">
         <div className="la-card-flat">
-          <EmptyState icon={<CalendarRange size={20} />} title="هیچ فعالیتی از این قطعه عبور نمی‌کند" text="در برنامه زمان‌بندی فعالیت‌هایی مثل Clearing یا Welding را با بازهٔ کیلومتر و تاریخ تعریف کنید تا مهلت آزادسازی این زمین محاسبه شود." />
+          <EmptyState icon={<CalendarRange size={20} />} title="هیچ فعالیتی از این قطعه عبور نمی‌کند" text="در برنامه زمان‌بندی فعالیت‌هایی مثل پاک‌سازی مسیر یا جوشکاری را با بازهٔ کیلومتر و تاریخ تعریف کنید تا مهلت آزادسازی این زمین محاسبه شود." />
         </div>
       </div>
     )

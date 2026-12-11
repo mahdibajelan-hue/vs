@@ -307,7 +307,7 @@ export function RouteMap({
         <div className="la-map-tip" style={{ left: Math.min(tip.x + 14, box.w - 250), top: Math.max(8, tip.y - 70) }}>
           <b className="la-km block">{fmtKmRange(tipRow.parcel.kmStart, tipRow.parcel.kmEnd)}</b>
           <span>{tipRow.parcel.code} · {STATUS_LABEL[tipRow.status]}</span>
-          <span className="block" style={{ color: 'var(--la-muted)' }}>Criticality {LEVEL_LABEL[tipRow.crit.level]} ({tipRow.crit.score})</span>
+          <span className="block" style={{ color: 'var(--la-muted)' }}>درجهٔ اهمیت: {LEVEL_LABEL[tipRow.crit.level]} ({tipRow.crit.score.toLocaleString('fa-IR')})</span>
         </div>
       )}
     </div>

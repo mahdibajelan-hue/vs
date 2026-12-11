@@ -9,14 +9,14 @@ import { pressable } from '../../../lib/pressable'
 
 const ICON: Record<ReportKey, LucideIcon> = { critical: ShieldAlert, constraint: FileWarning, upcoming: CalendarClock, last_action: History, overdue: AlarmClockOff, ready: CheckCircle2, recommended: Sparkles, conflict: GitCompareArrows }
 /** Words that get a coloured pill wherever they start a cell. */
-const PILLS: [RegExp, string][] = [[/^(Critical|بحرانی)/i, '#ef4444'], [/^(High|زیاد)/i, '#f97316'], [/^(Medium|متوسط|مشروط)/i, '#eab308'], [/^(Low|کم)/i, '#22c55e'], [/^(آماده نیست|Not Ready)/i, '#f97316'], [/^(آزاد|آماده)/, '#22c55e'], [/^(در حال تحصیل)/, '#eab308'], [/^(دارای ریسک)/, '#f97316'], [/^(منابع طبیعی)/, '#38bdf8'], [/^(دولتی)/, '#a78bfa']]
+const PILLS: [RegExp, string][] = [[/^(Critical|بحرانی)/i, '#ef4444'], [/^(High|زیاد|اهمیت زیاد)/i, '#f97316'], [/^(Medium|متوسط|مشروط|اهمیت متوسط)/i, '#eab308'], [/^(Low|کم|اهمیت کم)/i, '#22c55e'], [/^(آماده نیست|Not Ready)/i, '#f97316'], [/^(آزاد|آماده)/, '#22c55e'], [/^(در حال تحصیل)/, '#eab308'], [/^(دارای ریسک)/, '#f97316'], [/^(منابع طبیعی)/, '#38bdf8'], [/^(دولتی)/, '#a78bfa']]
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 function printReport(r: Report, project: string, date: string) {
   const w = window.open('', '_blank')
   if (!w) return
   const c = REPORT_COLOR[r.key]
-  w.document.write(`<html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>body{font-family:Vazirmatn,Tahoma,sans-serif;padding:24px;color:#111}header{border-radius:12px;padding:16px 20px;color:#fff;background:linear-gradient(120deg,${c},#1e293b)}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:12px;opacity:.9}table{border-collapse:collapse;width:100%;font-size:12px;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 9px;text-align:right}th{background:${c}22}tr:nth-child(even) td{background:#f8fafc}</style></head><body><header><p>${esc(project)}</p><h1>${esc(r.title)} — ${esc(r.fa)}</h1><p>${esc(r.hint)} · ${esc(date)} · ${r.rows.length} مورد</p></header><table><thead><tr><th>#</th>${r.columns.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((x, i) => `<tr><td>${i + 1}</td>${x.cells.map((y) => `<td>${esc(y)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`)
+  w.document.write(`<html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>${esc(r.fa)}</title><style>body{font-family:Vazirmatn,Tahoma,sans-serif;padding:24px;color:#111}header{border-radius:12px;padding:16px 20px;color:#fff;background:linear-gradient(120deg,${c},#1e293b)}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:12px;opacity:.9}table{border-collapse:collapse;width:100%;font-size:12px;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 9px;text-align:right}th{background:${c}22}tr:nth-child(even) td{background:#f8fafc}</style></head><body><header><p>${esc(project)}</p><h1>${esc(r.fa)}</h1><p>${esc(r.hint)} · ${esc(date)} · ${r.rows.length} مورد</p></header><table><thead><tr><th>#</th>${r.columns.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${r.rows.map((x, i) => `<tr><td>${i + 1}</td>${x.cells.map((y) => `<td>${esc(y)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`)
   w.document.close()
   w.focus()
   w.print()
@@ -25,7 +25,7 @@ function download(r: Report, project: string, date: string) {
   const url = URL.createObjectURL(new Blob([toCsv(r, { project, date })], { type: 'text/csv;charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `${r.title.replace(/\s+/g, '_')}.csv`
+  a.download = `${r.fa.replace(/\s+/g, '_')}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -72,8 +72,7 @@ export function ReportsPage() {
         <div className="la-rep-icon" aria-hidden><Icon size={26} /></div>
         <div className="min-w-0 flex-1">
           <p className="m-0 text-[12px] opacity-90">{project}</p>
-          <h2 className="m-0 mt-0.5 text-[20px] font-black leading-8" dir="ltr" style={{ textAlign: 'right' }}>{r.title}</h2>
-          <p className="m-0 text-[14px] font-bold">{r.fa}</p>
+          <h2 className="m-0 mt-0.5 text-[20px] font-black leading-8">{r.fa}</h2>
           <p className="m-0 mt-1 text-[11.5px] leading-6 opacity-85">{r.hint}</p>
         </div>
         <div className="flex flex-col items-end gap-2">

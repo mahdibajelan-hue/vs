@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BellRing, ClipboardList, Coins, ClipboardCheck, Factory, FileBarChart, GitCompareArrows, Route as RouteIcon, LayoutDashboard, Loader2, Map as MapIcon, Rows3, Settings, Spline, Sprout } from 'lucide-react'
 import './landacq.css'
 import { ModuleHeaderActions, StorageErrorBanner } from './platform'
 import { useLandStore, useLandAnalysis, type TabKey } from './store/useLandStore'
+import type { LandRole } from './types'
 import type { LandRepo } from './repo/types'
 import { ErrorToast } from './components/ui'
 import { ParcelDrawer } from './components/ParcelDrawer'
@@ -24,6 +25,7 @@ import { ReportsPage } from './pages/ReportsPage'
 import { HelpButton } from './components/Help'
 import type { HelpKey } from './lib/help'
 import { faNum } from './lib/fa'
+import { lateActions } from './lib/kpis'
 import { revealTab } from '../../lib/revealTab'
 import { NavScroller } from '../../components/common/NavScroller'
 
@@ -56,6 +58,22 @@ const TABS: { key: TabKey; label: string; icon: typeof Rows3; phase?: 1 | 2 | 3 
   { key: 'settings', label: 'تنظیمات', icon: Settings, color: '#94a3b8' },
 ]
 
+/**
+ * The sections each role works in day to day; the rest stay one tap away behind «همهٔ بخش‌ها». Users without a land role (and admins)
+ * see everything, as before.
+ */
+const FOCUS: Partial<Record<LandRole, TabKey[]>> = {
+  contractor: ['mytasks', 'parcels', 'map', 'stations', 'crossings', 'actions'],
+  consultant: ['mytasks', 'parcels', 'map', 'reports'],
+  employer_legal: ['mytasks', 'parcels', 'actions', 'reports'],
+  project_manager: ['mytasks', 'tower', 'plan', 'finance', 'reports', 'actions'],
+  executive: ['tower', 'mytasks', 'plan', 'fronts', 'finance', 'reports', 'actions'],
+}
+const ALL_KEY = 'la-all-tabs'
+const readAll = (): boolean => {
+  try { return localStorage.getItem(ALL_KEY) === '1' } catch { return false }
+}
+
 /** مدیریت تملک و آزادسازی اراضی مسیر — Land Acquisition & Right of Way Management. */
 export function LandAcqApp({ repo, onExitToHub, onBackToRadar }: Props) {
   const init = useLandStore((s) => s.init)
@@ -69,8 +87,24 @@ export function LandAcqApp({ repo, onExitToHub, onBackToRadar }: Props) {
   const clearError = useLandStore((s) => s.clearError)
   const selectedId = useLandStore((s) => s.selectedId)
   const select = useLandStore((s) => s.selectParcel)
+  const myRole = useLandStore((s) => s.data?.myRole ?? null)
+  const [showAll, setShowAll] = useState(readAll)
+  const focus = myRole ? FOCUS[myRole] : undefined
+  const toggleAll = () => {
+    const v = !showAll
+    setShowAll(v)
+    try { localStorage.setItem(ALL_KEY, v ? '1' : '0') } catch { /* private mode: per-visit only */ }
+  }
+  const shownTabs = !focus || showAll ? TABS : TABS.filter((t) => focus.includes(t.key) || t.key === tab)
+  // open on the role's first section once the role is known
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    if (!focus || showAll || opened.current === projectId) return
+    opened.current = projectId
+    if (!focus.includes(tab)) setTab(focus[0])
+  }, [focus, showAll, projectId, tab, setTab])
   const data = useLandStore((s) => s.data)
-  const { byId, kpis, crossings, today } = useLandAnalysis()
+  const { byId, actions, crossings, today } = useLandAnalysis()
   const isAdmin = !!useAuthStore((s) => s.profile?.isAdmin)
   const myCount = useMemo(() => tasksFor(buildTasks([...byId.values()], crossings, today), data?.myRole ?? null, isAdmin).length, [byId, crossings, today, data?.myRole, isAdmin])
   const selected = selectedId ? byId.get(selectedId) : undefined
@@ -83,7 +117,7 @@ export function LandAcqApp({ repo, onExitToHub, onBackToRadar }: Props) {
     revealTab('.la-head .la-tab[aria-selected="true"]')
   }, [tab])
 
-  const badge = (k: TabKey) => (k === 'mytasks' ? myCount : k === 'actions' ? kpis.actionRequired + kpis.overdueActions + kpis.legalOverdue : k === 'crossings' ? crossings.filter((x) => x.st.status === 'critical').length : k === 'finance' ? (data?.parcels.filter((p) => p.priceException?.status === 'requested').length ?? 0) + (data?.route && !data.route.settings.budgetAmount ? 1 : 0) : 0)
+  const badge = (k: TabKey) => (k === 'mytasks' ? myCount : k === 'actions' ? lateActions(actions).length : k === 'crossings' ? crossings.filter((x) => x.st.status === 'critical').length : k === 'finance' ? (data?.parcels.filter((p) => p.priceException?.status === 'requested').length ?? 0) + (data?.route && !data.route.settings.budgetAmount ? 1 : 0) : 0)
 
   return (
     <div className="la-root flex h-screen w-screen flex-col overflow-hidden" dir="rtl" style={{ background: 'var(--bg-app)' }}>
@@ -123,12 +157,17 @@ export function LandAcqApp({ repo, onExitToHub, onBackToRadar }: Props) {
           </span>
         </div>
         <NavScroller label="بخش‌های مدیریت تملک و آزادسازی اراضی"><nav className="la-tabs" role="tablist" aria-label="بخش‌های مدیریت تملک و آزادسازی اراضی">
-          {TABS.map((t) => (
+          {shownTabs.map((t) => (
             <button key={t.key} className="la-tab" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} style={{ '--p': t.color } as React.CSSProperties}>
               <t.icon size={15} aria-hidden /> {t.label}
               {badge(t.key) > 0 && <span className="la-num la-tab-badge">{faNum(badge(t.key))}</span>}
             </button>
           ))}
+          {focus && (
+            <button className="la-tab la-tab-more" onClick={toggleAll} aria-pressed={showAll} title={showAll ? 'فقط بخش‌های اصلی نقش شما' : 'نمایش همهٔ بخش‌های ماژول'}>
+              {showAll ? 'بخش‌های اصلی' : `همهٔ بخش‌ها (${faNum(TABS.length)})`}
+            </button>
+          )}
         </nav></NavScroller>
       </header>
 

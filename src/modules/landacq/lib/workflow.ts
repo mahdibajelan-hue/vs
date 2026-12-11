@@ -147,3 +147,18 @@ export function stageDelay(s: Stage, today: string): number {
 const mineOf = (p: Pick<Parcel, 'stages' | 'acquisitionRoute'>): Stage[] => p.stages.filter((s) => orderOf(p).includes(s.key))
 export const totalStageDelay = (p: Pick<Parcel, 'stages' | 'acquisitionRoute'>, today: string): number => mineOf(p).reduce((n, s) => n + stageDelay(s, today), 0)
 export const overdueStages = (p: Pick<Parcel, 'stages' | 'acquisitionRoute'>, today: string): Stage[] => mineOf(p).filter((s) => !isClosed(s) && !!s.plannedDate && s.plannedDate < today)
+
+/**
+ * Steps left «not started» behind a step that is already under way or done — e.g. payment in progress while identification never began.
+ * Usually a sign the earlier steps were not recorded (or are genuinely missing); the Article 9 steps before possession are not counted
+ * here because they have their own legal check.
+ */
+export function skippedSteps(p: Pick<Parcel, 'stages' | 'acquisitionRoute'> & { stationType?: StationType | '' }): StageKey[] {
+  const order = orderOf(p).filter((k) => !ART9_PRE.includes(k))
+  let last = -1
+  order.forEach((k, i) => {
+    const st = stageOf(p, k)?.status
+    if (st === 'in_progress' || st === 'done') last = i
+  })
+  return order.slice(0, Math.max(0, last)).filter((k) => (stageOf(p, k)?.status ?? 'not_started') === 'not_started')
+}

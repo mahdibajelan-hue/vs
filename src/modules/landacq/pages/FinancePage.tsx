@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Coins, Plus, ShieldAlert, Trash2, Wallet } from 'lucide-react'
+import { Ban, Coins, Plus, ShieldAlert, Wallet } from 'lucide-react'
 import { useLandStore, useLandAnalysis } from '../store/useLandStore'
 import { useAuthStore } from '../platform'
 import { NoRoute, Kpi } from '../components/shared'
@@ -7,6 +7,7 @@ import { Card, EmptyState } from '../components/ui'
 import { BudgetChart } from '../components/BudgetChart'
 import { MoneyInput } from '../components/MoneyInput'
 import { PaymentDialog } from '../components/PaymentDialog'
+import { VoidPaymentDialog } from '../components/VoidPaymentDialog'
 import { PAYMENT_LABEL, monthsOfBudgetLeft, spendSeries, summarize } from '../lib/finance'
 import { BASE_PRICE, averagesByFactor, type FactorAverage } from '../lib/pricing'
 import { LAND_TYPE_LABEL, OWNERSHIP_LABEL } from '../lib/labels'
@@ -17,7 +18,7 @@ import type { LandType, Payment, PaymentCategory } from '../types'
 export function FinancePage() {
   const data = useLandStore((s) => s.data)
   const saveBudget = useLandStore((s) => s.saveBudget)
-  const delPay = useLandStore((s) => s.deletePayment)
+  const [voiding, setVoiding] = useState<Payment | null>(null)
   const decide = useLandStore((s) => s.decidePriceException)
   const select = useLandStore((s) => s.selectParcel)
   const role = data?.myRole ?? null
@@ -35,6 +36,8 @@ export function FinancePage() {
   const byId = new Map(parcels.map((p) => [p.id, p]))
   const pending = parcels.filter((p) => p.priceException?.status === 'requested')
   const canDecide = isAdmin || role === 'project_manager' || role === 'executive'
+  const canVoid = data.caps ? data.caps.payments : canDecide
+  const overBudget = sum.budget != null && sum.budget > 0 && sum.total > sum.budget
   const left = monthsOfBudgetLeft(series, sum.budget, today)
   const level = sum.consumption == null ? null : sum.consumption > 1 ? '#ef4444' : sum.consumption >= 0.8 ? '#f59e0b' : '#22c55e'
   const budgetValue = draftBudget === undefined ? (settings.budgetAmount ?? null) : draftBudget
@@ -44,6 +47,15 @@ export function FinancePage() {
 
   return (
     <div className="mx-auto flex max-w-[1320px] flex-col gap-4">
+      {overBudget && (
+        <div role="alert" className="flex gap-3 rounded-xl p-3.5" style={{ background: 'color-mix(in srgb, #ef4444 10%, var(--la-surface))', border: '1px solid color-mix(in srgb, #ef4444 45%, transparent)' }}>
+          <ShieldAlert size={18} style={{ color: '#ef4444', flexShrink: 0, marginTop: 2 }} aria-hidden />
+          <p className="m-0 text-[13px] leading-7">
+            <b>پرداخت‌ها از بودجهٔ مصوب بیشتر شده است.</b> جمع پرداخت‌ها {fmtMoney(sum.total)} و بودجهٔ مصوب {fmtMoney(sum.budget)} است ({faNum(Math.round((sum.consumption ?? 0) * 100))}٪ مصرف).
+            {' '}پیش از پرداخت بعدی، اصلاح بودجه را از مدیریت مالی پیگیری کنید یا پرداخت‌های اشتباه را ابطال کنید.
+          </p>
+        </div>
+      )}
       {/* ------------------------------------------------------------ budget */}
       <Card help="budget" title="بودجهٔ تحصیل اراضی پروژه" hint="در ابتدای پروژه بودجهٔ مصوب تحصیل اراضی را ثبت کنید؛ مصرف آن همواره با پرداخت‌ها سنجیده می‌شود." action={sum.budget == null ? <span className="la-badge" style={{ '--c': '#f59e0b' } as React.CSSProperties}><i /> بودجه ثبت نشده</span> : undefined}>
         {settings.budgetFromFinance && <p className="la-hint m-0 mb-3">بودجهٔ مصوب را «مدیریت مالی» نگه می‌دارد (ردیف بودجهٔ تملک اراضی) و اینجا فقط نمایش داده می‌شود؛ برای تغییر، از ماژول کنترل قراردادها و مالی اقدام کنید. پرداخت‌های ثبت‌شده اینجا خودکار در همان ماژول دیده می‌شوند.</p>}
@@ -92,8 +104,8 @@ export function FinancePage() {
       {/* ------------------------------------------------------------ ledger */}
       <Card title="ریز هزینه‌های پرداخت‌شده" hint="هر پرداخت به تفکیک: هزینه‌های کارشناسی، انتقال مالکیت و سایر، و پرداخت به مالکین." pad={false}
         action={<div className="flex gap-2"><button className="la-btn la-btn-sm" onClick={() => setDialog('expert')}><Plus size={13} /> هزینه</button><button className="la-btn la-btn-sm la-btn-primary" onClick={() => setDialog('owner')}><Plus size={13} /> پرداخت به مالک</button></div>}>
-        <Ledger title="هزینه‌های کارشناسی، انتقال مالکیت و سایر" rows={feeRows} who={whoPays} onDelete={delPay} showCategory />
-        <Ledger title="پرداخت به مالکین" rows={ownerRows} who={whoPays} onDelete={delPay} />
+        <Ledger title="هزینه‌های کارشناسی، انتقال مالکیت و سایر" rows={feeRows} who={whoPays} onVoid={canVoid ? setVoiding : null} showCategory />
+        <Ledger title="پرداخت به مالکین" rows={ownerRows} who={whoPays} onVoid={canVoid ? setVoiding : null} />
         <div className="grid gap-px sm:grid-cols-2 lg:grid-cols-4" style={{ background: 'var(--la-line)', borderTop: '1px solid var(--la-line)' }} role="group" aria-label="جمع کل هزینه‌ها">
           <Total label="جمع هزینه‌های کارشناسی" v={sum.expert} />
           <Total label="جمع انتقال مالکیت، حقوقی و سایر" v={sum.byCategory.transfer + sum.byCategory.legal + sum.byCategory.other} />
@@ -101,6 +113,7 @@ export function FinancePage() {
           <Total label="هزینهٔ کل تحصیل اراضی" v={sum.total} strong />
         </div>
       </Card>
+      {voiding && <VoidPaymentDialog payment={voiding} onClose={() => setVoiding(null)} />}
       {dialog && <PaymentDialog category={dialog} onClose={() => setDialog(null)} />}
     </div>
   )
@@ -115,7 +128,7 @@ function Total({ label, v, strong }: { label: string; v: number; strong?: boolea
   )
 }
 
-function Ledger({ title, rows, who, onDelete, showCategory }: { title: string; rows: Payment[]; who: (x: Payment) => string; onDelete: (id: string) => void; showCategory?: boolean }) {
+function Ledger({ title, rows, who, onVoid, showCategory }: { title: string; rows: Payment[]; who: (x: Payment) => string; onVoid: ((x: Payment) => void) | null; showCategory?: boolean }) {
   const sum = rows.reduce((n, x) => n + x.amount, 0)
   return (
     <div className="overflow-x-auto" style={{ borderTop: '1px solid var(--la-line)' }}>
@@ -132,7 +145,7 @@ function Ledger({ title, rows, who, onDelete, showCategory }: { title: string; r
                 <td className="px-3 py-2" style={{ color: 'var(--la-ink-2)' }}>{showCategory ? x.payee : x.note}</td>
                 <td className="px-3 py-2" style={{ color: 'var(--la-ink-2)' }}>{x.ref || '—'}</td>
                 <td className="la-num whitespace-nowrap px-3 py-2 font-bold">{fmtMoney(x.amount)}</td>
-                <td className="px-2"><button className="la-btn la-btn-ghost la-btn-icon" aria-label="حذف" onClick={() => onDelete(x.id)}><Trash2 size={14} /></button></td>
+                <td className="px-2">{onVoid && <button className="la-btn la-btn-ghost la-btn-icon" aria-label="ابطال پرداخت" title="ابطال با دلیل" onClick={() => onVoid(x)}><Ban size={14} /></button>}</td>
               </tr>
             ))}
             <tr style={{ borderTop: '2px solid var(--la-line-2)' }}><td colSpan={5} className="px-3 py-2 font-bold">جمع</td><td className="la-num px-3 py-2 font-bold" colSpan={2}>{fmtMoney(sum)}</td></tr>

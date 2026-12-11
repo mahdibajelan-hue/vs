@@ -17,7 +17,7 @@ import { PlotsTab } from './parcel/PlotsTab'
 import { FinanceTab } from './parcel/FinanceTab'
 import { ApprovalStrip } from './ApprovalStrip'
 import { useAuthStore } from '../platform'
-import { APPROVAL_LABEL, ROLE_LABEL, canEditData } from '../lib/approval'
+import { APPROVAL_LABEL, ROLE_LABEL, canEditData, canWorkSteps, isReviewer } from '../lib/approval'
 import { Lock } from 'lucide-react'
 
 const TABS = [
@@ -41,17 +41,21 @@ export function ParcelDrawer({ a, onClose }: { a: Analysis; onClose: () => void 
   const p = a.parcel
   const role = useLandStore((s) => s.data?.myRole ?? null)
   const isAdmin = !!useAuthStore((s) => s.profile?.isAdmin)
-  const editable = canEditData(p, role, isAdmin, true)
-  // legal officers may still edit the legal dates; everything else is read-only outside the contractor's draft stage
-  const readOnly = !editable && !(role === 'employer_legal' && tab === 'legal') && !(tab === 'finance' && (role === 'project_manager' || role === 'executive'))
+  const caps = useLandStore((s) => s.data?.caps)
+  const editable = canEditData(p, role, isAdmin, caps?.edit ?? true)
+  const steps = canWorkSteps(role, isAdmin, caps?.edit ?? true)
+  // the parcel's own data locks once it is sent for review; the steps and the plan keep moving after approval (payment, undertaking …);
+  // legal officers may still record the legal dates; the finance tab locks its price part itself (payments go on)
+  const readOnly = tab === 'workflow' || tab === 'schedule' ? !steps : tab === 'legal' ? !editable && role !== 'employer_legal' : tab === 'finance' ? false : !editable
+  const canDelete = (caps?.delete ?? true) || p.isDemo
   return (
     <>
       <Drawer
         onClose={onClose}
         title={p.kind === 'station' ? <span>{parcelHeading(p)}</span> : <span className="la-km">{fmtKmRange(p.kmStart, p.kmEnd)}</span>}
-        badge={<>{a.status !== 'critical' && <StatusBadge status={a.status} />}<LevelBadge level={a.crit.level} score={a.crit.score} /></>}
+        badge={<>{a.status !== 'critical' && <StatusBadge status={a.status} payRisk={a.payRisk} />}<LevelBadge level={a.crit.level} score={a.crit.score} /></>}
         subtitle={`${p.code}${p.title ? ` · ${p.title}` : ''} · ${OWNERSHIP_LABEL[p.ownershipClass]} · ${LAND_TYPE_LABEL[p.landType]}`}
-        footer={<button className="la-btn la-btn-danger la-btn-sm me-auto" onClick={() => setConfirm(true)}><Trash2 size={13} /> حذف قطعه</button>}
+        footer={canDelete && editable ? <button className="la-btn la-btn-danger la-btn-sm me-auto" onClick={() => setConfirm(true)}><Trash2 size={13} /> حذف قطعه</button> : undefined}
       >
         <ApprovalStrip p={p} />
         <div className="la-tabs sticky top-0 z-10 border-b px-3" style={{ borderColor: 'var(--la-line)', background: 'var(--la-surface)' }} role="tablist">
@@ -65,9 +69,11 @@ export function ParcelDrawer({ a, onClose }: { a: Analysis; onClose: () => void 
             <Lock size={17} style={{ color: '#f59e0b', flexShrink: 0, marginTop: 2 }} aria-hidden />
             <p className="m-0 text-[12.5px] leading-7">
               <b>امکان تغییر اطلاعات این قطعه وجود ندارد.</b>{' '}
-              {role === 'contractor' || !role
-                ? `قطعه در مرحلهٔ «${APPROVAL_LABEL[p.approvalStatus]}» است و پس از ارسال برای بررسی قفل می‌شود؛ برای اصلاح، مرحلهٔ بعدی باید آن را «برگشت برای اصلاح» بدهد.`
-                : `نقش شما «${ROLE_LABEL[role]}» است و فقط بررسی، تأیید یا برگشت‌دادن را در مرحلهٔ خودتان انجام می‌دهید؛ ورود و اصلاح داده با پیمانکار است و فقط تا پیش از ارسال برای بررسی ممکن است.`}
+              {isReviewer(role) && role
+                ? `نقش شما «${ROLE_LABEL[role]}» است و فقط بررسی، تأیید یا برگشت‌دادن را در مرحلهٔ خودتان انجام می‌دهید؛ ورود و اصلاح داده با پیمانکار است.`
+                : p.approvalStatus !== 'draft'
+                  ? `قطعه در مرحلهٔ «${APPROVAL_LABEL[p.approvalStatus]}» است و اطلاعاتش قفل شده؛ برای اصلاح باید «برگشت برای اصلاح» یا «بازگشایی» شود. پیشبرد مراحل و ثبت پرداخت همچنان ممکن است.`
+                  : 'برای ورود و اصلاح اطلاعات تملک، مجوز ویرایش این ماژول یا نقش پیمانکار لازم است.'}
             </p>
           </div>
         )}

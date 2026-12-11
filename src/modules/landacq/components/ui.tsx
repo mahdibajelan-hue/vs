@@ -19,14 +19,21 @@ export function Badge({ color, children, title }: { color?: string; children: Re
 
 export function LevelBadge({ level, score }: { level: CriticalityLevel; score?: number }) {
   return (
-    <Badge color={LEVEL_COLOR[level]} title={`Criticality ${score ?? ''}`}>
+    <Badge color={LEVEL_COLOR[level]} title={`درجهٔ اهمیت ${score ?? ''} از ۱۰۰`}>
       <i /> {LEVEL_LABEL[level]}
       {score != null && <span className="la-num" style={{ opacity: 0.8 }}>{score.toLocaleString('fa-IR')}</span>}
     </Badge>
   )
 }
 
-export function StatusBadge({ status }: { status: DisplayStatus }) {
+export function StatusBadge({ status, payRisk }: { status: DisplayStatus; payRisk?: 'overdue' | 'due_soon' | null }) {
+  // Article 9 land: free for the works, but the owners' payment is late (or nearly) — a court may stop the works
+  if (status === 'released' && payRisk)
+    return (
+      <Badge color={payRisk === 'overdue' ? '#ef4444' : '#f59e0b'} title="ماده ۹: مهلت سه‌ماههٔ پرداخت به مالک پس از تصرف">
+        <i /> آزاد · {payRisk === 'overdue' ? 'پرداخت معوق' : 'مهلت پرداخت نزدیک'}
+      </Badge>
+    )
   return (
     <Badge color={status === 'review' ? 'var(--la-ink-2)' : STATUS_COLOR[status]}>
       <i style={status === 'review' ? { background: STATUS_COLOR.review, boxShadow: '0 0 0 1px var(--la-line-2)' } : undefined} /> {STATUS_LABEL[status]}

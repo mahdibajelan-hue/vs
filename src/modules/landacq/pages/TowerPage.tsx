@@ -10,6 +10,8 @@ import { faNum, fmtDate, fmtLen as km, relDays } from '../lib/fa'
 import { STAGE_LABEL } from '../lib/labels'
 import { currentStage } from '../lib/workflow'
 import { allowedActions } from '../lib/approval'
+import { lateActions } from '../lib/kpis'
+import { ChainGapAlert } from '../components/RolesCard'
 import { Coins, Factory, Spline } from 'lucide-react'
 
 /** Executive home: where we stand (KPIs + stacked length bar), where the land is (map + ribbon), what hurts (constraints), what to do (actions). */
@@ -26,11 +28,14 @@ export function TowerPage() {
   const legal = actions.filter((x) => x.kind === 'legal_deadline').sort((a, b) => a.daysFromToday - b.daysFromToday)
   const myRole = data.myRole
   const waitingForMe = myRole ? rows.filter((r) => allowedActions(r.parcel.approvalStatus, myRole, false).some((x) => x !== 'return' && x !== 'reopen' && x !== 'submit') || (myRole === 'contractor' && r.parcel.approvalStatus === 'draft' && !!r.parcel.approvalNote)).length : 0
+  const late = lateActions(actions).length
+  const payLate = rows.filter((r) => r.payRisk === 'overdue')
   const urgent = actions.filter((x) => x.kind !== 'upcoming_stage' && x.kind !== 'legal_deadline')
   const upcoming = actions.filter((x) => x.kind !== 'legal_deadline').slice(0, 8)
 
   return (
     <div className="mx-auto flex max-w-[1320px] flex-col gap-4">
+      <ChainGapAlert compact />
       {/* ------------------------------------------------------------ headline + stacked bar */}
       <section className="la-card la-rise p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
@@ -43,6 +48,7 @@ export function TowerPage() {
           </div>
           <div className="text-[12.5px] leading-7" style={{ color: 'var(--la-ink-2)' }}>
             {kpis.actionRequired > 0 ? <p className="m-0 flex items-center gap-2" style={{ color: '#ef4444' }}><Siren size={15} /> <b>{faNum(kpis.actionRequired)} قطعه</b> باید همین حالا تحصیلش شروع شود</p> : <p className="m-0">اقدام فوری برای شروع تحصیل لازم نیست.</p>}
+            {payLate.length > 0 && <p className="m-0 flex items-center gap-2 font-bold" style={{ color: '#ef4444' }}><AlertOctagon size={15} /> {faNum(payLate.length)} قطعهٔ ماده ۹ تصرف شده اما مهلت پرداخت به مالکش گذشته ({payLate.map((r) => r.parcel.code).slice(0, 4).join('، ')}) — خطر توقف عملیات</p>}
             {waitingForMe > 0 && <p className="m-0 font-bold" style={{ color: 'var(--la-accent)' }}>{faNum(waitingForMe)} قطعه منتظر اقدام شما در زنجیرهٔ تأیید است</p>}
             <p className="m-0">{faNum(kpis.impactingSoon)} قطعه ظرف {faNum(settings.horizonDays)} روز آینده به فعالیت اجرایی می‌رسد و هنوز آزاد نیست.</p>
           </div>
@@ -81,11 +87,11 @@ export function TowerPage() {
         <Kpi label="طول کل مسیر" value={<>{km(kpis.totalKm)} <small className="text-[13px]">km</small></>} sub={`${faNum(kpis.parcelCount)} قطعه`} />
         <Kpi label="طول آزادشده" value={<>{km(kpis.releasedKm)} <small className="text-[13px]">km</small></>} sub={`${faNum(kpis.releasedPct)}٪ مسیر`} color="#22c55e" />
         <Kpi label="در حال تحصیل" value={<>{km(kpis.acquiringKm)} <small className="text-[13px]">km</small></>} color="#eab308" />
-        <Kpi label="طول پرریسک (High+Critical)" value={<>{km(kpis.riskKm)} <small className="text-[13px]">km</small></>} color="#f97316" alert={kpis.riskKm > 0} />
-        <Kpi label="نقاط Critical" value={faNum(kpis.criticalCount)} color="#ef4444" alert={kpis.criticalCount > 0} onClick={() => setTab('actions')} sub="مشاهده اقدام‌ها" />
+        <Kpi label="طول پرریسک (زیاد و بحرانی)" value={<>{km(kpis.riskKm)} <small className="text-[13px]">km</small></>} color="#f97316" alert={kpis.riskKm > 0} />
+        <Kpi label="نقاط بحرانی" value={faNum(kpis.criticalCount)} color="#ef4444" alert={kpis.criticalCount > 0} onClick={() => setTab('actions')} sub="مشاهده اقدام‌ها" />
         <Kpi label="تعداد مالکین" value={faNum(kpis.ownerCount)} />
         <Kpi label="نقاط اختلاف" value={faNum(kpis.disputeCount)} color="#f97316" alert={kpis.disputeCount > 0} />
-        <Kpi label="اقدام‌های معوق" value={faNum(kpis.overdueActions)} color="#ef4444" alert={kpis.overdueActions > 0} onClick={() => setTab('actions')} />
+        <Kpi label="اقدام‌های عقب‌افتاده" value={faNum(late)} color="#ef4444" alert={late > 0} onClick={() => setTab('actions')} sub="مراحل معوق، مواعد قانونی گذشته و شروع دیرهنگام" />
         <Kpi label={`اثرگذار بر برنامه (${faNum(settings.horizonDays)} روز آینده)`} value={faNum(kpis.impactingSoon)} color="#f97316" alert={kpis.impactingSoon > 0} onClick={() => setTab('schedule')} />
         <Kpi label="تأخیر پیش‌بینی‌شده" value={faNum(kpis.delayExpected)} sub="قطعه" color="#eab308" />
       </section>

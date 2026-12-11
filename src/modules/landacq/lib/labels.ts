@@ -73,7 +73,7 @@ export const AGREEMENT_LABEL: Record<AgreementStatus, string> = {
 export const PAYMENT_LABEL: Record<PaymentStatus, string> = { unpaid: 'پرداخت نشده', partial: 'بخشی پرداخت شد', paid: 'پرداخت شد' }
 export const DOC_STATUS_LABEL: Record<DocStatus, string> = { pending: 'در انتظار', submitted: 'ارسال شده', approved: 'تأیید شده', rejected: 'ردشده' }
 
-export const LEVEL_LABEL: Record<CriticalityLevel, string> = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' }
+export const LEVEL_LABEL: Record<CriticalityLevel, string> = { low: 'اهمیت کم', medium: 'اهمیت متوسط', high: 'اهمیت زیاد', critical: 'بحرانی' }
 export const LEVEL_LABEL_FA: Record<CriticalityLevel, string> = { low: 'کم', medium: 'متوسط', high: 'زیاد', critical: 'بحرانی' }
 export const LEVEL_COLOR: Record<CriticalityLevel, string> = { low: '#22c55e', medium: '#eab308', high: '#f97316', critical: '#ef4444' }
 
@@ -87,13 +87,13 @@ export const FLAG_LABEL = {
 } as const
 
 export const ACTIVITY_PRESETS: { key: string; name: string }[] = [
-  { key: 'clearing', name: 'Clearing' },
-  { key: 'grading', name: 'Grading' },
-  { key: 'stringing', name: 'Stringing' },
-  { key: 'welding', name: 'Welding' },
-  { key: 'lowering', name: 'Lowering' },
-  { key: 'backfilling', name: 'Backfilling' },
-  { key: 'reinstatement', name: 'Reinstatement' },
+  { key: 'clearing', name: 'پاک‌سازی مسیر (Clearing)' },
+  { key: 'grading', name: 'تسطیح (Grading)' },
+  { key: 'stringing', name: 'ریسه‌کردن لوله (Stringing)' },
+  { key: 'welding', name: 'جوشکاری (Welding)' },
+  { key: 'lowering', name: 'لوله‌گذاری در ترانشه (Lowering)' },
+  { key: 'backfilling', name: 'خاک‌ریزی (Backfilling)' },
+  { key: 'reinstatement', name: 'بازسازی مسیر (Reinstatement)' },
 ]
 
 /** One line of law per Article 9 step, shown under the step in the workflow. */
