@@ -36,7 +36,7 @@ export async function loadPlan(missionId: string): Promise<PlanItem[]> {
 }
 /** the whole plan in one call (existing stations keep their results) */
 export async function savePlan(missionId: string, items: PlanItem[]): Promise<void> {
-  const payload = items.map((i) => ({ id: i.id ?? null, day: i.day, startTime: i.startTime, minutes: i.minutes, title: i.title, stationKey: i.stationKey, templateKey: i.templateKey, guidance: i.guidance, checklist: i.checklist, evidence: i.evidence }))
+  const payload = items.map((i) => ({ id: i.id ?? null, day: i.day, startTime: i.startTime, minutes: i.minutes, title: i.title, stationKey: i.stationKey, templateKey: i.templateKey, guidance: i.guidance, checklist: i.checklist, evidence: i.evidence, note: i.note }))
   fail((await supabase.rpc('ms_save_plan', { p_mission: missionId, p_items: payload })).error)
 }
 export async function saveItemResult(id: string, status: ItemStatus, note?: string, checklist?: CheckItem[]): Promise<void> {

@@ -1029,3 +1029,45 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-af-table-cells { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .ms-af-table-small { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 @media (max-width: 520px) { .ms-af-table { flex-direction: column; } }
+
+/* ---------- visit plan during the trip: calendar ---------- */
+.ms-cal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+.ms-cal-legend { display: inline-flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--ms-muted); }
+.ms-cal-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.ms-cal-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.ms-cal-tabs { display: none; gap: 6px; margin-bottom: 8px; overflow-x: auto; }
+.ms-cal-grid { display: grid; grid-template-columns: 48px repeat(var(--cal-days), minmax(150px, 1fr)); border: 1px solid var(--ms-line); border-radius: 14px; overflow: auto; background: var(--ms-panel); max-height: 640px; }
+.ms-cal-corner, .ms-cal-dayhead { position: sticky; top: 0; z-index: 3; background: var(--ms-panel-2); border-bottom: 1px solid var(--ms-line); }
+.ms-cal-dayhead { display: flex; flex-direction: column; padding: 8px 10px; border-inline-start: 1px solid var(--ms-line); }
+.ms-cal-dayhead b { font-size: 12.5px; }
+.ms-cal-dayhead span { font-size: 11px; color: var(--ms-muted); }
+.ms-cal-hours { position: relative; }
+.ms-cal-hours span { position: absolute; inset-inline: 0; transform: translateY(-50%); text-align: center; font-size: 10.5px; color: var(--ms-muted); }
+.ms-cal-hours span:first-child { transform: none; }
+.ms-cal-day { border-inline-start: 1px solid var(--ms-line); }
+.ms-cal-col { position: relative; }
+.ms-cal-col.is-editable { cursor: copy; }
+.ms-cal-line { position: absolute; inset-inline: 0; border-top: 1px dashed color-mix(in srgb, var(--ms-line) 80%, transparent); pointer-events: none; }
+.ms-cal-item { --c: var(--ms-accent); position: absolute; display: flex; flex-direction: column; gap: 1px; overflow: hidden; padding: 4px 8px; border-radius: 9px; text-align: start; cursor: pointer;
+  background: color-mix(in srgb, var(--c) 16%, var(--ms-panel)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-inline-start: 3px solid var(--c);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms ease; }
+@media (hover: hover) and (pointer: fine) { .ms-cal-item:hover { transform: translateY(-1px); box-shadow: 0 8px 18px -12px var(--c); z-index: 2; } }
+.ms-cal-item:active { transform: scale(0.98); }
+.ms-cal-item:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
+.ms-cal-time { font-size: 10.5px; font-weight: 700; color: var(--ms-muted); }
+.ms-cal-title { font-size: 12px; font-weight: 800; line-height: 1.5; color: var(--ms-ink); }
+.ms-cal-item.is-added { border-style: dashed; border-inline-start-style: solid; }
+.is-planned { --c: var(--ms-accent); }
+.is-done { --c: var(--ms-good); }
+.is-partial { --c: var(--ms-warn); }
+.is-not_done { --c: var(--ms-bad); }
+.is-skipped { --c: var(--ms-muted); }
+.ms-cal-item.is-skipped { opacity: 0.6; background: repeating-linear-gradient(135deg, var(--ms-panel-2) 0 6px, var(--ms-panel) 6px 12px); }
+.ms-cal-item.is-skipped .ms-cal-title { text-decoration: line-through; }
+.ms-cal-note { white-space: pre-line; font-size: 11.5px; line-height: 1.9; padding: 8px 10px; border-radius: 10px; background: var(--ms-panel-2); color: var(--ms-ink-2); }
+/* phones: one day at a time */
+@media (max-width: 640px) {
+  .ms-cal-tabs { display: flex; }
+  .ms-cal-grid { grid-template-columns: 44px minmax(0, 1fr); }
+  .ms-cal-dayhead:not(.is-tab), .ms-cal-day:not(.is-tab) { display: none; }
+}

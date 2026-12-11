@@ -10,11 +10,15 @@ import { MissionFlow } from '../components/flow/MissionFlow'
 import { useTravelStore } from '../store/useTravelStore'
 import { EVENT_LABEL, MISSION_STATUS_LABEL, VISIT_TYPE_LABEL } from '../types'
 import { PlanEditor } from '../components/plan/PlanEditor'
+import { PlanCalendar } from '../components/plan/PlanCalendar'
 
 /**
  * The mission page is its document flow: a short header, the step bar (each step icon opens its paper to sign, return
  * or cancel) and, folded away, the history. Nothing else — the details live on the papers.
  */
+/** statuses in which the visit plan is shown as the trip calendar */
+const TRIP = ['approved', 'debrief', 'revision_requested', 'report_review', 'ready_for_claim', 'claimed']
+
 export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
   const { go } = useNav()
   const user = useMissionStore((s) => s.user)
@@ -82,9 +86,12 @@ export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
         <div className="mt-5"><MissionFlow bundle={bundle} autoOpen={open} who={{ isReq, isMgr, isAA, isSup: isAA || !!user?.isSupport, isAdmin }} /></div>
       </Card>
 
-      <details className="ms-card p-4" open={['pending_approval', 'ticketing', 'approved', 'debrief'].includes(m.status)}>
+      <details className="ms-card p-4" open={['pending_approval', 'ticketing', 'approved', 'debrief', 'revision_requested'].includes(m.status)}>
         <summary className="flex cursor-pointer items-center gap-2 text-[13px] font-extrabold"><ClipboardList size={15} aria-hidden /> برنامهٔ بازدید</summary>
-        <div className="mt-3"><PlanEditor missionId={m.id} discipline={m.discipline} visitType={m.visitType} start={m.startDate} end={m.endDate} editable={canPlan} /></div>
+        {/* once the trip is booked the agreed plan becomes a calendar: changes need a reason, results are marked on it */}
+        <div className="mt-3">{TRIP.includes(m.status)
+          ? <PlanCalendar missionId={m.id} start={m.startDate} end={m.endDate} editable={canPlan && ['approved', 'debrief', 'revision_requested'].includes(m.status)} />
+          : <PlanEditor missionId={m.id} discipline={m.discipline} visitType={m.visitType} start={m.startDate} end={m.endDate} editable={canPlan} />}</div>
       </details>
 
       <details className="ms-card p-4">

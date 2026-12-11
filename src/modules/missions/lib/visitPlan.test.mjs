@@ -40,3 +40,17 @@ assert.ok(vp.checkPlan([items[0]], '2026-12-20', '2026-12-21').warnings.some((w)
 const pr = vp.planProgress([{ ...items[0], status: 'done', checklist: [{ text: 'a', result: 'issue' }] }, { ...items[1], status: 'partial' }, items[2], { ...items[3], status: 'skipped' }])
 assert.deepEqual(pr, { total: 3, done: 1, partial: 1, notDone: 0, open: 1, issues: 1 })
 console.log('visit plan ok')
+
+// ---- trip calendar helpers
+{
+  const { hhmm, lanesOf, moveItem } = await import('./visitPlan.ts')
+  assert.equal(hhmm(510), '08:30')
+  const l = lanesOf([{ start: 480, end: 540 }, { start: 500, end: 560 }, { start: 600, end: 660 }])
+  assert.deepEqual(l, [{ lane: 0, of: 2 }, { lane: 1, of: 2 }, { lane: 0, of: 1 }])
+  const it = { day: '2026-10-09', startTime: '10:00', minutes: 60, title: 'x', stationKey: '', templateKey: '', guidance: '', checklist: [], evidence: [], status: 'planned', note: 'قبلی' }
+  const mv = moveItem(it, '2026-10-10', '14:30', 60, 'جلسه با کارفرما جلو افتاد', (d) => d.slice(5))
+  assert.equal(mv.startTime, '14:30'); assert.equal(mv.day, '2026-10-10')
+  assert.ok(mv.note.startsWith('جابجایی از 10-09 10:00 به 10-10 14:30 — جلسه با کارفرما'), mv.note)
+  assert.ok(mv.note.endsWith('قبلی'))
+  console.log('plan calendar ok')
+}

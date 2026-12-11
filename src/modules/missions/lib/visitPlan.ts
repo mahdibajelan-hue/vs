@@ -48,7 +48,7 @@ const LUNCH_FROM = 12 * 60 + 30
 const LUNCH_TO = 13 * 60 + 30
 const DAY_END = 16 * 60 + 30
 
-const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 export const toMin = (t: string): number | null => { const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim()); return m ? +m[1] * 60 + +m[2] : null }
 
 export function daysOf(start: string, end: string): string[] {
@@ -123,4 +123,36 @@ export function planProgress(items: PlanItem[]): { total: number; done: number; 
     open: live.filter((i) => i.status === 'planned').length,
     issues: live.reduce((s, i) => s + i.checklist.filter((c) => c.result === 'issue').length, 0),
   }
+}
+
+// ------------------------------------------------------------------------------------- the trip calendar
+
+
+/** side-by-side lanes for stations of one day that overlap in time: lane index and how many lanes share the slot */
+export function lanesOf(items: { start: number; end: number }[]): { lane: number; of: number }[] {
+  const order = items.map((x, i) => ({ ...x, i })).sort((a, b) => a.start - b.start || a.end - b.end)
+  const out: { lane: number; of: number }[] = items.map(() => ({ lane: 0, of: 1 }))
+  let cluster: typeof order = [], clusterEnd = -1, lanesEnd: number[] = []
+  const close = () => { const n = Math.max(1, lanesEnd.length); cluster.forEach((c) => { out[c.i].of = n }); cluster = []; lanesEnd = [] }
+  for (const it of order) {
+    if (cluster.length && it.start >= clusterEnd) close()
+    let lane = lanesEnd.findIndex((e) => e <= it.start)
+    if (lane < 0) { lane = lanesEnd.length; lanesEnd.push(it.end) } else lanesEnd[lane] = it.end
+    out[it.i].lane = lane
+    cluster.push(it); clusterEnd = Math.max(clusterEnd, it.end)
+  }
+  close()
+  return out
+}
+
+/** «جابجایی از ۱۲ مهر ۱۰:۰۰ به ۱۳ مهر ۱۴:۳۰ — دلیل» added to the station's note, newest first */
+export function noteWith(note: string, line: string): string {
+  return [line, note.trim()].filter(Boolean).join('\n')
+}
+
+/** the station moved to another day / time (reason kept in its note) */
+export function moveItem(item: PlanItem, day: string, time: string, minutes: number, reason: string, dayLabel: (d: string) => string): PlanItem {
+  const from = `${dayLabel(item.day)} ${item.startTime}`, to = `${dayLabel(day)} ${time}`
+  const line = from === to && minutes !== item.minutes ? `تغییر مدت به ${minutes} دقیقه — ${reason}` : `جابجایی از ${from} به ${to} — ${reason}`
+  return { ...item, day, startTime: time, minutes, note: noteWith(item.note, line) }
 }
