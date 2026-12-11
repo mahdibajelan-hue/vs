@@ -213,11 +213,17 @@ Deno.serve(async (req) => {
   try {
     const authHeader = req.headers.get('Authorization')
     if (!authHeader) return json({ error: 'unauthorized' }, 401)
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authHeader } } })
-    const { data: userData, error: userErr } = await supabase.auth.getUser()
-    if (userErr || !userData.user) return json({ error: 'unauthorized' }, 401)
+    // the Bale bot transcribes a traveller's voice message with the server's own key (no user session there)
+    const cronKey = Deno.env.get('IM_CRON_SECRET')
+    const internal = !!cronKey && req.headers.get('x-cron-secret') === cronKey
+    if (!internal) {
+      const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authHeader } } })
+      const { data: userData, error: userErr } = await supabase.auth.getUser()
+      if (userErr || !userData.user) return json({ error: 'unauthorized' }, 401)
+    }
 
     const body = (await req.json()) as { task?: string; payload?: Json }
+    if (internal && body.task !== 'transcribe' && body.task !== 'ping') return json({ error: 'unauthorized' }, 401)
     const provider = activeProvider()
     if (body.task === 'ping') return json({ available: !!provider, provider: provider?.id ?? null })
     if (!provider) return json({ available: false })

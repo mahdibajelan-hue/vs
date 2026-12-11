@@ -61,3 +61,4 @@ supabase/issue_mgmt/029_demo_duplicates.sql
 supabase/issue_mgmt/030_manual_reminder.sql
 supabase/missions/012_visit_plan.sql
 supabase/missions/013_plan_notes.sql
+supabase/missions/014_bale_trip.sql

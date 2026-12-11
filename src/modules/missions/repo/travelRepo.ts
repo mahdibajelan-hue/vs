@@ -303,6 +303,21 @@ export async function baleRecipients(missionId: string): Promise<BaleRecipient[]
   if (error) return []
   return ((data ?? []) as Row[]).map((r) => ({ userId: r.user_id, name: r.full_name ?? '', linked: !!r.linked }))
 }
+/** the visit plan in Bale: a trial brief to the caller now, and reading what travellers sent */
+export const baleBriefNow = (missionId: string, kind: 'morning' | 'night') => bale<{ sent: boolean; day?: string; reason?: string }>({ action: 'brief_now', missionId, kind })
+export const balePoll = () => bale<{ read: number }>({ action: 'poll' })
+export interface BaleInboxItem { id: number; userId: string | null; kind: 'text' | 'voice' | 'photo' | 'location' | 'document'; body: string; filePath: string | null; mime: string; lat: number | null; lng: number | null; itemId: string | null; status: 'new' | 'assigned' | 'dismissed'; createdAt: string }
+export async function loadBaleInbox(missionId: string): Promise<BaleInboxItem[]> {
+  const { data, error } = await supabase.from('ms_bale_inbox').select('*').eq('mission_id', missionId).order('created_at', { ascending: false }).limit(200)
+  fail(error)
+  return ((data ?? []) as Row[]).map((r) => ({ id: Number(r.id), userId: r.user_id, kind: r.kind, body: r.body ?? '', filePath: r.file_path, mime: r.mime ?? '', lat: r.lat, lng: r.lng, itemId: r.item_id, status: r.status, createdAt: r.created_at }))
+}
+export async function attachBaleInbox(id: number, itemId: string): Promise<void> { fail((await supabase.rpc('ms_bale_attach', { p_inbox: id, p_item: itemId })).error) }
+export async function dismissBaleInbox(id: number): Promise<void> { fail((await supabase.rpc('ms_bale_dismiss', { p_inbox: id })).error) }
+export async function evidenceUrl(path: string): Promise<string | null> {
+  const { data } = await supabase.storage.from('mission-evidence').createSignedUrl(path, 600)
+  return data?.signedUrl ?? null
+}
 export const baleNotifyIssue = (requestId: string) => bale<{ sent: boolean }>({ action: 'notify_issue', requestId })
 export async function baleNewCode(): Promise<string> {
   const { data, error } = await supabase.rpc('ms_bale_new_code')

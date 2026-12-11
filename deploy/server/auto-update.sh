@@ -64,7 +64,8 @@ UNIT
     exit 0 ;;
   --remove)
     systemctl disable -q --now farin-update.timer 2>/dev/null || true
-    rm -f /etc/systemd/system/farin-update.timer /etc/systemd/system/farin-update.service
+    systemctl disable -q --now farin-bale-tick.timer 2>/dev/null || true
+    rm -f /etc/systemd/system/farin-update.timer /etc/systemd/system/farin-update.service /etc/systemd/system/farin-bale-tick.timer /etc/systemd/system/farin-bale-tick.service
     systemctl daemon-reload
     echo "Automatic update is OFF."
     exit 0 ;;
@@ -107,6 +108,33 @@ if [ -f "$FENV" ]; then
                      [ "${sent:-0}" -gt 0 ] && log "notifications: $sent sent" ;;
     *) log "notifications: not delivered ($(printf '%s' "$out" | head -c 160))" ;;
   esac
+fi
+
+# 0b. the mission bot's one-minute tick (Bale during the trip: travellers' messages, the 07:30 brief, the 20:00 summary)
+if [ ! -f /etc/systemd/system/farin-bale-tick.timer ] && [ -f "$SRC_DIR/deploy/server/bale-tick.sh" ]; then
+  cat > /etc/systemd/system/farin-bale-tick.service <<UNIT
+[Unit]
+Description=Farin PMIS: mission bot tick (Bale)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash $SRC_DIR/deploy/server/bale-tick.sh
+TimeoutStartSec=2min
+UNIT
+  cat > /etc/systemd/system/farin-bale-tick.timer <<'UNIT'
+[Unit]
+Description=Farin PMIS: mission bot tick every minute
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload && systemctl enable -q --now farin-bale-tick.timer && log "mission bot: one-minute tick installed"
 fi
 
 # 1. the code

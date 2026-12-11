@@ -113,14 +113,14 @@ export function PlanCalendar({ missionId, start, end, editable }: { missionId: s
 
       {/* ------------------------------------------------------------------ a station */}
       {dlg?.kind === 'item' && item && (
-        <MsModal title={item.title} subtitle={`${dayLabel(item.day)} · ${faT(item.startTime)} · ${durLabel(item.minutes)} · ${ITEM_STATUS_LABEL[item.status]}`} onClose={() => setDlg(null)} width="max-w-lg">
+        <MsModal title={item.title} subtitle={`${dayLabel(item.day)} · \u2068${faT(item.startTime)}\u2069 · ${durLabel(item.minutes)} · ${ITEM_STATUS_LABEL[item.status]}`} onClose={() => setDlg(null)} width="max-w-lg">
           <div className="ms-root flex flex-col gap-3" dir="rtl" style={{ background: 'transparent' }}>
             {item.guidance && <p className="ms-ink2 text-[12.5px] leading-7">{item.guidance}</p>}
             {item.checklist.length > 0 && (
               <ul className="flex flex-col gap-1 text-[12.5px] leading-7">{item.checklist.map((c, i) => <li key={i} className="flex gap-2"><Check size={14} className="mt-1.5 shrink-0" style={{ color: c.result === 'ok' ? 'var(--ms-good)' : 'var(--ms-muted)' }} aria-hidden />{c.text}</li>)}</ul>
             )}
             {item.evidence.length > 0 && <p className="ms-muted text-[11.5px]">مدرک یا عکس لازم: {item.evidence.join('، ')}</p>}
-            {item.note && <p className="ms-cal-note">{item.note}</p>}
+            {item.note && <p className="ms-cal-note">{faNum(item.note)}</p>}
             {editable && item.status !== 'skipped' && (
               <>
                 <div className="flex flex-wrap gap-2">

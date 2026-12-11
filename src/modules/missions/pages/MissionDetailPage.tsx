@@ -11,6 +11,7 @@ import { useTravelStore } from '../store/useTravelStore'
 import { EVENT_LABEL, MISSION_STATUS_LABEL, VISIT_TYPE_LABEL } from '../types'
 import { PlanEditor } from '../components/plan/PlanEditor'
 import { PlanCalendar } from '../components/plan/PlanCalendar'
+import { BaleTripPanel } from '../components/plan/BaleTripPanel'
 
 /**
  * The mission page is its document flow: a short header, the step bar (each step icon opens its paper to sign, return
@@ -29,6 +30,8 @@ export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
   const companions = useTravelStore((s) => (s.missionId === id ? s.data?.participants ?? null : null))
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
+  // the trip calendar reloads after a Bale message is attached to one of its stations
+  const [calKey, setCalKey] = useState(0)
 
   useEffect(() => {
     openMission(id)
@@ -90,7 +93,10 @@ export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
         <summary className="flex cursor-pointer items-center gap-2 text-[13px] font-extrabold"><ClipboardList size={15} aria-hidden /> برنامهٔ بازدید</summary>
         {/* once the trip is booked the agreed plan becomes a calendar: changes need a reason, results are marked on it */}
         <div className="mt-3">{TRIP.includes(m.status)
-          ? <PlanCalendar missionId={m.id} start={m.startDate} end={m.endDate} editable={canPlan && ['approved', 'debrief', 'revision_requested'].includes(m.status)} />
+          ? <>
+              <PlanCalendar key={calKey} missionId={m.id} start={m.startDate} end={m.endDate} editable={canPlan && ['approved', 'debrief', 'revision_requested'].includes(m.status)} />
+              {['approved', 'debrief'].includes(m.status) && <BaleTripPanel missionId={m.id} editable={canPlan} onChanged={() => setCalKey((k) => k + 1)} />}
+            </>
           : <PlanEditor missionId={m.id} discipline={m.discipline} visitType={m.visitType} start={m.startDate} end={m.endDate} editable={canPlan} />}</div>
       </details>
 

@@ -31,3 +31,39 @@ assert.deepEqual(ticketFileKind('m1/abc.jpg'), { method: 'sendPhoto', field: 'ph
 assert.equal(ticketFileKind('m1/abc.png').type, 'image/png')
 
 console.log('missions bale bot: all assertions passed')
+
+// ---- the visit plan in Bale
+{
+  const { tehranNow, morningMessage, nightMessage, resultKeyboard, pickKeyboard, parseCallback, likelyStation, byShort, incomingOf } = await import('../../../../supabase/functions/bale-bot/logic.ts')
+  // 04:00 UTC is 07:30 in Tehran; 21:00 UTC is 00:30 of the next day
+  assert.deepEqual(tehranNow(new Date('2026-12-11T04:00:00Z')), { day: '2026-12-11', minute: 450 })
+  assert.equal(tehranNow(new Date('2026-12-11T21:00:00Z')).day, '2026-12-12')
+  const items = [
+    { id: '11111111-aaaa-bbbb-cccc-000000000001', day: '2026-12-11', startTime: '08:30', minutes: 30, title: 'جلسهٔ شروع', status: 'done', checklist: [{ text: 'برنامه هماهنگ شد' }] },
+    { id: '22222222-aaaa-bbbb-cccc-000000000002', day: '2026-12-11', startTime: '09:00', minutes: 120, title: 'جبهه‌های کاری', status: 'planned', checklist: [] },
+    { id: '33333333-aaaa-bbbb-cccc-000000000003', day: '2026-12-11', startTime: '14:00', minutes: 45, title: 'جمع‌بندی', status: 'skipped', checklist: [] },
+  ]
+  const mm = morningMessage('MIS-01041', 'خط لوله', 1, 2, '2026-12-11', items)
+  assert.ok(mm.includes('۱) ۰۸:۳۰–۰۹:۰۰ جلسهٔ شروع')); assert.ok(mm.includes('▫️ برنامه هماهنگ شد')); assert.ok(mm.includes('روز ۱ از ۲'))
+  const nm = nightMessage('MIS-01041', '2026-12-11', items)
+  assert.ok(nm.includes('۱ از ۲ ایستگاه انجام شد')); assert.ok(nm.includes('✅ ۱) جلسهٔ شروع')); assert.ok(nm.includes('نتیجهٔ ۱ ایستگاه'))
+  const kb = resultKeyboard(items)
+  assert.equal(kb.inline_keyboard.length, 1); assert.equal(kb.inline_keyboard[0][0].callback_data, 's:22222222:d')
+  assert.equal(likelyStation(items, 600), items[1].id, 'on now')
+  assert.equal(likelyStation(items, 13 * 60), items[1].id, 'just ended')
+  const pk = pickKeyboard(42, items, items[1].id)
+  assert.equal(pk.inline_keyboard[0][0].callback_data, 'a:42:22222222'); assert.ok(pk.inline_keyboard[0][0].text.startsWith('📍'))
+  assert.equal(pk.inline_keyboard.length, 3, 'skipped left out, plus «later»')
+  assert.equal(pk.inline_keyboard[2][0].callback_data, 'a:42:-')
+  for (const row of [...kb.inline_keyboard, ...pk.inline_keyboard]) for (const b of row) assert.ok(new TextEncoder().encode(b.callback_data).length <= 64)
+  assert.deepEqual(parseCallback('s:22222222:p'), { t: 's', item: '22222222', result: 'partial' })
+  assert.deepEqual(parseCallback('a:42:-'), { t: 'a', inbox: 42, item: null })
+  assert.equal(parseCallback('x'), null)
+  assert.equal(byShort(items, '33333333').title, 'جمع‌بندی')
+  assert.equal(incomingOf({ text: 'سلام' }).kind, 'text')
+  assert.equal(incomingOf({ text: '/start' }), null)
+  assert.equal(incomingOf({ photo: [{ file_id: 'a', file_size: 1 }, { file_id: 'b', file_size: 9 }], caption: 'ترانشه' }).fileId, 'b')
+  assert.equal(incomingOf({ voice: { file_id: 'v' } }).ext, 'ogg')
+  assert.deepEqual(incomingOf({ location: { latitude: 31.3, longitude: 48.6 } }), { kind: 'location', body: '', lat: 31.3, lng: 48.6 })
+  console.log('bale visit plan ok')
+}
