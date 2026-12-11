@@ -57,6 +57,8 @@ export interface TopicDef {
   order: number
   /** Core topics are always asked; others only when `relevantWhen` holds. */
   core?: boolean
+  /** Folded into another topic: never planned or offered, kept so older interviews still resolve it. */
+  retired?: boolean
   /** Never planned automatically for visitors of these disciplines (they can still add it by hand) — e.g. site progress for a legal visitor. */
   excludeFor?: MissionDiscipline[]
   /** The professional field this topic belongs to: a visitor from another specialist field is asked about it only when one of their objectives names it. */
@@ -198,7 +200,6 @@ export const DEFAULT_QUESTION_SET: QuestionSet = {
       template: [
         { label: 'ارزیابی کلی از وضعیت پروژه' },
         { label: 'مهم‌ترین نکته مثبت', optional: true },
-        { label: 'مهم‌ترین نگرانی', optional: true },
       ],
       noFindings: true,
       title: 'جمع‌بندی کلی بازدید',
@@ -333,7 +334,6 @@ export const DEFAULT_QUESTION_SET: QuestionSet = {
       excludeFor: ['legal', 'finance', 'hr_admin', 'procurement', 'engineering'],
       template: [
         { label: 'وضعیت اجرا در کارگاه و منابع (نیرو، ماشین‌آلات، مصالح)' },
-        { label: 'مانع اجرایی (دسترسی، مجوز، هوا، پیمانکار جزء)' },
       ],
       title: 'ساخت، تولید و اجرا',
       icon: 'HardHat',
@@ -356,22 +356,14 @@ export const DEFAULT_QUESTION_SET: QuestionSet = {
           text: 'وضعیت اجرا و ساخت در کارگاه چطور بود؟ منابع (نیرو، ماشین‌آلات، مصالح) و جبهه‌های کاری کافی است؟',
           hint: 'تعداد نیرو، فعالیت‌های در جریان، توقف‌ها، موانع دسترسی/مجوز/زمین.',
         },
-        {
-          id: 'con-2',
-          text: 'آیا مانع اجرایی (دسترسی، مجوز، هوا، منابع، پیمانکار جزء) فعالیت‌ها را متوقف یا کند کرده است؟',
-          when: { not: { answeredHas: { topic: 'construction', words: ['مانعی نیست', 'مشکلی نداریم', 'بدون مانع'] } } },
-        },
       ],
     },
     {
       key: 'hse',
       field: 'hse',
       template: [
-        { label: 'حادثه یا شبه‌حادثه' },
-        { label: 'مورد عدم‌رعایت ایمنی یا محیط‌زیست' },
-        { label: 'مجوزهای کار، ممیزی‌ها و اقدام‌های اصلاحی باز', forDiscipline: ['hse'] },
-        { label: 'آمادگی اضطراری و آموزش‌های ایمنی', forDiscipline: ['hse'] },
-        { label: 'روند آمار حوادث و علل ریشه‌ای', forDiscipline: ['hse'] },
+        { label: 'حادثه، شبه‌حادثه یا عدم‌رعایت ایمنی و محیط‌زیست' },
+        { label: 'مجوزهای کار، آمادگی اضطراری، آموزش و روند حوادث', forDiscipline: ['hse'] },
       ],
       title: 'ایمنی، بهداشت و محیط‌زیست (HSE)',
       icon: 'ShieldCheck',
@@ -411,10 +403,8 @@ export const DEFAULT_QUESTION_SET: QuestionSet = {
       field: 'quality',
       excludeFor: ['legal', 'finance', 'hr_admin'],
       template: [
-        { label: 'عدم‌انطباق (NCR) یا رد بازرسی' },
-        { label: 'وضعیت رفع نقص‌ها', optional: true },
-        { label: 'اجرای بازرسی‌ها مطابق ITP و مدارک کیفی ناقص', forDiscipline: ['quality'] },
-        { label: 'کیفیت مصالح و تجهیزات ورودی', forDiscipline: ['quality'] },
+        { label: 'عدم‌انطباق (NCR)، رد بازرسی و وضعیت رفع نقص' },
+        { label: 'بازرسی‌ها مطابق ITP، مدارک کیفی و مصالح ورودی', forDiscipline: ['quality'] },
       ],
       title: 'کیفیت',
       icon: 'BadgeCheck',
@@ -453,10 +443,9 @@ export const DEFAULT_QUESTION_SET: QuestionSet = {
     {
       key: 'issues_risks',
       template: [
-        { label: 'مانع یا مشکل مهم که در گزارش‌های رسمی نیست' },
-        { label: 'ریسک یا نگرانی تازه برای ادامه پروژه (زمان، هزینه، کیفیت، قرارداد)' },
+        { label: 'نگرانی، مانع یا ریسکی که دیدید (اثر بر زمان، هزینه، کیفیت یا قرارداد)' },
       ],
-      title: 'مشکلات، موانع و ریسک‌های جدید',
+      title: 'نگرانی‌ها، موانع و ریسک‌ها',
       icon: 'AlertTriangle',
       description: 'هر مانع یا نگرانی که در گزارش‌های رسمی دیده نمی‌شود',
       order: 80,
@@ -569,8 +558,8 @@ export const DEFAULT_QUESTION_SET: QuestionSet = {
       icon: 'Handshake',
       description: 'آنچه با طرف‌های ملاقات توافق شد و تعهد هر طرف',
       order: 90,
-      core: true,
-      mandatoryWhen: VT('coordination_meeting', 'client_meeting'),
+      // merged into «تصمیم‌ها و اقدام‌ها»: kept only so interviews started before the merge still read
+      retired: true,
       lexicon: ['تصمیم', 'توافق', 'مقرر', 'تعهد', 'قول', 'مصوب', 'جلسه', 'صورتجلسه', 'متعهد'],
       defaultKind: 'decision',
       maxFollowUps: 4,
@@ -610,20 +599,21 @@ export const DEFAULT_QUESTION_SET: QuestionSet = {
     },
     {
       key: 'actions',
-      entries: { item: 'اقدام', count: 3, kind: 'action', ownerLabel: 'مسئول اقدام', dueLabel: 'موعد انجام (تاریخ)' },
+      entries: { item: 'اقدام', count: 3, kind: 'action', ownerLabel: 'مسئول', dueLabel: 'مهلت (تاریخ)' },
       template: [{ label: 'پیشنهاد شما به مدیر پروژه یا مدیریت ارشد', optional: true, noteOnly: true }],
-      title: 'اقدامات موردنیاز و پیشنهادها',
+      title: 'تصمیم‌ها و اقدام‌ها',
       icon: 'ListChecks',
-      description: 'کارهای بعدی با مسئول و موعد، و پیشنهاد به مدیریت پروژه',
+      description: 'هر تصمیم، تعهد یا اقدام بعدی: چه کاری، چه کسی، تا کی',
       order: 110,
       core: true,
-      lexicon: ['اقدام', 'پیشنهاد', 'باید', 'لازم', 'پیگیری', 'نیاز', 'توصیه'],
+      mandatoryWhen: VT('coordination_meeting', 'client_meeting'),
+      lexicon: ['اقدام', 'پیشنهاد', 'باید', 'لازم', 'پیگیری', 'نیاز', 'توصیه', 'تصمیم', 'توافق', 'مقرر', 'تعهد', 'مصوب', 'متعهد'],
       defaultKind: 'action',
       maxFollowUps: 5,
       mainQuestions: [
         {
           id: 'act-1',
-          text: 'پس از این بازدید چه اقدام‌هایی لازم است؟ برای هر کدام، مسئول و موعد را هم بگویید.',
+          text: 'چه تصمیم، تعهد یا اقدامی از این بازدید بیرون آمد؟ برای هر کدام: چه کاری، چه کسی، تا کی.',
           hint: 'مثال: «آقای رضایی تا پایان هفته نامه تسریع به سازنده بدهد».',
         },
         {
@@ -659,7 +649,7 @@ export const DEFAULT_QUESTION_SET: QuestionSet = {
     },
     {
       key: 'evidence',
-      template: [{ label: 'عکس یا مستند بارگذاری‌شده (بنویسید «ثبت شد» یا «ندارم»)' }],
+      template: [{ label: 'توضیح مستندات', optional: true }],
       noFindings: true,
       title: 'مستندات و شواهد',
       icon: 'Paperclip',
@@ -686,7 +676,7 @@ export function planTopics(set: QuestionSet, ctx: MissionContext): { plan: strin
   const plan: string[] = []
   const mandatory: string[] = []
   for (const t of topics) {
-    if (t.excludeFor?.includes(ctx.mission.discipline)) continue
+    if (t.retired || t.excludeFor?.includes(ctx.mission.discipline)) continue
     const d = ctx.mission.discipline
     if (t.field && d !== 'general' && d !== 'planning' && t.field !== d && !evalCond({ objectiveTopicIn: [t.key] }, ctx)) continue
     const relevant = t.core || evalCond(t.relevantWhen, ctx)

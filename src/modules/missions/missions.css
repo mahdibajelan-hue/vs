@@ -995,3 +995,37 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 /* ---------- travel cards: check before sending to Bale ---------- */
 .ms-review { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--ms-good) 9%, var(--ms-panel)); border: 1px solid color-mix(in srgb, var(--ms-good) 40%, transparent); }
 .ms-review > div { flex: 1 1 280px; }
+
+/* ---------- report: start-screen triage ---------- */
+.ms-triage { display: flex; flex-direction: column; gap: 6px; }
+.ms-triage-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--ms-line); background: var(--ms-panel); transition: opacity 180ms ease, background 180ms ease; }
+.ms-triage-row.is-off { opacity: 0.55; background: var(--ms-panel-2); }
+.ms-seg { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; background: var(--ms-panel-2); border: 1px solid var(--ms-line); }
+.ms-seg button { padding: 5px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; color: var(--ms-muted); transition: background 160ms ease, color 160ms ease; white-space: nowrap; }
+.ms-seg button.is-on { background: var(--ms-panel); color: var(--ms-ink); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15); }
+.ms-triage-row.is-off .ms-seg button.is-on { color: var(--ms-warn); }
+@media (max-width: 420px) { .ms-triage-row { flex-wrap: wrap; } .ms-seg { margin-inline-start: auto; } }
+
+/* ---------- report: one box (and one microphone) per question ---------- */
+.ms-af-card { align-self: stretch; margin: 6px 0 4px; padding: 14px; border-radius: 16px; background: var(--ms-panel); border: 1px solid color-mix(in srgb, var(--ms-accent) 35%, var(--ms-line)); box-shadow: 0 8px 24px -18px color-mix(in srgb, var(--ms-accent) 60%, transparent); }
+.ms-af { display: flex; flex-direction: column; gap: 12px; }
+.ms-af-group { display: flex; flex-direction: column; gap: 12px; }
+.ms-af-head { font-size: 12.5px; font-weight: 800; padding-top: 4px; border-top: 1px dashed var(--ms-line); }
+.ms-af-group:first-child .ms-af-head:first-child { border-top: 0; padding-top: 0; }
+.ms-af-field { display: flex; flex-direction: column; gap: 5px; }
+.ms-af-label { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ms-ink-2); }
+.ms-af-row { display: flex; align-items: flex-start; gap: 6px; }
+.ms-af-input { flex: 1; min-width: 0; min-height: 40px; line-height: 1.8; resize: vertical; padding-left: 12px; }
+.ms-af-field.is-filled .ms-af-input, .ms-af-field.is-filled .ms-input { border-color: color-mix(in srgb, var(--ms-good) 45%, var(--ms-line)); }
+.ms-af-field.is-live .ms-af-input { border-color: var(--ms-bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ms-bad) 18%, transparent); }
+.ms-af-mic { flex: none; width: 40px; height: 40px; }
+.ms-af-num { display: inline-flex; align-items: center; gap: 6px; }
+.ms-af-num .ms-input { width: 96px; text-align: center; }
+.ms-af-quick { display: flex; flex-wrap: wrap; gap: 5px; }
+.ms-af-quick .ms-chip { font-size: 11px; padding: 3px 10px; }
+.ms-af-extras { padding: 10px; border-radius: 12px; background: color-mix(in srgb, var(--ms-accent) 7%, transparent); }
+.ms-af-table { display: flex; gap: 10px; padding: 10px; border-radius: 12px; background: var(--ms-panel-2); border: 1px solid var(--ms-line); }
+.ms-af-table-n { flex: none; display: grid; place-items: center; min-width: 54px; height: 28px; padding: 0 8px; border-radius: 8px; font-size: 11.5px; font-weight: 800; background: var(--ms-accent-soft); color: var(--ms-accent); }
+.ms-af-table-cells { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ms-af-table-small { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+@media (max-width: 520px) { .ms-af-table { flex-direction: column; } }

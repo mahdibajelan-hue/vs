@@ -67,11 +67,13 @@ export function prefillTemplate(topicKey: string, template: string, logs: Nightl
   const put = (label: string, items: string[]) => { if (fillLine(lines, label, items.join('؛ '))) items.forEach((s) => used.add(s)) }
 
   if (topicKey === 'overview') put('ارزیابی کلی', collect(ok, 'done').slice(0, 4))
-  if (topicKey === 'issues_risks') put('مانع یا مشکل مهم', collect(ok, 'issues'))
-  if (topicKey === 'decisions') {
+  // the merged concerns box (older interviews still carry «مانع یا مشکل مهم…»)
+  if (topicKey === 'issues_risks') { const got = collect(ok, 'issues'); if (!fillLine(lines, 'نگرانی، مانع یا ریسک', got.join('؛ '))) put('مانع یا مشکل مهم', got); else got.forEach((x) => used.add(x)) }
+  // decisions of the nights become the numbered rows of the one «what · who · by when» table (Persian digits: «اقدام ۱:»)
+  if (topicKey === 'decisions' || topicKey === 'actions') {
+    const item = topicKey === 'decisions' ? 'مصوبه' : 'اقدام'
     collect(ok, 'decisions').slice(0, 9).forEach((d, i) => {
-      // the numbered entry lines use Persian digits («مصوبه ۱:»)
-      if (fillLine(lines, `مصوبه ${'۰۱۲۳۴۵۶۷۸۹'[i + 1] ?? ''}`, d)) used.add(d)
+      if (fillLine(lines, `${item} ${'۰۱۲۳۴۵۶۷۸۹'[i + 1] ?? ''}`, d)) used.add(d)
     })
   }
 

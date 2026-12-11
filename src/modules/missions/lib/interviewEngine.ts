@@ -156,7 +156,8 @@ function askedSlots(f: Finding): string[] {
 /** The next fact the engine still wants about the most important open finding of a topic. */
 function nextMissing(input: EngineInput, findings: Finding[], topicKey: string): { finding: Finding; slot: Slot } | null {
   const candidates = findings
-    .filter((f) => f.topicKey === topicKey && f.approval !== 'rejected')
+    // only what matters: the extra round is asked for high / critical findings; owner and due of the rest stay optional
+    .filter((f) => f.topicKey === topicKey && f.approval !== 'rejected' && (f.severity === 'high' || f.severity === 'critical'))
     .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
   for (const f of candidates) {
     for (const slot of requiredSlots(input, f)) {
@@ -188,15 +189,23 @@ export function initialState(input: EngineInput): { state: InterviewState; manda
   return { state: { plan, topics, current: null, pending: null, asked: 0 }, mandatory }
 }
 
-export function startInterview(input: EngineInput): StepResult {
-  const { state } = initialState(input)
-  const first = state.plan[0]
+/**
+ * Opens the interview. `nothing` holds the topics the visitor marked «موردی نبود» on the start screen: they are closed
+ * at once (a mandatory topic can never be in it — the screen locks those), so only topics with something to say are asked.
+ */
+export function startInterview(input: EngineInput, nothing: string[] = []): StepResult {
+  const { state, mandatory } = initialState(input)
+  for (const k of nothing) {
+    if (!state.topics[k] || mandatory.includes(k)) continue
+    state.topics[k] = { ...state.topics[k], state: 'skipped', coverage: 1, closedReason: 'موردی نبود' }
+  }
+  const first = state.plan.find((k) => state.topics[k].state === 'open')
   const turns: TurnDraft[] = [
     {
       topicKey: '',
       role: 'system',
       kind: 'system',
-      text: `سلام. من دستیار گزارش بازدید هستم. سؤال‌های هر موضوع را یکجا و همراه با یک قالب پاسخ می‌پرسم؛ شما قالب را پر می‌کنید (تایپ یا میکروفون) و اگر اطلاعاتی ناقص ماند، فقط همان را یک بار دیگر می‌پرسم. پرسش‌ها با حوزهٔ کاری شما (${DISCIPLINE_LABEL[input.mission.discipline] ?? 'عمومی'}) هماهنگ است؛ فقط از دید تخصصی خودتان بگویید، لازم نیست درباره بخش‌های دیگر نظر بدهید. بخش «استقلال و شفافیت گزارش» محرمانه است. «${input.projectName}»`,
+      text: `سلام. من دستیار گزارش بازدید هستم. هر بخش چند خانهٔ کوتاه دارد؛ هر خانه را بنویسید یا با میکروفون همان خانه بگویید. فقط برای مشکلات مهم (شدت بالا یا بحرانی) یک بار جزئیات بیشتر می‌پرسم. پرسش‌ها با حوزهٔ کاری شما (${DISCIPLINE_LABEL[input.mission.discipline] ?? 'عمومی'}) هماهنگ است؛ فقط از دید تخصصی خودتان بگویید، لازم نیست درباره بخش‌های دیگر نظر بدهید. بخش «استقلال و شفافیت گزارش» محرمانه است. «${input.projectName}»`,
       inputMode: 'text',
     },
   ]
@@ -443,7 +452,8 @@ const EMPTY_ANALYSIS: AnalysisResult = { findings: [], slotFills: [], metrics: {
 /** Every required fact still missing about this topic's findings (all of them at once), most severe first. */
 function slotGaps(input: EngineInput, findings: Finding[], topicKey: string): GapSpec['findings'] {
   return findings
-    .filter((f) => f.topicKey === topicKey && f.approval !== 'rejected')
+    // only what matters: the extra round is asked for high / critical findings; owner and due of the rest stay optional
+    .filter((f) => f.topicKey === topicKey && f.approval !== 'rejected' && (f.severity === 'high' || f.severity === 'critical'))
     .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
     .map((f) => ({ key: findingKeyOf(f), title: shortTitle(f.title), slots: requiredSlots(input, f).filter((sl) => !slotFilled(f, sl)) }))
     .filter((g) => g.slots.length > 0)
@@ -537,7 +547,7 @@ async function submitBatch(input: EngineInput, stateIn: InterviewState, findings
     objectiveUpdates.push({ id: o.id, status: classifyObjectiveAnswer(`${o.result} ${o.note}`), note: (o.note || o.result).trim() })
   }
 
-  const fieldGaps = parsed.structured && !nothing ? layout.fields.filter((f) => !f.noteOnly && (isYesOnly(parsed.fields[f.label]) || (!f.optional && isBlank(parsed.fields[f.label])))).map((f) => f.label) : []
+  const fieldGaps = parsed.structured && !nothing ? layout.fields.filter((f) => !f.noteOnly && isYesOnly(parsed.fields[f.label])).map((f) => f.label) : []
   const gap: GapSpec = { fields: fieldGaps, objectives: missingObjectives, findings: nothing ? [] : slotGaps(input, findings, key) }
   const asked = askGap(input, state, findings, key, turns, gap)
   if (asked) return { state: asked, findings, turns, objectiveUpdates, done: false, analysis, aiUsed }

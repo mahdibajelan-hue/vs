@@ -351,15 +351,15 @@ export function parseGapAnswer(text: string, gap: GapSpec): ParsedGap {
 
 // ------------------------------------------------------------------------------------- question text
 
-export function batchQuestionText(def: TopicDef, mandatory: boolean, questionTexts: string[], layout: PendingLayout): string {
-  const lines = [`📌 «${def.title}»${mandatory ? ' — از اهداف مأموریت شماست' : ''}`, 'لطفاً به همه موارد زیر یکجا پاسخ بدهید:']
-  questionTexts.forEach((t, i) => lines.push(`${faNum(i + 1)}) ${t}`))
-  if (layout.entries) lines.push(`برای هر ${layout.entries.item}: ${layout.entries.ownerLabel} و ${layout.entries.dueLabel} را حتماً بنویسید (حداکثر ${faNum(layout.entries.count)} مورد؛ موارد بیشتر را بعداً می‌توانید اضافه کنید).`)
-  lines.push('قالب پاسخ در کادر پایین آماده است؛ جلوی هر خط بنویسید. اگر موردی ندارید بنویسید «ندارم»، و اگر چیزی ناقص ماند، فقط همان را دوباره می‌پرسم.')
+export function batchQuestionText(def: TopicDef, mandatory: boolean, _questionTexts: string[], layout: PendingLayout): string {
+  // the questions themselves are the labels of the boxes below: the bubble only says what this section is about
+  const lines = [`📌 «${def.title}»${mandatory ? ' — از اهداف مأموریت شماست' : ''}`, def.description]
+  if (layout.entries) lines.push(`برای هر مورد: چه کاری، چه کسی و تا کی (حداکثر ${faNum(layout.entries.count)} مورد).`)
+  lines.push('خانه‌های زیر را پر کنید؛ خانهٔ خالی یعنی موردی نبود.')
   return lines.join('\n')
 }
 
 export function gapQuestionText(def: TopicDef, round: number, gap: GapSpec): string {
   const n = gap.fields.length + gap.objectives.length + gap.findings.reduce((s, f) => s + f.slots.length, 0)
-  return `🔎 «${def.title}» — ${round > 1 ? 'هنوز' : ''} ${faNum(n)} مورد ناقص مانده است. جلوی هر خط بنویسید؛ اگر نمی‌دانید «نمی‌دانم» بنویسید و آن مورد بسته می‌شود.`.replace(/\s+/g, ' ')
+  return `🔎 «${def.title}» — ${round > 1 ? 'هنوز' : ''} ${faNum(n)} نکتهٔ مهم ناقص مانده است. هر خانه را پر کنید؛ اگر نمی‌دانید «نمی‌دانم» را بزنید.`.replace(/\s+/g, ' ')
 }

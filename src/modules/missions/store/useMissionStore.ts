@@ -65,7 +65,8 @@ interface MissionsState {
   transition: (action: WorkflowAction, comment?: string, id?: string, data?: Record<string, unknown>) => Promise<boolean>
   deleteMission: (id: string) => Promise<void>
 
-  beginInterview: () => Promise<void>
+  /** `nothing`: topics marked «موردی نبود» before starting */
+  beginInterview: (nothing?: string[]) => Promise<void>
   answer: (text: string, mode: 'text' | 'voice') => Promise<void>
   skipTopic: (reason: string) => Promise<void>
   jumpToTopic: (key: string) => Promise<void>
@@ -233,12 +234,12 @@ export const useMissionStore = create<MissionsState>()((set, get) => ({
 
   // ------------------------------------------------------------------------------------ interview
 
-  beginInterview: async () => {
+  beginInterview: async (nothing = []) => {
     const s = get()
     const bundle = s.bundle
     if (!bundle || bundle.interview) return
     try {
-      const step = startInterview(engineInputFor(s, bundle))
+      const step = startInterview(engineInputFor(s, bundle), nothing)
       await persistStep(get, set, bundle, step, 'active')
     } catch (e) {
       set({ error: FRIENDLY(e) })

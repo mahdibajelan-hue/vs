@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Check, CircleCheck, CircleDot, Lightbulb, ListChecks, Loader2, Lock, Mic, MicOff, Paperclip, PenLine, Pin, Plus, Search, Send, SkipForward, Sparkles, Star, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Check, CircleSlash, Clock, MessageSquareText, CircleCheck, CircleDot, Lightbulb, ListChecks, Loader2, Lock, Mic, MicOff, Paperclip, Pin, Plus, Search, Send, SkipForward, Sparkles, Star, type LucideIcon } from 'lucide-react'
 import { useMissionStore } from '../store/useMissionStore'
 import { useNav } from '../nav'
 import { interviewProgress, topicDef } from '../lib/interviewEngine'
@@ -17,6 +17,8 @@ import { BUILD_ID } from '../platform'
 import type { Finding } from '../types'
 import { liveFindings } from '../lib/reportBuilder'
 import { MsModal } from '../components/MsModal'
+import { AnswerForm } from '../components/AnswerForm'
+import { extrasOf, filledCount, textOf, valuesFrom } from '../lib/answerForm'
 
 type Pane = 'chat' | 'ledger' | 'topics'
 
@@ -58,12 +60,21 @@ export function InterviewPage({ id }: { id: string }) {
   const [mode, setMode] = useState<'text' | 'voice'>('text')
   const [interim, setInterim] = useState('')
   const [pane, setPane] = useState<Pane>('chat')
-  // a wide screen shows the answer guide open; a phone keeps it folded
-  const [wide] = useState(() => typeof window === 'undefined' || window.matchMedia?.('(min-width: 1024px)').matches)
   const [editing, setEditing] = useState<Finding | 'new' | null>(null)
   const [skipping, setSkipping] = useState(false)
   const [skipReason, setSkipReason] = useState('')
   const [starting, setStarting] = useState(false)
+  // start screen: topics the visitor has nothing to say about
+  const [nothing, setNothing] = useState<Set<string>>(new Set())
+  // the answer as separate boxes (one per template line), or «یکجا بگویید» free text
+  const [vals, setVals] = useState<Record<number, string>>({})
+  const [extras, setExtras] = useState<string[]>([])
+  const [free, setFree] = useState(false)
+  const [micLine, setMicLine] = useState<number | null>(null)
+  const micLineRef = useRef<number | null>(null)
+  const lastLine = useRef<number | null>(null)
+  // confidential topic: a yes / no first, the boxes only after «بله»
+  const [integrityOpen, setIntegrityOpen] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
@@ -78,6 +89,16 @@ export function InterviewPage({ id }: { id: string }) {
 
   // Dictation lands where the cursor is (so it fills the template line being edited), else at the end.
   const speech = useSpeech((finalChunk, partial) => {
+    const line = micLineRef.current
+    if (line != null) {
+      if (finalChunk) {
+        const chunk = finalChunk.trim()
+        setVals((v) => ({ ...v, [line]: `${(v[line] ?? '').trim()}${v[line]?.trim() ? ' ' : ''}${chunk}` }))
+      }
+      setInterim(partial)
+      setMode('voice')
+      return
+    }
     if (finalChunk) {
       const chunk = finalChunk.trim()
       const el = taRef.current
@@ -111,12 +132,33 @@ export function InterviewPage({ id }: { id: string }) {
     if (pendingTemplate) {
       // a topic's first (main) round starts from the nightly notes; the «still missing» round asks only the gaps
       const lexicon = pendingTopic && sets[0] ? (() => { try { return topicDef(sets[0], pendingTopic).lexicon ?? [] } catch { return [] } })() : []
-      setDraft(pendingKind === 'main' && pendingTopic && nightly.length ? prefillTemplate(pendingTopic, pendingTemplate, nightly, lexicon) : pendingTemplate)
+      const filled = pendingKind === 'main' && pendingTopic && nightly.length ? prefillTemplate(pendingTopic, pendingTemplate, nightly, lexicon) : pendingTemplate
+      let saved: { vals?: Record<number, string>; free?: string } | null = null
+      try { saved = JSON.parse(localStorage.getItem(`ms-ans:${id}:${pendingId}`) ?? 'null') } catch { saved = null }
+      setVals(saved?.vals ?? valuesFrom(pendingTemplate, filled))
+      setExtras(extrasOf(pendingTemplate, filled))
+      setDraft(saved?.free ?? '')
+      setFree(!!saved?.free)
+      setIntegrityOpen(false)
       taRef.current?.scrollTo?.({ top: 0 })
+    } else {
+      setDraft(''); setVals({}); setExtras([]); setFree(false)
     }
+    micLineRef.current = null; setMicLine(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingId, nightly.length])
   const progress = state ? interviewProgress(state) : null
+  // the answer in progress survives leaving the page
+  useEffect(() => {
+    if (!pendingId) return
+    const t = setTimeout(() => {
+      try {
+        if (!filledCount(vals) && !draft.trim()) localStorage.removeItem(`ms-ans:${id}:${pendingId}`)
+        else localStorage.setItem(`ms-ans:${id}:${pendingId}`, JSON.stringify({ vals, free: free ? draft : '' }))
+      } catch { /* private mode */ }
+    }, 400)
+    return () => clearTimeout(t)
+  }, [vals, draft, free, id, pendingId])
 
   const ctx: MissionContext | null = useMemo(() => {
     if (!bundle) return null
@@ -157,7 +199,7 @@ export function InterviewPage({ id }: { id: string }) {
         const ok = await transition('start_debrief')
         if (!ok) { setStarting(false); return }
       }
-      await beginInterview()
+      await beginInterview([...nothing].filter((k) => !mandatory.includes(k)))
       setStarting(false)
     }
     // This page lives in the immersive (non-scrolling) shell, so it must scroll itself — on a phone the
@@ -186,8 +228,32 @@ export function InterviewPage({ id }: { id: string }) {
             ) : (
               <>
                 <p className="ms-ink2 mt-4 text-[13px] leading-8">
-                  گزارش را با گفت‌وگو ثبت می‌کنید. سؤال‌های هر موضوع را یکجا و همراه با یک قالب پاسخ می‌پرسم؛ شما قالب را پر می‌کنید (تایپ یا میکروفون). اگر اطلاعاتی ناقص ماند، فقط همان را یک بار دیگر می‌پرسم.
+                  اول بخش‌هایی را که در این بازدید حرفی درباره‌شان ندارید با «موردی نبود» کنار بگذارید؛ فقط بقیه پرسیده می‌شود. هر سؤال خانهٔ خودش و میکروفون خودش را دارد.
                 </p>
+                <ul className="ms-triage mt-3" aria-label="بخش‌های گزارش">
+                  {plan.map((k) => {
+                    const def = topicDef(set, k)
+                    const Icon = TOPIC_ICON[def.icon] ?? ListChecks
+                    const locked = mandatory.includes(k)
+                    const off = !locked && nothing.has(k)
+                    return (
+                      <li key={k} className={`ms-triage-row${off ? ' is-off' : ''}`}>
+                        <Icon size={16} aria-hidden className="shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <b className="block truncate text-[13px]">{def.title}</b>
+                          <span className="ms-muted block truncate text-[11px]">{locked ? 'از اهداف این مأموریت — لازم' : def.description}</span>
+                        </span>
+                        {locked ? <Pill tone="accent"><Star size={10} aria-hidden /> لازم</Pill> : (
+                          <span className="ms-seg" role="group" aria-label={def.title}>
+                            <button type="button" aria-pressed={!off} className={!off ? 'is-on' : ''} onClick={() => setNothing((x) => { const n = new Set(x); n.delete(k); return n })}>حرفی دارم</button>
+                            <button type="button" aria-pressed={off} className={off ? 'is-on' : ''} onClick={() => setNothing((x) => new Set(x).add(k))}>موردی نبود</button>
+                          </span>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                <p className="ms-muted mt-2 flex items-center gap-1.5 text-[11.5px]"><Clock size={12} aria-hidden /> {faNum(plan.filter((k) => mandatory.includes(k) || !nothing.has(k)).length)} بخش · حدود {faNum(Math.max(3, Math.round(plan.filter((k) => mandatory.includes(k) || !nothing.has(k)).length * 1.5)))} دقیقه</p>
                 <button className="ms-btn ms-btn-primary mt-4 w-full max-md:hidden" style={{ minHeight: 48, fontSize: 15 }} disabled={starting} onClick={start}>
                   <Sparkles size={17} aria-hidden /> {starting ? 'در حال آماده‌سازی…' : m.status === 'debrief' ? 'شروع گفت‌وگو' : 'شروع ثبت گزارش'}
                 </button>
@@ -195,31 +261,6 @@ export function InterviewPage({ id }: { id: string }) {
             )}
           </div>
 
-          <div className="ms-card p-5">
-            <p className="ms-eyebrow mb-3">راهنما</p>
-            <ol className="flex flex-col gap-3">
-              {[
-                ['۱', 'شروع را بزنید', 'گفت‌وگو باز می‌شود و اولین سؤال نمایش داده می‌شود.'],
-                ['۲', 'قالب هر موضوع را پر کنید', 'همه سؤال‌های یک موضوع با هم می‌آید و قالب پاسخ در کادر پایین آماده است. جلوی هر خط بنویسید یا با میکروفون بگویید، سپس «ارسال» را بزنید. موردی نداشتید بنویسید «ندارم».'],
-                ['۳', 'موارد ناقص را یکجا تکمیل کنید', 'اگر مسئله یا مصوبه‌ای علت، اثر، مسئول یا موعد نداشت، همه کسری‌ها را در یک قالب جدید می‌پرسم. «نمی‌دانم» هم پاسخ قبول است.'],
-                ['۴', 'عکس و مستند بگذارید', 'در بخش «یافته‌ها» (در موبایل: تب بالای صفحه) برای هر موضوع عکس، صورتجلسه یا نامه پیوست کنید.'],
-                ['۵', 'مرور و ارسال', 'پس از پایان همه موضوع‌ها، خلاصه را بررسی و برای مجری طرح ارسال کنید. می‌توانید هر زمان خارج شوید؛ پاسخ‌ها ذخیره می‌شوند.'],
-              ].map(([n, t, d]) => (
-                <li key={n} className="flex gap-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-black" style={{ background: 'var(--ms-accent-soft)', color: 'var(--ms-accent)' }}>{n}</span>
-                  <span className="min-w-0"><b className="block text-[13px] leading-7">{t}</b><span className="ms-ink2 block text-[12px] leading-7">{d}</span></span>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <div className="ms-card p-5">
-            <p className="text-[12.5px] font-extrabold">موضوعات این گفت‌وگو ({faNum(plan.length)})</p>
-            <ul className="mt-2 flex flex-wrap gap-1.5">
-              {plan.map((k) => <li key={k}><Pill tone={mandatory.includes(k) ? 'accent' : 'neutral'}>{mandatory.includes(k) && <Star size={10} aria-hidden />}{topicTitle(set, k)}</Pill></li>)}
-            </ul>
-            <p className="ms-muted mt-2 text-[11px] leading-6"><Star size={10} className="inline" aria-hidden /> مرتبط با اهداف مأموریت شما؛ پیش از ارسال گزارش باید کامل شوند. زمان تقریبی: ۸ تا ۱۵ دقیقه. تحلیل پاسخ‌ها: {ai.label}</p>
-          </div>
         </div>
 
         {canStart && (
@@ -236,19 +277,39 @@ export function InterviewPage({ id }: { id: string }) {
   const reopened = bundle.interview.status === 'completed' && m.status === 'revision_requested'
   const inSummary = bundle.interview.status === 'summary' || (state && state.current === null && !pending)
 
+  const formMode = !!pending?.template && !free
+  const pendingDef = pending ? (() => { try { return topicDef(set, pending.topicKey) } catch { return null } })() : null
+  const isIntegrity = !!pendingDef?.confidential && pending?.kind !== 'gap'
+  const isEvidence = pending?.topicKey === 'evidence' && pending.kind === 'main'
+  const evidenceCount = bundle.evidence.length
   const send = async (text?: string) => {
-    const body = (text ?? draft).trim()
+    const body = (text ?? (formMode ? textOf(pending!.template!, vals) : draft)).trim()
     if (!body || !pending || thinking) return
-    // The untouched template is not an answer.
-    if (text === undefined && pending.template && body === pending.template.trim()) return
+    // An untouched form (or template) is not an answer.
+    if (text === undefined && formMode && !filledCount(vals)) return
+    if (text === undefined && !formMode && pending.template && body === pending.template.trim()) return
     if (speech.listening) speech.stop()
+    micLineRef.current = null; setMicLine(null)
+    try { localStorage.removeItem(`ms-ans:${id}:${pending.id}`) } catch { /* private mode */ }
     setDraft('')
     setInterim('')
     const used = mode
     setMode('text')
     await answer(body, used)
-    taRef.current?.focus()
   }
+  /** a box's microphone: on for that box only; pressing it again (or another box's) stops it */
+  const micFor = (line: number) => {
+    if (speech.listening) {
+      const was = micLineRef.current
+      speech.stop()
+      if (was === line) return
+    }
+    micLineRef.current = line; setMicLine(line); lastLine.current = line
+    setInterim('')
+    speech.start()
+  }
+  const sectionsLeft = state ? state.plan.filter((k) => state.topics[k].state === 'open').length : 0
+  const sectionNo = state && current ? state.plan.filter((k) => state.topics[k].state !== 'open').length + 1 : 0
 
   const topicStateIcon = (k: string) => {
     const s = state!.topics[k]
@@ -257,7 +318,7 @@ export function InterviewPage({ id }: { id: string }) {
     return <CircleDot size={13} style={{ color: current === k ? 'var(--ms-accent)' : 'var(--ms-muted)' }} aria-hidden />
   }
 
-  const extraTopics = set.topics.filter((t) => !state!.plan.includes(t.key))
+  const extraTopics = set.topics.filter((t) => !t.retired && !state!.plan.includes(t.key))
 
   // --------------------------------------------------------------------------- panes
   const topicsPane = (
@@ -266,7 +327,7 @@ export function InterviewPage({ id }: { id: string }) {
         <ScoreGauge value={progress?.percent ?? 0} size={64} neutral />
         <div>
           <p className="text-[12.5px] font-extrabold">پیشرفت گفت‌وگو</p>
-          <p className="ms-muted text-[11px] leading-5">{faNum(progress?.done ?? 0)} از {faNum(progress?.total ?? 0)} موضوع</p>
+          <p className="ms-muted text-[11px] leading-5">{faNum(progress?.done ?? 0)} از {faNum(progress?.total ?? 0)} بخش · حدود {faNum(Math.max(1, Math.round(sectionsLeft * 1.5)))} دقیقه مانده</p>
         </div>
       </div>
       {state!.plan.map((k) => {
@@ -352,6 +413,47 @@ export function InterviewPage({ id }: { id: string }) {
               {t.role === 'user' && t.inputMode === 'voice' && <Mic size={11} className="ms-muted mr-1.5 inline" aria-label="پاسخ صوتی" />}
             </div>
           ))}
+          {canWrite && pending && !inSummary && !thinking && (isIntegrity && !integrityOpen ? (
+            <div className="ms-af-card">
+              <p className="text-[13.5px] font-extrabold leading-7">در این بازدید فشار، محدودیت یا نگرانی‌ای برای گزارش‌دهی داشتید؟</p>
+              <p className="ms-muted text-[11.5px] leading-6">پاسخ این بخش محرمانه است و فقط مجری طرح و مدیریت ارشد آن را می‌بینند.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button className="ms-btn ms-btn-primary" onClick={() => send('موردی نبود')}><CircleSlash size={15} aria-hidden /> خیر، موردی نبود</button>
+                <button className="ms-btn" onClick={() => setIntegrityOpen(true)}>بله، می‌خواهم بنویسم</button>
+              </div>
+            </div>
+          ) : isEvidence ? (
+            <div className="ms-af-card">
+              <p className="text-[13.5px] font-extrabold leading-7">عکس‌ها و مستندات بازدید</p>
+              <p className="ms-muted text-[11.5px] leading-6">عکس، صورتجلسه یا نامه را همین‌جا بارگذاری کنید؛ هر چه بارگذاری شود خودکار در گزارش ثبت می‌شود.</p>
+              <div className="mt-3"><AttendanceCard missionId={id} /></div>
+              <div className="mt-3"><EvidencePanel missionId={id} kinds={['photo', 'file', 'minutes', 'letter', 'technical', 'note', 'voice']} topicKey="evidence" compact /></div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button className="ms-btn ms-btn-primary" disabled={!evidenceCount} onClick={() => send(`توضیح مستندات: ${faNum(evidenceCount)} مستند بارگذاری شد`)}><Check size={15} aria-hidden /> ادامه ({faNum(evidenceCount)} مستند)</button>
+                <button className="ms-btn" onClick={() => send('مستندی ندارم')}>مستندی ندارم</button>
+              </div>
+            </div>
+          ) : formMode ? (
+            <div className="ms-af-card">
+              {pending.hint && <p className="ms-muted mb-2 flex items-start gap-1.5 text-[11.5px] leading-6"><Lightbulb size={13} className="mt-1 shrink-0" aria-hidden /> {pending.hint}</p>}
+              <AnswerForm
+                template={pending.template!}
+                values={vals}
+                onChange={(line, v) => setVals((x) => ({ ...x, [line]: v }))}
+                micLine={micLine}
+                onMic={micFor}
+                micState={{ supported: speech.supported, listening: speech.listening, transcribing: speech.state === 'transcribing', reason: speech.unsupportedReason ?? '' }}
+                interim={interim}
+                onFocusLine={(l) => { lastLine.current = l }}
+                extras={extras}
+                onExtra={(x) => {
+                  const l = lastLine.current ?? Number(Object.keys(vals)[0] ?? 0)
+                  setVals((v) => ({ ...v, [l]: `${(v[l] ?? '').trim()}${v[l]?.trim() ? '؛ ' : ''}${x}` }))
+                  setExtras((e) => e.filter((y) => y !== x))
+                }}
+              />
+            </div>
+          ) : null)}
           {thinking && (
             <div className="ms-bubble ms-bubble-bot" aria-live="polite"><span className="ms-typing" aria-label="در حال تحلیل پاسخ"><span /><span /><span /></span></div>
           )}
@@ -372,58 +474,54 @@ export function InterviewPage({ id }: { id: string }) {
         </div>
       </div>
 
-      {canWrite && pending && !inSummary && (
+      {canWrite && pending && !inSummary && !(isIntegrity && !integrityOpen) && !isEvidence && (
         <div className="shrink-0 border-t px-3 pt-2.5 sm:px-6" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))', borderColor: 'var(--ms-line)', background: 'color-mix(in srgb, var(--ms-panel) 92%, transparent)' }}>
           <div className="mx-auto max-w-3xl">
-            {/* the how-to lines: always on a wide screen, folded on a phone so the answer box keeps the room */}
-            {(pending.hint || pending.template) && (
-              <details className="ms-howto ms-kb-hide mb-1.5" open={wide}>
-                <summary className="ms-muted flex cursor-pointer items-center gap-1.5 text-[11.5px] font-bold lg:hidden"><Lightbulb size={13} aria-hidden /> راهنمای پاسخ</summary>
-                {pending.hint && <p className="ms-muted flex items-start gap-1.5 text-[11.5px] leading-6"><Lightbulb size={13} className="mt-1 shrink-0" aria-hidden /> {pending.hint}</p>}
-                {pending.template && <p className="ms-muted flex items-start gap-1.5 text-[11.5px] leading-6"><PenLine size={13} className="mt-1 shrink-0" aria-hidden /> قالب پاسخ را کامل کنید: جلوی هر خط بنویسید یا با میکروفون بگویید (متن در جای نشانگر وارد می‌شود).</p>}
-              </details>
-            )}
             {pending.quick && pending.quick.length > 0 && (
-              <div className="ms-kb-hide mb-2 flex flex-wrap gap-1.5">
+              <div className="ms-kb-hide mb-2 flex flex-wrap items-center gap-1.5">
+                <span className="ms-muted text-[11px] font-bold">برای کل این بخش:</span>
                 {pending.quick.map((q) => (
                   <button key={q} className="ms-chip" style={{ fontSize: 11.5, padding: '4px 11px' }} disabled={thinking} onClick={() => send(q)}>{q}</button>
                 ))}
               </div>
             )}
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <div className="relative min-w-0 flex-1">
+            {!formMode && (
+              <div className="mb-2 flex items-end gap-2">
                 <textarea
                   ref={taRef}
-                  className="ms-textarea ms-answer"
-                  style={pending.template ? { paddingLeft: 12, lineHeight: 2 } : { minHeight: 52, maxHeight: 160, paddingLeft: 12 }}
-                  rows={pending.template ? 8 : 2}
-                  placeholder={speech.listening ? 'در حال گوش دادن… صحبت کنید' : 'پاسخ خود را بنویسید یا با میکروفون بگویید…'}
+                  className="ms-textarea ms-answer min-w-0 flex-1"
+                  style={{ minHeight: free ? 120 : 52, maxHeight: 220, paddingLeft: 12, lineHeight: 1.9 }}
+                  rows={free ? 5 : 2}
+                  placeholder={speech.listening ? 'در حال گوش دادن… صحبت کنید' : free ? 'همهٔ این بخش را یکجا بگویید یا بنویسید؛ سامانه آن را بین خانه‌ها تقسیم و تحلیل می‌کند.' : 'پاسخ خود را بنویسید یا با میکروفون بگویید…'}
                   dir="rtl"
-                  value={draft + (interim ? ' ' + interim : '')}
+                  value={draft + (interim && micLine == null ? ' ' + interim : '')}
                   onChange={(e) => { setDraft(e.target.value); setInterim('') }}
                   onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send() }}
                   aria-label="پاسخ شما"
                   disabled={thinking}
                 />
+                <button
+                  className={`ms-btn ms-btn-icon ${speech.listening && micLine == null ? 'ms-mic-live' : ''}`}
+                  onClick={() => { if (speech.listening) { speech.stop(); return } micLineRef.current = null; setMicLine(null); speech.start() }}
+                  disabled={!speech.supported || thinking || speech.state === 'transcribing'}
+                  aria-label={speech.listening ? 'توقف ضبط' : 'پاسخ صوتی'}
+                  title={speech.supported ? 'پاسخ صوتی (فارسی)' : speech.unsupportedReason}
+                >
+                  {speech.state === 'transcribing' && micLine == null ? <Loader2 size={18} className="animate-spin" aria-hidden /> : speech.supported ? <Mic size={18} aria-hidden /> : <MicOff size={18} aria-hidden />}
+                </button>
               </div>
-              <div className="flex shrink-0 gap-2">
-              <button
-                className={`ms-btn ms-btn-icon ${speech.listening ? 'ms-mic-live' : ''}`}
-                onClick={() => (speech.listening ? speech.stop() : speech.start())}
-                disabled={!speech.supported || thinking || speech.state === 'transcribing'}
-                aria-label={speech.listening ? 'توقف ضبط' : 'پاسخ صوتی'}
-                title={speech.supported ? 'پاسخ صوتی (فارسی)' : speech.unsupportedReason}
-              >
-                {speech.state === 'transcribing' ? <Loader2 size={18} className="animate-spin" aria-hidden /> : speech.supported ? <Mic size={18} aria-hidden /> : <MicOff size={18} aria-hidden />}
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button className="ms-btn ms-btn-primary ms-send flex-1 sm:flex-none" onClick={() => send()} disabled={thinking || (formMode ? !filledCount(vals) : !draft.trim() || (!!pending.template && draft.trim() === pending.template.trim()))} aria-label="ثبت و بخش بعد">
+                <Send size={16} aria-hidden style={{ transform: 'scaleX(-1)' }} /> ثبت و بخش بعد
               </button>
-              <button className="ms-btn ms-btn-primary ms-send flex-1 sm:flex-none" onClick={() => send()} disabled={!draft.trim() || thinking || (!!pending.template && draft.trim() === pending.template.trim())} aria-label="ارسال پاسخ">
-                <Send size={17} aria-hidden style={{ transform: 'scaleX(-1)' }} /><span className="sm:hidden">ارسال پاسخ</span>
-              </button>
-              </div>
-            </div>
-            <div className="ms-kb-hide mt-1.5 flex items-center justify-between text-[11px]">
-              <span className={error ? '' : 'ms-muted'} style={error ? { color: 'var(--ms-bad)', fontWeight: 700 } : undefined}>{error || speech.error || (speech.state === 'transcribing' ? 'در حال تبدیل صدا به متن…' : speech.listening ? 'در حال ضبط… پس از پایان صحبت دوباره روی میکروفون بزنید' : speech.supported ? 'برای ارسال: دکمه ارسال یا Ctrl+Enter' : speech.unsupportedReason)}</span>
-              <button className="ms-muted underline-offset-2 hover:underline" onClick={() => setSkipping(true)}>این موضوع را رد کن</button>
+              {pending.template && (
+                <button className="ms-btn ms-btn-ghost ms-btn-sm" onClick={() => { if (speech.listening) speech.stop(); micLineRef.current = null; setMicLine(null); setFree((f) => !f) }}>
+                  {free ? <><ListChecks size={14} aria-hidden /> خانه‌به‌خانه</> : <><MessageSquareText size={14} aria-hidden /> یکجا بگویید</>}
+                </button>
+              )}
+              <span className="ms-muted ms-kb-hide mr-auto text-[11px]">{error ? <b style={{ color: 'var(--ms-bad)' }}>{error}</b> : speech.error || (sectionNo ? `بخش ${faNum(sectionNo)} از ${faNum(state!.plan.length)} · حدود ${faNum(Math.max(1, Math.round(sectionsLeft * 1.5)))} دقیقه مانده` : '')}</span>
+              <button className="ms-muted text-[11px] underline-offset-2 hover:underline" onClick={() => setSkipping(true)}>{pending.kind === 'gap' ? 'بعداً' : 'موردی نبود — رد کن'}</button>
             </div>
           </div>
         </div>

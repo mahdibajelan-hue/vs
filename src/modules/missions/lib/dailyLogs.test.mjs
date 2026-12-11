@@ -20,6 +20,12 @@ assert.ok(ov.includes('\nمهم‌ترین نکته مثبت: '), 'other lines s
 const ir = prefillTemplate('issues_risks', 'مانع یا مشکل مهم که در گزارش‌های رسمی نیست: \nریسک یا نگرانی تازه: ', logs)
 assert.ok(ir.includes('تأخیر در رسیدن شیرآلات ۳۶ اینچ؛ کمبود جوشکار'), ir)
 
+// the merged concerns box takes the nightly issues
+const ir2 = prefillTemplate('issues_risks', 'نگرانی، مانع یا ریسکی که دیدید (اثر بر زمان، هزینه، کیفیت یا قرارداد): ', logs)
+assert.ok(ir2.includes('تأخیر در رسیدن شیرآلات'), ir2)
+// decisions of the nights fill the merged actions table
+const act = prefillTemplate('actions', 'اقدام ۱: \nمسئول: \nمهلت (تاریخ): ', logs)
+assert.ok(act.startsWith('اقدام ۱: مقرر شد'), act)
 // decisions become numbered entries; owner and due stay for the gap round
 const dec = prefillTemplate('decisions', 'مصوبه ۱: \nمسئول اقدام: \nمهلت اجرا (تاریخ): \n\nمصوبه ۲: \nمسئول اقدام: ', logs)
 assert.ok(dec.startsWith('مصوبه ۱: مقرر شد پیمانکار تا ۲۰ آذر برنامهٔ جبرانی بدهد\nمسئول اقدام: \n'), dec)
