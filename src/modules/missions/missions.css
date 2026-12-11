@@ -1074,3 +1074,30 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 
 /* ---------- Bale during the trip: reminders only ---------- */
 .ms-bale-line { margin-top: 12px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--ms-line); background: var(--ms-panel-2); }
+
+/* ---------- the report of a station ---------- */
+.ms-st { display: flex; flex-direction: column; gap: 18px; }
+.ms-st section { display: flex; flex-direction: column; gap: 8px; }
+.ms-st-h { font-size: 13px; font-weight: 800; color: var(--ms-ink); }
+.ms-st-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ms-st-result { --tone: var(--ms-accent); display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-radius: 12px; font-size: 13.5px; font-weight: 800;
+  border: 1.5px solid var(--ms-line); background: var(--ms-panel); color: var(--ms-ink-2); transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease-out; }
+.ms-st-result:active { transform: scale(0.97); }
+.ms-st-result.is-on { border-color: var(--tone); color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, var(--ms-panel)); }
+.ms-st-row { display: flex; align-items: flex-start; gap: 6px; }
+.ms-st-input { flex: 1; min-width: 0; }
+.ms-st-mic { flex: none; width: 40px; height: 40px; }
+.ms-st-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--ms-line); background: var(--ms-panel); }
+.ms-st-check.is-issue { border-color: color-mix(in srgb, var(--ms-bad) 45%, var(--ms-line)); }
+.ms-st-action, .ms-st-issue { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: var(--ms-panel-2); border: 1px solid var(--ms-line); }
+.ms-seg button.sev-high.is-on { color: var(--ms-warn); }
+.ms-seg button.sev-critical.is-on { color: var(--ms-bad); }
+.ms-st-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.ms-st-photo { position: relative; width: 84px; height: 84px; border-radius: 12px; overflow: hidden; border: 1px solid var(--ms-line); background: var(--ms-panel-2); display: grid; place-items: center; }
+.ms-st-photo img { width: 100%; height: 100%; object-fit: cover; }
+.ms-st-file { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; font-size: 10px; text-align: center; color: var(--ms-muted); word-break: break-all; }
+.ms-st-photo-x { position: absolute; top: 4px; inset-inline-end: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 99px; background: rgba(15, 23, 42, 0.7); color: #fff; }
+.ms-st-foot { position: sticky; bottom: -1px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0 2px; background: linear-gradient(to top, var(--ms-panel) 75%, transparent); }
+.ms-st-foot .ms-btn-primary { flex: 1 1 200px; min-height: 46px; }
+.ms-cal-badge { position: absolute; top: 4px; inset-inline-end: 6px; padding: 0 7px; border-radius: 99px; font-size: 9.5px; font-weight: 700; line-height: 16px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--ms-panel)); }
+.ms-cal-badge.is-todo { color: var(--ms-accent); background: transparent; border: 1px dashed color-mix(in srgb, var(--ms-accent) 55%, transparent); }

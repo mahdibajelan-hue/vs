@@ -2,6 +2,7 @@ import { supabase } from '../platform'
 import { travelError } from './travelRepo'
 import { DEFAULT_TEMPLATES } from '../lib/planDefaults'
 import type { CheckItem, ItemStatus, PlanItem, PlanStation, PlanTemplate } from '../lib/visitPlan'
+import type { StationReport } from '../lib/stationReport'
 
 const fail = (e: { message: string } | null) => { if (e) throw travelError(e) }
 
@@ -28,11 +29,11 @@ export async function seedTemplates(): Promise<number> {
   return missing.length
 }
 
-type ItemRow = { id: string; day: string; start_time: string; minutes: number; title: string; station_key: string; template_key: string; guidance: string; checklist: CheckItem[]; evidence: string[]; status: ItemStatus; note: string; added_on_trip: boolean }
+type ItemRow = { id: string; day: string; start_time: string; minutes: number; title: string; station_key: string; template_key: string; guidance: string; checklist: CheckItem[]; evidence: string[]; status: ItemStatus; note: string; added_on_trip: boolean; report: StationReport | null }
 export async function loadPlan(missionId: string): Promise<PlanItem[]> {
   const { data, error } = await supabase.from('ms_plan_items').select('*').eq('mission_id', missionId).order('day').order('position')
   fail(error)
-  return ((data ?? []) as ItemRow[]).map((r) => ({ id: r.id, day: r.day, startTime: r.start_time, minutes: r.minutes, title: r.title, stationKey: r.station_key, templateKey: r.template_key, guidance: r.guidance, checklist: r.checklist ?? [], evidence: r.evidence ?? [], status: r.status, note: r.note, addedOnTrip: r.added_on_trip }))
+  return ((data ?? []) as ItemRow[]).map((r) => ({ id: r.id, day: r.day, startTime: r.start_time, minutes: r.minutes, title: r.title, stationKey: r.station_key, templateKey: r.template_key, guidance: r.guidance, checklist: r.checklist ?? [], evidence: r.evidence ?? [], status: r.status, note: r.note, addedOnTrip: r.added_on_trip, report: r.report ?? {} }))
 }
 /** the whole plan in one call (existing stations keep their results) */
 export async function savePlan(missionId: string, items: PlanItem[]): Promise<void> {
@@ -41,4 +42,29 @@ export async function savePlan(missionId: string, items: PlanItem[]): Promise<vo
 }
 export async function saveItemResult(id: string, status: ItemStatus, note?: string, checklist?: CheckItem[]): Promise<void> {
   fail((await supabase.rpc('ms_plan_item_result', { p_item: id, p_status: status, p_note: note ?? null, p_checklist: checklist ?? null })).error)
+}
+
+// ------------------------------------------------------------------------------------- the station report (trip)
+
+/** result + checklist answers + the report of one station, in one call */
+export async function saveStationReport(id: string, status: ItemStatus, checklist: CheckItem[], report: StationReport): Promise<void> {
+  fail((await supabase.rpc('ms_station_report', { p_item: id, p_status: status, p_checklist: checklist, p_report: report })).error)
+}
+/** a photo of a station: mission-evidence/<mission>/station/<item>/<random>.<ext> */
+export async function uploadStationPhoto(missionId: string, itemId: string, blob: Blob, mime: string): Promise<string> {
+  const ext = mime.includes('png') ? 'png' : mime.includes('pdf') ? 'pdf' : mime.startsWith('image/') ? 'jpg' : 'bin'
+  const path = `${missionId}/station/${itemId}/${crypto.randomUUID()}.${ext}`
+  fail((await supabase.storage.from('mission-evidence').upload(path, blob, { contentType: mime })).error)
+  return path
+}
+export async function removeStationPhoto(path: string): Promise<void> { await supabase.storage.from('mission-evidence').remove([path]) }
+export async function stationPhotoUrl(path: string): Promise<string | null> {
+  const { data } = await supabase.storage.from('mission-evidence').createSignedUrl(path, 900)
+  return data?.signedUrl ?? null
+}
+/** the station photos become the mission's evidence (once each) — called when the final report is opened */
+export async function syncStationEvidence(missionId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('ms_station_evidence_sync', { p_mission: missionId })
+  if (error) return 0
+  return Number(data ?? 0)
 }

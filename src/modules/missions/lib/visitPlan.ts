@@ -1,4 +1,5 @@
 import type { MissionDiscipline, VisitType } from '../types'
+import type { StationReport } from './stationReport'
 
 /**
  * The visit plan («برنامهٔ بازدید»): stations of the visit spread over the days of the trip, each with a short guide and a
@@ -25,6 +26,8 @@ export interface PlanItem {
   status: ItemStatus
   note: string
   addedOnTrip?: boolean
+  /** the station's report from the trip (stationReport.ts) */
+  report?: StationReport
 }
 
 export const ITEM_STATUS_LABEL: Record<ItemStatus, string> = { planned: 'در برنامه', done: 'انجام شد', partial: 'ناقص', not_done: 'انجام نشد', skipped: 'حذف از برنامه' }

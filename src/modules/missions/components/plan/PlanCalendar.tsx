@@ -4,8 +4,10 @@ import { daysOf, hhmm, ITEM_STATUS_LABEL, lanesOf, moveItem, noteWith, toMin, ty
 import { loadPlan, savePlan, saveItemResult } from '../../repo/planRepo'
 import { faNum, shamsi } from '../../lib/fa'
 import { MsModal } from '../MsModal'
+import { StationReportSheet } from './StationReportSheet'
+import { isReported, stationIssues } from '../../lib/stationReport'
 
-const HOUR = 56 // px per hour
+const HOUR = 64 // px per hour
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240]
 const WEEKDAY = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', timeZone: 'UTC' })
 const dayName = (d: string) => { try { return WEEKDAY.format(new Date(`${d}T12:00:00Z`)) } catch { return '' } }
@@ -15,6 +17,7 @@ const durLabel = (m: number) => (m % 60 === 0 ? `${faNum(m / 60)} ساعت` : m 
 
 type Dialog =
   | { kind: 'item'; idx: number }
+  | { kind: 'report'; idx: number }
   | { kind: 'move'; idx: number; day: string; time: string; minutes: number; reason: string }
   | { kind: 'remove'; idx: number; reason: string }
   | { kind: 'add'; day: string; time: string; minutes: number; title: string; reason: string }
@@ -31,7 +34,8 @@ export function PlanCalendar({ missionId, start, end, editable }: { missionId: s
   const [busy, setBusy] = useState(false)
   const [dlg, setDlg] = useState<Dialog | null>(null)
   const days = useMemo(() => daysOf(start, end), [start, end])
-  const [dayTab, setDayTab] = useState(0)
+  // a phone shows one day: today's, when the trip covers it
+  const [dayTab, setDayTab] = useState(() => Math.max(0, days.indexOf(new Date(Date.now() + 210 * 60_000).toISOString().slice(0, 10))))
 
   const reload = useCallback(() => loadPlan(missionId).then(setItems).catch((e) => setError(e instanceof Error ? e.message : String(e))), [missionId])
   useEffect(() => { reload() }, [reload])
@@ -77,9 +81,12 @@ export function PlanCalendar({ missionId, start, end, editable }: { missionId: s
           return (
             <button key={it.id ?? idx} type="button" className={`ms-cal-item is-${it.status}${it.addedOnTrip ? ' is-added' : ''}`}
               style={{ top: ((s - range.lo) / 60) * HOUR + 1, height: Math.max(26, (it.minutes / 60) * HOUR - 3), insetInlineStart: `calc(${(lane / of) * 100}% + 3px)`, width: `calc(${100 / of}% - 6px)` }}
-              onClick={() => setDlg({ kind: 'item', idx })} aria-label={`${it.title}، ${faT(it.startTime)}، ${ITEM_STATUS_LABEL[it.status]}`}>
+              onClick={() => setDlg({ kind: it.status === 'skipped' ? 'item' : 'report', idx })} aria-label={`${it.title}، ${faT(it.startTime)}، ${ITEM_STATUS_LABEL[it.status]}`}>
               <span className="ms-cal-time">{faT(it.startTime)}–{faT(hhmm(s + it.minutes))}</span>
               <span className="ms-cal-title">{it.title}</span>
+              {it.status !== 'skipped' && (isReported(it)
+                ? <span className="ms-cal-badge" title={stationIssues(it).length ? `${faNum(stationIssues(it).length)} مشکل ثبت شده` : 'گزارش ثبت شده'}>✓{stationIssues(it).length ? ` ${faNum(stationIssues(it).length)} مشکل` : ''}</span>
+                : editable && <span className="ms-cal-badge is-todo">بدون گزارش</span>)}
             </button>
           )
         })}
@@ -94,7 +101,7 @@ export function PlanCalendar({ missionId, start, end, editable }: { missionId: s
       <div className="ms-cal-bar">
         <span className="text-[12.5px] font-bold">{faNum(done)} از {faNum(live)} ایستگاه انجام شد</span>
         <span className="ms-cal-legend">{(['planned', 'done', 'partial', 'not_done', 'skipped'] as ItemStatus[]).map((s) => <span key={s} className={`is-${s}`}><i />{ITEM_STATUS_LABEL[s]}</span>)}</span>
-        {editable && <span className="ms-muted text-[11px]">برای افزودن ایستگاه، روی یک ساعت خالی بزنید.</span>}
+        {editable && <span className="ms-muted text-[11px]">برای ثبت گزارش، روی هر ایستگاه بزنید؛ برای ایستگاه تازه، روی یک ساعت خالی.</span>}
       </div>
       {error && <p role="alert" className="mb-2 text-[12px]" style={{ color: 'var(--ms-bad)' }}>{error}</p>}
 
@@ -111,7 +118,14 @@ export function PlanCalendar({ missionId, start, end, editable }: { missionId: s
         {days.map((d, i) => <div key={d} className={`ms-cal-day${i === dayTab ? ' is-tab' : ''}`}>{column(d)}</div>)}
       </div>
 
-      {/* ------------------------------------------------------------------ a station */}
+      {/* ------------------------------------------------------------------ the report of a station */}
+      {dlg?.kind === 'report' && item && (
+        <StationReportSheet missionId={missionId} item={item} editable={editable} onClose={() => setDlg(null)} onSaved={() => { setDlg(null); reload() }}
+          onMove={() => setDlg({ kind: 'move', idx: dlg.idx, day: item.day, time: item.startTime, minutes: item.minutes, reason: '' })}
+          onRemove={() => setDlg({ kind: 'remove', idx: dlg.idx, reason: '' })} />
+      )}
+
+      {/* ------------------------------------------------------------------ a dropped station */}
       {dlg?.kind === 'item' && item && (
         <MsModal title={item.title} subtitle={`${dayLabel(item.day)} · \u2068${faT(item.startTime)}\u2069 · ${durLabel(item.minutes)} · ${ITEM_STATUS_LABEL[item.status]}`} onClose={() => setDlg(null)} width="max-w-lg">
           <div className="ms-root flex flex-col gap-3" dir="rtl" style={{ background: 'transparent' }}>
@@ -151,7 +165,7 @@ export function PlanCalendar({ missionId, start, end, editable }: { missionId: s
             </div>
             <label className="flex flex-col gap-1 text-[11.5px] font-bold">دلیل جابجایی (لازم)<input className="ms-input" value={dlg.reason} placeholder="مثلاً: جلسه با کارفرما به عصر موکول شد" onChange={(e) => setDlg({ ...dlg, reason: e.target.value })} /></label>
             <div className="flex justify-end gap-2">
-              <button className="ms-btn" onClick={() => setDlg({ kind: 'item', idx: dlg.idx })}>انصراف</button>
+              <button className="ms-btn" onClick={() => setDlg({ kind: 'report', idx: dlg.idx })}>انصراف</button>
               <button className="ms-btn ms-btn-primary" disabled={busy || !dlg.reason.trim() || toMin(dlg.time) == null || (dlg.day === item.day && dlg.time === item.startTime && dlg.minutes === item.minutes)}
                 onClick={() => saveAll(items.map((x, i) => (i === dlg.idx ? moveItem(x, dlg.day, dlg.time, dlg.minutes, dlg.reason.trim(), dayLabel) : x)))}>
                 {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <ArrowLeftRight size={14} aria-hidden />} ثبت جابجایی
@@ -168,7 +182,7 @@ export function PlanCalendar({ missionId, start, end, editable }: { missionId: s
             <p className="ms-ink2 text-[12.5px] leading-7">ایستگاه پاک نمی‌شود؛ با خط‌خوردگی و دلیل شما در برنامه و گزارش شبانه می‌ماند.</p>
             <label className="flex flex-col gap-1 text-[11.5px] font-bold">دلیل حذف (لازم)<input className="ms-input" value={dlg.reason} placeholder="مثلاً: کارگاه به دلیل بارندگی تعطیل بود" onChange={(e) => setDlg({ ...dlg, reason: e.target.value })} /></label>
             <div className="flex justify-end gap-2">
-              <button className="ms-btn" onClick={() => setDlg({ kind: 'item', idx: dlg.idx })}>انصراف</button>
+              <button className="ms-btn" onClick={() => setDlg({ kind: 'report', idx: dlg.idx })}>انصراف</button>
               <button className="ms-btn ms-btn-primary" style={{ background: 'var(--ms-bad)', borderColor: 'var(--ms-bad)' }} disabled={busy || !dlg.reason.trim()} onClick={() => setStatus(dlg.idx, 'skipped', noteWith(item.note, `حذف از برنامه — ${dlg.reason.trim()}`))}>
                 <CircleSlash size={14} aria-hidden /> حذف از برنامه
               </button>
