@@ -7,6 +7,7 @@ import { ACTIVE_STATUSES, computeInsights, computeKpis, managerQuality, objectiv
 import { nextStepFor, STEPS, stepIndex } from '../lib/workflow'
 import { faNum, shamsi } from '../lib/fa'
 import { Avatar, Card, EmptyState, Kpi, Meter, Pill, SectionHead, SeverityDot, StatusPill } from '../components/ui'
+import { NewMissionButton } from '../components/NewMissionButton'
 import { MISSION_STATUS_LABEL } from '../types'
 import type { PortfolioData } from '../repo/types'
 import { pressable } from '../../../lib/pressable'
@@ -87,6 +88,8 @@ export function DashboardPage() {
           <h1 className="text-[22px] font-black leading-9">نبض بازدیدهای پروژه</h1>
           <p className="ms-ink2 text-[12.5px] leading-7">آنچه از بازدیدها بیرون می‌آید، نه فقط آنچه ثبت شده است.</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <NewMissionButton />
         {seesAll && (
           <div className="flex gap-1 rounded-xl p-1" style={{ background: 'var(--ms-panel-2)', border: '1px solid var(--ms-line)' }} role="group" aria-label="دامنه نمایش">
             <button className={`ms-chip ${scope === 'all' ? 'is-on' : ''}`} aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
@@ -97,6 +100,7 @@ export function DashboardPage() {
             </button>
           </div>
         )}
+        </div>
       </div>
 
       {/* ------------------------------------------------------------------ KPIs */}

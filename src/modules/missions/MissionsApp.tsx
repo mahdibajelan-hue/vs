@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BarChart3, Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, Plus, Route, Sparkles, Users } from 'lucide-react'
+import { BarChart3, Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, Route, Sparkles, Users } from 'lucide-react'
 import { BUILD_ID, ModuleHeaderActions, StorageErrorBanner, useDeepLinkStore } from './platform'
 import { useMissionStore } from './store/useMissionStore'
 import { useMsTheme } from './store/useMsTheme'
@@ -133,10 +133,6 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
                 </span>
               </span>
             )}
-            <button className="ms-btn ms-btn-primary ms-btn-sm" onClick={() => go({ kind: 'form' })}>
-              <Plus size={14} aria-hidden /> <span className="hidden sm:inline">درخواست مأموریت</span>
-              <span className="sm:hidden">جدید</span>
-            </button>
             {!embedded && <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />}
           </div>
         </header>

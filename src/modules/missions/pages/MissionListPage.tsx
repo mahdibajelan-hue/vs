@@ -6,6 +6,7 @@ import { missionStageTimes, nextStepFor, stepIndex, waitingOn } from '../lib/wor
 import { faNum, shamsi, missionDays } from '../lib/fa'
 import { Avatar, Card, EmptyState, Pill, StatusPill } from '../components/ui'
 import { DeleteMissionButton } from '../components/DeleteMissionButton'
+import { NewMissionButton } from '../components/NewMissionButton'
 import { MissionTimeline } from '../components/MissionTimeline'
 import { MISSION_STATUS_LABEL, VISIT_TYPE_LABEL, type Mission, type MissionStatus } from '../types'
 
@@ -42,9 +43,12 @@ export function MissionListPage({ initialFilter }: { initialFilter?: string }) {
           <p className="ms-eyebrow mb-1">فهرست</p>
           <h1 className="text-[22px] font-black leading-9">مأموریت‌ها</h1>
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search size={15} className="ms-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden />
-          <input className="ms-input" style={{ paddingRight: 36 }} placeholder="جستجو: کد، پروژه، نام، مقصد…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="جستجو" />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+            <Search size={15} className="ms-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden />
+            <input className="ms-input" style={{ paddingRight: 36 }} placeholder="جستجو: کد، پروژه، نام، مقصد…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="جستجو" />
+          </div>
+          <NewMissionButton />
         </div>
       </div>
 
