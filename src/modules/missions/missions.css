@@ -1072,9 +1072,5 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
   .ms-cal-dayhead:not(.is-tab), .ms-cal-day:not(.is-tab) { display: none; }
 }
 
-/* ---------- Bale during the trip ---------- */
-.ms-bale-trip { margin-top: 14px; padding: 14px; border-radius: 14px; border: 1px solid var(--ms-line); background: var(--ms-panel-2); }
-.ms-bale-msg { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 12px; background: var(--ms-panel); border: 1px solid var(--ms-line); }
-.ms-bale-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--ms-accent-soft); color: var(--ms-accent); }
-.ms-bale-thumb { flex: none; width: 56px; height: 56px; border-radius: 10px; object-fit: cover; }
-.ms-bale-pick { max-width: 240px; height: 34px; font-size: 12px; }
+/* ---------- Bale during the trip: reminders only ---------- */
+.ms-bale-line { margin-top: 12px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--ms-line); background: var(--ms-panel-2); }

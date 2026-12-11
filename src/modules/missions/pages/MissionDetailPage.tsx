@@ -20,7 +20,7 @@ import { BaleTripPanel } from '../components/plan/BaleTripPanel'
 /** statuses in which the visit plan is shown as the trip calendar */
 const TRIP = ['approved', 'debrief', 'revision_requested', 'report_review', 'ready_for_claim', 'claimed']
 
-export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
+export function MissionDetailPage({ id, open, focus }: { id: string; open?: number; focus?: 'plan' }) {
   const { go } = useNav()
   const user = useMissionStore((s) => s.user)
   const bundle = useMissionStore((s) => s.bundle)
@@ -30,8 +30,13 @@ export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
   const companions = useTravelStore((s) => (s.missionId === id ? s.data?.participants ?? null : null))
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
-  // the trip calendar reloads after a Bale message is attached to one of its stations
-  const [calKey, setCalKey] = useState(0)
+  // arriving from a Bale reminder: straight to the visit plan
+  const ready = !!bundle && bundle.mission.id === id
+  useEffect(() => {
+    if (focus !== 'plan' || !ready) return
+    const t = window.setTimeout(() => document.getElementById('ms-plan')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 500)
+    return () => window.clearTimeout(t)
+  }, [focus, ready])
 
   useEffect(() => {
     openMission(id)
@@ -89,13 +94,13 @@ export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
         <div className="mt-5"><MissionFlow bundle={bundle} autoOpen={open} who={{ isReq, isMgr, isAA, isSup: isAA || !!user?.isSupport, isAdmin }} /></div>
       </Card>
 
-      <details className="ms-card p-4" open={['pending_approval', 'ticketing', 'approved', 'debrief', 'revision_requested'].includes(m.status)}>
+      <details id="ms-plan" className="ms-card p-4" open={focus === 'plan' || ['pending_approval', 'ticketing', 'approved', 'debrief', 'revision_requested'].includes(m.status)}>
         <summary className="flex cursor-pointer items-center gap-2 text-[13px] font-extrabold"><ClipboardList size={15} aria-hidden /> برنامهٔ بازدید</summary>
         {/* once the trip is booked the agreed plan becomes a calendar: changes need a reason, results are marked on it */}
         <div className="mt-3">{TRIP.includes(m.status)
           ? <>
-              <PlanCalendar key={calKey} missionId={m.id} start={m.startDate} end={m.endDate} editable={canPlan && ['approved', 'debrief', 'revision_requested'].includes(m.status)} />
-              {['approved', 'debrief'].includes(m.status) && <BaleTripPanel missionId={m.id} editable={canPlan} onChanged={() => setCalKey((k) => k + 1)} />}
+              <PlanCalendar missionId={m.id} start={m.startDate} end={m.endDate} editable={canPlan && ['approved', 'debrief', 'revision_requested'].includes(m.status)} />
+              {['approved', 'debrief'].includes(m.status) && <BaleTripPanel missionId={m.id} />}
             </>
           : <PlanEditor missionId={m.id} discipline={m.discipline} visitType={m.visitType} start={m.startDate} end={m.endDate} editable={canPlan} />}</div>
       </details>

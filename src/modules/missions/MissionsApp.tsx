@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BarChart3, Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, Route, Sparkles, Users } from 'lucide-react'
 import { BUILD_ID, ModuleHeaderActions, StorageErrorBanner, useDeepLinkStore } from './platform'
+import { urlInit, useUrlBind } from '../../lib/urlState'
 import { useMissionStore } from './store/useMissionStore'
 import { useMsTheme } from './store/useMsTheme'
 import type { MissionRepo } from './repo/types'
@@ -56,6 +57,9 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
   const [view, setView] = useState<View>(() => {
     const p = useDeepLinkStore.getState().pending
     if (p?.module === 'missions') return { kind: 'mission', id: p.recordId }
+    // an address that names a mission (a link from Bale: /missions/mission/plan?r=<id>)
+    const r = urlInit('r'), tab = urlInit('tab'), sub = urlInit('sub')
+    if (r && tab === 'mission') return { kind: 'mission', id: r, focus: sub === 'plan' ? 'plan' : undefined }
     return initialView ?? { kind: 'dashboard' }
   })
   useEffect(() => {
@@ -83,6 +87,9 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
     setView(v)
     document.getElementById('ms-main')?.scrollTo({ top: 0 })
   }
+  // the open mission is part of the address: a refresh stays on it and a copied link opens it
+  useUrlBind('tab', view.kind === 'mission' ? 'mission' : '', (v) => { if (!v && view.kind === 'mission') setView({ kind: 'list' }) })
+  useUrlBind('r', view.kind === 'mission' ? view.id : '', (v) => { if (v && (view.kind !== 'mission' || view.id !== v)) setView({ kind: 'mission', id: v }) })
   const section = sectionOf(view)
   const immersive = view.kind === 'interview'
   const rootRef = useRef<HTMLDivElement>(null)
@@ -153,7 +160,7 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
           ) : view.kind === 'form' ? (
             <MissionFormPage missionId={view.id} />
           ) : view.kind === 'mission' ? (
-            <MissionDetailPage id={view.id} open={view.open} />
+            <MissionDetailPage id={view.id} open={view.open} focus={view.focus} />
           ) : view.kind === 'interview' ? (
             <InterviewPage id={view.id} />
           ) : view.kind === 'summary' ? (

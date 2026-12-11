@@ -5,19 +5,20 @@
 //   BALE_BOT_USERNAME   optional, default igedc_mission_bot
 //
 // Actions (POST JSON, signed-in user): status · link · test · send_photo {missionId, image, caption, to?: user ids, ticketId?, greet?} · notify_issue {requestId}
-//   · poll (read what travellers sent now) · brief_now {missionId, kind: morning|night} (a trial brief to the caller)
-//   tick — the server's one-minute timer (header x-cron-secret = IM_CRON_SECRET): reads what travellers sent, and sends
-//   the 07:30 brief and the 20:00 summary of the visit plan once per person and day.
+//   · brief_now {missionId, kind: morning|night} (a trial of the reminder, to the caller). «status» also stores the app's
+//   address ({linkBase: …/missions/mission/plan?r=}) so reminders can link to a mission's visit plan.
+//   tick — the server's timer (header x-cron-secret = IM_CRON_SECRET): answers what was written to the bot and sends the
+//   07:30 plan of the day and the 20:00 reminder of unreported stations, once per person and day. Bale only reminds:
+//   stations are reported in the app.
 // Linking uses getUpdates (no public webhook is needed): the user taps «شروع» on ble.ir/<bot>?start=<code>, then the app
 // calls «link»; every pending «/start <code>» is matched to its one-time code (ms_bale_new_code) and the updates are confirmed.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { byShort, chatName, incomingOf, isBareStart, issueMessage, likelyStation, morningMessage, nightMessage, NOT_READ_REPLY, parseCallback, pickKeyboard, resultKeyboard, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleCallback, type BaleUpdate, type Incoming, type Station, type TicketLine } from './logic.ts'
+import { chatName, isBareStart, issueMessage, morningMessage, nightMessage, NOT_READ_REPLY, planLink, remindOnlyReply, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 /** the statuses of a trip under way: the plan is followed and reported on */
 const TRIP = ['approved', 'debrief']
-const NO_TRIP_REPLY = 'پیام شما رسید، اما مأموریت در جریانی برای شما پیدا نشد. ارسال گزارش در بله برای مأموریت‌های «تأییدشده» یا «در حال گزارش‌گیری» است که برنامهٔ بازدید دارند.'
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 Deno.serve(async (req) => {
@@ -36,8 +37,8 @@ Deno.serve(async (req) => {
     if (!r.ok || j.ok === false) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
     return j.result
   }
-  const send = (chatId: number, text: string, markup?: unknown) => call('sendMessage', { chat_id: chatId, text, ...(markup ? { reply_markup: markup } : {}) })
-  const plan = makePlan(db, call, send, token, env)
+  const send = (chatId: number, text: string) => call('sendMessage', { chat_id: chatId, text })
+  const plan = makePlan(db, call, send)
 
   // the server's timer: no user, its own key
   if (body.action === 'tick') {
@@ -45,8 +46,8 @@ Deno.serve(async (req) => {
     if (!token) return json({ error: 'bot_not_configured' }, 400)
     try {
       const read = await plan.processUpdates()
-      const briefs = await plan.scheduled()
-      return json({ ok: true, read, briefs })
+      const reminders = await plan.scheduled()
+      return json({ ok: true, read, reminders })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
   }
 
@@ -63,14 +64,15 @@ Deno.serve(async (req) => {
   const linkOf = async (id: string) => (await db.from('ms_bale_links').select('chat_id, bale_name').eq('user_id', id).maybeSingle()).data as { chat_id: number; bale_name: string } | null
 
   if (body.action === 'status') {
+    if (typeof body.linkBase === 'string') await plan.rememberLinkBase(body.linkBase)
     const l = await linkOf(me)
     return json({ configured: !!token, bot, linked: !!l, baleName: l?.bale_name ?? '' })
   }
   if (!token) return json({ error: 'bot_not_configured' }, 400)
 
   try {
-    if (body.action === 'link' || body.action === 'poll') {
-      // every pending update: «/start <code>» links, button presses and trip messages are handled, the rest answered once
+    if (body.action === 'link') {
+      // every pending update: «/start <code>» links, anything else is answered once with where to report
       const read = await plan.processUpdates()
       const l = await linkOf(me)
       return json({ linked: !!l, baleName: l?.bale_name ?? '', read })
@@ -186,114 +188,48 @@ Deno.serve(async (req) => {
 // deno-lint-ignore no-explicit-any
 type Db = any
 type Call = (method: string, payload: Record<string, unknown>) => Promise<unknown>
-type Send = (chatId: number, text: string, markup?: unknown) => Promise<unknown>
+type Send = (chatId: number, text: string) => Promise<unknown>
 interface Mission { id: string; code: string; start_date: string; end_date: string; status: string; requester_id: string; master_project_id: string | null }
 
-function makePlan(db: Db, call: Call, send: Send, token: string, env: Record<string, string>) {
+function makePlan(db: Db, call: Call, send: Send) {
   const userOfChat = async (chatId: number) => ((await db.from('ms_bale_links').select('user_id').eq('chat_id', chatId).maybeSingle()).data as { user_id: string } | null)?.user_id ?? null
   const daysOf = (a: string, b: string) => { const out: string[] = []; for (let t = Date.parse(`${a}T12:00:00Z`); t <= Date.parse(`${b}T12:00:00Z`) && out.length < 60; t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10)); return out }
   const itemsOf = async (missionId: string): Promise<Station[]> =>
-    (((await db.from('ms_plan_items').select('id, day, start_time, minutes, title, status, checklist, note').eq('mission_id', missionId).order('day').order('start_time')).data ?? []) as Record<string, unknown>[])
-      .map((r) => ({ id: r.id as string, day: r.day as string, startTime: r.start_time as string, minutes: r.minutes as number, title: r.title as string, status: r.status as string, checklist: (r.checklist as { text: string }[]) ?? [], note: r.note as string }))
+    (((await db.from('ms_plan_items').select('id, day, start_time, minutes, title, status, checklist').eq('mission_id', missionId).order('day').order('start_time')).data ?? []) as Record<string, unknown>[])
+      .map((r) => ({ id: r.id as string, day: r.day as string, startTime: r.start_time as string, minutes: r.minutes as number, title: r.title as string, status: r.status as string, checklist: (r.checklist as { text: string }[]) ?? [] }))
   const projectOf = async (id: string | null) => id ? (((await db.from('master_projects').select('short_name, official_name').eq('id', id).maybeSingle()).data ?? {}) as { short_name?: string; official_name?: string }) : {}
 
-  /** the day of the plan shown for «today»: today when the trip covers it, else (a trial) the first day that has stations */
-  function dayFor(m: Mission, items: Station[], today: string): { day: string; trial: boolean } {
-    if (m.start_date <= today && today <= m.end_date) return { day: today, trial: false }
-    return { day: items[0]?.day ?? m.start_date, trial: true }
+  let linkBase: string | null = null
+  async function linkFor(missionId: string): Promise<string> {
+    if (linkBase === null) linkBase = (((await db.from('ms_bot_settings').select('value').eq('key', 'plan_link_base').maybeSingle()).data as { value?: string } | null)?.value ?? '')
+    return planLink(linkBase, missionId)
+  }
+  /** the app's address, as the app reports it (only a plain http(s) address that ends in the plan link) */
+  async function rememberLinkBase(v: string) {
+    if (!/^https?:\/\/[^\s"'<>]{3,300}[?&]r=$/.test(v) || /\/\/(localhost|127\.)/.test(v)) return
+    const cur = (((await db.from('ms_bot_settings').select('value').eq('key', 'plan_link_base').maybeSingle()).data as { value?: string } | null)?.value ?? '')
+    if (cur !== v) await db.from('ms_bot_settings').upsert({ key: 'plan_link_base', value: v, updated_at: new Date().toISOString() })
+    linkBase = v
   }
 
-  /** the trip a traveller is on: under way today first; otherwise (a trial) their latest trip with a plan */
-  async function activeMission(uid: string, today: string): Promise<Mission | null> {
+  /** the trip a traveller is on today (for the link in the answer to a message), else none */
+  async function tripToday(uid: string): Promise<string | null> {
+    const today = tehranNow().day
     const ids = (((await db.from('ms_participants').select('mission_id').eq('user_id', uid)).data ?? []) as { mission_id: string }[]).map((p) => p.mission_id)
     const or = `requester_id.eq.${uid}${ids.length ? `,id.in.(${ids.join(',')})` : ''}`
-    const { data } = await db.from('ms_missions').select('id, code, start_date, end_date, status, requester_id, master_project_id').in('status', TRIP).or(or).order('start_date', { ascending: false }).limit(10)
-    const list = (data ?? []) as Mission[]
-    const now = list.find((m) => m.start_date <= today && today <= m.end_date)
-    if (now) return now
-    for (const m of list) if ((await db.from('ms_plan_items').select('id', { count: 'exact', head: true }).eq('mission_id', m.id)).count) return m
-    return null
-  }
-
-  async function transcribe(bytes: Uint8Array, mime: string): Promise<string> {
-    if (!env.IM_CRON_SECRET) return ''
-    try {
-      let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-      const r = await fetch(`${env.SUPABASE_URL}/functions/v1/mission-ai`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, 'x-cron-secret': env.IM_CRON_SECRET },
-        body: JSON.stringify({ task: 'transcribe', payload: { audio: btoa(bin), mime, lang: 'fa' } }),
-      })
-      const j = await r.json().catch(() => ({}))
-      return typeof j.text === 'string' ? j.text.trim().slice(0, 3000) : ''
-    } catch { return '' }
-  }
-
-  /** a text, voice, photo, location or file from a traveller: kept in the inbox, then «which station?» */
-  async function onIncoming(uid: string, chatId: number, inc: Incoming): Promise<boolean> {
-    const { day: today, minute } = tehranNow()
-    const m = await activeMission(uid, today)
-    if (!m) return false
-    let filePath: string | null = null, body = inc.body
-    if (inc.fileId) {
-      const f = (await call('getFile', { file_id: inc.fileId })) as { file_path?: string; file_size?: number }
-      if (f?.file_path && (f.file_size ?? 0) < 20_000_000) {
-        const r = await fetch(`https://tapi.bale.ai/file/bot${token}/${f.file_path}`)
-        if (r.ok) {
-          const bytes = new Uint8Array(await r.arrayBuffer())
-          filePath = `${m.id}/bale/${crypto.randomUUID()}.${inc.ext || 'bin'}`
-          const up = await db.storage.from('mission-evidence').upload(filePath, new Blob([bytes], { type: inc.mime }), { contentType: inc.mime })
-          if (up.error) filePath = null
-          if (inc.kind === 'voice' && !body) body = await transcribe(bytes, inc.mime || 'audio/ogg')
-        }
-      }
-    }
-    const { data: row, error } = await db.from('ms_bale_inbox').insert({ mission_id: m.id, user_id: uid, chat_id: chatId, kind: inc.kind, body, file_path: filePath, mime: inc.mime ?? '', lat: inc.lat ?? null, lng: inc.lng ?? null }).select('id').single()
-    if (error || !row) throw new Error(error?.message ?? 'inbox_insert_failed')
-    const all = await itemsOf(m.id)
-    const { day } = dayFor(m, all, today)
-    const items = all.filter((s) => s.day === day)
-    const heard = inc.kind === 'voice' ? (body ? `\n🎙 متن پیام: «${body.slice(0, 300)}»` : '\n🎙 پیام صوتی ذخیره شد (متن آن آماده نشد).') : ''
-    if (!items.length) await send(chatId, `دریافت شد ✔️ (مأموریت ${m.code})${heard}\nامروز ایستگاهی در برنامه نیست؛ در صندوق مأموریت ماند و در سامانه به ایستگاه وصل می‌شود.`)
-    else await send(chatId, `دریافت شد ✔️ (مأموریت ${m.code})${heard}\nمال کدام ایستگاه است؟`, pickKeyboard(row.id as number, items, day === today ? likelyStation(items, minute) : null))
-    return true
-  }
-
-  async function onCallback(cb: BaleCallback): Promise<void> {
-    const answer = (text: string) => call('answerCallbackQuery', { callback_query_id: cb.id, text }).catch(() => undefined)
-    const chatId = cb.message?.chat?.id ?? cb.from?.id
-    const p = parseCallback(cb.data)
-    const uid = chatId ? await userOfChat(chatId) : null
-    if (!p || !uid || !chatId) { await answer('این دکمه دیگر معتبر نیست.'); return }
-    if (p.t === 'a') {
-      const { data: r } = await db.from('ms_bale_inbox').select('id, mission_id, user_id, status').eq('id', p.inbox).maybeSingle()
-      if (!r || r.user_id !== uid) { await answer('پیام پیدا نشد.'); return }
-      if (r.status !== 'new') { await answer('این پیام قبلاً ثبت شده است.'); return }
-      if (!p.item) { await answer('در صندوق ماند'); await send(chatId, '📥 در صندوق مأموریت ماند؛ در صفحهٔ مأموریت می‌توانید به ایستگاه وصلش کنید.'); return }
-      const it = byShort(await itemsOf(r.mission_id as string), p.item)
-      if (!it) { await answer('ایستگاه پیدا نشد.'); return }
-      const { error } = await db.rpc('ms_bale_attach_core', { p_inbox: r.id, p_item: it.id, p_by: uid })
-      if (error) { await answer('ثبت نشد'); throw new Error(error.message) }
-      await answer('ثبت شد')
-      await send(chatId, `📌 به ایستگاه «${it.title}» وصل شد.`)
-      return
-    }
-    const m = await activeMission(uid, tehranNow().day)
-    const it = m ? byShort(await itemsOf(m.id), p.item) : null
-    if (!m || !it) { await answer('ایستگاه پیدا نشد.'); return }
-    await db.from('ms_plan_items').update({ status: p.result, done_at: new Date().toISOString(), done_by: uid, updated_at: new Date().toISOString() }).eq('id', it.id)
-    const label = p.result === 'done' ? '✅ انجام شد' : p.result === 'partial' ? '⚠️ ناقص' : '❌ انجام نشد'
-    await answer(label)
-    await send(chatId, `${label} — «${it.title}»${p.result === 'done' ? '' : '\nدلیل یا توضیح را همین‌جا بنویسید یا صوتی بفرستید.'}`)
+    const { data } = await db.from('ms_missions').select('id').in('status', TRIP).or(or).lte('start_date', today).gte('end_date', today).limit(1)
+    return ((data ?? []) as { id: string }[])[0]?.id ?? null
   }
 
   async function processUpdates(): Promise<number> {
-    const updates = ((await call('getUpdates', { timeout: 0, limit: 100 })) ?? []) as (BaleUpdate & { callback_query?: BaleCallback; message?: Record<string, unknown> & BaleUpdate['message'] })[]
+    const updates = ((await call('getUpdates', { timeout: 0, limit: 100 })) ?? []) as (BaleUpdate & { callback_query?: { id: string } })[]
     let last = 0
     const answered = new Set<number>()
     for (const up of updates) {
       last = Math.max(last, up.update_id)
       try {
-        if (up.callback_query) { await onCallback(up.callback_query); continue }
+        // a button of an earlier version of the bot
+        if (up.callback_query) { await call('answerCallbackQuery', { callback_query_id: up.callback_query.id, text: 'گزارش ایستگاه‌ها را در سامانه ثبت کنید.' }).catch(() => undefined); continue }
         const msg = up.message, chat = msg?.chat
         if (!chat) continue
         const text = msg?.text
@@ -303,20 +239,18 @@ function makePlan(db: Db, call: Call, send: Send, token: string, env: Record<str
           if (c && Date.now() - Date.parse(c.created_at as string) < 30 * 60_000) {
             await db.from('ms_bale_links').upsert({ user_id: c.user_id, chat_id: chat.id, bale_name: chatName(chat), linked_at: new Date().toISOString() })
             await db.from('ms_bale_codes').delete().eq('code', code)
-            await send(chat.id, 'حساب بله شما به سامانهٔ مأموریت وصل شد ✅\nاز این پس کارت سفر، برنامهٔ روزانهٔ بازدید و یادآوری گزارش شب همین‌جا فرستاده می‌شود؛ در سفر هم می‌توانید نکته، عکس، صدا یا موقعیت را همین‌جا بفرستید.').catch(() => undefined)
+            await send(chat.id, 'حساب بله شما به سامانهٔ مأموریت وصل شد ✅\nاز این پس کارت سفر، برنامهٔ روزانهٔ بازدید (ساعت ۷:۳۰) و یادآوری گزارش (ساعت ۲۰) همین‌جا فرستاده می‌شود.').catch(() => undefined)
           } else {
             await send(chat.id, 'این کد اتصال معتبر نیست یا منقضی شده است. در سامانه دوباره «اتصال به بله» را بزنید.').catch(() => undefined)
           }
           continue
         }
         if (isBareStart(text)) { await send(chat.id, 'برای اتصال، در سامانهٔ مأموریت دکمهٔ «اتصال به بله» را بزنید تا با کد اختصاصی شما به اینجا برگردید.').catch(() => undefined); continue }
+        if (answered.has(chat.id)) continue
+        answered.add(chat.id)
         const uid = await userOfChat(chat.id)
-        const inc = incomingOf(msg)
-        if (uid && inc && await onIncoming(uid, chat.id, inc)) continue
-        if (!answered.has(chat.id)) {
-          answered.add(chat.id)
-          await send(chat.id, uid ? NO_TRIP_REPLY : NOT_READ_REPLY).catch(() => undefined)
-        }
+        const trip = uid ? await tripToday(uid) : null
+        await send(chat.id, uid ? remindOnlyReply(trip ? await linkFor(trip) : '') : NOT_READ_REPLY).catch(() => undefined)
       } catch (e) {
         console.error('bale-bot update', e)
       }
@@ -325,28 +259,31 @@ function makePlan(db: Db, call: Call, send: Send, token: string, env: Record<str
     return updates.length
   }
 
-  /** the brief of one mission to one chat; `trial` shows the first planned day when the trip does not cover today */
+  /** a reminder of one mission to one chat; `trial` shows the first planned day when the trip does not cover today */
   async function brief(missionId: string, kind: 'morning' | 'night', chatId: number, trial: boolean): Promise<{ sent: boolean; day?: string; reason?: string }> {
     const { data: m } = await db.from('ms_missions').select('id, code, start_date, end_date, status, requester_id, master_project_id').eq('id', missionId).maybeSingle()
     if (!m) return { sent: false, reason: 'mission_not_found' }
     const all = await itemsOf(missionId)
     const today = tehranNow().day
-    const { day, trial: off } = dayFor(m as Mission, all, today)
-    if (off && !trial) return { sent: false, reason: 'not_today' }
+    const inTrip = (m as Mission).start_date <= today && today <= (m as Mission).end_date
+    if (!inTrip && !trial) return { sent: false, reason: 'not_today' }
+    const day = inTrip ? today : all[0]?.day ?? (m as Mission).start_date
     const items = all.filter((s) => s.day === day)
     if (!items.length) return { sent: false, reason: 'no_stations' }
     const days = daysOf(m.start_date as string, m.end_date as string)
-    const pr = await projectOf(m.master_project_id as string | null)
-    const head = off ? '🧪 پیام آزمایشی (روز سفر امروز نیست؛ اولین روز برنامه نشان داده شد)\n\n' : ''
-    const text = kind === 'morning'
-      ? morningMessage(m.code as string, pr.short_name || pr.official_name || '', Math.max(1, days.indexOf(day) + 1), days.length, day, items)
-      : nightMessage(m.code as string, day, items)
-    const kb = resultKeyboard(items)
-    await send(chatId, head + text, kb.inline_keyboard.length ? kb : undefined)
+    const link = await linkFor(missionId)
+    const head = inTrip ? '' : '🧪 پیام آزمایشی (امروز روز سفر نیست؛ اولین روز برنامه نشان داده شد)\n\n'
+    let text: string | null
+    if (kind === 'morning') {
+      const pr = await projectOf(m.master_project_id as string | null)
+      text = morningMessage(m.code as string, pr.short_name || pr.official_name || '', Math.max(1, days.indexOf(day) + 1), days.length, day, items, link)
+    } else text = nightMessage(m.code as string, day, items, link)
+    if (!text) return { sent: false, day, reason: 'all_reported' }
+    await send(chatId, head + text)
     return { sent: true, day }
   }
 
-  /** 07:30–12:00 the morning brief, from 20:00 the night summary: once per person, mission and day */
+  /** 07:30–12:00 the plan of the day, from 20:00 the reminder of unreported stations: once per person, mission and day */
   async function scheduled(): Promise<number> {
     const { day, minute } = tehranNow()
     const kind = minute >= 450 && minute < 720 ? 'morning' : minute >= 1200 ? 'night' : null
@@ -361,15 +298,16 @@ function makePlan(db: Db, call: Call, send: Send, token: string, env: Record<str
         const { data: l } = await db.from('ms_bale_links').select('chat_id').eq('user_id', uid).maybeSingle()
         if (!l) continue
         try {
+          // marked first: a timer that runs again before the message is out must not send it twice
+          const { error } = await db.from('ms_bale_sent').insert({ mission_id: m.id, user_id: uid, kind, day })
+          if (error) continue
           const r = await brief(m.id, kind, l.chat_id as number, false)
-          // a day without stations is also marked, so it is not looked at again every minute
-          await db.from('ms_bale_sent').insert({ mission_id: m.id, user_id: uid, kind, day })
           if (r.sent) n++
-        } catch (e) { console.error('bale-bot brief', e) }
+        } catch (e) { console.error('bale-bot reminder', e) }
       }
     }
     return n
   }
 
-  return { processUpdates, brief, scheduled }
+  return { processUpdates, brief, scheduled, rememberLinkBase }
 }
