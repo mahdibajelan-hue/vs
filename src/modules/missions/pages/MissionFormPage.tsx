@@ -16,15 +16,19 @@ import { CompanionsEditor, IdentityCard } from '../components/travel/People'
 import { emptyLeg, LegLine, TripEditor, type LegDraft } from '../components/travel/Legs'
 import { PRIORITY_LABEL, VISIT_TYPE_LABEL, type MissionDiscipline, type Priority, type Visitee, type VisitType } from '../types'
 import type { MissionDraft, ObjectiveDraft } from '../repo/types'
+import { PlanEditor } from '../components/plan/PlanEditor'
+import { checkPlan, type PlanItem } from '../lib/visitPlan'
 
 const EMPTY_OBJECTIVE = (): ObjectiveDraft => ({ title: '', measure: '', topicKey: '', priority: 'medium' })
-/** the applicant's four steps; tickets, the car and the claim come later, from Administrative Affairs and support */
+/** the applicant's five steps; tickets, the car and the claim come later, from Administrative Affairs and support */
 const STEPS = [
   { title: 'متقاضی، همراهان و پروژه', sub: 'هویت، همراهان، محل و ملاقات‌ها' },
   { title: 'اهداف و موضوعات', sub: 'اهداف، مسائل و خروجی' },
   { title: 'مسیر، زمان و وسیلهٔ نقلیه', sub: 'رفت و برگشت' },
+  { title: 'برنامهٔ بازدید', sub: 'ایستگاه‌ها، روز و ساعت' },
   { title: 'بازبینی و ارسال', sub: 'برای تأیید مجری طرح' },
 ]
+const REVIEW = STEPS.length - 1
 type StepState = 'done' | 'warn' | 'todo'
 
 export function MissionFormPage({ missionId }: { missionId?: string }) {
@@ -60,6 +64,8 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [saved, setSaved] = useState(false)
+  // the visit plan (saved by its own editor); null until the plan step has been opened once
+  const [plan, setPlan] = useState<PlanItem[] | null>(null)
 
   useEffect(() => { loadRoles() }, [loadRoles])
   useEffect(() => { if (user?.id) loadMyHr(user.id).then(setHr).catch(() => setHr(null)) }, [user?.id])
@@ -136,10 +142,12 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
     ...(!filled.length ? ['حداقل یک هدف برای مأموریت لازم است.'] : []),
     ...(filled.some((o) => !o.measure.trim()) ? ['برای هر هدف معیار تحقق بنویسید تا بتوان نتیجه را سنجید.'] : []),
   ]
+  const planErrors = (): string[] => (plan ? checkPlan(plan, draft.startDate, draft.endDate).errors : id ? [] : ['برنامهٔ بازدید را در مرحلهٔ ۴ بچینید.'])
   const stepState: StepState[] = [
     basicsErrors().length ? (id ? 'warn' : 'todo') : 'done',
     goalErrors().length ? (objectives.some((o) => o.title.trim()) ? 'warn' : 'todo') : 'done',
     legProblems.length ? (legs.some((l) => l.origin || l.proposedDate || l.transport) ? 'warn' : 'todo') : 'done',
+    !plan ? 'todo' : planErrors().length ? 'warn' : 'done',
     draftLike ? 'todo' : 'done',
   ]
 
@@ -194,13 +202,13 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
   }
   async function goStep(n: number) {
     if (n === step) return
-    if (editable && (step < 3 || !id)) { if (!(await saveStep())) return }
+    if (editable && (step < REVIEW || !id)) { if (!(await saveStep())) return }
     setErrors([])
     setStep(n)
     document.getElementById('ms-main')?.scrollTo({ top: 0, behavior: 'smooth' })
   }
   async function submit() {
-    const e = [...basicsErrors(), ...goalErrors(), ...legProblems.map((p) => p.text)]
+    const e = [...basicsErrors(), ...goalErrors(), ...legProblems.map((p) => p.text), ...planErrors()]
     setErrors(e)
     if (e.length) return
     const mid = await saveStep()
@@ -376,6 +384,15 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
         )}
 
         {step === 3 && (
+          <Card className="p-5">
+            <SectionHead eyebrow="برنامه" title="برنامهٔ بازدید" sub="چه ایستگاه‌هایی، کدام روز و چه ساعتی. هر ایستگاه یک راهنما و چک‌لیست «چه چیزهایی را ببین» دارد؛ همین برنامه صبح هر روز یادآوری می‌شود و گزارش شب و گزارش نهایی بر پایهٔ آن پرسیده می‌شود. همراهان همین برنامهٔ مشترک را دنبال می‌کنند." />
+            {id
+              ? <PlanEditor missionId={id} discipline={draft.discipline} visitType={draft.visitType} start={draft.startDate} end={draft.endDate} editable={draftLike || !!user?.isAdmin} onItems={setPlan} />
+              : <p className="ms-muted text-[12.5px]">برنامه پس از ذخیرهٔ پیش‌نویس چیده می‌شود.</p>}
+          </Card>
+        )}
+
+        {step === REVIEW && (
           <>
             <Card className="p-5">
               <SectionHead eyebrow="بازبینی" title="خلاصهٔ درخواست" />
@@ -385,11 +402,12 @@ export function MissionFormPage({ missionId }: { missionId?: string }) {
                 <div><dt className="ms-muted text-[11px] font-bold">مسافران</dt><dd className="font-bold">{travellers.map((p) => p.fullName).join('، ')}</dd></div>
                 <div><dt className="ms-muted text-[11px] font-bold">مجری طرح</dt><dd className="font-bold">{people.find((p) => p.id === draft.approverId)?.name ?? '—'}</dd></div>
                 <div><dt className="ms-muted text-[11px] font-bold">اهداف</dt><dd className="font-bold">{faNum(filled.length)} هدف</dd></div>
+                <div><dt className="ms-muted text-[11px] font-bold">برنامهٔ بازدید</dt><dd className="font-bold">{plan ? `${faNum(plan.length)} ایستگاه` : '—'}</dd></div>
                 <div><dt className="ms-muted text-[11px] font-bold">افراد مورد ملاقات</dt><dd className="font-bold">{draft.visitees.filter((v) => v.name.trim()).map((v) => v.name).join('، ') || '—'}</dd></div>
                 <div className="sm:col-span-2"><dt className="ms-muted text-[11px] font-bold">مسیرها</dt><dd>{legsSummary}</dd></div>
               </dl>
-              {errors.length === 0 && (basicsErrors().length > 0 || goalErrors().length > 0 || legProblems.length > 0) && (
-                <ul className="mt-4 text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>{[...basicsErrors(), ...goalErrors(), ...legProblems.map((p) => p.text)].map((t) => <li key={t}>• {t}</li>)}</ul>
+              {errors.length === 0 && (basicsErrors().length > 0 || goalErrors().length > 0 || legProblems.length > 0 || planErrors().length > 0) && (
+                <ul className="mt-4 text-[12px] leading-7" style={{ color: 'var(--ms-warn)' }}>{[...basicsErrors(), ...goalErrors(), ...legProblems.map((p) => p.text), ...planErrors()].map((t) => <li key={t}>• {t}</li>)}</ul>
               )}
             </Card>
             <Card className="p-5">

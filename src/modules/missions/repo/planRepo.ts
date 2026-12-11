@@ -1,0 +1,44 @@
+import { supabase } from '../platform'
+import { travelError } from './travelRepo'
+import { DEFAULT_TEMPLATES } from '../lib/planDefaults'
+import type { CheckItem, ItemStatus, PlanItem, PlanStation, PlanTemplate } from '../lib/visitPlan'
+
+const fail = (e: { message: string } | null) => { if (e) throw travelError(e) }
+
+type TplRow = { key: string; discipline: string; visit_types: string[]; title: string; description: string; stations: PlanStation[]; active: boolean; sort: number; owner_ids: string[] }
+const tplOf = (r: TplRow): PlanTemplate => ({ key: r.key, discipline: r.discipline, visitTypes: r.visit_types ?? [], title: r.title, description: r.description, stations: r.stations ?? [], active: r.active, sort: r.sort, ownerIds: r.owner_ids ?? [] })
+
+/** The templates kept in the database; the ones written with the system while there are none yet (`fromDefaults`). */
+export async function loadTemplates(): Promise<{ templates: PlanTemplate[]; fromDefaults: boolean }> {
+  const { data, error } = await supabase.from('ms_plan_templates').select('*').order('sort')
+  if (error || !data?.length) return { templates: DEFAULT_TEMPLATES, fromDefaults: true }
+  return { templates: (data as TplRow[]).map(tplOf), fromDefaults: false }
+}
+export async function saveTemplate(t: PlanTemplate): Promise<void> {
+  const { error } = await supabase.from('ms_plan_templates').upsert({ key: t.key, discipline: t.discipline, visit_types: t.visitTypes, title: t.title, description: t.description, stations: t.stations, active: t.active, sort: t.sort, owner_ids: t.ownerIds, updated_at: new Date().toISOString() })
+  fail(error)
+}
+export async function deleteTemplate(key: string): Promise<void> { fail((await supabase.from('ms_plan_templates').delete().eq('key', key)).error) }
+/** the system's templates written to the database (only the missing ones; an edited template is never overwritten) */
+export async function seedTemplates(): Promise<number> {
+  const { data } = await supabase.from('ms_plan_templates').select('key')
+  const have = new Set(((data ?? []) as { key: string }[]).map((r) => r.key))
+  const missing = DEFAULT_TEMPLATES.filter((t) => !have.has(t.key))
+  for (const t of missing) await saveTemplate(t)
+  return missing.length
+}
+
+type ItemRow = { id: string; day: string; start_time: string; minutes: number; title: string; station_key: string; template_key: string; guidance: string; checklist: CheckItem[]; evidence: string[]; status: ItemStatus; note: string; added_on_trip: boolean }
+export async function loadPlan(missionId: string): Promise<PlanItem[]> {
+  const { data, error } = await supabase.from('ms_plan_items').select('*').eq('mission_id', missionId).order('day').order('position')
+  fail(error)
+  return ((data ?? []) as ItemRow[]).map((r) => ({ id: r.id, day: r.day, startTime: r.start_time, minutes: r.minutes, title: r.title, stationKey: r.station_key, templateKey: r.template_key, guidance: r.guidance, checklist: r.checklist ?? [], evidence: r.evidence ?? [], status: r.status, note: r.note, addedOnTrip: r.added_on_trip }))
+}
+/** the whole plan in one call (existing stations keep their results) */
+export async function savePlan(missionId: string, items: PlanItem[]): Promise<void> {
+  const payload = items.map((i) => ({ id: i.id ?? null, day: i.day, startTime: i.startTime, minutes: i.minutes, title: i.title, stationKey: i.stationKey, templateKey: i.templateKey, guidance: i.guidance, checklist: i.checklist, evidence: i.evidence }))
+  fail((await supabase.rpc('ms_save_plan', { p_mission: missionId, p_items: payload })).error)
+}
+export async function saveItemResult(id: string, status: ItemStatus, note?: string, checklist?: CheckItem[]): Promise<void> {
+  fail((await supabase.rpc('ms_plan_item_result', { p_item: id, p_status: status, p_note: note ?? null, p_checklist: checklist ?? null })).error)
+}

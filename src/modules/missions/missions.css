@@ -919,3 +919,41 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-claim-steps li.is-now { color: var(--ms-accent); box-shadow: inset 0 0 0 1.5px var(--ms-accent); }
 .ms-claim-steps li.is-now::before { background: var(--ms-accent); color: #fff; }
 .ms-claim-num { width: 64px; margin-inline: auto; text-align: center; padding: 4px 6px; }
+
+/* ── visit plan («برنامهٔ بازدید») ── */
+.ms-plan { display: flex; flex-direction: column; gap: 14px; }
+.ms-plan-tpl { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr) auto; gap: 10px 14px; align-items: end; padding: 12px 14px; border-radius: 14px; background: var(--ms-panel-2); border: 1px solid var(--ms-line); }
+.ms-plan-tpl-pick { display: grid; gap: 4px; }
+.ms-plan-tpl p { margin: 0; align-self: center; }
+.ms-plan-empty { display: flex; gap: 10px; align-items: center; padding: 18px; border-radius: 14px; border: 1px dashed var(--ms-line-2); color: var(--ms-ink-2, inherit); font-size: 12.5px; }
+.ms-plan-empty p { margin: 0; }
+.ms-plan-day { display: flex; flex-direction: column; gap: 6px; }
+.ms-plan-day > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-bottom: 4px; border-bottom: 2px solid var(--ms-accent); font-size: 12.5px; }
+.ms-plan-day > header b { font-size: 14px; }
+.ms-plan-row { border: 1px solid var(--ms-line); border-radius: 12px; padding: 8px 10px; background: var(--ms-panel); }
+.ms-plan-row.is-open { border-color: color-mix(in srgb, var(--ms-accent) 45%, var(--ms-line)); }
+.ms-plan-main { display: grid; grid-template-columns: 74px minmax(0, 1fr) 132px 92px auto; gap: 8px; align-items: center; }
+.ms-plan-time { text-align: center; font-variant-numeric: tabular-nums; }
+.ms-plan-title { font-weight: 700; }
+.ms-plan-tools { display: inline-flex; gap: 2px; }
+.ms-plan-peek { margin: 4px 0 0; font-size: 11.5px; color: var(--ms-muted, #64748b); padding-inline-start: 82px; }
+.ms-plan-more { display: grid; gap: 10px; margin-top: 10px; }
+.ms-plan-more label { display: grid; gap: 4px; font-size: 11.5px; font-weight: 700; }
+.ms-plan-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ms-plan-add .ms-select { width: auto; min-width: 220px; }
+.ms-plan-check { margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.9; color: var(--ms-warn); }
+.ms-plan-check .bad { color: var(--ms-bad); }
+@media (max-width: 720px) {
+  .ms-plan-tpl { grid-template-columns: minmax(0, 1fr); }
+  .ms-plan-main { grid-template-columns: 70px minmax(0, 1fr); }
+  .ms-plan-min, .ms-plan-dayp { grid-column: span 1; }
+  .ms-plan-tools { grid-column: 1 / -1; justify-content: flex-end; }
+  .ms-plan-peek { padding-inline-start: 0; }
+}
+.ms-tpl-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.ms-tpl-tabs button { display: grid; gap: 2px; text-align: right; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--ms-line); background: var(--ms-panel); font: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer; color: inherit; }
+.ms-tpl-tabs button small { font-weight: 500; font-size: 11px; color: var(--ms-muted); }
+.ms-tpl-tabs button.is-on { border-color: var(--ms-accent); box-shadow: 0 0 0 1px var(--ms-accent) inset; }
+.ms-tpl-st { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.ms-tpl-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: var(--ms-panel-2); }
+@media (max-width: 640px) { .ms-tpl-st { grid-template-columns: auto minmax(0, 1fr); } }

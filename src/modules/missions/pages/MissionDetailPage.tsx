@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, CalendarDays, History, MapPin, Pencil, Undo2 } from 'lucide-react'
+import { ArrowRight, CalendarDays, ClipboardList, History, MapPin, Pencil, Undo2 } from 'lucide-react'
 import { useMissionStore } from '../store/useMissionStore'
 import { useNav } from '../nav'
 import { faNum, missionDays, shamsiLong, timeAgoFa } from '../lib/fa'
@@ -9,6 +9,7 @@ import { TravelLog, previousStatus } from '../components/travel/TravelSection'
 import { MissionFlow } from '../components/flow/MissionFlow'
 import { useTravelStore } from '../store/useTravelStore'
 import { EVENT_LABEL, MISSION_STATUS_LABEL, VISIT_TYPE_LABEL } from '../types'
+import { PlanEditor } from '../components/plan/PlanEditor'
 
 /**
  * The mission page is its document flow: a short header, the step bar (each step icon opens its paper to sign, return
@@ -21,6 +22,7 @@ export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
   const openMission = useMissionStore((s) => s.openMission)
   const transition = useMissionStore((s) => s.transition)
   const requests = useTravelStore((s) => (s.missionId === id ? s.data?.requests.length ?? 0 : 0))
+  const companions = useTravelStore((s) => (s.missionId === id ? s.data?.participants ?? null : null))
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -39,6 +41,10 @@ export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
   const days = missionDays(m.startDate, m.endDate)
   const corrector = (isAdmin || isAA) && !['draft', 'cancelled', 'rejected'].includes(m.status)
   const prev = previousStatus(m, requests > 0)
+  // the plan: the applicant while the request is open, the executive while approving, the team during the trip
+  const trip = ['ticketing', 'approved', 'debrief', 'revision_requested'].includes(m.status)
+  const isTeam = isReq || !!companions?.some((p) => p.userId === user?.id)
+  const canPlan = isAdmin || (['draft', 'returned'].includes(m.status) && isReq) || (m.status === 'pending_approval' && isMgr) || (trip && (isTeam || m.approverId === user?.id))
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
@@ -75,6 +81,11 @@ export function MissionDetailPage({ id, open }: { id: string; open?: number }) {
 
         <div className="mt-5"><MissionFlow bundle={bundle} autoOpen={open} who={{ isReq, isMgr, isAA, isSup: isAA || !!user?.isSupport, isAdmin }} /></div>
       </Card>
+
+      <details className="ms-card p-4" open={['pending_approval', 'ticketing', 'approved', 'debrief'].includes(m.status)}>
+        <summary className="flex cursor-pointer items-center gap-2 text-[13px] font-extrabold"><ClipboardList size={15} aria-hidden /> برنامهٔ بازدید</summary>
+        <div className="mt-3"><PlanEditor missionId={m.id} discipline={m.discipline} visitType={m.visitType} start={m.startDate} end={m.endDate} editable={canPlan} /></div>
+      </details>
 
       <details className="ms-card p-4">
         <summary className="flex cursor-pointer items-center gap-2 text-[13px] font-extrabold"><History size={15} aria-hidden /> سوابق و تاریخچه{corrector ? ' · ابزار اصلاح' : ''}</summary>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BarChart3, Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, Plus, Sparkles, Users } from 'lucide-react'
+import { BarChart3, Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, Plus, Route, Sparkles, Users } from 'lucide-react'
 import { BUILD_ID, ModuleHeaderActions, StorageErrorBanner, useDeepLinkStore } from './platform'
 import { useMissionStore } from './store/useMissionStore'
 import { useMsTheme } from './store/useMsTheme'
@@ -16,6 +16,7 @@ import { SummaryPage } from './pages/SummaryPage'
 import { ReportPage } from './pages/ReportPage'
 import { FindingsPage } from './pages/FindingsPage'
 import { QuestionSetsPage } from './pages/QuestionSetsPage'
+import { PlanTemplatesPage } from './pages/PlanTemplatesPage'
 import { RolesPage } from './pages/RolesPage'
 import { AllowanceRulesPage } from './pages/AllowanceRulesPage'
 import { CostReportPage } from './pages/CostReportPage'
@@ -36,6 +37,7 @@ const NAV: { key: View['kind']; label: string; icon: typeof LayoutDashboard; vie
   { key: 'dashboard', label: 'داشبورد', icon: LayoutDashboard, view: { kind: 'dashboard' } },
   { key: 'list', label: 'مأموریت‌ها', icon: ClipboardList, view: { kind: 'list' } },
   { key: 'findings', label: 'یافته‌ها', icon: FileSearch, view: { kind: 'findings' } },
+  { key: 'plans', label: 'الگوهای بازدید', icon: Route, view: { kind: 'plans' } },
   { key: 'sets', label: 'سؤال‌ها', icon: ListTree, view: { kind: 'sets' } },
   { key: 'roles', label: 'نقش‌ها', icon: Users, view: { kind: 'roles' }, adminOnly: true },
   { key: 'costs', label: 'گزارش هزینه‌ها', icon: BarChart3, view: { kind: 'costs' }, staff: true },
@@ -173,6 +175,8 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
             <CostReportPage />
           ) : view.kind === 'rules' ? (
             <AllowanceRulesPage />
+          ) : view.kind === 'plans' ? (
+            <PlanTemplatesPage />
           ) : view.kind === 'print' ? (
             <PrintPage id={view.id} doc={view.doc} req={view.req} />
           ) : (
