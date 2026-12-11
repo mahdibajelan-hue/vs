@@ -957,3 +957,29 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-tpl-st { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
 .ms-tpl-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: var(--ms-panel-2); }
 @media (max-width: 640px) { .ms-tpl-st { grid-template-columns: auto minmax(0, 1fr); } }
+
+/* ---------- top section bar (own centered row under the header) ---------- */
+.ms-topnav { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 14px; background: var(--ms-panel-2); border: 1px solid var(--ms-line-2); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.ms-topnav::-webkit-scrollbar { display: none; }
+.ms-topnav-hover, .ms-topnav-active { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 10px; pointer-events: none; transition: transform 320ms cubic-bezier(0.23, 1, 0.32, 1), width 320ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms ease; will-change: transform; }
+.ms-topnav-hover { background: color-mix(in srgb, var(--ms-accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ms-accent) 35%, transparent); }
+.ms-topnav-active { background: var(--ms-accent); box-shadow: 0 6px 16px -8px var(--ms-accent); }
+.ms-topnav-btn { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 10px; padding: 7px 14px; font-size: 12.5px; font-weight: 700; color: var(--ms-ink-2, var(--ms-muted)); transition: color 200ms ease, transform 160ms ease-out; }
+.ms-topnav-btn:hover { color: var(--ms-ink); }
+.ms-topnav-btn.is-on { color: var(--ms-accent-ink); }
+.ms-topnav-btn:active { transform: scale(0.97); }
+.ms-topnav-btn:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .ms-topnav-hover, .ms-topnav-active { transition: opacity 120ms linear; } }
+
+/* ---------- cost report: BI tiles ---------- */
+.ms-bi { display: flex; flex-direction: column; gap: 12px; }
+.ms-bi-insights { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.ms-bi-insight { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--ms-panel); border: 1px solid var(--ms-line-2); border-inline-start: 3px solid var(--tone); }
+.ms-bi-insight-ic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.ms-bi-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ms-bi-tile { min-width: 0; padding: 14px; border-radius: 16px; background: var(--ms-panel); border: 1px solid var(--ms-line-2); }
+.ms-bi-tile.is-wide { grid-column: 1 / -1; }
+.ms-bi-tile .recharts-legend-item-text { margin-inline-start: 4px; }
+.ms-bi-tile .recharts-surface:focus, .ms-bi-tile .recharts-wrapper:focus, .ms-bi-tile svg:focus { outline: none; }
+@media (max-width: 760px) { .ms-bi-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1180px) { .ms-bi-tile.is-wide:not(.is-full) { grid-column: span 1; } }

@@ -372,11 +372,12 @@ export async function deleteRateYear(year: number): Promise<void> {
 export interface CostRow {
   missionId: string; code: string; startDate: string; endDate: string; status: string
   participantId: string; userId: string | null; name: string; days: number; amounts: Amounts | null; total: number | null; approved: boolean
+  destination: string; visitType: string
 }
 export async function loadCostReport(nameOf: (userId: string) => string | undefined): Promise<CostRow[]> {
   const [al, ms, ps] = await Promise.all([
     supabase.from('ms_allowances').select('mission_id, participant_id, final, amounts, total, status'),
-    supabase.from('ms_missions').select('id, code, start_date, end_date, status').in('status', ['ready_for_claim', 'claimed']),
+    supabase.from('ms_missions').select('id, code, start_date, end_date, status, destination, destination_city, visit_type').in('status', ['ready_for_claim', 'claimed']),
     supabase.from('ms_participants').select('id, mission_id, user_id, full_name'),
   ])
   fail(al.error); fail(ms.error)
@@ -391,6 +392,7 @@ export async function loadCostReport(nameOf: (userId: string) => string | undefi
       participantId: a.participant_id, userId, name: (userId && nameOf(userId)) || p?.full_name || '—',
       days: Number(a.final?.days ?? 0), amounts: a.amounts && Object.keys(a.amounts).length ? (a.amounts as Amounts) : null,
       total: a.total == null ? null : Number(a.total), approved: a.status === 'approved' && m.status === 'claimed',
+      destination: String(m.destination_city || m.destination || '—'), visitType: String(m.visit_type ?? ''),
     }
   })
 }

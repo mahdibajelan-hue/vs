@@ -5,6 +5,7 @@ import { jalaliMonth, jalaliYear, rial } from '../lib/claim'
 import { todayIso } from '../lib/fa'
 import { loadCostReport, type CostRow } from '../repo/travelRepo'
 import { Card, SectionHead } from '../components/ui'
+import { CostCharts } from '../components/CostCharts'
 
 const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند']
 const fa = (s: string | number) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
@@ -31,12 +32,11 @@ export function CostReportPage() {
   }, [people])
 
   const years = useMemo(() => [...new Set([...(rows ?? []).map((r) => jalaliYear(r.startDate)).filter((y): y is number => !!y), year])].sort((a, b) => b - a), [rows, year])
+  const shown = useMemo(() => (rows ?? []).filter((r) => jalaliYear(r.startDate) === year && (!onlyApproved || r.approved) && (!month || (jalaliMonth(r.startDate) ?? 1) === month)), [rows, year, month, onlyApproved])
   const persons = useMemo(() => {
     const map = new Map<string, PersonRow>()
-    for (const r of rows ?? []) {
-      if (jalaliYear(r.startDate) !== year || (onlyApproved && !r.approved)) continue
+    for (const r of shown) {
       const mo = jalaliMonth(r.startDate) ?? 1
-      if (month && mo !== month) continue
       const key = r.userId ?? `p:${r.name}`
       const p = map.get(key) ?? { key, name: r.name, missions: new Set(), days: 0, byMonth: Array(12).fill(0), money: { meals: 0, lodging: 0, transfer: 0, tickets: 0, total: 0 }, unpriced: 0 }
       p.missions.add(r.missionId)
@@ -50,7 +50,7 @@ export function CostReportPage() {
       map.set(key, p)
     }
     return [...map.values()].sort((a, b) => b.money.total - a.money.total || b.days - a.days)
-  }, [rows, year, month, onlyApproved])
+  }, [shown])
   const sum = (f: (p: PersonRow) => number) => persons.reduce((s, p) => s + f(p), 0)
   const total = sum((p) => p.money.total), allDays = sum((p) => p.days)
 
@@ -87,6 +87,8 @@ export function CostReportPage() {
           ))}
         </div>
       </Card>
+
+      {shown.length > 0 && <CostCharts rows={shown} month={month} />}
 
       <Card className="p-4">
         <SectionHead eyebrow={month ? MONTHS[month - 1] : `سال ${fa(year)}`} title="به تفکیک افراد" />

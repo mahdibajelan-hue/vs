@@ -5,6 +5,7 @@ import { useMissionStore } from './store/useMissionStore'
 import { useMsTheme } from './store/useMsTheme'
 import type { MissionRepo } from './repo/types'
 import { NavContext, type View } from './nav'
+import { TopNav } from './components/TopNav'
 import { ErrorBanner } from './components/ui'
 import { PhotoPrompt } from './components/PhotoPrompt'
 import { DashboardPage } from './pages/DashboardPage'
@@ -119,13 +120,9 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
             </span>
           </button>
 
-          <nav className="order-3 hidden items-center gap-1 rounded-xl p-1 md:order-none md:flex" style={{ background: 'var(--ms-panel-2)', border: '1px solid var(--ms-line-2)' }} aria-label="بخش‌ها">
-            {nav.map((n) => (
-              <button key={n.key} onClick={() => go(n.view)} className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition-colors ${section === n.key ? '' : 'ms-ink2 hover:text-[var(--ms-ink)]'}`} style={section === n.key ? { background: 'var(--ms-accent)', color: 'var(--ms-accent-ink)' } : undefined} aria-current={section === n.key ? 'page' : undefined}>
-                <n.icon size={14} aria-hidden /> {n.label}
-              </button>
-            ))}
-          </nav>
+          <div className="ms-topnav-row order-3 hidden basis-full justify-center md:flex">
+            <TopNav items={nav} current={section} onGo={go} />
+          </div>
 
           <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
             {ai.enhanced && (
