@@ -64,3 +64,5 @@ supabase/missions/013_plan_notes.sql
 supabase/missions/014_bale_trip.sql
 supabase/missions/015_bot_settings.sql
 supabase/missions/016_station_reports.sql
+supabase/missions/017_station_findings.sql
+supabase/missions/018_added_on_trip.sql

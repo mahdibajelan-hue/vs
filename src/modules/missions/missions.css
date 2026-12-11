@@ -1101,3 +1101,13 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-st-foot .ms-btn-primary { flex: 1 1 200px; min-height: 46px; }
 .ms-cal-badge { position: absolute; top: 4px; inset-inline-end: 6px; padding: 0 7px; border-radius: 99px; font-size: 9.5px; font-weight: 700; line-height: 16px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--ms-panel)); }
 .ms-cal-badge.is-todo { color: var(--ms-accent); background: transparent; border: 1px dashed color-mix(in srgb, var(--ms-accent) 55%, transparent); }
+
+/* ---------- plan adherence (dashboard) ---------- */
+.ms-pa-kpis { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.ms-pa-kpi { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--ms-panel-2); border: 1px solid var(--ms-line); color: var(--ms-muted); }
+.ms-pa-kpi b { font-size: 20px; font-weight: 900; color: var(--ms-ink); line-height: 1.3; }
+.ms-pa-kpi span { font-size: 11px; }
+.ms-pa-kpi.is-main { background: color-mix(in srgb, var(--ms-accent) 12%, var(--ms-panel)); border-color: color-mix(in srgb, var(--ms-accent) 40%, transparent); color: var(--ms-accent); }
+.ms-pa-sev { display: flex; gap: 3px; margin-top: 10px; height: 24px; border-radius: 8px; overflow: hidden; }
+.ms-pa-sev span { --tone: var(--ms-accent); display: grid; place-items: center; min-width: 52px; padding: 0 6px; font-size: 10.5px; font-weight: 800; white-space: nowrap; color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, var(--ms-panel)); }
+.ms-pa-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: var(--ms-panel-2); font-size: 12.5px; }

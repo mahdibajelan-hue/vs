@@ -7,6 +7,7 @@ import { buildReport, liveFindings } from '../lib/reportBuilder'
 import { scoreReport } from '../lib/qualityScore'
 import { faNum } from '../lib/fa'
 import { Card, Field, Meter, Pill, SectionHead } from '../components/ui'
+import { StationResults } from '../components/plan/StationResults'
 import { FindingCard } from '../components/FindingCard'
 import { ReportPaper } from '../components/ReportPaper'
 import { IntegrityPanel } from '../components/IntegrityPanel'
@@ -106,6 +107,8 @@ export function ReportPage({ id }: { id: string }) {
               ))}
             </ul>
           </Card>
+
+          <StationResults missionId={id} />
 
           {isMgr && (bundle.audit.length > 0 || bundle.findings.some((f) => f.confidential)) && <IntegrityPanel audit={bundle.audit} findings={bundle.findings} compact />}
 

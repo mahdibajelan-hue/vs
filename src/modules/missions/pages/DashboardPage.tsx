@@ -8,6 +8,7 @@ import { nextStepFor, STEPS, stepIndex } from '../lib/workflow'
 import { faNum, shamsi } from '../lib/fa'
 import { Avatar, Card, EmptyState, Kpi, Meter, Pill, SectionHead, SeverityDot, StatusPill } from '../components/ui'
 import { NewMissionButton } from '../components/NewMissionButton'
+import { PlanAdherenceCard } from '../components/plan/PlanAdherenceCard'
 import { MISSION_STATUS_LABEL } from '../types'
 import type { PortfolioData } from '../repo/types'
 import { pressable } from '../../../lib/pressable'
@@ -303,6 +304,7 @@ export function DashboardPage() {
         </div>
         <p className="ms-muted mt-2 text-[11px]">وضعیت‌ها: {ACTIVE_STATUSES.slice(0, 3).map((s) => MISSION_STATUS_LABEL[s]).join('، ')} …</p>
       </Card>
+      <PlanAdherenceCard missionIds={data.missions.map((m) => m.id)} />
       {user?.isAdmin && data.missions.some((m) => m.locationDetail === DEMO_MARKER) && (
         <p className="ms-muted text-center text-[11.5px]">
           برخی مأموریت‌ها داده نمونه هستند.{' '}

@@ -20,7 +20,7 @@ import { MsModal } from '../components/MsModal'
 import { AnswerForm } from '../components/AnswerForm'
 import { extrasOf, filledCount, textOf, valuesFrom } from '../lib/answerForm'
 import { isReported, stationLine, stationPrefill } from '../lib/stationReport'
-import { loadPlan, syncStationEvidence } from '../repo/planRepo'
+import { loadPlan, syncStationEvidence, syncStationFindings } from '../repo/planRepo'
 import type { PlanItem } from '../lib/visitPlan'
 
 type Pane = 'chat' | 'ledger' | 'topics'
@@ -87,10 +87,10 @@ export function InterviewPage({ id }: { id: string }) {
   // the station reports of the trip: they pre-fill the report, and their photos join the mission's evidence
   const [stations, setStations] = useState<PlanItem[]>([])
   useEffect(() => {
-    openMission(id)
     loadTravel(id)
     loadPlan(id).then(setStations).catch(() => setStations([]))
-    syncStationEvidence(id).catch(() => 0)
+    // the problems of the stations become findings (and their photos evidence) before the report is read
+    Promise.all([syncStationEvidence(id), syncStationFindings(id)]).catch(() => 0).finally(() => openMission(id))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 

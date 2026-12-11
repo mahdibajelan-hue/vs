@@ -38,7 +38,7 @@ console.log('station report ok')
   const pr = stationPrefill('progress', 'پیشرفت واقعی (درصد): \nپیشرفت برنامه‌ای در همین زمان (درصد): \nفعالیت‌ها یا بخش‌های عقب‌تر از برنامه (به همراه میزان انحراف): ', items)
   assert.ok(pr.includes('پیشرفت واقعی (درصد): 42')); assert.ok(pr.includes('(درصد): 50')); assert.ok(pr.includes('انحراف): جوشکاری ۸٪ عقب'))
   const ir = stationPrefill('issues_risks', 'نگرانی، مانع یا ریسکی که دیدید (اثر بر زمان، هزینه، کیفیت یا قرارداد): ', items)
-  assert.ok(ir.includes('نشتی شیر (شدت زیاد — بازدید جبهه‌ها)')); assert.ok(ir.includes('حفاظ ترانشه (شدت متوسط')); assert.ok(ir.includes('«بازدید جبهه‌ها» ناقص ماند: باران'))
+  assert.ok(!ir.includes('نشتی شیر'), 'problems are findings, not text'); assert.ok(ir.includes('«بازدید جبهه‌ها» ناقص ماند: باران'))
   const ac = stationPrefill('actions', 'اقدام ۱: \nمسئول: \nمهلت (تاریخ): \n\nاقدام ۲: \nمسئول: \nمهلت (تاریخ): \n\nپیشنهاد: ', items)
   assert.equal(ac.split('\n').slice(0, 7).join('|'), 'اقدام ۱: ارسال برنامهٔ جبرانی|مسئول: پیمانکار|مهلت (تاریخ): ۲۰ آذر||اقدام ۲: تسریع شیرآلات|مسئول: خرید|مهلت (تاریخ): ')
   // nothing reported yet: the template is left alone

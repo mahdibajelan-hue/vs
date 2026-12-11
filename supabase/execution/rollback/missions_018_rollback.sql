@@ -1,0 +1,1 @@
+-- rollback of missions 018: ms_save_plan as in 013 (re-run supabase/missions/013_plan_notes.sql); the corrected flags stay.

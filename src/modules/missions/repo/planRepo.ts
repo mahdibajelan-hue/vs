@@ -68,3 +68,20 @@ export async function syncStationEvidence(missionId: string): Promise<number> {
   if (error) return 0
   return Number(data ?? 0)
 }
+/** the problems of the station reports become findings of the mission (once each) — called when the final report is opened */
+export async function syncStationFindings(missionId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('ms_station_findings_sync', { p_mission: missionId })
+  if (error) return 0
+  return Number(data ?? 0)
+}
+
+/** the stations of many missions at once (the managers' view of plan adherence), only what the reader may see */
+export async function loadPlanRows(missionIds: string[]): Promise<import('../lib/planInsights').PlanRow[]> {
+  const out: import('../lib/planInsights').PlanRow[] = []
+  for (let i = 0; i < missionIds.length; i += 150) {
+    const { data, error } = await supabase.from('ms_plan_items').select('mission_id, title, status, checklist, note, added_on_trip, template_key, report').in('mission_id', missionIds.slice(i, i + 150)).limit(5000)
+    fail(error)
+    for (const r of (data ?? []) as Record<string, unknown>[]) out.push({ missionId: r.mission_id as string, title: r.title as string, status: r.status as ItemStatus, checklist: (r.checklist as CheckItem[]) ?? [], note: (r.note as string) ?? '', addedOnTrip: !!r.added_on_trip, templateKey: (r.template_key as string) ?? '', report: (r.report as StationReport) ?? {} })
+  }
+  return out
+}

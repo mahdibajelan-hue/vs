@@ -126,10 +126,9 @@ export function stationPrefill(topicKey: string, template: string, items: Report
     fillEmpty(lines, 'فعالیت‌ها یا بخش‌های عقب‌تر', ans('deviation').join('؛ '))
   }
   if (topicKey === 'issues_risks') {
-    const sev: Record<Severity, string> = { low: 'شدت کم', medium: 'شدت متوسط', high: 'شدت زیاد', critical: 'بحرانی' }
-    const issues = live.flatMap((x) => stationIssues(x).map((i) => `${i.text} (${sev[i.severity]} — ${x.title})`))
+    // the problems themselves are already findings of the mission (ms_station_findings_sync): only the reasons go here
     const reasons = live.filter((x) => (x.status === 'partial' || x.status === 'not_done') && x.report?.reason?.trim()).map((x) => `«${x.title}» ${x.status === 'partial' ? 'ناقص ماند' : 'انجام نشد'}: ${x.report!.reason!.trim()}`)
-    fillEmpty(lines, 'نگرانی، مانع یا ریسک', [...issues, ...reasons].join('؛ '))
+    fillEmpty(lines, 'نگرانی، مانع یا ریسک', reasons.join('؛ '))
   }
   if (topicKey === 'actions') {
     const acts = live.flatMap((x) => x.report?.actions ?? []).filter((a) => a.what.trim())
