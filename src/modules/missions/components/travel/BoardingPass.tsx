@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bus, Car, Download, Loader2, MessageCircle, Plane, Share2, TrainFront, type LucideIcon } from 'lucide-react'
+import { Bus, Car, CheckCircle2, Download, Loader2, MessageCircle, Plane, Share2, TrainFront, type LucideIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { faNum, shamsiLong } from '../../lib/fa'
-import { DIRECTION_LABEL, isTicketed, TRANSPORT_LABEL, type Leg, type Participant, type Ticket } from '../../lib/travel'
+import { DIRECTION_LABEL, isTicketed, TRANSPORT_LABEL, type Direction, type Leg, type Participant, type Ticket } from '../../lib/travel'
 import { baleSendPhoto, loadCarrierLogos, type TravelData } from '../../repo/travelRepo'
 import type { Mission } from '../../types'
 import { faTime } from './inputs'
@@ -63,7 +63,7 @@ function useLogos(): Map<string, string> {
 }
 
 /** every pass of these legs: one per traveller on a ticketed leg (with a ticket), one per car leg */
-export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs: Leg[] }) {
+export function BoardingPasses({ m, t, legs, review = null, onSent }: { m: Mission; t: TravelData; legs: Leg[]; review?: Direction[] | null; onSent?: () => void }) {
   const logos = useLogos()
   const nodes = useRef(new Map<string, HTMLDivElement>())
   const passes: PassData[] = []
@@ -87,11 +87,11 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
   const all = passes.every((p) => picked.has(p.key))
 
   /** each card goes to the applicant and to the traveller on it (when they have an account) */
-  async function sendPicked() {
+  async function sendPicked(keys: Set<string> = picked) {
     setBusy(true); setReport(null)
     const sent = new Map<string, number>(), missing = new Set<string>(), greeted = new Set<string>()
     try {
-      for (const d of passes.filter((p) => picked.has(p.key))) {
+      for (const d of passes.filter((p) => keys.has(p.key))) {
         const el = nodes.current.get(d.key)
         if (!el) continue
         const to = [...new Set([m.requesterId, ...(d.person.userId ? [d.person.userId] : [])])]
@@ -102,18 +102,32 @@ export function BoardingPasses({ m, t, legs }: { m: Mission; t: TravelData; legs
         r.notLinked.forEach((n) => missing.add(n))
       }
       const got = [...sent].map(([n, k]) => `${n} (${faNum(k)} کارت)`).join('، ')
+      if (sent.size > 0) onSent?.()
       setReport({ ok: sent.size > 0, text: [got && `در بله فرستاده شد برای: ${got}.`, missing.size ? `${[...missing].join('، ')} هنوز حساب بله را وصل نکرده‌اند.` : ''].filter(Boolean).join(' ') || 'کارتی فرستاده نشد.' })
     } catch (e) {
       setReport({ ok: false, text: e instanceof Error ? e.message : String(e) })
     } finally { setBusy(false) }
   }
 
+  // the cards of the tickets support has just recorded: checked against the tickets before anything goes to Bale
+  const fresh = review ? passes.filter((p) => review.includes(p.leg.direction)) : []
   return (
     <section aria-label="کارت‌های سفر">
+      {fresh.length > 0 && (
+        <div className="ms-review" role="region" aria-label="پیش‌نمایش پیش از ارسال">
+          <div className="min-w-0">
+            <b className="text-[13.5px]">پیش‌نمایش پیش از ارسال به بله</b>
+            <p className="ms-ink2 text-[12px] leading-6">نام مسافر، تاریخ، ساعت، شرکت و شمارهٔ {faNum(fresh.length)} کارت زیر را با اصل بلیت تطبیق دهید. پس از تأیید، پیام «همکار گرامی، سلام» و کارت‌ها برای متقاضی و هر مسافر فرستاده می‌شود.</p>
+          </div>
+          <button className="ms-btn ms-btn-primary" disabled={busy} onClick={() => sendPicked(new Set(fresh.map((p) => p.key)))}>
+            {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <CheckCircle2 size={15} aria-hidden />} اطلاعات صحیح است، ارسال شود
+          </button>
+        </div>
+      )}
       <div className="ms-passbar">
         <b className="text-[13.5px]">کارت‌های سفر ({faNum(passes.length)})</b>
         <label className="ms-passbar-all"><input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(passes.map((p) => p.key)))} /> انتخاب همه</label>
-        <button className="ms-btn ms-btn-primary ms-btn-sm" disabled={busy || picked.size === 0} onClick={sendPicked}>
+        <button className="ms-btn ms-btn-primary ms-btn-sm" disabled={busy || picked.size === 0} onClick={() => sendPicked()}>
           {busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <MessageCircle size={13} aria-hidden />} ارسال {faNum(picked.size)} کارت به بله
         </button>
         <span className="ms-muted text-[11px]">هر کارت برای متقاضی و برای خود مسافر فرستاده می‌شود.</span>

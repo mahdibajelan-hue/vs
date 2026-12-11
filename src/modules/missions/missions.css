@@ -991,3 +991,7 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-btn-cta:active { transform: scale(0.97); }
 .ms-btn-cta:focus-visible { outline: 2px solid #fb923c; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .ms-btn-cta, .ms-btn-cta:hover { transition: none; transform: none; } }
+
+/* ---------- travel cards: check before sending to Bale ---------- */
+.ms-review { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--ms-good) 9%, var(--ms-panel)); border: 1px solid color-mix(in srgb, var(--ms-good) 40%, transparent); }
+.ms-review > div { flex: 1 1 280px; }

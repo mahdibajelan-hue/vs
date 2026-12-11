@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileSignature, Loader2, Pencil, Play, Printer, Send, Trash2, Undo2, X } from 'lucide-react'
 import { useNav } from '../../nav'
 import { useMissionStore } from '../../store/useMissionStore'
@@ -9,7 +9,7 @@ import { calculateFor, DIRECTION_LABEL, missingTickets } from '../../lib/travel'
 import { claimAmounts, hasClaim } from '../../lib/claim'
 import { faNum, shamsi } from '../../lib/fa'
 import { tehranToday } from '../../lib/dailyLogs'
-import { baleNotifyIssue, issueTicketRequest, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
+import { issueTicketRequest, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
 import { BaleConnect } from '../travel/BaleConnect'
 import type { MissionBundle, WorkflowAction } from '../../types'
 import { MissionTimeline } from '../MissionTimeline'
@@ -46,6 +46,9 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
   const [pending, setPending] = useState<Act | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
+  // right after support records the tickets: reopen the travel cards as a preview to check and send
+  const [review, setReview] = useState<string | null>(null)
+  const reopen = useRef<{ step: number; req?: string } | null>(null)
   useEffect(() => { loadTravel(m.id) }, [m.id, m.status, loadTravel])
   // arriving from the request form (or a link) with a document to show
   useEffect(() => { if (autoOpen != null) setOpen({ step: autoOpen, el: null }) }, [autoOpen, m.id])
@@ -86,7 +89,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
     setBusy(true)
     const ok = await a.run(reason.trim())
     setBusy(false)
-    if (ok) { setPending(null); setReason(''); await openMission(m.id); setOpen(null) }
+    if (ok) { setPending(null); setReason(''); await openMission(m.id); const next = reopen.current; reopen.current = null; setOpen(next ? { ...next, el: null } : null) }
   }
   const act = (action: WorkflowAction) => (c: string) => transition(action, c, m.id)
   const sign = (step: SignStep, requestId?: string) => async (c: string) => {
@@ -127,11 +130,11 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
       const gaps = t && req ? missingTickets(legs, t.participants, t.tickets) : []
       const carGaps = legs.filter((l) => (l.transport === 'company_car' || l.transport === 'contractor_car') && !l.vehicle.supplier.trim())
       if (req && req.status === 'sent' && isSup) {
-        acts.push({ key: 'issue', label: gaps.length || carGaps.length ? 'ابتدا بلیت / خودرو را ثبت کنید' : 'ثبت شد — اطلاع به متقاضی', icon: <Check size={15} />, primary: true, run: async () => {
+        acts.push({ key: 'issue', label: gaps.length || carGaps.length ? 'ابتدا بلیت / خودرو را ثبت کنید' : 'ثبت شد — پیش‌نمایش و ارسال کارت‌ها', icon: <Check size={15} />, primary: true, run: async () => {
           if (gaps.length || carGaps.length) return false
           const ok = await run(() => issueTicketRequest(req.id, ''))
-          // the applicant also gets the details in Bale when their account is linked (best effort; the kartabl item is the record)
-          if (ok) baleNotifyIssue(req.id).catch(() => undefined)
+          // nothing goes to Bale yet: support first checks the travel cards against the tickets, then sends greeting + cards
+          if (ok) { setReview(req.id); reopen.current = { step: 3, req: req.id } }
           return ok
         } })
         if (req.seq === 1 && m.status === 'ticketing') acts.push({ key: 'ret', label: 'برگشت به متقاضی', icon: <Undo2 size={14} />, reason: 'دلیل برگشت', run: act('return_ticket') })
@@ -150,7 +153,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
               <div className="flex flex-wrap gap-1.5">{requests.map((r) => <button key={r.id} className={`ms-chip ${r.id === req?.id ? 'is-on' : ''}`} onClick={() => setOpen({ step, el: open?.el ?? null, req: r.id })}>فرم {faNum(r.seq)} ({r.directions.map((d) => DIRECTION_LABEL[d]).join(' و ')})</button>)}</div>
             )}
             {/* once booked, the travel step is the travel cards only; the ticket form step keeps its paper */}
-            {t && step === 3 && issuedView && <BoardingPasses m={m} t={t} legs={req ? t.legs.filter((l) => requests.some((r) => r.status === 'issued' && r.directions.includes(l.direction))) : legs} />}
+            {t && step === 3 && issuedView && <BoardingPasses m={m} t={t} legs={req ? t.legs.filter((l) => requests.some((r) => r.status === 'issued' && r.directions.includes(l.direction))) : legs} review={isSup && !!review && review === req?.id ? req.directions : null} onSent={() => setReview(null)} />}
             {t && step === 3 && !issuedView && ((isSup && (req?.status === 'sent' || legacy)) || isAdmin) && (
               <div className="ms-card p-4">
                 <p className="mb-3 text-[13px] font-extrabold">ثبت بلیت یا خودروی هر مسافر</p>

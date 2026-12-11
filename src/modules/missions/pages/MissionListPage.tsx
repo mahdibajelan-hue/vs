@@ -38,17 +38,16 @@ export function MissionListPage({ initialFilter }: { initialFilter?: string }) {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* the request button sits right after the title (the reading start in RTL); search fills the rest of the row */}
+      <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
         <div>
           <p className="ms-eyebrow mb-1">فهرست</p>
           <h1 className="text-[22px] font-black leading-9">مأموریت‌ها</h1>
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
-            <Search size={15} className="ms-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden />
-            <input className="ms-input" style={{ paddingRight: 36 }} placeholder="جستجو: کد، پروژه، نام، مقصد…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="جستجو" />
-          </div>
-          <NewMissionButton />
+        <NewMissionButton />
+        <div className="relative w-full sm:ms-auto sm:w-72">
+          <Search size={15} className="ms-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden />
+          <input className="ms-input" style={{ paddingRight: 36 }} placeholder="جستجو: کد، پروژه، نام، مقصد…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="جستجو" />
         </div>
       </div>
 
