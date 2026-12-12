@@ -1,7 +1,7 @@
 import { useModuleStore } from '../../store/useModuleStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { PortfolioViewButton } from '../../components/common/PortfolioViewButton'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Plus, Bell, CalendarDays, ClipboardCheck, Gauge, ListChecks, Loader2, OctagonAlert, Scale, Settings2, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -14,23 +14,7 @@ import { useIssuesMembersStore } from './store/useIssuesMembersStore'
 import { useIssueWorkStore } from './store/useIssueWorkStore'
 import { useIssueConfigStore } from './store/useIssueConfigStore'
 import { useDecisionStore } from './store/useDecisionStore'
-import { DashboardPage } from './pages/DashboardPage'
-import { ProjectsPage } from './pages/ProjectsPage'
-import { RegisterPage } from './pages/RegisterPage'
-import { TrackingPage } from './pages/TrackingPage'
-import { CalendarPage } from './pages/CalendarPage'
 import { MyWorkPage } from './pages/MyWorkPage'
-import { KpiReportPage } from './pages/KpiReportPage'
-import { ReportPage } from './pages/ReportPage'
-import { WeeklyReportPage } from './pages/WeeklyReportPage'
-import { PortfolioInsightsPage } from './pages/PortfolioInsightsPage'
-import { DecisionsPage } from './pages/DecisionsPage'
-import { KnowledgePage } from './pages/KnowledgePage'
-import { NotificationsPage } from './pages/NotificationsPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { HelpPage } from './pages/HelpPage'
-import { NewIssueModal } from './components/NewIssueModal'
-import { IssueDrawer } from './components/IssueDrawer'
 import { HelpButton } from './components/Help'
 import type { HelpKey } from './lib/help'
 import type { IssueFilter } from './lib/imRegister'
@@ -38,6 +22,63 @@ import './issues.css'
 import { resetModuleScroll, revealTab } from '../../lib/revealTab'
 import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
+
+/**
+ * Each section loads its own code when it is first opened («کارهای من», the landing page, ships with the module), and the rest are
+ * fetched in the background a few seconds after the module is up — so entering the module downloads ~a third of the old single chunk
+ * and switching tabs still finds the code ready.
+ */
+const PAGES = {
+  DashboardPage: () => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+  ProjectsPage: () => import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })),
+  RegisterPage: () => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+  TrackingPage: () => import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })),
+  CalendarPage: () => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })),
+  KpiReportPage: () => import('./pages/KpiReportPage').then((m) => ({ default: m.KpiReportPage })),
+  ReportPage: () => import('./pages/ReportPage').then((m) => ({ default: m.ReportPage })),
+  WeeklyReportPage: () => import('./pages/WeeklyReportPage').then((m) => ({ default: m.WeeklyReportPage })),
+  PortfolioInsightsPage: () => import('./pages/PortfolioInsightsPage').then((m) => ({ default: m.PortfolioInsightsPage })),
+  DecisionsPage: () => import('./pages/DecisionsPage').then((m) => ({ default: m.DecisionsPage })),
+  KnowledgePage: () => import('./pages/KnowledgePage').then((m) => ({ default: m.KnowledgePage })),
+  NotificationsPage: () => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+  SettingsPage: () => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+  HelpPage: () => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })),
+  NewIssueModal: () => import('./components/NewIssueModal').then((m) => ({ default: m.NewIssueModal })),
+  IssueDrawer: () => import('./components/IssueDrawer').then((m) => ({ default: m.IssueDrawer })),
+}
+const DashboardPage = lazy(PAGES.DashboardPage)
+const ProjectsPage = lazy(PAGES.ProjectsPage)
+const RegisterPage = lazy(PAGES.RegisterPage)
+const TrackingPage = lazy(PAGES.TrackingPage)
+const CalendarPage = lazy(PAGES.CalendarPage)
+const KpiReportPage = lazy(PAGES.KpiReportPage)
+const ReportPage = lazy(PAGES.ReportPage)
+const WeeklyReportPage = lazy(PAGES.WeeklyReportPage)
+const PortfolioInsightsPage = lazy(PAGES.PortfolioInsightsPage)
+const DecisionsPage = lazy(PAGES.DecisionsPage)
+const KnowledgePage = lazy(PAGES.KnowledgePage)
+const NotificationsPage = lazy(PAGES.NotificationsPage)
+const SettingsPage = lazy(PAGES.SettingsPage)
+const HelpPage = lazy(PAGES.HelpPage)
+const NewIssueModal = lazy(PAGES.NewIssueModal)
+const IssueDrawer = lazy(PAGES.IssueDrawer)
+let pagesWarmed = false
+function warmPages() {
+  if (pagesWarmed) return
+  pagesWarmed = true
+  const list = Object.values(PAGES)
+  const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback
+  const later = (f: () => void) => (idle ? idle(f, { timeout: 3000 }) : setTimeout(f, 200))
+  let i = 0
+  const next = () => { if (i < list.length) void list[i++]().catch(() => undefined).finally(() => later(next)) }
+  setTimeout(() => later(next), 2500)
+}
+const pageWait = (
+  <div className="im-page" style={{ display: 'grid', gap: 12 }} aria-busy="true">
+    <div className="im-skeleton" style={{ height: 120, borderRadius: 22 }} />
+    <div className="im-skeleton" style={{ height: 320, borderRadius: 18 }} />
+  </div>
+)
 
 export type Tab = 'home' | 'issues' | 'tracking' | 'calendar' | 'mywork' | 'decisions' | 'tower' | 'kpi' | 'insights' | 'notifications' | 'knowledge' | 'projects' | 'report' | 'portfolio' | 'settings' | 'help'
 type DrawerTab = 'overview' | 'tasks' | 'extensions' | 'decisions'
@@ -93,6 +134,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
   // Everything the module needs is requested at once on entry (no waterfall); tasks and decisions are re-read when the
   // number of issues changes afterwards (a new issue may bring template tasks with it).
   useEffect(() => { void fetchDecisions() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
+  useEffect(() => { warmPages() }, [])
   useEffect(() => { if (!cfgLoaded) fetchCfg() }, [cfgLoaded, fetchCfg])
   const seenCount = useRef<number | null>(null)
   useEffect(() => {
@@ -183,6 +225,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
             <div style={{ display: 'flex', justifyContent: 'center' }}><Loader2 size={20} className="animate-spin" style={{ color: 'var(--im-accent)' }} aria-label="در حال بارگذاری" /></div>
           </div>
         ) : (
+          <Suspense fallback={pageWait}>
           <div key={tab + (tab === 'issues' ? registerKey : '') + (tab === 'tower' ? towerView : '') + (tab === 'tracking' ? trackView : '')}>
             {tab === 'mywork' && <MyWorkPage onOpen={openIssue} />}
             {tab === 'issues' && <RegisterPage onSelectIssue={openIssue} onNewIssue={() => openNew()} initialFilter={registerFilter} />}
@@ -205,15 +248,18 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
             {tab === 'settings' && <SettingsPage />}
             {tab === 'help' && <HelpPage />}
           </div>
+          </Suspense>
         )}
       </main>
 
       <button className="im-fab" onClick={() => openNew()} aria-label="مسئلهٔ جدید"><Plus size={26} /></button>
 
+      <Suspense fallback={null}>
       {newIssueProjectId !== null && (
         <NewIssueModal defaultProjectId={newIssueProjectId === 'pick' ? null : newIssueProjectId} onClose={() => setNewIssueProjectId(null)} onCreated={(id) => openIssue(id)} />
       )}
       {selectedIssueId && <IssueDrawer key={selectedIssueId + drawerTab} issueId={selectedIssueId} initialTab={drawerTab} onClose={() => setSelectedIssueId(null)} />}
+      </Suspense>
     </div>
   )
 }

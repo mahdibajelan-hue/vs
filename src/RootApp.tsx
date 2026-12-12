@@ -89,13 +89,37 @@ const DeliveryApp = lazy(moduleLoaders.DeliveryApp)
 const StatementsApp = lazy(moduleLoaders.StatementsApp)
 const SupervisionApp = lazy(moduleLoaders.SupervisionApp)
 const AdminApp = lazy(moduleLoaders.AdminApp)
-/** warm the module chunks one by one while the hub is idle, so a click finds its code already downloaded */
-function warmModules() {
-  const names = Object.keys(moduleLoaders) as (keyof typeof moduleLoaders)[]
+/** which module each loader serves, so only modules the user can open are warmed */
+const LOADER_MODULE: Record<keyof typeof moduleLoaders, ModuleKey[]> = {
+  RiskApp: ['risk'], ChangeApp: ['change'], IssuesApp: ['issues', 'taskissue'], ReportingApp: ['reporting'], ExecutiveApp: ['executive'], FinanceApp: ['finance'],
+  MaterialApp: ['material'], ExecutionApp: ['execution'], EngineeringApp: ['engineering'], SchedulingApp: ['scheduling'], CompetencyApp: ['competency'],
+  EstimatorApp: ['estimator'], RoutePlannerApp: ['routeplanner'], LifecycleApp: ['lifecycle'], MissionsApp: ['missions'], LandAcqApp: ['landacq'],
+  StageGateApp: ['stagegate'], PssrApp: ['pssr'], TestingApp: ['testing'], WeldQcApp: ['weldqc'], DeliveryApp: ['delivery'], StationPipingApp: ['stationpiping'],
+  StatementsApp: ['statements'], ProjectDashboardApp: ['projectdashboard'], HealthCenterApp: ['healthcenter'], StakeholdersApp: ['stakeholders'],
+  SupervisionApp: ['supervision'], AdminApp: ['admin'], App: ['pipepulse'],
+}
+/** a phone on a slow or metered line should not download every module it might never open */
+function slowConnection(): boolean {
+  const c = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  return !!c && (c.saveData === true || /(^|-)(2g|3g)$/.test(c.effectiveType ?? ''))
+}
+let warmed = false
+/**
+ * Warm the chunks of the modules this user can open, one by one, once the screen in front of them has finished loading — so a click
+ * finds its code downloaded, without competing with the module being opened right now (it used to fetch all ~30 modules, ~9 MB,
+ * at sign-in, in parallel with the first module's own code and data). Skipped on save-data / 2g / 3g connections.
+ */
+function warmModules(allowed: Set<ModuleKey> | null, isAdmin: boolean) {
+  if (warmed || slowConnection()) return
+  warmed = true
+  const names = (Object.keys(moduleLoaders) as (keyof typeof moduleLoaders)[]).filter((n) =>
+    n === 'AdminApp' ? isAdmin : !allowed || LOADER_MODULE[n].some((k) => allowed.has(k)))
   let i = 0
-  const next = () => { if (i >= names.length) return; void moduleLoaders[names[i++]]().catch(() => undefined).finally(() => setTimeout(next, 150)) }
-  const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback
-  if (idle) idle(next); else setTimeout(next, 1500)
+  const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback
+  const later = (f: () => void) => (idle ? idle(f, { timeout: 4000 }) : setTimeout(f, 300))
+  const next = () => { if (i >= names.length) return; void moduleLoaders[names[i++]]().catch(() => undefined).finally(() => later(next)) }
+  // give the module (or hub) being opened a head start: its code, data and images come first
+  setTimeout(() => later(next), 5000)
 }
 
 // Cesium alone is several MB — lazy-loaded so no other module's bundle pays for it.
@@ -130,8 +154,12 @@ export function RootApp() {
   useEffect(() => {
     if (!isAuthed) return
     if (!masterLoaded) void fetchMasterData()
-    warmModules()
   }, [isAuthed]) // eslint-disable-line react-hooks/exhaustive-deps
+  // warm the other modules' code only once we know which ones this user can open
+  const accessFetched = useModuleAccessStore((s) => s.fetched)
+  useEffect(() => {
+    if (isAuthed && profile && accessFetched) warmModules(accessibleModules, !!profile.isAdmin)
+  }, [isAuthed, profile, accessFetched, accessibleModules])
 
   // Candidate self-service link (?candidate=<token>) — a public, unauthenticated page reached
   // straight from an emailed link. Checked after the hooks above (Rules of Hooks) but before any
