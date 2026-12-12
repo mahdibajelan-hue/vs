@@ -44,3 +44,6 @@ backups/
 # Upload packages from scripts/package-host.mjs — built artifacts, never committed.
 release/
 __pycache__/
+
+# graphify knowledge-graph output (local, rebuildable)
+graphify-out/
