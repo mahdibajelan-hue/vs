@@ -1,0 +1,10 @@
+window.CESIUM_BASE_URL=`cesium/`;import{r as e}from"./jalali-C442mSMq.js";import{r as t}from"./types-DTSBuZul.js";import{a as n,c as r,h as i,l as a}from"./imModel-BJp_nggZ.js";import{t as o}from"./printWindow-DGIqCh2m.js";var s=e=>e.replace(/[&<>"]/g,e=>({"&":`&amp;`,"<":`&lt;`,">":`&gt;`,'"':`&quot;`})[e]);function c(o,c){let l=o.map((o,l)=>{let u=a(o),d=r(u,c.today),f=i(o)===`closed`?`بسته‌شده`:d>0?`${d} روز تأخیر`:`${-d} روز مانده`;return`<tr><td>${l+1}</td><td>${s(o.code??``)}</td><td>${s(o.title)}</td><td>${s(c.project(o.projectId))}</td><td>${s(n[i(o)]??``)}</td><td>${s(t[o.severity??o.priority]??``)}</td><td>${s(c.user(o.pursuerId))}</td><td>${e(u)}</td><td class="${d>0&&i(o)!==`closed`?`late`:``}">${f}</td></tr>`}).join(``),u=o.filter(e=>i(e)!==`closed`&&r(a(e),c.today)>0).length;return`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${s(c.title??`گزارش مسائل`)}</title><style>
+body{font-family:Vazirmatn,Tahoma,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0 0 4px}.sub{color:#555;font-size:12px;margin-bottom:10px}
+.chips span{display:inline-block;background:#f1f5f9;border-radius:10px;padding:2px 10px;margin:0 0 4px 6px;font-size:11.5px}
+table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:10px}th,td{border:1px solid #cbd5e1;padding:5px 7px;text-align:right}th{background:#e2e8f0}tr:nth-child(even) td{background:#f8fafc}.late{color:#b91c1c;font-weight:700}
+@media print{body{margin:10mm}thead{display:table-header-group}tr{break-inside:avoid}}</style></head><body>
+<h1>${s(c.title??`گزارش مسائل`)}</h1>
+<div class="sub">تاریخ تهیه: ${e(c.today)} · ${o.length} مسئله · ${u} تأخیردار</div>
+<div class="chips">${c.filterSummary.length?c.filterSummary.map(e=>`<span>${s(e)}</span>`).join(``):`<span>بدون فیلتر</span>`}</div>
+<table><thead><tr><th>#</th><th>شناسه</th><th>عنوان</th><th>پروژه</th><th>مرحله</th><th>شدت</th><th>مسئول انجام</th><th>سررسید</th><th>وضعیت زمانی</th></tr></thead><tbody>${l}</tbody></table>
+<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`}function l(e){return o(e)}export{l as n,c as t};

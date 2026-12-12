@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;import{t as e}from"./basedecoder-Dj6yP74V.js";var t=class extends e{decodeBlock(e){return e}};export{t as default};

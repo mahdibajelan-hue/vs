@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;import{n as e}from"./pako.esm-BXGg6B7r.js";import{t}from"./basedecoder-Dj6yP74V.js";var n=class extends t{decodeBlock(t){return e(new Uint8Array(t)).buffer}};export{n as default};
