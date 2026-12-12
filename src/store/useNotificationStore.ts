@@ -39,7 +39,13 @@ export const useNotificationStore = create<NotificationState>()((set, get) => ({
     if (get().loading) return
     set({ loading: true, lastAt: Date.now() })
     try {
-      const [mainRaw, fin, land, chg, mat, eng, exe, sv, msn] = await Promise.all([supabase.rpc('my_notifications'), supabase.rpc('my_finance_notifications'), supabase.rpc('my_land_notifications'), supabase.rpc('cm_my_notifications'), supabase.rpc('my_material_notifications'), supabase.rpc('my_engineering_notifications'), supabase.rpc('my_execution_notifications'), supabase.rpc('my_supervision_notifications'), supabase.rpc('my_mission_notifications')])
+      // one round trip (my_notifications_all wraps the nine sources); a server without it yet falls back to nine calls
+      const all = await supabase.rpc('my_notifications_all')
+      type R = { data: unknown; error: { message: string } | null }
+      const part = (k: string): R => { const d = all.data as Record<string, unknown> | null; return d && d[k] != null ? { data: d[k], error: null } : { data: null, error: { message: String(d?.[k + '__error'] ?? 'missing') } } }
+      const [mainRaw, fin, land, chg, mat, eng, exe, sv, msn]: R[] = !all.error && all.data
+        ? ['my_notifications', 'my_finance_notifications', 'my_land_notifications', 'cm_my_notifications', 'my_material_notifications', 'my_engineering_notifications', 'my_execution_notifications', 'my_supervision_notifications', 'my_mission_notifications'].map(part)
+        : await Promise.all([supabase.rpc('my_notifications'), supabase.rpc('my_finance_notifications'), supabase.rpc('my_land_notifications'), supabase.rpc('cm_my_notifications'), supabase.rpc('my_material_notifications'), supabase.rpc('my_engineering_notifications'), supabase.rpc('my_execution_notifications'), supabase.rpc('my_supervision_notifications'), supabase.rpc('my_mission_notifications')])
       // the missions items come from my_mission_notifications() (by role and stage, with the ticket requests and the nightly
       // report); the older missions block of my_notifications() is dropped while the new function answers
       const main = msn.error ? mainRaw : { ...mainRaw, data: ((mainRaw.data as AppNotification[] | null) ?? []).filter((n) => (n as { source?: string }).source !== 'missions') }

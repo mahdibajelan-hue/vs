@@ -1,0 +1,1 @@
+-- Rollback of supabase/landacq/002_notifications_fast.sql: re-run the my_land_notifications() definition from supabase/landacq/001_access_lock.sql (same result, slower).

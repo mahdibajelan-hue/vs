@@ -43,7 +43,7 @@ const KEYS: Record<string, string[]> = {
 // read-only (STABLE) functions the app calls on every page, and the radar's visit log: they change nothing a page reads
 const READ_ONLY_RPC = new Set(['rasta_my_accessible_modules', 'wq_my_caps', 'inbox_my_items', 'inbox_my_delays', 'inbox_my_finance', 'inbox_my_project_work', 'inbox_my_stakeholder_work',
   'my_notifications', 'my_finance_notifications', 'my_land_notifications', 'cm_my_notifications', 'my_material_notifications', 'my_engineering_notifications',
-  'my_execution_notifications', 'my_supervision_notifications', 'my_mission_notifications', 'notification_projects', 'fin_land_summary'])
+  'my_execution_notifications', 'my_supervision_notifications', 'my_mission_notifications', 'notification_projects', 'fin_land_summary', 'my_notifications_all', 'inbox_my_all'])
 const harmless = (method: string, path: string) => (method === 'POST' && path.startsWith('rpc/') && READ_ONLY_RPC.has(path.slice(4))) || path === 'radar_project_visits'
 const writeListeners = new Set<() => void>()
 /** called on every database write (before it is sent and once it has answered) */

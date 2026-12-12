@@ -193,15 +193,6 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
             </div>
           </div>
           <div className="im-actions" style={{ minWidth: 0 }}>
-            {!locked && projects.length > 1 && (
-              <select className="im-select-pill" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="پروژه">
-                <option value="all">همهٔ پروژه‌ها</option>
-                {projects.map((p) => <option key={p.id} value={p.id}>{p.shortCode ? p.shortCode + ' · ' : ''}{p.name}</option>)}
-              </select>
-            )}
-            {locked && <PortfolioViewButton module="issues" tab="portfolio" />}
-            {tab !== 'help' && <HelpButton topic={cur.help} label="راهنمای این بخش" />}
-            <button className="im-btn im-btn-primary im-btn-lg im-head-new" onClick={() => openNew()}><Plus size={18} strokeWidth={2.6} /> مسئلهٔ جدید</button>
             <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setTab(tab === 'help' ? 'mywork' : 'help')} guideActive={tab === 'help'} />
           </div>
         </div>
@@ -218,6 +209,18 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
       <StorageErrorBanner />
 
       <main className="im-main" id="im-main">
+        {/* page tools, under the tabs: project scope, portfolio view, this section's guide and the main action */}
+        <div className="im-toolbar">
+          {!locked && projects.length > 1 && (
+            <select className="im-select-pill" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="پروژه">
+              <option value="all">همهٔ پروژه‌ها</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.shortCode ? p.shortCode + ' · ' : ''}{p.name}</option>)}
+            </select>
+          )}
+          {locked && <PortfolioViewButton module="issues" tab="portfolio" />}
+          {tab !== 'help' && <HelpButton topic={cur.help} label="راهنمای این بخش" />}
+          <button className="im-btn im-btn-primary im-btn-lg im-head-new" onClick={() => openNew()}><Plus size={18} strokeWidth={2.6} /> مسئلهٔ جدید</button>
+        </div>
         {loading ? (
           <div className="im-page" style={{ display: 'grid', gap: 12 }}>
             <div className="im-skeleton" style={{ height: 150, borderRadius: 22 }} />

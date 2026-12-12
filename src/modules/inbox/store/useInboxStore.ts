@@ -53,7 +53,13 @@ export const useInboxStore = create<InboxState>()((set, get) => ({
   refresh: async () => {
     if (get().loading) return
     set({ loading: true, lastAt: Date.now() })
-    const [main, delays, fin, work, people] = await Promise.all([supabase.rpc('inbox_my_items'), supabase.rpc('inbox_my_delays'), supabase.rpc('inbox_my_finance'), supabase.rpc('inbox_my_project_work'), supabase.rpc('inbox_my_stakeholder_work')])
+    // one round trip (inbox_my_all wraps the five sources); a server without it yet falls back to five calls
+    const all = await supabase.rpc('inbox_my_all')
+    type R = { data: unknown; error: { message: string } | null }
+    const part = (k: string): R => { const d = all.data as Record<string, unknown> | null; return d && d[k] != null ? { data: d[k], error: null } : { data: null, error: { message: String(d?.[k + '__error'] ?? 'missing') } } }
+    const [main, delays, fin, work, people]: R[] = !all.error && all.data
+      ? ['inbox_my_items', 'inbox_my_delays', 'inbox_my_finance', 'inbox_my_project_work', 'inbox_my_stakeholder_work'].map(part)
+      : await Promise.all([supabase.rpc('inbox_my_items'), supabase.rpc('inbox_my_delays'), supabase.rpc('inbox_my_finance'), supabase.rpc('inbox_my_project_work'), supabase.rpc('inbox_my_stakeholder_work')])
     if (main.error) { set({ loading: false, loadedOnce: true, error: friendlyErrorMessage(main.error) }); return }
     // the delay register, the finance list and the project modules' work (statements, PSSR, testing) are optional extras: if it fails the rest of the inbox still shows
     const items = [...((main.data ?? []) as Row[]), ...(delays.error ? [] : ((delays.data ?? []) as Row[])), ...(fin.error ? [] : ((fin.data ?? []) as Row[])), ...(work.error ? [] : ((work.data ?? []) as Row[])), ...(people.error ? [] : ((people.data ?? []) as Row[]))].map(fromRow)
