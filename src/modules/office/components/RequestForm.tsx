@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarPlus, Check, Forward, Loader2, Send, Sparkles, X } from 'lucide-react'
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcRequest } from '../store/useOfficeStore'
@@ -23,6 +23,10 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
   const [err, setErr] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [convert, setConvert] = useState(false)
+  const [convertAsk, setConvertAsk] = useState(0)
+  const convertRef = useRef<HTMLDivElement>(null)
+  // the time box opens at the top of the panel: bring it into view every time the button is pressed
+  useEffect(() => { if (convert) convertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [convert, convertAsk])
   const [refer, setRefer] = useState(false)
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }))
   const closed = !!r && ['rejected', 'referred', 'closed'].includes(r.status)
@@ -51,7 +55,7 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
         <div className="ofc-foot-row">
           <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{r ? 'ذخیره' : 'ثبت'}</button>
           {!boss && (!r || r.status === 'new') && f.kind === 'meeting' && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void save({ status: 'awaiting_decision' }, 'برای تصمیم مجری طرح فرستاده شد')}><Send size={15} /> برای تصمیم مجری</button>}
-          {r && !r.meeting_id && f.kind === 'meeting' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => setConvert(true)}><CalendarPlus size={15} /> {boss ? 'پذیرش و تعیین وقت' : 'پیشنهاد وقت جلسه'}</button>}
+          {r && !r.meeting_id && f.kind === 'meeting' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => { setConvert(true); setConvertAsk((n) => n + 1) }}><CalendarPlus size={15} /> {boss ? 'پذیرش و تعیین وقت' : 'پیشنهاد وقت جلسه'}</button>}
           {r && boss && r.status !== 'approved' && <button type="button" className="ofc-btn is-danger" disabled={busy} onClick={() => { const n = window.prompt('دلیل رد درخواست (برای پاسخ به درخواست‌کننده):'); if (n !== null) void save({ status: 'rejected', decision_note: n.trim() || null }, 'درخواست رد شد') }}><X size={15} /> رد</button>}
           {r && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => setRefer(true)}><Forward size={15} /> ارجاع</button>}
           {r && f.kind !== 'meeting' && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => { const n = window.prompt('نتیجه (اختیاری):'); if (n !== null) void save({ status: 'closed', decision_note: n.trim() || null }, 'بسته شد') }}>انجام شد و بسته شود</button>}
@@ -61,7 +65,7 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
       {r?.contact_archived_at && <p className="ofc-hint">اطلاعات تماس طبق دورهٔ نگهداری بایگانی و پاک شده است.</p>}
       {meeting && <p className="ofc-hint">جلسهٔ ساخته‌شده: <button type="button" className="ofc-link" onClick={() => onOpenMeeting?.(meeting.id)}>{meeting.code} — {dateTimeFa(meeting.starts_at)}</button></p>}
       {refer && r && <ReferBox onSave={(to, note) => { setRefer(false); void save({ status: 'referred', referred_to: to, decision_note: note || null }, 'ارجاع شد') }} onCancel={() => setRefer(false)} />}
-      {convert && r && <ConvertBox request={r} onDone={(id) => { setConvert(false); setOk(boss ? 'جلسه ساخته و تأیید شد' : 'جلسه ساخته شد و برای تأیید مجری طرح فرستاده شد'); if (id && onOpenMeeting) setTimeout(() => onOpenMeeting(id), 500) }} onCancel={() => setConvert(false)} />}
+      {convert && r && <div ref={convertRef}><ConvertBox request={r} onDone={(id) => { setConvert(false); setOk(boss ? 'جلسه ساخته و تأیید شد' : 'جلسه ساخته شد و برای تأیید مجری طرح فرستاده شد'); if (id && onOpenMeeting) setTimeout(() => onOpenMeeting(id), 500) }} onCancel={() => setConvert(false)} /></div>}
 
       <div className="ofc-form">
         <Field label="نوع"><select className="ofc-input" value={f.kind} disabled={closed} onChange={(e) => set('kind', e.target.value as OfcRequest['kind'])}>{Object.entries(REQ_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
