@@ -541,7 +541,7 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
 .lf-table tr.good td:first-child { box-shadow: inset -3px 0 0 #43593B; }
 .lf-table td:first-child svg { display: inline-block; vertical-align: -2px; margin-inline-end: 4px; }
 .lf-table td.bad { color: #8A5A00; font-weight: 800; }
-.lf-src { margin: 10px 0 0; font-size: 10.5px; line-height: 1.8; color: rgba(88,64,46,.6); letter-spacing: .01em; }
+.lf-src { margin: 10px 0 0; font-size: 10.5px; line-height: 1.8; color: rgba(88,64,46,.6); }
 .lf-fade { animation: lf-fade .5s cubic-bezier(.165,.84,.44,1) both; }
 @keyframes lf-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lf-fade { animation: none; } }
