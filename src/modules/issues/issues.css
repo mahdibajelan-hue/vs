@@ -515,17 +515,17 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
 .im-week-side { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 /* «عملکرد افراد» — lieflat-charts card grammar (palm preset): paper card, no border or shadow, 24px radius, conclusion title, legend in the subtitle, source line */
-.lf-card { background: #F0EFEB; color: #58402E; border-radius: 24px; padding: 20px 22px 16px; margin-bottom: 16px; }
+.lf-card { max-width: 100%; min-width: 0; overflow: hidden; background: #F0EFEB; color: #58402E; border-radius: 24px; padding: 20px 22px 16px; margin-bottom: 16px; }
 .lf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .lf-card h2 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.6; color: #58402E; }
 .lf-sub { font-size: 12px; color: rgba(88,64,46,.72); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 2px; }
 .lf-key { display: inline-flex; align-items: center; gap: 5px; }
 .lf-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .lf-chart { margin: 10px 0 6px; }
-.lf-chart svg { display: block; width: 100%; max-width: 780px; height: auto; margin-inline-start: 0; }
+.lf-chart > div { max-width: 780px; }
 .lf-empty { padding: 24px 0; text-align: center; color: rgba(88,64,46,.6); }
-.lf-verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 8px 0 12px; }
-.lf-col { border-radius: 16px; padding: 12px 14px; background: rgba(88,64,46,.06); }
+.lf-verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; margin: 8px 0 12px; }
+.lf-col { min-width: 0; overflow-wrap: anywhere; border-radius: 16px; padding: 12px 14px; background: rgba(88,64,46,.06); }
 .lf-col.good { background: rgba(67,89,59,.10); }
 .lf-col.weak { background: rgba(212,160,23,.16); }
 .lf-col h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
@@ -539,10 +539,19 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
 .lf-table td { padding: 6px 8px; border-bottom: 1px solid rgba(88,64,46,.10); white-space: nowrap; }
 .lf-table tr.weak td:first-child { box-shadow: inset -3px 0 0 #D4A017; }
 .lf-table tr.good td:first-child { box-shadow: inset -3px 0 0 #43593B; }
-.lf-table td:first-child svg { vertical-align: -2px; margin-inline-end: 4px; }
+.lf-table td:first-child svg { display: inline-block; vertical-align: -2px; margin-inline-end: 4px; }
 .lf-table td.bad { color: #8A5A00; font-weight: 800; }
 .lf-src { margin: 10px 0 0; font-size: 10.5px; line-height: 1.8; color: rgba(88,64,46,.6); letter-spacing: .01em; }
 .lf-fade { animation: lf-fade .5s cubic-bezier(.165,.84,.44,1) both; }
 @keyframes lf-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lf-fade { animation: none; } }
 .lf-card .im-seg { background: rgba(88,64,46,.08); }
+@media (max-width: 640px) {
+  .lf-card { padding: 16px 14px 12px; border-radius: 20px; }
+  .lf-card h2 { font-size: 16px; }
+  .lf-head .im-seg { width: 100%; }
+  /* phones: name, overdue, longest delay and on-time share; the issue/action breakdown stays on the printed report */
+  .lf-table th:nth-child(2), .lf-table td:nth-child(2), .lf-table th:nth-child(3), .lf-table td:nth-child(3),
+  .lf-table th:nth-child(4), .lf-table td:nth-child(4), .lf-table th:nth-child(5), .lf-table td:nth-child(5) { display: none; }
+  .lf-table td, .lf-table th { white-space: normal; }
+}

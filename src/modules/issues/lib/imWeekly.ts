@@ -2,7 +2,7 @@ import { formatJalali } from '../../../lib/jalali'
 import { IM_PRIORITY_LABEL_FA, type ImIssue } from '../types'
 import { IM_STAGE_LABEL_FA, dayDiff, effectiveDue, isActiveIssue, priorityRank, stageOf } from './imModel'
 import type { ImDecision } from './imDecisions'
-import { PERSON_STATE_FA, STATE_COLOR, tickRowsSvg, type PersonRow, type PersonState } from './imPeople'
+import { PERSON_STATE_FA, STATE_COLOR, tickRowsHtml, type PersonRow, type PersonState } from './imPeople'
 
 /** One project's week, for the weekly progress meeting. */
 export interface WeekProject {
@@ -57,7 +57,7 @@ export function weeklyPrintHtml(r: WeekReport, user: (id: string | null | undefi
   const ppl = people && people.rows.length ? `
     <section class="ppl"><h2>عملکرد افراد در پیگیری مسائل و اقدام‌ها</h2>
     <div class="line">از ${formatJalali(people.from)} تا ${formatJalali(r.to)} · ${states.map((st) => `<span class="key"><i style="background:${STATE_COLOR[st]}"></i>${PERSON_STATE_FA[st]}</span>`).join(' ')}</div>
-    <div class="chart">${tickRowsSvg(people.rows, (id) => user(id))}</div>
+    <div class="chart">${tickRowsHtml(people.rows, (id) => user(id))}</div>
     <table><thead><tr><th>نام</th><th>مسائل بسته‌شده</th><th>مسائل باز</th><th>اقدام انجام‌شده</th><th>اقدام باز</th><th>معوق</th><th>بیشترین تأخیر</th><th>سهم به‌موقع</th><th>ارزیابی</th></tr></thead><tbody>${people.rows.map((p) => `<tr><td>${esc(user(p.userId))}</td><td>${fa(p.issues.closed)}</td><td>${fa(p.issues.open)}</td><td>${fa(p.tasks.done)}</td><td>${fa(p.tasks.open)}</td><td class="${p.count.openLate ? 'late' : ''}">${fa(p.count.openLate)}</td><td>${p.maxLate ? fa(p.maxLate) + ' روز' : '—'}</td><td><b>${fa(p.onTimePct)}٪</b></td><td>${p.verdict === 'good' ? 'خوب' : p.verdict === 'weak' ? '<b class="late">نیازمند پیگیری</b>' : p.verdict === 'few' ? 'دادهٔ کم' : 'متوسط'}</td></tr>`).join('')}</tbody></table>
     <div class="note">خوب = دست‌کم ۸۰٪ به‌موقع و بدون مورد معوق · نیازمند پیگیری = کمتر از ۵۰٪ به‌موقع یا ۳ مورد معوق و بیشتر · فقط کارهای ثبت‌شده به نام فرد شمرده می‌شود.</div></section>` : ''
   const tile = (n: number, l: string, cls = '') => `<div class="tile ${cls}"><b>${n}</b><span>${l}</span></div>`

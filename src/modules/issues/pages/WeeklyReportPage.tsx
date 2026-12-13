@@ -9,7 +9,7 @@ import { weeklyPrintHtml, weeklyReport } from '../lib/imWeekly'
 import { openPrint } from '../lib/imPrint'
 import { IssueCode, SeverityChip } from '../components/ui'
 import { RemindButton } from '../components/RemindButton'
-import { MIN_ITEMS, PERSON_STATE_FA, STATE_COLOR, peopleScorecard, tickRowsSvg, type PersonRow, type PersonState } from '../lib/imPeople'
+import { MIN_ITEMS, PERSON_STATE_FA, STATE_COLOR, peopleScorecard, tickRowsHtml, type PersonRow, type PersonState } from '../lib/imPeople'
 import { Segmented } from '../components/ui'
 
 /** «گزارش هفتگی جلسه»: the last seven days per project — late issues, waiting decisions, new and closed — ready to print. */
@@ -59,7 +59,7 @@ export function WeeklyReportPage({ onOpen }: { onOpen: (issueId: string) => void
 
 /** «عملکرد افراد»: who keeps their issues and actions on time — the lieflat F5 tick-rows chart, the verdict lists and the figures. */
 function PeopleSection({ rows, from, to, days, setDays, name }: { rows: PersonRow[]; from: string; to: string; days: '7' | '30' | '90'; setDays: (d: '7' | '30' | '90') => void; name: (id: string) => string }) {
-  const svg = useMemo(() => tickRowsSvg(rows, name, { animate: true }), [rows, name])
+  const chart = useMemo(() => tickRowsHtml(rows, name, { animate: true }), [rows, name])
   const good = rows.filter((r) => r.verdict === 'good'), weak = rows.filter((r) => r.verdict === 'weak')
   const states: PersonState[] = ['doneOnTime', 'doneLate', 'openOk', 'openLate']
   return (
@@ -72,7 +72,7 @@ function PeopleSection({ rows, from, to, days, setDays, name }: { rows: PersonRo
         <Segmented<'7' | '30' | '90'> value={days} onChange={setDays} options={[{ id: '7', label: 'هفتهٔ اخیر' }, { id: '30', label: '۳۰ روز' }, { id: '90', label: '۹۰ روز' }]} />
       </div>
       {rows.length === 0 ? <div className="lf-empty">در این بازه کاری به نام کسی ثبت نشده است.</div> : <>
-        <div className="lf-chart" dangerouslySetInnerHTML={{ __html: svg }} />
+        <div className="lf-chart" dangerouslySetInnerHTML={{ __html: chart }} />
         <div className="lf-verdicts">
           <div className="lf-col good">
             <h3><Award size={15} aria-hidden /> عملکرد خوب</h3>

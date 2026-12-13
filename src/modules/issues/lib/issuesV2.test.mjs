@@ -326,7 +326,7 @@ import * as cal from './imCalendar.ts'
 
 // ── weekly meeting: people scorecard (who keeps issues and actions on time) and tracking clusters
 {
-  const { peopleScorecard, tickRowsSvg } = await import('./imPeople.ts')
+  const { peopleScorecard, tickRowsHtml } = await import('./imPeople.ts')
   const { clusterByIssue, buildItems, sortItems } = await import('./imTracking.ts')
   const T0 = '2026-03-31'
   const ok = issue({ pursuerId: 'a', stage: 'closed', status: 'approved', deadlineDate: '2026-03-20', closedAt: '2026-03-18T10:00:00Z' })
@@ -348,8 +348,8 @@ import * as cal from './imCalendar.ts'
   assert.deepEqual(C.tasks, { done: 1, open: 2 }); assert.equal(C.onTimePct, 100); assert.equal(C.verdict, 'good')
   assert.deepEqual(sc30.rows.map((r) => r.userId), ['c', 'a', 'b'], 'best on-time share first')
   assert.equal(peopleScorecard([openOk], [], T0, 7).rows[0].verdict, 'few')
-  const svg = tickRowsSvg(sc30.rows, (id) => id.toUpperCase())
-  assert.ok(svg.startsWith('<svg') && (svg.match(/<line /g) ?? []).length === 3 + 9, 'one baseline per person + one tick per unit')
+  const html = tickRowsHtml(sc30.rows, (id) => id.toUpperCase())
+  assert.equal((html.match(/<i /g) ?? []).length, 9, 'one tick per unit'); assert.ok(html.includes('٪'))
   // tracking: an issue with its actions stays together, in the place of its most pressing item
   const items = sortItems(buildItems([b1, b3], [t1, t2, t3], [], T0, ['issue', 'task']))
   const cl = clusterByIssue(items)

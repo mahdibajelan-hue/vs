@@ -102,27 +102,27 @@ const fa = (n: number) => n.toLocaleString('fa-IR')
 /** Deterministic jitter (the gallery's rnd(i,k)): same picture on every refresh. */
 const rnd = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x) }
 
-export function tickRowsSvg(rows: PersonRow[], name: (id: string) => string, opts: { animate?: boolean } = {}): string {
-  const W = 640, LABEL = 150, END = 74, ROW = 40, TOP = 14
-  const maxN = Math.max(6, ...rows.map((r) => r.units.length))
-  const px = Math.min(14, (W - LABEL - END - 16) / maxN)
-  const H = TOP + rows.length * ROW + 30
-  const X1 = W - LABEL // RTL: names on the right, queue grows leftward
-  const a = (delay: number) => (opts.animate ? ` class="lf-fade" style="animation-delay:${delay.toFixed(3)}s"` : '')
-  let out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="مقایسهٔ به‌موقع بودن کارهای افراد" style="font-family:Vazirmatn,Inter,Tahoma,sans-serif;direction:rtl">`
+/**
+ * The rows are plain HTML (names and numbers are real RTL text, so every browser — Safari included — shapes the Persian correctly;
+ * Persian inside SVG <text> breaks on iOS). Inline styles only, so the same markup works on the page and in the printed report.
+ * Ticks are grouped in fives (a tally), as the gallery marks every fifth.
+ */
+export function tickRowsHtml(rows: PersonRow[], name: (id: string) => string, opts: { animate?: boolean } = {}): string {
+  const a = (delay: number) => (opts.animate ? ` class="lf-fade" style="animation-delay:${delay.toFixed(3)}s;` : ' style="')
+  let out = `<div role="img" aria-label="مقایسهٔ به‌موقع بودن کارهای افراد" style="display:grid;gap:10px;direction:rtl">`
   rows.forEach((r, i) => {
-    const y = TOP + i * ROW + 20
-    const d = i * 0.08
-    out += `<text x="${X1 + 8}" y="${y + 3}" font-size="12" font-weight="700" fill="${PALM.LAB}" text-anchor="end"${a(d)}>${esc(name(r.userId))}</text>`
-    out += `<line x1="${X1}" y1="${y + 9}" x2="${X1 - maxN * px}" y2="${y + 9}" stroke="${PALM.GRID}" stroke-width="1"${a(d)}/>`
+    const d = i * 0.06
+    out += `<div style="display:grid;grid-template-columns:minmax(5.5em,9.5em) minmax(0,1fr);align-items:end;gap:10px">`
+    out += `<div${a(d)}font-size:12.5px;font-weight:700;color:${PALM.LAB};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:3px">${esc(name(r.userId))}</div>`
+    out += `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:6px;min-width:0;border-bottom:1px solid ${PALM.GRID};padding-bottom:3px">`
     r.units.forEach((u, k) => {
-      const x = X1 - k * px - px / 2, h = 10 + rnd(k + 1, i + 2) * 7
-      out += `<line x1="${x.toFixed(1)}" y1="${y + 9}" x2="${x.toFixed(1)}" y2="${(y + 9 - h).toFixed(1)}" stroke="${STATE_COLOR[u.state]}" stroke-width="${u.state === 'openLate' ? 2.6 : 2}" stroke-linecap="round" opacity="${(0.85 + rnd(k + 3, i + 5) * 0.15).toFixed(2)}"${a(d + k * 0.012)}><title>${esc(`${u.code ? u.code + ' — ' : ''}${u.title} · ${PERSON_STATE_FA[u.state]}${u.lateDays ? ` · ${fa(u.lateDays)} روز تأخیر` : ''}`)}</title></line>`
-      if (k % 5 === 4) out += `<circle cx="${x.toFixed(1)}" cy="${y + 13}" r="1" fill="${PALM.FAINT}"${a(d + k * 0.012)}/>`
+      const h = 12 + Math.round(rnd(k + 1, i + 2) * 8)
+      const gap = k % 5 === 4 ? 9 : 4
+      out += `<i title="${esc(`${u.code ? u.code + ' — ' : ''}${u.title} · ${PERSON_STATE_FA[u.state]}${u.lateDays ? ` · ${fa(u.lateDays)} روز تأخیر` : ''}`)}"${a(d + k * 0.012)}display:inline-block;width:${u.state === 'openLate' ? 3 : 2.5}px;height:${h}px;margin-inline-end:${gap}px;border-radius:2px;background:${STATE_COLOR[u.state]};opacity:${(0.85 + rnd(k + 3, i + 5) * 0.15).toFixed(2)}"></i>`
     })
     const tone = r.verdict === 'weak' ? '#B45309' : PALM.TXT
-    out += `<text x="${(X1 - r.units.length * px - 10).toFixed(1)}" y="${y + 5}" font-size="15" font-weight="800" fill="${tone}" text-anchor="start"${a(0.4 + d)}>${fa(r.onTimePct)}٪</text>`
+    out += `<b${a(0.3 + d)}font-size:15px;font-weight:800;color:${tone};margin-inline-start:6px;line-height:1;font-variant-numeric:tabular-nums">${fa(r.onTimePct)}٪</b>`
+    out += `</div></div>`
   })
-  out += `<text x="${W / 2}" y="${H - 8}" font-size="9.5" font-weight="600" fill="${PALM.MUT}" text-anchor="middle" letter-spacing=".04em"${a(0.9)}>هر خط = یک مسئله یا اقدام · نقطه زیر هر پنجمین · عدد = سهم کارهای به‌موقع</text>`
-  return out + '</svg>'
+  return out + `<div style="font-size:10.5px;font-weight:600;color:${PALM.MUT};text-align:center;margin-top:2px">هر خط = یک مسئله یا اقدام · خط‌ها پنج‌تایی دسته شده‌اند · عدد = سهم کارهای به‌موقع</div></div>`
 }
