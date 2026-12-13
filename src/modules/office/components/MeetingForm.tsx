@@ -36,7 +36,8 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
   const durMin = startsAt && endsAt ? Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60000) : 60
   const lockedTime = !!meeting && meeting.status === 'confirmed' && !boss
   const closed = !!meeting && (meeting.status === 'cancelled' || meeting.status === 'done')
-  const timeChanged = !!meeting && (startsAt !== meeting.starts_at || endsAt !== meeting.ends_at)
+  const sameT = (x: string, y: string) => new Date(x).getTime() === new Date(y).getTime()
+  const timeChanged = !!meeting && !f.all_day && (!sameT(startsAt, meeting.starts_at) || !sameT(endsAt, meeting.ends_at))
 
   const conflicts = useMemo(() => (!st.settings || !startsAt || !endsAt ? [] : findConflicts(
     { id: meeting?.id, starts_at: startsAt, ends_at: endsAt, all_day: f.all_day, free_in_mission: f.free_in_mission }, st.meetings, st.missions, st.settings)),

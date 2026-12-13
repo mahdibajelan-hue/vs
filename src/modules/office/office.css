@@ -13,13 +13,14 @@
 .ofc-stack { display: grid; gap: .9rem; min-width: 0; }
 
 /* basics */
-.ofc-card { padding: 1rem; border-radius: 1rem; border: 1px solid var(--border-soft); background: var(--bg-panel-solid); display: grid; gap: .7rem; min-width: 0; }
+.ofc-card { padding: 1rem; border-radius: 1rem; border: 1px solid var(--border-soft); background: var(--bg-panel-solid); display: grid; gap: .7rem; min-width: 0; align-content: start; }
 .ofc-card-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
 .ofc-card-head b { display: inline-flex; align-items: center; gap: .4rem; font-size: 14px; font-weight: 900; }
 .ofc-row { display: flex; align-items: center; gap: .45rem; min-width: 0; } .ofc-row.is-wrap { flex-wrap: wrap; }
 .ofc-hint { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); line-height: 1.8; margin: 0; }
 .ofc-err { font-size: 12px; color: #dc2626; margin: 0; line-height: 1.8; } .ofc-ok { font-size: 12px; color: #16a34a; margin: 0; font-weight: 700; }
 .ofc-num { font-variant-numeric: tabular-nums; }
+.ofc-table td.ofc-num:first-child { white-space: nowrap; }
 .ofc-link { display: inline-flex; align-items: center; gap: .3rem; color: var(--ofc-accent); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; font-size: inherit; }
 .ofc-empty { display: grid; justify-items: center; gap: .6rem; padding: 3rem 1rem; text-align: center; color: var(--text-muted); font-size: 13px; line-height: 1.9; border: 1px dashed var(--border-soft); border-radius: 1.2rem; background: var(--bg-panel-solid); }
 .ofc-empty b { color: var(--text-primary); font-size: 15px; } .ofc-empty p { max-width: 36rem; margin: 0; }
@@ -67,7 +68,7 @@ textarea.ofc-input { resize: vertical; line-height: 1.8; }
 
 /* dashboard */
 .ofc-dash { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1024px) { .ofc-dash { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } .ofc-dash > .ofc-today { grid-row: span 3; } }
+@media (min-width: 1024px) { .ofc-dash { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } .ofc-dash > .ofc-today { grid-row: span 2; } }
 .ofc-kpis { display: grid; gap: .6rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ofc-kpi { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; padding: .8rem .95rem; border-radius: 1rem; text-align: right; cursor: pointer; border: 1px solid color-mix(in srgb, var(--c) 35%, var(--border-soft)); background: linear-gradient(150deg, color-mix(in srgb, var(--c) 12%, var(--bg-panel-solid)), var(--bg-panel-solid)); transition: transform 140ms var(--ofc-ease); }
 .ofc-kpi:active { transform: scale(.98); }
