@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { ChevronUp, Megaphone, Pause, Play } from 'lucide-react'
 import { useNotificationStore } from '../../store/useNotificationStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
-import type { ModuleKey } from '../../store/useModuleStore'
+import { PROJECT_SCOPED_MODULES, type ModuleKey } from '../../store/useModuleStore'
+import { useDeepLinkStore } from '../../store/useDeepLinkStore'
 import { useInboxStore } from '../../modules/inbox/store/useInboxStore'
 import { SOURCE_MODULE } from '../../modules/inbox/types'
 import { useTickerFeed, type Head } from './tickerFeed'
@@ -11,6 +12,14 @@ import './moduleTicker.css'
 export const TICKER_H = 34
 const same = (a: ModuleKey, b: ModuleKey) => a === b || (['issues', 'taskissue'].includes(a) && ['issues', 'taskissue'].includes(b))
 const HIDE_KEY = 'rasta.ticker.hidden'
+
+/** a headline about one issue or risk opens that record in its module; anything else opens the notifications panel */
+function openNote(n: { id: string; module: ModuleKey; title: string; recordId?: string }) {
+  const record = n.recordId && /^(im|nq|rm|rq)-/.test(n.id) && !/DEC-/.test(n.title) ? n.recordId : null
+  const target = n.module === 'taskissue' ? 'issues' : n.module
+  if (record && (target === 'issues' || target === 'risk')) useDeepLinkStore.getState().request({ module: target, recordId: record })
+  else useInboxStore.getState().setOpen(true, null, 'notes')
+}
 
 /** the important things of a module for the signed-in person: work waiting for them and the system's alerts */
 export function useHeadlines(module: ModuleKey | null): Head[] {
@@ -21,13 +30,17 @@ export function useHeadlines(module: ModuleKey | null): Head[] {
   return useMemo(() => {
     if (!module) return []
     const out: Head[] = []
+    // inside one project of a project module the bar speaks only about that project: an item whose project is unknown
+    // (e.g. an issue of a project not linked to the master data) is left out instead of showing up in every project
+    const strict = !!projectId && PROJECT_SCOPED_MODULES.has(module)
+    const inProject = (pid: string | null | undefined) => !projectId || (pid ? pid === projectId : !strict)
     for (const w of work) {
-      if (!same(SOURCE_MODULE[w.source], module) || (projectId && w.projectId && w.projectId !== projectId)) continue
+      if (!same(SOURCE_MODULE[w.source], module) || !inProject(w.projectId)) continue
       out.push({ id: `w:${w.key}`, text: w.title, sub: [w.sub, !projectId ? w.projectName : ''].filter(Boolean).join(' · '), tone: w.urgent ? 'bad' : 'warn', open: () => setOpen(true, w.key, 'inbox') })
     }
     for (const n of notes) {
-      if (!same(n.module, module) || (projectId && projectOf[n.id] && projectOf[n.id] !== projectId)) continue
-      out.push({ id: `n:${n.id}`, text: n.title, sub: n.body, tone: n.severity === 'warn' ? 'bad' : n.severity === 'action' ? 'warn' : 'info', open: () => setOpen(true, null, 'notes') })
+      if (!same(n.module, module) || !inProject(projectOf[n.id])) continue
+      out.push({ id: `n:${n.id}`, text: n.title, sub: n.body, tone: n.severity === 'warn' ? 'bad' : n.severity === 'action' ? 'warn' : 'info', open: () => openNote(n) })
     }
     // what the open module published for its own bar (e.g. quality control's CAPA cases)
     const feed = feeds[module]

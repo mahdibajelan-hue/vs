@@ -323,3 +323,37 @@ import * as cal from './imCalendar.ts'
   assert.deepEqual(r.totals, { open: 2, created: 1, closed: 1, overdue: 1, critical: 1, decisions: 1, noPursuer: 1 })
   console.log('weekly report ok')
 }
+
+// ── weekly meeting: people scorecard (who keeps issues and actions on time) and tracking clusters
+{
+  const { peopleScorecard, tickRowsSvg } = await import('./imPeople.ts')
+  const { clusterByIssue, buildItems, sortItems } = await import('./imTracking.ts')
+  const T0 = '2026-03-31'
+  const ok = issue({ pursuerId: 'a', stage: 'closed', status: 'approved', deadlineDate: '2026-03-20', closedAt: '2026-03-18T10:00:00Z' })
+  const lateClose = issue({ pursuerId: 'a', stage: 'closed', status: 'approved', deadlineDate: '2026-03-10', closedAt: '2026-03-15T10:00:00Z' })
+  const openOk = issue({ pursuerId: 'a', stage: 'in_progress', deadlineDate: '2026-04-10' })
+  const oldClose = issue({ pursuerId: 'a', stage: 'closed', status: 'approved', deadlineDate: '2026-01-10', closedAt: '2026-01-05T10:00:00Z' }) // outside the window
+  const b1 = issue({ id: 'B1', pursuerId: 'b', stage: 'in_progress', deadlineDate: '2026-03-01' })
+  const b2 = issue({ pursuerId: 'b', stage: 'in_progress', deadlineDate: '2026-03-05' })
+  const b3 = issue({ pursuerId: 'b', stage: 'in_progress', deadlineDate: '2026-03-20' })
+  const t1 = task({ issueId: 'B1', executorId: 'c', status: 'done', dueDate: '2026-03-20', verifiedAt: '2026-03-19T09:00:00Z' })
+  const t2 = task({ issueId: 'B1', executorId: 'c', status: 'in_progress', dueDate: '2026-04-20' })
+  const t3 = task({ issueId: 'B1', executorId: 'c', status: 'not_started', dueDate: '2026-04-25' })
+  const orphan = task({ issueId: 'nope', executorId: 'c', status: 'not_started', dueDate: '2026-01-01' }) // its issue is not in view
+  const sc30 = peopleScorecard([ok, lateClose, openOk, oldClose, b1, b2, b3], [t1, t2, t3, orphan], T0, 30)
+  assert.equal(sc30.from, '2026-03-02')
+  const A = sc30.rows.find((r) => r.userId === 'a'), B = sc30.rows.find((r) => r.userId === 'b'), C = sc30.rows.find((r) => r.userId === 'c')
+  assert.deepEqual(A.count, { doneOnTime: 1, doneLate: 1, openOk: 1, openLate: 0 }); assert.equal(A.onTimePct, 67); assert.equal(A.verdict, 'mid')
+  assert.equal(B.count.openLate, 3); assert.equal(B.maxLate, 30); assert.equal(B.verdict, 'weak'); assert.equal(B.onTimePct, 0)
+  assert.deepEqual(C.tasks, { done: 1, open: 2 }); assert.equal(C.onTimePct, 100); assert.equal(C.verdict, 'good')
+  assert.deepEqual(sc30.rows.map((r) => r.userId), ['c', 'a', 'b'], 'best on-time share first')
+  assert.equal(peopleScorecard([openOk], [], T0, 7).rows[0].verdict, 'few')
+  const svg = tickRowsSvg(sc30.rows, (id) => id.toUpperCase())
+  assert.ok(svg.startsWith('<svg') && (svg.match(/<line /g) ?? []).length === 3 + 9, 'one baseline per person + one tick per unit')
+  // tracking: an issue with its actions stays together, in the place of its most pressing item
+  const items = sortItems(buildItems([b1, b3], [t1, t2, t3], [], T0, ['issue', 'task']))
+  const cl = clusterByIssue(items)
+  assert.equal(cl.length, 2); assert.equal(cl[0].issueId, 'B1'); assert.deepEqual(cl[0].items.map((x) => x.kind), ['issue', 'task', 'task', 'task'])
+  assert.equal(cl[0].items[3].done, true, 'finished actions last inside the issue')
+}
+console.log('people scorecard + clusters ok')

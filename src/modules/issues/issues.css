@@ -304,6 +304,17 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
 .im-trk-list { background: var(--im-panel); border: 1px solid var(--im-line); border-radius: 0 0 14px 14px; overflow: hidden; box-shadow: var(--im-shadow); }
 .im-trk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; width: 100%; padding: 11px 14px; text-align: right; border-bottom: 1px solid var(--im-line); transition: background-color 0.12s; cursor: pointer; }
 .im-trk-row:last-child { border-bottom: 0; }
+/* one issue with its own actions and decisions, framed together */
+.im-trk-cluster { margin: 8px 10px; border: 1.5px solid color-mix(in srgb, var(--c, var(--im-accent)) 45%, var(--im-line)); border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--c, var(--im-accent)) 4%, var(--im-panel)); }
+.im-trk-cluster.done { border-color: var(--im-line); }
+.im-trk-cluster.sep { margin-top: 14px; }
+.im-trk-cluster-cap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px; font-size: 11.5px; color: var(--im-muted-2); background: color-mix(in srgb, var(--c, var(--im-accent)) 10%, var(--im-panel)); border-bottom: 1px solid var(--im-line); }
+.im-trk-cluster-cap b { color: var(--im-ink, inherit); font-size: 12.5px; }
+.im-trk-cluster .im-trk-row { border-bottom: 1px solid var(--im-line); }
+.im-trk-cluster .im-trk-row:last-child { border-bottom: 0; }
+.im-trk-row.child { padding-inline-start: 34px; position: relative; }
+.im-trk-row.child::before { content: ''; position: absolute; inset-inline-start: 20px; top: 0; bottom: 0; border-inline-start: 2px solid color-mix(in srgb, var(--c, var(--im-accent)) 40%, transparent); }
+.im-trk-row.child .im-trk-title { font-size: 13px; font-weight: 700; }
 .im-trk-row.sep { border-top: 2px solid var(--im-line-2); }
 .im-trk-title { font-size: 13.5px; font-weight: 800; line-height: 1.7; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .im-trk-row.done .im-trk-title > .t { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--im-muted); }
@@ -502,3 +513,36 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
 .im-week-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--im-line); }
 .im-week-open { display: grid; gap: 2px; text-align: right; background: none; border: 0; color: var(--im-text); font: inherit; cursor: pointer; flex: 1 1 320px; min-width: 0; }
 .im-week-side { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* «عملکرد افراد» — lieflat-charts card grammar (palm preset): paper card, no border or shadow, 24px radius, conclusion title, legend in the subtitle, source line */
+.lf-card { background: #F0EFEB; color: #58402E; border-radius: 24px; padding: 20px 22px 16px; margin-bottom: 16px; }
+.lf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.lf-card h2 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.6; color: #58402E; }
+.lf-sub { font-size: 12px; color: rgba(88,64,46,.72); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 2px; }
+.lf-key { display: inline-flex; align-items: center; gap: 5px; }
+.lf-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.lf-chart { margin: 10px 0 6px; }
+.lf-chart svg { display: block; width: 100%; max-width: 780px; height: auto; margin-inline-start: 0; }
+.lf-empty { padding: 24px 0; text-align: center; color: rgba(88,64,46,.6); }
+.lf-verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 8px 0 12px; }
+.lf-col { border-radius: 16px; padding: 12px 14px; background: rgba(88,64,46,.06); }
+.lf-col.good { background: rgba(67,89,59,.10); }
+.lf-col.weak { background: rgba(212,160,23,.16); }
+.lf-col h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+.lf-col.good h3 { color: #43593B; }
+.lf-col.weak h3 { color: #8A5A00; }
+.lf-col p { margin: 3px 0; font-size: 12.5px; line-height: 1.8; }
+.lf-mute { color: rgba(88,64,46,.6); }
+.lf-table-wrap { overflow-x: auto; }
+.lf-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lf-table th { text-align: right; font-weight: 700; color: rgba(88,64,46,.72); padding: 6px 8px; border-bottom: 1px solid rgba(88,64,46,.16); white-space: nowrap; }
+.lf-table td { padding: 6px 8px; border-bottom: 1px solid rgba(88,64,46,.10); white-space: nowrap; }
+.lf-table tr.weak td:first-child { box-shadow: inset -3px 0 0 #D4A017; }
+.lf-table tr.good td:first-child { box-shadow: inset -3px 0 0 #43593B; }
+.lf-table td:first-child svg { vertical-align: -2px; margin-inline-end: 4px; }
+.lf-table td.bad { color: #8A5A00; font-weight: 800; }
+.lf-src { margin: 10px 0 0; font-size: 10.5px; line-height: 1.8; color: rgba(88,64,46,.6); letter-spacing: .01em; }
+.lf-fade { animation: lf-fade .5s cubic-bezier(.165,.84,.44,1) both; }
+@keyframes lf-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lf-fade { animation: none; } }
+.lf-card .im-seg { background: rgba(88,64,46,.08); }

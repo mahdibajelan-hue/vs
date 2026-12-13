@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { AlarmClock, CheckCircle2, CircleDot, ListChecks, Scale, Search, TriangleAlert } from 'lucide-react'
 import { formatJalali } from '../../../lib/jalali'
 import { IM_PRIORITY_LABEL_FA, type ImIssuePriority } from '../types'
-import { buildItems, delayText, groupByProject, type ItemKind, type TrackItem } from '../lib/imTracking'
+import { buildItems, clusterByIssue, delayText, groupByProject, type ItemKind, type TrackItem } from '../lib/imTracking'
 import { normalizeFa } from '../lib/imText'
 import { todayIso } from '../lib/issueRing'
 import { useScoped } from '../lib/useScoped'
@@ -45,6 +45,34 @@ export function TrackingPage({ onOpen }: { onOpen: (issueId: string, tab?: 'over
 
   const open = (it: TrackItem) => it.issueId && onOpen(it.issueId, it.kind === 'task' ? 'tasks' : it.kind === 'decision' ? 'decisions' : 'overview')
 
+  const issueOf = (id: string | null) => (id ? sc.issues.find((i) => i.id === id) ?? null : null)
+  const row = (it: TrackItem, sep: boolean, child: boolean) => {
+    const M = KIND_META[it.kind]
+    const d = delayText(it)
+    return (
+      <button key={it.key} className={`im-trk-row ${it.done ? 'done' : ''} ${sep ? 'sep' : ''} ${child ? 'child' : ''}`} onClick={() => open(it)}>
+        <div className="im-trk-title">
+          <span className="im-kind" style={{ ['--c' as string]: M.color }} title={M.fa}><M.icon size={13} aria-hidden /></span>
+          <span className="t">{it.title}</span>
+        </div>
+        <div className="im-trk-meta">
+          {it.code && !child && <span className="im-code">{it.code}</span>}
+          {child && <span style={{ color: M.color, fontWeight: 800 }}>{M.fa}</span>}
+          <span>{it.statusLabel}</span>
+          {it.assigneeId && <span>· {users.name(it.assigneeId)}</span>}
+          {it.blocked && !it.done && <span style={{ color: 'var(--im-coral)', fontWeight: 700 }}>· مسدود</span>}
+        </div>
+        <div className="im-trk-side">
+          {it.severity && !it.done && !child && <span className="im-pill" style={{ ['--c' as string]: SEV_COLOR[it.severity] }}>{IM_PRIORITY_LABEL_FA[it.severity]}</span>}
+          {it.due && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--im-muted-2)', fontVariantNumeric: 'tabular-nums' }}>{formatJalali(it.due)}</span>}
+          <span className={`im-pill ${d.tone === 'late' || d.tone === 'done' ? 'solid' : ''}`} style={{ ['--c' as string]: TONE_COLOR[d.tone] }}>
+            {d.tone === 'late' && <AlarmClock size={12} aria-hidden />}{d.tone === 'done' && <CheckCircle2 size={12} aria-hidden />}{d.text}
+          </span>
+        </div>
+      </button>
+    )
+  }
+
   return (
     <div className="im-page">
       <div className="im-topbar">
@@ -80,30 +108,21 @@ export function TrackingPage({ onOpen }: { onOpen: (issueId: string, tab?: 'over
               </div>
             </header>
             <div className="im-trk-list">
-              {g.items.map((it, k) => {
-                const M = KIND_META[it.kind]
-                const d = delayText(it)
-                const firstDone = it.done && !g.items[k - 1]?.done && k > 0
+              {clusterByIssue(g.items).map((c, ci, all) => {
+                const sep = !c.open && (ci === 0 || all[ci - 1].open) && ci > 0
+                if (c.items.length === 1) return <Fragment key={c.key}>{row(c.items[0], sep, false)}</Fragment>
+                // one issue with its actions and decisions: framed together, the issue on top
+                const head = c.items[0].kind === 'issue' ? null : issueOf(c.issueId)
+                const nTask = c.items.filter((x) => x.kind === 'task').length, nDec = c.items.filter((x) => x.kind === 'decision').length
                 return (
-                  <button key={it.key} className={`im-trk-row ${it.done ? 'done' : ''} ${firstDone ? 'sep' : ''}`} onClick={() => open(it)}>
-                    <div className="im-trk-title">
-                      <span className="im-kind" style={{ ['--c' as string]: M.color }} title={M.fa}><M.icon size={13} aria-hidden /></span>
-                      <span className="t">{it.title}</span>
+                  <div key={c.key} className={`im-trk-cluster ${sep ? 'sep' : ''} ${c.open ? '' : 'done'}`}>
+                    <div className="im-trk-cluster-cap">
+                      <span className="im-code">{c.items[0].code}</span>
+                      {head && <b>{head.title}</b>}
+                      <span>{[nTask ? `${nTask.toLocaleString('fa-IR')} اقدام` : '', nDec ? `${nDec.toLocaleString('fa-IR')} تصمیم` : ''].filter(Boolean).join(' · ')} برای این مسئله</span>
                     </div>
-                    <div className="im-trk-meta">
-                      {it.code && <span className="im-code">{it.code}</span>}
-                      <span>{it.statusLabel}</span>
-                      {it.assigneeId && <span>· {users.name(it.assigneeId)}</span>}
-                      {it.blocked && !it.done && <span style={{ color: 'var(--im-coral)', fontWeight: 700 }}>· مسدود</span>}
-                    </div>
-                    <div className="im-trk-side">
-                      {it.severity && !it.done && <span className="im-pill" style={{ ['--c' as string]: SEV_COLOR[it.severity] }}>{IM_PRIORITY_LABEL_FA[it.severity]}</span>}
-                      {it.due && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--im-muted-2)', fontVariantNumeric: 'tabular-nums' }}>{formatJalali(it.due)}</span>}
-                      <span className={`im-pill ${d.tone === 'late' || d.tone === 'done' ? 'solid' : ''}`} style={{ ['--c' as string]: TONE_COLOR[d.tone] }}>
-                        {d.tone === 'late' && <AlarmClock size={12} aria-hidden />}{d.tone === 'done' && <CheckCircle2 size={12} aria-hidden />}{d.text}
-                      </span>
-                    </div>
-                  </button>
+                    {c.items.map((it) => row(it, false, it.kind !== 'issue'))}
+                  </div>
                 )
               })}
             </div>

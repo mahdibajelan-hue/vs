@@ -86,6 +86,31 @@ export function groupByProject(items: TrackItem[]): TrackGroup[] {
   return groups.sort((a, b) => b.late - a.late || b.open - a.open)
 }
 
+/** One issue with its own actions and decisions, kept together in the list (a lone item is a cluster of one). */
+export interface TrackCluster { key: string; issueId: string | null; items: TrackItem[]; open: boolean }
+
+/**
+ * Groups the already-sorted items of a project by the issue they belong to: the issue row first, then its actions and decisions.
+ * A cluster takes the place of its most pressing item, so the list keeps its order (late first, finished last).
+ */
+export function clusterByIssue(sorted: TrackItem[]): TrackCluster[] {
+  const out: TrackCluster[] = []
+  const at = new Map<string, TrackCluster>()
+  for (const it of sorted) {
+    const k = it.issueId ? 'c:' + it.issueId : 'x:' + it.key
+    let c = at.get(k)
+    if (!c) { c = { key: k, issueId: it.issueId, items: [], open: false }; at.set(k, c); out.push(c) }
+    c.items.push(it)
+  }
+  const rank: Record<ItemKind, number> = { issue: 0, task: 1, decision: 2 }
+  for (const c of out) {
+    c.items.sort((a, b) => rank[a.kind] - rank[b.kind] || Number(a.done) - Number(b.done) || b.lateDays - a.lateDays || (a.due ?? '9999').localeCompare(b.due ?? '9999'))
+    c.open = c.items.some((x) => !x.done)
+  }
+  // a cluster with anything still open stays among the open ones even if its first item is done
+  return [...out.filter((c) => c.open), ...out.filter((c) => !c.open)]
+}
+
 /** Human delay text used in the list: «۹ روز تأخیر» / «امروز سررسید» / «۳ روز مانده» / «انجام‌شده». */
 export function delayText(it: Pick<TrackItem, 'done' | 'lateDays' | 'leftDays' | 'due'>): { text: string; tone: 'done' | 'late' | 'today' | 'soon' | 'ok' | 'none' } {
   if (it.done) return { text: 'انجام‌شده', tone: 'done' }
