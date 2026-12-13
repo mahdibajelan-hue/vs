@@ -30,6 +30,7 @@ const moduleLoaders = {
   CompetencyApp: () => import('./modules/competency/CompetencyApp').then((m) => ({ default: m.CompetencyApp })),
   EstimatorApp: () => import('./modules/estimator/EstimatorApp').then((m) => ({ default: m.EstimatorApp })),
   RoutePlannerApp: () => import('./modules/routeplanner/RoutePlannerApp').then((m) => ({ default: m.RoutePlannerApp })),
+  OfficeApp: () => import('./modules/office/OfficeApp').then((m) => ({ default: m.OfficeApp })),
   LifecycleApp: () => import('./modules/lifecycle/LifecycleApp').then((m) => ({ default: m.LifecycleApp })),
   MissionsApp: () => import('./modules/missions/MissionsApp').then((m) => ({ default: m.MissionsApp })),
   // the land module and its repository load together (one repo per page load, so its init effect keeps a stable dependency)
@@ -74,6 +75,7 @@ const SchedulingApp = lazy(moduleLoaders.SchedulingApp)
 const CompetencyApp = lazy(moduleLoaders.CompetencyApp)
 const EstimatorApp = lazy(moduleLoaders.EstimatorApp)
 const RoutePlannerApp = lazy(moduleLoaders.RoutePlannerApp)
+const OfficeApp = lazy(moduleLoaders.OfficeApp)
 const LifecycleApp = lazy(moduleLoaders.LifecycleApp)
 const MissionsApp = lazy(moduleLoaders.MissionsApp)
 const LandAcqApp = lazy(moduleLoaders.LandAcqApp)
@@ -93,7 +95,7 @@ const AdminApp = lazy(moduleLoaders.AdminApp)
 const LOADER_MODULE: Record<keyof typeof moduleLoaders, ModuleKey[]> = {
   RiskApp: ['risk'], ChangeApp: ['change'], IssuesApp: ['issues', 'taskissue'], ReportingApp: ['reporting'], ExecutiveApp: ['executive'], FinanceApp: ['finance'],
   MaterialApp: ['material'], ExecutionApp: ['execution'], EngineeringApp: ['engineering'], SchedulingApp: ['scheduling'], CompetencyApp: ['competency'],
-  EstimatorApp: ['estimator'], RoutePlannerApp: ['routeplanner'], LifecycleApp: ['lifecycle'], MissionsApp: ['missions'], LandAcqApp: ['landacq'],
+  EstimatorApp: ['estimator'], RoutePlannerApp: ['routeplanner'], OfficeApp: ['office'], LifecycleApp: ['lifecycle'], MissionsApp: ['missions'], LandAcqApp: ['landacq'],
   StageGateApp: ['stagegate'], PssrApp: ['pssr'], TestingApp: ['testing'], WeldQcApp: ['weldqc'], DeliveryApp: ['delivery'], StationPipingApp: ['stationpiping'],
   StatementsApp: ['statements'], ProjectDashboardApp: ['projectdashboard'], HealthCenterApp: ['healthcenter'], StakeholdersApp: ['stakeholders'],
   SupervisionApp: ['supervision'], AdminApp: ['admin'], App: ['pipepulse'],
@@ -269,6 +271,8 @@ export function RootApp() {
     <EstimatorApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
   ) : activeModule === 'routeplanner' ? (
     <RoutePlannerApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
+  ) : activeModule === 'office' ? (
+    <OfficeApp onExitToHub={exitToHub} />
   ) : activeModule === 'missions' ? (
     <MissionsApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
   ) : activeModule === 'landacq' ? (

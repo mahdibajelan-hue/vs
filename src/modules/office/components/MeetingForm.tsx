@@ -1,0 +1,205 @@
+import { useMemo, useState } from 'react'
+import { AlertTriangle, CalendarClock, Check, CheckCircle2, Loader2, Sparkles, XCircle } from 'lucide-react'
+import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
+import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
+import { findConflicts, suggestSlots, type Recurrence } from '../lib/schedule'
+import { MEETING_KIND, MEETING_STATUS, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
+import { Attachment, Chip, Field, HistoryList, Note, Sheet } from './ui'
+
+const DURATIONS = [15, 30, 45, 60, 90, 120, 180]
+const CONFLICT_FA = { overlap: 'هم‌زمانی', buffer: 'فاصلهٔ کمتر از حاشیهٔ زمانی', mission: 'مأموریت', off_hours: 'زمان کاری' } as const
+
+/**
+ * Add or edit a meeting / commitment. Conflicts (other meetings with the buffer, missions, working hours) are checked
+ * while typing, with free times to pick from. A confirmed meeting is moved or cancelled only by the executive; the
+ * office manager sends a change request instead, which the executive approves here too.
+ */
+export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeeting; initial?: Partial<OfcMeeting>; onClose: () => void }) {
+  const st = useOfficeStore()
+  const boss = st.role === 'executive' || st.role === 'admin'
+  const base = meeting ?? initial ?? {}
+  const startDefault = base.starts_at ?? (() => { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); return d.toISOString() })()
+  const [f, setF] = useState({
+    title: base.title ?? '', kind: base.kind ?? 'external', location: base.location ?? '', online_link: base.online_link ?? '',
+    start: toLocalInput(startDefault), end: toLocalInput(base.ends_at ?? new Date(new Date(startDefault).getTime() + 60 * 60000).toISOString()),
+    all_day: base.all_day ?? false, confidential: base.confidential ?? false, free_in_mission: base.free_in_mission ?? false,
+    participants: base.participants ?? '', agenda: base.agenda ?? '', notes: base.notes ?? '', outcome: base.outcome ?? '',
+    attachment_path: base.attachment_path ?? null as string | null, change_reason: '',
+  })
+  const [rec, setRec] = useState<{ on: boolean; rule: Recurrence; mode: 'count' | 'until' }>({ on: false, rule: { freq: 'weekly', interval: 1, count: 4 }, mode: 'count' })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [ok, setOk] = useState<string | null>(null)
+  const [propose, setPropose] = useState<null | 'move' | 'cancel'>(null)
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }))
+  const startsAt = fromLocalInput(f.start), endsAt = fromLocalInput(f.end)
+  const durMin = startsAt && endsAt ? Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60000) : 60
+  const lockedTime = !!meeting && meeting.status === 'confirmed' && !boss
+  const closed = !!meeting && (meeting.status === 'cancelled' || meeting.status === 'done')
+  const timeChanged = !!meeting && (startsAt !== meeting.starts_at || endsAt !== meeting.ends_at)
+
+  const conflicts = useMemo(() => (!st.settings || !startsAt || !endsAt ? [] : findConflicts(
+    { id: meeting?.id, starts_at: startsAt, ends_at: endsAt, all_day: f.all_day, free_in_mission: f.free_in_mission }, st.meetings, st.missions, st.settings)),
+  [st.settings, st.meetings, st.missions, startsAt, endsAt, f.all_day, f.free_in_mission, meeting?.id])
+  const slots = useMemo(() => (!st.settings || conflicts.length === 0 ? [] : suggestSlots(Math.max(Date.now(), new Date(startsAt).setHours(0, 0, 0, 0)), Math.max(15, durMin), st.meetings, st.missions, st.settings, 4, 14, meeting?.id)),
+  [conflicts.length, st.settings, st.meetings, st.missions, startsAt, durMin, meeting?.id])
+  const hard = conflicts.some((c) => c.kind === 'overlap' || c.kind === 'mission')
+
+  const pick = (s: number, e: number) => { setF((p) => ({ ...p, start: toLocalInput(new Date(s).toISOString()), end: toLocalInput(new Date(e).toISOString()) })) }
+  const setDuration = (m: number) => { if (startsAt) set('end', toLocalInput(new Date(new Date(startsAt).getTime() + m * 60000).toISOString())) }
+
+  const row = (): Partial<OfcMeeting> => ({
+    title: f.title.trim(), kind: f.kind as OfcMeeting['kind'], location: f.location.trim() || null, online_link: f.online_link.trim() || null,
+    starts_at: f.all_day ? new Date(new Date(startsAt).setHours(0, 0, 0, 0)).toISOString() : startsAt,
+    ends_at: f.all_day ? new Date(new Date(startsAt).setHours(23, 59, 0, 0)).toISOString() : endsAt,
+    all_day: f.all_day, confidential: f.confidential, free_in_mission: f.free_in_mission,
+    participants: f.participants.trim() || null, agenda: f.agenda.trim() || null, notes: f.notes.trim() || null, outcome: f.outcome.trim() || null,
+    attachment_path: f.attachment_path,
+  })
+
+  const run = async (fn: () => Promise<unknown>, done: string, close = true) => {
+    setBusy(true); setErr(null); setOk(null)
+    try { await fn(); setOk(done); if (close) setTimeout(onClose, 450) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  const valid = f.title.trim().length >= 2 && !!startsAt && (f.all_day || durMin > 0)
+
+  const save = () => {
+    if (!valid) { setErr(durMin <= 0 ? 'پایان جلسه باید بعد از شروع آن باشد' : 'عنوان جلسه را بنویسید'); return }
+    if (!meeting) {
+      const status = boss ? 'confirmed' : 'pending'
+      if (rec.on) {
+        if (rec.mode === 'until' && !rec.rule.until) { setErr('تاریخ پایان تکرار را انتخاب کنید'); return }
+        return run(() => st.addMeetingSeries({ ...row(), status }, rec.mode === 'count' ? { ...rec.rule, until: undefined } : { ...rec.rule, count: undefined }), 'جلسات تکراری ثبت شد')
+      }
+      return run(() => st.saveMeeting({ ...row(), status }), boss ? 'جلسه ثبت و تأیید شد' : 'جلسه ثبت شد و منتظر تأیید مجری طرح است')
+    }
+    if (timeChanged && meeting.status === 'confirmed' && !f.change_reason.trim()) { setErr('برای جابه‌جایی جلسهٔ تأییدشده دلیل را بنویسید'); return }
+    return run(() => st.saveMeeting({ id: meeting.id, ...row(), ...(timeChanged && meeting.status === 'confirmed' ? { change_reason: f.change_reason.trim() } : {}) }), 'ذخیره شد')
+  }
+  const setStatus = (status: OfcMeeting['status'], reason?: string) => meeting && run(() => st.saveMeeting({ id: meeting.id, status, ...(reason ? { change_reason: reason } : {}), ...(status === 'done' ? { outcome: f.outcome.trim() || null } : {}) }),
+    status === 'confirmed' ? 'جلسه تأیید شد' : status === 'cancelled' ? 'جلسه لغو شد' : 'ثبت شد')
+
+  const pc = meeting?.pending_change
+  return (
+    <Sheet title={meeting ? `${meeting.code} — ${meeting.title}` : 'جلسه یا تعهد تازه'} sub={meeting ? MEETING_STATUS[meeting.status].fa : boss ? 'با ثبت شما، جلسه تأییدشده است' : 'پس از ثبت، منتظر تأیید مجری طرح می‌ماند'} onClose={onClose}
+      footer={!closed && (
+        <div className="ofc-foot-row">
+          <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{meeting ? 'ذخیرهٔ تغییرات' : rec.on ? 'ثبت جلسات تکراری' : 'ثبت جلسه'}</button>
+          {meeting && boss && meeting.status === 'pending' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void setStatus('confirmed')}><CheckCircle2 size={15} /> تأیید جلسه</button>}
+          {meeting && meeting.status === 'confirmed' && new Date(meeting.ends_at).getTime() < Date.now() + 3600000 && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void setStatus('done')}>برگزار شد</button>}
+          {meeting && (boss || meeting.status === 'pending') && <button type="button" className="ofc-btn is-danger" disabled={busy} onClick={() => {
+            const r = meeting.status === 'confirmed' ? window.prompt('دلیل لغو جلسه:')?.trim() : 'لغو پیش از تأیید'
+            if (r) void setStatus('cancelled', r)
+          }}><XCircle size={15} /> لغو</button>}
+          {meeting && lockedTime && !pc && <>
+            <button type="button" className="ofc-btn" onClick={() => setPropose('move')}><CalendarClock size={15} /> درخواست جابه‌جایی</button>
+            <button type="button" className="ofc-btn is-ghost" onClick={() => setPropose('cancel')}>درخواست لغو</button>
+          </>}
+        </div>
+      )}>
+      <Note ok={ok} err={err} />
+      {pc && (
+        <div className="ofc-callout is-warn">
+          <b>{pc.action === 'cancel' ? 'درخواست لغو این جلسه' : 'درخواست جابه‌جایی این جلسه'}</b>
+          {pc.action === 'move' && pc.starts_at && pc.ends_at && <span>زمان پیشنهادی: {spanFa(pc.starts_at, pc.ends_at)}</span>}
+          <span>دلیل: {pc.reason} — {dateTimeFa(pc.at)}</span>
+          {boss ? (
+            <div className="ofc-row">
+              <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void run(() => st.decideChange(meeting!.id, true), 'تغییر اعمال شد')}>موافقت</button>
+              <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => void run(() => st.decideChange(meeting!.id, false, window.prompt('یادداشت (اختیاری):') ?? undefined), 'درخواست رد شد')}>رد درخواست</button>
+            </div>
+          ) : <small>منتظر نظر مجری طرح</small>}
+        </div>
+      )}
+      {propose && meeting && <ProposeBox meeting={meeting} action={propose} onDone={() => { setPropose(null); setOk('درخواست برای مجری طرح فرستاده شد') }} onCancel={() => setPropose(null)} />}
+      {meeting?.original_starts_at && <p className="ofc-hint">زمان اولیه: {spanFa(meeting.original_starts_at, meeting.original_ends_at ?? meeting.original_starts_at)}{meeting.change_reason ? ` — دلیل تغییر: ${meeting.change_reason}` : ''}</p>}
+
+      <div className="ofc-form">
+        <Field label="عنوان" required wide><input className="ofc-input" value={f.title} maxLength={300} disabled={closed} onChange={(e) => set('title', e.target.value)} /></Field>
+        <Field label="نوع"><select className="ofc-input" value={f.kind} disabled={closed} onChange={(e) => set('kind', e.target.value as OfcMeeting['kind'])}>{Object.entries(MEETING_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+        <Field label="تمام روز"><span className="ofc-switch"><input type="checkbox" checked={f.all_day} disabled={closed || lockedTime} onChange={(e) => set('all_day', e.target.checked)} /> رویداد یا تعهد بدون ساعت</span></Field>
+        <Field label="شروع" required wide><JalaliDateTimeInput label="شروع" value={f.start} onChange={(v) => {
+          const keep = durMin > 0 ? durMin : 60
+          setF((p) => ({ ...p, start: v, end: v ? toLocalInput(new Date(new Date(fromLocalInput(v)).getTime() + keep * 60000).toISOString()) : p.end }))
+        }} /></Field>
+        {!f.all_day && <>
+          <Field label="مدت"><select className="ofc-input" value={DURATIONS.includes(durMin) ? durMin : ''} disabled={closed || lockedTime} onChange={(e) => setDuration(Number(e.target.value))}>
+            {!DURATIONS.includes(durMin) && <option value="">{durMin > 0 ? `${numFa(durMin)} دقیقه` : '—'}</option>}
+            {DURATIONS.map((m) => <option key={m} value={m}>{m < 60 ? `${numFa(m)} دقیقه` : `${numFa(m / 60)} ساعت`}</option>)}
+          </select></Field>
+          <Field label="پایان"><JalaliDateTimeInput label="پایان" value={f.end} onChange={(v) => set('end', v)} /></Field>
+        </>}
+        {lockedTime && <p className="ofc-hint is-wide">زمان جلسهٔ تأییدشده را فقط مجری طرح تغییر می‌دهد؛ از «درخواست جابه‌جایی» استفاده کنید.</p>}
+        {timeChanged && meeting?.status === 'confirmed' && boss && <Field label="دلیل جابه‌جایی" required wide><input className="ofc-input" value={f.change_reason} onChange={(e) => set('change_reason', e.target.value)} /></Field>}
+
+        {!closed && conflicts.length > 0 && (
+          <div className={`ofc-callout is-wide ${hard ? 'is-bad' : 'is-warn'}`} role="status">
+            <b><AlertTriangle size={15} aria-hidden /> {hard ? 'این زمان تداخل دارد' : 'به این نکته‌ها توجه کنید'}</b>
+            <ul>{conflicts.map((c, i) => <li key={i}><em>{CONFLICT_FA[c.kind]}:</em> {c.title}</li>)}</ul>
+            {slots.length > 0 && !lockedTime && <div className="ofc-slots"><span><Sparkles size={13} aria-hidden /> وقت‌های آزاد:</span>{slots.map((s) => (
+              <button key={s.start} type="button" className="ofc-slot" onClick={() => pick(s.start, s.end)}>{dateFa(s.start)} <b>{timeFa(s.start)}</b></button>
+            ))}</div>}
+          </div>
+        )}
+
+        <Field label="محل"><input className="ofc-input" value={f.location} disabled={closed} onChange={(e) => set('location', e.target.value)} /></Field>
+        <Field label="پیوند جلسهٔ برخط" hint="با https:// شروع شود"><input className="ofc-input" dir="ltr" value={f.online_link} disabled={closed} onChange={(e) => set('online_link', e.target.value)} /></Field>
+        <Field label="شرکت‌کنندگان" wide><input className="ofc-input" value={f.participants} disabled={closed} onChange={(e) => set('participants', e.target.value)} /></Field>
+        <Field label="دستور جلسه" wide><textarea className="ofc-input" rows={2} value={f.agenda} disabled={closed} onChange={(e) => set('agenda', e.target.value)} /></Field>
+        <Field label="محرمانه"><span className="ofc-switch"><input type="checkbox" checked={f.confidential} disabled={closed} onChange={(e) => set('confidential', e.target.checked)} /> دیگران فقط «وقت محرمانه» می‌بینند</span></Field>
+        <Field label="هنگام مأموریت"><span className="ofc-switch"><input type="checkbox" checked={f.free_in_mission} disabled={closed} onChange={(e) => set('free_in_mission', e.target.checked)} /> در مأموریت هم ممکن است (مثلاً برخط)</span></Field>
+
+        {!meeting && (
+          <div className="ofc-rec is-wide">
+            <label className="ofc-switch"><input type="checkbox" checked={rec.on} onChange={(e) => setRec((p) => ({ ...p, on: e.target.checked }))} /> جلسهٔ تکراری</label>
+            {rec.on && <div className="ofc-row is-wrap">
+              <select className="ofc-input" aria-label="تکرار" value={rec.rule.freq} onChange={(e) => setRec((p) => ({ ...p, rule: { ...p.rule, freq: e.target.value as Recurrence['freq'] } }))}>
+                <option value="daily">روزانه</option><option value="weekly">هفتگی</option><option value="monthly">ماهانه (همان روز شمسی)</option>
+              </select>
+              <span>هر</span><input className="ofc-input ofc-n" type="number" min={1} max={12} aria-label="فاصلهٔ تکرار" value={rec.rule.interval} onChange={(e) => setRec((p) => ({ ...p, rule: { ...p.rule, interval: Number(e.target.value) || 1 } }))} />
+              <select className="ofc-input" aria-label="پایان تکرار" value={rec.mode} onChange={(e) => setRec((p) => ({ ...p, mode: e.target.value as 'count' | 'until' }))}><option value="count">تعداد دفعات</option><option value="until">تا تاریخ</option></select>
+              {rec.mode === 'count'
+                ? <input className="ofc-input ofc-n" type="number" min={2} max={60} aria-label="تعداد" value={rec.rule.count ?? 4} onChange={(e) => setRec((p) => ({ ...p, rule: { ...p.rule, count: Number(e.target.value) || 2 } }))} />
+                : <JalaliDateTimeInput label="تا" value={rec.rule.until ? `${rec.rule.until}T23:59` : ''} onChange={(v) => setRec((p) => ({ ...p, rule: { ...p.rule, until: v.slice(0, 10) } }))} />}
+            </div>}
+            {rec.on && <small>هر نوبت یک جلسهٔ جدا است و جداگانه جابه‌جا یا لغو می‌شود؛ تداخل هر نوبت در تقویم نشان داده می‌شود.</small>}
+          </div>
+        )}
+
+        <Field label="دعوت‌نامه / پیوست" wide><Attachment path={f.attachment_path} onChange={(p) => set('attachment_path', p)} /></Field>
+        <Field label="یادداشت" wide><textarea className="ofc-input" rows={2} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
+        {meeting && (meeting.status === 'done' || new Date(meeting.starts_at).getTime() < Date.now()) && <Field label="نتیجهٔ جلسه" wide><textarea className="ofc-input" rows={2} value={f.outcome} onChange={(e) => set('outcome', e.target.value)} /></Field>}
+      </div>
+      {meeting && <><p className="ofc-hint">وضعیت: <Chip label={MEETING_STATUS[meeting.status].fa} c={MEETING_STATUS[meeting.status].c} /></p><HistoryList recordId={meeting.id} /></>}
+    </Sheet>
+  )
+}
+
+function ProposeBox({ meeting, action, onDone, onCancel }: { meeting: OfcMeeting; action: 'move' | 'cancel'; onDone: () => void; onCancel: () => void }) {
+  const st = useOfficeStore()
+  const [s, setS] = useState(toLocalInput(meeting.starts_at))
+  const [e, setE] = useState(toLocalInput(meeting.ends_at))
+  const [reason, setReason] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const conflicts = useMemo(() => (action === 'move' && st.settings && s && e ? findConflicts({ id: meeting.id, starts_at: fromLocalInput(s), ends_at: fromLocalInput(e) }, st.meetings, st.missions, st.settings) : []), [action, s, e, st.settings, st.meetings, st.missions, meeting.id])
+  return (
+    <div className="ofc-callout is-info">
+      <b>{action === 'move' ? 'درخواست جابه‌جایی برای مجری طرح' : 'درخواست لغو برای مجری طرح'}</b>
+      {action === 'move' && <div className="ofc-form">
+        <Field label="شروع پیشنهادی" wide><JalaliDateTimeInput value={s} onChange={setS} /></Field>
+        <Field label="پایان پیشنهادی" wide><JalaliDateTimeInput value={e} onChange={setE} /></Field>
+        {conflicts.length > 0 && <p className="ofc-err is-wide">{conflicts.map((c) => c.title).join('؛ ')}</p>}
+      </div>}
+      <Field label="دلیل" required><input className="ofc-input" value={reason} onChange={(x) => setReason(x.target.value)} /></Field>
+      {err && <p className="ofc-err">{err}</p>}
+      <div className="ofc-row">
+        <button type="button" className="ofc-btn is-primary" disabled={busy || !reason.trim()} onClick={async () => {
+          setBusy(true); setErr(null)
+          try { await st.proposeChange(meeting.id, action, action === 'move' ? fromLocalInput(s) : null, action === 'move' ? fromLocalInput(e) : null, reason.trim()); onDone() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+        }}>فرستادن درخواست</button>
+        <button type="button" className="ofc-btn is-ghost" onClick={onCancel}>انصراف</button>
+      </div>
+    </div>
+  )
+}

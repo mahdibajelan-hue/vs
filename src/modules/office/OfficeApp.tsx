@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Briefcase, CalendarDays, ClipboardList, LayoutDashboard, Loader2, PhoneIncoming, Plus, Settings2 } from 'lucide-react'
+import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
+import { NavScroller } from '../../components/common/NavScroller'
+import { useRemembered } from '../../lib/navMemory'
+import { useDeepLinkStore } from '../../store/useDeepLinkStore'
+import { useOfficeStore, type OfcMeeting, type OfcItem } from './store/useOfficeStore'
+import { dayKey } from './lib/schedule'
+import { DashboardPage } from './pages/DashboardPage'
+import { RequestsPage } from './pages/RequestsPage'
+import { MeetingsPage } from './pages/MeetingsPage'
+import { ItemsPage } from './pages/ItemsPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { RequestForm } from './components/RequestForm'
+import { MeetingForm } from './components/MeetingForm'
+import { ItemForm } from './components/ItemForm'
+import './office.css'
+
+type Tab = 'dash' | 'requests' | 'meetings' | 'items' | 'settings'
+const TABS: Tab[] = ['dash', 'requests', 'meetings', 'items', 'settings']
+const NAV: { key: Tab; label: string; icon: typeof Briefcase }[] = [
+  { key: 'dash', label: 'داشبورد دفتر', icon: LayoutDashboard },
+  { key: 'requests', label: 'تماس‌ها و درخواست‌های ملاقات', icon: PhoneIncoming },
+  { key: 'meetings', label: 'جلسات و تقویم', icon: CalendarDays },
+  { key: 'items', label: 'امور مهم و پیگیری‌ها', icon: ClipboardList },
+  { key: 'settings', label: 'تنظیمات ارتباطات', icon: Settings2 },
+]
+const ROLE_FA = { executive: 'مجری طرح', manager: 'مسئول دفتر', admin: 'مدیر سامانه' } as const
+
+type Open =
+  | { kind: 'request'; id?: string }
+  | { kind: 'meeting'; id?: string; initial?: Partial<OfcMeeting> }
+  | { kind: 'item'; id?: string; initial?: Partial<OfcItem> }
+
+/**
+ * «مدیریت دفتر و زمان مجری طرح»: one office — the project executive and the office managers named in the settings.
+ * Three working tables (calls and meeting requests, meetings and commitments, important items), the Jalali calendar
+ * with conflict checks and free-slot suggestions, and in-app reminders through the bell. The rules (who confirms and
+ * moves a meeting, closing with a result, history of changes) are kept by the database; see supabase/office/001_core.sql.
+ */
+export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRadar?: () => void }) {
+  const st = useOfficeStore()
+  const [tab, setTab] = useRemembered<Tab>('tab', 'dash', (v) => typeof v === 'string' && TABS.includes(v as Tab), 'tab')
+  const [open, setOpen] = useState<Open | null>(null)
+  const [focusDay, setFocusDay] = useState<string | null>(null)
+  useEffect(() => { void st.load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
+
+  // a bell item / search hit names a record of this module: open it once the data is here
+  const pending = useDeepLinkStore((s) => s.pending)
+  useEffect(() => {
+    if (!st.loaded || pending?.module !== 'office') return
+    const id = pending.recordId
+    useDeepLinkStore.getState().clear()
+    if (st.requests.some((r) => r.id === id)) { setTab('requests'); setOpen({ kind: 'request', id }) }
+    else if (st.meetings.some((m) => m.id === id)) { const m = st.meetings.find((x) => x.id === id)!; setTab('meetings'); setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }
+    else if (st.items.some((i) => i.id === id)) { setTab('items'); setOpen({ kind: 'item', id }) }
+  }, [st.loaded, pending, st.requests, st.meetings, st.items, setTab])
+
+  const close = useCallback(() => setOpen(null), [])
+  const openRec = (kind: 'request' | 'meeting' | 'item', id: string) => setOpen({ kind, id } as Open)
+  const newRec = (kind: 'request' | 'meeting' | 'item') => setOpen({ kind } as Open)
+
+  const role = st.role
+  return (
+    <div className="ofc" dir="rtl">
+      <header className="ofc-top">
+        <div className="ofc-brand">
+          <span className="ofc-brand-ico"><Briefcase size={18} aria-hidden /></span>
+          <span><b>مدیریت دفتر و زمان مجری طرح</b><small>{role ? `نقش شما: ${ROLE_FA[role]}` : 'تماس‌ها، جلسات، تقویم و پیگیری‌ها'}</small></span>
+        </div>
+        <div className="ofc-top-end"><ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome /></div>
+      </header>
+      {role && <NavScroller label="بخش‌ها"><nav className="ofc-tabs" aria-label="بخش‌ها">
+        {NAV.map(({ key, label, icon: I }) => <button key={key} type="button" className={`ofc-tab ${tab === key ? 'is-on' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}><I size={15} aria-hidden />{label}</button>)}
+      </nav></NavScroller>}
+      <main className="ofc-main">
+        {st.loading && !st.loaded ? <Skeleton />
+          : st.error ? <div className="ofc-empty"><b>اطلاعات دفتر خوانده نشد</b><p>{st.error}</p><button type="button" className="ofc-btn" onClick={() => void st.load()}>تلاش دوباره</button></div>
+          : !role ? <div className="ofc-empty"><b>این بخش ویژهٔ دفتر مجری طرح است</b><p>فقط مجری طرح و مسئولان دفتر که مدیر سامانه در تنظیمات این ماژول تعیین کرده است، به تماس‌ها و جلسات دسترسی دارند.</p></div>
+          : !st.settings ? null
+          : tab === 'dash' ? <DashboardPage onOpen={openRec} onNew={newRec} onTab={setTab} />
+          : tab === 'requests' ? <RequestsPage onOpen={(id) => openRec('request', id)} onNew={() => newRec('request')} />
+          : tab === 'meetings' ? <MeetingsPage focusDay={focusDay} onOpen={(id) => openRec('meeting', id)} onNew={(iso) => setOpen({ kind: 'meeting', initial: iso ? { starts_at: iso, ends_at: new Date(new Date(iso).getTime() + 3600000).toISOString() } : undefined })} />
+          : tab === 'items' ? <ItemsPage onOpen={(id) => openRec('item', id)} onNew={() => newRec('item')} />
+          : <SettingsPage />}
+      </main>
+      {role && st.settings && tab !== 'settings' && <QuickAdd onPick={newRec} />}
+
+      {open?.kind === 'request' && <RequestForm key={open.id ?? 'new'} request={open.id ? st.requests.find((r) => r.id === open.id) : undefined} onClose={close}
+        onOpenMeeting={(id) => { setTab('meetings'); const m = useOfficeStore.getState().meetings.find((x) => x.id === id); if (m) setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }} />}
+      {open?.kind === 'meeting' && <MeetingForm key={open.id ?? 'new'} meeting={open.id ? st.meetings.find((m) => m.id === open.id) : undefined} initial={open.initial} onClose={close} />}
+      {open?.kind === 'item' && <ItemForm key={open.id ?? 'new'} item={open.id ? st.items.find((i) => i.id === open.id) : undefined} initial={open.initial} onClose={close} />}
+    </div>
+  )
+}
+
+/** the always-reachable «ثبت سریع» button: a call, a meeting or an item in two taps */
+function QuickAdd({ onPick }: { onPick: (k: 'request' | 'meeting' | 'item') => void }) {
+  const [on, setOn] = useState(false)
+  useEffect(() => { if (!on) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOn(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [on])
+  return (
+    <div className="ofc-fab-wrap">
+      {on && <div className="ofc-fab-menu" role="menu">
+        <button type="button" role="menuitem" onClick={() => { setOn(false); onPick('request') }}><PhoneIncoming size={16} aria-hidden /> تماس یا درخواست</button>
+        <button type="button" role="menuitem" onClick={() => { setOn(false); onPick('meeting') }}><CalendarDays size={16} aria-hidden /> جلسه</button>
+        <button type="button" role="menuitem" onClick={() => { setOn(false); onPick('item') }}><ClipboardList size={16} aria-hidden /> مورد مهم</button>
+      </div>}
+      <button type="button" className="ofc-fab" aria-expanded={on} aria-haspopup="menu" onClick={() => setOn((v) => !v)}><Plus size={20} aria-hidden /><span>ثبت سریع</span></button>
+    </div>
+  )
+}
+
+function Skeleton() {
+  return (
+    <div className="ofc-dash" aria-busy="true">
+      <p className="ofc-hint"><Loader2 size={15} className="animate-spin" /> در حال بارگذاری دفتر…</p>
+      <div className="ofc-skel" style={{ height: 180 }} />
+      <div className="ofc-kpis">{[0, 1, 2, 3].map((i) => <div key={i} className="ofc-skel" style={{ height: 72 }} />)}</div>
+      <div className="ofc-skel" style={{ height: 220 }} />
+    </div>
+  )
+}

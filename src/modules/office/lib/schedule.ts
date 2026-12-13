@@ -1,0 +1,197 @@
+import { jalaliMonthLength, toGregorian, toJalali } from '../../../lib/jalali'
+
+/**
+ * Time rules of the executive's office, pure and tested (schedule.test.mjs):
+ * conflicts with the buffer between meetings, missions as absence, the working-hours template, free-slot suggestions
+ * and recurring meetings. All times are epoch milliseconds or ISO strings; days and hours are the browser's local time.
+ */
+
+export interface OfficeHours {
+  day_start: string        // 'HH:MM' or 'HH:MM:SS'
+  day_end: string
+  work_days: number[]      // Date#getDay(): 0=Sunday … 6=Saturday
+  buffer_min: number
+}
+
+export interface TimedLite {
+  id: string
+  title: string
+  starts_at: string
+  ends_at: string
+  status: string
+  all_day?: boolean
+  free_in_mission?: boolean
+}
+
+export interface MissionLite {
+  id: string
+  code: string
+  destination: string | null
+  start_date: string       // yyyy-mm-dd
+  end_date: string
+}
+
+export type ConflictKind = 'overlap' | 'buffer' | 'mission' | 'off_hours'
+export interface Conflict { kind: ConflictKind; id?: string; title: string }
+
+const MIN = 60_000
+const ACTIVE = new Set(['pending', 'confirmed'])
+
+export const ms = (iso: string) => new Date(iso).getTime()
+
+/** local yyyy-mm-dd of a moment */
+export function dayKey(t: number | Date): string {
+  const d = typeof t === 'number' ? new Date(t) : t
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** minutes after local midnight of 'HH:MM[:SS]' */
+export function hm(s: string): number {
+  const [h, m] = s.split(':').map(Number)
+  return (h || 0) * 60 + (m || 0)
+}
+
+/** a local moment from a day key and minutes after midnight */
+export function at(day: string, minutes: number): number {
+  const [y, mo, d] = day.split('-').map(Number)
+  return new Date(y, mo - 1, d, Math.floor(minutes / 60), minutes % 60).getTime()
+}
+
+/** true when two spans overlap, or come closer than the buffer */
+export function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number, bufferMin = 0): boolean {
+  const b = bufferMin * MIN
+  return aStart < bEnd + b && bStart < aEnd + b
+}
+
+/** the days (yyyy-mm-dd) a mission keeps the executive away */
+export function missionOn(missions: MissionLite[], day: string): MissionLite | null {
+  return missions.find((m) => m.start_date <= day && day <= m.end_date) ?? null
+}
+
+/** why a span is outside the working template (null when it is inside) */
+export function offHours(start: number, end: number, hours: OfficeHours): string | null {
+  const s = new Date(start), e = new Date(end)
+  if (!hours.work_days.includes(s.getDay())) return 'روز تعطیل یا خارج از روزهای کاری'
+  if (dayKey(s) !== dayKey(e)) return 'جلسه از یک روز به روز دیگر کشیده می‌شود'
+  const sm = s.getHours() * 60 + s.getMinutes(), em = e.getHours() * 60 + e.getMinutes()
+  if (sm < hm(hours.day_start) || em > hm(hours.day_end)) return `خارج از ساعت کاری (${hours.day_start.slice(0, 5)} تا ${hours.day_end.slice(0, 5)})`
+  return null
+}
+
+/**
+ * Everything that clashes with a proposed time: other active meetings (a real overlap, or only inside the buffer),
+ * the executive's missions (unless the meeting is marked as possible during the mission) and the working template.
+ */
+export function findConflicts(
+  cand: { id?: string; starts_at: string; ends_at: string; all_day?: boolean; free_in_mission?: boolean },
+  meetings: TimedLite[], missions: MissionLite[], hours: OfficeHours,
+): Conflict[] {
+  const s = ms(cand.starts_at), e = ms(cand.ends_at)
+  if (!(e > s)) return []
+  const out: Conflict[] = []
+  for (const m of meetings) {
+    if (m.id === cand.id || !ACTIVE.has(m.status) || m.all_day || cand.all_day) continue
+    const ms_ = ms(m.starts_at), me = ms(m.ends_at)
+    if (overlaps(s, e, ms_, me, 0)) out.push({ kind: 'overlap', id: m.id, title: m.title })
+    else if (overlaps(s, e, ms_, me, hours.buffer_min)) out.push({ kind: 'buffer', id: m.id, title: m.title })
+  }
+  if (!cand.free_in_mission) {
+    for (let d = new Date(new Date(s).setHours(0, 0, 0, 0)); d.getTime() < e; d.setDate(d.getDate() + 1)) {
+      const mi = missionOn(missions, dayKey(d))
+      if (mi && !out.some((c) => c.kind === 'mission' && c.id === mi.id)) out.push({ kind: 'mission', id: mi.id, title: `مأموریت ${mi.code}${mi.destination ? ' — ' + mi.destination : ''}` })
+    }
+  }
+  if (!cand.all_day) {
+    const why = offHours(s, e, hours)
+    if (why) out.push({ kind: 'off_hours', title: why })
+  }
+  return out
+}
+
+/** every pair of active meetings that overlap or break the buffer, earliest first */
+export function conflictPairs(meetings: TimedLite[], bufferMin: number): { a: TimedLite; b: TimedLite; hard: boolean }[] {
+  const act = meetings.filter((m) => ACTIVE.has(m.status) && !m.all_day).sort((x, y) => ms(x.starts_at) - ms(y.starts_at))
+  const out: { a: TimedLite; b: TimedLite; hard: boolean }[] = []
+  for (let i = 0; i < act.length; i++) {
+    for (let j = i + 1; j < act.length; j++) {
+      const a = act[i], b = act[j]
+      if (ms(b.starts_at) >= ms(a.ends_at) + bufferMin * MIN) break
+      if (overlaps(ms(a.starts_at), ms(a.ends_at), ms(b.starts_at), ms(b.ends_at), bufferMin)) {
+        out.push({ a, b, hard: overlaps(ms(a.starts_at), ms(a.ends_at), ms(b.starts_at), ms(b.ends_at), 0) })
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * Free times of `durationMin` from `fromMs` on, inside working hours, clear of meetings (with the buffer) and missions;
+ * on a 15-minute grid, at most `count` of them and never more than one per hour of a day, looking `days` ahead.
+ */
+export function suggestSlots(fromMs: number, durationMin: number, meetings: TimedLite[], missions: MissionLite[], hours: OfficeHours,
+  count = 3, days = 14, excludeId?: string): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = []
+  const step = 15
+  const busy = meetings.filter((m) => m.id !== excludeId && ACTIVE.has(m.status) && !m.all_day).map((m) => [ms(m.starts_at), ms(m.ends_at)] as const)
+  const first = new Date(fromMs); first.setHours(0, 0, 0, 0)
+  for (let i = 0; i < days && out.length < count; i++) {
+    const d = new Date(first); d.setDate(first.getDate() + i)
+    const key = dayKey(d)
+    if (!hours.work_days.includes(d.getDay()) || missionOn(missions, key)) continue
+    let lastHour = -1
+    for (let m = hm(hours.day_start); m + durationMin <= hm(hours.day_end) && out.length < count; m += step) {
+      const s = at(key, m), e = s + durationMin * MIN
+      if (s < fromMs) continue
+      if (busy.some(([bs, be]) => overlaps(s, e, bs, be, hours.buffer_min))) continue
+      const h = Math.floor(m / 60)
+      if (h === lastHour) continue
+      lastHour = h
+      out.push({ start: s, end: e })
+      m += 45 // the next suggestion of the same day is at least an hour later
+    }
+  }
+  return out
+}
+
+export type RecurFreq = 'daily' | 'weekly' | 'monthly'
+export interface Recurrence { freq: RecurFreq; interval: number; count?: number; until?: string }
+
+/**
+ * The occurrences of a recurring meeting, the first one included. Monthly repeats keep the Jalali day of month
+ * (clamped to the month's length); daily repeats skip nothing (the screen warns about holidays). At most 60.
+ */
+export function expandRecurrence(startsAt: string, endsAt: string, rule: Recurrence): { starts_at: string; ends_at: string }[] {
+  const s0 = new Date(startsAt), dur = ms(endsAt) - ms(startsAt)
+  const interval = Math.max(1, Math.floor(rule.interval || 1))
+  const max = Math.min(60, rule.count ? Math.max(1, Math.floor(rule.count)) : 60)
+  const until = rule.until ? at(rule.until, 24 * 60 - 1) : Infinity
+  if (!rule.count && !rule.until) return [{ starts_at: s0.toISOString(), ends_at: new Date(ms(startsAt) + dur).toISOString() }]
+  const out: { starts_at: string; ends_at: string }[] = []
+  const j0 = toJalali(s0.getFullYear(), s0.getMonth() + 1, s0.getDate())
+  for (let k = 0; out.length < max; k++) {
+    let d: Date
+    if (rule.freq === 'monthly') {
+      const idx = j0.jm - 1 + k * interval
+      const jy = j0.jy + Math.floor(idx / 12), jm = (idx % 12) + 1
+      const jd = Math.min(j0.jd, jalaliMonthLength(jy, jm))
+      const g = toGregorian(jy, jm, jd)
+      d = new Date(g.gy, g.gm - 1, g.gd, s0.getHours(), s0.getMinutes())
+    } else {
+      d = new Date(s0)
+      d.setDate(s0.getDate() + k * interval * (rule.freq === 'weekly' ? 7 : 1))
+    }
+    if (d.getTime() > until) break
+    out.push({ starts_at: d.toISOString(), ends_at: new Date(d.getTime() + dur).toISOString() })
+  }
+  return out
+}
+
+/** the Saturday that starts the Persian week of a moment */
+export function weekStart(t: number): Date {
+  const d = new Date(t); d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - ((d.getDay() + 1) % 7))
+  return d
+}
+
+/** minutes between two moments, rounded */
+export const minutesBetween = (a: number, b: number) => Math.round((b - a) / MIN)

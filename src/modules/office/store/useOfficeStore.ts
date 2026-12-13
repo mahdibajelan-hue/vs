@@ -1,0 +1,218 @@
+import { create } from 'zustand'
+import { supabase } from '../../../lib/supabaseClient'
+import type { MissionLite, OfficeHours, Recurrence } from '../lib/schedule'
+import { expandRecurrence } from '../lib/schedule'
+
+export type OfficeRole = 'executive' | 'manager' | 'admin'
+
+export interface OfcSettings extends OfficeHours {
+  executive_id: string | null
+  manager_ids: string[]
+  reminder_min: number[]
+  manager_can_confirm: boolean
+  contact_retention_days: number
+  bale_enabled: boolean
+  google_state: string
+  updated_at: string
+}
+
+export type RequestStatus = 'new' | 'awaiting_decision' | 'approved' | 'rejected' | 'referred' | 'closed'
+export interface OfcRequest {
+  id: string; code: string; received_at: string
+  channel: 'phone' | 'in_person' | 'bale' | 'letter' | 'email' | 'other'
+  requester_name: string; requester_org: string | null; requester_role: string | null; requester_phone: string | null
+  subject: string; details: string | null
+  urgency: 'normal' | 'high' | 'urgent'
+  kind: 'meeting' | 'call_back' | 'message'
+  meeting_mode: 'in_person' | 'online' | 'phone'
+  proposed_at: string | null; duration_min: number
+  status: RequestStatus; decision_note: string | null; referred_to: string | null
+  meeting_id: string | null; closed_at: string | null; contact_archived_at: string | null
+  created_by: string | null; created_at: string; updated_at: string
+}
+
+export type MeetingStatus = 'pending' | 'confirmed' | 'cancelled' | 'done'
+export interface PendingChange { action: 'move' | 'cancel'; starts_at: string | null; ends_at: string | null; reason: string; by: string; at: string }
+export interface OfcMeeting {
+  id: string; code: string; title: string
+  kind: 'internal' | 'external' | 'site_visit' | 'online' | 'commitment' | 'personal'
+  location: string | null; online_link: string | null
+  starts_at: string; ends_at: string; all_day: boolean
+  original_starts_at: string | null; original_ends_at: string | null; change_reason: string | null
+  status: MeetingStatus; confidential: boolean; free_in_mission: boolean
+  participants: string | null; agenda: string | null; notes: string | null; outcome: string | null
+  request_id: string | null; series_id: string | null; recurrence: Recurrence | null
+  attachment_path: string | null; pending_change: PendingChange | null
+  created_by: string | null; created_at: string; updated_at: string
+}
+
+export type ItemStatus = 'open' | 'in_progress' | 'waiting' | 'done' | 'cancelled'
+export interface OfcItem {
+  id: string; code: string; title: string; details: string | null
+  category: 'followup' | 'letter' | 'decision' | 'commitment' | 'report' | 'other'
+  priority: 'low' | 'normal' | 'high' | 'critical'
+  owner_name: string | null; owner_id: string | null; due_date: string | null
+  status: ItemStatus; result: string | null
+  request_id: string | null; meeting_id: string | null; attachment_path: string | null
+  closed_at: string | null; created_by: string | null; created_at: string; updated_at: string
+}
+
+export interface OfcLog { id: number; tbl: string; record_id: string; action: string; changed: Record<string, unknown>; by_user: string | null; at: string }
+export interface Person { id: string; full_name: string }
+
+/** read errors and the database's own messages (Persian, raised by the office rules) come through as they are */
+const msg = (e: { message?: string } | null | undefined) => (e?.message ?? 'خطای ناشناخته').replace(/^.*?ERROR:\s*/, '')
+
+interface OfficeState {
+  loaded: boolean
+  loading: boolean
+  error: string | null
+  role: OfficeRole | null
+  settings: OfcSettings | null
+  requests: OfcRequest[]
+  meetings: OfcMeeting[]
+  items: OfcItem[]
+  missions: MissionLite[]
+  people: Person[]
+  load: () => Promise<void>
+  saveRequest: (r: Partial<OfcRequest> & { id?: string }) => Promise<OfcRequest>
+  saveMeeting: (m: Partial<OfcMeeting> & { id?: string }) => Promise<OfcMeeting>
+  addMeetingSeries: (m: Partial<OfcMeeting>, rule: Recurrence) => Promise<number>
+  saveItem: (i: Partial<OfcItem> & { id?: string }) => Promise<OfcItem>
+  requestToMeeting: (requestId: string, startsAt: string, endsAt: string, title?: string, location?: string, link?: string) => Promise<string>
+  proposeChange: (meetingId: string, action: 'move' | 'cancel', startsAt: string | null, endsAt: string | null, reason: string) => Promise<void>
+  decideChange: (meetingId: string, approve: boolean, note?: string) => Promise<void>
+  saveSettings: (patch: Partial<OfcSettings>) => Promise<void>
+  history: (recordId: string) => Promise<OfcLog[]>
+  upload: (file: File) => Promise<string>
+  fileUrl: (path: string) => Promise<string | null>
+}
+
+const MEETING_WINDOW_DAYS = 400
+
+export const useOfficeStore = create<OfficeState>()((set, get) => ({
+  loaded: false, loading: false, error: null, role: null, settings: null,
+  requests: [], meetings: [], items: [], missions: [], people: [],
+
+  load: async () => {
+    set({ loading: true, error: null })
+    try {
+      const role = await supabase.rpc('ofc_role')
+      if (role.error) throw role.error
+      const r = (role.data as OfficeRole | null) ?? null
+      if (!r) { set({ role: null, loaded: true, loading: false }); return }
+      void supabase.rpc('ofc_housekeep')
+      const from = new Date(Date.now() - MEETING_WINDOW_DAYS * 86400000).toISOString()
+      const fromDay = from.slice(0, 10), toDay = new Date(Date.now() + MEETING_WINDOW_DAYS * 86400000).toISOString().slice(0, 10)
+      const [st, rq, mt, it, mi, pp] = await Promise.all([
+        supabase.from('ofc_settings').select('*').eq('id', 1).maybeSingle(),
+        supabase.from('ofc_requests').select('*').order('received_at', { ascending: false }).limit(2000),
+        supabase.from('ofc_meetings').select('*').gte('ends_at', from).order('starts_at').limit(5000),
+        supabase.from('ofc_items').select('*').order('created_at', { ascending: false }).limit(2000),
+        supabase.rpc('ofc_missions', { p_from: fromDay, p_to: toDay }),
+        supabase.rpc('ofc_people'),
+      ])
+      for (const x of [st, rq, mt, it]) if (x.error) throw x.error
+      set({
+        role: r, settings: st.data as OfcSettings,
+        requests: (rq.data ?? []) as OfcRequest[], meetings: (mt.data ?? []) as OfcMeeting[], items: (it.data ?? []) as OfcItem[],
+        missions: mi.error ? [] : (mi.data ?? []) as MissionLite[], people: pp.error ? [] : (pp.data ?? []) as Person[],
+        loaded: true,
+      })
+    } catch (e) {
+      set({ error: msg(e as { message?: string }), loaded: true })
+    } finally {
+      set({ loading: false })
+    }
+  },
+
+  saveRequest: async (r) => {
+    const { id, code: _c, created_at: _a, updated_at: _u, created_by: _b, ...row } = r
+    const q = id ? supabase.from('ofc_requests').update(row).eq('id', id).select().single() : supabase.from('ofc_requests').insert(row).select().single()
+    const { data, error } = await q
+    if (error) throw new Error(msg(error))
+    const saved = data as OfcRequest
+    set({ requests: id ? get().requests.map((x) => (x.id === id ? saved : x)) : [saved, ...get().requests] })
+    return saved
+  },
+
+  saveMeeting: async (m) => {
+    const { id, code: _c, created_at: _a, updated_at: _u, created_by: _b, original_starts_at: _o1, original_ends_at: _o2, pending_change: _p, ...row } = m
+    const q = id ? supabase.from('ofc_meetings').update(row).eq('id', id).select().single() : supabase.from('ofc_meetings').insert(row).select().single()
+    const { data, error } = await q
+    if (error) throw new Error(msg(error))
+    const saved = data as OfcMeeting
+    set({ meetings: id ? get().meetings.map((x) => (x.id === id ? saved : x)) : [...get().meetings, saved].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
+    return saved
+  },
+
+  addMeetingSeries: async (m, rule) => {
+    const occ = expandRecurrence(m.starts_at!, m.ends_at!, rule)
+    const series_id = occ.length > 1 ? crypto.randomUUID() : null
+    const { id: _i, code: _c, ...base } = m
+    const rows = occ.map((o) => ({ ...base, starts_at: o.starts_at, ends_at: o.ends_at, series_id, recurrence: occ.length > 1 ? rule : null }))
+    const { data, error } = await supabase.from('ofc_meetings').insert(rows).select()
+    if (error) throw new Error(msg(error))
+    set({ meetings: [...get().meetings, ...((data ?? []) as OfcMeeting[])].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
+    return rows.length
+  },
+
+  saveItem: async (i) => {
+    const { id, code: _c, created_at: _a, updated_at: _u, created_by: _b, closed_at: _x, ...row } = i
+    const q = id ? supabase.from('ofc_items').update(row).eq('id', id).select().single() : supabase.from('ofc_items').insert(row).select().single()
+    const { data, error } = await q
+    if (error) throw new Error(msg(error))
+    const saved = data as OfcItem
+    set({ items: id ? get().items.map((x) => (x.id === id ? saved : x)) : [saved, ...get().items] })
+    return saved
+  },
+
+  requestToMeeting: async (requestId, startsAt, endsAt, title, location, link) => {
+    const { data, error } = await supabase.rpc('ofc_request_to_meeting', { p_request: requestId, p_starts: startsAt, p_ends: endsAt, p_title: title ?? null, p_location: location ?? null, p_link: link ?? null })
+    if (error) throw new Error(msg(error))
+    await get().load()
+    return data as string
+  },
+
+  proposeChange: async (meetingId, action, startsAt, endsAt, reason) => {
+    const { error } = await supabase.rpc('ofc_propose_change', { p_meeting: meetingId, p_action: action, p_starts: startsAt, p_ends: endsAt, p_reason: reason })
+    if (error) throw new Error(msg(error))
+    const { data } = await supabase.from('ofc_meetings').select('*').eq('id', meetingId).single()
+    if (data) set({ meetings: get().meetings.map((x) => (x.id === meetingId ? data as OfcMeeting : x)) })
+  },
+
+  decideChange: async (meetingId, approve, note) => {
+    const { error } = await supabase.rpc('ofc_decide_change', { p_meeting: meetingId, p_approve: approve, p_note: note ?? null })
+    if (error) throw new Error(msg(error))
+    const { data } = await supabase.from('ofc_meetings').select('*').eq('id', meetingId).single()
+    if (data) set({ meetings: get().meetings.map((x) => (x.id === meetingId ? data as OfcMeeting : x)) })
+  },
+
+  saveSettings: async (patch) => {
+    const { updated_at: _u, ...row } = patch
+    const { data, error } = await supabase.from('ofc_settings').update(row).eq('id', 1).select().single()
+    if (error) throw new Error(msg(error))
+    set({ settings: data as OfcSettings })
+    // naming the executive or the managers changes who is who
+    if ('executive_id' in patch || 'manager_ids' in patch) await get().load()
+  },
+
+  history: async (recordId) => {
+    const { data, error } = await supabase.from('ofc_log').select('*').eq('record_id', recordId).order('at', { ascending: false }).limit(100)
+    if (error) throw new Error(msg(error))
+    return (data ?? []) as OfcLog[]
+  },
+
+  upload: async (file) => {
+    const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-80)
+    const path = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}-${safe}`
+    const { error } = await supabase.storage.from('office').upload(path, file, { upsert: false })
+    if (error) throw new Error(msg(error))
+    return path
+  },
+
+  fileUrl: async (path) => {
+    const { data } = await supabase.storage.from('office').createSignedUrl(path, 300)
+    return data?.signedUrl ?? null
+  },
+}))

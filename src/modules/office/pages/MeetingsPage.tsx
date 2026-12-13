@@ -1,0 +1,229 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, FileSpreadsheet, Lock, Plane, Plus, Printer, Repeat } from 'lucide-react'
+import { JALALI_MONTHS, jalaliMonthLength, jalaliToIso, toJalali } from '../../../lib/jalali'
+import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
+import { at, conflictPairs, dayKey, hm, missionOn, weekStart } from '../lib/schedule'
+import { MEETING_KIND, MEETING_STATUS, dateFa, numFa, spanFa, timeFa } from '../lib/labels'
+import { exportExcel, printAgenda, printTable } from '../lib/officeExport'
+import { Chip } from '../components/ui'
+
+type View = 'day' | 'week' | 'month' | 'list'
+const WEEK_FA = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
+const HOUR_PX = 52
+
+const narrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches
+
+/** «جلسات و تقویم»: the executive's Jalali calendar (day, week, month) and the searchable list of meetings */
+export function MeetingsPage({ onOpen, onNew, focusDay }: { onOpen: (id: string) => void; onNew: (startIso?: string) => void; focusDay?: string | null }) {
+  const st = useOfficeStore()
+  const [view, setView] = useState<View>(() => (narrow() ? 'day' : 'week'))
+  const [anchor, setAnchor] = useState<number>(() => Date.now())
+  useEffect(() => { if (focusDay) { setAnchor(at(focusDay, 9 * 60)); setView((v) => (v === 'list' || v === 'month' ? 'day' : v)) } }, [focusDay])
+  const [q, setQ] = useState('')
+  const [status, setStatus] = useState<string>('active')
+  const settings = st.settings!
+
+  const visible = useMemo(() => {
+    const s = q.trim()
+    return st.meetings.filter((m) => (status === 'all' ? true : status === 'active' ? m.status === 'pending' || m.status === 'confirmed' : m.status === status)
+      && (!s || [m.code, m.title, m.location, m.participants, m.agenda].some((x) => x?.includes(s))))
+  }, [st.meetings, q, status])
+  const clashIds = useMemo(() => new Set(conflictPairs(st.meetings, settings.buffer_min).filter((p) => p.hard).flatMap((p) => [p.a.id, p.b.id])), [st.meetings, settings.buffer_min])
+
+  const step = (dir: 1 | -1) => {
+    const d = new Date(anchor)
+    if (view === 'day') d.setDate(d.getDate() + dir)
+    else if (view === 'week' || view === 'list') d.setDate(d.getDate() + 7 * dir)
+    else { const j = toJalali(d.getFullYear(), d.getMonth() + 1, d.getDate()); const idx = j.jm - 1 + dir; const jy = j.jy + Math.floor(idx / 12), jm = ((idx % 12) + 12) % 12 + 1; const iso = jalaliToIso(jy, jm, 1); d.setTime(at(iso, 9 * 60)) }
+    setAnchor(d.getTime())
+  }
+  const title = (() => {
+    const j = toJalali(new Date(anchor).getFullYear(), new Date(anchor).getMonth() + 1, new Date(anchor).getDate())
+    if (view === 'month') return `${JALALI_MONTHS[j.jm - 1]} ${numFa(j.jy)}`
+    if (view === 'day') return `${WEEK_FA[(new Date(anchor).getDay() + 1) % 7]} ${dateFa(anchor)}`
+    const ws = weekStart(anchor), we = new Date(ws); we.setDate(ws.getDate() + 6)
+    return `${dateFa(ws.getTime())} تا ${dateFa(we.getTime())}`
+  })()
+
+  const days = useMemo(() => {
+    if (view === 'day') return [dayKey(anchor)]
+    const ws = weekStart(anchor)
+    return Array.from({ length: 7 }, (_, i) => { const d = new Date(ws); d.setDate(ws.getDate() + i); return dayKey(d) })
+  }, [view, anchor])
+
+  return (
+    <section className="ofc-stack">
+      <div className="ofc-toolbar">
+        <div className="ofc-seg" role="tablist" aria-label="نما">
+          {([['day', 'روز'], ['week', 'هفته'], ['month', 'ماه'], ['list', 'فهرست']] as [View, string][]).map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? 'is-on' : ''} onClick={() => setView(k)}>{l}</button>
+          ))}
+        </div>
+        {view !== 'list' && <div className="ofc-nav">
+          <button type="button" className="ofc-x" aria-label="قبلی" onClick={() => step(-1)}><ChevronRight size={18} /></button>
+          <b>{title}</b>
+          <button type="button" className="ofc-x" aria-label="بعدی" onClick={() => step(1)}><ChevronLeft size={18} /></button>
+          <button type="button" className="ofc-btn is-ghost" onClick={() => setAnchor(Date.now())}>امروز</button>
+        </div>}
+        <div className="ofc-row is-wrap ofc-toolbar-end">
+          {view === 'list' && <>
+            <input className="ofc-input ofc-search" type="search" placeholder="جستجو در عنوان، محل، شرکت‌کنندگان…" aria-label="جستجو" value={q} onChange={(e) => setQ(e.target.value)} />
+            <select className="ofc-input" aria-label="وضعیت" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="active">فعال (منتظر و تأییدشده)</option><option value="all">همه</option>
+              {Object.entries(MEETING_STATUS).map(([k, v]) => <option key={k} value={k}>{v.fa}</option>)}
+            </select>
+          </>}
+          {view === 'day' && <button type="button" className="ofc-btn" onClick={() => { const d = dayKey(anchor); const mi = missionOn(st.missions, d); printAgenda(d, st.meetings.filter((m) => dayKey(new Date(m.starts_at)) === d), mi ? `مأموریت ${mi.code}${mi.destination ? ' — ' + mi.destination : ''}` : '') }}><Printer size={15} /> چاپ برنامهٔ روز</button>}
+          {view === 'list' && <>
+            <button type="button" className="ofc-btn" onClick={() => void exportExcel('meetings', visible)}><FileSpreadsheet size={15} /> اکسل</button>
+            <button type="button" className="ofc-btn" onClick={() => printTable('meetings', visible)}><Printer size={15} /> چاپ</button>
+          </>}
+          <button type="button" className="ofc-btn is-primary" onClick={() => onNew()}><Plus size={15} /> جلسهٔ تازه</button>
+        </div>
+      </div>
+
+      {view === 'month' ? <MonthGrid anchor={anchor} meetings={st.meetings} onDay={(d) => { setAnchor(at(d, 9 * 60)); setView('day') }} />
+        : view === 'list' ? <MeetingList rows={visible} clash={clashIds} onOpen={onOpen} />
+        : <TimeGrid days={days} meetings={st.meetings} clash={clashIds} onOpen={onOpen} onNew={onNew} />}
+      <p className="ofc-legend">{Object.entries(MEETING_STATUS).map(([k, v]) => <span key={k}><i style={{ background: v.c }} />{v.fa}</span>)}<span><i className="is-clash" />تداخل</span><span><Plane size={12} aria-hidden /> مأموریت</span></p>
+    </section>
+  )
+}
+
+/** lanes for overlapping meetings in one day column */
+function lanes(list: OfcMeeting[]): Map<string, { lane: number; of: number }> {
+  const out = new Map<string, { lane: number; of: number }>()
+  const sorted = [...list].sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+  let group: OfcMeeting[] = [], groupEnd = 0
+  const flush = () => {
+    const ends: number[] = []
+    const pos = group.map((m) => { const s = new Date(m.starts_at).getTime(); let l = ends.findIndex((e) => e <= s); if (l < 0) { l = ends.length; ends.push(0) } ends[l] = new Date(m.ends_at).getTime(); return [m.id, l] as const })
+    for (const [id, l] of pos) out.set(id, { lane: l, of: ends.length })
+    group = []
+  }
+  for (const m of sorted) {
+    const s = new Date(m.starts_at).getTime()
+    if (group.length && s >= groupEnd) flush()
+    group.push(m); groupEnd = Math.max(groupEnd, new Date(m.ends_at).getTime())
+  }
+  if (group.length) flush()
+  return out
+}
+
+function TimeGrid({ days, meetings, clash, onOpen, onNew }: { days: string[]; meetings: OfcMeeting[]; clash: Set<string>; onOpen: (id: string) => void; onNew: (iso?: string) => void }) {
+  const st = useOfficeStore()
+  const s = st.settings!
+  const today = dayKey(Date.now())
+  const inDays = meetings.filter((m) => m.status !== 'cancelled' && days.includes(dayKey(new Date(m.starts_at))))
+  let first = Math.min(hm(s.day_start) - 60, 7 * 60), last = Math.max(hm(s.day_end) + 60, 18 * 60)
+  for (const m of inDays) if (!m.all_day) { const a = new Date(m.starts_at), b = new Date(m.ends_at); first = Math.min(first, a.getHours() * 60); last = Math.max(last, b.getHours() * 60 + (b.getMinutes() ? 60 : 0)) }
+  first = Math.max(0, Math.floor(first / 60) * 60); last = Math.min(24 * 60, Math.ceil(last / 60) * 60)
+  const hours = Array.from({ length: (last - first) / 60 }, (_, i) => first / 60 + i)
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])
+  const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes()
+
+  return (
+    <div className="ofc-cal-wrap">
+      <div className={`ofc-cal ${days.length === 1 ? 'is-day' : ''}`} style={{ ['--cols' as string]: days.length }}>
+        <div className="ofc-cal-corner" />
+        {days.map((d) => {
+          const dt = new Date(at(d, 0)), mi = missionOn(st.missions, d), off = !s.work_days.includes(dt.getDay())
+          const allDay = inDays.filter((m) => m.all_day && dayKey(new Date(m.starts_at)) === d)
+          return (
+            <div key={d} className={`ofc-cal-head ${d === today ? 'is-today' : ''} ${off ? 'is-off' : ''}`}>
+              <b>{WEEK_FA[(dt.getDay() + 1) % 7]}</b><small>{dateFa(d)}</small>
+              {mi && <span className="ofc-cal-mission" title={mi.destination ?? ''}><Plane size={11} aria-hidden /> {mi.code}{mi.destination ? ` — ${mi.destination}` : ''}</span>}
+              {allDay.map((m) => <button key={m.id} type="button" className="ofc-cal-allday" style={{ ['--c' as string]: MEETING_STATUS[m.status].c }} onClick={() => onOpen(m.id)}>{m.confidential && <Lock size={10} aria-hidden />}{m.title}</button>)}
+            </div>
+          )
+        })}
+        <div className="ofc-cal-hours">{hours.map((h) => <span key={h} style={{ height: HOUR_PX }}>{numFa(`${String(h).padStart(2, '0')}:۰۰`)}</span>)}</div>
+        {days.map((d) => {
+          const dt = new Date(at(d, 0)), off = !s.work_days.includes(dt.getDay()), mi = missionOn(st.missions, d)
+          const list = inDays.filter((m) => !m.all_day && dayKey(new Date(m.starts_at)) === d)
+          const lane = lanes(list)
+          const ws = hm(s.day_start), we = hm(s.day_end)
+          return (
+            <div key={d} className={`ofc-cal-col ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''}`} style={{ height: hours.length * HOUR_PX }}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('.ofc-ev')) return
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+                const min = first + Math.floor(((e.clientY - r.top) / HOUR_PX) * 2) * 30
+                onNew(new Date(at(d, min)).toISOString())
+              }}>
+              {!off && <div className="ofc-cal-work" style={{ top: ((ws - first) / 60) * HOUR_PX, height: ((we - ws) / 60) * HOUR_PX }} />}
+              {d === today && nowMin >= first && nowMin <= last && <div className="ofc-cal-now" style={{ top: ((nowMin - first) / 60) * HOUR_PX }} />}
+              {list.map((m) => {
+                const a = new Date(m.starts_at), b = new Date(m.ends_at)
+                const top = ((a.getHours() * 60 + a.getMinutes() - first) / 60) * HOUR_PX
+                const h = Math.max(22, ((b.getTime() - a.getTime()) / 3600000) * HOUR_PX - 2)
+                const L = lane.get(m.id) ?? { lane: 0, of: 1 }
+                return (
+                  <button key={m.id} type="button" className={`ofc-ev is-${m.status} ${clash.has(m.id) ? 'is-clash' : ''} ${m.pending_change ? 'is-change' : ''}`}
+                    style={{ top, height: h, insetInlineStart: `calc(${(L.lane / L.of) * 100}% + 2px)`, width: `calc(${100 / L.of}% - 4px)`, ['--c' as string]: MEETING_STATUS[m.status].c }}
+                    onClick={() => onOpen(m.id)} title={`${m.title} — ${spanFa(m.starts_at, m.ends_at)}`}>
+                    <b>{m.confidential && <Lock size={10} aria-hidden />}{m.series_id && <Repeat size={10} aria-hidden />}{m.title}</b>
+                    {h > 34 && <small>{timeFa(m.starts_at)}–{timeFa(m.ends_at)}{m.location ? ` · ${m.location}` : ''}</small>}
+                  </button>
+                )
+              })}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function MonthGrid({ anchor, meetings, onDay }: { anchor: number; meetings: OfcMeeting[]; onDay: (d: string) => void }) {
+  const st = useOfficeStore()
+  const a = new Date(anchor)
+  const j = toJalali(a.getFullYear(), a.getMonth() + 1, a.getDate())
+  const len = jalaliMonthLength(j.jy, j.jm)
+  const firstIso = jalaliToIso(j.jy, j.jm, 1)
+  const lead = (new Date(at(firstIso, 0)).getDay() + 1) % 7
+  const today = dayKey(Date.now())
+  const byDay = new Map<string, OfcMeeting[]>()
+  for (const m of meetings) { if (m.status === 'cancelled') continue; const k = dayKey(new Date(m.starts_at)); byDay.set(k, [...(byDay.get(k) ?? []), m]) }
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: len }, (_, i) => jalaliToIso(j.jy, j.jm, i + 1))]
+  return (
+    <div className="ofc-month">
+      {WEEK_FA.map((w) => <span key={w} className="ofc-month-w">{w}</span>)}
+      {cells.map((d, i) => {
+        if (!d) return <span key={`x${i}`} className="ofc-month-c is-empty" />
+        const list = (byDay.get(d) ?? []).sort((x, y) => x.starts_at.localeCompare(y.starts_at)), mi = missionOn(st.missions, d)
+        const off = !st.settings!.work_days.includes(new Date(at(d, 0)).getDay())
+        return (
+          <button key={d} type="button" className={`ofc-month-c ${d === today ? 'is-today' : ''} ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''}`} onClick={() => onDay(d)} aria-label={`${dateFa(d)} — ${list.length} جلسه`}>
+            <b>{numFa(i - lead + 1)}</b>
+            {mi && <small className="ofc-month-mi"><Plane size={10} aria-hidden /> مأموریت</small>}
+            {list.slice(0, 3).map((m) => <span key={m.id} className="ofc-month-ev" style={{ ['--c' as string]: MEETING_STATUS[m.status].c }}>{m.all_day ? '' : timeFa(m.starts_at) + ' '}{m.confidential ? 'وقت محرمانه' : m.title}</span>)}
+            {list.length > 3 && <small>+{numFa(list.length - 3)}</small>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function MeetingList({ rows, clash, onOpen }: { rows: OfcMeeting[]; clash: Set<string>; onOpen: (id: string) => void }) {
+  if (!rows.length) return <div className="ofc-empty"><b>جلسه‌ای با این شرایط نیست</b><p>فیلتر را تغییر دهید یا جلسهٔ تازه ثبت کنید.</p></div>
+  return (
+    <div className="ofc-table-wrap">
+      <table className="ofc-table">
+        <thead><tr><th>کد</th><th>عنوان</th><th>زمان</th><th className="ofc-hide-sm">نوع</th><th className="ofc-hide-sm">محل</th><th>وضعیت</th></tr></thead>
+        <tbody>{rows.map((m) => (
+          <tr key={m.id} tabIndex={0} onClick={() => onOpen(m.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(m.id) }}>
+            <td className="ofc-num">{m.code}</td>
+            <td><b>{m.confidential && <Lock size={11} aria-hidden />} {m.title}</b>{m.pending_change && <small className="ofc-warn-t">درخواست تغییر منتظر تصمیم</small>}{clash.has(m.id) && <small className="ofc-bad-t">تداخل زمانی</small>}</td>
+            <td className="ofc-num">{spanFa(m.starts_at, m.ends_at, m.all_day)}{m.original_starts_at && <small>جابه‌جا شده</small>}</td>
+            <td className="ofc-hide-sm">{MEETING_KIND[m.kind]}</td>
+            <td className="ofc-hide-sm">{m.location || (m.online_link ? 'برخط' : '—')}</td>
+            <td><Chip label={MEETING_STATUS[m.status].fa} c={MEETING_STATUS[m.status].c} /></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  )
+}

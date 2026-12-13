@@ -27,7 +27,7 @@ export function SearchButton() {
 
 type Hit = { id: string; group: string; title: string; sub: string; color: string; icon: 'mod' | 'inbox' | 'note' | 'project'; run: () => void }
 const norm = (s: string) => s.replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[ً-ٟ‌]/g, '').toLowerCase()
-const DEEP = new Set(['issues', 'risk', 'missions', 'change'])
+const DEEP = new Set(['issues', 'risk', 'missions', 'change', 'office'])
 
 /** One search box for the whole system: modules, my inbox items, notifications and projects. */
 export function GlobalSearch() {
@@ -84,7 +84,7 @@ export function GlobalSearch() {
     }
     for (const n of notes) {
       if (!t || !match(n.title, n.body)) continue
-      out.push({ id: 'n:' + n.id, group: 'اعلان‌ها', title: n.title, sub: n.body, color: '#f59e0b', icon: 'note', run: () => { close(); if (n.recordId && DEEP.has(n.module)) useDeepLinkStore.getState().request({ module: n.module as 'issues' | 'risk' | 'missions' | 'change', recordId: n.recordId }); useModuleStore.getState().enterModule(n.module) } })
+      out.push({ id: 'n:' + n.id, group: 'اعلان‌ها', title: n.title, sub: n.body, color: '#f59e0b', icon: 'note', run: () => { close(); if (n.recordId && DEEP.has(n.module)) useDeepLinkStore.getState().request({ module: n.module as 'issues' | 'risk' | 'missions' | 'change' | 'office', recordId: n.recordId }); useModuleStore.getState().enterModule(n.module) } })
     }
     for (const p of projects) out.push({ id: 'p:' + p.id, group: 'پروژه‌ها', title: p.name, sub: p.code ? `کد ${p.code} — نمایش در رادار پروژه‌ها` : 'نمایش در رادار پروژه‌ها', color: '#34d399', icon: 'project', run: () => { close(); useModuleStore.getState().backToRadar() } })
     const cap: Record<string, number> = { 'ماژول‌ها': t ? 6 : 15, 'کارتابل من': 6, 'اعلان‌ها': 4, 'پروژه‌ها': 6 }

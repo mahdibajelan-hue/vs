@@ -62,3 +62,11 @@ export const IcUsersAdmin = make('IcUsersAdmin', <>
   <circle cx="9" cy="7.5" r="3.7" /><path d="M2 20.500v-1a6 6 0 0 1 6-6h2c.6 0 1.2.100 1.7.300" />
   <circle cx="17.5" cy="17.5" r="2.3" /><path d="M17.5 13.200v1.500M17.5 20.300v1.500M13.8 15.300l1.3.800M19.9 18.900l1.3.800M13.8 19.700l1.3-.800M19.9 16.100l1.3-.8" />
 </>)
+
+/** مدیریت دفتر و زمان مجری طرح — a desk calendar page with a clock */
+export const IcOffice = make('IcOffice', <>
+  <rect x="2.5" y="4.5" width="15" height="15" rx="2.5" {...tone} />
+  <rect x="2.5" y="4.5" width="15" height="15" rx="2.5" /><path d="M2.5 9h15M6.5 2.500v3.500M13.5 2.500v3.500" />
+  <circle cx="17" cy="17" r="4.500" fill="var(--bg-panel-solid, #fff)" /><path d="M17 14.800V17l1.500 1" />
+  <path d="M6 12.500h2.500M6 15.500h4" />
+</>)

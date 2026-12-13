@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import * as s from './schedule.ts'
+
+// local times, so the test holds in any time zone
+const T = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).toISOString()
+// 2026-12-12 is a Saturday (a working day), 2026-12-17 Thursday, 2026-12-18 Friday
+const hours = { day_start: '08:00', day_end: '17:00:00', work_days: [6, 0, 1, 2, 3], buffer_min: 15 }
+const mt = (id, a, b, status = 'confirmed', extra = {}) => ({ id, title: id, starts_at: a, ends_at: b, status, ...extra })
+
+// overlaps with and without buffer
+assert.equal(s.overlaps(0, 10, 10, 20, 0), false)
+assert.equal(s.overlaps(0, 10, 9, 20, 0), true)
+assert.equal(s.overlaps(0, 10 * 60000, 20 * 60000, 30 * 60000, 15), true)
+assert.equal(s.overlaps(0, 10 * 60000, 26 * 60000, 30 * 60000, 15), false)
+
+// conflicts: hard overlap, buffer only, cancelled ignored, itself ignored
+const meetings = [
+  mt('A', T(2026, 12, 12, 9), T(2026, 12, 12, 10)),
+  mt('B', T(2026, 12, 12, 10, 50), T(2026, 12, 12, 11, 30)),
+  mt('C', T(2026, 12, 12, 9, 30), T(2026, 12, 12, 10, 30), 'cancelled'),
+]
+let c = s.findConflicts({ starts_at: T(2026, 12, 12, 9, 45), ends_at: T(2026, 12, 12, 10, 40) }, meetings, [], hours)
+assert.deepEqual(c.map((x) => x.kind + x.id).sort(), ['bufferB', 'overlapA'])
+c = s.findConflicts({ id: 'A', starts_at: T(2026, 12, 12, 9), ends_at: T(2026, 12, 12, 10) }, meetings, [], hours)
+assert.deepEqual(c, [])
+
+// off hours and holidays
+c = s.findConflicts({ starts_at: T(2026, 12, 12, 16, 30), ends_at: T(2026, 12, 12, 17, 30) }, [], [], hours)
+assert.equal(c[0].kind, 'off_hours')
+c = s.findConflicts({ starts_at: T(2026, 12, 18, 9), ends_at: T(2026, 12, 18, 10) }, [], [], hours)
+assert.equal(c[0].kind, 'off_hours')
+c = s.findConflicts({ starts_at: T(2026, 12, 18, 9), ends_at: T(2026, 12, 18, 10), all_day: true }, [], [], hours)
+assert.deepEqual(c, [])
+
+// missions are absence, unless the meeting may happen during the mission
+const missions = [{ id: 'M1', code: 'MS-1', destination: 'اهواز', start_date: '2026-12-13', end_date: '2026-12-14' }]
+c = s.findConflicts({ starts_at: T(2026, 12, 14, 9), ends_at: T(2026, 12, 14, 10) }, [], missions, hours)
+assert.deepEqual(c.map((x) => x.kind), ['mission'])
+c = s.findConflicts({ starts_at: T(2026, 12, 14, 9), ends_at: T(2026, 12, 14, 10), free_in_mission: true }, [], missions, hours)
+assert.deepEqual(c, [])
+assert.equal(s.missionOn(missions, '2026-12-15'), null)
+
+// conflict pairs
+assert.equal(s.conflictPairs(meetings, 15).length, 0)
+const pairs = s.conflictPairs([...meetings, mt('D', T(2026, 12, 12, 10, 5), T(2026, 12, 12, 10, 45)), mt('E', T(2026, 12, 12, 11), T(2026, 12, 12, 11, 20), 'pending')], 15)
+assert.deepEqual(pairs.map((p) => p.a.id + p.b.id + (p.hard ? '!' : '~')), ['AD~', 'DB~', 'BE!'])
+
+// suggestions: start after A, skip the buffer, skip the mission days, one per hour
+const sug = s.suggestSlots(new Date(2026, 11, 12, 8).getTime(), 60, meetings, missions, hours, 4)
+const fmt = (x) => { const d = new Date(x.start); return `${s.dayKey(d)} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
+assert.deepEqual(sug.map(fmt), ['2026-12-12 11:45', '2026-12-12 12:45', '2026-12-12 13:45', '2026-12-12 14:45'])
+const sug2 = s.suggestSlots(new Date(2026, 11, 12, 16, 5).getTime(), 60, [], missions, hours, 1)
+assert.deepEqual(sug2.map(fmt), ['2026-12-15 8:00'])
+for (const x of s.suggestSlots(new Date(2026, 11, 12, 8).getTime(), 30, meetings, missions, hours, 10)) {
+  assert.deepEqual(s.findConflicts({ starts_at: new Date(x.start).toISOString(), ends_at: new Date(x.end).toISOString() }, meetings, missions, hours), [])
+}
+
+// recurrence: weekly by count, daily until, monthly keeps the Jalali day (clamped)
+let r = s.expandRecurrence(T(2026, 12, 12, 9), T(2026, 12, 12, 10), { freq: 'weekly', interval: 1, count: 3 })
+assert.deepEqual(r.map((x) => s.dayKey(new Date(x.starts_at))), ['2026-12-12', '2026-12-19', '2026-12-26'])
+assert.equal(new Date(r[2].ends_at).getHours(), 10)
+r = s.expandRecurrence(T(2026, 12, 12, 9), T(2026, 12, 12, 10), { freq: 'daily', interval: 2, until: '2026-12-16' })
+assert.deepEqual(r.map((x) => s.dayKey(new Date(x.starts_at))), ['2026-12-12', '2026-12-14', '2026-12-16'])
+// 1405/06/31 (2026-09-22) monthly → 1405/07/30 (Mehr has 30 days) → 1405/08/30
+r = s.expandRecurrence(T(2026, 9, 22, 9), T(2026, 9, 22, 10), { freq: 'monthly', interval: 1, count: 3 })
+assert.deepEqual(r.map((x) => s.dayKey(new Date(x.starts_at))), ['2026-09-22', '2026-10-22', '2026-11-21'])
+r = s.expandRecurrence(T(2026, 12, 12, 9), T(2026, 12, 12, 10), { freq: 'weekly', interval: 1 })
+assert.equal(r.length, 1)
+r = s.expandRecurrence(T(2026, 12, 12, 9), T(2026, 12, 12, 10), { freq: 'daily', interval: 1, count: 500 })
+assert.equal(r.length, 60)
+
+// the Persian week starts on Saturday
+assert.equal(s.dayKey(s.weekStart(new Date(2026, 11, 17, 15).getTime())), '2026-12-12')
+assert.equal(s.dayKey(s.weekStart(new Date(2026, 11, 12, 15).getTime())), '2026-12-12')
+assert.equal(s.dayKey(s.weekStart(new Date(2026, 11, 18, 1).getTime())), '2026-12-12')
+
+console.log('office schedule tests passed')

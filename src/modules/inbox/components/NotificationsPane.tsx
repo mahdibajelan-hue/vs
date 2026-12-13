@@ -7,7 +7,7 @@ import { useInboxStore } from '../store/useInboxStore'
 
 const SOURCE_LABEL: Record<string, string> = { missions: 'مأموریت‌ها', issues: 'مدیریت مسائل', risk: 'مدیریت ریسک', finance: 'مدیریت مالی', landacq: 'تحصیل اراضی', change: 'مدیریت تغییرات', material: 'کنترل متریال', execution: 'مدیریت اجرا', supervision: 'حضور و غیاب نظارت' }
 const SEV = { warn: { color: '#fb7185', label: 'هشدار' }, action: { color: '#38bdf8', label: 'نیازمند اقدام' }, info: { color: '#94a3b8', label: 'اطلاع' } } as const
-const DEEP = new Set(['issues', 'risk', 'missions', 'change'])
+const DEEP = new Set(['issues', 'risk', 'missions', 'change', 'office'])
 
 /** The system messages that used to live in the bell at the top of every page. */
 export function NotificationsPane() {
@@ -21,7 +21,7 @@ export function NotificationsPane() {
   }, [items])
   const go = (n: AppNotification) => {
     setOpen(false)
-    if (n.recordId && DEEP.has(n.module)) useDeepLinkStore.getState().request({ module: n.module as 'issues' | 'risk' | 'missions' | 'change', recordId: n.recordId })
+    if (n.recordId && DEEP.has(n.module)) useDeepLinkStore.getState().request({ module: n.module as 'issues' | 'risk' | 'missions' | 'change' | 'office', recordId: n.recordId })
     useModuleStore.getState().enterModule(n.module)
   }
   if (!loaded) return <p className="ib-muted ib-pad">در حال بارگذاری…</p>

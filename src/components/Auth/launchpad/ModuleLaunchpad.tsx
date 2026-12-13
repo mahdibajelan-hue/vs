@@ -10,6 +10,8 @@ import { SmartAnalyticsCard } from './cards/SmartAnalyticsCard'
 import { TechnicalCompetencyCard } from './cards/TechnicalCompetencyCard'
 import { ProjectEstimationCard } from './cards/ProjectEstimationCard'
 import { RoutePlannerCard } from './cards/RoutePlannerCard'
+import { OfficeCard } from './cards/OfficeCard'
+import { useOfficeMembership } from '../../../store/useOfficeMembership'
 import { UserManagementCard } from './cards/UserManagementCard'
 import { MissionDebriefCard } from './cards/MissionDebriefCard'
 import { SupervisionAttendanceCard } from './cards/SupervisionAttendanceCard'
@@ -31,6 +33,7 @@ const REGULAR_MODULES: { key: ModuleKey; Card: CardComponent }[] = [
   { key: 'reporting', Card: SmartAnalyticsCard },
   { key: 'estimator', Card: ProjectEstimationCard },
   { key: 'routeplanner', Card: RoutePlannerCard },
+  { key: 'office', Card: OfficeCard },
   { key: 'missions', Card: MissionDebriefCard },
   { key: 'supervision', Card: SupervisionAttendanceCard },
   { key: 'competency', Card: TechnicalCompetencyCard },
@@ -46,8 +49,11 @@ export function ModuleLaunchpad({ onSelect, embedded }: { onSelect: (key: 'radar
   const isAuthed = useAuthStore((s) => s.isAuthed)
   const accessibleModules = useModuleAccessStore((s) => s.accessibleModules)
   const isAdmin = useAuthStore((s) => !!s.profile?.isAdmin)
-  // users and master data are for the system admin only: nobody else sees the tile
-  const visibleModules = REGULAR_MODULES.filter((m) => hasModuleAccess(accessibleModules, m.key) && (m.key !== 'admin' || isAdmin))
+  const userId = useAuthStore((s) => s.profile?.id ?? null)
+  const officeMember = useOfficeMembership((s) => s.member)
+  useEffect(() => { if (userId) void useOfficeMembership.getState().check(userId) }, [userId])
+  // users and master data are for the system admin only: nobody else sees the tile; the office tile only for the office's people
+  const visibleModules = REGULAR_MODULES.filter((m) => hasModuleAccess(accessibleModules, m.key) && (m.key !== 'admin' || isAdmin) && (m.key !== 'office' || officeMember))
   const locked = !isAuthed
   // The bell's items, counted per module so every tile shows its own share of the bell's total.
   const notifications = useNotificationStore((s) => s.items)
