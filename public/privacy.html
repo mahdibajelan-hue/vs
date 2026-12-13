@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حریم خصوصی — فرین</title>
+<style>
+  :root { --bg: #f7f8fb; --fg: #172033; --muted: #5b6577; --line: #dde2ea; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b1120; --fg: #e6eaf2; --muted: #9aa4b5; --line: #253047; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: Vazirmatn, Tahoma, sans-serif; line-height: 2; }
+  main { max-width: 46rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; } h2 { font-size: 1.05rem; margin: 1.6rem 0 .3rem; }
+  p, li { color: var(--muted); font-size: .95rem; } hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
+  [lang=en] { direction: ltr; text-align: left; }
+</style>
+</head>
+<body>
+<main>
+  <h1>سیاست حریم خصوصی فرین</h1>
+  <p>فرین سامانهٔ داخلی مدیریت پروژه است و فقط کاربران مجاز سازمان به آن دسترسی دارند.</p>
+
+  <h2>اتصال به Google Calendar</h2>
+  <ul>
+    <li>اتصال فقط با اجازهٔ صریح صاحب حساب برقرار می‌شود و هر زمان از تنظیمات فرین یا حساب گوگل قابل قطع است.</li>
+    <li>فرین فقط به رویدادهای تقویم دسترسی می‌خواهد (<code>calendar.events</code>) تا جلسات دفتر مجری طرح را با تقویم او هماهنگ کند.</li>
+    <li>اطلاعات تقویم فقط برای همین هماهنگی و نمایش برنامهٔ جلسات به مجری طرح و مسئولان دفتر او به کار می‌رود.</li>
+    <li>این اطلاعات به هیچ شخص یا سرویس دیگری فروخته یا داده نمی‌شود و برای تبلیغات یا آموزش مدل‌های هوش مصنوعی استفاده نمی‌شود.</li>
+    <li>کلیدهای دسترسی روی سرور سازمان نگهداری می‌شوند و با قطع اتصال پاک می‌شوند.</li>
+  </ul>
+
+  <h2>اطلاعات تماس افراد</h2>
+  <p>شمارهٔ تماس درخواست‌کنندگان ملاقات پس از پایان دورهٔ نگهداری (پیش‌فرض یک سال پس از بسته شدن درخواست) خودکار پاک می‌شود.</p>
+
+  <h2>پرسش‌ها</h2>
+  <p>برای هر پرسش دربارهٔ اطلاعات خود با دفتر مجری طرح یا مدیر سامانهٔ فرین تماس بگیرید.</p>
+
+  <hr>
+  <section lang="en">
+    <h1>Farin privacy policy</h1>
+    <p>Farin is an internal project-management system available only to authorized users of the organization.</p>
+    <p>Google Calendar access is requested only with the account owner's explicit consent and only for the <code>calendar.events</code> scope, to keep the project executive's office meetings in sync with their calendar. Calendar data is used solely for that purpose, is shown only to the executive and their office staff, is never sold or shared with third parties, and is not used for advertising or to train AI models. Access tokens are stored on the organization's server and deleted when the connection is removed, which the user can do at any time in Farin or in their Google account.</p>
+  </section>
+</main>
+</body>
+</html>
