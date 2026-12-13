@@ -94,7 +94,7 @@ setenv() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo
 setenv SUPABASE_PUBLIC_URL "$SITE_URL"
 setenv API_EXTERNAL_URL "$SITE_URL/auth/v1"
 setenv SITE_URL "$SITE_URL"
-# functions check the caller's sign-in, as on the cloud (im-notify is exempt in the override below and checks itself)
+# functions check the caller's sign-in, as on the cloud (im-notify and office-gcal are exempt in the override below and check themselves)
 setenv FUNCTIONS_VERIFY_JWT true
 # the passkey function (supervision check-in) accepts phones only from this site's own host
 setenv SV_PASSKEY_HOSTS "${DOMAIN:-$PUBLIC_IP}"
@@ -116,7 +116,7 @@ services:
         required: false
     environment:
       SV_PASSKEY_HOSTS: ${SV_PASSKEY_HOSTS:-}
-      FUNCTIONS_NO_VERIFY_JWT: im-notify
+      FUNCTIONS_NO_VERIFY_JWT: im-notify,office-gcal
 YAML
 case "$(grep '^COMPOSE_FILE=' .env | cut -d= -f2-)" in *docker-compose.farin.yml*) ;; *) sed -i 's|^COMPOSE_FILE=\(.*\)|COMPOSE_FILE=\1:docker-compose.farin.yml|' .env ;; esac
 ok "public address: $SITE_URL"

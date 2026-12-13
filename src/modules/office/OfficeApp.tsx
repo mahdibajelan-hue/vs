@@ -44,6 +44,8 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
   const [open, setOpen] = useState<Open | null>(null)
   const [focusDay, setFocusDay] = useState<string | null>(null)
   useEffect(() => { void st.load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
+  // back from Google's sign-in: the settings page shows the result
+  useEffect(() => { if (new URLSearchParams(window.location.search).has('gcal')) setTab('settings') /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
 
   // a bell item / search hit names a record of this module: open it once the data is here
   const pending = useDeepLinkStore((s) => s.pending)

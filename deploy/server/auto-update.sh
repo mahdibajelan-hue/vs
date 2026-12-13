@@ -65,7 +65,9 @@ UNIT
   --remove)
     systemctl disable -q --now farin-update.timer 2>/dev/null || true
     systemctl disable -q --now farin-bale-tick.timer 2>/dev/null || true
+    systemctl disable -q --now farin-office-tick.timer 2>/dev/null || true
     rm -f /etc/systemd/system/farin-update.timer /etc/systemd/system/farin-update.service /etc/systemd/system/farin-bale-tick.timer /etc/systemd/system/farin-bale-tick.service
+    rm -f /etc/systemd/system/farin-office-tick.timer /etc/systemd/system/farin-office-tick.service
     systemctl daemon-reload
     echo "Automatic update is OFF."
     exit 0 ;;
@@ -135,6 +137,39 @@ AccuracySec=10s
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload && systemctl enable -q --now farin-bale-tick.timer && log "mission bot: one-minute tick installed"
+fi
+
+# 0c. the executive office: Google's return reaches office-gcal without a Farin token (the function checks it itself),
+#     and its one-minute tick (the office's own Bale bot, the Google Calendar sync)
+FARIN_YML=$SUPA_DIR/docker-compose.farin.yml
+if [ -f "$FARIN_YML" ] && grep -q 'FUNCTIONS_NO_VERIFY_JWT: im-notify$' "$FARIN_YML"; then
+  sed -i 's/FUNCTIONS_NO_VERIFY_JWT: im-notify$/FUNCTIONS_NO_VERIFY_JWT: im-notify,office-gcal/' "$FARIN_YML"
+  (cd "$SUPA_DIR" && docker compose up -d functions >/dev/null 2>&1) && log "functions: office-gcal open to Google's return"
+fi
+if [ ! -f /etc/systemd/system/farin-office-tick.timer ] && [ -f "$SRC_DIR/deploy/server/office-tick.sh" ]; then
+  cat > /etc/systemd/system/farin-office-tick.service <<UNIT
+[Unit]
+Description=Farin PMIS: executive office tick (Bale office bot, Google Calendar)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash $SRC_DIR/deploy/server/office-tick.sh
+TimeoutStartSec=2min
+UNIT
+  cat > /etc/systemd/system/farin-office-tick.timer <<'UNIT'
+[Unit]
+Description=Farin PMIS: executive office tick every minute
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload && systemctl enable -q --now farin-office-tick.timer && log "office: one-minute tick installed"
 fi
 
 # 1. the code

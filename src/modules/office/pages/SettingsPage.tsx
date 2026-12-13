@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Check, Loader2, MessageCircle, CalendarRange, ShieldCheck, X } from 'lucide-react'
+import { Check, Loader2, ShieldCheck, X } from 'lucide-react'
 import { useOfficeStore, type OfcSettings } from '../store/useOfficeStore'
 import { numFa } from '../lib/labels'
 import { Field, Note } from '../components/ui'
+import { Connections } from '../components/Connections'
 import { useAuthStore } from '../../../store/useAuthStore'
 
 const DAYS: [number, string][] = [[6, 'شنبه'], [0, 'یکشنبه'], [1, 'دوشنبه'], [2, 'سه‌شنبه'], [3, 'چهارشنبه'], [4, 'پنجشنبه'], [5, 'جمعه']]
@@ -86,13 +87,7 @@ export function SettingsPage() {
         <div className="ofc-row"><button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} ذخیرهٔ تنظیمات</button></div>
       </section>
 
-      <section className="ofc-card">
-        <div className="ofc-card-head"><b>ارتباطات</b></div>
-        <div className="ofc-conn">
-          <div><MessageCircle size={18} aria-hidden /><span><b>ربات بله دفتر</b><small>ربات جدا از ربات مأموریت‌ها. ثبت درخواست ملاقات و یادآوری‌ها از راه بله در مرحلهٔ سوم فعال می‌شود.</small></span><em>{s.bale_enabled ? 'فعال' : 'در انتظار راه‌اندازی'}</em></div>
-          <div><CalendarRange size={18} aria-hidden /><span><b>Google Calendar</b><small>همگام‌سازی دوطرفه پس از آزمون دسترسی سرور به سرویس‌های گوگل (مرحلهٔ سوم).</small></span><em>{s.google_state === 'on' ? 'متصل' : 'در انتظار آزمون اتصال'}</em></div>
-        </div>
-      </section>
+      <Connections />
     </div>
   )
 }
