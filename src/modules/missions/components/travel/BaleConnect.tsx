@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Check, Link2, Loader2, MessageCircle, Send, Unlink } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, Link2, Loader2, MessageCircle, Send, Unlink, X } from 'lucide-react'
 import { baleLink, baleNewCode, baleStatus, baleTest, baleUnlink, type BaleStatus } from '../../repo/travelRepo'
 import { useMissionStore } from '../../store/useMissionStore'
 
@@ -8,7 +8,7 @@ import { useMissionStore } from '../../store/useMissionStore'
  * (ble.ir/<bot>?start=<code>); after «شروع» in Bale, «بررسی اتصال» stores the chat. Travel cards then reach them in Bale.
  * `compact` is the one-line reminder for applicants who have not linked yet.
  */
-export function BaleConnect({ compact }: { compact?: boolean }) {
+export function BaleConnect({ compact, onChange }: { compact?: boolean; onChange?: (linked: boolean) => void }) {
   const user = useMissionStore((s) => s.user)
   const [st, setSt] = useState<BaleStatus | null>(null)
   const [code, setCode] = useState('')
@@ -26,7 +26,7 @@ export function BaleConnect({ compact }: { compact?: boolean }) {
   })
   const check = () => run(async () => {
     const r = await baleLink()
-    if (r.linked) { setSt({ ...st, linked: true, baleName: r.baleName }); setCode(''); setMsg({ ok: true, text: 'حساب بله وصل شد.' }) }
+    if (r.linked) { setSt({ ...st, linked: true, baleName: r.baleName }); setCode(''); setMsg({ ok: true, text: 'حساب بله وصل شد.' }); onChange?.(true) }
     else setMsg({ ok: false, text: 'هنوز پیامی از شما در ربات نرسیده است. در بله «شروع» را بزنید (یا پیام زیر را بفرستید) و دوباره بررسی کنید.' })
   })
 
@@ -41,7 +41,7 @@ export function BaleConnect({ compact }: { compact?: boolean }) {
         {st.linked ? (
           <>
             <button className="ms-btn ms-btn-sm" disabled={busy} onClick={() => run(async () => { await baleTest(); setMsg({ ok: true, text: 'پیام آزمایشی در بله فرستاده شد.' }) })}><Send size={13} aria-hidden /> پیام آزمایشی</button>
-            {!compact && user && <button className="ms-btn ms-btn-ghost ms-btn-sm" disabled={busy} onClick={() => run(async () => { await baleUnlink(user.id); setSt({ ...st, linked: false, baleName: '' }) })}><Unlink size={13} aria-hidden /> قطع اتصال</button>}
+            {!compact && user && <button className="ms-btn ms-btn-ghost ms-btn-sm" disabled={busy} onClick={() => run(async () => { await baleUnlink(user.id); setSt({ ...st, linked: false, baleName: '' }); onChange?.(false) })}><Unlink size={13} aria-hidden /> قطع اتصال</button>}
           </>
         ) : code ? (
           <button className="ms-btn ms-btn-primary ms-btn-sm" disabled={busy} onClick={check}>{busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Check size={13} aria-hidden />} «شروع» را زدم — بررسی اتصال</button>
@@ -51,6 +51,46 @@ export function BaleConnect({ compact }: { compact?: boolean }) {
       </div>
       {code && !st.linked && <p className="ms-muted text-[11.5px] leading-6">اگر بله باز نشد، در بله ربات <b dir="ltr">@{st.bot}</b> را پیدا کنید و این پیام را بفرستید: <b dir="ltr" className="select-all">/start {code}</b> (تا ۳۰ دقیقه معتبر است)</p>}
       {msg && <p role={msg.ok ? 'status' : 'alert'} className="text-[12px]" style={{ color: msg.ok ? 'var(--ms-good)' : 'var(--ms-bad)' }}>{msg.text}</p>}
+    </div>
+  )
+}
+
+/**
+ * «بلهٔ من» in the module header, for every user (the roles page is the admin's): a dot shows whether the account is
+ * linked, and the panel links, tests or unlinks it. Applicants, supporters and managers all get their messages in Bale.
+ */
+export function BaleHeaderButton() {
+  const [open, setOpen] = useState(false)
+  const [linked, setLinked] = useState<boolean | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { baleStatus().then((s) => setLinked(s.configured ? s.linked : null)).catch(() => setLinked(null)) }, [])
+  useEffect(() => {
+    if (!open) return
+    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc) }
+  }, [open])
+  return (
+    <div ref={box} className="relative">
+      <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((v) => !v)}
+        title={linked ? 'حساب بلهٔ شما وصل است' : 'اتصال حساب بله برای دریافت پیام‌های مأموریت'}>
+        <span className="relative inline-flex">
+          <MessageCircle size={15} aria-hidden />
+          {linked !== null && <span aria-hidden className="absolute -top-0.5 -left-0.5 h-2 w-2 rounded-full" style={{ background: linked ? 'var(--ms-good)' : 'var(--ms-warn, #f59e0b)', boxShadow: '0 0 0 2px var(--ms-panel)' }} />}
+        </span>
+        بلهٔ من
+      </button>
+      {open && (
+        <div role="dialog" aria-label="اتصال به بله" className="ms-card-flat absolute left-0 top-full z-50 mt-2 flex w-[min(24rem,calc(100vw-1.5rem))] flex-col gap-2 p-3.5" style={{ background: 'var(--ms-panel)', boxShadow: '0 18px 40px -12px rgba(15,23,42,.45)' }}>
+          <div className="flex items-center justify-between gap-2">
+            <b className="text-[13px]">ربات بلهٔ مأموریت‌ها</b>
+            <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-label="بستن" onClick={() => setOpen(false)}><X size={14} aria-hidden /></button>
+          </div>
+          <p className="ms-muted text-[11.5px] leading-6">کارت سفر، اطلاعات بلیت، یادآوری‌های روزانهٔ سفر و کارهای کارتابل شما در بله فرستاده می‌شود. هر کاربر یک بار حساب بلهٔ خودش را وصل می‌کند.</p>
+          <BaleConnect onChange={setLinked} />
+        </div>
+      )}
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { nextStepFor, STEPS, stepIndex } from '../lib/workflow'
 import { faNum, shamsi } from '../lib/fa'
 import { Avatar, Card, EmptyState, Kpi, Meter, Pill, SectionHead, SeverityDot, StatusPill } from '../components/ui'
 import { NewMissionButton } from '../components/NewMissionButton'
+import { BaleConnect } from '../components/travel/BaleConnect'
 import { PlanAdherenceCard } from '../components/plan/PlanAdherenceCard'
 import { MISSION_STATUS_LABEL } from '../types'
 import type { PortfolioData } from '../repo/types'
@@ -54,7 +55,8 @@ export function DashboardPage() {
 
   if (!total) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto flex max-w-3xl flex-col gap-4">
+        <BaleConnect compact />
         <Card>
           <EmptyState
             icon={Inbox}
@@ -82,6 +84,8 @@ export function DashboardPage() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
+      {/* not linked to Bale yet: the one-line invitation (hidden once linked; «بلهٔ من» in the header keeps the full panel) */}
+      <BaleConnect compact />
       {/* ------------------------------------------------------------------ title + scope */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

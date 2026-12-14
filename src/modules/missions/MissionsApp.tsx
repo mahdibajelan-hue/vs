@@ -9,6 +9,7 @@ import { NavContext, type View } from './nav'
 import { TopNav } from './components/TopNav'
 import { ErrorBanner } from './components/ui'
 import { PhotoPrompt } from './components/PhotoPrompt'
+import { BaleHeaderButton } from './components/travel/BaleConnect'
 import { DashboardPage } from './pages/DashboardPage'
 import { MissionListPage } from './pages/MissionListPage'
 import { MissionFormPage } from './pages/MissionFormPage'
@@ -140,6 +141,7 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
                 </span>
               </span>
             )}
+            {ready && !embedded && <BaleHeaderButton />}
             {!embedded && <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />}
           </div>
         </header>
