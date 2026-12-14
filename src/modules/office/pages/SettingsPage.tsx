@@ -4,6 +4,7 @@ import { useOfficeStore, type OfcSettings } from '../store/useOfficeStore'
 import { numFa } from '../lib/labels'
 import { Field, Note } from '../components/ui'
 import { Connections } from '../components/Connections'
+import { BotContacts } from '../components/BotContacts'
 import { useAuthStore } from '../../../store/useAuthStore'
 
 const DAYS: [number, string][] = [[6, 'شنبه'], [0, 'یکشنبه'], [1, 'دوشنبه'], [2, 'سه‌شنبه'], [3, 'چهارشنبه'], [4, 'پنجشنبه'], [5, 'جمعه']]
@@ -88,6 +89,7 @@ export function SettingsPage() {
       </section>
 
       <Connections />
+      <BotContacts />
     </div>
   )
 }

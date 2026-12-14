@@ -57,9 +57,20 @@ assert.equal(b.converse('m_mode', { kind: 'meeting', subject: 'x' }, prof, { tex
 assert.equal(b.converse('m_mode', { kind: 'meeting', subject: 'x' }, prof, { text: b.MENU.message }).step, 'g_text')
 assert.equal(b.converse('m_confirm', { kind: 'meeting' }, prof, { text: 'req:cancel' }).step, 'menu')
 assert.equal(b.converse('menu', {}, prof, { text: b.MENU.track }).track, true)
-// editing one's details starts the introduction again, keeping the rest until replaced
+// «مشخصات من»: the details with a button per field; one field is fixed without asking the rest again
 t = b.converse('menu', {}, prof, { text: b.MENU.profile })
-assert.equal(t.step, 'p_name'); assert.match(t.reply, /شرکت الف/)
+assert.equal(t.step, 'menu'); assert.match(t.reply, /شرکت الف/)
+assert.deepEqual(t.markup.inline_keyboard.flat().map((x) => x.callback_data), ['pf:name', 'pf:org', 'pf:phone', 'pf:all'])
+t = b.converse('menu', {}, prof, { text: 'pf:name' }); assert.equal(t.step, 'p_name')
+t = b.converse(t.step, t.draft, prof, { text: 'علی رضایی‌نژاد' })
+assert.equal(t.step, 'menu'); assert.equal(t.profile.name, 'علی رضایی‌نژاد'); assert.equal(t.profile.org, 'شرکت الف'); assert.match(t.reply, /به‌روز شد/)
+t = b.converse('menu', {}, prof, { text: 'pf:org' }); assert.equal(t.step, 'p_org')
+t = b.converse(t.step, t.draft, prof, { text: 'شرکت ب، کارشناس' }); assert.equal(t.step, 'menu'); assert.deepEqual([t.profile.org, t.profile.role, t.profile.phone], ['شرکت ب', 'کارشناس', '09121234567'])
+t = b.converse('menu', {}, prof, { text: 'pf:phone' }); assert.equal(t.step, 'p_phone')
+t = b.converse(t.step, t.draft, prof, { text: '09350001122' }); assert.equal(t.step, 'menu'); assert.equal(t.profile.phone, '09350001122')
+t = b.converse('menu', {}, prof, { text: 'pf:all' }); assert.equal(t.step, 'p_name')
+t = b.converse(t.step, t.draft, prof, { text: 'علی رضایی' }); assert.equal(t.step, 'p_org')
+assert.equal(b.profileField('pf:org'), 'org'); assert.equal(b.profileField('pf:x'), undefined)
 // someone who never introduced themselves cannot skip it
 assert.equal(b.converse('menu', {}, {}, { text: b.MENU.meeting }).step, 'p_name')
 
@@ -88,6 +99,14 @@ assert.match(b.faWhen(when), /آذر/)
 assert.match(b.outboxText('request_approved', { code: 'R-0001', subject: 'x', starts_at: when, location: 'دفتر' }), /پذیرفته شد[\s\S]*۰۹:۳۰[\s\S]*محل: دفتر/)
 assert.match(b.outboxText('request_rejected', { code: 'R-0001', note: 'سفر' }), /توضیح دفتر: سفر/)
 assert.match(b.outboxText('request_approved', { code: 'R-0002', subject: 'x', kind: 'call_back' }), /درخواست تماس شما/)
+// what to bring: in the approval and in the day-before reminder, by kind of meeting; a phone call needs no papers
+const ok = b.outboxText('request_approved', { code: 'R-0003', subject: 'x', starts_at: when, ends_at: new Date(Date.parse(when) + 45 * 60000).toISOString(), mkind: 'external', mode: 'in_person' })
+assert.match(ok, /مستندات مرتبط/); assert.match(ok, /مشکلات و موانع/); assert.match(ok, /راه‌حل‌های پیشنهادی/); assert.match(ok, /۴۵ دقیقه/)
+assert.match(b.outboxText('meeting_prep', { code: 'R-0003', subject: 'x', starts_at: when, mkind: 'site_visit', mode: 'in_person' }), /یادآوری ملاقات[\s\S]*بازدید[\s\S]*لوازم ایمنی/)
+assert.match(b.outboxText('meeting_prep', { code: 'R-0003', subject: 'x', starts_at: when, mkind: 'online', mode: 'online' }), /برخط[\s\S]*پیوند جلسه/)
+const ph = b.outboxText('meeting_prep', { code: 'R-0004', subject: 'x', starts_at: when, mkind: 'external', mode: 'phone' })
+assert.match(ph, /یادآوری تماس/); assert.doesNotMatch(ph, /مستندات/)
+assert.doesNotMatch(b.outboxText('request_approved', { code: 'R-0005', subject: 'x', kind: 'meeting', mode: 'phone', starts_at: when }), /مستندات|زودتر حاضر/)
 assert.match(b.outboxText('meeting_moved', { code: 'R-0001', starts_at: when }), /زمان تازه/)
 assert.equal(b.outboxText('nope', {}), '')
 

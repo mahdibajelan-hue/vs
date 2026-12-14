@@ -15,7 +15,7 @@ export type Step =
   | 'g_text' | 'g_confirm'                          // message to the office
 export type Kind = 'meeting' | 'call_back' | 'message'
 export interface Profile { name?: string; org?: string; role?: string; phone?: string | null }
-export interface Draft { kind?: Kind; subject?: string; mode?: 'in_person' | 'online' | 'phone'; time?: string | null; editing?: boolean }
+export interface Draft { kind?: Kind; subject?: string; mode?: 'in_person' | 'online' | 'phone'; time?: string | null; editing?: boolean; one?: boolean }
 export type Markup = { keyboard: { text: string; request_contact?: boolean }[][]; resize_keyboard: true; one_time_keyboard?: boolean; is_persistent?: boolean } | { remove_keyboard: true } | { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] }
 /** one step: where the conversation goes, the profile when it changed, what to say, and whether to save a request or show the person's requests */
 export interface Turn { step: Step; draft: Draft; profile?: Profile; reply: string; markup?: Markup; submit?: Kind; track?: boolean }
@@ -109,8 +109,14 @@ function startFlow(choice: keyof typeof MENU, p: Profile): Turn {
   }
   if (choice === 'message') return { step: 'g_text', draft: { kind: 'message' }, reply: 'پیام خود را برای دفتر مجری طرح بنویسید.', markup: withBack() }
   if (choice === 'track') return { step: 'menu', draft: {}, reply: '', track: true, markup: menuMarkup() }
-  return { step: 'p_name', draft: { editing: true }, reply: `${profileText(p)}\n\nبرای ویرایش، نام و نام خانوادگی را دوباره بنویسید؛ یا «${BACK}» را بزنید.`, markup: withBack() }
+  return { step: 'menu', draft: {}, reply: `${profileText(p)}\n\nکدام را اصلاح کنم؟`, markup: PROFILE_EDIT }
 }
+const PROFILE_EDIT: Markup = { inline_keyboard: [[{ text: '✏️ نام', callback_data: 'pf:name' }, { text: '✏️ سازمان و سمت', callback_data: 'pf:org' }, { text: '✏️ تلفن', callback_data: 'pf:phone' }], [{ text: '🔁 همه را از نو', callback_data: 'pf:all' }]] }
+/** a profile button: which field to ask again (or all of them) */
+export const profileField = (data: string | undefined) => (data ?? '').match(/^pf:(name|org|phone|all)$/)?.[1] as 'name' | 'org' | 'phone' | 'all' | undefined
+const ORG_PROMPT = 'نام سازمان و سمت شما؟\n(مثلاً: شرکت الف، مدیر پروژه)'
+const PHONE_PROMPT = 'شمارهٔ تماس شما؟ با دکمهٔ زیر بفرستید یا بنویسید.\n(فقط برای هماهنگی با دفتر نگه داشته می‌شود.)'
+const saved = (p: Profile, editing?: boolean): Turn => ({ ...menuTurn(p, `${editing ? 'مشخصات شما به‌روز شد' : 'ممنون، مشخصات شما ذخیره شد'} ✅\n${profileText(p)}\n\n${greeting(p)}`), profile: p })
 const menuChoice = (text: string) => (Object.keys(MENU) as (keyof typeof MENU)[]).find((k) => MENU[k] === text || MENU[k].slice(3) === text) ?? null
 
 /**
@@ -125,23 +131,29 @@ export function converse(step: Step, draft: Draft, profile: Profile, input: { te
   if (!known && !step.startsWith('p_')) return { step: 'p_name', draft: {}, reply: WELCOME, markup: { remove_keyboard: true } }
   if (known && (/^\/(start|new|menu)/.test(text) || step === 'idle')) return menuTurn(profile, greeting(profile))
   if (CANCEL.test(text) || text === 'req:cancel') return known ? menuTurn(profile, 'به منو برگشتید. چه کاری برایتان انجام دهم؟') : { step: 'p_name', draft: {}, reply: WELCOME, markup: { remove_keyboard: true } }
+  const field = known ? profileField(text) : undefined
+  if (field === 'name' || field === 'all') return { step: 'p_name', draft: { editing: true, one: field === 'name' }, reply: 'نام و نام خانوادگی درست را بنویسید.', markup: withBack() }
+  if (field === 'org') return { step: 'p_org', draft: { editing: true, one: true }, reply: ORG_PROMPT, markup: keyboard([['شخصی'], [BACK]]) }
+  if (field === 'phone') return { step: 'p_phone', draft: { editing: true, one: true }, reply: PHONE_PROMPT, markup: PHONE_KB() }
   const choice = known ? menuChoice(text) : null
   if (choice) return startFlow(choice, profile)
 
   switch (step) {
     case 'p_name':
       if (text.length < 3 || text.length > 120 || /^\//.test(text)) return { step, draft, reply: 'لطفاً نام و نام خانوادگی خود را بنویسید.' }
-      return { step: 'p_org', draft, profile: { ...profile, name: text }, reply: 'نام سازمان و سمت شما؟\n(مثلاً: شرکت الف، مدیر پروژه)', markup: keyboard([['شخصی']]) }
+      if (draft.one) return saved({ ...profile, name: text }, true)
+      return { step: 'p_org', draft, profile: { ...profile, name: text }, reply: ORG_PROMPT, markup: keyboard([['شخصی']]) }
     case 'p_org': {
       if (!text || text.length > 250) return { step, draft, reply: 'نام سازمان و سمت را کوتاه بنویسید.' }
       const [org, ...rest] = text === 'شخصی' ? ['', ''] : text.split(/\s*[—–\-،,]\s*/)
-      return { step: 'p_phone', draft, profile: { ...profile, org: org || '', role: rest.join(' ').trim() }, reply: 'شمارهٔ تماس شما؟ با دکمهٔ زیر بفرستید یا بنویسید.\n(فقط برای هماهنگی با دفتر نگه داشته می‌شود.)', markup: PHONE_KB() }
+      const p = { ...profile, org: org || '', role: rest.join(' ').trim() }
+      if (draft.one) return saved(p, true)
+      return { step: 'p_phone', draft, profile: p, reply: PHONE_PROMPT, markup: PHONE_KB() }
     }
     case 'p_phone': {
       const ph = parsePhone(input)
       if (!ph.ok) return { step, draft, reply: 'شماره درست نیست؛ مثلاً ۰۹۱۲۱۲۳۴۵۶۷ بنویسید یا «بدون شماره» را بزنید.', markup: PHONE_KB() }
-      const p = { ...profile, phone: ph.phone }
-      return { ...menuTurn(p, `${draft.editing ? 'مشخصات شما به‌روز شد' : 'ممنون، مشخصات شما ذخیره شد'} ✅\n${greeting(p)}`), profile: p }
+      return saved({ ...profile, phone: ph.phone }, draft.editing)
     }
 
     case 'm_subject':
@@ -208,6 +220,47 @@ export function trackMessage(rows: TrackRow[]): { text: string; markup?: Markup 
 }
 export const cancelCode = (data: string | undefined) => (data ?? '').match(/^cx:(R-\d{1,8})$/)?.[1] ?? null
 
+/**
+ * What to bring so the meeting ends in a decision, by the kind of meeting. A phone call needs no papers: only the
+ * points to settle. `minutes` is the meeting's length, to ask for a short opening summary.
+ */
+export function prepText(mkind: string | undefined, mode: string | undefined, minutes?: number): string {
+  if (mode === 'phone') return [
+    '📝 برای اینکه تماس به نتیجه برسد:',
+    '• در زمان تعیین‌شده تلفن شما در دسترس باشد.',
+    '• نکته‌ها و پرسش‌هایی که باید در این تماس روشن شود را از قبل یادداشت کنید.',
+  ].join('\n')
+  const time = minutes && minutes > 0 ? `وقت جلسه حدود ${faNum(minutes)} دقیقه است؛ ` : ''
+  const core = [
+    '• شرح کوتاه موضوع و وضعیت فعلی',
+    '• مشکلات و موانعی که پیش آمده، با تاریخ و اثر آن‌ها بر کار',
+    '• راه‌حل‌های پیشنهادی شما (اگر چند راه هست، مزایا و هزینهٔ هر کدام)',
+    '• تصمیم یا کمکی که از مجری طرح انتظار دارید',
+  ]
+  const byKind: Record<string, { head: string; docs: string[]; tip?: string }> = {
+    site_visit: {
+      head: '📝 برای بازدید، لطفاً این موارد مکتوب همراه شما باشد تا در محل به جمع‌بندی برسیم:',
+      docs: ['• نقشه‌ها و مدارک فنی محل بازدید، عکس‌ها و گزارش آخرین وضعیت', '• فهرست نقاطی که باید دیده شود و مسائل هر نقطه'],
+      tip: 'لوازم ایمنی همراه داشته باشید و فرد آشنا به محل را برای همراهی هماهنگ کنید.',
+    },
+    online: {
+      head: '📝 برای جلسهٔ برخط، لطفاً این موارد را مکتوب آماده کنید تا جلسه به جمع‌بندی برسد:',
+      docs: ['• مستندات مرتبط با موضوع (نامه‌ها، گزارش‌ها، نقشه‌ها) آمادهٔ نمایش روی صفحه'],
+      tip: 'چند دقیقه زودتر پیوند جلسه، صدا و تصویر را آزمایش کنید.',
+    },
+    internal: {
+      head: '📝 برای جلسه، لطفاً این موارد مکتوب همراه شما باشد:',
+      docs: ['• گزارش پیشرفت و آمار به‌روز موضوع'],
+    },
+  }
+  const k = byKind[mkind ?? ''] ?? {
+    head: '📝 برای اینکه جلسه به جمع‌بندی برسد، لطفاً این موارد را به‌صورت مکتوب همراه داشته باشید:',
+    docs: ['• مستندات مرتبط با موضوع (نامه‌ها، قرارداد، صورت‌جلسه‌ها، گزارش‌ها)'],
+  }
+  return [k.head, ...k.docs, ...core, '', `${time}بهتر است جلسه با خلاصهٔ دو دقیقه‌ای موضوع شروع شود.${k.tip ? `\n${k.tip}` : ''}`].join('\n')
+}
+const minutesOf = (p: Record<string, unknown>) => (p.starts_at && p.ends_at ? Math.round((Date.parse(String(p.ends_at)) - Date.parse(String(p.starts_at))) / 60000) : undefined)
+
 /** the message to a requester about their request or meeting (rows of ofc_outbox) */
 export function outboxText(kind: string, p: Record<string, unknown>): string {
   const code = String(p.code ?? ''), subject = String(p.subject ?? '')
@@ -215,7 +268,10 @@ export function outboxText(kind: string, p: Record<string, unknown>): string {
   switch (kind) {
     case 'request_approved':
       if (p.kind === 'call_back') return [`✅ درخواست تماس شما (${code}) پذیرفته شد.`, `موضوع: ${subject}`, p.starts_at ? `زمان تماس: ${faWhen(String(p.starts_at))}` : 'دفتر مجری طرح به‌زودی با شما تماس می‌گیرد.'].filter(Boolean).join('\n')
-      return [`✅ درخواست ملاقات شما (${code}) پذیرفته شد.`, `موضوع: ${subject}`, p.starts_at ? `زمان: ${faWhen(String(p.starts_at))}` : '', where, 'لطفاً چند دقیقه زودتر حاضر باشید.'].filter(Boolean).join('\n')
+      return [`✅ درخواست ملاقات شما (${code}) پذیرفته شد.`, `موضوع: ${subject}`, p.starts_at ? `زمان: ${faWhen(String(p.starts_at))}` : '', where,
+        p.mode === 'phone' ? '' : 'لطفاً چند دقیقه زودتر حاضر باشید.', '', prepText(p.mkind as string, p.mode as string, minutesOf(p))].filter((x, i) => x || i === 5).join('\n')
+    case 'meeting_prep':
+      return [p.mode === 'phone' ? `⏰ یادآوری تماس (${code})` : `⏰ یادآوری ملاقات (${code})`, `موضوع: ${subject}`, `زمان: ${faWhen(String(p.starts_at))}`, where, '', prepText(p.mkind as string, p.mode as string, minutesOf(p))].filter((x, i) => x || i === 4).join('\n')
     case 'request_rejected':
       return [`${p.kind === 'call_back' ? 'درخواست تماس' : 'درخواست ملاقات'} شما (${code}) در این زمان امکان‌پذیر نیست.`, p.note ? `توضیح دفتر: ${p.note}` : '', `برای درخواست تازه از منو «${MENU.meeting}» را بزنید.`].filter(Boolean).join('\n')
     case 'request_referred':

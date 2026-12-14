@@ -15,7 +15,7 @@
 // Actions (POST JSON): tick (server timer, header x-cron-secret = IM_CRON_SECRET) · status · link · test (signed-in staff).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { agendaText, cancelCode, chatName, converse, menuMarkup, outboxText, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
+import { agendaText, cancelCode, profileField, chatName, converse, menuMarkup, outboxText, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
         return
       }
       await call('answerCallbackQuery', { callback_query_id: cq.id }).catch(() => undefined)
-      if (cq.data === 'req:submit' || cq.data === 'req:cancel') await converseWith(chatId, cq.message?.chat, { text: cq.data })
+      if (cq.data === 'req:submit' || cq.data === 'req:cancel' || profileField(cq.data)) await converseWith(chatId, cq.message?.chat, { text: cq.data })
       return
     }
     const msg = up.message, chat = msg?.chat
@@ -229,6 +229,9 @@ Deno.serve(async (req) => {
       const started = Date.now()
       await botName()
       const reminders = await staffReminders()
+      // the day before a meeting, its requester is reminded what to bring (queued into the outbox, sent just below)
+      const { error: prepErr } = await db.rpc('ofc_queue_prep')
+      if (prepErr) console.error('office-bot prep', prepErr.message)
       const outbox = await flushOutbox()
       // the timer calls every minute: listen for most of it, so answers go out within seconds
       const read = await listen(started + Math.min(55, Math.max(5, Number(body.listenSec) || 52)) * 1000)
