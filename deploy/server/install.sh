@@ -29,7 +29,11 @@ PUBLIC_IP_FILE=/etc/farin-public-ip
 PUBLIC_IP=${PUBLIC_IP:-$(cat "$PUBLIC_IP_FILE" 2>/dev/null || true)}
 PUBLIC_IP=${PUBLIC_IP:-$(curl -s -m 10 https://api.ipify.org || hostname -I | awk '{print $1}')}
 DOMAIN_FILE=/etc/farin-domain
-DOMAIN=${DOMAIN:-$(cat "$DOMAIN_FILE" 2>/dev/null || true)}
+# earlier domains of this server (e.g. the server's own arvancompute.ir name before a real domain): they keep working
+# and send the visitor to the current domain, so old bookmarks and links in Bale messages still open
+OLD_DOMAINS_FILE=/etc/farin-old-domains
+PREV_DOMAIN=$(cat "$DOMAIN_FILE" 2>/dev/null || true)
+DOMAIN=${DOMAIN:-$PREV_DOMAIN}
 DOMAIN=$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##')
 if [ -n "$DOMAIN" ]; then SITE_URL=${SITE_URL:-https://$DOMAIN}; else SITE_URL=${SITE_URL:-http://$PUBLIC_IP}; fi
 
@@ -86,6 +90,9 @@ if [ -n "$DOMAIN" ]; then
     PUBLIC_IP=$dns_ip
   fi
   echo "$PUBLIC_IP" > "$PUBLIC_IP_FILE"
+  if [ -n "$PREV_DOMAIN" ] && [ "$PREV_DOMAIN" != "$DOMAIN" ]; then
+    grep -qxF "$PREV_DOMAIN" "$OLD_DOMAINS_FILE" 2>/dev/null || echo "$PREV_DOMAIN" >> "$OLD_DOMAINS_FILE"
+  fi
   echo "$DOMAIN" > "$DOMAIN_FILE"
   ok "domain $DOMAIN points to this server"
 fi
@@ -180,6 +187,25 @@ if [ -n "$DOMAIN" ]; then
   REDIRECT_BLOCK="http://$PUBLIC_IP {
 	redir https://$DOMAIN{uri} permanent
 }"
+  # each earlier domain that still points here: its own certificate, then on to the current domain
+  while read -r old; do
+    [ -n "$old" ] && [ "$old" != "$DOMAIN" ] || continue
+    old_ip=$(getent ahostsv4 "$old" | awk 'NR==1{print $1}')
+    [ "$old_ip" = "$PUBLIC_IP" ] || continue
+    REDIRECT_BLOCK="$REDIRECT_BLOCK
+$old {
+	redir https://$DOMAIN{uri} permanent
+}"
+  done < <(cat "$OLD_DOMAINS_FILE" 2>/dev/null || true)
+  # www.<domain>, when its DNS record points here too, goes to the bare domain
+  case "$DOMAIN" in www.*) ;; *)
+    if [ "$(getent ahostsv4 "www.$DOMAIN" | awk 'NR==1{print $1}')" = "$PUBLIC_IP" ]; then
+      REDIRECT_BLOCK="$REDIRECT_BLOCK
+www.$DOMAIN {
+	redir https://$DOMAIN{uri} permanent
+}"
+    fi ;;
+  esac
 else
   SITE_BLOCK=:80
   REDIRECT_BLOCK=""
