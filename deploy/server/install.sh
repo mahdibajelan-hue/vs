@@ -79,7 +79,7 @@ fi
 cd "$SUPA_DIR"
 if [ -n "$DOMAIN" ]; then
   # Caddy can only get a certificate when the domain already points at this server
-  dns_ip=$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')
+  dns_ip=$({ getent ahostsv4 "$DOMAIN" || true; } | awk 'NR==1{print $1}')
   [ -n "$dns_ip" ] || die "The domain $DOMAIN does not point anywhere yet. Add its DNS A record, wait a few minutes, run again."
   if [ "$dns_ip" != "$PUBLIC_IP" ]; then
     # the lookup sees the outbound address, which can differ from the inbound one: the domain's address is taken,
@@ -190,7 +190,7 @@ if [ -n "$DOMAIN" ]; then
   # each earlier domain that still points here: its own certificate, then on to the current domain
   while read -r old; do
     [ -n "$old" ] && [ "$old" != "$DOMAIN" ] || continue
-    old_ip=$(getent ahostsv4 "$old" | awk 'NR==1{print $1}')
+    old_ip=$({ getent ahostsv4 "$old" || true; } | awk 'NR==1{print $1}')
     [ "$old_ip" = "$PUBLIC_IP" ] || continue
     REDIRECT_BLOCK="$REDIRECT_BLOCK
 $old {
@@ -199,7 +199,7 @@ $old {
   done < <(cat "$OLD_DOMAINS_FILE" 2>/dev/null || true)
   # www.<domain>, when its DNS record points here too, goes to the bare domain
   case "$DOMAIN" in www.*) ;; *)
-    if [ "$(getent ahostsv4 "www.$DOMAIN" | awk 'NR==1{print $1}')" = "$PUBLIC_IP" ]; then
+    if [ "$({ getent ahostsv4 "www.$DOMAIN" || true; } | awk 'NR==1{print $1}')" = "$PUBLIC_IP" ]; then
       REDIRECT_BLOCK="$REDIRECT_BLOCK
 www.$DOMAIN {
 	redir https://$DOMAIN{uri} permanent
