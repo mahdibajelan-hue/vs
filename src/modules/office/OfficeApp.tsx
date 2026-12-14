@@ -48,6 +48,13 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
   const [focusDay, setFocusDay] = useState<string | null>(null)
   const tabs = useTabIndicator<HTMLElement>(tab)
   useEffect(() => { void st.load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
+  // keep the page current: Google's changes and other people's work show up without reloading
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === 'visible') void useOfficeStore.getState().refresh() }
+    const t = setInterval(tick, 60_000)
+    window.addEventListener('focus', tick)
+    return () => { clearInterval(t); window.removeEventListener('focus', tick) }
+  }, [])
   // back from Google's sign-in: the settings page shows the result
   useEffect(() => { if (new URLSearchParams(window.location.search).has('gcal')) setTab('settings') /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
 

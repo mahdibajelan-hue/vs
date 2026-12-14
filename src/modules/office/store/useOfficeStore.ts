@@ -74,7 +74,13 @@ interface OfficeState {
   items: OfcItem[]
   missions: MissionLite[]
   people: Person[]
+  /** the executive's Google Calendar is connected: changes are sent right after they are saved */
+  gcal: boolean
   load: () => Promise<void>
+  /** re-read meetings and requests (Google's changes, other people's work) without the loading screen */
+  refresh: () => Promise<void>
+  /** ask for a Google sync shortly (several saves in a row make one call), then refresh */
+  syncSoon: () => void
   saveRequest: (r: Partial<OfcRequest> & { id?: string }) => Promise<OfcRequest>
   saveMeeting: (m: Partial<OfcMeeting> & { id?: string }) => Promise<OfcMeeting>
   addMeetingSeries: (m: Partial<OfcMeeting>, rule: Recurrence) => Promise<number>
@@ -91,10 +97,11 @@ interface OfficeState {
 }
 
 const MEETING_WINDOW_DAYS = 400
+let syncTimer: ReturnType<typeof setTimeout> | null = null
 
 export const useOfficeStore = create<OfficeState>()((set, get) => ({
   loaded: false, loading: false, error: null, role: null, settings: null,
-  requests: [], meetings: [], items: [], missions: [], people: [],
+  requests: [], meetings: [], items: [], missions: [], people: [], gcal: false,
 
   load: async () => {
     set({ loading: true, error: null })
@@ -104,6 +111,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
       const r = (role.data as OfficeRole | null) ?? null
       if (!r) { set({ role: null, loaded: true, loading: false }); return }
       void supabase.rpc('ofc_housekeep')
+      void supabase.rpc('ofc_google_status').then(({ data }) => set({ gcal: !!(data as { connected?: boolean } | null)?.connected }))
       const from = new Date(Date.now() - MEETING_WINDOW_DAYS * 86400000).toISOString()
       const fromDay = from.slice(0, 10), toDay = new Date(Date.now() + MEETING_WINDOW_DAYS * 86400000).toISOString().slice(0, 10)
       const [st, rq, mt, it, mi, pp] = await Promise.all([
@@ -128,6 +136,30 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     }
   },
 
+  refresh: async () => {
+    if (!get().role) return
+    const from = new Date(Date.now() - MEETING_WINDOW_DAYS * 86400000).toISOString()
+    const [rq, mt, it] = await Promise.all([
+      supabase.from('ofc_requests').select('*').order('received_at', { ascending: false }).limit(2000),
+      supabase.from('ofc_meetings').select('*').gte('ends_at', from).order('starts_at').limit(5000),
+      supabase.from('ofc_items').select('*').order('created_at', { ascending: false }).limit(2000),
+    ])
+    if (rq.error || mt.error || it.error) return
+    set({ requests: (rq.data ?? []) as OfcRequest[], meetings: (mt.data ?? []) as OfcMeeting[], items: (it.data ?? []) as OfcItem[] })
+  },
+
+  syncSoon: () => {
+    if (!get().gcal) return
+    if (syncTimer) clearTimeout(syncTimer)
+    syncTimer = setTimeout(() => {
+      syncTimer = null
+      void supabase.functions.invoke('office-gcal', { body: { action: 'sync' } })
+        .then(() => get().refresh())
+        // busy (the server is syncing) or offline: the server's next run carries the change
+        .catch(() => undefined)
+    }, 1500)
+  },
+
   saveRequest: async (r) => {
     const { id, code: _c, created_at: _a, updated_at: _u, created_by: _b, ...row } = r
     const q = id ? supabase.from('ofc_requests').update(row).eq('id', id).select().single() : supabase.from('ofc_requests').insert(row).select().single()
@@ -145,6 +177,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     if (error) throw new Error(msg(error))
     const saved = data as OfcMeeting
     set({ meetings: id ? get().meetings.map((x) => (x.id === id ? saved : x)) : [...get().meetings, saved].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
+    get().syncSoon()
     return saved
   },
 
@@ -156,6 +189,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     const { data, error } = await supabase.from('ofc_meetings').insert(rows).select()
     if (error) throw new Error(msg(error))
     set({ meetings: [...get().meetings, ...((data ?? []) as OfcMeeting[])].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
+    get().syncSoon()
     return rows.length
   },
 
@@ -174,6 +208,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     if (error) throw new Error(msg(error))
     const got = new Map(((data ?? []) as OfcMeeting[]).map((m) => [m.id, m]))
     set({ meetings: get().meetings.map((m) => got.get(m.id) ?? m) })
+    get().syncSoon()
     return got.size
   },
 
@@ -181,6 +216,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     const { data, error } = await supabase.rpc('ofc_request_to_meeting', { p_request: requestId, p_starts: startsAt, p_ends: endsAt, p_title: title ?? null, p_location: location ?? null, p_link: link ?? null })
     if (error) throw new Error(msg(error))
     await get().load()
+    get().syncSoon()
     return data as string
   },
 
@@ -194,6 +230,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
   decideChange: async (meetingId, approve, note) => {
     const { error } = await supabase.rpc('ofc_decide_change', { p_meeting: meetingId, p_approve: approve, p_note: note ?? null })
     if (error) throw new Error(msg(error))
+    get().syncSoon()
     const { data } = await supabase.from('ofc_meetings').select('*').eq('id', meetingId).single()
     if (data) set({ meetings: get().meetings.map((x) => (x.id === meetingId ? data as OfcMeeting : x)) })
   },

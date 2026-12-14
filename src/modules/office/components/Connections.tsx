@@ -5,7 +5,19 @@ import { useOfficeStore } from '../store/useOfficeStore'
 import { dateTimeFa, numFa } from '../lib/labels'
 
 interface BaleState { configured: boolean; bot: string; linked: boolean; bale_name: string | null; staff_linked: number; requests_via_bale: number; last_tick: string | null }
-interface GState { connected: boolean; email?: string | null; last_sync_at?: string | null; last_error?: string | null; pending?: number }
+interface SyncResult { at?: string; by?: 'server' | 'app'; pushed?: { created: number; updated: number; deleted: number }; pulled?: { read: number; added: number; changed: number; cancelled: number }; errors?: string[]; failed?: string }
+interface GState { connected: boolean; email?: string | null; last_sync_at?: string | null; last_error?: string | null; last_result?: SyncResult | null; pending?: number }
+
+/** «sent 2 (1 new, 1 deleted) · read 3 (1 new meeting)» */
+function resultText(r: SyncResult): string {
+  const p = r.pushed, q = r.pulled
+  const sent = p ? p.created + p.updated + p.deleted : 0
+  const parts = [
+    `به گوگل: ${numFa(sent)}${sent ? ` (${[p!.created && `${numFa(p!.created)} تازه`, p!.updated && `${numFa(p!.updated)} ویرایش`, p!.deleted && `${numFa(p!.deleted)} حذف`].filter(Boolean).join('، ')})` : ''}`,
+    `از گوگل: ${numFa(q ? q.added + q.changed + q.cancelled : 0)}${q && q.added + q.changed + q.cancelled ? ` (${[q.added && `${numFa(q.added)} تازه`, q.changed && `${numFa(q.changed)} تغییر`, q.cancelled && `${numFa(q.cancelled)} لغو`].filter(Boolean).join('، ')})` : ''}`,
+  ]
+  return parts.join(' · ')
+}
 
 /** the function's own error text (a Persian rule message passes through as it is) */
 async function invoke<T>(fn: string, body: Record<string, unknown>): Promise<T> {
@@ -100,18 +112,24 @@ export function Connections() {
 
         <div className="ofc-conn-card">
           <div className="ofc-conn-row"><CalendarRange size={18} aria-hidden />
-            <span><b>Google Calendar مجری طرح</b><small>همگام‌سازی دوطرفه: جلسات فرین در تقویم گوگل دیده می‌شوند و جابه‌جایی، لغو یا رویداد تازه در گوگل به فرین برمی‌گردد. جلسهٔ منتظر تأیید در گوگل «احتمالی» است و جلسهٔ محرمانه «خصوصی».</small></span>
+            <span><b>Google Calendar مجری طرح</b><small>همگام‌سازی دوطرفه، هر دقیقه و بلافاصله پس از هر تغییر در فرین: جلسات فرین در تقویم گوگل دیده می‌شوند و جابه‌جایی، لغو یا رویداد تازه در گوگل به فرین برمی‌گردد. جلسهٔ منتظر تأیید در گوگل «احتمالی» است و جلسهٔ محرمانه «خصوصی».</small></span>
             <em className={g?.connected ? 'is-on' : ''}>{!g ? '…' : g.connected ? 'متصل' : 'وصل نیست'}</em></div>
           {g?.connected && <p className="ofc-hint">
-            حساب: <b dir="ltr">{g.email ?? '-'}</b> · آخرین همگام‌سازی: {g.last_sync_at ? dateTimeFa(g.last_sync_at) : 'هنوز نه'}{g.pending ? ` · ${numFa(g.pending)} جلسه در صف ارسال` : ''}</p>}
-          {g?.last_error && <p className="ofc-err">آخرین خطا: {g.last_error}</p>}
+            حساب: <b dir="ltr">{g.email ?? '-'}</b> · آخرین همگام‌سازی: {g.last_sync_at ? dateTimeFa(g.last_sync_at) : 'هنوز نه'}{g.last_result?.by ? ` (${g.last_result.by === 'server' ? 'خودکار' : 'از برنامه'})` : ''}{g.pending ? ` · ${numFa(g.pending)} جلسه در صف ارسال` : ''}</p>}
+          {g?.connected && g.last_result && !g.last_result.failed && <p className="ofc-hint">{resultText(g.last_result)}</p>}
+          {g?.last_result?.errors && g.last_result.errors.length > 0 && <ul className="ofc-err ofc-err-list">{g.last_result.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+          {g?.last_error && !g.last_result?.errors?.length && <p className="ofc-err">آخرین خطا: {g.last_error}</p>}
           <div className="ofc-row is-wrap">
             {!g?.connected && boss && <button type="button" className="ofc-btn is-primary" disabled={!!busy} onClick={() => void run('gstart', async () => {
               const r = await invoke<{ url: string }>('office-gcal', { action: 'start', returnUrl: `${window.location.origin}/office` })
               window.location.href = r.url
             })}>{busy === 'gstart' ? <Loader2 size={14} className="animate-spin" /> : <CalendarRange size={14} />} اتصال به Google Calendar</button>}
             {!g?.connected && !boss && <p className="ofc-hint">اتصال را مجری طرح با حساب گوگل خودش انجام می‌دهد.</p>}
-            {g?.connected && <button type="button" className="ofc-btn" disabled={!!busy} onClick={() => void run('gsync', () => invoke('office-gcal', { action: 'sync' }), 'همگام‌سازی انجام شد.')}>{busy === 'gsync' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} همگام‌سازی اکنون</button>}
+            {g?.connected && <button type="button" className="ofc-btn" disabled={!!busy} onClick={() => void run('gsync', async () => {
+              const r = await invoke<SyncResult & { skipped?: string }>('office-gcal', { action: 'sync' })
+              await useOfficeStore.getState().refresh()
+              if (r.skipped === 'busy') throw new Error('همگام‌سازی خودکار همین حالا در جریان است؛ چند ثانیه بعد دوباره بزنید.')
+            }, 'همگام‌سازی انجام شد.')}>{busy === 'gsync' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} همگام‌سازی اکنون</button>}
             {g?.connected && boss && <button type="button" className="ofc-btn is-ghost" disabled={!!busy} onClick={() => { if (window.confirm('اتصال تقویم گوگل قطع شود؟ رویدادهای ساخته‌شده در گوگل باقی می‌مانند.')) void run('gdis', () => invoke('office-gcal', { action: 'disconnect' }), 'اتصال تقویم قطع شد.') }}><Unlink size={14} /> قطع اتصال</button>}
           </div>
           {!g?.connected && boss && <p className="ofc-hint">پس از زدن دکمه، صفحهٔ گوگل باز می‌شود. اگر پیام <bdi dir="ltr">Google hasn’t verified this app</bdi> دیدید، روی <bdi dir="ltr">Advanced</bdi> و سپس <bdi dir="ltr">Go to Farin Office</bdi> بزنید و دسترسی را مجاز کنید.</p>}

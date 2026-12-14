@@ -72,3 +72,4 @@ supabase/perf/006_bell_inbox_one_call.sql
 supabase/office/001_core.sql
 supabase/office/002_bot_gcal.sql
 supabase/office/003_bot_profile_menu.sql
+supabase/office/004_gcal_lock_status.sql

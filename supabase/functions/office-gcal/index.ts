@@ -8,7 +8,8 @@
 //   GET  /office-gcal/callback?code&state   Google sends the executive back here after «Allow»: the code is exchanged for a
 //                                           refresh token (kept in ofc_google, service only) and the browser goes back to Farin.
 //   POST {action: start, returnUrl}         executive / admin: the Google sign-in address
-//   POST {action: sync}                     a member («همگام‌سازی اکنون»), or the server's timer (x-cron-secret), every few minutes
+//   POST {action: sync}                     a member (the app right after a meeting changes, or «همگام‌سازی اکنون»), or the
+//                                           server's timer (x-cron-secret) every minute; one run at a time (ofc_gcal_try_lock)
 //   POST {action: disconnect}               executive / admin: revoke and forget
 // Sync: Farin meetings changed since the last push go to Google (insert / patch / delete, marked with their Farin id);
 // then the calendar's changes are read with its sync token and applied by ofc_gcal_apply() — a moved or cancelled
@@ -103,19 +104,26 @@ Deno.serve(async (req) => {
 
   if (body.action !== 'sync') return json({ error: 'unknown_action' }, 400)
   if (!g?.refresh_token) return json({ skipped: 'not_connected' })
-  // the timer runs every minute; Google is asked every few minutes unless someone presses «همگام‌سازی اکنون»
-  if (cron && g.last_sync_at && Date.now() - Date.parse(g.last_sync_at) < 4 * 60_000) return json({ skipped: 'recent' })
+  // the timer runs every minute and the app asks right after a meeting changes; one run at a time, so a meeting is
+  // never sent twice (a second caller gets «busy» and the running one picks its change up)
+  if (cron && g.last_sync_at && Date.now() - Date.parse(g.last_sync_at) < 45_000) return json({ skipped: 'recent' })
+  const { data: locked } = await db.rpc('ofc_gcal_try_lock', { p_seconds: 90 })
+  if (!locked) return json({ skipped: 'busy' })
 
+  const errors: string[] = []
   try {
     const token = await accessToken(g)
-    const pushed = await push(token, g.calendar_id)
+    const pushed = await push(token, g.calendar_id, errors)
     const pulled = await pull(token, g)
-    await db.from('ofc_google').update({ last_sync_at: new Date().toISOString(), last_error: null }).eq('id', 1)
-    return json({ ok: true, pushed, pulled })
+    const result = { at: new Date().toISOString(), pushed, pulled, errors: errors.slice(0, 8), by: cron ? 'server' : 'app' }
+    await db.from('ofc_google').update({ last_sync_at: result.at, last_error: errors.length ? errors.join(' | ').slice(0, 400) : null, last_result: result }).eq('id', 1)
+    return json({ ok: true, ...result })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    await db.from('ofc_google').update({ last_sync_at: new Date().toISOString(), last_error: msg.slice(0, 400) }).eq('id', 1)
+    await db.from('ofc_google').update({ last_sync_at: new Date().toISOString(), last_error: msg.slice(0, 400), last_result: { at: new Date().toISOString(), failed: msg.slice(0, 300), errors } }).eq('id', 1)
     return json({ error: msg }, 502)
+  } finally {
+    await db.rpc('ofc_gcal_unlock')
   }
 
   // ------------------------------------------------------------------ helpers
@@ -139,19 +147,20 @@ Deno.serve(async (req) => {
     return await fetch(`${CAL}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } })
   }
 
-  async function push(token: string, cal: string): Promise<number> {
+  async function push(token: string, cal: string, errors: string[]): Promise<{ created: number; updated: number; deleted: number }> {
     const since = new Date(Date.now() - 86_400_000).toISOString()
     const { data } = await db.from('ofc_meetings')
       .select('id, code, title, kind, location, online_link, starts_at, ends_at, all_day, status, confidential, participants, agenda, google_event_id')
       .in('sync_state', ['local', 'pending', 'error']).gt('ends_at', since).order('starts_at').limit(60)
-    let n = 0
+    const n = { created: 0, updated: 0, deleted: 0 }
     for (const m of (data ?? []) as (MeetingRow & { google_event_id: string | null })[]) {
       const calPath = `/calendars/${encodeURIComponent(cal)}/events`
       try {
         if (m.status === 'cancelled' || m.status === 'done') {
           if (m.status === 'cancelled' && m.google_event_id) {
             const r = await gfetch(token, `${calPath}/${encodeURIComponent(m.google_event_id)}`, { method: 'DELETE' })
-            if (!r.ok && r.status !== 404 && r.status !== 410) throw new Error(`delete ${r.status}`)
+            if (!r.ok && r.status !== 404 && r.status !== 410) throw new Error(`حذف ناموفق (${r.status})`)
+            n.deleted++
           }
           await db.rpc('ofc_gcal_mark', { p_id: m.id, p_event: m.google_event_id, p_etag: null, p_state: 'synced' })
           continue
@@ -159,21 +168,24 @@ Deno.serve(async (req) => {
         let r = m.google_event_id
           ? await gfetch(token, `${calPath}/${encodeURIComponent(m.google_event_id)}`, { method: 'PATCH', body: JSON.stringify(eventBody(m)) })
           : null
+        const patched = !!r && r.ok
         if (!r || r.status === 404 || r.status === 410) r = await gfetch(token, calPath, { method: 'POST', body: JSON.stringify(eventBody(m)) })
         const ev = await r.json().catch(() => ({})) as GEvent & { error?: { message?: string } }
-        if (!r.ok) throw new Error(ev.error?.message ?? `push ${r.status}`)
+        if (!r.ok) throw new Error(ev.error?.message ?? `ارسال ناموفق (${r.status})`)
         await db.rpc('ofc_gcal_mark', { p_id: m.id, p_event: ev.id, p_etag: ev.etag ?? null, p_state: 'synced' })
-        n++
+        if (patched) n.updated++; else n.created++
       } catch (e) {
         console.error('office-gcal push', m.code, e)
+        errors.push(`${m.code}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160))
         await db.rpc('ofc_gcal_mark', { p_id: m.id, p_event: m.google_event_id, p_etag: null, p_state: 'error' })
       }
     }
     return n
   }
 
-  async function pull(token: string, row: GoogleRow): Promise<number> {
-    let syncToken = row.sync_token, pageToken: string | null = null, n = 0, next: string | null = null
+  async function pull(token: string, row: GoogleRow): Promise<{ read: number; added: number; changed: number; cancelled: number }> {
+    let syncToken = row.sync_token, pageToken: string | null = null, next: string | null = null
+    const n = { read: 0, added: 0, changed: 0, cancelled: 0 }
     for (let page = 0; page < 10; page++) {
       const q = new URLSearchParams({ singleEvents: 'true', showDeleted: 'true', maxResults: '250' })
       if (syncToken) q.set('syncToken', syncToken)
@@ -184,8 +196,10 @@ Deno.serve(async (req) => {
       const j = await r.json().catch(() => ({})) as { items?: GEvent[]; nextPageToken?: string; nextSyncToken?: string; error?: { message?: string } }
       if (!r.ok) throw new Error(j.error?.message ?? `pull ${r.status}`)
       for (const ev of j.items ?? []) {
-        const { data } = await db.rpc('ofc_gcal_apply', { p_ev: applyPayload(ev) })
-        if (data === 'inserted' || data === 'updated' || data === 'cancelled') n++
+        const { data, error } = await db.rpc('ofc_gcal_apply', { p_ev: applyPayload(ev) })
+        if (error) throw new Error(`اعمال رویداد «${ev.summary ?? ev.id}»: ${error.message}`)
+        n.read++
+        if (data === 'inserted') n.added++; else if (data === 'updated') n.changed++; else if (data === 'cancelled') n.cancelled++
       }
       if (j.nextPageToken) { pageToken = j.nextPageToken; continue }
       next = j.nextSyncToken ?? null

@@ -370,3 +370,5 @@ p.ofc-callout { display: flex; align-items: center; gap: .4rem; }
   .ofc *, .ofc-sheet, .ofc-sheet-back, .ofc-sheet * { animation: none !important; transition: none !important; }
 }
 @media print { .ofc-top, .ofc-tabs, .ofc-fab-wrap { display: none; } }
+
+.ofc-err-list { list-style: none; display: grid; gap: .15rem; font-size: 11.5px; }
