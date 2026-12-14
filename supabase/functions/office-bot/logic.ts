@@ -29,6 +29,17 @@ export function startCode(text: string | undefined): string | null {
   const m = (text ?? '').trim().match(/^\/start(?:@\S+)?\s+([a-z0-9]{6,20})$/i)
   return m ? m[1].toLowerCase() : null
 }
+/** «/start i_<token>»: someone opening the bot from their personal meeting invitation link */
+export function inviteToken(text: string | undefined): string | null {
+  const m = (text ?? '').trim().match(/^\/start(?:@\S+)?\s+i_([a-f0-9]{16})$/i)
+  return m ? m[1].toLowerCase() : null
+}
+/** an invitee's answer button: «iv:y:<invite id>» / «iv:n:<invite id>» */
+export function inviteReply(data: string | undefined): { yes: boolean; id: string } | null {
+  const m = (data ?? '').match(/^iv:(y|n):([0-9a-f-]{36})$/)
+  return m ? { yes: m[1] === 'y', id: m[2] } : null
+}
+
 export function chatName(c: Chat | undefined): string {
   return [c?.first_name, c?.last_name].filter(Boolean).join(' ').trim() || (c?.username ? `@${c.username}` : '')
 }
@@ -261,8 +272,49 @@ export function prepText(mkind: string | undefined, mode: string | undefined, mi
 }
 const minutesOf = (p: Record<string, unknown>) => (p.starts_at && p.ends_at ? Math.round((Date.parse(String(p.ends_at)) - Date.parse(String(p.starts_at))) / 60000) : undefined)
 
+const invWhere = (p: Record<string, unknown>) => [p.location ? `محل: ${p.location}` : '', p.link ? `پیوند جلسه: ${p.link}` : ''].filter(Boolean).join('\n')
+const invWhen = (p: Record<string, unknown>) => (p.all_day ? `${faWhen(String(p.starts_at)).replace(/،? ساعت .*$/, '')} (تمام روز)` : faWhen(String(p.starts_at)))
+
+/** the invitation, its changes and its day-before note to someone asked to attend a meeting */
+export function inviteText(kind: string, p: Record<string, unknown>): string {
+  const name = String(p.name ?? ''), title = String(p.title ?? '')
+  switch (kind) {
+    case 'invite':
+      return [
+        '📩 دعوت‌نامهٔ جلسه',
+        `${name} گرامی، از شما برای شرکت در این جلسه دعوت می‌شود:`,
+        `عنوان: ${title}`, `زمان: ${invWhen(p)}`, invWhere(p),
+        p.host ? `دعوت‌کننده: دفتر مجری طرح (${p.host})` : 'دعوت‌کننده: دفتر مجری طرح',
+        p.agenda ? `دستور جلسه: ${p.agenda}` : '',
+        '', prepText(p.mkind as string, p.mode as string, minutesOf(p)), '',
+        'لطفاً با دکمه‌های زیر حضور خود را اعلام کنید.',
+      ].filter((x, i) => x || i === 7 || i === 9).join('\n')
+    case 'invite_moved':
+      return [`🔁 زمان جلسهٔ «${title}» تغییر کرد.`, `زمان تازه: ${faWhen(String(p.starts_at))}`, invWhere(p), 'لطفاً دوباره حضور خود را اعلام کنید.'].filter(Boolean).join('\n')
+    case 'invite_cancelled':
+      return p.removed
+        ? `${name} گرامی، حضور شما در جلسهٔ «${title}» (${faWhen(String(p.starts_at))}) دیگر لازم نیست. از همراهی شما سپاسگزاریم.`
+        : `❌ جلسهٔ «${title}» که برای ${faWhen(String(p.starts_at))} تعیین شده بود لغو شد.`
+    case 'invite_prep':
+      return [`⏰ یادآوری جلسهٔ فردا: «${title}»`, `زمان: ${faWhen(String(p.starts_at))}`, invWhere(p), '', prepText(p.mkind as string, p.mode as string, minutesOf(p)),
+        p.replied ? '' : '\nهنوز حضور خود را اعلام نکرده‌اید.'].filter((x, i) => x || i === 3).join('\n')
+    default:
+      return ''
+  }
+}
+/** the answer buttons under an invitation (and under a move, or a reminder not yet answered) */
+export function outboxMarkup(kind: string, p: Record<string, unknown>): Markup | undefined {
+  const id = String(p.id ?? '')
+  if (!/^[0-9a-f-]{36}$/.test(id)) return undefined
+  if (kind === 'invite' || kind === 'invite_moved' || (kind === 'invite_prep' && !p.replied)) {
+    return { inline_keyboard: [[{ text: '✅ شرکت می‌کنم', callback_data: `iv:y:${id}` }, { text: '✖️ نمی‌توانم شرکت کنم', callback_data: `iv:n:${id}` }]] }
+  }
+  return undefined
+}
+
 /** the message to a requester about their request or meeting (rows of ofc_outbox) */
 export function outboxText(kind: string, p: Record<string, unknown>): string {
+  if (kind.startsWith('invite')) return inviteText(kind, p)
   const code = String(p.code ?? ''), subject = String(p.subject ?? '')
   const where = [p.location ? `محل: ${p.location}` : '', p.link ? `پیوند جلسه: ${p.link}` : ''].filter(Boolean).join('\n')
   switch (kind) {

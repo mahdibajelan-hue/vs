@@ -151,3 +151,26 @@ assert.equal(g.expired(null), true)
 assert.equal(g.expired(new Date(Date.now() + 3600_000).toISOString()), false)
 
 console.log('office bot and calendar logic: all assertions passed')
+
+// ── meeting invitations
+{
+  assert.equal(b.inviteToken('/start i_0123456789abcdef'), '0123456789abcdef')
+  assert.equal(b.inviteToken('/start abcdef123456'), null)
+  assert.equal(b.startCode('/start i_0123456789abcdef'), null)
+  const id = '11111111-2222-3333-4444-555555555555'
+  assert.deepEqual(b.inviteReply(`iv:y:${id}`), { yes: true, id }); assert.deepEqual(b.inviteReply(`iv:n:${id}`), { yes: false, id }); assert.equal(b.inviteReply('iv:y:x'), null)
+  const when = '2026-12-15T06:00:00Z', end = '2026-12-15T07:00:00Z'
+  const p = { id, name: 'علی کریمی', title: 'هماهنگی تحویل', starts_at: when, ends_at: end, location: 'دفتر مجری', host: 'مهدی باجلان', agenda: 'برنامهٔ تحویل', mkind: 'internal', mode: 'in_person' }
+  const t = b.outboxText('invite', p)
+  assert.match(t, /دعوت‌نامهٔ جلسه[\s\S]*علی کریمی گرامی[\s\S]*هماهنگی تحویل[\s\S]*محل: دفتر مجری[\s\S]*مهدی باجلان[\s\S]*دستور جلسه[\s\S]*مشکلات و موانع[\s\S]*راه‌حل‌های پیشنهادی[\s\S]*۶۰ دقیقه[\s\S]*اعلام کنید/)
+  assert.deepEqual(b.outboxMarkup('invite', p).inline_keyboard[0].map((x) => x.callback_data), [`iv:y:${id}`, `iv:n:${id}`])
+  assert.match(b.outboxText('invite_moved', { ...p, starts_at: end }), /زمان جلسهٔ «هماهنگی تحویل» تغییر کرد/)
+  assert.ok(b.outboxMarkup('invite_moved', p))
+  assert.match(b.outboxText('invite_cancelled', p), /لغو شد/)
+  assert.match(b.outboxText('invite_cancelled', { ...p, removed: true }), /دیگر لازم نیست/)
+  assert.equal(b.outboxMarkup('invite_cancelled', p), undefined)
+  assert.match(b.outboxText('invite_prep', { ...p, replied: false }), /یادآوری جلسهٔ فردا[\s\S]*اعلام نکرده‌اید/)
+  assert.equal(b.outboxMarkup('invite_prep', { ...p, replied: true }), undefined)
+  assert.equal(b.outboxMarkup('request_approved', { code: 'R-1' }), undefined)
+}
+console.log('office bot invitations: all assertions passed')

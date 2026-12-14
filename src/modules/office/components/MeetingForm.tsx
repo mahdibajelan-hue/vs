@@ -5,6 +5,7 @@ import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { findConflicts, suggestSlots, type Recurrence } from '../lib/schedule'
 import { MEETING_KIND, MEETING_STATUS, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
 import { Attachment, Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
+import { Invitees, inviteeProblem, normPhone, rowsFrom, sameInvitees, type InviteeRow } from './Invitees'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180]
 const CONFLICT_FA = { overlap: 'هم‌زمانی', buffer: 'فاصلهٔ کمتر از حاشیهٔ زمانی', mission: 'مأموریت', off_hours: 'زمان کاری' } as const
@@ -31,6 +32,10 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
     participants: base.participants ?? '', agenda: base.agenda ?? '', notes: base.notes ?? '', outcome: base.outcome ?? '',
     attachment_path: base.attachment_path ?? null as string | null, change_reason: '',
   })
+  const savedInv = useMemo(() => rowsFrom(meeting ? st.invites.filter((i) => i.meeting_id === meeting.id) : []), [st.invites, meeting])
+  const [inv, setInv] = useState<InviteeRow[]>(savedInv)
+  const invList = () => inv.map((r) => ({ name: r.name.trim(), phone: normPhone(r.phone), user_id: r.user_id }))
+  const invChanged = !sameInvitees(inv.map((r) => ({ ...r, phone: normPhone(r.phone) })), savedInv)
   const [rec, setRec] = useState<{ on: boolean; rule: Recurrence; mode: 'count' | 'until' }>({ on: false, rule: { freq: 'weekly', interval: 1, count: 4 }, mode: 'count' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -71,16 +76,21 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
 
   const save = () => {
     if (!valid) { setErr(durMin <= 0 ? 'پایان جلسه باید بعد از شروع آن باشد' : 'عنوان جلسه را بنویسید'); return }
+    const invErr = inviteeProblem(inv.map((r) => ({ ...r, phone: normPhone(r.phone) })))
+    if (invErr) { setErr(invErr); return }
+    // the invitees are saved after the meeting itself; the bot sends their invitations once the meeting is confirmed
+    const withInvites = async (ids: string[]) => { if (invChanged && ids.length) await st.saveInvites(ids, invList()) }
+    const sentNote = inv.length ? (boss || meeting?.status === 'confirmed' ? '؛ دعوت‌نامه‌ها در بله فرستاده می‌شود' : '؛ دعوت‌نامه‌ها پس از تأیید فرستاده می‌شود') : ''
     if (!meeting) {
       const status = boss ? 'confirmed' : 'pending'
       if (rec.on) {
         if (rec.mode === 'until' && !rec.rule.until) { setErr('تاریخ پایان تکرار را انتخاب کنید'); return }
-        return run(() => st.addMeetingSeries({ ...row(), status }, rec.mode === 'count' ? { ...rec.rule, until: undefined } : { ...rec.rule, count: undefined }), 'جلسات تکراری ثبت شد')
+        return run(async () => withInvites((await st.addMeetingSeries({ ...row(), status }, rec.mode === 'count' ? { ...rec.rule, until: undefined } : { ...rec.rule, count: undefined })).map((m) => m.id)), 'جلسات تکراری ثبت شد' + sentNote)
       }
-      return run(() => st.saveMeeting({ ...row(), status }), boss ? 'جلسه ثبت و تأیید شد' : 'جلسه ثبت شد و منتظر تأیید مجری طرح است')
+      return run(async () => withInvites([(await st.saveMeeting({ ...row(), status })).id]), (boss ? 'جلسه ثبت و تأیید شد' : 'جلسه ثبت شد و منتظر تأیید مجری طرح است') + sentNote)
     }
     if (timeChanged && meeting.status === 'confirmed' && !f.change_reason.trim()) { setErr('برای جابه‌جایی جلسهٔ تأییدشده دلیل را بنویسید'); return }
-    return run(() => st.saveMeeting({ id: meeting.id, ...row(), ...(timeChanged && meeting.status === 'confirmed' ? { change_reason: f.change_reason.trim() } : {}) }), 'ذخیره شد')
+    return run(async () => { await st.saveMeeting({ id: meeting.id, ...row(), ...(timeChanged && meeting.status === 'confirmed' ? { change_reason: f.change_reason.trim() } : {}) }); await withInvites([meeting.id]) }, 'ذخیره شد' + (invChanged ? sentNote : ''))
   }
   const setStatus = (status: OfcMeeting['status'], reason?: string) => meeting && run(() => st.saveMeeting({ id: meeting.id, status, ...(reason ? { change_reason: reason } : {}), ...(status === 'done' ? { outcome: f.outcome.trim() || null } : {}) }),
     status === 'confirmed' ? 'جلسه تأیید شد' : status === 'cancelled' ? 'جلسه لغو شد' : 'ثبت شد')
@@ -152,7 +162,8 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
 
         <Field label="محل"><input className="ofc-input" value={f.location} disabled={closed} onChange={(e) => set('location', e.target.value)} /></Field>
         <Field label="پیوند جلسهٔ برخط" hint="با https:// شروع شود"><input className="ofc-input" dir="ltr" value={f.online_link} disabled={closed} onChange={(e) => set('online_link', e.target.value)} /></Field>
-        <Field label="شرکت‌کنندگان" wide><input className="ofc-input" value={f.participants} disabled={closed} onChange={(e) => set('participants', e.target.value)} /></Field>
+        <Field label="شرکت‌کنندگان (یادداشت)" wide hint="برای برنامهٔ چاپی؛ برای دعوت در بله، افراد را در «مدعوین» بیفزایید"><input className="ofc-input" value={f.participants} disabled={closed} onChange={(e) => set('participants', e.target.value)} /></Field>
+        <Invitees meetingId={meeting?.id} rows={inv} onChange={setInv} disabled={closed} confirmed={boss || meeting?.status === 'confirmed'} />
         <Field label="دستور جلسه" wide><textarea className="ofc-input" rows={2} value={f.agenda} disabled={closed} onChange={(e) => set('agenda', e.target.value)} /></Field>
         <Toggle label="محرمانه" hint="دیگران فقط «وقت محرمانه» می‌بینند" checked={f.confidential} disabled={closed} onChange={(v) => set('confidential', v)} />
         <Toggle label="ممکن در مأموریت" hint="مثلاً جلسهٔ برخط هنگام سفر" checked={f.free_in_mission} disabled={closed} onChange={(v) => set('free_in_mission', v)} />

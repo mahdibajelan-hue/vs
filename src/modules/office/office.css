@@ -426,3 +426,26 @@ p.ofc-callout { display: flex; align-items: center; gap: .4rem; }
 .ofc-contact-b b { font-size: 13px; display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .ofc-contact-b em { font-style: normal; font-size: 10.5px; font-weight: 800; padding: 0 .5rem; border-radius: 99px; color: var(--ofc-ink); background: color-mix(in srgb, var(--ofc-blue) 14%, transparent); }
 .ofc-contact-b small { font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* meeting invitees */
+.ofc-inv { display: grid; gap: .55rem; padding: .75rem .8rem; border-radius: var(--ofc-rc); border: 1px solid color-mix(in srgb, var(--ofc-teal) 30%, var(--ofc-line)); background: color-mix(in srgb, var(--ofc-teal) 5%, var(--bg-panel-solid)); grid-column: 1 / -1; min-width: 0; }
+.ofc-inv-head { display: flex; flex-direction: column; gap: .1rem; }
+.ofc-inv-head b { display: inline-flex; align-items: center; gap: .35rem; font-size: 12.5px; color: color-mix(in srgb, var(--ofc-teal) 75%, var(--text-primary)); } .ofc-inv-head b small { color: var(--text-muted); font-weight: 600; }
+.ofc-inv-head > small { font-size: 11px; color: var(--text-muted); line-height: 1.7; }
+.ofc-inv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.ofc-inv-list li { display: flex; align-items: flex-start; gap: .4rem; padding: .45rem .6rem; border-radius: 9px; background: var(--bg-panel-solid); border: 1px solid var(--ofc-line); }
+.ofc-inv-b { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.ofc-inv-b > b { font-size: 12.5px; } .ofc-inv-b > small { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ofc-inv-b > .ofc-row { flex-basis: 100%; }
+.ofc-inv-phone { width: 9.5rem; min-height: 2rem; padding: .2rem .5rem; font-size: 12.5px; }
+.ofc-inv-st { font-style: normal; font-size: 10.5px; font-weight: 800; padding: .05rem .55rem; border-radius: 99px; --t: var(--text-muted); color: color-mix(in srgb, var(--t) 85%, var(--text-primary)); background: color-mix(in srgb, var(--t) 14%, transparent); }
+.ofc-inv-st.is-ok { --t: var(--ofc-green); } .ofc-inv-st.is-bad { --t: var(--ofc-rose); } .ofc-inv-st.is-info { --t: var(--ofc-blue); } .ofc-inv-st.is-warn { --t: var(--ofc-amber); }
+.ofc-inv-list .ofc-x { width: 2rem; height: 2rem; }
+.ofc-inv-search { position: relative; display: flex; align-items: center; gap: .4rem; }
+.ofc-inv-search > svg { position: absolute; inset-inline-start: .6rem; color: var(--text-muted); pointer-events: none; }
+.ofc-inv-search .ofc-input { padding-inline-start: 2rem; flex: 1; min-width: 0; }
+.ofc-inv-hits { position: absolute; z-index: 5; top: calc(100% + .25rem); inset-inline: 0; list-style: none; margin: 0; padding: .3rem; display: grid; gap: .1rem; max-height: 16rem; overflow-y: auto; border-radius: var(--ofc-rc); border: 1px solid var(--ofc-line); background: var(--bg-panel-solid); box-shadow: 0 12px 28px rgb(2 6 23 / .22); }
+.ofc-inv-hits button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; padding: .45rem .6rem; border-radius: 8px; border: 0; background: none; color: inherit; cursor: pointer; text-align: right; }
+.ofc-inv-hits button:hover, .ofc-inv-hits button:focus-visible { background: color-mix(in srgb, var(--ofc-teal) 10%, transparent); outline: none; }
+.ofc-inv-hits b { font-size: 12.5px; } .ofc-inv-hits small { font-size: 11px; color: var(--text-muted); }
+.ofc-inv-add { display: flex; flex-wrap: wrap; gap: .4rem; } .ofc-inv-add .ofc-input { flex: 1 1 10rem; width: auto; }

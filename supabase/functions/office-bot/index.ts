@@ -12,10 +12,10 @@
 //   * the executive and the office managers link their Bale chat (/start <code> from the module's settings) and get the
 //     office's reminders — the same items as the bell — with buttons to confirm a meeting or decide a change request;
 //     «/today» answers with today's agenda.
-// Actions (POST JSON): tick (server timer, header x-cron-secret = IM_CRON_SECRET) · status · link · test (signed-in staff).
+// Actions (POST JSON): tick (server timer, header x-cron-secret = IM_CRON_SECRET) · status · link · invites · test (signed-in staff).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { agendaText, cancelCode, profileField, chatName, converse, menuMarkup, outboxText, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
+import { agendaText, cancelCode, inviteReply, inviteToken, outboxMarkup, profileField, chatName, converse, menuMarkup, outboxText, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -89,6 +89,13 @@ Deno.serve(async (req) => {
         await send(chatId, String(data ?? 'انجام شد')).catch(() => undefined)
         return
       }
+      const iv = inviteReply(cq.data)
+      if (iv) {
+        const { data } = await db.rpc('ofc_bot_invite_reply', { p_chat: chatId, p_id: iv.id, p_yes: iv.yes })
+        await call('answerCallbackQuery', { callback_query_id: cq.id, text: String(data ?? '').slice(0, 190) }).catch(() => undefined)
+        await send(chatId, String(data ?? 'ثبت شد')).catch(() => undefined)
+        return
+      }
       const cx = cancelCode(cq.data)
       if (cx) {
         const { data } = await db.rpc('ofc_bot_cancel_request', { p_chat: chatId, p_code: cx })
@@ -103,6 +110,20 @@ Deno.serve(async (req) => {
     const msg = up.message, chat = msg?.chat
     if (!chat) return
     const text = msg?.text?.trim()
+
+    // someone opening the bot from their personal meeting invitation: the invitation comes at once
+    const inv = inviteToken(text)
+    if (inv) {
+      const { data: r } = await db.rpc('ofc_bot_invite_claim', { p_token: inv, p_chat: chat.id, p_bale_name: chatName(chat) })
+      if (!r) { await send(chat.id, 'این پیوند دعوت معتبر نیست یا جلسه لغو شده است.', menuMarkup()).catch(() => undefined); return }
+      if (r === 'ok') {
+        await send(chat.id, 'سلام 🌿 اینجا دفتر مجری طرح است. دعوت‌نامهٔ شما در پیام بعد می‌آید.', menuMarkup()).catch(() => undefined)
+        await db.rpc('ofc_queue_invites'); await flushOutbox()
+      } else {
+        await send(chat.id, r === 'already' ? 'دعوت‌نامهٔ این جلسه پیش‌تر برای شما فرستاده شده است.' : 'سلام 🌿 اینجا دفتر مجری طرح است. دعوت‌نامهٔ جلسه پس از قطعی شدن زمان آن همین‌جا برای شما می‌آید.', menuMarkup()).catch(() => undefined)
+      }
+      return
+    }
 
     // a staff member linking their chat
     const code = startCode(text)
@@ -187,7 +208,7 @@ Deno.serve(async (req) => {
       const text = outboxText(o.kind, o.payload)
       if (!text) { await db.from('ofc_outbox').update({ status: 'failed', error: 'unknown kind' }).eq('id', o.id); continue }
       try {
-        await send(o.chat_id, text)
+        await send(o.chat_id, text, outboxMarkup(o.kind, o.payload))
         await db.from('ofc_outbox').update({ status: 'sent', sent_at: new Date().toISOString(), attempts: o.attempts + 1 }).eq('id', o.id)
         n++
       } catch (e) {
@@ -230,6 +251,8 @@ Deno.serve(async (req) => {
       await botName()
       const reminders = await staffReminders()
       // the day before a meeting, its requester is reminded what to bring (queued into the outbox, sent just below)
+      const { error: invErr } = await db.rpc('ofc_queue_invites')
+      if (invErr) console.error('office-bot invites', invErr.message)
       const { error: prepErr } = await db.rpc('ofc_queue_prep')
       if (prepErr) console.error('office-bot prep', prepErr.message)
       const outbox = await flushOutbox()
@@ -260,6 +283,13 @@ Deno.serve(async (req) => {
       // the server's tick is listening to Bale all the time and links the chat within seconds; here we only look
       const { data: l } = await db.from('ofc_bale_links').select('bale_name').eq('user_id', u.user.id).maybeSingle()
       return json({ linked: !!l, baleName: l?.bale_name ?? '' })
+    }
+    if (body.action === 'invites') {
+      // right after the office saves a meeting's invitees: send what is due now instead of at the next tick
+      const { data: queued, error } = await db.rpc('ofc_queue_invites')
+      if (error) return json({ error: error.message }, 502)
+      const sent = await flushOutbox()
+      return json({ queued, sent })
     }
     if (body.action === 'test') {
       const { data: l } = await db.from('ofc_bale_links').select('chat_id').eq('user_id', u.user.id).maybeSingle()

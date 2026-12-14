@@ -87,6 +87,18 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
       const mi = !m.free_in_mission && (m.status === 'pending' || m.status === 'confirmed') && !m.all_day ? missionOn(st.missions, dayKey(new Date(m.starts_at))) : null
       if (mi) out.push({ key: 'm' + m.id, kind: 'meeting', id: m.id, tone: 'bad', title: m.title, sub: `هم‌زمان با مأموریت ${mi.code}` })
     }
+    // invitees who cannot come, and invitations that could not reach anyone (not on Bale yet), for the coming meetings
+    const byMeeting = new Map(ahead.filter((m) => m.status === 'confirmed').map((m) => [m.id, m]))
+    for (const inv of st.invites) {
+      const m = byMeeting.get(inv.meeting_id)
+      if (!m) continue
+      if (inv.reply === 'no') out.push({ key: 'v' + inv.id, kind: 'meeting', id: m.id, tone: 'warn', title: `${inv.name} نمی‌تواند در «${m.title}» شرکت کند`, sub: `پاسخ دعوت‌نامه در بله · ${spanFa(m.starts_at, m.ends_at, m.all_day)}` })
+    }
+    const unreached = st.invites.filter((v) => v.state === 'no_bale' && byMeeting.has(v.meeting_id))
+    if (unreached.length) {
+      const m = byMeeting.get(unreached[0].meeting_id)!
+      out.push({ key: 'vb', kind: 'meeting', id: m.id, tone: 'info', title: `${numFa(unreached.length)} مدعو هنوز ربات دفتر را در بله باز نکرده‌اند`, sub: `پیوند دعوت را برایشان بفرستید: ${unreached.slice(0, 3).map((v) => v.name).join('، ')}${unreached.length > 3 ? '…' : ''}` })
+    }
     for (const i of st.items) {
       if (!OPEN_ITEM.has(i.status) || !i.due_date) continue
       const d = daysFromToday(i.due_date)

@@ -59,6 +59,12 @@ export interface OfcItem {
 
 export interface OfcLog { id: number; tbl: string; record_id: string; action: string; changed: Record<string, unknown>; by_user: string | null; at: string }
 export interface Person { id: string; full_name: string }
+/** someone asked to attend a meeting; the office's Bale bot sends them the invitation */
+export interface OfcInvite {
+  id: string; meeting_id: string; name: string; phone: string | null; user_id: string | null; token: string
+  state: 'waiting' | 'no_bale' | 'sent' | 'removed'; via: 'bale' | 'request' | null; sent_at: string | null; reply: 'yes' | 'no' | null; replied_at: string | null
+}
+export interface InviteeInput { name: string; phone: string | null; user_id: string | null }
 
 /** read errors and the database's own messages (Persian, raised by the office rules) come through as they are */
 const msg = (e: { message?: string } | null | undefined) => (e?.message ?? 'خطای ناشناخته').replace(/^.*?ERROR:\s*/, '')
@@ -74,6 +80,10 @@ interface OfficeState {
   items: OfcItem[]
   missions: MissionLite[]
   people: Person[]
+  /** invitees of meetings (not the removed ones) */
+  invites: OfcInvite[]
+  /** the bot's @name, for invitation links */
+  botName: string
   /** the executive's Google Calendar is connected: changes are sent right after they are saved */
   gcal: boolean
   load: () => Promise<void>
@@ -83,7 +93,10 @@ interface OfficeState {
   syncSoon: () => void
   saveRequest: (r: Partial<OfcRequest> & { id?: string }) => Promise<OfcRequest>
   saveMeeting: (m: Partial<OfcMeeting> & { id?: string }) => Promise<OfcMeeting>
-  addMeetingSeries: (m: Partial<OfcMeeting>, rule: Recurrence) => Promise<number>
+  addMeetingSeries: (m: Partial<OfcMeeting>, rule: Recurrence) => Promise<OfcMeeting[]>
+  /** set the invitee list of one or more meetings, then ask the bot to send what is due now */
+  saveInvites: (meetingIds: string[], list: InviteeInput[]) => Promise<void>
+  loadInvites: () => Promise<void>
   saveItem: (i: Partial<OfcItem> & { id?: string }) => Promise<OfcItem>
   /** confirm every occurrence of a recurring meeting that still waits (executive) */
   confirmSeries: (seriesId: string) => Promise<number>
@@ -101,7 +114,7 @@ let syncTimer: ReturnType<typeof setTimeout> | null = null
 
 export const useOfficeStore = create<OfficeState>()((set, get) => ({
   loaded: false, loading: false, error: null, role: null, settings: null,
-  requests: [], meetings: [], items: [], missions: [], people: [], gcal: false,
+  requests: [], meetings: [], items: [], missions: [], people: [], invites: [], botName: '', gcal: false,
 
   load: async () => {
     set({ loading: true, error: null })
@@ -111,6 +124,8 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
       const r = (role.data as OfficeRole | null) ?? null
       if (!r) { set({ role: null, loaded: true, loading: false }); return }
       void supabase.rpc('ofc_housekeep')
+      void get().loadInvites()
+      void supabase.functions.invoke('office-bot', { body: { action: 'status' } }).then(({ data }) => set({ botName: String((data as { bot?: string } | null)?.bot ?? '') })).catch(() => undefined)
       void supabase.rpc('ofc_google_status').then(({ data }) => set({ gcal: !!(data as { connected?: boolean } | null)?.connected }))
       const from = new Date(Date.now() - MEETING_WINDOW_DAYS * 86400000).toISOString()
       const fromDay = from.slice(0, 10), toDay = new Date(Date.now() + MEETING_WINDOW_DAYS * 86400000).toISOString().slice(0, 10)
@@ -146,6 +161,22 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     ])
     if (rq.error || mt.error || it.error) return
     set({ requests: (rq.data ?? []) as OfcRequest[], meetings: (mt.data ?? []) as OfcMeeting[], items: (it.data ?? []) as OfcItem[] })
+    void get().loadInvites()
+  },
+
+  loadInvites: async () => {
+    const { data, error } = await supabase.from('ofc_invites').select('id, meeting_id, name, phone, user_id, token, state, via, sent_at, reply, replied_at')
+      .neq('state', 'removed').order('created_at').limit(5000)
+    if (!error) set({ invites: (data ?? []) as OfcInvite[] })
+  },
+
+  saveInvites: async (meetingIds, list) => {
+    if (!meetingIds.length) return
+    const { error } = await supabase.rpc('ofc_invites_set', { p_meetings: meetingIds, p_list: list })
+    if (error) throw new Error(msg(error))
+    // the bot sends right away; if it cannot be reached now, the server's next minute does
+    await supabase.functions.invoke('office-bot', { body: { action: 'invites' } }).catch(() => undefined)
+    await get().loadInvites()
   },
 
   syncSoon: () => {
@@ -178,6 +209,10 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     const saved = data as OfcMeeting
     set({ meetings: id ? get().meetings.map((x) => (x.id === id ? saved : x)) : [...get().meetings, saved].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
     get().syncSoon()
+    // a meeting just confirmed: its invitations go out now rather than at the server's next minute
+    if (id && row.status === 'confirmed' && get().invites.some((v) => v.meeting_id === id && v.state !== 'sent')) {
+      void supabase.functions.invoke('office-bot', { body: { action: 'invites' } }).then(() => get().loadInvites()).catch(() => undefined)
+    }
     return saved
   },
 
@@ -190,7 +225,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     if (error) throw new Error(msg(error))
     set({ meetings: [...get().meetings, ...((data ?? []) as OfcMeeting[])].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
     get().syncSoon()
-    return rows.length
+    return (data ?? []) as OfcMeeting[]
   },
 
   saveItem: async (i) => {

@@ -74,3 +74,4 @@ supabase/office/002_bot_gcal.sql
 supabase/office/003_bot_profile_menu.sql
 supabase/office/004_gcal_lock_status.sql
 supabase/office/005_bot_prep_contacts.sql
+supabase/office/006_meeting_invites.sql
