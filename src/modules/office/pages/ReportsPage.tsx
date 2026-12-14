@@ -1,20 +1,20 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, FileSpreadsheet, Info, Minus, Printer, TriangleAlert } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, Flame, Inbox, Info, Lightbulb, Minus, PieChart, Printer, Shuffle, TriangleAlert, Users } from 'lucide-react'
 import { useOfficeStore } from '../store/useOfficeStore'
 import { buildReport, periodOf, type Kpi, type OfficeReport, type PeriodKind } from '../lib/officeReport'
-import { CHANNEL, ITEM_CATEGORY, MEETING_KIND, dateFa, numFa } from '../lib/labels'
+import { CHANNEL, ITEM_CATEGORY, MEETING_KIND, dateFa, kindColor, numFa } from '../lib/labels'
 import { at } from '../lib/schedule'
 import { openPrintDocument } from '../../../lib/printWindow'
 import { downloadWorkbook } from '../../scheduling/lib/exportXlsx'
 
 const WEEKDAY = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
 const WEEKDAY_SHORT = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']
-const KIND_COLOR: Record<string, string> = { external: '#2f5bd3', internal: '#0e9f8f', site_visit: '#c27c0e', online: '#7a5af5', commitment: '#64748b', personal: '#94a3b8' }
 
 const fmt = (v: number, unit: Kpi['unit']) => {
   const n = unit === 'h' || unit === 'd' ? (Math.round(v * 10) / 10).toString().replace('.', '٫') : String(Math.round(v))
   return numFa(n) + (unit === '%' ? '٪' : '')
 }
+const KPI_HUE: Record<string, string> = { held: 'blue', hours: 'sky', util: 'violet', received: 'amber', approval: 'green', response: 'rose', itemsClosed: 'teal', onTime: 'green' }
 const unitWord = (u: Kpi['unit']) => (u === 'h' ? 'ساعت' : u === 'd' ? 'روز' : '')
 
 /** «گزارش‌ها»: the office's weekly and monthly analysis, with the previous period beside it */
@@ -55,7 +55,7 @@ export function ReportsPage() {
 
       <div className="ofc-rep-grid">
         <article className="ofc-card ofc-rep-insights" style={{ ['--i' as string]: 0 }}>
-          <div className="ofc-card-head"><b>برداشت‌های این دوره</b></div>
+          <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="amber"><Lightbulb size={15} aria-hidden /></span>برداشت‌های این دوره</b></div>
           {rep.insights.length === 0 ? <p className="ofc-hint">برای این دوره داده‌ای ثبت نشده است.</p> : (
             <ul className="ofc-insights">{rep.insights.map((x, i) => (
               <li key={i} className={`is-${x.tone}`}>{x.tone === 'good' ? <CheckCircle2 size={16} aria-hidden /> : x.tone === 'warn' ? <TriangleAlert size={16} aria-hidden /> : <Info size={16} aria-hidden />}<span>{x.text}</span></li>
@@ -64,27 +64,27 @@ export function ReportsPage() {
         </article>
 
         <article className="ofc-card ofc-rep-wide">
-          <div className="ofc-card-head"><b>بار روزانهٔ جلسات</b><small className="ofc-hint">ستون: ساعت جلسه · خط: ظرفیت روز کاری</small></div>
+          <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="blue"><BarChart3 size={15} aria-hidden /></span>بار روزانهٔ جلسات</b><small className="ofc-hint">ستون: ساعت جلسه · خط: ظرفیت روز کاری</small></div>
           <DailyChart rep={rep} />
         </article>
 
         <article className="ofc-card">
-          <div className="ofc-card-head"><b>وقت به تفکیک نوع جلسه</b></div>
+          <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="violet"><PieChart size={15} aria-hidden /></span>وقت به تفکیک نوع جلسه</b></div>
           <KindBars rep={rep} />
         </article>
 
         <article className="ofc-card">
-          <div className="ofc-card-head"><b>ساعت‌های پرکار هفته</b></div>
+          <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="rose"><Flame size={15} aria-hidden /></span>ساعت‌های پرکار هفته</b></div>
           <Heatmap rep={rep} />
         </article>
 
         <article className="ofc-card">
-          <div className="ofc-card-head"><b>درخواست‌های ملاقات</b></div>
+          <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="amber"><Inbox size={15} aria-hidden /></span>درخواست‌های ملاقات</b></div>
           <RequestsBlock rep={rep} />
         </article>
 
         <article className="ofc-card">
-          <div className="ofc-card-head"><b>ثبات برنامه</b></div>
+          <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="sky"><Shuffle size={15} aria-hidden /></span>ثبات برنامه</b></div>
           <div className="ofc-mini-stats">
             <div><b>{numFa(rep.changes.moved)}</b><small>جابه‌جایی</small></div>
             <div><b>{numFa(rep.changes.cancelled)}</b><small>لغو</small></div>
@@ -96,12 +96,12 @@ export function ReportsPage() {
         </article>
 
         <article className="ofc-card">
-          <div className="ofc-card-head"><b>امور مهم و پیگیری‌ها</b></div>
+          <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="teal"><ClipboardList size={15} aria-hidden /></span>امور مهم و پیگیری‌ها</b></div>
           <ItemsBlock rep={rep} />
         </article>
 
         <article className="ofc-card">
-          <div className="ofc-card-head"><b>بیشترین درخواست‌کنندگان</b></div>
+          <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="violet"><Users size={15} aria-hidden /></span>بیشترین درخواست‌کنندگان</b></div>
           {rep.topRequesters.length ? (
             <ul className="ofc-rank">{rep.topRequesters.map((r) => <li key={r.name}><span>{r.name}</span><b>{numFa(r.count)}</b></li>)}</ul>
           ) : <p className="ofc-hint">درخواستی در این دوره ثبت نشده است.</p>}
@@ -115,7 +115,7 @@ function KpiCard({ k, prevWord, i }: { k: Kpi; prevWord: string; i: number }) {
   const delta = k.prev === null ? null : Math.round((k.value - k.prev) * 10) / 10
   const good = delta === null || delta === 0 || k.better === 'none' ? null : (delta > 0) === (k.better === 'up')
   return (
-    <div className="ofc-kpi is-stat" style={{ ['--i' as string]: i }}>
+    <div className="ofc-kpi is-stat" data-h={KPI_HUE[k.key] ?? 'blue'} style={{ ['--i' as string]: i }}>
       <small>{k.label}</small>
       <b className="ofc-num">{fmt(k.value, k.unit)}{unitWord(k.unit) && <em>{unitWord(k.unit)}</em>}</b>
       {delta !== null && (
@@ -156,9 +156,9 @@ function KindBars({ rep }: { rep: OfficeReport }) {
   if (!total) return <p className="ofc-hint">جلسه‌ای در این دوره ثبت نشده است.</p>
   return (
     <>
-      <div className="ofc-stack-bar" aria-hidden>{rep.byKind.map((k) => <span key={k.key} style={{ flexGrow: k.hours, background: KIND_COLOR[k.key] ?? '#64748b' }} />)}</div>
+      <div className="ofc-stack-bar" aria-hidden>{rep.byKind.map((k) => <span key={k.key} style={{ flexGrow: k.hours, background: kindColor(k.key) }} />)}</div>
       <ul className="ofc-rank">{rep.byKind.map((k) => (
-        <li key={k.key}><span><i className="ofc-swatch" style={{ background: KIND_COLOR[k.key] ?? '#64748b' }} />{MEETING_KIND[k.key] ?? k.key}</span>
+        <li key={k.key}><span><i className="ofc-swatch" style={{ background: kindColor(k.key) }} />{MEETING_KIND[k.key] ?? k.key}</span>
           <b className="ofc-num">{numFa(String(k.hours).replace('.', '٫'))} ساعت · {numFa(Math.round((k.hours / total) * 100))}٪</b></li>
       ))}</ul>
     </>

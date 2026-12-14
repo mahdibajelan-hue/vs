@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, FileSpreadsheet, Lock, Plane, Plus, Printer,
 import { JALALI_MONTHS, jalaliMonthLength, jalaliToIso, toJalali } from '../../../lib/jalali'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { at, conflictPairs, dayKey, hm, missionOn, weekStart } from '../lib/schedule'
-import { MEETING_KIND, MEETING_STATUS, dateFa, numFa, spanFa, timeFa } from '../lib/labels'
+import { MEETING_KIND, MEETING_STATUS, dateFa, kindColor, numFa, spanFa, timeFa } from '../lib/labels'
 import { exportExcel, printAgenda, printTable } from '../lib/officeExport'
 import { Chip } from '../components/ui'
 
@@ -85,7 +85,7 @@ export function MeetingsPage({ onOpen, onNew, focusDay }: { onOpen: (id: string)
       {view === 'month' ? <MonthGrid anchor={anchor} meetings={st.meetings} onDay={(d) => { setAnchor(at(d, 9 * 60)); setView('day') }} />
         : view === 'list' ? <MeetingList rows={visible} clash={clashIds} onOpen={onOpen} />
         : <TimeGrid days={days} meetings={st.meetings} clash={clashIds} onOpen={onOpen} onNew={onNew} />}
-      <p className="ofc-legend">{Object.entries(MEETING_STATUS).map(([k, v]) => <span key={k}><i style={{ background: v.c }} />{v.fa}</span>)}<span><i className="is-clash" />تداخل</span><span><Plane size={12} aria-hidden /> مأموریت</span></p>
+      <p className="ofc-legend">{Object.entries(MEETING_KIND).map(([k, v]) => <span key={k}><i style={{ background: kindColor(k) }} />{v}</span>)}<span><i className="is-pending" />منتظر تأیید</span><span><i className="is-done" />برگزار شد</span><span><i className="is-clash" />تداخل</span><span><Plane size={12} aria-hidden /> مأموریت</span></p>
     </section>
   )
 }
@@ -134,7 +134,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew }: { days: string[]; me
             <div key={d} className={`ofc-cal-head ${d === today ? 'is-today' : ''} ${off ? 'is-off' : ''}`}>
               <b>{WEEK_FA[(dt.getDay() + 1) % 7]}</b><small>{dateFa(d)}</small>
               {mi && <span className="ofc-cal-mission" title={mi.destination ?? ''}><Plane size={11} aria-hidden /> {mi.code}{mi.destination ? ` · ${mi.destination}` : ''}</span>}
-              {allDay.map((m) => <button key={m.id} type="button" className="ofc-cal-allday" style={{ ['--c' as string]: MEETING_STATUS[m.status].c }} onClick={() => onOpen(m.id)}>{m.confidential && <Lock size={10} aria-hidden />}{m.title}</button>)}
+              {allDay.map((m) => <button key={m.id} type="button" className="ofc-cal-allday" style={{ ['--c' as string]: kindColor(m.kind) }} onClick={() => onOpen(m.id)}>{m.confidential && <Lock size={10} aria-hidden />}{m.title}</button>)}
             </div>
           )
         })}
@@ -161,7 +161,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew }: { days: string[]; me
                 const L = lane.get(m.id) ?? { lane: 0, of: 1 }
                 return (
                   <button key={m.id} type="button" className={`ofc-ev is-${m.status} ${clash.has(m.id) ? 'is-clash' : ''} ${m.pending_change ? 'is-change' : ''}`}
-                    style={{ top, height: h, insetInlineStart: `calc(${(L.lane / L.of) * 100}% + 2px)`, width: `calc(${100 / L.of}% - 4px)`, ['--c' as string]: MEETING_STATUS[m.status].c }}
+                    style={{ top, height: h, insetInlineStart: `calc(${(L.lane / L.of) * 100}% + 2px)`, width: `calc(${100 / L.of}% - 4px)`, ['--c' as string]: kindColor(m.kind) }}
                     onClick={() => onOpen(m.id)} title={`${m.title} · ${spanFa(m.starts_at, m.ends_at)}`}>
                     <b>{m.confidential && <Lock size={10} aria-hidden />}{m.series_id && <Repeat size={10} aria-hidden />}{m.title}</b>
                     {h > 34 && <small>{timeFa(m.starts_at)}–{timeFa(m.ends_at)}{m.location ? ` · ${m.location}` : ''}</small>}
@@ -198,7 +198,7 @@ function MonthGrid({ anchor, meetings, onDay }: { anchor: number; meetings: OfcM
           <button key={d} type="button" className={`ofc-month-c ${d === today ? 'is-today' : ''} ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''}`} onClick={() => onDay(d)} aria-label={`${dateFa(d)} · ${list.length} جلسه`}>
             <b>{numFa(i - lead + 1)}</b>
             {mi && <small className="ofc-month-mi"><Plane size={10} aria-hidden /> مأموریت</small>}
-            {list.slice(0, 3).map((m) => <span key={m.id} className="ofc-month-ev" style={{ ['--c' as string]: MEETING_STATUS[m.status].c }}>{m.all_day ? '' : timeFa(m.starts_at) + ' '}{m.confidential ? 'وقت محرمانه' : m.title}</span>)}
+            {list.slice(0, 3).map((m) => <span key={m.id} className={`ofc-month-ev is-${m.status}`} style={{ ['--c' as string]: kindColor(m.kind) }}>{m.all_day ? '' : timeFa(m.starts_at) + ' '}{m.confidential ? 'وقت محرمانه' : m.title}</span>)}
             {list.length > 3 && <small>+{numFa(list.length - 3)}</small>}
           </button>
         )

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CalendarClock, CalendarPlus, Check, ClipboardList, Hourglass, Inbox, Lock, PhoneIncoming, Plane, Printer, Send, X } from 'lucide-react'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { at, conflictPairs, dayKey, hm, missionOn } from '../lib/schedule'
-import { MEETING_STATUS, URGENCY, dateFa, daysFromToday, numFa, spanFa, timeFa } from '../lib/labels'
+import { MEETING_STATUS, URGENCY, dateFa, kindColor, daysFromToday, numFa, spanFa, timeFa } from '../lib/labels'
 import { printAgenda } from '../lib/officeExport'
 import { Chip } from '../components/ui'
 
@@ -138,15 +138,15 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
       </section>
 
       <section className="ofc-kpis" aria-label="خلاصه">
-        <Stat i={1} icon={Inbox} label="درخواست‌های باز" value={counts.requests} sub={counts.urgent ? `${numFa(counts.urgent)} فوری` : 'بدون مورد فوری'} tone={counts.urgent ? 'bad' : undefined} onClick={() => onTab('requests')} />
-        <Stat i={2} icon={CalendarClock} label="جلسات ۷ روز آینده" value={counts.week} sub={counts.pending ? `${numFa(counts.pending)} منتظر تأیید` : 'همه تأییدشده'} onClick={() => onTab('meetings')} />
-        <Stat i={3} icon={ClipboardList} label="امور باز" value={counts.items} sub="نامه‌ها، تصمیم‌ها و تعهدها" onClick={() => onTab('items')} />
-        <Stat i={4} icon={Hourglass} label="مهلت گذشته" value={counts.late} sub={counts.late ? 'نیاز به پیگیری' : 'همه در مهلت'} tone={counts.late ? 'bad' : 'good'} onClick={() => onTab('items')} />
+        <Stat i={1} hue="amber" icon={Inbox} label="درخواست‌های باز" value={counts.requests} sub={counts.urgent ? `${numFa(counts.urgent)} فوری` : 'بدون مورد فوری'} tone={counts.urgent ? 'bad' : undefined} onClick={() => onTab('requests')} />
+        <Stat i={2} hue="blue" icon={CalendarClock} label="جلسات ۷ روز آینده" value={counts.week} sub={counts.pending ? `${numFa(counts.pending)} منتظر تأیید` : 'همه تأییدشده'} onClick={() => onTab('meetings')} />
+        <Stat i={3} hue="teal" icon={ClipboardList} label="امور باز" value={counts.items} sub="نامه‌ها، تصمیم‌ها و تعهدها" onClick={() => onTab('items')} />
+        <Stat i={4} hue="rose" icon={Hourglass} label="مهلت گذشته" value={counts.late} sub={counts.late ? 'نیاز به پیگیری' : 'همه در مهلت'} tone={counts.late ? 'bad' : 'good'} onClick={() => onTab('items')} />
       </section>
 
       <section className="ofc-card ofc-enter" style={{ ['--i' as string]: 5 }}>
         <div className="ofc-card-head">
-          <b><AlertTriangle size={16} aria-hidden /> نیازمند توجه {attention.length > 0 && <span className="ofc-count">{numFa(attention.length)}</span>}</b>
+          <b><span className="ofc-head-ico" data-h="amber"><AlertTriangle size={15} aria-hidden /></span>نیازمند توجه {attention.length > 0 && <span className="ofc-count">{numFa(attention.length)}</span>}</b>
           <div className="ofc-row">
             <button type="button" className="ofc-btn is-ghost" onClick={() => onNew('request')}><PhoneIncoming size={14} /> تماس</button>
             <button type="button" className="ofc-btn is-ghost" onClick={() => onNew('meeting')}><CalendarPlus size={14} /> جلسه</button>
@@ -177,9 +177,9 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
   )
 }
 
-function Stat({ icon: I, label, value, sub, tone, onClick, i }: { icon: typeof Inbox; label: string; value: number; sub: string; tone?: 'bad' | 'good'; onClick: () => void; i: number }) {
+function Stat({ icon: I, hue, label, value, sub, tone, onClick, i }: { icon: typeof Inbox; hue: string; label: string; value: number; sub: string; tone?: 'bad' | 'good'; onClick: () => void; i: number }) {
   return (
-    <button type="button" className={`ofc-kpi ofc-enter ${tone ? `is-${tone}` : ''}`} style={{ ['--i' as string]: i }} onClick={onClick}>
+    <button type="button" className={`ofc-kpi ofc-enter ${tone ? `is-${tone}` : ''}`} data-h={hue} style={{ ['--i' as string]: i }} onClick={onClick}>
       <span className="ofc-kpi-ico"><I size={16} aria-hidden /></span>
       <small>{label}</small>
       <b className="ofc-num">{numFa(value)}</b>
@@ -219,7 +219,7 @@ function DayStrip({ meetings, now, day, mission, onOpen }: { meetings: OfcMeetin
         <span className="ofc-strip-work" style={{ insetInlineStart: `${pos(at(day, hm(s.day_start)))}%`, width: `${((hm(s.day_end) - hm(s.day_start)) / span) * 100}%` }} />
         {meetings.filter((m) => !m.all_day).map((m) => (
           <button key={m.id} type="button" className={`ofc-strip-ev is-${m.status}`} title={`${m.title} · ${timeFa(m.starts_at)} تا ${timeFa(m.ends_at)}`}
-            style={{ insetInlineStart: `${Math.max(0, pos(new Date(m.starts_at).getTime()))}%`, width: `${Math.max(1.2, pos(new Date(m.ends_at).getTime()) - pos(new Date(m.starts_at).getTime()))}%`, ['--c' as string]: MEETING_STATUS[m.status].c }}
+            style={{ insetInlineStart: `${Math.max(0, pos(new Date(m.starts_at).getTime()))}%`, width: `${Math.max(1.2, pos(new Date(m.ends_at).getTime()) - pos(new Date(m.starts_at).getTime()))}%`, ['--c' as string]: kindColor(m.kind) }}
             onClick={() => onOpen(m.id)} aria-label={`${m.title}، ${timeFa(m.starts_at)}`} />
         ))}
         {nowPct >= 0 && nowPct <= 100 && <span className="ofc-strip-now" style={{ insetInlineStart: `${nowPct}%` }} />}

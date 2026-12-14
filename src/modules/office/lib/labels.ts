@@ -41,6 +41,11 @@ export const MODE: Record<string, string> = { in_person: 'حضوری', online: '
 export const MEETING_KIND: Record<string, string> = {
   internal: 'جلسهٔ داخلی', external: 'ملاقات با مراجعان', site_visit: 'بازدید', online: 'جلسهٔ برخط', commitment: 'تعهد / رویداد', personal: 'وقت شخصی',
 }
+/** one hue per kind of meeting: the calendar, the day strip and the reports colour by kind; status shows as style (dashed = waiting, faded = held) */
+export const MEETING_KIND_COLOR: Record<string, string> = {
+  external: '#3b6fe0', internal: '#0d9488', site_visit: '#d97706', online: '#7c5cf0', commitment: '#64748b', personal: '#db2777',
+}
+export const kindColor = (k: string) => MEETING_KIND_COLOR[k] ?? '#64748b'
 export const ITEM_CATEGORY: Record<string, string> = { followup: 'پیگیری', letter: 'نامه', decision: 'تصمیم', commitment: 'تعهد', report: 'گزارش', other: 'سایر' }
 
 const fa = (s: string) => s.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])

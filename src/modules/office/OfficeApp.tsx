@@ -75,7 +75,7 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
 
   const role = st.role
   return (
-    <div className="ofc" dir="rtl">
+    <div className="ofc" dir="rtl" data-tab={tab}>
       <header className="ofc-top">
         <div className="ofc-brand">
           <span className="ofc-brand-ico"><Briefcase size={18} aria-hidden /></span>
@@ -85,7 +85,7 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
       </header>
       {role && <NavScroller label="بخش‌ها"><nav className="ofc-tabs" aria-label="بخش‌ها" ref={tabs.list}>
         <span className="ofc-tab-ind" ref={tabs.indicator} aria-hidden />
-        {NAV.map(({ key, label, icon: I }) => <button key={key} type="button" className={`ofc-tab ${tab === key ? 'is-on' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}><I size={15} aria-hidden />{label}</button>)}
+        {NAV.map(({ key, label, icon: I }) => <button key={key} type="button" className={`ofc-tab ${tab === key ? 'is-on' : ''}`} data-k={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}><I size={15} aria-hidden />{label}</button>)}
       </nav></NavScroller>}
       <main className="ofc-main" key={st.loaded ? tab : 'loading'}>
         {st.loading && !st.loaded ? <Skeleton />
