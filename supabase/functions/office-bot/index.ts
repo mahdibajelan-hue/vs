@@ -3,8 +3,10 @@
 //   BALE_OFFICE_BOT_TOKEN   the bot's token from @botfather in Bale — set on the server only, with
 //                           deploy/server/function-secret.sh BALE_OFFICE_BOT_TOKEN (never in the database or the code)
 //
-// What it does (all through getUpdates; no public webhook is needed):
-//   * an outside person writes to the bot and requests a meeting in a short conversation (logic.ts → converse);
+// What it does (through getUpdates long polling: the server's one-minute tick keeps listening for ~52 s, so answers go
+// out within a second or two; no public webhook is needed):
+//   * an outside person introduces themselves once, then uses a menu: a meeting, a phone call back, a message, the state
+//     of their requests (and withdrawing one still under review) (logic.ts → converse);
 //     the request lands in «تماس‌ها و درخواست‌های ملاقات» with channel «bale», and the answer of the office (accepted with
 //     a time, moved, cancelled, rejected, referred) reaches them here from ofc_outbox;
 //   * the executive and the office managers link their Bale chat (/start <code> from the module's settings) and get the
@@ -13,7 +15,7 @@
 // Actions (POST JSON): tick (server timer, header x-cron-secret = IM_CRON_SECRET) · status · link · test (signed-in staff).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { agendaText, chatName, converse, outboxText, quietNow, staffAction, staffMessage, startCode, submitted, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Step } from './logic.ts'
+import { agendaText, cancelCode, chatName, converse, menuMarkup, outboxText, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -45,15 +47,32 @@ Deno.serve(async (req) => {
   }
 
   // ------------------------------------------------------------------ reading what was written to the bot
-  async function processUpdates(): Promise<number> {
-    const updates = ((await call('getUpdates', { timeout: 0, limit: 100 })) ?? []) as BaleUpdate[]
-    let last = 0
+  // Each update is confirmed (offset) as soon as it is handled, so a slow step never makes Bale send it twice.
+  let offset = 0
+  async function readOnce(waitSec: number): Promise<number> {
+    const updates = ((await call('getUpdates', { ...(offset ? { offset } : {}), timeout: waitSec, limit: 50 })) ?? []) as BaleUpdate[]
     for (const up of updates) {
-      last = Math.max(last, up.update_id)
+      offset = Math.max(offset, up.update_id + 1)
       try { await handle(up) } catch (e) { console.error('office-bot update', e) }
     }
-    if (last) await call('getUpdates', { offset: last + 1, timeout: 0, limit: 1 }).catch(() => undefined)
     return updates.length
+  }
+  /**
+   * Listen until `until` (epoch ms): Bale is asked to hold the request open for new messages (long polling), so an
+   * answer goes back within a second or two instead of at the next one-minute tick. If Bale answers at once with
+   * nothing, wait a little before asking again. The requesters' news (outbox) goes out every few seconds meanwhile.
+   */
+  async function listen(until: number): Promise<number> {
+    let n = 0, lastFlush = 0
+    while (Date.now() < until - 2_000) {
+      const left = Math.floor((until - Date.now()) / 1000) - 2
+      const t0 = Date.now()
+      try { n += await readOnce(Math.max(1, Math.min(20, left))) } catch (e) { console.error('office-bot poll', e); await new Promise((r) => setTimeout(r, 3_000)) }
+      if (Date.now() - t0 < 900) await new Promise((r) => setTimeout(r, 900))
+      if (Date.now() - lastFlush > 8_000) { lastFlush = Date.now(); await flushOutbox().catch((e) => console.error('office-bot outbox', e)) }
+    }
+    if (offset) await call('getUpdates', { offset, timeout: 0, limit: 1 }).catch(() => undefined)
+    return n
   }
 
   const staffOf = async (chatId: number) => ((await db.from('ofc_bale_links').select('user_id').eq('chat_id', chatId).maybeSingle()).data as { user_id: string } | null)?.user_id ?? null
@@ -68,6 +87,13 @@ Deno.serve(async (req) => {
         const { data } = await db.rpc('ofc_bot_act', { p_chat: chatId, p_action: act.action, p_id: act.id })
         await call('answerCallbackQuery', { callback_query_id: cq.id, text: String(data ?? '').slice(0, 190) }).catch(() => undefined)
         await send(chatId, String(data ?? 'انجام شد')).catch(() => undefined)
+        return
+      }
+      const cx = cancelCode(cq.data)
+      if (cx) {
+        const { data } = await db.rpc('ofc_bot_cancel_request', { p_chat: chatId, p_code: cx })
+        await call('answerCallbackQuery', { callback_query_id: cq.id, text: String(data ?? '').slice(0, 190) }).catch(() => undefined)
+        await send(chatId, String(data ?? ''), menuMarkup()).catch(() => undefined)
         return
       }
       await call('answerCallbackQuery', { callback_query_id: cq.id }).catch(() => undefined)
@@ -122,19 +148,31 @@ Deno.serve(async (req) => {
   }
 
   async function converseWith(chatId: number, chat: Chat | undefined, input: { text?: string; phone?: string }) {
-    const { data: row } = await db.from('ofc_bale_chats').select('step, draft, last_request_id').eq('chat_id', chatId).maybeSingle()
-    let open: string | null = null
-    if (row?.last_request_id) {
-      const { data: q } = await db.from('ofc_requests').select('code, status').eq('id', row.last_request_id).maybeSingle()
-      if (q && ['new', 'awaiting_decision'].includes(q.status as string)) open = q.code as string
-    }
-    const turn = converse(((row?.step as Step) ?? 'idle'), ((row?.draft as Draft) ?? {}), input, open)
-    await db.from('ofc_bale_chats').upsert({ chat_id: chatId, step: turn.step, draft: turn.submit ? {} : turn.draft, bale_name: chatName(chat), updated_at: new Date().toISOString() })
+    const { data: row } = await db.from('ofc_bale_chats').select('step, draft, profile').eq('chat_id', chatId).maybeSingle()
+    const profile = ((row?.profile as Profile) ?? {}) as Profile
+    const turn = converse(((row?.step as Step) ?? 'idle'), ((row?.draft as Draft) ?? {}), profile, input)
+    const prof = turn.profile ?? profile
+    await db.from('ofc_bale_chats').upsert({ chat_id: chatId, step: turn.step, draft: turn.submit ? {} : turn.draft, profile: prof, bale_name: chatName(chat), updated_at: new Date().toISOString() })
     if (turn.submit) {
       const d = turn.draft
-      const details = [d.time ? `زمان پیشنهادی درخواست‌کننده: ${d.time}` : '', `ثبت از بله (${chatName(chat) || 'بدون نام'})`].filter(Boolean).join('\n')
-      const { data: code, error } = await db.rpc('ofc_bot_new_request', { p_chat: chatId, p_name: d.name ?? '', p_org: d.org ?? '', p_role: d.role ?? '', p_phone: d.phone ?? '', p_subject: d.subject ?? '', p_details: details, p_mode: d.mode ?? 'in_person' })
-      await send(chatId, error ? `ثبت نشد: ${error.message.replace(/^.*ERROR:\s*/, '')}` : submitted(String(code)), { remove_keyboard: true }).catch(() => undefined)
+      const details = [d.time ? `زمان مناسب از نظر درخواست‌کننده: ${d.time}` : '', `ثبت از بله (${chatName(chat) || 'بدون نام'})`].filter(Boolean).join('\n')
+      const subject = turn.submit === 'message' ? (d.subject ?? '').slice(0, 120) : d.subject ?? ''
+      const { data: code, error } = await db.rpc('ofc_bot_new_request', {
+        p_chat: chatId, p_name: prof.name ?? '', p_org: prof.org ?? '', p_role: prof.role ?? '', p_phone: prof.phone ?? '',
+        p_subject: subject, p_details: turn.submit === 'message' ? [d.subject, details].join('\n\n') : details, p_mode: d.mode ?? 'in_person', p_kind: turn.submit,
+      })
+      await send(chatId, error ? `ثبت نشد: ${error.message.replace(/^.*ERROR:\s*/, '')}` : submitted(String(code), turn.submit), menuMarkup()).catch(() => undefined)
+      return
+    }
+    if (turn.track) {
+      const { data } = await db.from('ofc_requests').select('code, kind, subject, status, received_at, decision_note, referred_to, meeting_id')
+        .eq('bale_chat_id', String(chatId)).order('received_at', { ascending: false }).limit(6)
+      const rows = (data ?? []) as (TrackRow & { meeting_id: string | null })[]
+      const ids = rows.map((r) => r.meeting_id).filter(Boolean) as string[]
+      const { data: ms } = ids.length ? await db.from('ofc_meetings').select('id, starts_at').in('id', ids) : { data: [] }
+      const at = new Map(((ms ?? []) as { id: string; starts_at: string }[]).map((m) => [m.id, m.starts_at]))
+      const t = trackMessage(rows.map((r) => ({ ...r, starts_at: r.meeting_id ? at.get(r.meeting_id) ?? null : null })))
+      await send(chatId, t.text, t.markup ?? menuMarkup()).catch(() => undefined)
       return
     }
     if (turn.reply) await send(chatId, turn.reply, turn.markup).catch(() => undefined)
@@ -188,10 +226,12 @@ Deno.serve(async (req) => {
     if (!env.IM_CRON_SECRET || req.headers.get('x-cron-secret') !== env.IM_CRON_SECRET) return json({ error: 'unauthorized' }, 401)
     if (!token) return json({ skipped: 'bot_not_configured' })
     try {
+      const started = Date.now()
       await botName()
-      const read = await processUpdates()
-      const outbox = await flushOutbox()
       const reminders = await staffReminders()
+      const outbox = await flushOutbox()
+      // the timer calls every minute: listen for most of it, so answers go out within seconds
+      const read = await listen(started + Math.min(55, Math.max(5, Number(body.listenSec) || 52)) * 1000)
       await setKv('last_tick', new Date().toISOString())
       return json({ ok: true, read, outbox, reminders })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
@@ -214,9 +254,9 @@ Deno.serve(async (req) => {
   if (!token) return json({ error: 'bot_not_configured' }, 400)
   try {
     if (body.action === 'link') {
-      const read = await processUpdates()
+      // the server's tick is listening to Bale all the time and links the chat within seconds; here we only look
       const { data: l } = await db.from('ofc_bale_links').select('bale_name').eq('user_id', u.user.id).maybeSingle()
-      return json({ linked: !!l, baleName: l?.bale_name ?? '', read })
+      return json({ linked: !!l, baleName: l?.bale_name ?? '' })
     }
     if (body.action === 'test') {
       const { data: l } = await db.from('ofc_bale_links').select('chat_id').eq('user_id', u.user.id).maybeSingle()

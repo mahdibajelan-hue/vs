@@ -2,42 +2,79 @@ import assert from 'node:assert/strict'
 import * as b from '../../../../supabase/functions/office-bot/logic.ts'
 import * as g from '../../../../supabase/functions/office-gcal/logic.ts'
 
-// ── the requester's conversation, start to submit
-let t = b.converse('idle', {}, { text: 'سلام' }, null)
-assert.equal(t.step, 'name')
-t = b.converse(t.step, t.draft, { text: 'ع' }, null)
-assert.equal(t.step, 'name')
-t = b.converse(t.step, t.draft, { text: 'علی رضایی' }, null)
-assert.equal(t.step, 'org')
-t = b.converse(t.step, t.draft, { text: 'شرکت الف — مدیر پروژه' }, null)
-assert.equal(t.draft.org, 'شرکت الف'); assert.equal(t.draft.role, 'مدیر پروژه')
-t = b.converse(t.step, t.draft, { text: 'کم' }, null)
-assert.equal(t.step, 'subject')
-t = b.converse(t.step, t.draft, { text: 'هماهنگی تحویل لوله‌های خط ۹' }, null)
-assert.equal(t.step, 'mode')
-t = b.converse(t.step, t.draft, { text: 'نمی‌دانم' }, null)
-assert.equal(t.step, 'mode')
-t = b.converse(t.step, t.draft, { text: 'برخط (آنلاین)' }, null)
-assert.equal(t.draft.mode, 'online')
+// ── first visit: introduce once, then the menu
+let t = b.converse('idle', {}, {}, { text: '/start' })
+assert.equal(t.step, 'p_name')
+t = b.converse(t.step, t.draft, {}, { text: 'ع' })
+assert.equal(t.step, 'p_name')
+t = b.converse(t.step, t.draft, {}, { text: 'علی رضایی' })
+let prof = t.profile
+assert.equal(t.step, 'p_org'); assert.equal(prof.name, 'علی رضایی')
+t = b.converse(t.step, t.draft, prof, { text: 'شرکت الف — مدیر پروژه' }); prof = t.profile
+assert.deepEqual([prof.org, prof.role], ['شرکت الف', 'مدیر پروژه'])
 assert.equal(t.markup.keyboard[0][0].request_contact, true)
-assert.equal(t.markup.keyboard[1][0].request_contact, undefined)
-t = b.converse(t.step, t.draft, { text: '۰۹۱۲ ۱۲۳ ۴۵۶۷' }, null)
-assert.equal(t.draft.phone, '09121234567')
-assert.equal(t.step, 'time')
-t = b.converse(t.step, t.draft, { text: 'فرقی نمی‌کند' }, null)
-assert.equal(t.step, 'confirm'); assert.equal(t.draft.time, null)
-assert.match(t.reply, /علی رضایی/); assert.match(t.reply, /برخط/)
-t = b.converse(t.step, t.draft, { text: 'req:submit' }, null)
-assert.equal(t.submit, true)
-// a shared contact, a bad number, «بدون شماره», cancel at any step
-assert.equal(b.converse('phone', {}, { phone: '+98 912-000-1111' }, null).draft.phone, '+989120001111')
-assert.equal(b.converse('phone', {}, { text: '123' }, null).step, 'phone')
-assert.equal(b.converse('phone', {}, { text: 'بدون شماره' }, null).draft.phone, null)
-assert.equal(b.converse('subject', { name: 'x' }, { text: 'انصراف' }, null).step, 'idle')
-// someone with a request under review hears its state; /new starts again
-assert.match(b.converse('idle', {}, { text: 'سلام' }, 'R-0012').reply, /R-0012/)
-assert.equal(b.converse('idle', {}, { text: '/new' }, 'R-0012').step, 'name')
-assert.equal(b.converse('org', { name: 'x' }, { text: 'شخصی' }, null).draft.org, '')
+t = b.converse(t.step, t.draft, prof, { text: '۰۹۱۲ ۱۲۳ ۴۵۶۷' }); prof = t.profile
+assert.equal(prof.phone, '09121234567')
+assert.equal(t.step, 'menu'); assert.match(t.reply, /ذخیره شد/); assert.match(t.reply, /علی عزیز/)
+assert.equal(t.markup.keyboard[0][0].text, b.MENU.meeting)
+assert.equal(t.markup.is_persistent, true)
+
+// ── coming back: no introduction, straight to the menu
+t = b.converse('idle', {}, prof, { text: 'سلام' })
+assert.equal(t.step, 'menu'); assert.match(t.reply, /علی عزیز، چه کاری/)
+assert.equal(b.converse('menu', {}, prof, { text: '/start' }).step, 'menu')
+assert.equal(b.converse('menu', {}, prof, { text: 'چیزی' }).step, 'menu')
+
+// ── meeting: subject, mode, time, confirm (3 questions)
+t = b.converse('menu', {}, prof, { text: b.MENU.meeting })
+assert.equal(t.step, 'm_subject')
+t = b.converse(t.step, t.draft, prof, { text: 'کم' }); assert.equal(t.step, 'm_subject')
+t = b.converse(t.step, t.draft, prof, { text: 'هماهنگی تحویل لوله‌های خط ۹' }); assert.equal(t.step, 'm_mode')
+t = b.converse(t.step, t.draft, prof, { text: 'برخط (آنلاین)' }); assert.equal(t.draft.mode, 'online')
+t = b.converse(t.step, t.draft, prof, { text: 'فرقی نمی‌کند' })
+assert.equal(t.step, 'm_confirm'); assert.match(t.reply, /علی رضایی، شرکت الف/); assert.match(t.reply, /برخط/)
+t = b.converse(t.step, t.draft, prof, { text: 'req:submit' })
+assert.equal(t.submit, 'meeting'); assert.equal(t.step, 'menu')
+
+// ── phone call: asks for the number only when it is missing
+t = b.converse('menu', {}, prof, { text: b.MENU.call })
+assert.equal(t.step, 'c_subject'); assert.match(t.reply, /۰۹۱۲۱۲۳۴۵۶۷/)
+const noPhone = { ...prof, phone: null }
+t = b.converse('menu', {}, noPhone, { text: b.MENU.call }); assert.equal(t.step, 'c_phone')
+t = b.converse(t.step, t.draft, noPhone, { text: 'بدون شماره' }); assert.equal(t.step, 'c_phone')
+t = b.converse(t.step, t.draft, noPhone, { phone: '+98 912 000 1111' }); assert.equal(t.profile.phone, '+989120001111'); assert.equal(t.step, 'c_subject')
+t = b.converse(t.step, t.draft, t.profile, { text: 'قرارداد' }); assert.equal(t.step, 'c_time')
+t = b.converse(t.step, t.draft, prof, { text: 'عصر' }); assert.equal(t.step, 'c_confirm'); assert.match(t.reply, /تماس تلفنی/)
+assert.equal(b.converse(t.step, t.draft, prof, { text: 'ثبت' }).submit, 'call_back')
+
+// ── message to the office
+t = b.converse('menu', {}, prof, { text: b.MENU.message })
+t = b.converse(t.step, t.draft, prof, { text: 'نامهٔ شمارهٔ ۱۲ ارسال شد' }); assert.equal(t.step, 'g_confirm')
+assert.equal(b.converse(t.step, t.draft, prof, { text: 'req:submit' }).submit, 'message')
+
+// ── back to the menu, or straight to another item, at any step
+assert.equal(b.converse('m_mode', { kind: 'meeting', subject: 'x' }, prof, { text: b.BACK }).step, 'menu')
+assert.equal(b.converse('m_mode', { kind: 'meeting', subject: 'x' }, prof, { text: b.MENU.message }).step, 'g_text')
+assert.equal(b.converse('m_confirm', { kind: 'meeting' }, prof, { text: 'req:cancel' }).step, 'menu')
+assert.equal(b.converse('menu', {}, prof, { text: b.MENU.track }).track, true)
+// editing one's details starts the introduction again, keeping the rest until replaced
+t = b.converse('menu', {}, prof, { text: b.MENU.profile })
+assert.equal(t.step, 'p_name'); assert.match(t.reply, /شرکت الف/)
+// someone who never introduced themselves cannot skip it
+assert.equal(b.converse('menu', {}, {}, { text: b.MENU.meeting }).step, 'p_name')
+
+// ── tracking one's requests
+const tr = b.trackMessage([
+  { code: 'R-0012', kind: 'meeting', subject: 'تحویل', status: 'approved', received_at: '2026-12-10T08:00:00Z', starts_at: '2026-12-14T06:00:00Z', decision_note: null, referred_to: null },
+  { code: 'R-0013', kind: 'call_back', subject: 'قرارداد', status: 'new', received_at: '2026-12-12T08:00:00Z', starts_at: null, decision_note: null, referred_to: null },
+])
+assert.match(tr.text, /R-0012[\s\S]*پذیرفته[\s\S]*۰۹:۳۰/)
+assert.match(tr.text, /درخواست تماس تلفنی/)
+assert.deepEqual(tr.markup.inline_keyboard, [[{ text: 'لغو R-0013', callback_data: 'cx:R-0013' }]])
+assert.equal(b.trackMessage([]).markup, undefined)
+assert.equal(b.cancelCode('cx:R-0013'), 'R-0013')
+assert.equal(b.cancelCode('cx:DROP TABLE'), null)
+assert.match(b.submitted('R-0013', 'call_back'), /درخواست تماس تلفنی شما با کد R-0013/)
 
 // ── links, codes, digits
 assert.equal(b.startCode('/start ab12cd34ef'), 'ab12cd34ef')
@@ -50,6 +87,7 @@ assert.match(b.faWhen(when), /۰۹:۳۰/)
 assert.match(b.faWhen(when), /آذر/)
 assert.match(b.outboxText('request_approved', { code: 'R-0001', subject: 'x', starts_at: when, location: 'دفتر' }), /پذیرفته شد[\s\S]*۰۹:۳۰[\s\S]*محل: دفتر/)
 assert.match(b.outboxText('request_rejected', { code: 'R-0001', note: 'سفر' }), /توضیح دفتر: سفر/)
+assert.match(b.outboxText('request_approved', { code: 'R-0002', subject: 'x', kind: 'call_back' }), /درخواست تماس شما/)
 assert.match(b.outboxText('meeting_moved', { code: 'R-0001', starts_at: when }), /زمان تازه/)
 assert.equal(b.outboxText('nope', {}), '')
 
