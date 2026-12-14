@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { ArrowDownUp, ChevronLeft, ChevronRight, Eye, FolderX, KeyRound, LogIn, Pencil, Power, PowerOff, RefreshCw, Search, ShieldCheck, Sparkles, SlidersHorizontal, UserCheck, UserPlus, Users, X, FolderKanban } from 'lucide-react'
+import { ArrowDownUp, ChevronLeft, ChevronRight, Eye, FolderX, KeyRound, LogIn, Pencil, Power, PowerOff, RefreshCw, Search, ShieldCheck, Sparkles, SlidersHorizontal, UserCheck, UserPlus, Users, X, FolderKanban, Trash2 } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useDirectoryStats } from '../lib/useAccessModel'
@@ -39,7 +39,11 @@ export function UserListPage({
   onOpen: (id: string, tab?: ProfileTab, edit?: boolean) => void
   onCreate: () => void
 }) {
-  const users = useUserCenterStore((s) => s.users)
+  const everyone = useUserCenterStore((s) => s.users)
+  // users removed by an admin stay out of the list (they are kept only for their records); a toggle shows them
+  const [showDeleted, setShowDeleted] = useState(false)
+  const deletedCount = useMemo(() => everyone.filter((u) => u.deletedAt).length, [everyone])
+  const users = useMemo(() => everyone.filter((u) => (showDeleted ? !!u.deletedAt : !u.deletedAt)), [everyone, showDeleted])
   const loading = useUserCenterStore((s) => s.loading)
   const loaded = useUserCenterStore((s) => s.loaded)
   const authInfoAvailable = useUserCenterStore((s) => s.authInfoAvailable)
@@ -171,6 +175,9 @@ export function UserListPage({
             onChange={(v) => setState({ quick: v, page: 0 })}
             options={[{ value: 'all', label: 'همه' }, { value: 'active', label: 'فعال' }, { value: 'inactive', label: 'غیرفعال / مسدود' }]}
           />
+          {(deletedCount > 0 || showDeleted) && <button className="uc-btn" aria-pressed={showDeleted} style={showDeleted ? { color: 'var(--uc-bad)', borderColor: 'var(--uc-bad)' } : undefined} onClick={() => { setShowDeleted((v) => !v); setState({ page: 0 }) }}>
+            <Trash2 size={14} /> {showDeleted ? 'بازگشت به کاربران' : `حذف‌شده‌ها (${faNum(deletedCount)})`}
+          </button>}
           <button className="uc-btn" aria-expanded={state.showFilters} onClick={() => setState({ showFilters: !state.showFilters })}>
             <SlidersHorizontal size={14} /> فیلتر پیشرفته {activeFilters > 0 && <Badge tone="accent">{faNum(activeFilters)}</Badge>}
           </button>

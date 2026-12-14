@@ -33,6 +33,7 @@ interface ProfileRow {
   status_changed_at: string | null
   status_changed_by: string | null
   created_at: string
+  deleted_at?: string | null
 }
 interface AuthInfoRow {
   user_id: string
@@ -72,6 +73,7 @@ function userFromRow(r: ProfileRow, auth?: AuthInfoRow): UcUser {
     authCreatedAt: auth?.auth_created_at ?? null,
     bannedUntil: auth?.banned_until ?? null,
     emailConfirmed: !!auth?.email_confirmed_at,
+    deletedAt: r.deleted_at ?? null,
   }
 }
 
@@ -121,6 +123,10 @@ interface UcState {
 
   updateProfile: (userId: string, patch: Partial<{ full_name: string; position_title: string; phone: string; organization: string; user_type: UserType; is_admin: boolean; avatar_url: string }>) => Promise<Result>
   setStatus: (userId: string, status: AccountStatus, reason: string) => Promise<Result>
+  /** what still points to a user (table → rows); empty means they can be deleted completely */
+  userRefs: (userId: string) => Promise<{ tbl: string; n: number }[] | null>
+  /** delete: completely (no records) · archive: out of the lists, sign-in closed · restore: back in the lists */
+  deleteUser: (userId: string, mode: 'delete' | 'archive' | 'restore', reason?: string) => Promise<Result>
   setPassword: (userId: string, password: string, mustChange?: boolean) => Promise<Result>
   /** opens sign-in at the auth server for an account whose profile is already active */
   liftLoginBan: (userId: string) => Promise<Result>
@@ -219,6 +225,22 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
       await get().load()
       await get().loadAudit(userId)
       return { ok: true }
+    },
+
+    userRefs: async (userId) => {
+      const { data, error } = await supabase.rpc('uc_admin_user_refs', { p_user: userId })
+      if (error) return null
+      return ((data ?? []) as { tbl: string; n: number }[]).map((r) => ({ tbl: r.tbl, n: Number(r.n) }))
+    },
+
+    deleteUser: async (userId, mode, reason) => {
+      const { error } = await supabase.rpc('uc_admin_delete_user', { p_user: userId, p_mode: mode, p_reason: reason?.trim() || null })
+      if (error) return fail(error)
+      // an archived account cannot sign in at the auth server either (a completely deleted one no longer exists there)
+      const ban = mode === 'archive' ? await edgeCall({ action: 'set_ban', user_id: userId, banned: true }) : { ok: true as const }
+      await get().load()
+      if (mode !== 'delete') await get().loadAudit(userId)
+      return ban.ok ? { ok: true } : { ok: true, warning: `کاربر از فهرست حذف شد اما بستن ورود در سطح احراز هویت انجام نشد: ${'error' in ban ? ban.error : ''}` }
     },
 
     setStatus: async (userId, status, reason) => {

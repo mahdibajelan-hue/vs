@@ -53,6 +53,8 @@ export interface UcUser {
   authCreatedAt: string | null
   bannedUntil: string | null
   emailConfirmed: boolean
+  /** removed from the user lists by an admin (kept only for the history of their records) */
+  deletedAt: string | null
 }
 
 export interface UcProject {

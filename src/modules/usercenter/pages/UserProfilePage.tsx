@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { ArrowRight, Ban, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, UserCog, UserRound } from 'lucide-react'
+import { ArchiveRestore, ArrowRight, Ban, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, Trash2, UserCog, UserRound } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { isBanMismatch, useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
@@ -9,6 +9,8 @@ import { Avatar, Badge, EmptyState, Popover, StatusBadge, TypeBadge } from '../c
 import { AccessRing } from '../components/AccessRing'
 import { StatusDialog } from '../components/StatusDialog'
 import { PasswordDialog } from '../components/PasswordDialog'
+import { DeleteUserDialog } from '../components/DeleteUserDialog'
+import { useToast } from '../components/ui'
 import { InfoTab } from '../tabs/InfoTab'
 import { RolesTab } from '../tabs/RolesTab'
 import { ModulesTab } from '../tabs/ModulesTab'
@@ -45,6 +47,16 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
   const access = useUserAccess(userId)
   const [statusDialog, setStatusDialog] = useState<AccountStatus | null>(null)
   const [passwordDialog, setPasswordDialog] = useState(false)
+  const [deleteDialog, setDeleteDialog] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  const deleteUser = useUserCenterStore((s) => s.deleteUser)
+  const notify = useToast()
+  const restore = async () => {
+    setRestoring(true)
+    const res = await deleteUser(userId, 'restore')
+    setRestoring(false)
+    notify(res.ok ? 'کاربر به فهرست بازگشت؛ حساب هنوز غیرفعال است و در صورت نیاز آن را فعال کنید' : res.error ?? 'بازگرداندن انجام نشد', res.ok ? 'ok' : 'bad')
+  }
 
   useEffect(() => { loadAudit(userId) }, [loadAudit, userId])
 
@@ -74,6 +86,14 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
   return (
     <div className="uc-rise mx-auto flex w-full max-w-[1280px] flex-col gap-4">
       <button className="uc-btn uc-btn-ghost uc-btn-sm self-start" onClick={onBack}><ArrowRight size={14} /> همهٔ کاربران</button>
+
+      {user.deletedAt && (
+        <div className="uc-card flex flex-wrap items-center gap-3 p-3.5 text-[12.5px] leading-7" style={{ borderColor: 'color-mix(in srgb, var(--uc-bad) 35%, var(--uc-line))', background: 'color-mix(in srgb, var(--uc-bad) 7%, var(--uc-surface))' }}>
+          <Trash2 size={16} style={{ color: 'var(--uc-bad)' }} aria-hidden />
+          <span className="min-w-0 flex-1">این کاربر از فهرست کاربران حذف شده و نمی‌تواند وارد شود. مشخصاتش فقط برای سوابق او در سامانه نگه داشته شده است.</span>
+          <button className="uc-btn uc-btn-sm" disabled={restoring} onClick={() => void restore()}><ArchiveRestore size={14} /> بازگرداندن به فهرست</button>
+        </div>
+      )}
 
       {/* ------------------------------------------------------------------ 360 header */}
       <header className="uc-card overflow-hidden">
@@ -110,6 +130,7 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
                   <>
                     <button className="uc-pop-item" onClick={() => { close(); setStatusDialog(user.accountStatus === 'blocked' ? 'active' : 'blocked') }}><Ban size={14} style={{ color: 'var(--uc-bad)' }} /> {user.accountStatus === 'blocked' ? 'رفع مسدودیت' : 'مسدود کردن کاربر'}</button>
                     <button className="uc-pop-item" onClick={() => { close(); onTab('activity') }}><ScrollText size={14} /> مشاهدهٔ تاریخچه</button>
+                    {user.id !== myId && !user.deletedAt && <button className="uc-pop-item" style={{ color: 'var(--uc-bad)' }} onClick={() => { close(); setDeleteDialog(true) }}><Trash2 size={14} /> حذف کاربر</button>}
                   </>
                 )}
               </Popover>
@@ -163,6 +184,7 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
 
       {statusDialog && <StatusDialog user={user} initial={statusDialog} onClose={() => setStatusDialog(null)} />}
       {passwordDialog && <PasswordDialog user={user} onClose={() => setPasswordDialog(false)} />}
+      {deleteDialog && <DeleteUserDialog user={user} onClose={() => setDeleteDialog(false)} onDeleted={() => { setDeleteDialog(false); onBack() }} />}
     </div>
   )
 }
