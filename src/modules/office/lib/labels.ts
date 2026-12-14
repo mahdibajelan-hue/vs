@@ -56,7 +56,7 @@ export function dateFa(iso: string | number | null | undefined): string {
   return formatJalaliFa(typeof iso === 'number' ? dayKey(iso) : iso.length <= 10 ? iso : dayKey(new Date(iso)))
 }
 export function dateTimeFa(iso: string | null | undefined): string {
-  return iso ? `${dateFa(iso)} — ${timeFa(iso)}` : ''
+  return iso ? `${dateFa(iso)}، ساعت ${timeFa(iso)}` : ''
 }
 export function spanFa(a: string, b: string, allDay?: boolean): string {
   if (allDay) return `${dateFa(a)} (تمام روز)`

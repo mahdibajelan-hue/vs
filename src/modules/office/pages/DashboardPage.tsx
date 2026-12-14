@@ -1,80 +1,134 @@
-import { useMemo } from 'react'
-import { AlertTriangle, CalendarClock, CalendarPlus, ClipboardList, Lock, PhoneIncoming, Plane, Printer } from 'lucide-react'
-import { useOfficeStore } from '../store/useOfficeStore'
-import { conflictPairs, dayKey, missionOn } from '../lib/schedule'
-import { MEETING_STATUS, PRIORITY, URGENCY, dateFa, daysFromToday, numFa, spanFa, timeFa } from '../lib/labels'
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, CalendarClock, CalendarPlus, Check, ClipboardList, Hourglass, Inbox, Lock, PhoneIncoming, Plane, Printer, Send, X } from 'lucide-react'
+import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
+import { at, conflictPairs, dayKey, hm, missionOn } from '../lib/schedule'
+import { MEETING_STATUS, URGENCY, dateFa, daysFromToday, numFa, spanFa, timeFa } from '../lib/labels'
 import { printAgenda } from '../lib/officeExport'
 import { Chip } from '../components/ui'
 
 type Kind = 'request' | 'meeting' | 'item'
-interface Attention { key: string; kind: Kind; id: string; tone: 'bad' | 'warn' | 'info'; title: string; sub: string }
+type Act = { label: string; tone?: 'ok' | 'ghost'; run: () => Promise<unknown> }
+interface Attention { key: string; kind: Kind; id: string; tone: 'bad' | 'warn' | 'info'; title: string; sub: string; acts?: Act[] }
+
+const WEEKDAY = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
+const OPEN_ITEM = new Set(['open', 'in_progress', 'waiting'])
+
+/** a clock that moves once a minute, so «now» and «next» stay true while the page is open */
+function useNow(): number {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
+  return now
+}
+
+const dur = (minutes: number) => (minutes < 60 ? `${numFa(minutes)} دقیقه` : minutes % 60 ? `${numFa(Math.floor(minutes / 60))} ساعت و ${numFa(minutes % 60)} دقیقه` : `${numFa(minutes / 60)} ساعت`)
 
 /**
- * The office manager's and the executive's start page: today's plan, what needs attention now, the counts and quick actions.
- * Built for a phone first — one column, the plan before everything else.
+ * The start page of the office: today (a timeline of the working day with meetings, free time, missions and the current
+ * time), what needs attention with the action beside it, and the counts. Built phone-first: one column, today on top.
  */
 export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: string) => void; onNew: (k: Kind) => void; onTab: (t: 'requests' | 'meetings' | 'items') => void }) {
   const st = useOfficeStore()
+  const s = st.settings!
   const boss = st.role === 'executive' || st.role === 'admin'
-  const today = dayKey(Date.now())
+  const now = useNow()
+  const today = dayKey(now)
   const mission = missionOn(st.missions, today)
-  const now = Date.now()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [flash, setFlash] = useState<{ ok?: string; err?: string }>({})
 
   const todays = useMemo(() => st.meetings.filter((m) => m.status !== 'cancelled' && dayKey(new Date(m.starts_at)) === today).sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [st.meetings, today])
-  const next = todays.find((m) => new Date(m.ends_at).getTime() > now && m.status !== 'done')
+  const live = todays.find((m) => !m.all_day && new Date(m.starts_at).getTime() <= now && new Date(m.ends_at).getTime() > now)
+  const next = todays.find((m) => !m.all_day && new Date(m.starts_at).getTime() > now && m.status !== 'done')
+    ?? st.meetings.filter((m) => (m.status === 'confirmed' || m.status === 'pending') && new Date(m.starts_at).getTime() > now).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0]
+
+  const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
+    setBusy(key); setFlash({})
+    try { await fn(); setFlash({ ok }) } catch (e) { setFlash({ err: (e as Error).message }) } finally { setBusy(null) }
+  }
 
   const attention = useMemo(() => {
     const out: Attention[] = []
     for (const r of st.requests) {
-      if (r.status === 'new') out.push({ key: 'r' + r.id, kind: 'request', id: r.id, tone: r.urgency === 'urgent' ? 'bad' : 'info', title: `${r.requester_name}: ${r.subject}`, sub: `درخواست تازه — ${URGENCY[r.urgency].fa}` })
-      else if (r.status === 'awaiting_decision') out.push({ key: 'r' + r.id, kind: 'request', id: r.id, tone: 'warn', title: `${r.requester_name}: ${r.subject}`, sub: boss ? 'منتظر تصمیم شما' : 'منتظر تصمیم مجری طرح' })
+      if (r.status === 'new') out.push({ key: 'r' + r.id, kind: 'request', id: r.id, tone: r.urgency === 'urgent' ? 'bad' : 'info', title: `${r.requester_name}: ${r.subject}`, sub: `درخواست تازه${r.channel === 'bale' ? ' از بله' : ''} · ${URGENCY[r.urgency].fa}`,
+        acts: !boss && r.kind === 'meeting' ? [{ label: 'برای تصمیم مجری', run: () => st.saveRequest({ id: r.id, status: 'awaiting_decision' }) }] : undefined })
+      else if (r.status === 'awaiting_decision' && !r.meeting_id) out.push({ key: 'r' + r.id, kind: 'request', id: r.id, tone: 'warn', title: `${r.requester_name}: ${r.subject}`, sub: boss ? 'منتظر تصمیم شما' : 'منتظر تصمیم مجری طرح' })
     }
+    // one line per recurring series, not one per occurrence
+    const seen = new Set<string>()
     for (const m of st.meetings) {
-      if (m.pending_change) out.push({ key: 'c' + m.id, kind: 'meeting', id: m.id, tone: 'warn', title: m.title, sub: `${m.pending_change.action === 'cancel' ? 'درخواست لغو' : 'درخواست جابه‌جایی'} — ${m.pending_change.reason}` })
-      else if (m.status === 'pending' && new Date(m.starts_at).getTime() > now) out.push({ key: 'p' + m.id, kind: 'meeting', id: m.id, tone: 'info', title: m.title, sub: `${boss ? 'منتظر تأیید شما' : 'منتظر تأیید مجری'} — ${spanFa(m.starts_at, m.ends_at, m.all_day)}` })
-      else if (m.status === 'confirmed' && new Date(m.ends_at).getTime() < now && new Date(m.ends_at).getTime() > now - 7 * 86400000) out.push({ key: 'd' + m.id, kind: 'meeting', id: m.id, tone: 'info', title: m.title, sub: 'برگزار شد؟ نتیجه را ثبت کنید' })
+      if (m.pending_change) {
+        out.push({ key: 'c' + m.id, kind: 'meeting', id: m.id, tone: 'warn', title: m.title, sub: `${m.pending_change.action === 'cancel' ? 'درخواست لغو' : 'درخواست جابه‌جایی'}: ${m.pending_change.reason}`,
+          acts: boss ? [{ label: 'موافقت', tone: 'ok', run: () => st.decideChange(m.id, true) }, { label: 'رد', tone: 'ghost', run: () => st.decideChange(m.id, false) }] : undefined })
+      } else if (m.status === 'pending' && new Date(m.starts_at).getTime() > now - 3600_000) {
+        if (m.series_id) {
+          if (seen.has(m.series_id)) continue
+          seen.add(m.series_id)
+          const n = st.meetings.filter((x) => x.series_id === m.series_id && x.status === 'pending').length
+          out.push({ key: 's' + m.series_id, kind: 'meeting', id: m.id, tone: 'info', title: m.title, sub: `جلسهٔ تکراری · ${numFa(n)} نوبت منتظر تأیید${boss ? '' : ' مجری'}`,
+            acts: boss ? [{ label: n > 1 ? 'تأیید همهٔ نوبت‌ها' : 'تأیید', tone: 'ok', run: () => st.confirmSeries(m.series_id!) }] : undefined })
+        } else {
+          out.push({ key: 'p' + m.id, kind: 'meeting', id: m.id, tone: 'info', title: m.title, sub: `${boss ? 'منتظر تأیید شما' : 'منتظر تأیید مجری'} · ${spanFa(m.starts_at, m.ends_at, m.all_day)}`,
+            acts: boss ? [{ label: 'تأیید', tone: 'ok', run: () => st.saveMeeting({ id: m.id, status: 'confirmed' }) }] : undefined })
+        }
+      }
     }
-    const future = st.meetings.filter((m) => new Date(m.starts_at).getTime() > now - 3600000 && new Date(m.starts_at).getTime() < now + 14 * 86400000)
-    for (const p of conflictPairs(future, st.settings!.buffer_min)) out.push({ key: 'x' + p.a.id + p.b.id, kind: 'meeting', id: p.a.id, tone: p.hard ? 'bad' : 'warn', title: `${p.a.title} ↔ ${p.b.title}`, sub: `${p.hard ? 'تداخل زمانی' : 'فاصلهٔ کمتر از حاشیهٔ زمانی'} — ${dateFa(p.a.starts_at)}` })
-    for (const m of future) {
-      const mi = !m.free_in_mission && m.status !== 'cancelled' && !m.all_day ? missionOn(st.missions, dayKey(new Date(m.starts_at))) : null
+    // past meetings without an outcome: one line for all of them, not one each
+    const unclosed = st.meetings.filter((m) => m.status === 'confirmed' && new Date(m.ends_at).getTime() < now && new Date(m.ends_at).getTime() > now - 7 * 86400000)
+    if (unclosed.length === 1) {
+      const m = unclosed[0]
+      out.push({ key: 'd' + m.id, kind: 'meeting', id: m.id, tone: 'info', title: m.title, sub: 'برگزار شد؟ نتیجه را ثبت کنید', acts: [{ label: 'برگزار شد', tone: 'ghost', run: () => st.saveMeeting({ id: m.id, status: 'done' }) }] })
+    } else if (unclosed.length > 1) {
+      out.push({ key: 'dall', kind: 'meeting', id: unclosed[0].id, tone: 'info', title: `${numFa(unclosed.length)} جلسهٔ هفتهٔ گذشته هنوز «برگزار شد» نخورده‌اند`, sub: 'برای ثبت نتیجه هر جلسه را باز کنید، یا همه را برگزارشده ثبت کنید',
+        acts: [{ label: 'همه برگزار شد', tone: 'ghost', run: async () => { for (const m of unclosed) await st.saveMeeting({ id: m.id, status: 'done' }) } }] })
+    }
+    const ahead = st.meetings.filter((m) => new Date(m.starts_at).getTime() > now - 3600_000 && new Date(m.starts_at).getTime() < now + 14 * 86400000)
+    for (const p of conflictPairs(ahead, s.buffer_min)) out.push({ key: 'x' + p.a.id + p.b.id, kind: 'meeting', id: p.a.id, tone: p.hard ? 'bad' : 'warn', title: `${p.a.title} و ${p.b.title}`, sub: `${p.hard ? 'تداخل زمانی' : 'فاصلهٔ کمتر از حاشیهٔ زمانی'} · ${dateFa(p.a.starts_at)}` })
+    for (const m of ahead) {
+      const mi = !m.free_in_mission && (m.status === 'pending' || m.status === 'confirmed') && !m.all_day ? missionOn(st.missions, dayKey(new Date(m.starts_at))) : null
       if (mi) out.push({ key: 'm' + m.id, kind: 'meeting', id: m.id, tone: 'bad', title: m.title, sub: `هم‌زمان با مأموریت ${mi.code}` })
     }
     for (const i of st.items) {
-      if (!['open', 'in_progress', 'waiting'].includes(i.status) || !i.due_date) continue
+      if (!OPEN_ITEM.has(i.status) || !i.due_date) continue
       const d = daysFromToday(i.due_date)
-      if (d < 0) out.push({ key: 'i' + i.id, kind: 'item', id: i.id, tone: 'bad', title: i.title, sub: `${numFa(-d)} روز از مهلت گذشته${i.owner_name ? ` — ${i.owner_name}` : ''}` })
+      if (d < 0) out.push({ key: 'i' + i.id, kind: 'item', id: i.id, tone: 'bad', title: i.title, sub: `${numFa(-d)} روز از مهلت گذشته${i.owner_name ? ` · ${i.owner_name}` : ''}` })
       else if (d <= 2) out.push({ key: 'i' + i.id, kind: 'item', id: i.id, tone: 'warn', title: i.title, sub: d === 0 ? 'مهلت امروز' : `${numFa(d)} روز تا مهلت` })
     }
     const rank = { bad: 0, warn: 1, info: 2 }
     return out.sort((a, b) => rank[a.tone] - rank[b.tone])
-  }, [st.requests, st.meetings, st.items, st.missions, st.settings, boss, now])
+  }, [st, boss, now, s.buffer_min])
 
   const counts = {
     requests: st.requests.filter((r) => r.status === 'new' || r.status === 'awaiting_decision').length,
+    urgent: st.requests.filter((r) => (r.status === 'new' || r.status === 'awaiting_decision') && r.urgency === 'urgent').length,
     week: st.meetings.filter((m) => (m.status === 'confirmed' || m.status === 'pending') && new Date(m.starts_at).getTime() >= now && new Date(m.starts_at).getTime() < now + 7 * 86400000).length,
-    items: st.items.filter((i) => ['open', 'in_progress', 'waiting'].includes(i.status)).length,
-    late: st.items.filter((i) => ['open', 'in_progress', 'waiting'].includes(i.status) && i.due_date && daysFromToday(i.due_date) < 0).length,
+    pending: st.meetings.filter((m) => m.status === 'pending' && new Date(m.starts_at).getTime() > now).length,
+    items: st.items.filter((i) => OPEN_ITEM.has(i.status)).length,
+    late: st.items.filter((i) => OPEN_ITEM.has(i.status) && i.due_date && daysFromToday(i.due_date) < 0).length,
   }
 
+  const d = new Date(now)
   return (
     <div className="ofc-dash">
-      <section className="ofc-card ofc-today">
-        <div className="ofc-card-head">
-          <b><CalendarClock size={16} aria-hidden /> برنامهٔ امروز — {dateFa(today)}</b>
-          <button type="button" className="ofc-btn is-ghost" onClick={() => printAgenda(today, todays, mission ? `مأموریت ${mission.code}${mission.destination ? ' — ' + mission.destination : ''}` : '')}><Printer size={14} /> چاپ</button>
-        </div>
-        {mission && <p className="ofc-callout is-warn"><Plane size={14} aria-hidden /> مجری طرح امروز در مأموریت {mission.code}{mission.destination ? ` (${mission.destination})` : ''} است.</p>}
+      <section className="ofc-card ofc-today ofc-enter" style={{ ['--i' as string]: 0 }}>
+        <header className="ofc-today-head">
+          <div>
+            <small>{WEEKDAY[(d.getDay() + 1) % 7]}</small>
+            <b>{dateFa(today)}</b>
+          </div>
+          <button type="button" className="ofc-btn is-ghost" onClick={() => printAgenda(today, todays, mission ? `مأموریت ${mission.code}${mission.destination ? `، ${mission.destination}` : ''}` : '')}><Printer size={14} /> چاپ برنامهٔ روز</button>
+        </header>
+        <NowLine live={live} next={next} now={now} mission={!!mission} onOpen={(id) => onOpen('meeting', id)} />
+        <DayStrip meetings={todays} now={now} day={today} mission={mission ? `${mission.code}${mission.destination ? `، ${mission.destination}` : ''}` : null} onOpen={(id) => onOpen('meeting', id)} />
         {todays.length === 0 ? <p className="ofc-hint">امروز جلسه‌ای ثبت نشده است.</p> : (
           <ol className="ofc-agenda">
-            {todays.map((m) => {
-              const past = new Date(m.ends_at).getTime() < now, live = new Date(m.starts_at).getTime() <= now && !past
+            {todays.map((m, i) => {
+              const past = new Date(m.ends_at).getTime() < now, isLive = m === live
               return (
-                <li key={m.id} className={`${past ? 'is-past' : ''} ${live ? 'is-live' : ''} ${m === next && !live ? 'is-next' : ''}`}>
+                <li key={m.id} className={`${past ? 'is-past' : ''} ${isLive ? 'is-live' : ''}`} style={{ ['--i' as string]: i }}>
                   <button type="button" onClick={() => onOpen('meeting', m.id)}>
                     <span className="ofc-agenda-t ofc-num">{m.all_day ? 'تمام روز' : <>{timeFa(m.starts_at)}<small>{timeFa(m.ends_at)}</small></>}</span>
-                    <span className="ofc-agenda-b"><b>{m.confidential && <Lock size={11} aria-hidden />} {m.title}</b><small>{[m.location || (m.online_link ? 'برخط' : ''), m.participants].filter(Boolean).join(' — ')}</small></span>
-                    <Chip label={live ? 'در حال برگزاری' : MEETING_STATUS[m.status].fa} c={live ? '#0ea5e9' : MEETING_STATUS[m.status].c} />
+                    <span className="ofc-agenda-b"><b>{m.confidential && <Lock size={11} aria-hidden />}{m.title}</b><small>{[m.location || (m.online_link ? 'برخط' : ''), m.participants].filter(Boolean).join(' · ')}</small></span>
+                    <Chip label={isLive ? 'در حال برگزاری' : MEETING_STATUS[m.status].fa} c={isLive ? '#0ea5e9' : MEETING_STATUS[m.status].c} />
                   </button>
                 </li>
               )
@@ -84,38 +138,94 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
       </section>
 
       <section className="ofc-kpis" aria-label="خلاصه">
-        <button type="button" className="ofc-kpi" style={{ ['--c' as string]: '#0ea5e9' }} onClick={() => onTab('requests')}><small>درخواست‌های باز</small><b>{numFa(counts.requests)}</b></button>
-        <button type="button" className="ofc-kpi" style={{ ['--c' as string]: '#16a34a' }} onClick={() => onTab('meetings')}><small>جلسات ۷ روز آینده</small><b>{numFa(counts.week)}</b></button>
-        <button type="button" className="ofc-kpi" style={{ ['--c' as string]: '#6366f1' }} onClick={() => onTab('items')}><small>امور باز</small><b>{numFa(counts.items)}</b></button>
-        <button type="button" className="ofc-kpi" style={{ ['--c' as string]: counts.late ? '#ef4444' : '#64748b' }} onClick={() => onTab('items')}><small>مهلت گذشته</small><b>{numFa(counts.late)}</b></button>
+        <Stat i={1} icon={Inbox} label="درخواست‌های باز" value={counts.requests} sub={counts.urgent ? `${numFa(counts.urgent)} فوری` : 'بدون مورد فوری'} tone={counts.urgent ? 'bad' : undefined} onClick={() => onTab('requests')} />
+        <Stat i={2} icon={CalendarClock} label="جلسات ۷ روز آینده" value={counts.week} sub={counts.pending ? `${numFa(counts.pending)} منتظر تأیید` : 'همه تأییدشده'} onClick={() => onTab('meetings')} />
+        <Stat i={3} icon={ClipboardList} label="امور باز" value={counts.items} sub="نامه‌ها، تصمیم‌ها و تعهدها" onClick={() => onTab('items')} />
+        <Stat i={4} icon={Hourglass} label="مهلت گذشته" value={counts.late} sub={counts.late ? 'نیاز به پیگیری' : 'همه در مهلت'} tone={counts.late ? 'bad' : 'good'} onClick={() => onTab('items')} />
       </section>
 
-      <section className="ofc-quick" aria-label="کارهای سریع">
-        <button type="button" className="ofc-q" onClick={() => onNew('request')}><PhoneIncoming size={18} aria-hidden /><span>ثبت تماس یا درخواست</span></button>
-        <button type="button" className="ofc-q" onClick={() => onNew('meeting')}><CalendarPlus size={18} aria-hidden /><span>جلسهٔ تازه</span></button>
-        <button type="button" className="ofc-q" onClick={() => onNew('item')}><ClipboardList size={18} aria-hidden /><span>مورد مهم تازه</span></button>
-      </section>
-
-      <section className="ofc-card">
-        <div className="ofc-card-head"><b><AlertTriangle size={16} aria-hidden /> نیازمند توجه ({numFa(attention.length)})</b></div>
-        {attention.length === 0 ? <p className="ofc-hint">موردی نیازمند توجه نیست.</p> : (
+      <section className="ofc-card ofc-enter" style={{ ['--i' as string]: 5 }}>
+        <div className="ofc-card-head">
+          <b><AlertTriangle size={16} aria-hidden /> نیازمند توجه {attention.length > 0 && <span className="ofc-count">{numFa(attention.length)}</span>}</b>
+          <div className="ofc-row">
+            <button type="button" className="ofc-btn is-ghost" onClick={() => onNew('request')}><PhoneIncoming size={14} /> تماس</button>
+            <button type="button" className="ofc-btn is-ghost" onClick={() => onNew('meeting')}><CalendarPlus size={14} /> جلسه</button>
+          </div>
+        </div>
+        {flash.ok && <p className="ofc-ok" role="status">{flash.ok}</p>}
+        {flash.err && <p className="ofc-err" role="alert">{flash.err}</p>}
+        {attention.length === 0 ? (
+          <div className="ofc-calm"><Check size={20} aria-hidden /><span><b>همه‌چیز مرتب است</b><small>درخواست بی‌پاسخ، تداخل یا مهلت گذشته‌ای نیست.</small></span></div>
+        ) : (
           <ul className="ofc-attn">
-            {attention.slice(0, 30).map((a) => (
-              <li key={a.key} className={`is-${a.tone}`}><button type="button" onClick={() => onOpen(a.kind, a.id)}><b>{a.title}</b><small>{a.sub}</small></button></li>
+            {attention.slice(0, 30).map((a, i) => (
+              <li key={a.key} className={`is-${a.tone}`} style={{ ['--i' as string]: Math.min(i, 8) }}>
+                <button type="button" className="ofc-attn-main" onClick={() => onOpen(a.kind, a.id)}><b>{a.title}</b><small>{a.sub}</small></button>
+                {a.acts && <span className="ofc-attn-acts">{a.acts.map((x) => (
+                  <button key={x.label} type="button" className={`ofc-btn is-sm ${x.tone === 'ok' ? 'is-ok' : 'is-ghost'}`} disabled={!!busy}
+                    onClick={() => void run(a.key + x.label, x.run, x.label === 'رد' ? 'رد شد' : 'انجام شد')}>
+                    {x.tone === 'ok' ? <Check size={13} /> : x.label === 'رد' ? <X size={13} /> : x.label.startsWith('برای') ? <Send size={13} /> : null}{x.label}
+                  </button>
+                ))}</span>}
+              </li>
             ))}
           </ul>
         )}
         {attention.length > 30 && <p className="ofc-hint">و {numFa(attention.length - 30)} مورد دیگر در جدول‌ها.</p>}
       </section>
+    </div>
+  )
+}
 
-      {st.items.some((i) => i.priority === 'critical' && ['open', 'in_progress', 'waiting'].includes(i.status)) && (
-        <section className="ofc-card">
-          <div className="ofc-card-head"><b>امور بحرانی باز</b></div>
-          <ul className="ofc-attn">{st.items.filter((i) => i.priority === 'critical' && ['open', 'in_progress', 'waiting'].includes(i.status)).map((i) => (
-            <li key={i.id} className="is-bad"><button type="button" onClick={() => onOpen('item', i.id)}><b>{i.title}</b><small>{PRIORITY.critical.fa}{i.due_date ? ` — مهلت ${dateFa(i.due_date)}` : ''}</small></button></li>
-          ))}</ul>
-        </section>
-      )}
+function Stat({ icon: I, label, value, sub, tone, onClick, i }: { icon: typeof Inbox; label: string; value: number; sub: string; tone?: 'bad' | 'good'; onClick: () => void; i: number }) {
+  return (
+    <button type="button" className={`ofc-kpi ofc-enter ${tone ? `is-${tone}` : ''}`} style={{ ['--i' as string]: i }} onClick={onClick}>
+      <span className="ofc-kpi-ico"><I size={16} aria-hidden /></span>
+      <small>{label}</small>
+      <b className="ofc-num">{numFa(value)}</b>
+      <span className="ofc-kpi-sub">{sub}</span>
+    </button>
+  )
+}
+
+function NowLine({ live, next, now, mission, onOpen }: { live?: OfcMeeting; next?: OfcMeeting; now: number; mission: boolean; onOpen: (id: string) => void }) {
+  if (live) {
+    const left = Math.max(1, Math.round((new Date(live.ends_at).getTime() - now) / 60000))
+    return <button type="button" className="ofc-now is-live" onClick={() => onOpen(live.id)}><i aria-hidden /><span>الان: <b>{live.title}</b> · {dur(left)} مانده</span></button>
+  }
+  if (next) {
+    const inMin = Math.round((new Date(next.starts_at).getTime() - now) / 60000)
+    const when = inMin < 24 * 60 ? `${dur(inMin)} دیگر` : spanFa(next.starts_at, next.ends_at, next.all_day)
+    return <button type="button" className="ofc-now" onClick={() => onOpen(next.id)}><span>بعدی: <b>{next.title}</b> · {when}</span></button>
+  }
+  return <p className="ofc-now is-free">{mission ? <><Plane size={14} aria-hidden /> روز مأموریت</> : 'جلسهٔ دیگری در پیش نیست.'}</p>
+}
+
+/** the working day as a strip: meetings as blocks, free time as gaps, the current time as a line */
+function DayStrip({ meetings, now, day, mission, onOpen }: { meetings: OfcMeeting[]; now: number; day: string; mission: string | null; onOpen: (id: string) => void }) {
+  const s = useOfficeStore((x) => x.settings!)
+  let start = hm(s.day_start), end = hm(s.day_end)
+  for (const m of meetings) if (!m.all_day) { const a = new Date(m.starts_at), b = new Date(m.ends_at); start = Math.min(start, a.getHours() * 60); end = Math.max(end, b.getHours() * 60 + b.getMinutes()) }
+  start = Math.floor(start / 60) * 60; end = Math.ceil(end / 60) * 60
+  const span = Math.max(60, end - start)
+  const pos = (t: number) => ((t - at(day, start)) / 60000 / span) * 100
+  const busy = meetings.filter((m) => !m.all_day && m.status !== 'cancelled').reduce((n, m) => n + Math.max(0, Math.min(new Date(m.ends_at).getTime(), at(day, hm(s.day_end))) - Math.max(new Date(m.starts_at).getTime(), at(day, hm(s.day_start)))) / 60000, 0)
+  const free = Math.max(0, hm(s.day_end) - hm(s.day_start) - busy)
+  const nowPct = pos(now)
+  const hours = Array.from({ length: span / 60 + 1 }, (_, i) => start / 60 + i)
+  return (
+    <div className="ofc-strip-wrap">
+      <div className={`ofc-strip ${mission ? 'is-mission' : ''}`} role="img" aria-label={`برنامهٔ امروز: ${numFa(meetings.length)} جلسه، ${dur(Math.round(free))} وقت آزاد در ساعت کاری`}>
+        <span className="ofc-strip-work" style={{ insetInlineStart: `${pos(at(day, hm(s.day_start)))}%`, width: `${((hm(s.day_end) - hm(s.day_start)) / span) * 100}%` }} />
+        {meetings.filter((m) => !m.all_day).map((m) => (
+          <button key={m.id} type="button" className={`ofc-strip-ev is-${m.status}`} title={`${m.title} · ${timeFa(m.starts_at)} تا ${timeFa(m.ends_at)}`}
+            style={{ insetInlineStart: `${Math.max(0, pos(new Date(m.starts_at).getTime()))}%`, width: `${Math.max(1.2, pos(new Date(m.ends_at).getTime()) - pos(new Date(m.starts_at).getTime()))}%`, ['--c' as string]: MEETING_STATUS[m.status].c }}
+            onClick={() => onOpen(m.id)} aria-label={`${m.title}، ${timeFa(m.starts_at)}`} />
+        ))}
+        {nowPct >= 0 && nowPct <= 100 && <span className="ofc-strip-now" style={{ insetInlineStart: `${nowPct}%` }} />}
+      </div>
+      <div className="ofc-strip-hours" aria-hidden>{hours.map((h, i) => <small key={h} style={{ insetInlineStart: `${(i * 60 / span) * 100}%` }}>{numFa(h)}</small>)}</div>
+      <p className="ofc-strip-sum">{mission ? <><Plane size={13} aria-hidden /> مأموریت {mission} · </> : null}{numFa(meetings.length)} جلسه · {dur(Math.round(free))} وقت آزاد در ساعت کاری</p>
     </div>
   )
 }

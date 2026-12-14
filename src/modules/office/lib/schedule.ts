@@ -98,7 +98,7 @@ export function findConflicts(
   if (!cand.free_in_mission) {
     for (let d = new Date(new Date(s).setHours(0, 0, 0, 0)); d.getTime() < e; d.setDate(d.getDate() + 1)) {
       const mi = missionOn(missions, dayKey(d))
-      if (mi && !out.some((c) => c.kind === 'mission' && c.id === mi.id)) out.push({ kind: 'mission', id: mi.id, title: `مأموریت ${mi.code}${mi.destination ? ' — ' + mi.destination : ''}` })
+      if (mi && !out.some((c) => c.kind === 'mission' && c.id === mi.id)) out.push({ kind: 'mission', id: mi.id, title: `مأموریت ${mi.code}${mi.destination ? '، ' + mi.destination : ''}` })
     }
   }
   if (!cand.all_day) {

@@ -48,10 +48,10 @@ table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:4p
 th{background:#eef1f6;font-weight:800}tr:nth-child(even) td{background:#fafbfc}
 footer{margin-top:8px;color:#777;font-size:9px}
 </style></head><body>
-<h1>${esc(TITLE[table])}</h1><p>${esc(subtitle)} — تاریخ چاپ: ${esc(dateFa(Date.now()))} — ${body.length} ردیف</p>
+<h1>${esc(TITLE[table])}</h1><p>${esc(subtitle)} · تاریخ چاپ: ${esc(dateFa(Date.now()))} · ${body.length} ردیف</p>
 <table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
 <tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-<footer>دفتر مجری طرح — فرین</footer></body></html>`
+<footer>دفتر مجری طرح · فرین</footer></body></html>`
   return openPrintDocument(html, { print: true })
 }
 
@@ -62,9 +62,9 @@ export function printAgenda(day: string, meetings: OfcMeeting[], missionsText: s
 <style>@page{size:A4;margin:14mm}body{font-family:Vazirmatn,Tahoma,sans-serif;font-size:12px;color:#111}
 h1{font-size:17px;margin:0 0 4px}.m{border-bottom:1px solid #ddd;padding:8px 0;display:grid;grid-template-columns:7.5rem 1fr;gap:8px}
 .t{font-weight:800}.s{color:#666;font-size:11px}.w{background:#fff7e6;border:1px solid #f0c36d;padding:6px 8px;border-radius:6px;margin:6px 0}</style></head><body>
-<h1>برنامهٔ مجری طرح — ${esc(dateFa(day))}</h1>${missionsText ? `<div class="w">${esc(missionsText)}</div>` : ''}
+<h1>برنامهٔ مجری طرح · ${esc(dateFa(day))}</h1>${missionsText ? `<div class="w">${esc(missionsText)}</div>` : ''}
 ${list.length ? list.map((m) => `<div class="m"><div class="t">${esc(spanFa(m.starts_at, m.ends_at, m.all_day).split(' ').slice(1).join(' ') || 'تمام روز')}</div><div><b>${esc(m.confidential ? 'وقت محرمانه' : m.title)}</b>
-<div class="s">${esc([MEETING_STATUS[m.status]?.fa, m.location, m.confidential ? '' : m.participants].filter(Boolean).join(' — '))}</div></div></div>`).join('') : '<p>جلسه‌ای ثبت نشده است.</p>'}
+<div class="s">${esc([MEETING_STATUS[m.status]?.fa, m.location, m.confidential ? '' : m.participants].filter(Boolean).join(' · '))}</div></div></div>`).join('') : '<p>جلسه‌ای ثبت نشده است.</p>'}
 <p class="s">چاپ: ${esc(dateTimeFa(new Date().toISOString()))}</p></body></html>`
   return openPrintDocument(html, { print: true })
 }

@@ -36,7 +36,7 @@ export function ItemForm({ item, initial, onClose }: { item?: OfcItem; initial?:
   }
 
   return (
-    <Sheet title={item ? `${item.code} — ${item.title}` : 'مورد مهم تازه'} sub={item ? ITEM_STATUS[item.status].fa : 'اقدامی که باید پیگیری و با نتیجه بسته شود'} onClose={onClose}
+    <Sheet title={item ? item.title : 'مورد مهم تازه'} sub={item ? `${item.code} · ${ITEM_STATUS[item.status].fa}` : 'اقدامی که باید پیگیری و با نتیجه بسته شود'} onClose={onClose}
       footer={<div className="ofc-foot-row"><button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{item ? 'ذخیره' : 'ثبت'}</button></div>}>
       <Note ok={ok} err={err} />
       <div className="ofc-form">
@@ -50,7 +50,7 @@ export function ItemForm({ item, initial, onClose }: { item?: OfcItem; initial?:
           <datalist id="ofc-people">{st.people.map((p) => <option key={p.id} value={p.full_name} />)}</datalist></Field>
         <Field label="مهلت"><JalaliDateInput value={f.due_date} onChange={(v) => set('due_date', v)} /></Field>
         <Field label="وضعیت"><select className="ofc-input" value={f.status} onChange={(e) => set('status', e.target.value as OfcItem['status'])}>{Object.entries(ITEM_STATUS).map(([k, v]) => <option key={k} value={k}>{v.fa}</option>)}</select></Field>
-        <Field label="جلسهٔ مرتبط"><select className="ofc-input" value={f.meeting_id} onChange={(e) => set('meeting_id', e.target.value)}><option value="">—</option>{recent.map((m) => <option key={m.id} value={m.id}>{m.code} — {m.title}</option>)}</select></Field>
+        <Field label="جلسهٔ مرتبط"><select className="ofc-input" value={f.meeting_id} onChange={(e) => set('meeting_id', e.target.value)}><option value="">-</option>{recent.map((m) => <option key={m.id} value={m.id}>{m.code} · {m.title}</option>)}</select></Field>
         <Field label="نتیجه" required={needResult} wide hint={needResult ? 'بدون نتیجه بسته نمی‌شود' : undefined}><textarea className="ofc-input" rows={2} value={f.result} onChange={(e) => set('result', e.target.value)} aria-invalid={needResult && !f.result.trim()} /></Field>
         <Field label="پیوست" wide><Attachment path={f.attachment_path} onChange={(p) => set('attachment_path', p)} /></Field>
       </div>

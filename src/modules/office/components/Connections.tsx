@@ -84,7 +84,7 @@ export function Connections() {
             <span><b>ربات بلهٔ دفتر</b><small>ربات جدا از ربات مأموریت‌ها: مراجعان درخواست ملاقات ثبت می‌کنند و پاسخ را همان‌جا می‌گیرند؛ مجری طرح و مسئولان دفتر یادآوری‌ها و دکمهٔ تأیید را دریافت می‌کنند.</small></span>
             <em className={bale?.configured ? 'is-on' : ''}>{!bale ? '…' : bale.configured ? (bale.last_tick ? 'فعال' : 'در انتظار نخستین اجرا') : 'توکن ثبت نشده'}</em></div>
           {bale && bale.configured && <>
-            <p className="ofc-hint">حساب شما: {bale.linked ? <b>وصل است{bale.bale_name ? ` (${bale.bale_name})` : ''}</b> : 'وصل نیست'} — افراد دفترِ وصل‌شده: {numFa(bale.staff_linked)} — درخواست‌های ثبت‌شده از بله: {numFa(bale.requests_via_bale)}</p>
+            <p className="ofc-hint">حساب شما: {bale.linked ? <b>وصل است{bale.bale_name ? ` (${bale.bale_name})` : ''}</b> : 'وصل نیست'} · افراد دفترِ وصل‌شده: {numFa(bale.staff_linked)} · درخواست‌های ثبت‌شده از بله: {numFa(bale.requests_via_bale)}</p>
             <div className="ofc-row is-wrap">
               {!bale.linked
                 ? <button type="button" className="ofc-btn is-primary" disabled={!!busy} onClick={() => void linkBale()}>{busy === 'bale' ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} اتصال حساب بلهٔ من</button>
@@ -103,7 +103,7 @@ export function Connections() {
             <span><b>Google Calendar مجری طرح</b><small>همگام‌سازی دوطرفه: جلسات فرین در تقویم گوگل دیده می‌شوند و جابه‌جایی، لغو یا رویداد تازه در گوگل به فرین برمی‌گردد. جلسهٔ منتظر تأیید در گوگل «احتمالی» است و جلسهٔ محرمانه «خصوصی».</small></span>
             <em className={g?.connected ? 'is-on' : ''}>{!g ? '…' : g.connected ? 'متصل' : 'وصل نیست'}</em></div>
           {g?.connected && <p className="ofc-hint">
-            حساب: <b dir="ltr">{g.email ?? '—'}</b> — آخرین همگام‌سازی: {g.last_sync_at ? dateTimeFa(g.last_sync_at) : 'هنوز نه'}{g.pending ? ` — ${numFa(g.pending)} جلسه در صف ارسال` : ''}</p>}
+            حساب: <b dir="ltr">{g.email ?? '-'}</b> · آخرین همگام‌سازی: {g.last_sync_at ? dateTimeFa(g.last_sync_at) : 'هنوز نه'}{g.pending ? ` · ${numFa(g.pending)} جلسه در صف ارسال` : ''}</p>}
           {g?.last_error && <p className="ofc-err">آخرین خطا: {g.last_error}</p>}
           <div className="ofc-row is-wrap">
             {!g?.connected && boss && <button type="button" className="ofc-btn is-primary" disabled={!!busy} onClick={() => void run('gstart', async () => {

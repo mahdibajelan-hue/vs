@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { History, Loader2, Paperclip, X } from 'lucide-react'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { useOfficeStore, type OfcLog } from '../store/useOfficeStore'
@@ -24,8 +24,14 @@ export function Field({ label, hint, children, wide, required }: { label: string
  * The side sheet for quick add / edit: slides from the inline end on desktop, a full-height sheet on phones.
  * Escape and the backdrop close it; focus goes to the first field.
  */
-export function Sheet({ title, sub, onClose, children, footer }: { title: string; sub?: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ title, sub, onClose: close, children, footer }: { title: string; sub?: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  // leaving slides out (shorter than coming in), then unmounts; under reduced motion it closes at once
+  const [leaving, setLeaving] = useState(false)
+  const onClose = useCallback(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { close(); return }
+    setLeaving(true); setTimeout(close, 180)
+  }, [close])
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', k)
@@ -35,8 +41,8 @@ export function Sheet({ title, sub, onClose, children, footer }: { title: string
   }, [onClose])
   return (
     <ModalPortal>
-      <div className="ofc-sheet-back" onClick={onClose} />
-      <div className="ofc-sheet" role="dialog" aria-modal="true" aria-label={title} dir="rtl" ref={ref}>
+      <div className={`ofc-sheet-back ${leaving ? 'is-leaving' : ''}`} onClick={onClose} />
+      <div className={`ofc-sheet ${leaving ? 'is-leaving' : ''}`} role="dialog" aria-modal="true" aria-label={title} dir="rtl" ref={ref}>
         <header className="ofc-sheet-head">
           <div><b>{title}</b>{sub && <small>{sub}</small>}</div>
           <button type="button" className="ofc-x" onClick={onClose} aria-label="بستن"><X size={18} /></button>
@@ -70,7 +76,7 @@ export function HistoryList({ recordId }: { recordId: string }) {
       <ol>
         {rows.map((r) => (
           <li key={r.id}>
-            <b>{r.action === 'insert' ? 'ثبت' : 'ویرایش'}</b> — {who(r.by_user)} — <span className="ofc-num">{dateTimeFa(r.at)}</span>
+            <b>{r.action === 'insert' ? 'ثبت' : 'ویرایش'}</b> · {who(r.by_user)} · <span className="ofc-num">{dateTimeFa(r.at)}</span>
             {r.action === 'update' && <small>{Object.keys(r.changed).map((k) => FIELD_FA[k] ?? k).filter((x, i, a) => a.indexOf(x) === i).join('، ')}</small>}
           </li>
         ))}
@@ -104,6 +110,17 @@ export function Attachment({ path, onChange }: { path: string | null; onChange: 
       )}
       {err && <span className="ofc-err">{err}</span>}
     </div>
+  )
+}
+
+/** a yes/no setting as one tappable row: the title, what it means, and the switch */
+export function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className={`ofc-toggle ${checked ? 'is-on' : ''} ${disabled ? 'is-disabled' : ''}`}>
+      <span><b>{label}</b>{hint && <small>{hint}</small>}</span>
+      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <i aria-hidden />
+    </label>
   )
 }
 

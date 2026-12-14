@@ -54,9 +54,9 @@ export function ItemsPage({ onOpen, onNew }: { onOpen: (id: string) => void; onN
               return (
                 <tr key={i.id} tabIndex={0} onClick={() => onOpen(i.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(i.id) }}>
                   <td className="ofc-num">{i.code}</td>
-                  <td><b>{i.title}</b><small>{ITEM_CATEGORY[i.category]}{i.result && !open ? ` — ${i.result}` : ''}</small></td>
-                  <td className="ofc-num">{i.due_date ? dateFa(i.due_date) : '—'}{open && d !== null && <small className={d < 0 ? 'ofc-bad-t' : d <= 2 ? 'ofc-warn-t' : ''}>{d < 0 ? `${numFa(-d)} روز گذشته` : d === 0 ? 'امروز' : `${numFa(d)} روز مانده`}</small>}</td>
-                  <td className="ofc-hide-sm">{i.owner_name || '—'}</td>
+                  <td><b>{i.title}</b><small>{ITEM_CATEGORY[i.category]}{i.result && !open ? ` · ${i.result}` : ''}</small></td>
+                  <td className="ofc-num">{i.due_date ? dateFa(i.due_date) : '-'}{open && d !== null && <small className={d < 0 ? 'ofc-bad-t' : d <= 2 ? 'ofc-warn-t' : ''}>{d < 0 ? `${numFa(-d)} روز گذشته` : d === 0 ? 'امروز' : `${numFa(d)} روز مانده`}</small>}</td>
+                  <td className="ofc-hide-sm">{i.owner_name || '-'}</td>
                   <td><Chip label={PRIORITY[i.priority].fa} c={PRIORITY[i.priority].c} /></td>
                   <td><Chip label={ITEM_STATUS[i.status].fa} c={ITEM_STATUS[i.status].c} /></td>
                 </tr>

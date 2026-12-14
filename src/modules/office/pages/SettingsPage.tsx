@@ -21,7 +21,7 @@ export function SettingsPage() {
   const [ok, setOk] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [addMgr, setAddMgr] = useState('')
-  const name = (id: string | null) => st.people.find((p) => p.id === id)?.full_name ?? '—'
+  const name = (id: string | null) => st.people.find((p) => p.id === id)?.full_name ?? '-'
   const canNames = useAuthStore((a) => !!a.profile?.isAdmin)
 
   const save = async () => {
@@ -46,7 +46,7 @@ export function SettingsPage() {
         <div className="ofc-form">
           <Field label="مجری طرح" wide>
             {canNames ? <select className="ofc-input" value={f.executive_id ?? ''} onChange={(e) => setF((p) => ({ ...p, executive_id: e.target.value || null }))}>
-              <option value="">— انتخاب نشده —</option>{st.people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              <option value="">انتخاب نشده</option>{st.people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
             </select> : <b>{name(s.executive_id)}</b>}
           </Field>
           <Field label="مسئولان دفتر" wide>

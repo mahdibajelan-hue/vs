@@ -50,7 +50,7 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
 
   const meeting = r?.meeting_id ? st.meetings.find((m) => m.id === r.meeting_id) : null
   return (
-    <Sheet title={r ? `${r.code} — ${r.requester_name}` : 'تماس یا درخواست تازه'} sub={r ? `${REQUEST_STATUS[r.status].fa} — ${dateTimeFa(r.received_at)}` : 'ثبت سریع؛ بقیهٔ جزئیات را بعداً هم می‌شود افزود'} onClose={onClose}
+    <Sheet title={r ? r.requester_name : 'تماس یا درخواست تازه'} sub={r ? `${r.code} · ${REQUEST_STATUS[r.status].fa} · ${dateTimeFa(r.received_at)}` : 'ثبت سریع؛ بقیهٔ جزئیات را بعداً هم می‌شود افزود'} onClose={onClose}
       footer={!closed && (
         <div className="ofc-foot-row">
           <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{r ? 'ذخیره' : 'ثبت'}</button>
@@ -63,7 +63,7 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
       )}>
       <Note ok={ok} err={err} />
       {r?.contact_archived_at && <p className="ofc-hint">اطلاعات تماس طبق دورهٔ نگهداری بایگانی و پاک شده است.</p>}
-      {meeting && <p className="ofc-hint">جلسهٔ ساخته‌شده: <button type="button" className="ofc-link" onClick={() => onOpenMeeting?.(meeting.id)}>{meeting.code} — {dateTimeFa(meeting.starts_at)}</button></p>}
+      {meeting && <p className="ofc-hint">جلسهٔ ساخته‌شده: <button type="button" className="ofc-link" onClick={() => onOpenMeeting?.(meeting.id)}>{meeting.code} · {dateTimeFa(meeting.starts_at)}</button></p>}
       {refer && r && <ReferBox onSave={(to, note) => { setRefer(false); void save({ status: 'referred', referred_to: to, decision_note: note || null }, 'ارجاع شد') }} onCancel={() => setRefer(false)} />}
       {convert && r && <div ref={convertRef}><ConvertBox request={r} onDone={(id) => { setConvert(false); setOk(boss ? 'جلسه ساخته و تأیید شد' : 'جلسه ساخته شد و برای تأیید مجری طرح فرستاده شد'); if (id && onOpenMeeting) setTimeout(() => onOpenMeeting(id), 500) }} onCancel={() => setConvert(false)} /></div>}
 
@@ -85,7 +85,7 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
           <Field label="مدت لازم"><select className="ofc-input" value={f.duration_min} disabled={closed} onChange={(e) => set('duration_min', Number(e.target.value))}>{[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} دقیقه</option>)}</select></Field>
         </>}
       </div>
-      {r && (r.decision_note || r.referred_to) && <p className="ofc-hint">{r.referred_to ? `ارجاع به: ${r.referred_to} — ` : ''}{r.decision_note}</p>}
+      {r && (r.decision_note || r.referred_to) && <p className="ofc-hint">{r.referred_to ? `ارجاع به: ${r.referred_to} · ` : ''}{r.decision_note}</p>}
       {r && <><p className="ofc-hint">وضعیت: <Chip label={REQUEST_STATUS[r.status].fa} c={REQUEST_STATUS[r.status].c} /></p><HistoryList recordId={r.id} /></>}
     </Sheet>
   )

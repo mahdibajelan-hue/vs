@@ -73,7 +73,7 @@ export function MeetingsPage({ onOpen, onNew, focusDay }: { onOpen: (id: string)
               {Object.entries(MEETING_STATUS).map(([k, v]) => <option key={k} value={k}>{v.fa}</option>)}
             </select>
           </>}
-          {view === 'day' && <button type="button" className="ofc-btn" onClick={() => { const d = dayKey(anchor); const mi = missionOn(st.missions, d); printAgenda(d, st.meetings.filter((m) => dayKey(new Date(m.starts_at)) === d), mi ? `مأموریت ${mi.code}${mi.destination ? ' — ' + mi.destination : ''}` : '') }}><Printer size={15} /> چاپ برنامهٔ روز</button>}
+          {view === 'day' && <button type="button" className="ofc-btn" onClick={() => { const d = dayKey(anchor); const mi = missionOn(st.missions, d); printAgenda(d, st.meetings.filter((m) => dayKey(new Date(m.starts_at)) === d), mi ? `مأموریت ${mi.code}${mi.destination ? ' · ' + mi.destination : ''}` : '') }}><Printer size={15} /> چاپ برنامهٔ روز</button>}
           {view === 'list' && <>
             <button type="button" className="ofc-btn" onClick={() => void exportExcel('meetings', visible)}><FileSpreadsheet size={15} /> اکسل</button>
             <button type="button" className="ofc-btn" onClick={() => printTable('meetings', visible)}><Printer size={15} /> چاپ</button>
@@ -133,7 +133,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew }: { days: string[]; me
           return (
             <div key={d} className={`ofc-cal-head ${d === today ? 'is-today' : ''} ${off ? 'is-off' : ''}`}>
               <b>{WEEK_FA[(dt.getDay() + 1) % 7]}</b><small>{dateFa(d)}</small>
-              {mi && <span className="ofc-cal-mission" title={mi.destination ?? ''}><Plane size={11} aria-hidden /> {mi.code}{mi.destination ? ` — ${mi.destination}` : ''}</span>}
+              {mi && <span className="ofc-cal-mission" title={mi.destination ?? ''}><Plane size={11} aria-hidden /> {mi.code}{mi.destination ? ` · ${mi.destination}` : ''}</span>}
               {allDay.map((m) => <button key={m.id} type="button" className="ofc-cal-allday" style={{ ['--c' as string]: MEETING_STATUS[m.status].c }} onClick={() => onOpen(m.id)}>{m.confidential && <Lock size={10} aria-hidden />}{m.title}</button>)}
             </div>
           )
@@ -162,7 +162,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew }: { days: string[]; me
                 return (
                   <button key={m.id} type="button" className={`ofc-ev is-${m.status} ${clash.has(m.id) ? 'is-clash' : ''} ${m.pending_change ? 'is-change' : ''}`}
                     style={{ top, height: h, insetInlineStart: `calc(${(L.lane / L.of) * 100}% + 2px)`, width: `calc(${100 / L.of}% - 4px)`, ['--c' as string]: MEETING_STATUS[m.status].c }}
-                    onClick={() => onOpen(m.id)} title={`${m.title} — ${spanFa(m.starts_at, m.ends_at)}`}>
+                    onClick={() => onOpen(m.id)} title={`${m.title} · ${spanFa(m.starts_at, m.ends_at)}`}>
                     <b>{m.confidential && <Lock size={10} aria-hidden />}{m.series_id && <Repeat size={10} aria-hidden />}{m.title}</b>
                     {h > 34 && <small>{timeFa(m.starts_at)}–{timeFa(m.ends_at)}{m.location ? ` · ${m.location}` : ''}</small>}
                   </button>
@@ -195,7 +195,7 @@ function MonthGrid({ anchor, meetings, onDay }: { anchor: number; meetings: OfcM
         const list = (byDay.get(d) ?? []).sort((x, y) => x.starts_at.localeCompare(y.starts_at)), mi = missionOn(st.missions, d)
         const off = !st.settings!.work_days.includes(new Date(at(d, 0)).getDay())
         return (
-          <button key={d} type="button" className={`ofc-month-c ${d === today ? 'is-today' : ''} ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''}`} onClick={() => onDay(d)} aria-label={`${dateFa(d)} — ${list.length} جلسه`}>
+          <button key={d} type="button" className={`ofc-month-c ${d === today ? 'is-today' : ''} ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''}`} onClick={() => onDay(d)} aria-label={`${dateFa(d)} · ${list.length} جلسه`}>
             <b>{numFa(i - lead + 1)}</b>
             {mi && <small className="ofc-month-mi"><Plane size={10} aria-hidden /> مأموریت</small>}
             {list.slice(0, 3).map((m) => <span key={m.id} className="ofc-month-ev" style={{ ['--c' as string]: MEETING_STATUS[m.status].c }}>{m.all_day ? '' : timeFa(m.starts_at) + ' '}{m.confidential ? 'وقت محرمانه' : m.title}</span>)}
@@ -219,7 +219,7 @@ function MeetingList({ rows, clash, onOpen }: { rows: OfcMeeting[]; clash: Set<s
             <td><b>{m.confidential && <Lock size={11} aria-hidden />} {m.title}</b>{m.pending_change && <small className="ofc-warn-t">درخواست تغییر منتظر تصمیم</small>}{clash.has(m.id) && <small className="ofc-bad-t">تداخل زمانی</small>}</td>
             <td className="ofc-num">{spanFa(m.starts_at, m.ends_at, m.all_day)}{m.original_starts_at && <small>جابه‌جا شده</small>}</td>
             <td className="ofc-hide-sm">{MEETING_KIND[m.kind]}</td>
-            <td className="ofc-hide-sm">{m.location || (m.online_link ? 'برخط' : '—')}</td>
+            <td className="ofc-hide-sm">{m.location || (m.online_link ? 'برخط' : '-')}</td>
             <td><Chip label={MEETING_STATUS[m.status].fa} c={MEETING_STATUS[m.status].c} /></td>
           </tr>
         ))}</tbody>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Briefcase, CalendarDays, ClipboardList, LayoutDashboard, Loader2, PhoneIncoming, Plus, Settings2 } from 'lucide-react'
+import { BarChart3, Briefcase, CalendarDays, ClipboardList, LayoutDashboard, PhoneIncoming, Plus, Settings2 } from 'lucide-react'
+import { useTabIndicator } from '../../components/common/useTabIndicator'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { NavScroller } from '../../components/common/NavScroller'
 import { useRemembered } from '../../lib/navMemory'
@@ -11,18 +12,20 @@ import { RequestsPage } from './pages/RequestsPage'
 import { MeetingsPage } from './pages/MeetingsPage'
 import { ItemsPage } from './pages/ItemsPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { RequestForm } from './components/RequestForm'
 import { MeetingForm } from './components/MeetingForm'
 import { ItemForm } from './components/ItemForm'
 import './office.css'
 
-type Tab = 'dash' | 'requests' | 'meetings' | 'items' | 'settings'
-const TABS: Tab[] = ['dash', 'requests', 'meetings', 'items', 'settings']
+type Tab = 'dash' | 'requests' | 'meetings' | 'items' | 'reports' | 'settings'
+const TABS: Tab[] = ['dash', 'requests', 'meetings', 'items', 'reports', 'settings']
 const NAV: { key: Tab; label: string; icon: typeof Briefcase }[] = [
   { key: 'dash', label: 'داشبورد دفتر', icon: LayoutDashboard },
   { key: 'requests', label: 'تماس‌ها و درخواست‌های ملاقات', icon: PhoneIncoming },
   { key: 'meetings', label: 'جلسات و تقویم', icon: CalendarDays },
   { key: 'items', label: 'امور مهم و پیگیری‌ها', icon: ClipboardList },
+  { key: 'reports', label: 'گزارش‌ها', icon: BarChart3 },
   { key: 'settings', label: 'تنظیمات ارتباطات', icon: Settings2 },
 ]
 const ROLE_FA = { executive: 'مجری طرح', manager: 'مسئول دفتر', admin: 'مدیر سامانه' } as const
@@ -43,6 +46,7 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
   const [tab, setTab] = useRemembered<Tab>('tab', 'dash', (v) => typeof v === 'string' && TABS.includes(v as Tab), 'tab')
   const [open, setOpen] = useState<Open | null>(null)
   const [focusDay, setFocusDay] = useState<string | null>(null)
+  const tabs = useTabIndicator<HTMLElement>(tab)
   useEffect(() => { void st.load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
   // back from Google's sign-in: the settings page shows the result
   useEffect(() => { if (new URLSearchParams(window.location.search).has('gcal')) setTab('settings') /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
@@ -72,10 +76,11 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
         </div>
         <div className="ofc-top-end"><ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome /></div>
       </header>
-      {role && <NavScroller label="بخش‌ها"><nav className="ofc-tabs" aria-label="بخش‌ها">
+      {role && <NavScroller label="بخش‌ها"><nav className="ofc-tabs" aria-label="بخش‌ها" ref={tabs.list}>
+        <span className="ofc-tab-ind" ref={tabs.indicator} aria-hidden />
         {NAV.map(({ key, label, icon: I }) => <button key={key} type="button" className={`ofc-tab ${tab === key ? 'is-on' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}><I size={15} aria-hidden />{label}</button>)}
       </nav></NavScroller>}
-      <main className="ofc-main">
+      <main className="ofc-main" key={st.loaded ? tab : 'loading'}>
         {st.loading && !st.loaded ? <Skeleton />
           : st.error ? <div className="ofc-empty"><b>اطلاعات دفتر خوانده نشد</b><p>{st.error}</p><button type="button" className="ofc-btn" onClick={() => void st.load()}>تلاش دوباره</button></div>
           : !role ? <div className="ofc-empty"><b>این بخش ویژهٔ دفتر مجری طرح است</b><p>فقط مجری طرح و مسئولان دفتر که مدیر سامانه در تنظیمات این ماژول تعیین کرده است، به تماس‌ها و جلسات دسترسی دارند.</p></div>
@@ -84,9 +89,10 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
           : tab === 'requests' ? <RequestsPage onOpen={(id) => openRec('request', id)} onNew={() => newRec('request')} />
           : tab === 'meetings' ? <MeetingsPage focusDay={focusDay} onOpen={(id) => openRec('meeting', id)} onNew={(iso) => setOpen({ kind: 'meeting', initial: iso ? { starts_at: iso, ends_at: new Date(new Date(iso).getTime() + 3600000).toISOString() } : undefined })} />
           : tab === 'items' ? <ItemsPage onOpen={(id) => openRec('item', id)} onNew={() => newRec('item')} />
+          : tab === 'reports' ? <ReportsPage />
           : <SettingsPage />}
       </main>
-      {role && st.settings && tab !== 'settings' && <QuickAdd onPick={newRec} />}
+      {role && st.settings && tab !== 'settings' && tab !== 'reports' && <QuickAdd onPick={newRec} />}
 
       {open?.kind === 'request' && <RequestForm key={open.id ?? 'new'} request={open.id ? st.requests.find((r) => r.id === open.id) : undefined} onClose={close}
         onOpenMeeting={(id) => { setTab('meetings'); const m = useOfficeStore.getState().meetings.find((x) => x.id === id); if (m) setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }} />}
@@ -115,7 +121,7 @@ function QuickAdd({ onPick }: { onPick: (k: 'request' | 'meeting' | 'item') => v
 function Skeleton() {
   return (
     <div className="ofc-dash" aria-busy="true">
-      <p className="ofc-hint"><Loader2 size={15} className="animate-spin" /> در حال بارگذاری دفتر…</p>
+      <span className="ofc-sr">در حال بارگذاری دفتر…</span>
       <div className="ofc-skel" style={{ height: 180 }} />
       <div className="ofc-kpis">{[0, 1, 2, 3].map((i) => <div key={i} className="ofc-skel" style={{ height: 72 }} />)}</div>
       <div className="ofc-skel" style={{ height: 220 }} />

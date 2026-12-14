@@ -79,6 +79,8 @@ interface OfficeState {
   saveMeeting: (m: Partial<OfcMeeting> & { id?: string }) => Promise<OfcMeeting>
   addMeetingSeries: (m: Partial<OfcMeeting>, rule: Recurrence) => Promise<number>
   saveItem: (i: Partial<OfcItem> & { id?: string }) => Promise<OfcItem>
+  /** confirm every occurrence of a recurring meeting that still waits (executive) */
+  confirmSeries: (seriesId: string) => Promise<number>
   requestToMeeting: (requestId: string, startsAt: string, endsAt: string, title?: string, location?: string, link?: string) => Promise<string>
   proposeChange: (meetingId: string, action: 'move' | 'cancel', startsAt: string | null, endsAt: string | null, reason: string) => Promise<void>
   decideChange: (meetingId: string, approve: boolean, note?: string) => Promise<void>
@@ -165,6 +167,14 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     const saved = data as OfcItem
     set({ items: id ? get().items.map((x) => (x.id === id ? saved : x)) : [saved, ...get().items] })
     return saved
+  },
+
+  confirmSeries: async (seriesId) => {
+    const { data, error } = await supabase.from('ofc_meetings').update({ status: 'confirmed' }).eq('series_id', seriesId).eq('status', 'pending').select()
+    if (error) throw new Error(msg(error))
+    const got = new Map(((data ?? []) as OfcMeeting[]).map((m) => [m.id, m]))
+    set({ meetings: get().meetings.map((m) => got.get(m.id) ?? m) })
+    return got.size
   },
 
   requestToMeeting: async (requestId, startsAt, endsAt, title, location, link) => {

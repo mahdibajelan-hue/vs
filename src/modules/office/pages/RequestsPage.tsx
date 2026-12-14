@@ -50,7 +50,7 @@ export function RequestsPage({ onOpen, onNew }: { onOpen: (id: string) => void; 
             <tbody>{rows.map((r) => (
               <tr key={r.id} tabIndex={0} onClick={() => onOpen(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(r.id) }}>
                 <td className="ofc-num">{r.code}</td>
-                <td><b>{r.requester_name}</b><small>{[r.requester_role, r.requester_org].filter(Boolean).join(' — ')}</small></td>
+                <td><b>{r.requester_name}</b><small>{[r.requester_role, r.requester_org].filter(Boolean).join(' · ')}</small></td>
                 <td>{r.subject}</td>
                 <td className="ofc-hide-sm">{REQ_KIND[r.kind]}<small>{CHANNEL[r.channel]}</small></td>
                 <td className="ofc-hide-sm ofc-num">{dateTimeFa(r.received_at)}</td>
