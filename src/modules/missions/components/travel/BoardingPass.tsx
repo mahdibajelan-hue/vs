@@ -314,7 +314,7 @@ function PassCard({ m, d, others, logo, picked, onPick, refCard }: {
               <>
                 {leg.transport === 'air' ? (
                   <>
-                    <div className="is-wide ms-pass-notice"><dd>حضور در فرودگاه ۱ ساعت قبل از پرواز الزامی است.<br />ضمناً خودروی اداری در مقصد هماهنگ شده است.</dd></div>
+                    <div className="is-wide ms-pass-notice"><dd>حضور در فرودگاه ۱ ساعت قبل از پرواز الزامی است.<br />طرح خط ششم سراسری</dd></div>
                   </>
                 ) : (
                   <>
