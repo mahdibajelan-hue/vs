@@ -30,7 +30,10 @@ export function MeetingsPage({ onOpen, onNew, focusDay }: { onOpen: (id: string)
   }, [st.meetings, q, status])
   const clashIds = useMemo(() => new Set(conflictPairs(st.meetings, settings.buffer_min).filter((p) => p.hard).flatMap((p) => [p.a.id, p.b.id])), [st.meetings, settings.buffer_min])
 
+  // which way the last step went: the new period slides in from that side
+  const [dir, setDir] = useState<1 | -1 | 0>(0)
   const step = (dir: 1 | -1) => {
+    setDir(dir)
     const d = new Date(anchor)
     if (view === 'day') d.setDate(d.getDate() + dir)
     else if (view === 'week' || view === 'list') d.setDate(d.getDate() + 7 * dir)
@@ -82,9 +85,11 @@ export function MeetingsPage({ onOpen, onNew, focusDay }: { onOpen: (id: string)
         </div>
       </div>
 
+      <div className="ofc-slide" key={`${view}-${anchor}`} data-dir={dir}>
       {view === 'month' ? <MonthGrid anchor={anchor} meetings={st.meetings} onDay={(d) => { setAnchor(at(d, 9 * 60)); setView('day') }} />
         : view === 'list' ? <MeetingList rows={visible} clash={clashIds} onOpen={onOpen} />
         : <TimeGrid days={days} meetings={st.meetings} clash={clashIds} onOpen={onOpen} onNew={onNew} />}
+      </div>
       <p className="ofc-legend">{Object.entries(MEETING_KIND).map(([k, v]) => <span key={k}><i style={{ background: kindColor(k) }} />{v}</span>)}<span><i className="is-pending" />منتظر تأیید</span><span><i className="is-done" />برگزار شد</span><span><i className="is-clash" />تداخل</span><span><Plane size={12} aria-hidden /> مأموریت</span></p>
     </section>
   )

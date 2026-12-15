@@ -7,6 +7,10 @@ import { printAgenda } from '../lib/officeExport'
 import { Chip, CountUp } from '../components/ui'
 
 type Kind = 'request' | 'meeting' | 'item'
+/** what each row of «نیازمند توجه» is: its icon and section hue */
+const ATTN_KIND: Record<Kind, { icon: typeof Inbox; h: string; fa: string }> = {
+  request: { icon: PhoneIncoming, h: 'amber', fa: 'درخواست' }, meeting: { icon: CalendarClock, h: 'blue', fa: 'جلسه' }, item: { icon: ClipboardList, h: 'teal', fa: 'امور مهم' },
+}
 type Act = { label: string; tone?: 'ok' | 'ghost'; run: () => Promise<unknown> }
 interface Attention { key: string; kind: Kind; id: string; tone: 'bad' | 'warn' | 'info'; title: string; sub: string; acts?: Act[] }
 
@@ -121,6 +125,7 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
   const d = new Date(now)
   return (
     <div className="ofc-dash">
+      <div className="ofc-dash-side">
       <section className="ofc-card ofc-today ofc-enter" style={{ ['--i' as string]: 0 }}>
         <header className="ofc-today-head">
           <div>
@@ -148,6 +153,8 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
           </ol>
         )}
       </section>
+      <Ahead now={now} onOpen={onOpen} />
+      </div>
 
       <section className="ofc-kpis" aria-label="خلاصه">
         <Stat i={1} hue="amber" icon={Inbox} label="درخواست‌های باز" value={counts.requests} sub={counts.urgent ? `${numFa(counts.urgent)} فوری` : 'بدون مورد فوری'} tone={counts.urgent ? 'bad' : undefined} onClick={() => onTab('requests')} />
@@ -172,7 +179,10 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
           <ul className="ofc-attn">
             {attention.slice(0, 30).map((a, i) => (
               <li key={a.key} className={`is-${a.tone}`} style={{ ['--i' as string]: Math.min(i, 8) }}>
-                <button type="button" className="ofc-attn-main" onClick={() => onOpen(a.kind, a.id)}><b>{a.title}</b><small>{a.sub}</small></button>
+                <button type="button" className="ofc-attn-main" onClick={() => onOpen(a.kind, a.id)}>
+                  {(() => { const k = ATTN_KIND[a.kind]; return <span className="ofc-attn-ico" data-h={k.h} title={k.fa}><k.icon size={15} aria-hidden /></span> })()}
+                  <span><b>{a.title}</b><small>{a.sub}</small></span>
+                </button>
                 {a.acts && <span className="ofc-attn-acts">{a.acts.map((x) => (
                   <button key={x.label} type="button" className={`ofc-btn is-sm ${x.tone === 'ok' ? 'is-ok' : 'is-ghost'}`} disabled={!!busy}
                     onClick={() => void run(a.key + x.label, x.run, x.label === 'رد' ? 'رد شد' : 'انجام شد')}>
@@ -232,12 +242,58 @@ function DayStrip({ meetings, now, day, mission, onOpen }: { meetings: OfcMeetin
         {meetings.filter((m) => !m.all_day).map((m) => (
           <button key={m.id} type="button" className={`ofc-strip-ev is-${m.status}`} title={`${m.title} · ${timeFa(m.starts_at)} تا ${timeFa(m.ends_at)}`}
             style={{ insetInlineStart: `${Math.max(0, pos(new Date(m.starts_at).getTime()))}%`, width: `${Math.max(1.2, pos(new Date(m.ends_at).getTime()) - pos(new Date(m.starts_at).getTime()))}%`, ['--c' as string]: kindColor(m.kind) }}
-            onClick={() => onOpen(m.id)} aria-label={`${m.title}، ${timeFa(m.starts_at)}`} />
+            onClick={() => onOpen(m.id)} aria-label={`${m.title}، ${timeFa(m.starts_at)}`}><span aria-hidden>{m.title}</span></button>
         ))}
         {nowPct >= 0 && nowPct <= 100 && <span className="ofc-strip-now" style={{ insetInlineStart: `${nowPct}%` }} />}
       </div>
       <div className="ofc-strip-hours" aria-hidden>{hours.map((h, i) => <small key={h} style={{ insetInlineStart: `${(i * 60 / span) * 100}%` }}>{numFa(h)}</small>)}</div>
       <p className="ofc-strip-sum">{mission ? <><Plane size={13} aria-hidden /> مأموریت {mission} · </> : null}{numFa(meetings.length)} جلسه · {dur(Math.round(free))} وقت آزاد در ساعت کاری</p>
     </div>
+  )
+}
+
+/**
+ * «روزهای پیش رو»: the next six days at a glance — each day's meetings (time, title, kind colour; dashed while waiting
+ * for approval) and the deadlines that fall on it. Days with nothing booked are left out.
+ */
+function Ahead({ now, onOpen }: { now: number; onOpen: (k: Kind, id: string) => void }) {
+  const st = useOfficeStore()
+  const days = useMemo(() => {
+    const out: { day: string; meetings: OfcMeeting[]; due: { id: string; title: string }[] }[] = []
+    for (let k = 1; k <= 6; k++) {
+      const t = new Date(now); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() + k)
+      const day = dayKey(t)
+      const meetings = st.meetings.filter((m) => (m.status === 'confirmed' || m.status === 'pending') && dayKey(new Date(m.starts_at)) === day).sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      const due = st.items.filter((i) => OPEN_ITEM.has(i.status) && i.due_date === day).map((i) => ({ id: i.id, title: i.title }))
+      if (meetings.length || due.length) out.push({ day, meetings, due })
+    }
+    return out
+  }, [st.meetings, st.items, now])
+  return (
+    <section className="ofc-card ofc-ahead ofc-enter" style={{ ['--i' as string]: 1 }} data-h="blue">
+      <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="blue"><CalendarClock size={15} aria-hidden /></span>روزهای پیش رو</b><small className="ofc-hint">شش روز آینده</small></div>
+      {days.length === 0 ? <p className="ofc-hint">در شش روز آینده جلسه یا مهلتی ثبت نشده است.</p> : (
+        <ol className="ofc-ahead-days">
+          {days.map((d, i) => {
+            const wd = (new Date(at(d.day, 12 * 60)).getDay() + 1) % 7, gap = daysFromToday(d.day)
+            return (
+              <li key={d.day} style={{ ['--i' as string]: i }}>
+                <div className="ofc-ahead-date"><b>{WEEKDAY[wd]}</b><small>{gap === 1 ? 'فردا' : dateFa(d.day)}</small></div>
+                <ul>
+                  {d.meetings.map((m) => (
+                    <li key={m.id}><button type="button" className={`ofc-ahead-ev is-${m.status}`} style={{ ['--c' as string]: kindColor(m.kind) }} onClick={() => onOpen('meeting', m.id)}>
+                      <span className="ofc-num">{m.all_day ? 'تمام روز' : timeFa(m.starts_at)}</span><b>{m.confidential ? 'وقت محرمانه' : m.title}</b>{m.status === 'pending' && <small>منتظر تأیید</small>}
+                    </button></li>
+                  ))}
+                  {d.due.map((x) => (
+                    <li key={x.id}><button type="button" className="ofc-ahead-ev is-due" onClick={() => onOpen('item', x.id)}><Hourglass size={12} aria-hidden /><b>مهلت: {x.title}</b></button></li>
+                  ))}
+                </ul>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </section>
   )
 }

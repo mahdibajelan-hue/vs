@@ -58,7 +58,7 @@ export interface OfficeReport {
   period: Period
   kpis: Kpi[]
   /** per day: meeting hours, capacity hours (0 on days off and mission days), count */
-  daily: { day: string; hours: number; capacity: number; count: number; mission: boolean; off: boolean }[]
+  daily: { day: string; hours: number; capacity: number; count: number; mission: boolean; off: boolean; kinds: { key: string; hours: number }[] }[]
   /** weekday (0 = Saturday) × hour of day → meeting minutes */
   heat: { weekday: number; hour: number; minutes: number }[]
   heatHours: number[]
@@ -91,7 +91,11 @@ function core(p: Period, meetings: RMeeting[], requests: RRequest[], items: RIte
     const off = !h.work_days.includes(d.getDay()), mission = !!missionOn(missions, day)
     const list = booked.filter((m) => dayKey(new Date(m.starts_at)) === day && !m.all_day)
     const minutes = list.reduce((n, m) => n + mins(new Date(m.starts_at).getTime(), new Date(m.ends_at).getTime()), 0)
-    return { day, hours: +(minutes / 60).toFixed(2), capacity: off || mission ? 0 : dayLen, count: list.length, mission, off }
+    // the same hours by kind of meeting (the stacked column), largest first
+    const byK = new Map<string, number>()
+    for (const m of list) byK.set(m.kind, (byK.get(m.kind) ?? 0) + mins(new Date(m.starts_at).getTime(), new Date(m.ends_at).getTime()))
+    const kinds = [...byK].map(([key, v]) => ({ key, hours: +(v / 60).toFixed(2) })).sort((a, b) => b.hours - a.hours)
+    return { day, hours: +(minutes / 60).toFixed(2), capacity: off || mission ? 0 : dayLen, count: list.length, mission, off, kinds }
   })
   const capacityHours = daily.reduce((n, d) => n + d.capacity, 0)
   const workMin = booked.filter((m) => !missionOn(missions, dayKey(new Date(m.starts_at)))).reduce((n, m) => n + workMinutes(m, h), 0)

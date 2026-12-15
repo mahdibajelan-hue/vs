@@ -140,7 +140,9 @@ function DailyChart({ rep }: { rep: OfficeReport }) {
           <div key={d.day} className={`ofc-bar ${d.off ? 'is-off' : ''} ${d.mission ? 'is-mission' : ''}`} title={`${WEEKDAY[wd]} ${dateFa(d.day)}: ${numFa(d.hours)} ساعت جلسه، ${numFa(d.count)} جلسه${d.mission ? '، مأموریت' : ''}`}>
             <div className="ofc-bar-track">
               {d.capacity > 0 && <i className="ofc-bar-cap" style={{ bottom: `${(d.capacity / max) * 100}%` }} />}
-              <span className={`ofc-bar-fill ${over ? 'is-over' : ''}`} style={{ height: `${(d.hours / max) * 100}%`, ['--i' as string]: i }} />
+              <span className={`ofc-bar-fill ${over ? 'is-over' : ''}`} style={{ height: `${(d.hours / max) * 100}%`, ['--i' as string]: i }}>
+                {d.kinds.map((k) => <i key={k.key} style={{ flexGrow: k.hours, background: kindColor(k.key) }} />)}
+              </span>
             </div>
             {!month && d.hours > 0 && <em className="ofc-num">{numFa(String(Math.round(d.hours * 10) / 10).replace('.', '٫'))}</em>}
             <small>{month ? numFa(Number(dateFa(d.day).slice(-2).replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))))) : WEEKDAY_SHORT[wd]}</small>
@@ -174,9 +176,9 @@ function Heatmap({ rep }: { rep: OfficeReport }) {
       {rep.heatHours.map((h) => <small key={h} className="ofc-num">{numFa(h)}</small>)}
       {WEEKDAY.map((w, wd) => [
         <small key={`l${wd}`}>{w}</small>,
-        ...rep.heatHours.map((h) => {
+        ...rep.heatHours.map((h, hi) => {
           const m = rep.heat.find((x) => x.weekday === wd && x.hour === h)?.minutes ?? 0
-          return <i key={`${wd}-${h}`} style={{ ['--a' as string]: m / max }} title={`${w} ساعت ${numFa(h)}: ${numFa(m)} دقیقه جلسه`} />
+          return <i key={`${wd}-${h}`} style={{ ['--a' as string]: m / max, ['--i' as string]: wd * rep.heatHours.length + hi }} title={`${w} ساعت ${numFa(h)}: ${numFa(m)} دقیقه جلسه`} />
         }),
       ])}
     </div>
