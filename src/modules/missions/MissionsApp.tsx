@@ -98,11 +98,28 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
+    // The module scrolls inside itself (#ms-main), so the page never needs its own scrollbars. Without this, a module
+    // a fraction of a pixel taller than the window (the news bar above it has a fractional height at some zoom levels)
+    // showed the page's scrollbars, which shrank the visible area, which shrank the module, which hid the scrollbars
+    // again: the whole screen shook. The phone's address bar did the same when the page could scroll.
+    const html = document.documentElement, body = document.body
+    const prev = [html.style.overflow, body.style.overflow]
+    html.style.overflow = 'hidden'; body.style.overflow = 'hidden'
     // --ms-vvh: from the module's top (below the host's bars) to the bottom of what is visible; --ms-vvh-full: the whole visible height
+    let last = -1
+    const recent: { h: number; t: number }[] = []
     const set = () => {
       const top = Math.max(0, rootRef.current?.getBoundingClientRect().top ?? 0)
-      document.documentElement.style.setProperty('--ms-vvh', `${Math.round(vv.height - top)}px`)
-      document.documentElement.style.setProperty('--ms-vvh-full', `${Math.round(vv.height)}px`)
+      const h = Math.floor(vv.height - top)
+      if (h === last) return
+      // a value that keeps coming back within a second and a half is a loop, not a real change: keep the larger one
+      const now = performance.now()
+      while (recent.length && now - recent[0].t > 1500) recent.shift()
+      if (recent.filter((r) => r.h === h).length >= 2) { if (h < last) return }
+      recent.push({ h, t: now })
+      last = h
+      html.style.setProperty('--ms-vvh', `${h}px`)
+      html.style.setProperty('--ms-vvh-full', `${Math.floor(vv.height)}px`)
       // the on-screen keyboard is open: secondary rows of the answer box step aside (see .ms-kb-hide)
       rootRef.current?.toggleAttribute('data-kb', vv.height < window.innerHeight - 140)
     }
@@ -110,13 +127,17 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
     const later = window.setTimeout(set, 400)
     vv.addEventListener('resize', set)
     window.addEventListener('resize', set)
-    return () => { window.clearTimeout(later); vv.removeEventListener('resize', set); window.removeEventListener('resize', set); document.documentElement.style.removeProperty('--ms-vvh'); document.documentElement.style.removeProperty('--ms-vvh-full') }
+    return () => {
+      window.clearTimeout(later); vv.removeEventListener('resize', set); window.removeEventListener('resize', set)
+      html.style.removeProperty('--ms-vvh'); html.style.removeProperty('--ms-vvh-full')
+      html.style.overflow = prev[0]; body.style.overflow = prev[1]
+    }
   }, [])
 
   return (
     <NavContext.Provider value={{ view, go }}>
       {/* the visible height of the phone (without the browser bars and the keyboard), not 100vh: the answer box stays on screen */}
-      <div ref={rootRef} className={`ms-root ${dark ? 'ms-dark' : ''} ${immersive ? 'is-immersive' : ''} flex w-screen flex-col overflow-hidden`} style={{ height: 'var(--ms-vvh, 100dvh)' }} dir="rtl">
+      <div ref={rootRef} className={`ms-root ${dark ? 'ms-dark' : ''} ${immersive ? 'is-immersive' : ''} flex w-full flex-col overflow-hidden`} style={{ height: 'var(--ms-vvh, 100dvh)' }} dir="rtl">
         <header className="ms-no-print flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-2.5 sm:px-5" style={{ borderColor: 'var(--ms-line-2)', background: 'var(--ms-panel)', boxShadow: '0 10px 24px -18px rgba(15,23,42,.5)' }}>
           <button className="flex min-w-0 items-center gap-2.5 text-right" onClick={() => go({ kind: 'dashboard' })} aria-label="داشبورد مأموریت‌ها">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: '#fff', boxShadow: '0 0 0 1.5px var(--ms-accent-soft)' }}>

@@ -1111,3 +1111,6 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 .ms-pa-sev { display: flex; gap: 3px; margin-top: 10px; height: 24px; border-radius: 8px; overflow: hidden; }
 .ms-pa-sev span { --tone: var(--ms-accent); display: grid; place-items: center; min-width: 52px; padding: 0 6px; font-size: 10.5px; font-weight: 800; white-space: nowrap; color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, var(--ms-panel)); }
 .ms-pa-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: var(--ms-panel-2); font-size: 12.5px; }
+
+/* the module keeps the page from scrolling on screen (MissionsApp); printed pages run on as usual */
+@media print { html, body { overflow: visible !important; } }
