@@ -33,6 +33,7 @@
 .ofc[data-tab="items"], .ofc-tab[data-k="items"] { --h: var(--ofc-teal); }
 .ofc[data-tab="reports"], .ofc-tab[data-k="reports"] { --h: var(--ofc-violet); }
 .ofc[data-tab="settings"], .ofc-tab[data-k="settings"] { --h: var(--ofc-slate); }
+.ofc[data-tab="minutes"], .ofc-tab[data-k="minutes"] { --h: color-mix(in srgb, var(--ofc-violet) 62%, var(--ofc-rose)); }
 .ofc-tab[data-k="dash"] { --h: var(--ofc-sky); }
 [data-h="blue"] { --h: var(--ofc-blue); } [data-h="sky"] { --h: var(--ofc-sky); } [data-h="teal"] { --h: var(--ofc-teal); }
 [data-h="amber"] { --h: var(--ofc-amber); } [data-h="violet"] { --h: var(--ofc-violet); } [data-h="rose"] { --h: var(--ofc-rose); }

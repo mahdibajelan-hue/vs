@@ -10,6 +10,7 @@ import { todayIso } from '../../lib/issueRing'
 import { useIssueWorkStore } from '../../store/useIssueWorkStore'
 import { useUserDirectory } from '../../lib/useUsers'
 import { useDecisionStore } from '../../store/useDecisionStore'
+import { MinutesOriginChip } from '../../../office/minutes/MinutesOriginChip'
 
 const STATUS_COLOR: Record<string, string> = { not_started: 'var(--im-muted)', in_progress: 'var(--im-amber)', blocked: 'var(--im-coral)', pending_verification: 'var(--im-violet)', done: 'var(--im-mint)', cancelled: 'var(--im-muted)' }
 
@@ -63,6 +64,7 @@ export function TasksTab({ issue, tasks, roles }: { issue: ImIssue; tasks: ImTas
               <span className="im-chip" style={{ color: STATUS_COLOR[t.status] }}>{IM_TASK_STATUS_LABEL_FA[t.status]}</span>
             </div>
             <div className="im-issue-meta">
+              <MinutesOriginChip taskId={t.id} />
               <span className="im-chip">مجری: {users.name(t.executorId)}</span>
               <span className="im-chip">تأییدکننده: {users.name(t.approverId)}</span>
               {t.dueDate && <span className="im-chip" style={{ color: overdue ? 'var(--im-coral)' : undefined }}>سررسید {formatJalali(t.dueDate)}{t.extensionCount > 0 && ` · ${t.extensionCount} تمدید`}</span>}

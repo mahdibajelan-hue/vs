@@ -40,6 +40,8 @@ export function parseLoc(l: { pathname: string; search: string; hash: string } =
   const seg = path.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s) } catch { return s } })
   const q = new URLSearchParams(query)
   if (seg[0] === 'radar') return { ...EMPTY, radar: true }
+  // «/meetings» is the short address of the minutes and resolutions centre (inside the office module)
+  if (seg[0] === 'meetings' && moduleOk('office')) return { module: 'office', radar: false, tab: 'minutes', sub: seg[1] ?? '', p: q.get('p') ?? '', r: q.get('r') ?? '', w: q.get('w') ?? '' }
   if (!seg[0] || !moduleOk(seg[0])) return { ...EMPTY }
   return { module: seg[0], radar: false, tab: seg[1] ?? '', sub: seg[2] ?? '', p: q.get('p') ?? '', r: q.get('r') ?? '', w: q.get('w') ?? '' }
 }

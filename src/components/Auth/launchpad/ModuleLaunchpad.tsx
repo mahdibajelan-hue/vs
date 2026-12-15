@@ -52,8 +52,9 @@ export function ModuleLaunchpad({ onSelect, embedded }: { onSelect: (key: 'radar
   const userId = useAuthStore((s) => s.profile?.id ?? null)
   const officeMember = useOfficeMembership((s) => s.member)
   useEffect(() => { if (userId) void useOfficeMembership.getState().check(userId) }, [userId])
-  // users and master data are for the system admin only: nobody else sees the tile; the office tile only for the office's people
-  const visibleModules = REGULAR_MODULES.filter((m) => hasModuleAccess(accessibleModules, m.key) && (m.key !== 'admin' || isAdmin) && (m.key !== 'office' || officeMember))
+  // users and master data are for the system admin only: nobody else sees the tile
+  // the office tile follows its own access (the office's people, and anyone with minutes to write, approve or carry out)
+  const visibleModules = REGULAR_MODULES.filter((m) => (m.key === 'office' ? officeMember : hasModuleAccess(accessibleModules, m.key)) && (m.key !== 'admin' || isAdmin))
   const locked = !isAuthed
   // The bell's items, counted per module so every tile shows its own share of the bell's total.
   const notifications = useNotificationStore((s) => s.items)

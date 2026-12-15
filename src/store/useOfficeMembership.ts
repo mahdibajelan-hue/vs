@@ -12,6 +12,9 @@ export const useOfficeMembership = create<{ member: boolean; askedFor: string | 
     if (get().askedFor === userId) return
     set({ askedFor: userId })
     const { data, error } = await supabase.rpc('ofc_role')
-    set({ member: !error && !!data })
+    if (!error && data) { set({ member: true }); return }
+    // not in the office: the minutes centre is still open to project members, participants and action owners
+    const mn = await supabase.rpc('ofc_mn_access')
+    set({ member: !mn.error && !!mn.data })
   },
 }))
