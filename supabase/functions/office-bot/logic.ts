@@ -315,9 +315,37 @@ export function outboxMarkup(kind: string, p: Record<string, unknown>): Markup |
   return undefined
 }
 
+const faDate = (d: unknown) => { try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tehran' }).format(new Date(`${String(d)}T12:00:00+03:30`)) } catch { return String(d ?? '') } }
+const WHERE_MN = 'در سامانهٔ فرین، «سامانه هوشمند مدیریت دفتر مجری طرح ← صورت‌جلسات و مصوبات»'
+/** messages of the minutes and resolutions centre (staff linked to the bot) */
+export function minutesText(kind: string, p: Record<string, unknown>): string {
+  const code = String(p.code ?? ''), title = String(p.title ?? '')
+  switch (kind) {
+    case 'mn_chair': return [`📝 صورت‌جلسهٔ ${code} برای تأیید شما (رئیس جلسه) فرستاده شد.`, `«${title}»`, '', `برای تأیید یا برگشت: ${WHERE_MN}`].join('\n')
+    case 'mn_returned': return [`↩️ صورت‌جلسهٔ ${code} از رئیس جلسه برگشت خورد.`, `«${title}»`, p.note ? `توضیح: ${p.note}` : '', '', `اصلاح و ارسال دوباره: ${WHERE_MN}`].filter((x, i) => x || i === 3).join('\n')
+    case 'mn_sign': return [p.again ? `⏰ یادآوری: تأیید صورت‌جلسهٔ ${code} هنوز از شما مانده است.` : `✍️ تأیید الکترونیکی صورت‌جلسهٔ ${code} از شما خواسته شده است.`, `«${title}»`,
+      p.due ? `مهلت تأیید: ${faDate(p.due)}` : '', '', `تأیید یا اعلام مخالفت (با ذکر علت): ${WHERE_MN}`].filter((x, i) => x || i === 3).join('\n')
+    case 'mn_published': {
+      const mine = Array.isArray(p.mine) ? (p.mine as { code: string; title: string; due: string | null }[]) : []
+      return [`📣 صورت‌جلسهٔ ${code} نهایی و ابلاغ شد.`, `«${title}»`,
+        ...(mine.length ? ['', 'اقدام‌های به عهدهٔ شما:', ...mine.map((x) => `• ${x.code} — ${x.title}${x.due ? ` (مهلت: ${faDate(x.due)})` : ''}`)] : []),
+        '', `مشاهدهٔ صورت‌جلسه و ثبت پیشرفت: ${WHERE_MN}`].join('\n')
+    }
+    case 'mn_due': {
+      const left = Number(p.left)
+      const when = left < 0 ? `${faNum(-left)} روز از مهلت گذشته است` : left === 0 ? 'مهلت آن امروز است' : `${faNum(left)} روز تا مهلت مانده است`
+      return [left < 0 ? `🔴 اقدام معوق: ${code}` : `⏰ یادآوری اقدام: ${code}`, `«${title}»`, `${when} (${faDate(p.due)}).`, p.follow ? 'شما مسئول پیگیری این مصوبه هستید.' : '', '', `ثبت پیشرفت یا اعلام انجام: ${WHERE_MN}`]
+        .filter((x, i) => x || i === 4).join('\n')
+    }
+    case 'mn_amended': return [`✏️ مصوبهٔ ${code} پس از ابلاغ اصلاح شد.`, `«${title}»`, p.due ? `مهلت تازه: ${faDate(p.due)}` : '', p.reason ? `دلیل: ${p.reason}` : ''].filter(Boolean).join('\n')
+    default: return ''
+  }
+}
+
 /** the message to a requester about their request or meeting (rows of ofc_outbox) */
 export function outboxText(kind: string, p: Record<string, unknown>): string {
   if (kind.startsWith('invite')) return inviteText(kind, p)
+  if (kind.startsWith('mn_')) return minutesText(kind, p)
   const code = String(p.code ?? ''), subject = String(p.subject ?? '')
   const where = [p.location ? `محل: ${p.location}` : '', p.link ? `پیوند جلسه: ${p.link}` : ''].filter(Boolean).join('\n')
   switch (kind) {

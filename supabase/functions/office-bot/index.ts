@@ -255,6 +255,9 @@ Deno.serve(async (req) => {
       if (invErr) console.error('office-bot invites', invErr.message)
       const { error: prepErr } = await db.rpc('ofc_queue_prep')
       if (prepErr) console.error('office-bot prep', prepErr.message)
+      // reminders of the minutes centre: approvals still awaited, actions near or past their deadline
+      const { error: mnErr } = await db.rpc('ofc_mn_queue')
+      if (mnErr) console.error('office-bot minutes', mnErr.message)
       const outbox = await flushOutbox()
       // the timer calls every minute: listen for most of it, so answers go out within seconds
       const read = await listen(started + Math.min(55, Math.max(5, Number(body.listenSec) || 52)) * 1000)

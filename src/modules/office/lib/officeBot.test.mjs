@@ -194,3 +194,18 @@ console.log('office bot invitations: all assertions passed')
   assert.match(b.outboxText('request_approved', { code: 'R-9', subject: 'x', kind: 'session', starts_at: '2026-12-15T06:00:00Z' }), /درخواست جلسهٔ شما/)
 }
 console.log('office bot session requests: all assertions passed')
+
+// ── messages of the minutes and resolutions centre
+{
+  assert.match(b.outboxText('mn_chair', { code: 'ص‌ج-1405-001', title: 'هماهنگی' }), /برای تأیید شما \(رئیس جلسه\)[\s\S]*صورت‌جلسات و مصوبات/)
+  assert.match(b.outboxText('mn_sign', { code: 'X', title: 't', due: '2026-12-20' }), /تأیید الکترونیکی[\s\S]*مهلت تأیید: .*۱۴۰۵/)
+  assert.match(b.outboxText('mn_sign', { code: 'X', title: 't', again: true }), /یادآوری/)
+  const pub = b.outboxText('mn_published', { code: 'X', title: 't', mine: [{ code: 'X/1', title: 'اقدام', due: '2026-12-20' }] })
+  assert.match(pub, /ابلاغ شد[\s\S]*اقدام‌های به عهدهٔ شما[\s\S]*X\/1 — اقدام \(مهلت:/)
+  assert.doesNotMatch(b.outboxText('mn_published', { code: 'X', title: 't', mine: [] }), /به عهدهٔ شما/)
+  assert.match(b.outboxText('mn_due', { code: 'X/1', title: 't', due: '2026-12-20', left: -2 }), /اقدام معوق[\s\S]*۲ روز از مهلت گذشته/)
+  assert.match(b.outboxText('mn_due', { code: 'X/1', title: 't', due: '2026-12-20', left: 0 }), /مهلت آن امروز است/)
+  assert.match(b.outboxText('mn_returned', { code: 'X', title: 't', note: 'بند ۲' }), /برگشت خورد[\s\S]*توضیح: بند ۲/)
+  assert.equal(b.outboxText('mn_unknown', {}), '')
+}
+console.log('office bot minutes messages: all assertions passed')
