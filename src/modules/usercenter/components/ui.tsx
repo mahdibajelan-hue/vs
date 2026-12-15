@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Check, Info, X } from 'lucide-react'
 import { Modal } from '../../../components/common/Modal'
@@ -116,17 +116,61 @@ export function useDismiss(open: boolean, onClose: () => void) {
 }
 
 /** A trigger + anchored menu. `children` is rendered inside the popover and receives a close callback. */
+/**
+ * A small menu under (or, near the bottom of the screen, above) its trigger. It is drawn over the page (a portal with a
+ * fixed position) so a card that hides its overflow, like the user's header card, cannot cut it off.
+ */
 export function Popover({ trigger, children, align = 'end', label }: { trigger: (p: { open: boolean; toggle: () => void }) => ReactNode; children: (close: () => void) => ReactNode; align?: 'start' | 'end'; label?: string }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
-  const ref = useDismiss(open, close)
+  const anchor = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' })
+
+  // closes on a press outside both the trigger and the menu, and on Escape
+  useEffect(() => {
+    if (!open) return
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent) { if (e.key === 'Escape') close(); return }
+      const t = e.target as Node
+      if (!anchor.current?.contains(t) && !menu.current?.contains(t)) close()
+    }
+    document.addEventListener('pointerdown', off)
+    document.addEventListener('keydown', off)
+    return () => { document.removeEventListener('pointerdown', off); document.removeEventListener('keydown', off) }
+  }, [open, close])
+
+  // placed by the trigger; flipped above it when there is no room below, and kept inside the screen
+  useLayoutEffect(() => {
+    if (!open) { setPos({ visibility: 'hidden' }); return }
+    const place = () => {
+      const a = anchor.current?.getBoundingClientRect(), m = menu.current
+      if (!a || !m) return
+      const w = m.offsetWidth, h = m.offsetHeight, gap = 6, pad = 8
+      const below = window.innerHeight - a.bottom - gap - pad, above = a.top - gap - pad
+      const up = h > below && above > below
+      const room = Math.max(120, up ? above : below)
+      const top = up ? Math.max(pad, a.top - gap - Math.min(h, room)) : a.bottom + gap
+      let left = align === 'end' ? a.left : a.right - w
+      left = Math.min(Math.max(pad, left), window.innerWidth - w - pad)
+      setPos({ top, left, maxHeight: room, overflowY: h > room ? 'auto' : undefined, transformOrigin: up ? 'bottom' : 'top' })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [open, align])
+
   return (
-    <div ref={ref} className="relative inline-flex">
+    <div ref={anchor} className="relative inline-flex">
       {trigger({ open, toggle: () => setOpen((v) => !v) })}
-      {open && (
-        <div className="uc-pop" role="menu" aria-label={label} style={{ top: 'calc(100% + 6px)', [align === 'end' ? 'left' : 'right']: 0 }}>
-          {children(close)}
-        </div>
+      {open && createPortal(
+        <div className="uc-root" dir="rtl" style={{ display: 'contents' }}>
+          <div ref={menu} className="uc-pop" role="menu" aria-label={label} style={{ position: 'fixed', zIndex: 1000, ...pos }}>
+            {children(close)}
+          </div>
+        </div>,
+        document.body,
       )}
     </div>
   )
