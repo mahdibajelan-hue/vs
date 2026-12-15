@@ -55,3 +55,54 @@ const restFetch = createRestFetch((input, init) => fetch(input, init), {
 })
 
 export const supabase = createClient(url ?? 'https://placeholder.supabase.co', anonKey ?? 'placeholder-anon-key', { global: { fetch: restFetch } })
+
+// A server function that answers with an error reaches the pages as «Edge Function returned a non-2xx status code»,
+// which says neither which function nor why. Every call now carries the function's own reason (its JSON «error» or
+// «message», else the start of its text), the function's name and the status. The reply itself stays unread, so the
+// pages that read the reason themselves (error.context.json()) still can.
+const FN_STATUS: Record<number, string> = {
+  401: 'نشست شما معتبر نیست؛ یک بار خارج و دوباره وارد شوید',
+  403: 'اجازهٔ این کار را ندارید',
+  404: 'این سرویس روی سرور نصب نیست',
+  500: 'خطای داخلی سرویس',
+  502: 'سرویس پاسخ درستی نداد',
+  503: 'سرویس موقتاً در دسترس نیست؛ چند لحظه بعد دوباره تلاش کنید',
+  504: 'پاسخ سرویس طول کشید؛ دوباره تلاش کنید',
+}
+export function describeFunctionError(fn: string, status: number, reason: string): string {
+  const why = reason.trim() || FN_STATUS[status] || 'خطای ناشناخته'
+  return `${why} (سرویس ${fn}، کد ${status})`
+}
+/** the functions client with the reason added to its errors (supabase-js makes a new client on every `supabase.functions`) */
+function withReasons<T extends { invoke: (fn: string, options?: never) => Promise<{ data: unknown; error: unknown }> }>(client: T): T {
+  const rawInvoke = client.invoke.bind(client)
+  client.invoke = (async (fn: string, options?: never) => {
+    const res = await rawInvoke(fn, options)
+    const err = res.error as (Error & { context?: Response; name?: string }) | null
+    if (!err) return res
+    const reply = err.context
+    if (reply && typeof reply.clone === 'function' && typeof reply.status === 'number') {
+      let reason = ''
+      try {
+        const text = await reply.clone().text()
+        try { const j = JSON.parse(text) as { error?: unknown; message?: unknown; msg?: unknown }; reason = String(j.error ?? j.message ?? j.msg ?? '') } catch { reason = /<html/i.test(text) ? '' : text.slice(0, 200) }
+      } catch { /* the reply could not be read again */ }
+      err.message = describeFunctionError(fn, reply.status, reason)
+    } else if (err.name === 'FunctionsFetchError' || err.name === 'FunctionsRelayError') {
+      err.message = `ارتباط با سرویس ${fn} برقرار نشد (سرویس روی سرور در دسترس نیست یا اینترنت قطع است)؛ دوباره تلاش کنید.`
+    }
+    return res
+  }) as T['invoke']
+  return client
+}
+{
+  let proto: object | null = Object.getPrototypeOf(supabase)
+  let desc: PropertyDescriptor | undefined
+  while (proto && !(desc = Object.getOwnPropertyDescriptor(proto, 'functions'))) proto = Object.getPrototypeOf(proto)
+  if (desc?.get) {
+    const get = desc.get
+    Object.defineProperty(supabase, 'functions', { configurable: true, get() { return withReasons(get.call(this)) } })
+  } else if (desc) {
+    withReasons((supabase as unknown as { functions: Parameters<typeof withReasons>[0] }).functions)
+  }
+}
