@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Link2, Loader2, MessageCircle, Send, Unlink, X } from 'lucide-react'
 import { baleLink, baleNewCode, baleStatus, baleTest, baleUnlink, type BaleStatus } from '../../repo/travelRepo'
 import { useMissionStore } from '../../store/useMissionStore'
+import { openOnClick } from '../../../../lib/openOnClick'
 
 /**
  * Link the signed-in user's Bale account to the missions module, once: a one-time code opens the bot
@@ -14,19 +15,38 @@ export function BaleConnect({ compact, onChange }: { compact?: boolean; onChange
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // the Bale link, when the browser did not let us open it by itself: shown as a button to tap
+  const [openUrl, setOpenUrl] = useState('')
+  const poll = useRef<number | null>(null)
+  useEffect(() => () => { if (poll.current) window.clearInterval(poll.current) }, [])
   // without the function on the server (or before an update reaches it) the full card says so; the reminder stays hidden
   useEffect(() => { baleStatus().then(setSt).catch(() => setSt(compact ? null : { configured: false, bot: 'igedc_mission_bot', linked: false, baleName: '' })) }, [compact])
   if (!st || (!st.configured && compact) || (compact && st.linked)) return null
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setMsg(null); try { await fn() } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }) } finally { setBusy(false) } }
+  const done = (baleName: string) => {
+    if (poll.current) { window.clearInterval(poll.current); poll.current = null }
+    setSt((s) => (s ? { ...s, linked: true, baleName } : s)); setCode(''); setOpenUrl(''); setMsg({ ok: true, text: 'حساب بله وصل شد.' }); onChange?.(true)
+  }
+  // the tab opens during the click (a tab opened after the server answers is blocked by the browser), then goes to Bale
   const start = () => run(async () => {
-    const c = await baleNewCode()
+    const tab = openOnClick('در حال باز کردن بله…')
+    let c = ''
+    try { c = await baleNewCode() } catch (e) { tab.cancel(); throw e }
     setCode(c)
-    window.open(`https://ble.ir/${st.bot}?start=${c}`, '_blank', 'noopener')
+    const url = `https://ble.ir/${st.bot}?start=${c}`
+    setOpenUrl(tab.go(url) ? '' : url)
+    // keep checking for three minutes, so the card turns green by itself after «شروع» in Bale
+    let n = 0
+    if (poll.current) window.clearInterval(poll.current)
+    poll.current = window.setInterval(async () => {
+      if (++n > 36) { window.clearInterval(poll.current!); poll.current = null; return }
+      try { const r = await baleLink(); if (r.linked) done(r.baleName) } catch { /* try again */ }
+    }, 5000)
   })
   const check = () => run(async () => {
     const r = await baleLink()
-    if (r.linked) { setSt({ ...st, linked: true, baleName: r.baleName }); setCode(''); setMsg({ ok: true, text: 'حساب بله وصل شد.' }); onChange?.(true) }
+    if (r.linked) done(r.baleName)
     else setMsg({ ok: false, text: 'هنوز پیامی از شما در ربات نرسیده است. در بله «شروع» را بزنید (یا پیام زیر را بفرستید) و دوباره بررسی کنید.' })
   })
 
@@ -49,7 +69,8 @@ export function BaleConnect({ compact, onChange }: { compact?: boolean; onChange
           <button className="ms-btn ms-btn-primary ms-btn-sm" disabled={busy} onClick={start}><Link2 size={13} aria-hidden /> اتصال به بله</button>
         )}
       </div>
-      {code && !st.linked && <p className="ms-muted text-[11.5px] leading-6">اگر بله باز نشد، در بله ربات <b dir="ltr">@{st.bot}</b> را پیدا کنید و این پیام را بفرستید: <b dir="ltr" className="select-all">/start {code}</b> (تا ۳۰ دقیقه معتبر است)</p>}
+      {openUrl && !st.linked && <a className="ms-btn ms-btn-primary ms-btn-sm self-start" href={openUrl} target="_blank" rel="noopener noreferrer"><MessageCircle size={13} aria-hidden /> باز کردن بله و زدن «شروع»</a>}
+      {code && !st.linked && <p className="ms-muted text-[11.5px] leading-6">پس از زدن «شروع» در بله، اتصال خودکار بررسی می‌شود. اگر بله باز نشد، در بله ربات <b dir="ltr">@{st.bot}</b> را پیدا کنید و این پیام را بفرستید: <b dir="ltr" className="select-all">/start {code}</b> (تا ۳۰ دقیقه معتبر است)</p>}
       {msg && <p role={msg.ok ? 'status' : 'alert'} className="text-[12px]" style={{ color: msg.ok ? 'var(--ms-good)' : 'var(--ms-bad)' }}>{msg.text}</p>}
     </div>
   )

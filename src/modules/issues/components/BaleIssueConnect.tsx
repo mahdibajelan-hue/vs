@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Link2, Loader2, MessageCircle, Send, Unlink } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
+import { openOnClick } from '../../../lib/openOnClick'
 
 interface BaleState { configured: boolean; bot: string; linked: boolean; baleName: string }
 
@@ -25,20 +26,24 @@ export function BaleIssueConnect({ onLinked }: { onLinked?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const poll = useRef<number | null>(null)
+  const [openUrl, setOpenUrl] = useState('')
   useEffect(() => { call('bale_status').then(setSt).catch(() => setSt({ configured: false, bot: '', linked: false, baleName: '' })) }, [])
   useEffect(() => () => { if (poll.current) window.clearInterval(poll.current) }, [])
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setMsg(null); try { await fn() } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }) } finally { setBusy(false) } }
   const linked = (s: BaleState) => {
     if (poll.current) { window.clearInterval(poll.current); poll.current = null }
-    setSt(s); setCode(''); setMsg({ ok: true, text: 'حساب بله وصل شد؛ هشدارها از این پس در بله هم فرستاده می‌شود.' }); onLinked?.()
+    setSt(s); setCode(''); setOpenUrl(''); setMsg({ ok: true, text: 'حساب بله وصل شد؛ هشدارها از این پس در بله هم فرستاده می‌شود.' }); onLinked?.()
   }
   const start = () => run(async () => {
+    // the tab opens during the click (a tab opened after the server answers is blocked by the browser), then goes to Bale
+    const tab = openOnClick('در حال باز کردن بله…')
     const { data, error } = await supabase.rpc('im_bale_new_code')
-    if (error || !data) throw new Error('کد اتصال ساخته نشد.')
+    if (error || !data) { tab.cancel(); throw new Error('کد اتصال ساخته نشد.') }
     const c = String(data)
     setCode(c)
-    window.open(`https://ble.ir/${st!.bot}?start=${c}`, '_blank', 'noopener')
+    const url = `https://ble.ir/${st!.bot}?start=${c}`
+    setOpenUrl(tab.go(url) ? '' : url)
     // keep checking for three minutes, so the card turns green by itself after «شروع»
     let n = 0
     if (poll.current) window.clearInterval(poll.current)
@@ -75,7 +80,8 @@ export function BaleIssueConnect({ onLinked }: { onLinked?: () => void }) {
           <button className="im-btn im-btn-primary im-btn-sm" disabled={busy || !st.bot} onClick={start}><Link2 size={13} aria-hidden /> اتصال به بله</button>
         )}
       </div>
-      {code && !st.linked && <div className="im-helper">اگر بله باز نشد، در بله ربات <b dir="ltr">@{st.bot}</b> را پیدا کنید و این پیام را بفرستید: <b dir="ltr" style={{ userSelect: 'all' }}>/start {code}</b> (تا ۳۰ دقیقه معتبر است)</div>}
+      {openUrl && !st.linked && <a className="im-btn im-btn-primary im-btn-sm" style={{ alignSelf: 'flex-start' }} href={openUrl} target="_blank" rel="noopener noreferrer"><MessageCircle size={13} aria-hidden /> باز کردن بله و زدن «شروع»</a>}
+      {code && !st.linked && <div className="im-helper">پس از زدن «شروع» در بله، اتصال خودکار بررسی می‌شود. اگر بله باز نشد، در بله ربات <b dir="ltr">@{st.bot}</b> را پیدا کنید و این پیام را بفرستید: <b dir="ltr" style={{ userSelect: 'all' }}>/start {code}</b> (تا ۳۰ دقیقه معتبر است)</div>}
       {msg && <div role={msg.ok ? 'status' : 'alert'} className="im-helper" style={{ color: msg.ok ? 'var(--im-mint)' : 'var(--im-coral)' }}>{msg.text}</div>}
     </div>
   )

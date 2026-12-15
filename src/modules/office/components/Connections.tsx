@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CalendarRange, Check, ExternalLink, Link2, Loader2, MessageCircle, RefreshCw, Unlink } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useOfficeStore } from '../store/useOfficeStore'
+import { openOnClick } from '../../../lib/openOnClick'
 import { dateTimeFa, numFa } from '../lib/labels'
 
 interface BaleState { configured: boolean; bot: string; linked: boolean; bale_name: string | null; staff_linked: number; requests_via_bale: number; last_tick: string | null }
@@ -69,16 +70,20 @@ export function Connections() {
     try { await fn(); if (ok) setMsg({ ok }); await load() } catch (e) { setMsg({ err: fa(e) }) } finally { setBusy(null) }
   }
 
+  const [openUrl, setOpenUrl] = useState('')
   const linkBale = () => run('bale', async () => {
     if (!bale?.bot) throw new Error('bot_not_configured')
+    // the tab opens during the click (a tab opened after the server answers is blocked by the browser), then goes to Bale
+    const tab = openOnClick('در حال باز کردن بله…')
     const { data: code, error } = await supabase.rpc('ofc_bale_new_code')
-    if (error) throw error
-    window.open(`https://ble.ir/${bale.bot}?start=${code}`, '_blank', 'noopener')
+    if (error) { tab.cancel(); throw error }
+    const url = `https://ble.ir/${bale.bot}?start=${code}`
+    setOpenUrl(tab.go(url) ? '' : url)
     // the bot reads «/start <code>» on its next tick; check a few times
     for (let i = 0; i < 12; i++) {
       await new Promise((r) => setTimeout(r, 5000))
       const r = await invoke<{ linked: boolean }>('office-bot', { action: 'link' }).catch(() => ({ linked: false }))
-      if (r.linked) { setMsg({ ok: 'حساب بلهٔ شما وصل شد ✅' }); return }
+      if (r.linked) { setOpenUrl(''); setMsg({ ok: 'حساب بلهٔ شما وصل شد ✅' }); return }
     }
     throw new Error('در بله دکمهٔ «شروع» را بزنید و دوباره «بررسی اتصال» را امتحان کنید.')
   })
@@ -90,6 +95,7 @@ export function Connections() {
         <button type="button" className="ofc-btn is-ghost" onClick={() => void load()} aria-label="به‌روزرسانی وضعیت"><RefreshCw size={14} /></button></div>
       {msg.ok && <p className="ofc-ok" role="status">{msg.ok}</p>}
       {msg.err && <p className="ofc-err" role="alert">{msg.err}</p>}
+      {openUrl && <a className="ofc-btn is-primary" style={{ justifySelf: 'start' }} href={openUrl} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} /> باز کردن بله و زدن «شروع»</a>}
       <div className="ofc-conn">
         <div className="ofc-conn-card">
           <div className="ofc-conn-row"><MessageCircle size={18} aria-hidden />
