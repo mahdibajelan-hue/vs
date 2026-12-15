@@ -4,7 +4,7 @@ import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { at, conflictPairs, dayKey, hm, missionOn } from '../lib/schedule'
 import { MEETING_STATUS, URGENCY, dateFa, kindColor, daysFromToday, numFa, spanFa, timeFa } from '../lib/labels'
 import { printAgenda } from '../lib/officeExport'
-import { Chip } from '../components/ui'
+import { Chip, CountUp } from '../components/ui'
 
 type Kind = 'request' | 'meeting' | 'item'
 type Act = { label: string; tone?: 'ok' | 'ghost'; run: () => Promise<unknown> }
@@ -50,7 +50,7 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
     const out: Attention[] = []
     for (const r of st.requests) {
       if (r.status === 'new') out.push({ key: 'r' + r.id, kind: 'request', id: r.id, tone: r.urgency === 'urgent' ? 'bad' : 'info', title: `${r.requester_name}: ${r.subject}`, sub: `درخواست تازه${r.channel === 'bale' ? ' از بله' : ''} · ${URGENCY[r.urgency].fa}`,
-        acts: !boss && r.kind === 'meeting' ? [{ label: 'برای تصمیم مجری', run: () => st.saveRequest({ id: r.id, status: 'awaiting_decision' }) }] : undefined })
+        acts: !boss && (r.kind === 'meeting' || r.kind === 'session') ? [{ label: 'برای تصمیم مجری', run: () => st.saveRequest({ id: r.id, status: 'awaiting_decision' }) }] : undefined })
       else if (r.status === 'awaiting_decision' && !r.meeting_id) out.push({ key: 'r' + r.id, kind: 'request', id: r.id, tone: 'warn', title: `${r.requester_name}: ${r.subject}`, sub: boss ? 'منتظر تصمیم شما' : 'منتظر تصمیم مجری طرح' })
     }
     // one line per recurring series, not one per occurrence
@@ -139,7 +139,7 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
                 <li key={m.id} className={`${past ? 'is-past' : ''} ${isLive ? 'is-live' : ''}`} style={{ ['--i' as string]: i }}>
                   <button type="button" onClick={() => onOpen('meeting', m.id)}>
                     <span className="ofc-agenda-t ofc-num">{m.all_day ? 'تمام روز' : <>{timeFa(m.starts_at)}<small>{timeFa(m.ends_at)}</small></>}</span>
-                    <span className="ofc-agenda-b"><b>{m.confidential && <Lock size={11} aria-hidden />}{m.title}</b><small>{[m.location || (m.online_link ? 'برخط' : ''), m.participants].filter(Boolean).join(' · ')}</small></span>
+                    <span className="ofc-agenda-b"><b>{m.confidential && <Lock size={11} aria-hidden />}{m.title}</b><small>{[m.location || (m.online_link ? 'برخط' : ''), m.chair ? `رئیس: ${m.chair}` : m.participants].filter(Boolean).join(' · ')}</small></span>
                     <Chip label={isLive ? 'در حال برگزاری' : MEETING_STATUS[m.status].fa} c={isLive ? '#0ea5e9' : MEETING_STATUS[m.status].c} />
                   </button>
                 </li>
@@ -194,7 +194,7 @@ function Stat({ icon: I, hue, label, value, sub, tone, onClick, i }: { icon: typ
     <button type="button" className={`ofc-kpi ofc-enter ${tone ? `is-${tone}` : ''}`} data-h={hue} style={{ ['--i' as string]: i }} onClick={onClick}>
       <span className="ofc-kpi-ico"><I size={16} aria-hidden /></span>
       <small>{label}</small>
-      <b className="ofc-num">{numFa(value)}</b>
+      <b className="ofc-num"><CountUp value={value} format={numFa} /></b>
       <span className="ofc-kpi-sub">{sub}</span>
     </button>
   )

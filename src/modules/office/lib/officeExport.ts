@@ -17,9 +17,9 @@ export function rowsFor(table: Table, rows: (OfcRequest | OfcMeeting | OfcItem)[
         r.requester_phone, r.subject, URGENCY[r.urgency]?.fa, MODE[r.meeting_mode], REQUEST_STATUS[r.status]?.fa, r.decision_note || r.referred_to])]
   }
   if (table === 'meetings') {
-    return [['کد', 'عنوان', 'نوع', 'تاریخ', 'شروع', 'پایان', 'محل / پیوند', 'شرکت‌کنندگان', 'وضعیت', 'زمان اولیه', 'دلیل تغییر', 'نتیجه'],
+    return [['کد', 'عنوان', 'نوع', 'تاریخ', 'شروع', 'پایان', 'محل / پیوند', 'رئیس جلسه', 'دبیر جلسه', 'وضعیت', 'زمان اولیه', 'دلیل تغییر', 'نتیجه'],
       ...(rows as OfcMeeting[]).map((m) => [m.code, m.confidential ? 'وقت محرمانه' : m.title, MEETING_KIND[m.kind], jalaliFileDate(dayKey(new Date(m.starts_at))),
-        m.all_day ? 'تمام روز' : time(m.starts_at), m.all_day ? '' : time(m.ends_at), m.location || m.online_link, m.confidential ? '' : m.participants,
+        m.all_day ? 'تمام روز' : time(m.starts_at), m.all_day ? '' : time(m.ends_at), m.location || m.online_link, m.confidential ? '' : (m.chair ?? ''), m.confidential ? '' : (m.secretary ?? ''),
         MEETING_STATUS[m.status]?.fa, m.original_starts_at ? `${jalaliFileDate(dayKey(new Date(m.original_starts_at)))} ${time(m.original_starts_at)}` : '', m.change_reason, m.confidential ? '' : m.outcome])]
   }
   return [['کد', 'عنوان', 'دسته', 'اولویت', 'مسئول', 'مهلت', 'وضعیت', 'نتیجه', 'تاریخ بستن'],
@@ -27,7 +27,7 @@ export function rowsFor(table: Table, rows: (OfcRequest | OfcMeeting | OfcItem)[
       ITEM_STATUS[i.status]?.fa, i.result, i.closed_at ? jalaliFileDate(dayKey(new Date(i.closed_at))) : ''])]
 }
 
-const TITLE: Record<Table, string> = { requests: 'تماس‌ها و درخواست‌های ملاقات', meetings: 'جلسات و تعهدات مجری طرح', items: 'امور مهم و اقدامات قابل پیگیری' }
+const TITLE: Record<Table, string> = { requests: 'تماس‌ها و درخواست‌های ملاقات و جلسه', meetings: 'جلسات و تعهدات مجری طرح', items: 'امور مهم و اقدامات قابل پیگیری' }
 
 export async function exportExcel(table: Table, rows: (OfcRequest | OfcMeeting | OfcItem)[]): Promise<void> {
   await downloadWorkbook(`${TITLE[table]}-${jalaliFileDate(dayKey(new Date()))}.xlsx`, { [TITLE[table]]: rowsFor(table, rows) })
@@ -64,7 +64,7 @@ h1{font-size:17px;margin:0 0 4px}.m{border-bottom:1px solid #ddd;padding:8px 0;d
 .t{font-weight:800}.s{color:#666;font-size:11px}.w{background:#fff7e6;border:1px solid #f0c36d;padding:6px 8px;border-radius:6px;margin:6px 0}</style></head><body>
 <h1>برنامهٔ مجری طرح · ${esc(dateFa(day))}</h1>${missionsText ? `<div class="w">${esc(missionsText)}</div>` : ''}
 ${list.length ? list.map((m) => `<div class="m"><div class="t">${esc(spanFa(m.starts_at, m.ends_at, m.all_day).split(' ').slice(1).join(' ') || 'تمام روز')}</div><div><b>${esc(m.confidential ? 'وقت محرمانه' : m.title)}</b>
-<div class="s">${esc([MEETING_STATUS[m.status]?.fa, m.location, m.confidential ? '' : m.participants].filter(Boolean).join(' · '))}</div></div></div>`).join('') : '<p>جلسه‌ای ثبت نشده است.</p>'}
+<div class="s">${esc([MEETING_STATUS[m.status]?.fa, m.location, m.confidential || !m.chair ? '' : `رئیس جلسه: ${m.chair}`, m.confidential || !m.secretary ? '' : `دبیر: ${m.secretary}`].filter(Boolean).join(' · '))}</div></div></div>`).join('') : '<p>جلسه‌ای ثبت نشده است.</p>'}
 <p class="s">چاپ: ${esc(dateTimeFa(new Date().toISOString()))}</p></body></html>`
   return openPrintDocument(html, { print: true })
 }

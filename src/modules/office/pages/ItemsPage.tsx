@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { FileSpreadsheet, Plus, Printer } from 'lucide-react'
+import { ClipboardList, FileSpreadsheet, Plus, Printer, SearchX } from 'lucide-react'
 import { useOfficeStore } from '../store/useOfficeStore'
 import { ITEM_CATEGORY, ITEM_STATUS, PRIORITY, dateFa, daysFromToday, numFa } from '../lib/labels'
 import { exportExcel, printTable } from '../lib/officeExport'
-import { Chip } from '../components/ui'
+import { Chip, EmptyArt } from '../components/ui'
 
 const OPEN = new Set(['open', 'in_progress', 'waiting'])
 const RANK = { critical: 0, high: 1, normal: 2, low: 3 } as const
@@ -43,7 +43,7 @@ export function ItemsPage({ onOpen, onNew }: { onOpen: (id: string) => void; onN
         </div>
       </div>
       {rows.length === 0 ? (
-        <div className="ofc-empty"><b>{st.items.length ? 'موردی با این فیلتر نیست' : 'هنوز موردی برای پیگیری ثبت نشده'}</b><p>نامه‌ها، تصمیم‌ها و تعهدهایی که مجری طرح باید پیگیری کند را با مهلت و مسئول ثبت کنید.</p>
+        <div className="ofc-empty"><EmptyArt icon={st.items.length ? SearchX : ClipboardList} /><b>{st.items.length ? 'موردی با این فیلتر نیست' : 'هنوز موردی برای پیگیری ثبت نشده'}</b><p>نامه‌ها، تصمیم‌ها و تعهدهایی که مجری طرح باید پیگیری کند را با مهلت و مسئول ثبت کنید.</p>
           <button type="button" className="ofc-btn is-primary" onClick={onNew}><Plus size={15} /> ثبت نخستین مورد</button></div>
       ) : (
         <div className="ofc-table-wrap">

@@ -13,7 +13,7 @@ export type Step =
   | 'm_subject' | 'm_mode' | 'm_time' | 'm_confirm' // meeting request
   | 'c_phone' | 'c_subject' | 'c_time' | 'c_confirm' // phone call back
   | 'g_text' | 'g_confirm'                          // message to the office
-export type Kind = 'meeting' | 'call_back' | 'message'
+export type Kind = 'meeting' | 'session' | 'call_back' | 'message'
 export interface Profile { name?: string; org?: string; role?: string; phone?: string | null }
 export interface Draft { kind?: Kind; subject?: string; mode?: 'in_person' | 'online' | 'phone'; time?: string | null; editing?: boolean; one?: boolean }
 export type Markup = { keyboard: { text: string; request_contact?: boolean }[][]; resize_keyboard: true; one_time_keyboard?: boolean; is_persistent?: boolean } | { remove_keyboard: true } | { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] }
@@ -59,20 +59,21 @@ export function faTime(iso: string): string {
 }
 
 const MODE_FA: Record<string, string> = { in_person: 'حضوری', online: 'برخط (آنلاین)', phone: 'تلفنی' }
-const KIND_FA: Record<Kind, string> = { meeting: 'درخواست ملاقات', call_back: 'درخواست تماس تلفنی', message: 'پیام به دفتر' }
+const KIND_FA: Record<Kind, string> = { meeting: 'درخواست ملاقات', session: 'درخواست جلسه', call_back: 'درخواست تماس تلفنی', message: 'پیام به دفتر' }
 const CANCEL = /^(\/cancel|انصراف|لغو|بازگشت|↩️ بازگشت به منو|بازگشت به منو)$/
 const SKIP = /^(بدون شماره|فرقی نمی‌کند|فرقی نمیکند|رد کردن|-)$/
 
 /** the menu buttons (a keyboard that stays under the message box) */
 export const MENU = {
   meeting: '📅 درخواست ملاقات',
+  session: '👥 درخواست جلسه',
   call: '📞 درخواست تماس تلفنی',
   track: '🔎 پیگیری درخواست‌های من',
   message: '✉️ پیام به دفتر',
   profile: '👤 مشخصات من',
 } as const
 export const BACK = '↩️ بازگشت به منو'
-export const menuMarkup = (): Markup => ({ keyboard: [[{ text: MENU.meeting }, { text: MENU.call }], [{ text: MENU.track }, { text: MENU.message }], [{ text: MENU.profile }]], resize_keyboard: true, is_persistent: true })
+export const menuMarkup = (): Markup => ({ keyboard: [[{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]], resize_keyboard: true, is_persistent: true })
 const keyboard = (rows: string[][], contact = false): Markup => ({
   keyboard: rows.map((r, ri) => r.map((text, i) => (contact && ri === 0 && i === 0 ? { text, request_contact: true } : { text }))),
   resize_keyboard: true, one_time_keyboard: true,
@@ -96,7 +97,7 @@ export function summary(kind: Kind, d: Draft, p: Profile): string {
     `${KIND_FA[kind]}:`,
     `• از طرف: ${p.name}${p.org ? `، ${p.org}` : ''}`,
     `• ${kind === 'message' ? 'متن' : 'موضوع'}: ${d.subject}`,
-    kind === 'meeting' ? `• نحوهٔ ملاقات: ${MODE_FA[d.mode ?? 'in_person']}` : '',
+    kind === 'meeting' || kind === 'session' ? `• نحوهٔ ${kind === 'session' ? 'برگزاری' : 'ملاقات'}: ${MODE_FA[d.mode ?? 'in_person']}` : '',
     kind === 'call_back' ? `• شمارهٔ تماس: ${p.phone ? faNum(p.phone) : '-'}` : '',
     kind !== 'message' ? `• زمان مناسب شما: ${d.time || 'فرقی نمی‌کند'}` : '',
   ].filter(Boolean).join('\n')
@@ -114,6 +115,7 @@ const PHONE_KB = (skip = true) => keyboard(skip ? [['📱 ارسال شماره�
 /** the start of a flow chosen from the menu */
 function startFlow(choice: keyof typeof MENU, p: Profile): Turn {
   if (choice === 'meeting') return { step: 'm_subject', draft: { kind: 'meeting' }, reply: 'موضوع ملاقات را در یک یا دو جمله بنویسید.', markup: withBack() }
+  if (choice === 'session') return { step: 'm_subject', draft: { kind: 'session' }, reply: 'موضوع جلسه را در یک یا دو جمله بنویسید.\n(مدعوین، رئیس و دبیر جلسه را دفتر مجری طرح مشخص می‌کند.)', markup: withBack() }
   if (choice === 'call') {
     if (!p.phone) return { step: 'c_phone', draft: { kind: 'call_back' }, reply: 'برای تماس، شمارهٔ شما لازم است. با دکمهٔ زیر بفرستید یا بنویسید.', markup: PHONE_KB(false) }
     return { step: 'c_subject', draft: { kind: 'call_back' }, reply: `دفتر با شمارهٔ ${faNum(p.phone)} تماس می‌گیرد. موضوع تماس چیست؟`, markup: withBack() }
@@ -169,7 +171,7 @@ export function converse(step: Step, draft: Draft, profile: Profile, input: { te
 
     case 'm_subject':
       if (text.length < 5) return { step, draft, reply: 'موضوع را کمی کامل‌تر بنویسید تا دفتر بتواند وقت مناسب بدهد.' }
-      return { step: 'm_mode', draft: { ...draft, subject: text.slice(0, 600) }, reply: 'ملاقات به چه صورت باشد؟', markup: withBack([['حضوری', 'برخط (آنلاین)', 'تلفنی']]) }
+      return { step: 'm_mode', draft: { ...draft, subject: text.slice(0, 600) }, reply: draft.kind === 'session' ? 'جلسه به چه صورت برگزار شود؟' : 'ملاقات به چه صورت باشد؟', markup: withBack([['حضوری', 'برخط (آنلاین)', 'تلفنی']]) }
     case 'm_mode': {
       const mode = /برخط|آنلاین|online/i.test(text) ? 'online' : /تلفن/.test(text) ? 'phone' : /حضور/.test(text) ? 'in_person' : null
       if (!mode) return { step, draft, reply: 'یکی از گزینه‌ها را انتخاب کنید: حضوری، برخط یا تلفنی.', markup: withBack([['حضوری', 'برخط (آنلاین)', 'تلفنی']]) }
@@ -177,8 +179,8 @@ export function converse(step: Step, draft: Draft, profile: Profile, input: { te
     }
     case 'm_time': case 'c_time': {
       const d = { ...draft, time: SKIP.test(text) ? null : text.slice(0, 200) }
-      const kind = step === 'm_time' ? 'meeting' : 'call_back'
-      return { step: kind === 'meeting' ? 'm_confirm' : 'c_confirm', draft: d, reply: summary(kind, d, profile), markup: CONFIRM }
+      const kind: Kind = step === 'm_time' ? (draft.kind === 'session' ? 'session' : 'meeting') : 'call_back'
+      return { step: step === 'm_time' ? 'm_confirm' : 'c_confirm', draft: d, reply: summary(kind, d, profile), markup: CONFIRM }
     }
 
     case 'c_phone': {
@@ -196,7 +198,7 @@ export function converse(step: Step, draft: Draft, profile: Profile, input: { te
       return { step: 'g_confirm', draft: { ...draft, subject: text.slice(0, 1500) }, reply: summary('message', { ...draft, subject: text.slice(0, 1500) }, profile), markup: CONFIRM }
 
     case 'm_confirm': case 'c_confirm': case 'g_confirm': {
-      const kind: Kind = step === 'm_confirm' ? 'meeting' : step === 'c_confirm' ? 'call_back' : 'message'
+      const kind: Kind = step === 'm_confirm' ? (draft.kind === 'session' ? 'session' : 'meeting') : step === 'c_confirm' ? 'call_back' : 'message'
       if (/^(ثبت|req:submit|بله)$/.test(text)) return { step: 'menu', draft, reply: '', submit: kind, markup: menuMarkup() }
       return { step, draft, reply: `${summary(kind, draft, profile)}\n\nبرای ثبت، دکمهٔ «ثبت» را بزنید.`, markup: CONFIRM }
     }
@@ -285,10 +287,11 @@ export function inviteText(kind: string, p: Record<string, unknown>): string {
         `${name} گرامی، از شما برای شرکت در این جلسه دعوت می‌شود:`,
         `عنوان: ${title}`, `زمان: ${invWhen(p)}`, invWhere(p),
         p.host ? `دعوت‌کننده: دفتر مجری طرح (${p.host})` : 'دعوت‌کننده: دفتر مجری طرح',
+        [p.chair ? `رئیس جلسه: ${p.chair}` : '', p.secretary ? `دبیر جلسه: ${p.secretary}` : ''].filter(Boolean).join(' · '),
         p.agenda ? `دستور جلسه: ${p.agenda}` : '',
         '', prepText(p.mkind as string, p.mode as string, minutesOf(p)), '',
         'لطفاً با دکمه‌های زیر حضور خود را اعلام کنید.',
-      ].filter((x, i) => x || i === 7 || i === 9).join('\n')
+      ].filter((x, i) => x || i === 8 || i === 10).join('\n')
     case 'invite_moved':
       return [`🔁 زمان جلسهٔ «${title}» تغییر کرد.`, `زمان تازه: ${faWhen(String(p.starts_at))}`, invWhere(p), 'لطفاً دوباره حضور خود را اعلام کنید.'].filter(Boolean).join('\n')
     case 'invite_cancelled':
@@ -320,12 +323,12 @@ export function outboxText(kind: string, p: Record<string, unknown>): string {
   switch (kind) {
     case 'request_approved':
       if (p.kind === 'call_back') return [`✅ درخواست تماس شما (${code}) پذیرفته شد.`, `موضوع: ${subject}`, p.starts_at ? `زمان تماس: ${faWhen(String(p.starts_at))}` : 'دفتر مجری طرح به‌زودی با شما تماس می‌گیرد.'].filter(Boolean).join('\n')
-      return [`✅ درخواست ملاقات شما (${code}) پذیرفته شد.`, `موضوع: ${subject}`, p.starts_at ? `زمان: ${faWhen(String(p.starts_at))}` : '', where,
+      return [`✅ ${p.kind === 'session' ? 'درخواست جلسهٔ' : 'درخواست ملاقات'} شما (${code}) پذیرفته شد.`, `موضوع: ${subject}`, p.starts_at ? `زمان: ${faWhen(String(p.starts_at))}` : '', where,
         p.mode === 'phone' ? '' : 'لطفاً چند دقیقه زودتر حاضر باشید.', '', prepText(p.mkind as string, p.mode as string, minutesOf(p))].filter((x, i) => x || i === 5).join('\n')
     case 'meeting_prep':
       return [p.mode === 'phone' ? `⏰ یادآوری تماس (${code})` : `⏰ یادآوری ملاقات (${code})`, `موضوع: ${subject}`, `زمان: ${faWhen(String(p.starts_at))}`, where, '', prepText(p.mkind as string, p.mode as string, minutesOf(p))].filter((x, i) => x || i === 4).join('\n')
     case 'request_rejected':
-      return [`${p.kind === 'call_back' ? 'درخواست تماس' : 'درخواست ملاقات'} شما (${code}) در این زمان امکان‌پذیر نیست.`, p.note ? `توضیح دفتر: ${p.note}` : '', `برای درخواست تازه از منو «${MENU.meeting}» را بزنید.`].filter(Boolean).join('\n')
+      return [`${p.kind === 'call_back' ? 'درخواست تماس' : p.kind === 'session' ? 'درخواست جلسهٔ' : 'درخواست ملاقات'} شما (${code}) در این زمان امکان‌پذیر نیست.`, p.note ? `توضیح دفتر: ${p.note}` : '', `برای درخواست تازه از منو «${MENU.meeting}» را بزنید.`].filter(Boolean).join('\n')
     case 'request_referred':
       return [`درخواست شما (${code}) برای پیگیری به ${p.referred_to ?? 'واحد مربوط'} ارجاع شد.`, p.note ? `توضیح: ${p.note}` : ''].filter(Boolean).join('\n')
     case 'request_closed':

@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarClock, Check, CheckCircle2, Loader2, Sparkles, X
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { findConflicts, suggestSlots, type Recurrence } from '../lib/schedule'
-import { MEETING_KIND, MEETING_STATUS, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
+import { MEETING_KIND, MEETING_STATUS, REQ_KIND, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
 import { Attachment, Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
 import { Invitees, inviteeProblem, normPhone, rowsFrom, sameInvitees, type InviteeRow } from './Invitees'
 
@@ -29,7 +29,7 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
     title: base.title ?? '', kind: base.kind ?? 'external', location: base.location ?? '', online_link: base.online_link ?? '',
     start: toLocalInput(startDefault), end: toLocalInput(base.ends_at ?? new Date(new Date(startDefault).getTime() + 60 * 60000).toISOString()),
     all_day: base.all_day ?? false, confidential: base.confidential ?? false, free_in_mission: base.free_in_mission ?? false,
-    participants: base.participants ?? '', agenda: base.agenda ?? '', notes: base.notes ?? '', outcome: base.outcome ?? '',
+    chair: base.chair ?? '', secretary: base.secretary ?? '', agenda: base.agenda ?? '', notes: base.notes ?? '', outcome: base.outcome ?? '',
     attachment_path: base.attachment_path ?? null as string | null, change_reason: '',
   })
   const savedInv = useMemo(() => rowsFrom(meeting ? st.invites.filter((i) => i.meeting_id === meeting.id) : []), [st.invites, meeting])
@@ -41,6 +41,7 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
   const [err, setErr] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [propose, setPropose] = useState<null | 'move' | 'cancel'>(null)
+  const isSession = !!meeting?.request_id && st.requests.find((q) => q.id === meeting.request_id)?.kind === 'session'
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }))
   const startsAt = fromLocalInput(f.start), endsAt = fromLocalInput(f.end)
   const durMin = startsAt && endsAt ? Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60000) : 60
@@ -64,7 +65,7 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
     starts_at: f.all_day ? new Date(new Date(startsAt).setHours(0, 0, 0, 0)).toISOString() : startsAt,
     ends_at: f.all_day ? new Date(new Date(startsAt).setHours(23, 59, 0, 0)).toISOString() : endsAt,
     all_day: f.all_day, confidential: f.confidential, free_in_mission: f.free_in_mission,
-    participants: f.participants.trim() || null, agenda: f.agenda.trim() || null, notes: f.notes.trim() || null, outcome: f.outcome.trim() || null,
+    chair: f.chair.trim() || null, secretary: f.secretary.trim() || null, agenda: f.agenda.trim() || null, notes: f.notes.trim() || null, outcome: f.outcome.trim() || null,
     attachment_path: f.attachment_path,
   })
 
@@ -92,17 +93,26 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
     if (timeChanged && meeting.status === 'confirmed' && !f.change_reason.trim()) { setErr('برای جابه‌جایی جلسهٔ تأییدشده دلیل را بنویسید'); return }
     return run(async () => { await st.saveMeeting({ id: meeting.id, ...row(), ...(timeChanged && meeting.status === 'confirmed' ? { change_reason: f.change_reason.trim() } : {}) }); await withInvites([meeting.id]) }, 'ذخیره شد' + (invChanged ? sentNote : ''))
   }
+  const confirm = () => {
+    if (!meeting) return
+    if (isSession && (!f.chair.trim() || !f.secretary.trim())) { setErr('پیش از تأیید، رئیس جلسه و دبیر جلسه را مشخص کنید'); return }
+    const invErr = inviteeProblem(inv.map((r) => ({ ...r, phone: normPhone(r.phone) })))
+    if (invErr) { setErr(invErr); return }
+    // what the office set in the form (time, chair, secretary, invitees) is saved with the confirmation
+    return run(async () => { await st.saveMeeting({ id: meeting.id, ...row(), status: 'confirmed' }); if (invChanged) await st.saveInvites([meeting.id], invList()) }, 'جلسه تأیید شد' + (inv.length ? '؛ دعوت‌نامه‌ها در بله فرستاده می‌شود' : ''))
+  }
   const setStatus = (status: OfcMeeting['status'], reason?: string) => meeting && run(() => st.saveMeeting({ id: meeting.id, status, ...(reason ? { change_reason: reason } : {}), ...(status === 'done' ? { outcome: f.outcome.trim() || null } : {}) }),
     status === 'confirmed' ? 'جلسه تأیید شد' : status === 'cancelled' ? 'جلسه لغو شد' : 'ثبت شد')
 
   const pc = meeting?.pending_change
+  const fromReq = meeting?.request_id ? st.requests.find((q) => q.id === meeting.request_id) : undefined
   const seriesPending = meeting?.series_id ? st.meetings.filter((m) => m.series_id === meeting.series_id && m.status === 'pending').length : 0
   return (
     <Sheet title={meeting ? meeting.title : 'جلسه یا تعهد تازه'} sub={meeting ? `${meeting.code} · ${MEETING_STATUS[meeting.status].fa}${meeting.series_id ? ' · جلسهٔ تکراری' : ''}` : boss ? 'با ثبت شما، جلسه تأییدشده است' : 'پس از ثبت، منتظر تأیید مجری طرح می‌ماند'} onClose={onClose}
       footer={!closed && (
         <div className="ofc-foot-row">
           <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{meeting ? 'ذخیرهٔ تغییرات' : rec.on ? 'ثبت جلسات تکراری' : 'ثبت جلسه'}</button>
-          {meeting && boss && meeting.status === 'pending' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void setStatus('confirmed')}><CheckCircle2 size={15} /> تأیید جلسه</button>}
+          {meeting && boss && meeting.status === 'pending' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void confirm()}><CheckCircle2 size={15} /> تأیید جلسه</button>}
           {meeting && boss && meeting.status === 'pending' && meeting.series_id && seriesPending > 1 && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void run(() => st.confirmSeries(meeting.series_id!), 'همهٔ نوبت‌ها تأیید شد')}><CheckCircle2 size={15} /> تأیید {numFa(seriesPending)} نوبت</button>}
           {meeting && meeting.status === 'confirmed' && new Date(meeting.ends_at).getTime() < Date.now() + 3600000 && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void setStatus('done')}>برگزار شد</button>}
           {meeting && (boss || meeting.status === 'pending') && <button type="button" className="ofc-btn is-danger" disabled={busy} onClick={() => {
@@ -130,6 +140,7 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
         </div>
       )}
       {propose && meeting && <ProposeBox meeting={meeting} action={propose} onDone={() => { setPropose(null); setOk('درخواست برای مجری طرح فرستاده شد') }} onCancel={() => setPropose(null)} />}
+      {fromReq && <p className="ofc-hint">{REQ_KIND[fromReq.kind]} {fromReq.code} از {fromReq.requester_name}{fromReq.proposed_at ? ` · زمان درخواستی: ${dateTimeFa(fromReq.proposed_at)}` : ''}{meeting?.status === 'pending' ? ' · پیش از تأیید، روز و ساعت را می‌توانید اصلاح کنید' : ''}</p>}
       {meeting?.original_starts_at && <p className="ofc-hint">زمان اولیه: {spanFa(meeting.original_starts_at, meeting.original_ends_at ?? meeting.original_starts_at)}{meeting.change_reason ? `، دلیل تغییر: ${meeting.change_reason}` : ''}</p>}
 
       <div className="ofc-form">
@@ -162,7 +173,9 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
 
         <Field label="محل"><input className="ofc-input" value={f.location} disabled={closed} onChange={(e) => set('location', e.target.value)} /></Field>
         <Field label="پیوند جلسهٔ برخط" hint="با https:// شروع شود"><input className="ofc-input" dir="ltr" value={f.online_link} disabled={closed} onChange={(e) => set('online_link', e.target.value)} /></Field>
-        <Field label="شرکت‌کنندگان (یادداشت)" wide hint="برای برنامهٔ چاپی؛ برای دعوت در بله، افراد را در «مدعوین» بیفزایید"><input className="ofc-input" value={f.participants} disabled={closed} onChange={(e) => set('participants', e.target.value)} /></Field>
+        <Field label="رئیس جلسه" required={isSession} hint={isSession ? 'برای درخواست جلسه، پیش از تأیید لازم است' : undefined}><input className="ofc-input" value={f.chair} maxLength={160} disabled={closed} onChange={(e) => set('chair', e.target.value)} /></Field>
+        <Field label="دبیر جلسه" required={isSession}><input className="ofc-input" value={f.secretary} maxLength={160} disabled={closed} onChange={(e) => set('secretary', e.target.value)} /></Field>
+        {meeting?.participants && <p className="ofc-hint is-wide">شرکت‌کنندگان (یادداشت پیشین): {meeting.participants}</p>}
         <Invitees meetingId={meeting?.id} rows={inv} onChange={setInv} disabled={closed} confirmed={boss || meeting?.status === 'confirmed'} />
         <Field label="دستور جلسه" wide><textarea className="ofc-input" rows={2} value={f.agenda} disabled={closed} onChange={(e) => set('agenda', e.target.value)} /></Field>
         <Toggle label="محرمانه" hint="دیگران فقط «وقت محرمانه» می‌بینند" checked={f.confidential} disabled={closed} onChange={(v) => set('confidential', v)} />

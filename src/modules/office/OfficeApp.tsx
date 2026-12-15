@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BarChart3, Briefcase, CalendarDays, ClipboardList, LayoutDashboard, PhoneIncoming, Plus, Settings2 } from 'lucide-react'
+import { BarChart3, type LucideIcon, CalendarDays, ClipboardList, LayoutDashboard, PhoneIncoming, Plus, Settings2 } from 'lucide-react'
 import { useTabIndicator } from '../../components/common/useTabIndicator'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { NavScroller } from '../../components/common/NavScroller'
@@ -16,13 +16,14 @@ import { ReportsPage } from './pages/ReportsPage'
 import { RequestForm } from './components/RequestForm'
 import { MeetingForm } from './components/MeetingForm'
 import { ItemForm } from './components/ItemForm'
+import { OfficeMark } from './components/ui'
 import './office.css'
 
 type Tab = 'dash' | 'requests' | 'meetings' | 'items' | 'reports' | 'settings'
 const TABS: Tab[] = ['dash', 'requests', 'meetings', 'items', 'reports', 'settings']
-const NAV: { key: Tab; label: string; icon: typeof Briefcase }[] = [
+const NAV: { key: Tab; label: string; icon: LucideIcon }[] = [
   { key: 'dash', label: 'داشبورد دفتر', icon: LayoutDashboard },
-  { key: 'requests', label: 'تماس‌ها و درخواست‌های ملاقات', icon: PhoneIncoming },
+  { key: 'requests', label: 'تماس‌ها و درخواست‌ها', icon: PhoneIncoming },
   { key: 'meetings', label: 'جلسات و تقویم', icon: CalendarDays },
   { key: 'items', label: 'امور مهم و پیگیری‌ها', icon: ClipboardList },
   { key: 'reports', label: 'گزارش‌ها', icon: BarChart3 },
@@ -36,7 +37,7 @@ type Open =
   | { kind: 'item'; id?: string; initial?: Partial<OfcItem> }
 
 /**
- * «مدیریت دفتر و زمان مجری طرح»: one office — the project executive and the office managers named in the settings.
+ * «سامانه هوشمند مدیریت دفتر مجری طرح»: one office — the project executive and the office managers named in the settings.
  * Three working tables (calls and meeting requests, meetings and commitments, important items), the Jalali calendar
  * with conflict checks and free-slot suggestions, and in-app reminders through the bell. The rules (who confirms and
  * moves a meeting, closing with a result, history of changes) are kept by the database; see supabase/office/001_core.sql.
@@ -78,8 +79,8 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
     <div className="ofc" dir="rtl" data-tab={tab}>
       <header className="ofc-top">
         <div className="ofc-brand">
-          <span className="ofc-brand-ico"><Briefcase size={18} aria-hidden /></span>
-          <span><b>مدیریت دفتر و زمان مجری طرح</b><small>{role ? `نقش شما: ${ROLE_FA[role]}` : 'تماس‌ها، جلسات، تقویم و پیگیری‌ها'}</small></span>
+          <span className="ofc-brand-ico"><OfficeMark size={21} /></span>
+          <span><b>سامانه هوشمند مدیریت دفتر مجری طرح</b><small>{role ? `نقش شما: ${ROLE_FA[role]}` : 'تماس‌ها، جلسات، تقویم و پیگیری‌ها'}</small></span>
         </div>
         <div className="ofc-top-end"><ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome /></div>
       </header>

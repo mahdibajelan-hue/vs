@@ -64,7 +64,7 @@ function useLogos(): Map<string, string> {
     // each logo without its blank margin, so it fills its box on the card (and in the image sent to Bale)
     loadCarrierLogos().then(async (m) => {
       const out = new Map<string, string>()
-      await Promise.all([...m].map(async ([k, url]) => { out.set(k, await trimLogo(url)) }))
+      await Promise.all([...m].map(async ([k, url]) => { const u = await trimLogo(url); if (u) out.set(k, u) }))
       if (on) setLogos(out)
     })
     return () => { on = false }
@@ -183,7 +183,12 @@ async function renderCard(el: HTMLElement, S: number): Promise<string | null> {
   const lineX = stub ? stub.right - box.left - 1 : 83
   const card = await html2canvas(el, {
     backgroundColor: null, scale: S, useCORS: true,
-    onclone: (_doc, clone) => { clone.style.setProperty('mask', 'none'); clone.style.setProperty('-webkit-mask', 'none') },
+    onclone: (_doc, clone) => {
+      clone.style.setProperty('mask', 'none'); clone.style.setProperty('-webkit-mask', 'none')
+      // an image that did not load would spoil the whole picture: leave it out
+      const live = [...el.querySelectorAll('img')]
+      clone.querySelectorAll('img').forEach((img, i) => { const o = live[i]; if (!o || !o.complete || !o.naturalWidth) img.remove() })
+    },
   })
   const out = document.createElement('canvas')
   try {

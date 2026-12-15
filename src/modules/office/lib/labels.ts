@@ -36,14 +36,16 @@ export const URGENCY: Record<string, { fa: string; c: string }> = {
   urgent: { fa: 'فوری', c: '#ef4444' },
 }
 export const CHANNEL: Record<string, string> = { phone: 'تلفن', in_person: 'حضوری', bale: 'بله', letter: 'نامه', email: 'ایمیل', other: 'سایر' }
-export const REQ_KIND: Record<string, string> = { meeting: 'درخواست ملاقات', call_back: 'تماس برگشتی', message: 'پیام' }
+export const REQ_KIND: Record<string, string> = { meeting: 'درخواست ملاقات', session: 'درخواست جلسه', call_back: 'تماس برگشتی', message: 'پیام' }
+/** a request that ends in a meeting (a visit with the executive, or a meeting of several people) */
+export const isMeetingKind = (k: string) => k === 'meeting' || k === 'session'
 export const MODE: Record<string, string> = { in_person: 'حضوری', online: 'برخط', phone: 'تلفنی' }
 export const MEETING_KIND: Record<string, string> = {
   internal: 'جلسهٔ داخلی', external: 'ملاقات با مراجعان', site_visit: 'بازدید', online: 'جلسهٔ برخط', commitment: 'تعهد / رویداد', personal: 'وقت شخصی',
 }
 /** one hue per kind of meeting: the calendar, the day strip and the reports colour by kind; status shows as style (dashed = waiting, faded = held) */
 export const MEETING_KIND_COLOR: Record<string, string> = {
-  external: '#3b6fe0', internal: '#0d9488', site_visit: '#d97706', online: '#7c5cf0', commitment: '#64748b', personal: '#db2777',
+  external: '#4a4ad1', internal: '#0e8f84', site_visit: '#c9770e', online: '#9a4fcf', commitment: '#64748b', personal: '#d13b5c',
 }
 export const kindColor = (k: string) => MEETING_KIND_COLOR[k] ?? '#64748b'
 export const ITEM_CATEGORY: Record<string, string> = { followup: 'پیگیری', letter: 'نامه', decision: 'تصمیم', commitment: 'تعهد', report: 'گزارش', other: 'سایر' }

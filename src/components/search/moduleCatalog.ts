@@ -8,7 +8,7 @@ export const MODULE_CATALOG: { key: ModuleKey | 'radar'; fa: string; en: string;
   { key: 'competency', fa: 'ارزیابی شایستگی عوامل فنی', en: 'Technical Competency', words: 'شایستگی ارزیابی مصاحبه آزمون جوشکار' },
   { key: 'routeplanner', fa: 'مسیریابی هوشمند خطوط لوله', en: 'Intelligent Pipeline Route Planner', words: 'مسیر مسیریابی KMZ KML GPX GeoJSON نقشه پروفیل ارتفاع طول ژئودزیک' },
   { key: 'estimator', fa: 'برآورد پروژه‌ها', en: 'Project Estimation', words: 'برآورد هزینه تخمین' },
-  { key: 'office', fa: 'مدیریت دفتر و زمان مجری طرح', en: 'Executive Office', words: 'دفتر مجری طرح جلسه ملاقات تماس تقویم وقت قرار پیگیری منشی' },
+  { key: 'office', fa: 'سامانه هوشمند مدیریت دفتر مجری طرح', en: 'Executive Office', words: 'سامانه هوشمند مدیریت دفتر مجری طرح جلسه درخواست جلسه رئیس دبیر مدعوین ملاقات تماس تقویم وقت قرار پیگیری منشی' },
   { key: 'missions', fa: 'مأموریت و گزارش بازدید', en: 'Mission Debrief', words: 'مأموریت ماموریت بازدید سفر' },
   { key: 'landacq', fa: 'تحصیل اراضی', en: 'Land Acquisition', words: 'زمین اراضی پارسل مالک عبور' },
   { key: 'statements', fa: 'تولید صورت‌وضعیت (E·P·C)', en: 'Payment statements', words: 'صورت وضعیت صورتوضعیت مهندسی کالا اجرا ماهانه کارکرد پرداخت مرحله ای توالی پرداخت کسور پیش پرداخت حسن انجام کار سقف پیمان' },

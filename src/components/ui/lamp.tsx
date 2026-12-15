@@ -14,8 +14,9 @@ import { cn } from '@/lib/utils'
  * - Honors prefers-reduced-motion via MotionConfig.
  */
 
-const ease = 'easeInOut' as const
-const reveal = { delay: 0.3, duration: 0.8, ease }
+// a slow, calm opening: the light spreads over about two seconds (it plays once, when the page opens)
+const ease: [number, number, number, number] = [0.22, 1, 0.36, 1]
+const reveal = { delay: 0.4, duration: 2.2, ease }
 
 export const LampContainer = ({
   children,

@@ -29,7 +29,7 @@ export function padBox(b: Box, w: number, h: number, pad = 0.04): Box {
 }
 
 const cache = new Map<string, Promise<string>>()
-/** the logo without its blank margin, as a PNG data URL (the original URL when it cannot be read or is already tight) */
+/** the logo without its blank margin, as a PNG data URL (the original URL when it is already tight; '' when it cannot be loaded or read) */
 export function trimLogo(url: string): Promise<string> {
   const hit = cache.get(url)
   if (hit) return hit
@@ -51,9 +51,9 @@ export function trimLogo(url: string): Promise<string> {
         const o = document.createElement('canvas'); o.width = b.w; o.height = b.h
         o.getContext('2d')!.drawImage(c, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h)
         resolve(o.toDataURL('image/png'))
-      } catch { resolve(url) } // a logo served without CORS cannot be read: shown as it is
+      } catch { resolve('') } // a logo served without CORS cannot go into the card picture: the card shows the carrier's icon
     }
-    img.onerror = () => resolve(url)
+    img.onerror = () => resolve('') // a logo that does not load: the card shows the carrier's icon instead of a broken image
     img.src = url
   })
   cache.set(url, job)

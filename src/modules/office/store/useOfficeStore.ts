@@ -23,7 +23,7 @@ export interface OfcRequest {
   requester_name: string; requester_org: string | null; requester_role: string | null; requester_phone: string | null
   subject: string; details: string | null
   urgency: 'normal' | 'high' | 'urgent'
-  kind: 'meeting' | 'call_back' | 'message'
+  kind: 'meeting' | 'session' | 'call_back' | 'message'
   meeting_mode: 'in_person' | 'online' | 'phone'
   proposed_at: string | null; duration_min: number
   status: RequestStatus; decision_note: string | null; referred_to: string | null
@@ -40,6 +40,8 @@ export interface OfcMeeting {
   starts_at: string; ends_at: string; all_day: boolean
   original_starts_at: string | null; original_ends_at: string | null; change_reason: string | null
   status: MeetingStatus; confidential: boolean; free_in_mission: boolean
+  /** chair and secretary of the meeting (set by the office, mostly for session requests); participants is the old free-text note */
+  chair: string | null; secretary: string | null
   participants: string | null; agenda: string | null; notes: string | null; outcome: string | null
   request_id: string | null; series_id: string | null; recurrence: Recurrence | null
   attachment_path: string | null; pending_change: PendingChange | null

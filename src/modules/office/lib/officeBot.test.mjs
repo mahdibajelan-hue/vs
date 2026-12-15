@@ -174,3 +174,23 @@ console.log('office bot and calendar logic: all assertions passed')
   assert.equal(b.outboxMarkup('request_approved', { code: 'R-1' }), undefined)
 }
 console.log('office bot invitations: all assertions passed')
+
+// ── «درخواست جلسه»: the same three questions as a visit, saved as a session; the invitation names the chair and the secretary
+{
+  const pr = { name: 'علی رضایی', org: 'شرکت الف', phone: '09121234567' }
+  let s = b.converse('menu', {}, pr, { text: b.MENU.session })
+  assert.equal(s.step, 'm_subject'); assert.equal(s.draft.kind, 'session'); assert.match(s.reply, /موضوع جلسه/)
+  s = b.converse(s.step, s.draft, pr, { text: 'هماهنگی پیمانکاران قطعهٔ ۳' }); assert.match(s.reply, /جلسه به چه صورت/)
+  s = b.converse(s.step, s.draft, pr, { text: 'حضوری' })
+  s = b.converse(s.step, s.draft, pr, { text: 'یکشنبه صبح' })
+  assert.equal(s.step, 'm_confirm'); assert.match(s.reply, /^درخواست جلسه:/); assert.match(s.reply, /نحوهٔ برگزاری: حضوری/)
+  assert.equal(b.converse(s.step, s.draft, pr, { text: 'req:submit' }).submit, 'session')
+  assert.equal(b.converse('menu', {}, pr, { text: 'درخواست جلسه' }).draft.kind, 'session')
+  assert.match(b.submitted('R-0009', 'session'), /درخواست جلسه شما با کد R-0009/)
+  assert.ok(b.menuMarkup().keyboard.flat().some((k) => k.text === b.MENU.session))
+  const inv = b.outboxText('invite', { id: '00000000-0000-0000-0000-000000000001', name: 'رضا', title: 'هماهنگی', starts_at: '2026-12-15T06:00:00Z', ends_at: '2026-12-15T07:00:00Z', chair: 'مهدی باجلان', secretary: 'حسین رادمهر', mkind: 'internal', mode: 'in_person' })
+  assert.match(inv, /رئیس جلسه: مهدی باجلان · دبیر جلسه: حسین رادمهر/)
+  assert.doesNotMatch(b.outboxText('invite', { id: '00000000-0000-0000-0000-000000000001', name: 'رضا', title: 'x', starts_at: '2026-12-15T06:00:00Z' }), /رئیس جلسه/)
+  assert.match(b.outboxText('request_approved', { code: 'R-9', subject: 'x', kind: 'session', starts_at: '2026-12-15T06:00:00Z' }), /درخواست جلسهٔ شما/)
+}
+console.log('office bot session requests: all assertions passed')

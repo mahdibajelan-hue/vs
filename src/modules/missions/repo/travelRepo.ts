@@ -333,11 +333,21 @@ export async function baleUnlink(userId: string): Promise<void> {
 
 // ── carrier logos for the travel cards (public bucket «ms-carrier-logos», set by the system admin)
 let logoCache: Promise<Map<string, string>> | null = null
+/**
+ * A logo's address on today's server. The address was saved with the server's domain at upload time; after the
+ * domain changed, the old address no longer loads (and a broken image breaks the card picture sent to Bale). The file
+ * itself is where it was, so the address is rebuilt from its path in the bucket.
+ */
+export function currentLogoUrl(saved: string): string {
+  const m = saved.match(/\/storage\/v1\/object\/public\/ms-carrier-logos\/([^?#]+)(\?[^#]*)?/)
+  if (!m) return saved
+  return `${supabase.storage.from('ms-carrier-logos').getPublicUrl(decodeURIComponent(m[1])).data.publicUrl}${m[2] ?? ''}`
+}
 export function loadCarrierLogos(fresh = false): Promise<Map<string, string>> {
   if (!logoCache || fresh) {
     logoCache = (async () => {
       const { data, error } = await supabase.from('ms_carrier_logos').select('code, url')
-      return error ? new Map() : new Map(((data ?? []) as Row[]).map((r) => [r.code as string, r.url as string]))
+      return error ? new Map() : new Map(((data ?? []) as Row[]).map((r) => [r.code as string, currentLogoUrl(r.url as string)]))
     })()
   }
   return logoCache

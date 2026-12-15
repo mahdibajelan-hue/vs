@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, FileSpreadsheet, Lock, Plane, Plus, Printer, Repeat } from 'lucide-react'
+import { CalendarSearch, ChevronLeft, ChevronRight, FileSpreadsheet, Lock, Plane, Plus, Printer, Repeat } from 'lucide-react'
 import { JALALI_MONTHS, jalaliMonthLength, jalaliToIso, toJalali } from '../../../lib/jalali'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { at, conflictPairs, dayKey, hm, missionOn, weekStart } from '../lib/schedule'
 import { MEETING_KIND, MEETING_STATUS, dateFa, kindColor, numFa, spanFa, timeFa } from '../lib/labels'
 import { exportExcel, printAgenda, printTable } from '../lib/officeExport'
-import { Chip } from '../components/ui'
+import { Chip, EmptyArt } from '../components/ui'
 
 type View = 'day' | 'week' | 'month' | 'list'
 const WEEK_FA = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
@@ -26,7 +26,7 @@ export function MeetingsPage({ onOpen, onNew, focusDay }: { onOpen: (id: string)
   const visible = useMemo(() => {
     const s = q.trim()
     return st.meetings.filter((m) => (status === 'all' ? true : status === 'active' ? m.status === 'pending' || m.status === 'confirmed' : m.status === status)
-      && (!s || [m.code, m.title, m.location, m.participants, m.agenda].some((x) => x?.includes(s))))
+      && (!s || [m.code, m.title, m.location, m.chair, m.secretary, m.participants, m.agenda].some((x) => x?.includes(s))))
   }, [st.meetings, q, status])
   const clashIds = useMemo(() => new Set(conflictPairs(st.meetings, settings.buffer_min).filter((p) => p.hard).flatMap((p) => [p.a.id, p.b.id])), [st.meetings, settings.buffer_min])
 
@@ -208,7 +208,7 @@ function MonthGrid({ anchor, meetings, onDay }: { anchor: number; meetings: OfcM
 }
 
 function MeetingList({ rows, clash, onOpen }: { rows: OfcMeeting[]; clash: Set<string>; onOpen: (id: string) => void }) {
-  if (!rows.length) return <div className="ofc-empty"><b>جلسه‌ای با این شرایط نیست</b><p>فیلتر را تغییر دهید یا جلسهٔ تازه ثبت کنید.</p></div>
+  if (!rows.length) return <div className="ofc-empty"><EmptyArt icon={CalendarSearch} /><b>جلسه‌ای با این شرایط نیست</b><p>فیلتر را تغییر دهید یا جلسهٔ تازه ثبت کنید.</p></div>
   return (
     <div className="ofc-table-wrap">
       <table className="ofc-table">

@@ -1,16 +1,18 @@
-/* ===== Office of the project executive (مدیریت دفتر و زمان مجری طرح) =====
-   Palette: "calendar blue + event teal" on the app's theme surfaces. Blue stays the one action colour (buttons, focus,
-   selection). Each section owns a wayfinding hue (requests amber, meetings blue, items teal, reports violet, settings
-   slate) that tints its tab, the page wash, card icons and KPI chips; meeting kinds carry their own hues on the calendar.
-   Every hue has a light-theme value (darker, for white surfaces) and a dark-theme value (lighter, less saturated).
-   Radius scale: cards 14px · controls 10px · chips and pills full. Motion: custom ease-out curves, under 320ms,
+/* ===== «سامانه هوشمند مدیریت دفتر مجری طرح» (the office of the project executive) =====
+   Palette: Persian tilework. Firouzeh (turquoise) is the one action colour (buttons, focus, selection, the "now" line);
+   lapis carries meetings, saffron requests, pistachio follow-ups, aubergine reports, pomegranate alerts, slate settings.
+   Each section's hue tints its tab, the page wash, card icons and KPI chips; meeting kinds carry their own hues.
+   Every hue has a light-theme value (deeper, for white surfaces) and a dark-theme value (lighter, less saturated).
+   Signature: a khatam (eight-point girih star) lattice in the header, fading from the brand, over a three-hue rule.
+   Radius scale: cards 14px · controls 10px · chips and pills full. Motion: custom ease-out curves, under 320ms for UI,
    transform/opacity only, entrance once per view, nothing on repeat actions; all of it off under reduced motion. */
 
 /* the side sheet lives in a portal outside .ofc, so it carries the module's own tokens too */
 .ofc, .ofc-sheet, .ofc-sheet-back {
   /* dark theme (the app default) */
-  --ofc-blue: #7c9bff; --ofc-sky: #4cc3f5; --ofc-teal: #34d3bd; --ofc-amber: #f6b84b; --ofc-violet: #b39bff; --ofc-rose: #fb7d97; --ofc-green: #4fd88a; --ofc-slate: #a3b1c6;
-  --ofc-accent: #3d68e8; --ofc-accent-2: #0fa39a; --ofc-ink: var(--ofc-blue);
+  /* names are roles: blue = lapis, sky = firouzeh, teal = pistachio, amber = saffron, violet = aubergine, rose = pomegranate */
+  --ofc-blue: #9a9cff; --ofc-sky: #45d7c6; --ofc-teal: #a9d97c; --ofc-amber: #f7bd5c; --ofc-violet: #d39af2; --ofc-rose: #ff8597; --ofc-green: #5bd98f; --ofc-slate: #a8b4c4;
+  --ofc-accent: #0d877c; --ofc-accent-2: #4b4bd0; --ofc-ink: var(--ofc-sky);
   --ofc-ok: var(--ofc-green); --ofc-warn: var(--ofc-amber); --ofc-bad: #f87171;
   --ofc-wash: 13%;
   --ofc-ease: cubic-bezier(.23, 1, .32, 1); --ofc-ease-io: cubic-bezier(.77, 0, .175, 1); --ofc-drawer: cubic-bezier(.32, .72, 0, 1);
@@ -20,12 +22,12 @@
   --h: var(--ofc-blue);
 }
 :root[data-theme="light"] :is(.ofc, .ofc-sheet, .ofc-sheet-back) {
-  --ofc-blue: #2f5bd3; --ofc-sky: #0278b5; --ofc-teal: #0b7f72; --ofc-amber: #b25d05; --ofc-violet: #6b45d6; --ofc-rose: #c8325a; --ofc-green: #15803d; --ofc-slate: #4b5b72;
-  --ofc-accent: #2f5bd3; --ofc-accent-2: #0b8a7c; --ofc-bad: #dc2626;
+  --ofc-blue: #3c3cc0; --ofc-sky: #0b7a70; --ofc-teal: #4d7c0f; --ofc-amber: #a5530a; --ofc-violet: #86379f; --ofc-rose: #be2443; --ofc-green: #15803d; --ofc-slate: #4b5b72;
+  --ofc-accent: #0b7469; --ofc-accent-2: #3c3cc0; --ofc-bad: #dc2626;
   --ofc-wash: 9%;
 }
 /* section hue, set once on the module root and on each tab */
-.ofc[data-tab="dash"] { --h: var(--ofc-blue); }
+.ofc[data-tab="dash"] { --h: var(--ofc-sky); }
 .ofc[data-tab="requests"], .ofc-tab[data-k="requests"] { --h: var(--ofc-amber); }
 .ofc[data-tab="meetings"], .ofc-tab[data-k="meetings"] { --h: var(--ofc-blue); }
 .ofc[data-tab="items"], .ofc-tab[data-k="items"] { --h: var(--ofc-teal); }
@@ -35,13 +37,13 @@
 [data-h="blue"] { --h: var(--ofc-blue); } [data-h="sky"] { --h: var(--ofc-sky); } [data-h="teal"] { --h: var(--ofc-teal); }
 [data-h="amber"] { --h: var(--ofc-amber); } [data-h="violet"] { --h: var(--ofc-violet); } [data-h="rose"] { --h: var(--ofc-rose); }
 [data-h="green"] { --h: var(--ofc-green); } [data-h="slate"] { --h: var(--ofc-slate); }
-.ofc { min-height: var(--app-h, 100dvh); background: radial-gradient(70rem 26rem at 88% -8rem, color-mix(in srgb, var(--h) var(--ofc-wash), transparent), transparent 70%), radial-gradient(50rem 22rem at 0% -10rem, color-mix(in srgb, var(--ofc-teal) calc(var(--ofc-wash) * .6), transparent), transparent 70%), var(--bg-app); background-repeat: no-repeat; color: var(--text-primary); overflow-x: clip; }
+.ofc { min-height: var(--app-h, 100dvh); background: radial-gradient(70rem 26rem at 88% -8rem, color-mix(in srgb, var(--h) var(--ofc-wash), transparent), transparent 70%), radial-gradient(50rem 22rem at 0% -10rem, color-mix(in srgb, var(--ofc-accent-2) calc(var(--ofc-wash) * .55), transparent), transparent 70%), var(--bg-app); background-repeat: no-repeat; color: var(--text-primary); overflow-x: clip; }
 .ofc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* header & navigation */
 .ofc-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: .65rem 1rem; border-bottom: 1px solid var(--ofc-line); background: color-mix(in srgb, var(--bg-app) 90%, transparent); backdrop-filter: blur(10px); }
 .ofc-brand { display: inline-flex; align-items: center; gap: .65rem; min-width: 0; }
-.ofc-brand-ico { display: inline-grid; place-items: center; width: 2.35rem; height: 2.35rem; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #3d68e8, #0fa39a); flex: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 4px 14px color-mix(in srgb, #3d68e8 30%, transparent); }
+.ofc-brand-ico { display: inline-grid; place-items: center; width: 2.35rem; height: 2.35rem; border-radius: 12px; color: #fff; background: linear-gradient(140deg, #14a596, #3b3cc4 115%); flex: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / .25), 0 4px 16px color-mix(in srgb, #14a596 32%, transparent); }
 .ofc-brand > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
 .ofc-brand b { font-size: 15px; font-weight: 900; letter-spacing: 0; } .ofc-brand small { font-size: 11.5px; color: var(--text-muted); }
 .ofc-top-end { display: flex; align-items: center; gap: .5rem; }
@@ -160,9 +162,9 @@ textarea.ofc-input { resize: vertical; line-height: 1.85; }
 .ofc-now:hover { border-color: color-mix(in srgb, var(--ofc-accent) 45%, var(--ofc-line)); }
 .ofc-now b { color: var(--text-primary); }
 .ofc-now.is-live { border-color: color-mix(in srgb, var(--ofc-sky) 50%, var(--ofc-line)); background: color-mix(in srgb, var(--ofc-sky) 10%, var(--bg-panel-solid)); }
-.ofc-now.is-live i { flex: none; width: .55rem; height: .55rem; border-radius: 50%; background: var(--ofc-sky); box-shadow: 0 0 0 0 rgb(14 165 233 / .5); }
+.ofc-now.is-live i { flex: none; width: .55rem; height: .55rem; border-radius: 50%; background: var(--ofc-sky); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ofc-sky) 50%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .ofc-now.is-live i { animation: ofc-pulse 2s ease-out infinite; } }
-@keyframes ofc-pulse { 70% { box-shadow: 0 0 0 .45rem rgb(14 165 233 / 0); } 100% { box-shadow: 0 0 0 0 rgb(14 165 233 / 0); } }
+@keyframes ofc-pulse { 70% { box-shadow: 0 0 0 .45rem transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .ofc-now.is-free { cursor: default; }
 .ofc-strip-wrap { display: grid; gap: .3rem; }
 .ofc-strip { position: relative; height: 2.6rem; border-radius: var(--ofc-rc); background: var(--ofc-soft); overflow: hidden; border: 1px solid var(--ofc-line); }
@@ -318,7 +320,7 @@ p.ofc-callout { display: flex; align-items: center; gap: .4rem; }
 .ofc-bar.is-off .ofc-bar-track { background: transparent; border: 1px dashed var(--ofc-line); }
 .ofc-bar.is-mission .ofc-bar-track { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ofc-amber) 18%, transparent) 0 4px, transparent 4px 8px); }
 .ofc-bar-fill { width: 100%; border-radius: 8px; background: linear-gradient(to top, var(--ofc-accent), var(--ofc-sky)); transform-origin: bottom; min-height: 0; }
-.ofc-bar-fill.is-over { background: linear-gradient(to top, #c2410c, var(--ofc-amber)); }
+.ofc-bar-fill.is-over { background: linear-gradient(to top, #b4361f, var(--ofc-amber)); }
 @media (prefers-reduced-motion: no-preference) { .ofc-bar-fill { animation: ofc-bar 520ms var(--ofc-ease) both; animation-delay: calc(var(--i, 0) * 22ms); } }
 @keyframes ofc-bar { from { transform: scaleY(0); } }
 .ofc-bar-cap { position: absolute; inset-inline: -3px; height: 0; border-top: 2px dashed color-mix(in srgb, var(--text-primary) 35%, transparent); z-index: 1; }
@@ -348,7 +350,7 @@ p.ofc-callout { display: flex; align-items: center; gap: .4rem; }
 
 /* quick add */
 .ofc-fab-wrap { position: fixed; z-index: 40; inset-inline-start: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
-.ofc-fab { display: inline-flex; align-items: center; gap: .4rem; height: 3rem; padding: 0 1.15rem; border-radius: 99px; border: 0; color: #fff; font-size: 13px; font-weight: 900; cursor: pointer; background: linear-gradient(135deg, var(--ofc-accent), #2a4fc0); box-shadow: 0 8px 24px color-mix(in srgb, var(--ofc-accent) 40%, transparent), inset 0 1px 0 rgb(255 255 255 / .2); transition: transform 160ms var(--ofc-ease); }
+.ofc-fab { display: inline-flex; align-items: center; gap: .4rem; height: 3rem; padding: 0 1.15rem; border-radius: 99px; border: 0; color: #fff; font-size: 13px; font-weight: 900; cursor: pointer; background: linear-gradient(135deg, var(--ofc-accent), var(--ofc-accent-2)); box-shadow: 0 8px 24px color-mix(in srgb, var(--ofc-accent) 40%, transparent), inset 0 1px 0 rgb(255 255 255 / .2); transition: transform 160ms var(--ofc-ease); }
 .ofc-fab svg { transition: transform 220ms var(--ofc-ease); }
 .ofc-fab[aria-expanded="true"] svg { transform: rotate(45deg); }
 .ofc-fab:active { transform: scale(.96); }
@@ -449,3 +451,40 @@ p.ofc-callout { display: flex; align-items: center; gap: .4rem; }
 .ofc-inv-hits button:hover, .ofc-inv-hits button:focus-visible { background: color-mix(in srgb, var(--ofc-teal) 10%, transparent); outline: none; }
 .ofc-inv-hits b { font-size: 12.5px; } .ofc-inv-hits small { font-size: 11px; color: var(--text-muted); }
 .ofc-inv-add { display: flex; flex-wrap: wrap; gap: .4rem; } .ofc-inv-add .ofc-input { flex: 1 1 10rem; width: auto; }
+
+/* ── signature: the khatam lattice. One 48px tile (two squares make the eight-point star; its tips run to the tile
+   edges so the tiles join), drawn as a mask so it takes the theme's hue. */
+.ofc, .ofc-sheet { --ofc-girih: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.1'%3E%3Cpath d='M24 9.5 34.25 13.75 38.5 24 34.25 34.25 24 38.5 13.75 34.25 9.5 24 13.75 13.75Z'/%3E%3Cpath d='M13.75 13.75h20.5v20.5h-20.5zM24 9.5 38.5 24 24 38.5 9.5 24z'/%3E%3Cpath d='M24 0v9.5M24 38.5V48M0 24h9.5M38.5 24H48M0 0l13.75 13.75M48 0 34.25 13.75M0 48l13.75-13.75M48 48 34.25 34.25'/%3E%3Ccircle cx='24' cy='24' r='3.2'/%3E%3C/g%3E%3C/svg%3E"); }
+.ofc-top { isolation: isolate; overflow: hidden; }
+.ofc-top::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(270deg, var(--ofc-sky), var(--ofc-blue) 55%, transparent 85%); opacity: .2;
+  -webkit-mask: var(--ofc-girih) 0 50% / 34px 34px repeat; mask: var(--ofc-girih) 0 50% / 34px 34px repeat; }
+.ofc-top::after { content: ''; position: absolute; inset-inline: 0; bottom: -1px; height: 2px; pointer-events: none;
+  background: linear-gradient(270deg, var(--ofc-sky) 0 34%, var(--ofc-blue) 34% 67%, var(--ofc-amber) 67%); opacity: .75; }
+:root[data-theme="light"] .ofc-top::before { opacity: .14; }
+/* the brand mark: a khatam star with clock hands; it settles into place once */
+.ofc-brand-ico svg { overflow: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .ofc-brand-ico .ofc-star { transform-origin: 12px 12px; animation: ofc-star-in 700ms var(--ofc-ease) both; }
+  .ofc-brand-ico .ofc-hand { transform-origin: 12px 12px; animation: ofc-hand-in 900ms var(--ofc-ease) 150ms both; }
+}
+@keyframes ofc-star-in { from { opacity: 0; transform: rotate(-45deg) scale(.85); } }
+@keyframes ofc-hand-in { from { transform: rotate(-90deg); } }
+
+/* today's card carries a faint lattice in its corner */
+.ofc-today { isolation: isolate; }
+.ofc-today::after { content: ''; position: absolute; top: 0; left: 0; width: 14rem; height: 10rem; z-index: -1; pointer-events: none; background: var(--h); opacity: .12;
+  -webkit-mask-image: var(--ofc-girih), radial-gradient(circle at 0 0, #000, transparent 72%); mask-image: var(--ofc-girih), radial-gradient(circle at 0 0, #000, transparent 72%);
+  -webkit-mask-size: 40px 40px, 100% 100%; mask-size: 40px 40px, 100% 100%; -webkit-mask-repeat: repeat, no-repeat; mask-repeat: repeat, no-repeat;
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
+
+/* empty states: a rosette with the section's icon, drawn in once */
+.ofc-empty-art { width: 6.5rem; height: 6.5rem; color: var(--h); }
+.ofc-empty-art .ofc-ea-ring { stroke: color-mix(in srgb, var(--h) 30%, transparent); }
+.ofc-empty-art .ofc-ea-star { stroke: color-mix(in srgb, var(--h) 70%, transparent); fill: color-mix(in srgb, var(--h) 8%, transparent); }
+.ofc-empty-art .ofc-ea-core { fill: color-mix(in srgb, var(--h) 16%, var(--bg-panel-solid)); stroke: color-mix(in srgb, var(--h) 45%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .ofc-empty-art .ofc-ea-star { transform-origin: 60px 60px; animation: ofc-star-in 640ms var(--ofc-ease) both; }
+  .ofc-empty-art .ofc-ea-ring { stroke-dasharray: 380; animation: ofc-draw 900ms var(--ofc-ease) 80ms both; }
+  .ofc-empty-art .ofc-ea-ico { animation: ofc-rise 360ms var(--ofc-ease) 260ms both; }
+}
+@keyframes ofc-draw { from { stroke-dashoffset: 380; } }

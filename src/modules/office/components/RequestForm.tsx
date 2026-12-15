@@ -3,11 +3,12 @@ import { CalendarPlus, Check, Forward, Loader2, Send, Sparkles, X } from 'lucide
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcRequest } from '../store/useOfficeStore'
 import { findConflicts, suggestSlots } from '../lib/schedule'
-import { CHANNEL, MODE, REQUEST_STATUS, REQ_KIND, URGENCY, dateFa, dateTimeFa, fromLocalInput, timeFa, toLocalInput } from '../lib/labels'
+import { CHANNEL, MODE, REQUEST_STATUS, REQ_KIND, URGENCY, dateFa, dateTimeFa, fromLocalInput, isMeetingKind, timeFa, toLocalInput } from '../lib/labels'
+import { Invitees, inviteeProblem, normPhone, type InviteeRow } from './Invitees'
 import { Chip, Field, HistoryList, Note, Sheet } from './ui'
 
 /**
- * A call or a meeting request. The office manager records it and sends it to the executive for a decision;
+ * A call, a visit request («درخواست ملاقات») or a meeting request («درخواست جلسه», with invitees, a chair and a secretary set by the office). The office manager records it and sends it to the executive for a decision;
  * the executive accepts it (it becomes a meeting with the same details, no typing again), rejects it or refers it.
  */
 export function RequestForm({ request, onClose, onOpenMeeting }: { request?: OfcRequest; onClose: () => void; onOpenMeeting?: (id: string) => void }) {
@@ -29,6 +30,7 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
   useEffect(() => { if (convert) convertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [convert, convertAsk])
   const [refer, setRefer] = useState(false)
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }))
+  const meet = isMeetingKind(f.kind)
   const closed = !!r && ['rejected', 'referred', 'closed'].includes(r.status)
   const phoneOk = !f.requester_phone.trim() || /^[0-9+()\- ۰-۹]{4,20}$/.test(f.requester_phone.trim())
   const valid = f.requester_name.trim().length >= 2 && f.subject.trim().length >= 2 && phoneOk
@@ -54,18 +56,18 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
       footer={!closed && (
         <div className="ofc-foot-row">
           <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{r ? 'ذخیره' : 'ثبت'}</button>
-          {!boss && (!r || r.status === 'new') && f.kind === 'meeting' && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void save({ status: 'awaiting_decision' }, 'برای تصمیم مجری طرح فرستاده شد')}><Send size={15} /> برای تصمیم مجری</button>}
-          {r && !r.meeting_id && f.kind === 'meeting' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => { setConvert(true); setConvertAsk((n) => n + 1) }}><CalendarPlus size={15} /> {boss ? 'پذیرش و تعیین وقت' : 'پیشنهاد وقت جلسه'}</button>}
+          {!boss && (!r || r.status === 'new') && meet && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void save({ status: 'awaiting_decision' }, 'برای تصمیم مجری طرح فرستاده شد')}><Send size={15} /> برای تصمیم مجری</button>}
+          {r && !r.meeting_id && meet && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => { setConvert(true); setConvertAsk((n) => n + 1) }}><CalendarPlus size={15} /> {boss ? 'پذیرش و تعیین وقت' : 'پیشنهاد وقت جلسه'}</button>}
           {r && boss && r.status !== 'approved' && <button type="button" className="ofc-btn is-danger" disabled={busy} onClick={() => { const n = window.prompt('دلیل رد درخواست (برای پاسخ به درخواست‌کننده):'); if (n !== null) void save({ status: 'rejected', decision_note: n.trim() || null }, 'درخواست رد شد') }}><X size={15} /> رد</button>}
           {r && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => setRefer(true)}><Forward size={15} /> ارجاع</button>}
-          {r && f.kind !== 'meeting' && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => { const n = window.prompt('نتیجه (اختیاری):'); if (n !== null) void save({ status: 'closed', decision_note: n.trim() || null }, 'بسته شد') }}>انجام شد و بسته شود</button>}
+          {r && !meet && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => { const n = window.prompt('نتیجه (اختیاری):'); if (n !== null) void save({ status: 'closed', decision_note: n.trim() || null }, 'بسته شد') }}>انجام شد و بسته شود</button>}
         </div>
       )}>
       <Note ok={ok} err={err} />
       {r?.contact_archived_at && <p className="ofc-hint">اطلاعات تماس طبق دورهٔ نگهداری بایگانی و پاک شده است.</p>}
       {meeting && <p className="ofc-hint">جلسهٔ ساخته‌شده: <button type="button" className="ofc-link" onClick={() => onOpenMeeting?.(meeting.id)}>{meeting.code} · {dateTimeFa(meeting.starts_at)}</button></p>}
       {refer && r && <ReferBox onSave={(to, note) => { setRefer(false); void save({ status: 'referred', referred_to: to, decision_note: note || null }, 'ارجاع شد') }} onCancel={() => setRefer(false)} />}
-      {convert && r && <div ref={convertRef}><ConvertBox request={r} onDone={(id) => { setConvert(false); setOk(boss ? 'جلسه ساخته و تأیید شد' : 'جلسه ساخته شد و برای تأیید مجری طرح فرستاده شد'); if (id && onOpenMeeting) setTimeout(() => onOpenMeeting(id), 500) }} onCancel={() => setConvert(false)} /></div>}
+      {convert && r && <div ref={convertRef}><ConvertBox request={{ ...r, ...row() } as OfcRequest} onDone={(id) => { setConvert(false); setOk(boss ? 'جلسه ساخته و تأیید شد' : 'جلسه ساخته شد و برای تأیید مجری طرح فرستاده شد'); if (id && onOpenMeeting) setTimeout(() => onOpenMeeting(id), 500) }} onCancel={() => setConvert(false)} /></div>}
 
       <div className="ofc-form">
         <Field label="نوع"><select className="ofc-input" value={f.kind} disabled={closed} onChange={(e) => set('kind', e.target.value as OfcRequest['kind'])}>{Object.entries(REQ_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
@@ -79,10 +81,14 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
         <Field label="فوریت"><div className="ofc-seg" role="radiogroup" aria-label="فوریت">{Object.entries(URGENCY).map(([k, v]) => (
           <button key={k} type="button" role="radio" aria-checked={f.urgency === k} disabled={closed} className={f.urgency === k ? 'is-on' : ''} style={{ ['--c' as string]: v.c }} onClick={() => set('urgency', k as OfcRequest['urgency'])}>{v.fa}</button>
         ))}</div></Field>
-        {f.kind === 'meeting' && <>
-          <Field label="نحوهٔ ملاقات"><select className="ofc-input" value={f.meeting_mode} disabled={closed} onChange={(e) => set('meeting_mode', e.target.value as OfcRequest['meeting_mode'])}>{Object.entries(MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-          <Field label="زمان پیشنهادی درخواست‌کننده" wide><JalaliDateTimeInput value={f.proposed} onChange={(v) => set('proposed', v)} /></Field>
-          <Field label="مدت لازم"><select className="ofc-input" value={f.duration_min} disabled={closed} onChange={(e) => set('duration_min', Number(e.target.value))}>{[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} دقیقه</option>)}</select></Field>
+        {meet && <>
+          <Field label={f.kind === 'session' ? 'نحوهٔ برگزاری' : 'نحوهٔ ملاقات'}><select className="ofc-input" value={f.meeting_mode} disabled={closed} onChange={(e) => set('meeting_mode', e.target.value as OfcRequest['meeting_mode'])}>{Object.entries(MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+          <Field label="روز و ساعت درخواستی" wide hint={closed || r?.meeting_id ? undefined : 'مسئول دفتر یا مجری طرح پیش از تأیید می‌تواند روز و ساعت را اصلاح کند'}>
+            {closed || r?.meeting_id ? <input className="ofc-input" readOnly value={f.proposed ? dateTimeFa(fromLocalInput(f.proposed)) : 'تعیین نشده'} />
+              : <JalaliDateTimeInput label="روز و ساعت درخواستی" value={f.proposed} onChange={(v) => set('proposed', v)} />}
+          </Field>
+          {r?.proposed_at && f.proposed && toLocalInput(r.proposed_at) !== f.proposed && <p className="ofc-hint is-wide">زمان پیشین: {dateTimeFa(r.proposed_at)} — با «ذخیره» یا «پذیرش و تعیین وقت» زمان تازه ثبت می‌شود.</p>}
+          <Field label="مدت لازم"><select className="ofc-input" value={f.duration_min} disabled={closed} onChange={(e) => set('duration_min', Number(e.target.value))}>{[15, 30, 45, 60, 90, 120, 180].map((m) => <option key={m} value={m}>{m} دقیقه</option>)}</select></Field>
         </>}
       </div>
       {r && (r.decision_note || r.referred_to) && <p className="ofc-hint">{r.referred_to ? `ارجاع به: ${r.referred_to} · ` : ''}{r.decision_note}</p>}
@@ -104,9 +110,13 @@ function ReferBox({ onSave, onCancel }: { onSave: (to: string, note: string) => 
   )
 }
 
-/** pick the time (free times are suggested) and turn the request into a meeting with the same details */
+/**
+ * pick the time (the requested one first, free times are suggested) and turn the request into a meeting with the same
+ * details. For a session request the office also names the chair, the secretary and the invitees here.
+ */
 function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone: (meetingId: string | null) => void; onCancel: () => void }) {
   const st = useOfficeStore()
+  const session = request.kind === 'session'
   const dur = request.duration_min || 30
   const first = useMemo(() => {
     if (request.proposed_at && new Date(request.proposed_at).getTime() > Date.now()) return new Date(request.proposed_at).getTime()
@@ -116,14 +126,34 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
   const [s, setS] = useState(toLocalInput(new Date(first).toISOString()))
   const [location, setLocation] = useState('')
   const [link, setLink] = useState('')
+  const [chair, setChair] = useState(st.people.find((p) => p.id === st.settings?.executive_id)?.full_name ?? '')
+  const [secretary, setSecretary] = useState('')
+  const [inv, setInv] = useState<InviteeRow[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const boss = st.role === 'executive' || st.role === 'admin'
   const startIso = fromLocalInput(s), endIso = startIso ? new Date(new Date(startIso).getTime() + dur * 60000).toISOString() : ''
   const conflicts = useMemo(() => (st.settings && startIso ? findConflicts({ starts_at: startIso, ends_at: endIso }, st.meetings, st.missions, st.settings) : []), [st.settings, st.meetings, st.missions, startIso, endIso])
   const slots = useMemo(() => (st.settings ? suggestSlots(Date.now(), dur, st.meetings, st.missions, st.settings, 4) : []), [st.settings, st.meetings, st.missions, dur])
+  const create = async () => {
+    if (session && (!chair.trim() || !secretary.trim())) { setErr('رئیس جلسه و دبیر جلسه را مشخص کنید'); return }
+    const list = inv.map((r) => ({ ...r, phone: normPhone(r.phone) }))
+    const invErr = inviteeProblem(list)
+    if (invErr) { setErr(invErr); return }
+    setBusy(true); setErr(null)
+    try {
+      // the request's own edits (the corrected day and time among them) are kept before it becomes a meeting
+      await st.saveRequest({ id: request.id, kind: request.kind, proposed_at: request.proposed_at, duration_min: request.duration_min, meeting_mode: request.meeting_mode, subject: request.subject, details: request.details })
+      const id = await st.requestToMeeting(request.id, startIso, endIso, undefined, location.trim() || undefined, link.trim() || undefined)
+      if (chair.trim() || secretary.trim()) await st.saveMeeting({ id, chair: chair.trim() || null, secretary: secretary.trim() || null })
+      if (list.length) await st.saveInvites([id], list.map((r) => ({ name: r.name.trim(), phone: r.phone, user_id: r.user_id })))
+      onDone(id)
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
   return (
     <div className="ofc-callout is-info">
-      <b>تعیین وقت جلسه ({dur} دقیقه)</b>
+      <b>{session ? 'تعیین وقت و ترکیب جلسه' : 'تعیین وقت جلسه'} ({dur} دقیقه)</b>
+      {request.proposed_at && <small>روز و ساعت درخواستی: {dateTimeFa(request.proposed_at)} — در صورت نیاز اصلاح کنید.</small>}
       <Field label="شروع" required><JalaliDateTimeInput value={s} onChange={setS} /></Field>
       {conflicts.length > 0 && <p className="ofc-err">{conflicts.map((c) => c.title).join('؛ ')}</p>}
       <div className="ofc-slots"><span><Sparkles size={13} aria-hidden /> وقت‌های آزاد:</span>{slots.map((x) => (
@@ -132,12 +162,14 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
       {request.meeting_mode === 'online'
         ? <Field label="پیوند جلسهٔ برخط"><input className="ofc-input" dir="ltr" value={link} onChange={(e) => setLink(e.target.value)} /></Field>
         : <Field label="محل"><input className="ofc-input" value={location} onChange={(e) => setLocation(e.target.value)} /></Field>}
+      {session && <div className="ofc-form">
+        <Field label="رئیس جلسه" required><input className="ofc-input" value={chair} maxLength={160} onChange={(e) => setChair(e.target.value)} /></Field>
+        <Field label="دبیر جلسه" required><input className="ofc-input" value={secretary} maxLength={160} onChange={(e) => setSecretary(e.target.value)} /></Field>
+        <Invitees rows={inv} onChange={setInv} confirmed={boss} />
+      </div>}
       {err && <p className="ofc-err">{err}</p>}
       <div className="ofc-row">
-        <button type="button" className="ofc-btn is-primary" disabled={busy || !startIso} onClick={async () => {
-          setBusy(true); setErr(null)
-          try { onDone(await st.requestToMeeting(request.id, startIso, endIso, undefined, location.trim() || undefined, link.trim() || undefined)) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
-        }}>{busy ? <Loader2 size={15} className="animate-spin" /> : <CalendarPlus size={15} />} ساخت جلسه</button>
+        <button type="button" className="ofc-btn is-primary" disabled={busy || !startIso} onClick={() => void create()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <CalendarPlus size={15} />} ساخت جلسه</button>
         <button type="button" className="ofc-btn is-ghost" onClick={onCancel}>انصراف</button>
       </div>
     </div>

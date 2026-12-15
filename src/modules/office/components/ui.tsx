@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { History, Loader2, Paperclip, X } from 'lucide-react'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { useOfficeStore, type OfcLog } from '../store/useOfficeStore'
@@ -56,7 +56,7 @@ export function Sheet({ title, sub, onClose: close, children, footer }: { title:
 
 const FIELD_FA: Record<string, string> = {
   status: 'وضعیت', starts_at: 'شروع', ends_at: 'پایان', title: 'عنوان', subject: 'موضوع', result: 'نتیجه', due_date: 'مهلت', change_reason: 'دلیل تغییر',
-  pending_change: 'درخواست تغییر', location: 'محل', participants: 'شرکت‌کنندگان', priority: 'اولویت', owner_name: 'مسئول', decision_note: 'یادداشت تصمیم',
+  pending_change: 'درخواست تغییر', location: 'محل', participants: 'شرکت‌کنندگان', chair: 'رئیس جلسه', secretary: 'دبیر جلسه', priority: 'اولویت', owner_name: 'مسئول', decision_note: 'یادداشت تصمیم',
   meeting_id: 'جلسهٔ مرتبط', referred_to: 'ارجاع به', urgency: 'فوریت', confidential: 'محرمانه', outcome: 'نتیجهٔ جلسه', notes: 'یادداشت',
   requester_phone: 'تلفن', requester_name: 'درخواست‌کننده', details: 'شرح', agenda: 'دستور جلسه', all_day: 'تمام روز', online_link: 'پیوند برخط',
 }
@@ -129,4 +129,46 @@ export function Note({ ok, err }: { ok?: string | null; err?: string | null }) {
   if (err) return <p className="ofc-err" role="alert">{err}</p>
   if (ok) return <p className="ofc-ok" role="status">{ok}</p>
   return null
+}
+
+/** the module's mark: a khatam (eight-point girih star) holding a clock, the office's two jobs — people and time */
+export function OfficeMark({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path className="ofc-star" strokeWidth="1.35" fill="currentColor" fillOpacity=".16" d="M12.00 2.00 L13.88 7.47 19.07 4.93 16.53 10.12 22.00 12.00 16.53 13.88 19.07 19.07 13.88 16.53 12.00 22.00 10.12 16.53 4.93 19.07 7.47 13.88 2.00 12.00 7.47 10.12 4.93 4.93 10.12 7.47Z" />
+      <path className="ofc-hand" strokeWidth="1.6" d="M12 12V9.4M12 12l1.9 1.1" />
+      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** a rosette with the section's icon: the picture of an empty list (it draws in once) */
+export function EmptyArt({ icon: I }: { icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean }> }) {
+  // the eight-point star: two squares, one turned 45°
+  const sq = 'M33 33h54v54H33z', dm = 'M60 21.8 98.2 60 60 98.2 21.8 60z'
+  return (
+    <svg className="ofc-empty-art" viewBox="0 0 120 120" aria-hidden>
+      <circle className="ofc-ea-ring" cx="60" cy="60" r="56" fill="none" strokeWidth="1.2" strokeDasharray="2 5" />
+      <circle className="ofc-ea-ring" cx="60" cy="60" r="47" fill="none" strokeWidth="1" />
+      <g className="ofc-ea-star" strokeWidth="1.4"><path d={sq} /><path d={dm} /></g>
+      <circle className="ofc-ea-core" cx="60" cy="60" r="19" strokeWidth="1.2" />
+      <foreignObject x="48" y="48" width="24" height="24"><div className="ofc-ea-ico" style={{ display: 'grid', placeItems: 'center', width: 24, height: 24 }}><I size={20} aria-hidden /></div></foreignObject>
+    </svg>
+  )
+}
+
+/** a number that counts up from zero the first time it shows (instantly under reduced motion) */
+export function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
+  const [n, setN] = useState(value)
+  const first = useRef(true)
+  useEffect(() => {
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!first.current || reduce || value <= 0) { setN(value); return }
+    first.current = false
+    let raf = 0; const t0 = performance.now(), dur = Math.min(900, 380 + value * 40)
+    const step = (t: number) => { const p = Math.min(1, (t - t0) / dur); setN(Math.round(value * (1 - Math.pow(1 - p, 3)))); if (p < 1) raf = requestAnimationFrame(step) }
+    setN(0); raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [value])
+  return <>{format(n)}</>
 }

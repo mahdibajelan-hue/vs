@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { FileSpreadsheet, Plus, Printer } from 'lucide-react'
+import { FileSpreadsheet, PhoneIncoming, Plus, Printer, SearchX } from 'lucide-react'
 import { useOfficeStore, type OfcRequest } from '../store/useOfficeStore'
 import { CHANNEL, REQUEST_STATUS, REQ_KIND, URGENCY, dateTimeFa, numFa } from '../lib/labels'
 import { exportExcel, printTable } from '../lib/officeExport'
 import { useRemembered } from '../../../lib/navMemory'
-import { Chip } from '../components/ui'
+import { Chip, EmptyArt } from '../components/ui'
 
 /** still waiting on the office or the executive; everything else has been acted on */
 const OPEN = new Set(['new', 'awaiting_decision'])
@@ -78,7 +78,7 @@ export function RequestsPage({ onOpen, onNew }: { onOpen: (id: string) => void; 
       {rows.length === 0 ? (
         list === 'open' && !q && !channel && st.requests.length > 0
           ? <div className="ofc-calm"><span><b>درخواستی در انتظار اقدام نیست</b><small>مواردی که پذیرفته، رد، ارجاع یا بسته شده‌اند در «اقدام‌شده» هستند.</small></span></div>
-          : <div className="ofc-empty"><b>{st.requests.length ? 'موردی با این فیلتر نیست' : 'هنوز تماس یا درخواستی ثبت نشده'}</b><p>هر تماس یا درخواست ملاقات را همین‌جا ثبت کنید تا پیگیری و تصمیم آن گم نشود.</p>
+          : <div className="ofc-empty"><EmptyArt icon={st.requests.length ? SearchX : PhoneIncoming} /><b>{st.requests.length ? 'موردی با این فیلتر نیست' : 'هنوز تماس یا درخواستی ثبت نشده'}</b><p>هر تماس، درخواست ملاقات یا درخواست جلسه را همین‌جا ثبت کنید تا پیگیری و تصمیم آن گم نشود.</p>
               {!st.requests.length && <button type="button" className="ofc-btn is-primary" onClick={onNew}><Plus size={15} /> ثبت نخستین مورد</button>}</div>
       ) : (
         <div className="ofc-table-wrap">
