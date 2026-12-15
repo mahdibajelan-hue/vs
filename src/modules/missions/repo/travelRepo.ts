@@ -47,6 +47,8 @@ const fail = (e: { message: string } | null) => { if (e) throw travelError(e) }
 export interface Allowance {
   id: string; missionId: string; participantId: string
   computed: Counts; final: Counts; lodgingType: LodgingType | null; reason: string
+  /** directive years: a hotel invoice attached, the traveller's home town (when not the terminal's city) and its distance */
+  lodgingInvoice: boolean; invoicePath: string | null; homeTown: string; homeKm: number
   explanation: { start?: unknown; end?: unknown; hours?: number; lines?: string[]; rules?: AllowanceRules }
   status: 'draft' | 'approved'; approvedBy: string | null; approvedAt: string | null; updatedAt: string
   /** the money of the claim as saved (rial); null for rows saved before the rates existed */
@@ -95,7 +97,8 @@ const toTicket = (r: Row): Ticket => ({
 })
 const toAllowance = (r: Row): Allowance => ({
   id: r.id, missionId: r.mission_id, participantId: r.participant_id, computed: r.computed, final: r.final, lodgingType: r.lodging_type ?? null,
-  reason: r.reason ?? '', explanation: r.explanation ?? {}, status: r.status, approvedBy: r.approved_by ?? null, approvedAt: r.approved_at ?? null, updatedAt: r.updated_at,
+  reason: r.reason ?? '', lodgingInvoice: !!r.lodging_invoice, invoicePath: r.invoice_path ?? null, homeTown: r.home_town ?? '', homeKm: Number(r.home_km ?? 0),
+  explanation: r.explanation ?? {}, status: r.status, approvedBy: r.approved_by ?? null, approvedAt: r.approved_at ?? null, updatedAt: r.updated_at,
   amounts: r.amounts && Object.keys(r.amounts).length ? (r.amounts as Amounts) : null, total: r.total == null ? null : Number(r.total),
 })
 
@@ -244,9 +247,16 @@ export async function ticketFileUrl(path: string): Promise<string> {
   return data!.signedUrl
 }
 
-export async function saveAllowance(a: { missionId: string; participantId: string; computed: Counts; final: Counts; lodgingType: LodgingType | null; reason: string; explanation: Allowance['explanation']; amounts?: Amounts | null }): Promise<void> {
+export async function saveAllowance(a: {
+  missionId: string; participantId: string; computed: Counts; final: Counts; lodgingType: LodgingType | null; reason: string; explanation: Allowance['explanation']; amounts?: Amounts | null
+  lodgingInvoice?: boolean; invoicePath?: string | null; homeTown?: string; homeKm?: number
+}): Promise<void> {
   const { error } = await supabase.from('ms_allowances').upsert({
     mission_id: a.missionId, participant_id: a.participantId, computed: a.computed, final: a.final, lodging_type: a.lodgingType, reason: a.reason.trim(), explanation: a.explanation,
+    ...(a.lodgingInvoice !== undefined ? { lodging_invoice: a.lodgingInvoice } : {}),
+    ...(a.invoicePath !== undefined ? { invoice_path: a.invoicePath } : {}),
+    ...(a.homeTown !== undefined ? { home_town: a.homeTown.trim() } : {}),
+    ...(a.homeKm !== undefined ? { home_km: Math.max(0, Math.min(9999, a.homeKm)) } : {}),
     ...(a.amounts ? { amounts: a.amounts, total: Math.round(a.amounts.total) } : {}),
   }, { onConflict: 'participant_id' })
   fail(error)
@@ -355,21 +365,53 @@ export async function loadRateYears(): Promise<RateYear[]> {
   const num = (v: unknown) => (v == null ? 0 : Number(v))
   return ((y.data ?? []) as Row[]).map((r) => ({
     year: r.year, breakfast: num(r.breakfast), lunch: num(r.lunch), dinner: num(r.dinner), note: r.note ?? '',
+    scheme: (r.scheme === 2 ? 2 : 1) as 1 | 2,
+    lodging_g1_plain: num(r.lodging_g1_plain), lodging_g1_invoice: num(r.lodging_g1_invoice), lodging_g2_plain: num(r.lodging_g2_plain), lodging_g2_invoice: num(r.lodging_g2_invoice),
+    diff_guesthouse: num(r.diff_guesthouse), diff_caravan: num(r.diff_caravan), diff_tent: num(r.diff_tent),
+    other_center: num(r.other_center), other_air: num(r.other_air), other_ground: num(r.other_ground), per_km: num(r.per_km),
+    island_meal_pct: r.island_meal_pct == null ? 50 : num(r.island_meal_pct), island_lodging_pct: r.island_lodging_pct == null ? 100 : num(r.island_lodging_pct),
+    docs: (r.docs ?? []) as string[],
     cities: ((c.data ?? []) as Row[]).filter((x) => x.year === r.year).map((x): CityRate => ({
       city: x.city, hotel: num(x.hotel), guesthouse: num(x.guesthouse), caravan: num(x.caravan), dormitory: num(x.dormitory), company_facility: num(x.company_facility), transfer: num(x.transfer), transfer_site: x.transfer_site == null ? num(x.transfer) : num(x.transfer_site),
+      via: x.via ?? '', group1: !!x.group1, island: !!x.island, air: num(x.air), air2: num(x.air2), rail: num(x.rail), rail2: num(x.rail2), bus: num(x.bus), note: x.note ?? '',
     })).sort((a, b) => a.city.localeCompare(b.city, 'fa')),
   }))
 }
-/** save one year: its meal rates and exactly these city rows (rows not in the list are removed) */
+/** save one year: its year-wide rates and exactly these city rows (rows not in the list are removed) */
 export async function saveRateYear(y: RateYear): Promise<void> {
-  const up = await supabase.from('ms_rate_years').upsert({ year: y.year, breakfast: y.breakfast, lunch: y.lunch, dinner: y.dinner, note: y.note, updated_at: new Date().toISOString() })
+  const { cities: _c, ...head } = y
+  const up = await supabase.from('ms_rate_years').upsert({ ...head, updated_at: new Date().toISOString() })
   fail(up.error)
-  const cities = y.cities.filter((c) => c.city.trim()).map((c) => ({ ...c, city: c.city.trim() }))
+  const cities = y.cities.filter((c) => c.city.trim()).map((c) => ({ ...c, city: c.city.trim(), via: c.via.trim(), note: c.note.trim() }))
   const keep = new Set(cities.map((c) => c.city))
   const { data: old } = await supabase.from('ms_city_rates').select('city').eq('year', y.year)
   const gone = ((old ?? []) as Row[]).map((r) => r.city as string).filter((c) => !keep.has(c))
   if (gone.length) fail((await supabase.from('ms_city_rates').delete().eq('year', y.year).in('city', gone)).error)
   if (cities.length) fail((await supabase.from('ms_city_rates').upsert(cities.map((c) => ({ year: y.year, ...c })), { onConflict: 'year,city' })).error)
+}
+/** the directive's scanned pages of a year */
+export async function uploadRateDoc(year: number, file: File): Promise<string> {
+  const ext = (file.name.split('.').pop() ?? 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin'
+  const path = `${year}/${crypto.randomUUID()}.${ext}`
+  fail((await supabase.storage.from('ms-rate-docs').upload(path, file, { upsert: false, contentType: file.type || undefined })).error)
+  return path
+}
+export async function rateDocUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from('ms-rate-docs').createSignedUrl(path, 300)
+  fail(error)
+  return data!.signedUrl
+}
+/** a traveller's hotel invoice */
+export async function uploadClaimDoc(missionId: string, file: File): Promise<string> {
+  const ext = (file.name.split('.').pop() ?? 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin'
+  const path = `${missionId}/${crypto.randomUUID()}.${ext}`
+  fail((await supabase.storage.from('ms-claim-docs').upload(path, file, { upsert: false, contentType: file.type || undefined })).error)
+  return path
+}
+export async function claimDocUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from('ms-claim-docs').createSignedUrl(path, 300)
+  fail(error)
+  return data!.signedUrl
 }
 export async function deleteRateYear(year: number): Promise<void> {
   fail((await supabase.from('ms_rate_years').delete().eq('year', year)).error)

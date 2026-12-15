@@ -29,12 +29,12 @@ export const needsService = (t: Transport | null | undefined) => !!t && t !== 'p
 export type Direction = 'out' | 'back'
 export const DIRECTION_LABEL: Record<Direction, string> = { out: 'رفت', back: 'برگشت' }
 
-export type LodgingType = 'hotel' | 'company_facility' | 'dormitory' | 'caravan' | 'guesthouse'
-export const LODGING_LABEL: Record<LodgingType, string> = { hotel: 'هتل (شخصی)', company_facility: 'تسهیلات شرکتی', dormitory: 'خوابگاه', caravan: 'کاروان', guesthouse: 'مهمانسرا' }
+export type LodgingType = 'hotel' | 'company_facility' | 'tent' | 'caravan' | 'guesthouse'
+export const LODGING_LABEL: Record<LodgingType, string> = { hotel: 'هتل (شخصی)', company_facility: 'تسهیلات شرکتی', tent: 'چادر', caravan: 'کاروان', guesthouse: 'مهمانسرا' }
 /** the lodging options in two groups, as the company records them */
 export const LODGING_GROUPS: { label: string; types: LodgingType[] }[] = [
   { label: 'شخصی', types: ['hotel'] },
-  { label: 'تسهیلات شرکتی', types: ['guesthouse', 'dormitory', 'caravan'] },
+  { label: 'تسهیلات شرکتی', types: ['guesthouse', 'caravan', 'tent'] },
 ]
 
 export interface Vehicle { supplier: string; vehicleType: string; plate: string; driver: string }

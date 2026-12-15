@@ -120,7 +120,7 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
   })
   // the money: an approved claim keeps what it was approved with; until then it follows the current rates
   const money = rows.map(({ p, row, personal }) => ({
-    p, a: row?.status === 'approved' && row.amounts ? row.amounts : claimAmounts({ counts: personal ?? ZERO, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates }),
+    p, a: row?.status === 'approved' && row.amounts ? row.amounts : claimAmounts({ counts: personal ?? ZERO, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates, invoice: row?.lodgingInvoice, homeTown: row?.homeTown, homeKm: row?.homeKm }),
   }))
   const stage = m.status === 'ready_for_claim' ? (m.claimStage === 'calc' ? 'requester' : m.claimStage ?? 'requester') : null
   const STATE: Record<string, string> = { requester: 'منتظر ثبت اقلام شخصی و امضای متقاضی', manager: 'منتظر تأیید مجری طرح', admin_affairs: 'منتظر ثبت و امضای امور اداری' }

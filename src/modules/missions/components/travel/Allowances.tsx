@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { BadgeCheck, ChevronDown, Info, Loader2, TriangleAlert } from 'lucide-react'
+import { BadgeCheck, ChevronDown, FileText, Info, Loader2, Paperclip, TriangleAlert } from 'lucide-react'
 import { faNum, shamsi } from '../../lib/fa'
 import { calculateFor, COUNT_LABEL, LODGING_GROUPS, LODGING_LABEL, ZERO, type AllowanceRules, type Counts, type Leg, type LodgingType, type Participant, type Ticket } from '../../lib/travel'
-import { saveAllowance, type Allowance } from '../../repo/travelRepo'
-import { claimAmounts, hasClaim, rial, type RateYear } from '../../lib/claim'
+import { claimDocUrl, saveAllowance, uploadClaimDoc, type Allowance } from '../../repo/travelRepo'
+import { claimAmounts, hasClaim, jalaliYear, rial, type RateYear } from '../../lib/claim'
 import { useTravelStore } from '../../store/useTravelStore'
 import { Pill } from '../ui'
 import { faTime } from './inputs'
@@ -51,24 +51,39 @@ function Person({ p, missionId, legs, tickets, row, rules, canEdit, startDate, r
   const [personal, setPersonal] = useState<Counts>(saved)
   const [type, setType] = useState<LodgingType | null>(row?.lodgingType ?? null)
   const [note, setNote] = useState(row?.reason ?? '')
+  // directive years: the traveller's own part — hotel invoice, home town outside the terminal's city, its distance
+  const [extra, setExtra] = useState({ invoice: row?.lodgingInvoice ?? false, invoicePath: row?.invoicePath ?? null as string | null, homeTown: row?.homeTown ?? '', homeKm: row?.homeKm ?? 0 })
+  const directive = !!startDate && rates?.find((y) => y.year === jalaliYear(startDate))?.scheme === 2
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
   const key = row ? `${row.updatedAt ?? ''}${JSON.stringify(row.final)}${row.lodgingType}${row.reason}` : 'new'
-  useEffect(() => { setPersonal(saved); setType(row?.lodgingType ?? null); setNote(row?.reason ?? '') }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setPersonal(saved); setType(row?.lodgingType ?? null); setNote(row?.reason ?? '')
+    setExtra({ invoice: row?.lodgingInvoice ?? false, invoicePath: row?.invoicePath ?? null, homeTown: row?.homeTown ?? '', homeKm: row?.homeKm ?? 0 })
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const stale = !!row && !('error' in c) && !same({ ...row.computed, days: row.computed.days }, computed)
-  const amounts = startDate && rates ? claimAmounts({ counts: personal, lodgingType: type, legs, tickets, participantId: p.id, startDate, years: rates }) : null
+  const amounts = startDate && rates ? claimAmounts({ counts: personal, lodgingType: type, legs, tickets, participantId: p.id, startDate, years: rates, ...extra }) : null
 
-  async function save(next: { personal?: Counts; type?: LodgingType | null; note?: string } = {}) {
+  async function save(next: { personal?: Counts; type?: LodgingType | null; note?: string; extra?: Partial<typeof extra> } = {}) {
     if ('error' in c) return
     const fin = { ...(next.personal ?? personal), days: computed.days }
     const t = next.type !== undefined ? next.type : type
     const n = next.note ?? note
-    if (row && same(row.final, fin) && row.lodgingType === t && row.reason === n && !stale) return
+    const x = { ...extra, ...next.extra }
+    const sameExtra = !!row && row.lodgingInvoice === x.invoice && row.invoicePath === x.invoicePath && row.homeTown === x.homeTown.trim() && row.homeKm === x.homeKm
+    if (row && same(row.final, fin) && row.lodgingType === t && row.reason === n && sameExtra && !stale) return
     setBusy(true)
-    const a = startDate && rates ? claimAmounts({ counts: fin, lodgingType: t, legs, tickets, participantId: p.id, startDate, years: rates }) : null
-    await run(() => saveAllowance({ missionId, participantId: p.id, computed, final: fin, lodgingType: t, reason: n, explanation: { start: c.start, end: c.end, hours: c.hours, lines: c.lines, rules }, amounts: a }))
+    const a = startDate && rates ? claimAmounts({ counts: fin, lodgingType: t, legs, tickets, participantId: p.id, startDate, years: rates, ...x }) : null
+    await run(() => saveAllowance({ missionId, participantId: p.id, computed, final: fin, lodgingType: t, reason: n, explanation: { start: c.start, end: c.end, hours: c.hours, lines: c.lines, rules }, amounts: a,
+      lodgingInvoice: x.invoice, invoicePath: x.invoicePath, homeTown: x.homeTown, homeKm: x.homeKm }))
     setBusy(false)
+  }
+  const setX = (p2: Partial<typeof extra>, now = false) => { setExtra((e) => ({ ...e, ...p2 })); if (now) void save({ extra: p2 }) }
+  async function attach(file: File) {
+    setBusy(true)
+    try { const path = await uploadClaimDoc(missionId, file); setExtra((e) => ({ ...e, invoicePath: path, invoice: true })); await save({ extra: { invoicePath: path, invoice: true } }) }
+    finally { setBusy(false) }
   }
 
   return (
@@ -115,6 +130,42 @@ function Person({ p, missionId, legs, tickets, row, rules, canEdit, startDate, r
             <input className="ms-input mt-2" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => void save()} placeholder="توضیح (اختیاری) — مثلاً: ناهار روزهای دوم و سوم را کارفرما تأمین کرد" aria-label={`توضیح ${p.fullName}`} />
           ) : note && <p className="ms-ink2 mt-2 text-[12px] leading-6">توضیح متقاضی: {note}</p>}
           {PAID.some((k) => personal[k] > computed[k]) && <p className="mt-1 text-[11.5px]" style={{ color: 'var(--ms-warn)' }}>تعداد شخصی از محاسبهٔ سیستم بیشتر است؛ دلیل را در توضیح بنویسید.</p>}
+
+          {directive && (
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              {(type ?? 'hotel') === 'hotel' && personal.lodging > 0 && (
+                <div className="flex flex-col gap-1 text-[12px]">
+                  <span className="ms-muted">اقامت در هتل</span>
+                  {canEdit ? (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1"><input type="radio" checked={!extra.invoice} onChange={() => setX({ invoice: false }, true)} /> بدون صورتحساب</label>
+                      <label className="inline-flex items-center gap-1"><input type="radio" checked={extra.invoice} onChange={() => setX({ invoice: true }, true)} /> با صورتحساب</label>
+                    </span>
+                  ) : <b>{extra.invoice ? 'با صورتحساب' : 'بدون صورتحساب'}</b>}
+                  {extra.invoice && (
+                    <span className="flex flex-wrap items-center gap-2">
+                      {extra.invoicePath && <button className="ms-btn ms-btn-ghost ms-btn-sm" onClick={async () => window.open(await claimDocUrl(extra.invoicePath!), '_blank', 'noopener')}><FileText size={13} aria-hidden /> صورتحساب</button>}
+                      {canEdit && <label className="ms-btn ms-btn-sm cursor-pointer"><Paperclip size={13} aria-hidden /> {extra.invoicePath ? 'تعویض صورتحساب' : 'پیوست صورتحساب'}
+                        <input type="file" hidden accept="image/*,application/pdf" onChange={(e) => { const f = e.target.files?.[0]; if (f) void attach(f); e.target.value = '' }} /></label>}
+                      {!extra.invoicePath && <span className="text-[11px]" style={{ color: 'var(--ms-warn)' }}>صورتحساب هتل پیوست نشده است.</span>}
+                    </span>
+                  )}
+                </div>
+              )}
+              <label className="flex flex-col gap-1 text-[12px]">
+                <span className="ms-muted">محل سکونت، اگر با شهر مبدأ فرق دارد</span>
+                {canEdit ? <input className="ms-input" value={extra.homeTown} onChange={(e) => setX({ homeTown: e.target.value })} onBlur={() => void save()} placeholder="مثلاً شاهین شهر" aria-label={`محل سکونت ${p.fullName}`} />
+                  : <b>{extra.homeTown || '—'}</b>}
+              </label>
+              {extra.homeTown.trim() && (
+                <label className="flex flex-col gap-1 text-[12px]">
+                  <span className="ms-muted">فاصلهٔ محل سکونت تا شهر (کیلومتر) · اگر در جدول نیست</span>
+                  {canEdit ? <input className="ms-input" dir="ltr" inputMode="numeric" value={extra.homeKm || ''} onChange={(e) => setX({ homeKm: Math.max(0, Number(e.target.value.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[^\d.]/g, '')) || 0) })} onBlur={() => void save()} placeholder="۰" aria-label={`فاصله ${p.fullName}`} />
+                    : <b>{faNum(extra.homeKm)}</b>}
+                </label>
+              )}
+            </div>
+          )}
 
           {amounts && (
             <div className="ms-scroll-x mt-2">

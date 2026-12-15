@@ -200,7 +200,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
             if ('error' in r && !row) throw new Error(`${p.fullName}: ${r.error}`)
             const computed = row?.computed ?? ('error' in r ? null : r.counts)!
             const final = row?.final ?? computed
-            const amounts = claimAmounts({ counts: final, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates })
+            const amounts = claimAmounts({ counts: final, lodgingType: row?.lodgingType ?? null, legs: t.legs, tickets: t.tickets, participantId: p.id, startDate: m.startDate, years: t.rates, invoice: row?.lodgingInvoice, homeTown: row?.homeTown, homeKm: row?.homeKm })
             await saveAllowance({
               missionId: m.id, participantId: p.id, computed, final, lodgingType: row?.lodgingType ?? null, reason: row?.reason ?? '',
               explanation: row?.explanation ?? ('error' in r ? {} : { start: r.start, end: r.end, hours: r.hours, lines: r.lines, rules: t.rules }), amounts,

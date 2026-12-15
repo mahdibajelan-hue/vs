@@ -52,3 +52,59 @@ const open = claimAmounts({ counts, lodgingType: 'hotel', legs: [legs[0], leg('b
 assert.equal(open.transfer, 2500000 + 1500000)
 assert.equal(rial(1250000), '۱٬۲۵۰٬۰۰۰'); assert.equal(rial(null), '—')
 console.log('missions claim amounts: all assertions passed')
+
+// ── the 1405 directive (scheme 2): meals, hotel by city group with / without invoice, company lodging difference,
+// fares per terminal, suburbs, Imam Khomeini airport, Kish, and the rules for cities not in the table
+{
+  const { blankCityRate, blankRateYear } = await import('./claim.ts')
+  const row = (city, p) => ({ ...blankCityRate(city), ...p })
+  const d = {
+    ...blankRateYear(1405, 2), breakfast: 1042400, lunch: 2075600, dinner: 2075600,
+    lodging_g1_plain: 11539500, lodging_g1_invoice: 23045200, lodging_g2_plain: 7963900, lodging_g2_invoice: 15894100,
+    diff_guesthouse: 3994400, diff_caravan: 5970700, diff_tent: 7963900, other_center: 838842, other_air: 838842, other_ground: 563244, per_km: 83824,
+    cities: [
+      row('تهران', { air: 5752100, air2: 11235000, rail: 5752100, bus: 5752100, group1: true }),
+      row('اصفهان', { air: 4800400, rail: 3361000, bus: 3361000 }),
+      row('شاهین شهر', { via: 'اصفهان', air: 3820800, rail: 3094200, bus: 1540700 }),
+      row('کرج', { via: 'تهران', air: 7415000, air2: 9306200, rail: 2638400, rail2: 8200800, bus: 2472600 }),
+      row('اهواز', { air: 2400600, rail: 1737400, bus: 2024000 }),
+      row('کیش', { air: 1667800, island: true }),
+    ],
+  }
+  const at = '2026-12-10'
+  const one = { days: 2, breakfast: 1, lunch: 1, dinner: 1, lodging: 2 }
+  // Tehran → Ahvaz by air and back: Ahvaz is group two
+  const legsA = [leg('out', 'air', 'تهران', 'اهواز'), leg('back', 'air', 'اهواز', 'تهران')]
+  const plain = claimAmounts({ counts: one, lodgingType: 'hotel', legs: legsA, tickets: [], participantId: 'p1', startDate: at, years: [d] })
+  assert.equal(plain.breakfast + plain.lunch + plain.dinner, 5193600, 'one day of meals: 1,042,400 + 2,075,600 × 2 (the table prints 5,193,500)')
+  assert.equal(plain.lodging, 2 * 7963900, 'group two, without invoice')
+  assert.equal(plain.transfer, 5752100 * 2 + 2400600 * 2, 'Mehrabad both ways + Ahvaz airport both ways')
+  assert.deepEqual(plain.missing, [])
+  const inv = claimAmounts({ counts: one, lodgingType: 'hotel', legs: legsA, tickets: [], participantId: 'p1', startDate: at, years: [d], invoice: true })
+  assert.equal(inv.lodging, 2 * 15894100, 'group two, with invoice')
+  // a group-one mission city
+  const toTeh = claimAmounts({ counts: one, lodgingType: 'hotel', legs: [leg('out', 'rail', 'اصفهان', 'تهران'), leg('back', 'rail', 'تهران', 'اصفهان')], tickets: [], participantId: 'p1', startDate: at, years: [d], invoice: true })
+  assert.equal(toTeh.lodging, 2 * 23045200)
+  // company lodging pays the difference of its kind
+  assert.equal(claimAmounts({ counts: one, lodgingType: 'tent', legs: legsA, tickets: [], participantId: 'p1', startDate: at, years: [d] }).lodging, 2 * 7963900)
+  assert.equal(claimAmounts({ counts: one, lodgingType: 'guesthouse', legs: legsA, tickets: [], participantId: 'p1', startDate: at, years: [d] }).lodging, 2 * 3994400)
+  // Imam Khomeini airport
+  const ika = claimAmounts({ counts: one, lodgingType: 'tent', legs: [leg('out', 'air', 'تهران - فرودگاه امام', 'اهواز')], tickets: [], participantId: 'p1', startDate: at, years: [d] })
+  assert.equal(ika.transfers[0].amount, 11235000); assert.match(ika.transfers[0].label, /فرودگاه امام/)
+  // a suburb: Shahin Shahr resident flying from Isfahan gets the suburb fare; a Karaj resident on the train from Tehran gets «راه‌آهن تهران»
+  const sub = claimAmounts({ counts: one, lodgingType: 'tent', legs: [leg('out', 'air', 'اصفهان', 'اهواز')], tickets: [], participantId: 'p1', startDate: at, years: [d], homeTown: 'شاهین شهر' })
+  assert.equal(sub.transfers[0].amount, 3820800); assert.match(sub.transfers[0].label, /شاهین شهر/)
+  const kj = claimAmounts({ counts: one, lodgingType: 'tent', legs: [leg('out', 'rail', 'تهران', 'اهواز')], tickets: [], participantId: 'p1', startDate: at, years: [d], homeTown: 'کرج' })
+  assert.equal(kj.transfers[0].amount, 8200800)
+  // rule ج: a town outside the table, 20 km from Isfahan
+  const km = claimAmounts({ counts: one, lodgingType: 'tent', legs: [leg('out', 'air', 'اصفهان', 'اهواز')], tickets: [], participantId: 'p1', startDate: at, years: [d], homeTown: 'فولادشهر', homeKm: 20 })
+  assert.equal(km.transfers[0].amount, 4800400 + 20 * 83824); assert.match(km.transfers[0].label, /بند ج/)
+  // rules الف and ب: Bushehr (a provincial centre) and Kashan (another city) are not in the table
+  const ab = claimAmounts({ counts: one, lodgingType: 'tent', legs: [leg('out', 'air', 'بوشهر', 'کاشان'), leg('back', 'bus', 'کاشان', 'بوشهر')], tickets: [], participantId: 'p1', startDate: at, years: [d] })
+  assert.deepEqual(ab.transfers.map((x) => x.amount), [838842, 838842, 563244, 838842])
+  // Kish: meals + 50 %, a hotel night = group one + 100 % of it
+  const kish = claimAmounts({ counts: one, lodgingType: 'hotel', legs: [leg('out', 'air', 'تهران', 'کیش')], tickets: [], participantId: 'p1', startDate: at, years: [d] })
+  assert.equal(kish.breakfast, Math.round(1042400 * 1.5)); assert.equal(kish.lodging, 2 * 11539500 * 2)
+  assert.equal(kish.transfers[1].amount, 1667800)
+}
+console.log('claim (directive 1405): ok')
