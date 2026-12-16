@@ -346,6 +346,7 @@ export function minutesText(kind: string, p: Record<string, unknown>): string {
 export function outboxText(kind: string, p: Record<string, unknown>): string {
   if (kind.startsWith('invite')) return inviteText(kind, p)
   if (kind.startsWith('mn_')) return minutesText(kind, p)
+  if (kind === 'day_brief' || kind === 'day_close') return dayText(kind, p)
   const code = String(p.code ?? ''), subject = String(p.subject ?? '')
   const where = [p.location ? `محل: ${p.location}` : '', p.link ? `پیوند جلسه: ${p.link}` : ''].filter(Boolean).join('\n')
   switch (kind) {
@@ -401,4 +402,26 @@ export function agendaText(rows: { title: string; starts_at: string; ends_at: st
   if (!rows.length) return 'امروز جلسه‌ای ثبت نشده است.'
   const st: Record<string, string> = { pending: ' (منتظر تأیید)', confirmed: '', done: ' ✔︎' }
   return ['📅 برنامهٔ امروز:', ...rows.map((r) => `• ${r.all_day ? 'تمام روز' : `${faTime(r.starts_at)}–${faTime(r.ends_at)}`} ${r.title}${st[r.status] ?? ''}${r.location ? ` — ${r.location}` : ''}`)].join('\n')
+}
+
+const CLASS_FA: Record<string, string> = {
+  crisis: 'بحرانی', ceo_ministry: 'مدیرعامل/وزارتخانه', mission: 'مأموریت', committee: 'کارگروه', project_review: 'پایش پروژه', staff: 'کارکنان', contractor: 'پیمانکار/مشاور', routine: 'عادی',
+}
+/** the morning brief and the end-of-day summary of the office (ofc_queue_brief) */
+export function dayText(kind: string, p: Record<string, unknown>): string {
+  const n = (k: string) => Number(p[k] ?? 0)
+  const line = (k: string, label: string) => (n(k) > 0 ? `• ${label}: ${faNum(String(n(k)))}` : '')
+  if (kind === 'day_close') {
+    return ['🗂 جمع‌بندی پایان روز دفتر', line('not_closed', 'جلسات امروز که نتیجه‌شان ثبت نشده'), line('open_requests', 'درخواست‌های تعیین‌تکلیف‌نشده'),
+      line('late_items', 'اقدامات عقب‌افتاده'), n('tomorrow') ? `• جلسات فردا: ${faNum(String(n('tomorrow')))}${n('tomorrow_pending') ? ` (${faNum(String(n('tomorrow_pending')))} مورد هنوز تأیید نشده)` : ''}` : '• فردا جلسه‌ای ثبت نشده است.',
+      '', 'لطفاً برنامهٔ اولیهٔ فردا را در سامانه تنظیم کنید.'].filter((x, i, a) => x || (i > 0 && a[i - 1])).join('\n')
+  }
+  const rows = (Array.isArray(p.rows) ? p.rows : []) as { title: string; starts_at: string; ends_at: string; status: string; location: string | null; all_day: boolean; class?: string | null }[]
+  const exec = p.role === 'executive'
+  const agenda = rows.length
+    ? rows.map((r) => `• ${r.all_day ? 'تمام روز' : `${faTime(r.starts_at)}–${faTime(r.ends_at)}`} ${r.title}${r.class && CLASS_FA[r.class] ? ` [${CLASS_FA[r.class]}]` : ''}${r.status === 'pending' ? ' (منتظر تأیید)' : ''}${r.location ? ` — ${r.location}` : ''}`)
+    : ['امروز جلسه‌ای ثبت نشده است.']
+  return [`☀️ برنامهٔ امروز ${exec ? 'مجری طرح' : 'دفتر مجری طرح'}`, p.mission ? `✈️ مأموریت: ${p.mission}` : '', ...agenda, '',
+    line('awaiting', exec ? 'درخواست‌های منتظر تصمیم شما' : 'درخواست‌های تازهٔ بررسی‌نشده'), line('due_today', 'اقدامات با مهلت امروز'),
+    line('late_items', 'اقدامات عقب‌افتاده'), exec ? '' : line('no_brief', 'جلسات امروز بدون خلاصه و مستندات')].filter((x, i, a) => x || (i > 0 && a[i - 1] && i < a.length - 1)).join('\n').trim()
 }

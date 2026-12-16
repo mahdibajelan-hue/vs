@@ -226,8 +226,12 @@ Deno.serve(async (req) => {
     const { data: links } = await db.from('ofc_bale_links').select('user_id, chat_id')
     let n = 0
     for (const l of (links ?? []) as { user_id: string; chat_id: number }[]) {
-      const { data: notes } = await db.rpc('ofc_notifications_for', { p_user: l.user_id })
-      const list = (notes ?? []) as Note[]
+      const [{ data: notes }, { data: extra }] = await Promise.all([
+        db.rpc('ofc_notifications_for', { p_user: l.user_id }),
+        // the directive's items (documents missing before a meeting, invitations not yet decided); absent before 009 is applied
+        db.rpc('ofc_directive_items', { p_user: l.user_id }),
+      ])
+      const list = [...((notes ?? []) as Note[]), ...((extra ?? []) as Note[])]
       if (!list.length) continue
       const { data: sent } = await db.from('ofc_bale_sent').select('note_id').eq('user_id', l.user_id).in('note_id', list.map((x) => x.id))
       const done = new Set(((sent ?? []) as { note_id: string }[]).map((s) => s.note_id))
@@ -258,6 +262,9 @@ Deno.serve(async (req) => {
       // reminders of the minutes centre: approvals still awaited, actions near or past their deadline
       const { error: mnErr } = await db.rpc('ofc_mn_queue')
       if (mnErr) console.error('office-bot minutes', mnErr.message)
+      // the morning brief (executive, office managers) and the end-of-day summary (office managers)
+      const { error: brErr } = await db.rpc('ofc_queue_brief')
+      if (brErr) console.error('office-bot brief', brErr.message)
       const outbox = await flushOutbox()
       // the timer calls every minute: listen for most of it, so answers go out within seconds
       const read = await listen(started + Math.min(55, Math.max(5, Number(body.listenSec) || 52)) * 1000)

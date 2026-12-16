@@ -209,3 +209,17 @@ console.log('office bot session requests: all assertions passed')
   assert.equal(b.outboxText('mn_unknown', {}), '')
 }
 console.log('office bot minutes messages: all assertions passed')
+
+// ── the office's morning brief and end-of-day summary
+{
+  const brief = b.outboxText('day_brief', { role: 'executive', mission: null, awaiting: 2, late_items: 0, due_today: 1, no_brief: 3,
+    rows: [{ title: 'جلسهٔ مدیرعامل', starts_at: '2026-12-16T06:30:00Z', ends_at: '2026-12-16T08:00:00Z', status: 'confirmed', location: 'تهران', all_day: false, class: 'ceo_ministry' }] })
+  assert.match(brief, /برنامهٔ امروز مجری طرح[\s\S]*۱۰:۰۰–۱۱:۳۰ جلسهٔ مدیرعامل \[مدیرعامل\/وزارتخانه\] — تهران/)
+  assert.match(brief, /درخواست‌های منتظر تصمیم شما: ۲[\s\S]*مهلت امروز: ۱/)
+  assert.doesNotMatch(brief, /عقب‌افتاده|بدون خلاصه/)       // zero counts and the office-only line stay out
+  const mgr = b.outboxText('day_brief', { role: 'manager', rows: [], mission: 'اهواز', awaiting: 0, late_items: 4, due_today: 0, no_brief: 1 })
+  assert.match(mgr, /مأموریت: اهواز[\s\S]*امروز جلسه‌ای ثبت نشده[\s\S]*عقب‌افتاده: ۴[\s\S]*بدون خلاصه و مستندات: ۱/)
+  const close = b.outboxText('day_close', { open_requests: 3, not_closed: 1, late_items: 0, tomorrow: 2, tomorrow_pending: 1 })
+  assert.match(close, /پایان روز[\s\S]*نتیجه‌شان ثبت نشده: ۱[\s\S]*تعیین‌تکلیف‌نشده: ۳[\s\S]*جلسات فردا: ۲ \(۱ مورد هنوز تأیید نشده\)/)
+}
+console.log('office bot day brief: all assertions passed')
