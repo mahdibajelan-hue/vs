@@ -1,9 +1,7 @@
 import { formatJalaliFa } from '../../../lib/jalali'
 import { openPrintDocument } from '../../../lib/printWindow'
-// the app's own Persian font (fonts.googleapis.com is often unreachable from Iran)
-import vazirArabic from '@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url'
-import vazirLatin from '@fontsource-variable/vazirmatn/files/vazirmatn-latin-wght-normal.woff2?url'
-import { MTYPE, P_ROLE, R_STATUS, SIGN, effStatus } from './labels'
+import { MODE, MTYPE, P_ROLE, R_STATUS, SIGN, effStatus } from './labels'
+import { LH_ADDRESS, LH_CSS, LOGO_URL, bandHtml, footHtml, headHtml } from '../lib/letterhead'
 import type { DirPerson, MPerson, MRes, MTopic, Minutes, MnSettings, PaperText, Proj } from './useMinutesStore'
 
 /**
@@ -43,9 +41,7 @@ export function minutesHtml(x: PaperInput, opts: PaperOpts = {}): string {
   const today = new Date().toISOString().slice(0, 10)
   const hasAttach = topics.some((t) => (t.attachments ?? []).length) || res.some((r) => (r.attachments ?? []).length)
   const projText = m.scope === 'general' ? 'جلسهٔ عمومی / ستادی' : x.projects.map((p) => p.name).join('، ')
-  const subject = (m.agenda ?? '').split(/\n+/).map((l) => l.replace(/^[\s\d۰-۹.\-–•)]+/, '').trim()).filter(Boolean).join('، ') || m.title
-  const logo = x.logoUrl ?? `${location.origin}${import.meta.env.BASE_URL}form-logo-welding-original.png`
-  const abs = (u: string) => new URL(u, location.href).href
+  const logo = x.logoUrl ?? new URL(LOGO_URL, location.href).href
   const live = res.filter((r) => r.status !== 'cancelled')
   const final = m.status === 'final'
   const sigs = x.signatures ?? {}
@@ -61,119 +57,100 @@ export function minutesHtml(x: PaperInput, opts: PaperOpts = {}): string {
     if (final && p.sign_state && p.sign_state !== 'none') return `<span class="st">${esc(SIGN[p.sign_state]?.fa)}</span>`
     return ''
   }
-  const chairP = people.find((p) => p.user_id && p.user_id === m.chair_id)
-  const secP = people.find((p) => p.user_id && p.user_id === m.secretary_id)
+  const time = m.starts_at ? `${t5(m.starts_at)}${m.ends_at ? ` تا ${t5(m.ends_at)}` : ''}` : ''
 
-  const css = `
-  @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; src: url(${abs(vazirArabic)}) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
-  @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; src: url(${abs(vazirLatin)}) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
-  @page { size: A4; margin: 9mm 11mm 13mm;
-    @bottom-right { content: "شماره صفحه: " counter(page) " از " counter(pages); font: 8pt Vazirmatn, Tahoma, sans-serif; color: #475569; } }
-  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html { direction: rtl; }
-  body { font-family: Vazirmatn, Tahoma, sans-serif; font-size: 10.5pt; color: #111827; line-height: 1.85; margin: 0; }
-  :root { --navy: #1f3f74; --navy-2: #2c5aa0; --gold: #f2b705; --line: #c7d0db; --soft: #eef2f7; }
-  table.page { width: 100%; border-collapse: collapse; }
-  table.page > thead > tr > td, table.page > tfoot > tr > td, table.page > tbody > tr > td { padding: 0; border: 0; }
-  /* letterhead */
-  .bar { height: 4mm; background: linear-gradient(90deg, var(--gold) 0 22%, var(--navy) 22% 100%); margin-bottom: 4mm; }
-  .lh { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 6mm; padding-bottom: 3mm; border-bottom: .8pt solid var(--line); margin-bottom: 4mm; }
-  .brand { display: flex; align-items: center; gap: 3mm; }
-  .brand img { width: 24mm; height: 18mm; object-fit: contain; }
-  .brand .t1 { font-size: 13pt; font-weight: 900; color: #0f172a; line-height: 1.5; }
-  .brand .t2 { font-size: 9pt; font-weight: 700; }
-  .brand .t3 { font-size: 8.5pt; }
-  .brand .en { direction: ltr; text-align: right; font-size: 7.5pt; color: #334155; line-height: 1.45; }
-  .meta { font-size: 9.5pt; line-height: 1.95; text-align: right; } .meta b { font-weight: 800; }
-  .heading { text-align: center; margin: 1mm 0 4mm; }
-  .heading h1 { margin: 0; font-size: 15pt; font-weight: 900; }
-  .heading div { direction: ltr; font-size: 9pt; letter-spacing: .06em; color: #475569; }
-  /* boxes and tables */
-  table.facts, table.grid { width: 100%; border-collapse: collapse; }
-  table.facts td { border: .8pt solid var(--line); padding: 1.8mm 2.5mm; font-size: 10pt; vertical-align: top; }
-  table.facts td.hl { background: var(--soft); }
-  table.facts b, .box b.k { font-weight: 800; }
-  .box { border: .8pt solid var(--line); margin-top: 3mm; }
-  .box > .bh { background: var(--soft); padding: 1.6mm 2.5mm; border-bottom: .8pt solid var(--line); }
-  .box > .bh b { font-size: 11pt; font-weight: 900; } .box > .bh small { display: block; direction: ltr; text-align: right; font-size: 7.5pt; color: #475569; letter-spacing: .05em; }
-  .box > .bb { padding: 2mm 3mm; }
-  .box.inline { padding: 1.8mm 2.5mm; }
-  .topic { break-inside: avoid; margin-bottom: 2mm; } .topic h3 { margin: 0; font-size: 10.5pt; font-weight: 800; }
-  .topic p { margin: 0; padding: .4mm 0; border-bottom: .6pt dotted #cbd5e1; }
-  .sec-title { margin: 5mm 0 1.5mm; break-after: avoid; } .sec-title b { font-size: 11.5pt; font-weight: 900; } .sec-title small { display: block; direction: ltr; text-align: right; font-size: 7.5pt; color: #475569; letter-spacing: .05em; }
-  table.grid th, table.grid td { border: .8pt solid var(--line); padding: 1.6mm 2mm; font-size: 9.5pt; vertical-align: top; text-align: right; }
-  table.grid th { background: var(--soft); font-weight: 800; }
-  table.grid thead { display: table-header-group; } table.grid tr { break-inside: avoid; page-break-inside: avoid; }
-  table.grid td.n { text-align: center; width: 10mm; }
-  .muted { color: #475569; font-size: 8.5pt; } p { margin: 0; }
-  .esign { color: #15803d; font-weight: 800; font-size: 8.5pt; } .st { color: #374151; font-size: 8.5pt; }
-  .keep { break-inside: avoid; page-break-inside: avoid; }
-  table.sign td { height: ${opts.manual ? '17mm' : '13mm'}; vertical-align: middle; }
-  .sig-img { display: block; max-height: 13mm; max-width: 40mm; margin: 0 auto .5mm; object-fit: contain; }
-  .foot .sig .sig-img { max-height: 11mm; }
-  /* footer */
-  .foot { margin-top: 4mm; padding-top: 2mm; border-top: .6pt solid var(--line); }
-  .foot .sig { display: grid; grid-template-columns: 1fr 1fr auto; gap: 4mm; align-items: start; }
-  .foot .sig > div { min-height: 13mm; text-align: center; font-size: 9pt; font-weight: 800; }
-  .foot .sig > div + div { border-inline-start: .6pt solid var(--line); }
-  .foot .org { margin-top: 2mm; padding-top: 1.5mm; border-top: 2.2pt solid var(--gold); font-size: 8pt; color: #334155; line-height: 1.6; background: #f6f8fb; padding: 1.5mm 2mm; }
-  .foot .org .en { direction: ltr; text-align: right; }
-  .draft { position: fixed; inset: 42% 0 auto; text-align: center; font-size: 64pt; color: rgba(220, 38, 38, .07); transform: rotate(-24deg); font-weight: 900; pointer-events: none; }
-  `
-  const header = `
-    <div class="bar"></div>
-    <div class="lh">
-      <div class="brand"><img src="${esc(logo)}" alt="" />
-        <div><div class="t1">${esc(P.company_fa)}</div><div class="t2">${esc(P.project_fa)}</div>
-          ${projText ? `<div class="t3">عنوان پروژه: ${esc(projText)}</div>` : ''}
-          <div class="en">${esc(P.company_en)}<br>${esc(P.project_en)}</div></div>
-      </div>
-      <div class="meta"><div><b>شماره:</b> ${esc(fa(m.code))}${m.version > 1 ? ` (نسخهٔ ${fa(m.version)})` : ''}</div><div><b>تاریخ:</b> ${esc(formatJalaliFa(m.held_on))}</div><div><b>پیوست:</b> ${hasAttach ? 'دارد' : 'ندارد'}</div></div>
-    </div>`
-  const footer = `
-    <div class="foot">
-      <div class="sig">
-        <div>امضای رئیس جلسه<br>${signOf(chairP, true)}</div>
-        <div>امضای دبیر جلسه<br>${signOf(secP, false)}</div>
-        <div></div>
-      </div>
-      <div class="org">${esc(P.company_fa)} • ${esc(P.project_fa)}<div class="en">${esc(P.office_en)}</div>${P.address ? `<div>${esc(P.address)}</div>` : ''}</div>
-    </div>`
+  // the letterhead of «فرم صورتجلسه»: logo and names, number / date / attachment with the tracking code, the hairline
+  const header = headHtml({
+    logo, company: P.company_fa, project: P.project_fa, qr: opts.word ? undefined : `${location.origin}/meetings?code=${m.code}`,
+    meta: [['شماره', `${fa(m.code)}${m.version > 1 ? ` (نسخهٔ ${fa(m.version)})` : ''}`], ['تاریخ', formatJalaliFa(m.held_on)], ['پیوست', hasAttach ? 'دارد' : 'ندارد']],
+  })
+  const footer = footHtml(P.address || LH_ADDRESS, `صورتجلسهٔ ${fa(m.code)}`)
   const body = `
     ${final || opts.manual ? '' : '<div class="draft">پیش‌نویس</div>'}
-    <div class="heading"><h1>صورتجلسه ${esc(m.title)}</h1><div>MINUTES OF MEETING</div></div>
-    <table class="facts"><tbody>
-      <tr><td colspan="2" class="hl"><b>موضوع:</b> ${esc(subject)}</td></tr>
-      <tr><td><b>تاریخ و ساعت:</b> ${esc(formatJalaliFa(m.held_on))}${m.starts_at ? ` - ساعت ${t5(m.starts_at)}${m.ends_at ? ` تا ${t5(m.ends_at)}` : ''}` : ''}</td><td><b>محل برگزاری:</b> ${esc(m.location ?? '—')}</td></tr>
-      <tr><td><b>رئیس جلسه:</b> ${esc(nm(m.chair_id, m.chair_name))}</td><td><b>دبیر جلسه:</b> ${esc(nm(m.secretary_id, m.secretary_name))}</td></tr>
-      <tr><td><b>نوع جلسه:</b> ${esc(MTYPE[m.mtype] ?? '')}</td><td><b>پروژه‌ها:</b> ${esc(projText || '—')}</td></tr>
-    </tbody></table>
-    <div class="box inline"><b class="k">حاضرین در جلسه:</b> ${esc(present.map((p) => p.name + (p.org ? ` (${p.org})` : '')).join('، ') || '—')}
-      ${absent.length ? `<div class="muted"><b>غایبین:</b> ${esc(absent.map((p) => p.name + (p.absence_reason ? ` — ${p.absence_reason}` : '')).join('، '))}</div>` : ''}</div>
-    <div class="box"><div class="bh"><b>شرح مذاکرات و بررسی وضعیت پروژه‌ها</b><small>DISCUSSION &amp; REVIEWS</small></div>
-      <div class="bb">${topics.length ? topics.map((t, i) => `<div class="topic"><h3>${fa(i + 1)}. ${esc(t.title)}</h3>${lines(t.discussion)}${t.notes ? `<div class="muted">${lines(t.notes)}</div>` : ''}</div>`).join('') : (m.intro ? lines(m.intro) : '<p class="muted">—</p>')}</div></div>
-    <div class="sec-title"><b>مصوبات و تصمیمات اتخاذ شده</b><small>DECISIONS &amp; ACTION ITEMS</small></div>
-    <table class="grid"><thead><tr><th class="n">ردیف</th><th>مصوبه / اقدام</th><th style="width:30mm">مسئول اجرا</th><th style="width:22mm">مهلت اجرا</th><th style="width:28mm">وضعیت پیگیری</th></tr></thead><tbody>
-      ${live.map((r, i) => `<tr><td class="n">${fa(i + 1)}</td><td><b>${esc(r.title)}</b>${r.body ? `<div>${esc(r.body)}</div>` : ''}${r.collaborators.length ? `<div class="muted">همکاران: ${esc(r.collaborators.map((c) => nm(c)).join('، '))}</div>` : ''}${r.follow_up_id ? `<div class="muted">مسئول پیگیری: ${esc(nm(r.follow_up_id))}</div>` : ''}</td>
-        <td>${esc(nm(r.owner_id, r.owner_name))}${r.org_unit ? `<div class="muted">${esc(r.org_unit)}</div>` : ''}</td><td>${r.due_date ? esc(formatJalaliFa(r.due_date)) : '—'}</td>
-        <td>${r.needs_followup ? (final ? esc(R_STATUS[effStatus(r, today)]?.fa ?? '') : 'نیازمند پیگیری') : 'تصمیم (بدون پیگیری)'}</td></tr>`).join('')}
-    </tbody></table>
-    ${m.closing ? `<div class="box inline"><b class="k">توضیحات:</b> ${lines(m.closing)}</div>` : ''}
-    ${m.exception_note ? `<p class="muted">ابلاغ با وجود تأییدنشده‌ها: ${esc(m.exception_note)}</p>` : ''}
-    <div class="keep"><div class="sec-title"><b>امضای حاضرین</b><small>ATTENDEES' SIGNATURES</small></div>
-    <table class="grid sign"><thead><tr><th class="n">ردیف</th><th>نام و نام خانوادگی</th><th>سمت</th><th>شرکت</th><th style="width:46mm">${opts.manual ? 'امضا' : 'امضا / تأیید الکترونیکی'}</th></tr></thead><tbody>
-      ${present.map((p, i) => `<tr><td class="n">${fa(i + 1)}</td><td>${esc(p.name)}${p.role === 'chair' || p.role === 'secretary' ? `<div class="muted">${esc(P_ROLE[p.role])}</div>` : ''}</td><td>${esc(p.position ?? '')}</td><td>${esc(p.org ?? '')}</td><td>${signOf(p, p.user_id === m.chair_id)}</td></tr>`).join('')}
-    </tbody></table></div>`
+    <div class="title-row">
+      <div class="ttl">صورتجلسه</div>
+      <div class="facts">
+        ${m.location ? `<span>محل: <b>${esc(m.location)}</b></span>` : ''}
+        ${time ? `<span>ساعت: <b>${time}</b></span>` : ''}
+        <span>نوع: <b>${esc(MTYPE[m.mtype] ?? '')}${m.mode && m.mode !== 'in_person' ? ` / ${esc(MODE[m.mode] ?? '')}` : ''}</b></span>
+      </div>
+    </div>
+    <div class="subj">
+      <div class="s1">موضوع: ${esc(m.title)}</div>
+      <div class="s2">${[projText ? esc(projText) : '', `رئیس جلسه: ${esc(nm(m.chair_id, m.chair_name))}`, `دبیر جلسه: ${esc(nm(m.secretary_id, m.secretary_name))}`].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>
+    </div>
+
+    <div class="blk keep">
+      <div class="sec">حاضرین جلسه</div>
+      <table class="mt sign"><thead><tr><th class="c" style="width:8mm">ردیف</th><th>نام و نام خانوادگی</th><th>سمت</th><th>شرکت / واحد</th><th class="c" style="width:${opts.manual ? 30 : 40}mm">امضا</th></tr></thead><tbody>
+        ${present.map((p, i) => `<tr><td class="c">${fa(i + 1)}</td><td>${esc(p.name)}${p.role === 'chair' || p.role === 'secretary' ? `<div class="muted">${esc(P_ROLE[p.role])}</div>` : ''}</td><td>${esc(p.position ?? '')}</td><td>${esc(p.org ?? '')}</td><td class="c">${signOf(p, p.user_id === m.chair_id)}</td></tr>`).join('')}
+      </tbody></table>
+      ${absent.length ? `<div class="note"><b>غایبین:</b> ${esc(absent.map((p) => p.name + (p.absence_reason ? ` (${p.absence_reason})` : '')).join('، '))}</div>` : ''}
+    </div>
+
+    <div class="blk">
+      <div class="sec">خلاصه مذاکرات</div>
+      ${m.intro ? `<div class="txt">${lines(m.intro)}</div>` : ''}
+      ${topics.length ? topics.map((t, i) => `<div class="topic"><h3>${fa(i + 1)}. ${esc(t.title)}</h3><div class="txt">${lines(t.discussion)}</div>${t.notes ? `<div class="muted">${lines(t.notes)}</div>` : ''}</div>`).join('') : (m.intro ? '' : '<p class="muted">—</p>')}
+    </div>
+
+    <div class="blk">
+      <div class="sec">مصوبات</div>
+      <table class="mt"><thead><tr><th class="c" style="width:8mm">بند</th><th>شرح مصوبه</th><th style="width:34mm">مسئول اقدام</th><th class="c" style="width:22mm">مهلت</th></tr></thead><tbody>
+        ${live.length ? live.map((r, i) => `<tr><td class="c">${fa(i + 1)}</td><td><b>${esc(r.title)}</b>${r.body ? `<div>${esc(r.body)}</div>` : ''}${r.collaborators.length ? `<div class="muted">همکاران: ${esc(r.collaborators.map((c) => nm(c)).join('، '))}</div>` : ''}${r.follow_up_id ? `<div class="muted">مسئول پیگیری: ${esc(nm(r.follow_up_id))}</div>` : ''}</td>
+          <td>${r.needs_followup ? esc(nm(r.owner_id, r.owner_name)) : '—'}${r.org_unit ? `<div class="muted">${esc(r.org_unit)}</div>` : ''}</td>
+          <td class="c">${r.needs_followup ? (r.due_date ? esc(formatJalaliFa(r.due_date)) : 'مستمر') : 'تصمیم'}${final && r.needs_followup ? `<div class="muted">${esc(R_STATUS[effStatus(r, today)]?.fa ?? '')}</div>` : ''}</td></tr>`).join('')
+          : '<tr><td class="c">—</td><td colspan="3" class="muted">مصوبه‌ای ثبت نشده است.</td></tr>'}
+      </tbody></table>
+    </div>
+
+    ${m.closing ? `<div class="blk"><div class="sec">توضیحات</div><div class="txt">${lines(m.closing)}</div></div>` : ''}
+    ${m.exception_note ? `<p class="note">ابلاغ با وجود تأییدنشده‌ها: ${esc(m.exception_note)}</p>` : ''}
+    <div class="note keep">این صورتجلسه در ${fa(live.length)} بند تنظیم و پس از قرائت به امضای حاضرین رسید و هر نسخهٔ آن حکم واحد دارد.</div>
+    <div class="who keep"><b>تنظیم‌کننده:</b><span>${esc(nm(m.secretary_id, m.secretary_name))} — دبیر جلسه</span><b class="cc">رونوشت:</b><span>اعضای حاضر در جلسه</span></div>`
+
+  const css = `${LH_CSS}
+  @page { size: A4; margin: 0; }
+  body { font-size: 9.6pt; line-height: 1.9; }
+  table.page { width: 100%; border-collapse: collapse; }
+  table.page > thead > tr > td, table.page > tfoot > tr > td, table.page > tbody > tr > td { padding: 0; border: 0; }
+  /* the page box beside the band: 11mm top (repeated with the letterhead), 14mm by the band, 16mm on the far side */
+  .wrap { margin-right: 13mm; padding: 0 14mm 0 16mm; }
+  thead .hd { padding-top: 11mm; } tfoot .ft { padding-bottom: 8mm; }
+  .title-row { margin-top: 4mm; display: flex; align-items: center; justify-content: space-between; gap: 6mm; }
+  .ttl { font-size: 16pt; font-weight: 700; color: var(--navy); letter-spacing: -.01em; }
+  .facts { display: flex; flex-wrap: wrap; gap: 1mm 5mm; font-size: 8.6pt; color: var(--muted); } .facts b { color: #1b1c2c; font-weight: 500; }
+  .subj { margin-top: 3mm; background: var(--soft); border-radius: 8px; padding: 3mm 4.5mm; }
+  .subj .s1 { font-size: 10.4pt; font-weight: 600; line-height: 1.7; } .subj .s2 { font-size: 8.8pt; color: var(--vio-ink); line-height: 1.7; }
+  .blk { margin-top: 4mm; display: flex; flex-direction: column; gap: 1.8mm; }
+  .sec { font-size: 9.8pt; font-weight: 600; color: var(--navy); display: flex; align-items: center; gap: 2mm; break-after: avoid; }
+  .sec::before { content: ""; width: 1.4mm; height: 4mm; border-radius: 1px; background: var(--vio); display: block; }
+  .mt { width: 100%; border-collapse: collapse; font-size: 8.8pt; line-height: 1.7; }
+  .mt thead { display: table-header-group; } .mt tr { break-inside: avoid; page-break-inside: avoid; }
+  .mt th { background: var(--soft); color: var(--navy); font-weight: 600; font-size: 8.4pt; padding: 1.4mm 2mm; border: .7px solid var(--line); text-align: right; }
+  .mt td { padding: 1.3mm 2mm; border: .7px solid var(--line-2); vertical-align: top; }
+  .mt .c { text-align: center; }
+  .mt.sign td { height: ${opts.manual ? '15mm' : '11mm'}; vertical-align: middle; }
+  .sig-img { display: block; max-height: 12mm; max-width: 34mm; margin: 0 auto .4mm; object-fit: contain; mix-blend-mode: multiply; }
+  .esign { color: #15803d; font-weight: 700; font-size: 7.8pt; } .st { color: #374151; font-size: 8pt; }
+  .topic { break-inside: avoid; margin-bottom: 1.5mm; } .topic h3 { margin: 0; font-size: 9.8pt; font-weight: 600; }
+  .txt { font-size: 9.6pt; line-height: 1.95; text-align: justify; } .txt p, p { margin: 0; }
+  .muted { color: var(--muted); font-size: 8.2pt; }
+  .note { margin-top: 4mm; font-size: 8.4pt; color: var(--muted); line-height: 1.8; }
+  .who { margin-top: 2mm; display: flex; gap: 3mm; font-size: 8.6pt; color: var(--muted); line-height: 1.8; } .who b { color: #1b1c2c; font-weight: 500; flex: none; } .who .cc { margin-right: auto; }
+  .keep { break-inside: avoid; page-break-inside: avoid; }
+  .draft { position: fixed; inset: 42% 13mm auto 0; text-align: center; font-size: 64pt; color: rgba(220, 38, 38, .07); transform: rotate(-24deg); font-weight: 900; pointer-events: none; }
+  @media screen { body { background: #e9ebf3; } table.page { max-width: 210mm; margin: 6mm auto; background: #fff; box-shadow: 0 8px 30px rgba(20, 24, 60, .18); } .lh-band { position: absolute; } body { position: relative; } }`
 
   if (opts.word) {
-    // Word has no repeating header/footer for HTML: the letterhead at the top, the footer at the end
+    // Word has no repeating header/footer or fixed band for HTML: the letterhead at the top, the footer at the end
     return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${esc(m.code)}</title>
 <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
-<style>${css} .draft{display:none} .lh{display:block} .meta{margin-top:2mm} .foot .sig{display:block} @page Section1 { size: 21cm 29.7cm; margin: 1.4cm 1.3cm; } div.Section1 { page: Section1; }</style></head>
+<style>${css} .draft, .lh-band { display: none } .wrap { margin: 0; padding: 0 } .lh-head, .lh-meta { display: block } @page Section1 { size: 21cm 29.7cm; margin: 1.4cm 1.3cm; } div.Section1 { page: Section1; }</style></head>
 <body><div class="Section1">${header}${body}${footer}</div></body></html>`
   }
   return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${esc(m.code)} — ${esc(m.title)}</title><style>${css}</style></head>
-<body><table class="page"><thead><tr><td>${header}</td></tr></thead><tfoot><tr><td>${footer}</td></tr></tfoot><tbody><tr><td>${body}</td></tr></tbody></table></body></html>`
+<body>${bandHtml()}<table class="page"><thead><tr><td><div class="wrap hd">${header}</div></td></tr></thead><tfoot><tr><td><div class="wrap ft">${footer}</div></td></tr></tfoot><tbody><tr><td><div class="wrap">${body}</div></td></tr></tbody></table></body></html>`
 }
 
 export function printMinutes(x: PaperInput, opts: PaperOpts = {}): boolean {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BellRing, Check, CheckCircle2, ClipboardList, Copy, Edit3, ExternalLink, FileDown, FilePlus2, History, Loader2, PenLine, Printer, RotateCcw, Send, ShieldCheck, X, XCircle } from 'lucide-react'
+import { AlertTriangle, BellRing, Check, CheckCircle2, ClipboardList, Copy, Edit3, ExternalLink, FileDown, FilePlus2, History, Loader2, PenLine, Printer, RotateCcw, Send, ShieldCheck, Trash2, X, XCircle } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { supabase } from '../../../lib/supabaseClient'
@@ -28,7 +28,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
   const [busy, setBusy] = useState(false)
   const [ok, setOk] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [ask, setAsk] = useState<null | { kind: 'return' | 'object' | 'exception' | 'version' | 'cancel'; text: string }>(null)
+  const [ask, setAsk] = useState<null | { kind: 'return' | 'object' | 'exception' | 'version' | 'cancel' | 'delete'; text: string }>(null)
   const [amend, setAmend] = useState<MRes | null>(null)
   const [cancelRes, setCancelRes] = useState<{ r: MRes; text: string } | null>(null)
   const [hist, setHist] = useState(false)
@@ -87,6 +87,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
           <button type="button" className="ofc-btn" onClick={() => void paper().then(downloadMinutesWord)}><FileDown size={15} /> Word</button>
           {st.canCreate && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => void run(async () => { const nid = await st.rpc<string>('ofc_mn_copy', { p_minutes: id, p_with_open: window.confirm('مصوبات باز این جلسه هم به رونوشت منتقل شود؟') }); setTimeout(() => onOpen(nid), 300) }, 'رونوشت ساخته شد')}><Copy size={15} /> رونوشت</button>}
           <button type="button" className="ofc-btn is-ghost" aria-expanded={hist} onClick={() => setHist((h) => !h)}><History size={15} /> تاریخچه</button>
+          {st.boss && <button type="button" className="ofc-btn is-danger" title="فقط مجری طرح و مدیر سامانه" onClick={() => setAsk({ kind: 'delete', text: '' })}><Trash2 size={15} /> حذف</button>}
           <button type="button" className="ofc-btn is-ghost" onClick={onClose}><X size={15} /> بستن</button>
         </div>
       </header>
@@ -130,7 +131,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
 
       {ask && (
         <div className="ofc-callout is-info">
-          <b>{ask.kind === 'return' ? 'دلیل برگشت به دبیر' : ask.kind === 'object' ? 'علت مخالفت شما (متن صورت‌جلسه تغییر نمی‌کند)' : ask.kind === 'exception' ? 'ابلاغ با وجود تأییدنشده‌ها — دلیل استثنا' : ask.kind === 'version' ? 'دلیل اصلاح صورت‌جلسهٔ ابلاغ‌شده (نسخهٔ قبلی نگه داشته می‌شود)' : 'دلیل لغو صورت‌جلسه'}</b>
+          <b>{ask.kind === 'return' ? 'دلیل برگشت به دبیر' : ask.kind === 'object' ? 'علت مخالفت شما (متن صورت‌جلسه تغییر نمی‌کند)' : ask.kind === 'exception' ? 'ابلاغ با وجود تأییدنشده‌ها — دلیل استثنا' : ask.kind === 'version' ? 'دلیل اصلاح صورت‌جلسهٔ ابلاغ‌شده (نسخهٔ قبلی نگه داشته می‌شود)' : ask.kind === 'delete' ? 'حذف صورت‌جلسه — دلیل حذف (از همهٔ فهرست‌ها برداشته می‌شود و در تاریخچه می‌ماند)' : 'دلیل لغو صورت‌جلسه'}</b>
           <textarea className="ofc-input" rows={2} value={ask.text} autoFocus onChange={(e) => setAsk({ ...ask, text: e.target.value })} aria-label="توضیح" />
           <div className="ofc-row">
             <button type="button" className="ofc-btn is-primary" disabled={busy || ask.text.trim().length < 3} onClick={() => {
@@ -139,6 +140,11 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
               else if (ask.kind === 'object') void run(() => st.rpc('ofc_mn_sign', { p_minutes: id, p_approve: false, p_note: t }), 'مخالفت شما ثبت شد')
               else if (ask.kind === 'exception') void run(async () => { const n = await st.rpc<number>('ofc_mn_publish', { p_minutes: id, p_exception: t }); setOk(`ابلاغ شد؛ ${fa(n)} اقدام ساخته یا به‌روز شد`) }, 'ابلاغ شد')
               else if (ask.kind === 'version') void run(() => st.rpc('ofc_mn_new_version', { p_minutes: id, p_reason: t }), 'نسخهٔ تازه باز شد؛ پس از اصلاح دوباره برای تأیید بفرستید')
+              else if (ask.kind === 'delete') {
+                if (!window.confirm(`صورت‌جلسهٔ «${m.title}» حذف شود؟`)) return
+                setBusy(true); setErr(null)
+                void st.rpc('ofc_mn_delete', { p_minutes: id, p_reason: t }).then(async () => { await st.load(); onClose() }).catch((e: Error) => setErr(e.message)).finally(() => setBusy(false))
+              }
               else void run(() => st.rpc('ofc_mn_cancel', { p_minutes: id, p_reason: t }), 'لغو شد')
             }}>ثبت</button>
             <button type="button" className="ofc-btn is-ghost" onClick={() => setAsk(null)}>انصراف</button>

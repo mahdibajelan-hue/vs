@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, CalendarClock, CalendarPlus, Check, ClipboardList, Compass, Hourglass, Inbox, Lock, PhoneIncoming, Plane, Printer, Send, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CalendarPlus, Check, ChevronDown, ClipboardList, Compass, Copy, ExternalLink, Hourglass, Inbox, Lock, MessageSquareText, PhoneIncoming, Plane, Printer, Send, Users, X } from 'lucide-react'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { at, conflictPairs, dayKey, hm, missionOn } from '../lib/schedule'
 import { MEETING_STATUS, URGENCY, dateFa, kindColor, daysFromToday, numFa, spanFa, timeFa } from '../lib/labels'
@@ -14,7 +14,9 @@ const ATTN_KIND: Record<Kind, { icon: typeof Inbox; h: string; fa: string }> = {
   request: { icon: PhoneIncoming, h: 'amber', fa: 'درخواست' }, meeting: { icon: CalendarClock, h: 'blue', fa: 'جلسه' }, item: { icon: ClipboardList, h: 'teal', fa: 'امور مهم' },
 }
 type Act = { label: string; tone?: 'ok' | 'ghost'; run: () => Promise<unknown> }
-interface Attention { key: string; kind: Kind; id: string; tone: 'bad' | 'warn' | 'info'; title: string; sub: string; acts?: Act[] }
+/** one person in a grouped row (invitees the bot could not reach): who, for which meeting, and how to reach them by hand */
+interface Reach { id: string; name: string; meetingId: string; meeting: string; when: string; phone: string | null; text: string }
+interface Attention { key: string; kind: Kind; id: string; tone: 'bad' | 'warn' | 'info'; title: string; sub: string; acts?: Act[]; group?: Reach[] }
 
 const WEEKDAY = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
 const OPEN_ITEM = new Set(['open', 'in_progress', 'waiting'])
@@ -41,6 +43,7 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
   const mission = missionOn(st.missions, today)
   const [busy, setBusy] = useState<string | null>(null)
   const [flash, setFlash] = useState<{ ok?: string; err?: string }>({})
+  const [openGroup, setOpenGroup] = useState(false)
 
   const todays = useMemo(() => st.meetings.filter((m) => m.status !== 'cancelled' && dayKey(new Date(m.starts_at)) === today).sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [st.meetings, today])
   const live = todays.find((m) => !m.all_day && new Date(m.starts_at).getTime() <= now && new Date(m.ends_at).getTime() > now)
@@ -103,7 +106,13 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
     const unreached = st.invites.filter((v) => v.state === 'no_bale' && byMeeting.has(v.meeting_id))
     if (unreached.length) {
       const m = byMeeting.get(unreached[0].meeting_id)!
-      out.push({ key: 'vb', kind: 'meeting', id: m.id, tone: 'info', title: `${numFa(unreached.length)} مدعو هنوز ربات دفتر را در بله باز نکرده‌اند`, sub: `پیوند دعوت را برایشان بفرستید: ${unreached.slice(0, 3).map((v) => v.name).join('، ')}${unreached.length > 3 ? '…' : ''}` })
+      const group: Reach[] = unreached.map((v) => {
+        const mm = byMeeting.get(v.meeting_id)!
+        const link = st.botName ? `https://ble.ir/${st.botName}?start=i_${v.token}` : ''
+        return { id: v.id, name: v.name, meetingId: mm.id, meeting: mm.title, when: spanFa(mm.starts_at, mm.ends_at, mm.all_day), phone: v.phone,
+          text: `سلام، از شما برای جلسهٔ «${mm.title}» در دفتر مجری طرح دعوت شده است. برای دیدن دعوت‌نامه و اعلام حضور، این پیوند را در بله باز کنید:\n${link}` }
+      }).sort((a, b) => a.when.localeCompare(b.when))
+      out.push({ key: 'vb', kind: 'meeting', id: m.id, tone: 'info', title: `${numFa(unreached.length)} مدعو هنوز ربات دفتر را در بله باز نکرده‌اند`, sub: 'پیوند دعوت را برای هر کدام بفرستید؛ برای دیدن فهرست باز کنید', group })
     }
     // the directive: documents still missing before a meeting, high-priority invitations still undecided
     for (const m of ahead) {
@@ -189,7 +198,7 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
           <div className="ofc-calm"><Check size={20} aria-hidden /><span><b>همه‌چیز مرتب است</b><small>درخواست بی‌پاسخ، تداخل یا مهلت گذشته‌ای نیست.</small></span></div>
         ) : (
           <ul className="ofc-attn">
-            {attention.slice(0, 30).map((a, i) => (
+            {attention.slice(0, 30).map((a, i) => a.group ? <ReachGroup key={a.key} a={a} i={i} open={openGroup} onToggle={() => setOpenGroup((o) => !o)} onOpen={(id) => onOpen('meeting', id)} /> : (
               <li key={a.key} className={`is-${a.tone}`} style={{ ['--i' as string]: Math.min(i, 8) }}>
                 <button type="button" className="ofc-attn-main" onClick={() => onOpen(a.kind, a.id)}>
                   {(() => { const k = ATTN_KIND[a.kind]; return <span className="ofc-attn-ico" data-h={k.h} title={k.fa}><k.icon size={15} aria-hidden /></span> })()}
@@ -209,6 +218,38 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
       </section>
       <DirectiveCard now={now} todays={todays} attention={attention} />
     </div>
+  )
+}
+
+/** «نیازمند توجه» row that holds several people: folded to one line, opened to one line per invitee with copy, SMS and the meeting */
+function ReachGroup({ a, i, open, onToggle, onOpen }: { a: Attention; i: number; open: boolean; onToggle: () => void; onOpen: (id: string) => void }) {
+  const [copied, setCopied] = useState<string | null>(null)
+  const copy = async (r: Reach) => {
+    try { await navigator.clipboard.writeText(r.text); setCopied(r.id); setTimeout(() => setCopied(null), 1800) } catch { window.prompt('این متن را برای مدعو بفرستید:', r.text) }
+  }
+  const list = a.group ?? []
+  return (
+    <li className={`is-${a.tone} ofc-attn-group${open ? ' is-open' : ''}`} style={{ ['--i' as string]: Math.min(i, 8) }}>
+      <button type="button" className="ofc-attn-main" aria-expanded={open} onClick={onToggle}>
+        <span className="ofc-attn-ico" data-h="blue" title="مدعوین"><Users size={15} aria-hidden /></span>
+        <span><b>{a.title}</b><small>{open ? 'برای هر نفر پیوند دعوت را کپی کنید یا پیامک بفرستید' : list.slice(0, 3).map((r) => r.name).join('، ') + (list.length > 3 ? ` و ${numFa(list.length - 3)} نفر دیگر` : '')}</small></span>
+        <ChevronDown size={16} className="ofc-attn-chev" aria-hidden />
+      </button>
+      {open && (
+        <ul className="ofc-attn-sub">
+          {list.map((r) => (
+            <li key={r.id}>
+              <span className="ofc-attn-who"><b>{r.name}</b><small>{r.meeting} · {r.when}</small></span>
+              <span className="ofc-attn-acts">
+                <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => void copy(r)}>{copied === r.id ? <Check size={13} /> : <Copy size={13} />}{copied === r.id ? 'کپی شد' : 'کپی پیوند دعوت'}</button>
+                {r.phone && <a className="ofc-btn is-sm is-ghost" href={`sms:${r.phone}?body=${encodeURIComponent(r.text)}`}><MessageSquareText size={13} /> پیامک</a>}
+                <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => onOpen(r.meetingId)}><ExternalLink size={13} /> جلسه</button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   )
 }
 
