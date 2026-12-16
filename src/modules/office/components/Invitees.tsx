@@ -4,7 +4,8 @@ import { supabase } from '../../../lib/supabaseClient'
 import { useOfficeStore, type InviteeInput, type OfcInvite } from '../store/useOfficeStore'
 import { numFa } from '../lib/labels'
 
-interface DirRow { user_id: string | null; name: string; phone: string | null; note: string | null }
+interface DirRow { user_id: string | null; name: string; phone: string | null; note: string | null; job?: string | null; org?: string | null }
+export const HONORIFICS = ['جناب آقای', 'سرکار خانم', 'جناب آقای مهندس', 'سرکار خانم مهندس', 'جناب آقای دکتر', 'سرکار خانم دکتر']
 export interface InviteeRow extends InviteeInput { key: string }
 
 const toLatin = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
@@ -17,7 +18,7 @@ export function normPhone(p: string | null | undefined): string | null {
 }
 const phoneOk = (p: string | null) => !p || /^\+?\d{8,15}$/.test(p)
 let seq = 0
-export const rowsFrom = (list: OfcInvite[]): InviteeRow[] => list.map((i) => ({ key: i.id, name: i.name, phone: i.phone, user_id: i.user_id }))
+export const rowsFrom = (list: OfcInvite[]): InviteeRow[] => list.map((i) => ({ key: i.id, name: i.name, phone: i.phone, user_id: i.user_id, honorific: i.honorific ?? null, position: i.position ?? null, org: i.org ?? null, formal: !!i.formal }))
 /** the list as the database takes it; a problem in it as a sentence, or null */
 export function inviteeProblem(rows: InviteeRow[]): string | null {
   for (const r of rows) {
@@ -71,7 +72,7 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { m
     <div className="ofc-inv is-wide">
       <div className="ofc-inv-head">
         <b><UserPlus size={15} aria-hidden /> مدعوین {rows.length > 0 && <small>({numFa(rows.length)} نفر)</small>}</b>
-        <small>دعوت‌نامه با یادآوری مدارک لازم در بله فرستاده می‌شود و هر کس حضورش را با یک دکمه اعلام می‌کند.</small>
+        <small>پس از تأیید جلسه، کارت دعوت از طرف دفتر مجری طرح در بله فرستاده می‌شود و هر کس حضورش را با یک دکمه اعلام می‌کند. برای مدیران عامل و مدیران پروژهٔ بیرونی «نامهٔ رسمی چاپی» را بزنید.</small>
       </div>
       {rows.length > 0 && (
         <ul className="ofc-inv-list">
@@ -86,6 +87,16 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { m
                         onChange={(e) => patch(r.key, { phone: e.target.value })} onBlur={(e) => patch(r.key, { phone: normPhone(e.target.value) })} aria-invalid={!phoneOk(normPhone(r.phone)) || undefined} />
                     : <small>{r.phone ? numFa(r.phone) : 'کاربر سامانه'}</small>}
                   <em className={`ofc-inv-st is-${s.tone}`}>{s.label}</em>
+                  <span className="ofc-inv-more">
+                    <select className="ofc-input" aria-label={`عنوان احترام ${r.name}`} value={r.honorific ?? ''} disabled={disabled} onChange={(e) => patch(r.key, { honorific: e.target.value || null })}>
+                      <option value="">بدون عنوان</option>{HONORIFICS.map((h) => <option key={h} value={h}>{h}</option>)}
+                    </select>
+                    <input className="ofc-input" placeholder="سمت (مثلاً مدیرعامل)" aria-label={`سمت ${r.name}`} value={r.position ?? ''} disabled={disabled} onChange={(e) => patch(r.key, { position: e.target.value || null })} />
+                    <input className="ofc-input" placeholder="شرکت / سازمان" aria-label={`سازمان ${r.name}`} value={r.org ?? ''} disabled={disabled} onChange={(e) => patch(r.key, { org: e.target.value || null })} />
+                    <label className="ofc-inv-formal" title="دعوت‌نامهٔ رسمی چاپی فقط برای مدیران عامل و مدیران پروژهٔ بیرونی؛ دیگران کارت دعوت را در بله می‌گیرند">
+                      <input type="checkbox" checked={!!r.formal} disabled={disabled} onChange={(e) => patch(r.key, { formal: e.target.checked })} /> نامهٔ رسمی چاپی
+                    </label>
+                  </span>
                   {s.inv?.state === 'no_bale' && (
                     <span className="ofc-row is-wrap">
                       {r.user_id && !r.phone && <input className="ofc-input ofc-inv-phone" dir="ltr" inputMode="tel" placeholder="شمارهٔ همراه" aria-label={`شمارهٔ ${r.name}`} value={r.phone ?? ''} disabled={disabled} onChange={(e) => patch(r.key, { phone: e.target.value })} onBlur={(e) => patch(r.key, { phone: normPhone(e.target.value) })} />}
@@ -107,7 +118,7 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { m
           <input className="ofc-input" placeholder="نام و نام خانوادگی" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
           <input className="ofc-input" dir="ltr" inputMode="tel" placeholder="شمارهٔ همراه (بله)" value={manual.phone} onChange={(e) => setManual({ ...manual, phone: e.target.value })} />
           <button type="button" className="ofc-btn is-sm is-primary" disabled={manual.name.trim().length < 2 || !normPhone(manual.phone) || !phoneOk(normPhone(manual.phone))}
-            onClick={() => add({ name: manual.name.trim(), phone: normPhone(manual.phone), user_id: null })}><Plus size={13} /> افزودن</button>
+            onClick={() => add({ name: manual.name.trim(), phone: normPhone(manual.phone), user_id: null, honorific: 'جناب آقای', position: null, org: null, formal: true })}><Plus size={13} /> افزودن</button>
           <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setManual(null)}>انصراف</button>
         </div>
       ) : (
@@ -118,7 +129,7 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { m
           {hits.length > 0 && (
             <ul className="ofc-inv-hits" role="listbox">
               {hits.map((d, i) => (
-                <li key={(d.user_id ?? d.phone ?? '') + i}><button type="button" onClick={() => add({ name: d.name, phone: d.phone, user_id: d.user_id })}>
+                <li key={(d.user_id ?? d.phone ?? '') + i}><button type="button" onClick={() => add({ name: d.name, phone: d.phone, user_id: d.user_id, honorific: 'جناب آقای', position: d.job ?? null, org: d.org ?? null, formal: !d.user_id })}>
                   <b>{d.name}</b><small>{[d.user_id ? 'کاربر سامانه' : 'مخاطب ربات', d.note, d.phone ? numFa(d.phone) : 'بدون شماره'].filter(Boolean).join(' · ')}</small>
                 </button></li>
               ))}

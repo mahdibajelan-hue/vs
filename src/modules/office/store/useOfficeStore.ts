@@ -51,6 +51,8 @@ export interface OfcMeeting {
   status: MeetingStatus; confidential: boolean; free_in_mission: boolean
   /** chair and secretary of the meeting (set by the office, mostly for session requests); participants is the old free-text note */
   chair: string | null; secretary: string | null
+  /** the chair and the secretary as users of the system (the names above are kept beside them) */
+  chair_id: string | null; secretary_id: string | null
   participants: string | null; agenda: string | null; notes: string | null; outcome: string | null
   request_id: string | null; series_id: string | null; recurrence: Recurrence | null
   attachment_path: string | null; pending_change: PendingChange | null
@@ -88,8 +90,12 @@ export interface Person { id: string; full_name: string }
 export interface OfcInvite {
   id: string; meeting_id: string; name: string; phone: string | null; user_id: string | null; token: string
   state: 'waiting' | 'no_bale' | 'sent' | 'removed'; via: 'bale' | 'request' | null; sent_at: string | null; reply: 'yes' | 'no' | null; replied_at: string | null
+  /** «جناب آقای» …, position and organisation; `formal`: a printed letter is made for him (outside CEOs and project managers) */
+  honorific: string | null; position: string | null; org: string | null; formal: boolean; card_path: string | null
 }
-export interface InviteeInput { name: string; phone: string | null; user_id: string | null }
+export interface InviteeInput { name: string; phone: string | null; user_id: string | null; honorific?: string | null; position?: string | null; org?: string | null; formal?: boolean }
+/** a user of the system as the pickers show him */
+export interface DirUser { user_id: string; name: string; job: string | null; org: string | null; phone: string | null }
 
 /** read errors and the database's own messages (Persian, raised by the office rules) come through as they are */
 const msg = (e: { message?: string } | null | undefined) => (e?.message ?? 'خطای ناشناخته').replace(/^.*?ERROR:\s*/, '')
@@ -106,6 +112,8 @@ interface OfficeState {
   missions: MissionLite[]
   people: Person[]
   committees: OfcCommittee[]
+  /** users of the system with their position (chair, secretary and invitee pickers) */
+  directory: DirUser[]
   projects: OfcProject[]
   /** invitees of meetings (not the removed ones) */
   invites: OfcInvite[]
@@ -122,14 +130,16 @@ interface OfficeState {
   saveMeeting: (m: Partial<OfcMeeting> & { id?: string }) => Promise<OfcMeeting>
   addMeetingSeries: (m: Partial<OfcMeeting>, rule: Recurrence) => Promise<OfcMeeting[]>
   /** set the invitee list of one or more meetings, then ask the bot to send what is due now */
-  saveInvites: (meetingIds: string[], list: InviteeInput[]) => Promise<void>
+  /** `cards` runs after the list is saved and before the bot is asked to send: it makes each invitee's card */
+  saveInvites: (meetingIds: string[], list: InviteeInput[], cards?: (meetingIds: string[]) => Promise<void>) => Promise<void>
   loadInvites: () => Promise<void>
   saveCommittee: (c: Partial<OfcCommittee> & { id?: string }) => Promise<OfcCommittee>
   deleteCommittee: (id: string) => Promise<void>
   saveItem: (i: Partial<OfcItem> & { id?: string }) => Promise<OfcItem>
   /** confirm every occurrence of a recurring meeting that still waits (executive) */
   confirmSeries: (seriesId: string) => Promise<number>
-  requestToMeeting: (requestId: string, startsAt: string, endsAt: string, title?: string, location?: string, link?: string) => Promise<string>
+  /** `confirm` false: the meeting waits for the executive's confirmation (the office refers it to him) */
+  requestToMeeting: (requestId: string, startsAt: string, endsAt: string, title?: string, location?: string, link?: string, confirm?: boolean) => Promise<string>
   proposeChange: (meetingId: string, action: 'move' | 'cancel', startsAt: string | null, endsAt: string | null, reason: string) => Promise<void>
   decideChange: (meetingId: string, approve: boolean, note?: string) => Promise<void>
   saveSettings: (patch: Partial<OfcSettings>) => Promise<void>
@@ -143,7 +153,7 @@ let syncTimer: ReturnType<typeof setTimeout> | null = null
 
 export const useOfficeStore = create<OfficeState>()((set, get) => ({
   loaded: false, loading: false, error: null, role: null, settings: null,
-  requests: [], meetings: [], items: [], missions: [], people: [], committees: [], projects: [], invites: [], botName: '', gcal: false,
+  requests: [], meetings: [], items: [], missions: [], people: [], committees: [], projects: [], directory: [], invites: [], botName: '', gcal: false,
 
   load: async () => {
     set({ loading: true, error: null })
@@ -158,7 +168,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
       void supabase.rpc('ofc_google_status').then(({ data }) => set({ gcal: !!(data as { connected?: boolean } | null)?.connected }))
       const from = new Date(Date.now() - MEETING_WINDOW_DAYS * 86400000).toISOString()
       const fromDay = from.slice(0, 10), toDay = new Date(Date.now() + MEETING_WINDOW_DAYS * 86400000).toISOString().slice(0, 10)
-      const [st, rq, mt, it, mi, pp, cm, pj] = await Promise.all([
+      const [st, rq, mt, it, mi, pp, cm, pj, dr] = await Promise.all([
         supabase.from('ofc_settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('ofc_requests').select('*').order('received_at', { ascending: false }).limit(2000),
         supabase.from('ofc_meetings').select('*').gte('ends_at', from).order('starts_at').limit(5000),
@@ -167,6 +177,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
         supabase.rpc('ofc_people'),
         supabase.from('ofc_committees').select('*').order('active', { ascending: false }).order('title'),
         supabase.rpc('ofc_projects'),
+        supabase.rpc('ofc_mn_directory'),
       ])
       for (const x of [st, rq, mt, it]) if (x.error) throw x.error
       set({
@@ -175,6 +186,8 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
         missions: mi.error ? [] : (mi.data ?? []) as MissionLite[], people: pp.error ? [] : (pp.data ?? []) as Person[],
         // before migration 009 these two are missing: the screens then simply show nothing for them
         committees: cm.error ? [] : (cm.data ?? []) as OfcCommittee[], projects: pj.error ? [] : (pj.data ?? []) as OfcProject[],
+        directory: dr.error ? ((pp.data ?? []) as Person[]).map((p) => ({ user_id: p.id, name: p.full_name, job: null, org: null, phone: null }))
+          : ((dr.data ?? []) as (DirUser & { user_id: string | null })[]).filter((d): d is DirUser => !!d.user_id),
         loaded: true,
       })
     } catch (e) {
@@ -198,15 +211,16 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
   },
 
   loadInvites: async () => {
-    const { data, error } = await supabase.from('ofc_invites').select('id, meeting_id, name, phone, user_id, token, state, via, sent_at, reply, replied_at')
+    const { data, error } = await supabase.from('ofc_invites').select('*')
       .neq('state', 'removed').order('created_at').limit(5000)
     if (!error) set({ invites: (data ?? []) as OfcInvite[] })
   },
 
-  saveInvites: async (meetingIds, list) => {
+  saveInvites: async (meetingIds, list, cards) => {
     if (!meetingIds.length) return
     const { error } = await supabase.rpc('ofc_invites_set', { p_meetings: meetingIds, p_list: list })
     if (error) throw new Error(msg(error))
+    if (cards) { await get().loadInvites(); await cards(meetingIds).catch(() => undefined) }   // a card that fails leaves the text invitation
     // the bot sends right away; if it cannot be reached now, the server's next minute does
     await supabase.functions.invoke('office-bot', { body: { action: 'invites' } }).catch(() => undefined)
     await get().loadInvites()
@@ -297,8 +311,8 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     return got.size
   },
 
-  requestToMeeting: async (requestId, startsAt, endsAt, title, location, link) => {
-    const { data, error } = await supabase.rpc('ofc_request_to_meeting', { p_request: requestId, p_starts: startsAt, p_ends: endsAt, p_title: title ?? null, p_location: location ?? null, p_link: link ?? null })
+  requestToMeeting: async (requestId, startsAt, endsAt, title, location, link, confirm = true) => {
+    const { data, error } = await supabase.rpc('ofc_request_to_meeting', { p_request: requestId, p_starts: startsAt, p_ends: endsAt, p_title: title ?? null, p_location: location ?? null, p_link: link ?? null, p_confirm: confirm })
     if (error) throw new Error(msg(error))
     await get().load()
     get().syncSoon()

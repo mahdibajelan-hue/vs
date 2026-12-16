@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CalendarClock, Check, CheckCircle2, FileSignature, Gavel, Loader2, Sparkles, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Check, CheckCircle2, FileSignature, Gavel, Loader2, Send, Sparkles, XCircle } from 'lucide-react'
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { blockAdvice, findConflicts, suggestSlots, type Recurrence } from '../lib/schedule'
 import { ATTENDANCE_NEED, PRIORITY_CLASS, REVIEW_AGENDA, MEETING_KIND, MEETING_STATUS, REQ_KIND, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
 import { Attachment, Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
-import { InvitationSheet } from './Invitation'
+import { InvitationSheet, issueCards } from './Invitation'
+import { PersonPick } from './PersonPick'
+import { matchUser } from '../minutes/fromMeeting'
 import { Invitees, inviteeProblem, normPhone, rowsFrom, sameInvitees, type InviteeRow } from './Invitees'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180]
@@ -30,14 +32,17 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
     title: base.title ?? '', kind: base.kind ?? 'external', location: base.location ?? '', online_link: base.online_link ?? '',
     start: toLocalInput(startDefault), end: toLocalInput(base.ends_at ?? new Date(new Date(startDefault).getTime() + 60 * 60000).toISOString()),
     all_day: base.all_day ?? false, confidential: base.confidential ?? false, free_in_mission: base.free_in_mission ?? false,
-    chair: base.chair ?? '', secretary: base.secretary ?? '', agenda: base.agenda ?? '', notes: base.notes ?? '', outcome: base.outcome ?? '',
+    chair: base.chair ?? '', secretary: base.secretary ?? '',
+    chair_id: base.chair_id ?? matchUser(st.directory, base.chair)?.user_id ?? null, secretary_id: base.secretary_id ?? matchUser(st.directory, base.secretary)?.user_id ?? null, agenda: base.agenda ?? '', notes: base.notes ?? '', outcome: base.outcome ?? '',
     attachment_path: base.attachment_path ?? null as string | null, change_reason: '',
     priority_class: base.priority_class ?? '', organizer: base.organizer ?? '', attendance_need: base.attendance_need ?? '',
     project_id: base.project_id ?? '', committee_id: base.committee_id ?? '', brief_needed: base.brief_needed ?? false, brief_received: base.brief_received ?? false,
   })
   const savedInv = useMemo(() => rowsFrom(meeting ? st.invites.filter((i) => i.meeting_id === meeting.id) : []), [st.invites, meeting])
   const [inv, setInv] = useState<InviteeRow[]>(savedInv)
-  const invList = () => inv.map((r) => ({ name: r.name.trim(), phone: normPhone(r.phone), user_id: r.user_id }))
+  const invList = () => inv.map((r) => ({ name: r.name.trim(), phone: normPhone(r.phone), user_id: r.user_id, honorific: r.honorific ?? null, position: r.position?.trim() || null, org: r.org?.trim() || null, formal: !!r.formal }))
+  // the office manager confirms meetings himself (the setting allows it) or refers them to the executive
+  const canConfirm = boss || !!st.settings?.manager_can_confirm
   const invChanged = !sameInvitees(inv.map((r) => ({ ...r, phone: normPhone(r.phone) })), savedInv)
   const [rec, setRec] = useState<{ on: boolean; rule: Recurrence; mode: 'count' | 'until' }>({ on: false, rule: { freq: 'weekly', interval: 1, count: 4 }, mode: 'count' })
   const [busy, setBusy] = useState(false)
@@ -81,7 +86,7 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
     starts_at: f.all_day ? new Date(new Date(startsAt).setHours(0, 0, 0, 0)).toISOString() : startsAt,
     ends_at: f.all_day ? new Date(new Date(startsAt).setHours(23, 59, 0, 0)).toISOString() : endsAt,
     all_day: f.all_day, confidential: f.confidential, free_in_mission: f.free_in_mission,
-    chair: f.chair.trim() || null, secretary: f.secretary.trim() || null, agenda: f.agenda.trim() || null, notes: f.notes.trim() || null, outcome: f.outcome.trim() || null,
+    chair: f.chair.trim() || null, secretary: f.secretary.trim() || null, chair_id: f.chair_id, secretary_id: f.secretary_id, agenda: f.agenda.trim() || null, notes: f.notes.trim() || null, outcome: f.outcome.trim() || null,
     attachment_path: f.attachment_path,
     priority_class: f.priority_class || null, organizer: f.organizer.trim() || null, attendance_need: f.attendance_need || null,
     project_id: f.project_id || null, committee_id: f.committee_id || null, brief_needed: f.brief_needed, brief_received: f.brief_received,
@@ -93,31 +98,38 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
   }
   const valid = f.title.trim().length >= 2 && !!startsAt && (f.all_day || durMin > 0)
 
-  const save = () => {
+  const save = (refer = false) => {
     if (!valid) { setErr(durMin <= 0 ? 'پایان جلسه باید بعد از شروع آن باشد' : 'عنوان جلسه را بنویسید'); return }
     const invErr = inviteeProblem(inv.map((r) => ({ ...r, phone: normPhone(r.phone) })))
     if (invErr) { setErr(invErr); return }
     // the invitees are saved after the meeting itself; the bot sends their invitations once the meeting is confirmed
-    const withInvites = async (ids: string[]) => { if (invChanged && ids.length) await st.saveInvites(ids, invList()) }
-    const sentNote = inv.length ? (boss || meeting?.status === 'confirmed' ? '؛ دعوت‌نامه‌ها در بله فرستاده می‌شود' : '؛ دعوت‌نامه‌ها پس از تأیید فرستاده می‌شود') : ''
+    // each invitee's card is made before the bot is asked to send (it goes out with the invitation)
+    const withInvites = async (ids: string[]) => { if (invChanged && ids.length) await st.saveInvites(ids, invList(), (x) => issueCards(x).then(() => undefined)) }
+    const status = canConfirm && !refer ? 'confirmed' : 'pending'
+    const sentNote = inv.length ? (status === 'confirmed' || meeting?.status === 'confirmed' ? '؛ کارت‌های دعوت در بله فرستاده می‌شود' : '؛ کارت‌های دعوت پس از تأیید فرستاده می‌شود') : ''
     if (!meeting) {
-      const status = boss ? 'confirmed' : 'pending'
       if (rec.on) {
         if (rec.mode === 'until' && !rec.rule.until) { setErr('تاریخ پایان تکرار را انتخاب کنید'); return }
         return run(async () => withInvites((await st.addMeetingSeries({ ...row(), status }, rec.mode === 'count' ? { ...rec.rule, until: undefined } : { ...rec.rule, count: undefined })).map((m) => m.id)), 'جلسات تکراری ثبت شد' + sentNote)
       }
-      return run(async () => withInvites([(await st.saveMeeting({ ...row(), status })).id]), (boss ? 'جلسه ثبت و تأیید شد' : 'جلسه ثبت شد و منتظر تأیید مجری طرح است') + sentNote)
+      return run(async () => withInvites([(await st.saveMeeting({ ...row(), status })).id]), (status === 'confirmed' ? 'جلسه ثبت و تأیید شد' : 'جلسه ثبت شد و برای تأیید به مجری طرح ارجاع شد') + sentNote)
     }
     if (timeChanged && meeting.status === 'confirmed' && !f.change_reason.trim()) { setErr('برای جابه‌جایی جلسهٔ تأییدشده دلیل را بنویسید'); return }
     return run(async () => { await st.saveMeeting({ id: meeting.id, ...row(), ...(timeChanged && meeting.status === 'confirmed' ? { change_reason: f.change_reason.trim() } : {}) }); await withInvites([meeting.id]) }, 'ذخیره شد' + (invChanged ? sentNote : ''))
   }
   const confirm = () => {
     if (!meeting) return
-    if (isSession && (!f.chair.trim() || !f.secretary.trim())) { setErr('پیش از تأیید، رئیس جلسه و دبیر جلسه را مشخص کنید'); return }
+    if (isSession && (!f.chair_id || !f.secretary_id)) { setErr('پیش از تأیید، رئیس جلسه و دبیر جلسه را از کاربران سامانه انتخاب کنید'); return }
     const invErr = inviteeProblem(inv.map((r) => ({ ...r, phone: normPhone(r.phone) })))
     if (invErr) { setErr(invErr); return }
     // what the office set in the form (time, chair, secretary, invitees) is saved with the confirmation
-    return run(async () => { await st.saveMeeting({ id: meeting.id, ...row(), status: 'confirmed' }); if (invChanged) await st.saveInvites([meeting.id], invList()) }, 'جلسه تأیید شد' + (inv.length ? '؛ دعوت‌نامه‌ها در بله فرستاده می‌شود' : ''))
+    // the details first, then the cards (made for what will be confirmed), then the confirmation — the bot sends at once
+    return run(async () => {
+      await st.saveMeeting({ id: meeting.id, ...row() })
+      if (invChanged) await st.saveInvites([meeting.id], invList(), (x) => issueCards(x).then(() => undefined))
+      else await issueCards([meeting.id], true).catch(() => 0)
+      await st.saveMeeting({ id: meeting.id, status: 'confirmed' })
+    }, 'جلسه تأیید شد' + (inv.length ? '؛ کارت‌های دعوت در بله فرستاده می‌شود' : ''))
   }
   const setStatus = (status: OfcMeeting['status'], reason?: string) => meeting && run(() => st.saveMeeting({ id: meeting.id, status, ...(reason ? { change_reason: reason } : {}), ...(status === 'done' ? { outcome: f.outcome.trim() || null } : {}) }),
     status === 'confirmed' ? 'جلسه تأیید شد' : status === 'cancelled' ? 'جلسه لغو شد' : 'ثبت شد')
@@ -126,12 +138,13 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
   const fromReq = meeting?.request_id ? st.requests.find((q) => q.id === meeting.request_id) : undefined
   const seriesPending = meeting?.series_id ? st.meetings.filter((m) => m.series_id === meeting.series_id && m.status === 'pending').length : 0
   return (
-    <Sheet title={meeting ? meeting.title : 'جلسه یا تعهد تازه'} sub={meeting ? `${meeting.code} · ${MEETING_STATUS[meeting.status].fa}${meeting.series_id ? ' · جلسهٔ تکراری' : ''}` : boss ? 'با ثبت شما، جلسه تأییدشده است' : 'پس از ثبت، منتظر تأیید مجری طرح می‌ماند'} onClose={onClose}
+    <Sheet title={meeting ? meeting.title : 'جلسه یا تعهد تازه'} sub={meeting ? `${meeting.code} · ${MEETING_STATUS[meeting.status].fa}${meeting.series_id ? ' · جلسهٔ تکراری' : ''}` : canConfirm ? 'با «ثبت و تأیید» جلسه تأییدشده است؛ یا آن را برای تأیید به مجری طرح ارجاع دهید' : 'پس از ثبت، منتظر تأیید مجری طرح می‌ماند'} onClose={onClose}
       footer={!closed && (
         <div className="ofc-foot-row">
-          <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{meeting ? 'ذخیرهٔ تغییرات' : rec.on ? 'ثبت جلسات تکراری' : 'ثبت جلسه'}</button>
-          {meeting && boss && meeting.status === 'pending' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void confirm()}><CheckCircle2 size={15} /> تأیید جلسه</button>}
-          {meeting && boss && meeting.status === 'pending' && meeting.series_id && seriesPending > 1 && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void run(() => st.confirmSeries(meeting.series_id!), 'همهٔ نوبت‌ها تأیید شد')}><CheckCircle2 size={15} /> تأیید {numFa(seriesPending)} نوبت</button>}
+          <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{meeting ? 'ذخیرهٔ تغییرات' : rec.on ? (canConfirm ? 'ثبت و تأیید جلسات تکراری' : 'ثبت جلسات تکراری') : canConfirm ? 'ثبت و تأیید جلسه' : 'ثبت جلسه'}</button>
+          {!meeting && !boss && canConfirm && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void save(true)}><Send size={15} /> ثبت و ارجاع به مجری برای تأیید</button>}
+          {meeting && canConfirm && meeting.status === 'pending' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void confirm()}><CheckCircle2 size={15} /> تأیید جلسه</button>}
+          {meeting && canConfirm && meeting.status === 'pending' && meeting.series_id && seriesPending > 1 && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void run(() => st.confirmSeries(meeting.series_id!), 'همهٔ نوبت‌ها تأیید شد')}><CheckCircle2 size={15} /> تأیید {numFa(seriesPending)} نوبت</button>}
           {meeting && meeting.status === 'confirmed' && new Date(meeting.ends_at).getTime() < Date.now() + 3600000 && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void setStatus('done')}>برگزار شد</button>}
           {meeting && (boss || meeting.status === 'pending') && <button type="button" className="ofc-btn is-danger" disabled={busy} onClick={() => {
             const r = meeting.status === 'confirmed' ? window.prompt('دلیل لغو جلسه:')?.trim() : 'لغو پیش از تأیید'
@@ -217,8 +230,10 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
         </select></Field>
         <Field label="محل"><input className="ofc-input" value={f.location} disabled={closed} onChange={(e) => set('location', e.target.value)} /></Field>
         <Field label="پیوند جلسهٔ برخط" hint="با https:// شروع شود"><input className="ofc-input" dir="ltr" value={f.online_link} disabled={closed} onChange={(e) => set('online_link', e.target.value)} /></Field>
-        <Field label="رئیس جلسه" required={isSession} hint={isSession ? 'برای درخواست جلسه، پیش از تأیید لازم است' : undefined}><input className="ofc-input" value={f.chair} maxLength={160} disabled={closed} onChange={(e) => set('chair', e.target.value)} /></Field>
-        <Field label="دبیر جلسه" required={isSession}><input className="ofc-input" value={f.secretary} maxLength={160} disabled={closed} onChange={(e) => set('secretary', e.target.value)} /></Field>
+        <Field label="رئیس جلسه" required={isSession} hint={!f.chair_id && f.chair ? `ثبت پیشین: ${f.chair} — از کاربران انتخاب کنید` : isSession ? 'از کاربران سامانه؛ پیش از تأیید لازم است' : 'از کاربران سامانه'}>
+          <PersonPick label="رئیس جلسه" value={f.chair_id} disabled={closed} onChange={(id, name) => setF((p) => ({ ...p, chair_id: id, chair: name ?? '' }))} /></Field>
+        <Field label="دبیر جلسه" required={isSession} hint={!f.secretary_id && f.secretary ? `ثبت پیشین: ${f.secretary} — از کاربران انتخاب کنید` : 'از کاربران سامانه'}>
+          <PersonPick label="دبیر جلسه" value={f.secretary_id} disabled={closed} onChange={(id, name) => setF((p) => ({ ...p, secretary_id: id, secretary: name ?? '' }))} /></Field>
         {meeting?.participants && <p className="ofc-hint is-wide">شرکت‌کنندگان (یادداشت پیشین): {meeting.participants}</p>}
         <Invitees meetingId={meeting?.id} rows={inv} onChange={setInv} disabled={closed} confirmed={boss || meeting?.status === 'confirmed'} />
         <Field label="دستور جلسه" wide>

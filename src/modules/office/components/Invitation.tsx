@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Loader2, Mail, Printer, Share2 } from 'lucide-react'
+import { Download, Loader2, Mail, Printer, Send } from 'lucide-react'
 import vazirArabic from '@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url'
 import vazirLatin from '@fontsource-variable/vazirmatn/files/vazirmatn-latin-wght-normal.woff2?url'
 import { supabase } from '../../../lib/supabaseClient'
@@ -21,6 +21,7 @@ const DEFAULT: Paper = {
   company_fa: 'شرکت مهندسی و توسعه گاز ایران', project_fa: 'طرح خط لوله ششم سراسری', company_en: 'Iranian Gas Engineering & Development Company',
   project_en: '6th National Gas Pipeline Project', office_en: 'Project Executive Office • IGEDC', address: '',
 }
+const DEFAULT_LOGO = () => `${location.origin}${import.meta.env.BASE_URL}form-logo-welding-original.png`
 const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const WEEKDAY = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه']
@@ -31,10 +32,15 @@ function longDate(iso: string): string {
 }
 const agendaLines = (a: string | null) => (a ?? '').split(/\n+/).map((l) => l.replace(/^[\s\d۰-۹.\-–•)]+/, '').trim()).filter(Boolean)
 
+/** who the invitation is addressed to: «جناب آقای مهندس …» and «مدیرعامل محترم شرکت …» */
+export interface Recipient { name: string; honorific: string | null; position: string | null; org: string | null }
+export const addressee = (r: Recipient) => `${r.honorific ? `${r.honorific} ` : ''}${r.name}`
+export const roleLine = (r: Recipient) => (r.position ? `${r.position} محترم${r.org ? ` ${r.org}` : ''}` : r.org ?? '')
+export const recipientOf = (v: OfcInvite): Recipient => ({ name: v.name, honorific: v.honorific ?? null, position: v.position ?? null, org: v.org ?? null })
 export interface InviteFacts {
-  code: string; title: string; date: string; time: string; place: string; chair: string; secretary: string; agenda: string[]; recipient: string | null
+  code: string; title: string; date: string; time: string; place: string; chair: string; secretary: string; agenda: string[]; recipient: Recipient | null
 }
-export function factsOf(m: OfcMeeting, recipient: string | null): InviteFacts {
+export function factsOf(m: OfcMeeting, recipient: Recipient | null): InviteFacts {
   return {
     code: m.code, title: m.title, date: longDate(m.starts_at), time: m.all_day ? 'تمام روز' : `${hm(m.starts_at)} تا ${hm(m.ends_at)}`,
     place: m.location || (m.online_link ? 'جلسهٔ برخط (پیوند در پیام بله)' : 'دفتر مجری طرح'), chair: m.chair || '—', secretary: m.secretary || '—',
@@ -52,7 +58,19 @@ function loadFont(): Promise<void> {
   }
   return fontReady
 }
-const loadImg = (src: string) => new Promise<HTMLImageElement | null>((res) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src })
+/**
+ * The logo as a picture the canvas may export: fetched as bytes and shown from a local blob URL. An image drawn
+ * straight from another address (the storage server) would load without its CORS header and «taint» the canvas,
+ * after which the card could not be saved — the reason the logo or the download failed before.
+ */
+async function loadImg(src: string): Promise<HTMLImageElement | null> {
+  try {
+    const r = await fetch(src, { cache: 'force-cache' })
+    if (!r.ok) return null
+    const url = URL.createObjectURL(await r.blob())
+    return await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = url })
+  } catch { return null }
+}
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] {
   const words = text.split(/\s+/).filter(Boolean), out: string[] = []
@@ -95,7 +113,7 @@ export async function drawCard(cv: HTMLCanvasElement, f: InviteFacts, p: Paper, 
   ctx.fillStyle = '#f2b705'; ctx.fillRect(0, H - 16, W * 0.26, 16); ctx.fillStyle = '#2c5aa0'; ctx.fillRect(W * 0.26, H - 16, W * 0.74, 16)
 
   // letterhead: logo in a white tile, company lines beside it
-  const img = await loadImg(logo)
+  const img = (await loadImg(logo)) ?? (logo !== DEFAULT_LOGO() ? await loadImg(DEFAULT_LOGO()) : null)
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(R - 108, 86, 108, 108, 22); ctx.fill()
   if (img) { const s = Math.min(88 / img.width, 88 / img.height); ctx.drawImage(img, R - 54 - (img.width * s) / 2, 140 - (img.height * s) / 2, img.width * s, img.height * s) }
   ctx.fillStyle = '#ffffff'; ctx.font = font(800, 32); ctx.fillText(p.company_fa, R - 132, 128)
@@ -110,7 +128,9 @@ export async function drawCard(cv: HTMLCanvasElement, f: InviteFacts, p: Paper, 
   const ew = ctx.measureText('دعوت‌نامهٔ جلسه').width
   ctx.fillRect(PAD, y - 11, R - ew - 28 - PAD, 2)
   y += 66
-  ctx.fillStyle = '#ffffff'; ctx.font = font(700, 34); ctx.fillText(f.recipient ? `${f.recipient} گرامی` : 'شرکت‌کنندگان محترم', R, y)
+  ctx.fillStyle = '#ffffff'; ctx.font = font(700, 34); ctx.fillText(f.recipient ? addressee(f.recipient) : 'شرکت‌کنندگان محترم', R, y)
+  const role = f.recipient ? roleLine(f.recipient) : ''
+  if (role) { y += 42; ctx.fillStyle = '#f6d36b'; ctx.font = font(500, 24); ctx.fillText(wrap(ctx, role, R - PAD, 1)[0] ?? '', R, y) }
   y += 50
   ctx.fillStyle = '#c4d2ea'; ctx.font = font(400, 25); ctx.fillText('با سلام و احترام؛ از حضور ارزشمند شما در جلسهٔ زیر دعوت می‌شود.', R, y)
   // the title, large
@@ -141,9 +161,10 @@ export async function drawCard(cv: HTMLCanvasElement, f: InviteFacts, p: Paper, 
     ctx.fillStyle = '#f2b705'; ctx.font = font(800, 25); ctx.fillText('دستور جلسه', R, y); y += 46
     ctx.font = font(500, 26)
     // what fits above the foot; the last row says how many more there are
-    const room = Math.max(1, Math.floor((H - 150 - y) / 44))
+    // lines sit at y, y+44 …; the last must stay above the foot. At least one item is always shown.
+    const room = Math.max(1, Math.floor((H - 150 - y) / 44) + 1)
     const fitsAll = f.agenda.length <= room
-    const items = f.agenda.slice(0, fitsAll ? room : room - 1)
+    const items = f.agenda.slice(0, fitsAll ? room : Math.max(1, room - 1))
     items.forEach((a, i) => {
       ctx.fillStyle = '#f2b705'; ctx.fillText(`${fa(i + 1)}.`, R, y)
       ctx.fillStyle = '#e4ebf6'; ctx.fillText(wrap(ctx, a, R - PAD - 48, 1)[0] ?? '', R - 44, y); y += 44
@@ -158,11 +179,11 @@ export async function drawCard(cv: HTMLCanvasElement, f: InviteFacts, p: Paper, 
 }
 
 // ── the formal letter, one page per invitee
-export function letterHtml(m: OfcMeeting, names: (string | null)[], p: Paper, logo: string, signer: string, briefHours: number): string {
+export function letterHtml(m: OfcMeeting, names: (Recipient | null)[], p: Paper, logo: string, signer: string, briefHours: number): string {
   const f = factsOf(m, null)
   const today = (() => { const d = new Date(), j = toJalali(d.getFullYear(), d.getMonth() + 1, d.getDate()); return `${fa(j.jy)}/${fa(String(j.jm).padStart(2, '0'))}/${fa(String(j.jd).padStart(2, '0'))}` })()
   const abs = (u: string) => new URL(u, location.href).href
-  const page = (to: string | null) => `
+  const page = (to: Recipient | null) => `
   <section class="page">
     <div class="bar"></div>
     <header class="lh">
@@ -170,7 +191,7 @@ export function letterHtml(m: OfcMeeting, names: (string | null)[], p: Paper, lo
       <div class="meta"><div><b>شماره:</b> ${esc(fa(m.code))}</div><div><b>تاریخ:</b> ${today}</div><div><b>پیوست:</b> ${m.attachment_path ? 'دارد' : 'ندارد'}</div></div>
     </header>
     <div class="bism">بسمه تعالی</div>
-    <div class="to">${to ? `<b>${esc(to)}</b>` : '<b>شرکت‌کنندگان محترم جلسه</b>'}</div>
+    <div class="to">${to ? `<b>${esc(addressee(to))}</b>${roleLine(to) ? `<div class="role">${esc(roleLine(to))}</div>` : ''}` : '<b>شرکت‌کنندگان محترم جلسه</b>'}</div>
     <div class="subj"><b>موضوع:</b> دعوت به جلسهٔ «${esc(m.title)}»</div>
     <p>با سلام و احترام،</p>
     <p class="body">بدین‌وسیله از ${to ? 'جنابعالی' : 'شما'} دعوت می‌شود در جلسهٔ «${esc(m.title)}» که در روز <b>${esc(f.date)}</b>${m.all_day ? '' : ` از ساعت <b>${esc(f.time)}</b>`} در <b>${esc(f.place)}</b> به ریاست <b>${esc(f.chair)}</b> برگزار می‌گردد، حضور به هم رسانید.</p>
@@ -196,7 +217,7 @@ export function letterHtml(m: OfcMeeting, names: (string | null)[], p: Paper, lo
   .en { direction: ltr; text-align: right; font-size: 7.5pt; color: #334155; line-height: 1.45; }
   .meta { font-size: 10pt; line-height: 2; } .meta b { font-weight: 800; }
   .bism { text-align: center; font-weight: 700; margin: 5mm 0 4mm; font-size: 11pt; }
-  .to { font-size: 12.5pt; margin-bottom: 1mm; } .subj { margin-bottom: 4mm; }
+  .to { font-size: 12.5pt; margin-bottom: 2mm; } .to .role { font-size: 11pt; font-weight: 700; } .subj { margin-bottom: 4mm; }
   p { margin: 0 0 2mm; } .body { text-align: justify; }
   .ag { margin: 2mm 0 3mm; padding: 2.5mm 4mm; border-inline-start: 2.5pt solid #f2b705; background: #f6f8fb; }
   .ag ol { margin: 1mm 0 0; padding-inline-start: 7mm; list-style-type: persian; }
@@ -208,62 +229,126 @@ export function letterHtml(m: OfcMeeting, names: (string | null)[], p: Paper, lo
   </style></head><body>${(names.length ? names : [null]).map(page).join('')}</body></html>`
 }
 
+/** the company's paper (texts and logo), from the minutes centre's settings — read once per page */
+let paperCache: Promise<{ paper: Paper; logo: string }> | null = null
+export function loadPaper(): Promise<{ paper: Paper; logo: string }> {
+  if (!paperCache) {
+    paperCache = (async () => {
+      const { data } = await supabase.from('ofc_mn_settings').select('paper, logo_path').eq('id', 1).maybeSingle()
+      const d = data as { paper?: Partial<Paper>; logo_path?: string | null } | null
+      let logo = DEFAULT_LOGO()
+      if (d?.logo_path) {
+        // the uploaded logo, downloaded with the user's own rights and kept as a local blob (no cross-origin image)
+        const { data: f } = await supabase.storage.from('office-minutes').download(d.logo_path)
+        if (f) logo = URL.createObjectURL(f)
+      }
+      return { paper: { ...DEFAULT, ...(d?.paper ?? {}) }, logo }
+    })().catch(() => ({ paper: DEFAULT, logo: DEFAULT_LOGO() }))
+  }
+  return paperCache
+}
+
+const canvasBlob = (cv: HTMLCanvasElement) => new Promise<Blob | null>((res) => { try { cv.toBlob(res, 'image/png') } catch { res(null) } })
+
+/**
+ * The cards the office's Bale bot sends: one per invitee of each meeting (not to the requester, who hears through his
+ * request), uploaded to the office bucket and handed to the invitation. `onlyMissing` keeps the cards already made.
+ */
+export async function issueCards(meetingIds: string[], onlyMissing = false): Promise<number> {
+  const st = useOfficeStore.getState()
+  const { paper, logo } = await loadPaper()
+  let n = 0
+  for (const id of meetingIds) {
+    const m = st.meetings.find((x) => x.id === id)
+    if (!m || m.status === 'cancelled' || m.status === 'done') continue
+    for (const v of useOfficeStore.getState().invites.filter((x) => x.meeting_id === id && x.state !== 'removed' && x.via !== 'request')) {
+      if (onlyMissing && v.card_path) continue
+      const cv = document.createElement('canvas')
+      await drawCard(cv, factsOf(m, recipientOf(v)), paper, logo)
+      const b = await canvasBlob(cv)
+      if (!b) continue
+      const path = `invites/${m.id}/${v.id}-${Date.now()}.png`
+      const up = await supabase.storage.from('office').upload(path, b, { contentType: 'image/png', upsert: false })
+      if (up.error) continue
+      const { error } = await supabase.rpc('ofc_invite_card', { p_invite: v.id, p_path: path })
+      if (!error) n++
+    }
+  }
+  await useOfficeStore.getState().loadInvites()
+  return n
+}
+
 export function InvitationSheet({ meeting, onClose }: { meeting: OfcMeeting; onClose: () => void }) {
   const st = useOfficeStore()
   const invites = useMemo(() => st.invites.filter((v: OfcInvite) => v.meeting_id === meeting.id && v.state !== 'removed'), [st.invites, meeting.id])
+  const formal = invites.filter((v) => v.formal)
   const [to, setTo] = useState<string>('')                       // '' = everyone
-  const [paper, setPaper] = useState<Paper>(DEFAULT)
-  const [logo, setLogo] = useState(`${location.origin}${import.meta.env.BASE_URL}form-logo-welding-original.png`)
+  const [pp, setPp] = useState<{ paper: Paper; logo: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [ok, setOk] = useState<string | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
   const cv = useRef<HTMLCanvasElement>(null)
-  // the letterhead texts and logo are those of the minutes centre's settings (one place for the company's paper)
+  useEffect(() => { void loadPaper().then(setPp) }, [])
+  const pick = to ? invites.find((v) => v.id === to) : undefined
+  const recipient = pick ? recipientOf(pick) : null
   useEffect(() => {
-    void supabase.from('ofc_mn_settings').select('paper, logo_path').eq('id', 1).maybeSingle().then(async ({ data }) => {
-      const d = data as { paper?: Partial<Paper>; logo_path?: string | null } | null
-      if (d?.paper) setPaper({ ...DEFAULT, ...d.paper })
-      if (d?.logo_path) { const { data: u } = await supabase.storage.from('office-minutes').createSignedUrl(d.logo_path, 3600); if (u?.signedUrl) setLogo(u.signedUrl) }
-    })
-  }, [])
-  const recipient = to ? invites.find((v) => v.id === to)?.name ?? null : null
-  useEffect(() => { if (cv.current) void drawCard(cv.current, factsOf(meeting, recipient), paper, logo).catch(() => setErr('تصویر کارت ساخته نشد')) }, [meeting, recipient, paper, logo])
+    if (!cv.current || !pp) return
+    setErr(null)
+    void drawCard(cv.current, factsOf(meeting, recipient), pp.paper, pp.logo).catch(() => setErr('تصویر کارت ساخته نشد'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meeting, to, pp, pick?.honorific, pick?.position, pick?.org])
 
-  const fileName = `دعوت‌نامه-${meeting.code}${recipient ? `-${recipient}` : ''}.png`.replace(/\s+/g, '-')
-  const blob = () => new Promise<Blob | null>((res) => cv.current?.toBlob(res, 'image/png') ?? res(null))
+  const fileName = `invitation-${meeting.code}${pick ? `-${pick.id.slice(0, 6)}` : ''}.png`
+  // saving works on every phone: the file itself where the browser allows it, else the picture opens for a long press
   const download = async () => {
-    const b = await blob(); if (!b) return
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileName
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
-  }
-  const canShare = typeof navigator !== 'undefined' && 'canShare' in navigator
-  const share = async () => {
-    const b = await blob(); if (!b) return
+    setErr(null)
+    const b = cv.current ? await canvasBlob(cv.current) : null
+    if (!b) { setErr('تصویر کارت ساخته نشد؛ صفحه را دوباره باز کنید'); return }
     const file = new File([b], fileName, { type: 'image/png' })
-    try { if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: meeting.title }); else await download() } catch { /* the user closed the share sheet */ }
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    if (ios && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: meeting.title }); return } catch { /* closed */ } }
+    const url = URL.createObjectURL(b)
+    const a = document.createElement('a'); a.href = url; a.download = fileName
+    document.body.appendChild(a); a.click(); a.remove()
+    if (ios) setPreview(url)                    // Safari may ignore «download»: the picture is shown to be kept with a long press
+    else setTimeout(() => URL.revokeObjectURL(url), 8000)
   }
   const signer = st.people.find((p) => p.id === st.settings?.executive_id)?.full_name ?? ''
   const printLetters = () => {
-    setBusy(true); setErr(null)
-    const names = to ? [recipient] : invites.map((v) => v.name)
-    if (!openPrintDocument(letterHtml(meeting, names, paper, logo, signer, st.settings?.brief_hours ?? 2), { print: true, delay: 900 })) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید')
-    setBusy(false)
+    if (!pp) return
+    setErr(null)
+    const list = pick ? (pick.formal ? [recipientOf(pick)] : []) : formal.map(recipientOf)
+    if (!list.length) { setErr('دعوت‌نامهٔ رسمی فقط برای مدعوینی چاپ می‌شود که «نامهٔ رسمی چاپی» دارند (مدیران عامل و مدیران پروژهٔ بیرونی)؛ دیگران کارت دعوت را در بله می‌گیرند.'); return }
+    if (!openPrintDocument(letterHtml(meeting, list, pp.paper, pp.logo, signer, st.settings?.brief_hours ?? 2), { print: true, delay: 900 })) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید')
   }
+  const sendCards = async () => {
+    setBusy(true); setErr(null); setOk(null)
+    try {
+      const n = await issueCards([meeting.id])
+      await supabase.functions.invoke('office-bot', { body: { action: 'invites' } }).catch(() => undefined)
+      setOk(meeting.status === 'confirmed' ? `${fa(n)} کارت دعوت ساخته شد و ربات بله آن‌ها را برای مدعوین می‌فرستد` : `${fa(n)} کارت دعوت آماده شد؛ پس از تأیید جلسه در بله فرستاده می‌شود`)
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  const cards = invites.filter((v) => v.via !== 'request')
   return (
     <Sheet title="دعوت‌نامهٔ جلسه" sub={`${meeting.code} · ${meeting.title}`} onClose={onClose}
       footer={<div className="ofc-foot-row">
-        <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={printLetters}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />} چاپ دعوت‌نامهٔ رسمی{!to && invites.length > 1 ? ` (${fa(invites.length)} برگ)` : ''}</button>
-        <button type="button" className="ofc-btn" onClick={() => void download()}><Download size={15} /> دریافت تصویر کارت</button>
-        {canShare && <button type="button" className="ofc-btn is-ghost" onClick={() => void share()}><Share2 size={15} /> ارسال تصویر</button>}
+        <button type="button" className="ofc-btn is-primary" disabled={busy || !cards.length} onClick={() => void sendCards()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} ارسال کارت دعوت در بله{cards.length ? ` (${fa(cards.length)} نفر)` : ''}</button>
+        <button type="button" className="ofc-btn" disabled={!pp} onClick={printLetters}><Printer size={15} /> چاپ دعوت‌نامهٔ رسمی{!to && formal.length ? ` (${fa(formal.length)} برگ)` : ''}</button>
+        <button type="button" className="ofc-btn is-ghost" onClick={() => void download()}><Download size={15} /> دریافت تصویر کارت</button>
       </div>}>
       {err && <p className="ofc-err">{err}</p>}
-      <Field label="گیرنده" wide hint={invites.length ? 'برای هر مدعو، کارت و نامه با نام خود او ساخته می‌شود' : 'هنوز مدعوی برای این جلسه ثبت نشده؛ کارت عمومی ساخته می‌شود'}>
+      {ok && <p className="ofc-ok" role="status">{ok}</p>}
+      <Field label="پیش‌نمایش برای" wide hint={invites.length ? `کارت هر مدعو با عنوان و سمت خود او ساخته می‌شود · نامهٔ رسمی: ${formal.length ? formal.map((v) => v.name).join('، ') : 'هیچ‌کس'}` : 'هنوز مدعوی برای این جلسه ثبت نشده؛ کارت عمومی ساخته می‌شود'}>
         <select className="ofc-input" value={to} onChange={(e) => setTo(e.target.value)}>
-          <option value="">{invites.length ? `همهٔ مدعوین (${fa(invites.length)} نفر)` : 'شرکت‌کنندگان محترم'}</option>
-          {invites.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          <option value="">{invites.length ? 'کارت عمومی (همهٔ مدعوین)' : 'شرکت‌کنندگان محترم'}</option>
+          {invites.map((v) => <option key={v.id} value={v.id}>{addressee(recipientOf(v))}{v.formal ? ' — نامهٔ رسمی' : ''}</option>)}
         </select>
       </Field>
       <div className="ofc-invite-card"><canvas ref={cv} role="img" aria-label={`کارت دعوت جلسهٔ ${meeting.title}`} /></div>
-      <p className="ofc-hint"><Mail size={13} aria-hidden /> دعوت‌نامهٔ متنی همچنان با ربات بله برای مدعوینی که ربات را باز کرده‌اند فرستاده می‌شود؛ این کارت را می‌توانید جداگانه در گفت‌وگو بفرستید.</p>
+      {preview && <div className="ofc-callout is-info"><b>تصویر کارت</b><small>انگشت را روی تصویر نگه دارید و «ذخیره در Photos» را بزنید.</small><img src={preview} alt="کارت دعوت" style={{ width: '100%', borderRadius: 14 }} /></div>}
+      <p className="ofc-hint"><Mail size={13} aria-hidden /> با تأیید جلسه، ربات بله کارت هر مدعو را همراه متن دعوت و دکمه‌های اعلام حضور از طرف دفتر مجری طرح می‌فرستد. نامهٔ رسمی چاپی فقط برای مدیران عامل و مدیران پروژهٔ بیرونی است.</p>
     </Sheet>
   )
 }

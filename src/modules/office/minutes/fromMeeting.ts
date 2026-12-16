@@ -33,7 +33,9 @@ const MTYPE_OF: Record<string, string> = { project_review: 'supervisory', contra
 export function draftFromMeeting(mt: OfcMeeting, invites: OfcInvite[], dir: DirPerson[], projects: Proj[], me: string | null,
   blank: (minutesId: string, p: Partial<MPerson>) => MPerson): Draft {
   const id = newId()
-  const chair = matchUser(dir, mt.chair), sec = matchUser(dir, mt.secretary)
+  // the users chosen on the meeting; for an older meeting (names only) the name is matched with the users
+  const byId = (id: string | null | undefined) => (id ? dir.find((p) => p.user_id === id) ?? null : null)
+  const chair = byId(mt.chair_id) ?? matchUser(dir, mt.chair), sec = byId(mt.secretary_id) ?? matchUser(dir, mt.secretary)
   const people: MPerson[] = []
   const seen = new Set<string>()
   const addUser = (u: DirPerson, role: string) => {

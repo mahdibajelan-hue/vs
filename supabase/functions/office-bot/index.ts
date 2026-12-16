@@ -36,6 +36,20 @@ Deno.serve(async (req) => {
     return j.result
   }
   const send = (chatId: number, text: string, markup?: Markup) => call('sendMessage', { chat_id: chatId, text, ...(markup ? { reply_markup: markup } : {}) })
+  /** a picture (from the office bucket) with its caption; the buttons ride on the picture */
+  async function sendPhoto(chatId: number, path: string, caption: string, markup?: Markup) {
+    const { data: file, error } = await db.storage.from('office').download(path)
+    if (error || !file) throw new Error(`card_missing: ${error?.message ?? path}`)
+    const form = new FormData()
+    form.append('chat_id', String(chatId))
+    form.append('photo', new File([file], path.split('/').pop() ?? 'card.png', { type: 'image/png' }))
+    form.append('caption', caption)
+    if (markup) form.append('reply_markup', JSON.stringify(markup))
+    const r = await fetch(api('sendPhoto'), { method: 'POST', body: form })
+    const j = await r.json().catch(() => ({}))
+    if (!r.ok || j.ok === false) throw new Error(`bale_sendPhoto_failed: ${j.description ?? r.status}`)
+    return j.result
+  }
   const kv = async (key: string) => ((await db.from('ofc_kv').select('value').eq('key', key).maybeSingle()).data as { value?: string } | null)?.value ?? ''
   const setKv = (key: string, value: string) => db.from('ofc_kv').upsert({ key, value, updated_at: new Date().toISOString() })
 
@@ -208,7 +222,15 @@ Deno.serve(async (req) => {
       const text = outboxText(o.kind, o.payload)
       if (!text) { await db.from('ofc_outbox').update({ status: 'failed', error: 'unknown kind' }).eq('id', o.id); continue }
       try {
-        await send(o.chat_id, text, outboxMarkup(o.kind, o.payload))
+        const card = typeof o.payload.card === 'string' && o.kind.startsWith('invite') ? o.payload.card : ''
+        if (card) {
+          // the invitation card from the office; a caption is short in Bale, so a long text follows as its own message
+          const markup = outboxMarkup(o.kind, o.payload)
+          try {
+            if (text.length <= 1000) await sendPhoto(o.chat_id, card, text, markup)
+            else { await sendPhoto(o.chat_id, card, 'دعوت‌نامهٔ دفتر مجری طرح'); await send(o.chat_id, text, markup) }
+          } catch (e) { console.error('office-bot card', e); await send(o.chat_id, text, markup) }
+        } else await send(o.chat_id, text, outboxMarkup(o.kind, o.payload))
         await db.from('ofc_outbox').update({ status: 'sent', sent_at: new Date().toISOString(), attempts: o.attempts + 1 }).eq('id', o.id)
         n++
       } catch (e) {

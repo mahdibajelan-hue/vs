@@ -223,3 +223,11 @@ console.log('office bot minutes messages: all assertions passed')
   assert.match(close, /پایان روز[\s\S]*نتیجه‌شان ثبت نشده: ۱[\s\S]*تعیین‌تکلیف‌نشده: ۳[\s\S]*جلسات فردا: ۲ \(۱ مورد هنوز تأیید نشده\)/)
 }
 console.log('office bot day brief: all assertions passed')
+
+// ── invitation with an honorific
+{
+  const t = b.outboxText('invite', { name: 'کاوه صالحی', honorific: 'جناب آقای مهندس', title: 'جلسه', starts_at: '2026-12-20T06:30:00Z', ends_at: '2026-12-20T08:00:00Z', location: 'دفتر' })
+  assert.match(t, /جناب آقای مهندس کاوه صالحی گرامی/)
+  assert.ok(t.length < 1000, 'the invitation fits in a photo caption')
+}
+console.log('office bot honorific invite: all assertions passed')

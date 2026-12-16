@@ -5,6 +5,8 @@ import { useOfficeStore, type OfcRequest } from '../store/useOfficeStore'
 import { blockAdvice, findConflicts, suggestInPlan, suggestSlots } from '../lib/schedule'
 import { CHANNEL, CHECKLIST, MODE, REQUESTER_TYPE, REQUEST_STATUS, REQ_KIND, TOPIC_KIND, URGENCY, URGENT_REASON, dateFa, dateTimeFa, fromLocalInput, isMeetingKind, numFa, timeFa, toLocalInput } from '../lib/labels'
 import { Invitees, inviteeProblem, normPhone, type InviteeRow } from './Invitees'
+import { PersonPick } from './PersonPick'
+import { issueCards } from './Invitation'
 import { Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
 
 /**
@@ -14,6 +16,8 @@ import { Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
 export function RequestForm({ request, onClose, onOpenMeeting }: { request?: OfcRequest; onClose: () => void; onOpenMeeting?: (id: string) => void }) {
   const st = useOfficeStore()
   const boss = st.role === 'executive' || st.role === 'admin'
+  // every request reaches the office manager first; he checks it and confirms it himself or refers it to the executive
+  const decide = boss || !!st.settings?.manager_can_confirm
   const r = request
   const [f, setF] = useState({
     channel: r?.channel ?? 'phone', kind: r?.kind ?? 'meeting', requester_name: r?.requester_name ?? '', requester_role: r?.requester_role ?? '',
@@ -63,8 +67,8 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
         <div className="ofc-foot-row">
           <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{r ? 'ذخیره' : 'ثبت'}</button>
           {!boss && (!r || r.status === 'new') && meet && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void save({ status: 'awaiting_decision' }, 'برای تصمیم مجری طرح فرستاده شد')}><Send size={15} /> برای تصمیم مجری</button>}
-          {r && !r.meeting_id && meet && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => { setConvert(true); setConvertAsk((n) => n + 1) }}><CalendarPlus size={15} /> {boss ? 'پذیرش و تعیین وقت' : 'پیشنهاد وقت جلسه'}</button>}
-          {r && boss && r.status !== 'approved' && <button type="button" className="ofc-btn is-danger" disabled={busy} onClick={() => { const n = window.prompt('دلیل رد درخواست (برای پاسخ به درخواست‌کننده):'); if (n !== null) void save({ status: 'rejected', decision_note: n.trim() || null }, 'درخواست رد شد') }}><X size={15} /> رد</button>}
+          {r && !r.meeting_id && meet && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => { setConvert(true); setConvertAsk((n) => n + 1) }}><CalendarPlus size={15} /> {boss ? 'پذیرش و تعیین وقت' : 'بررسی و تعیین وقت'}</button>}
+          {r && decide && r.status !== 'approved' && <button type="button" className="ofc-btn is-danger" disabled={busy} onClick={() => { const n = window.prompt('دلیل رد درخواست (برای پاسخ به درخواست‌کننده):'); if (n !== null) void save({ status: 'rejected', decision_note: n.trim() || null }, 'درخواست رد شد') }}><X size={15} /> رد</button>}
           {r && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => setRefer(true)}><Forward size={15} /> ارجاع</button>}
           {r && !meet && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => { const n = window.prompt('نتیجه (اختیاری):'); if (n !== null) void save({ status: 'closed', decision_note: n.trim() || null }, 'بسته شد') }}>انجام شد و بسته شود</button>}
         </div>
@@ -73,7 +77,7 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
       {r?.contact_archived_at && <p className="ofc-hint">اطلاعات تماس طبق دورهٔ نگهداری بایگانی و پاک شده است.</p>}
       {meeting && <p className="ofc-hint">جلسهٔ ساخته‌شده: <button type="button" className="ofc-link" onClick={() => onOpenMeeting?.(meeting.id)}>{meeting.code} · {dateTimeFa(meeting.starts_at)}</button></p>}
       {refer && r && <ReferBox onSave={(to, note) => { setRefer(false); void save({ status: 'referred', referred_to: to, decision_note: note || null }, 'ارجاع شد') }} onCancel={() => setRefer(false)} />}
-      {convert && r && <div ref={convertRef}><ConvertBox request={{ ...r, ...row() } as OfcRequest} onDone={(id) => { setConvert(false); setOk(boss ? 'جلسه ساخته و تأیید شد' : 'جلسه ساخته شد و برای تأیید مجری طرح فرستاده شد'); if (id && onOpenMeeting) setTimeout(() => onOpenMeeting(id), 500) }} onCancel={() => setConvert(false)} /></div>}
+      {convert && r && <div ref={convertRef}><ConvertBox request={{ ...r, ...row() } as OfcRequest} onDone={(id, confirmed) => { setConvert(false); setOk(confirmed ? 'جلسه ساخته و تأیید شد؛ کارت‌های دعوت در بله فرستاده می‌شود' : 'جلسه ساخته شد و برای تأیید به مجری طرح ارجاع شد'); if (id && onOpenMeeting) setTimeout(() => onOpenMeeting(id), 500) }} onCancel={() => setConvert(false)} /></div>}
 
       <div className="ofc-form">
         <Field label="نوع"><select className="ofc-input" value={f.kind} disabled={closed} onChange={(e) => set('kind', e.target.value as OfcRequest['kind'])}>{Object.entries(REQ_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
@@ -149,7 +153,7 @@ function ReferBox({ onSave, onCancel }: { onSave: (to: string, note: string) => 
  * pick the time (the requested one first, free times are suggested) and turn the request into a meeting with the same
  * details. For a session request the office also names the chair, the secretary and the invitees here.
  */
-function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone: (meetingId: string | null) => void; onCancel: () => void }) {
+function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone: (meetingId: string | null, confirmed: boolean) => void; onCancel: () => void }) {
   const st = useOfficeStore()
   const session = request.kind === 'session'
   const dur = request.duration_min || 30
@@ -164,8 +168,10 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
   const [s, setS] = useState(toLocalInput(new Date(first).toISOString()))
   const [location, setLocation] = useState('')
   const [link, setLink] = useState('')
-  const [chair, setChair] = useState(st.people.find((p) => p.id === st.settings?.executive_id)?.full_name ?? '')
-  const [secretary, setSecretary] = useState('')
+  // the chair and the secretary are users of the system: by default the executive chairs and the office keeps the minutes
+  const [chair, setChair] = useState<{ id: string | null; name: string }>({ id: st.settings?.executive_id ?? null, name: st.people.find((p) => p.id === st.settings?.executive_id)?.full_name ?? '' })
+  const [secretary, setSecretary] = useState<{ id: string | null; name: string }>({ id: null, name: '' })
+  const canConfirm = st.role === 'executive' || st.role === 'admin' || !!st.settings?.manager_can_confirm
   const [inv, setInv] = useState<InviteeRow[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -184,10 +190,10 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
   const [ticks, setTicks] = useState<Record<string, boolean>>({ ...(request.checklist ?? {}), brief: request.brief_received || !!request.checklist?.brief })
   const answer = (k: string) => (k in auto ? auto[k] : !!ticks[k])
   const open = CHECKLIST.filter((c) => !answer(c.k))
-  const create = async () => {
-    if (session && (!chair.trim() || !secretary.trim())) { setErr('رئیس جلسه و دبیر جلسه را مشخص کنید'); return }
+  const create = async (confirm: boolean) => {
+    if (session && (!chair.id || !secretary.id)) { setErr('رئیس جلسه و دبیر جلسه را از کاربران سامانه انتخاب کنید'); return }
     if (open.length && !window.confirm(`${numFa(open.length)} پرسش از چک‌لیست پیش از تأیید ملاقات پاسخ مثبت ندارد:\n• ${open.map((c) => c.fa).join('\n• ')}\n\nبا این حال جلسه ساخته شود؟`)) return
-    const list = inv.map((r) => ({ ...r, phone: normPhone(r.phone) }))
+    const list = inv.map((r) => ({ ...r, phone: normPhone(r.phone), position: r.position?.trim() || null, org: r.org?.trim() || null }))
     const invErr = inviteeProblem(list)
     if (invErr) { setErr(invErr); return }
     setBusy(true); setErr(null)
@@ -196,10 +202,13 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
       await st.saveRequest({ id: request.id, kind: request.kind, proposed_at: request.proposed_at, duration_min: request.duration_min, meeting_mode: request.meeting_mode, subject: request.subject, details: request.details,
         requester_type: request.requester_type, topic_kind: request.topic_kind, project_id: request.project_id, urgent_reasons: request.urgent_reasons, brief_received: request.brief_received || !!ticks.brief,
         checklist: Object.fromEntries(CHECKLIST.map((c) => [c.k, answer(c.k)])) })
-      const id = await st.requestToMeeting(request.id, startIso, endIso, undefined, location.trim() || undefined, link.trim() || undefined)
-      if (chair.trim() || secretary.trim()) await st.saveMeeting({ id, chair: chair.trim() || null, secretary: secretary.trim() || null })
-      if (list.length) await st.saveInvites([id], list.map((r) => ({ name: r.name.trim(), phone: r.phone, user_id: r.user_id })))
-      onDone(id)
+      // with invitees the meeting is made unconfirmed first: the cards are ready before the bot sends anything
+      const later = confirm && list.length > 0
+      const id = await st.requestToMeeting(request.id, startIso, endIso, undefined, location.trim() || undefined, link.trim() || undefined, confirm && !later)
+      if (chair.id || secretary.id) await st.saveMeeting({ id, chair: chair.name || null, secretary: secretary.name || null, chair_id: chair.id, secretary_id: secretary.id })
+      if (list.length) await st.saveInvites([id], list.map((r) => ({ name: r.name.trim(), phone: r.phone, user_id: r.user_id, honorific: r.honorific ?? null, position: r.position, org: r.org, formal: !!r.formal })), (x) => issueCards(x).then(() => undefined))
+      if (later) await st.saveMeeting({ id, status: 'confirmed' })   // confirming the meeting settles the request (database)
+      onDone(id, confirm)
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
@@ -226,13 +235,14 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
         ? <Field label="پیوند جلسهٔ برخط"><input className="ofc-input" dir="ltr" value={link} onChange={(e) => setLink(e.target.value)} /></Field>
         : <Field label="محل"><input className="ofc-input" value={location} onChange={(e) => setLocation(e.target.value)} /></Field>}
       {session && <div className="ofc-form">
-        <Field label="رئیس جلسه" required><input className="ofc-input" value={chair} maxLength={160} onChange={(e) => setChair(e.target.value)} /></Field>
-        <Field label="دبیر جلسه" required><input className="ofc-input" value={secretary} maxLength={160} onChange={(e) => setSecretary(e.target.value)} /></Field>
+        <Field label="رئیس جلسه" required hint="از کاربران سامانه"><PersonPick label="رئیس جلسه" value={chair.id} onChange={(id, name) => setChair({ id, name: name ?? '' })} /></Field>
+        <Field label="دبیر جلسه" required hint="از کاربران سامانه"><PersonPick label="دبیر جلسه" value={secretary.id} onChange={(id, name) => setSecretary({ id, name: name ?? '' })} /></Field>
         <Invitees rows={inv} onChange={setInv} confirmed={boss} />
       </div>}
       {err && <p className="ofc-err">{err}</p>}
       <div className="ofc-row">
-        <button type="button" className="ofc-btn is-primary" disabled={busy || !startIso} onClick={() => void create()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <CalendarPlus size={15} />} ساخت جلسه</button>
+        {canConfirm && <button type="button" className="ofc-btn is-primary" disabled={busy || !startIso} onClick={() => void create(true)}>{busy ? <Loader2 size={15} className="animate-spin" /> : <CalendarPlus size={15} />} تأیید و ثبت جلسه</button>}
+        {!boss && <button type="button" className={`ofc-btn ${canConfirm ? '' : 'is-primary'}`} disabled={busy || !startIso} onClick={() => void create(false)}><Send size={15} /> ثبت و ارجاع به مجری برای تأیید</button>}
         <button type="button" className="ofc-btn is-ghost" onClick={onCancel}>انصراف</button>
       </div>
     </div>

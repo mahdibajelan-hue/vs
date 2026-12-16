@@ -81,3 +81,4 @@ supabase/office/007_session_chair.sql
 supabase/office/008_minutes.sql
 supabase/office/009_office_directive.sql
 supabase/office/010_minutes_signatures.sql
+supabase/office/011_invites_cards_chair.sql

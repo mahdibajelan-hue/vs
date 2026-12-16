@@ -149,7 +149,7 @@ begin
                when q.requester_type = 'staff' then 'staff'
                when q.requester_type in ('contractor', 'consultant', 'vendor') then 'contractor'
                when q.topic_kind = 'review' then 'project_review' end,
-          q.topic_kind in ('exec', 'negotiation', 'review') or q.requester_type in ('contractor', 'consultant'),
+          coalesce(q.topic_kind in ('exec', 'negotiation', 'review'), false) or coalesce(q.requester_type in ('contractor', 'consultant'), false),
           q.brief_received)
   returning id into mid;
   perform set_config('ofc.change_rpc', 'on', true);
