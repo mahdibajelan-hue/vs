@@ -129,15 +129,22 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
 /** the always-reachable «ثبت سریع» button: a call, a meeting or an item in two taps */
 function QuickAdd({ onPick }: { onPick: (k: 'request' | 'meeting' | 'item') => void }) {
   const [on, setOn] = useState(false)
+  // once the page moves, the button folds to its «+» so it covers as little as possible; back at the top it says its name again
+  const [mini, setMini] = useState(false)
+  useEffect(() => {
+    const f = (e: Event) => { const t = e.target as HTMLElement | Document; const y = t instanceof Document ? window.scrollY : t.scrollTop; setMini(y > 40) }
+    document.addEventListener('scroll', f, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', f, { capture: true })
+  }, [])
   useEffect(() => { if (!on) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOn(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [on])
   return (
-    <div className="ofc-fab-wrap">
+    <div className={`ofc-fab-wrap${mini && !on ? ' is-mini' : ''}`}>
       {on && <div className="ofc-fab-menu" role="menu">
         <button type="button" role="menuitem" onClick={() => { setOn(false); onPick('request') }}><PhoneIncoming size={16} aria-hidden /> تماس یا درخواست</button>
         <button type="button" role="menuitem" onClick={() => { setOn(false); onPick('meeting') }}><CalendarDays size={16} aria-hidden /> جلسه</button>
         <button type="button" role="menuitem" onClick={() => { setOn(false); onPick('item') }}><ClipboardList size={16} aria-hidden /> مورد مهم</button>
       </div>}
-      <button type="button" className="ofc-fab" aria-expanded={on} aria-haspopup="menu" onClick={() => setOn((v) => !v)}><Plus size={20} aria-hidden /><span>ثبت سریع</span></button>
+      <button type="button" className="ofc-fab" aria-label="ثبت سریع" title="ثبت سریع" aria-expanded={on} aria-haspopup="menu" onClick={() => setOn((v) => !v)}><Plus size={20} aria-hidden /><span>ثبت سریع</span></button>
     </div>
   )
 }

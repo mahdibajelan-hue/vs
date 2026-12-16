@@ -14,9 +14,34 @@ export function JalaliDateTimeInput({ value, onChange, max, label }: { value: st
     onChange(v)
   }
   return (
-    <span className="jdt" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 6.5rem', gap: '.35rem', alignItems: 'center' }}>
+    <span className="jdt" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 7.5rem', gap: '.35rem', alignItems: 'center' }}>
       <JalaliDateInput value={date} onChange={(d) => emit(d, time)} />
-      <input type="time" dir="ltr" aria-label={label ? `ساعت ${label}` : 'ساعت'} value={time} disabled={!date} onChange={(e) => emit(date, e.target.value)} />
+      <TimeOfDay label={label} value={time} disabled={!date} onChange={(t) => emit(date, t)} />
+    </span>
+  )
+}
+
+const FA = (n: number) => String(n).padStart(2, '0').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
+/**
+ * A time of day as two lists, minute then hour read right to left as «۱۴:۳۰»: Persian digits, 24-hour, no AM/PM.
+ * Minutes step by five; an existing value off that step stays selectable.
+ */
+export function TimeOfDay({ value, onChange, disabled, label }: { value: string; onChange: (v: string) => void; disabled?: boolean; label?: string }) {
+  const [h, m] = value ? value.split(':').map(Number) : [NaN, NaN]
+  const mins = Array.from({ length: 12 }, (_, i) => i * 5)
+  if (!Number.isNaN(m) && !mins.includes(m)) mins.push(m), mins.sort((a, b) => a - b)
+  const set = (hh: number, mm: number) => onChange(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`)
+  return (
+    <span className="tod" dir="ltr" role="group" aria-label={label ? `ساعت ${label}` : 'ساعت'}>
+      <select className="tod-sel" aria-label="ساعت" disabled={disabled} value={Number.isNaN(h) ? '' : h} onChange={(e) => set(Number(e.target.value), Number.isNaN(m) ? 0 : m)}>
+        {Number.isNaN(h) && <option value="">--</option>}
+        {Array.from({ length: 24 }, (_, i) => <option key={i} value={i}>{FA(i)}</option>)}
+      </select>
+      <b aria-hidden>:</b>
+      <select className="tod-sel" aria-label="دقیقه" disabled={disabled} value={Number.isNaN(m) ? '' : m} onChange={(e) => set(Number.isNaN(h) ? 8 : h, Number(e.target.value))}>
+        {Number.isNaN(m) && <option value="">--</option>}
+        {mins.map((x) => <option key={x} value={x}>{FA(x)}</option>)}
+      </select>
     </span>
   )
 }

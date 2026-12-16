@@ -231,6 +231,8 @@ function Dashboard({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () 
     waiting: follow.filter((r) => r.status === 'done_pending').length, noOwner: res.filter((r) => r.needs_followup && r.status !== 'cancelled' && !r.owner_id).length,
     realized: pct(approved.length, follow.length), onTime: pct(approved.filter((r) => onTime(r.due_date, doneAt(r)) === true).length, approved.filter((r) => onTime(r.due_date, doneAt(r)) !== null).length),
   }
+  /** a percentage with nothing under it is «—», not a zero that reads as a result */
+  const hasFollow = follow.length > 0, hasTimed = approved.some((r) => onTime(r.due_date, doneAt(r)) !== null)
   // charts
   const months = [...new Set(minutes.map((m) => jm(m.held_on)))].sort().slice(-12)
   const byMonth = months.map((mo) => ({ label: fa(mo), value: minutes.filter((m) => jm(m.held_on) === mo).length }))
@@ -253,12 +255,32 @@ function Dashboard({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () 
   const present = ppl.filter((p) => p.attendance === 'present' || p.attendance === 'online').length
   const asked = ppl.filter((p) => ['approved', 'rejected', 'no_response', 'pending'].includes(p.sign_state))
   const recent = minutes.slice(0, 6)
-  const KPI = ({ label, value, unit, tone, icon: I }: { label: string; value: number; unit?: string; tone?: string; icon: typeof FileText }) => (
-    <div className={`ofc-kpi is-stat mn-kpi ${tone ? `is-${tone}` : ''}`}><span className="ofc-kpi-ico"><I size={16} aria-hidden /></span><small>{label}</small><b className="ofc-num"><CountUp value={value} format={fa} />{unit && <em>{unit}</em>}</b></div>
+  const KPI = ({ label, value, unit, tone, icon: I }: { label: string; value: number | null; unit?: string; tone?: string; icon: typeof FileText }) => (
+    <div className={`ofc-kpi is-stat mn-kpi ${tone ? `is-${tone}` : ''}`}><span className="ofc-kpi-ico"><I size={16} aria-hidden /></span><small>{label}</small>
+      <b className="ofc-num">{value === null ? <span className="mn-kpi-none" title="هنوز پایه‌ای برای محاسبه نیست">—</span> : <><CountUp value={value} format={fa} />{unit && <em>{unit}</em>}</>}</b></div>
   )
+  // nothing recorded yet: one clear start instead of ten zeros and empty charts
+  const live = st.minutes.filter((m) => !m.deleted_at && m.status !== 'cancelled')
+  if (!live.length) return (
+    <section className="ofc-card mn-first">
+      <EmptyArt icon={FileText} />
+      <div className="mn-first-b">
+        <b>هنوز صورت‌جلسه‌ای ثبت نشده است</b>
+        <p>اولین صورت‌جلسه را ثبت کنید؛ شاخص‌ها و نمودارهای این صفحه از همان صورت‌جلسه‌ها و مصوبات‌شان ساخته می‌شوند.</p>
+        <ol className="mn-first-steps">
+          <li><b>پیش‌نویس دبیر</b><small>حاضرین، مذاکرات و مصوبات؛ یا مستقیم از یک جلسهٔ دفتر</small></li>
+          <li><b>تأیید رئیس و شرکت‌کنندگان</b><small>با امضای الکترونیکی یا چاپ برای امضای دستی</small></li>
+          <li><b>ابلاغ</b><small>هر مصوبهٔ نیازمند پیگیری، اقدامی در مدیریت مسائل می‌شود</small></li>
+        </ol>
+        {st.canCreate && <button type="button" className="ofc-btn is-primary" onClick={onNew}><FilePlus2 size={15} /> ثبت اولین صورت‌جلسه</button>}
+      </div>
+    </section>
+  )
+  const charts = [byMonth, byStatus, byProject, byType, lateTrend, orgs].some((r) => r.length) || owners.length > 0
   return (
     <section className="ofc-stack">
       <Filters f={f} setF={setF} />
+      {!minutes.length && <div className="ofc-callout is-info"><b>در این بازه صورت‌جلسه‌ای نیست</b><span>بازهٔ تاریخ یا فیلترها را تغییر دهید.</span><button type="button" className="ofc-btn is-sm" onClick={() => setF(EMPTY)}>پاک کردن فیلترها</button></div>}
       <div className="ofc-kpis is-report mn-kpis">
         <KPI label="کل جلسات" value={k.total} icon={FileText} />
         <KPI label="جلسات ماه جاری" value={k.month} icon={LayoutDashboard} />
@@ -268,29 +290,30 @@ function Dashboard({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () 
         <KPI label="مصوبات معوق" value={k.late} icon={Hourglass} tone={k.late ? 'bad' : undefined} />
         <KPI label="در انتظار تأیید انجام" value={k.waiting} icon={ClipboardCheck} />
         <KPI label="مصوبات فاقد مسئول" value={k.noOwner} icon={Users} tone={k.noOwner ? 'bad' : undefined} />
-        <KPI label="درصد تحقق مصوبات" value={k.realized} unit="٪" icon={BarChart3} />
-        <KPI label="درصد انجام به‌موقع" value={k.onTime} unit="٪" icon={Check} />
+        <KPI label="درصد تحقق مصوبات" value={hasFollow ? k.realized : null} unit="٪" icon={BarChart3} />
+        <KPI label="درصد انجام به‌موقع" value={hasTimed ? k.onTime : null} unit="٪" icon={Check} />
       </div>
+      {!charts && minutes.length > 0 && <p className="ofc-hint">نمودارها پس از ابلاغ اولین مصوبات پر می‌شوند.</p>}
       <div className="mn-charts">
-        <section className="ofc-card"><div className="ofc-card-head"><b>روند تعداد جلسات در ماه‌ها</b></div><Bars rows={byMonth} /></section>
-        <section className="ofc-card"><div className="ofc-card-head"><b>مصوبات بر اساس وضعیت</b></div><Bars rows={byStatus} /></section>
-        <section className="ofc-card"><div className="ofc-card-head"><b>تحقق مصوبات به تفکیک پروژه (٪)</b></div><Bars rows={byProject} max={100} /></section>
-        <section className="ofc-card"><div className="ofc-card-head"><b>جلسات به تفکیک نوع</b></div><Bars rows={byType} /></section>
-        <section className="ofc-card"><div className="ofc-card-head"><b>روند تأخیر مصوبات (٪ دیرکرد بر پایهٔ ماه مهلت)</b></div><Bars rows={lateTrend} max={100} /></section>
-        <section className="ofc-card"><div className="ofc-card-head"><b>عملکرد پیمانکاران و مشاوران (٪ تحقق)</b></div><Bars rows={orgs} max={100} /></section>
-        <section className="ofc-card mn-span2">
+        {byMonth.length > 0 && <section className="ofc-card"><div className="ofc-card-head"><b>روند تعداد جلسات در ماه‌ها</b></div><Bars rows={byMonth} /></section>}
+        {byStatus.length > 0 && <section className="ofc-card"><div className="ofc-card-head"><b>مصوبات بر اساس وضعیت</b></div><Bars rows={byStatus} /></section>}
+        {byProject.length > 0 && <section className="ofc-card"><div className="ofc-card-head"><b>تحقق مصوبات به تفکیک پروژه (٪)</b></div><Bars rows={byProject} max={100} /></section>}
+        {byType.length > 0 && <section className="ofc-card"><div className="ofc-card-head"><b>جلسات به تفکیک نوع</b></div><Bars rows={byType} /></section>}
+        {lateTrend.length > 0 && <section className="ofc-card"><div className="ofc-card-head"><b>روند تأخیر مصوبات (٪ دیرکرد بر پایهٔ ماه مهلت)</b></div><Bars rows={lateTrend} max={100} /></section>}
+        {orgs.length > 0 && <section className="ofc-card"><div className="ofc-card-head"><b>عملکرد پیمانکاران و مشاوران (٪ تحقق)</b></div><Bars rows={orgs} max={100} /></section>}
+        {owners.length > 0 && <section className="ofc-card mn-span2">
           <div className="ofc-card-head"><b>عملکرد مسئولان اقدام</b></div>
           {owners.length ? <div className="ofc-table-wrap"><table className="ofc-table"><thead><tr><th>مسئول</th><th>مصوبات</th><th>باز</th><th>تأییدشده</th><th>معوق</th><th>تحقق</th></tr></thead>
             <tbody>{owners.slice(0, 15).map((o) => <tr key={o.o}><td>{o.name}</td><td className="ofc-num">{fa(o.n)}</td><td className="ofc-num">{fa(o.open)}</td><td className="ofc-num">{fa(o.done)}</td><td className={`ofc-num ${o.late ? 'ofc-bad-t' : ''}`}>{fa(o.late)}</td><td className="ofc-num">{fa(pct(o.done, o.n))}٪</td></tr>)}</tbody></table></div>
-            : <p className="ofc-hint">هنوز مصوبهٔ ابلاغ‌شده‌ای نیست.</p>}
-        </section>
-        <section className="ofc-card">
+            : null}
+        </section>}
+        {ppl.length > 0 && <section className="ofc-card">
           <div className="ofc-card-head"><b>مشارکت و تأیید شرکت‌کنندگان</b></div>
           <Bars rows={[{ label: 'حضور', value: pct(present, ppl.length), sub: `٪ (${fa(present)} از ${fa(ppl.length)})`, c: 'var(--ofc-green)' },
             { label: 'تأیید الکترونیکی', value: pct(asked.filter((p) => p.sign_state === 'approved').length, asked.length), sub: `٪ (${fa(asked.filter((p) => p.sign_state === 'approved').length)} از ${fa(asked.length)})`, c: 'var(--ofc-sky)' },
             { label: 'مخالفت ثبت‌شده', value: asked.filter((p) => p.sign_state === 'rejected').length, c: 'var(--ofc-rose)' },
             { label: 'بی‌پاسخ تا مهلت', value: asked.filter((p) => p.sign_state === 'no_response').length, c: 'var(--ofc-slate)' }]} max={100} />
-        </section>
+        </section>}
         <section className="ofc-card">
           <div className="ofc-card-head"><b>آخرین صورت‌جلسات</b>{st.canCreate && <button type="button" className="ofc-btn is-sm" onClick={onNew}><FilePlus2 size={14} /> صورت‌جلسهٔ جدید</button>}</div>
           {recent.length ? <ul className="mn-recent">{recent.map((m) => <li key={m.id}><button type="button" onClick={() => onOpen(m.id)}><b>{m.title}</b><small>{fa(m.code)} · {formatJalaliFa(m.held_on)}</small><Chip label={M_STATUS[m.status]?.fa} c={M_STATUS[m.status]?.c} /></button></li>)}</ul>

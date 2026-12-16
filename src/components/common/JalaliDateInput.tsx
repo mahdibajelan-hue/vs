@@ -8,8 +8,8 @@ import {
   jalaliMonthLength,
   jalaliToIso,
   jalaliWeekday,
-  formatJalali,
   todayJalali,
+  formatJalaliFa,
 } from '../../lib/jalali'
 
 interface JalaliDateInputProps {
@@ -121,9 +121,10 @@ export function JalaliDateInput({ value, onChange, className = '' }: JalaliDateI
           setOpen((o) => !o)
           setView('days')
         }}
-        className={`input flex items-center justify-between gap-2 text-right num ${className}`}
+        className={`input flex items-center justify-between gap-2 text-right ${className}`}
       >
-        <span>{value ? formatJalali(value) : 'انتخاب تاریخ'}</span>
+        {/* Persian digits with even widths; text face throughout so the placeholder's letters join */}
+        <span className={value ? 'tabular-nums' : 'text-muted'}>{value ? formatJalaliFa(value) : 'انتخاب تاریخ'}</span>
         <CalendarDays size={14} className="text-muted shrink-0" />
       </button>
 

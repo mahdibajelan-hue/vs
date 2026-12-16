@@ -59,7 +59,8 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
     const out: Attention[] = []
     for (const r of st.requests) {
       if (r.status === 'new') out.push({ key: 'r' + r.id, kind: 'request', id: r.id, tone: r.urgency === 'urgent' ? 'bad' : 'info', title: `${r.requester_name}: ${r.subject}`, sub: `درخواست تازه${r.channel === 'bale' ? ' از بله' : ''} · ${URGENCY[r.urgency].fa}`,
-        acts: !boss && (r.kind === 'meeting' || r.kind === 'session') ? [{ label: 'برای تصمیم مجری', run: () => st.saveRequest({ id: r.id, status: 'awaiting_decision' }) }] : undefined })
+        acts: r.kind === 'call_back' || r.kind === 'message' ? [{ label: r.kind === 'call_back' ? 'تماس گرفته شد' : 'رسانده شد', tone: 'ok', run: () => st.saveRequest({ id: r.id, status: 'closed' }) }]
+          : !boss && (r.kind === 'meeting' || r.kind === 'session') ? [{ label: 'برای تصمیم مجری', run: () => st.saveRequest({ id: r.id, status: 'awaiting_decision' }) }] : undefined })
       else if (r.status === 'awaiting_decision' && !r.meeting_id) out.push({ key: 'r' + r.id, kind: 'request', id: r.id, tone: 'warn', title: `${r.requester_name}: ${r.subject}`, sub: boss ? 'منتظر تصمیم شما' : 'منتظر تصمیم مجری طرح' })
     }
     // one line per recurring series, not one per occurrence
@@ -127,12 +128,20 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
     for (const i of st.items) {
       if (!OPEN_ITEM.has(i.status) || !i.due_date) continue
       const d = daysFromToday(i.due_date)
-      if (d < 0) out.push({ key: 'i' + i.id, kind: 'item', id: i.id, tone: 'bad', title: i.title, sub: `${numFa(-d)} روز از مهلت گذشته${i.owner_name ? ` · ${i.owner_name}` : ''}` })
-      else if (d <= 2) out.push({ key: 'i' + i.id, kind: 'item', id: i.id, tone: 'warn', title: i.title, sub: d === 0 ? 'مهلت امروز' : `${numFa(d)} روز تا مهلت` })
+      const done: Act[] = [{ label: 'انجام شد', tone: 'ok', run: () => st.saveItem({ id: i.id, status: 'done' }) }]
+      if (d < 0) out.push({ key: 'i' + i.id, kind: 'item', id: i.id, tone: 'bad', title: i.title, sub: `${numFa(-d)} روز از مهلت گذشته${i.owner_name ? ` · ${i.owner_name}` : ''}`, acts: done })
+      else if (d <= 2) out.push({ key: 'i' + i.id, kind: 'item', id: i.id, tone: 'warn', title: i.title, sub: d === 0 ? 'مهلت امروز' : `${numFa(d)} روز تا مهلت`, acts: done })
     }
     const rank = { bad: 0, warn: 1, info: 2 }
     return out.sort((a, b) => rank[a.tone] - rank[b.tone])
   }, [st, boss, now, s.buffer_min])
+
+  // «نیازمند توجه» in three groups, each in its own order of urgency
+  const groups = (['request', 'meeting', 'item'] as Kind[]).map((kind) => {
+    const rows = attention.filter((a) => a.kind === kind)
+    return { kind, rows, bad: rows.filter((a) => a.tone === 'bad').length, fa: kind === 'request' ? 'درخواست‌ها و تماس‌ها' : kind === 'meeting' ? 'جلسات' : 'امور مهم',
+      tab: (kind === 'request' ? 'requests' : kind === 'meeting' ? 'meetings' : 'items') as 'requests' | 'meetings' | 'items' }
+  }).filter((g) => g.rows.length > 0)
 
   const counts = {
     requests: st.requests.filter((r) => r.status === 'new' || r.status === 'awaiting_decision').length,
@@ -184,7 +193,7 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
         <Stat i={4} hue="rose" icon={Hourglass} label="مهلت گذشته" value={counts.late} sub={counts.late ? 'نیاز به پیگیری' : 'همه در مهلت'} tone={counts.late ? 'bad' : 'good'} onClick={() => onTab('items')} />
       </section>
 
-      <section className="ofc-card ofc-enter" style={{ ['--i' as string]: 5 }}>
+      <section className="ofc-card ofc-enter ofc-attn-card" style={{ ['--i' as string]: 5 }}>
         <div className="ofc-card-head">
           <b><span className="ofc-head-ico" data-h="amber"><AlertTriangle size={15} aria-hidden /></span>نیازمند توجه {attention.length > 0 && <span className="ofc-count">{numFa(attention.length)}</span>}</b>
           <div className="ofc-row">
@@ -197,13 +206,22 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
         {attention.length === 0 ? (
           <div className="ofc-calm"><Check size={20} aria-hidden /><span><b>همه‌چیز مرتب است</b><small>درخواست بی‌پاسخ، تداخل یا مهلت گذشته‌ای نیست.</small></span></div>
         ) : (
+          <div className="ofc-attn-groups">{groups.map((g) => (
+          <section key={g.kind} className="ofc-attn-sec" aria-label={g.fa}>
+            <header className="ofc-attn-sec-head">
+              <span className="ofc-attn-ico" data-h={ATTN_KIND[g.kind].h} aria-hidden>{(() => { const I = ATTN_KIND[g.kind].icon; return <I size={14} /> })()}</span>
+              <b>{g.fa}</b><span className="ofc-count">{numFa(g.rows.length)}</span>
+              {g.bad > 0 && <small className="ofc-attn-sec-bad">{numFa(g.bad)} فوری یا گذشته</small>}
+              <button type="button" className="ofc-attn-sec-all" onClick={() => onTab(g.tab)}>همه</button>
+            </header>
           <ul className="ofc-attn">
-            {attention.slice(0, 30).map((a, i) => a.group ? <ReachGroup key={a.key} a={a} i={i} open={openGroup} onToggle={() => setOpenGroup((o) => !o)} onOpen={(id) => onOpen('meeting', id)} /> : (
+            {g.rows.slice(0, 6).map((a, i) => a.group ? <ReachGroup key={a.key} a={a} i={i} open={openGroup} onToggle={() => setOpenGroup((o) => !o)} onOpen={(id) => onOpen('meeting', id)} /> : (
               <li key={a.key} className={`is-${a.tone}`} style={{ ['--i' as string]: Math.min(i, 8) }}>
                 <button type="button" className="ofc-attn-main" onClick={() => onOpen(a.kind, a.id)}>
                   {(() => { const k = ATTN_KIND[a.kind]; return <span className="ofc-attn-ico" data-h={k.h} title={k.fa}><k.icon size={15} aria-hidden /></span> })()}
                   <span><b>{a.title}</b><small>{a.sub}</small></span>
                 </button>
+                {!a.acts && <span className="ofc-attn-acts"><button type="button" className="ofc-btn is-sm is-ghost" onClick={() => onOpen(a.kind, a.id)}>{a.kind === 'request' ? 'بررسی' : 'باز کردن'}</button></span>}
                 {a.acts && <span className="ofc-attn-acts">{a.acts.map((x) => (
                   <button key={x.label} type="button" className={`ofc-btn is-sm ${x.tone === 'ok' ? 'is-ok' : 'is-ghost'}`} disabled={!!busy}
                     onClick={() => void run(a.key + x.label, x.run, x.label === 'رد' ? 'رد شد' : 'انجام شد')}>
@@ -213,8 +231,10 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
               </li>
             ))}
           </ul>
+            {g.rows.length > 6 && <button type="button" className="ofc-attn-more" onClick={() => onTab(g.tab)}>و {numFa(g.rows.length - 6)} مورد دیگر</button>}
+          </section>
+          ))}</div>
         )}
-        {attention.length > 30 && <p className="ofc-hint">و {numFa(attention.length - 30)} مورد دیگر در جدول‌ها.</p>}
       </section>
       <DirectiveCard now={now} todays={todays} attention={attention} />
     </div>

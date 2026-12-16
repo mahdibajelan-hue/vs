@@ -2271,3 +2271,13 @@ select option {
 .pf-pass-toggle:hover { color: var(--text-primary); }
 .pf-pass-toggle svg:last-child { transition: transform 200ms cubic-bezier(.23, 1, .32, 1); }
 @media (prefers-reduced-motion: reduce) { .pf-avatar, .pf-primary, .pf-pass-toggle svg { transition: none; } }
+
+/* TimeOfDay: hour and minute lists with Persian digits (shared by every Jalali date-time field) */
+.tod { display: inline-flex; align-items: center; gap: .15rem; min-width: 0; height: 100%; padding: 0 .35rem; border-radius: .5rem; border: 1px solid var(--border-soft); background: rgba(0, 0, 0, .2); }
+:root[data-theme="light"] .tod { background: rgba(15, 23, 42, .04); }
+.tod:focus-within { border-color: var(--color-brand-400); }
+.tod > b { color: var(--text-muted); font-weight: 700; }
+.tod-sel { appearance: none; -webkit-appearance: none; min-width: 0; flex: 1; border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; text-align-last: center; padding: .45rem .1rem; cursor: pointer; border-radius: .35rem; }
+.tod-sel:focus-visible { outline: 2px solid var(--color-brand-400); outline-offset: 1px; }
+.tod-sel:disabled { opacity: .5; cursor: not-allowed; }
+.tod-sel option { background: var(--bg-panel-solid); color: var(--text-primary); }
