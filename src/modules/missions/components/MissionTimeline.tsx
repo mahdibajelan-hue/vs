@@ -12,8 +12,10 @@ const STEP_ICON: LucideIcon[] = [Send, UserCheck, PenLine, Plane, NotebookPen, F
  * mission was sent back), upcoming = quiet outline. Motion is state indication only: nodes and connectors stagger in once
  * on mount (transform/opacity), and the current step carries a slow ring. `compact` is the icon-only version for list rows.
  */
-export function MissionTimeline({ status, compact, durations, onOpen, active }: {
+export function MissionTimeline({ status, compact, durations, onOpen, active, skipped = [] }: {
   status: MissionStatus; compact?: boolean; durations?: (number | null)[]
+  /** steps passed over (the report and its approval, when the claim was settled without the report) */
+  skipped?: number[]
   /** when given, the steps reached so far are buttons that open their document */
   onOpen?: (step: number, el: HTMLElement) => void
   /** the step whose document is open */
@@ -27,7 +29,7 @@ export function MissionTimeline({ status, compact, durations, onOpen, active }: 
   return (
     <ol className={`ms-tl ${compact ? 'is-compact' : ''} ${durations ? 'has-dur' : ''}`} aria-label="مراحل مأموریت">
       {STEPS.map((label, i) => {
-        const state = i < idx ? 'done' : i === idx ? 'now' : 'todo'
+        const state = skipped.includes(i) && i < idx ? 'skip' : i < idx ? 'done' : i === idx ? 'now' : 'todo'
         const Icon = STEP_ICON[i]
         return (
           <li
@@ -51,7 +53,7 @@ export function MissionTimeline({ status, compact, durations, onOpen, active }: 
             {!compact && (
               <span className="ms-tl-label">
                 {label}
-                <small>{STEP_OWNER[i]}</small>
+                <small>{state === 'skip' ? 'بدون گزارش' : STEP_OWNER[i]}</small>
               </span>
             )}
             {i < STEPS.length - 1 && <span className="ms-tl-link" aria-hidden><i /></span>}

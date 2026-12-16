@@ -247,7 +247,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
   const err = travelError || missionError
   return (
     <>
-      {idx >= 0 && <MissionTimeline status={m.status} durations={times.perStep} onOpen={(i, el) => openStep(i, el)} active={open?.step ?? null} />}
+      {idx >= 0 && <MissionTimeline status={m.status} durations={times.perStep} onOpen={(i, el) => openStep(i, el)} active={open?.step ?? null} skipped={m.reportWaivedAt ? [4, 5] : []} />}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {cta ? (
           <button className="ms-btn ms-btn-primary" onClick={(e) => openStep(cta.step, e.currentTarget, cta.req)}><FileSignature size={15} aria-hidden /> {cta.label}</button>

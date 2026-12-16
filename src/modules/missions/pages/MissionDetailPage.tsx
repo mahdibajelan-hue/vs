@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, CalendarDays, ClipboardList, History, MapPin, Pencil, Undo2 } from 'lucide-react'
+import { ArrowRight, CalendarDays, Calculator, ClipboardList, History, MapPin, Pencil, Undo2 } from 'lucide-react'
 import { useMissionStore } from '../store/useMissionStore'
 import { useNav } from '../nav'
 import { faNum, missionDays, shamsiLong, timeAgoFa } from '../lib/fa'
@@ -29,6 +29,7 @@ export function MissionDetailPage({ id, open, focus }: { id: string; open?: numb
   const requests = useTravelStore((s) => (s.missionId === id ? s.data?.requests.length ?? 0 : 0))
   const companions = useTravelStore((s) => (s.missionId === id ? s.data?.participants ?? null : null))
   const [reason, setReason] = useState('')
+  const [waive, setWaive] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // arriving from a Bale reminder: straight to the visit plan
   const ready = !!bundle && bundle.mission.id === id
@@ -56,6 +57,10 @@ export function MissionDetailPage({ id, open, focus }: { id: string; open?: numb
   // the plan: the applicant while the request is open, the executive while approving, the team during the trip
   const trip = ['ticketing', 'approved', 'debrief', 'revision_requested'].includes(m.status)
   const isTeam = isReq || !!companions?.some((p) => p.userId === user?.id)
+  // the claim without the report: the executive or Administrative Affairs, once the trip is over (not for one's own mission)
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' })
+  const canWaive = (isMgr || isAA || isAdmin) && !isReq && ['approved', 'debrief', 'revision_requested', 'report_review'].includes(m.status)
+  const tripOver = m.endDate <= today
   const canPlan = isAdmin || (['draft', 'returned'].includes(m.status) && isReq) || (m.status === 'pending_approval' && isMgr) || (trip && (isTeam || m.approverId === user?.id))
 
   return (
@@ -89,6 +94,34 @@ export function MissionDetailPage({ id, open, focus }: { id: string; open?: numb
           <p className="mt-3 rounded-xl px-4 py-2.5 text-[12.5px] leading-7" style={{ background: 'color-mix(in srgb, var(--ms-warn) 13%, transparent)', border: '1px solid color-mix(in srgb, var(--ms-warn) 35%, transparent)' }}>
             <b>{m.managerComment ? 'نظر مجری طرح' : 'نظر امور اداری'}:</b> {m.managerComment || m.adminComment}
           </p>
+        )}
+
+        {m.reportWaivedAt && ['ready_for_claim', 'claimed'].includes(m.status) && (
+          <p className="mt-3 rounded-xl px-4 py-2.5 text-[12.5px] leading-7" style={{ background: 'color-mix(in srgb, var(--ms-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--ms-accent) 30%, transparent)' }}>
+            <b>هزینه‌ها بدون گزارش مأموریت محاسبه می‌شود</b> — به تأیید {m.reportWaivedByName || 'مجری طرح / امور اداری'}{m.reportWaivedReason ? `؛ دلیل: ${m.reportWaivedReason}` : ''}
+          </p>
+        )}
+        {canWaive && (
+          <div className="mt-3 rounded-xl px-4 py-3" style={{ background: 'var(--ms-panel-2)' }}>
+            {waive === null ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12.5px] leading-7"><b>محاسبهٔ هزینه‌ها بدون گزارش مأموریت</b><span className="ms-muted"> — با تأیید {isAA && !isMgr ? 'امور اداری' : 'مجری طرح'}، مأموریت بدون ثبت گزارش به مرحلهٔ کلیم می‌رود و هزینه‌های افراد محاسبه و ثبت می‌شود.</span></p>
+                <button className="ms-btn ms-btn-sm" disabled={!tripOver} title={tripOver ? undefined : 'پس از پایان سفر'} onClick={() => setWaive('')}><Calculator size={14} aria-hidden /> {tripOver ? 'محاسبهٔ هزینه بدون گزارش' : `پس از پایان سفر (${shamsiLong(m.endDate)})`}</button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <label className="text-[12.5px] font-bold" htmlFor="ms-waive">دلیل محاسبهٔ هزینه بدون گزارش (الزامی؛ در کلیم و تاریخچه ثبت می‌شود)</label>
+                <input id="ms-waive" className="ms-input" value={waive} onChange={(e) => setWaive(e.target.value)} placeholder="مثلاً: مأموریت کوتاه هماهنگی؛ گزارش لازم نیست" />
+                <div className="flex flex-wrap gap-2">
+                  <button className="ms-btn ms-btn-primary ms-btn-sm" disabled={busy || !waive.trim()} onClick={async () => {
+                    if (!confirm('مأموریت بدون گزارش به مرحلهٔ کلیم برود و هزینه‌ها محاسبه شود؟')) return
+                    setBusy(true); if (await transition('waive_report', waive.trim(), m.id)) setWaive(null); setBusy(false)
+                  }}><Calculator size={14} aria-hidden /> تأیید و رفتن به کلیم هزینه‌ها</button>
+                  <button className="ms-btn ms-btn-ghost ms-btn-sm" onClick={() => setWaive(null)}>انصراف</button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         <div className="mt-5"><MissionFlow bundle={bundle} autoOpen={open} who={{ isReq, isMgr, isAA, isSup: isAA || !!user?.isSupport, isAdmin }} /></div>

@@ -41,6 +41,9 @@ function fail(error: { message: string } | null | undefined, fallback = 'عمل�
     tickets_incomplete: 'برای همهٔ مسافران در مسیرهای هوایی، ریلی و اتوبوس بلیت (با تاریخ و ساعت قطعی) ثبت نشده است.',
     allowances_not_approved: 'اقلام مشمول هزینهٔ مأموریت هنوز تأیید نشده است.',
     comment_required: 'برای بازگشت به مرحلهٔ قبل، دلیل را بنویسید.',
+    waive_reason_required: 'دلیل محاسبهٔ هزینه بدون گزارش را بنویسید.',
+    trip_not_finished: 'سفر هنوز تمام نشده است؛ هزینه‌ها پس از پایان مأموریت محاسبه می‌شود.',
+    return_pending: 'بلیت برگشت هنوز درخواست یا تهیه نشده است؛ پیش از محاسبهٔ هزینه‌ها، برگشت را تعیین کنید.',
   }
   for (const [k, v] of Object.entries(known)) if (msg.includes(k)) throw new Error(v)
   throw new Error(error ? friendlyErrorMessage(error) : fallback)
@@ -85,6 +88,10 @@ function toMission(r: Row, people: Map<string, PersonRef>, projects: Map<string,
     finalApprovedAt: r.final_approved_at,
     claimedAt: r.claimed_at,
     claimStage: r.claim_stage ?? null,
+    reportWaivedAt: r.report_waived_at ?? null,
+    reportWaivedBy: r.report_waived_by ?? null,
+    reportWaivedByName: r.report_waived_by ? people.get(r.report_waived_by)?.name ?? '' : '',
+    reportWaivedReason: r.report_waived_reason ?? '',
     createdAt: r.created_at,
   }
 }
@@ -359,7 +366,9 @@ export function createSupabaseRepo(): MissionRepo {
       if (error) fail(error)
     },
     async transition(id, action, comment = '', data = {}) {
-      const { error } = await supabase.rpc('ms_transition', { p_mission_id: id, p_action: action, p_comment: comment, p_data: data })
+      const { error } = action === 'waive_report'
+        ? await supabase.rpc('ms_waive_report', { p_mission: id, p_reason: comment })
+        : await supabase.rpc('ms_transition', { p_mission_id: id, p_action: action, p_comment: comment, p_data: data })
       if (error) fail(error)
     },
     async listRoles() {

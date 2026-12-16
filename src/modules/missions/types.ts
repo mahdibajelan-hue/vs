@@ -149,6 +149,11 @@ export interface Mission {
   claimedAt: string | null
   /** while ready_for_claim: calc (Administrative Affairs) → requester → manager → admin_affairs (final signature) */
   claimStage?: ClaimStage | null
+  /** the claim was settled without the mission report: when, by whom and why */
+  reportWaivedAt?: string | null
+  reportWaivedBy?: string | null
+  reportWaivedByName?: string
+  reportWaivedReason?: string
   createdAt: string
   /** the requester's profile photo */
   requesterAvatar?: string
@@ -526,6 +531,8 @@ export type WorkflowAction =
   | 'issue_ticket'
   | 'return_ticket'
   | 'approve_claim'
+  /** the executive or Administrative Affairs send the mission to the claim without its report (a reason is required) */
+  | 'waive_report'
   | 'step_back'
   | 'cancel'
 
@@ -546,6 +553,7 @@ export const EVENT_LABEL: Record<string, string> = {
   approve_allowances: 'تأیید اقلام مشمول هزینهٔ مأموریت',
   step_back: 'بازگشت به مرحلهٔ قبل برای اصلاح',
   approve_claim: 'تأیید کلیم مأموریت',
+  waive_report: 'محاسبهٔ هزینه‌ها بدون گزارش مأموریت (با تأیید مجری طرح / امور اداری)',
   cancel: 'لغو مأموریت',
   transfer_issue: 'انتقال به مدیریت Issue',
   transfer_risk: 'انتقال به مدیریت ریسک',

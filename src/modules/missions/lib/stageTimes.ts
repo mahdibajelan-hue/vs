@@ -12,7 +12,7 @@ export interface StageEvent { event: string; at: string; to?: string | null }
 const EVENT_TO: Record<string, string> = {
   submit_request: 'pending_approval', return_request: 'returned', reject_request: 'rejected', issue_ticket: 'approved', return_ticket: 'returned',
   send_ticket_request: 'ticketing', start_debrief: 'debrief', submit_report: 'report_review', return_report: 'revision_requested',
-  approve_report: 'ready_for_claim', approve_claim: 'claimed', cancel: 'cancelled',
+  approve_report: 'ready_for_claim', waive_report: 'ready_for_claim', approve_claim: 'claimed', cancel: 'cancelled',
 }
 const FINAL = new Set(['claimed', 'cancelled', 'rejected'])
 const DAY = 864e5

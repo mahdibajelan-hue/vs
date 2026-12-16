@@ -1114,3 +1114,6 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 
 /* the module keeps the page from scrolling on screen (MissionsApp); printed pages run on as usual */
 @media print { html, body { overflow: visible !important; } }
+/* steps passed over (the claim settled without the report): a dashed, quiet node */
+.ms-tl-step.is-skip .ms-tl-node { border-style: dashed; opacity: .55; }
+.ms-tl-step.is-skip .ms-tl-label { opacity: .7; }

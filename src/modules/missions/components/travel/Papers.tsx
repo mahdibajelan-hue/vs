@@ -142,6 +142,7 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
       <section className="ms-a4-sec">
         <h2>۲. مشخصات مسافران مشمول کلیم</h2>
         <PeopleTable people={people} />
+        {m.reportWaivedAt && <p className="note" style={{ marginTop: 3 }}><b>بدون گزارش مأموریت:</b> هزینه‌ها با تأیید {m.reportWaivedByName || 'مجری طرح / امور اداری'} در {shamsi(m.reportWaivedAt)} و بدون ثبت گزارش محاسبه شد{m.reportWaivedReason ? ` — دلیل: ${m.reportWaivedReason}` : ''}.</p>}
         {manual.length > 0 && <p className="note" style={{ marginTop: 3 }}>{manual.map((p) => p.fullName).join('، ')}: ثبت دستی، کارمند طرح نیست؛ هزینهٔ مأموریت تعلق نمی‌گیرد.</p>}
       </section>
 
