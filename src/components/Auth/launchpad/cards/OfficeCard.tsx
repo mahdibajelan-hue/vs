@@ -5,11 +5,11 @@ export function OfficeCard({ onSelect, locked, badge }: { onSelect: () => void; 
   return (
     <ModuleCard
       number="09"
-      title="سامانه هوشمند مدیریت دفتر مجری طرح"
-      englishTag="Smart Executive Office"
+      title="سامانه هوشمند مدیریت دفاتر"
+      englishTag="Smart Office Management"
       description="تماس‌ها، درخواست‌های ملاقات و جلسه، جلسات و تقویم شمسی مجری طرح با کنترل تداخل، و پیگیری امور مهم."
       icon={IcOffice}
-      accent="#0e8f84"
+      accent="#6a5fd0"
       locked={locked}
       badge={badge}
       onSelect={onSelect}

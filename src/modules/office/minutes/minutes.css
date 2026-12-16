@@ -1,16 +1,15 @@
-/* ===== «مرکز مدیریت جلسات و مصوبات» — sits inside the office module and uses its tokens (office.css).
-   Section hue: aubergine (--ofc-violet). Same radius scale and motion rules as the office: transform/opacity only,
-   under 300ms, entrance once, nothing on repeated actions, all off under reduced motion. */
+/* ===== «مرکز مدیریت جلسات و مصوبات»: sits inside the office module and uses its tokens (office.css).
+   Same one ink, radius scale and motion rules as the rest of «دفتر روز» (see office.css). */
 
 .mn { display: grid; gap: 1rem; min-width: 0; }
-.mn-subnav { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; padding: .35rem; border-radius: 14px; background: var(--ofc-soft); border: 1px solid var(--ofc-line); }
-.mn-subnav > button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.35rem; padding: 0 .85rem; border-radius: 10px; border: 0; background: none; font-size: 12.5px; font-weight: 800; color: var(--text-muted); cursor: pointer; transition: background-color 160ms ease, color 160ms ease; }
-.mn-subnav > button:hover { color: var(--text-primary); }
-.mn-subnav > button.is-on { color: color-mix(in srgb, var(--h) 82%, var(--text-primary)); background: color-mix(in srgb, var(--h) 14%, var(--bg-panel-solid)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--h) 32%, transparent); }
-.mn-subnav > button svg { color: color-mix(in srgb, var(--h) 75%, var(--text-muted)); }
+.mn-subnav { display: flex; gap: .2rem; flex-wrap: wrap; align-items: center; padding: .25rem; border-radius: var(--ofc-r); background: var(--ofc-sunk); border: 1px solid var(--ofc-line); }
+.mn-subnav > button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.3rem; padding: 0 .85rem; border-radius: var(--ofc-rc); border: 0; background: none; font-size: 12.5px; font-weight: 800; color: var(--text-muted); cursor: pointer; transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ofc-ease); }
+.mn-subnav > button.is-on { color: var(--ofc-ink); background: var(--bg-panel-solid); box-shadow: var(--ofc-shadow), 0 0 0 1px var(--ofc-line); }
+.mn-subnav > button svg { color: currentColor; opacity: .85; }
 .mn-subnav > .mn-new { margin-inline-start: auto; color: #fff; background: var(--ofc-accent); }
-.mn-subnav > .mn-new svg { color: #fff; } .mn-subnav > .mn-new:hover { color: #fff; background: color-mix(in srgb, var(--ofc-accent) 88%, #000); }
+.mn-subnav > .mn-new svg { opacity: 1; }
 .mn-subnav > button:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .mn-subnav > button:hover:not(.is-on):not(.mn-new) { color: var(--text-primary); background: var(--ofc-soft); } .mn-subnav > .mn-new:hover { background: var(--ofc-accent-2); } }
 .mn-subnav .ofc-count { margin-inline-start: .15rem; }
 
 /* pickers */

@@ -41,7 +41,7 @@ type Open =
   | { kind: 'item'; id?: string; initial?: Partial<OfcItem> }
 
 /**
- * «سامانه هوشمند مدیریت دفتر مجری طرح»: one office — the project executive and the office managers named in the settings.
+ * «سامانه هوشمند مدیریت دفاتر»: one office — the project executive and the office managers named in the settings.
  * Three working tables (calls and meeting requests, meetings and commitments, important items), the Jalali calendar
  * with conflict checks and free-slot suggestions, and in-app reminders through the bell. The rules (who confirms and
  * moves a meeting, closing with a result, history of changes) are kept by the database; see supabase/office/001_core.sql.
@@ -93,7 +93,7 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
       <header className="ofc-top">
         <div className="ofc-brand">
           <span className="ofc-brand-ico"><OfficeMark size={21} /></span>
-          <span><b>سامانه هوشمند مدیریت دفتر مجری طرح</b><small>{role ? `نقش شما: ${ROLE_FA[role]}` : minutesOnly ? 'مرکز مدیریت جلسات و مصوبات' : 'تماس‌ها، جلسات، تقویم و پیگیری‌ها'}</small></span>
+          <span><b>سامانه هوشمند مدیریت دفاتر</b><small>{role ? `نقش شما: ${ROLE_FA[role]}` : minutesOnly ? 'مرکز مدیریت جلسات و مصوبات' : 'تماس‌ها، جلسات، تقویم و پیگیری‌ها'}</small></span>
         </div>
         <div className="ofc-top-end"><ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome /></div>
       </header>
