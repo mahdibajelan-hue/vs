@@ -23,7 +23,7 @@ import { BoardingPasses } from '../travel/BoardingPass'
 import { DocSheet } from './DocSheet'
 import { RequestPaper } from './RequestPaper'
 
-type Who = { isReq: boolean; isMgr: boolean; isAA: boolean; isSup: boolean; isAdmin: boolean }
+type Who = { isReq: boolean; isMgr: boolean; isAA: boolean; isSup: boolean; isAdmin: boolean; /** holds the executive role (not only named approver) */ isExec?: boolean }
 /** an action under the paper; `reason` asks for a reason first (returning, rejecting, cancelling) */
 interface Act { key: string; label: string; icon: ReactNode; primary?: boolean; danger?: boolean; reason?: string; run: (reason: string) => Promise<boolean> }
 
@@ -57,6 +57,8 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
   const times = missionStageTimes(m, bundle.events.map((e) => ({ event: e.event, at: e.createdAt, to: (e.detail as { to?: string }).to ?? null })))
   const { isReq, isMgr, isAA, isSup, isAdmin } = who
   const canApprove = isMgr && (!isReq || isAdmin)
+  // the claim of his own mission is signed by the executive too (Administrative Affairs still sign it last)
+  const canApproveClaim = canApprove || (isReq && !!who.isExec)
   const canSeeReport = isReq || isMgr || isAdmin
   const requests = (t?.requests ?? []).filter((r) => r.status !== 'cancelled')
   const sigOf = (r: TicketRequest, slot: string) => t?.signatures.find((s) => s.doc === 'ticket' && s.requestId === r.id && s.slot === slot)
@@ -74,7 +76,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
             : ['approved', 'debrief', 'revision_requested'].includes(m.status) && isReq ? { step: 4, label: m.status === 'revision_requested' ? 'اصلاح گزارش بازدید' : 'گزارش شبانه و گزارش بازدید' }
               : m.status === 'report_review' && canApprove ? { step: 5, label: 'بررسی و امضای گزارش' }
                 : m.status === 'ready_for_claim' && isReq && ['requester', 'calc', null, undefined].includes(m.claimStage) ? { step: 6, label: 'ثبت اقلام شخصی و امضای کلیم هزینه‌ها' }
-                    : m.status === 'ready_for_claim' && canApprove && m.claimStage === 'manager' ? { step: 6, label: 'بررسی و امضای کلیم' }
+                    : m.status === 'ready_for_claim' && canApproveClaim && m.claimStage === 'manager' ? { step: 6, label: 'بررسی و امضای کلیم' }
                       : m.status === 'ready_for_claim' && isAA && m.claimStage === 'admin_affairs' ? { step: 6, label: 'ثبت در سامانهٔ نیروی انسانی و امضای کلیم' } : null
 
   function openStep(step: number, el: HTMLElement | null, req?: string) {
@@ -210,7 +212,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
         }),
       })
     }
-    if (stage === 'manager' && canApprove) {
+    if (stage === 'manager' && canApproveClaim) {
       acts.push({ key: 'sign', label: 'امضا و تأیید کلیم (مجری طرح)', icon: <FileSignature size={15} />, primary: true, run: sign('claim_manager') })
       acts.push({ key: 'return', label: 'برگشت به متقاضی', icon: <Undo2 size={14} />, reason: 'چه چیزی باید اصلاح شود؟', run: sign('claim_return') })
     }

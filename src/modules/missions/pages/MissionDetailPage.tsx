@@ -59,7 +59,8 @@ export function MissionDetailPage({ id, open, focus }: { id: string; open?: numb
   const isTeam = isReq || !!companions?.some((p) => p.userId === user?.id)
   // the claim without the report: the executive or Administrative Affairs, once the trip is over (not for one's own mission)
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' })
-  const canWaive = (isMgr || isAA || isAdmin) && !isReq && ['approved', 'debrief', 'revision_requested', 'report_review'].includes(m.status)
+  // for his own mission only the executive (or the system admin) decides; Administrative Affairs never for their own
+  const canWaive = (isReq ? !!user?.isManager || isAdmin : isMgr || isAA || isAdmin) && ['approved', 'debrief', 'revision_requested', 'report_review'].includes(m.status)
   const tripOver = m.endDate <= today
   const canPlan = isAdmin || (['draft', 'returned'].includes(m.status) && isReq) || (m.status === 'pending_approval' && isMgr) || (trip && (isTeam || m.approverId === user?.id))
 
@@ -105,7 +106,7 @@ export function MissionDetailPage({ id, open, focus }: { id: string; open?: numb
           <div className="mt-3 rounded-xl px-4 py-3" style={{ background: 'var(--ms-panel-2)' }}>
             {waive === null ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[12.5px] leading-7"><b>محاسبهٔ هزینه‌ها بدون گزارش مأموریت</b><span className="ms-muted"> — با تأیید {isAA && !isMgr ? 'امور اداری' : 'مجری طرح'}، مأموریت بدون ثبت گزارش به مرحلهٔ کلیم می‌رود و هزینه‌های افراد محاسبه و ثبت می‌شود.</span></p>
+                <p className="text-[12.5px] leading-7"><b>محاسبهٔ هزینه‌ها بدون گزارش مأموریت</b><span className="ms-muted"> — با تأیید {isAA && !isMgr && !isReq ? 'امور اداری' : 'مجری طرح'}، مأموریت بدون ثبت گزارش به مرحلهٔ کلیم می‌رود و هزینه‌های افراد محاسبه و ثبت می‌شود.</span></p>
                 <button className="ms-btn ms-btn-sm" disabled={!tripOver} title={tripOver ? undefined : 'پس از پایان سفر'} onClick={() => setWaive('')}><Calculator size={14} aria-hidden /> {tripOver ? 'محاسبهٔ هزینه بدون گزارش' : `پس از پایان سفر (${shamsiLong(m.endDate)})`}</button>
               </div>
             ) : (
@@ -124,7 +125,7 @@ export function MissionDetailPage({ id, open, focus }: { id: string; open?: numb
           </div>
         )}
 
-        <div className="mt-5"><MissionFlow bundle={bundle} autoOpen={open} who={{ isReq, isMgr, isAA, isSup: isAA || !!user?.isSupport, isAdmin }} /></div>
+        <div className="mt-5"><MissionFlow bundle={bundle} autoOpen={open} who={{ isReq, isMgr, isAA, isSup: isAA || !!user?.isSupport, isAdmin, isExec: !!user?.isManager }} /></div>
       </Card>
 
       <details id="ms-plan" className="ms-card p-4" open={focus === 'plan' || ['pending_approval', 'ticketing', 'approved', 'debrief', 'revision_requested'].includes(m.status)}>
