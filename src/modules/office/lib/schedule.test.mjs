@@ -100,3 +100,23 @@ console.log('office schedule tests passed')
   assert.deepEqual(ad, { focusPlanned: 90, focusKept: 45 })
 }
 console.log('office schedule base plan: all assertions passed')
+
+// ── minutes prepared from an office meeting
+{
+  const { draftFromMeeting, matchUser, normName } = await import('../minutes/fromMeeting.ts')
+  assert.equal(normName('مهندس  علي‌رضا كريمي'), 'علی رضا کریمی')
+  const dir = [{ user_id: 'u1', name: 'مهدی باجلان', job: 'مجری طرح', org: 'IGEDC', phone: null }, { user_id: 'u2', name: 'حسین رادمهر', job: 'مشاور', org: null, phone: null }, { user_id: 'u3', name: 'علی عبدی', job: null, org: null, phone: null }]
+  assert.equal(matchUser(dir, 'دکتر مهدی باجلان').user_id, 'u1')
+  assert.equal(matchUser(dir, 'علی'), null)
+  const blank = (mid, p) => ({ id: 'x' + Math.random(), minutes_id: mid, user_id: null, name: '', position: null, org: null, phone: null, role: 'member', attendance: 'present', absence_reason: null, must_sign: true, sign_state: 'none', sign_note: null, signed_at: null, signed_version: null, sort: 0, ...p })
+  const mt = { id: 'm1', title: 'پایش پروژهٔ اهواز', starts_at: new Date(2026, 11, 20, 13, 30).toISOString(), ends_at: new Date(2026, 11, 20, 15, 0).toISOString(), all_day: false,
+    location: 'اتاق جلسات', online_link: null, kind: 'internal', chair: 'مهندس مهدی باجلان', secretary: 'رادمهر', agenda: '۱. مرور مصوبات قبلی\n۲. پیشرفت فیزیکی\n\n', project_id: 'p1', priority_class: 'project_review' }
+  const inv = [{ meeting_id: 'm1', name: 'علی عبدی', user_id: 'u3', phone: null, state: 'sent', reply: 'yes' }, { meeting_id: 'm1', name: 'کاوه صالحی', user_id: null, phone: '0912', state: 'no_bale', reply: null },
+    { meeting_id: 'm1', name: 'حسین رادمهر', user_id: 'u2', phone: null, state: 'sent', reply: null }, { meeting_id: 'm2', name: 'دیگری', user_id: null, phone: null, state: 'sent', reply: null }]
+  const d = draftFromMeeting(mt, inv, dir, [{ id: 'p1', name: 'اهواز', short_code: 'A' }], 'u3', blank)
+  assert.deepEqual([d.m.chair_id, d.m.secretary_id, d.m.starts_at, d.m.ends_at, d.m.mtype, d.m.scope, d.m.office_meeting_id], ['u1', 'u2', '13:30', '15:00', 'supervisory', 'project', 'm1'])
+  assert.deepEqual(d.people.map((p) => [p.name, p.role, p.must_sign]), [['مهدی باجلان', 'chair', true], ['حسین رادمهر', 'secretary', true], ['علی عبدی', 'member', true], ['کاوه صالحی', 'guest', false]])
+  assert.deepEqual(d.topics.map((t) => t.title), ['مرور مصوبات قبلی', 'پیشرفت فیزیکی'])
+  assert.deepEqual(d.projects, ['p1'])
+}
+console.log('minutes from meeting: all assertions passed')

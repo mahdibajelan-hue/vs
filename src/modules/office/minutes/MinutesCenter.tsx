@@ -6,7 +6,9 @@ import { useRemembered } from '../../../lib/navMemory'
 import { supabase } from '../../../lib/supabaseClient'
 import { Chip, CountUp, EmptyArt, Field, Note } from '../components/ui'
 import { M_STATUS, MTYPE, OPEN_R, POLICY, R_STATUS, effStatus, onTime } from './labels'
-import { MinutesEditor, newDraft } from './MinutesEditor'
+import { MinutesEditor, blankPerson, newDraft } from './MinutesEditor'
+import { draftFromMeeting } from './fromMeeting'
+import { useOfficeStore } from '../store/useOfficeStore'
 import { MinutesView } from './MinutesView'
 import { DEFAULT_PAPER, downloadMinutesWord, printMinutes } from './minutesPaper'
 import { ProjectsPick, UserPick } from './pickers'
@@ -25,13 +27,26 @@ const jm = (iso: string) => formatJalaliFa(iso).slice(0, 7)
  * «مرکز مدیریت جلسات و مصوبات» inside the office module (address /office/minutes/<page>, also /meetings).
  * Pages: dashboard, minutes, resolutions and actions, waiting for me, archive and reports, settings (system admin).
  */
-export function MinutesCenter({ openId, onOpened }: { openId?: string | null; onOpened?: () => void }) {
+export function MinutesCenter({ openId, onOpened, fromMeeting, onFromMeeting }: { openId?: string | null; onOpened?: () => void; fromMeeting?: string | null; onFromMeeting?: () => void }) {
   const st = useMinutesStore()
   const [sub, setSub] = useRemembered<Sub>('mn', 'dash', (v) => typeof v === 'string' && SUBS.includes(v as Sub), 'sub')
   const [view, setView] = useState<string | null>(null)
   const [edit, setEdit] = useState<Draft | null>(null)
-  useEffect(() => { if (!st.loaded) void st.load() }, [st])
+  const loaded = st.loaded, load = st.load
+  useEffect(() => { if (!loaded) void load() }, [loaded, load])
   useEffect(() => { if (openId && st.loaded) { setEdit(null); setView(openId); onOpened?.() } }, [openId, st.loaded, onOpened])
+  // «صورت‌جلسه» on an office meeting: its minutes if they exist, otherwise a draft prepared from the meeting
+  useEffect(() => {
+    if (!fromMeeting || !st.loaded) return
+    onFromMeeting?.()
+    const had = st.minutes.find((m) => m.office_meeting_id === fromMeeting && !m.deleted_at && m.status !== 'cancelled')
+    if (had) { setEdit(null); setView(had.id); return }
+    const ofc = useOfficeStore.getState()
+    const mt = ofc.meetings.find((x) => x.id === fromMeeting)
+    if (!mt) return
+    setView(null)
+    setEdit(draftFromMeeting(mt, ofc.invites, st.directory, st.projects, st.me, blankPerson))
+  }, [fromMeeting, st.loaded, st.minutes, st.directory, st.projects, st.me, onFromMeeting])
 
   const pendingForMe = useMemo(() => {
     const me = st.me
@@ -92,8 +107,9 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
   const shown = list.slice(page * PER, page * PER + PER)
   const copy = async (id: string) => { const nid = await st.rpc<string>('ofc_mn_copy', { p_minutes: id, p_with_open: false }); await st.load(); onOpen(nid) }
   const paperOf = async (m: Minutes) => {
-    const d = await st.loadDetail(m.id)
-    return { m, projects: st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => st.projectNames[x.project_id]).filter(Boolean), people: st.people.filter((p) => p.minutes_id === m.id), topics: d.topics, res: st.res.filter((r) => r.minutes_id === m.id), dir: st.directory, settings: st.settings, logoUrl: null }
+    const [d, sg] = await Promise.all([st.loadDetail(m.id), supabase.rpc('ofc_mn_signatures', { p_minutes: m.id })])
+    const signatures = Object.fromEntries(((sg.data ?? []) as { user_id: string; image: string }[]).map((x) => [x.user_id, x.image]))
+    return { m, projects: st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => st.projectNames[x.project_id]).filter(Boolean), people: st.people.filter((p) => p.minutes_id === m.id), topics: d.topics, res: st.res.filter((r) => r.minutes_id === m.id), dir: st.directory, settings: st.settings, logoUrl: null, signatures }
   }
   const draftOf = async (m: Minutes): Promise<Draft> => {
     const d = await st.loadDetail(m.id)

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CalendarClock, Check, CheckCircle2, Loader2, Sparkles, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Check, CheckCircle2, FileSignature, Gavel, Loader2, Sparkles, XCircle } from 'lucide-react'
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { blockAdvice, findConflicts, suggestSlots, type Recurrence } from '../lib/schedule'
 import { ATTENDANCE_NEED, PRIORITY_CLASS, REVIEW_AGENDA, MEETING_KIND, MEETING_STATUS, REQ_KIND, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
 import { Attachment, Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
+import { InvitationSheet } from './Invitation'
 import { Invitees, inviteeProblem, normPhone, rowsFrom, sameInvitees, type InviteeRow } from './Invitees'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180]
@@ -15,7 +16,7 @@ const CONFLICT_FA = { overlap: 'هم‌زمانی', buffer: 'فاصلهٔ کمت
  * while typing, with free times to pick from. A confirmed meeting is moved or cancelled only by the executive; the
  * office manager sends a change request instead, which the executive approves here too.
  */
-export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeeting; initial?: Partial<OfcMeeting>; onClose: () => void }) {
+export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?: OfcMeeting; initial?: Partial<OfcMeeting>; onClose: () => void; onMinutes?: (meetingId: string) => void }) {
   const st = useOfficeStore()
   const boss = st.role === 'executive' || st.role === 'admin'
   const base = meeting ?? initial ?? {}
@@ -43,6 +44,7 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
   const [err, setErr] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [propose, setPropose] = useState<null | 'move' | 'cancel'>(null)
+  const [inviteOpen, setInviteOpen] = useState(false)
   const isSession = !!meeting?.request_id && st.requests.find((q) => q.id === meeting.request_id)?.kind === 'session'
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }))
   const startsAt = fromLocalInput(f.start), endsAt = fromLocalInput(f.end)
@@ -142,6 +144,13 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
         </div>
       )}>
       <Note ok={ok} err={err} />
+      {meeting && meeting.status !== 'cancelled' && (
+        <div className="ofc-meet-docs">
+          <button type="button" className="ofc-doc-btn" onClick={() => setInviteOpen(true)}><FileSignature size={18} aria-hidden /><span><b>دعوت‌نامه</b><small>نامهٔ رسمی و کارت تصویری برای مدعوین</small></span></button>
+          {onMinutes && <button type="button" className="ofc-doc-btn" onClick={() => onMinutes(meeting.id)}><Gavel size={18} aria-hidden /><span><b>صورت‌جلسه</b><small>با اطلاعات همین جلسه: مدعوین، رئیس، دبیر و دستور جلسه</small></span></button>}
+        </div>
+      )}
+      {inviteOpen && meeting && <InvitationSheet meeting={{ ...meeting, ...row(), id: meeting.id, code: meeting.code } as OfcMeeting} onClose={() => setInviteOpen(false)} />}
       {pc && (
         <div className="ofc-callout is-warn">
           <b>{pc.action === 'cancel' ? 'درخواست لغو این جلسه' : 'درخواست جابه‌جایی این جلسه'}</b>

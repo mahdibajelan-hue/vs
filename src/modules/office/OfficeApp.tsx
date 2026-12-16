@@ -52,6 +52,8 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
   const [open, setOpen] = useState<Open | null>(null)
   const [focusDay, setFocusDay] = useState<string | null>(null)
   const [minutesOpen, setMinutesOpen] = useState<string | null>(null)
+  const [minutesFrom, setMinutesFrom] = useState<string | null>(null)
+  const clearMinutesFrom = useCallback(() => setMinutesFrom(null), [])
   const tabs = useTabIndicator<HTMLElement>(tab)
   useEffect(() => { void st.load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
   // keep the page current: Google's changes and other people's work show up without reloading
@@ -102,7 +104,7 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
       <main className="ofc-main" key={st.loaded ? shown : 'loading'}>
         {st.loading && !st.loaded ? <Skeleton />
           : st.error ? <div className="ofc-empty"><b>اطلاعات دفتر خوانده نشد</b><p>{st.error}</p><button type="button" className="ofc-btn" onClick={() => void st.load()}>تلاش دوباره</button></div>
-          : shown === 'minutes' ? <MinutesCenter openId={minutesOpen} onOpened={clearMinutesOpen} />
+          : shown === 'minutes' ? <MinutesCenter openId={minutesOpen} onOpened={clearMinutesOpen} fromMeeting={minutesFrom} onFromMeeting={clearMinutesFrom} />
           : !role ? <div className="ofc-empty"><b>این بخش ویژهٔ دفتر مجری طرح است</b><p>فقط مجری طرح و مسئولان دفتر که مدیر سامانه در تنظیمات این ماژول تعیین کرده است، به تماس‌ها و جلسات دسترسی دارند.</p></div>
           : !st.settings ? null
           : tab === 'dash' ? <DashboardPage onOpen={openRec} onNew={newRec} onTab={setTab} />
@@ -117,7 +119,8 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
 
       {open?.kind === 'request' && <RequestForm key={open.id ?? 'new'} request={open.id ? st.requests.find((r) => r.id === open.id) : undefined} onClose={close}
         onOpenMeeting={(id) => { setTab('meetings'); const m = useOfficeStore.getState().meetings.find((x) => x.id === id); if (m) setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }} />}
-      {open?.kind === 'meeting' && <MeetingForm key={open.id ?? 'new'} meeting={open.id ? st.meetings.find((m) => m.id === open.id) : undefined} initial={open.initial} onClose={close} />}
+      {open?.kind === 'meeting' && <MeetingForm key={open.id ?? 'new'} meeting={open.id ? st.meetings.find((m) => m.id === open.id) : undefined} initial={open.initial} onClose={close}
+        onMinutes={(id) => { setOpen(null); setTab('minutes'); setMinutesFrom(id) }} />}
       {open?.kind === 'item' && <ItemForm key={open.id ?? 'new'} item={open.id ? st.items.find((i) => i.id === open.id) : undefined} initial={open.initial} onClose={close} />}
     </div>
   )

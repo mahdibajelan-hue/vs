@@ -47,12 +47,24 @@ interface State {
   projects: Proj[]; projectNames: Record<string, Proj>; directory: DirPerson[]; settings: MnSettings | null
   load: () => Promise<void>
   loadDetail: (id: string) => Promise<{ topics: MTopic[]; signs: MSign[]; versions: { version: number; created_at: string }[] }>
-  saveDraft: (d: Draft, before: Draft | null) => Promise<string>
+  /** saves the draft and returns what the database now holds (rows still being typed are left out) */
+  saveDraft: (d: Draft, before: Draft | null) => Promise<Draft>
   rpc: <T = unknown>(fn: string, args: Record<string, unknown>) => Promise<T>
   saveSettings: (s: Partial<MnSettings>) => Promise<void>
 }
 
-const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message.replace(/^.*ERROR:\s*/, '')) }
+/** the database's rules in words the user knows (raw constraint names never reach the screen) */
+const FRIENDLY: [RegExp, string][] = [
+  [/ofc_minutes_resolutions_title_check/, 'عنوان هر مصوبه دست‌کم سه حرف است'],
+  [/ofc_minutes_topics_title_check/, 'عنوان هر دستور جلسه دست‌کم دو حرف است'],
+  [/ofc_minutes_title_check/, 'عنوان صورت‌جلسه دست‌کم سه حرف است'],
+  [/ofc_minutes_people_uq|duplicate key.*people/, 'این شخص پیش‌تر در فهرست شرکت‌کنندگان آمده است'],
+  [/violates foreign key constraint/, 'یکی از موارد پیوندشده دیگر وجود ندارد؛ صفحه را دوباره باز کنید'],
+  [/violates check constraint/, 'یکی از مقادیر واردشده مجاز نیست'],
+  [/row-level security/, 'اجازهٔ این تغییر را ندارید'],
+]
+export const friendly = (msg: string) => FRIENDLY.find(([re]) => re.test(msg))?.[1] ?? msg.replace(/^.*ERROR:\s*/, '')
+const fail = (e: { message: string } | null) => { if (e) throw new Error(friendly(e.message)) }
 export const newId = () => (crypto as Crypto & { randomUUID?: () => string }).randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => ((Math.random() * 16) | 0).toString(16))
 
 export const useMinutesStore = create<State>()((set, get) => ({
@@ -60,6 +72,8 @@ export const useMinutesStore = create<State>()((set, get) => ({
   minutes: [], mProjects: [], people: [], res: [], actions: [], projects: [], projectNames: {}, directory: [], settings: null,
 
   load: async () => {
+    // one load at a time: a second call while reading would start the same requests again
+    if (get().loading) return
     set({ loading: true, error: null })
     try {
       const [{ data: u }, office, boss, create, mn, mp, pp, rs, ac, pj, dir, st] = await Promise.all([
@@ -108,6 +122,7 @@ export const useMinutesStore = create<State>()((set, get) => ({
 
   // the minutes row, then its projects, people, topics and resolutions: what changed is written, what was removed is deleted
   saveDraft: async (d, before) => {
+    const topicReady = (t: MTopic) => t.title.trim().length >= 2
     const m = d.m
     const row = {
       title: (m.title ?? '').trim(), mtype: m.mtype ?? 'coordination', held_on: m.held_on, starts_at: m.starts_at || null, ends_at: m.ends_at || null,
@@ -131,12 +146,14 @@ export const useMinutesStore = create<State>()((set, get) => ({
     if (delP.length) fail((await supabase.from('ofc_minutes_projects').delete().eq('minutes_id', id).in('project_id', delP)).error)
     if (addP.length) fail((await supabase.from('ofc_minutes_projects').insert(addP.map((p) => ({ minutes_id: id, project_id: p })))).error)
     // children: upsert the present rows, delete the removed ones
-    const sync = async <T extends { id: string }>(table: string, now: T[], was: T[], pick: (x: T, i: number) => Record<string, unknown>) => {
+    // a row still being typed (no title yet) waits on the screen: it is saved once it is complete, never half
+    const sync = async <T extends { id: string }>(table: string, now: T[], was: T[], pick: (x: T, i: number) => Record<string, unknown>, ready: (x: T) => boolean = () => true) => {
       const keep = new Set(now.map((x) => x.id))
       const gone = was.filter((x) => !keep.has(x.id)).map((x) => x.id)
       if (gone.length) fail((await supabase.from(table).delete().in('id', gone)).error)
       const wasMap = new Map(was.map((x) => [x.id, JSON.stringify(pick(x, was.indexOf(x)))]))
-      const changed = now.map((x, i) => ({ id: x.id, minutes_id: id, ...pick(x, i) })).filter((x) => wasMap.get(x.id) !== JSON.stringify((({ id: _i, minutes_id: _m, ...r }) => r)(x)))
+      const changed = now.map((x, i) => (ready(x) ? { id: x.id, minutes_id: id, ...pick(x, i) } : null)).filter((x): x is { id: string; minutes_id: string } => !!x)
+        .filter((x) => wasMap.get(x.id) !== JSON.stringify((({ id: _i, minutes_id: _m, ...r }) => r)(x)))
       if (changed.length) fail((await supabase.from(table).upsert(changed)).error)
     }
     await sync('ofc_minutes_people', d.people, before?.people ?? [], (p, i) => ({
@@ -145,14 +162,18 @@ export const useMinutesStore = create<State>()((set, get) => ({
     }))
     await sync('ofc_minutes_topics', d.topics, before?.topics ?? [], (t, i) => ({
       sort: i + 1, title: t.title.trim(), discussion: t.discussion || null, notes: t.notes || null, project_id: t.project_id, attachments: t.attachments ?? [],
-    }))
+    }), topicReady)
+    const readyTopics = new Set(d.topics.filter(topicReady).map((t) => t.id))
     await sync('ofc_minutes_resolutions', d.res, before?.res ?? [], (r, i) => ({
-      topic_id: r.topic_id, title: r.title.trim(), body: r.body || null, rtype: r.rtype, project_id: r.project_id, priority: r.priority,
+      topic_id: r.topic_id && readyTopics.has(r.topic_id) ? r.topic_id : null, title: r.title.trim(), body: r.body || null, rtype: r.rtype, project_id: r.project_id, priority: r.priority,
       needs_followup: r.needs_followup, owner_id: r.owner_id, owner_name: r.owner_name?.trim() || null, collaborators: r.collaborators,
       follow_up_id: r.follow_up_id, approver_id: r.approver_id, org_unit: r.org_unit?.trim() || null, start_date: r.start_date || null,
       due_date: r.due_date || null, notes: r.notes || null, attachments: r.attachments ?? [], issue_id: r.issue_id, sort: i + 1, seq: r.seq || 0, code: r.code || '-',
-    }))
-    return id
+    }), (r) => r.title.trim().length >= 3)
+    const copy = JSON.parse(JSON.stringify(d)) as Draft
+    copy.topics = copy.topics.filter(topicReady)
+    copy.res = copy.res.filter((r) => r.title.trim().length >= 3).map((r) => ({ ...r, topic_id: r.topic_id && readyTopics.has(r.topic_id) ? r.topic_id : null }))
+    return copy
   },
 
   rpc: async (fn, args) => {

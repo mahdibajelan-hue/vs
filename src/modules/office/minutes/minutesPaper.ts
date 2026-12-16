@@ -17,7 +17,11 @@ import type { DirPerson, MPerson, MRes, MTopic, Minutes, MnSettings, PaperText, 
  */
 export interface PaperInput {
   m: Minutes; projects: Proj[]; people: MPerson[]; topics: MTopic[]; res: MRes[]; dir: DirPerson[]; settings: MnSettings | null; logoUrl: string | null
+  /** saved sample signatures (PNG data URLs) of those who approved, by user id */
+  signatures?: Record<string, string>
 }
+/** `manual`: a copy for signing by hand — no electronic signatures, empty signature cells for everyone */
+export interface PaperOpts { word?: boolean; manual?: boolean }
 
 export const DEFAULT_PAPER: PaperText = {
   company_fa: 'شرکت مهندسی و توسعه گاز ایران', project_fa: 'طرح خط لوله ششم سراسری',
@@ -30,7 +34,7 @@ const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶
 const lines = (s: string | null | undefined) => (s ? esc(s).split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${l}</p>`).join('') : '')
 const t5 = (t: string | null) => (t ? fa(t.slice(0, 5)) : '')
 
-export function minutesHtml(x: PaperInput, opts: { word?: boolean } = {}): string {
+export function minutesHtml(x: PaperInput, opts: PaperOpts = {}): string {
   const { m, people, topics, res, dir, settings } = x
   const P = { ...DEFAULT_PAPER, ...(settings?.paper ?? {}) }
   const nm = (id: string | null, fb?: string | null) => (id ? dir.find((p) => p.user_id === id)?.name : null) ?? fb ?? '—'
@@ -44,10 +48,17 @@ export function minutesHtml(x: PaperInput, opts: { word?: boolean } = {}): strin
   const abs = (u: string) => new URL(u, location.href).href
   const live = res.filter((r) => r.status !== 'cancelled')
   const final = m.status === 'final'
+  const sigs = x.signatures ?? {}
+  // approved electronically: the person's saved signature (when there is one) with the date of approval
   const signOf = (p: MPerson | undefined, isChair: boolean) => {
-    if (!final || !p) return ''
-    if (isChair || p.sign_state === 'approved') return `<span class="esign">تأیید الکترونیکی${(p.signed_at ?? m.finalized_at) ? ` · ${esc(formatJalaliFa((p.signed_at ?? m.finalized_at)!.slice(0, 10)))}` : ''}</span>`
-    if (p.sign_state && p.sign_state !== 'none') return `<span class="st">${esc(SIGN[p.sign_state]?.fa)}</span>`
+    if (!p || opts.manual) return ''
+    const approved = isChair ? ['signing', 'final'].includes(m.status) : p.sign_state === 'approved'
+    if (approved) {
+      const img = p.user_id ? sigs[p.user_id] : undefined
+      const when = p.signed_at ?? (isChair ? m.finalized_at : null)
+      return `${img ? `<img class="sig-img" src="${esc(img)}" alt="امضای ${esc(p.name)}" />` : ''}<span class="esign">تأیید الکترونیکی${when ? ` · ${esc(formatJalaliFa(when.slice(0, 10)))}` : ''}</span>`
+    }
+    if (final && p.sign_state && p.sign_state !== 'none') return `<span class="st">${esc(SIGN[p.sign_state]?.fa)}</span>`
     return ''
   }
   const chairP = people.find((p) => p.user_id && p.user_id === m.chair_id)
@@ -96,7 +107,10 @@ export function minutesHtml(x: PaperInput, opts: { word?: boolean } = {}): strin
   table.grid td.n { text-align: center; width: 10mm; }
   .muted { color: #475569; font-size: 8.5pt; } p { margin: 0; }
   .esign { color: #15803d; font-weight: 800; font-size: 8.5pt; } .st { color: #374151; font-size: 8.5pt; }
-  table.sign td { height: 11mm; }
+  .keep { break-inside: avoid; page-break-inside: avoid; }
+  table.sign td { height: ${opts.manual ? '17mm' : '13mm'}; vertical-align: middle; }
+  .sig-img { display: block; max-height: 13mm; max-width: 40mm; margin: 0 auto .5mm; object-fit: contain; }
+  .foot .sig .sig-img { max-height: 11mm; }
   /* footer */
   .foot { margin-top: 4mm; padding-top: 2mm; border-top: .6pt solid var(--line); }
   .foot .sig { display: grid; grid-template-columns: 1fr 1fr auto; gap: 4mm; align-items: start; }
@@ -126,7 +140,7 @@ export function minutesHtml(x: PaperInput, opts: { word?: boolean } = {}): strin
       <div class="org">${esc(P.company_fa)} • ${esc(P.project_fa)}<div class="en">${esc(P.office_en)}</div>${P.address ? `<div>${esc(P.address)}</div>` : ''}</div>
     </div>`
   const body = `
-    ${final ? '' : '<div class="draft">پیش‌نویس</div>'}
+    ${final || opts.manual ? '' : '<div class="draft">پیش‌نویس</div>'}
     <div class="heading"><h1>صورتجلسه ${esc(m.title)}</h1><div>MINUTES OF MEETING</div></div>
     <table class="facts"><tbody>
       <tr><td colspan="2" class="hl"><b>موضوع:</b> ${esc(subject)}</td></tr>
@@ -146,10 +160,10 @@ export function minutesHtml(x: PaperInput, opts: { word?: boolean } = {}): strin
     </tbody></table>
     ${m.closing ? `<div class="box inline"><b class="k">توضیحات:</b> ${lines(m.closing)}</div>` : ''}
     ${m.exception_note ? `<p class="muted">ابلاغ با وجود تأییدنشده‌ها: ${esc(m.exception_note)}</p>` : ''}
-    <div class="sec-title"><b>امضای حاضرین</b><small>ATTENDEES' SIGNATURES</small></div>
-    <table class="grid sign"><thead><tr><th class="n">ردیف</th><th>نام و نام خانوادگی</th><th>سمت</th><th>شرکت</th><th style="width:46mm">محل امضا / تأیید الکترونیکی</th></tr></thead><tbody>
+    <div class="keep"><div class="sec-title"><b>امضای حاضرین</b><small>ATTENDEES' SIGNATURES</small></div>
+    <table class="grid sign"><thead><tr><th class="n">ردیف</th><th>نام و نام خانوادگی</th><th>سمت</th><th>شرکت</th><th style="width:46mm">${opts.manual ? 'امضا' : 'امضا / تأیید الکترونیکی'}</th></tr></thead><tbody>
       ${present.map((p, i) => `<tr><td class="n">${fa(i + 1)}</td><td>${esc(p.name)}${p.role === 'chair' || p.role === 'secretary' ? `<div class="muted">${esc(P_ROLE[p.role])}</div>` : ''}</td><td>${esc(p.position ?? '')}</td><td>${esc(p.org ?? '')}</td><td>${signOf(p, p.user_id === m.chair_id)}</td></tr>`).join('')}
-    </tbody></table>`
+    </tbody></table></div>`
 
   if (opts.word) {
     // Word has no repeating header/footer for HTML: the letterhead at the top, the footer at the end
@@ -162,8 +176,8 @@ export function minutesHtml(x: PaperInput, opts: { word?: boolean } = {}): strin
 <body><table class="page"><thead><tr><td>${header}</td></tr></thead><tfoot><tr><td>${footer}</td></tr></tfoot><tbody><tr><td>${body}</td></tr></tbody></table></body></html>`
 }
 
-export function printMinutes(x: PaperInput): boolean {
-  return openPrintDocument(minutesHtml(x), { print: true, delay: 700 })
+export function printMinutes(x: PaperInput, opts: PaperOpts = {}): boolean {
+  return openPrintDocument(minutesHtml(x, opts), { print: true, delay: 900 })
 }
 
 /** a .doc file that Word opens with the same layout */

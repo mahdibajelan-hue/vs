@@ -6,6 +6,7 @@ import { formatJalaliFa } from '../../../lib/jalali'
 import { Field, Note, Toggle } from '../components/ui'
 import { ATTEND, MODE, MTYPE, P_ROLE, R_PRIORITY, R_TYPE } from './labels'
 import { ProjectsPick, UserPick, UsersPick } from './pickers'
+import { MicButton, appendText } from './Dictation'
 import { newId, useMinutesStore, type Attach, type Draft, type MPerson, type MRes, type MTopic } from './useMinutesStore'
 
 const STEPS = [
@@ -19,7 +20,7 @@ const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const backupKey = (id: string) => `ofc-mn-draft:${id}`
 
-function blankPerson(minutesId: string, p: Partial<MPerson> = {}): MPerson {
+export function blankPerson(minutesId: string, p: Partial<MPerson> = {}): MPerson {
   return { id: newId(), minutes_id: minutesId, user_id: null, name: '', position: null, org: null, phone: null, role: 'member', attendance: 'present',
     absence_reason: null, must_sign: true, sign_state: 'none', sign_note: null, signed_at: null, signed_version: null, sort: 0, ...p }
 }
@@ -86,9 +87,9 @@ export function MinutesEditor({ initial, onClose, onSaved }: { initial: Draft; o
     await prev
     setBusy(true); if (!quiet) setErr(null)
     try {
-      await st.saveDraft(d, saved.current)
-      saved.current = JSON.parse(JSON.stringify(d)) as Draft
+      saved.current = await st.saveDraft(d, saved.current)
       dirty.current = false
+      setErr(null)   // an earlier failed save is no longer true
       try { localStorage.removeItem(backupKey(id)) } catch { /* private mode */ }
       setSavedAt(new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }))
       return true
@@ -294,6 +295,8 @@ function Attachments({ minutesId, list, onChange, ensureSaved }: { minutesId: st
 
 function TopicsStep({ d, change, multi, projOpts, ensureSaved }: { d: Draft; change: (fn: (x: Draft) => Draft) => void; multi: boolean; projOpts: { id: string; name: string }[]; ensureSaved: () => Promise<boolean> }) {
   const setT = (tid: string, patch: Partial<MTopic>) => change((x) => ({ ...x, topics: x.topics.map((t) => (t.id === tid ? { ...t, ...patch } : t)) }))
+  // voice: added to the latest text of the field (the user may type and speak in turn)
+  const sayT = (tid: string, k: 'discussion' | 'notes', txt: string) => change((x) => ({ ...x, topics: x.topics.map((t) => (t.id === tid ? { ...t, [k]: appendText(t[k], txt) } : t)) }))
   const add = () => change((x) => ({ ...x, topics: [...x.topics, { id: newId(), minutes_id: x.m.id, sort: x.topics.length + 1, title: '', discussion: '', notes: '', project_id: null, attachments: [] }] }))
   const move = (i: number, dir: -1 | 1) => change((x) => { const a = [...x.topics]; const j = i + dir; if (j < 0 || j >= a.length) return x; [a[i], a[j]] = [a[j], a[i]]; return { ...x, topics: a } })
   const fromAgenda = () => change((x) => ({ ...x, topics: [...x.topics, ...(x.m.agenda ?? '').split(/\n+/).map((l) => l.replace(/^[\s\d۰-۹.\-–•)]+/, '').trim()).filter((l) => l.length >= 2 && !x.topics.some((t) => t.title === l))
@@ -316,7 +319,8 @@ function TopicsStep({ d, change, multi, projOpts, ensureSaved }: { d: Draft; cha
             </span>
           </header>
           {multi && <Field label="پروژهٔ این موضوع"><select className="ofc-input" value={t.project_id ?? ''} onChange={(e) => setT(t.id, { project_id: e.target.value || null })}><option value="">همهٔ پروژه‌های جلسه</option>{projOpts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
-          <Field label="شرح مذاکرات" wide><textarea className="ofc-input mn-discussion" dir="rtl" rows={5} value={t.discussion ?? ''} onChange={(e) => setT(t.id, { discussion: e.target.value })} placeholder="آنچه در جلسه دربارهٔ این موضوع گفته شد…" /></Field>
+          <Field label="شرح مذاکرات" wide><textarea className="ofc-input mn-discussion" dir="rtl" rows={5} value={t.discussion ?? ''} onChange={(e) => setT(t.id, { discussion: e.target.value })} placeholder="آنچه در جلسه دربارهٔ این موضوع گفته شد… (یا با دکمهٔ تایپ صوتی بگویید)" />
+            <MicButton label="تایپ صوتی مذاکرات" onText={(txt) => sayT(t.id, 'discussion', txt)} /></Field>
           <Field label="توضیحات تکمیلی" wide><textarea className="ofc-input" rows={2} value={t.notes ?? ''} onChange={(e) => setT(t.id, { notes: e.target.value })} /></Field>
           <Attachments minutesId={d.m.id} list={t.attachments ?? []} onChange={(a) => setT(t.id, { attachments: a })} ensureSaved={ensureSaved} />
         </article>
@@ -352,6 +356,7 @@ function IssuePick({ value, onChange, projectIds }: { value: string | null; onCh
 function ResStep({ d, change, multi, projOpts }: { d: Draft; change: (fn: (x: Draft) => Draft) => void; multi: boolean; projOpts: { id: string; name: string }[] }) {
   const st = useMinutesStore()
   const setR = (rid: string, patch: Partial<MRes>) => change((x) => ({ ...x, res: x.res.map((r) => (r.id === rid ? { ...r, ...patch } : r)) }))
+  const sayR = (rid: string, k: 'title' | 'body', txt: string) => change((x) => ({ ...x, res: x.res.map((r) => (r.id === rid ? { ...r, [k]: k === 'title' ? `${r.title.trim()} ${txt}`.trim() : appendText(r.body, txt) } : r)) }))
   const add = () => change((x) => ({ ...x, res: [...x.res, blankRes(x.m.id, { project_id: x.projects.length === 1 ? x.projects[0] : null })] }))
   const dup = (r: MRes) => change((x) => ({ ...x, res: [...x.res, blankRes(x.m.id, { ...r, id: newId(), seq: 0, code: '', task_id: null, status: 'draft', title: `${r.title} (رونوشت)` })] }))
   const move = (i: number, dir: -1 | 1) => change((x) => { const a = [...x.res]; const j = i + dir; if (j < 0 || j >= a.length) return x; [a[i], a[j]] = [a[j], a[i]]; return { ...x, res: a } })
@@ -368,6 +373,7 @@ function ResStep({ d, change, multi, projOpts }: { d: Draft; change: (fn: (x: Dr
             <header>
               <span className="mn-badge">{fa(i + 1)}</span>
               <input className="ofc-input" aria-label={`عنوان مصوبهٔ ${fa(i + 1)}`} placeholder="عنوان مصوبه" value={r.title} onChange={(e) => setR(r.id, { title: e.target.value })} />
+              <MicButton label="بگویید" onText={(txt) => sayR(r.id, 'title', txt)} />
               <span className="mn-row-acts">
                 <button type="button" className="ofc-x" aria-label="بالا" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={14} /></button>
                 <button type="button" className="ofc-x" aria-label="پایین" disabled={i === d.res.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} /></button>
@@ -377,7 +383,8 @@ function ResStep({ d, change, multi, projOpts }: { d: Draft; change: (fn: (x: Dr
             </header>
             {warn && <p className="mn-warn"><AlertTriangle size={14} aria-hidden /> {!r.owner_id ? 'مسئول اصلی' : ''}{!r.owner_id && !r.due_date ? ' و ' : ''}{!r.due_date ? 'مهلت انجام' : ''} تعیین نشده است</p>}
             <div className="ofc-form">
-              <Field label="شرح کامل مصوبه" wide><textarea className="ofc-input" rows={3} value={r.body ?? ''} onChange={(e) => setR(r.id, { body: e.target.value })} /></Field>
+              <Field label="شرح کامل مصوبه" wide><textarea className="ofc-input" rows={3} value={r.body ?? ''} onChange={(e) => setR(r.id, { body: e.target.value })} />
+                <MicButton label="تایپ صوتی شرح مصوبه" onText={(txt) => sayR(r.id, 'body', txt)} /></Field>
               <Field label="نوع مصوبه"><select className="ofc-input" value={r.rtype} onChange={(e) => setR(r.id, { rtype: e.target.value, needs_followup: e.target.value === 'decision' || e.target.value === 'agreement' ? false : r.needs_followup })}>{Object.entries(R_TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
               <Field label="اولویت"><div className="ofc-seg" role="radiogroup" aria-label="اولویت">{Object.entries(R_PRIORITY).map(([k, v]) => <button key={k} type="button" role="radio" aria-checked={r.priority === k} className={r.priority === k ? 'is-on' : ''} style={{ ['--c' as string]: v.c }} onClick={() => setR(r.id, { priority: k })}>{v.fa}</button>)}</div></Field>
               {d.topics.length > 0 && <Field label="موضوع مرتبط"><select className="ofc-input" value={r.topic_id ?? ''} onChange={(e) => setR(r.id, { topic_id: e.target.value || null })}><option value="">—</option>{d.topics.map((t, j) => <option key={t.id} value={t.id}>{fa(j + 1)}. {t.title}</option>)}</select></Field>}

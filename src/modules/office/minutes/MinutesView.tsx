@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BellRing, Check, CheckCircle2, ClipboardList, Copy, Edit3, ExternalLink, FileDown, FilePlus2, History, Loader2, Printer, RotateCcw, Send, ShieldCheck, X, XCircle } from 'lucide-react'
+import { AlertTriangle, BellRing, Check, CheckCircle2, ClipboardList, Copy, Edit3, ExternalLink, FileDown, FilePlus2, History, Loader2, PenLine, Printer, RotateCcw, Send, ShieldCheck, X, XCircle } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { supabase } from '../../../lib/supabaseClient'
@@ -64,7 +64,10 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
     const d = detail ?? (await st.loadDetail(id))
     let logoUrl: string | null = null
     if (st.settings?.logo_path) { const { data } = await supabase.storage.from('office-minutes').createSignedUrl(st.settings.logo_path, 3600); logoUrl = data?.signedUrl ?? null }
-    return { m, projects, people, topics: d.topics, res, dir: st.directory, settings: st.settings, logoUrl }
+    // the saved signatures of those who approved (people without one show «تأیید الکترونیکی» alone)
+    const { data: sg } = await supabase.rpc('ofc_mn_signatures', { p_minutes: m.id })
+    const signatures = Object.fromEntries(((sg ?? []) as { user_id: string; image: string }[]).map((x) => [x.user_id, x.image]))
+    return { m, projects, people, topics: d.topics, res, dir: st.directory, settings: st.settings, logoUrl, signatures }
   }
   const openIssue = (issueId: string) => { useDeepLinkStore.getState().request({ module: 'issues', recordId: issueId }); useModuleStore.getState().enterModule('issues') }
   const actOf = (r: MRes) => st.actions.find((a) => a.resolution_id === r.id)
@@ -79,7 +82,8 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
             <span className="ofc-hint">{formatJalaliFa(m.held_on)}{m.starts_at ? ` · ${fa(m.starts_at.slice(0, 5))}${m.ends_at ? ` تا ${fa(m.ends_at.slice(0, 5))}` : ''}` : ''}{m.location ? ` · ${m.location}` : ''} · {MODE[m.mode]}</span></div>
         </div>
         <div className="ofc-row is-wrap mn-view-tools">
-          <button type="button" className="ofc-btn" onClick={() => void paper().then((p) => { if (!printMinutes(p)) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید') })}><Printer size={15} /> PDF / چاپ</button>
+          <button type="button" className="ofc-btn" title="با امضاهای الکترونیکی ثبت‌شده" onClick={() => void paper().then((p) => { if (!printMinutes(p)) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید') })}><Printer size={15} /> PDF با امضاها</button>
+          <button type="button" className="ofc-btn" title="نسخهٔ کاغذی با خانه‌های خالی برای امضای دستی همهٔ حاضرین" onClick={() => void paper().then((p) => { if (!printMinutes(p, { manual: true })) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید') })}><PenLine size={15} /> چاپ برای امضای دستی</button>
           <button type="button" className="ofc-btn" onClick={() => void paper().then(downloadMinutesWord)}><FileDown size={15} /> Word</button>
           {st.canCreate && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => void run(async () => { const nid = await st.rpc<string>('ofc_mn_copy', { p_minutes: id, p_with_open: window.confirm('مصوبات باز این جلسه هم به رونوشت منتقل شود؟') }); setTimeout(() => onOpen(nid), 300) }, 'رونوشت ساخته شد')}><Copy size={15} /> رونوشت</button>}
           <button type="button" className="ofc-btn is-ghost" aria-expanded={hist} onClick={() => setHist((h) => !h)}><History size={15} /> تاریخچه</button>

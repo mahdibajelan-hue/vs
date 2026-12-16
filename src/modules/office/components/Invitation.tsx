@@ -1,0 +1,269 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Download, Loader2, Mail, Printer, Share2 } from 'lucide-react'
+import vazirArabic from '@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url'
+import vazirLatin from '@fontsource-variable/vazirmatn/files/vazirmatn-latin-wght-normal.woff2?url'
+import { supabase } from '../../../lib/supabaseClient'
+import { JALALI_MONTHS, toJalali } from '../../../lib/jalali'
+import { openPrintDocument } from '../../../lib/printWindow'
+import { useOfficeStore, type OfcInvite, type OfcMeeting } from '../store/useOfficeStore'
+import { Field, Sheet } from './ui'
+
+/**
+ * The invitation of a meeting in two forms, both from what the meeting holds (title, day and time, place, chair,
+ * secretary, agenda, invitees):
+ *   • a formal letter on the company letterhead, one page per invitee, to print and sign;
+ *   • a modern card image (1080×1350 PNG) to send in Bale or WhatsApp, for one invitee or for everyone.
+ * The card is drawn on a canvas, so the preview is exactly the image that is saved.
+ */
+
+interface Paper { company_fa: string; project_fa: string; company_en: string; project_en: string; office_en: string; address: string }
+const DEFAULT: Paper = {
+  company_fa: 'شرکت مهندسی و توسعه گاز ایران', project_fa: 'طرح خط لوله ششم سراسری', company_en: 'Iranian Gas Engineering & Development Company',
+  project_en: '6th National Gas Pipeline Project', office_en: 'Project Executive Office • IGEDC', address: '',
+}
+const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+const WEEKDAY = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه']
+const hm = (iso: string) => { const d = new Date(iso); return fa(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`) }
+function longDate(iso: string): string {
+  const d = new Date(iso), j = toJalali(d.getFullYear(), d.getMonth() + 1, d.getDate())
+  return `${WEEKDAY[d.getDay()]} ${fa(j.jd)} ${JALALI_MONTHS[j.jm - 1]} ${fa(j.jy)}`
+}
+const agendaLines = (a: string | null) => (a ?? '').split(/\n+/).map((l) => l.replace(/^[\s\d۰-۹.\-–•)]+/, '').trim()).filter(Boolean)
+
+export interface InviteFacts {
+  code: string; title: string; date: string; time: string; place: string; chair: string; secretary: string; agenda: string[]; recipient: string | null
+}
+export function factsOf(m: OfcMeeting, recipient: string | null): InviteFacts {
+  return {
+    code: m.code, title: m.title, date: longDate(m.starts_at), time: m.all_day ? 'تمام روز' : `${hm(m.starts_at)} تا ${hm(m.ends_at)}`,
+    place: m.location || (m.online_link ? 'جلسهٔ برخط (پیوند در پیام بله)' : 'دفتر مجری طرح'), chair: m.chair || '—', secretary: m.secretary || '—',
+    agenda: agendaLines(m.agenda), recipient,
+  }
+}
+
+// ── the card, drawn on a canvas
+let fontReady: Promise<void> | null = null
+function loadFont(): Promise<void> {
+  if (!fontReady) {
+    const faces = [new FontFace('VazirCard', `url(${vazirArabic})`, { weight: '100 900', unicodeRange: 'U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC' }),
+      new FontFace('VazirCard', `url(${vazirLatin})`, { weight: '100 900', unicodeRange: 'U+0000-00FF, U+2000-206F' })]
+    fontReady = Promise.all(faces.map((f) => f.load().then((x) => { document.fonts.add(x) }))).then(() => undefined).catch(() => undefined)
+  }
+  return fontReady
+}
+const loadImg = (src: string) => new Promise<HTMLImageElement | null>((res) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src })
+
+function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean), out: string[] = []
+  let cur = ''
+  for (const w of words) {
+    const t = cur ? `${cur} ${w}` : w
+    if (ctx.measureText(t).width <= width || !cur) cur = t
+    else { out.push(cur); cur = w }
+  }
+  if (cur) out.push(cur)
+  if (out.length > maxLines) { const keep = out.slice(0, maxLines); keep[maxLines - 1] = keep[maxLines - 1].replace(/\s*\S*$/, '') + '…'; return keep }
+  return out
+}
+
+/** an eight-pointed girih star, the module's own ornament */
+function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  ctx.beginPath()
+  for (let i = 0; i < 16; i++) { const a = (Math.PI / 8) * i - Math.PI / 2, rr = i % 2 ? r * 0.62 : r; ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)) }
+  ctx.closePath(); ctx.stroke()
+}
+
+export async function drawCard(cv: HTMLCanvasElement, f: InviteFacts, p: Paper, logo: string) {
+  await loadFont()
+  const W = 1080, H = 1350, PAD = 84, R = W - PAD
+  cv.width = W; cv.height = H
+  const ctx = cv.getContext('2d')!
+  const font = (w: number, s: number) => `${w} ${s}px VazirCard, Vazirmatn, Tahoma, sans-serif`
+  ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'
+  // ground: deep navy with a soft light at the top
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0a1a33'); g.addColorStop(0.55, '#132c55'); g.addColorStop(1, '#1f3f74')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  const glow = ctx.createRadialGradient(W * 0.78, 120, 20, W * 0.78, 120, 640); glow.addColorStop(0, 'rgba(242,183,5,.16)'); glow.addColorStop(1, 'rgba(242,183,5,0)')
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H)
+  // girih stars, faint, along the top
+  ctx.strokeStyle = 'rgba(242,183,5,.09)'; ctx.lineWidth = 2
+  for (let y = 70; y < 330; y += 120) for (let x = (y / 120) % 2 ? 60 : 120; x < W; x += 120) star(ctx, x, y, 44)
+  // gold frame and bars
+  ctx.strokeStyle = 'rgba(242,183,5,.55)'; ctx.lineWidth = 2
+  ctx.beginPath(); ctx.roundRect(36, 36, W - 72, H - 72, 30); ctx.stroke()
+  ctx.fillStyle = '#f2b705'; ctx.fillRect(0, H - 16, W * 0.26, 16); ctx.fillStyle = '#2c5aa0'; ctx.fillRect(W * 0.26, H - 16, W * 0.74, 16)
+
+  // letterhead: logo in a white tile, company lines beside it
+  const img = await loadImg(logo)
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(R - 108, 86, 108, 108, 22); ctx.fill()
+  if (img) { const s = Math.min(88 / img.width, 88 / img.height); ctx.drawImage(img, R - 54 - (img.width * s) / 2, 140 - (img.height * s) / 2, img.width * s, img.height * s) }
+  ctx.fillStyle = '#ffffff'; ctx.font = font(800, 32); ctx.fillText(p.company_fa, R - 132, 128)
+  ctx.fillStyle = '#c4d2ea'; ctx.font = font(500, 24); ctx.fillText(p.project_fa, R - 132, 166)
+  ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(196,210,234,.75)'; ctx.font = font(500, 17)
+  ctx.fillText(p.office_en.toUpperCase(), PAD, 112); ctx.fillText(`MEETING ${f.code}`, PAD, 140)
+  ctx.direction = 'rtl'; ctx.textAlign = 'right'
+
+  // eyebrow, recipient, the line of courtesy
+  let y = 300
+  ctx.fillStyle = '#f2b705'; ctx.font = font(800, 30); ctx.fillText('دعوت‌نامهٔ جلسه', R, y)
+  const ew = ctx.measureText('دعوت‌نامهٔ جلسه').width
+  ctx.fillRect(PAD, y - 11, R - ew - 28 - PAD, 2)
+  y += 66
+  ctx.fillStyle = '#ffffff'; ctx.font = font(700, 34); ctx.fillText(f.recipient ? `${f.recipient} گرامی` : 'شرکت‌کنندگان محترم', R, y)
+  y += 50
+  ctx.fillStyle = '#c4d2ea'; ctx.font = font(400, 25); ctx.fillText('با سلام و احترام؛ از حضور ارزشمند شما در جلسهٔ زیر دعوت می‌شود.', R, y)
+  // the title, large
+  y += 82
+  ctx.fillStyle = '#ffffff'; ctx.font = font(900, 54)
+  for (const l of wrap(ctx, f.title, R - PAD, 3)) { ctx.fillText(l, R, y); y += 70 }
+  y += 10
+
+  // the facts panel
+  const rows: [string, string][][] = [[['تاریخ', f.date], ['ساعت', f.time]], [['مکان', f.place]], [['رئیس جلسه', f.chair], ['دبیر جلسه', f.secretary]]]
+  const panelTop = y, rowH = 104
+  ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 1.5
+  ctx.beginPath(); ctx.roundRect(PAD, panelTop, R - PAD, rows.length * rowH + 20, 24); ctx.fill(); ctx.stroke()
+  rows.forEach((row, i) => {
+    const top = panelTop + 22 + i * rowH, colW = (R - PAD - 48) / row.length
+    row.forEach(([k, v], j) => {
+      const x = R - 28 - j * colW
+      ctx.fillStyle = '#f2b705'; ctx.font = font(700, 21); ctx.fillText(k, x, top + 30)
+      ctx.fillStyle = '#ffffff'; ctx.font = font(700, 29); ctx.fillText(wrap(ctx, v, colW - 20, 1)[0] ?? '', x, top + 74)
+      if (j > 0) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x + 14, top + 8, 1.5, 76) }
+    })
+    if (i > 0) { ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fillRect(PAD + 24, top - 6, R - PAD - 48, 1.5) }
+  })
+  y = panelTop + rows.length * rowH + 20 + 52
+
+  // the agenda
+  if (f.agenda.length && y < H - 200) {
+    ctx.fillStyle = '#f2b705'; ctx.font = font(800, 25); ctx.fillText('دستور جلسه', R, y); y += 46
+    ctx.font = font(500, 26)
+    // what fits above the foot; the last row says how many more there are
+    const room = Math.max(1, Math.floor((H - 150 - y) / 44))
+    const fitsAll = f.agenda.length <= room
+    const items = f.agenda.slice(0, fitsAll ? room : room - 1)
+    items.forEach((a, i) => {
+      ctx.fillStyle = '#f2b705'; ctx.fillText(`${fa(i + 1)}.`, R, y)
+      ctx.fillStyle = '#e4ebf6'; ctx.fillText(wrap(ctx, a, R - PAD - 48, 1)[0] ?? '', R - 44, y); y += 44
+    })
+    if (f.agenda.length > items.length) { ctx.fillStyle = '#c4d2ea'; ctx.fillText(`و ${fa(f.agenda.length - items.length)} بند دیگر`, R - 44, y) }
+  }
+  // the foot
+  ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(PAD, H - 128, R - PAD, 1.5)
+  ctx.fillStyle = '#ffffff'; ctx.font = font(700, 23); ctx.fillText('دفتر مجری طرح', R, H - 82)
+  ctx.fillStyle = '#c4d2ea'; ctx.font = font(400, 20); ctx.textAlign = 'left'; ctx.fillText(`کد جلسه: ${fa(f.code)}`, PAD, H - 82)
+  ctx.textAlign = 'right'
+}
+
+// ── the formal letter, one page per invitee
+export function letterHtml(m: OfcMeeting, names: (string | null)[], p: Paper, logo: string, signer: string, briefHours: number): string {
+  const f = factsOf(m, null)
+  const today = (() => { const d = new Date(), j = toJalali(d.getFullYear(), d.getMonth() + 1, d.getDate()); return `${fa(j.jy)}/${fa(String(j.jm).padStart(2, '0'))}/${fa(String(j.jd).padStart(2, '0'))}` })()
+  const abs = (u: string) => new URL(u, location.href).href
+  const page = (to: string | null) => `
+  <section class="page">
+    <div class="bar"></div>
+    <header class="lh">
+      <div class="brand"><img src="${esc(logo)}" alt="" /><div><div class="t1">${esc(p.company_fa)}</div><div class="t2">${esc(p.project_fa)}</div><div class="en">${esc(p.company_en)}<br>${esc(p.project_en)}</div></div></div>
+      <div class="meta"><div><b>شماره:</b> ${esc(fa(m.code))}</div><div><b>تاریخ:</b> ${today}</div><div><b>پیوست:</b> ${m.attachment_path ? 'دارد' : 'ندارد'}</div></div>
+    </header>
+    <div class="bism">بسمه تعالی</div>
+    <div class="to">${to ? `<b>${esc(to)}</b>` : '<b>شرکت‌کنندگان محترم جلسه</b>'}</div>
+    <div class="subj"><b>موضوع:</b> دعوت به جلسهٔ «${esc(m.title)}»</div>
+    <p>با سلام و احترام،</p>
+    <p class="body">بدین‌وسیله از ${to ? 'جنابعالی' : 'شما'} دعوت می‌شود در جلسهٔ «${esc(m.title)}» که در روز <b>${esc(f.date)}</b>${m.all_day ? '' : ` از ساعت <b>${esc(f.time)}</b>`} در <b>${esc(f.place)}</b> به ریاست <b>${esc(f.chair)}</b> برگزار می‌گردد، حضور به هم رسانید.</p>
+    ${f.agenda.length ? `<div class="ag"><b>دستور جلسه:</b><ol>${f.agenda.map((a) => `<li>${esc(a)}</li>`).join('')}</ol></div>` : ''}
+    <p class="body">خواهشمند است خلاصهٔ موضوعات، گزارش‌ها و مستندات مرتبط حداکثر ${fa(briefHours)} ساعت پیش از برگزاری جلسه به دفتر مجری طرح ارسال گردد و حضور یا عدم امکان حضور خود را از طریق ربات دفتر در پیام‌رسان بله یا تماس با دفتر اعلام فرمایید.</p>
+    ${m.secretary ? `<p class="body">دبیر جلسه: ${esc(m.secretary)}</p>` : ''}
+    <div class="sign"><div>${esc(signer)}</div><small>مجری طرح</small><div class="sigbox"></div></div>
+    <div class="cc">رونوشت: دفتر مجری طرح — جهت ثبت و پیگیری</div>
+    <footer><div class="org">${esc(p.company_fa)} • ${esc(p.project_fa)}<div class="en">${esc(p.office_en)}</div>${p.address ? `<div>${esc(p.address)}</div>` : ''}</div></footer>
+  </section>`
+  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>دعوت‌نامه — ${esc(m.title)}</title><style>
+  @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; src: url(${abs(vazirArabic)}) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; src: url(${abs(vazirLatin)}) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+  @page { size: A4; margin: 10mm 14mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: Vazirmatn, Tahoma, sans-serif; font-size: 11.5pt; line-height: 2.05; color: #111827; }
+  .page { min-height: 272mm; display: flex; flex-direction: column; break-after: page; padding: 0; }
+  .page:last-child { break-after: auto; }
+  .bar { height: 4mm; background: linear-gradient(90deg, #f2b705 0 22%, #1f3f74 22% 100%); margin-bottom: 4mm; }
+  .lh { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; padding-bottom: 3mm; border-bottom: .8pt solid #c7d0db; }
+  .brand { display: flex; gap: 3mm; align-items: center; } .brand img { width: 24mm; height: 18mm; object-fit: contain; }
+  .t1 { font-size: 13pt; font-weight: 900; line-height: 1.5; } .t2 { font-size: 9.5pt; font-weight: 700; line-height: 1.6; }
+  .en { direction: ltr; text-align: right; font-size: 7.5pt; color: #334155; line-height: 1.45; }
+  .meta { font-size: 10pt; line-height: 2; } .meta b { font-weight: 800; }
+  .bism { text-align: center; font-weight: 700; margin: 5mm 0 4mm; font-size: 11pt; }
+  .to { font-size: 12.5pt; margin-bottom: 1mm; } .subj { margin-bottom: 4mm; }
+  p { margin: 0 0 2mm; } .body { text-align: justify; }
+  .ag { margin: 2mm 0 3mm; padding: 2.5mm 4mm; border-inline-start: 2.5pt solid #f2b705; background: #f6f8fb; }
+  .ag ol { margin: 1mm 0 0; padding-inline-start: 7mm; list-style-type: persian; }
+  .sign { margin-top: 10mm; margin-inline-start: auto; margin-inline-end: 8mm; width: 60mm; text-align: center; font-weight: 800; }
+  .sign small { display: block; font-weight: 500; color: #475569; } .sigbox { height: 18mm; }
+  .cc { margin-top: auto; font-size: 9pt; color: #475569; padding-top: 3mm; }
+  footer .org { margin-top: 2mm; border-top: 2.2pt solid #f2b705; background: #f6f8fb; padding: 1.5mm 2mm; font-size: 8pt; color: #334155; line-height: 1.6; }
+  footer .org .en { direction: ltr; text-align: right; }
+  </style></head><body>${(names.length ? names : [null]).map(page).join('')}</body></html>`
+}
+
+export function InvitationSheet({ meeting, onClose }: { meeting: OfcMeeting; onClose: () => void }) {
+  const st = useOfficeStore()
+  const invites = useMemo(() => st.invites.filter((v: OfcInvite) => v.meeting_id === meeting.id && v.state !== 'removed'), [st.invites, meeting.id])
+  const [to, setTo] = useState<string>('')                       // '' = everyone
+  const [paper, setPaper] = useState<Paper>(DEFAULT)
+  const [logo, setLogo] = useState(`${location.origin}${import.meta.env.BASE_URL}form-logo-welding-original.png`)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const cv = useRef<HTMLCanvasElement>(null)
+  // the letterhead texts and logo are those of the minutes centre's settings (one place for the company's paper)
+  useEffect(() => {
+    void supabase.from('ofc_mn_settings').select('paper, logo_path').eq('id', 1).maybeSingle().then(async ({ data }) => {
+      const d = data as { paper?: Partial<Paper>; logo_path?: string | null } | null
+      if (d?.paper) setPaper({ ...DEFAULT, ...d.paper })
+      if (d?.logo_path) { const { data: u } = await supabase.storage.from('office-minutes').createSignedUrl(d.logo_path, 3600); if (u?.signedUrl) setLogo(u.signedUrl) }
+    })
+  }, [])
+  const recipient = to ? invites.find((v) => v.id === to)?.name ?? null : null
+  useEffect(() => { if (cv.current) void drawCard(cv.current, factsOf(meeting, recipient), paper, logo).catch(() => setErr('تصویر کارت ساخته نشد')) }, [meeting, recipient, paper, logo])
+
+  const fileName = `دعوت‌نامه-${meeting.code}${recipient ? `-${recipient}` : ''}.png`.replace(/\s+/g, '-')
+  const blob = () => new Promise<Blob | null>((res) => cv.current?.toBlob(res, 'image/png') ?? res(null))
+  const download = async () => {
+    const b = await blob(); if (!b) return
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileName
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+  }
+  const canShare = typeof navigator !== 'undefined' && 'canShare' in navigator
+  const share = async () => {
+    const b = await blob(); if (!b) return
+    const file = new File([b], fileName, { type: 'image/png' })
+    try { if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: meeting.title }); else await download() } catch { /* the user closed the share sheet */ }
+  }
+  const signer = st.people.find((p) => p.id === st.settings?.executive_id)?.full_name ?? ''
+  const printLetters = () => {
+    setBusy(true); setErr(null)
+    const names = to ? [recipient] : invites.map((v) => v.name)
+    if (!openPrintDocument(letterHtml(meeting, names, paper, logo, signer, st.settings?.brief_hours ?? 2), { print: true, delay: 900 })) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید')
+    setBusy(false)
+  }
+  return (
+    <Sheet title="دعوت‌نامهٔ جلسه" sub={`${meeting.code} · ${meeting.title}`} onClose={onClose}
+      footer={<div className="ofc-foot-row">
+        <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={printLetters}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />} چاپ دعوت‌نامهٔ رسمی{!to && invites.length > 1 ? ` (${fa(invites.length)} برگ)` : ''}</button>
+        <button type="button" className="ofc-btn" onClick={() => void download()}><Download size={15} /> دریافت تصویر کارت</button>
+        {canShare && <button type="button" className="ofc-btn is-ghost" onClick={() => void share()}><Share2 size={15} /> ارسال تصویر</button>}
+      </div>}>
+      {err && <p className="ofc-err">{err}</p>}
+      <Field label="گیرنده" wide hint={invites.length ? 'برای هر مدعو، کارت و نامه با نام خود او ساخته می‌شود' : 'هنوز مدعوی برای این جلسه ثبت نشده؛ کارت عمومی ساخته می‌شود'}>
+        <select className="ofc-input" value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">{invites.length ? `همهٔ مدعوین (${fa(invites.length)} نفر)` : 'شرکت‌کنندگان محترم'}</option>
+          {invites.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+        </select>
+      </Field>
+      <div className="ofc-invite-card"><canvas ref={cv} role="img" aria-label={`کارت دعوت جلسهٔ ${meeting.title}`} /></div>
+      <p className="ofc-hint"><Mail size={13} aria-hidden /> دعوت‌نامهٔ متنی همچنان با ربات بله برای مدعوینی که ربات را باز کرده‌اند فرستاده می‌شود؛ این کارت را می‌توانید جداگانه در گفت‌وگو بفرستید.</p>
+    </Sheet>
+  )
+}

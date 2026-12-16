@@ -127,3 +127,15 @@
 .mn-list tbody tr { cursor: pointer; }
 .mn-pager { justify-content: center; }
 .mn-search-big { flex: 1 1 24rem; border: 1px solid var(--ofc-line); border-radius: var(--ofc-rc); background: var(--bg-app); min-height: 2.6rem; }
+
+/* voice typing (the browser's own speech recognition) */
+.mn-mic-wrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-top: .35rem; }
+.mn-mic { display: inline-flex; align-items: center; gap: .35rem; min-height: 2rem; padding: 0 .7rem; border-radius: 99px; border: 1px solid var(--ofc-line); background: var(--bg-panel-solid); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; transition: transform 140ms var(--ofc-ease), background-color 150ms ease, color 150ms ease; }
+.mn-mic:active { transform: scale(.97); }
+.mn-mic.is-on { background: color-mix(in srgb, var(--ofc-rose) 14%, var(--bg-panel-solid)); border-color: color-mix(in srgb, var(--ofc-rose) 55%, var(--ofc-line)); color: var(--ofc-rose); font-weight: 700; }
+.mn-mic.is-on svg { animation: mn-pulse 1.1s ease-in-out infinite; }
+.mn-mic.is-off { padding: 0 .5rem; opacity: .7; }
+@keyframes mn-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mn-mic.is-on svg { animation: none; } }
+.mn-mic-live { color: var(--text-muted); font-style: italic; font-size: 12px; }
+.mn-mic-note { color: var(--text-muted); font-size: 11.5px; max-width: 36rem; line-height: 1.7; }
