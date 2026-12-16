@@ -1,3 +1,4 @@
+import { NavScroller } from '../../../components/common/NavScroller'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ArrowDownToLine, Check, ClipboardList, Grid3x3, Layers2, Link2, FileSearch, PenLine, Truck, ChevronDown, ChevronUp, CornerUpLeft, CornerUpRight, Flame, GitCommitHorizontal, Info, Layers, ListChecks, Ruler, ScanLine, Mountain, Pickaxe, Repeat, Search, Shovel, ShieldCheck, Spline, Warehouse, Wrench, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
@@ -331,6 +332,8 @@ function StageBar({ mode, onMode, count }: { mode: Mode; onMode: (m: Mode) => vo
     return () => ro.disconnect()
   }, [mode])
   return (
+    // wider than the screen on most laptops: arrows on the side that still hides stages, like the module tab bars
+    <NavScroller label="مراحل کار خط">
     <nav className="lw-stages" ref={nav} role="tablist" aria-label="مراحل کار خط">
       <span className="lw-pill" style={pill} aria-hidden />
       {MODES.map((x, i) => { const c = count(x); const on = mode === x.id; return (
@@ -345,6 +348,7 @@ function StageBar({ mode, onMode, count }: { mode: Mode; onMode: (m: Mode) => vo
         </Fragment>
       ) })}
     </nav>
+    </NavScroller>
   )
 }
 

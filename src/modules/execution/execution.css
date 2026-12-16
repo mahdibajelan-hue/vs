@@ -1592,3 +1592,11 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
 .rt-gsi button i { width: 16px; height: 16px; border-radius: 5px; background: var(--g); flex: none; }
 .rt-gsi button.on { border-color: var(--g); box-shadow: 0 0 0 2px color-mix(in srgb, var(--g) 45%, transparent); font-weight: 800; }
 .rt-warn { margin: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #ef4444 10%, var(--im-panel)); color: #b91c1c; font-size: 12.5px; }
+
+/* the stage strip is wider than most laptop screens: arrows (NavScroller) move it, and on a mouse a thin scrollbar shows too */
+.lw-stages { max-width: 100%; }
+@media (hover: hover) and (pointer: fine) {
+  .lw-stages { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--im-muted) 45%, transparent) transparent; padding-bottom: 7px; }
+  .lw-stages::-webkit-scrollbar { display: block; height: 6px; }
+  .lw-stages::-webkit-scrollbar-thumb { border-radius: 99px; background: color-mix(in srgb, var(--im-muted) 45%, transparent); }
+}

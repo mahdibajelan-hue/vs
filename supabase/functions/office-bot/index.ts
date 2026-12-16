@@ -15,7 +15,7 @@
 // Actions (POST JSON): tick (server timer, header x-cron-secret = IM_CRON_SECRET) · status · link · invites · test (signed-in staff).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { agendaText, cancelCode, inviteReply, inviteToken, outboxMarkup, profileField, chatName, converse, menuMarkup, outboxText, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
+import { agendaText, cancelCode, inviteReply, inviteToken, outboxMarkup, profileField, chatName, converse, menuChoice, menuMarkup, outboxText, staffMarkup, TODAY, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -158,10 +158,13 @@ Deno.serve(async (req) => {
       return
     }
 
-    // staff: the agenda, else a short help (staff do not fill in the requesters' form)
+    // staff: the agenda; the menu buttons and a conversation already under way work for them as for anyone
     const uid = await staffOf(chat.id)
     if (uid) {
-      if (text && /^(\/today|امروز|برنامه)$/.test(text)) {
+      const { data: st } = await db.from('ofc_bale_chats').select('step').eq('chat_id', chat.id).maybeSingle()
+      const midFlow = !!st?.step && !['idle', 'menu'].includes(String(st.step))
+      if ((text && (menuChoice(text) || midFlow)) || (midFlow && msg?.contact)) { await converseWith(chat.id, chat, { text, phone: msg?.contact?.phone_number }); return }
+      if (text && (/^(\/today|امروز|برنامه|برنامهٔ امروز)$/.test(text) || text === TODAY)) {
         // Iran keeps +03:30 all year
         const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
         const dayStart = new Date(`${day}T00:00:00+03:30`)
@@ -171,9 +174,9 @@ Deno.serve(async (req) => {
         const { data: role } = await db.rpc('ofc_role_of', { p_user: uid })
         const rows = ((data ?? []) as { title: string; confidential: boolean; starts_at: string; ends_at: string; status: string; location: string | null; all_day: boolean }[])
           .map((r) => (r.confidential && role !== 'executive' ? { ...r, title: 'وقت محرمانه', location: null } : r))
-        await send(chat.id, agendaText(rows)).catch(() => undefined)
+        await send(chat.id, agendaText(rows), staffMarkup()).catch(() => undefined)
       } else {
-        await send(chat.id, 'یادآوری‌های دفتر همین‌جا می‌آید. «/today» برنامهٔ امروز را نشان می‌دهد؛ ثبت و ویرایش در فرین انجام می‌شود.').catch(() => undefined)
+        await send(chat.id, `یادآوری‌های دفتر همین‌جا می‌آید. «${TODAY}» برنامهٔ امروز را نشان می‌دهد؛ ثبت و ویرایش جلسات در فرین انجام می‌شود.`, staffMarkup()).catch(() => undefined)
       }
       return
     }

@@ -73,6 +73,9 @@ export const MENU = {
   profile: '👤 مشخصات من',
 } as const
 export const BACK = '↩️ بازگشت به منو'
+/** staff (linked to the office in فرین) get the day's agenda as a button above the same menu */
+export const TODAY = '📋 برنامهٔ امروز'
+export const staffMarkup = (): Markup => ({ keyboard: [[{ text: TODAY }], [{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]], resize_keyboard: true, is_persistent: true })
 export const menuMarkup = (): Markup => ({ keyboard: [[{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]], resize_keyboard: true, is_persistent: true })
 const keyboard = (rows: string[][], contact = false): Markup => ({
   keyboard: rows.map((r, ri) => r.map((text, i) => (contact && ri === 0 && i === 0 ? { text, request_contact: true } : { text }))),
@@ -130,7 +133,7 @@ export const profileField = (data: string | undefined) => (data ?? '').match(/^p
 const ORG_PROMPT = 'نام سازمان و سمت شما؟\n(مثلاً: شرکت الف، مدیر پروژه)'
 const PHONE_PROMPT = 'شمارهٔ تماس شما؟ با دکمهٔ زیر بفرستید یا بنویسید.\n(فقط برای هماهنگی با دفتر نگه داشته می‌شود.)'
 const saved = (p: Profile, editing?: boolean): Turn => ({ ...menuTurn(p, `${editing ? 'مشخصات شما به‌روز شد' : 'ممنون، مشخصات شما ذخیره شد'} ✅\n${profileText(p)}\n\n${greeting(p)}`), profile: p })
-const menuChoice = (text: string) => (Object.keys(MENU) as (keyof typeof MENU)[]).find((k) => MENU[k] === text || MENU[k].slice(3) === text) ?? null
+export const menuChoice = (text: string) => (Object.keys(MENU) as (keyof typeof MENU)[]).find((k) => MENU[k] === text || MENU[k].slice(3) === text) ?? null
 
 /**
  * One step of an outside person's conversation. `input` is the text (or the shared phone number, or a button's data);
@@ -142,14 +145,15 @@ export function converse(step: Step, draft: Draft, profile: Profile, input: { te
 
   // introduction first
   if (!known && !step.startsWith('p_')) return { step: 'p_name', draft: {}, reply: WELCOME, markup: { remove_keyboard: true } }
+  // a menu button always starts its flow, whatever step the chat was in (also the very first one)
+  const picked = known ? menuChoice(text) : null
+  if (picked) return startFlow(picked, profile)
   if (known && (/^\/(start|new|menu)/.test(text) || step === 'idle')) return menuTurn(profile, greeting(profile))
   if (CANCEL.test(text) || text === 'req:cancel') return known ? menuTurn(profile, 'به منو برگشتید. چه کاری برایتان انجام دهم؟') : { step: 'p_name', draft: {}, reply: WELCOME, markup: { remove_keyboard: true } }
   const field = known ? profileField(text) : undefined
   if (field === 'name' || field === 'all') return { step: 'p_name', draft: { editing: true, one: field === 'name' }, reply: 'نام و نام خانوادگی درست را بنویسید.', markup: withBack() }
   if (field === 'org') return { step: 'p_org', draft: { editing: true, one: true }, reply: ORG_PROMPT, markup: keyboard([['شخصی'], [BACK]]) }
   if (field === 'phone') return { step: 'p_phone', draft: { editing: true, one: true }, reply: PHONE_PROMPT, markup: PHONE_KB() }
-  const choice = known ? menuChoice(text) : null
-  if (choice) return startFlow(choice, profile)
 
   switch (step) {
     case 'p_name':
