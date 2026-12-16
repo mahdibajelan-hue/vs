@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BarChart3, type LucideIcon, CalendarDays, ClipboardList, Gavel, LayoutDashboard, PhoneIncoming, Plus, Settings2 } from 'lucide-react'
+import { BarChart3, type LucideIcon, CalendarDays, ClipboardList, Gavel, LayoutDashboard, PhoneIncoming, Plus, Settings2, UsersRound } from 'lucide-react'
 import { useTabIndicator } from '../../components/common/useTabIndicator'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { NavScroller } from '../../components/common/NavScroller'
@@ -13,6 +13,7 @@ import { MeetingsPage } from './pages/MeetingsPage'
 import { ItemsPage } from './pages/ItemsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { ReportsPage } from './pages/ReportsPage'
+import { CommitteesPage } from './pages/CommitteesPage'
 import { RequestForm } from './components/RequestForm'
 import { MeetingForm } from './components/MeetingForm'
 import { ItemForm } from './components/ItemForm'
@@ -20,12 +21,13 @@ import { OfficeMark } from './components/ui'
 import { MinutesCenter } from './minutes/MinutesCenter'
 import './office.css'
 
-type Tab = 'dash' | 'requests' | 'meetings' | 'minutes' | 'items' | 'reports' | 'settings'
-const TABS: Tab[] = ['dash', 'requests', 'meetings', 'minutes', 'items', 'reports', 'settings']
+type Tab = 'dash' | 'requests' | 'meetings' | 'committees' | 'minutes' | 'items' | 'reports' | 'settings'
+const TABS: Tab[] = ['dash', 'requests', 'meetings', 'committees', 'minutes', 'items', 'reports', 'settings']
 const NAV: { key: Tab; label: string; icon: LucideIcon }[] = [
   { key: 'dash', label: 'داشبورد دفتر', icon: LayoutDashboard },
   { key: 'requests', label: 'تماس‌ها و درخواست‌ها', icon: PhoneIncoming },
   { key: 'meetings', label: 'جلسات و تقویم', icon: CalendarDays },
+  { key: 'committees', label: 'کارگروه‌ها و کمیته‌ها', icon: UsersRound },
   { key: 'minutes', label: 'صورت‌جلسات و مصوبات', icon: Gavel },
   { key: 'items', label: 'امور مهم و پیگیری‌ها', icon: ClipboardList },
   { key: 'reports', label: 'گزارش‌ها', icon: BarChart3 },
@@ -106,11 +108,12 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
           : tab === 'dash' ? <DashboardPage onOpen={openRec} onNew={newRec} onTab={setTab} />
           : tab === 'requests' ? <RequestsPage onOpen={(id) => openRec('request', id)} onNew={() => newRec('request')} />
           : tab === 'meetings' ? <MeetingsPage focusDay={focusDay} onOpen={(id) => openRec('meeting', id)} onNew={(iso) => setOpen({ kind: 'meeting', initial: iso ? { starts_at: iso, ends_at: new Date(new Date(iso).getTime() + 3600000).toISOString() } : undefined })} />
+          : tab === 'committees' ? <CommitteesPage onOpenMeeting={(id) => { const m = st.meetings.find((x) => x.id === id); setTab('meetings'); if (m) setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }} />
           : tab === 'items' ? <ItemsPage onOpen={(id) => openRec('item', id)} onNew={() => newRec('item')} />
           : tab === 'reports' ? <ReportsPage />
           : <SettingsPage />}
       </main>
-      {role && st.settings && tab !== 'settings' && tab !== 'reports' && tab !== 'minutes' && <QuickAdd onPick={newRec} />}
+      {role && st.settings && tab !== 'settings' && tab !== 'reports' && tab !== 'minutes' && tab !== 'committees' && <QuickAdd onPick={newRec} />}
 
       {open?.kind === 'request' && <RequestForm key={open.id ?? 'new'} request={open.id ? st.requests.find((r) => r.id === open.id) : undefined} onClose={close}
         onOpenMeeting={(id) => { setTab('meetings'); const m = useOfficeStore.getState().meetings.find((x) => x.id === id); if (m) setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }} />}

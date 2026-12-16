@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '../../../lib/supabaseClient'
-import type { MissionLite, OfficeHours, Recurrence } from '../lib/schedule'
+import type { DayBlock, MissionLite, OfficeHours, Recurrence } from '../lib/schedule'
 import { expandRecurrence } from '../lib/schedule'
 
 export type OfficeRole = 'executive' | 'manager' | 'admin'
@@ -14,6 +14,12 @@ export interface OfcSettings extends OfficeHours {
   bale_enabled: boolean
   google_state: string
   updated_at: string
+  /** the directive's base daily plan, the projects whose monthly review is tracked, documents due hours before a meeting, Bale brief */
+  day_blocks: DayBlock[]
+  review_projects: string[]
+  review_per_month: number
+  brief_hours: number
+  bale_brief: boolean
 }
 
 export type RequestStatus = 'new' | 'awaiting_decision' | 'approved' | 'rejected' | 'referred' | 'closed'
@@ -28,6 +34,9 @@ export interface OfcRequest {
   proposed_at: string | null; duration_min: number
   status: RequestStatus; decision_note: string | null; referred_to: string | null
   meeting_id: string | null; closed_at: string | null; contact_archived_at: string | null
+  /** directive fields: who asks, what kind of topic, which project, why urgent, the pre-approval checklist */
+  requester_type: string | null; topic_kind: string | null; project_id: string | null
+  urgent_reasons: string[]; checklist: Record<string, boolean>; brief_received: boolean
   created_by: string | null; created_at: string; updated_at: string
 }
 
@@ -45,8 +54,22 @@ export interface OfcMeeting {
   participants: string | null; agenda: string | null; notes: string | null; outcome: string | null
   request_id: string | null; series_id: string | null; recurrence: Recurrence | null
   attachment_path: string | null; pending_change: PendingChange | null
+  /** directive fields: priority class, organiser of an invitation, attendance, project, committee, documents */
+  priority_class: string | null; organizer: string | null; attendance_need: string | null
+  project_id: string | null; committee_id: string | null; brief_needed: boolean; brief_received: boolean
   created_by: string | null; created_at: string; updated_at: string
 }
+
+/** a committee or working group the executive belongs to (a standing commitment) */
+export interface OfcCommittee {
+  id: string; code: string; title: string; organizer: string | null; exec_role: string | null
+  frequency: 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'irregular'
+  weekday: number | null; usual_time: string | null; duration_min: number; location: string | null
+  attendance_need: 'required' | 'recommended' | 'optional' | 'delegate'
+  start_date: string | null; end_date: string | null; active: boolean; notes: string | null
+  created_at: string; updated_at: string
+}
+export interface OfcProject { id: string; name: string; short_code: string | null }
 
 export type ItemStatus = 'open' | 'in_progress' | 'waiting' | 'done' | 'cancelled'
 export interface OfcItem {
@@ -82,6 +105,8 @@ interface OfficeState {
   items: OfcItem[]
   missions: MissionLite[]
   people: Person[]
+  committees: OfcCommittee[]
+  projects: OfcProject[]
   /** invitees of meetings (not the removed ones) */
   invites: OfcInvite[]
   /** the bot's @name, for invitation links */
@@ -99,6 +124,8 @@ interface OfficeState {
   /** set the invitee list of one or more meetings, then ask the bot to send what is due now */
   saveInvites: (meetingIds: string[], list: InviteeInput[]) => Promise<void>
   loadInvites: () => Promise<void>
+  saveCommittee: (c: Partial<OfcCommittee> & { id?: string }) => Promise<OfcCommittee>
+  deleteCommittee: (id: string) => Promise<void>
   saveItem: (i: Partial<OfcItem> & { id?: string }) => Promise<OfcItem>
   /** confirm every occurrence of a recurring meeting that still waits (executive) */
   confirmSeries: (seriesId: string) => Promise<number>
@@ -116,7 +143,7 @@ let syncTimer: ReturnType<typeof setTimeout> | null = null
 
 export const useOfficeStore = create<OfficeState>()((set, get) => ({
   loaded: false, loading: false, error: null, role: null, settings: null,
-  requests: [], meetings: [], items: [], missions: [], people: [], invites: [], botName: '', gcal: false,
+  requests: [], meetings: [], items: [], missions: [], people: [], committees: [], projects: [], invites: [], botName: '', gcal: false,
 
   load: async () => {
     set({ loading: true, error: null })
@@ -131,19 +158,23 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
       void supabase.rpc('ofc_google_status').then(({ data }) => set({ gcal: !!(data as { connected?: boolean } | null)?.connected }))
       const from = new Date(Date.now() - MEETING_WINDOW_DAYS * 86400000).toISOString()
       const fromDay = from.slice(0, 10), toDay = new Date(Date.now() + MEETING_WINDOW_DAYS * 86400000).toISOString().slice(0, 10)
-      const [st, rq, mt, it, mi, pp] = await Promise.all([
+      const [st, rq, mt, it, mi, pp, cm, pj] = await Promise.all([
         supabase.from('ofc_settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('ofc_requests').select('*').order('received_at', { ascending: false }).limit(2000),
         supabase.from('ofc_meetings').select('*').gte('ends_at', from).order('starts_at').limit(5000),
         supabase.from('ofc_items').select('*').order('created_at', { ascending: false }).limit(2000),
         supabase.rpc('ofc_missions', { p_from: fromDay, p_to: toDay }),
         supabase.rpc('ofc_people'),
+        supabase.from('ofc_committees').select('*').order('active', { ascending: false }).order('title'),
+        supabase.rpc('ofc_projects'),
       ])
       for (const x of [st, rq, mt, it]) if (x.error) throw x.error
       set({
         role: r, settings: st.data as OfcSettings,
         requests: (rq.data ?? []) as OfcRequest[], meetings: (mt.data ?? []) as OfcMeeting[], items: (it.data ?? []) as OfcItem[],
         missions: mi.error ? [] : (mi.data ?? []) as MissionLite[], people: pp.error ? [] : (pp.data ?? []) as Person[],
+        // before migration 009 these two are missing: the screens then simply show nothing for them
+        committees: cm.error ? [] : (cm.data ?? []) as OfcCommittee[], projects: pj.error ? [] : (pj.data ?? []) as OfcProject[],
         loaded: true,
       })
     } catch (e) {
@@ -228,6 +259,23 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
     set({ meetings: [...get().meetings, ...((data ?? []) as OfcMeeting[])].sort((a, b) => a.starts_at.localeCompare(b.starts_at)) })
     get().syncSoon()
     return (data ?? []) as OfcMeeting[]
+  },
+
+  saveCommittee: async (c) => {
+    const { id, code: _c, created_at: _a, updated_at: _u, ...row } = c
+    const q = id ? supabase.from('ofc_committees').update(row).eq('id', id).select().single() : supabase.from('ofc_committees').insert(row).select().single()
+    const { data, error } = await q
+    if (error) throw new Error(msg(error))
+    const saved = data as OfcCommittee
+    set({ committees: id ? get().committees.map((x) => (x.id === id ? saved : x)) : [...get().committees, saved] })
+    return saved
+  },
+
+  deleteCommittee: async (id) => {
+    const { data, error } = await supabase.from('ofc_committees').delete().eq('id', id).select('id')
+    if (error) throw new Error(msg(error))
+    if (!data?.length) throw new Error('این کارگروه جلسهٔ ثبت‌شده دارد؛ به جای حذف، آن را غیرفعال کنید')
+    set({ committees: get().committees.filter((x) => x.id !== id) })
   },
 
   saveItem: async (i) => {

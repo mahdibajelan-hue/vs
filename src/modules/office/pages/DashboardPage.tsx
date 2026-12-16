@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, CalendarClock, CalendarPlus, Check, ClipboardList, Hourglass, Inbox, Lock, PhoneIncoming, Plane, Printer, Send, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CalendarPlus, Check, ClipboardList, Compass, Hourglass, Inbox, Lock, PhoneIncoming, Plane, Printer, Send, X } from 'lucide-react'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { at, conflictPairs, dayKey, hm, missionOn } from '../lib/schedule'
 import { MEETING_STATUS, URGENCY, dateFa, kindColor, daysFromToday, numFa, spanFa, timeFa } from '../lib/labels'
 import { printAgenda } from '../lib/officeExport'
 import { Chip, CountUp } from '../components/ui'
+import { PlanStrip, pctFa, useFocusKept, useReviewCoverage } from '../components/Directive'
+import { PRIORITY_CLASS } from '../lib/labels'
 
 type Kind = 'request' | 'meeting' | 'item'
 /** what each row of «نیازمند توجه» is: its icon and section hue */
@@ -103,6 +105,16 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
       const m = byMeeting.get(unreached[0].meeting_id)!
       out.push({ key: 'vb', kind: 'meeting', id: m.id, tone: 'info', title: `${numFa(unreached.length)} مدعو هنوز ربات دفتر را در بله باز نکرده‌اند`, sub: `پیوند دعوت را برایشان بفرستید: ${unreached.slice(0, 3).map((v) => v.name).join('، ')}${unreached.length > 3 ? '…' : ''}` })
     }
+    // the directive: documents still missing before a meeting, high-priority invitations still undecided
+    for (const m of ahead) {
+      if (m.status === 'cancelled' || m.status === 'done') continue
+      const t = new Date(m.starts_at).getTime()
+      if (m.brief_needed && !m.brief_received && t > now && t < now + (s.brief_hours + 22) * 3600_000)
+        out.push({ key: 'b' + m.id, kind: 'meeting', id: m.id, tone: t < now + s.brief_hours * 3600_000 ? 'bad' : 'warn', title: m.title, sub: `خلاصهٔ موضوع و مستندات هنوز دریافت نشده · ${spanFa(m.starts_at, m.ends_at, m.all_day)}`,
+          acts: [{ label: 'دریافت شد', tone: 'ghost', run: () => st.saveMeeting({ id: m.id, brief_received: true }) }] })
+      if (m.status === 'pending' && m.priority_class && PRIORITY_CLASS[m.priority_class].rank <= 4 && !out.some((x) => x.id === m.id && x.key.startsWith('p')))
+        out.push({ key: 'h' + m.id, kind: 'meeting', id: m.id, tone: 'warn', title: m.title, sub: `${PRIORITY_CLASS[m.priority_class].fa}${m.organizer ? ` · ${m.organizer}` : ''} — دعوت‌نامه هنوز تعیین تکلیف نشده` })
+    }
     for (const i of st.items) {
       if (!OPEN_ITEM.has(i.status) || !i.due_date) continue
       const d = daysFromToday(i.due_date)
@@ -195,6 +207,7 @@ export function DashboardPage({ onOpen, onNew, onTab }: { onOpen: (k: Kind, id: 
         )}
         {attention.length > 30 && <p className="ofc-hint">و {numFa(attention.length - 30)} مورد دیگر در جدول‌ها.</p>}
       </section>
+      <DirectiveCard now={now} todays={todays} attention={attention} />
     </div>
   )
 }
@@ -294,6 +307,73 @@ function Ahead({ now, onOpen }: { now: number; onOpen: (k: Kind, id: string) => 
           })}
         </ol>
       )}
+    </section>
+  )
+}
+
+/**
+ * The office directive on one card: the base plan of today (the present band outlined), how much focused work the last
+ * ten working days kept, the monthly review of each active project, and the office manager's routine of the day.
+ */
+function DirectiveCard({ now, todays, attention }: { now: number; todays: OfcMeeting[]; attention: Attention[] }) {
+  const st = useOfficeStore()
+  const s = st.settings!
+  const focus = useFocusKept(10)
+  const cover = useReviewCoverage()
+  const today = dayKey(now)
+  const h = new Date(now).getHours()
+  const newReq = st.requests.filter((r) => r.status === 'new').length
+  const undecided = st.requests.filter((r) => r.status === 'awaiting_decision' && !r.meeting_id).length
+  const conflicts = attention.filter((a) => a.key.startsWith('x') || a.key.startsWith('m')).length
+  const tomorrow = dayKey(now + 86400000)
+  const tomorrowCount = st.meetings.filter((m) => ['pending', 'confirmed'].includes(m.status) && dayKey(new Date(m.starts_at)) === tomorrow).length
+  const unclosed = todays.filter((m) => m.status === 'confirmed' && new Date(m.ends_at).getTime() < now).length
+  const late = st.items.filter((i) => OPEN_ITEM.has(i.status) && i.due_date && daysFromToday(i.due_date) < 0).length
+  const noBrief = attention.filter((a) => a.key.startsWith('b')).length
+  const Row = ({ label, n, okText = 'ندارد' }: { label: string; n: number; okText?: string }) => <li className={n ? 'is-due' : 'is-clear'}><span>{label}</span><b>{n ? numFa(n) : okText}</b></li>
+  if (!Array.isArray(s.day_blocks)) return null
+  return (
+    <section className="ofc-card ofc-enter" style={{ ['--i' as string]: 6 }} data-h="green">
+      <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="green"><Compass size={15} aria-hidden /></span>برنامهٔ پایه و دستورالعمل دفتر</b>
+        {focus && <small className="ofc-hint" title="از زمان کار متمرکز مدیریتی ده روز کاری اخیر">کار متمرکز حفظ‌شده: <b>{pctFa(focus.pct)}</b></small>}</div>
+      {s.work_days.includes(new Date(now).getDay()) && <PlanStrip blocks={s.day_blocks} now={now} />}
+      <div className="ofc-routine">
+        <div>
+          <h4>ابتدای روز{h < 10 ? ' (اکنون)' : ''}</h4>
+          <ul>
+            <Row label="درخواست‌های تازهٔ بله و تلفن" n={newReq} />
+            <Row label="تعارض‌ها و هم‌زمانی با مأموریت" n={conflicts} />
+            <Row label="جلسات امروز بدون خلاصه و مستندات" n={noBrief} />
+            <li><span>جلسات امروز</span><b>{numFa(todays.filter((m) => m.status !== 'cancelled').length)}</b></li>
+          </ul>
+        </div>
+        <div>
+          <h4>در طول روز</h4>
+          <ul>
+            <Row label="درخواست‌های منتظر تصمیم مجری" n={undecided} />
+            <Row label="اقدامات عقب‌افتاده" n={late} />
+          </ul>
+        </div>
+        <div>
+          <h4>پایان روز{h >= 16 ? ' (اکنون)' : ''}</h4>
+          <ul>
+            <Row label="جلسات امروز بدون ثبت نتیجه" n={unclosed} />
+            <li className={tomorrowCount ? 'is-clear' : 'is-due'}><span>برنامهٔ فردا</span><b>{tomorrowCount ? `${numFa(tomorrowCount)} جلسه` : 'خالی'}</b></li>
+          </ul>
+        </div>
+      </div>
+      {cover.rows.length > 0 ? (
+        <div>
+          <h4 className="ofc-sub-h">جلسات پایش پروژه‌ها در این ماه <small className="ofc-hint">(حداقل {numFa(cover.per)} جلسه برای هر پروژه؛ {numFa(cover.covered)} از {numFa(cover.rows.length)} پوشش داده شده)</small></h4>
+          <div className="ofc-cover">{cover.rows.map((r) => (
+            <div key={r.id}>
+              <span>{r.name}{r.next ? <small className="ofc-hint"> · بعدی {dateFa(r.next.starts_at)}</small> : null}{r.late > 0 ? <small className="ofc-warn-t"> · در هفتهٔ چهارم</small> : null}</span>
+              <Chip label={r.ok ? `${numFa(r.count)} جلسه` : cover.monthDay > 21 ? 'برگزار نشده' : 'برنامه‌ریزی نشده'} c={r.ok ? '#15803d' : cover.monthDay > 21 ? '#dc2626' : '#b45309'} />
+            </div>
+          ))}</div>
+        </div>
+      ) : <p className="ofc-hint">پروژه‌های فعال برای پایش ماهانه را در تنظیمات مشخص کنید.</p>}
+      <small className="ofc-hint">پیشنهاد امروز: {today === dayKey(now) && h < 12 ? 'بازهٔ کار متمرکز را آزاد نگه دارید و ملاقات‌ها را در بازهٔ مخصوص هر گروه بگذارید.' : 'برنامهٔ اولیهٔ فردا را پیش از پایان روز تنظیم و برای مجری طرح بفرستید.'}</small>
     </section>
   )
 }

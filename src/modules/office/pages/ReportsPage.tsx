@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, Flame, Inbox, Info, Lightbulb, Minus, PieChart, Printer, Shuffle, TriangleAlert, Users } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, Flame, Inbox, Info, Lightbulb, Minus, PieChart, Printer, Shuffle, TriangleAlert, Users, Compass } from 'lucide-react'
 import { useOfficeStore } from '../store/useOfficeStore'
-import { buildReport, periodOf, type Kpi, type OfficeReport, type PeriodKind } from '../lib/officeReport'
-import { CHANNEL, ITEM_CATEGORY, MEETING_KIND, dateFa, kindColor, numFa } from '../lib/labels'
+import { buildReport, directiveReport, periodOf, type DirectiveReport, type Kpi, type OfficeReport, type PeriodKind } from '../lib/officeReport'
+import { CHANNEL, ITEM_CATEGORY, MEETING_KIND, PRIORITY_CLASS, dateFa, kindColor, numFa } from '../lib/labels'
 import { at } from '../lib/schedule'
 import { openPrintDocument } from '../../../lib/printWindow'
 import { downloadWorkbook } from '../../scheduling/lib/exportXlsx'
@@ -28,6 +28,8 @@ export function ReportsPage() {
     return buildReport(kind, t, st.meetings, st.requests, st.items, st.missions, st.settings!)
   }, [kind, shift, st.meetings, st.requests, st.items, st.missions, st.settings])
   const prevWord = kind === 'week' ? 'هفتهٔ قبل' : 'ماه قبل'
+  const dir = useMemo(() => directiveReport(rep.period, st.meetings, st.requests, st.missions, st.settings!, Array.isArray(st.settings?.day_blocks) ? st.settings!.day_blocks : []),
+    [rep.period, st.meetings, st.requests, st.missions, st.settings])
 
   return (
     <section className="ofc-stack ofc-rep" aria-label="گزارش‌ها">
@@ -73,6 +75,8 @@ export function ReportsPage() {
           <KindBars rep={rep} />
         </article>
 
+        <DirectiveBlock d={dir} />
+
         <article className="ofc-card">
           <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="rose"><Flame size={15} aria-hidden /></span>ساعت‌های پرکار هفته</b></div>
           <Heatmap rep={rep} />
@@ -108,6 +112,27 @@ export function ReportsPage() {
         </article>
       </div>
     </section>
+  )
+}
+
+/** the directive's view of the period: where the executive's time went by priority, the base plan kept, the office's indicators */
+function DirectiveBlock({ d }: { d: DirectiveReport }) {
+  const max = Math.max(1, ...d.byClass.map((x) => x.hours))
+  const tone = (p: number | null) => (p == null ? '' : p >= 85 ? 'is-good' : p >= 60 ? '' : 'is-bad')
+  return (
+    <article className="ofc-card ofc-rep-wide" data-h="green">
+      <div className="ofc-card-head"><b><span className="ofc-head-ico" data-h="green"><Compass size={15} aria-hidden /></span>مصرف وقت مجری طرح و شاخص‌های دستورالعمل</b>
+        <small className="ofc-hint">جلسات مدیرعامل، وزارتخانه و کارگروه‌ها: {numFa(String(d.externalHours).replace('.', '٫'))} ساعت</small></div>
+      <div className="ofc-mini-stats">
+        <div><b>{d.focus.pct == null ? '—' : `${numFa(d.focus.pct)}٪`}</b><small>کار متمرکز حفظ‌شده ({numFa(Math.round(d.focus.kept / 60))} از {numFa(Math.round(d.focus.planned / 60))} ساعت)</small></div>
+        <div><b>{d.inBand.pct == null ? '—' : `${numFa(d.inBand.pct)}٪`}</b><small>ملاقات‌ها در بازهٔ مخصوص خود (برنامهٔ پایه)</small></div>
+      </div>
+      {d.byClass.length > 0 ? <ul className="ofc-hbars">{d.byClass.map((x) => {
+        const c = PRIORITY_CLASS[x.key]
+        return <li key={x.key}><span>{c ? `${numFa(c.rank)}. ${c.fa}` : 'بدون اولویت'}</span><i style={{ width: `${(x.hours / max) * 100}%`, background: c?.c ?? '#94a3b8' }} /><b>{numFa(String(x.hours).replace('.', '٫'))} ساعت ({numFa(x.count)} جلسه)</b></li>
+      })}</ul> : <p className="ofc-hint">در این دوره جلسهٔ برگزارشده‌ای نیست.</p>}
+      <ul className="ofc-rank">{d.indicators.map((x) => <li key={x.key} className={tone(x.pct)}><span>{x.label}{x.n ? <small className="ofc-hint"> (از {numFa(x.n)})</small> : null}</span><b>{x.pct == null ? 'موردی نبود' : `${numFa(x.pct)}٪`}</b></li>)}</ul>
+    </article>
   )
 }
 

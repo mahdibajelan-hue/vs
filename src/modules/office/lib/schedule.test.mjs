@@ -75,3 +75,28 @@ assert.equal(s.dayKey(s.weekStart(new Date(2026, 11, 12, 15).getTime())), '2026-
 assert.equal(s.dayKey(s.weekStart(new Date(2026, 11, 18, 1).getTime())), '2026-12-12')
 
 console.log('office schedule tests passed')
+
+// ── the base daily plan of the office directive
+{
+  const blocks = [
+    { from: '08:15', to: '09:45', kind: 'focus', label: 'f' }, { from: '10:00', to: '11:00', kind: 'internal', label: 'i' },
+    { from: '11:00', to: '12:30', kind: 'external', label: 'e' }, { from: '13:00', to: '13:30', kind: 'break', label: 'b' },
+  ]
+  const ms_ = (iso) => new Date(iso).getTime()
+  assert.equal(s.blockAt(ms_(T(2026, 12, 12, 10, 30)), blocks).kind, 'internal')
+  assert.equal(s.blockAt(ms_(T(2026, 12, 12, 9, 50)), blocks), null)
+  let a = s.blockAdvice(ms_(T(2026, 12, 12, 9, 0)), ms_(T(2026, 12, 12, 10, 0)), blocks, 'external')
+  assert.match(a.warn, /۴۵|45/); assert.match(a.note, /11:00–12:30/)
+  a = s.blockAdvice(ms_(T(2026, 12, 12, 11, 0)), ms_(T(2026, 12, 12, 11, 30)), blocks, 'external')
+  assert.equal(a.warn, null); assert.equal(a.note, null)
+  assert.match(s.blockAdvice(ms_(T(2026, 12, 12, 12, 45)), ms_(T(2026, 12, 12, 13, 15)), blocks, null).warn, /ناهار/)
+  // suggestions: the contractor band first, never in focused work or the break
+  const sug = s.suggestInPlan(ms_(T(2026, 12, 12, 7, 0)), 30, [mt('x', T(2026, 12, 12, 11, 0), T(2026, 12, 12, 11, 30))], [], hours, blocks, 'external', 4)
+  assert.ok(sug[0].fit && new Date(sug[0].start).getHours() >= 11 && new Date(sug[0].start).getHours() < 12)
+  assert.ok(!(new Date(sug[0].start).getHours() === 11 && new Date(sug[0].start).getMinutes() < 45))   // keeps the buffer after x
+  for (const x of sug) { const h = new Date(x.start).getHours() + new Date(x.start).getMinutes() / 60; assert.ok(!(h >= 8.25 && h < 9.75)) }
+  // adherence: two overlapping meetings in the focus band count once
+  const ad = s.dayAdherence('2026-12-12', [mt('a', T(2026, 12, 12, 8, 30), T(2026, 12, 12, 9, 0)), mt('b', T(2026, 12, 12, 8, 45), T(2026, 12, 12, 9, 15)), mt('c', T(2026, 12, 12, 10, 0), T(2026, 12, 12, 10, 30), 'cancelled')], blocks)
+  assert.deepEqual(ad, { focusPlanned: 90, focusKept: 45 })
+}
+console.log('office schedule base plan: all assertions passed')

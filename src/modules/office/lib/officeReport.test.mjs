@@ -78,3 +78,33 @@ assert.equal(empty.requests.medianResponseDays, null)
 assert.ok(empty.insights.length >= 1)
 
 console.log('office report tests passed')
+
+// ── the office directive's report
+{
+  const { directiveReport, periodOf } = await import('./officeReport.ts')
+  const T = (d, h, mi = 0) => new Date(2026, 11, d, h, mi).toISOString()
+  const hrs = { day_start: '08:00', day_end: '17:00', work_days: [6, 0, 1, 2, 3], buffer_min: 15 }
+  const blocks = [{ from: '08:15', to: '09:45', kind: 'focus' }, { from: '11:00', to: '12:30', kind: 'external' }]
+  const p = periodOf('week', new Date(2026, 11, 13, 12).getTime())          // Sat 12 Dec … Fri 18 Dec 2026
+  const base = { all_day: false, original_starts_at: null, change_reason: null, created_at: T(1, 9), request_id: null, series_id: null, confidential: false, kind: 'external' }
+  const ms = [
+    { ...base, id: 'a', title: 'پیمانکار', starts_at: T(12, 11), ends_at: T(12, 11, 30), status: 'done', priority_class: 'contractor', location: 'دفتر', agenda: 'x', brief_needed: true, brief_received: true },
+    { ...base, id: 'b', title: 'پیمانکار ۲', starts_at: T(13, 9), ends_at: T(13, 10), status: 'confirmed', priority_class: 'contractor', brief_needed: true, brief_received: false },
+    { ...base, id: 'c', title: 'مدیرعامل', starts_at: T(14, 14), ends_at: T(14, 16), status: 'confirmed', priority_class: 'ceo_ministry', location: 'تهران' },
+    { ...base, id: 'd', title: 'لغو', starts_at: T(14, 8, 30), ends_at: T(14, 9), status: 'cancelled', priority_class: 'staff' },
+  ]
+  const rq = [
+    { id: 'r1', received_at: T(12, 9), channel: 'bale', status: 'approved', requester_name: 'x', requester_org: null, urgency: 'urgent', meeting_id: 'a', closed_at: null, requester_type: 'contractor', urgent_reasons: ['legal'] },
+    { id: 'r2', received_at: T(13, 9), channel: 'phone', status: 'new', requester_name: 'y', requester_org: null, urgency: 'urgent', meeting_id: null, closed_at: null, requester_type: null, urgent_reasons: [] },
+  ]
+  const r = directiveReport(p, ms, rq, [], hrs, blocks)
+  assert.deepEqual(r.byClass.map((x) => [x.key, x.hours]), [['ceo_ministry', 2], ['contractor', 1.5]])
+  // 5 working days × 90 focus minutes; meeting b ate 45 of them (09:00–09:45); the cancelled one is ignored
+  assert.deepEqual(r.focus, { planned: 450, kept: 405, pct: 90 })
+  // contractor minutes 90, of which 30 sat in the contractor band
+  assert.deepEqual(r.inBand, { pct: 33, minutes: 90 })
+  const ind = Object.fromEntries(r.indicators.map((x) => [x.key, x.pct]))
+  assert.equal(ind.complete, 67); assert.equal(ind.decided, 50); assert.equal(ind.typed, 50); assert.equal(ind.urgentWhy, 50); assert.equal(ind.brief, 50); assert.equal(ind.classed, 100)
+  assert.equal(r.externalHours, 2)
+  console.log('office directive report: all assertions passed')
+}

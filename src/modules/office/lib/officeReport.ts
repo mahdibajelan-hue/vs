@@ -241,3 +241,70 @@ export function insights(r: OfficeReport, c: Core, prev: Core): Insight[] {
   if (missionDays) out.push({ tone: 'info', text: `مجری طرح ${fa(missionDays)} روز در مأموریت بود؛ این روزها از وقت کاری کم شده است.` })
   return out
 }
+
+// ── the office directive (sections 14 and 17): time by priority class, the base plan kept, the office's indicators
+export interface DMeeting extends RMeeting { priority_class?: string | null; location?: string | null; online_link?: string | null; agenda?: string | null; brief_needed?: boolean; brief_received?: boolean }
+export interface DRequest extends RRequest { requester_type?: string | null; urgent_reasons?: string[] | null; kind?: string }
+export interface DirectiveReport {
+  byClass: { key: string; hours: number; count: number }[]
+  focus: { planned: number; kept: number; pct: number | null }
+  /** share of visit minutes (staff, contractors, project reviews) inside their own band of the base plan */
+  inBand: { pct: number | null; minutes: number }
+  /** section 17 indicators, each a share (0–100) or null when there is nothing to measure */
+  indicators: { key: string; label: string; pct: number | null; n: number }[]
+  externalHours: number
+}
+
+const BAND: Record<string, string> = { staff: 'internal', contractor: 'external', project_review: 'projects' }
+
+export function directiveReport(p: Period, meetings: DMeeting[], requests: DRequest[], missions: MissionLite[], h: OfficeHours,
+  blocks: { from: string; to: string; kind: string }[]): DirectiveReport {
+  const booked = meetings.filter((m) => inPeriod(m.starts_at, p) && (m.status === 'done' || m.status === 'confirmed') && !m.all_day)
+  const len = (m: RMeeting) => mins(new Date(m.starts_at).getTime(), new Date(m.ends_at).getTime())
+  const byC = new Map<string, { hours: number; count: number }>()
+  for (const m of booked) {
+    const k = m.priority_class || 'none', x = byC.get(k) ?? { hours: 0, count: 0 }
+    x.hours += len(m) / 60; x.count++; byC.set(k, x)
+  }
+  const byClass = [...byC].map(([key, v]) => ({ key, hours: +v.hours.toFixed(1), count: v.count })).sort((a, b) => b.hours - a.hours)
+  // focused work kept free on working days that are not mission days
+  let planned = 0, kept = 0
+  const focusBlocks = blocks.filter((b) => b.kind === 'focus')
+  for (const day of daysOf(p)) {
+    const d = new Date(at(day, 12 * 60))
+    if (!h.work_days.includes(d.getDay()) || missionOn(missions, day)) continue
+    for (const b of focusBlocks) {
+      const bs = at(day, hm(b.from)), be = at(day, hm(b.to))
+      planned += (be - bs) / 60000
+      const spans = booked.map((m) => [Math.max(bs, new Date(m.starts_at).getTime()), Math.min(be, new Date(m.ends_at).getTime())] as const).filter(([a, z]) => z > a).sort((x, y) => x[0] - y[0])
+      let cur = bs, lost = 0
+      for (const [a, z] of spans) { const from = Math.max(a, cur); if (z > from) { lost += (z - from) / 60000; cur = z } }
+      kept += (be - bs) / 60000 - lost
+    }
+  }
+  // visits in their own band
+  let all = 0, inside = 0
+  for (const m of booked) {
+    const want = m.priority_class ? BAND[m.priority_class] : undefined
+    if (!want) continue
+    const s = new Date(m.starts_at).getTime(), e = new Date(m.ends_at).getTime(), day = dayKey(s)
+    all += (e - s) / 60000
+    for (const b of blocks.filter((x) => x.kind === want)) inside += Math.max(0, Math.min(e, at(day, hm(b.to))) - Math.max(s, at(day, hm(b.from)))) / 60000
+  }
+  const share = (num: number, den: number) => (den ? Math.round((num / den) * 100) : null)
+  const inP = meetings.filter((m) => inPeriod(m.starts_at, p) && m.status !== 'cancelled' && !m.all_day)
+  const reqs = requests.filter((r) => inPeriod(r.received_at, p))
+  const meetReqs = reqs.filter((r) => !r.kind || r.kind === 'meeting' || r.kind === 'session')
+  const briefed = inP.filter((m) => m.brief_needed)
+  const urgent = reqs.filter((r) => r.urgency === 'urgent')
+  const indicators = [
+    { key: 'complete', label: 'جلسات با زمان، مکان و موضوع مشخص', pct: share(inP.filter((m) => (m.location || m.online_link) && (m.agenda || m.title)).length, inP.length), n: inP.length },
+    { key: 'decided', label: 'درخواست‌های ملاقات تعیین‌تکلیف‌شده', pct: share(meetReqs.filter((r) => !['new', 'awaiting_decision'].includes(r.status) || !!r.meeting_id).length, meetReqs.length), n: meetReqs.length },
+    { key: 'typed', label: 'درخواست‌های دارای گروه مراجعه‌کننده', pct: share(reqs.filter((r) => r.requester_type).length, reqs.length), n: reqs.length },
+    { key: 'urgentWhy', label: 'درخواست‌های فوری با دلیل فوریت', pct: share(urgent.filter((r) => r.urgent_reasons?.length).length, urgent.length), n: urgent.length },
+    { key: 'brief', label: 'جلسات با مستندات دریافت‌شده پیش از جلسه', pct: share(briefed.filter((m) => m.brief_received).length, briefed.length), n: briefed.length },
+    { key: 'classed', label: 'جلسات با اولویت مشخص', pct: share(inP.filter((m) => m.priority_class).length, inP.length), n: inP.length },
+  ]
+  const externalHours = +(booked.filter((m) => m.priority_class === 'ceo_ministry' || m.priority_class === 'committee').reduce((n, m) => n + len(m), 0) / 60).toFixed(1)
+  return { byClass, focus: { planned: Math.round(planned), kept: Math.round(kept), pct: share(kept, planned) }, inBand: { pct: share(inside, all), minutes: Math.round(all) }, indicators, externalHours }
+}

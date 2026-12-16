@@ -195,3 +195,67 @@ export function weekStart(t: number): Date {
 
 /** minutes between two moments, rounded */
 export const minutesBetween = (a: number, b: number) => Math.round((b - a) / MIN)
+
+// ── the base daily plan of the office directive (bands such as focused work, internal visits, project reviews)
+export interface DayBlock { from: string; to: string; kind: string; label: string }
+
+/** the band a local moment falls in (null outside the plan) */
+export function blockAt(t: number, blocks: DayBlock[]): DayBlock | null {
+  const d = new Date(t), m = d.getHours() * 60 + d.getMinutes()
+  return blocks.find((b) => hm(b.from) <= m && m < hm(b.to)) ?? null
+}
+
+/** minutes of [s, e) inside the bands of a kind, on the span's own day */
+function minutesIn(s: number, e: number, blocks: DayBlock[], kinds: string[]): number {
+  const day = dayKey(s)
+  let n = 0
+  for (const b of blocks) {
+    if (!kinds.includes(b.kind)) continue
+    const bs = at(day, hm(b.from)), be = at(day, hm(b.to))
+    n += Math.max(0, Math.min(e, be) - Math.max(s, bs))
+  }
+  return Math.round(n / MIN)
+}
+
+/**
+ * How a proposed time sits in the base plan: a warning when it eats into focused work or the lunch break, and a note
+ * when the requester's band (internal visits, contractors …) is elsewhere. Commitments of higher priority (crisis,
+ * the CEO, missions, committees) may sit anywhere: they get no band note.
+ */
+export function blockAdvice(start: number, end: number, blocks: DayBlock[], want: string | null): { warn: string | null; note: string | null } {
+  if (!blocks.length || !(end > start)) return { warn: null, note: null }
+  const focus = minutesIn(start, end, blocks, ['focus']), rest = minutesIn(start, end, blocks, ['break'])
+  const warn = focus > 0 ? `${focus} دقیقه از بازهٔ کار متمرکز مدیریتی را می‌گیرد` : rest > 0 ? 'با وقت استراحت و ناهار هم‌پوشانی دارد' : null
+  let note: string | null = null
+  if (want) {
+    const inside = minutesIn(start, end, blocks, [want])
+    const band = blocks.filter((b) => b.kind === want)
+    if (band.length && inside < Math.round((end - start) / MIN)) note = `طبق برنامهٔ پایه، این نوع ملاقات در بازهٔ ${band.map((b) => `${b.from}–${b.to}`).join(' یا ')} است`
+  }
+  return { warn, note }
+}
+
+/** free times, those inside the wanted band first (then others that keep clear of focused work and the break) */
+export function suggestInPlan(fromMs: number, durationMin: number, meetings: TimedLite[], missions: MissionLite[], hours: OfficeHours,
+  blocks: DayBlock[], want: string | null, count = 4, excludeId?: string): { start: number; end: number; fit: boolean }[] {
+  const pool = suggestSlots(fromMs, durationMin, meetings, missions, hours, 60, 21, excludeId)
+  const fit = (x: { start: number; end: number }) => !!want && minutesIn(x.start, x.end, blocks, [want]) >= durationMin
+  const calm = (x: { start: number; end: number }) => minutesIn(x.start, x.end, blocks, ['focus', 'break']) === 0
+  const first = pool.filter(fit), then = pool.filter((x) => !fit(x) && calm(x))
+  return [...first.map((x) => ({ ...x, fit: true })), ...then.map((x) => ({ ...x, fit: false }))].slice(0, count)
+}
+
+/** a working day's plan adherence: focused-work minutes kept free, and meeting minutes that sat in their own band */
+export function dayAdherence(day: string, meetings: (TimedLite & { priority_class?: string | null })[], blocks: DayBlock[]): { focusPlanned: number; focusKept: number } {
+  const act = meetings.filter((m) => ACTIVE.has(m.status) || m.status === 'done').filter((m) => !m.all_day && dayKey(ms(m.starts_at)) === day)
+  let planned = 0, lost = 0
+  for (const b of blocks.filter((x) => x.kind === 'focus')) {
+    const bs = at(day, hm(b.from)), be = at(day, hm(b.to))
+    planned += (be - bs) / MIN
+    // the overlap of all meetings with the band, merged so two meetings at once count once
+    const spans = act.map((m) => [Math.max(bs, ms(m.starts_at)), Math.min(be, ms(m.ends_at))] as const).filter(([a, z]) => z > a).sort((x, y) => x[0] - y[0])
+    let cur = bs
+    for (const [a, z] of spans) { const from = Math.max(a, cur); if (z > from) { lost += (z - from) / MIN; cur = z } }
+  }
+  return { focusPlanned: Math.round(planned), focusKept: Math.round(planned - lost) }
+}

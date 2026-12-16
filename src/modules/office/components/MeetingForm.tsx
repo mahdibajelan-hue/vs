@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, CalendarClock, Check, CheckCircle2, Loader2, Sparkles, XCircle } from 'lucide-react'
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
-import { findConflicts, suggestSlots, type Recurrence } from '../lib/schedule'
-import { MEETING_KIND, MEETING_STATUS, REQ_KIND, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
+import { blockAdvice, findConflicts, suggestSlots, type Recurrence } from '../lib/schedule'
+import { ATTENDANCE_NEED, PRIORITY_CLASS, REVIEW_AGENDA, MEETING_KIND, MEETING_STATUS, REQ_KIND, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
 import { Attachment, Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
 import { Invitees, inviteeProblem, normPhone, rowsFrom, sameInvitees, type InviteeRow } from './Invitees'
 
@@ -31,6 +31,8 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
     all_day: base.all_day ?? false, confidential: base.confidential ?? false, free_in_mission: base.free_in_mission ?? false,
     chair: base.chair ?? '', secretary: base.secretary ?? '', agenda: base.agenda ?? '', notes: base.notes ?? '', outcome: base.outcome ?? '',
     attachment_path: base.attachment_path ?? null as string | null, change_reason: '',
+    priority_class: base.priority_class ?? '', organizer: base.organizer ?? '', attendance_need: base.attendance_need ?? '',
+    project_id: base.project_id ?? '', committee_id: base.committee_id ?? '', brief_needed: base.brief_needed ?? false, brief_received: base.brief_received ?? false,
   })
   const savedInv = useMemo(() => rowsFrom(meeting ? st.invites.filter((i) => i.meeting_id === meeting.id) : []), [st.invites, meeting])
   const [inv, setInv] = useState<InviteeRow[]>(savedInv)
@@ -56,6 +58,18 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
   const slots = useMemo(() => (!st.settings || conflicts.length === 0 ? [] : suggestSlots(Math.max(Date.now(), new Date(startsAt).setHours(0, 0, 0, 0)), Math.max(15, durMin), st.meetings, st.missions, st.settings, 4, 14, meeting?.id)),
   [conflicts.length, st.settings, st.meetings, st.missions, startsAt, durMin, meeting?.id])
   const hard = conflicts.some((c) => c.kind === 'overlap' || c.kind === 'mission')
+  // the base daily plan: staff visits, contractors and project reviews have their own bands; focused work is kept free
+  const want = f.priority_class === 'staff' ? 'internal' : f.priority_class === 'contractor' ? 'external' : f.priority_class === 'project_review' ? 'projects' : null
+  const advice = !f.all_day && startsAt && endsAt ? blockAdvice(new Date(startsAt).getTime(), new Date(endsAt).getTime(), st.settings?.day_blocks ?? [], want) : { warn: null, note: null }
+  // a meeting of higher priority that this one overlaps (section 7): the office proposes moving the lower one
+  const outranked = conflicts.filter((c) => c.kind === 'overlap' && c.id).map((c) => st.meetings.find((m) => m.id === c.id)).filter((m) => m && m.priority_class && f.priority_class
+    && PRIORITY_CLASS[m.priority_class].rank !== PRIORITY_CLASS[f.priority_class].rank)
+  const pickCommittee = (id: string) => {
+    const c = st.committees.find((x) => x.id === id)
+    setF((p) => ({ ...p, committee_id: id, ...(c ? { priority_class: p.priority_class || 'committee', title: p.title || c.title, organizer: p.organizer || (c.organizer ?? ''),
+      location: p.location || (c.location ?? ''), attendance_need: p.attendance_need || c.attendance_need } : {}) }))
+    if (c && !meeting && startsAt) set('end', toLocalInput(new Date(new Date(startsAt).getTime() + c.duration_min * 60000).toISOString()))
+  }
 
   const pick = (s: number, e: number) => { setF((p) => ({ ...p, start: toLocalInput(new Date(s).toISOString()), end: toLocalInput(new Date(e).toISOString()) })) }
   const setDuration = (m: number) => { if (startsAt) set('end', toLocalInput(new Date(new Date(startsAt).getTime() + m * 60000).toISOString())) }
@@ -67,6 +81,8 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
     all_day: f.all_day, confidential: f.confidential, free_in_mission: f.free_in_mission,
     chair: f.chair.trim() || null, secretary: f.secretary.trim() || null, agenda: f.agenda.trim() || null, notes: f.notes.trim() || null, outcome: f.outcome.trim() || null,
     attachment_path: f.attachment_path,
+    priority_class: f.priority_class || null, organizer: f.organizer.trim() || null, attendance_need: f.attendance_need || null,
+    project_id: f.project_id || null, committee_id: f.committee_id || null, brief_needed: f.brief_needed, brief_received: f.brief_received,
   })
 
   const run = async (fn: () => Promise<unknown>, done: string, close = true) => {
@@ -145,6 +161,10 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
 
       <div className="ofc-form">
         <Field label="عنوان" required wide><input className="ofc-input" value={f.title} maxLength={300} disabled={closed} onChange={(e) => set('title', e.target.value)} /></Field>
+        <Field label="اولویت (دستورالعمل)" hint={f.priority_class ? `ردهٔ ${numFa(PRIORITY_CLASS[f.priority_class].rank)} از ۸` : 'برای حل تداخل‌ها و گزارش مصرف وقت'}>
+          <select className="ofc-input" value={f.priority_class} disabled={closed} onChange={(e) => set('priority_class', e.target.value)}>
+            <option value="">تعیین نشده</option>{Object.entries(PRIORITY_CLASS).map(([k, v]) => <option key={k} value={k}>{numFa(v.rank)}. {v.fa}</option>)}
+          </select></Field>
         <Field label="نوع"><select className="ofc-input" value={f.kind} disabled={closed} onChange={(e) => set('kind', e.target.value as OfcMeeting['kind'])}>{Object.entries(MEETING_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
         <Toggle label="تمام روز" hint="رویداد یا تعهد بدون ساعت" checked={f.all_day} disabled={closed || lockedTime} onChange={(v) => set('all_day', v)} />
         <Field label="شروع" required wide><JalaliDateTimeInput label="شروع" value={f.start} onChange={(v) => {
@@ -158,6 +178,9 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
           </select></Field>
           <Field label="پایان"><JalaliDateTimeInput label="پایان" value={f.end} onChange={(v) => set('end', v)} /></Field>
         </>}
+        {!closed && advice.warn && <p className="ofc-err is-wide">برنامهٔ پایه: {advice.warn}</p>}
+        {!closed && advice.note && <p className="ofc-hint is-wide">{advice.note}</p>}
+        {!closed && outranked.length > 0 && <p className="ofc-hint is-wide">ترتیب اولویت: {outranked.map((m) => `«${m!.title}» (${PRIORITY_CLASS[m!.priority_class!].fa})`).join('، ')} در برابر این جلسه ({PRIORITY_CLASS[f.priority_class].fa}). جلسهٔ کم‌اولویت‌تر با هماهنگی طرف مقابل جابه‌جا و علت آن ثبت شود؛ هیچ جلسهٔ رسمی بدون هماهنگی لغو نشود.</p>}
         {lockedTime && <p className="ofc-hint is-wide">زمان جلسهٔ تأییدشده را فقط مجری طرح تغییر می‌دهد؛ از «درخواست جابه‌جایی» استفاده کنید.</p>}
         {timeChanged && meeting?.status === 'confirmed' && boss && <Field label="دلیل جابه‌جایی" required wide><input className="ofc-input" value={f.change_reason} onChange={(e) => set('change_reason', e.target.value)} /></Field>}
 
@@ -171,13 +194,30 @@ export function MeetingForm({ meeting, initial, onClose }: { meeting?: OfcMeetin
           </div>
         )}
 
+        {(f.priority_class === 'ceo_ministry' || f.priority_class === 'committee' || f.committee_id || f.organizer) && <>
+          <Field label="برگزارکننده / دعوت‌کننده"><input className="ofc-input" value={f.organizer} maxLength={200} disabled={closed} onChange={(e) => set('organizer', e.target.value)} /></Field>
+          <Field label="ضرورت حضور مجری"><select className="ofc-input" value={f.attendance_need} disabled={closed} onChange={(e) => set('attendance_need', e.target.value)}>
+            <option value="">تعیین نشده</option>{Object.entries(ATTENDANCE_NEED).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select></Field>
+        </>}
+        {(f.priority_class === 'committee' || f.committee_id) && <Field label="کارگروه / کمیته"><select className="ofc-input" value={f.committee_id} disabled={closed} onChange={(e) => pickCommittee(e.target.value)}>
+          <option value="">انتخاب کنید</option>{st.committees.filter((c) => c.active || c.id === f.committee_id).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+        </select></Field>}
+        <Field label="پروژه"><select className="ofc-input" value={f.project_id} disabled={closed} onChange={(e) => set('project_id', e.target.value)}>
+          <option value="">بدون پروژه / عمومی</option>{st.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select></Field>
         <Field label="محل"><input className="ofc-input" value={f.location} disabled={closed} onChange={(e) => set('location', e.target.value)} /></Field>
         <Field label="پیوند جلسهٔ برخط" hint="با https:// شروع شود"><input className="ofc-input" dir="ltr" value={f.online_link} disabled={closed} onChange={(e) => set('online_link', e.target.value)} /></Field>
         <Field label="رئیس جلسه" required={isSession} hint={isSession ? 'برای درخواست جلسه، پیش از تأیید لازم است' : undefined}><input className="ofc-input" value={f.chair} maxLength={160} disabled={closed} onChange={(e) => set('chair', e.target.value)} /></Field>
         <Field label="دبیر جلسه" required={isSession}><input className="ofc-input" value={f.secretary} maxLength={160} disabled={closed} onChange={(e) => set('secretary', e.target.value)} /></Field>
         {meeting?.participants && <p className="ofc-hint is-wide">شرکت‌کنندگان (یادداشت پیشین): {meeting.participants}</p>}
         <Invitees meetingId={meeting?.id} rows={inv} onChange={setInv} disabled={closed} confirmed={boss || meeting?.status === 'confirmed'} />
-        <Field label="دستور جلسه" wide><textarea className="ofc-input" rows={2} value={f.agenda} disabled={closed} onChange={(e) => set('agenda', e.target.value)} /></Field>
+        <Field label="دستور جلسه" wide>
+          <textarea className="ofc-input" rows={f.agenda.split('\n').length > 3 ? 6 : 2} value={f.agenda} disabled={closed} onChange={(e) => set('agenda', e.target.value)} />
+          {f.priority_class === 'project_review' && !closed && <button type="button" className="ofc-link" onClick={() => set('agenda', [f.agenda.trim(), ...REVIEW_AGENDA.map((x, i) => `${numFa(i + 1)}. ${x}`)].filter(Boolean).join('\n'))}>افزودن دستور جلسهٔ استاندارد پایش پروژه</button>}
+        </Field>
+        <Toggle label="خلاصه و مستندات پیش از جلسه لازم است" hint={`دفتر تا ${numFa(st.settings?.brief_hours ?? 2)} ساعت پیش از جلسه پیگیری می‌کند`} checked={f.brief_needed} disabled={closed} onChange={(v) => set('brief_needed', v)} />
+        {f.brief_needed && <Toggle label="خلاصه و مستندات دریافت شد" checked={f.brief_received} disabled={closed} onChange={(v) => set('brief_received', v)} />}
         <Toggle label="محرمانه" hint="دیگران فقط «وقت محرمانه» می‌بینند" checked={f.confidential} disabled={closed} onChange={(v) => set('confidential', v)} />
         <Toggle label="ممکن در مأموریت" hint="مثلاً جلسهٔ برخط هنگام سفر" checked={f.free_in_mission} disabled={closed} onChange={(v) => set('free_in_mission', v)} />
 

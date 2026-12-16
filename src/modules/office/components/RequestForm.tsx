@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarPlus, Check, Forward, Loader2, Send, Sparkles, X } from 'lucide-react'
+import { CalendarPlus, Check, ClipboardCheck, Forward, Loader2, Send, Sparkles, X } from 'lucide-react'
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcRequest } from '../store/useOfficeStore'
-import { findConflicts, suggestSlots } from '../lib/schedule'
-import { CHANNEL, MODE, REQUEST_STATUS, REQ_KIND, URGENCY, dateFa, dateTimeFa, fromLocalInput, isMeetingKind, timeFa, toLocalInput } from '../lib/labels'
+import { blockAdvice, findConflicts, suggestInPlan, suggestSlots } from '../lib/schedule'
+import { CHANNEL, CHECKLIST, MODE, REQUESTER_TYPE, REQUEST_STATUS, REQ_KIND, TOPIC_KIND, URGENCY, URGENT_REASON, dateFa, dateTimeFa, fromLocalInput, isMeetingKind, numFa, timeFa, toLocalInput } from '../lib/labels'
 import { Invitees, inviteeProblem, normPhone, type InviteeRow } from './Invitees'
-import { Chip, Field, HistoryList, Note, Sheet } from './ui'
+import { Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
 
 /**
  * A call, a visit request («درخواست ملاقات») or a meeting request («درخواست جلسه», with invitees, a chair and a secretary set by the office). The office manager records it and sends it to the executive for a decision;
@@ -19,6 +19,8 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
     channel: r?.channel ?? 'phone', kind: r?.kind ?? 'meeting', requester_name: r?.requester_name ?? '', requester_role: r?.requester_role ?? '',
     requester_org: r?.requester_org ?? '', requester_phone: r?.requester_phone ?? '', subject: r?.subject ?? '', details: r?.details ?? '',
     urgency: r?.urgency ?? 'normal', meeting_mode: r?.meeting_mode ?? 'in_person', proposed: toLocalInput(r?.proposed_at), duration_min: r?.duration_min ?? 30,
+    requester_type: r?.requester_type ?? '', topic_kind: r?.topic_kind ?? '', project_id: r?.project_id ?? '',
+    urgent_reasons: r?.urgent_reasons ?? [] as string[], brief_received: r?.brief_received ?? false,
   })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -40,6 +42,8 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
     requester_org: f.requester_org.trim() || null, requester_phone: f.requester_phone.trim().replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) || null,
     subject: f.subject.trim(), details: f.details.trim() || null, urgency: f.urgency as OfcRequest['urgency'], meeting_mode: f.meeting_mode as OfcRequest['meeting_mode'],
     proposed_at: f.proposed ? fromLocalInput(f.proposed) : null, duration_min: f.duration_min,
+    requester_type: f.requester_type || null, topic_kind: f.topic_kind || null, project_id: f.project_id || null,
+    urgent_reasons: f.urgency === 'urgent' ? f.urgent_reasons : [], brief_received: f.brief_received,
   })
   const run = async (fn: () => Promise<unknown>, done: string, close = true) => {
     setBusy(true); setErr(null); setOk(null)
@@ -47,6 +51,8 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
   }
   const save = (extra: Partial<OfcRequest> = {}, done = 'ذخیره شد') => {
     if (!valid) { setErr(!phoneOk ? 'شمارهٔ تلفن درست نیست' : 'نام درخواست‌کننده و موضوع را بنویسید'); return }
+    // section 10: «urgent» is kept for what the directive calls urgent, and the reason is recorded
+    if (f.urgency === 'urgent' && !f.urgent_reasons.length) { setErr('برای درخواست فوری، دست‌کم یکی از دلایل فوریت را انتخاب کنید'); return }
     return run(() => st.saveRequest({ ...(r ? { id: r.id } : {}), ...row(), ...extra }), done)
   }
 
@@ -81,6 +87,16 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
         <Field label="فوریت"><div className="ofc-seg" role="radiogroup" aria-label="فوریت">{Object.entries(URGENCY).map(([k, v]) => (
           <button key={k} type="button" role="radio" aria-checked={f.urgency === k} disabled={closed} className={f.urgency === k ? 'is-on' : ''} style={{ ['--c' as string]: v.c }} onClick={() => set('urgency', k as OfcRequest['urgency'])}>{v.fa}</button>
         ))}</div></Field>
+        {f.urgency === 'urgent' && <Field label="دلیل فوریت" wide hint="طبق دستورالعمل، فقط این موارد فوری به شمار می‌آیند"><div className="ofc-row is-wrap">{Object.entries(URGENT_REASON).map(([k, v]) => (
+          <label key={k} className={`ofc-pill ${f.urgent_reasons.includes(k) ? 'is-on' : ''}`}><input type="checkbox" disabled={closed} checked={f.urgent_reasons.includes(k)} onChange={() => set('urgent_reasons', f.urgent_reasons.includes(k) ? f.urgent_reasons.filter((x) => x !== k) : [...f.urgent_reasons, k])} />{v}</label>
+        ))}</div></Field>}
+        <Field label="گروه مراجعه‌کننده"><select className="ofc-input" value={f.requester_type} disabled={closed} onChange={(e) => set('requester_type', e.target.value)}>
+          <option value="">تعیین نشده</option>{Object.entries(REQUESTER_TYPE).map(([k, v]) => <option key={k} value={k}>{v.fa}</option>)}
+        </select></Field>
+        <Field label="پروژهٔ مرتبط"><select className="ofc-input" value={f.project_id} disabled={closed} onChange={(e) => set('project_id', e.target.value)}>
+          <option value="">بدون پروژه / عمومی</option>{st.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select></Field>
+        <TypeAdvice type={f.requester_type} projectId={f.project_id} />
         {meet && <>
           <Field label={f.kind === 'session' ? 'نحوهٔ برگزاری' : 'نحوهٔ ملاقات'}><select className="ofc-input" value={f.meeting_mode} disabled={closed} onChange={(e) => set('meeting_mode', e.target.value as OfcRequest['meeting_mode'])}>{Object.entries(MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
           <Field label="روز و ساعت درخواستی" wide hint={closed || r?.meeting_id ? undefined : 'مسئول دفتر یا مجری طرح پیش از تأیید می‌تواند روز و ساعت را اصلاح کند'}>
@@ -88,13 +104,32 @@ export function RequestForm({ request, onClose, onOpenMeeting }: { request?: Ofc
               : <JalaliDateTimeInput label="روز و ساعت درخواستی" value={f.proposed} onChange={(v) => set('proposed', v)} />}
           </Field>
           {r?.proposed_at && f.proposed && toLocalInput(r.proposed_at) !== f.proposed && <p className="ofc-hint is-wide">زمان پیشین: {dateTimeFa(r.proposed_at)} — با «ذخیره» یا «پذیرش و تعیین وقت» زمان تازه ثبت می‌شود.</p>}
-          <Field label="مدت لازم"><select className="ofc-input" value={f.duration_min} disabled={closed} onChange={(e) => set('duration_min', Number(e.target.value))}>{[15, 30, 45, 60, 90, 120, 180].map((m) => <option key={m} value={m}>{m} دقیقه</option>)}</select></Field>
+          <Field label="ماهیت موضوع" hint={f.topic_kind ? `مدت پیشنهادی دستورالعمل: ${numFa(TOPIC_KIND[f.topic_kind].min)} تا ${numFa(TOPIC_KIND[f.topic_kind].max)} دقیقه` : undefined}>
+            <select className="ofc-input" value={f.topic_kind} disabled={closed} onChange={(e) => { const k = e.target.value; setF((p) => ({ ...p, topic_kind: k, ...(k ? { duration_min: TOPIC_KIND[k].max } : {}) })) }}>
+              <option value="">تعیین نشده</option>{Object.entries(TOPIC_KIND).map(([k, v]) => <option key={k} value={k}>{v.fa}</option>)}
+            </select></Field>
+          <Toggle label="خلاصهٔ موضوع و مستندات دریافت شد" hint="برای موضوعات اجرایی، قراردادی و مالی پیش از جلسه لازم است" checked={f.brief_received} disabled={closed} onChange={(v) => set('brief_received', v)} />
+          <Field label="مدت لازم"><select className="ofc-input" value={f.duration_min} disabled={closed} onChange={(e) => set('duration_min', Number(e.target.value))}>{[10, 15, 20, 30, 45, 60, 90, 120, 180].map((m) => <option key={m} value={m}>{m} دقیقه</option>)}</select></Field>
         </>}
       </div>
       {r && (r.decision_note || r.referred_to) && <p className="ofc-hint">{r.referred_to ? `ارجاع به: ${r.referred_to} · ` : ''}{r.decision_note}</p>}
       {r && <><p className="ofc-hint">وضعیت: <Chip label={REQUEST_STATUS[r.status].fa} c={REQUEST_STATUS[r.status].c} /></p><HistoryList recordId={r.id} /></>}
     </Sheet>
   )
+}
+
+/** what the directive says for this group of visitors (section 3), with the next review meeting of the project */
+function TypeAdvice({ type, projectId }: { type: string; projectId: string }) {
+  const st = useOfficeStore()
+  const next = projectId ? st.meetings.filter((m) => m.project_id === projectId && m.priority_class === 'project_review' && ['pending', 'confirmed'].includes(m.status) && new Date(m.starts_at).getTime() > Date.now())
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0] : undefined
+  const text = type === 'staff' ? 'پیش از اختصاص وقت بررسی شود که موضوع در اختیار مدیر واحد یا مدیر پروژه قابل حل نیست. موضوعات روتین ۱۰ تا ۱۵ دقیقه، در بازهٔ ملاقات‌های داخلی.'
+    : type === 'contractor' || type === 'consultant' ? 'نام، سمت، شرکت، پروژه، تلفن و هدف دقیق ثبت شود؛ حضور مدیر پروژه یا کارشناس مسئول هماهنگ شود. مدت استاندارد ۲۰ تا ۳۰ دقیقه. ملاقات قراردادی یا مالی بدون خلاصه و مستندات برنامه‌ریزی نشود. دربارهٔ نتیجهٔ مذاکره به مراجعه‌کننده وعده داده نشود.'
+    : type === 'vendor' ? 'نمایندگان فروشندگان ابتدا به واحد یا مسئول تخصصی مربوط هدایت شوند، مگر با نظر مجری طرح.'
+    : type === 'senior' ? 'اولویت بالا: تاریخ، ساعت، محل، برگزارکننده، دستور جلسه و ضرورت حضور مجری ثبت و تداخل‌ها بی‌درنگ به مجری طرح اعلام شود.'
+    : ''
+  if (!text && !next) return null
+  return <p className="ofc-hint is-wide ofc-advice">{text}{next && <><br /><b>جلسهٔ پایش این پروژه:</b> {next.code} · {dateTimeFa(next.starts_at)} — اگر موضوع در آن جلسه قابل طرح است، وقت جداگانه لازم نیست.</>}</p>
 }
 
 function ReferBox({ onSave, onCancel }: { onSave: (to: string, note: string) => void; onCancel: () => void }) {
@@ -118,11 +153,14 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
   const st = useOfficeStore()
   const session = request.kind === 'session'
   const dur = request.duration_min || 30
+  const want = request.topic_kind === 'review' ? 'projects' : request.requester_type ? REQUESTER_TYPE[request.requester_type]?.block ?? null : null
+  const blocks = st.settings?.day_blocks ?? []
+  // the requested time when there is one; otherwise the first free time in the requester's band of the base plan
   const first = useMemo(() => {
     if (request.proposed_at && new Date(request.proposed_at).getTime() > Date.now()) return new Date(request.proposed_at).getTime()
-    const s = st.settings ? suggestSlots(Date.now(), dur, st.meetings, st.missions, st.settings, 1)[0] : undefined
+    const s = st.settings ? (suggestInPlan(Date.now(), dur, st.meetings, st.missions, st.settings, blocks, want, 1)[0] ?? suggestSlots(Date.now(), dur, st.meetings, st.missions, st.settings, 1)[0]) : undefined
     return s?.start ?? Date.now() + 86400000
-  }, [request.proposed_at, dur, st.settings, st.meetings, st.missions])
+  }, [request.proposed_at, dur, st.settings, st.meetings, st.missions, blocks, want])
   const [s, setS] = useState(toLocalInput(new Date(first).toISOString()))
   const [location, setLocation] = useState('')
   const [link, setLink] = useState('')
@@ -134,16 +172,30 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
   const boss = st.role === 'executive' || st.role === 'admin'
   const startIso = fromLocalInput(s), endIso = startIso ? new Date(new Date(startIso).getTime() + dur * 60000).toISOString() : ''
   const conflicts = useMemo(() => (st.settings && startIso ? findConflicts({ starts_at: startIso, ends_at: endIso }, st.meetings, st.missions, st.settings) : []), [st.settings, st.meetings, st.missions, startIso, endIso])
-  const slots = useMemo(() => (st.settings ? suggestSlots(Date.now(), dur, st.meetings, st.missions, st.settings, 4) : []), [st.settings, st.meetings, st.missions, dur])
+  const slots = useMemo(() => (st.settings ? suggestInPlan(Date.now(), dur, st.meetings, st.missions, st.settings, blocks, want, 4) : []), [st.settings, st.meetings, st.missions, dur, blocks, want])
+  const advice = startIso ? blockAdvice(new Date(startIso).getTime(), new Date(endIso).getTime(), blocks, want) : { warn: null, note: null }
+  // the ten questions of section 16: the system answers what it can, the office ticks the rest
+  const auto: Record<string, boolean> = {
+    details: request.requester_name.trim().length >= 2 && request.subject.trim().length >= 2 && (!!request.requester_phone || !!request.requester_org),
+    no_mission: !conflicts.some((c) => c.kind === 'mission'), no_focus: !advice.warn,
+    duration: !request.topic_kind || (dur >= TOPIC_KIND[request.topic_kind].min && dur <= TOPIC_KIND[request.topic_kind].max),
+    buffer: !conflicts.some((c) => c.kind === 'overlap' || c.kind === 'buffer'), calendar: true,
+  }
+  const [ticks, setTicks] = useState<Record<string, boolean>>({ ...(request.checklist ?? {}), brief: request.brief_received || !!request.checklist?.brief })
+  const answer = (k: string) => (k in auto ? auto[k] : !!ticks[k])
+  const open = CHECKLIST.filter((c) => !answer(c.k))
   const create = async () => {
     if (session && (!chair.trim() || !secretary.trim())) { setErr('رئیس جلسه و دبیر جلسه را مشخص کنید'); return }
+    if (open.length && !window.confirm(`${numFa(open.length)} پرسش از چک‌لیست پیش از تأیید ملاقات پاسخ مثبت ندارد:\n• ${open.map((c) => c.fa).join('\n• ')}\n\nبا این حال جلسه ساخته شود؟`)) return
     const list = inv.map((r) => ({ ...r, phone: normPhone(r.phone) }))
     const invErr = inviteeProblem(list)
     if (invErr) { setErr(invErr); return }
     setBusy(true); setErr(null)
     try {
       // the request's own edits (the corrected day and time among them) are kept before it becomes a meeting
-      await st.saveRequest({ id: request.id, kind: request.kind, proposed_at: request.proposed_at, duration_min: request.duration_min, meeting_mode: request.meeting_mode, subject: request.subject, details: request.details })
+      await st.saveRequest({ id: request.id, kind: request.kind, proposed_at: request.proposed_at, duration_min: request.duration_min, meeting_mode: request.meeting_mode, subject: request.subject, details: request.details,
+        requester_type: request.requester_type, topic_kind: request.topic_kind, project_id: request.project_id, urgent_reasons: request.urgent_reasons, brief_received: request.brief_received || !!ticks.brief,
+        checklist: Object.fromEntries(CHECKLIST.map((c) => [c.k, answer(c.k)])) })
       const id = await st.requestToMeeting(request.id, startIso, endIso, undefined, location.trim() || undefined, link.trim() || undefined)
       if (chair.trim() || secretary.trim()) await st.saveMeeting({ id, chair: chair.trim() || null, secretary: secretary.trim() || null })
       if (list.length) await st.saveInvites([id], list.map((r) => ({ name: r.name.trim(), phone: r.phone, user_id: r.user_id })))
@@ -156,9 +208,20 @@ function ConvertBox({ request, onDone, onCancel }: { request: OfcRequest; onDone
       {request.proposed_at && <small>روز و ساعت درخواستی: {dateTimeFa(request.proposed_at)} — در صورت نیاز اصلاح کنید.</small>}
       <Field label="شروع" required><JalaliDateTimeInput value={s} onChange={setS} /></Field>
       {conflicts.length > 0 && <p className="ofc-err">{conflicts.map((c) => c.title).join('؛ ')}</p>}
-      <div className="ofc-slots"><span><Sparkles size={13} aria-hidden /> وقت‌های آزاد:</span>{slots.map((x) => (
-        <button key={x.start} type="button" className="ofc-slot" onClick={() => setS(toLocalInput(new Date(x.start).toISOString()))}>{dateFa(x.start)} <b>{timeFa(x.start)}</b></button>
+      {advice.warn && <p className="ofc-err">برنامهٔ پایه: {advice.warn}</p>}
+      {advice.note && <p className="ofc-hint">{advice.note}</p>}
+      <div className="ofc-slots"><span><Sparkles size={13} aria-hidden /> وقت‌های آزاد{want ? ' (اول در بازهٔ مناسب برنامهٔ پایه)' : ''}:</span>{slots.map((x) => (
+        <button key={x.start} type="button" className={`ofc-slot ${x.fit ? 'is-fit' : ''}`} onClick={() => setS(toLocalInput(new Date(x.start).toISOString()))}>{dateFa(x.start)} <b>{timeFa(x.start)}</b></button>
       ))}</div>
+      <details className="ofc-check" open={open.length > 0}>
+        <summary><ClipboardCheck size={14} aria-hidden /> چک‌لیست پیش از تأیید ملاقات — {open.length ? `${numFa(open.length)} مورد باز` : 'کامل'}</summary>
+        <ul>{CHECKLIST.map((c) => (
+          <li key={c.k} className={answer(c.k) ? 'is-ok' : ''}>
+            <label><input type="checkbox" checked={answer(c.k)} disabled={c.k in auto} onChange={(e) => setTicks((t) => ({ ...t, [c.k]: e.target.checked }))} />{c.fa}</label>
+            {c.k in auto && <small>{auto[c.k] ? 'بررسی خودکار' : 'بررسی خودکار: نیاز به اصلاح'}</small>}
+          </li>
+        ))}</ul>
+      </details>
       {request.meeting_mode === 'online'
         ? <Field label="پیوند جلسهٔ برخط"><input className="ofc-input" dir="ltr" value={link} onChange={(e) => setLink(e.target.value)} /></Field>
         : <Field label="محل"><input className="ofc-input" value={location} onChange={(e) => setLocation(e.target.value)} /></Field>}
