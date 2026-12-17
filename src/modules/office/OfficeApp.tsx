@@ -109,7 +109,8 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
           : !st.settings ? null
           : tab === 'dash' ? <DashboardPage onOpen={openRec} onNew={newRec} onTab={setTab} />
           : tab === 'requests' ? <RequestsPage onOpen={(id) => openRec('request', id)} onNew={() => newRec('request')} />
-          : tab === 'meetings' ? <MeetingsPage focusDay={focusDay} onOpen={(id) => openRec('meeting', id)} onNew={(iso) => setOpen({ kind: 'meeting', initial: iso ? { starts_at: iso, ends_at: new Date(new Date(iso).getTime() + 3600000).toISOString() } : undefined })} />
+          : tab === 'meetings' ? <MeetingsPage focusDay={focusDay} onOpen={(id) => openRec('meeting', id)} onRequest={(id) => openRec('request', id)}
+            onNew={(iso, extra) => setOpen({ kind: 'meeting', initial: iso || extra ? { ...(iso ? { starts_at: iso, ends_at: new Date(new Date(iso).getTime() + 3600000).toISOString() } : {}), ...extra } : undefined })} />
           : tab === 'committees' ? <CommitteesPage onOpenMeeting={(id) => { const m = st.meetings.find((x) => x.id === id); setTab('meetings'); if (m) setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }} />
           : tab === 'items' ? <ItemsPage onOpen={(id) => openRec('item', id)} onNew={() => newRec('item')} />
           : tab === 'reports' ? <ReportsPage />

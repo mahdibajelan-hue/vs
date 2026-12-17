@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { CalendarSearch, ChevronLeft, ChevronRight, FileSpreadsheet, Lock, Plane, Plus, Printer, Repeat } from 'lucide-react'
 import { JALALI_MONTHS, jalaliMonthLength, jalaliToIso, toJalali } from '../../../lib/jalali'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
+import { useReviewCoverage } from '../components/Directive'
 import { at, conflictPairs, dayKey, hm, missionOn, weekStart } from '../lib/schedule'
-import { MEETING_KIND, MEETING_STATUS, dateFa, kindColor, numFa, spanFa, timeFa } from '../lib/labels'
+import { BLOCK_KIND, MEETING_KIND, MEETING_STATUS, REQUESTER_TYPE, dateFa, isMeetingKind, kindColor, numFa, spanFa, timeFa } from '../lib/labels'
 import { exportExcel, printAgenda, printTable } from '../lib/officeExport'
 import { Chip, EmptyArt } from '../components/ui'
 
@@ -14,7 +15,8 @@ const HOUR_PX = 52
 const narrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches
 
 /** «جلسات و تقویم»: the executive's Jalali calendar (day, week, month) and the searchable list of meetings */
-export function MeetingsPage({ onOpen, onNew, focusDay }: { onOpen: (id: string) => void; onNew: (startIso?: string) => void; focusDay?: string | null }) {
+type NewMeeting = (startIso?: string, extra?: Partial<OfcMeeting>) => void
+export function MeetingsPage({ onOpen, onNew, onRequest, focusDay }: { onOpen: (id: string) => void; onNew: NewMeeting; onRequest?: (id: string) => void; focusDay?: string | null }) {
   const st = useOfficeStore()
   const [view, setView] = useState<View>(() => (narrow() ? 'day' : 'week'))
   const [anchor, setAnchor] = useState<number>(() => Date.now())
@@ -88,8 +90,11 @@ export function MeetingsPage({ onOpen, onNew, focusDay }: { onOpen: (id: string)
       <div className="ofc-slide" key={`${view}-${anchor}`} data-dir={dir}>
       {view === 'month' ? <MonthGrid anchor={anchor} meetings={st.meetings} onDay={(d) => { setAnchor(at(d, 9 * 60)); setView('day') }} />
         : view === 'list' ? <MeetingList rows={visible} clash={clashIds} onOpen={onOpen} />
-        : <TimeGrid days={days} meetings={st.meetings} clash={clashIds} onOpen={onOpen} onNew={onNew} />}
+        : <TimeGrid days={days} meetings={st.meetings} clash={clashIds} onOpen={onOpen} onNew={onNew} onRequest={onRequest} />}
       </div>
+      {view !== 'list' && view !== 'month' && (settings.day_blocks ?? []).length > 0 && (
+        <p className="ofc-legend is-plan"><b>برنامهٔ پایهٔ روز:</b>{[...new Map((settings.day_blocks ?? []).map((b) => [b.kind, b])).values()].map((b) => <span key={b.kind}><i style={{ background: BLOCK_KIND[b.kind]?.c ?? '#94a3b8' }} />{BLOCK_KIND[b.kind]?.fa ?? b.label}</span>)}<span className="ofc-legend-note">نوارهای کم‌رنگ تقویم؛ روی هر نوار هم می‌شود جلسه گذاشت</span></p>
+      )}
       <p className="ofc-legend">{Object.entries(MEETING_KIND).map(([k, v]) => <span key={k}><i style={{ background: kindColor(k) }} />{v}</span>)}<span><i className="is-pending" />منتظر تأیید</span><span><i className="is-done" />برگزار شد</span><span><i className="is-clash" />تداخل</span><span><Plane size={12} aria-hidden /> مأموریت</span></p>
     </section>
   )
@@ -115,10 +120,44 @@ function lanes(list: OfcMeeting[]): Map<string, { lane: number; of: number }> {
   return out
 }
 
-function TimeGrid({ days, meetings, clash, onOpen, onNew }: { days: string[]; meetings: OfcMeeting[]; clash: Set<string>; onOpen: (id: string) => void; onNew: (iso?: string) => void }) {
+/** the meeting class a band of the base plan stands for, so a meeting made by clicking inside the band starts with it */
+const BAND_CLASS: Record<string, string> = { internal: 'staff', external: 'contractor', projects: 'project_review' }
+
+function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: string[]; meetings: OfcMeeting[]; clash: Set<string>; onOpen: (id: string) => void; onNew: NewMeeting; onRequest?: (id: string) => void }) {
   const st = useOfficeStore()
   const s = st.settings!
   const today = dayKey(Date.now())
+  const blocks = s.day_blocks ?? []
+  const coverage = useReviewCoverage()
+  // who is waiting for which band: open meeting requests by requester group, and projects still owed a review this month
+  const waiting = useMemo(() => {
+    const by: Record<string, { id: string; name: string; sub: string; project?: boolean }[]> = {}
+    for (const r of st.requests) {
+      if (!(r.status === 'new' || r.status === 'awaiting_decision') || r.meeting_id || !isMeetingKind(r.kind)) continue
+      const band = r.topic_kind === 'review' ? 'projects' : r.requester_type ? REQUESTER_TYPE[r.requester_type]?.block ?? null : null
+      if (band) (by[band] ??= []).push({ id: r.id, name: r.requester_name, sub: [r.requester_org, r.subject].filter(Boolean).join(' · ') })
+    }
+    for (const p of coverage.rows) if (!p.ok && !p.next) (by.projects ??= []).push({ id: p.id, name: p.name, sub: 'پایش این ماه هنوز برنامه‌ریزی نشده', project: true })
+    return by
+  }, [st.requests, coverage.rows])
+  // the waiting names sit on the next occurrence of their band only, not on every day of the week
+  const nextBand = useMemo(() => {
+    const out: Record<string, string> = {}, now = Date.now()
+    for (const d of days) {
+      if (!s.work_days.includes(new Date(at(d, 0)).getDay()) || missionOn(st.missions, d)) continue
+      for (const b of blocks) if (!out[b.kind] && at(d, hm(b.to)) > now) out[b.kind] = `${d}|${b.from}`
+    }
+    return out
+  }, [days, blocks, s.work_days, st.missions])
+  // the line under a meeting's title: its project, else the person who asked for it, else the participants
+  const whoOf = (m: OfcMeeting) => {
+    if (m.confidential) return ''
+    const p = m.project_id ? st.projects.find((x) => x.id === m.project_id)?.name : null
+    if (p) return p
+    const r = m.request_id ? st.requests.find((x) => x.id === m.request_id) : null
+    if (r) return [r.requester_name, r.requester_org].filter(Boolean).join('، ')
+    return m.participants ?? ''
+  }
   const inDays = meetings.filter((m) => m.status !== 'cancelled' && days.includes(dayKey(new Date(m.starts_at))))
   let first = Math.min(hm(s.day_start) - 60, 7 * 60), last = Math.max(hm(s.day_end) + 60, 18 * 60)
   for (const m of inDays) if (!m.all_day) { const a = new Date(m.starts_at), b = new Date(m.ends_at); first = Math.min(first, a.getHours() * 60); last = Math.max(last, b.getHours() * 60 + (b.getMinutes() ? 60 : 0)) }
@@ -152,12 +191,37 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew }: { days: string[]; me
           return (
             <div key={d} className={`ofc-cal-col ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''}`} style={{ height: hours.length * HOUR_PX }}
               onClick={(e) => {
-                if ((e.target as HTMLElement).closest('.ofc-ev')) return
+                if ((e.target as HTMLElement).closest('.ofc-ev, .ofc-band-who')) return
                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-                const min = first + Math.floor(((e.clientY - r.top) / HOUR_PX) * 2) * 30
-                onNew(new Date(at(d, min)).toISOString())
+                const min = first + Math.floor(((e.clientY - r.top) / HOUR_PX) * 4) * 15
+                // a click inside a band starts a meeting of that band's kind
+                const band = off ? null : blocks.find((b) => hm(b.from) <= min && min < hm(b.to))
+                const cls = band ? BAND_CLASS[band.kind] : undefined
+                onNew(new Date(at(d, min)).toISOString(), cls ? { priority_class: cls as OfcMeeting['priority_class'] } : undefined)
               }}>
               {!off && <div className="ofc-cal-work" style={{ top: ((ws - first) / 60) * HOUR_PX, height: ((we - ws) / 60) * HOUR_PX }} />}
+              {/* the base plan: faint bands with their name; meetings sit on top of them */}
+              {!off && !mi && blocks.map((b) => {
+                const top = ((hm(b.from) - first) / 60) * HOUR_PX, h = ((hm(b.to) - hm(b.from)) / 60) * HOUR_PX
+                if (h <= 0) return null
+                const k = BLOCK_KIND[b.kind], names = nextBand[b.kind] === `${d}|${b.from}` ? waiting[b.kind] ?? [] : []
+                const roomy = h >= 40, shown = names.slice(0, roomy ? (days.length === 1 ? 8 : 3) : 0)
+                return (
+                  <div key={b.from + b.kind} className={`ofc-band is-${b.kind}`} style={{ top, height: h, ['--bc' as string]: k?.c ?? '#94a3b8' }}
+                    title={`${b.label || k?.fa || ''} · ${numFa(b.from)} تا ${numFa(b.to)}${names.length ? `\nدر انتظار نوبت: ${names.map((n) => n.name).join('، ')}` : ''}`}>
+                    {h >= 15 && <span className="ofc-band-l"><b>{days.length === 1 ? b.label || k?.fa : k?.fa ?? b.label}</b>{h >= 26 && <small>{numFa(b.from)}–{numFa(b.to)}</small>}</span>}
+                    {shown.length > 0 && <span className="ofc-band-who">
+                      {shown.map((n) => (
+                        <button key={n.id} type="button" title={n.sub}
+                          onClick={(e) => { e.stopPropagation(); if (n.project) onNew(new Date(at(d, hm(b.from))).toISOString(), { project_id: n.id, priority_class: 'project_review', title: `پایش پروژهٔ ${n.name}` }); else onRequest?.(n.id) }}>
+                          {n.name}
+                        </button>
+                      ))}
+                      {names.length > shown.length && <em>+{numFa(names.length - shown.length)}</em>}
+                    </span>}
+                  </div>
+                )
+              })}
               {d === today && nowMin >= first && nowMin <= last && <div className="ofc-cal-now" style={{ top: ((nowMin - first) / 60) * HOUR_PX }} />}
               {list.map((m) => {
                 const a = new Date(m.starts_at), b = new Date(m.ends_at)
@@ -170,6 +234,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew }: { days: string[]; me
                     onClick={() => onOpen(m.id)} title={`${m.title} · ${spanFa(m.starts_at, m.ends_at)}`}>
                     <b>{m.confidential && <Lock size={10} aria-hidden />}{m.series_id && <Repeat size={10} aria-hidden />}{m.title}</b>
                     {h > 34 && <small>{timeFa(m.starts_at)}–{timeFa(m.ends_at)}{m.location ? ` · ${m.location}` : ''}</small>}
+                    {h > 50 && whoOf(m) && <small className="ofc-ev-who">{whoOf(m)}</small>}
                   </button>
                 )
               })}
