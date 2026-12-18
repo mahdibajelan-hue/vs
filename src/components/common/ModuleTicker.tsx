@@ -3,7 +3,7 @@ import { ChevronUp, Megaphone, Pause, Play } from 'lucide-react'
 import { useNotificationStore } from '../../store/useNotificationStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
 import { PROJECT_SCOPED_MODULES, type ModuleKey } from '../../store/useModuleStore'
-import { useDeepLinkStore } from '../../store/useDeepLinkStore'
+import { openNotification, openWork } from './openHeadline'
 import { useInboxStore } from '../../modules/inbox/store/useInboxStore'
 import { SOURCE_MODULE } from '../../modules/inbox/types'
 import { useTickerFeed, type Head } from './tickerFeed'
@@ -13,18 +13,10 @@ export const TICKER_H = 34
 const same = (a: ModuleKey, b: ModuleKey) => a === b || (['issues', 'taskissue'].includes(a) && ['issues', 'taskissue'].includes(b))
 const HIDE_KEY = 'rasta.ticker.hidden'
 
-/** a headline about one issue or risk opens that record in its module; anything else opens the notifications panel */
-function openNote(n: { id: string; module: ModuleKey; title: string; recordId?: string }) {
-  const record = n.recordId && /^(im|nq|rm|rq)-/.test(n.id) && !/DEC-/.test(n.title) ? n.recordId : null
-  const target = n.module === 'taskissue' ? 'issues' : n.module
-  if (record && (target === 'issues' || target === 'risk')) useDeepLinkStore.getState().request({ module: target, recordId: record })
-  else useInboxStore.getState().setOpen(true, null, 'notes')
-}
-
 /** the important things of a module for the signed-in person: work waiting for them and the system's alerts */
 export function useHeadlines(module: ModuleKey | null): Head[] {
   const notes = useNotificationStore((s) => s.items), projectOf = useNotificationStore((s) => s.projectOf)
-  const work = useInboxStore((s) => s.items), setOpen = useInboxStore((s) => s.setOpen)
+  const work = useInboxStore((s) => s.items)
   const projectId = useProjectContextStore((s) => s.projectId)
   const feeds = useTickerFeed((s) => s.feeds)
   return useMemo(() => {
@@ -36,18 +28,18 @@ export function useHeadlines(module: ModuleKey | null): Head[] {
     const inProject = (pid: string | null | undefined) => !projectId || (pid ? pid === projectId : !strict)
     for (const w of work) {
       if (!same(SOURCE_MODULE[w.source], module) || !inProject(w.projectId)) continue
-      out.push({ id: `w:${w.key}`, text: w.title, sub: [w.sub, !projectId ? w.projectName : ''].filter(Boolean).join(' · '), tone: w.urgent ? 'bad' : 'warn', open: () => setOpen(true, w.key, 'inbox') })
+      out.push({ id: `w:${w.key}`, text: w.title, sub: [w.sub, !projectId ? w.projectName : ''].filter(Boolean).join(' · '), tone: w.urgent ? 'bad' : 'warn', open: () => openWork(w) })
     }
     for (const n of notes) {
       if (!same(n.module, module) || !inProject(projectOf[n.id])) continue
-      out.push({ id: `n:${n.id}`, text: n.title, sub: n.body, tone: n.severity === 'warn' ? 'bad' : n.severity === 'action' ? 'warn' : 'info', open: () => openNote(n) })
+      out.push({ id: `n:${n.id}`, text: n.title, sub: n.body, tone: n.severity === 'warn' ? 'bad' : n.severity === 'action' ? 'warn' : 'info', open: () => openNotification(n) })
     }
     // what the open module published for its own bar (e.g. quality control's CAPA cases)
     const feed = feeds[module]
     if (feed && projectId && feed.projectId === projectId) out.push(...feed.heads)
     const rank = { bad: 0, warn: 1, info: 2 }
     return out.sort((a, b) => rank[a.tone] - rank[b.tone]).slice(0, 30)
-  }, [module, notes, projectOf, work, projectId, setOpen, feeds])
+  }, [module, notes, projectOf, work, projectId, feeds])
 }
 
 /** whether the bar is shown for this module (it has something to say and was not folded away) */
@@ -67,7 +59,14 @@ export function ModuleTicker({ heads, onFold }: { heads: Head[]; onFold: () => v
   const track = useRef<HTMLDivElement>(null)
   const [paused, setPaused] = useState(false), [secs, setSecs] = useState(40)
   useLayoutEffect(() => { const el = track.current; if (el) setSecs(Math.max(18, el.scrollWidth / 2 / 55)) }, [heads]) // a steady 55 px per second whatever the length
-  useEffect(() => { void useInboxStore.getState().refreshIfStale() }, [])
+  // what was done leaves the bar: the waiting work and the notifications are read again every minute and on return to the tab
+  useEffect(() => {
+    const again = () => { void useInboxStore.getState().refreshIfStale(); void useNotificationStore.getState().refreshIfStale() }
+    again()
+    const t = setInterval(again, 61000), vis = () => { if (document.visibilityState === 'visible') again() }
+    document.addEventListener('visibilitychange', vis)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis) }
+  }, [])
   const row = (dup: boolean) => heads.map((h) => (
     <button key={`${dup ? 'd' : ''}${h.id}`} type="button" className={`mtk-item is-${h.tone}`} onClick={h.open} tabIndex={dup ? -1 : 0} aria-hidden={dup || undefined} title={h.sub || undefined}>
       <i aria-hidden /><b>{h.text}</b>{h.sub && <span>{h.sub}</span>}

@@ -48,8 +48,8 @@ export function CrossingsPage() {
         ) : (
           <ul className="m-0 list-none border-t p-0" style={{ borderColor: 'var(--la-line)' }}>
             {shown.map(({ c, st }) => (
-              <li key={c.id}>
-                <button className="la-row" aria-pressed={selectedCrossingId === c.id} onClick={() => selectCrossing(c.id)}>
+              <li key={c.id} data-rec={c.id}>
+                <button className="la-row" data-rec-open="" aria-pressed={selectedCrossingId === c.id} onClick={() => selectCrossing(c.id)}>
                   <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: CROSSING[c.crossingType].color }} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] font-bold">{CROSSING[c.crossingType].label}{c.name ? ` · ${c.name}` : ''} <span className="la-km la-eyebrow">KM {fmtKm(c.km)}</span></span>

@@ -87,7 +87,7 @@ export function DataTable<T>({ cols, rows, rowKey, onRow, empty = 'موردی ن
         })}</tr></thead>
         <tbody>
           {sorted.length === 0 ? <tr><td colSpan={cols.length} className="fn-empty">{empty}</td></tr> : sorted.map((r) => (
-            <tr key={rowKey(r)} className={onRow ? 'click' : ''} {...pressable(onRow ? () => onRow(r) : undefined, { row: true })}>{cols.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.render(r)}</td>)}</tr>
+            <tr key={rowKey(r)} data-rec={rowKey(r)} data-rec-open={onRow ? '' : undefined} className={onRow ? 'click' : ''} {...pressable(onRow ? () => onRow(r) : undefined, { row: true })}>{cols.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.render(r)}</td>)}</tr>
           ))}
         </tbody>
         {foot && sorted.length > 0 && <tfoot><tr>{cols.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.foot ?? ''}</td>)}</tr></tfoot>}

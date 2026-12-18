@@ -42,7 +42,7 @@ export function EngMyTasks({ m, projectId }: { m: EpcModel; projectId: string })
           {shown.map((t) => {
             const row = byId.get(t.docId); if (!row) return null
             return (
-              <div key={t.id} className={`mt-task${t.urgent ? ' urgent' : ''}`} style={{ display: 'grid', gap: 6, cursor: 'default' }}>
+              <div key={t.id} data-rec={t.id.split(':').join(' ')} className={`mt-task${t.urgent ? ' urgent' : ''}`} style={{ display: 'grid', gap: 6, cursor: 'default' }}>
                 <span className="mt-task-k">{TASK_KIND_LABEL_FA[t.kind]}{t.blocking ? ' · مانع اجرا' : ''}{t.critical ? ' · بحرانی' : ''}</span>
                 <b style={{ overflowWrap: 'anywhere' }}>{t.title}</b>
                 <small style={{ overflowWrap: 'anywhere' }}>{t.sub}{t.overdueDays > 0 ? ` · ${fa(t.overdueDays)} روز معوق` : ''}</small>

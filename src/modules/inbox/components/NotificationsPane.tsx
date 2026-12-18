@@ -1,13 +1,11 @@
 import { useMemo } from 'react'
 import { BellRing, ChevronLeft, PartyPopper } from 'lucide-react'
-import { useDeepLinkStore } from '../../../store/useDeepLinkStore'
-import { useModuleStore } from '../../../store/useModuleStore'
+import { openNotification } from '../../../components/common/openHeadline'
 import { useNotificationStore, type AppNotification } from '../../../store/useNotificationStore'
 import { useInboxStore } from '../store/useInboxStore'
 
 const SOURCE_LABEL: Record<string, string> = { missions: 'مأموریت‌ها', issues: 'مدیریت مسائل', risk: 'مدیریت ریسک', finance: 'مدیریت مالی', landacq: 'تحصیل اراضی', change: 'مدیریت تغییرات', material: 'کنترل متریال', execution: 'مدیریت اجرا', supervision: 'حضور و غیاب نظارت' }
 const SEV = { warn: { color: '#fb7185', label: 'هشدار' }, action: { color: '#38bdf8', label: 'نیازمند اقدام' }, info: { color: '#94a3b8', label: 'اطلاع' } } as const
-const DEEP = new Set(['issues', 'risk', 'missions', 'change', 'office'])
 
 /** The system messages that used to live in the bell at the top of every page. */
 export function NotificationsPane() {
@@ -21,8 +19,7 @@ export function NotificationsPane() {
   }, [items])
   const go = (n: AppNotification) => {
     setOpen(false)
-    if (n.recordId && DEEP.has(n.module)) useDeepLinkStore.getState().request({ module: n.module as 'issues' | 'risk' | 'missions' | 'change' | 'office', recordId: n.recordId })
-    useModuleStore.getState().enterModule(n.module)
+    openNotification(n)
   }
   if (!loaded) return <p className="ib-muted ib-pad">در حال بارگذاری…</p>
   if (items.length === 0) return <div className="ib-empty tall"><PartyPopper size={34} /><b>🎉 اعلان تازه‌ای ندارید</b><span>هشدار دیرکرد، تشدید و پیام‌های سیستم اینجا جمع می‌شود.</span></div>

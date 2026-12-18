@@ -112,8 +112,8 @@ export function ParcelsPage() {
             {shown.map((r) => {
               const cur = currentStage(r.parcel)
               return (
-                <li key={r.parcel.id} className="flex items-center" style={{ borderBottom: '1px solid var(--la-line)' }}>
-                  <button className="la-row" style={{ borderBottom: 0 }} aria-pressed={selectedId === r.parcel.id} onClick={() => select(r.parcel.id)}>
+                <li key={r.parcel.id} data-rec={r.parcel.id} className="flex items-center" style={{ borderBottom: '1px solid var(--la-line)' }}>
+                  <button className="la-row" data-rec-open="" style={{ borderBottom: 0 }} aria-pressed={selectedId === r.parcel.id} onClick={() => select(r.parcel.id)}>
                     <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: OWNERSHIP_COLOR[r.parcel.ownershipClass] }} />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-baseline gap-x-2"><b className="la-km text-[13px]">{fmtKmRange(r.parcel.kmStart, r.parcel.kmEnd)}</b><span className="la-eyebrow">{r.parcel.code}</span></span>

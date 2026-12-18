@@ -121,6 +121,26 @@ export function RadarSidebar({ project, active, canSee, badgeFor, desktop, pinne
     nav.scrollBy({ top: dir * Math.max(120, nav.clientHeight * 0.6), behavior: smooth ? 'smooth' : 'auto' })
   }
 
+  // the pointer near the top or bottom edge of the list scrolls it by itself, faster the closer it gets (mouse and pen;
+  // a finger scrolls the list directly). Leaving the list, or moving back to its middle, stops it.
+  const edge = useRef({ v: 0, raf: 0 })
+  const runEdge = () => {
+    const nav = navRef.current, e = edge.current
+    if (!nav || !e.v) { e.raf = 0; return }
+    nav.scrollTop += e.v
+    e.raf = requestAnimationFrame(runEdge)
+  }
+  const onEdgeMove = (ev: React.PointerEvent<HTMLElement>) => {
+    if (ev.pointerType === 'touch') return
+    const r = ev.currentTarget.getBoundingClientRect(), zone = Math.min(84, r.height / 4)
+    const top = ev.clientY - r.top, bottom = r.bottom - ev.clientY
+    const k = top < zone ? -(1 - top / zone) : bottom < zone ? 1 - bottom / zone : 0
+    edge.current.v = k === 0 ? 0 : Math.sign(k) * (1.5 + 11 * k * k)
+    if (edge.current.v && !edge.current.raf) edge.current.raf = requestAnimationFrame(runEdge)
+  }
+  const stopEdge = () => { edge.current.v = 0 }
+  useEffect(() => () => cancelAnimationFrame(edge.current.raf), [])
+
   const width = expanded ? (desktop ? PANEL : Math.min(PANEL + 8, window.innerWidth * 0.88)) : RAIL
   const hoverItem = hover ? PROJECT_NAV.flatMap((g) => g.items).find((i) => i.id === hover.id) : null
   // the glass takes a faint glow of the module you are in
@@ -168,7 +188,7 @@ export function RadarSidebar({ project, active, canSee, badgeFor, desktop, pinne
 
         {/* ── modules ── */}
         <LayoutGroup id={`pm-${desktop ? 'd' : 'm'}`}>
-          <div className="pmenu-navwrap">
+          <div className="pmenu-navwrap" onPointerMove={onEdgeMove} onPointerLeave={stopEdge}>
           <button type="button" className={`pmenu-scroll is-up ${more.up ? 'is-on' : ''}`} onClick={() => scrollNav(-1)} aria-label="پیمایش منو به بالا" tabIndex={more.up ? 0 : -1} aria-hidden={!more.up || undefined}><ChevronUp size={15} aria-hidden /></button>
           <nav ref={navRef} className="pmenu-nav" onPointerLeave={onListLeave}>
             <div ref={navInRef} className="pmenu-nav-in">

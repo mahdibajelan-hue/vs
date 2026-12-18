@@ -2281,3 +2281,11 @@ select option {
 .tod-sel:focus-visible { outline: 2px solid var(--color-brand-400); outline-offset: 1px; }
 .tod-sel:disabled { opacity: .5; cursor: not-allowed; }
 .tod-sel option { background: var(--bg-panel-solid); color: var(--text-primary); }
+
+/* the row a notification or a headline of the module bar points to: marked for a moment after the page opens on it */
+.rec-flash { animation: rec-flash 2.4s cubic-bezier(.23, 1, .32, 1) both; scroll-margin: 6rem; }
+@keyframes rec-flash {
+  0%, 30% { box-shadow: 0 0 0 3px rgb(56 189 248 / .85), 0 0 24px rgb(56 189 248 / .45); background-color: rgb(56 189 248 / .14); }
+  100% { box-shadow: 0 0 0 0 rgb(56 189 248 / 0); }
+}
+@media (prefers-reduced-motion: reduce) { .rec-flash { animation: none; outline: 3px solid rgb(56 189 248 / .85); outline-offset: 2px; } }

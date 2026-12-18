@@ -105,7 +105,7 @@ function ContractFile({ row, onBack, onGo }: { row: Row; onBack: () => void; onG
         <KpiCard i={4} label="مانده تعهد" value={splitMoney(f.current - row.certified).v} unit={splitMoney(f.current - row.certified).u} sub="مبلغ جاری منهای تأییدشده" />
         <KpiCard i={5} label="پایان قرارداد" value={f.currentEnd ? fmtD(f.currentEnd) : '—'} sub={f.daysExtension ? `${f.daysExtension.toLocaleString('fa-IR')} روز تمدید` : undefined} tone={f.currentEnd && daysBetween(f.currentEnd, today) < 0 && c.status === 'active' ? 'bad' : 'neutral'} />
       </div>
-      <div className="fn-seg-scroll" style={{ margin: '18px 0 12px' }}><div className="im-seg" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div></div>
+      <div className="fn-seg-scroll" style={{ margin: '18px 0 12px' }}><div className="im-seg" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" data-rec={`contract-tab:${k}`} data-rec-open="" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div></div>
 
       {tab === 'sum' && (
         <div className="fn-cols">
