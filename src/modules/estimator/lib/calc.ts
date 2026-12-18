@@ -1,3 +1,5 @@
+import { simulateRisk } from './risk'
+import { DEFAULT_ESC_RATES, phasedEscalation } from './escalation'
 import type {
   EstAssumptions, EstCashFlowPoint, EstMaturity, EstProject, EstFullInputs, EstLongLeadItem, EstProjectDraft, EstResults,
   EstSectionResult, EstSensitivityItem, OnshoreSpec, OffshoreSpec, CoatingSpec, CompressorSpec,
@@ -71,6 +73,9 @@ export const DEFAULT_LIFECYCLE = {
   epcContractorSelectionMonths: 6,
   executionMonths: 20,
 }
+
+/** modes new estimates start in; saved estimates without these fields keep the flat percentages */
+export const NEW_ESTIMATE_MODES = { contingencyMode: 'risk' as const, confidence: 80 as const, escalationMode: 'phased' as const, escRates: { ...DEFAULT_ESC_RATES } }
 
 export const DEFAULT_OVERHEAD = {
   eng: 0.06, pm: 0.08, ins: 0.015, contingency: 0.15, escalation: 0.12,
@@ -206,11 +211,18 @@ export function computeEstimate(project: EstProjectDraft, inputs: EstFullInputs)
   const ins = direct * inputs.overhead.ins
   const indirect = eng + pm + ins
   const base = direct + indirect
-  const contingency = base * inputs.overhead.contingency
-  const escalation = base * inputs.overhead.escalation
+  const o = inputs.overhead
+  const risk = o.contingencyMode === 'risk' && direct > 0
+    ? simulateRisk({ sections, indirectShare: indirect / direct, risks: inputs.risks, maturity: maturityOf(inputs), confidence: o.confidence ?? 80, scale: o.riskScale ?? 1, flatPct: o.contingency })
+    : undefined
+  const contingency = risk ? risk.contingency : base * o.contingency
+  const escalationDetail = o.escalationMode === 'phased'
+    ? phasedEscalation({ sections, eng, pm, ins, contingency, lifecycle: inputs.lifecycle, rates: o.escRates })
+    : undefined
+  const escalation = escalationDetail ? escalationDetail.total : base * o.escalation
   const grand = base + contingency + escalation
 
-  return { sections, direct, eng, pm, ins, indirect, base, contingency, escalation, grand }
+  return { sections, direct, eng, pm, ins, indirect, base, contingency, escalation, grand, ...(risk ? { risk } : {}), ...(escalationDetail ? { escalationDetail } : {}) }
 }
 
 /** Smooth ramp-up/ramp-down weight for month `i` of `n` (0-indexed) — a cosine-based S-curve,
@@ -278,7 +290,7 @@ export const LIFECYCLE_PHASE_LABEL: Record<string, string> = {
 export function buildDefaultInputs(assumptions?: EstAssumptions | null, project?: EstProjectDraft): EstFullInputs {
   if (assumptions) {
     return {
-      overhead: { ...assumptions.overhead },
+      overhead: { ...NEW_ESTIMATE_MODES, ...assumptions.overhead, escRates: { ...DEFAULT_ESC_RATES, ...(assumptions.overhead.escRates ?? {}) } },
       lifecycle: { ...assumptions.lifecycle },
       specs: {
         onshore: { ...assumptions.specs.onshore },
@@ -297,7 +309,7 @@ export function buildDefaultInputs(assumptions?: EstAssumptions | null, project?
     }
   }
   return {
-    overhead: { ...DEFAULT_OVERHEAD },
+    overhead: { ...DEFAULT_OVERHEAD, ...NEW_ESTIMATE_MODES },
     lifecycle: { ...DEFAULT_LIFECYCLE },
     specs: {
       onshore: { ...DEFAULT_ONSHORE },
@@ -402,7 +414,13 @@ export function computeSensitivity(project: EstProjectDraft, inputs: EstFullInpu
   addDriver('row', 'هزینه تملک اراضی', !!project.hasOnshore, (d, f) => { d.specs.onshore.rowCostRialPerKm *= f })
   addDriver('coating', 'نرخ پوشش لوله', !!(project.hasOnshore || project.hasOffshore), (d, f) => { d.specs.coating.usdPerKm *= f })
   addDriver('fx', 'نرخ ارز (ریال/دلار)', true, (d, f) => { d.overhead.fxRialPerUsd *= f })
-  addDriver('contingency', 'پیش‌بینی‌نشده', true, (d, f) => { d.overhead.contingency *= f })
+  if (inputs.overhead.contingencyMode === 'risk') addDriver('contingency', 'شدت ریسک‌ها و عدم‌قطعیت', true, (d, f) => { d.overhead.riskScale = (d.overhead.riskScale ?? 1) * f })
+  else addDriver('contingency', 'پیش‌بینی‌نشده', true, (d, f) => { d.overhead.contingency *= f })
+  if (inputs.overhead.escalationMode === 'phased') addDriver('escalation', 'نرخ‌های تعدیل قیمت', true, (d, f) => {
+    const r = { ...DEFAULT_ESC_RATES, ...(d.overhead.escRates ?? {}) }
+    d.overhead.escRates = { material: r.material * f, equipment: r.equipment * f, labor: r.labor * f, services: r.services * f }
+  })
+  else addDriver('escalation', 'ذخیرهٔ نوسان ارزی/تورمی', true, (d, f) => { d.overhead.escalation *= f })
 
   return items.sort((a, b) => b.swingUsd - a.swingUsd)
 }

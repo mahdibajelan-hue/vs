@@ -51,7 +51,7 @@ export async function exportEstimateToExcel(project: EstProject, inputs: EstFull
   const cbs = [
     ...results.sections.map((s) => ({ 'سرفصل': s.label, 'گروه': 'مستقیم', 'دلار': round(s.totalUsd), 'یورو': round(s.totalUsd * eur), 'ریال': round(s.totalUsd * rial), 'سهم از کل': +(s.totalUsd / results.grand).toFixed(4), 'توضیح': s.note ?? '' })),
     { 'سرفصل': 'جمع هزینه‌های مستقیم', 'گروه': 'جمع', 'دلار': round(results.direct), 'یورو': round(results.direct * eur), 'ریال': round(results.direct * rial), 'سهم از کل': +(results.direct / results.grand).toFixed(4), 'توضیح': '' },
-    ...([['مهندسی و طراحی', results.eng, inputs.overhead.eng], ['مدیریت پروژه (EPCM)', results.pm, inputs.overhead.pm], ['بیمه و ضمانت‌نامه', results.ins, inputs.overhead.ins], ['پیش‌بینی‌نشده', results.contingency, inputs.overhead.contingency], ['ذخیرهٔ نوسان ارزی/تورمی', results.escalation, inputs.overhead.escalation]] as [string, number, number][])
+    ...([['مهندسی و طراحی', results.eng, inputs.overhead.eng], ['مدیریت پروژه (EPCM)', results.pm, inputs.overhead.pm], ['بیمه و ضمانت‌نامه', results.ins, inputs.overhead.ins], [results.risk ? `پیش‌بینی‌نشده (P${results.risk.confidence} مونت‌کارلو)` : 'پیش‌بینی‌نشده', results.contingency, results.base ? results.contingency / results.base : inputs.overhead.contingency], [results.escalationDetail ? 'تعدیل قیمت به تفکیک اقلام' : 'ذخیرهٔ نوسان ارزی/تورمی', results.escalation, results.base ? results.escalation / results.base : inputs.overhead.escalation]] as [string, number, number][])
       .map(([l, v, r]) => ({ 'سرفصل': l, 'گروه': 'غیرمستقیم و ذخایر', 'دلار': round(v), 'یورو': round(v * eur), 'ریال': round(v * rial), 'سهم از کل': +(v / results.grand).toFixed(4), 'توضیح': `${(r * 100).toFixed(1)}٪` })),
     { 'سرفصل': 'جمع کل برآورد', 'گروه': 'جمع', 'دلار': round(results.grand), 'یورو': round(results.grand * eur), 'ریال': round(results.grand * rial), 'سهم از کل': 1, 'توضیح': '' },
   ]
@@ -60,6 +60,16 @@ export async function exportEstimateToExcel(project: EstProject, inputs: EstFull
 
   sheet(cf.map((p) => ({ 'ماه': p.month, 'فاز': LIFECYCLE_PHASE_LABEL[p.phase], 'هزینهٔ ماه (یورو)': round(p.monthlyUsd * eur), 'تجمعی (یورو)': round(p.cumulativeUsd * eur), 'پیشرفت مالی تجمعی': +(p.cumulativeUsd / (results.grand || 1)).toFixed(4) })), 'نقدینگی ماهانه', [6, 20, 18, 18, 16])
   sheet(annualCashFlow(cf).map((y) => ({ 'سال پروژه': y.year, 'فازها': y.phases.map((ph) => LIFECYCLE_PHASE_LABEL[ph]).join('، '), 'نیاز سال (یورو)': round(y.usd * eur), 'نیاز سال (ریال)': round(y.usd * rial), 'تجمعی (یورو)': round(y.cumulativeUsd * eur) })), 'نقدینگی سالانه', [10, 40, 18, 22, 18])
+  if (results.risk) {
+    const rk = results.risk
+    sheet([
+      ...[['P10', rk.p10], ['P50', rk.p50], ['P80', rk.p80], ['P90', rk.p90], ['میانگین', rk.mean], ['هزینهٔ پایه', rk.base]].map(([l, v]) => ({ 'شاخص': l as string, 'یورو': round((v as number) * eur), 'نسبت به پایه': +((v as number) / (rk.base || 1) - 1).toFixed(4) })),
+      { 'شاخص': `ذخیرهٔ پیش‌بینی‌نشده (P${rk.confidence})`, 'یورو': round(rk.contingency * eur), 'نسبت به پایه': +(rk.contingency / (rk.base || 1)).toFixed(4) },
+      { 'شاخص': `احتمال کافی بودن ذخیرهٔ ثابت ${Math.round(rk.flatPct * 100)}٪`, 'یورو': null, 'نسبت به پایه': +rk.pFlat.toFixed(3) },
+      ...rk.drivers.map((d) => ({ 'شاخص': `عامل: ${d.label}`, 'یورو': round(d.expectedUsd * eur), 'نسبت به پایه': +(d.expectedUsd / (rk.base || 1)).toFixed(4) })),
+    ], 'مونت‌کارلو', [44, 18, 14])
+  }
+  if (results.escalationDetail) sheet(results.escalationDetail.lines.map((l) => ({ 'گروه': l.label, 'نرخ سالانه': +l.rate.toFixed(4), 'مبلغ پایه (یورو)': round(l.baseUsd * eur), 'تعدیل (یورو)': round(l.escUsd * eur) })), 'تعدیل قیمت', [30, 12, 18, 18])
   sheet(inputs.risks.map((r) => ({ 'ریسک': r.title, 'دسته': RISK_CATEGORY_LABEL[r.category], 'احتمال': r.likelihood, 'اثر': r.impact, 'امتیاز': r.likelihood * r.impact, 'اقدام کاهش': r.mitigation })), 'ریسک‌ها', [40, 14, 8, 8, 8, 50])
   const designWindow = inputs.lifecycle.consultantSelectionMonths + inputs.lifecycle.basicDesignMonths
   sheet(inputs.longLeadItems.map((it) => ({ 'قلم': it.title, 'مدت تأمین (ماه)': it.leadTimeMonths, 'وضعیت': it.leadTimeMonths > designWindow ? 'باید پیش از پایان طراحی پایه سفارش شود' : 'در دورهٔ طراحی قابل تأمین', 'توضیحات': it.notes })), 'اقلام بلندمدت', [36, 14, 36, 50])

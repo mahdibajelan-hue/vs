@@ -120,8 +120,19 @@ export interface EstOverheadInputs {
   eng: number
   pm: number
   ins: number
+  /** flat fraction of base; used when contingencyMode is 'fixed' (all estimates saved before risk mode) */
   contingency: number
+  /** flat fraction of base; used when escalationMode is 'fixed' */
   escalation: number
+  /** 'risk' = Monte Carlo on sections + risk register; absent = 'fixed' */
+  contingencyMode?: 'fixed' | 'risk'
+  /** confidence level the risk-based contingency is set to (P50/P80/P90) */
+  confidence?: 50 | 80 | 90
+  /** multiplier on every spread and risk impact (sensitivity driver); default 1 */
+  riskScale?: number
+  /** 'phased' = per-category yearly rates to the month of spend; absent = 'fixed' */
+  escalationMode?: 'fixed' | 'phased'
+  escRates?: { material: number; equipment: number; labor: number; services: number }
   fxEurPerUsd: number
   fxRialPerUsd: number
 }
@@ -221,6 +232,10 @@ export interface EstResults {
   contingency: number
   escalation: number
   grand: number
+  /** Monte Carlo summary, present when contingency is risk-based */
+  risk?: import('./lib/risk').RiskResult
+  /** escalation by category, present when escalation is phased */
+  escalationDetail?: import('./lib/escalation').EscResult
 }
 
 export interface EstEstimateRecord {

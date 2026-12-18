@@ -5,7 +5,8 @@ import { useEstimatorStore } from '../store/useEstimatorStore'
 import { buildDefaultAssumptions } from '../lib/calc'
 import type { EstAssumptions } from '../types'
 import { BORDER, INK, MUTED_FG, SAFETY, SECTION_COLOR } from '../lib/theme'
-import { Card, Field, Section } from '../components/ui'
+import { Card, Field, Section, Segmented } from '../components/ui'
+import { DEFAULT_ESC_RATES, ESC_LABEL, ESC_ORDER } from '../lib/escalation'
 
 export function SettingsPage() {
   const profile = useAuthStore((s) => s.profile)
@@ -173,6 +174,20 @@ export function SettingsPage() {
               <Field label="ذخیره نوسان ارزی/تورمی" percent value={draft.overhead.escalation} step={0.01}
                 onChange={(v) => patch((d) => ({ ...d, overhead: { ...d.overhead, escalation: v } }))}
                 hint="ذخیره برای افزایش قیمت‌ها و نرخ ارز طی دوره اجرای پروژه، جدا از پیش‌بینی‌نشده." />
+            </div>
+            <p className="text-[11.5px] leading-relaxed mb-3" style={{ color: MUTED_FG }}>
+              برآوردهای جدید به‌طور پیش‌فرض پیش‌بینی‌نشده را با شبیه‌سازی مونت‌کارلو (سطح اطمینان زیر) و تعدیل قیمت را به تفکیک اقلام حساب می‌کنند؛ دو درصد ثابت بالا فقط وقتی به کار می‌روند که کاربر در صفحهٔ برآورد «درصد ثابت» را انتخاب کند. نسخه‌های ذخیره‌شدهٔ قدیمی همان درصد ثابت را نگه می‌دارند.
+            </p>
+            <div className="mb-4">
+              <span className="text-xs font-medium block mb-1.5" style={{ color: INK }}>سطح اطمینان پیش‌فرض بودجه</span>
+              <Segmented value={String(draft.overhead.confidence ?? 80) as '50' | '80' | '90'} onChange={(v) => patch((d) => ({ ...d, overhead: { ...d.overhead, confidence: Number(v) as 50 | 80 | 90 } }))}
+                options={[['50', 'P50'], ['80', 'P80 (متداول)'], ['90', 'P90 (محتاطانه)']]} />
+            </div>
+            <div className="grid grid-cols-2 gap-x-3">
+              {ESC_ORDER.map((c) => (
+                <Field key={c} label={`نرخ تعدیل سالانه — ${ESC_LABEL[c]}`} percent step={0.005} value={(draft.overhead.escRates ?? DEFAULT_ESC_RATES)[c]}
+                  onChange={(v) => patch((d) => ({ ...d, overhead: { ...d.overhead, escRates: { ...DEFAULT_ESC_RATES, ...(d.overhead.escRates ?? {}), [c]: v } } }))} />
+              ))}
             </div>
           </Section>
 

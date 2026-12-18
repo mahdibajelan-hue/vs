@@ -17,8 +17,8 @@ export function LivePanel({ project, inputs, benchmarks, nowYear, onOpenResults 
   const m = maturityOf(inputs)
   const range = { low: chosen.low / inputs.overhead.fxEurPerUsd, high: chosen.high / inputs.overhead.fxEurPerUsd, lowPct: chosen.low / chosen.eur - 1, highPct: chosen.high / chosen.eur - 1 }
   const parts = [...results.sections.map((s) => ({ key: s.key, label: s.chartLabel, v: s.totalUsd, c: SECTION_COLOR[s.key] })),
-    { key: 'ind', label: 'مهندسی، مدیریت، بیمه', v: results.indirect, c: '#6B7A8F' },
-    { key: 'res', label: 'ذخایر', v: results.contingency + results.escalation, c: '#3F4C5E' }]
+    { key: 'ind', label: 'مهندسی، مدیریت، بیمه', v: results.indirect, c: '#7F8FAD' },
+    { key: 'res', label: 'ذخایر', v: results.contingency + results.escalation, c: '#56688c' }]
 
   return (
     <>
@@ -90,20 +90,20 @@ function Mini({ icon, label, value }: { icon: React.ReactNode; label: string; va
 }
 
 const LIVE_STYLE = `
-  .est-live { position: sticky; top: 1rem; display: flex; flex-direction: column; gap: 1rem; padding: 1.1rem; border-radius: 20px; background: linear-gradient(170deg, #112035, ${SURFACE}); border: 1px solid ${BORDER}; box-shadow: 0 24px 50px -36px rgba(0,0,0,.9); }
+  .est-live { position: sticky; top: 1rem; display: flex; flex-direction: column; gap: 1rem; padding: 1.1rem; border-radius: 20px; background: linear-gradient(170deg, #22345a, ${SURFACE}); border: 1px solid ${BORDER}; box-shadow: 0 24px 50px -36px rgba(0,0,0,.9); }
   .est-live .est-btn { justify-content: center; }
   .est-live-tag { display: inline-flex; align-items: center; gap: .4rem; font-size: 11px; font-weight: 700; color: ${INK}; }
   .est-live-dot { width: 7px; height: 7px; border-radius: 99px; background: #22c55e; box-shadow: 0 0 0 0 rgba(34,197,94,.6); animation: est-live 2s ease-out infinite; }
   @keyframes est-live { to { box-shadow: 0 0 0 8px rgba(34,197,94,0); } }
-  .est-range { position: relative; height: 8px; border-radius: 99px; background: linear-gradient(90deg, rgba(57,135,229,.5), rgba(242,183,5,.25) 40%, rgba(230,103,103,.55)); }
-  [dir=rtl] .est-range { background: linear-gradient(270deg, rgba(57,135,229,.5), rgba(242,183,5,.25) 40%, rgba(230,103,103,.55)); }
+  .est-range { position: relative; height: 8px; border-radius: 99px; background: linear-gradient(90deg, rgba(57,135,229,.5), rgba(245,188,66,.25) 40%, rgba(230,103,103,.55)); }
+  [dir=rtl] .est-range { background: linear-gradient(270deg, rgba(57,135,229,.5), rgba(245,188,66,.25) 40%, rgba(230,103,103,.55)); }
   .est-range span { position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: ${SAFETY}; transform: translateX(50%); transition: inset-inline-start .4s var(--ease); }
   .est-stack { display: flex; height: 12px; border-radius: 99px; overflow: hidden; gap: 2px; }
   .est-stack i { display: block; min-width: 3px; transition: flex-grow .45s var(--ease); }
   .est-live-bar { display: none; }
   @media (max-width: 1023px) {
     .est-live { display: none; }
-    .est-live-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; position: sticky; bottom: 0; z-index: 5; margin: 0 -1rem; padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom)); background: rgba(14,24,38,.94); backdrop-filter: blur(10px); border-top: 1px solid ${BORDER}; }
+    .est-live-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; position: sticky; bottom: 0; z-index: 5; margin: 0 -1rem; padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom)); background: rgba(27,41,68,.94); backdrop-filter: blur(10px); border-top: 1px solid ${BORDER}; }
   }
   @media (prefers-reduced-motion: reduce) { .est-live-dot { animation: none; } .est-stack i, .est-range span { transition: none; } }
 `

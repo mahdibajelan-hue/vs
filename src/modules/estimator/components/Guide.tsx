@@ -74,7 +74,7 @@ export function Guide({ onOpenLibrary }: { onOpenLibrary: () => void }) {
 
 const GUIDE_STYLE = `
   .est-guide { border-radius: 20px; background: ${SURFACE}; border: 1px solid ${BORDER}; overflow: hidden; }
-  .est-guide.is-open { border-color: rgba(242,183,5,.32); }
+  .est-guide.is-open { border-color: rgba(245,188,66,.32); }
   .est-guide-head { display: flex; align-items: center; gap: .8rem; width: 100%; padding: 1rem 1.2rem; min-height: 64px; }
   .est-guide-head b { display: block; font-size: 14px; font-weight: 800; color: ${INK}; }
   .est-guide-head small { display: block; font-size: 11.5px; color: ${MUTED_FG}; }
@@ -89,15 +89,15 @@ const GUIDE_STYLE = `
   .est-guide-steps li { position: relative; display: grid; gap: .35rem; align-content: start; padding: .9rem; border-radius: 14px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; animation: est-fade-up .5s var(--ease) both; }
   .est-guide-steps b { font-size: 13px; color: ${INK}; }
   .est-guide-steps p { font-size: 11.5px; line-height: 1.9; color: ${INK_SOFT}; }
-  .est-guide-n { position: absolute; top: .55rem; left: .7rem; font-size: 1.6rem; font-weight: 900; color: rgba(242,183,5,.2); line-height: 1; }
-  .est-guide-sic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: ${SAFETY}; background: rgba(242,183,5,.1); }
+  .est-guide-n { position: absolute; top: .55rem; left: .7rem; font-size: 1.6rem; font-weight: 900; color: rgba(245,188,66,.2); line-height: 1; }
+  .est-guide-sic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: ${SAFETY}; background: rgba(245,188,66,.1); }
   .est-guide-h { font-size: 12.5px; font-weight: 800; color: ${INK}; margin: 1.1rem 0 .55rem; }
   .est-guide-m { display: flex; gap: .7rem; padding: .8rem .9rem; border-radius: 14px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; border-inline-start: 1px solid var(--mc); }
   .est-guide-m b { font-size: 12.5px; color: ${INK}; }
   .est-guide-m p { font-size: 11.5px; line-height: 1.85; color: ${INK_SOFT}; }
   .est-guide-when { color: ${MUTED_FG} !important; }
   .est-guide-mic { width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; color: var(--mc); background: color-mix(in srgb, var(--mc) 14%, transparent); }
-  .est-guide-tips { display: grid; gap: .45rem; margin-top: 1rem; padding: .9rem 1rem; border-radius: 14px; background: rgba(242,183,5,.05); border: 1px dashed rgba(242,183,5,.28); }
+  .est-guide-tips { display: grid; gap: .45rem; margin-top: 1rem; padding: .9rem 1rem; border-radius: 14px; background: rgba(245,188,66,.05); border: 1px dashed rgba(245,188,66,.28); }
   .est-guide-tips li { font-size: 11.5px; line-height: 1.95; color: ${INK_SOFT}; }
   .est-guide-tips b { color: ${INK}; }
   .est-guide-tips button { color: ${SAFETY}; font-weight: 700; margin-inline-start: .3rem; }

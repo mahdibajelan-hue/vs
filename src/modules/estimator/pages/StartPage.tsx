@@ -133,17 +133,17 @@ export function StartPage({ project, inputs, benchmarks, nowYear, onChange, onNe
 }
 
 const START_STYLE = `
-  .est-start-hero { display: grid; gap: 1rem; align-items: center; grid-template-columns: 1fr; padding: 1.4rem 1.5rem; border-radius: 22px; border: 1px solid ${BORDER}; background: linear-gradient(135deg, rgba(57,135,229,.12), rgba(14,24,38,.9) 55%); }
+  .est-start-hero { display: grid; gap: 1rem; align-items: center; grid-template-columns: 1fr; padding: 1.4rem 1.5rem; border-radius: 22px; border: 1px solid ${BORDER}; background: linear-gradient(135deg, rgba(57,135,229,.12), rgba(27,41,68,.9) 55%); }
   @media (min-width: 900px) { .est-start-hero { grid-template-columns: 1.2fr 1fr; } }
   .est-start-hero h1 { font-size: clamp(1.3rem, 2.4vw, 1.8rem); font-weight: 900; color: ${INK}; margin: .5rem 0 .4rem; line-height: 1.4; }
   .est-start-hero p { font-size: 13px; line-height: 2; color: ${INK_SOFT}; }
-  .est-start-art { border-radius: 16px; background: rgba(10,18,28,.6); border: 1px solid ${BORDER}; padding: .3rem .5rem; }
-  .est-eyebrow { display: inline-flex; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(242,183,5,.08); border: 1px solid rgba(242,183,5,.25); padding: .25rem .65rem; border-radius: 99px; }
-  .est-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1.2rem 1.3rem; border-radius: 20px; background: linear-gradient(150deg, rgba(242,183,5,.13), ${SURFACE} 60%); border: 1px solid rgba(242,183,5,.4); box-shadow: 0 0 0 5px rgba(242,183,5,.05); }
+  .est-start-art { border-radius: 16px; background: rgba(19,30,54,.6); border: 1px solid ${BORDER}; padding: .3rem .5rem; }
+  .est-eyebrow { display: inline-flex; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(245,188,66,.08); border: 1px solid rgba(245,188,66,.25); padding: .25rem .65rem; border-radius: 99px; }
+  .est-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1.2rem 1.3rem; border-radius: 20px; background: linear-gradient(150deg, rgba(245,188,66,.13), ${SURFACE} 60%); border: 1px solid rgba(245,188,66,.4); box-shadow: 0 0 0 5px rgba(245,188,66,.05); }
   .est-rate.is-bad { border-color: #e66767; box-shadow: 0 0 0 5px rgba(230,103,103,.08); }
-  .est-rate-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: #1A1400; background: ${SAFETY}; box-shadow: 0 10px 26px -10px rgba(242,183,5,.7); }
+  .est-rate-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: #1A1400; background: ${SAFETY}; box-shadow: 0 10px 26px -10px rgba(245,188,66,.7); }
   .est-rate-input { display: flex; align-items: center; gap: .5rem; padding: .35rem .9rem; border-radius: 14px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; min-width: min(100%, 270px); }
-  .est-rate-input:focus-within { border-color: ${SAFETY}; box-shadow: 0 0 0 3px rgba(242,183,5,.18); }
+  .est-rate-input:focus-within { border-color: ${SAFETY}; box-shadow: 0 0 0 3px rgba(245,188,66,.18); }
   .est-rate-input input { flex: 1; min-width: 0; background: transparent; outline: none; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 1.6rem; font-weight: 700; color: ${SAFETY}; text-align: left; padding: .2rem 0; }
   .est-rate-input span { font-size: 12px; color: ${MUTED_FG}; }
   .est-rate-err { flex-basis: 100%; font-size: 12px; font-weight: 600; color: #f08a8a; }
@@ -158,7 +158,7 @@ const START_STYLE = `
   .est-mcard-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--mc); background: color-mix(in srgb, var(--mc) 14%, transparent); margin-bottom: .2rem; transition: background .2s ease, color .2s ease; }
   .est-mcard.is-on { border-color: var(--mc); background: color-mix(in srgb, var(--mc) 9%, ${SURFACE_2}); box-shadow: 0 14px 34px -24px var(--mc); }
   .est-mcard.is-on .est-mcard-ic { background: var(--mc); color: #fff; }
-  .est-weights { padding: .9rem 1rem; border-radius: 14px; background: rgba(242,183,5,.05); border: 1px dashed rgba(242,183,5,.3); }
+  .est-weights { padding: .9rem 1rem; border-radius: 14px; background: rgba(245,188,66,.05); border: 1px dashed rgba(245,188,66,.3); }
   .est-weight { display: grid; grid-template-columns: 80px 1fr 34px; align-items: center; gap: .6rem; font-size: 12px; font-weight: 700; padding: .25rem 0; }
   .est-weight input { width: 100%; }
 `

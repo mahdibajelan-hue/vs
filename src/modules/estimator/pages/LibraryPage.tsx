@@ -259,11 +259,11 @@ function BenchmarkForm({ initial, nowYear, onClose }: { initial: EstBenchmark | 
 }
 
 const LIB_STYLE = `
-  .est-lib-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; padding: 1.4rem 1.5rem; border-radius: 22px; border: 1px solid ${BORDER}; background: linear-gradient(135deg, rgba(25,158,112,.13), rgba(14,24,38,.92) 60%); }
+  .est-lib-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; padding: 1.4rem 1.5rem; border-radius: 22px; border: 1px solid ${BORDER}; background: linear-gradient(135deg, rgba(25,158,112,.13), rgba(27,41,68,.92) 60%); }
   .est-lib-hero > div { max-width: 68ch; }
   .est-lib-hero h1 { font-size: clamp(1.25rem, 2.3vw, 1.7rem); font-weight: 900; color: ${INK}; margin: .55rem 0 .35rem; line-height: 1.4; }
   .est-lib-hero p { font-size: 12.5px; line-height: 2; color: ${INK_SOFT}; }
-  .est-eyebrow { display: inline-flex; align-items: center; gap: .35rem; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(242,183,5,.08); border: 1px solid rgba(242,183,5,.25); padding: .25rem .65rem; border-radius: 99px; }
+  .est-eyebrow { display: inline-flex; align-items: center; gap: .35rem; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(245,188,66,.08); border: 1px solid rgba(245,188,66,.25); padding: .25rem .65rem; border-radius: 99px; }
   .est-search { display: flex; align-items: center; gap: .4rem; color: ${MUTED_FG}; background: ${SURFACE}; border: 1px solid ${BORDER}; border-radius: 10px; padding: .45rem .7rem; min-width: 220px; }
   .est-search input { background: transparent; outline: none; color: ${INK}; font-size: 12px; flex: 1; }
   .est-search:focus-within { border-color: ${SAFETY}; }
@@ -291,7 +291,7 @@ const LIB_STYLE = `
   @keyframes est-fade { from { opacity: 0; } }
   .est-drawer { width: min(100%, 460px); height: 100%; overflow-y: auto; padding: 1.3rem; background: ${SURFACE}; border-inline-end: 1px solid ${BORDER}; box-shadow: 0 0 60px rgba(0,0,0,.6); animation: est-drawer-in .32s var(--ease) both; }
   @keyframes est-drawer-in { from { transform: translateX(40px); opacity: 0; } }
-  .est-convert { display: grid; gap: .15rem; padding: .75rem .9rem; border-radius: 12px; background: rgba(242,183,5,.07); border: 1px solid rgba(242,183,5,.28); }
+  .est-convert { display: grid; gap: .15rem; padding: .75rem .9rem; border-radius: 12px; background: rgba(245,188,66,.07); border: 1px solid rgba(245,188,66,.28); }
   .est-convert span { font-size: 11px; color: ${MUTED_FG}; }
   .est-convert b { font-size: 1.2rem; color: ${SAFETY}; }
   .est-convert small { font-size: 11px; color: ${INK_SOFT}; }

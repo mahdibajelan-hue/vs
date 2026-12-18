@@ -72,6 +72,12 @@ export interface MethodResult {
   /** library rows used, with their scaled contribution when it applies */
   used: { id: string; name: string; eur?: number }[]
   note: string
+  /** how much library data stands behind the number (historical/analog) */
+  confidence?: Confidence
+  /** library rows dropped as outliers */
+  excluded?: string[]
+  /** yearly trend observed in the library rows used, fraction */
+  trendPct?: number
 }
 
 interface Ctx { project: EstProjectDraft; inputs: EstFullInputs; benchmarks: EstBenchmark[]; nowYear: number }
@@ -99,11 +105,55 @@ export function parametricMethod(ctx: Ctx): MethodResult {
   return { method: 'parametric', available: eur > 0, eur, low: rg.low, high: rg.high, used: [], note: 'جمع اجزا با نرخ‌های واحد؛ بازه از مرحلهٔ تعریف پروژه.' }
 }
 
+/** Weighted quantile: rows sorted by value, the weight crossing p·Σw picks the value. */
+export function weightedQuantile(rows: { v: number; w: number }[], p: number) {
+  const r = rows.filter((x) => Number.isFinite(x.v) && x.w > 0).sort((a, b) => a.v - b.v)
+  if (!r.length) return 0
+  const total = r.reduce((a, x) => a + x.w, 0)
+  let acc = 0
+  const target = p * total
+  for (let i = 0; i < r.length; i++) {
+    acc += r[i].w
+    // exactly on a boundary between two rows: take the midpoint, as an ordinary median does
+    if (Math.abs(acc - target) < 1e-9 * total && i + 1 < r.length) return (r[i].v + r[i + 1].v) / 2
+    if (acc >= target) return r[i].v
+  }
+  return r[r.length - 1].v
+}
+
+/** Tukey fences — values outside [Q1 − 1.5·IQR, Q3 + 1.5·IQR] are outliers (needs ≥ 4 values). */
+export function iqrOutliers(values: number[]) {
+  if (values.length < 4) return values.map(() => false)
+  const s = stats(values), iqr = s.p75 - s.p25
+  return values.map((v) => v < s.p25 - 1.5 * iqr || v > s.p75 + 1.5 * iqr)
+}
+
+/** Yearly trend of the library's nominal cost per inch-km (log-linear fit), or null with too little data. */
+export function libraryTrend(rows: Pick<EstBenchmark, 'costEur' | 'costYear' | 'lengthKm' | 'diameterIn' | 'terrain' | 'setting'>[]) {
+  const pts = rows.map((b) => {
+    const tf = b.setting === 'offshore' ? 1 : TERRAIN_FACTOR[b.terrain]
+    return { x: b.costYear, y: Math.log(b.costEur / b.lengthKm / b.diameterIn / tf) }
+  }).filter((p) => Number.isFinite(p.y))
+  if (pts.length < 3 || new Set(pts.map((p) => p.x)).size < 2) return null
+  const mx = pts.reduce((a, p) => a + p.x, 0) / pts.length, my = pts.reduce((a, p) => a + p.y, 0) / pts.length
+  const sxx = pts.reduce((a, p) => a + (p.x - mx) ** 2, 0)
+  const slope = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0) / sxx
+  return { pct: Math.exp(slope) - 1, n: pts.length, years: [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))] as [number, number] }
+}
+
+export type Confidence = 'high' | 'medium' | 'low'
+export const CONFIDENCE_LABEL: Record<Confidence, string> = { high: 'اطمینان بالا', medium: 'اطمینان متوسط', low: 'اطمینان کم' }
+const confidenceOf = (n: number): Confidence => (n >= 5 ? 'high' : n >= 3 ? 'medium' : 'low')
+
+/** Historical method, after the historical-cost-analyzer skill: every row brought to today's money
+ * and to flat ground, outliers dropped with Tukey fences, then a weighted median — final (actual)
+ * costs count 1.5× an estimate, and newer projects count more than old ones. */
 export function historicalMethod(ctx: Ctx): MethodResult {
   const { project, inputs, nowYear } = ctx
   const rate = rateOf(inputs)
-  let eur = 0, low = 0, high = 0
+  let eur = 0, low = 0, high = 0, nUsed = Infinity
   const used: MethodResult['used'] = []
+  const excluded: string[] = []
   const all: EstBenchmark[] = []
   const parts: [boolean, 'onshore' | 'offshore', number, number, number][] = [
     [project.hasOnshore, 'onshore', inputs.specs.onshore.lengthKm, inputs.specs.onshore.diameterIn, inputs.specs.onshore.terrain],
@@ -111,19 +161,34 @@ export function historicalMethod(ctx: Ctx): MethodResult {
   ]
   for (const [on, setting, km, inch, terrain] of parts) {
     if (!on) continue
-    const rows = pools(ctx.benchmarks, setting)
-    if (!rows.length) return { method: 'historical', available: false, reason: `پروژهٔ ${setting === 'onshore' ? 'خشکی' : 'دریایی'} در کتابخانه نیست`, eur: 0, low: 0, high: 0, used: [], note: '' }
-    const st = stats(rows.map((b) => benchmarkMetrics(b, nowYear, rate).flatPerInchKm))
+    const pool = pools(ctx.benchmarks, setting)
+    if (!pool.length) return { method: 'historical', available: false, reason: `پروژهٔ ${setting === 'onshore' ? 'خشکی' : 'دریایی'} در کتابخانه نیست`, eur: 0, low: 0, high: 0, used: [], note: '' }
+    const vals = pool.map((b) => benchmarkMetrics(b, nowYear, rate).flatPerInchKm)
+    const out = iqrOutliers(vals)
+    const rows = pool.map((b, i) => ({ b, v: vals[i], out: out[i] }))
+    for (const r of rows) if (r.out) excluded.push(r.b.name)
+    const keep = rows.filter((r) => !r.out)
+    const wr = keep.map((r) => ({ v: r.v, w: (r.b.kind === 'actual' ? 1.5 : 1) / (1 + 0.15 * Math.max(0, nowYear - r.b.costYear)) }))
+    const med = weightedQuantile(wr, 0.5)
+    const few = keep.length < 3
+    const q1 = few ? med * 0.8 : weightedQuantile(wr, 0.25)
+    const q3 = few ? med * 1.3 : weightedQuantile(wr, 0.75)
     const k = setting === 'onshore' ? terrain : 1
-    eur += st.median * inch * km * k
-    low += st.p25 * inch * km * k
-    high += st.p75 * inch * km * k
-    for (const b of rows) { used.push({ id: b.id, name: b.name }); all.push(b) }
+    eur += med * inch * km * k
+    low += q1 * inch * km * k
+    high += q3 * inch * km * k
+    nUsed = Math.min(nUsed, keep.length)
+    for (const r of keep) { used.push({ id: r.b.id, name: r.b.name }); all.push(r.b) }
   }
   const comp = compressorEur(ctx, all)
+  const trend = libraryTrend(all)
+  const confidence = confidenceOf(Number.isFinite(nUsed) ? nUsed : 0)
   return {
-    method: 'historical', available: eur > 0, eur: eur + comp, low: low + comp, high: high + comp, used,
-    note: `میانهٔ هزینهٔ هر اینچ‌-کیلومتر ${fa(used.length)} پروژه به قیمت امروز (تعدیل ${fa(Math.round(rate * 100))}٪ در سال)` + (comp ? '؛ ایستگاه تقویت فشار به روش پارامتریک افزوده شد.' : '.'),
+    method: 'historical', available: eur > 0, eur: eur + comp, low: low + comp, high: high + comp, used, confidence, excluded,
+    trendPct: trend?.pct,
+    note: `میانهٔ وزنی هزینهٔ هر اینچ‌-کیلومتر ${fa(used.length)} پروژه به قیمت امروز (تعدیل ${fa(Math.round(rate * 100))}٪ در سال)`
+      + (excluded.length ? `؛ ${fa(excluded.length)} پروژهٔ پرت کنار گذاشته شد` : '')
+      + (comp ? '؛ ایستگاه تقویت فشار به روش پارامتریک افزوده شد.' : '.'),
   }
 }
 
@@ -159,7 +224,7 @@ export function analogMethod(ctx: Ctx, k = 3): MethodResult {
   }
   const comp = compressorEur(ctx, all)
   return {
-    method: 'analog', available: eur > 0, eur: eur + comp, low: low + comp, high: high + comp, used,
+    method: 'analog', available: eur > 0, eur: eur + comp, low: low + comp, high: high + comp, used, confidence: confidenceOf(Math.min(k, used.length)),
     note: `${fa(used.length)} پروژهٔ نزدیک از نظر قطر و طول، مقیاس‌شده و وزن‌دار بر اساس شباهت` + (comp ? '؛ ایستگاه تقویت فشار به روش پارامتریک افزوده شد.' : '.'),
   }
 }
@@ -195,6 +260,12 @@ export function scaleResults(r: EstResults, factor: number): EstResults {
     sections: r.sections.map((s) => ({ ...s, totalUsd: f(s.totalUsd) })),
     direct: f(r.direct), eng: f(r.eng), pm: f(r.pm), ins: f(r.ins), indirect: f(r.indirect),
     base: f(r.base), contingency: f(r.contingency), escalation: f(r.escalation), grand: f(r.grand),
+    ...(r.risk ? { risk: {
+      ...r.risk, base: f(r.risk.base), mean: f(r.risk.mean), p10: f(r.risk.p10), p50: f(r.risk.p50), p80: f(r.risk.p80), p90: f(r.risk.p90), target: f(r.risk.target), contingency: f(r.risk.contingency),
+      curve: r.risk.curve.map((c) => ({ ...c, v: f(c.v) })), hist: r.risk.hist.map((h) => ({ ...h, from: f(h.from), to: f(h.to) })),
+      drivers: r.risk.drivers.map((d) => ({ ...d, expectedUsd: f(d.expectedUsd) })),
+    } } : {}),
+    ...(r.escalationDetail ? { escalationDetail: { ...r.escalationDetail, total: f(r.escalationDetail.total), lines: r.escalationDetail.lines.map((l) => ({ ...l, baseUsd: f(l.baseUsd), escUsd: f(l.escUsd) })) } } : {}),
   }
 }
 

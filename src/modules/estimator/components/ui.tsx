@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { BG, BORDER, BORDER_SOFT, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2 } from '../lib/theme'
+import { BG, BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2 } from '../lib/theme'
 
 /** Numeric input. `percent` shows a fraction (0.08) as a percentage (8) — rates are stored as
  * fractions but nobody thinks of contingency as «0٫08». */
@@ -112,7 +112,7 @@ export function Card({ children, className = '', style, delay = 0 }: { children:
   return (
     <div
       className={`est-card rounded-2xl p-5 print-card est-fade-in ${className}`}
-      style={{ background: SURFACE, border: `1px solid ${BORDER}`, animationDelay: `${delay}ms`, ...style }}
+      style={{ background: `linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,0) 120px), ${SURFACE}`, border: `1px solid ${BORDER}`, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.05), 0 14px 32px -24px rgba(4,10,24,.8)', animationDelay: `${delay}ms`, ...style }}
     >
       {children}
     </div>
@@ -121,9 +121,9 @@ export function Card({ children, className = '', style, delay = 0 }: { children:
 
 export function CardTitle({ icon, title, hint, right }: { icon?: ReactNode; title: string; hint?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5 mb-3">
+    <div className="flex flex-wrap items-start gap-2.5 mb-3">
       {icon && <span className="est-title-icon" aria-hidden>{icon}</span>}
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-[min(100%,15rem)]">
         <h2 className="font-bold text-sm" style={{ color: INK }}>{title}</h2>
         {hint && <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: MUTED_FG }}>{hint}</p>}
       </div>
@@ -177,23 +177,23 @@ export const EST_GLOBAL_STYLE = `
   .est-font { font-family: 'Vazirmatn', Tahoma, Arial, sans-serif; color: ${INK}; --ease: cubic-bezier(0.23, 1, 0.32, 1); }
   .est-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
   .est-input { outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
-  @media (hover: hover) and (pointer: fine) { .est-input:hover { border-color: #2a3c52 !important; } }
-  .est-input:focus { box-shadow: 0 0 0 3px rgba(242,183,5,.18); border-color: ${SAFETY} !important; }
+  @media (hover: hover) and (pointer: fine) { .est-input:hover { border-color: #45608f !important; } }
+  .est-input:focus { box-shadow: 0 0 0 3px rgba(245,188,66,.18); border-color: ${SAFETY} !important; }
   .est-input::placeholder { color: ${MUTED_FG}; }
   .est-font :focus-visible { outline: 2px solid ${SAFETY}; outline-offset: 2px; }
 
   @keyframes est-fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   .est-fade-in { animation: est-fade-up .36s var(--ease) both; }
   .est-card { transition: border-color .2s ease, box-shadow .2s ease; }
-  .est-card:hover { border-color: ${BORDER_SOFT}; box-shadow: 0 16px 34px -22px rgba(0,0,0,.7); }
+  .est-card:hover { border-color: #3d5583; }
 
   .est-btn { display: inline-flex; align-items: center; gap: .4rem; border-radius: 10px; padding: .55rem .85rem; font-size: 12px; font-weight: 600; white-space: nowrap; transition: transform .14s var(--ease), background .15s ease, border-color .15s ease, opacity .15s; border: 1px solid transparent; }
   .est-btn:active:not(:disabled) { transform: scale(.97); }
   .est-btn:disabled { opacity: .55; cursor: not-allowed; }
-  .est-btn.is-primary { background: ${SAFETY}; color: #1A1400; box-shadow: 0 6px 18px -8px rgba(242,183,5,.6); }
-  @media (hover: hover) and (pointer: fine) { .est-btn.is-primary:hover:not(:disabled) { background: #ffc62b; } }
+  .est-btn.is-primary { background: ${SAFETY}; color: #1A1400; box-shadow: 0 6px 18px -8px rgba(245,188,66,.6); }
+  @media (hover: hover) and (pointer: fine) { .est-btn.is-primary:hover:not(:disabled) { background: #ffcb5c; } }
   .est-btn.is-ghost { background: ${SURFACE_2}; color: ${INK}; border-color: ${BORDER}; }
-  @media (hover: hover) and (pointer: fine) { .est-btn.is-ghost:hover:not(:disabled) { border-color: #2f4560; } }
+  @media (hover: hover) and (pointer: fine) { .est-btn.is-ghost:hover:not(:disabled) { border-color: #46618f; } }
   .est-btn.is-quiet { background: transparent; color: ${MUTED_FG}; }
   .est-btn.is-quiet:hover:not(:disabled) { color: ${INK}; background: rgba(255,255,255,.04); }
   .est-btn.is-danger { background: transparent; color: #e66767; border-color: rgba(230,103,103,.35); }
@@ -221,9 +221,9 @@ export const EST_GLOBAL_STYLE = `
   .est-section-inner { overflow: hidden; }
   .est-section.is-open .est-section-inner { padding-bottom: 1rem; }
 
-  .est-title-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: ${SAFETY}; background: rgba(242,183,5,.1); flex-shrink: 0; }
+  .est-title-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: ${SAFETY}; background: rgba(245,188,66,.1); flex-shrink: 0; }
 
-  .est-kpi { position: relative; display: flex; flex-direction: column; gap: .2rem; padding: .9rem 1rem; border-radius: 14px; background: ${SURFACE}; border: 1px solid ${BORDER}; overflow: hidden; }
+  .est-kpi { position: relative; display: flex; flex-direction: column; gap: .2rem; padding: .9rem 1rem; border-radius: 14px; background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--tone) 14%, transparent), transparent 60%), ${SURFACE}; border: 1px solid ${BORDER}; overflow: hidden; box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
   .est-kpi::after { content: ''; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 3px; background: var(--tone); }
   .est-kpi-icon { color: var(--tone); margin-bottom: .2rem; }
 

@@ -5,6 +5,8 @@ import { METHOD_META, type MethodResult } from '../lib/methods'
 import { annualCashFlow, buildCashFlowTimeline, computeEstimate, computeSensitivity, estimateKpis, estimateRange, LIFECYCLE_PHASE_LABEL, MATURITY, maturityOf, scopeLabels, SENSITIVITY_PCT } from '../lib/calc'
 import { SECTION_COLOR, STATUS, fmtEUR, fmtEURm, fmtPct, fmtRial, fmtRialBn, toFa } from '../lib/theme'
 import { RouteSchematic } from './RouteSchematic'
+import logoInline from '../../office/assets/nigc-logo.png?inline'
+import { COMPANY_FA } from '../../../lib/reportPaper'
 
 /**
  * The paper report: two A4 pages (794 × 1123 px each, inline styles only) in light colours.
@@ -66,6 +68,8 @@ export function EstimatorPrintReport({
   const longLead = [...inputs.longLeadItems].sort((a, b) => b.leadTimeMonths - a.leadTimeMonths).slice(0, 6)
   const risks = [...inputs.risks].sort((a, b) => b.likelihood * b.impact - a.likelihood * a.impact).slice(0, 6)
   const today = formatJalali(new Date().toISOString())
+  const third = !!(results.risk || results.escalationDetail)
+  const total = third ? 3 : 2
   const phases = [
     { key: 'consultant', months: inputs.lifecycle.consultantSelectionMonths, color: '#94A3B8' },
     { key: 'design', months: inputs.lifecycle.basicDesignMonths, color: STEEL },
@@ -145,8 +149,8 @@ export function EstimatorPrintReport({
                 <Row label={`مهندسی و طراحی (${fmtPct(inputs.overhead.eng)})`} v={eur(results.eng)} share={results.eng / results.grand} />
                 <Row label={`مدیریت پروژه (${fmtPct(inputs.overhead.pm)})`} v={eur(results.pm)} share={results.pm / results.grand} />
                 <Row label={`بیمه و ضمانت‌نامه (${fmtPct(inputs.overhead.ins)})`} v={eur(results.ins)} share={results.ins / results.grand} />
-                <Row label={`پیش‌بینی‌نشده (${fmtPct(inputs.overhead.contingency)})`} v={eur(results.contingency)} share={results.contingency / results.grand} />
-                <Row label={`ذخیرهٔ نوسان ارزی/تورمی (${fmtPct(inputs.overhead.escalation)})`} v={eur(results.escalation)} share={results.escalation / results.grand} />
+                <Row label={results.risk ? `پیش‌بینی‌نشده (P${toFa(results.risk.confidence)} مونت‌کارلو)` : `پیش‌بینی‌نشده (${fmtPct(inputs.overhead.contingency)})`} v={eur(results.contingency)} share={results.contingency / results.grand} />
+                <Row label={results.escalationDetail ? 'تعدیل قیمت به تفکیک اقلام' : `ذخیرهٔ نوسان ارزی/تورمی (${fmtPct(inputs.overhead.escalation)})`} v={eur(results.escalation)} share={results.escalation / results.grand} />
                 <tr style={{ background: NAVY, color: '#fff', fontWeight: 800 }}>
                   <td style={{ padding: '6px 6px', borderRadius: '0 6px 6px 0' }}>جمع کل برآورد</td>
                   <td style={{ ...num, textAlign: 'left', padding: '6px 4px' }}>{fmtEUR(eur(results.grand))}</td>
@@ -173,7 +177,7 @@ export function EstimatorPrintReport({
             </div>
           </div>
         </div>
-        <Footer page={1} />
+        <Footer page={1} total={total} />
       </div>
 
       {/* ─────────────── page 2: plan ─────────────── */}
@@ -293,8 +297,19 @@ export function EstimatorPrintReport({
             ))}
           </div>
         </div>
-        <Footer page={2} />
+        <Footer page={2} total={total} />
       </div>
+
+      {third && (
+        <div className="est-page" style={PAGE}>
+          <Header project={project} page={3} today={today} versionLabel={versionLabel} maturity={MATURITY[m].label} rate={inputs.overhead.fxRialPerEur ?? rialRate * eurRate} />
+          <div style={{ padding: '6px 40px 0' }}>
+            {results.risk && <RiskPrint r={results.risk} eur={eur} risksCount={inputs.risks.length} />}
+            {results.escalationDetail && <EscPrint d={results.escalationDetail} eur={eur} base={results.base} />}
+          </div>
+          <Footer page={3} total={total} />
+        </div>
+      )}
     </div>
   )
 }
@@ -304,10 +319,13 @@ function Header({ project, page, today, versionLabel, maturity, rate }: { projec
     <div style={{ background: NAVY, color: '#fff', padding: page === 1 ? '20px 40px 16px' : '14px 40px', position: 'relative' }}>
       <div style={{ position: 'absolute', insetInlineStart: 0, top: 0, bottom: 0, width: 8, background: AMBER }} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 20 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 10.5, letterSpacing: 0.4, opacity: 0.7 }}>گزارش برآورد هزینهٔ سرمایه‌ای</div>
+        <div style={{ minWidth: 0, display: 'flex', gap: 14, alignItems: 'center' }}>
+          <img src={logoInline} alt="" style={{ width: page === 1 ? 52 : 36, height: page === 1 ? 52 : 36, objectFit: 'contain', background: '#fff', borderRadius: 10, padding: 4, flexShrink: 0 }} />
+          <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 10.5, letterSpacing: 0.4, opacity: 0.7 }}>{COMPANY_FA} · گزارش برآورد هزینهٔ سرمایه‌ای</div>
           <div style={{ fontSize: page === 1 ? 24 : 15, fontWeight: 900, marginTop: 3, lineHeight: 1.4 }}>{project.name}</div>
           {page === 1 && <div style={{ fontSize: 11, opacity: 0.8, marginTop: 4 }}>{scopeLabels(project).join(' · ')}</div>}
+          </div>
         </div>
         <div style={{ textAlign: 'left', fontSize: 10.5, lineHeight: 1.8, opacity: 0.9, flexShrink: 0 }}>
           <div>تاریخ: <span style={num}>{today}</span></div>
@@ -320,11 +338,11 @@ function Header({ project, page, today, versionLabel, maturity, rate }: { projec
   )
 }
 
-function Footer({ page }: { page: number }) {
+function Footer({ page, total }: { page: number; total: number }) {
   return (
     <div style={{ position: 'absolute', left: 40, right: 40, bottom: 18, display: 'flex', justifyContent: 'space-between', fontSize: 11, color: MUTED, borderTop: `1px solid ${LINE}`, paddingTop: 7 }}>
       <span>برآورد پارامتریک بر پایهٔ مبانی محاسباتی سازمان؛ پیش از تصمیم سرمایه‌گذاری با استعلام بازار و فهرست‌بهای روز راستی‌آزمایی شود.</span>
-      <span style={num}>{toFa(page)} / ۲</span>
+      <span style={num}>{toFa(page)} / {toFa(total)}</span>
     </div>
   )
 }
@@ -356,5 +374,94 @@ function Row({ label, v, share, mark, strong }: { label: string; v: number; shar
       <td style={{ ...num, textAlign: 'left', padding: '3px 4px' }}>{fmtEUR(v)}</td>
       <td style={{ ...num, textAlign: 'left', padding: '3px 4px', color: MUTED }}>{fmtPct(share)}</td>
     </tr>
+  )
+}
+
+function RiskPrint({ r, eur, risksCount }: { r: NonNullable<EstResults['risk']>; eur: (usd: number) => number; risksCount: number }) {
+  const W = 420, H = 150
+  const lo = r.curve[0]?.v ?? 0, hi = r.curve[r.curve.length - 1]?.v ?? 1
+  const x = (v: number) => ((v - lo) / ((hi - lo) || 1)) * W
+  const y = (p: number) => H - (p / 100) * H
+  const pts = r.curve.map((c) => `${x(c.v)},${y(c.p)}`).join(' ')
+  const levels = [{ k: 50, v: r.p50 }, { k: 80, v: r.p80 }, { k: 90, v: r.p90 }]
+  const maxD = Math.max(1, ...r.drivers.map((d) => d.expectedUsd))
+  return (
+    <>
+      <SectionHead>ذخیرهٔ پیش‌بینی‌نشده بر پایهٔ ریسک (شبیه‌سازی مونت‌کارلو)</SectionHead>
+      <p style={{ fontSize: 11, lineHeight: 1.9, color: '#2B3A4A', margin: '0 0 8px', textAlign: 'justify' }}>
+        هزینهٔ پروژه ۳٬۰۰۰ بار با عدم‌قطعیت برآورد هر بخش و {toFa(risksCount)} ریسک ثبت‌شده شبیه‌سازی شد. با سطح اطمینان {toFa(r.confidence)}٪، ذخیرهٔ پیش‌بینی‌نشده {fmtEURm(eur(r.contingency))} یورو ({fmtPct(r.contingency / (r.base || 1))} هزینهٔ پایه) است.
+        ذخیرهٔ ثابت {toFa(Math.round(r.flatPct * 100))}٪ تنها با احتمال {toFa(Math.round(r.pFlat * 100))}٪ کافی بود.
+      </p>
+      <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
+        <svg viewBox={`-6 -18 ${W + 40} ${H + 40}`} width="58%" style={{ direction: 'ltr', flexShrink: 0 }}>
+          {[25, 50, 75, 100].map((p) => <g key={p}><line x1="0" x2={W} y1={y(p)} y2={y(p)} stroke={LINE} /><text x={W + 4} y={y(p) + 3} fontSize="8.5" fill={MUTED}>{toFa(p)}٪</text></g>)}
+          <polygon points={`0,${H} ${pts} ${W},${H}`} fill="rgba(27,75,102,.10)" />
+          <polyline points={pts} fill="none" stroke={STEEL} strokeWidth="2.2" />
+          <line x1={x(r.base)} x2={x(r.base)} y1="0" y2={H} stroke="#94A3B8" strokeDasharray="3 3" />
+          <text x={x(r.base)} y={-6} fontSize="8.5" fill={MUTED} textAnchor="middle">پایه</text>
+          {levels.map((l) => (
+            <g key={l.k}>
+              <line x1={x(l.v)} x2={x(l.v)} y1={y(l.k)} y2={H} stroke={l.k === r.confidence ? AMBER : '#94A3B8'} strokeWidth={l.k === r.confidence ? 2 : 1} />
+              <circle cx={x(l.v)} cy={y(l.k)} r="3.5" fill={l.k === r.confidence ? AMBER : STEEL} />
+              <text x={x(l.v)} y={y(l.k) - 7} fontSize="9" fontWeight="700" fill={l.k === r.confidence ? AMBER : INK} textAnchor="middle">P{l.k}</text>
+            </g>
+          ))}
+          <line x1="0" x2={W} y1={H} y2={H} stroke="#94A3B8" />
+          <text x="0" y={H + 14} fontSize="8.5" fill={MUTED}>{fmtEURm(eur(lo))}</text>
+          <text x={W} y={H + 14} fontSize="8.5" fill={MUTED} textAnchor="end">{fmtEURm(eur(hi))}</text>
+        </svg>
+        <div style={{ flex: 1, display: 'grid', gap: 6 }}>
+          {levels.map((l) => (
+            <div key={l.k} style={{ border: `1.5px solid ${l.k === r.confidence ? AMBER : LINE}`, background: l.k === r.confidence ? '#FFF8E6' : '#F7F9FC', borderRadius: 10, padding: '6px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: INK }}>P{toFa(l.k)}{l.k === r.confidence ? ' · مبنای بودجه' : ''}</span>
+              <span style={{ ...num, fontSize: 13, fontWeight: 700, color: NAVY }}>{fmtEURm(eur(l.v))} <small style={{ color: MUTED, fontSize: 10 }}>+{fmtPct(l.v / (r.base || 1) - 1)}</small></span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ fontSize: 10.5, color: MUTED, margin: '10px 0 5px' }}>عوامل اصلی افزایش هزینه (اثر مورد انتظار)</div>
+      {r.drivers.slice(0, 6).map((d) => (
+        <div key={d.kind + d.key} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 70px', gap: 10, alignItems: 'center', fontSize: 10.5, color: '#3B4A5A', marginBottom: 4 }}>
+          <span>{d.label}{d.kind === 'event' ? ` (احتمال ${toFa(Math.round(d.p * 100))}٪)` : ''}</span>
+          <span style={{ height: 7, background: '#EEF2F6', borderRadius: 4, direction: 'ltr' }}><span style={{ display: 'block', height: '100%', width: `${(d.expectedUsd / maxD) * 100}%`, background: d.kind === 'event' ? '#d03b3b' : STEEL, borderRadius: 4 }} /></span>
+          <span style={{ ...num, textAlign: 'left' }}>{fmtEURm(eur(d.expectedUsd))}</span>
+        </div>
+      ))}
+    </>
+  )
+}
+
+function EscPrint({ d, eur, base }: { d: NonNullable<EstResults['escalationDetail']>; eur: (usd: number) => number; base: number }) {
+  return (
+    <>
+      <SectionHead>تعدیل قیمت به تفکیک اقلام تا زمان هزینه‌کرد</SectionHead>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
+        <thead>
+          <tr style={{ color: MUTED, borderBottom: `1.5px solid ${INK}` }}>
+            <th style={{ textAlign: 'right', padding: 4, fontWeight: 600 }}>گروه هزینه</th>
+            <th style={{ textAlign: 'center', padding: 4, fontWeight: 600 }}>نرخ سالانه</th>
+            <th style={{ textAlign: 'left', padding: 4, fontWeight: 600 }}>مبلغ پایه</th>
+            <th style={{ textAlign: 'left', padding: 4, fontWeight: 600 }}>تعدیل</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.lines.map((l) => (
+            <tr key={l.key} style={{ borderBottom: `1px solid ${LINE}` }}>
+              <td style={{ padding: '4px 6px' }}>{l.label}</td>
+              <td style={{ ...num, textAlign: 'center', padding: 4 }}>{fmtPct(l.rate)}</td>
+              <td style={{ ...num, textAlign: 'left', padding: 4 }}>{fmtEURm(eur(l.baseUsd))}</td>
+              <td style={{ ...num, textAlign: 'left', padding: 4, fontWeight: 700 }}>{fmtEURm(eur(l.escUsd))}</td>
+            </tr>
+          ))}
+          <tr style={{ background: '#EEF2F6', fontWeight: 800 }}>
+            <td style={{ padding: '5px 6px' }}>جمع تعدیل</td>
+            <td style={{ textAlign: 'center' }}><span style={num}>{fmtPct(d.total / (base || 1))}</span> پایه</td>
+            <td />
+            <td style={{ ...num, textAlign: 'left', padding: 4 }}>{fmtEUR(eur(d.total))}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p style={{ fontSize: 10.5, color: MUTED, lineHeight: 1.8, margin: '6px 0 0' }}>نرخ‌ها سالانه و ارزی‌اند و از امروز تا ماه هزینه‌کرد (مهندسی در دورهٔ طراحی، بقیه با منحنی S دورهٔ اجرا؛ میانهٔ اجرا ماه {toFa(Math.round(d.midMonth))}) ماهانه مرکب می‌شوند.</p>
+    </>
   )
 }

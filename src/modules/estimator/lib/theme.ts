@@ -1,21 +1,22 @@
 import type { CSSProperties } from 'react'
 
-/* Dark, engineering-report identity for the estimator — chosen and validated with the dataviz
+/* Twilight-blue engineering identity (lighter layered surfaces instead of near-black, re-validated
+ * with the dataviz skill against SURFACE #1B2944: all checks pass). Originally: dark, engineering-report identity for the estimator — chosen and validated with the dataviz
  * skill's palette method rather than reusing the light "hazard stripe" look. Categorical series
  * colors are the skill's own reference 8-hue order (re-checked against these exact dark
  * surfaces): keeping that order is what keeps every adjacent pair colorblind-distinguishable —
  * re-sorting or hand-picking a 9th hue voids the guarantee. */
 
-export const BG = '#0A121C'
-export const SURFACE = '#0E1826'
-export const SURFACE_2 = '#122032'
-export const BORDER = '#1E2C3D'
-export const BORDER_SOFT = 'rgba(255,255,255,0.08)'
-export const INK = '#F3F6FA'
-export const INK_SOFT = '#B7C4D4'
-export const MUTED_FG = '#7C8DA3'
-export const GRID = '#1E2C3D'
-export const SAFETY = '#F2B705'
+export const BG = '#131E36'
+export const SURFACE = '#1B2944'
+export const SURFACE_2 = '#233456'
+export const BORDER = '#32486F'
+export const BORDER_SOFT = 'rgba(170,195,240,0.14)'
+export const INK = '#F5F8FD'
+export const INK_SOFT = '#C8D3E6'
+export const MUTED_FG = '#95A5C2'
+export const GRID = '#2C4066'
+export const SAFETY = '#F5BC42'
 
 /** Reference categorical order — validated (all checks PASS) against `SURFACE` above via the
  * dataviz skill's validator. Order carries the CVD-safety guarantee; the first 8 are the skill's

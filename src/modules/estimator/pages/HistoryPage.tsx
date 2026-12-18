@@ -159,8 +159,8 @@ const HISTORY_STYLE = `
   .est-timeline { position: relative; display: grid; gap: .6rem; padding-inline-start: 1.1rem; }
   .est-timeline::before { content: ''; position: absolute; inset-inline-start: .3rem; top: .6rem; bottom: .6rem; width: 2px; background: linear-gradient(${SAFETY}, ${BORDER}); border-radius: 2px; }
   .est-ver { position: relative; display: flex; align-items: center; gap: .75rem; padding: .85rem 1rem; border-radius: 16px; background: ${SURFACE}; border: 1px solid ${BORDER}; transition: border-color .15s ease; }
-  @media (hover: hover) and (pointer: fine) { .est-ver:hover { border-color: #2c4058; } }
-  .est-ver.is-on { border-color: ${SAFETY}; box-shadow: 0 0 0 3px rgba(242,183,5,.08); }
+  @media (hover: hover) and (pointer: fine) { .est-ver:hover { border-color: #46618f; } }
+  .est-ver.is-on { border-color: ${SAFETY}; box-shadow: 0 0 0 3px rgba(245,188,66,.08); }
   .est-ver-dot { position: absolute; inset-inline-start: -1.05rem; top: 50%; width: 11px; height: 11px; margin-top: -5.5px; border-radius: 99px; background: ${SURFACE}; border: 2px solid ${SAFETY}; }
   .est-ver-pick input { width: 16px; height: 16px; accent-color: ${SAFETY}; cursor: pointer; }
   .est-tag { font-size: 10px; font-weight: 700; padding: .1rem .45rem; border-radius: 99px; color: #1A1400; background: ${SAFETY}; }

@@ -1,5 +1,5 @@
 import type { EstMethod } from '../types'
-import { METHOD_META, type MethodResult } from '../lib/methods'
+import { CONFIDENCE_LABEL, METHOD_META, type MethodResult } from '../lib/methods'
 import { BORDER, fmtEURm, INK, INK_SOFT, MUTED_FG, SURFACE_2 } from '../lib/theme'
 
 /**
@@ -27,7 +27,7 @@ export function MethodLadder({ list, chosen, onPick }: { list: MethodResult[]; c
             <div className="est-ladder-label">
               <span className="est-ladder-dot" />
               <span className="min-w-0">
-                <b>{meta.short}</b>
+                <b>{meta.short}{m.available && m.confidence && <em className={`est-conf is-${m.confidence}`}>{CONFIDENCE_LABEL[m.confidence]}</em>}{m.available && m.trendPct != null && <em className="est-conf">روند {(m.trendPct * 100).toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪ در سال</em>}</b>
                 <small>{m.available ? m.note : m.reason}</small>
               </span>
             </div>
@@ -58,6 +58,10 @@ const LADDER_STYLE = `
   .est-ladder-label { display: flex; align-items: center; gap: .55rem; min-width: 0; }
   .est-ladder-label b { display: block; font-size: 13px; color: ${INK}; }
   .est-ladder-label small { display: block; font-size: 10.5px; color: ${MUTED_FG}; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .est-conf { font-style: normal; font-size: 9.5px; font-weight: 700; margin-inline-start: .4rem; padding: .05rem .4rem; border-radius: 99px; color: ${INK_SOFT}; border: 1px solid ${BORDER}; vertical-align: 1px; }
+  .est-conf.is-high { color: #5fd3a5; border-color: rgba(95,211,165,.4); }
+  .est-conf.is-medium { color: #f5bc42; border-color: rgba(245,188,66,.4); }
+  .est-conf.is-low { color: #f08a8a; border-color: rgba(240,138,138,.4); }
   .est-ladder-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--mc); flex-shrink: 0; }
   .est-ladder-track { position: relative; height: 14px; border-radius: 99px; background: rgba(255,255,255,.04); }
   .est-ladder-range { position: absolute; top: 3px; bottom: 3px; border-radius: 99px; background: color-mix(in srgb, var(--mc) 45%, transparent); transform-origin: left; animation: est-grow .7s var(--ease) both; }

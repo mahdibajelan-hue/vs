@@ -17,6 +17,8 @@ import {
 } from '../lib/theme'
 import { AnimatedNumber, Btn, Card, CardTitle, Kpi } from '../components/ui'
 import { EstimatorPrintReport } from '../components/EstimatorPrintReport'
+import { RiskPanel } from '../components/RiskPanel'
+import { EscalationPanel } from '../components/EscalationPanel'
 
 const RISK_CATEGORY_LABEL: Record<EstRisk['category'], string> = {
   fx: 'ارزی', procurement: 'تأمین کالا', geotechnical: 'ژئوتکنیک', schedule: 'زمان‌بندی',
@@ -26,6 +28,8 @@ const RISK_CATEGORY_LABEL: Record<EstRisk['category'], string> = {
 const LIFECYCLE_COLOR: Record<string, string> = {
   consultant: '#6B7A8F', design: '#3987e5', contractor: '#9085e9', execution: SAFETY,
 }
+
+const eurRateOf = (i: EstFullInputs) => i.overhead.fxEurPerUsd
 
 function riskBand(score: number) {
   if (score <= 4) return { label: 'کم', color: STATUS.good }
@@ -56,6 +60,9 @@ export function ResultsPage({
     const k = fr.parametric.grand ? results.grand / fr.parametric.grand : 1
     return computeSensitivity(project, inputs).map((x) => ({ ...x, lowGrandUsd: x.lowGrandUsd * k, highGrandUsd: x.highGrandUsd * k, swingUsd: x.swingUsd * k }))
   }, [project, inputs, fr, results.grand])
+  // tornado axis starts just below the smallest low end, so the swings are readable instead of slivers at the end of a 0-based axis
+  const tMin = sensitivity.length ? Math.min(...sensitivity.map((x) => x.lowGrandUsd)) * eurRateOf(inputs) * 0.97 : 0
+  const tMax = sensitivity.length ? Math.max(...sensitivity.map((x) => x.highGrandUsd)) * eurRateOf(inputs) * 1.02 : 1
   const kpis = useMemo(() => estimateKpis(project, inputs, results, cashFlow), [project, inputs, results, cashFlow])
   const years = useMemo(() => annualCashFlow(cashFlow), [cashFlow])
   const maturity = maturityOf(inputs)
@@ -87,6 +94,7 @@ export function ResultsPage({
   const summary =
     `برآورد کل پروژه به روش ${METHOD_META[chosen.method].short} در مرحلهٔ ${MATURITY[maturity].label} ${fmtEUR(toEur(results.grand))} معادل ${fmtRial(toRial(results.grand))} (یورو ${Math.round(inputs.overhead.fxRialPerEur ?? 0).toLocaleString('en-US')} ریال) است؛ ` +
     `هزینهٔ نهایی به احتمال زیاد بین ${fmtEURm(toEur(range.low))} و ${fmtEURm(toEur(range.high))} یورو خواهد بود. ` +
+    (results.risk ? `ذخیرهٔ پیش‌بینی‌نشده با شبیه‌سازی ریسک در سطح اطمینان ${toFa(results.risk.confidence)}٪ تعیین شده (${fmtPct(results.contingency / (results.base || 1))} پایه)` + (results.escalationDetail ? ` و تعدیل قیمت به تفکیک اقلام ${fmtPct(results.escalation / (results.base || 1))} است. ` : '. ') : '') +
     `از انتخاب مشاور طراح تا راه‌اندازی حدود ${toFa(totalMonths)} ماه زمان لازم است و اوج نیاز نقدینگی در ماه ${toFa(kpis.peakMonth)} است.`
 
   // 5x5 likelihood x impact grid — counts + worst band per cell.
@@ -180,7 +188,7 @@ export function ResultsPage({
             </div>
             <h1 className="text-xl md:text-2xl font-black leading-snug" style={{ color: INK }}>{project.name}</h1>
             <p className="text-[11.5px] mt-1" style={{ color: MUTED_FG }}>{scopeLabels(project).map((l) => l.replace(/\d+/g, (d) => toFa(d))).join(' · ')}</p>
-            <div className="mt-3 rounded-xl overflow-hidden" style={{ background: 'rgba(10,18,28,.55)', border: `1px solid ${BORDER}` }}>
+            <div className="mt-3 rounded-xl overflow-hidden" style={{ background: 'rgba(19,30,54,.55)', border: `1px solid ${BORDER}` }}>
               <RouteSchematic project={project} lengthKm={kpis.lengthKm} height={112} />
             </div>
             <p className="text-[13px] leading-[2] mt-3" style={{ color: INK_SOFT }}>{summary}</p>
@@ -205,6 +213,9 @@ export function ResultsPage({
             hint={<>همهٔ روش‌ها روی یک محور؛ نوار بازهٔ هر روش و خط عمودی برآورد آن است. روی هر روش بزنید تا مبنای عدد نهایی شود — ساختار شکست هزینه و جریان نقدینگی به نسبت روش پارامتریک به همان عدد تخصیص داده می‌شود.{fr.methods.fellBack && <b style={{ color: '#f0b45a' }}> روش انتخاب‌شده داده ندارد؛ برآورد پارامتریک نمایش داده می‌شود.</b>}</>} />
           <MethodLadder list={fr.methods.list} chosen={chosen.method} onPick={(m) => onChange({ ...inputs, method: m })} />
         </Card>
+
+        <RiskPanel inputs={inputs} results={results} onChange={onChange} />
+        <EscalationPanel inputs={inputs} results={results} onChange={onChange} />
 
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
           <Kpi icon={<CalendarRange size={16} />} label="مدت تا راه‌اندازی" value={`${toFa(kpis.totalMonths)} ماه`} sub={`اجرا ${toFa(inputs.lifecycle.executionMonths)} ماه`} delay={40} />
@@ -372,8 +383,8 @@ export function ResultsPage({
                   ['مهندسی و طراحی', results.eng],
                   ['مدیریت پروژه (EPCM)', results.pm],
                   ['بیمه و ضمانت‌نامه', results.ins],
-                  [`پیش‌بینی‌نشده (${fmtPct(inputs.overhead.contingency)})`, results.contingency],
-                  [`ذخیره نوسان ارزی (${fmtPct(inputs.overhead.escalation)})`, results.escalation],
+                  [results.risk ? `پیش‌بینی‌نشده (P${toFa(results.risk.confidence)} مونت‌کارلو، ${fmtPct(results.contingency / (results.base || 1))})` : `پیش‌بینی‌نشده (${fmtPct(inputs.overhead.contingency)})`, results.contingency],
+                  [results.escalationDetail ? `تعدیل قیمت به تفکیک اقلام (${fmtPct(results.escalation / (results.base || 1))})` : `ذخیره نوسان ارزی (${fmtPct(inputs.overhead.escalation)})`, results.escalation],
                 ].map(([label, val]) => (
                   <tr key={label as string} style={{ borderBottom: `1px solid ${BORDER}` }}>
                     <td className="py-1.5" style={{ color: INK_SOFT }}>{label}</td>
@@ -446,19 +457,19 @@ export function ResultsPage({
             <ResponsiveContainer width="100%" height={Math.max(160, sensitivity.length * 34)}>
               <BarChart data={sensitivity.map((s) => ({
                 key: s.key, name: s.label,
-                base: toEur(s.lowGrandUsd), range: toEur(s.highGrandUsd - s.lowGrandUsd),
+                base: toEur(s.lowGrandUsd) - tMin, range: toEur(s.highGrandUsd - s.lowGrandUsd),
               }))} layout="vertical" margin={{ left: 10, right: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={GRID} />
-                <XAxis type="number" tickFormatter={(v) => fmtEURm(v)} tick={{ fontSize: 11, fill: MUTED_FG }} domain={['dataMin', 'dataMax']} />
-                <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 11, fill: INK_SOFT }} />
+                <XAxis type="number" tickFormatter={(v) => fmtEURm(v + tMin)} tick={{ fontSize: 11, fill: MUTED_FG }} domain={[0, tMax - tMin]} />
+                <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 11, fill: INK_SOFT }} />
                 <Tooltip isAnimationActive={false}
                   formatter={(v, key) => (key === 'range' ? fmtEUR(Number(v)) + ' نوسان' : null)}
                   contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                 />
-                <ReferenceLine x={toEur(results.grand)} stroke={SAFETY} strokeDasharray="4 4" label={{ value: 'برآورد پایه', fontSize: 10, fill: SAFETY, position: 'insideTopLeft' }} />
+                <ReferenceLine x={toEur(results.grand) - tMin} stroke={SAFETY} strokeDasharray="4 4" label={{ value: 'برآورد پایه', fontSize: 10, fill: SAFETY, position: 'insideTopLeft' }} />
                 <Bar dataKey="base" stackId="tornado" fill="transparent" isAnimationActive={false} />
                 <Bar dataKey="range" stackId="tornado" radius={[3, 3, 3, 3]} animationDuration={600}>
-                  {sensitivity.map((s) => (<Cell key={s.key} fill="#3987e5" />))}
+                  {sensitivity.map((s) => (<Cell key={s.key} fill="#5b8fd6" />))}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -471,25 +482,26 @@ export function ResultsPage({
           <div className="flex flex-wrap items-start gap-4 mb-2">
             <div className="shrink-0">
               <p className="text-[11px] mb-1" style={{ color: MUTED_FG }}>نقشه حرارتی (احتمال × اثر)</p>
-              <div className="grid gap-0.5" style={{ gridTemplateColumns: 'repeat(5, 18px)', direction: 'ltr' }}>
+              <div className="grid gap-[2px]" style={{ gridTemplateColumns: 'repeat(5, 30px)', direction: 'ltr' }}>
                 {heatGrid.flat().map((cell) => {
                   const band = riskBand(cell.score)
                   return (
                     <div
                       key={`${cell.likelihood}-${cell.impact}`}
                       title={cell.risks.map((r) => r.title || 'ریسک بی‌نام').join('، ') || 'بدون ریسک'}
-                      className="flex items-center justify-center rounded-[3px] text-[11px] font-bold"
-                      style={{ width: 18, height: 18, background: cell.count > 0 ? band.color : SURFACE_2, color: cell.count > 0 ? '#fff' : MUTED_FG, opacity: cell.count > 0 ? 1 : 0.5 }}
+                      className="flex items-center justify-center rounded-[6px] text-[12px] font-bold"
+                      style={{ width: 30, height: 30, background: cell.count > 0 ? band.color : SURFACE_2, color: cell.count > 0 ? '#fff' : MUTED_FG, opacity: cell.count > 0 ? 1 : 0.5 }}
                     >
                       {cell.count > 0 ? toFa(cell.count) : ''}
                     </div>
                   )
                 })}
               </div>
-              <div className="flex justify-between text-[11px] mt-1" style={{ color: MUTED_FG, direction: 'ltr', width: 5 * 18 + 4 * 2 }}>
-                <span>کم</span>
-                <span>زیاد</span>
+              <div className="flex justify-between text-[10.5px] mt-1" style={{ color: MUTED_FG, direction: 'ltr', width: 5 * 30 + 4 * 2 }}>
+                <span>احتمال کم</span>
+                <span>احتمال زیاد</span>
               </div>
+              <p className="text-[10.5px] mt-0.5" style={{ color: MUTED_FG }}>ردیف بالا = بیشترین اثر</p>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1.5 pt-4">
               {(['good', 'warning', 'serious', 'critical'] as const).map((k) => (
@@ -542,16 +554,16 @@ export function ResultsPage({
 }
 
 const RESULTS_STYLE = `
-  .est-actionbar { position: sticky; top: 0; z-index: 6; background: rgba(10,18,28,.88); backdrop-filter: blur(10px); border-bottom: 1px solid ${BORDER}; }
+  .est-actionbar { position: sticky; top: 0; z-index: 6; background: rgba(19,30,54,.88); backdrop-filter: blur(10px); border-bottom: 1px solid ${BORDER}; }
   .est-name-form { display: flex; align-items: center; gap: .35rem; }
   .est-name-form input { width: min(62vw, 250px); background: ${SURFACE_2}; border: 1px solid ${BORDER}; color: ${INK}; border-radius: 10px; padding: .5rem .7rem; font-size: 12px; }
   .est-exec { display: grid; gap: 1rem; grid-template-columns: 1fr; padding: 1.3rem; border-radius: 22px; border: 1px solid ${BORDER};
-    background: radial-gradient(110% 120% at 100% 0%, rgba(242,183,5,.09), transparent 55%), radial-gradient(90% 120% at 0% 100%, rgba(57,135,229,.10), transparent 60%), ${SURFACE}; }
+    background: radial-gradient(110% 120% at 100% 0%, rgba(245,188,66,.09), transparent 55%), radial-gradient(90% 120% at 0% 100%, rgba(57,135,229,.10), transparent 60%), ${SURFACE}; }
   @media (min-width: 1024px) { .est-exec { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); padding: 1.6rem 1.8rem; } }
-  .est-exec-total { display: flex; flex-direction: column; padding: 1.2rem 1.3rem; border-radius: 18px; background: rgba(10,18,28,.6); border: 1px solid ${BORDER}; }
-  .est-total { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.15; color: ${SAFETY}; font-weight: 700; margin: .25rem 0 .2rem; text-shadow: 0 0 28px rgba(242,183,5,.25); }
-  .est-chip { display: inline-flex; align-items: center; gap: .3rem; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(242,183,5,.08); border: 1px solid rgba(242,183,5,.25); padding: .2rem .55rem; border-radius: 99px; }
+  .est-exec-total { display: flex; flex-direction: column; padding: 1.2rem 1.3rem; border-radius: 18px; background: rgba(19,30,54,.6); border: 1px solid ${BORDER}; }
+  .est-total { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.15; color: ${SAFETY}; font-weight: 700; margin: .25rem 0 .2rem; text-shadow: 0 0 28px rgba(245,188,66,.25); }
+  .est-chip { display: inline-flex; align-items: center; gap: .3rem; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(245,188,66,.08); border: 1px solid rgba(245,188,66,.25); padding: .2rem .55rem; border-radius: 99px; }
   .est-chip.is-soft { color: ${INK_SOFT}; background: rgba(255,255,255,.04); border-color: ${BORDER}; }
-  .est-range-lg { position: relative; height: 10px; border-radius: 99px; background: linear-gradient(270deg, rgba(57,135,229,.55), rgba(242,183,5,.3) 40%, rgba(230,103,103,.6)); }
-  .est-range-lg span { position: absolute; top: -5px; width: 4px; height: 20px; border-radius: 2px; background: ${SAFETY}; transform: translateX(50%); box-shadow: 0 0 12px rgba(242,183,5,.6); }
+  .est-range-lg { position: relative; height: 10px; border-radius: 99px; background: linear-gradient(270deg, rgba(57,135,229,.55), rgba(245,188,66,.3) 40%, rgba(230,103,103,.6)); }
+  .est-range-lg span { position: absolute; top: -5px; width: 4px; height: 20px; border-radius: 2px; background: ${SAFETY}; transform: translateX(50%); box-shadow: 0 0 12px rgba(245,188,66,.6); }
 `

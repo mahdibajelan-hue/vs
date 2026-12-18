@@ -93,7 +93,7 @@ export function RouteSchematic({
 
       {/* block valves */}
       {valveXs.map((x) => (
-        <rect key={x} x={x - 4} y={Y - 4} width="8" height="8" transform={`rotate(45 ${x} ${Y})`} fill={SECTION_COLOR.blockValve} stroke={light ? '#fff' : '#0A121C'} strokeWidth="1.5" />
+        <rect key={x} x={x - 4} y={Y - 4} width="8" height="8" transform={`rotate(45 ${x} ${Y})`} fill={SECTION_COLOR.blockValve} stroke={light ? '#fff' : '#131E36'} strokeWidth="1.5" />
       ))}
 
       {/* compressor station */}
@@ -114,11 +114,11 @@ export function RouteSchematic({
       <g transform={`translate(${X0} ${Y})`}>
         <circle r="9" fill={SECTION_COLOR.launcher} className="est-pulse" />
         <circle r="9" fill={SECTION_COLOR.launcher} />
-        <path d="M-3 -4 L4 0 L-3 4 Z" fill="#0A121C" />
+        <path d="M-3 -4 L4 0 L-3 4 Z" fill="#131E36" />
       </g>
       <g transform={`translate(${X1} ${Y})`}>
         <circle r="9" fill={SECTION_COLOR.receiver} />
-        <rect x="-3.5" y="-3.5" width="7" height="7" rx="1.5" fill="#0A121C" />
+        <rect x="-3.5" y="-3.5" width="7" height="7" rx="1.5" fill="#131E36" />
       </g>
 
       {lengthKm != null && lengthKm > 0 && (

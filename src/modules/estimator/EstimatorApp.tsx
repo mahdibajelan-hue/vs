@@ -224,27 +224,28 @@ function BottomBtn({ on, onClick, icon, label }: { on: boolean; onClick: () => v
 const SHELL_STYLE = `
   .est-app { display: grid; grid-template-columns: 1fr; height: var(--app-h, 100vh); height: var(--app-h, 100dvh); width: 100vw; overflow: hidden; color: ${INK};
     background:
-      radial-gradient(900px 500px at 85% -10%, rgba(57,135,229,.13), transparent 60%),
-      radial-gradient(700px 420px at 0% 110%, rgba(242,183,5,.07), transparent 60%),
-      linear-gradient(rgba(56,189,248,.035) 1px, transparent 1px) 0 0 / 32px 32px,
-      linear-gradient(90deg, rgba(56,189,248,.035) 1px, transparent 1px) 0 0 / 32px 32px,
-      ${BG}; }
+      radial-gradient(1100px 620px at 88% -12%, rgba(92,143,230,.22), transparent 62%),
+      radial-gradient(800px 520px at -5% 105%, rgba(45,170,160,.13), transparent 60%),
+      radial-gradient(600px 380px at 45% 120%, rgba(245,188,66,.07), transparent 60%),
+      linear-gradient(rgba(150,185,240,.04) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, rgba(150,185,240,.04) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(165deg, #182644 0%, ${BG} 55%, #111a30 100%); }
   @media (min-width: 1024px) { .est-app { grid-template-columns: 252px minmax(0, 1fr); } }
   .est-rail { display: none; }
-  @media (min-width: 1024px) { .est-rail { display: flex; flex-direction: column; gap: 1rem; padding: 1rem .8rem; border-inline-end: 1px solid ${BORDER}; background: rgba(9,16,26,.82); backdrop-filter: blur(12px); overflow-y: auto; } }
+  @media (min-width: 1024px) { .est-rail { display: flex; flex-direction: column; gap: 1rem; padding: 1rem .8rem; border-inline-end: 1px solid ${BORDER}; background: rgba(20,32,58,.72); backdrop-filter: blur(12px); overflow-y: auto; } }
   .est-brand { display: flex; align-items: center; gap: .65rem; padding: .3rem .35rem .8rem; border-bottom: 1px solid ${BORDER}; }
   .est-brand b { display: block; font-size: 13.5px; font-weight: 900; color: ${INK}; }
   .est-brand small { display: block; font-size: 10.5px; color: ${MUTED_FG}; }
-  .est-logo { width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; color: ${SAFETY}; background: radial-gradient(circle at 30% 20%, rgba(242,183,5,.28), rgba(242,183,5,.06)); border: 1px solid rgba(242,183,5,.32); transition: transform .14s var(--ease); }
+  .est-logo { width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; color: ${SAFETY}; background: radial-gradient(circle at 30% 20%, rgba(245,188,66,.28), rgba(245,188,66,.06)); border: 1px solid rgba(245,188,66,.32); transition: transform .14s var(--ease); }
   .est-logo:active { transform: scale(.94); }
   @media (min-width: 1024px) { .est-top .est-logo { display: none; } }
   .est-rail-group { display: grid; gap: .2rem; }
   .est-railbtn { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .6rem .65rem; border-radius: 11px; font-size: 13px; font-weight: 600; color: ${INK_SOFT}; transition: background .15s ease, color .15s ease; position: relative; min-height: 42px; }
   .est-railbtn:hover { background: rgba(255,255,255,.04); color: ${INK}; }
-  .est-railbtn.is-on { background: linear-gradient(90deg, rgba(242,183,5,.04), rgba(242,183,5,.14)); color: ${INK}; }
+  .est-railbtn.is-on { background: linear-gradient(90deg, rgba(245,188,66,.04), rgba(245,188,66,.14)); color: ${INK}; }
   .est-railbtn.is-on::before { content: ''; position: absolute; inset-inline-start: -.8rem; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0; background: ${SAFETY}; }
   .est-railbtn-ic { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: rgba(255,255,255,.04); color: ${MUTED_FG}; }
-  .est-railbtn.is-on .est-railbtn-ic { color: ${SAFETY}; background: rgba(242,183,5,.12); }
+  .est-railbtn.is-on .est-railbtn-ic { color: ${SAFETY}; background: rgba(245,188,66,.12); }
   .est-railbtn em { font-style: normal; font-size: 10.5px; font-weight: 700; padding: .05rem .45rem; border-radius: 99px; background: ${SURFACE_2}; color: ${INK_SOFT}; border: 1px solid ${BORDER}; }
   .est-rail-project { display: grid; gap: .45rem; padding: .8rem .6rem; border-radius: 16px; background: ${SURFACE}; border: 1px solid ${BORDER}; }
   .est-rail-cap { font-size: 10.5px; font-weight: 700; color: ${MUTED_FG}; letter-spacing: .02em; }
@@ -256,16 +257,17 @@ const SHELL_STYLE = `
   .est-step:disabled { opacity: .4; cursor: not-allowed; }
   .est-step b { width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; font-size: 11px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; color: ${MUTED_FG}; transition: background .2s ease, color .2s ease; }
   .est-step.is-done b { background: rgba(25,158,112,.18); color: #34d399; border-color: rgba(52,211,153,.4); }
-  .est-step.is-on { color: ${INK}; background: rgba(242,183,5,.08); }
+  .est-step.is-on { color: ${INK}; background: rgba(245,188,66,.08); }
   .est-step.is-on b { background: ${SAFETY}; color: #1A1400; border-color: ${SAFETY}; }
-  .est-rail-live { margin-top: auto; display: grid; gap: .2rem; padding: .85rem .9rem; border-radius: 16px; background: linear-gradient(160deg, rgba(242,183,5,.12), rgba(242,183,5,.02)); border: 1px solid rgba(242,183,5,.28); }
+  .est-rail-live { margin-top: auto; display: grid; gap: .2rem; padding: .85rem .9rem; border-radius: 16px; background: linear-gradient(160deg, rgba(245,188,66,.12), rgba(245,188,66,.02)); border: 1px solid rgba(245,188,66,.28); }
   .est-rail-live b { font-size: 1.35rem; color: ${SAFETY}; line-height: 1.2; }
   .est-rail-live b small { font-size: 11px; color: ${INK_SOFT}; font-family: Vazirmatn, sans-serif; }
   .est-dot { width: 6px; height: 6px; border-radius: 99px; background: #22c55e; display: inline-block; }
   .est-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .est-top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .6rem 1rem; border-bottom: 1px solid ${BORDER}; background: rgba(9,16,26,.7); backdrop-filter: blur(10px); }
+  .est-top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .6rem 1rem; border-bottom: 1px solid ${BORDER}; background: rgba(22,35,62,.6); backdrop-filter: blur(10px); }
+  @media (max-width: 640px) { .est-top { flex-wrap: wrap; } .est-top > div:first-child { flex: 1 1 100%; } }
   .est-view { flex: 1; min-height: 0; overflow: hidden; }
-  .est-bottom { display: flex; justify-content: space-around; gap: .25rem; padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom)); border-top: 1px solid ${BORDER}; background: rgba(9,16,26,.95); backdrop-filter: blur(10px); }
+  .est-bottom { display: flex; justify-content: space-around; gap: .25rem; padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom)); border-top: 1px solid ${BORDER}; background: rgba(20,32,58,.95); backdrop-filter: blur(10px); }
   .est-bottom button { flex: 1; display: grid; justify-items: center; gap: .1rem; padding: .35rem 0; min-height: 48px; font-size: 10.5px; font-weight: 600; color: ${MUTED_FG}; border-radius: 10px; transition: color .15s ease; }
   .est-bottom button.is-on { color: ${SAFETY}; }
   @media (min-width: 1024px) { .est-bottom { display: none; } }
