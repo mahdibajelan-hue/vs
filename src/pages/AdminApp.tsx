@@ -1,4 +1,5 @@
-import { Database, Users } from 'lucide-react'
+import { Database, ShieldCheck, Users } from 'lucide-react'
+import { SecurityAdminPage } from './security/SecurityAdminPage'
 import { useAuthStore } from '../store/useAuthStore'
 import { useDeepLinkStore } from '../store/useDeepLinkStore'
 import { UserCenterApp } from '../modules/usercenter/UserCenterApp'
@@ -6,7 +7,7 @@ import { MasterDataApp } from '../modules/masterdata/MasterDataApp'
 import { ModuleHeaderActions } from '../components/common/ModuleHeaderActions'
 import { useRemembered } from '../lib/navMemory'
 
-type Tab = 'users' | 'masterdata'
+type Tab = 'users' | 'masterdata' | 'security'
 
 /**
  * Shell for the admin-gated 'admin' hub module — two tabs sharing one header/back-button:
@@ -18,7 +19,7 @@ type Tab = 'users' | 'masterdata'
 export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
   const isAdmin = useAuthStore((s) => s.profile?.isAdmin ?? false)
   // «تغییر ناظران» in the supervision module lands straight on master data → that project's team
-  const [tab, setTab] = useRemembered<Tab>('tab', () => (useDeepLinkStore.getState().pending?.module === 'admin' ? 'masterdata' : 'users'), (v) => v === 'users' || v === 'masterdata', 'tab')
+  const [tab, setTab] = useRemembered<Tab>('tab', () => (useDeepLinkStore.getState().pending?.module === 'admin' ? 'masterdata' : 'users'), (v) => v === 'users' || v === 'masterdata' || v === 'security', 'tab')
 
   if (!isAdmin) {
     return (
@@ -37,12 +38,13 @@ export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => vo
           <span className="flex items-center gap-1">
           <TabButton active={tab === 'users'} icon={Users} label="کاربران" onClick={() => setTab('users')} />
           <TabButton active={tab === 'masterdata'} icon={Database} label="داده‌های پایه" onClick={() => setTab('masterdata')} />
+          <TabButton active={tab === 'security'} icon={ShieldCheck} label="امنیت و پیامک" onClick={() => setTab('security')} />
           </span>
         </div>
         <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />
       </header>
 
-      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : <MasterDataApp />}</div>
+      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : <MasterDataApp />}</div>
     </div>
   )
 }

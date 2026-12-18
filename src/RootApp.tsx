@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { useNotificationStore } from './store/useNotificationStore'
 import type { ModuleKey } from './store/useModuleStore'
 import { ModuleTicker, TickerTab, useTicker } from './components/common/ModuleTicker'
+import { SecondStepGate, useTwoStepPass } from './components/Auth/twostep/SecondStepGate'
 import { useInboxStore } from './modules/inbox/store/useInboxStore'
 import { useMasterDataStore } from './modules/masterdata/store/useMasterDataStore'
 import { ArrowRight, Loader2 } from 'lucide-react'
@@ -142,6 +143,7 @@ export function RootApp() {
   const profileLoading = useAuthStore((s) => s.profileLoading)
   const profile = useAuthStore((s) => s.profile)
   const session = useAuthStore((s) => s.session)
+  const twoStepPassed = useTwoStepPass((s) => s.passed)
   const activeModule = useModuleStore((s) => s.activeModule)
   const moduleResetKey = useModuleStore((s) => s.moduleResetKey)
   const enterModule = useModuleStore((s) => s.enterModule)
@@ -212,6 +214,9 @@ export function RootApp() {
       </Shell>
     )
   }
+
+  // the second step of sign-in (Google Authenticator / SMS code), when the admin turned it on
+  if (session && twoStepPassed !== session.user.id) return <SecondStepGate />
 
   if (profile && !profile.profileCompleted) {
     return (

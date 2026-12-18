@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MyTwoStep } from '../../../components/Auth/twostep/MyTwoStep'
 import { KeyRound, Loader2, PenLine } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { SignaturePad } from '../../../components/common/SignaturePad'
@@ -45,6 +46,9 @@ export function MyAccountCard() {
         <div className="mt-4 flex justify-end">
           <button className="uc-btn uc-btn-primary" disabled={busyPw || pw.length < 6 || pw !== pw2} onClick={submitPw}><KeyRound size={14} /> {busyPw ? 'در حال ذخیره…' : 'تغییر رمز عبور'}</button>
         </div>
+      </Section>
+      <Section title="ورود دومرحله‌ای من" hint="با Google Authenticator، علاوه بر رمز، یک کد شش‌رقمی از گوشی شما هم پرسیده می‌شود (رایگان)">
+        <MyTwoStep />
       </Section>
       <Section title="امضای نمونه من" hint="پای گزارش‌های مأموریتی که ارسال می‌کنید درج می‌شود؛ فقط خودتان آن را می‌بینید و تغییر می‌دهید">
         {loaded ? <SignaturePad value={signature} onSave={saveSig} saving={busySig} /> : <Loader2 size={16} className="animate-spin" style={{ color: 'var(--uc-muted)' }} />}

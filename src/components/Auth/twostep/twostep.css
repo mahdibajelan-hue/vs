@@ -1,0 +1,29 @@
+/* second step of sign-in and signing (TwoStep.tsx) */
+.ts-form, .ts-setup { display: grid; gap: 12px; }
+.ts-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(127 127 127 / .1); }
+.ts-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; opacity: .7; transition: background-color 150ms ease, opacity 150ms ease; }
+.ts-tabs button[aria-selected="true"] { background: var(--bg-panel-solid, #fff); opacity: 1; box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
+.ts-note { margin: 0; font-size: 12.8px; line-height: 1.9; color: var(--text-secondary); text-align: center; }
+.ts-note b { color: var(--text-primary); }
+.ts-note.is-bad { color: #ef4444; font-weight: 700; }
+.ts-code { width: 100%; height: 56px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: .5em; padding-inline-start: .5em; font-variant-numeric: tabular-nums; border-radius: 14px; border: 1.5px solid rgb(127 127 127 / .35); background: var(--bg-panel-solid, transparent); color: var(--text-primary); outline: none; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.ts-code:focus { border-color: #38bdf8; box-shadow: 0 0 0 4px rgb(56 189 248 / .18); }
+.ts-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 16px; border-radius: 12px; border: 0; background: linear-gradient(160deg, #0ea5e9, #2563eb); color: #fff; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1), opacity 150ms ease; }
+.ts-btn:active:not(:disabled) { transform: scale(.97); }
+.ts-btn:disabled { opacity: .5; cursor: default; }
+.ts-btn.is-ghost { background: none; color: var(--text-secondary); border: 1px solid rgb(127 127 127 / .3); }
+.ts-steps { list-style: none; counter-reset: ts; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ts-steps li { counter-increment: ts; display: grid; grid-template-columns: 26px 1fr; column-gap: 10px; font-size: 12.5px; line-height: 1.8; }
+.ts-steps li::before { content: counter(ts, persian); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #0ea5e9; color: #fff; font-weight: 800; font-size: 12px; }
+.ts-steps span { color: var(--text-secondary); font-size: 12px; }
+.ts-qr { justify-self: center; padding: 10px; border-radius: 16px; background: #fff; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+.ts-qr img { display: block; width: 180px; height: 180px; }
+.ts-qr.is-wait { width: 200px; height: 200px; display: grid; place-items: center; color: #0ea5e9; }
+.ts-secret { margin: 0; text-align: center; font-size: 11.5px; color: var(--text-secondary); line-height: 2; }
+.ts-secret button { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: 6px; padding: 1px 8px; border-radius: 8px; border: 1px dashed rgb(127 127 127 / .45); background: none; color: var(--text-primary); font-family: ui-monospace, monospace; font-size: 11.5px; cursor: pointer; }
+.ts-secret em { font-style: normal; color: #10b981; margin-inline-start: 6px; }
+.ts-mine { display: grid; gap: 12px; }
+.ts-state { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgb(127 127 127 / .25); color: #94a3b8; }
+.ts-state.is-on { color: #10b981; border-color: rgb(16 185 129 / .4); background: rgb(16 185 129 / .07); }
+.ts-state > div { flex: 1; min-width: 0; display: grid; gap: 2px; } .ts-state b { color: var(--text-primary); font-size: 13.5px; } .ts-state small { color: var(--text-secondary); font-size: 12px; line-height: 1.8; }
+@media (prefers-reduced-motion: reduce) { .ts-btn { transition: none; } }
