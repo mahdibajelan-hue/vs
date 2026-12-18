@@ -16,3 +16,7 @@ alter table if exists public.master_project_team drop column if exists side;
 drop table if exists public.um_position_module_roles;
 drop table if exists public.um_positions;
 drop table if exists public.um_sides;
+
+-- 002
+drop function if exists public.um_people_list();
+drop function if exists public.um_person_overview(uuid);

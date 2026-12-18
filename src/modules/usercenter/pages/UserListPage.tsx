@@ -5,13 +5,16 @@ import { useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useDirectoryStats } from '../lib/useAccessModel'
 import { displayName, faNum, fmtDateTime, relTime } from '../lib/format'
 import { USER_TYPES, USER_TYPE_LABEL, type UcUser, type UserType } from '../types'
-import { Avatar, Badge, EmptyState, Segmented, StatusBadge, TypeBadge } from '../components/ui'
+import { Avatar, Badge, EmptyState, Segmented, StatusBadge } from '../components/ui'
 import { StatusDialog } from '../components/StatusDialog'
 import { KpiCard } from '../components/KpiCard'
 import type { ProfileTab } from './UserProfilePage'
 import { pressable } from '../../../lib/pressable'
+import { usePeople, type PersonRow } from '../lib/people'
+import { SideMark } from '../tabs/SummaryTab'
+import { TodoStrip, NoAccountTable } from '../components/PeopleTodo'
 
-export type Quick = 'all' | 'active' | 'inactive' | 'admin' | 'noproject' | 'never'
+export type Quick = 'all' | 'active' | 'inactive' | 'admin' | 'noproject' | 'never' | 'noposition' | 'nophone' | 'override' | 'noaccount'
 export type SortKey = 'name' | 'status' | 'projects' | 'lastSignIn' | 'created'
 export interface ListState {
   quick: Quick
@@ -52,6 +55,8 @@ export function UserListPage({
   const stats = useDirectoryStats(useMemo(() => users.map((u) => u.id), [users]))
   const [statusFor, setStatusFor] = useState<UcUser | null>(null)
   const myId = useAuthStore((s) => s.profile?.id)
+  const people = usePeople()
+  const byUser = useMemo(() => new Map(people.rows.filter((r) => r.userId).map((r) => [r.userId!, r] as [string, PersonRow])), [people.rows])
 
   const counts = useMemo(
     () => ({
@@ -74,6 +79,9 @@ export function UserListPage({
       if (state.quick === 'admin' && !u.isAdmin) return false
       if (state.quick === 'noproject' && ((stats.get(u.id)?.projects ?? 0) > 0 || u.isAdmin)) return false
       if (state.quick === 'never' && u.lastSignInAt) return false
+      if (state.quick === 'noposition' && !byUser.get(u.id)?.noPosition) return false
+      if (state.quick === 'nophone' && !byUser.get(u.id)?.noPhone) return false
+      if (state.quick === 'override' && !(byUser.get(u.id)?.overrideCount)) return false
       if (state.type && u.userType !== state.type) return false
       if (state.org && u.organization.trim() !== state.org) return false
       if (state.roleId && !(userRoles[u.id] ?? []).includes(state.roleId)) return false
@@ -94,7 +102,7 @@ export function UserListPage({
       const x = val(a), y = val(b)
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'fa')) * dir
     })
-  }, [users, stats, userRoles, state])
+  }, [users, stats, userRoles, state, byUser])
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const page = Math.min(state.page, pages - 1)
@@ -137,8 +145,8 @@ export function UserListPage({
         <div className="flex flex-wrap items-center justify-between gap-6">
           <div className="min-w-0" style={{ maxWidth: 520 }}>
             <p className="mb-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold" style={{ background: 'rgba(255,255,255,.2)' }}><Sparkles size={12} aria-hidden /> User 360° Management Center</p>
-            <h1 className="m-0 text-[26px] font-extrabold leading-[1.5]">مرکز مدیریت کاربران</h1>
-            <p className="uc-hero-sub m-0 mt-1 text-[13px] leading-7">از ساخت حساب تا نقش، پروژه، دسترسی و غیرفعال‌سازی، همه‌چیز دربارهٔ آدم‌های سامانه در یک نگاه.</p>
+            <h1 className="m-0 text-[26px] font-extrabold leading-[1.5]">افراد و دسترسی‌ها</h1>
+            <p className="uc-hero-sub m-0 mt-1 text-[13px] leading-7">هر فرد یک پرونده: سمت در هر پروژه، جایگاه (پیمانکار، مشاور یا کارفرما) و آنچه در سامانه می‌بیند.</p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button className="uc-btn uc-btn-primary" onClick={onCreate}><UserPlus size={15} /> افزودن کاربر</button>
               <button className="uc-btn uc-btn-icon" onClick={() => load()} disabled={loading} title="بروزرسانی" aria-label="بروزرسانی"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /></button>
@@ -162,6 +170,9 @@ export function UserListPage({
         ))}
       </div>
 
+      <TodoStrip people={people.rows} users={users} quick={state.quick} onPick={(q) => setState({ quick: state.quick === q ? 'all' : q, page: 0 })} error={people.error} />
+
+      {state.quick === 'noaccount' ? <NoAccountTable rows={people.rows.filter((r) => !r.hasAccount)} query={state.query} onQuery={(q) => setState({ query: q })} /> : <>
       {/* ------------------------------------------------------------------ toolbar */}
       <div className="uc-card">
         <div className="flex flex-wrap items-center gap-2 p-3">
@@ -214,7 +225,7 @@ export function UserListPage({
                     <Th k="name">کاربر</Th>
                     <th>سمت / شرکت</th>
                     <th>موبایل</th>
-                    <th>نقش / نوع</th>
+                    <th>سمت و جایگاه</th>
                     <Th k="status">وضعیت</Th>
                     <Th k="projects">پروژه‌ها</Th>
                     <Th k="lastSignIn">آخرین ورود</Th>
@@ -237,7 +248,7 @@ export function UserListPage({
                         </td>
                         <td><span className="block max-w-[190px] truncate">{u.positionTitle || '—'}</span><span className="uc-eyebrow block max-w-[190px] truncate">{u.organization || '—'}</span></td>
                         <td dir="ltr" className="uc-num" style={{ textAlign: 'right' }}>{u.phone || '—'}</td>
-                        <td><div className="flex flex-wrap items-center gap-1.5">{u.isAdmin ? <Badge tone="warn"><ShieldCheck size={11} /> مدیر سیستم</Badge> : <TypeBadge type={u.userType} />}{(st?.roleCount ?? 0) > 0 && <Badge title="تعداد نقش‌های سازمانی">{faNum(st!.roleCount)} نقش</Badge>}</div></td>
+                        <td><PositionCell p={byUser.get(u.id)} /><div className="mt-1 flex flex-wrap items-center gap-1.5">{u.isAdmin ? <Badge tone="warn"><ShieldCheck size={11} /> مدیر سیستم</Badge> : null}{(st?.roleCount ?? 0) > 0 && <Badge title="تعداد نقش‌های سازمانی">{faNum(st!.roleCount)} نقش</Badge>}</div></td>
                         <td><StatusBadge status={u.accountStatus} /></td>
                         <td className="uc-num">{u.isAdmin ? <Badge tone="warn" title="دسترسی کامل">همه</Badge> : (st?.projects ?? 0) === 0 ? <span style={{ color: 'var(--uc-muted)' }}>—</span> : <b>{faNum(st!.projects)}</b>}</td>
                         <td title={fmtDateTime(u.lastSignInAt)} style={{ color: u.lastSignInAt ? undefined : 'var(--uc-muted)' }}>{authInfoAvailable ? relTime(u.lastSignInAt) : '—'}</td>
@@ -264,7 +275,8 @@ export function UserListPage({
                       <StatusBadge status={u.accountStatus} />
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {u.isAdmin ? <Badge tone="warn"><ShieldCheck size={11} /> مدیر سیستم</Badge> : <TypeBadge type={u.userType} />}
+                      {u.isAdmin && <Badge tone="warn"><ShieldCheck size={11} /> مدیر سیستم</Badge>}
+                      <PositionCell p={byUser.get(u.id)} />
                       <Badge>{u.isAdmin ? 'همهٔ پروژه‌ها' : `${faNum(st?.projects ?? 0)} پروژه`}</Badge>
                       {authInfoAvailable && <span className="uc-eyebrow">آخرین ورود: {relTime(u.lastSignInAt)}</span>}
                     </div>
@@ -288,7 +300,21 @@ export function UserListPage({
         )}
       </div>
 
+      </>}
       {statusFor && <StatusDialog user={statusFor} onClose={() => setStatusFor(null)} />}
+    </div>
+  )
+}
+
+/** the person's first position and side, and how many more projects they hold one on */
+function PositionCell({ p }: { p?: PersonRow }) {
+  if (!p) return <span style={{ color: 'var(--uc-muted)' }}>—</span>
+  const first = p.positions.find((x) => x.key !== 'other') ?? p.positions[0]
+  if (!first) return <span className="uc-eyebrow">بدون سمت در پروژه</span>
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="block max-w-[200px] truncate text-[12.5px] font-semibold" title={p.positions.map((x) => `${x.title} — ${x.project}`).join('\n')}>{first.title}{p.positions.length > 1 && <span className="uc-eyebrow"> + {faNum(p.positions.length - 1)}</span>}</span>
+      <SideMark side={first.side} compact />
     </div>
   )
 }

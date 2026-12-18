@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { ArchiveRestore, ArrowRight, Ban, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, Trash2, UserCog, UserRound } from 'lucide-react'
+import { ArchiveRestore, ArrowRight, LayoutList, Ban, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, Trash2, UserCog, UserRound } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { isBanMismatch, useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
@@ -12,6 +12,7 @@ import { PasswordDialog } from '../components/PasswordDialog'
 import { DeleteUserDialog } from '../components/DeleteUserDialog'
 import { useToast } from '../components/ui'
 import { InfoTab } from '../tabs/InfoTab'
+import { SummaryTab } from '../tabs/SummaryTab'
 import { RolesTab } from '../tabs/RolesTab'
 import { ModulesTab } from '../tabs/ModulesTab'
 import { AccessLevelTab } from '../tabs/AccessLevelTab'
@@ -28,9 +29,10 @@ const COVERS = [
 ]
 
 /** 'roles' / 'projects' / 'modules' are older addresses kept so saved links still open the right place */
-export type ProfileTab = 'info' | 'access' | 'advanced' | 'activity' | 'roles' | 'projects' | 'modules'
+export type ProfileTab = 'summary' | 'info' | 'access' | 'advanced' | 'activity' | 'roles' | 'projects' | 'modules'
 const normalizeTab = (t: ProfileTab): ProfileTab => (t === 'projects' || t === 'modules' ? 'access' : t === 'roles' ? 'advanced' : t)
 const TABS: { id: ProfileTab; label: string; icon: typeof UserRound; color: string }[] = [
+  { id: 'summary', label: 'خلاصه و چه می‌بیند', icon: LayoutList, color: '#0f766e' },
   { id: 'info', label: 'اطلاعات پایه', icon: UserRound, color: '#1d4ed8' },
   { id: 'access', label: 'دسترسی (ماژول‌ها و پروژه‌ها)', icon: KeyRound, color: '#0369a1' },
   { id: 'advanced', label: 'تکمیلی', icon: UserCog, color: '#6d28d9' },
@@ -85,7 +87,7 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
 
   return (
     <div className="uc-rise mx-auto flex w-full max-w-[1280px] flex-col gap-4">
-      <button className="uc-btn uc-btn-ghost uc-btn-sm self-start" onClick={onBack}><ArrowRight size={14} /> همهٔ کاربران</button>
+      <button className="uc-btn uc-btn-ghost uc-btn-sm self-start" onClick={onBack}><ArrowRight size={14} /> همهٔ افراد</button>
 
       {user.deletedAt && (
         <div className="uc-card flex flex-wrap items-center gap-3 p-3.5 text-[12.5px] leading-7" style={{ borderColor: 'color-mix(in srgb, var(--uc-bad) 35%, var(--uc-line))', background: 'color-mix(in srgb, var(--uc-bad) 7%, var(--uc-surface))' }}>
@@ -172,6 +174,7 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
       </div>
 
       <div id="uc-tabpanel" role="tabpanel" aria-labelledby={`uc-tab-${tab}`} key={tab} className="uc-rise">
+        {tab === 'summary' && <SummaryTab user={user} onAccess={() => onTab('access')} />}
         {tab === 'info' && <InfoTab user={user} editing={edit} setEditing={(v) => onTab('info', v)} onPassword={() => setPasswordDialog(true)} onStatus={() => setStatusDialog(user.accountStatus === 'active' ? 'disabled' : 'active')} />}
         {tab === 'access' && <AccessLevelTab user={user} />}
         {tab === 'advanced' && <div className="flex flex-col gap-4">

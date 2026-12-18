@@ -26,7 +26,7 @@ export function UserCenterApp() {
     if (!loaded) load()
   }, [loaded, load])
 
-  const open = (id: string, tab: ProfileTab = 'info', edit = false) => {
+  const open = (id: string, tab: ProfileTab = 'summary', edit = false) => {
     setView({ kind: 'user', id, tab, edit })
     document.getElementById('uc-scroll')?.scrollTo({ top: 0 })
   }
