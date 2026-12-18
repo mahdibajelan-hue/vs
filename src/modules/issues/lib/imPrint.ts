@@ -2,32 +2,41 @@ import { formatJalali } from '../../../lib/jalali'
 import { IM_PRIORITY_LABEL_FA, type ImIssue } from '../types'
 import { IM_STAGE_LABEL_FA, dayDiff, effectiveDue, stageOf } from './imModel'
 import { openPrintDocument } from '../../../lib/printWindow'
+import { reportPaperHtml } from '../../../lib/reportPaper'
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string)
 
 export interface PrintCtx { project: (id: string) => string; user: (id: string | null | undefined) => string; today: string; filterSummary: string[]; title?: string }
 
-/** Self-contained printable HTML (RTL) for the issues matching the current filters. */
+/** The printed register of the issues matching the current filters: company header, the project once at the top (the
+ * column goes when every row is the same project), the app's font. */
 export function issuesPrintHtml(list: ImIssue[], ctx: PrintCtx): string {
+  const projects = [...new Set(list.map((i) => i.projectId))]
+  const one = projects.length === 1
+  const fa = (n: number) => n.toLocaleString('fa-IR')
   const rows = list.map((i, n) => {
     const due = effectiveDue(i)
     const late = dayDiff(due, ctx.today)
-    const delay = stageOf(i) === 'closed' ? 'بسته‌شده' : late > 0 ? `${late} روز تأخیر` : `${-late} روز مانده`
-    return `<tr><td>${n + 1}</td><td>${esc(i.code ?? '')}</td><td>${esc(i.title)}</td><td>${esc(ctx.project(i.projectId))}</td><td>${esc(IM_STAGE_LABEL_FA[stageOf(i)] ?? '')}</td><td>${esc(IM_PRIORITY_LABEL_FA[i.severity ?? i.priority] ?? '')}</td><td>${esc(ctx.user(i.pursuerId))}</td><td>${formatJalali(due)}</td><td class="${late > 0 && stageOf(i) !== 'closed' ? 'late' : ''}">${delay}</td></tr>`
+    const closed = stageOf(i) === 'closed'
+    const delay = closed ? '<span class="ok">بسته‌شده</span>' : late > 0 ? `<span class="late">${fa(late)} روز تأخیر</span>` : `${fa(-late)} روز مانده`
+    const sev = i.severity ?? i.priority
+    return `<tr><td class="num">${fa(n + 1)}</td><td class="code">${esc(i.code ?? '')}</td><td><b>${esc(i.title)}</b></td>${one ? '' : `<td>${esc(ctx.project(i.projectId))}</td>`}<td>${esc(IM_STAGE_LABEL_FA[stageOf(i)] ?? '')}</td><td><span class="chip" style="color:${SEV[sev] ?? '#475569'}">${esc(IM_PRIORITY_LABEL_FA[sev] ?? '')}</span></td><td>${esc(ctx.user(i.pursuerId))}</td><td class="num">${formatJalali(due)}</td><td class="num">${delay}</td></tr>`
   }).join('')
+  const open = list.filter((i) => stageOf(i) !== 'closed').length
   const overdue = list.filter((i) => stageOf(i) !== 'closed' && dayDiff(effectiveDue(i), ctx.today) > 0).length
-  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${esc(ctx.title ?? 'گزارش مسائل')}</title><style>
-body{font-family:Vazirmatn,Tahoma,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0 0 4px}.sub{color:#555;font-size:12px;margin-bottom:10px}
-.chips span{display:inline-block;background:#f1f5f9;border-radius:10px;padding:2px 10px;margin:0 0 4px 6px;font-size:11.5px}
-table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:10px}th,td{border:1px solid #cbd5e1;padding:5px 7px;text-align:right}th{background:#e2e8f0}tr:nth-child(even) td{background:#f8fafc}.late{color:#b91c1c;font-weight:700}
-@media print{body{margin:10mm}thead{display:table-header-group}tr{break-inside:avoid}}</style></head><body>
-<h1>${esc(ctx.title ?? 'گزارش مسائل')}</h1>
-<div class="sub">تاریخ تهیه: ${formatJalali(ctx.today)} · ${list.length} مسئله · ${overdue} تأخیردار</div>
-<div class="chips">${ctx.filterSummary.length ? ctx.filterSummary.map((s) => `<span>${esc(s)}</span>`).join('') : '<span>بدون فیلتر</span>'}</div>
-<table><thead><tr><th>#</th><th>شناسه</th><th>عنوان</th><th>پروژه</th><th>مرحله</th><th>شدت</th><th>مسئول انجام</th><th>سررسید</th><th>وضعیت زمانی</th></tr></thead><tbody>${rows}</tbody></table>
-<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script></body></html>`
+  return reportPaperHtml({
+    title: ctx.title ?? 'گزارش مسائل و موانع',
+    project: one ? ctx.project(projects[0]) : projects.length ? `${fa(projects.length)} پروژه` : undefined,
+    meta: [['تاریخ تهیه', formatJalali(ctx.today)], ['تعداد', `${fa(list.length)} مسئله`]],
+    facts: [`${fa(open)} باز`, `${fa(list.length - open)} بسته`, ...(overdue ? [`!${fa(overdue)} با تأخیر`] : []), ...ctx.filterSummary.filter((x) => !(one && x.startsWith('پروژه:')))],
+    body: `<table><thead><tr><th class="num">#</th><th>شناسه</th><th>عنوان مسئله</th>${one ? '' : '<th>پروژه</th>'}<th>مرحله</th><th>شدت</th><th>مسئول انجام</th><th class="num">سررسید</th><th class="num">وضعیت زمانی</th></tr></thead><tbody>${rows}</tbody></table>`,
+    landscape: !one,
+  })
 }
 
+const SEV: Record<string, string> = { critical: '#b91c1c', high: '#c2410c', medium: '#a16207', low: '#475569' }
+
+/** opens the report and, once the app's font has loaded, the print dialog */
 export function openPrint(html: string): boolean {
-  return openPrintDocument(html)
+  return openPrintDocument(html, { print: true })
 }

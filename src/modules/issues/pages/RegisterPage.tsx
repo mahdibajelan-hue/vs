@@ -46,6 +46,7 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
   }, [])
 
   const list = useMemo(() => sortIssues(applyFilter(issues, f, today), sort.key, sort.dir, today), [issues, f, sort, today])
+  const multi = useMemo(() => new Set(list.map((i) => i.projectId)).size > 1, [list])
   const set = <K extends keyof IssueFilter>(k: K, v: IssueFilter[K]) => setF((o) => ({ ...o, [k]: v }))
   const sortBy = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))
   const arrow = (k: SortKey) => (sort.key === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : '')
@@ -144,6 +145,19 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
       </div>
       </div>
 
+      {list.length > 0 && view === 'table' && (() => {
+        // every row of one project: its name heads the table once, and the column goes, so titles get the room
+        const ids = new Set(list.map((i) => i.projectId))
+        const only = ids.size === 1 ? projectName([...ids][0]) : null
+        const open = list.filter((i) => stageOf(i) !== 'closed').length, late = list.filter((i) => stageOf(i) !== 'closed' && dayDiff(effectiveDue(i), today) > 0).length
+        return (
+          <div className="im-reg-head">
+            <span className="im-reg-head-k">{only ? 'پروژه' : 'پروژه‌ها'}</span>
+            <b>{only ?? `${ids.size.toLocaleString('fa-IR')} پروژه`}</b>
+            <span className="im-reg-head-n"><em>{list.length.toLocaleString('fa-IR')}</em> مسئله · <em>{open.toLocaleString('fa-IR')}</em> باز{late > 0 && <> · <em className="is-late">{late.toLocaleString('fa-IR')}</em> با تأخیر</>}</span>
+          </div>
+        )
+      })()}
       {list.length === 0 ? <div className="im-empty"><div className="im-big">🔍</div>مسئله‌ای با این فیلترها یافت نشد</div> : view === 'table' ? (
         <>
         {/* phone: one card per issue (the table squeezes to unreadable columns) */}
@@ -152,16 +166,16 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
             <button key={i.id} className="im-reg-card" onClick={() => onSelectIssue(i.id)}>
               <span className="im-reg-card-top"><IssueCode issue={i} /><SeverityChip level={i.severity ?? i.priority} /><StageChip stage={stageOf(i)} /></span>
               <b>{i.title}</b>
-              <span className="im-helper">{projectName(i.projectId)}</span>
+              {multi && <span className="im-helper">{projectName(i.projectId)}</span>}
               <span className="im-reg-card-foot"><span>{users.name(i.pursuerId ?? i.followUpId) || 'بدون مسئول'}</span><span>{formatJalali(effectiveDue(i))} <SlaBadge issue={i} /></span></span>
             </button>
           ))}
         </div>
         <div className="im-table-wrap im-reg-table">
-          <table className="im-table">
+          <table className={`im-table ${multi ? '' : 'is-one-project'}`}>
             <thead><tr>
               <th onClick={() => sortBy('code')}>شناسه{arrow('code')}</th><th onClick={() => sortBy('title')}>عنوان{arrow('title')}</th>
-              <th className="hide-sm">پروژه</th><th onClick={() => sortBy('stage')}>مرحله{arrow('stage')}</th><th onClick={() => sortBy('severity')}>شدت{arrow('severity')}</th>
+              {multi && <th className="hide-sm">پروژه</th>}<th onClick={() => sortBy('stage')}>مرحله{arrow('stage')}</th><th onClick={() => sortBy('severity')}>شدت{arrow('severity')}</th>
               <th className="hide-sm">مسئول</th><th onClick={() => sortBy('due')}>سررسید{arrow('due')}</th><th className="hide-sm" onClick={() => sortBy('age')}>سن{arrow('age')}</th>
             </tr></thead>
             <tbody>
@@ -169,7 +183,7 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
                 <tr key={i.id} className="row" {...pressable(() => onSelectIssue(i.id), { row: true })} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onSelectIssue(i.id)}>
                   <td><IssueCode issue={i} /></td>
                   <td className="ttl" title={i.title}>{i.title}{i.blockedSince && <span className="im-chip" style={{ marginRight: 6, color: 'var(--im-coral)' }}>مسدود</span>}</td>
-                  <td className="hide-sm" style={{ color: 'var(--im-muted)' }}>{projectName(i.projectId)}</td>
+                  {multi && <td className="hide-sm" style={{ color: 'var(--im-muted)' }}>{projectName(i.projectId)}</td>}
                   <td><StageChip stage={stageOf(i)} /></td>
                   <td><SeverityChip level={i.severity ?? i.priority} /></td>
                   <td className="hide-sm">{users.name(i.followUpId ?? i.pursuerId)}</td>

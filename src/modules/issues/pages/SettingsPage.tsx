@@ -37,7 +37,7 @@ export function SettingsPage() {
         {isAdmin && <button className="im-btn im-btn-ghost im-btn-sm" onClick={async () => { const r = await supabase.rpc('im_sync_master_projects'); flash(!r.error); if (!r.error) useIssuesStore.getState().fetchAll() }}>همگام‌سازی پروژه‌ها با اطلاعات پایه</button>}
       </div>
       <div className="im-notice" style={{ marginBottom: 14, ...(ai?.available ? {} : {}) }}>
-        <b>هوش مصنوعی:</b> {ai === null ? 'در حال بررسی…' : ai.available ? `فعال (${ai.provider}) — خروجی‌ها فقط پیشنهاد هستند و بدون تأیید شما اعمال نمی‌شوند.` : 'پیکربندی نشده — دستیار با قواعد داخلی (قاعده‌محور و قابل‌توضیح) کار می‌کند. برای فعال‌سازی، کلید ارائه‌دهنده (GEMINI_API_KEY یا آدرس/کلید سرویس سازگار با OpenAI) را در تنظیمات توابع Supabase ثبت کنید.'}
+        <b>هوش مصنوعی:</b> {ai === null ? 'در حال بررسی…' : ai.available ? `فعال (${ai.provider}) — خروجی‌ها فقط پیشنهاد هستند و بدون تأیید شما اعمال نمی‌شوند.` : 'پیکربندی نشده — دستیار با قواعد داخلی (قاعده‌محور و قابل‌توضیح) کار می‌کند. برای فعال‌سازی روی سرور، مدیر سرور کلید یک سرویس سازگار با OpenAI را با اسکریپت function-secret.sh ثبت می‌کند (IM_AI_PROVIDER=openai و IM_AI_BASE_URL، IM_AI_API_KEY، IM_AI_MODEL). سرویس Gemini گوگل از سرور داخل ایران پاسخ نمی‌دهد.'}
       </div>
 
       <div className="im-card" style={{ marginBottom: 14 }}>

@@ -7,7 +7,7 @@ import { useIssueWorkStore } from '../../store/useIssueWorkStore'
 import { useUserDirectory } from '../../lib/useUsers'
 import type { ImRca } from '../../lib/issueDataV2'
 
-const FISHBONE = [['man', 'نیروی انسانی'], ['method', 'روش و فرآیند'], ['machine', 'تجهیزات'], ['material', 'مصالح/مواد'], ['measurement', 'اندازه‌گیری/اطلاعات'], ['environment', 'محیط و شرایط']] as const
+import { Fishbone, FiveWhys } from './RcaGuide'
 
 export function AnalysisTab({ issue, roles }: { issue: ImIssue; roles: string[] }) {
   const w = useIssueWorkStore()
@@ -28,7 +28,7 @@ export function AnalysisTab({ issue, roles }: { issue: ImIssue; roles: string[] 
     if (!rca) return
     setMethod(rca.method); setRoot(rca.rootCause)
     const d = rca.data as { whys?: string[]; fish?: Record<string, string>; text?: string }
-    if (d.whys) setWhys([...d.whys, '', '', '', '', ''].slice(0, 5))
+    if (d.whys) setWhys(d.whys.slice(0, 7))
     if (d.fish) setFish(d.fish)
     if (d.text) setFree(d.text)
   }, [rca])
@@ -44,14 +44,10 @@ export function AnalysisTab({ issue, roles }: { issue: ImIssue; roles: string[] 
         <div className="im-seg" style={{ marginBottom: 12 }}>
           {([['five_whys', '۵ چرا'], ['fishbone', 'استخوان ماهی'], ['free', 'متن آزاد']] as const).map(([k, l]) => <button key={k} className={method === k ? 'on' : ''} onClick={() => setMethod(k)} disabled={!canEdit}>{l}</button>)}
         </div>
-        {method === 'five_whys' && whys.map((v, i) => (
-          <div className="im-field" key={i}><label>چرا؟ {i + 1}</label><input value={v} disabled={!canEdit} onChange={(e) => setWhys(whys.map((x, j) => (j === i ? e.target.value : x)))} /></div>
-        ))}
-        {method === 'fishbone' && FISHBONE.map(([k, l]) => (
-          <div className="im-field" key={k}><label>{l}</label><textarea style={{ minHeight: 50 }} disabled={!canEdit} value={fish[k] ?? ''} onChange={(e) => setFish({ ...fish, [k]: e.target.value })} /></div>
-        ))}
+        {method === 'five_whys' && <FiveWhys problem={issue.title} whys={whys} setWhys={setWhys} root={root} setRoot={setRoot} disabled={!canEdit} />}
+        {method === 'fishbone' && <Fishbone problem={issue.title} fish={fish} setFish={setFish} root={root} setRoot={setRoot} disabled={!canEdit} />}
         {method === 'free' && <div className="im-field"><label>تحلیل</label><textarea value={free} disabled={!canEdit} onChange={(e) => setFree(e.target.value)} /></div>}
-        <div className="im-field"><label>علت ریشه‌ای (جمع‌بندی)</label><textarea style={{ minHeight: 60 }} value={root} disabled={!canEdit} onChange={(e) => setRoot(e.target.value)} /></div>
+        <div className="im-field rca-root"><label>علت ریشه‌ای (جمع‌بندی) — از بالا انتخاب کنید یا خودتان بنویسید</label><textarea style={{ minHeight: 60 }} value={root} disabled={!canEdit} onChange={(e) => setRoot(e.target.value)} /></div>
         {canEdit && (
           <div className="im-row">
             <button className="im-btn im-btn-ghost im-btn-sm" onClick={() => save(false)} disabled={!root.trim()}>ذخیره پیش‌نویس</button>

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Check, Copy, Pencil } from 'lucide-react'
+import { Check, Copy, Pencil } from 'lucide-react'
 import { formatJalali } from '../../../../lib/jalali'
 import { MissionOriginChip } from '../../../missions/integration/originChip'
 import { IM_PRIORITIES, IM_PRIORITY_LABEL_FA, type ImIssue, type ImIssuePriority, type ImStage, type ImTask } from '../../types'
-import { IM_BLOCK_KIND_FA, IM_CATEGORY_FA, IM_SOURCE_FA, IM_STAGE_LABEL_FA, IM_STAGE_ORDER, effectiveDue, stageOf } from '../../lib/imModel'
+import { IM_BLOCK_KIND_FA, IM_CATEGORY_FA, IM_SOURCE_FA, IM_STAGE_LABEL_FA, effectiveDue, stageOf } from '../../lib/imModel'
 import { allowedNext, closeBlockers } from '../../lib/imWorkflow'
 import { findSimilarIssues } from '../../lib/imText'
 import { lessonDraftFromIssue } from '../../lib/imKnowledge'
@@ -18,11 +18,12 @@ import { useIssueWorkStore } from '../../store/useIssueWorkStore'
 import { useIssueConfigStore } from '../../store/useIssueConfigStore'
 import { useUserDirectory } from '../../lib/useUsers'
 import type { ImAttachment } from '../../lib/issueDataV2'
+import { StageGuide, type GuideTab } from './StageGuide'
 import { RemindButton } from '../RemindButton'
 import { isActiveIssue } from '../../lib/imModel'
 import { useAuthStore } from '../../../../store/useAuthStore'
 
-export function OverviewTab({ issue, tasks, attachments, roles }: { issue: ImIssue; tasks: ImTask[]; attachments: ImAttachment[]; roles: string[] }) {
+export function OverviewTab({ issue, tasks, attachments, roles, onTab }: { issue: ImIssue; tasks: ImTask[]; attachments: ImAttachment[]; roles: string[]; onTab?: (t: GuideTab) => void }) {
   const users = useUserDirectory()
   const cfg = useIssueConfigStore()
   const transition = useIssueWorkStore((s) => s.transition)
@@ -83,7 +84,6 @@ export function OverviewTab({ issue, tasks, attachments, roles }: { issue: ImIss
     if (ok) setEditing(false)
   }
 
-  const curIdx = IM_STAGE_ORDER.indexOf(stage)
   const persons: [string, string | null | undefined][] = [
     ['مالک مسئله (Owner)', issue.ownerId], ['پیگیری‌کننده (Follow-up)', issue.followUpId], ['مسئول انجام', issue.pursuerId], ['مسئول تأیید', issue.approverId],
   ]
@@ -91,13 +91,8 @@ export function OverviewTab({ issue, tasks, attachments, roles }: { issue: ImIss
 
   return (
     <div className="im-grid" style={{ gap: 16 }}>
-      <div>
-        <div className="im-stepper" aria-label="مراحل چرخه‌عمر">
-          {IM_STAGE_ORDER.map((s, i) => <div key={s} className={`im-step ${curIdx >= 0 && i < curIdx ? 'done' : ''} ${s === stage || (curIdx < 0 && i === 0) ? 'cur' : ''}`} />)}
-        </div>
-        <div className="im-step-labels">{IM_STAGE_ORDER.map((s) => <span key={s} title={labelOf(s)}>{labelOf(s)}</span>)}</div>
-        {curIdx < 0 && <div className="im-notice">وضعیت فعلی: «{labelOf(stage)}» — خارج از مسیر اصلی</div>}
-      </div>
+      <StageGuide issue={issue} stage={stage} label={labelOf} next={next} transitions={cfg.transitions} roles={roles} name={(id) => users.name(id ?? null)}
+        pending={pending} onPick={(to) => { setPending(pending === to ? null : (to as ImStage)); setReason(''); if (pending !== to) setTimeout(() => document.getElementById('im-move-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60) }} onTab={onTab} />
 
       {editing ? (
         <div className="im-card">
@@ -170,16 +165,9 @@ export function OverviewTab({ issue, tasks, attachments, roles }: { issue: ImIss
         </div>
       )}
 
-      {next.length > 0 && (
-        <div className="im-card">
-          <div className="im-section-title">گام بعدی در گردش‌کار</div>
-          <div className="im-row" style={{ marginBottom: pending ? 12 : 0 }}>
-            {next.map((t) => (
-              <button key={t.to} className={`im-btn ${pending === t.to ? 'im-btn-primary' : 'im-btn-ghost'} im-btn-sm`} onClick={() => { setPending(pending === t.to ? null : (t.to as ImStage)); setReason('') }}>
-                <ArrowLeft size={13} /> {labelOf(t.to)}
-              </button>
-            ))}
-          </div>
+      {next.length > 0 && pending && (
+        <div className="im-card sg-form" id="im-move-form">
+          <div className="im-section-title">انتقال به «{labelOf(pending)}»</div>
           {pending && (
             <div className="im-grid" style={{ gap: 10 }}>
               {needsText && (

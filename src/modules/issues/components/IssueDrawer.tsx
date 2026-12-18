@@ -90,7 +90,7 @@ export function IssueDrawer({ issueId, onClose, initialTab = 'overview' }: { iss
           ))}
         </div>
         <div className="im-drawer-body">
-          {tab === 'overview' && <OverviewTab issue={issue} tasks={tasks} attachments={attachments ?? []} roles={roles} />}
+          {tab === 'overview' && <OverviewTab issue={issue} tasks={tasks} attachments={attachments ?? []} roles={roles} onTab={setTab} />}
           {tab === 'tasks' && <TasksTab issue={issue} tasks={tasks} roles={roles} />}
           {tab === 'decisions' && <DecisionsTab issue={issue} roles={roles} />}
           {tab === 'analysis' && <AnalysisTab issue={issue} roles={roles} />}
