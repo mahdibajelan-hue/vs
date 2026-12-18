@@ -88,3 +88,4 @@ supabase/office/012_minutes_delete.sql
 supabase/missions/022_bale_stage_notices.sql
 supabase/office/013_bale_log.sql
 supabase/office/014_meeting_change_staff.sql
+supabase/issue_mgmt/031_rca_unique_and_sequence.sql

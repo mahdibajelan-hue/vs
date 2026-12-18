@@ -92,7 +92,13 @@ export function OverviewTab({ issue, tasks, attachments, roles, onTab }: { issue
   return (
     <div className="im-grid" style={{ gap: 16 }}>
       <StageGuide issue={issue} stage={stage} label={labelOf} next={next} transitions={cfg.transitions} roles={roles} name={(id) => users.name(id ?? null)}
-        pending={pending} onPick={(to) => { setPending(pending === to ? null : (to as ImStage)); setReason(''); if (pending !== to) setTimeout(() => document.getElementById('im-move-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60) }} onTab={onTab} />
+        pending={pending} need={(to) => {
+          const rc = (issue.rootCauseSummary ?? '').trim() || (useIssueWorkStore.getState().rcaByIssue[issue.id]?.rootCause ?? '').trim()
+          if (to === 'validated' && !issue.category) return { text: 'ابتدا «دسته» مسئله را در «ویرایش مشخصات» پایین همین صفحه تعیین کنید.' }
+          if (to === 'action_plan' && (stage === 'analysis' || stage === 'reopened') && !rc) return { text: 'ابتدا علت ریشه‌ای را با ۵ چرا یا استخوان ماهی پیدا و ثبت کنید.', tab: 'analysis', label: 'رفتن به تحلیل علت' }
+          if (to === 'in_progress' && stage === 'action_plan' && !tasks.some((t) => t.status !== 'cancelled')) return { text: 'ابتدا دست‌کم یک اقدام با مجری و مهلت تعریف کنید.', tab: 'tasks', label: 'تعریف اقدام' }
+          return null
+        }} onPick={(to) => { setPending(pending === to ? null : (to as ImStage)); setReason(''); if (pending !== to) setTimeout(() => document.getElementById('im-move-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60) }} onTab={onTab} />
 
       {editing ? (
         <div className="im-card">

@@ -683,3 +683,7 @@ button.im-stat-card:active, .im-kpi-grid > button:active .im-stat-card { transfo
 .sg-form { animation: sg-pop 300ms cubic-bezier(.23, 1, .32, 1) both; border-color: color-mix(in srgb, var(--im-accent) 35%, var(--im-line)); }
 @media (prefers-reduced-motion: reduce) { .sg-step.is-cur .sg-dot, .sg-moved, .sg-now, .sg-form { animation: none; } .sg-line::after { transition: none; } }
 .wk-people-chart { color: inherit; } .wk-people-chart svg { display: block; }
+.rca-msg { margin-top: 8px; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700; } .rca-msg.is-ok { background: color-mix(in srgb, #10b981 13%, transparent); color: #059669; } .rca-msg.is-bad { background: color-mix(in srgb, #ef4444 12%, transparent); color: #dc2626; }
+.sg-move.is-locked { cursor: default; border-style: dashed; background: color-mix(in srgb, var(--c) 4%, transparent); }
+.sg-move.is-locked .sg-move-ico { background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); }
+.sg-go.is-sm { justify-self: start; margin-top: 4px; padding: 3px 10px; font-size: 11.5px; }

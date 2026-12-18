@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
 import { formatJalali } from '../../../../lib/jalali'
 import type { ImIssue } from '../../types'
+import { stageOf } from '../../lib/imModel'
 import { useIssueWorkStore } from '../../store/useIssueWorkStore'
 import { useUserDirectory } from '../../lib/useUsers'
 import type { ImRca } from '../../lib/issueDataV2'
@@ -33,7 +34,18 @@ export function AnalysisTab({ issue, roles }: { issue: ImIssue; roles: string[] 
     if (d.text) setFree(d.text)
   }, [rca])
 
-  const save = (confirmed: boolean) => w.saveRca(issue.id, { method, data: { whys, fish, text: free }, rootCause: root, confirmed })
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+  // the draft can be saved before a root cause is chosen (the chain is kept); confirming needs the root cause
+  const save = async (confirmed: boolean) => {
+    setSaving(true); setMsg(null)
+    const res = await w.saveRca(issue.id, { method, data: { whys, fish, text: free }, rootCause: root.trim(), confirmed })
+    setSaving(false)
+    const st = stageOf(issue)
+    const nextHint = st === 'analysis' || st === 'reopened' ? ' اکنون در «نمای کلی» مسئله را به «برنامه اقدام» ببرید.' : st === 'registered' || st === 'validated' ? ' گام بعدی در «نمای کلی» نشان داده شده است.' : ''
+    setMsg(res.ok ? { ok: true, text: (confirmed ? 'علت ریشه‌ای ثبت و تأیید شد.' : 'پیش‌نویس تحلیل ذخیره شد.') + nextHint } : { ok: false, text: res.error ?? 'ذخیره نشد' })
+  }
+  const filled = method === 'five_whys' ? whys.some((x) => x.trim()) : method === 'fishbone' ? Object.values(fish).some((x) => x?.trim()) : !!free.trim()
 
   return (
     <div className="im-grid" style={{ gap: 16 }}>
@@ -50,10 +62,12 @@ export function AnalysisTab({ issue, roles }: { issue: ImIssue; roles: string[] 
         <div className="im-field rca-root"><label>علت ریشه‌ای (جمع‌بندی) — از بالا انتخاب کنید یا خودتان بنویسید</label><textarea style={{ minHeight: 60 }} value={root} disabled={!canEdit} onChange={(e) => setRoot(e.target.value)} /></div>
         {canEdit && (
           <div className="im-row">
-            <button className="im-btn im-btn-ghost im-btn-sm" onClick={() => save(false)} disabled={!root.trim()}>ذخیره پیش‌نویس</button>
-            {canConfirm && <button className="im-btn im-btn-primary im-btn-sm" onClick={() => save(true)} disabled={!root.trim()}>تأیید علت ریشه‌ای</button>}
+            <button className="im-btn im-btn-ghost im-btn-sm" onClick={() => save(false)} disabled={saving || (!filled && !root.trim())}>{saving ? 'در حال ذخیره…' : 'ذخیره پیش‌نویس'}</button>
+            {canConfirm && <button className="im-btn im-btn-primary im-btn-sm" onClick={() => save(true)} disabled={saving || !root.trim()} title={!root.trim() ? 'ابتدا علت ریشه‌ای را انتخاب کنید یا بنویسید' : undefined}>تأیید علت ریشه‌ای</button>}
           </div>
         )}
+        {canEdit && !root.trim() && filled && <div className="im-helper">برای تأیید، یکی از پاسخ‌ها را با «علت ریشه‌ای همین است» انتخاب کنید یا جمع‌بندی را خودتان بنویسید.</div>}
+        {msg && <div className={`rca-msg ${msg.ok ? 'is-ok' : 'is-bad'}`} role="status">{msg.text}</div>}
         {!canConfirm && canEdit && <div className="im-helper">تأیید نهایی علت ریشه‌ای با پیگیری‌کننده، مسئول تأیید یا مدیر است.</div>}
       </div>
 

@@ -22,6 +22,14 @@ export function explainServerError(message: string): string {
     [/transition_not_allowed: (\S+) -> (\S+)/, 'انتقال $1 به $2 در گردش‌کار مجاز نیست'],
     [/transition_role_denied/, 'نقش شما اجازهٔ این انتقال را ندارد'],
     [/reason_required/, 'ثبت دلیل الزامی است'],
+    [/root_cause_required/, 'پیش از «برنامه اقدام»، علت ریشه‌ای را در زبانهٔ «تحلیل علت» ثبت کنید'],
+    [/action_required/, 'پیش از «در حال رفع»، دست‌کم یک اقدام در زبانهٔ «اقدامات» تعریف کنید'],
+    [/role_not_allowed_for_transition/, 'نقش شما در این مسئله اجازهٔ این جابه‌جایی را ندارد'],
+    [/category_required_for_validation/, 'برای اعتبارسنجی، ابتدا «دسته» مسئله را در ویرایش مشخصات تعیین کنید'],
+    [/resolution_summary_required/, 'برای ارسال به بررسی، خلاصه و نتیجهٔ رفع را بنویسید'],
+    [/cannot verify their own resolution/, 'مسئول انجام نمی‌تواند رفع کار خودش را تأیید و مسئله را ببندد'],
+    [/issue_not_found_or_not_visible/, 'مسئله پیدا نشد یا دسترسی به آن ندارید'],
+    [/ON CONFLICT specification/i, 'ساختار پایگاه داده به‌روز نیست (به‌روزرسانی ۰۳۱ ماژول مسائل اجرا نشده است)'],
     [/only_approver_or_admin_may_decide/, 'فقط مسئول تأیید یا مدیر می‌تواند دربارهٔ تمدید تصمیم بگیرد'],
     [/cannot_decide_own_request/, 'تصمیم دربارهٔ درخواست خودتان مجاز نیست'],
     [/new_date_must_be_later/, 'تاریخ جدید باید بعد از سررسید فعلی باشد'],
@@ -195,8 +203,9 @@ export const useIssueWorkStore = create<WorkState>()((set, get) => ({
     const row = { issue_id: issueId, method: r.method, data: r.data, root_cause: r.rootCause, confirmed: r.confirmed, confirmed_by: r.confirmed ? uid() : null, confirmed_at: r.confirmed ? new Date().toISOString() : null, created_by: uid() }
     const { error } = await supabase.from('im_rca').upsert(row, { onConflict: 'issue_id' })
     if (error) return fail('ثبت تحلیل علت', error)
-    // keep the issue-level mirror in sync (summary + confirmation drive the closing check)
-    await supabase.from('im_issues').update({ root_cause_summary: r.rootCause, root_cause_confirmed: r.confirmed }).eq('id', issueId)
+    // keep the issue-level mirror in sync (summary + confirmation drive the stage and closing checks)
+    const { error: e2 } = await supabase.from('im_issues').update({ root_cause_summary: r.rootCause, root_cause_confirmed: r.confirmed }).eq('id', issueId)
+    if (e2) return fail('ثبت علت ریشه‌ای روی مسئله', e2)
     await refreshIssue(issueId)
     await get().fetchIssueDetail(issueId)
     return { ok: true }

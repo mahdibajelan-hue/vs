@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ArrowLeft, BadgeCheck, CircleCheckBig, ClipboardList, FileSearch, Flag, Hammer, Microscope, RotateCcw, ShieldCheck, Sparkles, Undo2, UserRound, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Lock, CircleCheckBig, ClipboardList, FileSearch, Flag, Hammer, Microscope, RotateCcw, ShieldCheck, Sparkles, Undo2, UserRound, type LucideIcon } from 'lucide-react'
 import type { ImIssue, ImStage } from '../../types'
 import { IM_STAGE_ORDER } from '../../lib/imModel'
 import type { WfTransition } from '../../lib/imWorkflow'
@@ -48,9 +48,11 @@ const BACK = new Set(['returned', 'cancelled', 'duplicate', 'reopened'])
 
 const personOf = (issue: ImIssue, r: Role) => r === 'owner' ? issue.ownerId : r === 'follow_up' ? issue.followUpId : r === 'pursuer' ? issue.pursuerId : issue.approverId
 
-export function StageGuide({ issue, stage, label, next, transitions, roles, name, pending, onPick, onTab }: {
+export function StageGuide({ issue, stage, label, next, transitions, roles, name, pending, onPick, onTab, need }: {
   issue: ImIssue; stage: ImStage; label: (s: string) => string; next: WfTransition[]; transitions: WfTransition[]; roles: string[]
   name: (id: string | null | undefined) => string; pending: string | null; onPick: (to: string) => void; onTab?: (t: GuideTab) => void
+  /** what is still missing before a move can be made (null = ready) */
+  need?: (to: string) => { text: string; tab?: GuideTab; label?: string } | null
 }) {
   const info = STAGE_INFO[stage] ?? STAGE_INFO.registered
   const curIdx = IM_STAGE_ORDER.indexOf(stage)
@@ -106,7 +108,7 @@ export function StageGuide({ issue, stage, label, next, transitions, roles, name
         <div className="sg-moves">
           <b className="sg-moves-h">قدم بعدی را انتخاب کنید</b>
           <div className="sg-move-list">
-            {forward.map((t) => <Move key={t.to} t={t} on={pending === t.to} label={label} onPick={onPick} />)}
+            {forward.map((t) => <Move key={t.to} t={t} on={pending === t.to} label={label} onPick={onPick} need={need?.(t.to) ?? null} onTab={onTab} />)}
           </div>
           {backward.length > 0 && <div className="sg-move-list is-back">{backward.map((t) => <Move key={t.to} t={t} on={pending === t.to} label={label} onPick={onPick} back />)}</div>}
         </div>
@@ -117,8 +119,18 @@ export function StageGuide({ issue, stage, label, next, transitions, roles, name
   )
 }
 
-function Move({ t, on, label, onPick, back }: { t: WfTransition; on: boolean; label: (s: string) => string; onPick: (to: string) => void; back?: boolean }) {
+function Move({ t, on, label, onPick, back, need, onTab }: { t: WfTransition; on: boolean; label: (s: string) => string; onPick: (to: string) => void; back?: boolean; need?: { text: string; tab?: GuideTab; label?: string } | null; onTab?: (t: GuideTab) => void }) {
   const si = STAGE_INFO[t.to] ?? STAGE_INFO.registered, Icon = si.icon
+  if (need) {
+    // not ready yet: say what is missing and go there, instead of a button that ends in an error
+    return (
+      <div className="sg-move is-locked" style={{ '--c': si.c } as CSSProperties}>
+        <span className="sg-move-ico"><Lock size={15} aria-hidden /></span>
+        <span className="sg-move-txt"><b>«{label(t.to)}»</b><small>{need.text}</small>
+          {need.tab && onTab && <button type="button" className="sg-go is-sm" onClick={() => onTab(need.tab!)}>{need.label ?? 'انجام آن'} <ArrowLeft size={12} aria-hidden /></button>}</span>
+      </div>
+    )
+  }
   return (
     <button type="button" className={`sg-move ${on ? 'on' : ''} ${back ? 'is-back' : ''}`} style={{ '--c': si.c } as CSSProperties} aria-pressed={on} onClick={() => onPick(t.to)}>
       <span className="sg-move-ico"><Icon size={16} aria-hidden /></span>
