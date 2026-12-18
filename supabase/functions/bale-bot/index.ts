@@ -31,14 +31,21 @@ Deno.serve(async (req) => {
   try { body = await req.json() } catch { /* empty */ }
 
   const db = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
+  /** what the next messages are about, for the history in the app (bale_log); «reply» by default */
+  const ctx: Ctx = { kind: 'reply', ref: null }
+  const logSend = (chatId: unknown, method: string, text: string, ok: boolean, error?: string) =>
+    db.from('bale_log').insert({ bot: 'missions', chat_id: Number(chatId), method, kind: ctx.kind, ref: ctx.ref, preview: text, ok, error: error ?? null })
+      .then(({ error: e }: { error: { message: string } | null }) => { if (e) console.error('bale-bot log', e.message) }, () => undefined)
   async function call(method: string, payload: Record<string, unknown>) {
     const r = await fetch(api(method), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     const j = await r.json().catch(() => ({}))
-    if (!r.ok || j.ok === false) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
+    const failed = !r.ok || j.ok === false
+    if (method.startsWith('send') && payload.chat_id != null) await logSend(payload.chat_id, method, String(payload.text ?? payload.caption ?? ''), !failed, failed ? String(j.description ?? r.status) : undefined)
+    if (failed) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
     return j.result
   }
   const send = (chatId: number, text: string) => call('sendMessage', { chat_id: chatId, text })
-  const plan = makePlan(db, call, send)
+  const plan = makePlan(db, call, send, ctx)
 
   // the server's timer: no user, its own key
   if (body.action === 'tick') {
@@ -86,11 +93,13 @@ Deno.serve(async (req) => {
       if (!ok) return json({ error: 'not_allowed' }, 403)
       const l = await linkOf(me)
       if (!l) return json({ error: 'not_linked' }, 400)
+      ctx.kind = kind === 'night' ? 'night' : 'morning'
       const r = await plan.brief(missionId, kind, l.chat_id, true)
       return json(r)
     }
 
     if (body.action === 'test') {
+      ctx.kind = 'test'
       const l = await linkOf(me)
       if (!l) return json({ error: 'not_linked' }, 400)
       await send(l.chat_id, 'پیام آزمایشی سامانهٔ مأموریت: اتصال ربات بله درست کار می‌کند ✅')
@@ -102,7 +111,8 @@ Deno.serve(async (req) => {
       const missionId = String(body.missionId ?? ''), image = String(body.image ?? ''), caption = String(body.caption ?? '').slice(0, 1000)
       const { data: ok } = await userDb.rpc('ms_bale_can_send', { p_mission: missionId })
       if (!ok) return json({ error: 'not_allowed' }, 403)
-      const { data: m } = await db.from('ms_missions').select('requester_id').eq('id', missionId).maybeSingle()
+      const { data: m } = await db.from('ms_missions').select('requester_id, code').eq('id', missionId).maybeSingle()
+      ctx.kind = 'travel_card'; ctx.ref = (m?.code as string | undefined) ?? null
       if (!m) return json({ error: 'mission_not_found' }, 404)
       const { data: travellers } = await db.from('ms_participants').select('user_id').eq('mission_id', missionId).not('user_id', 'is', null)
       const allowed = new Set<string>([m.requester_id, ...((travellers ?? []).map((t) => t.user_id as string))])
@@ -127,7 +137,9 @@ Deno.serve(async (req) => {
         form.append(field, file, name)
         const r = await fetch(api(method), { method: 'POST', body: form })
         const j = await r.json().catch(() => ({}))
-        if (!r.ok || j.ok === false) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
+        const failed = !r.ok || j.ok === false
+        await logSend(chatId, method, `[${name === 'travel-card.png' ? 'کارت سفر' : 'اصل بلیت'}] ${cap}`, !failed, failed ? String(j.description ?? r.status) : undefined)
+        if (failed) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
       }
       const { data: profs } = await db.from('profiles').select('id, full_name').in('id', to)
       const nameOf = (id: string) => (profs ?? []).find((p) => p.id === id)?.full_name || 'کاربر'
@@ -157,6 +169,7 @@ Deno.serve(async (req) => {
         db.from('ms_tickets').select('*').eq('mission_id', r.mission_id),
       ])
       if (!m) return json({ error: 'mission_not_found' }, 404)
+      ctx.kind = 'ticket'; ctx.ref = m.code as string
       const l = await linkOf(m.requester_id)
       if (!l) return json({ sent: false, reason: 'recipient_not_linked' })
       const { data: proj } = await db.from('master_projects').select('official_name, short_name').eq('id', m.master_project_id).maybeSingle()
@@ -190,9 +203,10 @@ Deno.serve(async (req) => {
 type Db = any
 type Call = (method: string, payload: Record<string, unknown>) => Promise<unknown>
 type Send = (chatId: number, text: string) => Promise<unknown>
+interface Ctx { kind: string; ref: string | null }
 interface Mission { id: string; code: string; start_date: string; end_date: string; status: string; requester_id: string; master_project_id: string | null }
 
-function makePlan(db: Db, call: Call, send: Send) {
+function makePlan(db: Db, call: Call, send: Send, ctx: Ctx) {
   const userOfChat = async (chatId: number) => ((await db.from('ms_bale_links').select('user_id').eq('chat_id', chatId).maybeSingle()).data as { user_id: string } | null)?.user_id ?? null
   const daysOf = (a: string, b: string) => { const out: string[] = []; for (let t = Date.parse(`${a}T12:00:00Z`); t <= Date.parse(`${b}T12:00:00Z`) && out.length < 60; t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10)); return out }
   const itemsOf = async (missionId: string): Promise<Station[]> =>
@@ -226,6 +240,7 @@ function makePlan(db: Db, call: Call, send: Send) {
     const updates = ((await call('getUpdates', { timeout: 0, limit: 100 })) ?? []) as (BaleUpdate & { callback_query?: { id: string } })[]
     let last = 0
     const answered = new Set<number>()
+    ctx.kind = 'reply'; ctx.ref = null
     for (const up of updates) {
       last = Math.max(last, up.update_id)
       try {
@@ -274,6 +289,7 @@ function makePlan(db: Db, call: Call, send: Send) {
     const days = daysOf(m.start_date as string, m.end_date as string)
     const link = await linkFor(missionId)
     const head = inTrip ? '' : '🧪 پیام آزمایشی (امروز روز سفر نیست؛ اولین روز برنامه نشان داده شد)\n\n'
+    ctx.kind = kind; ctx.ref = m.code as string
     let text: string | null
     if (kind === 'morning') {
       const pr = await projectOf(m.master_project_id as string | null)
@@ -339,6 +355,7 @@ function makePlan(db: Db, call: Call, send: Send) {
       const { data: profs } = await db.from('profiles').select('id, full_name').in('id', [...people, ...(e.actor_id ? [e.actor_id] : [])])
       const nameOf = (id: string | null) => ((profs ?? []) as { id: string; full_name: string | null }[]).find((p) => p.id === id)?.full_name ?? ''
       const pr = await projectOf(m.master_project_id as string | null)
+      ctx.kind = `stage:${e.event}`; ctx.ref = m.code as string
       const text = stageMessage({ code: m.code as string, project: pr.short_name || pr.official_name || '', event: e.event, actor: nameOf(e.actor_id), comment: e.comment ?? '',
         status: m.status as string, claimStage: (m.claim_stage as string | null) ?? null, requester: nameOf(m.requester_id as string), link: missionLink(linkBase ?? '', m.id as string) })
       if (!text) continue

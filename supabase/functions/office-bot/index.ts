@@ -29,10 +29,18 @@ Deno.serve(async (req) => {
   try { body = await req.json() } catch { /* empty */ }
   const db = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
 
+  /** what the next messages are about, for the history in the app (set before a send; «reply» by default) */
+  let ctx: { kind: string; ref?: string | null } = { kind: 'reply' }
+  /** one row of the Bale history per message sent (bale_log); a failure here never stops the message itself */
+  const logSend = (chatId: unknown, method: string, text: string, ok: boolean, error?: string) =>
+    db.from('bale_log').insert({ bot: 'office', chat_id: Number(chatId), method, kind: ctx.kind, ref: ctx.ref ?? null, preview: text, ok, error: error ?? null })
+      .then(({ error: e }) => { if (e) console.error('office-bot log', e.message) }, () => undefined)
   async function call(method: string, payload: Record<string, unknown>) {
     const r = await fetch(api(method), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     const j = await r.json().catch(() => ({}))
-    if (!r.ok || j.ok === false) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
+    const failed = !r.ok || j.ok === false
+    if (method.startsWith('send') && payload.chat_id != null) await logSend(payload.chat_id, method, String(payload.text ?? payload.caption ?? ''), !failed, failed ? String(j.description ?? r.status) : undefined)
+    if (failed) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
     return j.result
   }
   const send = (chatId: number, text: string, markup?: Markup) => call('sendMessage', { chat_id: chatId, text, ...(markup ? { reply_markup: markup } : {}) })
@@ -47,7 +55,9 @@ Deno.serve(async (req) => {
     if (markup) form.append('reply_markup', JSON.stringify(markup))
     const r = await fetch(api('sendPhoto'), { method: 'POST', body: form })
     const j = await r.json().catch(() => ({}))
-    if (!r.ok || j.ok === false) throw new Error(`bale_sendPhoto_failed: ${j.description ?? r.status}`)
+    const failed = !r.ok || j.ok === false
+    await logSend(chatId, 'sendPhoto', `[کارت دعوت] ${caption}`, !failed, failed ? String(j.description ?? r.status) : undefined)
+    if (failed) throw new Error(`bale_sendPhoto_failed: ${j.description ?? r.status}`)
     return j.result
   }
   const kv = async (key: string) => ((await db.from('ofc_kv').select('value').eq('key', key).maybeSingle()).data as { value?: string } | null)?.value ?? ''
@@ -92,6 +102,7 @@ Deno.serve(async (req) => {
   const staffOf = async (chatId: number) => ((await db.from('ofc_bale_links').select('user_id').eq('chat_id', chatId).maybeSingle()).data as { user_id: string } | null)?.user_id ?? null
 
   async function handle(up: BaleUpdate) {
+    ctx = { kind: 'reply' }
     // a button
     if (up.callback_query) {
       const cq = up.callback_query, chatId = cq.message?.chat?.id
@@ -223,6 +234,7 @@ Deno.serve(async (req) => {
     let n = 0
     for (const o of (data ?? []) as { id: number; chat_id: number; kind: string; payload: Record<string, unknown>; attempts: number }[]) {
       const text = outboxText(o.kind, o.payload)
+      ctx = { kind: o.kind, ref: String(o.payload.code ?? o.payload.meeting_code ?? o.payload.title ?? '') || null }
       if (!text) { await db.from('ofc_outbox').update({ status: 'failed', error: 'unknown kind' }).eq('id', o.id); continue }
       try {
         const card = typeof o.payload.card === 'string' && o.kind.startsWith('invite') ? o.payload.card : ''
@@ -261,6 +273,7 @@ Deno.serve(async (req) => {
       const { data: sent } = await db.from('ofc_bale_sent').select('note_id').eq('user_id', l.user_id).in('note_id', list.map((x) => x.id))
       const done = new Set(((sent ?? []) as { note_id: string }[]).map((s) => s.note_id))
       for (const note of list.filter((x) => !done.has(x.id)).slice(0, 10)) {
+        ctx = { kind: 'reminder', ref: (note as { title?: string }).title ?? null }
         // marked first: a second tick before the message is out must not send it twice
         const { error } = await db.from('ofc_bale_sent').insert({ user_id: l.user_id, note_id: note.id })
         if (error) continue

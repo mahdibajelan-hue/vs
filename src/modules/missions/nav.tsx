@@ -13,6 +13,7 @@ export type View =
   | { kind: 'plans' }
   | { kind: 'roles' }
   | { kind: 'rules' }
+  | { kind: 'bale' }
   | { kind: 'costs' }
   | { kind: 'print'; id: string; doc: 'cost' | 'ticket'; req?: string }
 

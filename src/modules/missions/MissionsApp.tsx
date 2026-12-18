@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BarChart3, Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, Route, Sparkles, Users } from 'lucide-react'
+import { BarChart3, Calculator, ClipboardList, FileSearch, LayoutDashboard, ListTree, Loader2, MessageSquareText, Route, Sparkles, Users } from 'lucide-react'
 import { BUILD_ID, ModuleHeaderActions, StorageErrorBanner, useDeepLinkStore } from './platform'
 import { urlInit, useUrlBind } from '../../lib/urlState'
 import { useMissionStore } from './store/useMissionStore'
@@ -24,6 +24,7 @@ import { RolesPage } from './pages/RolesPage'
 import { AllowanceRulesPage } from './pages/AllowanceRulesPage'
 import { CostReportPage } from './pages/CostReportPage'
 import { PrintPage } from './pages/PrintPage'
+import { BaleHistory } from '../../components/bale/BaleHistory'
 import './missions.css'
 
 interface Props {
@@ -45,6 +46,7 @@ const NAV: { key: View['kind']; label: string; icon: typeof LayoutDashboard; vie
   { key: 'roles', label: 'نقش‌ها', icon: Users, view: { kind: 'roles' }, adminOnly: true },
   { key: 'costs', label: 'گزارش هزینه‌ها', icon: BarChart3, view: { kind: 'costs' }, staff: true },
   { key: 'rules', label: 'تنظیمات', icon: Calculator, view: { kind: 'rules' }, staff: true },
+  { key: 'bale', label: 'تاریخچهٔ بله', icon: MessageSquareText, view: { kind: 'bale' }, staff: true },
 ]
 
 /** The section a deeper page belongs to, so the nav stays lit while inside a mission. */
@@ -198,6 +200,8 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
             <CostReportPage />
           ) : view.kind === 'rules' ? (
             <AllowanceRulesPage />
+          ) : view.kind === 'bale' ? (
+            <BaleHistory bots={['missions']} />
           ) : view.kind === 'plans' ? (
             <PlanTemplatesPage />
           ) : view.kind === 'print' ? (
