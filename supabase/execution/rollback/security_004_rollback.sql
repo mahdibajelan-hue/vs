@@ -10,3 +10,7 @@ drop table if exists sec_settings;
 -- and of supabase/security/005_sms_meeting_notices.sql
 drop function if exists ofc_sms_queue();
 drop table if exists sms_outbox;
+
+-- 006
+alter table if exists public.sms_log drop column if exists provider_ref, drop column if exists via, drop column if exists delivery, drop column if exists delivery_checked_at;
+alter table if exists public.sec_settings drop column if exists sms_templates;

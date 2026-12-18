@@ -9,34 +9,71 @@ export function normPhone(raw: string): string | null {
 
 export type Provider = 'kavenegar' | 'smsir' | 'melipayamak' | 'ghasedak'
 
+export interface SendResult { ref: string | null; via: 'plain' | 'template' }
+
 /** one plain message through the chosen panel; throws with the panel's own words when it refuses */
-export async function sendSms(provider: Provider, key: string, sender: string, phone: string, text: string): Promise<void> {
+export async function sendSms(provider: Provider, key: string, sender: string, phone: string, text: string): Promise<SendResult> {
   let res: Response
   if (provider === 'kavenegar') {
     const q = new URLSearchParams({ receptor: phone, message: text, ...(sender ? { sender } : {}) })
     res = await fetch(`https://api.kavenegar.com/v1/${encodeURIComponent(key)}/sms/send.json`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: q })
     const b = await res.json().catch(() => ({}))
     if (!res.ok || b?.return?.status !== 200) throw new Error(`kavenegar ${b?.return?.status ?? res.status}: ${b?.return?.message ?? ''}`)
-    return
+    return { ref: b?.entries?.[0]?.messageid != null ? String(b.entries[0].messageid) : null, via: 'plain' }
   }
   if (provider === 'smsir') {
     res = await fetch('https://api.sms.ir/v1/send/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-api-key': key }, body: JSON.stringify({ lineNumber: Number(sender) || sender, messageText: text, mobiles: [phone] }) })
     const b = await res.json().catch(() => ({}))
     if (!res.ok || b?.status !== 1) throw new Error(`sms.ir ${b?.status ?? res.status}: ${b?.message ?? ''}`)
-    return
+    return { ref: b?.data?.messageIds?.[0] != null ? String(b.data.messageIds[0]) : null, via: 'plain' }
   }
   if (provider === 'melipayamak') {
     res = await fetch(`https://console.melipayamak.com/api/send/simple/${encodeURIComponent(key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: sender, to: phone, text }) })
     const b = await res.json().catch(() => ({}))
     if (!res.ok || !b?.recId) throw new Error(`melipayamak ${res.status}: ${b?.status ?? ''}`)
-    return
+    return { ref: String(b.recId), via: 'plain' }
   }
   // ghasedak
   res = await fetch('https://api.ghasedak.me/v2/sms/send/simple', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', apikey: key }, body: new URLSearchParams({ message: text, receptor: phone, ...(sender ? { linenumber: sender } : {}) }) })
   const b = await res.json().catch(() => ({}))
   if (!res.ok || b?.result?.code !== 200) throw new Error(`ghasedak ${b?.result?.code ?? res.status}: ${b?.result?.message ?? ''}`)
+  return { ref: b?.items?.[0] != null ? String(b.items[0]) : null, via: 'plain' }
 }
 
+/** SMS.ir «ارسال سریع» (verify): an approved template on the service line — not filtered for numbers that refused
+ * advertising SMS, unlike a bulk send on a public 3000/5000 line. */
+export async function sendSmsirTemplate(key: string, phone: string, templateId: number, params: Record<string, string>): Promise<SendResult> {
+  const res = await fetch('https://api.sms.ir/v1/send/verify', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-api-key': key },
+    body: JSON.stringify({ mobile: phone, templateId, parameters: Object.entries(params).map(([name, value]) => ({ name, value })) }) })
+  const b = await res.json().catch(() => ({}))
+  if (!res.ok || b?.status !== 1) throw new Error(`sms.ir verify ${b?.status ?? res.status}: ${b?.message ?? ''}`)
+  return { ref: b?.data?.messageId != null ? String(b.data.messageId) : null, via: 'template' }
+}
+
+/** the template's parameter values for each kind (names the admin uses in the SMS.ir template) */
+export function templateParams(kind: string, p: { code?: string; title?: string; starts_at?: string; location?: string | null }): Record<string, string> {
+  if (kind === 'otp' || kind === 'test') return { CODE: p.code ?? '123456' }
+  const at = p.starts_at ?? new Date().toISOString()
+  const base = { TITLE: short(p.title ?? 'جلسه', 30), TIME: fmt(at, { hour: '2-digit', minute: '2-digit', hour12: false }) }
+  return kind === 'meeting_reminder' ? { ...base, PLACE: short(p.location || 'دفتر مجری طرح', 24) } : { ...base, DATE: fmt(at, { weekday: 'long', day: 'numeric', month: 'long' }) }
+}
+
+/** send by the template for this kind when one is set (SMS.ir), otherwise as plain text */
+// deno-lint-ignore no-explicit-any
+export async function dispatch(s: any, key: string, phone: string, kind: string, text: string, p: Parameters<typeof templateParams>[1]): Promise<SendResult> {
+  const tplKind = kind === 'test' ? 'otp' : kind
+  const tpl = Number(s.sms_templates?.[tplKind] ?? 0)
+  if (s.sms_provider === 'smsir' && tpl > 0) return await sendSmsirTemplate(key, phone, tpl, templateParams(kind, p))
+  return await sendSms(s.sms_provider, key, s.sms_sender ?? '', phone, text)
+}
+
+/** SMS.ir delivery report for one message: its state number (see DELIVERY_LABEL in the admin page) */
+export async function smsirDelivery(key: string, messageId: string): Promise<number | null> {
+  const res = await fetch(`https://api.sms.ir/v1/send/${encodeURIComponent(messageId)}`, { headers: { Accept: 'application/json', 'x-api-key': key } })
+  const b = await res.json().catch(() => ({}))
+  if (!res.ok || b?.status !== 1) return null
+  return typeof b?.data?.deliveryState === 'number' ? b.data.deliveryState : null
+}
 
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', ...o }).format(new Date(iso))
 const short = (t: string, n = 32) => (t.length > n ? `${t.slice(0, n - 1)}…` : t)
@@ -69,8 +106,8 @@ export async function flushSmsOutbox(db: any, key: string): Promise<{ sent: numb
     if (used >= s.sms_monthly_cap) { await skip(r.id, 'cap'); continue }
     const text = meetingText(r.kind, r.payload)
     try {
-      await sendSms(s.sms_provider, key, s.sms_sender ?? '', phone, text)
-      await db.from('sms_log').insert({ phone, kind: r.kind, ref: r.meeting_id, body: text, provider: s.sms_provider, ok: true })
+      const sent = await dispatch(s, key, phone, r.kind, text, r.payload)
+      await db.from('sms_log').insert({ phone, kind: r.kind, ref: r.meeting_id, body: text, provider: s.sms_provider, ok: true, provider_ref: sent.ref, via: sent.via })
       await db.from('sms_outbox').update({ sent_at: new Date().toISOString() }).eq('id', r.id)
       out.sent++; used++
     } catch (e) {

@@ -91,3 +91,4 @@ supabase/office/014_meeting_change_staff.sql
 supabase/issue_mgmt/031_rca_unique_and_sequence.sql
 supabase/security/004_two_step_and_sms.sql
 supabase/security/005_sms_meeting_notices.sql
+supabase/security/006_sms_delivery_templates.sql

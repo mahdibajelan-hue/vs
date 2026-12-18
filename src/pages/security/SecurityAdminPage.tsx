@@ -9,8 +9,16 @@ interface Settings {
   login_2fa: 'off' | 'optional' | 'required'; login_methods: string[]; sign_2fa: boolean; sign_methods: string[]; step_up_minutes: number
   sms_enabled: boolean; sms_provider: 'kavenegar' | 'smsir' | 'melipayamak' | 'ghasedak'; sms_sender: string; sms_monthly_cap: number
   sms_uses: { login_otp?: boolean; sign_otp?: boolean; meeting_confirmed?: boolean; meeting_reminder?: boolean }; sms_reminder_minutes: number
+  sms_templates?: { otp?: number; meeting_confirmed?: number; meeting_reminder?: number }
 }
-interface LogRow { id: number; at: string; phone: string; kind: string; body: string; provider: string; ok: boolean; error: string | null }
+interface LogRow { id: number; at: string; phone: string; kind: string; body: string; provider: string; ok: boolean; error: string | null; via: string | null; provider_ref: string | null; delivery: number | null }
+/** SMS.ir delivery states (گزارش تحویل) */
+const DELIVERY: Record<number, [string, 'ok' | 'bad' | 'wait']> = { 1: ['رسیده به گوشی', 'ok'], 2: ['نرسیده به گوشی', 'bad'], 3: ['در پردازش مخابرات', 'wait'], 4: ['نرسیده به مخابرات', 'bad'], 5: ['رسیده به اپراتور', 'wait'], 6: ['ناموفق', 'bad'], 7: ['لیست سیاه (دریافت پیامک تبلیغاتی بسته است)', 'bad'] }
+const TEMPLATES: [keyof NonNullable<Settings['sms_templates']>, string, string][] = [
+  ['otp', 'کد یک‌بارمصرف (و پیامک آزمایشی)', '#CODE#'],
+  ['meeting_confirmed', 'هماهنگی جلسه', '#TITLE#، #DATE#، #TIME#'],
+  ['meeting_reminder', 'یادآوری جلسه', '#TITLE#، #TIME#، #PLACE#'],
+]
 const PROVIDERS: [Settings['sms_provider'], string][] = [['kavenegar', 'کاوه‌نگار'], ['smsir', 'SMS.ir (اس‌ام‌اس دات آی‌آر)'], ['melipayamak', 'ملی‌پیامک'], ['ghasedak', 'قاصدک']]
 const KIND_FA: Record<string, string> = { otp: 'کد یک‌بارمصرف', test: 'آزمایشی', meeting_confirmed: 'هماهنگی جلسه', meeting_reminder: 'یادآوری جلسه' }
 const fa = (n: number) => n.toLocaleString('fa-IR')
@@ -34,7 +42,7 @@ export function SecurityAdminPage() {
   const load = async () => {
     const { data } = await supabase.from('sec_settings').select('*').eq('id', 1).maybeSingle()
     if (data) { setS(data as Settings); setSaved(data as Settings) }
-    const { data: l } = await supabase.from('sms_log').select('id, at, phone, kind, body, provider, ok, error').order('at', { ascending: false }).limit(40)
+    const { data: l } = await supabase.from('sms_log').select('id, at, phone, kind, body, provider, ok, error, via, provider_ref, delivery').order('at', { ascending: false }).limit(40)
     setLog((l ?? []) as LogRow[])
     const r = await supabase.functions.invoke('sms', { body: { action: 'status' } }).catch(() => null)
     const d = r?.data as { keySet?: boolean; sent?: number; cap?: number } | null
@@ -57,6 +65,17 @@ export function SecurityAdminPage() {
     setBusy(false)
     if (error) { setMsg({ ok: false, t: 'ذخیره نشد: دسترسی ادمین لازم است.' }); return }
     setSaved(s); setMsg({ ok: true, t: 'تنظیمات ذخیره شد و از ورود یا امضای بعدی اعمال می‌شود.' })
+  }
+  const [checking, setChecking] = useState(false)
+  const checkDelivery = async () => {
+    setChecking(true); setMsg(null)
+    const { data, error } = await supabase.functions.invoke('sms', { body: { action: 'delivery' } })
+    let code = (data as { error?: string } | null)?.error
+    if (!code && error) { try { code = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error } catch { code = 'request_failed' } }
+    setChecking(false)
+    const d = data as { checked?: number; unsupported?: boolean } | null
+    setMsg(code ? { ok: false, t: explain(code) } : d?.unsupported ? { ok: false, t: 'گزارش تحویل فعلاً فقط برای SMS.ir گرفته می‌شود.' } : { ok: true, t: `وضعیت تحویل ${fa(d?.checked ?? 0)} پیامک از پنل گرفته شد.` })
+    void load()
   }
   const test = async () => {
     setTesting(true); setMsg(null)
@@ -125,15 +144,30 @@ export function SecurityAdminPage() {
           <input dir="ltr" inputMode="tel" placeholder="09xxxxxxxxx" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} aria-label="شمارهٔ همراه برای پیامک آزمایشی" />
           <button type="button" className="ts-btn is-ghost" disabled={testing || dirty || !s.sms_enabled || testPhone.replace(/\D/g, '').length < 10} onClick={test} title={dirty ? 'ابتدا تنظیمات را ذخیره کنید' : undefined}>{testing ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} ارسال پیامک آزمایشی</button>
         </div>
+        {s.sms_provider === 'smsir' && (
+          <div className={`sec-tpl ${s.sms_enabled ? '' : 'is-off'}`}>
+            <b>ارسال سریع با قالب (پیشنهادی برای SMS.ir)</b>
+            <p className="sec-hint">پیامکی که از خط عمومی ۳۰۰۰/۵۰۰۰ به‌صورت متن آزاد فرستاده شود، به شماره‌هایی که دریافت پیامک تبلیغاتی را بسته‌اند نمی‌رسد. در پنل SMS.ir بخش «ارسال سریع»، برای هر کاربرد یک قالب با متغیرهای زیر بسازید و پس از تأیید، شناسهٔ قالب را اینجا وارد کنید. اگر خالی بماند، همان متن آزاد فرستاده می‌شود.</p>
+            <div className="sec-grid">
+              {TEMPLATES.map(([k, l, vars]) => (
+                <label key={k} className="sec-field">{l} <small dir="ltr">{vars}</small>
+                  <input dir="ltr" inputMode="numeric" placeholder="شناسهٔ قالب" value={s.sms_templates?.[k] ?? ''} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); set('sms_templates', { ...(s.sms_templates ?? {}), [k]: n || undefined }) }} /></label>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="sec-card">
-        <h3>سابقهٔ پیامک‌ها</h3>
+        <div className="sec-loghead"><h3>سابقهٔ پیامک‌ها</h3>
+          {s.sms_provider === 'smsir' && log.some((r) => r.ok) && <button type="button" className="ts-btn is-ghost" disabled={checking} onClick={checkDelivery}>{checking ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} گرفتن گزارش تحویل از پنل</button>}</div>
+        <p className="sec-hint">«پذیرفته شد» یعنی پنل پیامک را تحویل گرفته است، نه اینکه به گوشی رسیده باشد؛ رسیدن به گوشی در ستون «تحویل» دیده می‌شود.</p>
         {log.length === 0 ? <p className="sec-hint">هنوز پیامکی فرستاده نشده است.</p> : (
-          <div className="sec-log"><table><thead><tr><th>زمان</th><th>گیرنده</th><th>نوع</th><th>متن</th><th>نتیجه</th></tr></thead>
+          <div className="sec-log"><table><thead><tr><th>زمان</th><th>گیرنده</th><th>نوع</th><th>متن</th><th>نتیجه</th><th>تحویل</th></tr></thead>
             <tbody>{log.map((r) => (
               <tr key={r.id}><td>{new Date(r.at).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' })}</td><td dir="ltr">{r.phone.slice(0, 4)}***{r.phone.slice(-3)}</td><td>{KIND_FA[r.kind] ?? r.kind}</td><td className="sec-body">{r.body}</td>
-                <td>{r.ok ? <span className="ok">ارسال شد</span> : <span className="bad" title={r.error ?? ''}>ناموفق</span>}</td></tr>
+                <td>{r.ok ? <span className="ok">پذیرفته شد{r.via === 'template' ? ' (قالب)' : ''}</span> : <span className="bad" title={r.error ?? ''}>ناموفق: {r.error?.slice(0, 60)}</span>}</td>
+                <td>{r.delivery != null ? <span className={DELIVERY[r.delivery]?.[1] ?? 'wait'} title={`کد ${r.delivery}`}>{DELIVERY[r.delivery]?.[0] ?? `وضعیت ${fa(r.delivery)}`}</span> : r.ok && !r.provider_ref ? <span className="wait">بدون شناسه</span> : '—'}</td></tr>
             ))}</tbody></table></div>
         )}
       </section>

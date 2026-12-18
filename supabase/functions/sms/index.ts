@@ -2,15 +2,17 @@
 // (from the office) short notices. Which panel, the sender line, the monthly cap and which uses are on live in
 // public.sec_settings (the admin's «امنیت و پیامک» page); the panel's key is a function secret only:
 //   bash /opt/farin-src/deploy/server/function-secret.sh SMS_API_KEY
-// Panels: Kavenegar, SMS.ir, Melipayamak, Ghasedak (plain send with the sender line).
+// Panels: Kavenegar, SMS.ir, Melipayamak, Ghasedak (plain send with the sender line). For SMS.ir, kinds with a
+// template id in sec_settings.sms_templates go through «ارسال سریع» (verify) instead.
 //
 // actions (the caller's own token; the service key is never sent to the browser):
 //   status            admin: is a key set, the provider, this month's count against the cap
-//   test {phone}      admin: send a test message
+//   test {phone}      admin: send a test message (by the OTP template with code 123456 when one is set)
+//   delivery          admin: fetch SMS.ir delivery reports for recent messages into sms_log.delivery
 //   otp {purpose}     a one-time code to the signed-in person's phone (purpose login | sign)
 //   verify {purpose, code}   check it; a match marks this sign-in session as verified for that purpose
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { normPhone, sendSms, type Provider } from './send.ts'
+import { dispatch, normPhone, smsirDelivery } from './send.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -37,13 +39,13 @@ Deno.serve(async (req) => {
 
   const monthStart = () => { const t = new Date(Date.now() + 3.5 * 3600_000); return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - 3.5 * 3600_000).toISOString() }
   const sentThisMonth = async () => (await db.from('sms_log').select('id', { count: 'exact', head: true }).eq('ok', true).gte('at', monthStart())).count ?? 0
-  const deliver = async (phone: string, text: string, kind: string, ref: string | null, who: string | null) => {
+  const deliver = async (phone: string, text: string, kind: string, ref: string | null, who: string | null, code?: string) => {
     if (!s.sms_enabled) throw new Error('sms_disabled')
     if (!key) throw new Error('sms_key_missing')
     if (await sentThisMonth() >= s.sms_monthly_cap) throw new Error('sms_cap_reached')
     try {
-      await sendSms(s.sms_provider as Provider, key, s.sms_sender ?? '', phone, text)
-      await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: kind === 'otp' ? text.replace(/\d{6}/, '******') : text, provider: s.sms_provider, ok: true })
+      const sent = await dispatch(s, key, phone, kind, text, { code })
+      await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: kind === 'otp' ? text.replace(/\d{6}/, '******') : text, provider: s.sms_provider, ok: true, provider_ref: sent.ref, via: sent.via })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: kind === 'otp' ? '(کد یک‌بارمصرف)' : text, provider: s.sms_provider, ok: false, error: msg.slice(0, 300) })
@@ -63,6 +65,21 @@ Deno.serve(async (req) => {
       await deliver(phone, 'پیام آزمایشی سامانهٔ فرین: اتصال پنل پیامک درست کار می‌کند.', 'test', null, uid)
       return json({ ok: true })
     }
+    if (body.action === 'delivery') {
+      // ask the panel what happened to recent messages it accepted (SMS.ir only); the answer is kept on the log row
+      if (!isAdmin) return json({ error: 'forbidden' }, 403)
+      if (!key) return json({ error: 'sms_key_missing' }, 400)
+      const { data: rows } = await db.from('sms_log').select('id, provider_ref, delivery').eq('ok', true).eq('provider', 'smsir').not('provider_ref', 'is', null).order('at', { ascending: false }).limit(40)
+      let checked = 0
+      for (const r of rows ?? []) {
+        if (r.delivery === 1) continue
+        const st = await smsirDelivery(key, r.provider_ref)
+        if (st == null) continue
+        await db.from('sms_log').update({ delivery: st, delivery_checked_at: new Date().toISOString() }).eq('id', r.id)
+        checked++
+      }
+      return json({ ok: true, checked, unsupported: s.sms_provider !== 'smsir' })
+    }
     const purpose = body.purpose === 'sign' ? 'sign' : body.purpose === 'login' ? 'login' : null
     if (!purpose) return json({ error: 'bad_purpose' }, 400)
     const use = purpose === 'login' ? 'login_otp' : 'sign_otp'
@@ -76,7 +93,7 @@ Deno.serve(async (req) => {
       if ((last ?? []).filter((r) => Date.now() - Date.parse(r.created_at) < 3600_000).length >= 5) return json({ error: 'too_many' }, 429)
       const code = code6()
       await db.from('sec_otp').insert({ user_id: uid, purpose, code_hash: await sha(`${uid}:${purpose}:${code}`), phone, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() })
-      await deliver(phone, `کد ${purpose === 'login' ? 'ورود' : 'تأیید امضا'} فرین: ${code}\nاین کد تا ۵ دقیقه معتبر است. آن را به کسی ندهید.`, 'otp', purpose, uid)
+      await deliver(phone, `کد ${purpose === 'login' ? 'ورود' : 'تأیید امضا'} فرین: ${code}\nاین کد تا ۵ دقیقه معتبر است. آن را به کسی ندهید.`, 'otp', purpose, uid, code)
       return json({ ok: true, phone: `${phone.slice(0, 4)}***${phone.slice(-3)}` })
     }
     if (body.action === 'verify') {

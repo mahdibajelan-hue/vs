@@ -34,3 +34,9 @@
 .sec-log { overflow-x: auto; } .sec-log table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .sec-log th, .sec-log td { text-align: start; padding: 7px 8px; border-bottom: 1px solid rgb(127 127 127 / .15); white-space: nowrap; }
 .sec-log td.sec-body { white-space: normal; min-width: 14rem; color: var(--text-secondary); }
+
+.sec-tpl { margin-top: 1rem; padding-top: .9rem; border-top: 1px dashed var(--sec-line, rgba(148,163,184,.35)); display: grid; gap: .5rem; }
+.sec-tpl.is-off { opacity: .5; pointer-events: none; }
+.sec-tpl small { opacity: .7; margin-inline-start: .3rem; }
+.sec-loghead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.sec-log .wait { color: #b7791f; }
