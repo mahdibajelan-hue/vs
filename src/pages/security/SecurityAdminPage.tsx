@@ -38,6 +38,7 @@ export function SecurityAdminPage() {
   const [log, setLog] = useState<LogRow[]>([])
   const [testPhone, setTestPhone] = useState('')
   const [testing, setTesting] = useState(false)
+  const [checking, setChecking] = useState(false)
 
   const load = async () => {
     const { data } = await supabase.from('sec_settings').select('*').eq('id', 1).maybeSingle()
@@ -66,7 +67,6 @@ export function SecurityAdminPage() {
     if (error) { setMsg({ ok: false, t: 'ذخیره نشد: دسترسی ادمین لازم است.' }); return }
     setSaved(s); setMsg({ ok: true, t: 'تنظیمات ذخیره شد و از ورود یا امضای بعدی اعمال می‌شود.' })
   }
-  const [checking, setChecking] = useState(false)
   const checkDelivery = async () => {
     setChecking(true); setMsg(null)
     const { data, error } = await supabase.functions.invoke('sms', { body: { action: 'delivery' } })
