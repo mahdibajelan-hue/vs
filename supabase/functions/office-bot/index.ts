@@ -15,6 +15,7 @@
 // Actions (POST JSON): tick (server timer, header x-cron-secret = IM_CRON_SECRET) · status · link · invites · test (signed-in staff).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { flushSmsOutbox } from '../sms/send.ts'
 import { agendaText, cancelCode, inviteReply, inviteToken, outboxMarkup, profileField, chatName, converse, menuChoice, menuMarkup, outboxText, staffMarkup, TODAY, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
@@ -287,7 +288,15 @@ Deno.serve(async (req) => {
   // ------------------------------------------------------------------ entry points
   if (body.action === 'tick') {
     if (!env.IM_CRON_SECRET || req.headers.get('x-cron-secret') !== env.IM_CRON_SECRET) return json({ error: 'unauthorized' }, 401)
-    if (!token) return json({ skipped: 'bot_not_configured' })
+    // SMS notices of meetings (when the admin turned the SMS panel on): queue what is new, send what is due — with or
+    // without a Bale bot. A failure here never stops the Bale work below.
+    let sms: unknown = null
+    try {
+      const { error: qErr } = await db.rpc('ofc_sms_queue')
+      if (qErr && !/ofc_sms_queue|does not exist/.test(qErr.message)) console.error('office-bot sms queue', qErr.message)
+      sms = await flushSmsOutbox(db, env.SMS_API_KEY ?? '')
+    } catch (e) { console.error('office-bot sms', e instanceof Error ? e.message : String(e)) }
+    if (!token) return json({ skipped: 'bot_not_configured', sms })
     try {
       const started = Date.now()
       await botName()
@@ -307,7 +316,7 @@ Deno.serve(async (req) => {
       // the timer calls every minute: listen for most of it, so answers go out within seconds
       const read = await listen(started + Math.min(55, Math.max(5, Number(body.listenSec) || 52)) * 1000)
       await setKv('last_tick', new Date().toISOString())
-      return json({ ok: true, read, outbox, reminders })
+      return json({ ok: true, read, outbox, reminders, sms })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
   }
 

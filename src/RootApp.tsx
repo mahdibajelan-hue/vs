@@ -3,6 +3,7 @@ import { useNotificationStore } from './store/useNotificationStore'
 import type { ModuleKey } from './store/useModuleStore'
 import { ModuleTicker, TickerTab, useTicker } from './components/common/ModuleTicker'
 import { SecondStepGate, useTwoStepPass } from './components/Auth/twostep/SecondStepGate'
+import { StepUpHost } from './components/Auth/twostep/StepUpHost'
 import { useInboxStore } from './modules/inbox/store/useInboxStore'
 import { useMasterDataStore } from './modules/masterdata/store/useMasterDataStore'
 import { ArrowRight, Loader2 } from 'lucide-react'
@@ -226,7 +227,7 @@ export function RootApp() {
     )
   }
 
-  if (!activeModule) return <><ModuleHub onEnterModule={enterModule} /><InboxOverlay /><GlobalSearch /></>
+  if (!activeModule) return <><ModuleHub onEnterModule={enterModule} /><InboxOverlay /><StepUpHost /><GlobalSearch /></>
 
   // مدیریت کاربران هر سه ماژول را کنترل می‌کند، پس فقط ادمین سامانه اجازه ورود دارد.
   if (activeModule === 'admin' && profile && !profile.isAdmin) {
@@ -331,7 +332,7 @@ export function RootApp() {
           : <TickerFrame module={activeModule}><Fragment key={`${activeModule}-${moduleResetKey}`}>{moduleView}</Fragment></TickerFrame>}
       </Suspense>
       {workspace === 'portfolio' && PROJECT_SCOPED_MODULES.has(activeModule) && <PortfolioReturn />}
-      <InboxOverlay />
+      <InboxOverlay /><StepUpHost />
       <GlobalSearch />
     </>
   )

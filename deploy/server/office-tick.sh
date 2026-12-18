@@ -17,5 +17,7 @@ call() {
 }
 # the calendar first (quick), then the bot, which keeps listening to Bale for ~52 s so answers go out within seconds
 grep -q '^GOOGLE_CLIENT_ID=' "$FENV" && call office-gcal '{"action":"sync"}' 50
-grep -q '^BALE_OFFICE_BOT_TOKEN=' "$FENV" && call office-bot '{"action":"tick","listenSec":52}' 75
+# the office bot's tick also sends the meetings' SMS notices: it runs when there is a Bale bot or an SMS panel key
+if grep -q '^BALE_OFFICE_BOT_TOKEN=' "$FENV"; then call office-bot '{"action":"tick","listenSec":52}' 75
+elif grep -q '^SMS_API_KEY=' "$FENV"; then call office-bot '{"action":"tick","listenSec":5}' 30; fi
 exit 0

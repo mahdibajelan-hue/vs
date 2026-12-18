@@ -27,3 +27,13 @@
 .ts-state.is-on { color: #10b981; border-color: rgb(16 185 129 / .4); background: rgb(16 185 129 / .07); }
 .ts-state > div { flex: 1; min-width: 0; display: grid; gap: 2px; } .ts-state b { color: var(--text-primary); font-size: 13.5px; } .ts-state small { color: var(--text-secondary); font-size: 12px; line-height: 1.8; }
 @media (prefers-reduced-motion: reduce) { .ts-btn { transition: none; } }
+/* the signing check (StepUpHost) */
+.ts-modal-back { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; background: rgb(2 6 23 / .55); animation: ts-fade 160ms ease-out both; }
+.ts-modal { width: min(400px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; display: grid; gap: 12px; padding: 18px; border-radius: 20px; background: var(--bg-panel-solid, #0f172a); color: var(--text-primary); border: 1px solid rgb(127 127 127 / .25); box-shadow: 0 24px 60px rgb(0 0 0 / .45); animation: ts-pop 220ms cubic-bezier(.23, 1, .32, 1) both; }
+.ts-modal header { display: flex; align-items: center; gap: 10px; }
+.ts-modal header > span { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(160deg, #0ea5e9, #2563eb); color: #fff; flex: none; }
+.ts-modal header div { flex: 1; display: grid; } .ts-modal header b { font-size: 15px; } .ts-modal header small { font-size: 12px; color: var(--text-secondary); }
+.ts-x { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+@keyframes ts-fade { from { opacity: 0; } }
+@keyframes ts-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .ts-modal-back, .ts-modal { animation: none; } }

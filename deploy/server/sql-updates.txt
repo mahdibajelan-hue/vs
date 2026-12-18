@@ -90,3 +90,4 @@ supabase/office/013_bale_log.sql
 supabase/office/014_meeting_change_staff.sql
 supabase/issue_mgmt/031_rca_unique_and_sequence.sql
 supabase/security/004_two_step_and_sms.sql
+supabase/security/005_sms_meeting_notices.sql

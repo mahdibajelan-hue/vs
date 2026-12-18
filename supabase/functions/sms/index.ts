@@ -10,46 +10,10 @@
 //   otp {purpose}     a one-time code to the signed-in person's phone (purpose login | sign)
 //   verify {purpose, code}   check it; a match marks this sign-in session as verified for that purpose
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { normPhone, sendSms, type Provider } from './send.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
-
-/** 09xxxxxxxxx from +98…, 98…, 9…, with Persian or Arabic digits */
-export function normPhone(raw: string): string | null {
-  const d = String(raw ?? '').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/\D/g, '')
-  const m = d.match(/^(?:0098|98|0)?(9\d{9})$/)
-  return m ? `0${m[1]}` : null
-}
-
-type Provider = 'kavenegar' | 'smsir' | 'melipayamak' | 'ghasedak'
-
-/** one plain message through the chosen panel; throws with the panel's own words when it refuses */
-export async function sendSms(provider: Provider, key: string, sender: string, phone: string, text: string): Promise<void> {
-  let res: Response
-  if (provider === 'kavenegar') {
-    const q = new URLSearchParams({ receptor: phone, message: text, ...(sender ? { sender } : {}) })
-    res = await fetch(`https://api.kavenegar.com/v1/${encodeURIComponent(key)}/sms/send.json`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: q })
-    const b = await res.json().catch(() => ({}))
-    if (!res.ok || b?.return?.status !== 200) throw new Error(`kavenegar ${b?.return?.status ?? res.status}: ${b?.return?.message ?? ''}`)
-    return
-  }
-  if (provider === 'smsir') {
-    res = await fetch('https://api.sms.ir/v1/send/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-api-key': key }, body: JSON.stringify({ lineNumber: Number(sender) || sender, messageText: text, mobiles: [phone] }) })
-    const b = await res.json().catch(() => ({}))
-    if (!res.ok || b?.status !== 1) throw new Error(`sms.ir ${b?.status ?? res.status}: ${b?.message ?? ''}`)
-    return
-  }
-  if (provider === 'melipayamak') {
-    res = await fetch(`https://console.melipayamak.com/api/send/simple/${encodeURIComponent(key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: sender, to: phone, text }) })
-    const b = await res.json().catch(() => ({}))
-    if (!res.ok || !b?.recId) throw new Error(`melipayamak ${res.status}: ${b?.status ?? ''}`)
-    return
-  }
-  // ghasedak
-  res = await fetch('https://api.ghasedak.me/v2/sms/send/simple', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', apikey: key }, body: new URLSearchParams({ message: text, receptor: phone, ...(sender ? { linenumber: sender } : {}) }) })
-  const b = await res.json().catch(() => ({}))
-  if (!res.ok || b?.result?.code !== 200) throw new Error(`ghasedak ${b?.result?.code ?? res.status}: ${b?.result?.message ?? ''}`)
-}
 
 const sha = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))).map((b) => b.toString(16).padStart(2, '0')).join('')
 const claims = (jwt: string): Record<string, unknown> => { try { return JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) } catch { return {} } }
