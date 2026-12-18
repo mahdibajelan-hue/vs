@@ -259,3 +259,16 @@ export function dayAdherence(day: string, meetings: (TimedLite & { priority_clas
   }
   return { focusPlanned: Math.round(planned), focusKept: Math.round(planned - lost) }
 }
+
+/**
+ * Which bands of the base daily plan a time overlaps, and by how many minutes each: every band except the one the
+ * meeting belongs in (`want`). The office is asked to confirm before a meeting takes time the plan keeps for something else.
+ */
+export function planOverlaps(start: number, end: number, blocks: DayBlock[], want: string | null): { kind: string; label: string; from: string; to: string; minutes: number }[] {
+  if (!blocks.length || !(end > start)) return []
+  const day = dayKey(start)
+  return blocks.filter((b) => b.kind !== want).map((b) => {
+    const bs = at(day, hm(b.from)), be = at(day, hm(b.to))
+    return { kind: b.kind, label: b.label, from: b.from, to: b.to, minutes: Math.round(Math.max(0, Math.min(end, be) - Math.max(start, bs)) / MIN) }
+  }).filter((x) => x.minutes > 0)
+}

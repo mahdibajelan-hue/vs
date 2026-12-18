@@ -87,3 +87,4 @@ supabase/missions/021_executive_own_claim.sql
 supabase/office/012_minutes_delete.sql
 supabase/missions/022_bale_stage_notices.sql
 supabase/office/013_bale_log.sql
+supabase/office/014_meeting_change_staff.sql

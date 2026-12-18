@@ -683,3 +683,46 @@ p.ofc-callout { display: flex; align-items: center; gap: .4rem; }
 /* the hour column and its corner stay at the side while the days scroll under them */
 .ofc-cal-hours, .ofc-cal-corner { position: sticky; inset-inline-start: 0; z-index: 4; background: var(--bg-panel-solid); box-shadow: -1px 0 0 var(--ofc-line); }
 .ofc-cal-corner { z-index: 5; }
+
+/* ── calendar step buttons: say what they move by (روز/هفته/ماه قبل و بعد) */
+.ofc-navbtn { display: inline-flex; align-items: center; gap: .2rem; min-height: 2.4rem; padding: 0 .55rem; border: 1px solid var(--ofc-line); border-radius: var(--ofc-rc); background: var(--bg-panel-solid); color: var(--text-secondary); font: inherit; font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ofc-ease); }
+.ofc-navbtn:active { transform: scale(.97); }
+.ofc-navbtn:focus-visible { outline: 2px solid var(--ofc-ink); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .ofc-navbtn:hover { background: var(--ofc-soft); color: var(--text-primary); } }
+@media (max-width: 640px) {
+  .ofc-nav { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .3rem; }
+  .ofc-nav b { min-width: 0; font-size: 11.5px; line-height: 1.5; white-space: normal; }
+  .ofc-navbtn { padding: 0 .4rem; font-size: 11px; min-height: 2.5rem; }
+  .ofc-nav .ofc-btn.is-ghost { padding: 0 .5rem; font-size: 11px; }
+}
+
+/* ── «are you sure?» at the top of the meeting form: the plan bands a time takes, then one confirm */
+.ofc-plancheck { --t: var(--ofc-amber); display: grid; gap: .55rem; padding: .85rem .95rem; margin-bottom: .85rem; border-radius: var(--ofc-r); border: 1px solid color-mix(in srgb, var(--t) 40%, var(--ofc-line)); border-inline-start-width: 4px; background: color-mix(in srgb, var(--t) 8%, var(--bg-panel-solid)); font-size: 12.5px; line-height: 1.9; transition: border-color 200ms ease, background-color 200ms ease; }
+.ofc-plancheck.is-bad { --t: var(--ofc-bad); }
+.ofc-plancheck.is-ok { --t: var(--ofc-green); }
+.ofc-plancheck-h { display: flex; align-items: center; gap: .4rem; font-size: 13.5px; font-weight: 900; color: color-mix(in srgb, var(--t) 80%, var(--text-primary)); }
+.ofc-plancheck ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.ofc-plancheck li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: .5rem; color: var(--text-primary); }
+.ofc-plancheck li > i { width: .6rem; height: .6rem; border-radius: 50%; translate: 0 .1rem; }
+.ofc-plancheck li.is-clash > i { background: var(--ofc-bad); }
+.ofc-plancheck li em { font-style: normal; font-weight: 800; font-size: 11.5px; white-space: nowrap; padding: 0 .45rem; border-radius: 999px; background: color-mix(in srgb, var(--t) 14%, transparent); color: color-mix(in srgb, var(--t) 75%, var(--text-primary)); }
+.ofc-plancheck-note { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.ofc-plancheck-q { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; padding-top: .55rem; border-top: 1px dashed color-mix(in srgb, var(--t) 35%, var(--ofc-line)); font-weight: 800; }
+.ofc-plancheck-q span { flex: 1 1 14rem; }
+@media (max-width: 640px) { .ofc-plancheck li { grid-template-columns: auto minmax(0, 1fr); } .ofc-plancheck li em { grid-column: 2; justify-self: start; } .ofc-plancheck-q .ofc-btn { width: 100%; justify-content: center; } }
+
+/* ── dragging a meeting to a new time */
+.ofc-ev.is-drag { cursor: grab; touch-action: pan-x pan-y; -webkit-touch-callout: none; user-select: none; }
+.ofc-ev.is-dragging { opacity: .35; }
+.ofc-cal-col.is-drop { background-color: color-mix(in srgb, var(--ofc-ink) 4%, transparent); }
+.ofc-ev-ghost { position: absolute; z-index: 6; inset-inline: 3px; display: grid; align-content: start; gap: .1rem; padding: .2rem .4rem; border-radius: var(--ofc-rc); border: 2px dashed var(--c, var(--ofc-ink)); background: color-mix(in srgb, var(--c, var(--ofc-ink)) 18%, var(--bg-panel-solid)); box-shadow: 0 8px 22px rgb(2 6 23 / .22); pointer-events: none; font-size: 11px; line-height: 1.5; overflow: hidden; transition: top 90ms var(--ofc-ease); }
+.ofc-ev-ghost b { font-weight: 900; font-variant-numeric: tabular-nums; } .ofc-ev-ghost small { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ofc-drag-tip { position: sticky; bottom: .5rem; margin: .5rem auto 0; width: fit-content; max-width: 100%; padding: .4rem .8rem; border-radius: 999px; background: var(--ofc-ink); color: #fff; font-size: 12px; font-weight: 800; box-shadow: var(--ofc-float, 0 6px 20px rgb(2 6 23 / .25)); }
+body:has(.ofc-ev-ghost) { cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) { .ofc-ev-ghost { transition: none; } }
+
+/* the old → new time in the move sheet */
+.ofc-move { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .6rem; padding: .75rem .85rem; margin-bottom: .75rem; border: 1px solid var(--ofc-line); border-radius: var(--ofc-r); background: var(--ofc-sunk); }
+.ofc-move > div { display: grid; gap: .15rem; min-width: 0; } .ofc-move small { font-size: 11px; color: var(--text-muted); font-weight: 700; }
+.ofc-move b { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; } .ofc-move > div:first-child b { color: var(--text-secondary); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ofc-move > .is-new b { color: var(--ofc-ink); } .ofc-move > svg { color: var(--text-muted); }

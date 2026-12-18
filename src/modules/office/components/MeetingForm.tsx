@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CalendarClock, Check, CheckCircle2, FileSignature, Gavel, Loader2, Send, Sparkles, XCircle } from 'lucide-react'
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
-import { blockAdvice, findConflicts, suggestSlots, type Recurrence } from '../lib/schedule'
+import { blockAdvice, findConflicts, planOverlaps, suggestSlots, type Recurrence } from '../lib/schedule'
+import { PlanCheck } from './PlanCheck'
 import { ATTENDANCE_NEED, PRIORITY_CLASS, REVIEW_AGENDA, MEETING_KIND, MEETING_STATUS, REQ_KIND, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
 import { Attachment, Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
 import { InvitationSheet, issueCards } from './Invitation'
@@ -68,6 +69,14 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
   // the base daily plan: staff visits, contractors and project reviews have their own bands; focused work is kept free
   const want = f.priority_class === 'staff' ? 'internal' : f.priority_class === 'contractor' ? 'external' : f.priority_class === 'project_review' ? 'projects' : null
   const advice = !f.all_day && startsAt && endsAt ? blockAdvice(new Date(startsAt).getTime(), new Date(endsAt).getTime(), st.settings?.day_blocks ?? [], want) : { warn: null, note: null }
+  // before a new time is saved: the bands of the base plan it takes and the clashes, confirmed at the top of the form
+  const overlaps = !f.all_day && startsAt && endsAt ? planOverlaps(new Date(startsAt).getTime(), new Date(endsAt).getTime(), st.settings?.day_blocks ?? [], want) : []
+  const checkKey = `${startsAt}|${endsAt}|${f.all_day}`
+  const [ackKey, setAckKey] = useState('')
+  const needsCheck = !closed && (!meeting || timeChanged) && (overlaps.length > 0 || conflicts.length > 0)
+  const checked = !needsCheck || ackKey === checkKey
+  const checkRef = useRef<HTMLDivElement>(null)
+  const askCheck = () => { setErr('این زمان با برنامهٔ پایه یا برنامهٔ دیگری هم‌پوشانی دارد؛ در کادر بالای فرم آن را تأیید کنید تا ثبت شود.'); checkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
   // a meeting of higher priority that this one overlaps (section 7): the office proposes moving the lower one
   const outranked = conflicts.filter((c) => c.kind === 'overlap' && c.id).map((c) => st.meetings.find((m) => m.id === c.id)).filter((m) => m && m.priority_class && f.priority_class
     && PRIORITY_CLASS[m.priority_class].rank !== PRIORITY_CLASS[f.priority_class].rank)
@@ -100,6 +109,7 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
 
   const save = (refer = false) => {
     if (!valid) { setErr(durMin <= 0 ? 'پایان جلسه باید بعد از شروع آن باشد' : 'عنوان جلسه را بنویسید'); return }
+    if (!checked) { askCheck(); return }
     const invErr = inviteeProblem(inv.map((r) => ({ ...r, phone: normPhone(r.phone) })))
     if (invErr) { setErr(invErr); return }
     // the invitees are saved after the meeting itself; the bot sends their invitations once the meeting is confirmed
@@ -120,6 +130,7 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
   const confirm = () => {
     if (!meeting) return
     if (isSession && (!f.chair_id || !f.secretary_id)) { setErr('پیش از تأیید، رئیس جلسه و دبیر جلسه را از کاربران سامانه انتخاب کنید'); return }
+    if (!checked) { askCheck(); return }
     const invErr = inviteeProblem(inv.map((r) => ({ ...r, phone: normPhone(r.phone) })))
     if (invErr) { setErr(invErr); return }
     // what the office set in the form (time, chair, secretary, invitees) is saved with the confirmation
@@ -156,6 +167,7 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
           </>}
         </div>
       )}>
+      <div ref={checkRef}>{needsCheck && <PlanCheck overlaps={overlaps} clashes={conflicts} ok={ackKey === checkKey} onOk={(v) => { setAckKey(v ? checkKey : ''); if (v) setErr(null) }} note={advice.note} />}</div>
       <Note ok={ok} err={err} />
       {meeting && meeting.status !== 'cancelled' && (
         <div className="ofc-meet-docs">
@@ -200,8 +212,7 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
           </select></Field>
           <Field label="پایان"><JalaliDateTimeInput label="پایان" value={f.end} onChange={(v) => set('end', v)} /></Field>
         </>}
-        {!closed && advice.warn && <p className="ofc-err is-wide">برنامهٔ پایه: {advice.warn}</p>}
-        {!closed && advice.note && <p className="ofc-hint is-wide">{advice.note}</p>}
+        {!closed && !needsCheck && advice.note && <p className="ofc-hint is-wide">{advice.note}</p>}
         {!closed && outranked.length > 0 && <p className="ofc-hint is-wide">ترتیب اولویت: {outranked.map((m) => `«${m!.title}» (${PRIORITY_CLASS[m!.priority_class!].fa})`).join('، ')} در برابر این جلسه ({PRIORITY_CLASS[f.priority_class].fa}). جلسهٔ کم‌اولویت‌تر با هماهنگی طرف مقابل جابه‌جا و علت آن ثبت شود؛ هیچ جلسهٔ رسمی بدون هماهنگی لغو نشود.</p>}
         {lockedTime && <p className="ofc-hint is-wide">زمان جلسهٔ تأییدشده را فقط مجری طرح تغییر می‌دهد؛ از «درخواست جابه‌جایی» استفاده کنید.</p>}
         {timeChanged && meeting?.status === 'confirmed' && boss && <Field label="دلیل جابه‌جایی" required wide><input className="ofc-input" value={f.change_reason} onChange={(e) => set('change_reason', e.target.value)} /></Field>}
@@ -209,7 +220,8 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
         {!closed && conflicts.length > 0 && (
           <div className={`ofc-callout is-wide ${hard ? 'is-bad' : 'is-warn'}`} role="status">
             <b><AlertTriangle size={15} aria-hidden /> {hard ? 'این زمان تداخل دارد' : 'به این نکته‌ها توجه کنید'}</b>
-            <ul>{conflicts.map((c, i) => <li key={i}><em>{CONFLICT_FA[c.kind]}:</em> {c.title}</li>)}</ul>
+            {!needsCheck && <ul>{conflicts.map((c, i) => <li key={i}><em>{CONFLICT_FA[c.kind]}:</em> {c.title}</li>)}</ul>}
+            {needsCheck && <span>جزئیات تداخل در کادر بالای فرم آمده است؛ یکی از وقت‌های آزاد زیر را انتخاب کنید یا زمان را تأیید کنید.</span>}
             {slots.length > 0 && !lockedTime && <div className="ofc-slots"><span><Sparkles size={13} aria-hidden /> وقت‌های آزاد:</span>{slots.map((s) => (
               <button key={s.start} type="button" className="ofc-slot" onClick={() => pick(s.start, s.end)}>{dateFa(s.start)} <b>{timeFa(s.start)}</b></button>
             ))}</div>}

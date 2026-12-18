@@ -366,6 +366,11 @@ export function outboxText(kind: string, p: Record<string, unknown>): string {
       return [`درخواست شما (${code}) برای پیگیری به ${p.referred_to ?? 'واحد مربوط'} ارجاع شد.`, p.note ? `توضیح: ${p.note}` : ''].filter(Boolean).join('\n')
     case 'request_closed':
       return [p.kind === 'message' ? `پیام شما (${code}) در دفتر مجری طرح بررسی شد.` : p.kind === 'call_back' ? `درخواست تماس شما (${code}) انجام شد.` : `درخواست شما (${code}) بسته شد.`, p.note ? `نتیجه: ${p.note}` : ''].filter(Boolean).join('\n')
+    case 'staff_meeting_moved':
+      return [`🔁 جابه‌جایی جلسه ${code}`, `«${p.title ?? ''}»`, `زمان قبلی: ${faWhen(String(p.old_starts_at))}`, `زمان تازه: ${faWhen(String(p.starts_at))} تا ${faTime(String(p.ends_at))}`,
+        p.location ? `محل: ${p.location}` : '', p.reason ? `دلیل: ${p.reason}` : '', p.by ? `ثبت‌کننده: ${p.by}` : '', p.status === 'pending' ? 'وضعیت: منتظر تأیید' : ''].filter(Boolean).join('\n')
+    case 'staff_meeting_cancelled':
+      return [`✖️ لغو جلسه ${code}`, `«${p.title ?? ''}»`, `زمان: ${faWhen(String(p.old_starts_at))}`, p.reason ? `دلیل: ${p.reason}` : '', p.by ? `ثبت‌کننده: ${p.by}` : ''].filter(Boolean).join('\n')
     case 'meeting_moved':
       return [`🔁 زمان ملاقات شما (${code}) تغییر کرد.`, `زمان تازه: ${faWhen(String(p.starts_at))}`, where].filter(Boolean).join('\n')
     case 'meeting_cancelled':

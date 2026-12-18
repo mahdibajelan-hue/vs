@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarSearch, ChevronLeft, ChevronRight, FileSpreadsheet, Lock, Plane, Plus, Printer, Repeat } from 'lucide-react'
 import { JALALI_MONTHS, jalaliMonthLength, jalaliToIso, toJalali } from '../../../lib/jalali'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
@@ -7,6 +7,7 @@ import { at, conflictPairs, dayKey, hm, missionOn, weekStart } from '../lib/sche
 import { BLOCK_KIND, MEETING_KIND, MEETING_STATUS, REQUESTER_TYPE, dateFa, isMeetingKind, kindColor, numFa, spanFa, timeFa } from '../lib/labels'
 import { exportExcel, printAgenda, printTable } from '../lib/officeExport'
 import { Chip, EmptyArt } from '../components/ui'
+import { MoveMeeting } from '../components/MoveMeeting'
 
 type View = 'day' | 'week' | 'month' | 'list'
 const WEEK_FA = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
@@ -47,8 +48,12 @@ export function MeetingsPage({ onOpen, onNew, onRequest, focusDay }: { onOpen: (
     if (view === 'month') return `${JALALI_MONTHS[j.jm - 1]} ${numFa(j.jy)}`
     if (view === 'day') return `${WEEK_FA[(new Date(anchor).getDay() + 1) % 7]} ${dateFa(anchor)}`
     const ws = weekStart(anchor), we = new Date(ws); we.setDate(ws.getDate() + 6)
-    return `${dateFa(ws.getTime())} تا ${dateFa(we.getTime())}`
+    const a = toJalali(ws.getFullYear(), ws.getMonth() + 1, ws.getDate()), z = toJalali(we.getFullYear(), we.getMonth() + 1, we.getDate())
+    // short enough for a phone: «۲۱ تا ۲۷ آذر ۱۴۰۵», the month written once when both ends share it
+    if (a.jm === z.jm) return `${numFa(a.jd)} تا ${numFa(z.jd)} ${JALALI_MONTHS[z.jm - 1]} ${numFa(z.jy)}`
+    return `${numFa(a.jd)} ${JALALI_MONTHS[a.jm - 1]} تا ${numFa(z.jd)} ${JALALI_MONTHS[z.jm - 1]}${a.jy !== z.jy ? ` ${numFa(z.jy)}` : ''}`
   })()
+  const unit = view === 'day' ? 'روز' : view === 'month' ? 'ماه' : 'هفتهٔ'
 
   const days = useMemo(() => {
     if (view === 'day') return [dayKey(anchor)]
@@ -65,9 +70,9 @@ export function MeetingsPage({ onOpen, onNew, onRequest, focusDay }: { onOpen: (
           ))}
         </div>
         {view !== 'list' && <div className="ofc-nav">
-          <button type="button" className="ofc-x" aria-label="قبلی" onClick={() => step(-1)}><ChevronRight size={18} /></button>
-          <b>{title}</b>
-          <button type="button" className="ofc-x" aria-label="بعدی" onClick={() => step(1)}><ChevronLeft size={18} /></button>
+          <button type="button" className="ofc-navbtn" onClick={() => step(-1)}><ChevronRight size={16} aria-hidden />{unit} قبل</button>
+          <b aria-live="polite">{title}</b>
+          <button type="button" className="ofc-navbtn" onClick={() => step(1)}>{unit} بعد<ChevronLeft size={16} aria-hidden /></button>
           <button type="button" className="ofc-btn is-ghost" onClick={() => setAnchor(Date.now())}>امروز</button>
         </div>}
         <div className="ofc-row is-wrap ofc-toolbar-end">
@@ -167,6 +172,69 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])
   const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes()
 
+  // ── moving a meeting by dragging it: the mouse moves it after a few pixels, a finger after a long press (so a swipe
+  // still scrolls the week). It snaps to 15 minutes, keeps its length, and the drop opens the confirm sheet.
+  const canDrag = (m: OfcMeeting) => !m.all_day && (m.status === 'pending' || m.status === 'confirmed') && !m.pending_change
+  type DragState = { m: OfcMeeting; x: number; y: number; grab: number; dur: number; on: boolean; touch: boolean; timer?: number; day: string; min: number }
+  const dragRef = useRef<DragState | null>(null)
+  const clickBlock = useRef(0)
+  const [drag, setDrag] = useState<{ id: string; day: string; min: number; dur: number } | null>(null)
+  const [moving, setMoving] = useState<{ m: OfcMeeting; s: string; e: string } | null>(null)
+  useEffect(() => {
+    const place = (d: DragState, x: number, y: number) => {
+      const col = document.elementsFromPoint(x, y).find((el): el is HTMLElement => el instanceof HTMLElement && !!el.dataset.calDay)
+      if (!col) return
+      const r = col.getBoundingClientRect()
+      const min = first + Math.round((((y - r.top) / HOUR_PX) * 60 - d.grab) / 15) * 15
+      d.day = col.dataset.calDay!; d.min = Math.max(first, Math.min(last - d.dur, min))
+      setDrag({ id: d.m.id, day: d.day, min: d.min, dur: d.dur })
+    }
+    const end = () => { const d = dragRef.current; if (d?.timer) clearTimeout(d.timer); dragRef.current = null; setDrag(null) }
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current
+      if (!d) return
+      const far = Math.hypot(e.clientX - d.x, e.clientY - d.y)
+      if (!d.on) {
+        if (d.touch) { if (far > 8) end(); return }  // the finger moved before the long press: it is a scroll
+        if (far < 5) return
+        d.on = true
+      }
+      place(d, e.clientX, e.clientY)
+    }
+    const up = () => {
+      const d = dragRef.current
+      if (d?.on) {
+        clickBlock.current = Date.now() + 400
+        const a = new Date(d.m.starts_at)
+        if (d.day !== dayKey(a) || d.min !== a.getHours() * 60 + a.getMinutes()) {
+          const sAt = at(d.day, d.min)
+          setMoving({ m: d.m, s: new Date(sAt).toISOString(), e: new Date(sAt + d.dur * 60000).toISOString() })
+        }
+      }
+      end()
+    }
+    const touch = (e: TouchEvent) => { if (dragRef.current?.on && e.cancelable) e.preventDefault() }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && dragRef.current) end() }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', end)
+    window.addEventListener('touchmove', touch, { passive: false })
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', end); window.removeEventListener('touchmove', touch); window.removeEventListener('keydown', key) }
+  }, [first, last])
+  const startDrag = (m: OfcMeeting, e: React.PointerEvent<HTMLElement>) => {
+    if (!canDrag(m) || e.button !== 0) return
+    const r = e.currentTarget.getBoundingClientRect(), a = new Date(m.starts_at)
+    const d: DragState = { m, x: e.clientX, y: e.clientY, grab: ((e.clientY - r.top) / HOUR_PX) * 60, dur: Math.round((new Date(m.ends_at).getTime() - a.getTime()) / 60000),
+      on: false, touch: e.pointerType === 'touch', day: dayKey(a), min: a.getHours() * 60 + a.getMinutes() }
+    if (d.touch) d.timer = window.setTimeout(() => {
+      if (dragRef.current !== d) return
+      d.on = true; navigator.vibrate?.(12)
+      setDrag({ id: m.id, day: d.day, min: d.min, dur: d.dur })
+    }, 380)
+    dragRef.current = d
+  }
+
   return (
     <div className="ofc-cal-wrap">
       <div className={`ofc-cal ${days.length === 1 ? 'is-day' : ''}`} style={{ ['--cols' as string]: days.length }}>
@@ -189,9 +257,9 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
           const lane = lanes(list)
           const ws = hm(s.day_start), we = hm(s.day_end)
           return (
-            <div key={d} className={`ofc-cal-col ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''}`} style={{ height: hours.length * HOUR_PX }}
+            <div key={d} data-cal-day={d} className={`ofc-cal-col ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''} ${drag?.day === d ? 'is-drop' : ''}`} style={{ height: hours.length * HOUR_PX }}
               onClick={(e) => {
-                if ((e.target as HTMLElement).closest('.ofc-ev, .ofc-band-who')) return
+                if (Date.now() < clickBlock.current || (e.target as HTMLElement).closest('.ofc-ev, .ofc-band-who')) return
                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
                 const min = first + Math.floor(((e.clientY - r.top) / HOUR_PX) * 4) * 15
                 // a click inside a band starts a meeting of that band's kind
@@ -229,19 +297,32 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
                 const h = Math.max(22, ((b.getTime() - a.getTime()) / 3600000) * HOUR_PX - 2)
                 const L = lane.get(m.id) ?? { lane: 0, of: 1 }
                 return (
-                  <button key={m.id} type="button" className={`ofc-ev is-${m.status} ${clash.has(m.id) ? 'is-clash' : ''} ${m.pending_change ? 'is-change' : ''}`}
+                  <button key={m.id} type="button" className={`ofc-ev is-${m.status} ${clash.has(m.id) ? 'is-clash' : ''} ${m.pending_change ? 'is-change' : ''} ${canDrag(m) ? 'is-drag' : ''} ${drag?.id === m.id ? 'is-dragging' : ''}`}
                     style={{ top, height: h, insetInlineStart: `calc(${(L.lane / L.of) * 100}% + 2px)`, width: `calc(${100 / L.of}% - 4px)`, ['--c' as string]: kindColor(m.kind) }}
-                    onClick={() => onOpen(m.id)} title={`${m.title} · ${spanFa(m.starts_at, m.ends_at)}`}>
+                    onPointerDown={(e) => startDrag(m, e)} onContextMenu={(e) => { if (canDrag(m)) e.preventDefault() }}
+                    onClick={() => { if (Date.now() >= clickBlock.current) onOpen(m.id) }} title={`${m.title} · ${spanFa(m.starts_at, m.ends_at)}${canDrag(m) ? '\nبرای جابه‌جایی، جلسه را بکشید' : ''}`}>
                     <b>{m.confidential && <Lock size={10} aria-hidden />}{m.series_id && <Repeat size={10} aria-hidden />}{m.title}</b>
                     {h > 34 && <small>{timeFa(m.starts_at)}–{timeFa(m.ends_at)}{m.location ? ` · ${m.location}` : ''}</small>}
                     {h > 50 && whoOf(m) && <small className="ofc-ev-who">{whoOf(m)}</small>}
                   </button>
                 )
               })}
+              {drag?.day === d && (() => {
+                const m = list.find((x) => x.id === drag.id) ?? meetings.find((x) => x.id === drag.id)
+                const sAt = at(d, drag.min)
+                return (
+                  <div className="ofc-ev-ghost" aria-hidden style={{ top: ((drag.min - first) / 60) * HOUR_PX, height: Math.max(22, (drag.dur / 60) * HOUR_PX - 2), ['--c' as string]: kindColor(m?.kind ?? '') }}>
+                    <b>{timeFa(new Date(sAt).toISOString())}–{timeFa(new Date(sAt + drag.dur * 60000).toISOString())}</b>
+                    {m && <small>{m.confidential ? 'وقت محرمانه' : m.title}</small>}
+                  </div>
+                )
+              })()}
             </div>
           )
         })}
       </div>
+      {drag && <p className="ofc-drag-tip" role="status">جلسه را روی زمان تازه رها کنید؛ پیش از ثبت، تداخل‌ها نشان داده و تأیید گرفته می‌شود.</p>}
+      {moving && <MoveMeeting meeting={moving.m} startsAt={moving.s} endsAt={moving.e} onClose={() => setMoving(null)} />}
     </div>
   )
 }
