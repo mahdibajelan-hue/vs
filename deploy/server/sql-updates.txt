@@ -85,3 +85,4 @@ supabase/office/011_invites_cards_chair.sql
 supabase/missions/020_claim_without_report.sql
 supabase/missions/021_executive_own_claim.sql
 supabase/office/012_minutes_delete.sql
+supabase/missions/022_bale_stage_notices.sql

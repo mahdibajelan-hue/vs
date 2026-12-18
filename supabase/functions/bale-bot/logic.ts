@@ -105,3 +105,71 @@ export function nightMessage(code: string, day: string, items: Station[], link: 
 export function remindOnlyReply(link: string): string {
   return `این ربات فقط برنامهٔ روز و یادآوری گزارش را می‌فرستد و پیام‌ها را نمی‌خواند.\n${openLine(link)}`
 }
+
+// ------------------------------------------------------------------------------------- stage notices
+/** the events of a mission that move it to another stage, as the line a notice opens with */
+export const STAGE_EVENT: Record<string, string> = {
+  submit_request: '📨 درخواست مأموریت برای تأیید فرستاده شد',
+  approve_request: '✅ درخواست مأموریت تأیید شد',
+  reject_request: '⛔️ درخواست مأموریت رد شد',
+  return_request: '↩️ درخواست مأموریت برای اصلاح برگشت',
+  send_ticket_request: '🎫 درخواست بلیت برای امور اداری فرستاده شد',
+  issue_ticket: '🎫 بلیت‌ها صادر شد',
+  return_ticket: '↩️ درخواست بلیت برای اصلاح برگشت',
+  request_return: '🎫 درخواست بلیت برگشت ثبت شد',
+  start_debrief: '🧳 سفر تمام شد و تهیهٔ گزارش بازدید آغاز شد',
+  submit_report: '📝 گزارش بازدید برای بررسی فرستاده شد',
+  approve_report: '✅ گزارش بازدید تأیید شد و مأموریت به مرحلهٔ ادعای هزینه رفت',
+  return_report: '↩️ گزارش بازدید برای اصلاح برگشت',
+  waive_report: '✅ ادعای هزینه بدون ثبت گزارش بازدید مجاز شد',
+  approve_allowances: '🧮 محاسبهٔ حق مأموریت تأیید شد',
+  claim_requester: '✍️ متقاضی کلیم هزینه‌ها را امضا کرد',
+  claim_manager: '✍️ مجری طرح کلیم هزینه‌ها را تأیید کرد',
+  claim_return: '↩️ کلیم هزینه‌ها برای اصلاح برگشت',
+  approve_claim: '🏁 امور اداری کلیم را ثبت و امضا کرد؛ هزینه‌های مأموریت نهایی شد',
+  cancel: '✖️ مأموریت لغو شد',
+  step_back: '↩️ مأموریت یک مرحله به عقب برگشت',
+}
+
+/** who has to act now, from the mission's state after the event (null when nothing is left to do) */
+export function nextStep(status: string, claimStage: string | null): string | null {
+  switch (status) {
+    case 'pending_approval': return 'تأیید درخواست توسط مجری طرح'
+    case 'returned': return 'اصلاح درخواست توسط متقاضی'
+    case 'ticket_request': return 'امضاها و ارسال درخواست بلیت به امور اداری'
+    case 'ticketing': return 'صدور بلیت توسط امور اداری و پشتیبانی'
+    case 'approved': return 'انجام سفر و ثبت گزارش ایستگاه‌ها توسط متقاضی'
+    case 'debrief': return 'تکمیل گزارش بازدید توسط متقاضی'
+    case 'report_review': return 'بررسی و تأیید گزارش توسط مجری طرح'
+    case 'revision_requested': return 'اصلاح گزارش بازدید توسط متقاضی'
+    case 'ready_for_claim':
+      return claimStage === 'manager' ? 'تأیید کلیم هزینه‌ها توسط مجری طرح'
+        : claimStage === 'admin_affairs' ? 'ثبت در سامانهٔ نیروی انسانی و امضای کلیم توسط امور اداری'
+          : 'ثبت اقلام شخصی و امضای کلیم هزینه‌ها توسط متقاضی'
+    default: return null
+  }
+}
+
+/** the address of a mission's page, from the plan link the app reported (…/mission/plan?r= → …/mission?r=) */
+export const missionLink = (planBase: string, missionId: string) => {
+  const p = planLink(planBase, missionId)
+  return p ? p.replace('/mission/plan?r=', '/mission?r=') : ''
+}
+
+export interface StageNotice { code: string; project: string; event: string; actor: string; comment: string; status: string; claimStage: string | null; requester: string; link: string }
+/** one notice of a stage change: what happened, by whom, the note, what comes next and a link to the mission */
+export function stageMessage(n: StageNotice): string | null {
+  const head = STAGE_EVENT[n.event]
+  if (!head) return null
+  const next = nextStep(n.status, n.claimStage)
+  return [
+    `مأموریت ${n.code}${n.project ? ` · ${n.project}` : ''}`,
+    n.requester ? `متقاضی: ${n.requester}` : '',
+    '',
+    head,
+    n.actor ? `اقدام‌کننده: ${n.actor}` : '',
+    n.comment ? `توضیح: ${n.comment.slice(0, 500)}` : '',
+    next ? `\nمرحلهٔ بعد: ${next}` : '',
+    n.link ? `\nمشاهده در سامانه:\n${n.link}` : '',
+  ].filter((x, i) => x !== '' || i === 2).join('\n')
+}

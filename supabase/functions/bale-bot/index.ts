@@ -14,7 +14,7 @@
 // calls «link»; every pending «/start <code>» is matched to its one-time code (ms_bale_new_code) and the updates are confirmed.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { chatName, isBareStart, issueMessage, morningMessage, nightMessage, NOT_READ_REPLY, planLink, remindOnlyReply, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
+import { chatName, isBareStart, issueMessage, missionLink, morningMessage, nightMessage, NOT_READ_REPLY, planLink, remindOnlyReply, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 /** the statuses of a trip under way: the plan is followed and reported on */
@@ -47,7 +47,8 @@ Deno.serve(async (req) => {
     try {
       const read = await plan.processUpdates()
       const reminders = await plan.scheduled()
-      return json({ ok: true, read, reminders })
+      const notices = await plan.stageNotices().catch((e) => { console.error('bale-bot notices', e); return -1 })
+      return json({ ok: true, read, reminders, notices })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
   }
 
@@ -309,5 +310,45 @@ function makePlan(db: Db, call: Call, send: Send) {
     return n
   }
 
-  return { processUpdates, brief, scheduled, rememberLinkBase }
+  /**
+   * Every stage change of a mission (ms_events) to its requester, to Administrative Affairs and to the project executive
+   * (the mission's approver and everyone with the executive role). Each event is marked first, so a timer that runs again
+   * never sends it twice; only the last day's events are read, so a new installation does not replay old history.
+   */
+  async function stageNotices(): Promise<number> {
+    const since = new Date(Date.now() - 24 * 3600_000).toISOString()
+    const { data: evs } = await db.from('ms_events').select('id, mission_id, actor_id, event, comment, created_at')
+      .in('event', Object.keys(STAGE_EVENT)).gte('created_at', since).order('created_at').limit(60)
+    const list = (evs ?? []) as { id: string; mission_id: string; actor_id: string | null; event: string; comment: string | null }[]
+    if (!list.length) return 0
+    const { data: done } = await db.from('ms_bale_event_sent').select('event_id').in('event_id', list.map((e) => e.id))
+    const sentIds = new Set(((done ?? []) as { event_id: string }[]).map((d) => d.event_id))
+    const todo = list.filter((e) => !sentIds.has(e.id))
+    if (!todo.length) return 0
+    const { data: roles } = await db.from('ms_roles').select('user_id, role').in('role', ['executive', 'admin_affairs'])
+    const staff = ((roles ?? []) as { user_id: string }[]).map((r) => r.user_id)
+    if (linkBase === null) await linkFor('')
+    let n = 0
+    for (const e of todo) {
+      // marked first: if sending fails half-way it is not retried into duplicates
+      const { error } = await db.from('ms_bale_event_sent').insert({ event_id: e.id })
+      if (error) continue
+      const { data: m } = await db.from('ms_missions').select('id, code, requester_id, approver_id, master_project_id, status, claim_stage').eq('id', e.mission_id).maybeSingle()
+      if (!m) continue
+      const people = [...new Set([m.requester_id, m.approver_id, ...staff].filter(Boolean) as string[])]
+      const { data: profs } = await db.from('profiles').select('id, full_name').in('id', [...people, ...(e.actor_id ? [e.actor_id] : [])])
+      const nameOf = (id: string | null) => ((profs ?? []) as { id: string; full_name: string | null }[]).find((p) => p.id === id)?.full_name ?? ''
+      const pr = await projectOf(m.master_project_id as string | null)
+      const text = stageMessage({ code: m.code as string, project: pr.short_name || pr.official_name || '', event: e.event, actor: nameOf(e.actor_id), comment: e.comment ?? '',
+        status: m.status as string, claimStage: (m.claim_stage as string | null) ?? null, requester: nameOf(m.requester_id as string), link: missionLink(linkBase ?? '', m.id as string) })
+      if (!text) continue
+      const { data: links } = await db.from('ms_bale_links').select('user_id, chat_id').in('user_id', people)
+      for (const l of (links ?? []) as { chat_id: number }[]) {
+        try { await send(l.chat_id, text); n++ } catch (err) { console.error('bale-bot notice', err) }
+      }
+    }
+    return n
+  }
+
+  return { processUpdates, brief, scheduled, rememberLinkBase, stageNotices }
 }
