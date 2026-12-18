@@ -4,6 +4,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { useIssuesStore } from '../store/useIssuesStore'
 import { BaleIssueConnect } from './BaleIssueConnect'
 import { DeliveryReport } from './DeliveryReport'
+import { SmsTest } from './SmsTest'
 
 interface Prefs { in_app: boolean; email: boolean; sms: boolean; push: boolean; messenger: boolean; quiet_start: number | null; quiet_end: number | null; muted_projects: string[]; contact: { phone?: string; messenger_id?: string } }
 interface Rule { key: string; name: string; description: string; recipients: string[]; escalate_to: string[]; channels: string[]; is_active: boolean; sort: number }
@@ -91,7 +92,8 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
         </div>
         <div className="im-row">
           <div className="im-field"><label>شمارهٔ موبایل (برای پیامک)</label><input dir="ltr" value={prefs.contact.phone ?? signupPhone} onChange={(e) => setPrefs({ ...prefs, contact: { ...prefs.contact, phone: e.target.value } })} onBlur={() => save(prefs)} placeholder="09xxxxxxxxx" />
-            {signupPhone && (prefs.contact.phone == null || prefs.contact.phone === signupPhone) && <div className="im-helper">همان شماره‌ای است که در ثبت‌نام وارد کرده‌اید؛ اگر پیامک را روی شمارهٔ دیگری می‌خواهید، آن را عوض کنید.</div>}</div>
+            {signupPhone && (prefs.contact.phone == null || prefs.contact.phone === signupPhone) && <div className="im-helper">همان شماره‌ای است که در ثبت‌نام وارد کرده‌اید؛ اگر پیامک را روی شمارهٔ دیگری می‌خواهید، آن را عوض کنید.</div>}
+            <SmsTest /></div>
         </div>
         <div style={{ margin: '4px 0 12px' }}><BaleIssueConnect onLinked={load} /></div>
         <div className="im-row">
@@ -133,7 +135,7 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
               </span>
             ))}
           </div>
-          <div className="im-helper" style={{ marginBottom: 8 }}>کانال‌های بیرونی فقط وقتی «پیکربندی شده» هستند که درگاهشان روی سرور ثبت شده باشد: پیام‌رسان با توکن ربات بله (IM_BALE_BOT_TOKEN)، و ایمیل/پیامک/… با آدرس وب‌هوک درگاه. هر کاربر پس از «اتصال به بله» هشدارها را در بله می‌گیرد؛ هشدارهای هر نفر در هر نوبت (هر ۵ دقیقه) در یک پیام جمع می‌شود. تا آن زمان اعلان‌ها فقط درون‌برنامه نمایش داده می‌شوند و ردیف‌های بیرونی با وضعیت «ردشده» ثبت می‌شوند — چیزی «ارسال‌شده» نمایش داده نمی‌شود مگر واقعاً ارسال شده باشد.</div>
+          <div className="im-helper" style={{ marginBottom: 8 }}>کانال‌های بیرونی فقط وقتی «پیکربندی شده» هستند که درگاهشان روی سرور ثبت شده باشد: پیام‌رسان با توکن ربات بله (IM_BALE_BOT_TOKEN)، پیامک با پنل پیامک سامانه (مدیریت کاربران ← «امنیت و پیامک»، گزینهٔ هشدارهای موانع و اقدامات) یا وب‌هوک درگاه، و ایمیل/… با آدرس وب‌هوک درگاه. هر کاربر پس از «اتصال به بله» هشدارها را در بله می‌گیرد؛ هشدارهای هر نفر در هر نوبت (هر ۵ دقیقه) در یک پیام جمع می‌شود. تا آن زمان اعلان‌ها فقط درون‌برنامه نمایش داده می‌شوند و ردیف‌های بیرونی با وضعیت «ردشده» ثبت می‌شوند — چیزی «ارسال‌شده» نمایش داده نمی‌شود مگر واقعاً ارسال شده باشد.</div>
           <div className="im-table-wrap" style={{ border: 'none' }}><table className="im-table"><thead><tr><th>کانال</th><th>وضعیت</th><th>تعداد (۲۰۰۰ ردیف اخیر)</th></tr></thead>
             <tbody>{outbox.sort((a, b) => a.channel.localeCompare(b.channel)).map((o) => <tr key={o.channel + o.status}><td>{CH_FA[o.channel] ?? o.channel}</td><td>{ST_FA[o.status] ?? o.status}</td><td>{o.c}</td></tr>)}</tbody></table></div>
           {problems.length > 0 && <div style={{ marginTop: 8 }}>{problems.map((p, k) => <div key={k} className="im-notice" style={{ marginBottom: 4 }}>{CH_FA[p.channel]}: {p.last_error || p.status}</div>)}</div>}

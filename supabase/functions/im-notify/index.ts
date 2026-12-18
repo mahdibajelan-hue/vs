@@ -17,10 +17,14 @@
 // Actions (POST JSON):
 //   status · dispatch                          an admin, or header x-cron-secret
 //   bale_status · bale_link · bale_test        any signed-in user, about their own Bale link
+//   sms_test                                   any signed-in user: a test SMS to their own number via the SMS panel
+// SMS: with no IM_SMS_WEBHOOK_URL, the «پیامک» channel goes through the system SMS panel (sec_settings +
+// SMS_API_KEY) when the admin ticked «هشدارهای مدیریت موانع و اقدامات» there.
 // Linking uses getUpdates (no public webhook): the user opens ble.ir/<bot>?start=<code> (code from im_bale_new_code) and
 // taps «شروع»; «bale_link» — and every «dispatch» — reads the pending «/start <code>» messages and stores the chat.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { dispatch as smsDispatch, normPhone } from '../sms/send.ts'
 import { BALE_BAD_CODE, BALE_HOW, BALE_LINKED, BALE_NOT_READ, baleMessages, chatName, type AlertCtx, EXTERNAL_CHANNELS, isBareStart, messengerByBale, outcomeOf, providerFor, startCode, type BaleUpdate, type Channel } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
@@ -89,13 +93,52 @@ Deno.serve(async (req) => {
     const { data: u } = await userClient.auth.getUser(jwt)
     if (!u?.user) return json({ error: 'unauthorized' }, 401)
     me = u.user.id
-    if (!action.startsWith('bale_')) {
+    if (!action.startsWith('bale_') && action !== 'sms_test') {
       const { data: isAdmin } = await userClient.rpc('is_admin_user')
       if (!isAdmin) return json({ error: 'admin_only' }, 403)
     }
   }
   if (!service) return json({ error: 'service_role_not_available' }, 500)
   const db = createClient(url, service, { auth: { persistSession: false } })
+
+  // ---- SMS through the system's own SMS panel (admin «امنیت و پیامک»: provider, line, cap; key = SMS_API_KEY secret)
+  const smsKey = (env.SMS_API_KEY ?? '').trim()
+  const { data: secS } = await db.from('sec_settings').select('*').eq('id', 1).maybeSingle()
+  const monthStart = () => { const t = new Date(Date.now() + 3.5 * 3600_000); return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - 3.5 * 3600_000).toISOString() }
+  const smsUsed = async () => (await db.from('sms_log').select('id', { count: 'exact', head: true }).eq('ok', true).gte('at', monthStart())).count ?? 0
+  /** send one SMS by the panel and log it; returns '' or the reason it did not go */
+  async function panelSms(phone: string, text: string, kind: string, ref: string | null, who: string | null): Promise<string> {
+    if (!secS?.sms_enabled) return 'sms_disabled'
+    if (!smsKey) return 'sms_key_missing'
+    if (await smsUsed() >= (secS.sms_monthly_cap ?? 0)) return 'sms_cap_reached'
+    try {
+      const sent = await smsDispatch(secS, smsKey, phone, kind, text, {})
+      await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: text, provider: secS.sms_provider, ok: true, provider_ref: sent.ref, via: sent.via })
+      return ''
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e)
+      await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: text, provider: secS.sms_provider, ok: false, error: m.slice(0, 300) })
+      return m.slice(0, 200)
+    }
+  }
+  const smsPanelOn = !!smsKey && !!secS?.sms_enabled && !!secS?.sms_uses?.issue_alerts
+  const phoneOf = async (uid: string) => {
+    const [{ data: p }, { data: pref }] = await Promise.all([db.from('profiles').select('phone').eq('id', uid).maybeSingle(), db.from('im_notif_prefs').select('contact').eq('user_id', uid).maybeSingle()])
+    return ((pref?.contact as Record<string, string> | null)?.phone ?? '').trim() || (p?.phone ?? '')
+  }
+
+  if (action === 'sms_test') {
+    // a test SMS to the caller's own number (the one in «اعلان و تشدید», else the sign-up mobile); 3 per hour
+    if (!me) return json({ error: 'user_only' }, 400)
+    const phone = normPhone(await phoneOf(me))
+    if (!phone) return json({ error: 'no_phone' }, 400)
+    const { count } = await db.from('sms_log').select('id', { count: 'exact', head: true }).eq('user_id', me).eq('kind', 'test').gte('at', new Date(Date.now() - 3600_000).toISOString())
+    if ((count ?? 0) >= 3) return json({ error: 'too_many' }, 429)
+    const why = await panelSms(phone, 'پیام آزمایشی «مدیریت موانع و اقدامات» فرین: پیامک سامانه به شما می‌رسد.', 'test', 'issues', me)
+    const masked = `${phone.slice(0, 4)}***${phone.slice(-3)}`
+    if (why) return json({ error: why, phone: masked }, 502)
+    return json({ ok: true, phone: masked, alertsBySms: smsPanelOn })
+  }
 
   // ---- a person's own Bale link
   if (action.startsWith('bale_')) {
@@ -128,7 +171,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  const channels = Object.fromEntries(EXTERNAL_CHANNELS.map((c) => [c, c === 'messenger' ? messengerByBale(env) || !!providerFor(env, c) : !!providerFor(env, c)])) as Record<Channel, boolean>
+  const channels = Object.fromEntries(EXTERNAL_CHANNELS.map((c) => [c, c === 'messenger' ? messengerByBale(env) || !!providerFor(env, c) : c === 'sms' ? !!providerFor(env, c) || smsPanelOn : !!providerFor(env, c)])) as Record<Channel, boolean>
   if (action === 'status') return json({ channels, cron: !!env.IM_CRON_SECRET, bale: { configured: !!baleToken, bot: baleBot } })
 
   // 1) generate (idempotent) — only needs the service role
@@ -240,6 +283,17 @@ Deno.serve(async (req) => {
     const to = ch === 'email' ? who.email : ch === 'sms' ? who.phone : ch === 'messenger' ? who.messenger : r.recipient_id
     const prov = providerFor(env, ch)
     let ok = false, error = ''
+    if (ch === 'sms' && !prov && smsPanelOn) {
+      // no SMS webhook: the system's SMS panel; short text (a Persian SMS part is 70 characters)
+      const phone = normPhone(to)
+      if (phone) {
+        const text = `فرین | ${r.title}${r.body ? `\n${r.body}` : ''}`.slice(0, 200)
+        error = await panelSms(phone, text, 'issue_alert', r.issue_id ?? r.risk_id, r.recipient_id)
+        ok = !error
+      }
+      await settle(r, outcomeOf({ configured: true, hasContact: !!phone, ok, error, attempts: r.attempts, channel: ch }))
+      continue
+    }
     if (prov && to) {
       try {
         const res = await fetch(prov.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(prov.token ? { Authorization: `Bearer ${prov.token}` } : {}) }, body: JSON.stringify({ channel: ch, to, title: r.title, body: r.body, issue_id: r.issue_id, risk_id: r.risk_id, code: r.payload?.code, level: r.level, severity: r.severity }) })

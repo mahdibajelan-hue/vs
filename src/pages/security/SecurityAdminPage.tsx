@@ -8,7 +8,7 @@ import './security.css'
 interface Settings {
   login_2fa: 'off' | 'optional' | 'required'; login_methods: string[]; sign_2fa: boolean; sign_methods: string[]; step_up_minutes: number
   sms_enabled: boolean; sms_provider: 'kavenegar' | 'smsir' | 'melipayamak' | 'ghasedak'; sms_sender: string; sms_monthly_cap: number
-  sms_uses: { login_otp?: boolean; sign_otp?: boolean; meeting_confirmed?: boolean; meeting_reminder?: boolean }; sms_reminder_minutes: number
+  sms_uses: { login_otp?: boolean; sign_otp?: boolean; meeting_confirmed?: boolean; meeting_reminder?: boolean; issue_alerts?: boolean }; sms_reminder_minutes: number
   sms_templates?: { otp?: number; meeting_confirmed?: number; meeting_reminder?: number }
 }
 interface LogRow { id: number; at: string; phone: string; kind: string; body: string; provider: string; ok: boolean; error: string | null; via: string | null; provider_ref: string | null; delivery: number | null }
@@ -20,7 +20,7 @@ const TEMPLATES: [keyof NonNullable<Settings['sms_templates']>, string, string][
   ['meeting_reminder', 'یادآوری جلسه', '#TITLE#، #TIME#، #PLACE#'],
 ]
 const PROVIDERS: [Settings['sms_provider'], string][] = [['kavenegar', 'کاوه‌نگار'], ['smsir', 'SMS.ir (اس‌ام‌اس دات آی‌آر)'], ['melipayamak', 'ملی‌پیامک'], ['ghasedak', 'قاصدک']]
-const KIND_FA: Record<string, string> = { otp: 'کد یک‌بارمصرف', test: 'آزمایشی', meeting_confirmed: 'هماهنگی جلسه', meeting_reminder: 'یادآوری جلسه' }
+const KIND_FA: Record<string, string> = { otp: 'کد یک‌بارمصرف', test: 'آزمایشی', issue_alert: 'هشدار موانع و اقدامات', meeting_confirmed: 'هماهنگی جلسه', meeting_reminder: 'یادآوری جلسه' }
 const fa = (n: number) => n.toLocaleString('fa-IR')
 
 /**
@@ -129,6 +129,7 @@ export function SecurityAdminPage() {
           <label><input type="checkbox" checked={!!s.sms_uses.login_otp} onChange={(e) => use('login_otp', e.target.checked)} /> کد یک‌بارمصرف ورود</label>
           <label><input type="checkbox" checked={!!s.sms_uses.sign_otp} onChange={(e) => use('sign_otp', e.target.checked)} /> کد یک‌بارمصرف تأیید امضا</label>
           <label><input type="checkbox" checked={!!s.sms_uses.meeting_confirmed} onChange={(e) => use('meeting_confirmed', e.target.checked)} /> خبر کوتاه «جلسه هماهنگ شد؛ جزئیات در بله» به دعوت‌شدگان</label>
+          <label><input type="checkbox" checked={!!s.sms_uses.issue_alerts} onChange={(e) => use('issue_alerts', e.target.checked)} /> هشدارهای «مدیریت موانع و اقدامات» (برای قاعده‌هایی که کانال «پیامک» دارند و کسانی که پیامک را در ترجیحاتشان روشن کرده‌اند)</label>
           <label><input type="checkbox" checked={!!s.sms_uses.meeting_reminder} onChange={(e) => use('meeting_reminder', e.target.checked)} /> یادآوری پیش از جلسه، <input type="number" min={10} max={1440} value={s.sms_reminder_minutes} onChange={(e) => set('sms_reminder_minutes', Math.max(10, Math.min(1440, Number(e.target.value) || 120)))} /> دقیقه قبل</label>
         </div>
         {!smsInMethods && (s.sms_uses.login_otp || s.sms_uses.sign_otp) && <p className="sec-hint"><TriangleAlert size={13} aria-hidden /> برای استفاده از کد پیامکی، «پیامک» را در روش‌های ورود یا امضا هم تیک بزنید.</p>}
