@@ -181,7 +181,7 @@ Deno.serve(async (req) => {
         const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
         const dayStart = new Date(`${day}T00:00:00+03:30`)
         const { data } = await db.from('ofc_meetings').select('title, starts_at, ends_at, status, location, all_day, confidential')
-          .gte('starts_at', dayStart.toISOString()).lt('starts_at', new Date(dayStart.getTime() + 86_400_000).toISOString())
+          .eq('scope', 'office').gte('starts_at', dayStart.toISOString()).lt('starts_at', new Date(dayStart.getTime() + 86_400_000).toISOString())
           .in('status', ['pending', 'confirmed', 'done']).order('starts_at')
         const { data: role } = await db.rpc('ofc_role_of', { p_user: uid })
         const rows = ((data ?? []) as { title: string; confidential: boolean; starts_at: string; ends_at: string; status: string; location: string | null; all_day: boolean }[])
@@ -244,7 +244,7 @@ Deno.serve(async (req) => {
           const markup = outboxMarkup(o.kind, o.payload)
           try {
             if (text.length <= 1000) await sendPhoto(o.chat_id, card, text, markup)
-            else { await sendPhoto(o.chat_id, card, 'دعوت‌نامهٔ دفتر مجری طرح'); await send(o.chat_id, text, markup) }
+            else { await sendPhoto(o.chat_id, card, o.payload.personal ? 'دعوت‌نامهٔ جلسه' : 'دعوت‌نامهٔ دفتر مجری طرح'); await send(o.chat_id, text, markup) }
           } catch (e) { console.error('office-bot card', e); await send(o.chat_id, text, markup) }
         } else await send(o.chat_id, text, outboxMarkup(o.kind, o.payload))
         await db.from('ofc_outbox').update({ status: 'sent', sent_at: new Date().toISOString(), attempts: o.attempts + 1 }).eq('id', o.id)

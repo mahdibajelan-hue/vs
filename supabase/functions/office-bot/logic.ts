@@ -290,7 +290,7 @@ export function inviteText(kind: string, p: Record<string, unknown>): string {
         '📩 دعوت‌نامهٔ جلسه',
         `${p.honorific ? `${p.honorific} ` : ''}${name} گرامی، از شما برای شرکت در این جلسه دعوت می‌شود:`,
         `عنوان: ${title}`, `زمان: ${invWhen(p)}`, invWhere(p),
-        p.host ? `دعوت‌کننده: دفتر مجری طرح (${p.host})` : 'دعوت‌کننده: دفتر مجری طرح',
+        p.personal ? `دعوت‌کننده: ${p.host ?? 'برگزارکنندهٔ جلسه'}` : p.host ? `دعوت‌کننده: دفتر مجری طرح (${p.host})` : 'دعوت‌کننده: دفتر مجری طرح',
         [p.chair ? `رئیس جلسه: ${p.chair}` : '', p.secretary ? `دبیر جلسه: ${p.secretary}` : ''].filter(Boolean).join(' · '),
         p.agenda ? `دستور جلسه: ${p.agenda}` : '',
         '', prepText(p.mkind as string, p.mode as string, minutesOf(p)), '',

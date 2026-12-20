@@ -1,4 +1,4 @@
-/* ===== «سامانه هوشمند مدیریت دفاتر»: visual system «دفتر روز» (the day book) =====
+/* ===== «سامانه هوشمند مدیریت دفاتر و صورت‌جلسات»: visual system «دفتر روز» (the day book) =====
    One ink, taken from the organisation's letterhead (navy and violet), so the screen and the printed letters and minutes
    read as one office. Ink marks what can be acted on: the primary button, the selected tab, focus, links, the selection.
    Every other colour carries a state (green done, amber waiting, rose overdue or refused, sky live) or a data series
@@ -726,3 +726,35 @@ body:has(.ofc-ev-ghost) { cursor: grabbing; }
 .ofc-move > div { display: grid; gap: .15rem; min-width: 0; } .ofc-move small { font-size: 11px; color: var(--text-muted); font-weight: 700; }
 .ofc-move b { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; } .ofc-move > div:first-child b { color: var(--text-secondary); text-decoration: line-through; text-decoration-thickness: 1px; }
 .ofc-move > .is-new b { color: var(--ofc-ink); } .ofc-move > svg { color: var(--text-muted); }
+
+/* «جلسات من»: one's own meetings — a date tile, the meeting, and on the end side one's part in it and the next act */
+.ofc-my { display: grid; gap: 1.1rem; max-width: 64rem; }
+.ofc-my-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.ofc-my-head h2 { margin: 0; font-size: 18px; font-weight: 900; color: var(--text-primary); }
+.ofc-my-head p { margin: .3rem 0 0; max-width: 44rem; font-size: 12.5px; line-height: 1.9; color: var(--text-muted); }
+.ofc-my-sec { display: grid; gap: .55rem; }
+.ofc-my-sec h3 { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: 12.5px; font-weight: 900; color: var(--text-secondary); }
+.ofc-my-sec h3 small { min-width: 1.4rem; padding: 0 .35rem; border-radius: 999px; text-align: center; font-size: 11px; color: var(--ofc-ink); background: color-mix(in srgb, var(--ofc-accent) 14%, transparent); }
+.ofc-my-list { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+.ofc-my-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .85rem; padding: .7rem .85rem; border-radius: var(--ofc-r); border: 1px solid var(--ofc-line); background: var(--bg-panel-solid); }
+.ofc-my-row.is-cancelled { opacity: .62; } .ofc-my-row.is-cancelled .ofc-my-body > b { text-decoration: line-through; }
+.ofc-my-date { display: grid; place-items: center; width: 3.1rem; padding: .35rem 0; border-radius: 10px; background: var(--ofc-sunk); border: 1px solid var(--ofc-line); line-height: 1.2; }
+.ofc-my-date b { font-size: 18px; font-weight: 900; color: var(--ofc-ink); } .ofc-my-date small { font-size: 10.5px; color: var(--text-muted); }
+.ofc-my-row.is-pending .ofc-my-date { border-style: dashed; }
+.ofc-my-body { display: grid; gap: .18rem; min-width: 0; }
+.ofc-my-body > b { font-size: 13.5px; font-weight: 800; color: var(--text-primary); overflow-wrap: anywhere; }
+.ofc-my-body > small { font-size: 11.5px; color: var(--text-secondary); }
+.ofc-my-meta { display: flex; flex-wrap: wrap; gap: .25rem .8rem; font-size: 11px; color: var(--text-muted); }
+.ofc-my-meta > * { display: inline-flex; align-items: center; gap: .25rem; min-width: 0; }
+.ofc-my-meta a { color: var(--ofc-ink); text-decoration: none; } .ofc-my-meta a:hover { text-decoration: underline; }
+.ofc-my-side { display: grid; justify-items: end; gap: .35rem; }
+.ofc-my-role, .ofc-my-draft { font-style: normal; font-size: 10.5px; font-weight: 800; padding: .1rem .5rem; border-radius: 999px; white-space: nowrap; }
+.ofc-my-role { color: var(--ofc-ink); background: color-mix(in srgb, var(--ofc-accent) 12%, transparent); }
+.ofc-my-role.is-guest { color: var(--ofc-sky); background: color-mix(in srgb, var(--ofc-sky) 12%, transparent); }
+.ofc-my-draft { color: var(--ofc-warn); background: color-mix(in srgb, var(--ofc-amber) 12%, transparent); }
+.ofc-form > .ofc-seg.is-wide { justify-self: start; }
+@media (max-width: 640px) {
+  .ofc-my-row { grid-template-columns: auto minmax(0, 1fr); }
+  .ofc-my-side { grid-column: 1 / -1; grid-auto-flow: column; justify-content: space-between; align-items: center; }
+}
+.ofc-my-seg button, .ofc-form > .ofc-seg.is-wide button { display: inline-flex; align-items: center; gap: .3rem; }

@@ -42,7 +42,7 @@ export function MinutesCenter({ openId, onOpened, fromMeeting, onFromMeeting }: 
     const had = st.minutes.find((m) => m.office_meeting_id === fromMeeting && !m.deleted_at && m.status !== 'cancelled')
     if (had) { setEdit(null); setView(had.id); return }
     const ofc = useOfficeStore.getState()
-    const mt = ofc.meetings.find((x) => x.id === fromMeeting)
+    const mt = ofc.meetings.find((x) => x.id === fromMeeting) ?? ofc.mine.find((x) => x.id === fromMeeting)
     if (!mt) return
     setView(null)
     setEdit(draftFromMeeting(mt, ofc.invites, st.directory, st.projects, st.me, blankPerson))

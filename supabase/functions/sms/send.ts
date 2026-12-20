@@ -79,11 +79,13 @@ const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFor
 const short = (t: string, n = 32) => (t.length > n ? `${t.slice(0, n - 1)}…` : t)
 
 /** the text of an office notice: short on purpose (a Persian SMS part is 70 characters); details are in Bale */
-export function meetingText(kind: string, p: { title?: string; starts_at: string; location?: string | null }): string {
+export function meetingText(kind: string, p: { title?: string; starts_at: string; location?: string | null; personal?: boolean; host?: string | null }): string {
+  // a personal meeting («جلسات من») is signed by its organiser, not by the executive's office
+  const sign = p.personal ? (p.host ? short(p.host, 30) : 'برگزارکنندهٔ جلسه') : 'دفتر مجری طرح'
   const what = p.title ? `جلسهٔ «${short(p.title)}»` : 'جلسه'
   const when = fmt(p.starts_at, { weekday: 'long', day: 'numeric', month: 'long' }) + ' ساعت ' + fmt(p.starts_at, { hour: '2-digit', minute: '2-digit', hour12: false })
-  if (kind === 'meeting_reminder') return `یادآوری: ${what} ساعت ${fmt(p.starts_at, { hour: '2-digit', minute: '2-digit', hour12: false })}${p.location ? `، ${short(p.location, 24)}` : ''}.\nدفتر مجری طرح`
-  return `دفتر مجری طرح: ${what} ${when} هماهنگ شد. دعوت‌نامه و جزئیات در پیام‌رسان بله.`
+  if (kind === 'meeting_reminder') return `یادآوری: ${what} ساعت ${fmt(p.starts_at, { hour: '2-digit', minute: '2-digit', hour12: false })}${p.location ? `، ${short(p.location, 24)}` : ''}.\n${sign}`
+  return `${sign}: ${what} ${when} هماهنگ شد. دعوت‌نامه و جزئیات در پیام‌رسان بله.`
 }
 
 /** send the office SMS that are due (queued by ofc_sms_queue); a meeting moved or cancelled since is skipped */

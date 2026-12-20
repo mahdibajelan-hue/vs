@@ -34,7 +34,8 @@ export const sameInvitees = (a: InviteeRow[], b: InviteeRow[]) => JSON.stringify
  * «مدعوین»: who should attend. Invitations go out through the office's Bale bot once the meeting is confirmed: to the
  * Bale chat found by the person's phone (or their staff link), else the office gets a personal link to send them.
  */
-export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { meetingId?: string; rows: InviteeRow[]; onChange: (r: InviteeRow[]) => void; disabled?: boolean; confirmed: boolean }) {
+/** `personal`: a meeting of «جلسات من» — the invitation comes from its organiser, with no printed letter or office card */
+export function Invitees({ meetingId, rows, onChange, disabled, confirmed, personal }: { meetingId?: string; rows: InviteeRow[]; onChange: (r: InviteeRow[]) => void; disabled?: boolean; confirmed: boolean; personal?: boolean }) {
   const st = useOfficeStore()
   const saved = useMemo(() => new Map(st.invites.filter((i) => i.meeting_id === meetingId).map((i) => [i.user_id ?? `p:${i.phone}`, i])), [st.invites, meetingId])
   const [dir, setDir] = useState<DirRow[] | null>(null)
@@ -55,15 +56,15 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { m
 
   const statusOf = (r: InviteeRow): { label: string; tone: string; inv?: OfcInvite } => {
     const inv = saved.get(r.user_id ?? `p:${r.phone}`)
-    if (!inv) return { label: confirmed ? 'با ذخیره فرستاده می‌شود' : 'پس از تأیید جلسه فرستاده می‌شود', tone: 'muted' }
+    if (!inv) return { label: confirmed ? 'با ذخیره فرستاده می‌شود' : personal ? 'با «ثبت و ارسال دعوت» فرستاده می‌شود' : 'پس از تأیید جلسه فرستاده می‌شود', tone: 'muted' }
     if (inv.reply === 'yes') return { label: 'شرکت می‌کند', tone: 'ok', inv }
     if (inv.reply === 'no') return { label: 'نمی‌تواند بیاید', tone: 'bad', inv }
     if (inv.state === 'sent') return { label: inv.via === 'request' ? 'درخواست‌کننده؛ از راه درخواستش باخبر است' : 'دعوت‌نامه فرستاده شد', tone: 'info', inv }
-    if (inv.state === 'no_bale') return { label: 'هنوز ربات دفتر را در بله باز نکرده', tone: 'warn', inv }
-    return { label: confirmed ? 'در صف ارسال' : 'پس از تأیید جلسه فرستاده می‌شود', tone: 'muted', inv }
+    if (inv.state === 'no_bale') return { label: personal ? 'بلهٔ او پیدا نشد؛ پیوند دعوت را برایش بفرستید' : 'هنوز ربات دفتر را در بله باز نکرده', tone: 'warn', inv }
+    return { label: confirmed ? 'در صف ارسال' : personal ? 'با «ثبت و ارسال دعوت» فرستاده می‌شود' : 'پس از تأیید جلسه فرستاده می‌شود', tone: 'muted', inv }
   }
   const linkOf = (inv: OfcInvite) => (st.botName ? `https://ble.ir/${st.botName}?start=i_${inv.token}` : '')
-  const smsText = (inv: OfcInvite) => `سلام، از شما برای جلسه‌ای در دفتر مجری طرح دعوت شده است. برای دیدن دعوت‌نامه و اعلام حضور، این پیوند را در بله باز کنید:\n${linkOf(inv)}`
+  const smsText = (inv: OfcInvite) => `سلام، از شما برای جلسه‌ای ${personal ? '' : 'در دفتر مجری طرح '}دعوت شده است. برای دیدن دعوت‌نامه و اعلام حضور، این پیوند را در بله باز کنید:\n${linkOf(inv)}`
   const copy = async (inv: OfcInvite) => {
     try { await navigator.clipboard.writeText(smsText(inv)); setCopied(inv.id); setTimeout(() => setCopied(null), 1800) } catch { window.prompt('این متن را برای مدعو بفرستید:', smsText(inv)) }
   }
@@ -72,7 +73,9 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { m
     <div className="ofc-inv is-wide">
       <div className="ofc-inv-head">
         <b><UserPlus size={15} aria-hidden /> مدعوین {rows.length > 0 && <small>({numFa(rows.length)} نفر)</small>}</b>
-        <small>پس از تأیید جلسه، کارت دعوت از طرف دفتر مجری طرح در بله فرستاده می‌شود و هر کس حضورش را با یک دکمه اعلام می‌کند. برای مدیران عامل و مدیران پروژهٔ بیرونی «نامهٔ رسمی چاپی» را بزنید.</small>
+        <small>{personal
+          ? 'دعوت‌نامه از طرف شما در بله فرستاده می‌شود (و اگر پیامک سامانه روشن باشد، پیامک هم می‌رود). هر کس حضورش را با یک دکمه اعلام می‌کند و پاسخش همین‌جا دیده می‌شود.'
+          : 'پس از تأیید جلسه، کارت دعوت از طرف دفتر مجری طرح در بله فرستاده می‌شود و هر کس حضورش را با یک دکمه اعلام می‌کند. برای مدیران عامل و مدیران پروژهٔ بیرونی «نامهٔ رسمی چاپی» را بزنید.'}</small>
       </div>
       {rows.length > 0 && (
         <ul className="ofc-inv-list">
@@ -93,9 +96,9 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { m
                     </select>
                     <input className="ofc-input" placeholder="سمت (مثلاً مدیرعامل)" aria-label={`سمت ${r.name}`} value={r.position ?? ''} disabled={disabled} onChange={(e) => patch(r.key, { position: e.target.value || null })} />
                     <input className="ofc-input" placeholder="شرکت / سازمان" aria-label={`سازمان ${r.name}`} value={r.org ?? ''} disabled={disabled} onChange={(e) => patch(r.key, { org: e.target.value || null })} />
-                    <label className="ofc-inv-formal" title="دعوت‌نامهٔ رسمی چاپی فقط برای مدیران عامل و مدیران پروژهٔ بیرونی؛ دیگران کارت دعوت را در بله می‌گیرند">
+                    {!personal && <label className="ofc-inv-formal" title="دعوت‌نامهٔ رسمی چاپی فقط برای مدیران عامل و مدیران پروژهٔ بیرونی؛ دیگران کارت دعوت را در بله می‌گیرند">
                       <input type="checkbox" checked={!!r.formal} disabled={disabled} onChange={(e) => patch(r.key, { formal: e.target.checked })} /> نامهٔ رسمی چاپی
-                    </label>
+                    </label>}
                   </span>
                   {s.inv?.state === 'no_bale' && (
                     <span className="ofc-row is-wrap">
@@ -118,13 +121,13 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed }: { m
           <input className="ofc-input" placeholder="نام و نام خانوادگی" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
           <input className="ofc-input" dir="ltr" inputMode="tel" placeholder="شمارهٔ همراه (بله)" value={manual.phone} onChange={(e) => setManual({ ...manual, phone: e.target.value })} />
           <button type="button" className="ofc-btn is-sm is-primary" disabled={manual.name.trim().length < 2 || !normPhone(manual.phone) || !phoneOk(normPhone(manual.phone))}
-            onClick={() => add({ name: manual.name.trim(), phone: normPhone(manual.phone), user_id: null, honorific: 'جناب آقای', position: null, org: null, formal: true })}><Plus size={13} /> افزودن</button>
+            onClick={() => add({ name: manual.name.trim(), phone: normPhone(manual.phone), user_id: null, honorific: 'جناب آقای', position: null, org: null, formal: !personal })}><Plus size={13} /> افزودن</button>
           <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setManual(null)}>انصراف</button>
         </div>
       ) : (
         <div className="ofc-inv-search">
           <Search size={15} aria-hidden />
-          <input className="ofc-input" placeholder="جستجوی نام یا شماره در کاربران سامانه و مخاطبان ربات…" value={q} onFocus={loadDir} onChange={(e) => setQ(e.target.value)} aria-label="جستجوی مدعو" />
+          <input className="ofc-input" placeholder={personal ? 'جستجوی نام در کاربران سامانه…' : 'جستجوی نام یا شماره در کاربران سامانه و مخاطبان ربات…'} value={q} onFocus={loadDir} onChange={(e) => setQ(e.target.value)} aria-label="جستجوی مدعو" />
           <button type="button" className="ofc-btn is-sm" onClick={() => setManual({ name: q.trim() && !/\d/.test(q) ? q.trim() : '', phone: /\d/.test(q) ? q.trim() : '' })}><Plus size={13} /> فرد تازه</button>
           {hits.length > 0 && (
             <ul className="ofc-inv-hits" role="listbox">

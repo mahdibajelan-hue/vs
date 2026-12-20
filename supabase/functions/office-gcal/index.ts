@@ -151,7 +151,7 @@ Deno.serve(async (req) => {
     const since = new Date(Date.now() - 86_400_000).toISOString()
     const { data } = await db.from('ofc_meetings')
       .select('id, code, title, kind, location, online_link, starts_at, ends_at, all_day, status, confidential, participants, agenda, google_event_id')
-      .in('sync_state', ['local', 'pending', 'error']).gt('ends_at', since).order('starts_at').limit(60)
+      .eq('scope', 'office').in('sync_state', ['local', 'pending', 'error']).gt('ends_at', since).order('starts_at').limit(60)
     const n = { created: 0, updated: 0, deleted: 0 }
     for (const m of (data ?? []) as (MeetingRow & { google_event_id: string | null })[]) {
       const calPath = `/calendars/${encodeURIComponent(cal)}/events`

@@ -5,9 +5,9 @@ export function OfficeCard({ onSelect, locked, badge }: { onSelect: () => void; 
   return (
     <ModuleCard
       number="09"
-      title="سامانه هوشمند مدیریت دفاتر"
+      title="سامانه هوشمند مدیریت دفاتر و صورت‌جلسات"
       englishTag="Smart Office Management"
-      description="تماس‌ها، درخواست‌های ملاقات و جلسه، جلسات و تقویم شمسی مجری طرح با کنترل تداخل، و پیگیری امور مهم."
+      description="جلسات من با دعوت‌نامهٔ بله و پیامک، صورت‌جلسات و مصوبات؛ و برای دفتر مجری طرح: تماس‌ها، ملاقات‌ها، تقویم شمسی با کنترل تداخل و پیگیری امور مهم."
       icon={IcOffice}
       accent="#6a5fd0"
       locked={locked}
