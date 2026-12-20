@@ -1,4 +1,5 @@
-import { Database, ShieldCheck, Users } from 'lucide-react'
+import { Database, Scale, ShieldCheck, Users } from 'lucide-react'
+import { RolesPage } from '../modules/usercenter/pages/RolesPage'
 import { SecurityAdminPage } from './security/SecurityAdminPage'
 import { useAuthStore } from '../store/useAuthStore'
 import { useDeepLinkStore } from '../store/useDeepLinkStore'
@@ -7,7 +8,7 @@ import { MasterDataApp } from '../modules/masterdata/MasterDataApp'
 import { ModuleHeaderActions } from '../components/common/ModuleHeaderActions'
 import { useRemembered } from '../lib/navMemory'
 
-type Tab = 'users' | 'masterdata' | 'security'
+type Tab = 'users' | 'roles' | 'masterdata' | 'security'
 
 /**
  * Shell for the admin-gated 'admin' hub module — two tabs sharing one header/back-button:
@@ -19,7 +20,7 @@ type Tab = 'users' | 'masterdata' | 'security'
 export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
   const isAdmin = useAuthStore((s) => s.profile?.isAdmin ?? false)
   // «تغییر ناظران» in the supervision module lands straight on master data → that project's team
-  const [tab, setTab] = useRemembered<Tab>('tab', () => (useDeepLinkStore.getState().pending?.module === 'admin' ? 'masterdata' : 'users'), (v) => v === 'users' || v === 'masterdata' || v === 'security', 'tab')
+  const [tab, setTab] = useRemembered<Tab>('tab', () => (useDeepLinkStore.getState().pending?.module === 'admin' ? 'masterdata' : 'users'), (v) => v === 'users' || v === 'roles' || v === 'masterdata' || v === 'security', 'tab')
 
   if (!isAdmin) {
     return (
@@ -36,7 +37,8 @@ export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => vo
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           <h1 className="m-0 text-[14.5px] font-extrabold">مدیریت کاربران و داده‌های پایه</h1>
           <span className="flex items-center gap-1">
-          <TabButton active={tab === 'users'} icon={Users} label="کاربران" onClick={() => setTab('users')} />
+          <TabButton active={tab === 'users'} icon={Users} label="افراد" onClick={() => setTab('users')} />
+          <TabButton active={tab === 'roles'} icon={Scale} label="نقش‌ها و قالب‌ها" onClick={() => setTab('roles')} />
           <TabButton active={tab === 'masterdata'} icon={Database} label="داده‌های پایه" onClick={() => setTab('masterdata')} />
           <TabButton active={tab === 'security'} icon={ShieldCheck} label="امنیت و پیامک" onClick={() => setTab('security')} />
           </span>
@@ -44,7 +46,7 @@ export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => vo
         <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />
       </header>
 
-      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : <MasterDataApp />}</div>
+      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'roles' ? <RolesPage /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : <MasterDataApp />}</div>
     </div>
   )
 }

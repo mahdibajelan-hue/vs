@@ -55,7 +55,8 @@ export function AccessShare({ name, email, password, link, mustChange }: { name:
 }
 
 /** A new account in one short screen — no Supabase dashboard and no e-mail service needed. Access is assigned afterwards from the new user's profile. */
-export function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+/** `initial` prefills the form, e.g. for a person known from the project team or the supervision staff who now gets an account */
+export function CreateUserDialog({ onClose, onCreated, initial }: { onClose: () => void; onCreated: (id: string) => void; initial?: { full_name?: string; email?: string; phone?: string; position_title?: string } }) {
   const createUser = useUserCenterStore((s) => s.createUser)
   const users = useUserCenterStore((s) => s.users)
   const { organizations, modules } = useAccessData()
@@ -64,7 +65,7 @@ export function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; 
   const [mods, setMods] = useState<Set<ModuleKeyRef>>(new Set())
   const toggleMod = (k: ModuleKeyRef) => setMods((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const notify = useToast()
-  const [f, setF] = useState({ full_name: '', email: '', phone: '', position_title: '', organization: '', user_type: 'other' as UserType, is_admin: false })
+  const [f, setF] = useState({ full_name: initial?.full_name ?? '', email: initial?.email ?? '', phone: initial?.phone ?? '', position_title: initial?.position_title ?? '', organization: '', user_type: 'other' as UserType, is_admin: false })
   const [mode, setMode] = useState<'password' | 'link'>('password')
   const [password, setPassword] = useState(() => generatePassword(12))
   const [mustChange, setMustChange] = useState(true)

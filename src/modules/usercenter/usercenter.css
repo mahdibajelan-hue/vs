@@ -396,3 +396,22 @@ button.uc-kpi[aria-pressed='true'] { background: color-mix(in srgb, var(--k) 12%
 .uc-seen-why.is-denied, .uc-seen-why.is-blocked { color: var(--uc-bad); }
 .uc-seen-why.is-role { color: var(--uc-inherit); }
 .uc-seen-why.is-admin { color: var(--uc-warn); }
+
+.uc-pos-pick { border: 0; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.uc-pos-group { display: grid; gap: .4rem; padding: .6rem .75rem; border-radius: 12px; background: var(--uc-surface-2); border-inline-start: 3px solid var(--side); }
+.uc-pos-group p { margin: 0; font-size: 12.5px; }
+.uc-pos-group p small { color: var(--uc-muted); }
+.uc-pos-opt { display: inline-flex; align-items: center; gap: .3rem; min-height: 36px; padding: .3rem .7rem; border-radius: 9px; border: 1px solid var(--uc-line); background: var(--uc-surface); color: var(--uc-ink); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, transform .12s var(--uc-ease); }
+.uc-pos-opt small { font-size: 10px; color: var(--uc-muted); }
+.uc-pos-opt[aria-pressed='true'] { border-color: var(--side); background: color-mix(in srgb, var(--side) 14%, var(--uc-surface)); font-weight: 700; }
+.uc-pos-opt:active { transform: scale(.97); }
+.uc-pos-preview { display: grid; gap: .5rem; padding: .75rem; border-radius: 12px; border: 1px dashed var(--uc-line-2); }
+
+.uc-select-sm { min-height: 34px; padding-block: .25rem; font-size: 12px; min-width: 104px; }
+.uc-roles-table td { vertical-align: middle; }
+.uc-roles-pos { border-inline-start: 3px solid var(--side); white-space: nowrap; }
+.uc-roles-pos small { color: var(--uc-muted); }
+.uc-side-card { display: grid; gap: .6rem; align-content: start; padding: .8rem .9rem; border-radius: 12px; background: var(--uc-surface-2); border: 1px solid var(--uc-line); border-top: 3px solid var(--side); }
+.uc-side-card-title { margin: 0; font-size: 13px; }
+.uc-side-card-title small { color: var(--uc-muted); margin-inline-start: .3rem; }
+.uc-side-card .uc-pos-opt[aria-pressed='true'] { border-color: var(--side); background: color-mix(in srgb, var(--side) 14%, var(--uc-surface)); }

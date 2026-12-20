@@ -91,9 +91,11 @@ export interface PersonOverview {
 export function usePersonOverview(userId: string) {
   const [data, setData] = useState<PersonOverview | null>(null)
   const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
   useEffect(() => {
     let live = true
-    setData(null); setError('')
+    setError('')
     supabase.rpc('um_person_overview', { p_user: userId }).then(({ data: d, error: e }) => {
       if (!live) return
       if (e || !d) { setError('سمت‌ها و نقش‌های این فرد بارگذاری نشد.'); return }
@@ -106,8 +108,8 @@ export function usePersonOverview(userId: string) {
       })
     })
     return () => { live = false }
-  }, [userId])
-  return { data, error }
+  }, [userId, version])
+  return { data, error, reload }
 }
 
 /** a module role compared with what the person's position on that project gives */
@@ -123,4 +125,57 @@ export function compareRoles(pos: PersonPosition, roles: PersonModuleRole[]): Ro
     if (!have.length) return [{ module: m, state: 'missing' as RoleState, want, have: '', source: null }]
     return have.map((h) => ({ module: m, state: (h.role === want ? 'match' : 'differs') as RoleState, want, have: h.role, source: h.source }))
   })
+}
+
+// ---------------------------------------------------------------- catalogs and the writes of «سمت»
+
+export interface PositionDef { key: string; title: string; side: Side | null; tier: 'site' | 'senior' | null; description: string; sort: number; active: boolean; isSystem: boolean }
+export interface SideDef { key: Side; title: string; duty: string; actions: string[]; modules: string[] }
+
+/** the position catalog, the three sides and the position → module-role map (read by everyone, edited by admins) */
+export function useCatalog() {
+  const [positions, setPositions] = useState<PositionDef[]>([])
+  const [sides, setSides] = useState<SideDef[]>([])
+  const [map, setMap] = useState<Record<string, Partial<Record<RoleModule, string>>>>({})
+  const [loaded, setLoaded] = useState(false)
+  const reload = useCallback(async () => {
+    const [p, s, m] = await Promise.all([
+      supabase.from('um_positions').select('*').order('sort'),
+      supabase.from('um_sides').select('*').order('sort'),
+      supabase.from('um_position_module_roles').select('*'),
+    ])
+    setPositions(((p.data ?? []) as { key: string; title: string; side: string | null; tier: PositionDef['tier']; description: string; sort: number; active: boolean; is_system: boolean }[])
+      .map((r) => ({ key: r.key, title: r.title, side: isSide(r.side) ? r.side : null, tier: r.tier, description: r.description, sort: r.sort, active: r.active, isSystem: r.is_system })))
+    setSides(((s.data ?? []) as SideDef[]).filter((x) => isSide(x.key)))
+    const mm: Record<string, Partial<Record<RoleModule, string>>> = {}
+    for (const r of (m.data ?? []) as { position_key: string; module: RoleModule; module_role: string }[]) (mm[r.position_key] ??= {})[r.module] = r.module_role
+    setMap(mm)
+    setLoaded(true)
+  }, [])
+  useEffect(() => { void reload() }, [reload])
+  return { positions, sides, map, loaded, reload }
+}
+
+const ERR_FA: Record<string, string> = {
+  admin_only: 'فقط مدیر سیستم می‌تواند این کار را بکند.', unknown_position: 'این سمت در کاتالوگ نیست یا غیرفعال است.',
+  unknown_user: 'این کاربر پیدا نشد.', unknown_project: 'این پروژه پیدا نشد.', already_linked: 'این فرد پیش‌تر به حسابی وصل شده است.',
+  unknown_person: 'این فرد پیدا نشد.',
+}
+const why = (e: { message: string } | null) => (e ? Object.entries(ERR_FA).find(([k]) => e.message.includes(k))?.[1] ?? 'انجام نشد؛ دوباره تلاش کنید.' : '')
+
+export async function setPosition(userId: string, projectId: string, position: string, apply: boolean) {
+  const { data, error } = await supabase.rpc('um_set_position', { p_user: userId, p_project: projectId, p_position: position, p_apply: apply })
+  return { ok: !error, error: why(error), modules: ((data as { modules?: Record<string, string> } | null)?.modules ?? {}) }
+}
+export async function removePosition(userId: string, projectId: string) {
+  const { error } = await supabase.rpc('um_remove_position', { p_user: userId, p_project: projectId })
+  return { ok: !error, error: why(error) }
+}
+export async function linkPerson(personKey: string, userId: string) {
+  const { data, error } = await supabase.rpc('um_link_person', { p_person_key: personKey, p_user: userId })
+  return { ok: !error, error: why(error), projectId: (data as { project_id?: string } | null)?.project_id ?? null, position: (data as { position?: string } | null)?.position ?? null }
+}
+export async function syncSideRoles(assign: boolean) {
+  const { data, error } = await supabase.rpc('um_sync_side_roles', { p_assign: assign, p_user: null })
+  return { ok: !error, error: why(error), added: (data as { added?: number } | null)?.added ?? 0, removed: (data as { removed?: number } | null)?.removed ?? 0 }
 }

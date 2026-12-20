@@ -5,12 +5,13 @@ import { useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useDirectoryStats } from '../lib/useAccessModel'
 import { displayName, faNum, fmtDateTime, relTime } from '../lib/format'
 import { USER_TYPES, USER_TYPE_LABEL, type UcUser, type UserType } from '../types'
-import { Avatar, Badge, EmptyState, Segmented, StatusBadge } from '../components/ui'
+import { Avatar, Badge, EmptyState, Segmented, StatusBadge, useToast } from '../components/ui'
 import { StatusDialog } from '../components/StatusDialog'
 import { KpiCard } from '../components/KpiCard'
 import type { ProfileTab } from './UserProfilePage'
 import { pressable } from '../../../lib/pressable'
-import { usePeople, type PersonRow } from '../lib/people'
+import { linkPerson, setPosition, usePeople, type PersonRow } from '../lib/people'
+import { CreateUserDialog } from '../components/CreateUserDialog'
 import { SideMark } from '../tabs/SummaryTab'
 import { TodoStrip, NoAccountTable } from '../components/PeopleTodo'
 
@@ -56,6 +57,8 @@ export function UserListPage({
   const [statusFor, setStatusFor] = useState<UcUser | null>(null)
   const myId = useAuthStore((s) => s.profile?.id)
   const people = usePeople()
+  const [creatingFor, setCreatingFor] = useState<PersonRow | null>(null)
+  const notify = useToast()
   const byUser = useMemo(() => new Map(people.rows.filter((r) => r.userId).map((r) => [r.userId!, r] as [string, PersonRow])), [people.rows])
 
   const counts = useMemo(
@@ -172,7 +175,7 @@ export function UserListPage({
 
       <TodoStrip people={people.rows} users={users} quick={state.quick} onPick={(q) => setState({ quick: state.quick === q ? 'all' : q, page: 0 })} error={people.error} />
 
-      {state.quick === 'noaccount' ? <NoAccountTable rows={people.rows.filter((r) => !r.hasAccount)} query={state.query} onQuery={(q) => setState({ query: q })} /> : <>
+      {state.quick === 'noaccount' ? <NoAccountTable rows={people.rows.filter((r) => !r.hasAccount)} query={state.query} onQuery={(q) => setState({ query: q })} onCreate={(r) => setCreatingFor(r)} /> : <>
       {/* ------------------------------------------------------------------ toolbar */}
       <div className="uc-card">
         <div className="flex flex-wrap items-center gap-2 p-3">
@@ -301,6 +304,22 @@ export function UserListPage({
       </div>
 
       </>}
+      {creatingFor && (
+        <CreateUserDialog
+          initial={{ full_name: creatingFor.fullName.replace(/^مهندس\s+/, ''), phone: creatingFor.phone, email: creatingFor.email, position_title: creatingFor.positions[0]?.title ?? '' }}
+          onClose={() => setCreatingFor(null)}
+          onCreated={async (id) => {
+            const who = creatingFor
+            setCreatingFor(null)
+            if (!id) return
+            const link = await linkPerson(who.personKey, id)
+            // a team row keeps its position; give the account the module roles and side access that position brings
+            if (link.ok && link.projectId && link.position && link.position !== 'other') await setPosition(id, link.projectId, link.position, true)
+            notify(link.ok ? 'حساب ساخته شد و به ردیف همین فرد در پروژه وصل شد' : `حساب ساخته شد ولی وصل نشد: ${link.error}`, link.ok ? 'ok' : 'warn')
+            void people.reload(); void load()
+            onOpen(id)
+          }} />
+      )}
       {statusFor && <StatusDialog user={statusFor} onClose={() => setStatusFor(null)} />}
     </div>
   )

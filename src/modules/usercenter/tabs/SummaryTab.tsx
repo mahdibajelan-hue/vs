@@ -1,11 +1,15 @@
-import { useMemo, type CSSProperties } from 'react'
-import { Briefcase, Eye, EyeOff, FileSignature, Layers, Loader2, ShieldCheck } from 'lucide-react'
+import { useMemo, useState, type CSSProperties } from 'react'
+import { Briefcase, Eye, EyeOff, FileSignature, Layers, Loader2, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import type { UcUser } from '../types'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
 import { moduleGrantCount, permissionCell, ALL_ACTIONS } from '../lib/access'
-import { compareRoles, MODULE_FA, roleFa, SIDE, usePersonOverview, type PersonPosition, type Side } from '../lib/people'
+import { compareRoles, MODULE_FA, removePosition, roleFa, SIDE, usePersonOverview, type PersonPosition, type Side } from '../lib/people'
+import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
+import { useAccessStore } from '../../masterdata/store/useAccessStore'
 import { faNum } from '../lib/format'
-import { Badge, EmptyState } from '../components/ui'
+import { Badge, ConfirmDialog, EmptyState, useToast } from '../components/ui'
+import { PositionDialog } from '../components/PositionDialog'
+import { displayName } from '../lib/format'
 
 /** a short side mark: colour strip + name; the colour is never the only cue */
 export function SideMark({ side, compact = false }: { side: Side | null; compact?: boolean }) {
@@ -20,7 +24,16 @@ const STATE_FA = { match: 'مطابق سمت', differs: 'دستی، متفاوت
  * with what they hold today), then every module they can open and where that comes from, then signing duties.
  */
 export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => void }) {
-  const { data, error } = usePersonOverview(user.id)
+  const { data, error, reload } = usePersonOverview(user.id)
+  const notify = useToast()
+  const [editing, setEditing] = useState<PersonPosition | 'new' | null>(null)
+  const [removing, setRemoving] = useState<PersonPosition | null>(null)
+  const taken = useMemo(() => new Set((data?.positions ?? []).map((p) => p.projectId)), [data])
+  const refreshAccess = () => {
+    useMasterDataStore.setState({ teamLoaded: false })
+    void useMasterDataStore.getState().ensureTeam()
+    void useAccessStore.getState().fetchAll()
+  }
   const { modules } = useAccessData()
   const access = useUserAccess(user.id)
 
@@ -53,6 +66,7 @@ export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => v
             <h2>سمت در پروژه‌ها</h2>
             <p>هر پروژه یک سمت؛ نقش‌های هر ماژول از همین سمت گرفته می‌شود. نقشی که با سمت نمی‌خواند «دستی» است.</p>
           </div>
+          <button className="uc-btn uc-btn-sm uc-btn-primary" onClick={() => setEditing('new')} disabled={!data}><Plus size={13} /> افزودن سمت</button>
         </header>
         {error ? <p className="uc-note is-bad">{error}</p>
           : !data ? <div className="flex items-center gap-2 p-4 text-[12.5px]" style={{ color: 'var(--uc-muted)' }}><Loader2 size={14} className="animate-spin" /> بارگذاری سمت‌ها…</div>
@@ -61,7 +75,7 @@ export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => v
               text={user.isAdmin ? 'مدیر سیستم به همهٔ پروژه‌ها دسترسی دارد، ولی برای امضا و تأیید در یک پروژه باید سمت داشته باشد.' : 'تا سمتی در تیم پروژه داده نشود، این فرد در ماژول‌های پروژه نقشی نمی‌گیرد.'} />
           ) : (
             <ul className="uc-pos-list">
-              {data.positions.map((p, i) => <PositionRow key={`${p.projectId}-${i}`} pos={p} cmp={compareRoles(p, data.moduleRoles)} />)}
+              {data.positions.map((p, i) => <PositionRow key={`${p.projectId}-${i}`} pos={p} cmp={compareRoles(p, data.moduleRoles)} onEdit={() => setEditing(p)} onRemove={() => setRemoving(p)} />)}
             </ul>
           )}
         {data && extras.length > 0 && (
@@ -71,6 +85,19 @@ export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => v
           </div>
         )}
       </section>
+
+      {editing && <PositionDialog userId={user.id} userName={displayName(user)} current={editing === 'new' ? undefined : editing} taken={taken} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />}
+      {removing && (
+        <ConfirmDialog tone="danger" title="حذف سمت از پروژه" confirmLabel="حذف سمت"
+          description={<>سمت «{removing.title}» در «{removing.project}» حذف می‌شود و نقش‌هایی که این سمت در ماژول‌ها داده بود هم برداشته می‌شود. نقش‌های دستی دست نمی‌خورند.</>}
+          onClose={() => setRemoving(null)}
+          onConfirm={async () => {
+            const r = await removePosition(user.id, removing.projectId)
+            notify(r.ok ? 'سمت حذف شد' : r.error, r.ok ? 'ok' : 'bad')
+            setRemoving(null)
+            if (r.ok) { reload(); refreshAccess() }
+          }} />
+      )}
 
       {/* ---------------------------------------------------------------- what this person sees */}
       <section className="uc-card">
@@ -116,7 +143,7 @@ export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => v
   )
 }
 
-function PositionRow({ pos, cmp }: { pos: PersonPosition; cmp: ReturnType<typeof compareRoles> }) {
+function PositionRow({ pos, cmp, onEdit, onRemove }: { pos: PersonPosition; cmp: ReturnType<typeof compareRoles>; onEdit: () => void; onRemove: () => void }) {
   const side = pos.side
   return (
     <li className="uc-pos" style={{ '--side': side ? SIDE[side].color : 'var(--uc-line-2)' } as CSSProperties}>
@@ -127,6 +154,10 @@ function PositionRow({ pos, cmp }: { pos: PersonPosition; cmp: ReturnType<typeof
           <SideMark side={side} />
           {pos.tier && <span className="uc-eyebrow">{pos.tier === 'senior' ? 'سطح عالی' : 'سطح کارگاهی'}</span>}
           {pos.key === 'other' && <Badge tone="warn">سمت تعیین نشده</Badge>}
+        </div>
+        <div className="mt-1 flex gap-1.5">
+          <button className="uc-btn uc-btn-sm" onClick={onEdit}><Pencil size={12} /> {pos.key === 'other' ? 'تعیین سمت' : 'تغییر سمت'}</button>
+          <button className="uc-btn uc-btn-sm uc-btn-ghost" onClick={onRemove} aria-label={`حذف سمت در ${pos.project}`}><Trash2 size={12} /></button>
         </div>
       </div>
       <div className="uc-pos-roles">

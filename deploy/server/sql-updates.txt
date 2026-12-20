@@ -94,3 +94,4 @@ supabase/security/005_sms_meeting_notices.sql
 supabase/security/006_sms_delivery_templates.sql
 supabase/usermgmt/001_people_catalog.sql
 supabase/usermgmt/002_people_read.sql
+supabase/usermgmt/003_positions_write.sql

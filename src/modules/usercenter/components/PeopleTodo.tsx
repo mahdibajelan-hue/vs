@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from 'react'
-import { BriefcaseBusiness, KeySquare, PhoneOff, Search, UserX } from 'lucide-react'
+import { BriefcaseBusiness, KeySquare, PhoneOff, Search, UserPlus, UserX } from 'lucide-react'
 import type { UcUser } from '../types'
 import type { PersonRow } from '../lib/people'
 import type { Quick } from '../pages/UserListPage'
@@ -41,7 +41,7 @@ export function TodoStrip({ people, users, quick, onPick, error }: { people: Per
 }
 
 /** people known to the system who do not have an account yet — they get one later to fill in their own forms */
-export function NoAccountTable({ rows, query, onQuery }: { rows: PersonRow[]; query: string; onQuery: (q: string) => void }) {
+export function NoAccountTable({ rows, query, onQuery, onCreate }: { rows: PersonRow[]; query: string; onQuery: (q: string) => void; onCreate: (r: PersonRow) => void }) {
   const q = query.trim().toLowerCase()
   // the same name on the same project in both the team and the supervision staff is most likely one person
   const norm = (t: string) => t.replace(/^مهندس\s+/, '').replace(/\s+/g, ' ').trim()
@@ -57,14 +57,14 @@ export function NoAccountTable({ rows, query, onQuery }: { rows: PersonRow[]; qu
           <Search size={15} className="pointer-events-none absolute top-1/2 -translate-y-1/2" style={{ insetInlineStart: 12, color: 'var(--uc-muted)' }} />
           <input className="uc-input" style={{ paddingInlineStart: 36 }} value={query} onChange={(e) => onQuery(e.target.value)} placeholder="جستجو: نام، موبایل، پروژه یا سمت…" aria-label="جستجوی افراد بدون حساب" />
         </div>
-        <p className="uc-eyebrow">ساخت حساب برای این افراد در مرحلهٔ بعد (ویزارد «افزودن همکار») اضافه می‌شود.</p>
+        <p className="uc-eyebrow">«ساخت حساب» فرم کاربر تازه را با نام و موبایل همین فرد پر می‌کند و پس از ساخت، او را به ردیف خودش در پروژه وصل می‌کند.</p>
       </div>
       {shown.length === 0 ? (
         <EmptyState icon={<UserX size={20} />} title={rows.length ? 'کسی با این جستجو پیدا نشد' : 'همه حساب کاربری دارند'} text={rows.length ? 'عبارت جستجو را تغییر دهید.' : 'فرد بدون حسابی در تیم پروژه‌ها یا نیروهای نظارت ثبت نشده است.'} />
       ) : (
         <div className="overflow-x-auto border-t" style={{ borderColor: 'var(--uc-line)' }}>
           <table className="uc-table">
-            <thead><tr><th>نام</th><th>پروژه</th><th>سمت و جایگاه</th><th>موبایل</th><th>ثبت‌شده در</th></tr></thead>
+            <thead><tr><th>نام</th><th>پروژه</th><th>سمت و جایگاه</th><th>موبایل</th><th>ثبت‌شده در</th><th aria-label="عملیات" /></tr></thead>
             <tbody>
               {shown.map((r, i) => {
                 const pos = r.positions[0]
@@ -75,6 +75,7 @@ export function NoAccountTable({ rows, query, onQuery }: { rows: PersonRow[]; qu
                     <td><div className="flex flex-col gap-1"><span>{pos?.title ?? '—'}</span><SideMark side={pos?.side ?? null} compact /></div></td>
                     <td dir="ltr" className="uc-num" style={{ textAlign: 'right', color: r.phone ? undefined : 'var(--uc-muted)' }}>{r.phone || 'ثبت نشده'}</td>
                     <td className="uc-eyebrow">{ORIGIN_FA[r.origin]}</td>
+                    <td><button className="uc-btn uc-btn-sm" onClick={() => onCreate(r)}><UserPlus size={13} /> ساخت حساب</button></td>
                   </tr>
                 )
               })}
