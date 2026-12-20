@@ -55,6 +55,12 @@ export interface UcUser {
   emailConfirmed: boolean
   /** removed from the user lists by an admin (kept only for the history of their records) */
   deletedAt: string | null
+  /** national id, birth date and the proven ways to reach him (security/007) */
+  nationalId?: string | null
+  birthDate?: string | null
+  phoneVerified?: boolean
+  emailVerified?: boolean
+  baleVerified?: boolean
 }
 
 export interface UcProject {

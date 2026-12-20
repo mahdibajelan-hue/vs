@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, KeyRound, Loader2, MessageSquareText, PenLine, Send, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, KeyRound, Loader2, MessageSquareText, PenLine, Send, ShieldCheck, TriangleAlert, UserCheck } from 'lucide-react'
+import { AccountChannels } from './AccountChannels'
 import { supabase } from '../../lib/supabaseClient'
 import { explain } from '../../lib/twoStep'
 import '../../components/Auth/twostep/twostep.css'
@@ -8,7 +9,9 @@ import './security.css'
 interface Settings {
   login_2fa: 'off' | 'optional' | 'required'; login_methods: string[]; sign_2fa: boolean; sign_methods: string[]; step_up_minutes: number
   sms_enabled: boolean; sms_provider: 'kavenegar' | 'smsir' | 'melipayamak' | 'ghasedak'; sms_sender: string; sms_monthly_cap: number
-  sms_uses: { login_otp?: boolean; sign_otp?: boolean; meeting_confirmed?: boolean; meeting_reminder?: boolean; issue_alerts?: boolean }; sms_reminder_minutes: number
+  sms_uses: { login_otp?: boolean; sign_otp?: boolean; meeting_confirmed?: boolean; meeting_reminder?: boolean; issue_alerts?: boolean; account_otp?: boolean }; sms_reminder_minutes: number
+  /** account verification and password recovery (security/007; missing before it) */
+  otp_bale?: boolean; otp_email?: boolean; require_identity?: boolean; require_contact?: boolean
   sms_templates?: { otp?: number; meeting_confirmed?: number; meeting_reminder?: number }
 }
 interface LogRow { id: number; at: string; phone: string; kind: string; body: string; provider: string; ok: boolean; error: string | null; via: string | null; provider_ref: string | null; delivery: number | null }
@@ -112,6 +115,21 @@ export function SecurityAdminPage() {
         <label className="sec-field">پس از هر تأیید، تا چند دقیقه امضاهای بعدی بدون پرسش دوباره انجام شود؟
           <input type="number" min={1} max={240} value={s.step_up_minutes} disabled={!s.sign_2fa} onChange={(e) => set('step_up_minutes', Math.max(1, Math.min(240, Number(e.target.value) || 10)))} /> دقیقه</label>
       </section>
+
+      {s.otp_bale !== undefined && (
+        <section className="sec-card">
+          <h3><UserCheck size={16} aria-hidden /> تأیید حساب کاربران و بازیابی رمز</h3>
+          <label className="sec-switch"><input type="checkbox" checked={!!s.require_identity} onChange={(e) => set('require_identity', e.target.checked)} /><span>بدون کد ملی و تاریخ تولد، کسی وارد سامانه نشود</span></label>
+          <label className="sec-switch"><input type="checkbox" checked={!!s.require_contact} onChange={(e) => set('require_contact', e.target.checked)} /><span>بدون تأیید دست‌کم یک راه ارتباطی (از راه‌های روشن زیر) کسی وارد سامانه نشود</span></label>
+          <p className="sec-hint">راه‌های فرستادن کد یک‌بارمصرف (هر کد همان راهی را تأیید می‌کند که با آن رسیده؛ رمز فراموش‌شده هم از راه‌های تأییدشده بازیابی می‌شود):</p>
+          <div className="sec-uses">
+            <label><input type="checkbox" checked={!!s.otp_bale} onChange={(e) => set('otp_bale', e.target.checked)} /> پیام‌رسان بله (ربات سامانه)</label>
+            <label><input type="checkbox" checked={!!s.sms_uses.account_otp} onChange={(e) => use('account_otp', e.target.checked)} /> پیامک به تلفن همراه (پنل پیامک پایین همین صفحه هم باید روشن باشد)</label>
+            <label><input type="checkbox" checked={!!s.otp_email} onChange={(e) => set('otp_email', e.target.checked)} /> ایمیل (نیازمند تنظیم SMTP روی سرور)</label>
+          </div>
+          <AccountChannels />
+        </section>
+      )}
 
       <section className="sec-card">
         <h3><MessageSquareText size={16} aria-hidden /> پنل پیامک</h3>

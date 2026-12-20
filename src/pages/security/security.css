@@ -40,3 +40,7 @@
 .sec-tpl small { opacity: .7; margin-inline-start: .3rem; }
 .sec-loghead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .sec-log .wait { color: #b7791f; }
+.sec-ready { display: grid; gap: .3rem; margin: .4rem 0 0; padding: 0; list-style: none; font-size: 12px; }
+.sec-ready li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; color: var(--text-muted); }
+.sec-ready li b { color: var(--text-primary); font-weight: 700; }
+.sec-ready li.is-ok { color: #16a34a; }

@@ -5,6 +5,7 @@ import { useModuleStore } from './useModuleStore'
 import { useModuleAccessStore } from './useModuleAccessStore'
 import { navStorage } from '../lib/navMemory'
 import { takeLinkedPlace } from '../lib/urlNav'
+import { myAccount, type AccountState } from '../lib/account'
 
 export interface Profile {
   id: string
@@ -40,6 +41,8 @@ interface AuthState {
   isAuthed: boolean
   /** Why the last session was ended by the app itself (e.g. the account was disabled) — shown on the login card. */
   authNotice: string | null
+  /** national id, birth date and the proven ways to reach the person (null before the server has security/007) */
+  account: AccountState | null
 
   currentUser: () => Profile | null
 
@@ -47,6 +50,7 @@ interface AuthState {
   signOut: () => Promise<void>
   updatePassword: (newPassword: string) => Promise<{ ok: boolean; error?: string }>
   refreshProfile: () => Promise<void>
+  refreshAccount: () => Promise<void>
 }
 
 function profileFromRow(row: ProfileRow): Profile {
@@ -78,7 +82,8 @@ async function loadProfile(userId: string) {
       await supabase.auth.signOut()
       return
     }
-    useAuthStore.setState({ profile: row ? profileFromRow(row) : null, profileLoading: false })
+    const account = row ? await myAccount().catch(() => null) : null
+    useAuthStore.setState({ profile: row ? profileFromRow(row) : null, account, profileLoading: false })
   } catch {
     // Never leave profileLoading stuck true — that would hang RootApp's loading spinner forever.
     useAuthStore.setState({ profileLoading: false })
@@ -92,6 +97,7 @@ export const useAuthStore = create<AuthState>()((_set, get) => ({
   profileLoading: false,
   isAuthed: false,
   authNotice: null,
+  account: null,
 
   currentUser: () => get().profile,
 
@@ -124,6 +130,10 @@ export const useAuthStore = create<AuthState>()((_set, get) => ({
   refreshProfile: async () => {
     const userId = get().session?.user.id
     if (userId) await loadProfile(userId)
+  },
+
+  refreshAccount: async () => {
+    useAuthStore.setState({ account: await myAccount().catch(() => null) })
   },
 }))
 

@@ -6,15 +6,22 @@ import { PasswordField } from './AuthGate'
 import { SignaturePad } from '../common/SignaturePad'
 import { loadMySignature, saveMySignature } from '../../lib/userSignature'
 import { cleanSignatureImage, prepareAvatar } from '../../lib/imageTools'
+import { nationalIdOk, normMobile, normNationalId } from '../../lib/account'
+import { JalaliDateInput } from '../common/JalaliDateInput'
+import { ContactVerify } from './account/ContactVerify'
 
 export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSaved?: () => void }) {
   const profile = useAuthStore((s) => s.profile)
   const refreshProfile = useAuthStore((s) => s.refreshProfile)
+  const acct = useAuthStore((s) => s.account)
+  const refreshAccount = useAuthStore((s) => s.refreshAccount)
   const updatePassword = useAuthStore((s) => s.updatePassword)
 
   const [fullName, setFullName] = useState(profile?.fullName ?? '')
   const [positionTitle, setPositionTitle] = useState(profile?.positionTitle ?? '')
   const [phone, setPhone] = useState(profile?.phone ?? '')
+  const [nationalId, setNationalId] = useState(acct?.national_id ?? '')
+  const [birthDate, setBirthDate] = useState(acct?.birth_date ?? '')
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl ?? '')
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
@@ -94,24 +101,38 @@ export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSave
       setError('نام و سمت را وارد کنید')
       return
     }
+    const needId = !!acct?.require_identity
+    if ((needId || nationalId) && !nationalIdOk(nationalId)) { setError('کد ملی ده رقمی را درست بنویسید'); return }
+    if (needId && !birthDate) { setError('تاریخ تولد را انتخاب کنید'); return }
+    if (phone.trim() && !normMobile(phone)) { setError('شمارهٔ همراه را درست بنویسید (مثلاً ۰۹۱۲۳۴۵۶۷۸۹)'); return }
     setSaving(true)
     setError('')
+    // national id and birth date live apart from profiles (which every user can read): only he and the admin see them
+    if (acct) {
+      const { error: idErr } = await supabase.from('sec_identity').upsert({ user_id: profile.id, national_id: nationalId ? normNationalId(nationalId) : null, birth_date: birthDate || null })
+      if (idErr) {
+        setSaving(false)
+        setError(/national_id_uq|duplicate key/.test(idErr.message) ? 'این کد ملی برای حساب دیگری ثبت شده است' : 'خطا در ذخیره — ' + idErr.message.replace(/^.*?ERROR:\s*/, ''))
+        return
+      }
+    }
     const { error: err } = await supabase
       .from('profiles')
       .update({
         full_name: fullName.trim(),
         position_title: positionTitle.trim(),
-        phone: phone.trim(),
+        phone: phone.trim() ? normMobile(phone) : '',
         avatar_url: avatarUrl,
         profile_completed: true,
       })
       .eq('id', profile.id)
     setSaving(false)
     if (err) {
-      setError('خطا در ذخیره — ' + err.message)
+      setError('خطا در ذخیره — ' + err.message.replace(/^.*?ERROR:\s*/, ''))
       return
     }
     await refreshProfile()
+    await refreshAccount()
     onSaved?.()
   }
 
@@ -165,11 +186,33 @@ export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSave
             <input value={positionTitle} onChange={(e) => setPositionTitle(e.target.value)} className="input" placeholder="مثلاً ناظر کارگاهی" />
           </label>
           <label className="pf-field">
-            <span>شماره تماس</span>
+            <span>شمارهٔ همراه</span>
             <input value={phone} onChange={(e) => setPhone(e.target.value)} className="input" placeholder="09xxxxxxxxx" dir="ltr" inputMode="tel" />
           </label>
         </div>
+        {acct && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="pf-field">
+              <span>کد ملی {acct.require_identity && <i>*</i>}</span>
+              <input value={nationalId} onChange={(e) => setNationalId(e.target.value)} className="input" placeholder="۱۰ رقم" dir="ltr" inputMode="numeric" maxLength={10}
+                aria-invalid={nationalId.length >= 10 && !nationalIdOk(nationalId) ? true : undefined} />
+              {nationalId.length >= 10 && !nationalIdOk(nationalId) && <small className="text-[11px] text-red-400">کد ملی درست نیست</small>}
+            </label>
+            <div className="pf-field">
+              <span>تاریخ تولد {acct.require_identity && <i>*</i>}</span>
+              <JalaliDateInput value={birthDate} onChange={setBirthDate} />
+            </div>
+          </div>
+        )}
       </section>
+
+      {acct && mode === 'edit' && (
+        <section className="pf-card">
+          <p className="pf-card-title"><KeyRound size={14} aria-hidden /> راه‌های تأیید و بازیابی رمز</p>
+          <p className="text-[11px] leading-5 text-muted">با کدی که از هر راه می‌گیرید همان راه تأیید می‌شود؛ رمز فراموش‌شده هم از راه‌های تأییدشده بازیابی می‌شود. پس از تغییر شمارهٔ همراه، اول «ذخیره تغییرات» را بزنید.</p>
+          <ContactVerify acct={acct} onChange={() => void refreshAccount()} />
+        </section>
+      )}
 
       <section className="pf-card pf-card-sign">
         <p className="pf-card-title"><PenLine size={14} aria-hidden /> امضای نمونه</p>

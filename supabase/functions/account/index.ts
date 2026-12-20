@@ -1,0 +1,178 @@
+// Account verification and password recovery of Farin («فراموشی رمز عبور»).
+// A one-time code goes by Bale (the Farin bot, chat linked once in ms_bale_links), by SMS (the panel of «امنیت و پیامک»)
+// or by email (SMTP); the channel it went by is what it proves: Bale → bale_verified_at, SMS → phone_verified_at,
+// email → email_verified_at. A forgotten password is reset only through a channel already proven (email: the sign-in
+// address itself). Which channels are on lives in public.sec_settings; the secrets are function secrets only:
+//   bash /opt/farin-src/deploy/server/function-secret.sh BALE_BOT_TOKEN        (already set for the missions bot)
+//   bash /opt/farin-src/deploy/server/function-secret.sh SMS_API_KEY
+//   bash /opt/farin-src/deploy/server/function-secret.sh SMTP_HOST   (and SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM)
+//
+// actions
+//   signed in (the person's own token):
+//     status                     which channels can deliver now
+//     send   {channel}           a code to prove one's own Bale / phone / email
+//     check  {channel, code}     a match marks that channel proven
+//   without signing in (the forgotten-password page; answers never say whether an account exists):
+//     reset_send   {id, channel}             id = the sign-in email or the mobile number
+//     reset_verify {id, code, password}      sets the new password
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import nodemailer from 'npm:nodemailer@6.9.16'
+import { dispatch, normPhone } from '../sms/send.ts'
+
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
+const sha = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))).map((b) => b.toString(16).padStart(2, '0')).join('')
+const code6 = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
+const digits = (s: unknown) => String(s ?? '').replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
+type Channel = 'bale' | 'sms' | 'email'
+const CHANNELS: Channel[] = ['bale', 'sms', 'email']
+const FIELD: Record<Channel, string> = { bale: 'bale_verified_at', sms: 'phone_verified_at', email: 'email_verified_at' }
+const mask = (ch: Channel, t: string) => (ch === 'email' ? t.replace(/^(.{2}).*(@.*)$/, '$1***$2') : ch === 'sms' ? `${t.slice(0, 4)}***${t.slice(-3)}` : 'بله')
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
+  const env = Deno.env.toObject()
+  const db = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
+  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const { data: s } = await db.from('sec_settings').select('*').eq('id', 1).single()
+  if (!s) return json({ error: 'settings_missing' }, 500)
+  const bot = env.BALE_BOT_TOKEN ?? '', smsKey = env.SMS_API_KEY ?? ''
+  const smtp = env.SMTP_HOST && env.SMTP_FROM ? { host: env.SMTP_HOST, port: Number(env.SMTP_PORT || 465), user: env.SMTP_USER ?? '', pass: env.SMTP_PASS ?? '', from: env.SMTP_FROM } : null
+  const on: Record<Channel, boolean> = {
+    bale: !!s.otp_bale && !!bot,
+    sms: !!s.sms_enabled && !!s.sms_uses?.account_otp && !!smsKey,
+    email: !!s.otp_email && !!smtp,
+  }
+
+  // ── delivery
+  const viaBale = async (chatId: number, text: string) => {
+    const r = await fetch(`https://tapi.bale.ai/bot${bot}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text }) })
+    const j = await r.json().catch(() => ({}))
+    if (!r.ok || j.ok === false) throw new Error('bale_send_failed')
+  }
+  const viaSms = async (phone: string, text: string, code: string, who: string) => {
+    const t = new Date(Date.now() + 3.5 * 3600_000), monthStart = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - 3.5 * 3600_000).toISOString()
+    const used = (await db.from('sms_log').select('id', { count: 'exact', head: true }).eq('ok', true).gte('at', monthStart)).count ?? 0
+    if (used >= s.sms_monthly_cap) throw new Error('sms_cap_reached')
+    try {
+      const sent = await dispatch(s, smsKey, phone, 'otp', text, { code })
+      await db.from('sms_log').insert({ user_id: who, phone, kind: 'otp', ref: 'account', body: text.replace(/\d{6}/, '******'), provider: s.sms_provider, ok: true, provider_ref: sent.ref, via: sent.via })
+    } catch (e) {
+      await db.from('sms_log').insert({ user_id: who, phone, kind: 'otp', ref: 'account', body: '(کد یک‌بارمصرف)', provider: s.sms_provider, ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 300) })
+      throw new Error('sms_send_failed')
+    }
+  }
+  const viaEmail = async (to: string, subject: string, text: string) => {
+    const t = nodemailer.createTransport({ host: smtp!.host, port: smtp!.port, secure: smtp!.port === 465, auth: smtp!.user ? { user: smtp!.user, pass: smtp!.pass } : undefined })
+    await t.sendMail({ from: smtp!.from, to, subject, text, html: `<div dir="rtl" style="font-family:Tahoma,sans-serif;font-size:15px;line-height:2">${text.replace(/\n/g, '<br>')}</div>` })
+  }
+
+  /** where a channel reaches a user (null: not reachable that way) */
+  const targetOf = async (uid: string, ch: Channel, forReset: boolean): Promise<{ to: string; chat?: number } | null> => {
+    const { data: p } = await db.from('profiles').select('email, phone, phone_verified_at, bale_verified_at').eq('id', uid).maybeSingle()
+    if (!p) return null
+    if (ch === 'email') return p.email ? { to: String(p.email) } : null
+    if (ch === 'sms') { const ph = normPhone(p.phone ?? ''); return ph && (!forReset || p.phone_verified_at) ? { to: ph } : null }
+    const { data: l } = await db.from('ms_bale_links').select('chat_id').eq('user_id', uid).maybeSingle()
+    return l && (!forReset || p.bale_verified_at) ? { to: String(l.chat_id), chat: Number(l.chat_id) } : null
+  }
+  /** one code: at most one a minute and five an hour per person */
+  const issue = async (uid: string, purpose: 'verify' | 'reset', ch: Channel, t: { to: string; chat?: number }) => {
+    const { data: last } = await db.from('sec_otp').select('created_at').eq('user_id', uid).in('purpose', ['verify', 'reset']).order('created_at', { ascending: false }).limit(5)
+    if (last?.[0] && Date.now() - Date.parse(last[0].created_at) < 60_000) return { error: 'wait', retryIn: 60 - Math.floor((Date.now() - Date.parse(last[0].created_at)) / 1000) }
+    if ((last ?? []).filter((r) => Date.now() - Date.parse(r.created_at) < 3600_000).length >= 5) return { error: 'too_many' }
+    const code = code6()
+    await db.from('sec_otp').insert({ user_id: uid, purpose, channel: ch, code_hash: await sha(`${uid}:${purpose}:${ch}:${code}`), phone: t.to, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() })
+    const what = purpose === 'reset' ? 'بازیابی رمز عبور' : 'تأیید'
+    const text = `کد ${what} سامانهٔ فرین: ${code}\nاین کد تا ۱۰ دقیقه معتبر است. آن را به هیچ‌کس ندهید.${purpose === 'reset' ? '\nاگر شما درخواست نداده‌اید، این پیام را نادیده بگیرید.' : ''}`
+    if (ch === 'bale') await viaBale(t.chat!, text)
+    else if (ch === 'sms') await viaSms(t.to, text, code, uid)
+    else await viaEmail(t.to, `کد ${what} فرین`, text)
+    return { ok: true, to: mask(ch, t.to) }
+  }
+  const check = async (uid: string, purpose: 'verify' | 'reset', ch: Channel, raw: unknown) => {
+    const code = digits(raw).replace(/\D/g, '')
+    const { data: row } = await db.from('sec_otp').select('*').eq('user_id', uid).eq('purpose', purpose).eq('channel', ch).is('used_at', null)
+      .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle()
+    if (!row) return 'expired'
+    if (row.attempts >= 5) return 'too_many_tries'
+    await db.from('sec_otp').update({ attempts: row.attempts + 1 }).eq('id', row.id)
+    if (row.code_hash !== await sha(`${uid}:${purpose}:${ch}:${code}`)) return 'wrong_code'
+    await db.from('sec_otp').update({ used_at: new Date().toISOString() }).eq('id', row.id)
+    return null
+  }
+  const channel = (CHANNELS as string[]).includes(String(body.channel)) ? body.channel as Channel : null
+
+  try {
+    // ── forgotten password (no session)
+    if (body.action === 'reset_send' || body.action === 'reset_verify') {
+      const ip = (req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip') ?? 'unknown').split(',')[0].trim()
+      const since = new Date(Date.now() - 3600_000).toISOString()
+      const hits = (await db.from('sec_hits').select('id', { count: 'exact', head: true }).eq('key', `ip:${ip}`).gte('at', since)).count ?? 0
+      if (hits >= 30) return json({ error: 'too_many' }, 429)
+      await db.from('sec_hits').insert({ key: `ip:${ip}` })
+      await db.from('sec_hits').delete().lt('at', new Date(Date.now() - 2 * 86400_000).toISOString())
+      const id = digits(body.id).trim().toLowerCase()
+      let uid: string | null = null
+      if (id.includes('@')) uid = ((await db.from('profiles').select('id').ilike('email', id).limit(1).maybeSingle()).data as { id: string } | null)?.id ?? null
+      else {
+        const ph = normPhone(id)
+        if (ph) {
+          const { data: rows } = await db.from('profiles').select('id, phone').not('phone', 'is', null).limit(5000)
+          const hit = ((rows ?? []) as { id: string; phone: string }[]).filter((r) => normPhone(r.phone) === ph)
+          uid = hit.length === 1 ? hit[0].id : null
+        }
+      }
+      if (!channel || !on[channel]) return json({ error: 'channel_off' }, 400)
+      const { data: acct } = uid ? await db.from('profiles').select('account_status').eq('id', uid).maybeSingle() : { data: null }
+      if (acct && acct.account_status && acct.account_status !== 'active') uid = null
+      if (body.action === 'reset_send') {
+        // the same answer whether or not there is such an account, or the channel is proven for it
+        if (uid) { const t = await targetOf(uid, channel, true); if (t) { const r = await issue(uid, 'reset', channel, t); if ('error' in r) return json(r, 429) } }
+        return json({ ok: true })
+      }
+      const pw = String(body.password ?? '')
+      if (pw.length < 8) return json({ error: 'weak_password' }, 400)
+      if (!uid) return json({ error: 'wrong_code' }, 400)
+      const bad = await check(uid, 'reset', channel, body.code)
+      if (bad) return json({ error: bad }, 400)
+      const { error } = await db.auth.admin.updateUserById(uid, { password: pw, user_metadata: { must_change_password: false } })
+      if (error) return json({ error: 'reset_failed' }, 500)
+      // the code reached him by this channel: it is proven too
+      await db.from('profiles').update({ [FIELD[channel]]: new Date().toISOString() }).eq('id', uid)
+      return json({ ok: true })
+    }
+
+    // ── the signed-in person
+    const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')
+    const { data: u } = jwt ? await db.auth.getUser(jwt) : { data: null }
+    if (!u?.user) return json({ error: 'unauthorized' }, 401)
+    const uid = u.user.id
+    if (body.action === 'status') return json({ channels: on, botName: bot ? await botName() : '' })
+    if (!channel) return json({ error: 'bad_channel' }, 400)
+    if (!on[channel]) return json({ error: 'channel_off' }, 400)
+    if (body.action === 'send') {
+      const t = await targetOf(uid, channel, false)
+      if (!t) return json({ error: channel === 'bale' ? 'not_linked' : channel === 'sms' ? 'no_phone' : 'no_email' }, 400)
+      const r = await issue(uid, 'verify', channel, t)
+      return json(r, 'error' in r ? 429 : 200)
+    }
+    if (body.action === 'check') {
+      const bad = await check(uid, 'verify', channel, body.code)
+      if (bad) return json({ error: bad }, 400)
+      await db.from('profiles').update({ [FIELD[channel]]: new Date().toISOString() }).eq('id', uid)
+      return json({ ok: true })
+    }
+    return json({ error: 'unknown_action' }, 400)
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e)
+    console.error('account', m)
+    return json({ error: /^(sms_|bale_)/.test(m) ? m : 'send_failed' }, 502)
+  }
+
+  async function botName(): Promise<string> {
+    const r = await fetch(`https://tapi.bale.ai/bot${bot}/getMe`).catch(() => null)
+    const j = await r?.json().catch(() => null)
+    return String(j?.result?.username ?? '')
+  }
+})

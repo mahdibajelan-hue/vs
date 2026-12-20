@@ -15,7 +15,7 @@ import { hasModuleAccess, useModuleAccessStore } from './store/useModuleAccessSt
 import { ModuleHub } from './components/Auth/ModuleHub'
 import { Shell, AdminOnlyBlock } from './components/Auth/AuthGate'
 import { SetOwnPassword, mustSetPassword } from './components/Auth/SetOwnPassword'
-import { ProfileForm } from './components/Auth/ProfileForm'
+import { AccountGate, useAccountGate } from './components/Auth/account/AccountGate'
 
 // Every module is its own chunk: the hub opens without parsing them all, and each is warmed in the background once the hub is idle.
 const moduleLoaders = {
@@ -145,6 +145,7 @@ export function RootApp() {
   const profile = useAuthStore((s) => s.profile)
   const session = useAuthStore((s) => s.session)
   const twoStepPassed = useTwoStepPass((s) => s.passed)
+  const accountGate = useAccountGate()
   const activeModule = useModuleStore((s) => s.activeModule)
   const moduleResetKey = useModuleStore((s) => s.moduleResetKey)
   const enterModule = useModuleStore((s) => s.enterModule)
@@ -219,13 +220,8 @@ export function RootApp() {
   // the second step of sign-in (Google Authenticator / SMS code), when the admin turned it on
   if (session && twoStepPassed !== session.user.id) return <SecondStepGate />
 
-  if (profile && !profile.profileCompleted) {
-    return (
-      <Shell title="تکمیل مشخصات" subtitle="قبل از ادامه، لطفاً مشخصات خود را تکمیل کنید">
-        <ProfileForm mode="forced" />
-      </Shell>
-    )
-  }
+  // the person's details (national id, birth date) and one proven way to reach him, before any module opens
+  if (accountGate) return <AccountGate />
 
   if (!activeModule) return <><ModuleHub onEnterModule={enterModule} /><InboxOverlay /><StepUpHost /><GlobalSearch /></>
 

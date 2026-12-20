@@ -2289,3 +2289,36 @@ select option {
   100% { box-shadow: 0 0 0 0 rgb(56 189 248 / 0); }
 }
 @media (prefers-reduced-motion: reduce) { .rec-flash { animation: none; outline: 3px solid rgb(56 189 248 / .85); outline-offset: 2px; } }
+
+/* ── «فراموشی رمز عبور» inside the login card (always on its dark navy) */
+.fp-link { display: inline-flex; align-items: center; gap: .3rem; align-self: flex-start; padding: 0; border: 0; background: none; color: #7dd3fc; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(125, 211, 252, .4); text-underline-offset: 3px; }
+.fp-link:hover { text-decoration-color: currentColor; }
+.fp-link:focus-visible, .fp-ch button:focus-visible, .fp-primary:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+.fp-primary { display: flex; width: 100%; align-items: center; justify-content: center; gap: .5rem; border: 0; border-radius: .75rem; padding: .625rem 1.25rem; font-size: .875rem; font-weight: 700; color: #000; cursor: pointer; background: linear-gradient(90deg, var(--radar-green), var(--radar-cyan)); transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.fp-primary:active:not(:disabled) { transform: scale(.98); } .fp-primary:disabled { opacity: .6; cursor: not-allowed; }
+.fp-ch { display: grid; gap: .35rem; }
+.fp-ch button { display: flex; align-items: center; gap: .45rem; padding: .55rem .7rem; border-radius: .65rem; border: 1px solid rgba(148, 163, 184, .3); background: rgba(255, 255, 255, .03); color: #e2e8f0; font-size: 12.5px; cursor: pointer; text-align: right; transition: background-color 150ms ease, border-color 150ms ease; }
+.fp-ch button.is-on { border-color: var(--radar-cyan); background: rgba(56, 189, 248, .12); color: #fff; font-weight: 700; }
+
+/* ── «راه‌های تأیید و بازیابی»: one row per channel; a proven one turns green */
+.acv { display: grid; gap: .55rem; }
+.acv-row { display: grid; gap: .55rem; padding: .7rem .8rem; border-radius: 14px; border: 1px solid var(--border-soft); background: color-mix(in srgb, var(--text-primary) 3%, transparent); }
+.acv-row.is-ok { border-color: color-mix(in srgb, #22c55e 45%, var(--border-soft)); background: color-mix(in srgb, #22c55e 7%, transparent); }
+.acv-row.is-off { opacity: .6; }
+.acv-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; }
+.acv-ico { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 10px; color: var(--color-brand-400, #38bdf8); background: color-mix(in srgb, var(--color-brand-400, #38bdf8) 12%, transparent); }
+.acv-row.is-ok .acv-ico { color: #16a34a; background: color-mix(in srgb, #22c55e 14%, transparent); }
+.acv-name { display: grid; min-width: 0; } .acv-name b { font-size: 13px; font-weight: 800; color: var(--text-primary); }
+.acv-name small { font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.acv-state { display: inline-flex; align-items: center; gap: .25rem; font-style: normal; font-size: 11px; font-weight: 800; color: var(--text-muted); white-space: nowrap; }
+.acv-row.is-ok .acv-state { color: #16a34a; }
+.acv-code { display: grid; gap: .45rem; }
+.acv-code-row { display: flex; gap: .45rem; flex-wrap: wrap; } .acv-code-row .input { flex: 1 1 8rem; letter-spacing: .35em; text-align: center; }
+.acv-btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2.4rem; padding: 0 .9rem; border-radius: 10px; border: 1px solid var(--border-soft); background: transparent; color: var(--text-primary); font-size: 12.5px; font-weight: 700; cursor: pointer; justify-self: start; transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background-color 150ms ease; }
+.acv-btn.is-primary { border-color: transparent; color: #fff; background: var(--color-brand-500, #0ea5e9); }
+.acv-btn:active:not(:disabled) { transform: scale(.97); } .acv-btn:disabled { opacity: .5; cursor: not-allowed; }
+.acv-btn:focus-visible, .acv-link:focus-visible { outline: 2px solid var(--color-brand-400, #38bdf8); outline-offset: 2px; }
+.acv-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--color-brand-400, #38bdf8); font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.acv-hint { margin: 0; font-size: 11.5px; line-height: 1.9; color: var(--text-muted); }
+.acv-msg { margin: 0; font-size: 12px; } .acv-msg.is-ok { color: #16a34a; } .acv-msg.is-bad { color: #ef4444; }
+@media (hover: hover) and (pointer: fine) { .acv-btn:hover:not(:disabled):not(.is-primary) { background: color-mix(in srgb, var(--text-primary) 6%, transparent); } .fp-ch button:hover:not(.is-on) { background: rgba(255, 255, 255, .07); } }

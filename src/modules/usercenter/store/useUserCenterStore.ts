@@ -18,6 +18,7 @@ export interface Result {
 }
 
 interface ProfileRow {
+  phone_verified_at?: string | null; email_verified_at?: string | null; bale_verified_at?: string | null
   id: string
   email: string
   full_name: string
@@ -74,6 +75,9 @@ function userFromRow(r: ProfileRow, auth?: AuthInfoRow): UcUser {
     bannedUntil: auth?.banned_until ?? null,
     emailConfirmed: !!auth?.email_confirmed_at,
     deletedAt: r.deleted_at ?? null,
+    phoneVerified: !!r.phone_verified_at,
+    emailVerified: !!r.email_verified_at,
+    baleVerified: !!r.bale_verified_at,
   }
 }
 
@@ -187,6 +191,12 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
       const toProjects = (product: ProductKey, rows: { id: string; name: string }[] | null): UcProject[] => (rows ?? []).map((r) => ({ product, id: r.id, name: r.name }))
       const toMembers = (product: ProductKey, rows: { project_id: string; user_id: string; role: string }[] | null): Membership[] =>
         (rows ?? []).map((r) => ({ product, projectId: r.project_id, userId: r.user_id, role: r.role }))
+      // national id and birth date (security/007): their own table, which only the admin reads in full
+      void supabase.from('sec_identity').select('user_id, national_id, birth_date').then(({ data, error }) => {
+        if (error) return
+        const byId = new Map(((data ?? []) as { user_id: string; national_id: string | null; birth_date: string | null }[]).map((r) => [r.user_id, r]))
+        set({ users: get().users.map((u) => ({ ...u, nationalId: byId.get(u.id)?.national_id ?? null, birthDate: byId.get(u.id)?.birth_date ?? null })) })
+      })
       set({
         users: ((profiles.data ?? []) as ProfileRow[]).map((r) => userFromRow(r, authById.get(r.id))),
         authInfoAvailable: !authInfo.error,

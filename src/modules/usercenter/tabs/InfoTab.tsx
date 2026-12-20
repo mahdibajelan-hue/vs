@@ -167,6 +167,11 @@ export function InfoTab({ user, editing, setEditing, onPassword, onStatus }: { u
             <Row label="آخرین ورود">{authInfoAvailable ? <span title={fmtDateTime(user.lastSignInAt)}>{user.lastSignInAt ? `${relTime(user.lastSignInAt)} — ${fmtDateTime(user.lastSignInAt)}` : 'هنوز وارد نشده'}</span> : <span style={{ color: 'var(--uc-muted)' }}>در دسترس نیست</span>}</Row>
             <Row label="ایمیل"><span className="inline-flex items-center gap-1.5">{user.emailConfirmed ? <Badge tone="ok"><BadgeCheck size={11} /> تأیید شده</Badge> : <Badge tone="warn"><Mail size={11} /> تأیید نشده</Badge>}</span></Row>
             <Row label="تکمیل پروفایل">{user.profileCompleted ? <Badge tone="ok">تکمیل شده</Badge> : <Badge tone="warn">هنوز تکمیل نکرده</Badge>}</Row>
+            {user.nationalId !== undefined && <>
+              <Row label="کد ملی">{user.nationalId ? <span dir="ltr">{user.nationalId}</span> : <Badge tone="warn">ثبت نشده</Badge>}</Row>
+              <Row label="تاریخ تولد">{user.birthDate ? fmtDate(user.birthDate) : <Badge tone="warn">ثبت نشده</Badge>}</Row>
+              <Row label="راه‌های تأییدشده">{[user.baleVerified && 'بله', user.phoneVerified && 'تلفن همراه', user.emailVerified && 'ایمیل'].filter(Boolean).join('، ') || <Badge tone="warn">هیچ راهی تأیید نشده</Badge>}</Row>
+            </>}
           </dl>
         </Section>
       </div>

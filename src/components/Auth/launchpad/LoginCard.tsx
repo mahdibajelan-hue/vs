@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { BadgeCheck, Check, Eye, EyeOff, KeyRound, Loader2, Mail } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
+import { ForgotPassword } from '../account/ForgotPassword'
 
 type Status = 'idle' | 'submitting' | 'success' | 'error'
 
@@ -19,6 +20,7 @@ export function LoginCard() {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState('')
   const [dismissed, setDismissed] = useState(false)
+  const [forgot, setForgot] = useState(false)
 
   if (dismissed) return null
 
@@ -53,7 +55,9 @@ export function LoginCard() {
         animationDelay: '40ms',
       }}
     >
-      {status === 'success' ? (
+      {forgot ? (
+        <ForgotPassword onBack={() => setForgot(false)} onDone={(id) => { setForgot(false); if (id) setEmail(id); setPassword(''); setError('') }} />
+      ) : status === 'success' ? (
         <div className="flex flex-col items-center gap-2 py-3 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-full bg-green-500/15 text-green-400">
             <Check size={22} className="auth-success-check" />
@@ -117,6 +121,7 @@ export function LoginCard() {
               </div>
             </label>
             {error && <p className="text-xs text-red-400">{error}</p>}
+            <button type="button" className="fp-link -mt-1" onClick={() => { setForgot(true); setError('') }}>رمز عبور را فراموش کرده‌اید؟</button>
             <button
               onClick={submit}
               disabled={status === 'submitting'}
