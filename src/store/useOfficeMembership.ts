@@ -2,18 +2,20 @@ import { create } from 'zustand'
 import { supabase } from '../lib/supabaseClient'
 
 /**
- * Whether the office tile («سامانه هوشمند مدیریت دفاتر و صورت‌جلسات») shows for the signed-in user. Since «جلسات من»
- * every user has his own meetings there, so the tile shows to everyone signed in; `office` says whether he is also one of
- * the executive's office (the executive, an office manager, or a system admin). The data itself is closed by RLS either way.
+ * Whether the office tile («سامانه هوشمند مدیریت دفاتر و صورت‌جلسات») shows for the signed-in user: the executive's
+ * office, the unit heads the executive named («جلسات من» and writing minutes), and anyone who takes part in minutes
+ * (to read, sign or carry out resolutions). The data itself is closed by RLS either way. Asked once per sign-in.
  */
-export const useOfficeMembership = create<{ member: boolean; office: boolean; askedFor: string | null; check: (userId: string) => Promise<void> }>()((set, get) => ({
+export const useOfficeMembership = create<{ member: boolean; askedFor: string | null; check: (userId: string) => Promise<void> }>()((set, get) => ({
   member: false,
-  office: false,
   askedFor: null,
   check: async (userId) => {
     if (get().askedFor === userId) return
-    set({ askedFor: userId, member: !!userId })
+    set({ askedFor: userId })
     const { data, error } = await supabase.rpc('ofc_role')
-    set({ office: !error && !!data })
+    if (!error && data) { set({ member: true }); return }
+    // ofc_mn_access covers the unit heads (they may write minutes) and the minutes' participants and action owners
+    const mn = await supabase.rpc('ofc_mn_access')
+    set({ member: !mn.error && !!mn.data })
   },
 }))

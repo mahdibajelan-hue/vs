@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarPlus, Gavel, Link2, Loader2, MapPin, Pencil, Send, UsersRound, XCircle } from 'lucide-react'
+import { CalendarPlus, ChevronLeft, ChevronRight, Gavel, Link2, Loader2, MapPin, Pencil, Send, UsersRound, XCircle } from 'lucide-react'
+import { JALALI_MONTHS, jalaliMonthLength, jalaliToIso, toJalali } from '../../../lib/jalali'
+import { at, dayKey, weekStart } from '../lib/schedule'
 import { supabase } from '../../../lib/supabaseClient'
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
-import { dateFa, fromLocalInput, numFa, spanFa, toLocalInput } from '../lib/labels'
+import { dateFa, fromLocalInput, numFa, spanFa, timeFa, toLocalInput } from '../lib/labels'
 import { Field, Sheet } from '../components/ui'
 import { PersonPick } from '../components/PersonPick'
 import { Invitees, inviteeProblem, rowsFrom, type InviteeRow } from '../components/Invitees'
@@ -11,6 +13,9 @@ import { Invitees, inviteeProblem, rowsFrom, type InviteeRow } from '../componen
 const DURATIONS = [30, 45, 60, 90, 120, 180]
 const durFa = (m: number) => (m < 60 ? `${numFa(m)} دقیقه` : `${numFa(Math.floor(m / 60))} ساعت${m % 60 ? ` و ${numFa(m % 60)} دقیقه` : ''}`)
 
+const WEEK_FA = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه']
+type View = 'month' | 'week' | 'list'
+const narrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches
 type Role = 'owner' | 'chair' | 'secretary' | 'guest'
 const ROLE_FA: Record<Role, string> = { owner: 'برگزارکننده', chair: 'رئیس جلسه', secretary: 'دبیر جلسه', guest: 'مدعو' }
 
@@ -22,7 +27,10 @@ const ROLE_FA: Record<Role, string> = { owner: 'برگزارکننده', chair: 
 export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) => void }) {
   const st = useOfficeStore()
   const [me, setMe] = useState<string | null>(null)
-  const [open, setOpen] = useState<{ id?: string } | null>(null)
+  const [open, setOpen] = useState<{ id?: string; start?: string } | null>(null)
+  const [view, setView] = useState<View>(() => (narrow() ? 'week' : 'month'))
+  const [anchor, setAnchor] = useState(() => Date.now())
+  const [day, setDay] = useState(() => dayKey(Date.now()))
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { void supabase.auth.getUser().then(({ data }) => setMe(data.user?.id ?? null)) }, [])
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
@@ -74,6 +82,74 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
     )
   }
 
+  // the calendar: only the meetings of «جلسات من» (one's own, or those one chairs, writes or is invited to)
+  const byDay = useMemo(() => {
+    const m = new Map<string, OfcMeeting[]>()
+    for (const x of st.mine) { if (x.status === 'cancelled') continue; const k = dayKey(new Date(x.starts_at)); m.set(k, [...(m.get(k) ?? []), x]) }
+    for (const l of m.values()) l.sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+    return m
+  }, [st.mine])
+  const today = dayKey(now)
+  const step = (dir: 1 | -1) => {
+    const d = new Date(anchor)
+    if (view === 'week') d.setDate(d.getDate() + 7 * dir)
+    else { const j = toJalali(d.getFullYear(), d.getMonth() + 1, d.getDate()); const idx = j.jm - 1 + dir; d.setTime(at(jalaliToIso(j.jy + Math.floor(idx / 12), ((idx % 12) + 12) % 12 + 1, 1), 9 * 60)) }
+    setAnchor(d.getTime())
+  }
+  const title = (() => {
+    const a = new Date(anchor), j = toJalali(a.getFullYear(), a.getMonth() + 1, a.getDate())
+    if (view === 'month') return `${JALALI_MONTHS[j.jm - 1]} ${numFa(j.jy)}`
+    const ws = weekStart(anchor), we = new Date(ws); we.setDate(ws.getDate() + 6)
+    const s0 = toJalali(ws.getFullYear(), ws.getMonth() + 1, ws.getDate()), s1 = toJalali(we.getFullYear(), we.getMonth() + 1, we.getDate())
+    return s0.jm === s1.jm ? `${numFa(s0.jd)} تا ${numFa(s1.jd)} ${JALALI_MONTHS[s1.jm - 1]}` : `${numFa(s0.jd)} ${JALALI_MONTHS[s0.jm - 1]} تا ${numFa(s1.jd)} ${JALALI_MONTHS[s1.jm - 1]}`
+  })()
+  const pickDay = (d: string) => setDay(d)
+  const newOn = (d: string) => setOpen({ start: `${d}T10:00` })
+  const ev = (m: OfcMeeting) => (
+    <span key={m.id} className={`ofc-month-ev is-${m.status} is-${roleOf(m)}`} style={{ ['--c' as string]: roleOf(m) === 'guest' ? 'var(--ofc-sky)' : 'var(--ofc-accent)' }}>
+      {m.all_day ? '' : `${timeFa(m.starts_at)} `}{m.title}
+    </span>
+  )
+  const calendar = () => {
+    if (view === 'month') {
+      const a = new Date(anchor), j = toJalali(a.getFullYear(), a.getMonth() + 1, a.getDate())
+      const first = jalaliToIso(j.jy, j.jm, 1), lead = (new Date(at(first, 0)).getDay() + 1) % 7
+      const cells = [...Array(lead).fill(null), ...Array.from({ length: jalaliMonthLength(j.jy, j.jm) }, (_, i) => jalaliToIso(j.jy, j.jm, i + 1))]
+      return (
+        <div className="ofc-month">
+          {WEEK_FA.map((w) => <span key={w} className="ofc-month-w">{w}</span>)}
+          {cells.map((d, i) => {
+            if (!d) return <span key={`x${i}`} className="ofc-month-c is-empty" />
+            const list = byDay.get(d) ?? []
+            return (
+              <button key={d} type="button" className={`ofc-month-c ${d === today ? 'is-today' : ''} ${d === day ? 'is-picked' : ''}`} onClick={() => pickDay(d)} aria-pressed={d === day} aria-label={`${dateFa(d)} · ${numFa(list.length)} جلسه`}>
+                <b>{numFa(i - lead + 1)}</b>
+                {list.slice(0, 3).map(ev)}
+                {list.length > 3 && <small>+{numFa(list.length - 3)}</small>}
+              </button>
+            )
+          })}
+        </div>
+      )
+    }
+    const ws = weekStart(anchor)
+    const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(ws); d.setDate(ws.getDate() + i); return dayKey(d) })
+    return (
+      <div className="ofc-myweek">
+        {days.map((d, i) => {
+          const list = byDay.get(d) ?? []
+          return (
+            <button key={d} type="button" className={`ofc-myweek-d ${d === today ? 'is-today' : ''} ${d === day ? 'is-picked' : ''}`} onClick={() => pickDay(d)} aria-pressed={d === day}>
+              <span className="ofc-myweek-h"><b>{WEEK_FA[i]}</b><small>{dateFa(d)}</small></span>
+              {list.length ? list.map(ev) : <small className="ofc-myweek-none">—</small>}
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+  const dayList = byDay.get(day) ?? []
+
   return (
     <div className="ofc-my">
       <section className="ofc-my-head">
@@ -84,7 +160,30 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
         <button type="button" className="ofc-btn is-primary" onClick={() => setOpen({})}><CalendarPlus size={15} aria-hidden /> جلسهٔ تازه</button>
       </section>
 
-      {!st.mine.length ? (
+      <div className="ofc-toolbar">
+        <div className="ofc-seg" role="tablist" aria-label="نما">
+          {([['month', 'ماه'], ['week', 'هفته'], ['list', 'فهرست']] as [View, string][]).map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? 'is-on' : ''} onClick={() => setView(k)}>{l}</button>
+          ))}
+        </div>
+        {view !== 'list' && <div className="ofc-nav">
+          <button type="button" className="ofc-navbtn" onClick={() => step(-1)}><ChevronRight size={16} aria-hidden />{view === 'week' ? 'هفتهٔ قبل' : 'ماه قبل'}</button>
+          <b aria-live="polite">{title}</b>
+          <button type="button" className="ofc-navbtn" onClick={() => step(1)}>{view === 'week' ? 'هفتهٔ بعد' : 'ماه بعد'}<ChevronLeft size={16} aria-hidden /></button>
+          <button type="button" className="ofc-btn is-ghost" onClick={() => { setAnchor(Date.now()); setDay(today) }}>امروز</button>
+        </div>}
+      </div>
+
+      {view !== 'list' ? (
+        <>
+          {calendar()}
+          <section className="ofc-my-sec">
+            <h3>{dateFa(day)} {dayList.length > 0 && <small>{numFa(dayList.length)}</small>}</h3>
+            {dayList.length ? <ul className="ofc-my-list">{dayList.map(row)}</ul>
+              : <p className="ofc-hint">در این روز جلسه‌ای ندارید.{day >= today && <> <button type="button" className="ofc-link" onClick={() => newOn(day)}>جلسه‌ای برای این روز بگذارید</button></>}</p>}
+          </section>
+        </>
+      ) : !st.mine.length ? (
         <div className="ofc-empty">
           <b>هنوز جلسه‌ای ندارید</b>
           <p>با «جلسهٔ تازه» زمان، محل و مدعوین را بنویسید و دعوت را بفرستید. جلساتی که دیگران شما را به آن دعوت کرده‌اند هم اینجا می‌آید.</p>
@@ -109,15 +208,15 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
           )}
         </>
       )}
-      {open && <MyMeetingForm key={open.id ?? 'new'} meeting={open.id ? st.mine.find((m) => m.id === open.id) : undefined} onClose={() => setOpen(null)} />}
+      {open && <MyMeetingForm key={open.id ?? open.start ?? 'new'} meeting={open.id ? st.mine.find((m) => m.id === open.id) : undefined} start={open.start} onClose={() => setOpen(null)} />}
     </div>
   )
 }
 
 /** the form of a personal meeting: draft, or register and send the invitations; a sent one can be changed or cancelled */
-function MyMeetingForm({ meeting, onClose }: { meeting?: OfcMeeting; onClose: () => void }) {
+function MyMeetingForm({ meeting, start, onClose }: { meeting?: OfcMeeting; start?: string; onClose: () => void }) {
   const st = useOfficeStore()
-  const startDefault = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); return toLocalInput(d.toISOString()) }
+  const startDefault = () => { if (start) return start; const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); return toLocalInput(d.toISOString()) }
   const initDur = meeting ? Math.max(15, Math.round((Date.parse(meeting.ends_at) - Date.parse(meeting.starts_at)) / 60000)) : 60
   const [f, setF] = useState({
     title: meeting?.title ?? '', start: meeting ? toLocalInput(meeting.starts_at) : startDefault(), dur: initDur,

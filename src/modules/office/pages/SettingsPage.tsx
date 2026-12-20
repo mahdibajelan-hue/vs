@@ -1,3 +1,4 @@
+import { UnitHeads } from '../components/UnitHeads'
 import { useState } from 'react'
 import { Check, LayoutList, Loader2, Plus, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useOfficeStore, type OfcSettings } from '../store/useOfficeStore'
@@ -85,6 +86,8 @@ export function SettingsPage() {
           <Field label="تأیید جلسه" wide><span className="ofc-switch"><input type="checkbox" checked={f.manager_can_confirm} onChange={(e) => setF((p) => ({ ...p, manager_can_confirm: e.target.checked }))} /> مسئول دفتر هم بتواند جلسه را تأیید کند (جابه‌جایی جلسهٔ تأییدشده همچنان با مجری است)</span></Field>
         </div>
       </section>
+
+      <UnitHeads />
 
       <section className="ofc-card">
         <div className="ofc-card-head"><b>زمان کاری و قواعد</b></div>

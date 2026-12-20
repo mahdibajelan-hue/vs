@@ -99,10 +99,25 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
   const [status, setStatus] = useState('')
   const [sort, setSort] = useState<'date' | 'code'>('date')
   const [page, setPage] = useState(0)
+  const [unit, setUnit] = useState('')
+  const [proj, setProj] = useState('')
+  // each minutes is filed under the unit of whoever wrote it (the unit heads the executive named, or the office)
+  const [units, setUnits] = useState<Map<string, string>>(new Map())
+  useEffect(() => { void supabase.rpc('ofc_unit_list').then(({ data }) => setUnits(new Map(((data ?? []) as { user_id: string; unit: string }[]).map((u) => [u.user_id, u.unit])))) }, [])
+  const unitOf = (m: Minutes) => (m.created_by && units.get(m.created_by)) || 'سایر'
+  const unitCounts = useMemo(() => {
+    const c = new Map<string, number>()
+    for (const m of rows) c.set(unitOf(m), (c.get(unitOf(m)) ?? 0) + 1)
+    return [...c.entries()].sort((a, b) => (a[0] === 'دفتر مجری طرح' ? -1 : b[0] === 'دفتر مجری طرح' ? 1 : b[1] - a[1]))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, units])
+  const projOpts = useMemo(() => [...new Set(st.mProjects.filter((x) => rows.some((m) => m.id === x.minutes_id)).map((x) => x.project_id))]
+    .map((id) => ({ id, name: st.projectNames[id]?.name ?? '—' })).sort((a, b) => a.name.localeCompare(b.name, 'fa')), [st.mProjects, st.projectNames, rows])
   const PER = 25
   const name = (id: string | null, fb?: string | null) => (id ? st.directory.find((p) => p.user_id === id)?.name : null) ?? fb ?? '—'
   const projOf = (id: string) => st.mProjects.filter((x) => x.minutes_id === id).map((x) => st.projectNames[x.project_id]?.name).filter(Boolean)
-  const list = rows.filter((m) => (!status || m.status === status) && (!q || `${m.code} ${m.title} ${projOf(m.id).join(' ')} ${name(m.chair_id)} ${name(m.secretary_id)}`.includes(q.trim())))
+  const list = rows.filter((m) => (!status || m.status === status) && (!unit || unitOf(m) === unit)
+    && (!proj || (proj === '-' ? m.scope === 'general' : st.mProjects.some((x) => x.minutes_id === m.id && x.project_id === proj))) && (!q || `${m.code} ${m.title} ${projOf(m.id).join(' ')} ${name(m.chair_id)} ${name(m.secretary_id)}`.includes(q.trim())))
     .sort((a, b) => (sort === 'code' ? b.code.localeCompare(a.code) : b.held_on.localeCompare(a.held_on)))
   const shown = list.slice(page * PER, page * PER + PER)
   const copy = async (id: string) => { const nid = await st.rpc<string>('ofc_mn_copy', { p_minutes: id, p_with_open: false }); await st.load(); onOpen(nid) }
@@ -118,16 +133,23 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
   if (!rows.length) return <div className="ofc-empty"><EmptyArt icon={FileText} /><b>{empty ?? 'هنوز صورت‌جلسه‌ای ثبت نشده است'}</b><p>صورت‌جلسهٔ هر جلسه را با مصوبات آن ثبت کنید تا مصوبات نیازمند پیگیری، اقدام قابل پیگیری شوند.</p></div>
   return (
     <section className="ofc-stack">
+      {unitCounts.length > 1 && (
+        <div className="ofc-seg mn-units" role="tablist" aria-label="واحد ثبت‌کننده">
+          <button type="button" role="tab" aria-selected={!unit} className={!unit ? 'is-on' : ''} onClick={() => { setUnit(''); setPage(0) }}>همهٔ واحدها <small>{fa(rows.length)}</small></button>
+          {unitCounts.map(([u, n]) => <button key={u} type="button" role="tab" aria-selected={unit === u} className={unit === u ? 'is-on' : ''} onClick={() => { setUnit(u); setPage(0) }}>{u} <small>{fa(n)}</small></button>)}
+        </div>
+      )}
       <div className="ofc-toolbar">
         <div className="ofc-row is-wrap">
           <input className="ofc-input ofc-search" type="search" placeholder="جستجو: شماره، عنوان، پروژه، رئیس یا دبیر…" aria-label="جستجو" value={q} onChange={(e) => { setQ(e.target.value); setPage(0) }} />
           <select className="ofc-input" aria-label="وضعیت" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0) }}><option value="">همهٔ وضعیت‌ها</option>{Object.entries(M_STATUS).map(([k, v]) => <option key={k} value={k}>{v.fa}</option>)}</select>
+          <select className="ofc-input" aria-label="پروژه" value={proj} onChange={(e) => { setProj(e.target.value); setPage(0) }}><option value="">همهٔ پروژه‌ها</option><option value="-">عمومی / ستادی</option>{projOpts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <select className="ofc-input" aria-label="مرتب‌سازی" value={sort} onChange={(e) => setSort(e.target.value as 'date' | 'code')}><option value="date">جدیدترین تاریخ</option><option value="code">شماره</option></select>
         </div>
       </div>
       <div className="ofc-table-wrap">
         <table className="ofc-table mn-list">
-          <thead><tr><th>شماره</th><th>عنوان جلسه</th><th className="ofc-hide-sm">پروژه‌ها</th><th>تاریخ</th><th className="ofc-hide-sm">رئیس / دبیر</th><th className="ofc-hide-sm">نفرات</th><th>مصوبات</th><th className="ofc-hide-sm">اقدام باز</th><th className="ofc-hide-sm">تأییدها</th><th>وضعیت</th><th aria-label="عملیات" /></tr></thead>
+          <thead><tr><th>شماره</th><th>عنوان جلسه</th><th className="ofc-hide-sm">پروژه‌ها</th><th className="ofc-hide-sm">واحد</th><th>تاریخ</th><th className="ofc-hide-sm">رئیس / دبیر</th><th className="ofc-hide-sm">نفرات</th><th>مصوبات</th><th className="ofc-hide-sm">اقدام باز</th><th className="ofc-hide-sm">تأییدها</th><th>وضعیت</th><th aria-label="عملیات" /></tr></thead>
           <tbody>{shown.map((m) => {
             const pp = st.people.filter((p) => p.minutes_id === m.id), rr = st.res.filter((r) => r.minutes_id === m.id && r.status !== 'cancelled')
             const asked = pp.filter((p) => p.sign_state !== 'none' && p.sign_state !== 'exempt'), done = asked.filter((p) => p.sign_state === 'approved' || p.sign_state === 'rejected')
@@ -137,6 +159,7 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
                 <td className="ofc-num">{fa(m.code)}</td>
                 <td><b>{m.title}</b><small>{MTYPE[m.mtype]}{m.version > 1 ? ` · نسخهٔ ${fa(m.version)}` : ''}</small></td>
                 <td className="ofc-hide-sm"><small>{m.scope === 'general' ? 'عمومی / ستادی' : projOf(m.id).join('، ') || '—'}</small></td>
+                <td className="ofc-hide-sm"><small>{unitOf(m)}</small></td>
                 <td className="ofc-num">{formatJalaliFa(m.held_on)}</td>
                 <td className="ofc-hide-sm">{name(m.chair_id, m.chair_name)}<small>{name(m.secretary_id, m.secretary_name)}</small></td>
                 <td className="ofc-hide-sm ofc-num">{fa(pp.length)}</td>

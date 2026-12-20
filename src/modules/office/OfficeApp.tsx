@@ -88,8 +88,9 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
   const role = st.role
   // people outside the office reach «جلسات من» and «صورت‌جلسات و مصوبات» (what they may see is decided by the database)
   const minutesOnly = st.loaded && !role
-  const nav = minutesOnly ? NAV.filter((n) => n.key === 'mine' || n.key === 'minutes') : NAV
-  const shown: Tab = minutesOnly && tab !== 'minutes' ? 'mine' : tab
+  // «جلسات من» only for those allowed to set up meetings (the office and the unit heads)
+  const nav = (minutesOnly ? NAV.filter((n) => n.key === 'mine' || n.key === 'minutes') : NAV).filter((n) => n.key !== 'mine' || st.canOwn)
+  const shown: Tab = minutesOnly ? (tab === 'mine' && st.canOwn ? 'mine' : st.canOwn && tab !== 'minutes' ? 'mine' : 'minutes') : tab === 'mine' && !st.canOwn ? 'dash' : tab
   return (
     <div className="ofc" dir="rtl" data-tab={shown}>
       <header className="ofc-top">

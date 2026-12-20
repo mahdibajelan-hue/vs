@@ -112,6 +112,8 @@ interface OfficeState {
   meetings: OfcMeeting[]
   /** «جلسات من»: personal meetings I set up, chair or am invited to */
   mine: OfcMeeting[]
+  /** may set up his own meetings (the office, system admins and the unit heads the executive named) */
+  canOwn: boolean
   items: OfcItem[]
   missions: MissionLite[]
   people: Person[]
@@ -160,7 +162,7 @@ let syncTimer: ReturnType<typeof setTimeout> | null = null
 
 export const useOfficeStore = create<OfficeState>()((set, get) => ({
   loaded: false, loading: false, error: null, role: null, settings: null,
-  requests: [], meetings: [], mine: [], items: [], missions: [], people: [], committees: [], projects: [], directory: [], invites: [], botName: '', gcal: false,
+  requests: [], meetings: [], mine: [], canOwn: false, items: [], missions: [], people: [], committees: [], projects: [], directory: [], invites: [], botName: '', gcal: false,
 
   load: async () => {
     set({ loading: true, error: null })
@@ -168,6 +170,7 @@ export const useOfficeStore = create<OfficeState>()((set, get) => ({
       const role = await supabase.rpc('ofc_role')
       if (role.error) throw role.error
       const r = (role.data as OfficeRole | null) ?? null
+      void supabase.rpc('ofc_can_own_meetings').then(({ data }) => set({ canOwn: !!data }))
       if (!r) {
         // outside the office: only «جلسات من» (and the minutes, which read their own store)
         void supabase.functions.invoke('office-bot', { body: { action: 'status' } }).then(({ data }) => set({ botName: String((data as { bot?: string } | null)?.bot ?? '') })).catch(() => undefined)
