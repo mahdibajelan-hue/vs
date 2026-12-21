@@ -30,6 +30,13 @@
       "source": "emilkowalski/skill",
       "sourceType": "github"
     },
+    "auth-implementation-patterns": {
+      "commit": "9b7e23a38c2224c4e5d04bcda73b690a529f9e97",
+      "computedHash": "c53f2130133d8e4f36ee586442d4aefd92fb356a205ee1e48c4a86f7911cbe56",
+      "skillPath": "plugins/developer-essentials/skills/auth-implementation-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
     "brandkit": {
       "computedHash": "c89a5763a53a705a6fb3a3af83796b10d2aa05faf7b8b8fe1db0589c454ba80e",
       "skillPath": "skills/brandkit/SKILL.md",
