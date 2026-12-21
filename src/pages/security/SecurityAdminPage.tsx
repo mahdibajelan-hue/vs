@@ -12,6 +12,8 @@ interface Settings {
   sms_uses: { login_otp?: boolean; sign_otp?: boolean; meeting_confirmed?: boolean; meeting_reminder?: boolean; issue_alerts?: boolean; account_otp?: boolean }; sms_reminder_minutes: number
   /** account verification and password recovery (security/007; missing before it) */
   otp_bale?: boolean; otp_email?: boolean; require_identity?: boolean; require_contact?: boolean
+  /** security/009: the password reset asks for the national id and birth date too */
+  reset_identity?: boolean
   sms_templates?: { otp?: number; meeting_confirmed?: number; meeting_reminder?: number }
 }
 interface LogRow { id: number; at: string; phone: string; kind: string; body: string; provider: string; ok: boolean; error: string | null; via: string | null; provider_ref: string | null; delivery: number | null }
@@ -121,6 +123,7 @@ export function SecurityAdminPage() {
           <h3><UserCheck size={16} aria-hidden /> تأیید حساب کاربران و بازیابی رمز</h3>
           <label className="sec-switch"><input type="checkbox" checked={!!s.require_identity} onChange={(e) => set('require_identity', e.target.checked)} /><span>بدون کد ملی و تاریخ تولد، کسی وارد سامانه نشود</span></label>
           <label className="sec-switch"><input type="checkbox" checked={!!s.require_contact} onChange={(e) => set('require_contact', e.target.checked)} /><span>بدون تأیید دست‌کم یک راه ارتباطی (از راه‌های روشن زیر) کسی وارد سامانه نشود</span></label>
+          {s.reset_identity !== undefined && <label className="sec-switch"><input type="checkbox" checked={!!s.reset_identity} onChange={(e) => set('reset_identity', e.target.checked)} /><span>برای بازیابی رمز، کد ملی و تاریخ تولد هم پرسیده و با حساب سنجیده شود</span></label>}
           <p className="sec-hint">راه‌های فرستادن کد یک‌بارمصرف (هر کد همان راهی را تأیید می‌کند که با آن رسیده؛ رمز فراموش‌شده هم از راه‌های تأییدشده بازیابی می‌شود):</p>
           <div className="sec-uses">
             <label><input type="checkbox" checked={!!s.otp_bale} onChange={(e) => set('otp_bale', e.target.checked)} /> پیام‌رسان بله (ربات سامانه)</label>

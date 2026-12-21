@@ -103,3 +103,4 @@ supabase/security/008_reset_by_phone.sql
 supabase/office/017_final_minutes_pdf.sql
 supabase/bale/002_greetings.sql
 supabase/bale/003_link_is_proof.sql
+supabase/security/009_identity_unified.sql

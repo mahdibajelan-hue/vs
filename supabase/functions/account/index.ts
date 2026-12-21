@@ -13,8 +13,9 @@
 //     send   {channel}           a code to prove one's own Bale / phone / email
 //     check  {channel, code}     a match marks that channel proven
 //   without signing in (the forgotten-password page; answers never say whether an account exists):
-//     reset_send   {id, channel}             id = the sign-in email or the mobile number
-//     reset_verify {id, code, password}      sets the new password
+//     reset_send   {id, channel, nationalId, birthDate}   id = the sign-in email or the mobile number; the national id
+//                                                         and birth date (yyyy-mm-dd) must be the account's own
+//     reset_verify {id, code, password, nationalId, birthDate}   sets the new password
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6.9.16'
 import { dispatch, normPhone } from '../sms/send.ts'
@@ -127,8 +128,21 @@ Deno.serve(async (req) => {
         uids = all.filter((r) => channel === 'email' || (channel === 'bale' ? r.bale : r.sms)).map((r) => r.user_id).slice(0, 3)
         console.log(`account reset by phone: ${all.length} account(s), ${uids.length} with ${channel} proven`)
       }
+      // the national id and birth date given must be this account's own (sec_identity), unless the admin turned it off
+      if (s?.reset_identity !== false) {
+        const nid = digits(body.nationalId).replace(/\D/g, '')
+        const birth = /^\d{4}-\d{2}-\d{2}$/.test(String(body.birthDate ?? '')) ? String(body.birthDate) : ''
+        if (nid.length !== 10 || !birth) return json({ error: 'identity_required' }, 400)
+        const kept: string[] = []
+        for (const u of uids) {
+          const { data: ok } = await db.rpc('sec_identity_matches', { p_user: u, p_national: nid, p_birth: birth })
+          if (ok) kept.push(u)
+        }
+        if (kept.length !== uids.length) console.log(`account reset: ${uids.length - kept.length} of ${uids.length} account(s) refused, national id or birth date not theirs`)
+        uids = kept
+      }
       if (body.action === 'reset_send') {
-        // the same answer whether or not there is such an account, or the channel is proven for it
+        // the same answer whether or not there is such an account, the identity is right, or the channel is proven for it
         for (const uid of uids) {
           const t = await targetOf(uid, channel, true)
           if (!t) continue

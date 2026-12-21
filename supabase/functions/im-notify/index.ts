@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
 
   const neda = !!(env.BALE_BOT_TOKEN ?? '').trim()
   const baleToken = ((env.BALE_BOT_TOKEN || env.IM_BALE_BOT_TOKEN) ?? '').trim()
-  const baleBot = neda ? await botUsername(baleToken, env.BALE_BOT_USERNAME || 'igedc_mission_bot') : (env.IM_BALE_BOT_USERNAME ?? '').trim().replace(/^@/, '')
+  const baleBot = neda ? await botUsername(baleToken, env.BALE_BOT_USERNAME || 'igdc_mission_bot') : (env.IM_BALE_BOT_USERNAME ?? '').trim().replace(/^@/, '')
   const legacyToken = neda && (env.IM_BALE_BOT_TOKEN ?? '').trim() && env.IM_BALE_BOT_TOKEN!.trim() !== baleToken ? env.IM_BALE_BOT_TOKEN!.trim() : ''
   async function bale(method: string, payload: Record<string, unknown>, tok = baleToken) {
     const r = await fetch(`https://tapi.bale.ai/bot${tok}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })

@@ -3,7 +3,7 @@ import { chatName, faDate, isBareStart, issueMessage, startCode, TICKET_GREETING
 
 // the link code after /start (case-folded); anything else is not a link
 assert.equal(startCode('/start ab12cd34ef'), 'ab12cd34ef')
-assert.equal(startCode('/start@igedc_mission_bot AB12CD34EF'), 'ab12cd34ef')
+assert.equal(startCode('/start@igdc_mission_bot AB12CD34EF'), 'ab12cd34ef')
 assert.equal(startCode('/start'), null)
 assert.equal(startCode('/start ab'), null, 'too short')
 assert.equal(startCode('hello /start ab12cd34ef'), null)

@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
   const env = Deno.env.toObject()
   const token = env.BALE_BOT_TOKEN ?? ''
   // the bot's real username, from Bale itself (the links must name the bot that exists)
-  const bot = await botUsername(token, env.BALE_BOT_USERNAME || 'igedc_mission_bot')
+  const bot = await botUsername(token, env.BALE_BOT_USERNAME || 'igdc_mission_bot')
   const api = (m: string) => `https://tapi.bale.ai/bot${token}/${m}`
   let body: Record<string, unknown> = {}
   try { body = await req.json() } catch { /* empty */ }

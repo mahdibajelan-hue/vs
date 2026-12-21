@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Check, KeyRound, Loader2, Mail, MessageCircle, Send, Smartphone } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
-import { account, CHANNEL_FA, type Channel } from '../../../lib/account'
+import { account, CHANNEL_FA, nationalIdOk, type Channel } from '../../../lib/account'
 import { PasswordField } from '../AuthGate'
+import { JalaliDateInput } from '../../common/JalaliDateInput'
 
 const ICON = { bale: MessageCircle, sms: Smartphone, email: Mail } as const
 
 /**
- * «فراموشی رمز عبور»: the sign-in email or mobile number, the way to receive the code (only ways the person proved
- * before; email is always the sign-in address itself), then the code and a new password. The answers never say whether
- * such an account exists.
+ * «فراموشی رمز عبور»: the sign-in email or mobile number with the person's national id and birth date (they must be the
+ * account's own), the way to receive the code (only ways the person proved before; email is always the sign-in address
+ * itself), then the code and a new password. The answers never say whether such an account exists or what did not match.
  */
 export function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: (id: string) => void }) {
-  const [on, setOn] = useState<Record<Channel, boolean> | null>(null)
+  const [on, setOn] = useState<(Record<Channel, boolean> & { identity?: boolean }) | null>(null)
   const [id, setId] = useState('')
+  const [nid, setNid] = useState('')
+  const [birth, setBirth] = useState('')
   const [ch, setCh] = useState<Channel | null>(null)
   const [step, setStep] = useState<'ask' | 'code' | 'done'>('ask')
   const [code, setCode] = useState('')
@@ -23,18 +26,21 @@ export function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone:
   const [err, setErr] = useState('')
   useEffect(() => {
     void supabase.rpc('sec_reset_channels').then(({ data }) => {
-      const c = (data ?? { bale: false, sms: false, email: false }) as Record<Channel, boolean>
+      const c = (data ?? { bale: false, sms: false, email: false }) as Record<Channel, boolean> & { identity?: boolean }
       setOn(c); setCh((['bale', 'sms', 'email'] as Channel[]).find((k) => c[k]) ?? null)
     })
   }, [])
   const any = on && (on.bale || on.sms || on.email)
+  const askId = on?.identity !== false
 
   const send = async () => {
     setErr('')
     if (id.trim().length < 5) { setErr('ایمیل ورود یا شمارهٔ همراه خود را بنویسید.'); return }
+    if (askId && !nationalIdOk(nid)) { setErr('کد ملی درست نیست؛ ۱۰ رقم آن را بنویسید.'); return }
+    if (askId && !birth) { setErr('تاریخ تولد خود را انتخاب کنید.'); return }
     if (!ch) return
     setBusy(true)
-    try { await account({ action: 'reset_send', id: id.trim(), channel: ch }); setStep('code'); setCode('') } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    try { await account({ action: 'reset_send', id: id.trim(), channel: ch, nationalId: nid, birthDate: birth }); setStep('code'); setCode('') } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
   const reset = async () => {
     setErr('')
@@ -42,7 +48,7 @@ export function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone:
     if (pw.length < 8) { setErr('رمز عبور تازه دست‌کم ۸ نویسه باشد.'); return }
     if (pw !== pw2) { setErr('رمز عبور و تکرار آن یکسان نیستند.'); return }
     setBusy(true)
-    try { await account({ action: 'reset_verify', id: id.trim(), channel: ch, code, password: pw }); setStep('done') } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    try { await account({ action: 'reset_verify', id: id.trim(), channel: ch, code, password: pw, nationalId: nid, birthDate: birth }); setStep('done') } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
 
   return (
@@ -65,6 +71,16 @@ export function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone:
               <span className="mb-1 block lc-label text-xs">ایمیل ورود یا شمارهٔ همراه</span>
               <input className="input" dir="ltr" value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="person@example.com / 09xxxxxxxxx" autoFocus />
             </label>
+            {askId && <div className="fp-id">
+              <label className="block">
+                <span className="mb-1 block lc-label text-xs">کد ملی</span>
+                <input className="input" dir="ltr" inputMode="numeric" maxLength={10} value={nid} onChange={(e) => setNid(e.target.value.replace(/[^\d۰-۹٠-٩]/g, ''))} placeholder="۱۰ رقم" autoComplete="off" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block lc-label text-xs">تاریخ تولد</span>
+                <JalaliDateInput value={birth} onChange={setBirth} />
+              </label>
+            </div>}
             <fieldset>
               <legend className="mb-1 lc-label text-xs">کد را از کجا بگیرید؟</legend>
               <div className="fp-ch">
@@ -80,7 +96,7 @@ export function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone:
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="lc-label text-xs leading-6">اگر حسابی با این مشخصات باشد و {ch && CHANNEL_FA[ch]} آن تأیید شده باشد، کد ۶ رقمی برایش فرستاده شد (تا ۱۰ دقیقه معتبر است).</p>
+            <p className="lc-label text-xs leading-6">اگر حسابی با این مشخصات{askId ? '، کد ملی و تاریخ تولد' : ''} باشد و {ch && CHANNEL_FA[ch]} آن تأیید شده باشد، کد ۶ رقمی برایش فرستاده شد (تا ۱۰ دقیقه معتبر است).</p>
             <label className="block">
               <span className="mb-1 block lc-label text-xs">کد</span>
               <input className="input text-center tracking-[.4em]" dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d۰-۹]/g, ''))} placeholder="------" autoFocus />

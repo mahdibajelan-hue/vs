@@ -2296,6 +2296,8 @@ select option {
 .fp-link:focus-visible, .fp-ch button:focus-visible, .fp-primary:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
 .fp-primary { display: flex; width: 100%; align-items: center; justify-content: center; gap: .5rem; border: 0; border-radius: .75rem; padding: .625rem 1.25rem; font-size: .875rem; font-weight: 700; color: #000; cursor: pointer; background: linear-gradient(90deg, var(--radar-green), var(--radar-cyan)); transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .fp-primary:active:not(:disabled) { transform: scale(.98); } .fp-primary:disabled { opacity: .6; cursor: not-allowed; }
+.fp-id { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+@media (max-width: 380px) { .fp-id { grid-template-columns: minmax(0, 1fr); } }
 .fp-ch { display: grid; gap: .35rem; }
 .fp-ch button { display: flex; align-items: center; gap: .45rem; padding: .55rem .7rem; border-radius: .65rem; border: 1px solid rgba(148, 163, 184, .3); background: rgba(255, 255, 255, .03); color: #e2e8f0; font-size: 12.5px; cursor: pointer; text-align: right; transition: background-color 150ms ease, border-color 150ms ease; }
 .fp-ch button.is-on { border-color: var(--radar-cyan); background: rgba(56, 189, 248, .12); color: #fff; font-weight: 700; }
