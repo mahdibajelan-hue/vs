@@ -26,6 +26,7 @@
 // taps «شروع»; «bale_link» — and every «dispatch» — reads the pending «/start <code>» messages and stores the chat.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { botUsername } from '../bale-bot/botName.ts'
 import { dispatch as smsDispatch, normPhone } from '../sms/send.ts'
 import { BALE_BAD_CODE, BALE_HOW, BALE_LINKED, BALE_NOT_READ, baleMessages, chatName, type AlertCtx, EXTERNAL_CHANNELS, isBareStart, messengerByBale, outcomeOf, providerFor, startCode, type BaleUpdate, type Channel } from './logic.ts'
 
@@ -43,7 +44,7 @@ Deno.serve(async (req) => {
 
   const neda = !!(env.BALE_BOT_TOKEN ?? '').trim()
   const baleToken = ((env.BALE_BOT_TOKEN || env.IM_BALE_BOT_TOKEN) ?? '').trim()
-  const baleBot = (neda ? env.BALE_BOT_USERNAME || 'igedc_mission_bot' : env.IM_BALE_BOT_USERNAME ?? '').trim().replace(/^@/, '')
+  const baleBot = neda ? await botUsername(baleToken, env.BALE_BOT_USERNAME || 'igedc_mission_bot') : (env.IM_BALE_BOT_USERNAME ?? '').trim().replace(/^@/, '')
   const legacyToken = neda && (env.IM_BALE_BOT_TOKEN ?? '').trim() && env.IM_BALE_BOT_TOKEN!.trim() !== baleToken ? env.IM_BALE_BOT_TOKEN!.trim() : ''
   async function bale(method: string, payload: Record<string, unknown>, tok = baleToken) {
     const r = await fetch(`https://tapi.bale.ai/bot${tok}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })

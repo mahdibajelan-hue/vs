@@ -57,3 +57,17 @@ console.log('missions bale bot: all assertions passed')
   assert.ok(remindOnlyReply('').includes('برنامهٔ بازدید'))
   console.log('bale visit plan ok')
 }
+
+// linking without «/start»: the app's code on its own, and the person's own shared number
+{
+  const { bareCode, ownContact, linkKeyboard } = await import('../../../../supabase/functions/bale-bot/logic.ts')
+  assert.equal(bareCode('94b3bb135a'), '94b3bb135a')
+  assert.equal(bareCode(' 94B3BB135A '), '94b3bb135a')
+  assert.equal(bareCode('09122189488'), null, 'a phone number is not a code')
+  assert.equal(bareCode('سلام'), null)
+  assert.equal(bareCode('abcdefghij'), null, 'letters only: an ordinary word')
+  assert.equal(ownContact({ from: { id: 7 }, contact: { user_id: 7, phone_number: '+989122189488' } }), '+989122189488')
+  assert.equal(ownContact({ from: { id: 7 }, contact: { user_id: 8, phone_number: '+989122189488' } }), null, 'a forwarded card of someone else')
+  assert.equal(ownContact({ from: { id: 7 }, contact: { phone_number: '+989122189488' } }), null, 'no owner: not trusted')
+  assert.equal(linkKeyboard().keyboard[0][0].request_contact, true)
+}

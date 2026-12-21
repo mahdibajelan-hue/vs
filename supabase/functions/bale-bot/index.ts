@@ -5,7 +5,7 @@
 //
 //   BALE_BOT_TOKEN      the bot's token from @botfather in Bale — set on the server with
 //                       deploy/server/function-secret.sh BALE_BOT_TOKEN (never stored in the database or the code)
-//   BALE_BOT_USERNAME   optional, default igedc_mission_bot
+//   BALE_BOT_USERNAME   optional fallback; the username is asked from Bale (getMe)
 //
 // Actions (POST JSON, signed-in user): status · link · test · send_photo {missionId, image, caption, to?: user ids, ticketId?, greet?} · notify_issue {requestId}
 //   · greet_test {key, textId?} · greet_now {key} (system admin; «تبریک‌ها»)
@@ -18,8 +18,9 @@
 // calls «link»; every pending «/start <code>» is matched to its one-time code (ms_bale_new_code) and the updates are confirmed.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { chatName, isBareStart, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
+import { bareCode, chatName, isBareStart, linkKeyboard, ownContact, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
 import { runGreetings, trialGreeting } from './greetRun.ts'
+import { botUsername } from './botName.ts'
 import { inviteToken, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
@@ -31,7 +32,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   const env = Deno.env.toObject()
   const token = env.BALE_BOT_TOKEN ?? ''
-  const bot = env.BALE_BOT_USERNAME || 'igedc_mission_bot'
+  // the bot's real username, from Bale itself (the links must name the bot that exists)
+  const bot = await botUsername(token, env.BALE_BOT_USERNAME || 'igedc_mission_bot')
   const api = (m: string) => `https://tapi.bale.ai/bot${token}/${m}`
   let body: Record<string, unknown> = {}
   try { body = await req.json() } catch { /* empty */ }
@@ -276,6 +278,16 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx, handOver: HandOver) 
     return !!step && step !== 'idle' && step !== 'menu'
   }
 
+  /** link a chat to a Farin user: the link itself proves their Bale (and a shared own number proves the phone) */
+  async function linkChat(uid: string, chat: { id: number; first_name?: string; last_name?: string; username?: string }, byPhone = false) {
+    await db.from('ms_bale_links').delete().eq('chat_id', chat.id).neq('user_id', uid)
+    await db.from('ms_bale_links').upsert({ user_id: uid, chat_id: chat.id, bale_name: chatName(chat), linked_at: new Date().toISOString() })
+    const now = new Date().toISOString()
+    await db.from('profiles').update(byPhone ? { bale_verified_at: now, phone_verified_at: now } : { bale_verified_at: now }).eq('id', uid)
+    const { data: p } = await db.from('profiles').select('full_name').eq('id', uid).maybeSingle()
+    await send(chat.id, `✅ حساب بلهٔ شما به فرین وصل شد. به سامانه برگردید؛ صفحه خودش باز می‌شود.\n\n${welcome(String(p?.full_name ?? '').split(/\s+/)[0] ?? '')}`, await menuFor(uid)).catch(() => undefined)
+  }
+
   /** one update: what is the office's goes to the office; links, «ندا» buttons and the menu are answered here */
   async function route(up: BaleUpdate & { callback_query?: { id: string; data?: string; message?: { chat?: { id: number } } }; message?: { contact?: unknown } }): Promise<void> {
     ctx.kind = 'reply'; ctx.ref = null
@@ -289,25 +301,40 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx, handOver: HandOver) 
     const text = (msg?.text ?? '').trim()
     // a personal meeting invitation link belongs to the office
     if (inviteToken(text)) { await handOver('office-bot', { action: 'update', update: up }); return }
-    const code = startCode(text)
+    const code = startCode(text) ?? (await userOfChat(chat.id) ? null : bareCode(text))
     if (code) {
       const { data: c } = await db.from('ms_bale_codes').select('user_id, created_at, expires_at').eq('code', code).maybeSingle()
       const live = c && (c.expires_at ? Date.parse(c.expires_at as string) > Date.now() : Date.now() - Date.parse(c.created_at as string) < 30 * 60_000)
       if (live) {
-        await db.from('ms_bale_links').delete().eq('chat_id', chat.id).neq('user_id', c.user_id)
-        await db.from('ms_bale_links').upsert({ user_id: c.user_id, chat_id: chat.id, bale_name: chatName(chat), linked_at: new Date().toISOString() })
         await db.from('ms_bale_codes').delete().eq('code', code)
-        const { data: p } = await db.from('profiles').select('full_name').eq('id', c.user_id).maybeSingle()
-        await send(chat.id, `✅ حساب بلهٔ شما به فرین وصل شد.\n\n${welcome(String(p?.full_name ?? '').split(/\s+/)[0] ?? '')}`, await menuFor(c.user_id)).catch(() => undefined)
+        await linkChat(c.user_id as string, chat)
       } else {
-        await send(chat.id, 'این پیوند اتصال معتبر نیست یا منقضی شده است. در فرین، از «پروفایل من» دوباره «اتصال به بله» را بزنید.').catch(() => undefined)
+        await send(chat.id, 'این کد اتصال معتبر نیست یا منقضی شده است.\nساده‌تر: دکمهٔ «📱 اتصال با شمارهٔ همراه من» را در پایین همین صفحه بزنید.', linkKeyboard()).catch(() => undefined)
       }
+      return
+    }
+    // a Farin user not linked yet shares their own number: linked (and Bale and the phone proven) in one tap
+    const phone = ownContact(msg as never)
+    if (phone && !(await userOfChat(chat.id))) {
+      const { data: hits } = await db.rpc('sec_users_by_phone', { p_phone: phone })
+      const ids = [...new Set(((hits ?? []) as { user_id: string }[]).map((h) => h.user_id))]
+      if (ids.length === 1) { await linkChat(ids[0], chat, true); return }
+      if (ids.length > 1) {
+        await send(chat.id, 'این شماره روی بیش از یک حساب فرین ثبت است. در فرین، از «حساب من» دکمهٔ «اتصال به بله» را بزنید تا حساب درست وصل شود.').catch(() => undefined)
+        return
+      }
+      // not a Farin number: an outsider sharing their number with the office
+      await handOver('office-bot', { action: 'update', update: up })
       return
     }
     const uid = await userOfChat(chat.id)
     // someone outside Farin: the office's conversation (introduction, meeting request, message to the office)
     if (!uid) {
-      if (isBareStart(text)) await send(chat.id, 'سلام 🌿 من «ندا» هستم، پیام‌رسان سامانهٔ فرین.\nاگر کاربر فرین هستید، از «پروفایل من» در سامانه یک بار «اتصال به بله» را بزنید. برای ارتباط با دفتر مجری طرح ادامه دهید.').catch(() => undefined)
+      if (isBareStart(text)) {
+        // the start of everyone not linked yet: one button links a Farin user by their own number
+        await send(chat.id, 'سلام 🌿 من «ندا» هستم، پیام‌رسان سامانهٔ فرین.\n\nاگر کاربر فرین هستید، فقط دکمهٔ «📱 اتصال با شمارهٔ همراه من» را در پایین بزنید و «ارسال» یا «تأیید» کنید؛ حساب شما خودکار وصل می‌شود.\n(شمارهٔ همراه شما باید در پروفایل فرین ثبت باشد.)\n\nبرای ارتباط با دفتر مجری طرح هم می‌توانید پیام بنویسید.', linkKeyboard()).catch(() => undefined)
+        return
+      }
       await handOver('office-bot', { action: 'update', update: up })
       return
     }

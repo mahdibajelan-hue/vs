@@ -8,6 +8,20 @@ export function startCode(text: string | undefined): string | null {
   return m ? m[1].toLowerCase() : null
 }
 export const isBareStart = (text: string | undefined) => /^\/start(?:@\S+)?$/i.test((text ?? '').trim())
+/** a link code sent on its own (copied from the app, without «/start»): exactly the app's 10 letters and digits */
+export function bareCode(text: string | undefined): string | null {
+  const t = (text ?? '').trim().replace(/[\u200c\u200f\u200e\s]/g, '')
+  return /^[a-z0-9]{10}$/i.test(t) && /\d/.test(t) && /[a-z]/i.test(t) ? t.toLowerCase() : null
+}
+/** the button that links a Bale account by the person's own phone number (Bale shares the number it has verified) */
+export const LINK_BY_PHONE = '📱 اتصال با شمارهٔ همراه من'
+export const linkKeyboard = () => ({ keyboard: [[{ text: LINK_BY_PHONE, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true })
+/** a shared contact is the sender's own (not a forwarded card of someone else) */
+export function ownContact(msg: { from?: { id?: number }; contact?: { user_id?: number; phone_number?: string } } | undefined): string | null {
+  const c = msg?.contact
+  if (!c?.phone_number || !msg?.from?.id || Number(c.user_id) !== Number(msg.from.id)) return null
+  return c.phone_number
+}
 
 /** the display name of a Bale chat */
 export function chatName(c: { first_name?: string; last_name?: string; username?: string } | undefined): string {

@@ -19,6 +19,7 @@
 // Actions (POST JSON): tick (server timer, header x-cron-secret = IM_CRON_SECRET) · status · link · invites · test (signed-in staff).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { botUsername } from '../bale-bot/botName.ts'
 import { flushSmsOutbox } from '../sms/send.ts'
 import { agendaText, cancelCode, inviteReply, inviteToken, outboxMarkup, profileField, chatName, converse, menuChoice, menuMarkup, outboxText, setNedaUser, staffMarkup, TODAY, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
 
@@ -33,7 +34,7 @@ Deno.serve(async (req) => {
   const token = env.BALE_BOT_TOKEN || env.BALE_OFFICE_BOT_TOKEN || ''
   const legacy = neda && env.BALE_OFFICE_BOT_TOKEN && env.BALE_OFFICE_BOT_TOKEN !== env.BALE_BOT_TOKEN ? env.BALE_OFFICE_BOT_TOKEN : ''
   const api = (m: string, t = token) => `https://tapi.bale.ai/bot${t}/${m}`
-  const nedaName = env.BALE_BOT_USERNAME || 'igedc_mission_bot'
+  const nedaName = neda ? await botUsername(env.BALE_BOT_TOKEN, env.BALE_BOT_USERNAME || 'igedc_mission_bot') : (env.BALE_BOT_USERNAME || 'igedc_mission_bot')
   const nedaLink = (code?: string) => `https://ble.ir/${nedaName}${code ? `?start=${code}` : ''}`
   const POINTER = `\n\n📣 پیام‌های دفتر مجری طرح از این پس از ربات «ندا» می‌آید: ${nedaLink()}`
   let body: Record<string, unknown> = {}
