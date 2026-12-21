@@ -101,3 +101,4 @@ supabase/security/007_account_verification.sql
 supabase/bale/001_neda_one_bot.sql
 supabase/security/008_reset_by_phone.sql
 supabase/office/017_final_minutes_pdf.sql
+supabase/bale/002_greetings.sql

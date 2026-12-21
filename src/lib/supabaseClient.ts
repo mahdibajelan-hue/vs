@@ -19,7 +19,7 @@ if (!isSupabaseConfigured) {
 // tables without an `id` column (from the database catalogue): their primary key keeps a paged read in a stable order;
 // an empty list (a view without a key) leaves the read in the order asked
 const KEYS: Record<string, string[]> = {
-  sec_identity: ['user_id'], ofc_minutes_versions: ['minutes_id', 'version'], comp_inservice_raters: ['cycle_id', 'user_id'], comp_inservice_ratings: ['cycle_id', 'rater_id', 'competency_id'],
+  sec_identity: ['user_id'], neda_occasions: ['key'], neda_occasion_dates: ['occasion_key', 'jyear'], neda_greet_people: ['user_id'], ofc_minutes_versions: ['minutes_id', 'version'], comp_inservice_raters: ['cycle_id', 'user_id'], comp_inservice_ratings: ['cycle_id', 'rater_id', 'competency_id'],
   comp_job_role_config: ['job_role'], comp_module_admins: ['user_id'], comp_question_designer_scopes: ['user_id', 'section'],
   comp_role_maturity_guidance: ['job_role', 'band'], comp_self_service_retired_tokens: ['token'], ex_line_welds: ['line_id'],
   ex_settings: ['project_id'], ex_photo_picks: ['project_id', 'period', 'period_key'], wq_settings: ['project_id'], wq_joints: ['weld_id'], ex_weld_dismissals: ['project_id', 'n2'], ex_weld_file: [], ex_weld_suspects: [],

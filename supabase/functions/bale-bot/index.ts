@@ -8,6 +8,7 @@
 //   BALE_BOT_USERNAME   optional, default igedc_mission_bot
 //
 // Actions (POST JSON, signed-in user): status · link · test · send_photo {missionId, image, caption, to?: user ids, ticketId?, greet?} · notify_issue {requestId}
+//   · greet_test {key, textId?} · greet_now {key} (system admin; «تبریک‌ها»)
 //   · brief_now {missionId, kind: morning|night} (a trial of the reminder, to the caller). «status» also stores the app's
 //   address ({linkBase: …/missions/mission/plan?r=}) so reminders can link to a mission's visit plan.
 //   tick — the server's timer (header x-cron-secret = IM_CRON_SECRET): answers what was written to the bot and sends the
@@ -18,6 +19,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { chatName, isBareStart, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
+import { runGreetings, trialGreeting } from './greetRun.ts'
 import { inviteToken, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
@@ -64,9 +66,11 @@ Deno.serve(async (req) => {
       const started = Date.now()
       const reminders = await plan.scheduled()
       const notices = await plan.stageNotices().catch((e) => { console.error('bale-bot notices', e); return -1 })
+      // birthdays and occasions («تبریک‌ها»): once per person and day, after the occasion's hour
+      const greetings = await runGreetings(db, send, ctx, { limit: 40 }).catch((e) => { console.error('bale-bot greetings', e); return null })
       // the timer calls every minute: listen for most of it, so answers (the office's conversations too) go out within seconds
       const read = await plan.listen(started + Math.min(55, Math.max(3, Number(body.listenSec) || 50)) * 1000)
-      return json({ ok: true, read, reminders, notices })
+      return json({ ok: true, read, reminders, notices, greetings: greetings?.sent ?? -1 })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
   }
 
@@ -106,6 +110,18 @@ Deno.serve(async (req) => {
       ctx.kind = kind === 'night' ? 'night' : 'morning'
       const r = await plan.brief(missionId, kind, l.chat_id, true)
       return json(r)
+    }
+
+    if (body.action === 'greet_test' || body.action === 'greet_now') {
+      // «تبریک‌ها» (system admin): a trial of an occasion's text to oneself, or today's occasion to everyone now
+      const { data: admin } = await userDb.rpc('is_admin_user')
+      if (!admin) return json({ error: 'not_allowed' }, 403)
+      const key = String(body.key ?? '')
+      if (!/^[a-z0-9_]{2,40}$/.test(key)) return json({ error: 'bad_occasion' }, 400)
+      if (body.action === 'greet_now') return json(await runGreetings(db, send, ctx, { only: key, limit: 400 }))
+      const l = await linkOf(me)
+      if (!l) return json({ error: 'not_linked' }, 400)
+      return json(await trialGreeting(db, send, ctx, { userId: me, chatId: l.chat_id, key, textId: typeof body.textId === 'string' ? body.textId : undefined }))
     }
 
     if (body.action === 'test') {

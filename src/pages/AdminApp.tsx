@@ -1,6 +1,7 @@
-import { Database, Scale, ShieldCheck, Users } from 'lucide-react'
+import { Database, Gift, Scale, ShieldCheck, Users } from 'lucide-react'
 import { RolesPage } from '../modules/usercenter/pages/RolesPage'
 import { SecurityAdminPage } from './security/SecurityAdminPage'
+import { GreetingsPage } from './greetings/GreetingsPage'
 import { useAuthStore } from '../store/useAuthStore'
 import { useDeepLinkStore } from '../store/useDeepLinkStore'
 import { UserCenterApp } from '../modules/usercenter/UserCenterApp'
@@ -8,7 +9,7 @@ import { MasterDataApp } from '../modules/masterdata/MasterDataApp'
 import { ModuleHeaderActions } from '../components/common/ModuleHeaderActions'
 import { useRemembered } from '../lib/navMemory'
 
-type Tab = 'users' | 'roles' | 'masterdata' | 'security'
+type Tab = 'users' | 'roles' | 'masterdata' | 'security' | 'greetings'
 
 /**
  * Shell for the admin-gated 'admin' hub module — two tabs sharing one header/back-button:
@@ -20,7 +21,7 @@ type Tab = 'users' | 'roles' | 'masterdata' | 'security'
 export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
   const isAdmin = useAuthStore((s) => s.profile?.isAdmin ?? false)
   // «تغییر ناظران» in the supervision module lands straight on master data → that project's team
-  const [tab, setTab] = useRemembered<Tab>('tab', () => (useDeepLinkStore.getState().pending?.module === 'admin' ? 'masterdata' : 'users'), (v) => v === 'users' || v === 'roles' || v === 'masterdata' || v === 'security', 'tab')
+  const [tab, setTab] = useRemembered<Tab>('tab', () => (useDeepLinkStore.getState().pending?.module === 'admin' ? 'masterdata' : 'users'), (v) => v === 'users' || v === 'roles' || v === 'masterdata' || v === 'security' || v === 'greetings', 'tab')
 
   if (!isAdmin) {
     return (
@@ -34,19 +35,20 @@ export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => vo
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden" style={{ background: 'var(--bg-app)' }}>
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 glass-panel !rounded-none border-t-0 border-x-0 px-3 py-2.5 sm:px-4 sm:py-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-4 gap-y-1">
           <h1 className="m-0 text-[14.5px] font-extrabold">مدیریت کاربران و داده‌های پایه</h1>
-          <span className="flex items-center gap-1">
+          <span className="flex max-w-full items-center gap-1 overflow-x-auto">
           <TabButton active={tab === 'users'} icon={Users} label="افراد" onClick={() => setTab('users')} />
           <TabButton active={tab === 'roles'} icon={Scale} label="نقش‌ها و قالب‌ها" onClick={() => setTab('roles')} />
           <TabButton active={tab === 'masterdata'} icon={Database} label="داده‌های پایه" onClick={() => setTab('masterdata')} />
           <TabButton active={tab === 'security'} icon={ShieldCheck} label="امنیت و پیامک" onClick={() => setTab('security')} />
+          <TabButton active={tab === 'greetings'} icon={Gift} label="تبریک‌ها" onClick={() => setTab('greetings')} />
           </span>
         </div>
         <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />
       </header>
 
-      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'roles' ? <RolesPage /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : <MasterDataApp />}</div>
+      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'roles' ? <RolesPage /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : tab === 'greetings' ? <div className="min-h-0 flex-1 overflow-y-auto"><GreetingsPage /></div> : <MasterDataApp />}</div>
     </div>
   )
 }
@@ -55,7 +57,7 @@ function TabButton({ active, icon: Icon, label, onClick }: { active: boolean; ic
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm transition-colors ${
+      className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm transition-colors ${
         active ? 'bg-brand-500/15 text-brand-300 font-medium' : 'text-secondary hover:bg-white/5'
       }`}
     >
