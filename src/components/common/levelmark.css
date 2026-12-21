@@ -1,0 +1,9 @@
+/* the identity-level shield on a profile photo's corner: slate 1, cobalt 2, teal 3; ringed by the page so it reads on any photo */
+.lvm-wrap { position: relative; display: inline-flex; flex: none; }
+.lvm-wrap > img, .lvm-wrap > span:first-child { width: 100%; height: 100%; }
+.lvm-at { position: absolute; inset-inline-end: -3px; bottom: -3px; line-height: 0; pointer-events: auto; }
+.lvm { position: relative; display: inline-grid; place-items: center; filter: drop-shadow(0 1px 1.5px rgba(10, 16, 32, .35)); }
+.lvm svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lvm path { stroke: var(--bg-panel-solid, #fff); stroke-width: 2.2; stroke-linejoin: round; }
+.lvm.is-l1 path { fill: #6b7f96; } .lvm.is-l2 path { fill: #2f6fd6; } .lvm.is-l3 path { fill: #0e9a7c; }
+.lvm b { position: relative; color: #fff; font-weight: 900; line-height: 1; margin-top: -8%; font-family: Vazirmatn, Tahoma, sans-serif; }

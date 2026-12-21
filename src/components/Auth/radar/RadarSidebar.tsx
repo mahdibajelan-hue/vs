@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { LevelOf } from '../../common/LevelMark'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'framer-motion'
 import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Moon, Pin, PinOff, Search, Sun, X } from 'lucide-react'
 import { PROJECT_STATUS_LABEL_FA, PROJECT_STATUS_TONE, type MasterProject } from '../../../modules/masterdata/types'
@@ -252,7 +253,7 @@ export function RadarSidebar({ project, active, canSee, badgeFor, desktop, pinne
           </button>
           {user && (
             <div className="pmenu-user">
-              <span className="pmenu-avatar">{user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : <b>{user.fullName.trim().slice(0, 1)}</b>}<i aria-hidden /></span>
+              <span className="pmenu-avatar">{user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : <b>{user.fullName.trim().slice(0, 1)}</b>}<i aria-hidden /><span className="pmenu-lv"><LevelOf userId={user.id} /></span></span>
               <span className="pmenu-user-txt"><b>{user.fullName}</b><small>{user.email ?? ''}</small></span>
             </div>
           )}

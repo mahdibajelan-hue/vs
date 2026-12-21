@@ -278,3 +278,4 @@
 .pmenu.is-open .pmenu-row.is-child .pmenu-row-ico > svg { width: 15px; height: 15px; }
 .pmenu.is-open .pmenu-row.is-child::before { content: ''; position: absolute; inset-inline-start: -10px; top: -2px; bottom: 50%; width: 8px; border-inline-start: 1px solid var(--pm-line); border-bottom: 1px solid var(--pm-line); border-end-start-radius: 6px; pointer-events: none; }
 .pmenu.is-rail .pmenu-row.is-child .pmenu-row-ico::before { inset: 7px; }
+.pmenu-avatar .pmenu-lv { position: absolute; inset-inline-start: -4px; bottom: -4px; line-height: 0; }

@@ -1,4 +1,5 @@
 import { useOnline } from '../../../lib/useOnline'
+import { WithLevel } from '../../common/LevelMark'
 import { useState } from 'react'
 import { UserCircle2 } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -63,13 +64,13 @@ export function Header() {
               className="tb-user flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 py-1 pr-1 pl-2 transition-colors hover:bg-white/20"
               aria-label="حساب من"
             >
-              {currentUser?.avatarUrl ? (
+              <WithLevel userId={currentUser?.id} size={32}>{currentUser?.avatarUrl ? (
                 <img src={currentUser.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full bg-white object-cover" />
               ) : (
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white">
                   <UserCircle2 size={17} />
                 </div>
-              )}
+              )}</WithLevel>
               <span className="hidden max-w-[9rem] truncate text-xs font-bold sm:block">{currentUser?.fullName || 'کاربر'}</span>
               <span className="tb-cap sm:hidden" aria-hidden>حساب من</span>
             </button>

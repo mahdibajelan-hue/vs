@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Check, Info, X } from 'lucide-react'
 import { Modal } from '../../../components/common/Modal'
+import { WithLevel } from '../../../components/common/LevelMark'
 import { displayName, hueOf, initials } from '../lib/format'
 import { STATUS_LABEL, USER_TYPE_LABEL, type AccountStatus, type UcUser, type UserType } from '../types'
 
@@ -9,9 +10,11 @@ import { STATUS_LABEL, USER_TYPE_LABEL, type AccountStatus, type UcUser, type Us
 
 export function Avatar({ user, size = 36 }: { user: Pick<UcUser, 'fullName' | 'email' | 'avatarUrl' | 'id'>; size?: number }) {
   return (
-    <span className="uc-avatar" style={{ width: size, height: size, fontSize: size * 0.36, '--h': hueOf(user.id) } as CSSProperties} aria-hidden>
-      {user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user.fullName, user.email)}
-    </span>
+    <WithLevel userId={user.id} size={size}>
+      <span className="uc-avatar" style={{ width: size, height: size, fontSize: size * 0.36, '--h': hueOf(user.id) } as CSSProperties} aria-hidden>
+        {user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user.fullName, user.email)}
+      </span>
+    </WithLevel>
   )
 }
 

@@ -3,6 +3,7 @@ import { HelpCircle, LogOut, UserCircle2, UserCog } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { ProfileModal } from '../Auth/ProfileModal'
 import { useToolbarGuide } from './ToolbarGuide'
+import { WithLevel } from './LevelMark'
 
 /**
  * The signed-in user as every page shows them: just a photo and a name. Opening it offers:
@@ -39,20 +40,20 @@ export function UserChip({ className = '' }: { className?: string }) {
           className={`tb-user flex min-w-0 items-center gap-2 rounded-full border py-1 pr-1 pl-2.5 transition-colors hover:bg-white/5 ${className}`}
           style={{ borderColor: 'var(--border-soft)' }}
         >
-          {user.avatarUrl ? (
+          <WithLevel userId={user.id} size={28}>{user.avatarUrl ? (
             <img src={user.avatarUrl} alt="" className="h-7 w-7 shrink-0 rounded-full bg-white object-cover" />
           ) : (
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white">
               <UserCircle2 size={16} />
             </span>
-          )}
+          )}</WithLevel>
           <span className="hidden max-w-[9rem] truncate text-xs font-bold sm:block">{name}</span>
           <span className="tb-cap sm:hidden" aria-hidden>حساب من</span>
         </button>
         {menu && (
           <div className="tb-pop" style={{ width: 230 }} role="menu" dir="rtl">
             <div className="flex items-center gap-2.5 border-b px-3.5 py-3" style={{ borderColor: 'var(--border-soft)' }}>
-              {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="h-10 w-10 rounded-full bg-white object-cover" /> : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white"><UserCircle2 size={20} /></span>}
+              <WithLevel userId={user.id} size={40}>{user.avatarUrl ? <img src={user.avatarUrl} alt="" className="h-10 w-10 rounded-full bg-white object-cover" /> : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white"><UserCircle2 size={20} /></span>}</WithLevel>
               <div className="min-w-0">
                 <p className="m-0 truncate text-[13px] font-bold">{name}</p>
                 <p className="m-0 truncate text-[10.5px]" dir="ltr" style={{ color: 'var(--text-muted)', textAlign: 'right' }}>{user.email}</p>

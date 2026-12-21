@@ -109,3 +109,4 @@ supabase/esign/001_trust_center.sql
 supabase/office/019_minutes_delete_admin.sql
 supabase/esign/002_identity_levels.sql
 supabase/statements/008_financial_signature.sql
+supabase/esign/003_levels_public.sql
