@@ -1,0 +1,190 @@
+/* «احراز هویت من» — a pressure gauge for the level, a pipe for the steps. Levels: slate → cobalt → teal; amber marks
+   only the level the position needs. Surfaces and text come from the app's own light/dark tokens. */
+.idl {
+  --l1: #6b7f96; --l2: #2f6fd6; --l3: #0e9a7c; --req: #d79a2b; --bad: #d1495b;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --rule: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  --sunk: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  display: grid; gap: .9rem; color: var(--text-primary);
+}
+.idl b { font-weight: 800; }
+.idl small { color: var(--text-muted); }
+
+/* ── hero: the gauge beside the verdict */
+.idl-hero {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .4rem 1rem;
+  padding: .9rem 1rem .8rem; border-radius: 18px; border: 1px solid var(--rule); overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--l2) 12%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--sunk), transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent);
+}
+.idl-hero.is-ok { background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--l3) 14%, transparent), transparent 60%), linear-gradient(180deg, var(--sunk), transparent); }
+.idl-hero-t { display: grid; gap: .25rem; min-width: 0; }
+.idl-hero-t > small { font-size: 11.5px; letter-spacing: 0; }
+.idl-hero-t > b { font-size: 17px; line-height: 1.5; }
+.idl-hero-t p { margin: 0; font-size: 12.5px; line-height: 1.9; color: var(--text-secondary); }
+.idl-hero-t em { font-style: normal; font-weight: 800; color: var(--req); }
+.idl-note { font-size: 11.5px !important; color: var(--text-muted) !important; }
+.idl-next {
+  justify-self: start; display: inline-flex; align-items: center; gap: .45rem; margin-top: .2rem; padding: .35rem .5rem .35rem .7rem;
+  border-radius: 999px; text-decoration: none; color: inherit; font-size: 12px;
+  background: color-mix(in srgb, var(--l2) 12%, transparent); border: 1px solid color-mix(in srgb, var(--l2) 30%, transparent);
+  transition: transform 160ms var(--ease), background-color 160ms ease;
+}
+.idl-next span { color: var(--text-muted); font-size: 11px; }
+.idl-next:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .idl-next:hover { background: color-mix(in srgb, var(--l2) 18%, transparent); } }
+
+/* ── the gauge */
+.idl-gauge { display: block; overflow: visible; }
+.idl-seg { fill: none; stroke-width: 15; stroke-linecap: butt; stroke: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  transition: stroke 400ms ease; transition-delay: calc(var(--i) * 120ms + 200ms); }
+.idl-seg.is-on.is-l1 { stroke: var(--l1); } .idl-seg.is-on.is-l2 { stroke: var(--l2); } .idl-seg.is-on.is-l3 { stroke: var(--l3); }
+.idl-tick { font: 800 12px Vazirmatn, Tahoma, sans-serif; fill: var(--text-muted); text-anchor: middle; }
+.idl-tick.is-cur { fill: var(--text-primary); }
+.idl-req { fill: var(--req); stroke: var(--bg-panel-solid, #fff); stroke-width: 2; }
+.idl-needle { transform-box: view-box; transform-origin: 100px 100px; transition: transform 1100ms cubic-bezier(0.34, 1.45, 0.5, 1) 120ms; }
+.idl-needle path { fill: var(--text-primary); opacity: .88; }
+.idl-hub { fill: var(--bg-panel-solid, #fff); stroke: var(--text-primary); stroke-opacity: .25; }
+.idl-hub-dot { fill: var(--text-primary); }
+
+/* ── the pipe of steps: one rail down the start side that fills to the first missing step */
+.idl-pipe { list-style: none; margin: 0; padding: 0 0 0 0; position: relative; display: grid; gap: .3rem; }
+.idl-pipe::before, .idl-pipe::after { content: ''; position: absolute; inset-inline-start: 13px; top: 14px; bottom: 14px; width: 4px; border-radius: 4px; }
+.idl-pipe::before { background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
+.idl-pipe::after {
+  background: linear-gradient(180deg, var(--l1), var(--l2) 55%, var(--l3));
+  transform-origin: top; transform: scaleY(var(--fill)); animation: idl-fill 900ms var(--ease) 250ms both;
+}
+@keyframes idl-fill { from { transform: scaleY(0); } }
+.idl-lvl { position: relative; display: grid; gap: .1rem; }
+.idl-lvl-h { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .35rem 0; }
+.idl-lvl-h > div { display: grid; min-width: 0; } .idl-lvl-h b { font-size: 13.5px; } .idl-lvl-h small { font-size: 11px; line-height: 1.7; }
+.idl-badge {
+  position: relative; z-index: 1; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center;
+  font-weight: 900; font-size: 13px; color: var(--text-muted); background: var(--bg-panel-solid, #fff); border: 1.5px solid var(--rule);
+}
+.idl-lvl.is-done .idl-badge { color: #fff; border-color: transparent; }
+.idl-lvl.is-done.is-l1 .idl-badge { background: var(--l1); } .idl-lvl.is-done.is-l2 .idl-badge { background: var(--l2); } .idl-lvl.is-done.is-l3 .idl-badge { background: var(--l3); }
+.idl-lvl.is-req:not(.is-done) .idl-badge { border-color: var(--req); color: var(--req); }
+.idl-req-chip { font-style: normal; font-size: 10.5px; font-weight: 800; color: var(--req); padding: .1rem .45rem; border-radius: 999px; background: color-mix(in srgb, var(--req) 13%, transparent); white-space: nowrap; }
+.idl-lvl > ul { list-style: none; margin: 0; padding: 0; display: grid; }
+
+.idl-step {
+  position: relative; display: grid; grid-template-columns: 30px 32px minmax(0, 1fr) auto; align-items: start; gap: .1rem .55rem;
+  padding: .5rem 0; animation: idl-in 420ms var(--ease) both; animation-delay: calc(var(--n, 0) * 40ms);
+}
+@keyframes idl-in { from { opacity: 0; transform: translateY(6px); } }
+.idl-node {
+  justify-self: center; margin-top: 8px; z-index: 1; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--bg-panel-solid, #fff); border: 2px solid color-mix(in srgb, var(--text-primary) 22%, transparent); color: #fff;
+}
+.idl-step.is-done .idl-node { background: var(--l3); border-color: var(--l3); }
+.idl-step.is-next .idl-node { border-color: var(--l2); box-shadow: 0 0 0 0 color-mix(in srgb, var(--l2) 45%, transparent); animation: idl-ring 2.2s ease-out infinite; }
+@keyframes idl-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--l2) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
+.idl-step-ico { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--text-muted); background: var(--sunk); }
+.idl-step.is-done .idl-step-ico { color: var(--l3); background: color-mix(in srgb, var(--l3) 12%, transparent); }
+.idl-step.is-next .idl-step-ico { color: var(--l2); background: color-mix(in srgb, var(--l2) 12%, transparent); }
+.idl-step-t { display: grid; gap: .1rem; min-width: 0; padding-top: .1rem; }
+.idl-step-t b { font-size: 13px; } .idl-step-t small { font-size: 11.5px; line-height: 1.8; }
+.idl-step.is-done .idl-step-t b { color: var(--text-secondary); }
+.idl-step:target { background: color-mix(in srgb, var(--l2) 7%, transparent); border-radius: 12px; }
+
+.idl-act {
+  display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; margin-top: .2rem; padding: .38rem .7rem; border-radius: 10px;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; color: var(--text-primary);
+  background: var(--bg-panel-solid, transparent); border: 1px solid var(--rule);
+  transition: transform 160ms var(--ease), border-color 160ms ease, background-color 160ms ease;
+}
+.idl-act:active:not(:disabled) { transform: scale(0.97); }
+.idl-act:disabled { opacity: .5; cursor: not-allowed; }
+.idl-act.is-primary { color: #fff; border-color: transparent; background: var(--l2); }
+@media (hover: hover) and (pointer: fine) { .idl-act:hover:not(:disabled) { border-color: color-mix(in srgb, var(--l2) 50%, var(--rule)); } .idl-act.is-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--l2) 88%, #000); } }
+.idl-act:focus-visible, .idl-next:focus-visible, .idl-desk-open:focus-visible, .idl-person:focus-visible { outline: 2px solid var(--l2); outline-offset: 2px; }
+.idl-wait { display: inline-flex; align-items: center; gap: .25rem; margin-top: .35rem; font-style: normal; font-size: 11px; font-weight: 700; color: var(--req); white-space: nowrap; }
+.idl-reg { display: grid; justify-items: end; gap: .2rem; } .idl-reg small { max-width: 16rem; }
+
+.idl-devs { list-style: none; margin: .35rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.idl-devs li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .45rem; padding: .35rem .5rem; border-radius: 10px; background: var(--sunk); font-size: 12px; }
+.idl-devs li.is-active > svg { color: var(--l3); } .idl-devs li.is-pending > svg { color: var(--req); }
+.idl-devs span { display: grid; } .idl-devs small { font-size: 10.5px; }
+.idl-x { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; border: 0; background: none; color: var(--text-muted); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .idl-x:hover { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); } }
+
+.idl-fin { display: flex; align-items: center; gap: .6rem; padding: .6rem .8rem; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--l3) 30%, var(--rule)); color: var(--l3); }
+.idl-fin div { display: grid; color: var(--text-primary); } .idl-fin b { font-size: 12.5px; } .idl-fin small { font-size: 11.5px; }
+
+.idl-desk-open {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7rem; width: 100%; padding: .7rem .85rem;
+  border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--l2) 40%, var(--rule)); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+  transition: transform 160ms var(--ease), background-color 160ms ease;
+}
+.idl-desk-open > svg:first-child { color: var(--l2); }
+.idl-desk-open span { display: grid; } .idl-desk-open b { font-size: 13px; } .idl-desk-open small { font-size: 11.5px; }
+.idl-desk-open:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) { .idl-desk-open:hover { background: color-mix(in srgb, var(--l2) 6%, transparent); } }
+
+.idl-err { margin: 0; font-size: 12px; color: var(--bad); display: flex; align-items: center; gap: .3rem; }
+.idl-ok { margin: 0; font-size: 12px; color: var(--l3); }
+.idl-empty { margin: 0; padding: 1.2rem; text-align: center; font-size: 12.5px; color: var(--text-muted); border: 1px dashed var(--rule); border-radius: 14px; }
+
+/* ── loading: shapes of the page itself */
+.idl-sk { min-height: 132px; }
+.idl-sk-g { width: 150px; height: 84px; border-radius: 150px 150px 0 0; background: var(--sunk); }
+.idl-sk-l { display: grid; gap: .5rem; } .idl-sk-l i { display: block; height: 12px; border-radius: 6px; background: var(--sunk); } .idl-sk-l i:nth-child(2) { width: 70%; } .idl-sk-l i:nth-child(3) { width: 45%; }
+.idl-sk-rows { display: grid; gap: .5rem; } .idl-sk-rows i { display: block; height: 46px; border-radius: 12px; background: var(--sunk); }
+.idl-sk-g, .idl-sk-l i, .idl-sk-rows i { background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-primary) 6%, transparent), transparent); background-size: 200% 100%; animation: idl-shim 1.3s linear infinite; }
+@keyframes idl-shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ── the officer's desk */
+.idl-desk-h { display: flex; align-items: flex-start; gap: .6rem; } .idl-desk-h > div { display: grid; } .idl-desk-h b { font-size: 15px; } .idl-desk-h small { font-size: 11.5px; line-height: 1.8; }
+.idl-back { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--rule); background: none; color: inherit; cursor: pointer; }
+.idl-desk-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.idl-seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--sunk); gap: 2px; flex-wrap: wrap; }
+.idl-seg button { border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 700; padding: .35rem .6rem; border-radius: 9px; cursor: pointer; display: inline-flex; gap: .35rem; align-items: center; }
+.idl-seg button small { font-size: 10.5px; }
+.idl-seg button.is-on { background: var(--bg-panel-solid, #fff); color: var(--text-primary); box-shadow: 0 1px 2px color-mix(in srgb, #000 12%, transparent); }
+.idl-search { flex: 1 1 10rem; display: flex; align-items: center; gap: .35rem; padding: 0 .6rem; border-radius: 10px; border: 1px solid var(--rule); color: var(--text-muted); }
+.idl-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: 12.5px; padding: .45rem 0; outline: none; }
+.idl-people { list-style: none; margin: 0; padding: 0; display: grid; }
+.idl-people > li { border-bottom: 1px solid var(--rule); }
+.idl-person { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .5rem; padding: .55rem .2rem; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: 8px; }
+@media (hover: hover) and (pointer: fine) { .idl-person:hover { background: var(--sunk); } }
+.idl-person-t { display: grid; min-width: 0; } .idl-person-t b { font-size: 13px; } .idl-person-t small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idl-pill { font-style: normal; display: inline-flex; align-items: center; gap: .2rem; font-size: 10.5px; font-weight: 800; padding: .12rem .45rem; border-radius: 999px; }
+.idl-pill.is-wait { color: var(--req); background: color-mix(in srgb, var(--req) 13%, transparent); }
+.idl-lv { display: inline-flex; align-items: baseline; gap: .1rem; font-size: 11px; color: var(--text-muted); padding: .15rem .5rem; border-radius: 8px; background: var(--sunk); }
+.idl-lv b { font-size: 14px; } .idl-lv i { font-style: normal; opacity: .5; }
+.idl-lv.is-ok b { color: var(--l3); } .idl-lv.is-short b { color: var(--bad); }
+.idl-panel { display: grid; gap: .7rem; padding: .2rem .2rem .9rem; animation: idl-in 300ms var(--ease) both; }
+.idl-miss { display: flex; flex-wrap: wrap; gap: .3rem; }
+.idl-miss span { display: inline-flex; align-items: center; gap: .35rem; font-size: 11px; font-weight: 700; padding: .15rem .55rem; border-radius: 8px; background: var(--sunk); color: var(--text-secondary); }
+.idl-miss span::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--l1); }
+.idl-miss span.is-l2::before { background: var(--l2); } .idl-miss span.is-l3::before { background: var(--l3); }
+.idl-miss span.is-done { color: var(--l3); } .idl-miss span.is-done::before { display: none; }
+.idl-verify, .idl-admin { display: grid; gap: .45rem; padding: .7rem .8rem; border-radius: 14px; border: 1px solid var(--rule); }
+.idl-verify > b { display: flex; align-items: center; gap: .35rem; font-size: 13px; }
+.idl-verify .idl-act { justify-self: start; }
+.idl-check { display: flex; align-items: center; gap: .45rem; font-size: 12.5px; font-weight: 700; cursor: pointer; } .idl-check input { width: 17px; height: 17px; }
+.idl-in { min-width: 0; padding: .42rem .6rem; border-radius: 10px; border: 1px solid var(--rule); background: var(--bg-panel-solid, transparent); color: var(--text-primary); font: inherit; font-size: 12.5px; }
+.idl-admin-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; } .idl-admin-row > b { font-size: 12.5px; display: inline-flex; gap: .3rem; align-items: center; min-width: 6.5rem; }
+.idl-admin-row .idl-act { margin-top: 0; } .idl-admin-row select { flex: 1 1 10rem; }
+.idl-hint { font-size: 11.5px; color: var(--text-muted); }
+.idl-fins { display: flex; flex-wrap: wrap; gap: .3rem; }
+.idl-fins > span:not(.idl-hint) { display: inline-flex; align-items: center; gap: .2rem; font-size: 11.5px; padding: .12rem .2rem .12rem .5rem; border-radius: 8px; background: color-mix(in srgb, var(--l3) 12%, transparent); color: var(--text-primary); }
+.idl-fins button { border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 .25rem; }
+
+@media (max-width: 520px) {
+  .idl-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .idl-hero-t { justify-items: center; } .idl-next { justify-self: center; }
+  .idl-step { grid-template-columns: 30px 30px minmax(0, 1fr); }
+  .idl-step > .idl-act, .idl-step > .idl-wait, .idl-step > .idl-reg { grid-column: 3; justify-self: start; }
+  .idl-lvl-h { grid-template-columns: 30px minmax(0, 1fr); } .idl-req-chip { grid-column: 2; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .idl-needle, .idl-seg { transition: none; }
+  .idl-pipe::after, .idl-step, .idl-panel { animation: none; }
+  .idl-step.is-next .idl-node { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--l2) 30%, transparent); }
+  .idl-sk-g, .idl-sk-l i, .idl-sk-rows i { animation: none; }
+}

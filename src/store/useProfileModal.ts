@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type ProfileTab = 'info' | 'neda' | 'security'
+export type ProfileTab = 'info' | 'identity' | 'neda' | 'security'
 /** «پروفایل من», openable from anywhere (e.g. «اتصال به ندا» in a module points here) */
 export const useProfileModal = create<{ open: boolean; tab: ProfileTab; show: (tab?: ProfileTab) => void; hide: () => void }>()((set) => ({
   open: false,

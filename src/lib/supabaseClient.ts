@@ -53,12 +53,18 @@ export function onDatabaseWrite(fn: () => void) { writeListeners.add(fn); return
 // the app registers the gate (StepUpHost); a call to one of these functions waits for it, and a cancelled check answers
 // like a refused call instead of signing
 export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign'])
-let signGate: ((fn: string) => Promise<boolean>) | null = null
-export function setSignGate(g: ((fn: string) => Promise<boolean>) | null) { signGate = g }
+/** financial signatures: their second step is the device key (fingerprint / face), asked every time */
+export function isFinancialSign(fn: string, body: unknown): boolean {
+  if (fn !== 'pst_set_status' || typeof body !== 'string') return false
+  try { return (JSON.parse(body) as { p_status?: string }).p_status === 'approved' } catch { return false }
+}
+let signGate: ((fn: string, financial: boolean) => Promise<boolean>) | null = null
+export function setSignGate(g: ((fn: string, financial: boolean) => Promise<boolean>) | null) { signGate = g }
 const gatedFetch: typeof fetch = async (input, init) => {
   const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
   const m = u.match(/\/rest\/v1\/rpc\/([a-z0-9_]+)/)
-  if (m && SIGN_RPCS.has(m[1]) && signGate && !(await signGate(m[1]))) {
+  const fin = !!m && isFinancialSign(m[1], init?.body)
+  if (m && (SIGN_RPCS.has(m[1]) || fin) && signGate && !(await signGate(m[1], fin))) {
     return new Response(JSON.stringify({ code: 'P0001', message: 'step_up_cancelled', details: null, hint: null }), { status: 400, headers: { 'Content-Type': 'application/json' } })
   }
   return fetch(input, init)

@@ -107,3 +107,5 @@ supabase/security/009_identity_unified.sql
 supabase/office/018_minutes_problems_fix.sql
 supabase/esign/001_trust_center.sql
 supabase/office/019_minutes_delete_admin.sql
+supabase/esign/002_identity_levels.sql
+supabase/statements/008_financial_signature.sql

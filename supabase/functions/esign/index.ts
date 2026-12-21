@@ -7,8 +7,26 @@
 //   register_minutes_pdf {minutesId}  after the final PDF of minutes is stored: reads the stored bytes, hashes them and
 //                                  binds the hash to the signed version (once; later calls change nothing)
 //   seal_key                       the public key of the seal (also kept in esg_settings for the verification page)
+//   pk_register_options / pk_register_verify {response, label}
+//                                  the person's own device key (fingerprint / Face ID / screen lock, WebAuthn): stored
+//                                  «pending»; the administrative affairs of the project activate it in person
+//                                  (esg_verify_identity), which binds the key to the person they have seen
+//   pk_sign_options / pk_sign_verify {response}
+//                                  the second step of a financial signature: the active device signs a fresh challenge,
+//                                  and this session is marked verified for signing with method «passkey» (sec_verified)
+// The device key is bound to the page's host (Origin), limited to SV_PASSKEY_HOSTS plus localhost.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import {
+  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
+} from 'npm:@simplewebauthn/server@13'
+import { isoBase64URL } from 'npm:@simplewebauthn/server@13/helpers'
 import { canonical, seal, sealKey, sha256Hex } from './seal.ts'
+
+const PK_HOSTS = ['mahdibajelan-hue.github.io', 'localhost']
+/** the session id inside the caller's token (the second step is kept per session) */
+const sessionOf = (jwt: string): string => {
+  try { return String(JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).session_id ?? '') } catch { return '' }
+}
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -54,6 +72,87 @@ Deno.serve(async (req) => {
       }
       const sealed = k ? await seal(manifest, k) : null
       return json({ manifest, seal: sealed, manifest_sha256: await sha256Hex(canonical(manifest)) })
+    }
+
+    if (String(body.action ?? '').startsWith('pk_')) {
+      const origin = req.headers.get('Origin') ?? ''
+      let rpID = ''
+      try { rpID = new URL(origin).hostname } catch { /* no origin */ }
+      const hosts = new Set([...PK_HOSTS, ...(env.SV_PASSKEY_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)])
+      if (!rpID || !hosts.has(rpID)) return json({ error: 'origin_not_allowed' }, 403)
+      const uid = u.user.id
+      const save = (kind: 'register' | 'sign', challenge: string) =>
+        db.from('esg_passkey_challenges').insert({ user_id: uid, kind, challenge, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() })
+      const take = async (kind: 'register' | 'sign') => {
+        const { data } = await db.from('esg_passkey_challenges').select('id, challenge').eq('user_id', uid).eq('kind', kind).is('used_at', null)
+          .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle()
+        if (data) await db.from('esg_passkey_challenges').update({ used_at: new Date().toISOString() }).eq('id', data.id)
+        return data?.challenge as string | undefined
+      }
+      const { data: devs } = await db.from('esg_devices').select('id, credential_id, public_key, sign_count, transports, status').eq('user_id', uid).neq('status', 'revoked')
+      const mine = devs ?? []
+
+      if (body.action === 'pk_register_options') {
+        if (mine.length >= 3) return json({ error: 'too_many_devices' }, 409)
+        const { data: p } = await db.from('profiles').select('full_name, email').eq('id', uid).maybeSingle()
+        const options = await generateRegistrationOptions({
+          rpName: 'فرین — امضای اسناد', rpID,
+          userID: new TextEncoder().encode(uid), userName: p?.email ?? uid, userDisplayName: p?.full_name || p?.email || uid,
+          attestationType: 'none',
+          excludeCredentials: mine.map((d) => ({ id: d.credential_id as string, transports: (d.transports ?? []) as never })),
+          authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
+          timeout: 120_000,
+        })
+        await save('register', options.challenge)
+        return json(options)
+      }
+      if (body.action === 'pk_register_verify') {
+        const expectedChallenge = await take('register')
+        if (!expectedChallenge) return json({ error: 'challenge_expired' }, 400)
+        let v
+        try { v = await verifyRegistrationResponse({ response: body.response as never, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true }) }
+        catch (e) { return json({ error: 'verify_failed', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 400) }
+        if (!v.verified || !v.registrationInfo) return json({ error: 'verify_failed' }, 400)
+        const c = v.registrationInfo.credential
+        const { data: dev, error } = await db.from('esg_devices').insert({
+          user_id: uid, credential_id: c.id, public_key: isoBase64URL.fromBuffer(c.publicKey), sign_count: c.counter, transports: c.transports ?? [],
+          label: String(body.label ?? '').slice(0, 80), user_agent: (req.headers.get('user-agent') ?? '').slice(0, 300), status: 'pending',
+        }).select('id, status').single()
+        if (error) return json({ error: /duplicate/i.test(error.message) ? 'already_registered' : 'save_failed' }, 409)
+        return json({ id: dev.id, status: dev.status })
+      }
+      const active = mine.filter((d) => d.status === 'active')
+      if (body.action === 'pk_sign_options') {
+        if (!active.length) return json({ error: 'no_active_device' }, 409)
+        const options = await generateAuthenticationOptions({
+          rpID, userVerification: 'required', timeout: 90_000,
+          allowCredentials: active.map((d) => ({ id: d.credential_id as string, transports: (d.transports ?? []) as never })),
+        })
+        await save('sign', options.challenge)
+        return json(options)
+      }
+      if (body.action === 'pk_sign_verify') {
+        const expectedChallenge = await take('sign')
+        if (!expectedChallenge) return json({ error: 'challenge_expired' }, 400)
+        const credId = String((body.response as { id?: string })?.id ?? '')
+        const dev = active.find((d) => d.credential_id === credId)
+        if (!dev) return json({ error: 'device_not_active' }, 403)
+        let v
+        try {
+          v = await verifyAuthenticationResponse({
+            response: body.response as never, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+            credential: { id: dev.credential_id as string, publicKey: isoBase64URL.toBuffer(dev.public_key as string), counter: Number(dev.sign_count ?? 0), transports: (dev.transports ?? []) as never },
+          })
+        } catch (e) { return json({ error: 'verify_failed', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 400) }
+        if (!v.verified) return json({ error: 'verify_failed' }, 400)
+        await db.from('esg_devices').update({ sign_count: v.authenticationInfo.newCounter, last_used_at: new Date().toISOString() }).eq('id', dev.id)
+        const sid = sessionOf(jwt)
+        if (!sid) return json({ error: 'no_session' }, 400)
+        const { error } = await db.from('sec_verified').upsert({ user_id: uid, session_id: sid, purpose: 'sign', method: 'passkey', verified_at: new Date().toISOString() }, { onConflict: 'user_id,session_id,purpose' })
+        if (error) return json({ error: 'save_failed' }, 500)
+        return json({ ok: true })
+      }
+      return json({ error: 'unknown_action' }, 400)
     }
 
     if (body.action === 'register_minutes_pdf') {

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { PenLine, X } from 'lucide-react'
+import { Fingerprint, Loader2, PenLine, X } from 'lucide-react'
 import { setSignGate } from '../../../lib/supabaseClient'
 import { myPolicy, totpFactor, type SecPolicy } from '../../../lib/twoStep'
 import { SecondStepForm, TotpSetup } from './TwoStep'
+import { deviceKeyError, deviceKeyStepUp } from '../../../lib/identityLevel'
 import './twostep.css'
 
 const SIGN_FA: Record<string, string> = {
@@ -19,12 +20,15 @@ const SIGN_FA: Record<string, string> = {
  */
 export function StepUpHost() {
   const [ask, setAsk] = useState<{ fn: string; policy: SecPolicy; factor: string | null } | null>(null)
+  const [fin, setFin] = useState<string | null>(null)
   const [setup, setSetup] = useState(false)
   const done = useRef<((ok: boolean) => void) | null>(null)
   const cache = useRef<{ at: number; policy: SecPolicy | null } | null>(null)
 
   useEffect(() => {
-    setSignGate(async (fn) => {
+    setSignGate(async (fn, financial) => {
+      // a financial signature: the device key, every time (an SMS or authenticator code is not accepted there)
+      if (financial) return new Promise<boolean>((resolve) => { done.current = (ok) => { cache.current = null; resolve(ok) }; setFin(fn) })
       // the policy is read at most every 20 seconds while signing several things in a row
       if (!cache.current || Date.now() - cache.current.at > 20_000) cache.current = { at: Date.now(), policy: await myPolicy() }
       const policy = cache.current.policy
@@ -39,8 +43,9 @@ export function StepUpHost() {
     return () => setSignGate(null)
   }, [])
 
+  const close = (ok: boolean) => { done.current?.(ok); done.current = null; setAsk(null); setFin(null) }
+  if (fin) return createPortal(<DeviceKeyAsk onClose={close} />, document.body)
   if (!ask) return null
-  const close = (ok: boolean) => { done.current?.(ok); done.current = null; setAsk(null) }
   const canSms = ask.policy.sms_sign && !!ask.policy.phone_masked
   const nothing = !ask.factor && !canSms
   return createPortal(
@@ -59,5 +64,28 @@ export function StepUpHost() {
       </div>
     </div>,
     document.body,
+  )
+}
+
+/** the second step of a financial signature: fingerprint / Face ID on the registered device */
+function DeviceKeyAsk({ onClose }: { onClose: (ok: boolean) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const go = async () => {
+    setBusy(true); setErr(null)
+    try { await deviceKeyStepUp(); onClose(true) } catch (e) { setErr(deviceKeyError(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="ts-modal-back" onClick={() => onClose(false)}>
+      <div className="ts-modal" role="dialog" aria-modal="true" aria-label="تأیید امضای مالی" dir="rtl" onClick={(e) => e.stopPropagation()}>
+        <header><span><Fingerprint size={17} aria-hidden /></span><div><b>تأیید امضای مالی</b><small>تأیید صورت‌وضعیت</small></div>
+          <button type="button" className="ts-x" onClick={() => onClose(false)} aria-label="انصراف"><X size={16} /></button></header>
+        <p className="ts-note">امضای اسناد مالی فقط با کلید دستگاه تأیید می‌شود: اثر انگشت، Face ID یا قفل صفحهٔ همین دستگاه.</p>
+        {err && <p className="ts-note is-bad" role="alert">{err}</p>}
+        <button type="button" className="ts-btn" disabled={busy} onClick={() => void go()}>
+          {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Fingerprint size={15} aria-hidden />} تأیید با اثر انگشت یا چهره
+        </button>
+      </div>
+    </div>
   )
 }
