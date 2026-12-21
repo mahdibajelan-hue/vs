@@ -47,7 +47,7 @@ export const LH_CSS = `
   .lh-brand img { height: 15mm; width: auto; display: block; mix-blend-mode: multiply; }
   .lh-brand.is-col img { height: 17mm; }
   .lh-brand .t1 { font-size: 12pt; font-weight: 600; color: var(--navy); line-height: 1.35; white-space: nowrap; }
-  .lh-brand.is-col .t1 { font-size: 13pt; letter-spacing: -.01em; }
+  .lh-brand.is-col .t1 { font-size: 13pt; letter-spacing: normal; }
   .lh-brand .t2 { font-size: 8.4pt; color: var(--muted); margin-top: 1mm; }
   .lh-meta { display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 4mm; }
   .lh-grid { display: grid; grid-template-columns: auto auto; gap: 1.6mm 3mm; align-items: baseline; }

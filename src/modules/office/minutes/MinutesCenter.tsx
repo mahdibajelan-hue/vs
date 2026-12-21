@@ -421,6 +421,7 @@ function ArchivePage({ onOpen }: { onOpen: (id: string) => void }) {
   const st = useMinutesStore()
   const [q, setQ] = useState('')
   const [f, setF] = useState<Filt>(EMPTY)
+  const [mode, setMode] = useState<'projects' | 'list'>('projects')
   const { minutes } = useFiltered(f)
   const finals = minutes.filter((m) => m.status === 'final')
   const hit = (m: Minutes) => {
@@ -447,9 +448,89 @@ function ArchivePage({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="ofc-toolbar"><div className="ofc-row is-wrap">
         <label className="mn-pick-q mn-search-big"><Search size={16} aria-hidden /><input type="search" placeholder="جستجو در آرشیو: شماره، عنوان، شرکت‌کننده، متن مصوبه، شمارهٔ اقدام…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="جستجو در آرشیو" /></label>
       </div><div className="ofc-row"><button type="button" className="ofc-btn" onClick={exportCsv}><FileText size={15} /> خروجی اکسل مصوبات</button></div></div>
-      <p className="ofc-hint">{fa(list.length)} صورت‌جلسهٔ ابلاغ‌شده</p>
-      <MinutesList rows={list} onOpen={onOpen} onEdit={() => undefined} empty="صورت‌جلسهٔ ابلاغ‌شده‌ای با این جستجو نیست." />
+      <div className="ofc-row is-wrap mn-arch-bar">
+        <p className="ofc-hint">{fa(list.length)} صورت‌جلسهٔ ابلاغ‌شده</p>
+        <div className="ofc-seg" role="tablist" aria-label="نمای آرشیو">
+          <button type="button" role="tab" aria-selected={mode === 'projects'} className={mode === 'projects' ? 'is-on' : ''} onClick={() => setMode('projects')}>بر اساس پروژه</button>
+          <button type="button" role="tab" aria-selected={mode === 'list'} className={mode === 'list' ? 'is-on' : ''} onClick={() => setMode('list')}>فهرست کامل</button>
+        </div>
+      </div>
+      {mode === 'projects' && list.length
+        ? <ArchiveByProject rows={list} onOpen={onOpen} />
+        : <MinutesList rows={list} onOpen={onOpen} onEdit={() => undefined} empty="صورت‌جلسهٔ ابلاغ‌شده‌ای با این جستجو نیست." />}
     </section>
+  )
+}
+
+/** the unit of each person who writes minutes (the unit heads the executive named, or the office) */
+function useUnits() {
+  const [units, setUnits] = useState<Map<string, string>>(new Map())
+  useEffect(() => { void supabase.rpc('ofc_unit_list').then(({ data }) => setUnits(new Map(((data ?? []) as { user_id: string; unit: string }[]).map((u) => [u.user_id, u.unit])))) }, [])
+  return units
+}
+const OFFICE_UNIT = 'دفتر مجری طرح'
+
+/**
+ * The archive by project: one band per project (the minutes of several projects sit under each), and inside it a thin
+ * rule per unit that wrote them; each minutes is one short line — number, subject, its resolutions, date.
+ */
+export function ArchiveByProject({ rows, onOpen }: { rows: Minutes[]; onOpen: (id: string) => void }) {
+  const st = useMinutesStore()
+  const units = useUnits()
+  const today = todayIso()
+  const groups = useMemo(() => {
+    const unitOf = (m: Minutes) => (m.created_by && units.get(m.created_by)) || 'سایر'
+    const by = new Map<string, Minutes[]>()
+    for (const m of rows) {
+      const pids = m.scope === 'general' ? [] : [...new Set(st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => x.project_id))]
+      for (const k of pids.length ? pids : [m.scope === 'general' ? '-' : '?']) by.set(k, [...(by.get(k) ?? []), m])
+    }
+    return [...by.entries()].map(([k, ms]) => {
+      const name = k === '-' ? 'عمومی / ستادی' : k === '?' ? 'بدون پروژه' : st.projectNames[k]?.name ?? '—'
+      const resOf = (m: Minutes) => st.res.filter((r) => r.minutes_id === m.id && r.status !== 'cancelled' && (k.length < 2 || !r.project_id || r.project_id === k))
+      const all = ms.flatMap(resOf)
+      const byUnit = new Map<string, Minutes[]>()
+      for (const m of [...ms].sort((a, b) => b.held_on.localeCompare(a.held_on))) byUnit.set(unitOf(m), [...(byUnit.get(unitOf(m)) ?? []), m])
+      return {
+        k, name, n: ms.length, resOf, last: ms.reduce((a, m) => (m.held_on > a ? m.held_on : a), ''),
+        res: all.length, open: all.filter((r) => r.needs_followup && OPEN_R.has(r.status)).length, late: all.filter((r) => effStatus(r, today) === 'overdue').length,
+        units: [...byUnit.entries()].sort((a, b) => (a[0] === OFFICE_UNIT ? -1 : b[0] === OFFICE_UNIT ? 1 : b[1].length - a[1].length)),
+      }
+    }).sort((a, b) => (a.k.length < 2 ? 1 : 0) - (b.k.length < 2 ? 1 : 0) || b.last.localeCompare(a.last))
+  }, [rows, st.mProjects, st.projectNames, st.res, units, today])
+  return (
+    <div className="mn-arch">
+      {groups.map((g, i) => (
+        <details key={g.k} className="mn-arch-p" open={i === 0 || groups.length <= 3}>
+          <summary>
+            <b>{g.name}</b>
+            <span className="mn-arch-stats">
+              <span>{fa(g.n)} صورت‌جلسه</span><span>{fa(g.res)} مصوبه</span>
+              {g.open > 0 && <span className="is-open">{fa(g.open)} باز</span>}
+              {g.late > 0 && <span className="is-late">{fa(g.late)} معوق</span>}
+            </span>
+          </summary>
+          {g.units.map(([u, ms]) => (
+            <section key={u} className="mn-arch-u" aria-label={`${g.name} — ${u}`}>
+              <h4><span>{u}</span><small>{fa(ms.length)}</small></h4>
+              <ul>{ms.map((m) => {
+                const rr = g.resOf(m), open = rr.filter((r) => r.needs_followup && OPEN_R.has(r.status)).length, late = rr.filter((r) => effStatus(r, today) === 'overdue').length
+                return (
+                  <li key={m.id}>
+                    <button type="button" onClick={() => onOpen(m.id)} title={`صورت‌جلسهٔ شمارهٔ ${m.code} — ${m.title}`}>
+                      <span className="mn-arch-code ofc-num">{fa(m.code)}</span>
+                      <span className="mn-arch-t">{m.title}</span>
+                      <span className="mn-arch-r">{rr.length ? <>{fa(rr.length)} مصوبه{open ? <em className="is-open">{fa(open)} باز</em> : null}{late ? <em className="is-late">{fa(late)} معوق</em> : null}</> : 'بدون مصوبه'}</span>
+                      <time className="ofc-num">{formatJalaliFa(m.held_on)}</time>
+                    </button>
+                  </li>
+                )
+              })}</ul>
+            </section>
+          ))}
+        </details>
+      ))}
+    </div>
   )
 }
 

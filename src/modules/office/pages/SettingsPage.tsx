@@ -113,7 +113,7 @@ export function SettingsPage() {
 
       {Array.isArray(f.day_blocks) && <section className="ofc-card">
         <div className="ofc-card-head"><b><LayoutList size={16} aria-hidden /> برنامهٔ پایهٔ روزانه و قواعد دستورالعمل</b></div>
-        <p className="ofc-hint">مبنای تنظیم تقویم مجری طرح (بند ۴ دستورالعمل). پیشنهاد وقت آزاد، بازهٔ مناسب هر گروه مراجعه‌کننده را اول می‌آورد و ثبت جلسه در بازهٔ کار متمرکز یا استراحت هشدار می‌گیرد.</p>
+        <p className="ofc-hint">فقط مبنای تنظیم تقویم مجری طرح (بند ۴ دستورالعمل). پیشنهاد وقت آزاد، بازهٔ مناسب هر گروه مراجعه‌کننده را اول می‌آورد و ثبت جلسه در بازهٔ کار متمرکز یا استراحت هشدار می‌گیرد. جلسه‌هایی که مسئولان واحد در «جلسات من» می‌گذارند تابع این برنامه نیستند و هر ساعتی که بخواهند ثبت می‌شوند.</p>
         <PlanStrip blocks={f.day_blocks} />
         <div className="ofc-blocks">{f.day_blocks.map((b, i) => (
           <div key={i}>
