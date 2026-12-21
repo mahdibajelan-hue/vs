@@ -166,3 +166,55 @@ export function downloadMinutesWord(x: PaperInput) {
   document.body.appendChild(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 4000)
 }
+
+/**
+ * The paper of a final minutes as a PDF file (A4, with the signatures): the same page as the print, laid out in a
+ * hidden frame, captured, and cut into pages at blank lines so no line of text is split between two pages.
+ */
+export async function minutesPdfBlob(x: PaperInput): Promise<Blob> {
+  const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')])
+  const frame = document.createElement('iframe')
+  frame.setAttribute('aria-hidden', 'true')
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;visibility:hidden'
+  document.body.appendChild(frame)
+  try {
+    await new Promise<void>((done) => { frame.onload = () => done(); frame.srcdoc = minutesHtml(x) })
+    const doc = frame.contentDocument!
+    await doc.fonts?.ready
+    await Promise.all(Array.from(doc.images).map((im) => (im.complete ? null : new Promise((r) => { im.onload = r; im.onerror = r }))))
+    await new Promise((r) => setTimeout(r, 150))
+    const body = doc.body
+    frame.style.height = `${Math.max(1123, body.scrollHeight)}px`
+    const canvas = await html2canvas(body, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 794, windowHeight: body.scrollHeight })
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
+    const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight()
+    const pagePx = Math.floor((canvas.width * ph) / pw)
+    const ctx = canvas.getContext('2d')!
+    // a row of the canvas with nothing on it (near the page's end), to cut there
+    const blankRow = (y: number) => {
+      const row = ctx.getImageData(0, y, canvas.width, 1).data
+      for (let i = 0; i < row.length; i += 16) if (row[i] < 245 || row[i + 1] < 245 || row[i + 2] < 245) return false
+      return true
+    }
+    let top = 0, first = true
+    while (top < canvas.height - 4) {
+      let end = Math.min(canvas.height, top + pagePx)
+      if (end < canvas.height) {
+        for (let y = end; y > top + pagePx * 0.8; y--) if (blankRow(y)) { end = y; break }
+      }
+      const part = document.createElement('canvas')
+      part.width = canvas.width; part.height = end - top
+      const pc = part.getContext('2d')!
+      pc.fillStyle = '#fff'; pc.fillRect(0, 0, part.width, part.height)
+      pc.drawImage(canvas, 0, top, canvas.width, part.height, 0, 0, canvas.width, part.height)
+      if (!first) pdf.addPage()
+      pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, pw, (part.height * pw) / canvas.width)
+      first = false
+      top = end
+    }
+    pdf.setProperties({ title: `${x.m.code} — ${x.m.title}`, subject: 'صورت‌جلسهٔ نهایی', creator: 'Farin' })
+    return pdf.output('blob')
+  } finally {
+    frame.remove()
+  }
+}

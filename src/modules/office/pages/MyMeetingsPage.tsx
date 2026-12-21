@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CalendarPlus, ChevronLeft, ChevronRight, Gavel, Link2, Loader2, MapPin, Pencil, Send, UsersRound, XCircle } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, Gavel, GripVertical, Link2, Loader2, MapPin, Move, Pencil, Send, Undo2, UsersRound, X, XCircle } from 'lucide-react'
 import { JALALI_MONTHS, jalaliMonthLength, jalaliToIso, toJalali } from '../../../lib/jalali'
 import { at, dayKey, weekStart } from '../lib/schedule'
 import { supabase } from '../../../lib/supabaseClient'
@@ -22,7 +22,8 @@ const ROLE_FA: Record<Role, string> = { owner: 'برگزارکننده', chair: 
 /**
  * «جلسات من»: a meeting anyone sets up for himself — time, place, invitees. «ثبت و ارسال دعوت» confirms it and the
  * invitations go out by Bale (and SMS when the panel sends them) from him, not from the executive's office; nobody
- * else confirms it. Once it has started, «تنظیم صورت‌جلسه» drafts the minutes from it.
+ * else confirms it. The organiser moves a meeting by dragging it to another day (mouse or finger); a click opens its card
+ * — time, place, agenda and who comes (✓), who does not (✗). Its minutes can be prepared before it is held.
  */
 export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) => void }) {
   const st = useOfficeStore()
@@ -32,6 +33,10 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
   const [anchor, setAnchor] = useState(() => Date.now())
   const [day, setDay] = useState(() => dayKey(Date.now()))
   const [now, setNow] = useState(() => Date.now())
+  const [card, setCard] = useState<string | null>(null)
+  const [moving, setMoving] = useState<{ m: OfcMeeting; day: string } | null>(null)
+  const [undo, setUndo] = useState<{ m: OfcMeeting; text: string } | null>(null)
+  useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 9000); return () => clearTimeout(t) }, [undo])
   useEffect(() => { void supabase.auth.getUser().then(({ data }) => setMe(data.user?.id ?? null)) }, [])
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
 
@@ -59,7 +64,7 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
           <small>{new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'short' }).format(d)}</small>
         </span>
         <span className="ofc-my-body">
-          <b>{m.title}</b>
+          <button type="button" className="ofc-my-title" onClick={() => setCard(m.id)}>{m.title}</button>
           <small>{spanFa(m.starts_at, m.ends_at, m.all_day)}</small>
           <span className="ofc-my-meta">
             {m.location && <span><MapPin size={12} aria-hidden /> {m.location}</span>}
@@ -75,7 +80,7 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
           {m.status === 'cancelled' && <em className="ofc-my-draft">لغو شد</em>}
           <span className="ofc-row">
             {role === 'owner' && m.status !== 'cancelled' && !started && <button type="button" className="ofc-btn is-sm" onClick={() => setOpen({ id: m.id })}><Pencil size={13} aria-hidden /> ویرایش</button>}
-            {role !== 'guest' && m.status !== 'cancelled' && started && <button type="button" className="ofc-btn is-sm is-primary" onClick={() => onMinutes(m.id)}><Gavel size={13} aria-hidden /> تنظیم صورت‌جلسه</button>}
+            {role !== 'guest' && m.status !== 'cancelled' && <button type="button" className={`ofc-btn is-sm ${started ? 'is-primary' : ''}`} onClick={() => onMinutes(m.id)}><Gavel size={13} aria-hidden /> {started ? 'تنظیم صورت‌جلسه' : 'آماده‌سازی صورت‌جلسه'}</button>}
           </span>
         </span>
       </li>
@@ -105,11 +110,33 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
   })()
   const pickDay = (d: string) => setDay(d)
   const newOn = (d: string) => setOpen({ start: `${d}T10:00` })
-  const ev = (m: OfcMeeting) => (
-    <span key={m.id} className={`ofc-month-ev is-${m.status} is-${roleOf(m)}`} style={{ ['--c' as string]: roleOf(m) === 'guest' ? 'var(--ofc-sky)' : 'var(--ofc-accent)' }}>
-      {m.all_day ? '' : `${timeFa(m.starts_at)} `}{m.title}
-    </span>
-  )
+  const movable = (m: OfcMeeting) => roleOf(m) === 'owner' && (m.status === 'pending' || m.status === 'confirmed') && Date.parse(m.ends_at) > now
+  const drag = useDragMove((id, d) => {
+    const m = st.mine.find((x) => x.id === id)
+    if (!m || d === dayKey(new Date(m.starts_at))) return
+    if (d < today) { setUndo({ m, text: 'جلسه را نمی‌شود به روزی گذشته برد.' }); return }
+    setMoving({ m, day: d })
+  })
+  /** one meeting in a calendar cell: its time and title, and (week view) who comes ✓, who does not ✗ */
+  const ev = (m: OfcMeeting, full: boolean) => {
+    const inv = roleOf(m) === 'owner' ? st.invites.filter((v) => v.meeting_id === m.id) : []
+    const yes = inv.filter((v) => v.reply === 'yes').length, no = inv.filter((v) => v.reply === 'no').length
+    const can = movable(m)
+    return (
+      <button key={m.id} type="button" data-ev={m.id} className={`ofc-my-ev is-${m.status} is-${roleOf(m)} ${can ? 'is-movable' : ''} ${drag.id === m.id ? 'is-dragging' : ''}`}
+        onClick={(e) => { e.stopPropagation(); if (!drag.justDropped()) setCard(m.id) }}
+        onPointerDown={can ? (e) => drag.start(e, m.id) : undefined}
+        title={can ? 'برای جابه‌جایی بکشید؛ برای جزئیات بزنید' : 'جزئیات جلسه'}>
+        <span className="ofc-my-ev-t">{can && <GripVertical size={11} className="ofc-my-ev-grip" aria-hidden />}{m.all_day ? '' : <i>{timeFa(m.starts_at)}</i>}{m.title}</span>
+        {full ? inv.length > 0 && (
+          <span className="ofc-my-ev-inv">{inv.map((v) => (
+            <span key={v.id} className={v.reply === 'yes' ? 'is-yes' : v.reply === 'no' ? 'is-no' : 'is-wait'}>
+              {v.reply === 'yes' ? <Check size={10} aria-label="می‌آید" /> : v.reply === 'no' ? <X size={10} aria-label="نمی‌آید" /> : <Clock size={10} aria-label="بی‌پاسخ" />}{v.name}
+            </span>))}</span>
+        ) : (yes > 0 || no > 0) && <span className="ofc-my-ev-cnt">{yes > 0 && <span className="is-yes"><Check size={10} aria-hidden />{numFa(yes)}</span>}{no > 0 && <span className="is-no"><X size={10} aria-hidden />{numFa(no)}</span>}</span>}
+      </button>
+    )
+  }
   const calendar = () => {
     if (view === 'month') {
       const a = new Date(anchor), j = toJalali(a.getFullYear(), a.getMonth() + 1, a.getDate())
@@ -122,11 +149,11 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
             if (!d) return <span key={`x${i}`} className="ofc-month-c is-empty" />
             const list = byDay.get(d) ?? []
             return (
-              <button key={d} type="button" className={`ofc-month-c ${d === today ? 'is-today' : ''} ${d === day ? 'is-picked' : ''}`} onClick={() => pickDay(d)} aria-pressed={d === day} aria-label={`${dateFa(d)} · ${numFa(list.length)} جلسه`}>
-                <b>{numFa(i - lead + 1)}</b>
-                {list.slice(0, 3).map(ev)}
+              <div key={d} data-day={d} className={`ofc-month-c ${d === today ? 'is-today' : ''} ${d === day ? 'is-picked' : ''} ${drag.over === d ? 'is-drop' : ''}`} onClick={() => pickDay(d)}>
+                <button type="button" className="ofc-my-daynum" aria-pressed={d === day} aria-label={`${dateFa(d)} · ${numFa(list.length)} جلسه`} onClick={(e) => { e.stopPropagation(); pickDay(d) }}>{numFa(i - lead + 1)}</button>
+                {list.slice(0, 3).map((m) => ev(m, false))}
                 {list.length > 3 && <small>+{numFa(list.length - 3)}</small>}
-              </button>
+              </div>
             )
           })}
         </div>
@@ -139,10 +166,10 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
         {days.map((d, i) => {
           const list = byDay.get(d) ?? []
           return (
-            <button key={d} type="button" className={`ofc-myweek-d ${d === today ? 'is-today' : ''} ${d === day ? 'is-picked' : ''}`} onClick={() => pickDay(d)} aria-pressed={d === day}>
-              <span className="ofc-myweek-h"><b>{WEEK_FA[i]}</b><small>{dateFa(d)}</small></span>
-              {list.length ? list.map(ev) : <small className="ofc-myweek-none">—</small>}
-            </button>
+            <div key={d} data-day={d} className={`ofc-myweek-d ${d === today ? 'is-today' : ''} ${d === day ? 'is-picked' : ''} ${drag.over === d ? 'is-drop' : ''}`} onClick={() => pickDay(d)}>
+              <button type="button" className="ofc-myweek-h" aria-pressed={d === day} onClick={(e) => { e.stopPropagation(); pickDay(d) }}><b>{WEEK_FA[i]}</b><small>{dateFa(d)}</small></button>
+              {list.length ? list.map((m) => ev(m, true)) : <small className="ofc-myweek-none">—</small>}
+            </div>
           )
         })}
       </div>
@@ -176,6 +203,7 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
 
       {view !== 'list' ? (
         <>
+          {st.mine.some(movable) && <p className="ofc-hint ofc-my-dnd-hint"><Move size={13} aria-hidden /> جلسهٔ خودتان را با کشیدن (موشواره یا انگشت) روی روز دیگری بگذارید تا جابه‌جا شود؛ با زدن روی هر جلسه جزئیات آن باز می‌شود.</p>}
           {calendar()}
           <section className="ofc-my-sec">
             <h3>{dateFa(day)} {dayList.length > 0 && <small>{numFa(dayList.length)}</small>}</h3>
@@ -207,6 +235,19 @@ export function MyMeetingsPage({ onMinutes }: { onMinutes: (meetingId: string) =
             </section>
           )}
         </>
+      )}
+      {card && (() => { const m = st.mine.find((x) => x.id === card); return m ? <MeetingCard m={m} role={roleOf(m)} organiser={nameOf(m.created_by)} now={now} onClose={() => setCard(null)}
+        onEdit={() => { setCard(null); setOpen({ id: m.id }) }} onMinutes={() => { setCard(null); onMinutes(m.id) }} /> : null })()}
+      {moving && <MoveSheet m={moving.m} day={moving.day} onClose={() => setMoving(null)} onMoved={(before, text) => { setMoving(null); setUndo({ m: before, text }) }} />}
+      {undo && (
+        <div className="ofc-my-toast" role="status">
+          <span>{undo.text}</span>
+          {undo.text.startsWith('جلسه منتقل') && <button type="button" className="ofc-btn is-sm" onClick={async () => {
+            const u = undo; setUndo(null)
+            try { await st.saveMine({ id: u.m.id, starts_at: u.m.starts_at, ends_at: u.m.ends_at }) } catch (e) { setUndo({ m: u.m, text: e instanceof Error ? e.message : String(e) }) }
+          }}><Undo2 size={13} aria-hidden /> بازگرداندن</button>}
+          <button type="button" className="ofc-x" aria-label="بستن" onClick={() => setUndo(null)}><X size={14} /></button>
+        </div>
       )}
       {open && <MyMeetingForm key={open.id ?? open.start ?? 'new'} meeting={open.id ? st.mine.find((m) => m.id === open.id) : undefined} start={open.start} onClose={() => setOpen(null)} />}
     </div>
@@ -299,6 +340,137 @@ function MyMeetingForm({ meeting, start, onClose }: { meeting?: OfcMeeting; star
         <Invitees meetingId={meeting?.id} rows={inv} onChange={setInv} confirmed={sent} personal />
         {meeting && <p className="ofc-hint is-wide">ثبت: {dateFa(meeting.created_at)}{meeting.original_starts_at ? ` · زمان اول: ${spanFa(meeting.original_starts_at, meeting.original_ends_at ?? meeting.original_starts_at)}` : ''}</p>}
       </div>
+    </Sheet>
+  )
+}
+
+/**
+ * Dragging a meeting to another day with the pointer (mouse, pen or finger): the drag starts after a few pixels of
+ * movement (a plain tap stays a click), the day under the pointer is highlighted, and the drop hands over the day.
+ */
+function useDragMove(onDrop: (id: string, day: string) => void) {
+  const [id, setId] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
+  const dropped = useRef(0)
+  const state = useRef<{ id: string; x: number; y: number; on: boolean; ghost: HTMLElement | null; pid: number } | null>(null)
+  const dayAt = (x: number, y: number) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-day]')?.dataset.day ?? null
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const s = state.current
+      if (!s || e.pointerId !== s.pid) return
+      if (!s.on) {
+        if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < 7) return
+        s.on = true; setId(s.id)
+        const src = document.querySelector<HTMLElement>(`[data-ev="${s.id}"]`)
+        if (src) {
+          const g = src.cloneNode(true) as HTMLElement
+          g.className += ' ofc-my-ghost'; g.style.width = `${src.offsetWidth}px`
+          // the clone lives on <body>, outside the module's colour tokens: carry its look along
+          const cs = getComputedStyle(src), root = getComputedStyle(src.closest('.ofc') ?? document.body)
+          g.style.background = `linear-gradient(${cs.backgroundColor}, ${cs.backgroundColor}), ${root.getPropertyValue('--bg-panel-solid') || '#111827'}`
+          g.style.borderColor = cs.borderColor; g.style.color = cs.color; g.style.fontFamily = cs.fontFamily
+          for (const k of ['--ofc-accent', '--ofc-sky', '--ofc-ink', '--ofc-float']) g.style.setProperty(k, root.getPropertyValue(k))
+          document.body.appendChild(g); s.ghost = g
+        }
+      }
+      e.preventDefault()
+      if (s.ghost) s.ghost.style.transform = `translate(${e.clientX + 8}px, ${e.clientY + 8}px)`
+      setOver(dayAt(e.clientX, e.clientY))
+    }
+    const up = (e: PointerEvent) => {
+      const s = state.current
+      if (!s || e.pointerId !== s.pid) return
+      state.current = null
+      s.ghost?.remove()
+      if (s.on) {
+        dropped.current = Date.now()
+        const d = dayAt(e.clientX, e.clientY)
+        setId(null); setOver(null)
+        if (d) onDrop(s.id, d)
+      }
+    }
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) }
+  }, [onDrop])
+  return {
+    id, over,
+    start: (e: React.PointerEvent, evId: string) => { if (e.button !== 0) return; state.current = { id: evId, x: e.clientX, y: e.clientY, on: false, ghost: null, pid: e.pointerId } },
+    /** a click right after a drop is the drop's own, not «open the card» */
+    justDropped: () => Date.now() - dropped.current < 400,
+  }
+}
+
+/** the drop: the new day with the meeting's own time (both can be changed), then the move; invitees hear of it in Bale */
+function MoveSheet({ m, day, onClose, onMoved }: { m: OfcMeeting; day: string; onClose: () => void; onMoved: (before: OfcMeeting, text: string) => void }) {
+  const st = useOfficeStore()
+  const dur = Date.parse(m.ends_at) - Date.parse(m.starts_at)
+  const [start, setStart] = useState(`${day}T${toLocalInput(m.starts_at).slice(11, 16)}`)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const sent = m.status === 'confirmed' && st.invites.some((v) => v.meeting_id === m.id && v.state === 'sent')
+  const go = async () => {
+    const s = fromLocalInput(start)
+    if (!s || Date.parse(s) < Date.now() - 60_000) { setErr('زمان تازه گذشته است'); return }
+    setBusy(true); setErr(null)
+    try {
+      await st.saveMine({ id: m.id, starts_at: s, ends_at: new Date(Date.parse(s) + dur).toISOString() })
+      onMoved(m, `جلسه منتقل شد به ${spanFa(s, new Date(Date.parse(s) + dur).toISOString())}${sent ? '؛ به مدعوین در بله خبر داده می‌شود.' : '.'}`)
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Sheet title="جابه‌جایی جلسه" sub={m.title} onClose={onClose}
+      footer={<>
+        {err && <p className="ofc-err" role="alert">{err}</p>}
+        <div className="ofc-foot-row"><span className="ofc-row" style={{ marginInlineStart: 'auto' }}>
+          <button type="button" className="ofc-btn" onClick={onClose}>انصراف</button>
+          <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void go()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Move size={14} aria-hidden />} جابه‌جا شود</button>
+        </span></div>
+      </>}>
+      <div className="ofc-form">
+        <p className="ofc-hint is-wide">زمان کنونی: {spanFa(m.starts_at, m.ends_at, m.all_day)}</p>
+        <Field label="زمان تازه" wide hint="ساعت را هم می‌توانید عوض کنید؛ مدت جلسه همان می‌ماند."><JalaliDateTimeInput label="زمان تازه" value={start} onChange={setStart} /></Field>
+        {sent && <p className="ofc-callout is-info is-wide">دعوت‌نامهٔ این جلسه فرستاده شده است؛ زمان تازه به مدعوین در بله اعلام می‌شود و دوباره حضورشان را می‌پرسد.</p>}
+      </div>
+    </Sheet>
+  )
+}
+
+/** one meeting's card: what it is about, when and where, the agenda, and who comes ✓ / does not ✗ / has not answered */
+function MeetingCard({ m, role, organiser, now, onClose, onEdit, onMinutes }: { m: OfcMeeting; role: Role; organiser: string | null; now: number; onClose: () => void; onEdit: () => void; onMinutes: () => void }) {
+  const st = useOfficeStore()
+  const inv = st.invites.filter((v) => v.meeting_id === m.id)
+  const yes = inv.filter((v) => v.reply === 'yes'), no = inv.filter((v) => v.reply === 'no'), wait = inv.filter((v) => !v.reply)
+  const started = Date.parse(m.starts_at) <= now
+  const STATUS: Record<string, string> = { pending: 'پیش‌نویس؛ دعوت نرفته', confirmed: 'دعوت فرستاده شد', cancelled: 'لغو شد', done: 'برگزار شد' }
+  return (
+    <Sheet title={m.title} sub={`${ROLE_FA[role]} · ${STATUS[m.status] ?? m.status}`} onClose={onClose}
+      footer={<div className="ofc-foot-row"><span className="ofc-row" style={{ marginInlineStart: 'auto' }}>
+        {role !== 'guest' && m.status !== 'cancelled' && <button type="button" className="ofc-btn" onClick={onMinutes}><Gavel size={14} aria-hidden /> {started ? 'تنظیم صورت‌جلسه' : 'آماده‌سازی صورت‌جلسه'}</button>}
+        {role === 'owner' && m.status !== 'cancelled' && Date.parse(m.ends_at) > now && <button type="button" className="ofc-btn is-primary" onClick={onEdit}><Pencil size={14} aria-hidden /> ویرایش</button>}
+      </span></div>}>
+      <dl className="ofc-my-card">
+        <div><dt><Clock size={14} aria-hidden /> زمان</dt><dd>{spanFa(m.starts_at, m.ends_at, m.all_day)}</dd></div>
+        {m.location && <div><dt><MapPin size={14} aria-hidden /> محل</dt><dd>{m.location}</dd></div>}
+        {m.online_link && <div><dt><Link2 size={14} aria-hidden /> پیوند</dt><dd><a href={m.online_link} target="_blank" rel="noreferrer noopener" dir="ltr">{m.online_link}</a></dd></div>}
+        {organiser && role !== 'owner' && <div><dt>دعوت‌کننده</dt><dd>{organiser}</dd></div>}
+        {(m.chair || m.secretary) && <div><dt>رئیس / دبیر</dt><dd>{[m.chair, m.secretary].filter(Boolean).join(' / ')}</dd></div>}
+        {m.agenda && <div className="is-wide"><dt>دستور جلسه</dt><dd><ol>{m.agenda.split(/\n+/).filter((l) => l.trim()).map((l, i) => <li key={i}>{l.replace(/^[\s\d۰-۹.\-–•)]+/, '')}</li>)}</ol></dd></div>}
+      </dl>
+      {role === 'owner' && (
+        <section className="ofc-my-inv">
+          <h4><UsersRound size={14} aria-hidden /> مدعوین {inv.length > 0 && <small>{numFa(yes.length)} می‌آیند · {numFa(no.length)} نمی‌آیند · {numFa(wait.length)} بی‌پاسخ</small>}</h4>
+          {inv.length ? (
+            <ul>{[...yes, ...wait, ...no].map((v) => (
+              <li key={v.id} className={v.reply === 'yes' ? 'is-yes' : v.reply === 'no' ? 'is-no' : 'is-wait'}>
+                <span className="ofc-my-inv-mark" aria-hidden>{v.reply === 'yes' ? <Check size={13} /> : v.reply === 'no' ? <X size={13} /> : <Clock size={13} />}</span>
+                <b>{v.honorific ? `${v.honorific} ` : ''}{v.name}</b>
+                <small>{v.reply === 'yes' ? 'می‌آید' : v.reply === 'no' ? 'نمی‌آید' : v.state === 'sent' ? 'دعوت رسیده؛ هنوز پاسخ نداده' : v.state === 'no_bale' ? 'بلهٔ او پیدا نشد' : 'دعوت هنوز نرفته'}{v.replied_at ? ` · ${dateFa(v.replied_at)} ${timeFa(v.replied_at)}` : ''}</small>
+              </li>))}</ul>
+          ) : <p className="ofc-hint">مدعوی برای این جلسه ثبت نشده است.</p>}
+        </section>
+      )}
     </Sheet>
   )
 }

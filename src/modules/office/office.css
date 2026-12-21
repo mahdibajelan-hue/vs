@@ -11,7 +11,7 @@
    opacity changes remain. */
 
 /* the side sheet lives in a portal outside .ofc, so it carries the module's tokens too */
-.ofc, .ofc-sheet, .ofc-sheet-back {
+.ofc, .ofc-sheet, .ofc-sheet-back, .mn-pdf {
   /* ink (dark theme, the app default) */
   --ofc-accent: #6a5fd0; --ofc-accent-2: #5549b8; --ofc-ink: #b9b0ff;
   /* states and data series: deeper on white, lighter and calmer on the night background */
@@ -28,7 +28,7 @@
   --ofc-float: 0 18px 40px -18px rgb(2 6 23 / .55);
   --h: var(--ofc-ink);
 }
-:root[data-theme="light"] :is(.ofc, .ofc-sheet, .ofc-sheet-back) {
+:root[data-theme="light"] :is(.ofc, .ofc-sheet, .ofc-sheet-back, .mn-pdf) {
   --ofc-accent: #4f4594; --ofc-accent-2: #41387d; --ofc-ink: #4f4594;
   --ofc-green: #15803d; --ofc-amber: #a5530a; --ofc-rose: #be2443; --ofc-sky: #0369a1;
   --ofc-blue: #3c3cc0; --ofc-teal: #3f7d1f; --ofc-violet: #7e3a9b; --ofc-slate: #4b5b72;
@@ -783,3 +783,52 @@ body:has(.ofc-ev-ghost) { cursor: grabbing; }
 .mn-units { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
 .mn-units button { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .mn-units button small { font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* «جلسات من»: meetings in the calendar cells — draggable for their organiser, with who comes ✓ and who does not ✗ */
+.ofc-my .ofc-month-c, .ofc-myweek-d { cursor: default; }
+.ofc-my-daynum { align-self: flex-start; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; font-weight: 900; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ofc-my .ofc-month-c.is-today .ofc-my-daynum { display: inline-grid; place-items: center; width: 1.65rem; height: 1.65rem; border-radius: 50%; color: #fff; background: var(--ofc-accent); }
+.ofc-myweek-h { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; }
+.ofc-my-ev { --c: var(--ofc-accent); display: grid; gap: .15rem; width: 100%; padding: .2rem .4rem; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--text-primary); font: inherit; font-size: 11px; text-align: right; cursor: pointer; touch-action: manipulation; transition: transform 160ms var(--ofc-ease), background-color 150ms ease, opacity 150ms ease; }
+.ofc-my-ev.is-guest { --c: var(--ofc-sky); border-style: dotted; }
+.ofc-my-ev.is-pending { border-style: dashed; background: color-mix(in srgb, var(--c) 8%, transparent); }
+.ofc-my-ev.is-done { opacity: .6; }
+.ofc-my-ev.is-movable { cursor: grab; touch-action: none; }
+.ofc-my-ev.is-dragging { opacity: .35; }
+.ofc-my-ev:active { transform: scale(.98); }
+.ofc-my-ev:focus-visible { outline: 2px solid var(--ofc-ink); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .ofc-my-ev:hover { background: color-mix(in srgb, var(--c) 26%, transparent); } }
+.ofc-my-ev-t { display: flex; align-items: center; gap: .25rem; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
+.ofc-my-ev-t i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-muted); font-weight: 600; }
+.ofc-my-ev-grip { flex: none; color: var(--text-muted); }
+.ofc-myweek .ofc-my-ev-t { white-space: normal; overflow-wrap: anywhere; }
+.ofc-my-ev-inv { display: grid; gap: .1rem; padding-top: .15rem; border-top: 1px solid color-mix(in srgb, var(--c) 25%, transparent); }
+.ofc-my-ev-inv > span, .ofc-my-ev-cnt > span { display: inline-flex; align-items: center; gap: .2rem; font-size: 10.5px; font-weight: 600; }
+.ofc-my-ev-cnt { display: inline-flex; gap: .45rem; }
+.ofc-my-ev .is-yes, .ofc-my-inv li.is-yes .ofc-my-inv-mark { color: #16a34a; }
+.ofc-my-ev .is-no, .ofc-my-inv li.is-no .ofc-my-inv-mark { color: #dc2626; }
+.ofc-my-ev .is-no { text-decoration: line-through; text-decoration-color: color-mix(in srgb, #dc2626 60%, transparent); }
+.ofc-my-ev .is-wait, .ofc-my-inv li.is-wait .ofc-my-inv-mark { color: var(--text-muted); }
+.ofc-month-c.is-drop, .ofc-myweek-d.is-drop { box-shadow: inset 0 0 0 2px var(--ofc-green); background: color-mix(in srgb, var(--ofc-green) 10%, var(--bg-panel-solid)); }
+.ofc-my-ghost { position: fixed; left: 0; top: 0; z-index: 200; pointer-events: none; opacity: .92; box-shadow: var(--ofc-float); transform-origin: top right; }
+.ofc-my-dnd-hint { display: flex; align-items: center; gap: .35rem; margin: 0; }
+.ofc-my-title { padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: 13.5px; font-weight: 800; text-align: right; cursor: pointer; overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) { .ofc-my-title:hover { color: var(--ofc-ink); text-decoration: underline; text-underline-offset: 3px; } }
+.ofc-my-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; margin: 0; }
+.ofc-my-card > div { display: grid; gap: .15rem; min-width: 0; } .ofc-my-card .is-wide { grid-column: 1 / -1; }
+.ofc-my-card dt { display: inline-flex; align-items: center; gap: .3rem; font-size: 11.5px; color: var(--text-muted); font-weight: 700; }
+.ofc-my-card dd { margin: 0; font-size: 13px; color: var(--text-primary); overflow-wrap: anywhere; }
+.ofc-my-card ol { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: .2rem; }
+.ofc-my-inv { margin-top: 1rem; display: grid; gap: .5rem; }
+.ofc-my-inv h4 { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin: 0; font-size: 13px; font-weight: 900; }
+.ofc-my-inv h4 small { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.ofc-my-inv ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .3rem; }
+.ofc-my-inv li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .5rem; align-items: center; padding: .45rem .6rem; border-radius: var(--ofc-rc); border: 1px solid var(--ofc-line); }
+.ofc-my-inv li b { font-size: 12.5px; } .ofc-my-inv li small { grid-column: 2; font-size: 11px; color: var(--text-muted); }
+.ofc-my-inv li.is-no b { text-decoration: line-through; text-decoration-color: color-mix(in srgb, #dc2626 55%, transparent); color: var(--text-secondary); }
+.ofc-my-inv-mark { grid-row: span 2; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: color-mix(in srgb, currentColor 13%, transparent); }
+.ofc-my-toast { position: fixed; z-index: 90; inset-inline: 0; bottom: 1.2rem; margin: 0 auto; width: max-content; max-width: calc(100vw - 2rem); display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem .55rem .9rem; border-radius: 12px; border: 1px solid var(--ofc-line); background: var(--bg-panel-solid); box-shadow: var(--ofc-float); font-size: 12.5px; }
+@media (prefers-reduced-motion: no-preference) { .ofc-my-toast { animation: ofc-rise 220ms var(--ofc-ease) both; } }
+@media (max-width: 640px) { .ofc-my-card { grid-template-columns: minmax(0, 1fr); } }
+.ofc-my-ev-t i { flex: none; white-space: nowrap; }
+.ofc-myweek .ofc-my-ev-t { align-items: flex-start; }

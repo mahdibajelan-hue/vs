@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, BarChart3, Check, ClipboardCheck, Copy, Eye, FilePlus2, FileText, Filter, Gavel, Hourglass, LayoutDashboard, ListChecks, Loader2, Printer, Search, Settings2, Users } from 'lucide-react'
+import { Archive, BarChart3, Check, ClipboardCheck, Copy, Eye, FileLock2, FilePlus2, FileText, Filter, Gavel, Hourglass, LayoutDashboard, ListChecks, Loader2, Printer, Search, Settings2, Users } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { useRemembered } from '../../../lib/navMemory'
@@ -8,6 +8,7 @@ import { Chip, CountUp, EmptyArt, Field, Note } from '../components/ui'
 import { M_STATUS, MTYPE, OPEN_R, POLICY, R_STATUS, effStatus, onTime } from './labels'
 import { MinutesEditor, blankPerson, newDraft } from './MinutesEditor'
 import { draftFromMeeting } from './fromMeeting'
+import { FinalPdfViewer } from './FinalPdf'
 import { useOfficeStore } from '../store/useOfficeStore'
 import { MinutesView } from './MinutesView'
 import { DEFAULT_PAPER, downloadMinutesWord, printMinutes } from './minutesPaper'
@@ -32,15 +33,25 @@ export function MinutesCenter({ openId, onOpened, fromMeeting, onFromMeeting }: 
   const [sub, setSub] = useRemembered<Sub>('mn', 'dash', (v) => typeof v === 'string' && SUBS.includes(v as Sub), 'sub')
   const [view, setView] = useState<string | null>(null)
   const [edit, setEdit] = useState<Draft | null>(null)
+  // a final minutes opens as its fixed PDF; office, chair and secretary can still reach its resolutions from there
+  const [pdf, setPdf] = useState<string | null>(null)
+  const pdfOf = pdf ? st.minutes.find((m) => m.id === pdf) : undefined
+  const isFinal = (id: string) => st.minutes.find((m) => m.id === id)?.status === 'final'
+  const canManage = (m: Minutes) => st.office || m.chair_id === st.me || m.secretary_id === st.me || m.created_by === st.me
   const loaded = st.loaded, load = st.load
   useEffect(() => { if (!loaded) void load() }, [loaded, load])
-  useEffect(() => { if (openId && st.loaded) { setEdit(null); setView(openId); onOpened?.() } }, [openId, st.loaded, onOpened])
+  useEffect(() => {
+    if (!openId || !st.loaded) return
+    setEdit(null)
+    if (useMinutesStore.getState().minutes.find((m) => m.id === openId)?.status === 'final') setPdf(openId); else setView(openId)
+    onOpened?.()
+  }, [openId, st.loaded, onOpened])
   // «صورت‌جلسه» on an office meeting: its minutes if they exist, otherwise a draft prepared from the meeting
   useEffect(() => {
     if (!fromMeeting || !st.loaded) return
     onFromMeeting?.()
     const had = st.minutes.find((m) => m.office_meeting_id === fromMeeting && !m.deleted_at && m.status !== 'cancelled')
-    if (had) { setEdit(null); setView(had.id); return }
+    if (had) { setEdit(null); if (had.status === 'final') setPdf(had.id); else setView(had.id); return }
     const ofc = useOfficeStore.getState()
     const mt = ofc.meetings.find((x) => x.id === fromMeeting) ?? ofc.mine.find((x) => x.id === fromMeeting)
     if (!mt) return
@@ -65,7 +76,7 @@ export function MinutesCenter({ openId, onOpened, fromMeeting, onFromMeeting }: 
     { key: 'archive', label: 'آرشیو و گزارش‌ها', icon: Archive },
     { key: 'settings', label: 'تنظیمات و الگو', icon: Settings2, hide: !st.boss },
   ]
-  const open = (id: string) => { setEdit(null); setView(id) }
+  const open = (id: string) => { setEdit(null); if (isFinal(id)) setPdf(id); else setView(id) }
   const startNew = () => { setView(null); setEdit(newDraft(st.me)) }
 
   if (st.error) return <div className="ofc-empty"><b>اطلاعات صورت‌جلسات خوانده نشد</b><p>{st.error}</p><button type="button" className="ofc-btn" onClick={() => void st.load()}>تلاش دوباره</button></div>
@@ -88,6 +99,7 @@ export function MinutesCenter({ openId, onOpened, fromMeeting, onFromMeeting }: 
         : sub === 'pending' ? <MinutesList rows={pendingForMe} onOpen={open} onEdit={setEdit} empty="کاری از صورت‌جلسات منتظر شما نیست." />
         : sub === 'archive' ? <ArchivePage onOpen={open} />
         : <SettingsPage />}
+      {pdfOf && <FinalPdfViewer key={pdfOf.id} m={pdfOf} onClose={() => setPdf(null)} onManage={canManage(pdfOf) ? () => { setPdf(null); setView(pdfOf.id) } : undefined} />}
     </div>
   )
 }
@@ -154,6 +166,20 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
             const pp = st.people.filter((p) => p.minutes_id === m.id), rr = st.res.filter((r) => r.minutes_id === m.id && r.status !== 'cancelled')
             const asked = pp.filter((p) => p.sign_state !== 'none' && p.sign_state !== 'exempt'), done = asked.filter((p) => p.sign_state === 'approved' || p.sign_state === 'rejected')
             const editable = (m.status === 'draft' || m.status === 'chair_returned') && (st.office || m.secretary_id === st.me || m.created_by === st.me)
+            // a final minutes is closed: one line — its number and subject — that opens its fixed PDF
+            if (m.status === 'final') return (
+              <tr key={m.id} className="mn-row-final" tabIndex={0} onClick={() => onOpen(m.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(m.id) }}>
+                <td className="ofc-num">{fa(m.code)}</td>
+                <td colSpan={2}><b>صورت‌جلسهٔ شمارهٔ {fa(m.code)} — {m.title}</b><small>{m.scope === 'general' ? 'عمومی / ستادی' : projOf(m.id).join('، ') || ''}</small></td>
+                <td className="ofc-hide-sm"><small>{unitOf(m)}</small></td>
+                <td className="ofc-num">{formatJalaliFa(m.held_on)}</td>
+                <td colSpan={5} className="ofc-hide-sm"><small>امضا و ابلاغ شده{m.finalized_at ? ` · ${formatJalaliFa(m.finalized_at.slice(0, 10))}` : ''}</small></td>
+                <td><Chip label={M_STATUS.final.fa} c={M_STATUS.final.c} /></td>
+                <td className="mn-row-acts" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className="ofc-x" aria-label="باز کردن PDF" title="نسخهٔ نهایی (PDF)" onClick={() => onOpen(m.id)}><FileLock2 size={15} /></button>
+                </td>
+              </tr>
+            )
             return (
               <tr key={m.id} tabIndex={0} onClick={() => onOpen(m.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(m.id) }}>
                 <td className="ofc-num">{fa(m.code)}</td>

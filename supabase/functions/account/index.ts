@@ -113,29 +113,35 @@ Deno.serve(async (req) => {
       await db.from('sec_hits').insert({ key: `ip:${ip}` })
       await db.from('sec_hits').delete().lt('at', new Date(Date.now() - 2 * 86400_000).toISOString())
       const id = digits(body.id).trim().toLowerCase()
-      let uid: string | null = null
-      if (id.includes('@')) uid = ((await db.from('profiles').select('id').ilike('email', id).limit(1).maybeSingle()).data as { id: string } | null)?.id ?? null
-      else {
-        const ph = normPhone(id)
-        if (ph) {
-          const { data: rows } = await db.from('profiles').select('id, phone').not('phone', 'is', null).limit(5000)
-          const hit = ((rows ?? []) as { id: string; phone: string }[]).filter((r) => normPhone(r.phone) === ph)
-          uid = hit.length === 1 ? hit[0].id : null
-        }
-      }
       if (!channel || !on[channel]) return json({ error: 'channel_off' }, 400)
-      const { data: acct } = uid ? await db.from('profiles').select('account_status').eq('id', uid).maybeSingle() : { data: null }
-      if (acct && acct.account_status && acct.account_status !== 'active') uid = null
+      // the accounts this email or mobile number belongs to. A number can sit on more than one account (an old or test
+      // one): those whose chosen channel is proven are kept (at most three), each gets its own code.
+      let uids: string[] = []
+      if (id.includes('@')) {
+        const { data: p } = await db.from('profiles').select('id, account_status, deleted_at').ilike('email', id).limit(1).maybeSingle()
+        if (p && (p.account_status ?? 'active') === 'active' && !p.deleted_at) uids = [p.id as string]
+      } else if (normPhone(id)) {
+        const { data: rows, error: le } = await db.rpc('sec_users_by_phone', { p_phone: id })
+        if (le) console.error('account reset lookup', le.message)
+        const all = (rows ?? []) as { user_id: string; bale: boolean; sms: boolean }[]
+        uids = all.filter((r) => channel === 'email' || (channel === 'bale' ? r.bale : r.sms)).map((r) => r.user_id).slice(0, 3)
+        console.log(`account reset by phone: ${all.length} account(s), ${uids.length} with ${channel} proven`)
+      }
       if (body.action === 'reset_send') {
         // the same answer whether or not there is such an account, or the channel is proven for it
-        if (uid) { const t = await targetOf(uid, channel, true); if (t) { const r = await issue(uid, 'reset', channel, t); if ('error' in r) return json(r, 429) } }
+        for (const uid of uids) {
+          const t = await targetOf(uid, channel, true)
+          if (!t) continue
+          const r = await issue(uid, 'reset', channel, t)
+          if ('error' in r && uids.length === 1) return json(r, 429)
+        }
         return json({ ok: true })
       }
       const pw = String(body.password ?? '')
       if (pw.length < 8) return json({ error: 'weak_password' }, 400)
-      if (!uid) return json({ error: 'wrong_code' }, 400)
-      const bad = await check(uid, 'reset', channel, body.code)
-      if (bad) return json({ error: bad }, 400)
+      let uid: string | null = null, bad: string | null = 'wrong_code'
+      for (const u of uids) { bad = await check(u, 'reset', channel, body.code); if (!bad) { uid = u; break } }
+      if (!uid) return json({ error: bad ?? 'wrong_code' }, 400)
       const { error } = await db.auth.admin.updateUserById(uid, { password: pw, user_metadata: { must_change_password: false } })
       if (error) return json({ error: 'reset_failed' }, 500)
       // the code reached him by this channel: it is proven too

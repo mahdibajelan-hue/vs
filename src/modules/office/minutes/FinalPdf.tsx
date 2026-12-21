@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react'
+import { Download, ExternalLink, FileLock2, Loader2, Printer, X } from 'lucide-react'
+import { supabase } from '../../../lib/supabaseClient'
+import { formatJalaliFa } from '../../../lib/jalali'
+import { ModalPortal } from '../../../components/common/ModalPortal'
+import { useMinutesStore, type Minutes } from './useMinutesStore'
+import { minutesPdfBlob, type PaperInput } from './minutesPaper'
+
+const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
+
+/** everything the paper of one minutes needs (the same as its print), with the people's saved signatures */
+export async function paperInputOf(m: Minutes): Promise<PaperInput> {
+  const st = useMinutesStore.getState()
+  const [d, sg] = await Promise.all([st.loadDetail(m.id), supabase.rpc('ofc_mn_signatures', { p_minutes: m.id })])
+  const signatures = Object.fromEntries(((sg.data ?? []) as { user_id: string; image: string }[]).map((x) => [x.user_id, x.image]))
+  return {
+    m, projects: st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => st.projectNames[x.project_id]).filter(Boolean),
+    people: st.people.filter((p) => p.minutes_id === m.id), topics: d.topics, res: st.res.filter((r) => r.minutes_id === m.id),
+    dir: st.directory, settings: st.settings, logoUrl: null, signatures,
+  }
+}
+
+/**
+ * The stored PDF of a final minutes: made once — by the first person who opens it after it became final — uploaded,
+ * and recorded on the minutes; after that the same file is always shown. Nobody can change or replace it.
+ */
+async function finalPdfUrl(m: Minutes): Promise<{ url: string; stored: boolean }> {
+  let path = m.final_pdf_path ?? null
+  if (!path) {
+    const blob = await minutesPdfBlob(await paperInputOf(m))
+    const target = `${m.id}/final-${Date.now()}.pdf`
+    const up = await supabase.storage.from('office-minutes').upload(target, blob, { contentType: 'application/pdf', upsert: false })
+    if (up.error) {
+      // another viewer made it a moment ago, or the server has no 017 yet: show this copy (not stored)
+      const { data: row } = await supabase.from('ofc_minutes').select('final_pdf_path').eq('id', m.id).maybeSingle()
+      path = (row as { final_pdf_path?: string | null } | null)?.final_pdf_path ?? null
+      if (!path) return { url: URL.createObjectURL(blob), stored: false }
+    } else {
+      const { data, error } = await supabase.rpc('ofc_mn_set_final_pdf', { p_minutes: m.id, p_path: target })
+      if (error) return { url: URL.createObjectURL(blob), stored: false }
+      path = String(data)
+    }
+    void useMinutesStore.getState().load()
+  }
+  const { data, error } = await supabase.storage.from('office-minutes').createSignedUrl(path, 3600)
+  if (error || !data) throw new Error('فایل صورت‌جلسه خوانده نشد')
+  return { url: data.signedUrl, stored: true }
+}
+
+/** a final minutes: «صورت‌جلسهٔ شمارهٔ … — موضوع», its fixed PDF and nothing to edit */
+export function FinalPdfViewer({ m, onClose, onManage }: { m: Minutes; onClose: () => void; onManage?: () => void }) {
+  const [state, setState] = useState<{ url: string; stored: boolean } | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    finalPdfUrl(m).then((r) => { if (live) setState(r) }).catch((e) => { if (live) setErr(e instanceof Error ? e.message : String(e)) })
+    return () => { live = false }
+  }, [m])
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
+  const name = `${m.code.replace(/[^\p{L}\p{N}-]+/gu, '-')}.pdf`
+  return (
+    <ModalPortal>
+      <div className="mn-pdf-back" onClick={onClose} />
+      <div className="mn-pdf" role="dialog" aria-modal="true" aria-label={`صورت‌جلسهٔ ${m.code}`} dir="rtl">
+        <header className="mn-pdf-head">
+          <span className="mn-pdf-ico" aria-hidden><FileLock2 size={18} /></span>
+          <div><b>صورت‌جلسهٔ شمارهٔ {fa(m.code)}</b><small>{m.title} · {formatJalaliFa(m.held_on)} · نهایی و ابلاغ‌شده{m.finalized_at ? ` در ${formatJalaliFa(m.finalized_at.slice(0, 10))}` : ''}</small></div>
+          <div className="mn-pdf-acts">
+            {state && <>
+              <a className="ofc-btn is-sm" href={state.url} download={name}><Download size={14} aria-hidden /> دریافت</a>
+              <a className="ofc-btn is-sm" href={state.url} target="_blank" rel="noopener noreferrer"><Printer size={14} aria-hidden /> باز کردن / چاپ</a>
+            </>}
+            {onManage && <button type="button" className="ofc-btn is-sm is-ghost" onClick={onManage} title="پیگیری مصوبات و اصلاحیه"><ExternalLink size={14} aria-hidden /> مصوبات و پیگیری</button>}
+            <button type="button" className="ofc-x" onClick={onClose} aria-label="بستن"><X size={18} /></button>
+          </div>
+        </header>
+        <div className="mn-pdf-body">
+          {err ? <p className="ofc-err" role="alert">{err}</p>
+            : !state ? <p className="mn-pdf-wait"><Loader2 size={18} className="animate-spin" aria-hidden /> {m.final_pdf_path ? 'در حال باز کردن…' : 'نسخهٔ نهایی و قفل‌شدهٔ این صورت‌جلسه یک بار ساخته می‌شود…'}</p>
+            : <iframe title={`صورت‌جلسهٔ ${m.code}`} src={state.url} />}
+        </div>
+        {state && !state.stored && <p className="mn-pdf-note">این نسخه نمایشی است؛ نسخهٔ ثابت پس از به‌روزرسانی سرور ذخیره می‌شود.</p>}
+      </div>
+    </ModalPortal>
+  )
+}

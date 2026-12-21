@@ -14,6 +14,8 @@ export interface Minutes {
   agenda: string | null; intro: string | null; closing: string | null; scope: 'project' | 'general'; status: string; version: number
   chair_note: string | null; sign_due: string | null; finalized_at: string | null; finalized_by: string | null; exception_note: string | null
   cancel_reason: string | null; office_meeting_id: string | null; source_minutes_id: string | null
+  /** the stored PDF of the final paper (office/017): what the archive opens; set once */
+  final_pdf_path?: string | null
   created_by: string | null; created_at: string; updated_at: string; deleted_at: string | null
 }
 export interface MPerson {
