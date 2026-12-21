@@ -210,3 +210,10 @@
   .mn-arch-code { grid-column: 1; grid-row: 2; }
   .mn-arch-r { grid-column: 2; grid-row: 2; text-align: left; }
 }
+
+/* admin delete: in the final-PDF viewer and several at once in the list */
+.mn-pdf-del { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .6rem; padding: .6rem .9rem; border-bottom: 1px solid var(--ofc-line, var(--border-soft)); background: color-mix(in srgb, var(--ofc-rose) 6%, transparent); }
+.mn-pdf-del label { display: grid; gap: .2rem; flex: 1 1 18rem; font-size: 12.5px; } .mn-pdf-del small { font-size: 11px; color: var(--text-muted); }
+.mn-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; border-color: color-mix(in srgb, var(--ofc-rose) 35%, var(--ofc-line)); }
+.mn-bulk .ofc-input { flex: 1 1 14rem; } .mn-bulk small { flex-basis: 100%; } .mn-bulk-n { font-size: 13px; }
+.mn-pick-td { width: 2rem; text-align: center; } .mn-pick-td input { width: 1.05rem; height: 1.05rem; cursor: pointer; }

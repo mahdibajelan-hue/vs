@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, ExternalLink, FileLock2, Loader2, Printer, X } from 'lucide-react'
+import { Download, ExternalLink, FileLock2, Loader2, Printer, Trash2, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { ModalPortal } from '../../../components/common/ModalPortal'
@@ -51,7 +51,16 @@ async function finalPdfUrl(m: Minutes): Promise<{ url: string; stored: boolean }
 }
 
 /** a final minutes: «صورت‌جلسهٔ شمارهٔ … — موضوع», its fixed PDF and nothing to edit */
-export function FinalPdfViewer({ m, onClose, onManage }: { m: Minutes; onClose: () => void; onManage?: () => void }) {
+export function FinalPdfViewer({ m, onClose, onManage, onDeleted }: { m: Minutes; onClose: () => void; onManage?: () => void; /** set for the system admin and the executive */ onDeleted?: () => void }) {
+  const [del, setDel] = useState<string | null>(null)
+  const [delBusy, setDelBusy] = useState(false)
+  const remove = async () => {
+    if (!del?.trim()) return
+    setDelBusy(true); setErr(null)
+    const { error } = await supabase.rpc('ofc_mn_delete', { p_minutes: m.id, p_reason: del.trim() })
+    setDelBusy(false)
+    if (error) setErr(error.message); else onDeleted?.()
+  }
   const [state, setState] = useState<{ url: string; stored: boolean } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [vcode, setVcode] = useState<string | null>(null)
@@ -77,9 +86,18 @@ export function FinalPdfViewer({ m, onClose, onManage }: { m: Minutes; onClose: 
             </>}
             {vcode && <a className="ofc-btn is-sm is-ghost" href={verifyUrl(vcode)} target="_blank" rel="noopener noreferrer" title={`شناسهٔ اعتبار ${vcode}`}><FileLock2 size={14} aria-hidden /> بررسی اعتبار</a>}
             {onManage && <button type="button" className="ofc-btn is-sm is-ghost" onClick={onManage} title="پیگیری مصوبات و اصلاحیه"><ExternalLink size={14} aria-hidden /> مصوبات و پیگیری</button>}
+            {onDeleted && <button type="button" className="ofc-btn is-sm is-danger" aria-expanded={del !== null} onClick={() => setDel((d) => (d === null ? '' : null))} title="فقط مجری طرح و مدیر سامانه"><Trash2 size={14} aria-hidden /> حذف</button>}
             <button type="button" className="ofc-x" onClick={onClose} aria-label="بستن"><X size={18} /></button>
           </div>
         </header>
+        {del !== null && (
+          <form className="mn-pdf-del" onSubmit={(e) => { e.preventDefault(); void remove() }}>
+            <label><b>دلیل حذف</b><small>صورت‌جلسه از همهٔ فهرست‌ها برداشته می‌شود، سابقه‌اش می‌ماند و سند آن در مرکز اعتبار «باطل‌شده» ثبت می‌شود.</small>
+              <input className="ofc-input" autoFocus value={del} onChange={(e) => setDel(e.target.value)} placeholder="مثلاً: صورت‌جلسهٔ آزمایشی" /></label>
+            <button type="submit" className="ofc-btn is-danger" disabled={delBusy || !del.trim()}>{delBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Trash2 size={14} aria-hidden />} حذف قطعی</button>
+            <button type="button" className="ofc-btn is-ghost" onClick={() => setDel(null)}>انصراف</button>
+          </form>
+        )}
         <div className="mn-pdf-body">
           {err ? <p className="ofc-err" role="alert">{err}</p>
             : !state ? <p className="mn-pdf-wait"><Loader2 size={18} className="animate-spin" aria-hidden /> {m.final_pdf_path ? 'در حال باز کردن…' : 'نسخهٔ نهایی و قفل‌شدهٔ این صورت‌جلسه یک بار ساخته می‌شود…'}</p>

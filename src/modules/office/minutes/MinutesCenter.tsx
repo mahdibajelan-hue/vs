@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, BarChart3, Check, ClipboardCheck, Copy, Eye, FileLock2, FilePlus2, FileText, Filter, Gavel, Hourglass, LayoutDashboard, ListChecks, Loader2, Printer, Search, Settings2, Users } from 'lucide-react'
+import { Archive, BarChart3, Check, ClipboardCheck, Copy, Eye, FileLock2, FilePlus2, FileText, Filter, Gavel, Hourglass, LayoutDashboard, ListChecks, Loader2, Printer, Search, Settings2, Trash2, Users } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { useRemembered } from '../../../lib/navMemory'
@@ -99,7 +99,8 @@ export function MinutesCenter({ openId, onOpened, fromMeeting, onFromMeeting }: 
         : sub === 'pending' ? <MinutesList rows={pendingForMe} onOpen={open} onEdit={setEdit} empty="کاری از صورت‌جلسات منتظر شما نیست." />
         : sub === 'archive' ? <ArchivePage onOpen={open} />
         : <SettingsPage />}
-      {pdfOf && <FinalPdfViewer key={pdfOf.id} m={pdfOf} onClose={() => setPdf(null)} onManage={canManage(pdfOf) ? () => { setPdf(null); setView(pdfOf.id) } : undefined} />}
+      {pdfOf && <FinalPdfViewer key={pdfOf.id} m={pdfOf} onClose={() => setPdf(null)} onManage={canManage(pdfOf) ? () => { setPdf(null); setView(pdfOf.id) } : undefined}
+        onDeleted={st.boss ? () => { setPdf(null); void st.load() } : undefined} />}
     </div>
   )
 }
@@ -113,6 +114,18 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
   const [page, setPage] = useState(0)
   const [unit, setUnit] = useState('')
   const [proj, setProj] = useState('')
+  // the system admin / executive: pick several (test minutes) and delete them at once, with one reason
+  const [pick, setPick] = useState<Set<string> | null>(null)
+  const [why, setWhy] = useState('')
+  const [delBusy, setDelBusy] = useState(false)
+  const [delErr, setDelErr] = useState<string | null>(null)
+  const togglePick = (id: string) => setPick((p) => { const n = new Set(p ?? []); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const delMany = async () => {
+    if (!pick?.size || !why.trim()) return
+    setDelBusy(true); setDelErr(null)
+    try { await st.rpc<number>('ofc_mn_delete_many', { p_ids: [...pick], p_reason: why.trim() }); setPick(null); setWhy(''); await st.load() }
+    catch (e) { setDelErr(e instanceof Error ? e.message : String(e)) } finally { setDelBusy(false) }
+  }
   // each minutes is filed under the unit of whoever wrote it (the unit heads the executive named, or the office)
   const [units, setUnits] = useState<Map<string, string>>(new Map())
   useEffect(() => { void supabase.rpc('ofc_unit_list').then(({ data }) => setUnits(new Map(((data ?? []) as { user_id: string; unit: string }[]).map((u) => [u.user_id, u.unit])))) }, [])
@@ -157,11 +170,22 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
           <select className="ofc-input" aria-label="وضعیت" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0) }}><option value="">همهٔ وضعیت‌ها</option>{Object.entries(M_STATUS).map(([k, v]) => <option key={k} value={k}>{v.fa}</option>)}</select>
           <select className="ofc-input" aria-label="پروژه" value={proj} onChange={(e) => { setProj(e.target.value); setPage(0) }}><option value="">همهٔ پروژه‌ها</option><option value="-">عمومی / ستادی</option>{projOpts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <select className="ofc-input" aria-label="مرتب‌سازی" value={sort} onChange={(e) => setSort(e.target.value as 'date' | 'code')}><option value="date">جدیدترین تاریخ</option><option value="code">شماره</option></select>
+          {st.boss && <button type="button" className={`ofc-btn ${pick ? 'is-on' : 'is-ghost'}`} aria-pressed={!!pick} onClick={() => { setPick((p) => (p ? null : new Set())); setDelErr(null) }}><Trash2 size={15} aria-hidden /> {pick ? 'پایان انتخاب' : 'حذف گروهی'}</button>}
         </div>
       </div>
+      {pick && (
+        <form className="ofc-card mn-bulk" onSubmit={(e) => { e.preventDefault(); void delMany() }}>
+          <span className="mn-bulk-n"><b className="ofc-num">{fa(pick.size)}</b> انتخاب‌شده</span>
+          <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setPick(new Set(shown.map((m) => m.id)))}>انتخاب همهٔ این صفحه</button>
+          <input className="ofc-input" aria-label="دلیل حذف" placeholder="دلیل حذف، مثلاً: صورت‌جلسهٔ آزمایشی" value={why} onChange={(e) => setWhy(e.target.value)} />
+          <button type="submit" className="ofc-btn is-danger" disabled={delBusy || !pick.size || !why.trim()}>{delBusy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Trash2 size={15} aria-hidden />} حذف {fa(pick.size)} صورت‌جلسه</button>
+          <small className="ofc-hint">از همهٔ فهرست‌ها برداشته می‌شوند، سابقه‌شان می‌ماند و سند نهایی‌ها در مرکز اعتبار «باطل‌شده» ثبت می‌شود.</small>
+          {delErr && <p className="ofc-err" role="alert">{delErr}</p>}
+        </form>
+      )}
       <div className="ofc-table-wrap">
         <table className="ofc-table mn-list">
-          <thead><tr><th>شماره</th><th>عنوان جلسه</th><th className="ofc-hide-sm">پروژه‌ها</th><th className="ofc-hide-sm">واحد</th><th>تاریخ</th><th className="ofc-hide-sm">رئیس / دبیر</th><th className="ofc-hide-sm">نفرات</th><th>مصوبات</th><th className="ofc-hide-sm">اقدام باز</th><th className="ofc-hide-sm">تأییدها</th><th>وضعیت</th><th aria-label="عملیات" /></tr></thead>
+          <thead><tr>{pick && <th aria-label="انتخاب" />}<th>شماره</th><th>عنوان جلسه</th><th className="ofc-hide-sm">پروژه‌ها</th><th className="ofc-hide-sm">واحد</th><th>تاریخ</th><th className="ofc-hide-sm">رئیس / دبیر</th><th className="ofc-hide-sm">نفرات</th><th>مصوبات</th><th className="ofc-hide-sm">اقدام باز</th><th className="ofc-hide-sm">تأییدها</th><th>وضعیت</th><th aria-label="عملیات" /></tr></thead>
           <tbody>{shown.map((m) => {
             const pp = st.people.filter((p) => p.minutes_id === m.id), rr = st.res.filter((r) => r.minutes_id === m.id && r.status !== 'cancelled')
             const asked = pp.filter((p) => p.sign_state !== 'none' && p.sign_state !== 'exempt'), done = asked.filter((p) => p.sign_state === 'approved' || p.sign_state === 'rejected')
@@ -169,6 +193,7 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
             // a final minutes is closed: one line — its number and subject — that opens its fixed PDF
             if (m.status === 'final') return (
               <tr key={m.id} className="mn-row-final" tabIndex={0} onClick={() => onOpen(m.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(m.id) }}>
+                {pick && <td className="mn-pick-td" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`انتخاب ${m.code}`} checked={pick.has(m.id)} onChange={() => togglePick(m.id)} /></td>}
                 <td className="ofc-num">{fa(m.code)}</td>
                 <td colSpan={2}><b>صورت‌جلسهٔ شمارهٔ {fa(m.code)} — {m.title}</b><small>{m.scope === 'general' ? 'عمومی / ستادی' : projOf(m.id).join('، ') || ''}</small></td>
                 <td className="ofc-hide-sm"><small>{unitOf(m)}</small></td>
@@ -182,6 +207,7 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
             )
             return (
               <tr key={m.id} tabIndex={0} onClick={() => onOpen(m.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(m.id) }}>
+                {pick && <td className="mn-pick-td" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`انتخاب ${m.code}`} checked={pick.has(m.id)} onChange={() => togglePick(m.id)} /></td>}
                 <td className="ofc-num">{fa(m.code)}</td>
                 <td><b>{m.title}</b><small>{MTYPE[m.mtype]}{m.version > 1 ? ` · نسخهٔ ${fa(m.version)}` : ''}</small></td>
                 <td className="ofc-hide-sm"><small>{m.scope === 'general' ? 'عمومی / ستادی' : projOf(m.id).join('، ') || '—'}</small></td>
