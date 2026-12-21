@@ -1,4 +1,7 @@
-// The Bale (بله) bot of the missions module: links a Farin user to their Bale chat and sends them their travel cards.
+// «ندا», the one Bale bot of Farin (the former missions bot). It links a Farin user to their Bale chat once (from the
+// user's profile), sends the missions' travel cards, plans and stage notices, and reads everything written to the bot:
+// its own buttons and links here, the office's conversations and buttons handed to the «office-bot» function (action
+// «update»). The office's outbox and the issues' alerts are sent by their own functions with the same token.
 //
 //   BALE_BOT_TOKEN      the bot's token from @botfather in Bale — set on the server with
 //                       deploy/server/function-secret.sh BALE_BOT_TOKEN (never stored in the database or the code)
@@ -14,7 +17,8 @@
 // calls «link»; every pending «/start <code>» is matched to its one-time code (ms_bale_new_code) and the updates are confirmed.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { chatName, isBareStart, issueMessage, missionLink, morningMessage, nightMessage, NOT_READ_REPLY, planLink, remindOnlyReply, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
+import { chatName, isBareStart, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
+import { inviteToken, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 /** the statuses of a trip under way: the plan is followed and reported on */
@@ -44,17 +48,24 @@ Deno.serve(async (req) => {
     if (failed) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
     return j.result
   }
-  const send = (chatId: number, text: string) => call('sendMessage', { chat_id: chatId, text })
-  const plan = makePlan(db, call, send, ctx)
+  const send = (chatId: number, text: string, markup?: unknown) => call('sendMessage', { chat_id: chatId, text, ...(markup ? { reply_markup: markup } : {}) })
+  /** hand an update to another function of the bot (the office), as the server */
+  const handOver = async (fn: string, payload: Record<string, unknown>) => {
+    const r = await fetch(`${env.SUPABASE_URL}/functions/v1/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: env.SUPABASE_SERVICE_ROLE_KEY ?? '', 'x-cron-secret': env.IM_CRON_SECRET ?? '' }, body: JSON.stringify(payload) })
+    if (!r.ok) console.error(`bale-bot hand over to ${fn}`, r.status, (await r.text().catch(() => '')).slice(0, 200))
+  }
+  const plan = makePlan(db, call, send, ctx, handOver)
 
   // the server's timer: no user, its own key
   if (body.action === 'tick') {
     if (!env.IM_CRON_SECRET || req.headers.get('x-cron-secret') !== env.IM_CRON_SECRET) return json({ error: 'unauthorized' }, 401)
     if (!token) return json({ error: 'bot_not_configured' }, 400)
     try {
-      const read = await plan.processUpdates()
+      const started = Date.now()
       const reminders = await plan.scheduled()
       const notices = await plan.stageNotices().catch((e) => { console.error('bale-bot notices', e); return -1 })
+      // the timer calls every minute: listen for most of it, so answers (the office's conversations too) go out within seconds
+      const read = await plan.listen(started + Math.min(55, Math.max(3, Number(body.listenSec) || 50)) * 1000)
       return json({ ok: true, read, reminders, notices })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
   }
@@ -80,10 +91,9 @@ Deno.serve(async (req) => {
 
   try {
     if (body.action === 'link') {
-      // every pending update: «/start <code>» links, anything else is answered once with where to report
-      const read = await plan.processUpdates()
+      // the server's tick listens to the bot all the time and links the chat within seconds; here we only look
       const l = await linkOf(me)
-      return json({ linked: !!l, baleName: l?.bale_name ?? '', read })
+      return json({ linked: !!l, baleName: l?.bale_name ?? '' })
     }
 
     if (body.action === 'brief_now') {
@@ -102,7 +112,7 @@ Deno.serve(async (req) => {
       ctx.kind = 'test'
       const l = await linkOf(me)
       if (!l) return json({ error: 'not_linked' }, 400)
-      await send(l.chat_id, 'پیام آزمایشی سامانهٔ مأموریت: اتصال ربات بله درست کار می‌کند ✅')
+      await send(l.chat_id, 'پیام آزمایشی «ندا»: اتصال حساب بلهٔ شما به فرین درست کار می‌کند ✅')
       return json({ sent: true })
     }
 
@@ -202,11 +212,12 @@ Deno.serve(async (req) => {
 // deno-lint-ignore no-explicit-any
 type Db = any
 type Call = (method: string, payload: Record<string, unknown>) => Promise<unknown>
-type Send = (chatId: number, text: string) => Promise<unknown>
+type Send = (chatId: number, text: string, markup?: unknown) => Promise<unknown>
+type HandOver = (fn: string, payload: Record<string, unknown>) => Promise<void>
 interface Ctx { kind: string; ref: string | null }
 interface Mission { id: string; code: string; start_date: string; end_date: string; status: string; requester_id: string; master_project_id: string | null }
 
-function makePlan(db: Db, call: Call, send: Send, ctx: Ctx) {
+function makePlan(db: Db, call: Call, send: Send, ctx: Ctx, handOver: HandOver) {
   const userOfChat = async (chatId: number) => ((await db.from('ms_bale_links').select('user_id').eq('chat_id', chatId).maybeSingle()).data as { user_id: string } | null)?.user_id ?? null
   const daysOf = (a: string, b: string) => { const out: string[] = []; for (let t = Date.parse(`${a}T12:00:00Z`); t <= Date.parse(`${b}T12:00:00Z`) && out.length < 60; t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10)); return out }
   const itemsOf = async (missionId: string): Promise<Station[]> =>
@@ -236,43 +247,96 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx) {
     return ((data ?? []) as { id: string }[])[0]?.id ?? null
   }
 
-  async function processUpdates(): Promise<number> {
-    const updates = ((await call('getUpdates', { timeout: 0, limit: 100 })) ?? []) as (BaleUpdate & { callback_query?: { id: string } })[]
-    let last = 0
-    const answered = new Set<number>()
+  // ------------------------------------------------------------------ reading what is written to «ندا»
+  const roleOf = async (uid: string) => ((await db.rpc('ofc_role_of', { p_user: uid })).data as string | null) ?? null
+  const siteOf = async () => (((await db.from('ofc_kv').select('value').eq('key', 'site').maybeSingle()).data as { value?: string } | null)?.value ?? '').replace(/\/+$/, '')
+  /** the main menu of a linked user: the office's menu (with today's agenda for its staff) and the «ندا» buttons */
+  const menuFor = async (uid: string) => { setNedaUser(true); return (await roleOf(uid)) ? staffMarkup() : menuMarkup() }
+  const welcome = (name: string) => `سلام${name ? ` ${name}` : ''} 🌿\nمن «ندا» هستم، پیام‌رسان سامانهٔ فرین. کارت سفر و یادآوری‌های مأموریت، دعوت‌نامهٔ جلسات، کارهای دفتر و هشدارهای موانع و اقدامات همین‌جا به شما می‌رسد.\nاز دکمه‌های زیر هم می‌توانید با دفتر مجری طرح در ارتباط باشید.`
+  /** is the chat in the middle of one of the office's conversations (a request being written)? */
+  const inOfficeFlow = async (chatId: number) => {
+    const { data } = await db.from('ofc_bale_chats').select('step').eq('chat_id', chatId).maybeSingle()
+    const step = (data as { step?: string } | null)?.step
+    return !!step && step !== 'idle' && step !== 'menu'
+  }
+
+  /** one update: what is the office's goes to the office; links, «ندا» buttons and the menu are answered here */
+  async function route(up: BaleUpdate & { callback_query?: { id: string; data?: string; message?: { chat?: { id: number } } }; message?: { contact?: unknown } }): Promise<void> {
     ctx.kind = 'reply'; ctx.ref = null
-    for (const up of updates) {
-      last = Math.max(last, up.update_id)
-      try {
-        // a button of an earlier version of the bot
-        if (up.callback_query) { await call('answerCallbackQuery', { callback_query_id: up.callback_query.id, text: 'گزارش ایستگاه‌ها را در سامانه ثبت کنید.' }).catch(() => undefined); continue }
-        const msg = up.message, chat = msg?.chat
-        if (!chat) continue
-        const text = msg?.text
-        const code = startCode(text)
-        if (code) {
-          const { data: c } = await db.from('ms_bale_codes').select('user_id, created_at').eq('code', code).maybeSingle()
-          if (c && Date.now() - Date.parse(c.created_at as string) < 30 * 60_000) {
-            await db.from('ms_bale_links').upsert({ user_id: c.user_id, chat_id: chat.id, bale_name: chatName(chat), linked_at: new Date().toISOString() })
-            await db.from('ms_bale_codes').delete().eq('code', code)
-            await send(chat.id, 'حساب بله شما به سامانهٔ مأموریت وصل شد ✅\nاز این پس کارت سفر، برنامهٔ روزانهٔ بازدید (ساعت ۷:۳۰) و یادآوری گزارش (ساعت ۲۰) همین‌جا فرستاده می‌شود.').catch(() => undefined)
-          } else {
-            await send(chat.id, 'این کد اتصال معتبر نیست یا منقضی شده است. در سامانه دوباره «اتصال به بله» را بزنید.').catch(() => undefined)
-          }
-          continue
-        }
-        if (isBareStart(text)) { await send(chat.id, 'برای اتصال، در سامانهٔ مأموریت دکمهٔ «اتصال به بله» را بزنید تا با کد اختصاصی شما به اینجا برگردید.').catch(() => undefined); continue }
-        if (answered.has(chat.id)) continue
-        answered.add(chat.id)
-        const uid = await userOfChat(chat.id)
-        const trip = uid ? await tripToday(uid) : null
-        await send(chat.id, uid ? remindOnlyReply(trip ? await linkFor(trip) : '') : NOT_READ_REPLY).catch(() => undefined)
-      } catch (e) {
-        console.error('bale-bot update', e)
-      }
+    if (up.callback_query) {
+      if (isOfficeCallback(up.callback_query.data)) { await handOver('office-bot', { action: 'update', update: up }); return }
+      await call('answerCallbackQuery', { callback_query_id: up.callback_query.id }).catch(() => undefined)
+      return
     }
-    if (last) await call('getUpdates', { offset: last + 1, timeout: 0, limit: 1 }).catch(() => undefined)
-    return updates.length
+    const msg = up.message, chat = msg?.chat
+    if (!chat) return
+    const text = (msg?.text ?? '').trim()
+    // a personal meeting invitation link belongs to the office
+    if (inviteToken(text)) { await handOver('office-bot', { action: 'update', update: up }); return }
+    const code = startCode(text)
+    if (code) {
+      const { data: c } = await db.from('ms_bale_codes').select('user_id, created_at, expires_at').eq('code', code).maybeSingle()
+      const live = c && (c.expires_at ? Date.parse(c.expires_at as string) > Date.now() : Date.now() - Date.parse(c.created_at as string) < 30 * 60_000)
+      if (live) {
+        await db.from('ms_bale_links').delete().eq('chat_id', chat.id).neq('user_id', c.user_id)
+        await db.from('ms_bale_links').upsert({ user_id: c.user_id, chat_id: chat.id, bale_name: chatName(chat), linked_at: new Date().toISOString() })
+        await db.from('ms_bale_codes').delete().eq('code', code)
+        const { data: p } = await db.from('profiles').select('full_name').eq('id', c.user_id).maybeSingle()
+        await send(chat.id, `✅ حساب بلهٔ شما به فرین وصل شد.\n\n${welcome(String(p?.full_name ?? '').split(/\s+/)[0] ?? '')}`, await menuFor(c.user_id)).catch(() => undefined)
+      } else {
+        await send(chat.id, 'این پیوند اتصال معتبر نیست یا منقضی شده است. در فرین، از «پروفایل من» دوباره «اتصال به بله» را بزنید.').catch(() => undefined)
+      }
+      return
+    }
+    const uid = await userOfChat(chat.id)
+    // someone outside Farin: the office's conversation (introduction, meeting request, message to the office)
+    if (!uid) {
+      if (isBareStart(text)) await send(chat.id, 'سلام 🌿 من «ندا» هستم، پیام‌رسان سامانهٔ فرین.\nاگر کاربر فرین هستید، از «پروفایل من» در سامانه یک بار «اتصال به بله» را بزنید. برای ارتباط با دفتر مجری طرح ادامه دهید.').catch(() => undefined)
+      await handOver('office-bot', { action: 'update', update: up })
+      return
+    }
+    // the «ندا» buttons
+    if (text === NEDA.trip) {
+      const trip = await tripToday(uid)
+      await send(chat.id, trip ? `🧳 برنامهٔ بازدید سفر امروز شما:\n${await linkFor(trip)}` : 'امروز سفر مأموریتی در جریان ندارید.', await menuFor(uid)).catch(() => undefined)
+      return
+    }
+    if (text === NEDA.work) {
+      const site = await siteOf()
+      await send(chat.id, site ? `✅ کارتابل و کارهای شما در فرین:\n${site}` : 'کارهای خود را در سامانهٔ فرین، از «کارتابل» ببینید.', await menuFor(uid)).catch(() => undefined)
+      return
+    }
+    // the office's menu, its conversations, a shared phone number, today's agenda
+    if (msg?.contact || menuChoice(text) || text === TODAY || /^\/today$/i.test(text) || await inOfficeFlow(chat.id)) {
+      await handOver('office-bot', { action: 'update', update: up }); return
+    }
+    const { data: p } = await db.from('profiles').select('full_name').eq('id', uid).maybeSingle()
+    await send(chat.id, isBareStart(text) ? welcome(String(p?.full_name ?? '').split(/\s+/)[0] ?? '') : 'این پیام خوانده نمی‌شود؛ از دکمه‌های زیر استفاده کنید. گزارش‌ها و کارها در سامانهٔ فرین ثبت می‌شوند.', await menuFor(uid)).catch(() => undefined)
+  }
+
+  /**
+   * Listen until `until` (epoch ms): Bale holds the request open for new messages (long polling), so answers go out
+   * within a second or two. Each update is confirmed as soon as it is handled. Meanwhile the office's outbox goes out
+   * every few seconds.
+   */
+  async function listen(until: number): Promise<number> {
+    let offset = 0, n = 0, lastFlush = 0
+    while (Date.now() < until - 2_000) {
+      const left = Math.floor((until - Date.now()) / 1000) - 2
+      const t0 = Date.now()
+      try {
+        const ups = ((await call('getUpdates', { ...(offset ? { offset } : {}), timeout: Math.max(1, Math.min(20, left)), limit: 50 })) ?? []) as BaleUpdate[]
+        for (const up of ups) {
+          offset = Math.max(offset, up.update_id + 1)
+          n++
+          try { await route(up) } catch (e) { console.error('bale-bot update', e) }
+        }
+      } catch (e) { console.error('bale-bot poll', e); await new Promise((r) => setTimeout(r, 3_000)) }
+      if (Date.now() - t0 < 900) await new Promise((r) => setTimeout(r, 900))
+      if (Date.now() - lastFlush > 10_000) { lastFlush = Date.now(); await handOver('office-bot', { action: 'flush' }).catch(() => undefined) }
+    }
+    if (offset) await call('getUpdates', { offset, timeout: 0, limit: 1 }).catch(() => undefined)
+    return n
   }
 
   /** a reminder of one mission to one chat; `trial` shows the first planned day when the trip does not cover today */
@@ -367,5 +431,5 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx) {
     return n
   }
 
-  return { processUpdates, brief, scheduled, rememberLinkBase, stageNotices }
+  return { listen, brief, scheduled, rememberLinkBase, stageNotices }
 }

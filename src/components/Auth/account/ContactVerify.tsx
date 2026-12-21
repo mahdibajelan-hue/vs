@@ -62,7 +62,7 @@ function Row({ ch, acct, onChange }: { ch: Channel; acct: AccountState; onChange
 }
 
 /** linking Bale once: the bot opens with a one-time code; after «شروع» the link is found by itself */
-function BaleLink({ onLinked }: { onLinked: () => void }) {
+export function BaleLink({ onLinked }: { onLinked: () => void }) {
   const [bot, setBot] = useState<{ configured: boolean; bot: string } | null>(null)
   const [code, setCode] = useState('')
   const [url, setUrl] = useState('')

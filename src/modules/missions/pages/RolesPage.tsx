@@ -3,7 +3,6 @@ import { Check, ClipboardCheck, Headset, Pencil, Plane, RefreshCw, Search, UserM
 import { useMissionStore } from '../store/useMissionStore'
 import { Avatar, Card, Pill, SectionHead } from '../components/ui'
 import { faNum } from '../lib/fa'
-import { BaleConnect } from '../components/travel/BaleConnect'
 import { CarrierLogos } from '../components/travel/CarrierLogos'
 import type { MissionRole } from '../repo/types'
 
@@ -95,11 +94,6 @@ export function RolesPage() {
           <li><b>مجری طرح:</b> متقاضی در فرم درخواست، مجری طرحِ همان مأموریت را انتخاب می‌کند و کارتابل اوست؛ سایر مجریان طرح هم دسترسی تأیید دارند؛ ولی هیچ‌کس درخواست یا گزارش خودش را تأیید نمی‌کند.</li>
         </ul>
       </div>
-
-      <Card className="p-4">
-        <SectionHead eyebrow="پیام‌رسان" title="ربات بله" sub="کارت سفر و اطلاعات بلیت پس از ثبت پشتیبانی در بلهٔ متقاضی فرستاده می‌شود؛ هر کاربر یک بار حساب بله خود را از دکمهٔ «بلهٔ من» بالای صفحه وصل می‌کند." />
-        <BaleConnect />
-      </Card>
 
       {user?.isAdmin && (
         <Card className="p-4">

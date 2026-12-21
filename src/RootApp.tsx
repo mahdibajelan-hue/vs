@@ -16,6 +16,7 @@ import { ModuleHub } from './components/Auth/ModuleHub'
 import { Shell, AdminOnlyBlock } from './components/Auth/AuthGate'
 import { SetOwnPassword, mustSetPassword } from './components/Auth/SetOwnPassword'
 import { AccountGate, useAccountGate } from './components/Auth/account/AccountGate'
+import { ProfileModalHost } from './components/Auth/ProfileModal'
 
 // Every module is its own chunk: the hub opens without parsing them all, and each is warmed in the background once the hub is idle.
 const moduleLoaders = {
@@ -223,7 +224,7 @@ export function RootApp() {
   // the person's details (national id, birth date) and one proven way to reach him, before any module opens
   if (accountGate) return <AccountGate />
 
-  if (!activeModule) return <><ModuleHub onEnterModule={enterModule} /><InboxOverlay /><StepUpHost /><GlobalSearch /></>
+  if (!activeModule) return <><ModuleHub onEnterModule={enterModule} /><InboxOverlay /><StepUpHost /><GlobalSearch /><ProfileModalHost /></>
 
   // مدیریت کاربران هر سه ماژول را کنترل می‌کند، پس فقط ادمین سامانه اجازه ورود دارد.
   if (activeModule === 'admin' && profile && !profile.isAdmin) {
@@ -328,7 +329,7 @@ export function RootApp() {
           : <TickerFrame module={activeModule}><Fragment key={`${activeModule}-${moduleResetKey}`}>{moduleView}</Fragment></TickerFrame>}
       </Suspense>
       {workspace === 'portfolio' && PROJECT_SCOPED_MODULES.has(activeModule) && <PortfolioReturn />}
-      <InboxOverlay /><StepUpHost />
+      <InboxOverlay /><StepUpHost /><ProfileModalHost />
       <GlobalSearch />
     </>
   )

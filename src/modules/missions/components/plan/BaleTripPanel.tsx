@@ -3,7 +3,7 @@ import { Loader2, MessageCircle, Moon, Sun } from 'lucide-react'
 import { baleBriefNow } from '../../repo/travelRepo'
 import { shamsi } from '../../lib/fa'
 import { useMissionStore } from '../../store/useMissionStore'
-import { BaleConnect } from '../travel/BaleConnect'
+import { NedaPointer } from '../../../../components/common/NedaPointer'
 
 /**
  * What Bale does during the trip, in one line: the plan of the day at 07:30 and, at 20:00, a reminder of the stations
@@ -27,7 +27,7 @@ export function BaleTripPanel({ missionId }: { missionId: string }) {
         <MessageCircle size={15} className="mt-1 shrink-0" style={{ color: 'var(--ms-accent)' }} aria-hidden />
         <span><b>یادآوری در بله:</b> ساعت ۷:۳۰ برنامهٔ روز و ساعت ۲۰ فهرست ایستگاه‌هایی که هنوز گزارش ندارند، با لینک همین صفحه، برای متقاضی و همراهان فرستاده می‌شود. گزارش هر ایستگاه را با زدن روی آن در تقویم ثبت کنید.</span>
       </p>
-      <BaleConnect compact />
+      <NedaPointer compact what="برنامهٔ روز و یادآوری‌های سفر" />
       {isAdmin && (
         <details className="mt-1">
           <summary className="ms-muted cursor-pointer text-[11px]">آزمایش پیام‌ها (فقط مدیر سامانه)</summary>

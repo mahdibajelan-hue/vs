@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CalendarRange, Check, ExternalLink, Link2, Loader2, MessageCircle, RefreshCw, Unlink } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useOfficeStore } from '../store/useOfficeStore'
-import { openOnClick } from '../../../lib/openOnClick'
+import { useProfileModal } from '../../../store/useProfileModal'
 import { dateTimeFa, numFa } from '../lib/labels'
 
 interface BaleState { configured: boolean; bot: string; linked: boolean; bale_name: string | null; staff_linked: number; requests_via_bale: number; last_tick: string | null }
@@ -70,23 +70,7 @@ export function Connections() {
     try { await fn(); if (ok) setMsg({ ok }); await load() } catch (e) { setMsg({ err: fa(e) }) } finally { setBusy(null) }
   }
 
-  const [openUrl, setOpenUrl] = useState('')
-  const linkBale = () => run('bale', async () => {
-    if (!bale?.bot) throw new Error('bot_not_configured')
-    // the tab opens during the click (a tab opened after the server answers is blocked by the browser), then goes to Bale
-    const tab = openOnClick('در حال باز کردن بله…')
-    const { data: code, error } = await supabase.rpc('ofc_bale_new_code')
-    if (error) { tab.cancel(); throw error }
-    const url = `https://ble.ir/${bale.bot}?start=${code}`
-    setOpenUrl(tab.go(url) ? '' : url)
-    // the bot reads «/start <code>» on its next tick; check a few times
-    for (let i = 0; i < 12; i++) {
-      await new Promise((r) => setTimeout(r, 5000))
-      const r = await invoke<{ linked: boolean }>('office-bot', { action: 'link' }).catch(() => ({ linked: false }))
-      if (r.linked) { setOpenUrl(''); setMsg({ ok: 'حساب بلهٔ شما وصل شد ✅' }); return }
-    }
-    throw new Error('در بله دکمهٔ «شروع» را بزنید و دوباره «بررسی اتصال» را امتحان کنید.')
-  })
+  const showProfile = useProfileModal((x) => x.show)
 
   const publicLink = bale?.bot ? `https://ble.ir/${bale.bot}` : ''
   return (
@@ -95,25 +79,20 @@ export function Connections() {
         <button type="button" className="ofc-btn is-ghost" onClick={() => void load()} aria-label="به‌روزرسانی وضعیت"><RefreshCw size={14} /></button></div>
       {msg.ok && <p className="ofc-ok" role="status">{msg.ok}</p>}
       {msg.err && <p className="ofc-err" role="alert">{msg.err}</p>}
-      {openUrl && <a className="ofc-btn is-primary" style={{ justifySelf: 'start' }} href={openUrl} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} /> باز کردن بله و زدن «شروع»</a>}
       <div className="ofc-conn">
         <div className="ofc-conn-card">
           <div className="ofc-conn-row"><MessageCircle size={18} aria-hidden />
-            <span><b>ربات بلهٔ دفتر</b><small>ربات جدا از ربات مأموریت‌ها: مراجعان درخواست ملاقات ثبت می‌کنند و پاسخ را همان‌جا می‌گیرند؛ مجری طرح و مسئولان دفتر یادآوری‌ها و دکمهٔ تأیید را دریافت می‌کنند.</small></span>
+            <span><b>ربات «ندا» در بله</b><small>ربات یکپارچهٔ فرین: مراجعان درخواست ملاقات ثبت می‌کنند و پاسخ را همان‌جا می‌گیرند؛ مجری طرح و مسئولان دفتر یادآوری‌ها و دکمهٔ تأیید را دریافت می‌کنند. هر کاربر یک بار از «پروفایل من» به آن وصل می‌شود.</small></span>
             <em className={bale?.configured ? 'is-on' : ''}>{!bale ? '…' : bale.configured ? (bale.last_tick ? 'فعال' : 'در انتظار نخستین اجرا') : 'توکن ثبت نشده'}</em></div>
           {bale && bale.configured && <>
             <p className="ofc-hint">حساب شما: {bale.linked ? <b>وصل است{bale.bale_name ? ` (${bale.bale_name})` : ''}</b> : 'وصل نیست'} · افراد دفترِ وصل‌شده: {numFa(bale.staff_linked)} · درخواست‌های ثبت‌شده از بله: {numFa(bale.requests_via_bale)}</p>
             <div className="ofc-row is-wrap">
-              {!bale.linked
-                ? <button type="button" className="ofc-btn is-primary" disabled={!!busy} onClick={() => void linkBale()}>{busy === 'bale' ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} اتصال حساب بلهٔ من</button>
-                : <>
-                  <button type="button" className="ofc-btn" disabled={!!busy} onClick={() => void run('test', () => invoke('office-bot', { action: 'test' }), 'پیام آزمایشی فرستاده شد.')}><Check size={14} /> پیام آزمایشی</button>
-                  <button type="button" className="ofc-btn is-ghost" disabled={!!busy} onClick={() => void run('unlink', async () => { const { error } = await supabase.rpc('ofc_bale_unlink'); if (error) throw error }, 'اتصال بله قطع شد.')}><Unlink size={14} /> قطع اتصال من</button>
-                </>}
+              <button type="button" className={`ofc-btn ${bale.linked ? '' : 'is-primary'}`} onClick={() => showProfile('neda')}><Link2 size={14} /> {bale.linked ? 'مدیریت اتصال در پروفایل' : 'اتصال به ندا در پروفایل'}</button>
+              {bale.linked && <button type="button" className="ofc-btn" disabled={!!busy} onClick={() => void run('test', () => invoke('office-bot', { action: 'test' }), 'پیام آزمایشی فرستاده شد.')}><Check size={14} /> پیام آزمایشی</button>}
               {publicLink && <button type="button" className="ofc-btn is-ghost" onClick={() => { void navigator.clipboard?.writeText(publicLink); setMsg({ ok: `نشانی ربات کپی شد: ${publicLink}` }) }}><ExternalLink size={14} /> نشانی ربات برای مراجعان</button>}
             </div>
           </>}
-          {bale && !bale.configured && <p className="ofc-hint">مدیر سرور باید توکن را روی سرور ثبت کند: <code dir="ltr">function-secret.sh BALE_OFFICE_BOT_TOKEN</code></p>}
+          {bale && !bale.configured && <p className="ofc-hint">مدیر سرور باید توکن را روی سرور ثبت کند: <code dir="ltr">function-secret.sh BALE_BOT_TOKEN</code></p>}
         </div>
 
         <div className="ofc-conn-card">

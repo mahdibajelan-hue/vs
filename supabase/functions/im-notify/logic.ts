@@ -54,7 +54,7 @@ export function chatName(c: { first_name?: string; last_name?: string; username?
 
 /** the messenger is configured by the Bale bot token, or (as before) by a webhook */
 export function messengerByBale(env: Record<string, string | undefined>): boolean {
-  return !!(env.IM_BALE_BOT_TOKEN ?? '').trim()
+  return !!((env.BALE_BOT_TOKEN || env.IM_BALE_BOT_TOKEN) ?? '').trim()
 }
 
 const FA = (s: string | number) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])

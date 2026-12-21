@@ -1,18 +1,27 @@
-import { useState } from 'react'
 import { Modal } from '../common/Modal'
 import { ProfileForm } from './ProfileForm'
 import { MyTwoStep } from './twostep/MyTwoStep'
+import { NedaLink } from './account/NedaLink'
+import { useProfileModal, type ProfileTab } from '../../store/useProfileModal'
+import { useState } from 'react'
 
-/** «پروفایل من» from the header, for everyone: details and password, and the two-step sign-in of one's own account */
-export function ProfileModal({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<'info' | 'security'>('info')
+/** «پروفایل من» from the header, for everyone: details and password, «ندا» (Bale), and the two-step sign-in */
+export function ProfileModal({ onClose, initialTab = 'info' }: { onClose: () => void; initialTab?: ProfileTab }) {
+  const [tab, setTab] = useState<ProfileTab>(initialTab)
   return (
-    <Modal title="پروفایل من" subtitle="مشخصات، رمز عبور و ورود دومرحله‌ای" onClose={onClose} width="max-w-md">
-      <div className="ts-tabs" role="tablist" style={{ marginBottom: 14 }}>
+    <Modal title="پروفایل من" subtitle="مشخصات و رمز، اتصال به ربات «ندا» و ورود دومرحله‌ای" onClose={onClose} width="max-w-md">
+      <div className="ts-tabs" role="tablist" style={{ marginBottom: 14, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
         <button type="button" role="tab" aria-selected={tab === 'info'} onClick={() => setTab('info')}>مشخصات و رمز</button>
+        <button type="button" role="tab" aria-selected={tab === 'neda'} onClick={() => setTab('neda')}>بله (ندا)</button>
         <button type="button" role="tab" aria-selected={tab === 'security'} onClick={() => setTab('security')}>ورود دومرحله‌ای</button>
       </div>
-      {tab === 'info' ? <ProfileForm mode="edit" onSaved={onClose} /> : <MyTwoStep />}
+      {tab === 'info' ? <ProfileForm mode="edit" onSaved={onClose} /> : tab === 'neda' ? <NedaLink /> : <MyTwoStep />}
     </Modal>
   )
+}
+
+/** the profile opened from anywhere (a module's «اتصال به ندا») */
+export function ProfileModalHost() {
+  const { open, tab, hide } = useProfileModal()
+  return open ? <ProfileModal key={tab} initialTab={tab} onClose={hide} /> : null
 }

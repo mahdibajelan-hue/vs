@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useIssuesStore } from '../store/useIssuesStore'
-import { BaleIssueConnect } from './BaleIssueConnect'
+import { NedaPointer } from '../../../components/common/NedaPointer'
 import { DeliveryReport } from './DeliveryReport'
 import { SmsTest } from './SmsTest'
 
@@ -95,7 +95,7 @@ export function NotificationSettings({ isAdmin, scope = 'issues', hideRules = fa
             {signupPhone && (prefs.contact.phone == null || prefs.contact.phone === signupPhone) && <div className="im-helper">همان شماره‌ای است که در ثبت‌نام وارد کرده‌اید؛ اگر پیامک را روی شمارهٔ دیگری می‌خواهید، آن را عوض کنید.</div>}
             <SmsTest /></div>
         </div>
-        <div style={{ margin: '4px 0 12px' }}><BaleIssueConnect onLinked={load} /></div>
+        <div style={{ margin: '4px 0 12px' }}><NedaPointer what="هشدارهای موانع و اقدامات" /></div>
         <div className="im-row">
           <div className="im-field"><label>ساعت سکوت از</label><select value={prefs.quiet_start ?? ''} onChange={(e) => save({ ...prefs, quiet_start: e.target.value === '' ? null : Number(e.target.value) })}><option value="">— ندارد —</option>{hourOpts.map((h) => <option key={h} value={h}>{h}:00</option>)}</select></div>
           <div className="im-field"><label>تا</label><select value={prefs.quiet_end ?? ''} onChange={(e) => save({ ...prefs, quiet_end: e.target.value === '' ? null : Number(e.target.value) })}><option value="">— ندارد —</option>{hourOpts.map((h) => <option key={h} value={h}>{h}:00</option>)}</select></div>

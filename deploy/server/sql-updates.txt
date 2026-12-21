@@ -98,3 +98,4 @@ supabase/usermgmt/003_positions_write.sql
 supabase/office/015_personal_meetings.sql
 supabase/office/016_unit_heads.sql
 supabase/security/007_account_verification.sql
+supabase/bale/001_neda_one_bot.sql

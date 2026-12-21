@@ -6,9 +6,11 @@
 // Honest by design: a channel is only used when its provider is configured. Without it the rows are marked `skipped`
 // (error `provider_not_configured:<channel>`) — the UI shows that state; nothing is pretended to be sent.
 //
-//   IM_BALE_BOT_TOKEN      the «پیام‌رسان» channel: the Bale bot «Issue Tracker» (token from @botfather in Bale). Set on
-//                          the server with  bash /opt/farin-src/deploy/server/function-secret.sh IM_BALE_BOT_TOKEN
-//   IM_BALE_BOT_USERNAME   the bot's username in Bale (for the «اتصال به بله» link), e.g. issue_tracker_bot
+//   BALE_BOT_TOKEN         the «پیام‌رسان» channel: «ندا», the one Farin bot (people link it once, from their profile;
+//                          its messages are read by the «bale-bot» function)
+//   IM_BALE_BOT_TOKEN      the retired issues bot, kept for a while: whoever writes to it is pointed to «ندا», and the
+//                          people linked to it get one farewell with a one-tap link. Without BALE_BOT_TOKEN it is still
+//                          the channel's own bot as before (IM_BALE_BOT_USERNAME its name).
 //   IM_APP_URL             optional: the app's address, put under each Bale message
 //   IM_EMAIL_WEBHOOK_URL / IM_SMS_WEBHOOK_URL / IM_PUSH_WEBHOOK_URL / IM_MESSENGER_WEBHOOK_URL   (https only)
 //   IM_<CHANNEL>_WEBHOOK_TOKEN   optional bearer token for the gateway
@@ -39,18 +41,56 @@ Deno.serve(async (req) => {
   try { body = await req.json() } catch { /* empty */ }
   const action = body.action ?? ''
 
-  const baleToken = (env.IM_BALE_BOT_TOKEN ?? '').trim()
-  const baleBot = (env.IM_BALE_BOT_USERNAME ?? '').trim().replace(/^@/, '')
-  async function bale(method: string, payload: Record<string, unknown>) {
-    const r = await fetch(`https://tapi.bale.ai/bot${baleToken}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  const neda = !!(env.BALE_BOT_TOKEN ?? '').trim()
+  const baleToken = ((env.BALE_BOT_TOKEN || env.IM_BALE_BOT_TOKEN) ?? '').trim()
+  const baleBot = (neda ? env.BALE_BOT_USERNAME || 'igedc_mission_bot' : env.IM_BALE_BOT_USERNAME ?? '').trim().replace(/^@/, '')
+  const legacyToken = neda && (env.IM_BALE_BOT_TOKEN ?? '').trim() && env.IM_BALE_BOT_TOKEN!.trim() !== baleToken ? env.IM_BALE_BOT_TOKEN!.trim() : ''
+  async function bale(method: string, payload: Record<string, unknown>, tok = baleToken) {
+    const r = await fetch(`https://tapi.bale.ai/bot${tok}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     const j = await r.json().catch(() => ({}))
     if (!r.ok || j.ok === false) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
     return j.result
   }
   const say = (chatId: number, text: string) => bale('sendMessage', { chat_id: chatId, text })
 
+  // the retired issues bot: whoever writes to it is pointed to «ندا»; its linked people get one farewell with a link
+  async function retireLegacy(db: SupabaseClient) {
+    if (!legacyToken) return 0
+    const link = (code?: string) => `https://ble.ir/${baleBot}${code ? `?start=${code}` : ''}`
+    const personal = async (chatId: number) => {
+      const { data: l } = await db.from('im_bale_links_legacy').select('user_id').eq('chat_id', chatId).maybeSingle()
+      if (!l) return link()
+      const { data: now } = await db.from('ms_bale_links').select('user_id').eq('user_id', l.user_id).maybeSingle()
+      if (now) return link()
+      const { data: code } = await db.rpc('neda_farewell_code', { p_user: l.user_id })
+      return link(code ? String(code) : undefined)
+    }
+    let n = 0
+    try {
+      const ups = (await bale('getUpdates', { timeout: 0, limit: 100 }, legacyToken)) as BaleUpdate[]
+      let last = 0
+      const seen = new Set<number>()
+      for (const up of ups ?? []) {
+        last = Math.max(last, up.update_id)
+        const chat = up.message?.chat
+        if (!chat || seen.has(chat.id)) continue
+        seen.add(chat.id)
+        await bale('sendMessage', { chat_id: chat.id, text: `این ربات بازنشسته شد 🌿 هشدارهای «مدیریت موانع و اقدامات» از این پس از ربات «ندا» می‌آید.\nاین پیوند را بزنید و «شروع» را لمس کنید:\n${await personal(chat.id)}` }, legacyToken).catch(() => undefined)
+      }
+      if (last) await bale('getUpdates', { offset: last + 1, timeout: 0, limit: 1 }, legacyToken).catch(() => undefined)
+    } catch (e) { console.error('im-notify legacy', e instanceof Error ? e.message : e) }
+    const { data: rows } = await db.from('im_bale_links_legacy').select('user_id, chat_id').is('farewell_at', null).limit(15)
+    for (const r of (rows ?? []) as { user_id: string; chat_id: number }[]) {
+      await db.from('im_bale_links_legacy').update({ farewell_at: new Date().toISOString() }).eq('user_id', r.user_id)
+      await bale('sendMessage', { chat_id: r.chat_id, text: `📣 ربات‌های فرین یکی شدند: هشدارهای «مدیریت موانع و اقدامات» و پیام‌های همهٔ بخش‌ها از این پس از ربات «ندا» می‌آید.\nبا این پیوند یک بار «شروع» را بزنید تا حساب شما وصل شود:\n${await personal(r.chat_id)}` }, legacyToken).then(() => n++, () => undefined)
+    }
+    return n
+  }
+
   // read the bot's pending messages: «/start <code>» links an account, anything else gets one short answer
+  // (with «ندا» its own function reads them; here only the retired bot is answered)
   async function syncBale(db: SupabaseClient) {
+    if (neda) { await retireLegacy(db); return 0 }
     if (!baleToken) return 0
     const updates = (await bale('getUpdates', { timeout: 0, limit: 100 })) as BaleUpdate[]
     let last = 0, linked = 0

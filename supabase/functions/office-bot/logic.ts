@@ -75,8 +75,16 @@ export const MENU = {
 export const BACK = '↩️ بازگشت به منو'
 /** staff (linked to the office in فرین) get the day's agenda as a button above the same menu */
 export const TODAY = '📋 برنامهٔ امروز'
-export const staffMarkup = (): Markup => ({ keyboard: [[{ text: TODAY }], [{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]], resize_keyboard: true, is_persistent: true })
-export const menuMarkup = (): Markup => ({ keyboard: [[{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]], resize_keyboard: true, is_persistent: true })
+/** «ندا», the one Farin bot: a person linked to Farin also gets these buttons under the office's menu */
+export const NEDA = { trip: '🧳 مأموریت امروز', work: '✅ کارهای من در فرین' } as const
+let nedaRow: { text: string }[] | null = null
+/** set for each update the bot handles: whether the chat belongs to a linked Farin user */
+export function setNedaUser(linked: boolean) { nedaRow = linked ? [{ text: NEDA.trip }, { text: NEDA.work }] : null }
+const withNeda = (rows: { text: string }[][]) => (nedaRow ? [...rows, nedaRow] : rows)
+export const staffMarkup = (): Markup => ({ keyboard: withNeda([[{ text: TODAY }], [{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]]), resize_keyboard: true, is_persistent: true })
+export const menuMarkup = (): Markup => ({ keyboard: withNeda([[{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]]), resize_keyboard: true, is_persistent: true })
+/** a button press of the office's own (staff decisions, invitation answers, withdrawing a request, the request and profile flows) */
+export const isOfficeCallback = (data: string | undefined) => /^(iv:|cx:|req:|pf:|st:|ofc:)/.test(data ?? '') || staffAction(data) !== null || cancelCode(data) !== null
 const keyboard = (rows: string[][], contact = false): Markup => ({
   keyboard: rows.map((r, ri) => r.map((text, i) => (contact && ri === 0 && i === 0 ? { text, request_contact: true } : { text }))),
   resize_keyboard: true, one_time_keyboard: true,

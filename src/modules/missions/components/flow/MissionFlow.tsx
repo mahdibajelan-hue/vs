@@ -10,7 +10,7 @@ import { claimAmounts, hasClaim } from '../../lib/claim'
 import { faNum, shamsi } from '../../lib/fa'
 import { tehranToday } from '../../lib/dailyLogs'
 import { issueTicketRequest, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
-import { BaleConnect } from '../travel/BaleConnect'
+import { NedaPointer } from '../../../../components/common/NedaPointer'
 import type { MissionBundle, WorkflowAction } from '../../types'
 import { MissionTimeline } from '../MissionTimeline'
 import { Pill } from '../ui'
@@ -257,7 +257,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
         {times.currentDays != null && <span className="ms-muted text-[12px]">{durationText(times.currentDays)} در مرحلهٔ «{STEPS[Math.min(idx, STEPS.length - 1)]}»</span>}
         <span className="ms-muted text-[11.5px]">برای دیدن فرم هر مرحله روی آیکون آن بزنید.</span>
       </div>
-      {isReq && !['draft', 'cancelled', 'rejected', 'claimed'].includes(m.status) && <div className="mt-3"><BaleConnect compact /></div>}
+      {isReq && !['draft', 'cancelled', 'rejected', 'claimed'].includes(m.status) && <div className="mt-3"><NedaPointer compact what="کارت سفر و اطلاعات بلیت" /></div>}
 
       {open && d && (
         <DocSheet origin={open.el} title={d.title} sub={d.sub} onClose={() => setOpen(null)}
