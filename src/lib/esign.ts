@@ -49,7 +49,9 @@ export const consent = (versionId: string) => rpc<{ code: string; version: numbe
 
 /** the address of the public verification of a document (QR codes point here) */
 export function verifyUrl(code: string): string {
-  return `${location.origin}${import.meta.env.BASE_URL ?? '/'}?verify=${encodeURIComponent(code)}`
+  // the server build has a relative base («./»): resolve it against the site root, never glue it to the host name
+  const base = new URL(import.meta.env.BASE_URL || '/', `${location.origin}/`)
+  return `${base.origin}${base.pathname}?verify=${encodeURIComponent(code)}`
 }
 
 export async function sha256Hex(data: ArrayBuffer | Uint8Array | string): Promise<string> {
