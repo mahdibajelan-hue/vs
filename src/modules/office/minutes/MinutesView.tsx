@@ -10,6 +10,7 @@ import { ATTEND, MODE, MTYPE, M_STATUS, P_ROLE, R_PRIORITY, R_STATUS, R_TYPE, SI
 import { UserPick, UsersPick } from './pickers'
 import { downloadMinutesWord, printMinutes, type PaperInput } from './minutesPaper'
 import { useMinutesStore, type Draft, type MRes, type MSign, type MTopic } from './useMinutesStore'
+import { consent, explainEsign, openVersionOf, shortHash, verifyUrl, type OpenVersion } from '../../../lib/esign'
 
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const dt = (iso: string) => `${formatJalaliFa(iso.slice(0, 10))}، ${new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}`
@@ -34,6 +35,14 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
   const [hist, setHist] = useState(false)
   const reload = useCallback(async () => { setDetail(await st.loadDetail(id)) }, [id, st])
   useEffect(() => { void reload() }, [reload, m?.updated_at])
+  // the version open for signature in the trust center (its hash), and the signer's explicit consent to it
+  const [esg, setEsg] = useState<OpenVersion | null>(null)
+  const [agree, setAgree] = useState(false)
+  useEffect(() => {
+    setAgree(false)
+    if (m?.status !== 'chair_review' && m?.status !== 'signing') { setEsg(null); return }
+    void openVersionOf('ofc_minutes', id).then(setEsg).catch(() => setEsg(null))
+  }, [id, m?.status, m?.updated_at])
 
   const people = useMemo(() => st.people.filter((p) => p.minutes_id === id).sort((a, b) => a.sort - b.sort), [st.people, id])
   const res = useMemo(() => st.res.filter((r) => r.minutes_id === id).sort((a, b) => a.sort - b.sort || a.seq - b.seq), [st.res, id])
@@ -54,7 +63,14 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
 
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true); setErr(null); setOk(null)
-    try { await fn(); setOk(done); setAsk(null); await st.load(); await reload() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { await fn(); setOk(done); setAsk(null); await st.load(); await reload() } catch (e) { setErr(explainEsign((e as Error).message)) } finally { setBusy(false) }
+  }
+  // a signature (the chair's or a participant's decision): consent to the exact version first, then the sign function
+  // (which asks for the second step and is checked again on the server)
+  const mustAgree = !!esg && esg.my_state === 'pending'
+  const signed = (fn: () => Promise<unknown>) => async () => {
+    if (esg?.my_state === 'pending') await consent(esg.version_id)
+    await fn()
   }
   const draftOf = async (): Promise<Draft> => {
     const d = detail ?? (await st.loadDetail(id))
@@ -101,6 +117,19 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
       {m.cancel_reason && <div className="ofc-callout is-bad"><b>لغو شده</b><span>{m.cancel_reason}</span></div>}
       {m.exception_note && <div className="ofc-callout is-warn"><b>ابلاغ با وجود تأییدنشده‌ها</b><span>{m.exception_note}</span></div>}
 
+      {/* the version to be signed: its code and SHA-256, and the signer's explicit consent */}
+      {esg && esg.my_state === 'pending' && (
+        <div className="mn-consent">
+          <div className="mn-consent-id">
+            <ShieldCheck size={18} aria-hidden />
+            <span><b>امضای الکترونیکی — سند {esg.code}، نسخهٔ {fa(esg.version)}</b>
+              <small>اثر انگشت محتوا (SHA-256): <code dir="ltr" title={esg.content_sha256}>{shortHash(esg.content_sha256)}</code> · <a href={verifyUrl(esg.code)} target="_blank" rel="noopener noreferrer">بررسی اصالت</a></small></span>
+          </div>
+          <label className="mn-consent-ok"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+            <span>متن همین نسخه را خوانده‌ام و با آگاهی {isChair && m.status === 'chair_review' ? 'تصمیم خود را به‌عنوان رئیس جلسه' : 'نظر خود را'} ثبت و امضا می‌کنم. امضای من به همین نسخه بسته است و اگر متن تغییر کند، باید دوباره امضا شود.</span></label>
+        </div>
+      )}
+
       {/* what the person can do now */}
       <div className="ofc-card mn-acts">
         {canEdit && <>
@@ -109,14 +138,14 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
           <button type="button" className="ofc-btn is-ghost" onClick={() => setAsk({ kind: 'cancel', text: '' })}><XCircle size={15} /> لغو</button>
         </>}
         {m.status === 'chair_review' && isChair && <>
-          <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void run(() => st.rpc('ofc_mn_chair_decide', { p_minutes: id, p_approve: true, p_note: null }), 'تأیید شد؛ تأیید شرکت‌کنندگان خواسته شد')}><CheckCircle2 size={15} /> تأیید رئیس جلسه</button>
-          <button type="button" className="ofc-btn is-danger" onClick={() => setAsk({ kind: 'return', text: '' })}><RotateCcw size={15} /> برگشت به دبیر</button>
+          <button type="button" className="ofc-btn is-ok" disabled={busy || (mustAgree && !agree)} onClick={() => void run(signed(() => st.rpc('ofc_mn_chair_decide', { p_minutes: id, p_approve: true, p_note: null })), 'تأیید و امضا شد؛ تأیید شرکت‌کنندگان خواسته شد')}><CheckCircle2 size={15} /> تأیید رئیس جلسه</button>
+          <button type="button" className="ofc-btn is-danger" disabled={mustAgree && !agree} onClick={() => setAsk({ kind: 'return', text: '' })}><RotateCcw size={15} /> برگشت به دبیر</button>
         </>}
         {m.status === 'chair_review' && !isChair && <p className="ofc-hint">منتظر تأیید {name(m.chair_id, m.chair_name)} (رئیس جلسه)</p>}
         {m.status === 'signing' && mine && ['pending', 'approved', 'rejected'].includes(mine.sign_state) && <>
           <span className="ofc-hint">تأیید شما: <Chip label={SIGN[mine.sign_state].fa} c={SIGN[mine.sign_state].c} /></span>
-          {mine.sign_state !== 'approved' && <button type="button" className="ofc-btn is-ok" disabled={busy} onClick={() => void run(() => st.rpc('ofc_mn_sign', { p_minutes: id, p_approve: true, p_note: null }), 'تأیید شما ثبت شد')}><ShieldCheck size={15} /> تأیید می‌کنم</button>}
-          {mine.sign_state !== 'rejected' && <button type="button" className="ofc-btn is-danger" onClick={() => setAsk({ kind: 'object', text: '' })}><XCircle size={15} /> مخالفت (با ذکر علت)</button>}
+          {mine.sign_state !== 'approved' && <button type="button" className="ofc-btn is-ok" disabled={busy || (mustAgree && !agree)} onClick={() => void run(signed(() => st.rpc('ofc_mn_sign', { p_minutes: id, p_approve: true, p_note: null })), 'تأیید و امضای شما ثبت شد')}><ShieldCheck size={15} /> تأیید می‌کنم</button>}
+          {mine.sign_state !== 'rejected' && <button type="button" className="ofc-btn is-danger" disabled={mustAgree && !agree} onClick={() => setAsk({ kind: 'object', text: '' })}><XCircle size={15} /> مخالفت (با ذکر علت)</button>}
         </>}
         {canPublish && <>
           <button type="button" className="ofc-btn is-primary" disabled={busy || (!policyMet && !st.boss)} title={!policyMet && !st.boss ? 'هنوز همهٔ تأییدها نرسیده است' : undefined}
@@ -136,8 +165,8 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
           <div className="ofc-row">
             <button type="button" className="ofc-btn is-primary" disabled={busy || ask.text.trim().length < 3} onClick={() => {
               const t = ask.text.trim()
-              if (ask.kind === 'return') void run(() => st.rpc('ofc_mn_chair_decide', { p_minutes: id, p_approve: false, p_note: t }), 'به دبیر برگشت داده شد')
-              else if (ask.kind === 'object') void run(() => st.rpc('ofc_mn_sign', { p_minutes: id, p_approve: false, p_note: t }), 'مخالفت شما ثبت شد')
+              if (ask.kind === 'return') void run(signed(() => st.rpc('ofc_mn_chair_decide', { p_minutes: id, p_approve: false, p_note: t })), 'به دبیر برگشت داده شد')
+              else if (ask.kind === 'object') void run(signed(() => st.rpc('ofc_mn_sign', { p_minutes: id, p_approve: false, p_note: t })), 'مخالفت شما ثبت شد')
               else if (ask.kind === 'exception') void run(async () => { const n = await st.rpc<number>('ofc_mn_publish', { p_minutes: id, p_exception: t }); setOk(`ابلاغ شد؛ ${fa(n)} اقدام ساخته یا به‌روز شد`) }, 'ابلاغ شد')
               else if (ask.kind === 'version') void run(() => st.rpc('ofc_mn_new_version', { p_minutes: id, p_reason: t }), 'نسخهٔ تازه باز شد؛ پس از اصلاح دوباره برای تأیید بفرستید')
               else if (ask.kind === 'delete') {

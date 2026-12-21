@@ -2334,3 +2334,13 @@ select option {
 .acv-bigcode { display: inline-flex; align-items: center; padding: 0 .8rem; min-height: 2.4rem; border-radius: 10px; border: 1px dashed var(--border-soft); font-size: 15px; letter-spacing: .12em; font-family: ui-monospace, monospace; }
 .acv-msg { margin: 0; font-size: 12px; } .acv-msg.is-ok { color: #16a34a; } .acv-msg.is-bad { color: #ef4444; }
 @media (hover: hover) and (pointer: fine) { .acv-btn:hover:not(:disabled):not(.is-primary) { background: color-mix(in srgb, var(--text-primary) 6%, transparent); } .fp-ch button:hover:not(.is-on) { background: rgba(255, 255, 255, .07); } }
+/* «امضای الکترونیکی من» (profile) */
+.mye { display: grid; gap: .6rem; margin-top: 1rem; padding: .9rem 1rem; border-radius: 14px; border: 1px solid var(--border-soft); background: color-mix(in srgb, var(--text-primary) 3%, transparent); }
+.mye h3 { margin: 0; display: flex; align-items: center; gap: .4rem; font-size: 13.5px; font-weight: 900; color: var(--text-primary); }
+.mye-hint { margin: 0; font-size: 12px; line-height: 1.9; color: var(--text-muted); }
+.mye-text { margin: 0; padding: .6rem .8rem; border-inline-start: 3px solid var(--color-brand-400, #38bdf8); background: color-mix(in srgb, var(--text-primary) 4%, transparent); border-radius: 8px; font-size: 12px; line-height: 2; color: var(--text-secondary); }
+.mye-ok { display: flex; align-items: center; gap: .45rem; font-size: 12.5px; font-weight: 700; color: var(--text-primary); cursor: pointer; } .mye-ok input { width: 17px; height: 17px; }
+.mye-btn { justify-self: start; display: inline-flex; align-items: center; gap: .4rem; min-height: 2.5rem; padding: 0 1rem; border-radius: 10px; border: 0; background: var(--color-brand-500, #0ea5e9); color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.mye-btn:disabled { opacity: .5; cursor: not-allowed; }
+.mye-state { margin: 0; display: flex; align-items: center; gap: .4rem; font-size: 12.5px; font-weight: 700; } .mye-state.is-ok { color: #16a34a; } .mye-state.is-bad { color: #ef4444; }
+.mye-err { margin: 0; font-size: 12px; color: #ef4444; }

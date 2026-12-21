@@ -541,6 +541,12 @@ begin
 end $$;
 grant execute on function esg_enroll() to authenticated;
 
+-- the commitment text, for the activation screen (the settings themselves are the admin's)
+create or replace function esg_commitment_text() returns text language sql stable security definer set search_path = public as $$
+  select commitment_text from esg_settings where id = 1
+$$;
+grant execute on function esg_commitment_text() to authenticated;
+
 -- the system admin suspends, revokes or reactivates someone's electronic signature
 create or replace function esg_set_enrollment(p_user uuid, p_status text, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -605,18 +611,18 @@ grant execute on function esg_can_see(uuid) to authenticated;
 -- content only to those who may see the document
 create or replace function esg_verify(p_code text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare d esg_documents; full boolean; out jsonb;
+declare d esg_documents; v_full boolean; out jsonb;
 begin
   select * into d from esg_documents where code = upper(btrim(coalesce(p_code, '')));
   if d.id is null then return jsonb_build_object('found', false); end if;
-  full := esg_can_see(d.id);
+  v_full := esg_can_see(d.id);
   if auth.uid() is not null then perform esg_log(d.id, null, 'verified', jsonb_build_object('by', 'code')); end if;
   select jsonb_build_object(
     'found', true, 'code', d.code, 'type', d.doc_type, 'class', d.doc_class, 'status', d.status,
-    'title', case when full or not d.confidential then d.title end,
-    'source_code', case when full or not d.confidential then d.source_code end,
-    'can_see', full, 'document_id', case when full then d.id end,
-    'created_at', d.created_at, 'revoked_at', d.revoked_at, 'revoke_reason', case when full then d.revoke_reason end,
+    'title', case when v_full or not d.confidential then d.title end,
+    'source_code', case when v_full or not d.confidential then d.source_code end,
+    'can_see', v_full, 'document_id', case when v_full then d.id end,
+    'created_at', d.created_at, 'revoked_at', d.revoked_at, 'revoke_reason', case when v_full then d.revoke_reason end,
     'current_version', d.current_version,
     'versions', (select coalesce(jsonb_agg(jsonb_build_object(
         'version', v.version, 'status', v.status, 'content_sha256', v.content_sha256, 'pdf_sha256', v.pdf_sha256,

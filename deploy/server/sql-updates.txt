@@ -104,3 +104,5 @@ supabase/office/017_final_minutes_pdf.sql
 supabase/bale/002_greetings.sql
 supabase/bale/003_link_is_proof.sql
 supabase/security/009_identity_unified.sql
+supabase/office/018_minutes_problems_fix.sql
+supabase/esign/001_trust_center.sql

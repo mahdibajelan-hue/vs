@@ -63,6 +63,7 @@ const ProjectWorkspace = lazy(() => import('./components/Auth/radar/ProjectWorks
 const CandidateSelfServicePage = lazy(() => import('./modules/competency/pages/CandidateSelfServicePage').then((m) => ({ default: m.CandidateSelfServicePage })))
 const PublicResultsPage = lazy(() => import('./modules/competency/pages/PublicResultsPage').then((m) => ({ default: m.PublicResultsPage })))
 const PersonalityCandidatePage = lazy(() => import('./modules/personality/pages/PersonalityCandidatePage').then((m) => ({ default: m.PersonalityCandidatePage })))
+const VerifyPage = lazy(() => import('./pages/esign/VerifyPage').then((m) => ({ default: m.VerifyPage })))
 const McqCandidatePage = lazy(() => import('./modules/competency/pages/McqCandidatePage').then((m) => ({ default: m.McqCandidatePage })))
 const pageWait = <div className="flex h-screen w-screen items-center justify-center" style={{ background: 'var(--bg-app)' }}><Loader2 size={26} className="animate-spin text-brand-400" /></div>
 const RiskApp = lazy(moduleLoaders.RiskApp)
@@ -171,6 +172,10 @@ export function RootApp() {
   // Candidate self-service link (?candidate=<token>) — a public, unauthenticated page reached
   // straight from an emailed link. Checked after the hooks above (Rules of Hooks) but before any
   // auth-gated rendering below, since it must never require a FARIN login.
+  // Public document verification (?verify=<code>, from the QR code on a signed document): never requires a login
+  const verifyCode = new URLSearchParams(window.location.search).get('verify')
+  if (verifyCode !== null) return <Suspense fallback={pageWait}><VerifyPage initialCode={verifyCode} /></Suspense>
+
   const candidateToken = new URLSearchParams(window.location.search).get('candidate')
   if (candidateToken) return <Suspense fallback={pageWait}><CandidateSelfServicePage token={candidateToken} /></Suspense>
 

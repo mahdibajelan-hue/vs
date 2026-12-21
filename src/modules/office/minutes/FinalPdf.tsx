@@ -5,18 +5,19 @@ import { formatJalaliFa } from '../../../lib/jalali'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { useMinutesStore, type Minutes } from './useMinutesStore'
 import { minutesPdfBlob, type PaperInput } from './minutesPaper'
+import { codeOf, registerMinutesPdf, verifyUrl } from '../../../lib/esign'
 
 const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 
 /** everything the paper of one minutes needs (the same as its print), with the people's saved signatures */
 export async function paperInputOf(m: Minutes): Promise<PaperInput> {
   const st = useMinutesStore.getState()
-  const [d, sg] = await Promise.all([st.loadDetail(m.id), supabase.rpc('ofc_mn_signatures', { p_minutes: m.id })])
+  const [d, sg, code] = await Promise.all([st.loadDetail(m.id), supabase.rpc('ofc_mn_signatures', { p_minutes: m.id }), codeOf('ofc_minutes', m.id).catch(() => null)])
   const signatures = Object.fromEntries(((sg.data ?? []) as { user_id: string; image: string }[]).map((x) => [x.user_id, x.image]))
   return {
     m, projects: st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => st.projectNames[x.project_id]).filter(Boolean),
     people: st.people.filter((p) => p.minutes_id === m.id), topics: d.topics, res: st.res.filter((r) => r.minutes_id === m.id),
-    dir: st.directory, settings: st.settings, logoUrl: null, signatures,
+    dir: st.directory, settings: st.settings, logoUrl: null, signatures, verifyCode: code,
   }
 }
 
@@ -39,6 +40,8 @@ async function finalPdfUrl(m: Minutes): Promise<{ url: string; stored: boolean }
       const { data, error } = await supabase.rpc('ofc_mn_set_final_pdf', { p_minutes: m.id, p_path: target })
       if (error) return { url: URL.createObjectURL(blob), stored: false }
       path = String(data)
+      // the trust center records the SHA-256 of the stored file against the signed version (computed on the server)
+      void registerMinutesPdf(m.id)
     }
     void useMinutesStore.getState().load()
   }
@@ -51,6 +54,8 @@ async function finalPdfUrl(m: Minutes): Promise<{ url: string; stored: boolean }
 export function FinalPdfViewer({ m, onClose, onManage }: { m: Minutes; onClose: () => void; onManage?: () => void }) {
   const [state, setState] = useState<{ url: string; stored: boolean } | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [vcode, setVcode] = useState<string | null>(null)
+  useEffect(() => { void codeOf('ofc_minutes', m.id).then(setVcode).catch(() => setVcode(null)) }, [m.id])
   useEffect(() => {
     let live = true
     finalPdfUrl(m).then((r) => { if (live) setState(r) }).catch((e) => { if (live) setErr(e instanceof Error ? e.message : String(e)) })
@@ -70,6 +75,7 @@ export function FinalPdfViewer({ m, onClose, onManage }: { m: Minutes; onClose: 
               <a className="ofc-btn is-sm" href={state.url} download={name}><Download size={14} aria-hidden /> دریافت</a>
               <a className="ofc-btn is-sm" href={state.url} target="_blank" rel="noopener noreferrer"><Printer size={14} aria-hidden /> باز کردن / چاپ</a>
             </>}
+            {vcode && <a className="ofc-btn is-sm is-ghost" href={verifyUrl(vcode)} target="_blank" rel="noopener noreferrer" title={`شناسهٔ اعتبار ${vcode}`}><FileLock2 size={14} aria-hidden /> بررسی اعتبار</a>}
             {onManage && <button type="button" className="ofc-btn is-sm is-ghost" onClick={onManage} title="پیگیری مصوبات و اصلاحیه"><ExternalLink size={14} aria-hidden /> مصوبات و پیگیری</button>}
             <button type="button" className="ofc-x" onClick={onClose} aria-label="بستن"><X size={18} /></button>
           </div>

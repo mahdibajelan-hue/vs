@@ -1,6 +1,7 @@
 import { Modal } from '../common/Modal'
 import { ProfileForm } from './ProfileForm'
 import { MyTwoStep } from './twostep/MyTwoStep'
+import { MyEsign } from './account/MyEsign'
 import { NedaLink } from './account/NedaLink'
 import { useProfileModal, type ProfileTab } from '../../store/useProfileModal'
 import { useState } from 'react'
@@ -13,9 +14,9 @@ export function ProfileModal({ onClose, initialTab = 'info' }: { onClose: () => 
       <div className="ts-tabs" role="tablist" style={{ marginBottom: 14, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
         <button type="button" role="tab" aria-selected={tab === 'info'} onClick={() => setTab('info')}>مشخصات و رمز</button>
         <button type="button" role="tab" aria-selected={tab === 'neda'} onClick={() => setTab('neda')}>بله (ندا)</button>
-        <button type="button" role="tab" aria-selected={tab === 'security'} onClick={() => setTab('security')}>ورود دومرحله‌ای</button>
+        <button type="button" role="tab" aria-selected={tab === 'security'} onClick={() => setTab('security')}>ورود دومرحله‌ای و امضا</button>
       </div>
-      {tab === 'info' ? <ProfileForm mode="edit" onSaved={onClose} /> : tab === 'neda' ? <NedaLink /> : <MyTwoStep />}
+      {tab === 'info' ? <ProfileForm mode="edit" onSaved={onClose} /> : tab === 'neda' ? <NedaLink /> : <><MyTwoStep /><MyEsign /></>}
     </Modal>
   )
 }

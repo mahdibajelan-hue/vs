@@ -164,3 +164,13 @@
 .mn-pdf-wait { display: flex; align-items: center; justify-content: center; gap: .5rem; height: 100%; margin: 0; font-size: 13px; color: var(--text-muted); }
 .mn-pdf-note { margin: 0; padding: .4rem .9rem; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--ofc-line, var(--border-soft)); }
 @media (max-width: 640px) { .mn-pdf { inset: 0; transform: none; width: 100%; height: 100%; border-radius: 0; } }
+
+/* the signature's consent: the document code, version and SHA-256 of what is signed, and the explicit agreement */
+.mn-consent { display: grid; gap: .6rem; padding: .85rem 1rem; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--ofc-accent, #6366f1) 45%, transparent);
+  background: color-mix(in srgb, var(--ofc-accent, #6366f1) 9%, transparent); }
+.mn-consent-id { display: flex; align-items: flex-start; gap: .55rem; } .mn-consent-id svg { flex: none; margin-top: .15rem; color: var(--ofc-accent, #6366f1); }
+.mn-consent-id span { display: grid; gap: .15rem; } .mn-consent-id b { font-size: 13px; }
+.mn-consent-id small { font-size: 11.5px; color: var(--text-secondary); } .mn-consent-id code { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: rgb(127 127 127 / .14); }
+.mn-consent-id a { color: var(--ofc-ink, #4f46e5); }
+.mn-consent-ok { display: flex; align-items: flex-start; gap: .55rem; font-size: 12.5px; line-height: 1.9; cursor: pointer; }
+.mn-consent-ok input { flex: none; width: 18px; height: 18px; margin-top: .3rem; accent-color: var(--ofc-accent, #6366f1); }

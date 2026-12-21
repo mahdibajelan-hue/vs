@@ -1,0 +1,121 @@
+/* «راستی‌آزمایی سند» (public) and «مرکز اعتبار اسناد» (admin): one restrained, document-like look — ink on a cool
+   paper, a seal-green for «valid», a seal-red for «not valid»; hashes in a monospace face, always left-to-right */
+.esv, .esc {
+  --es-bg: #0b1016; --es-panel: #121a23; --es-line: rgb(148 163 184 / .18); --es-ink: #e6edf5; --es-dim: #8a99ab;
+  --es-ok: #2fbf71; --es-ok-bg: rgb(47 191 113 / .12); --es-bad: #ef5b5b; --es-bad-bg: rgb(239 91 91 / .12);
+  --es-wait: #e0a43a; --es-wait-bg: rgb(224 164 58 / .12); --es-accent: #5ea3ff;
+  --es-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: light) {
+  .esv { --es-bg: #f3f5f8; --es-panel: #ffffff; --es-line: rgb(15 23 42 / .12); --es-ink: #0f172a; --es-dim: #5b6778; --es-ok: #15803d; --es-bad: #c53030; --es-wait: #a16207; --es-accent: #1d4ed8; }
+}
+.esv { min-height: 100dvh; margin: 0 auto; padding: 24px 16px 48px; max-width: 920px; display: grid; gap: 14px; align-content: start; background: var(--es-bg); color: var(--es-ink); box-sizing: border-box; }
+:root:has(.esv) body { background: var(--es-bg, #0b1016); }
+.esv-head { display: flex; align-items: center; gap: 12px; }
+.esv-head img { border-radius: 10px; }
+.esv-head h1 { margin: 0; font-size: 20px; font-weight: 900; }
+.esv-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--es-dim); }
+.esv-search { display: grid; gap: 6px; } .esv-search label { font-size: 12px; color: var(--es-dim); }
+.esv-search > div { display: flex; gap: 8px; }
+.esv-search input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--es-line); background: var(--es-panel); color: var(--es-ink); font: 600 15px var(--es-mono); letter-spacing: .06em; }
+.esv-search button, .esv-tools button, .esc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--es-accent); background: var(--es-accent); color: #fff; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.esv-search button:active, .esv-tools button:active, .esc-btn:active { transform: scale(.97); }
+.esv-search button:disabled, .esv-tools button:disabled, .esc-btn:disabled { opacity: .55; cursor: default; }
+.esv-err { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--es-bad-bg); color: var(--es-bad); font-size: 13px; }
+.esv-card { padding: 16px; border-radius: 16px; border: 1px solid var(--es-line); background: var(--es-panel); display: grid; gap: 12px; min-width: 0; }
+.esv-card h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 900; }
+.esv-none { grid-template-columns: auto 1fr; align-items: center; color: var(--es-bad); } .esv-none div { display: grid; gap: 4px; } .esv-none span { color: var(--es-dim); font-size: 13px; }
+.esv-verdict { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; border-width: 1.5px; }
+.esv-verdict > div { display: grid; gap: 3px; min-width: 0; }
+.esv-verdict b { font-size: 19px; font-weight: 900; } .esv-verdict span { font-size: 13px; } .esv-verdict small { font-size: 12px; color: var(--es-dim); }
+.esv-k { font-size: 11px !important; color: var(--es-dim); }
+.esv-verdict.is-ok { border-color: var(--es-ok); background: linear-gradient(var(--es-ok-bg), var(--es-ok-bg)), var(--es-panel); } .esv-verdict.is-ok > svg { color: var(--es-ok); }
+.esv-verdict.is-bad { border-color: var(--es-bad); background: linear-gradient(var(--es-bad-bg), var(--es-bad-bg)), var(--es-panel); } .esv-verdict.is-bad > svg { color: var(--es-bad); }
+.esv-verdict.is-wait { border-color: var(--es-wait); } .esv-verdict.is-wait > svg { color: var(--es-wait); }
+.esv-code { font: 700 13px var(--es-mono); padding: 6px 10px; border-radius: 10px; border: 1px dashed var(--es-line); white-space: nowrap; }
+.esv-chip { font-style: normal; font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: rgb(127 127 127 / .14); }
+.esv-chip.is-ok { color: var(--es-ok); background: var(--es-ok-bg); } .esv-chip.is-bad { color: var(--es-bad); background: var(--es-bad-bg); } .esv-chip.is-wait { color: var(--es-wait); background: var(--es-wait-bg); }
+.esv-hashes { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.esv-hashes > div { display: grid; gap: 3px; min-width: 0; }
+.esv-hashes dt { font-size: 11.5px; color: var(--es-dim); } .esv-hashes dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.esv-hashes code, .esv-key code { font: 11.5px/1.6 var(--es-mono); overflow-wrap: anywhere; word-break: break-all; }
+.esv-sigs { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.esv-sigs th, .esv-sigs td { text-align: start; padding: 8px 6px; border-top: 1px solid var(--es-line); vertical-align: top; }
+.esv-sigs th { font-size: 11.5px; color: var(--es-dim); font-weight: 700; border-top: 0; }
+.esv-sigs small { color: var(--es-dim); }
+.esv-ok { color: var(--es-ok); font-weight: 700; } .esv-bad { color: var(--es-bad); font-weight: 700; } .esv-dim, tr.esv-dim td { color: var(--es-dim); }
+.esv-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.esv-tools > div { display: grid; gap: 8px; align-content: start; } .esv-tools p { margin: 0; font-size: 12.5px; color: var(--es-dim); line-height: 1.9; }
+.esv-tools button { justify-self: start; min-height: 38px; background: transparent; color: var(--es-ink); border-color: var(--es-line); }
+.esv-result { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 13px; }
+.esv-result span { display: grid; gap: 2px; min-width: 0; } .esv-result small { color: var(--es-dim); font-size: 11.5px; overflow-wrap: anywhere; }
+.esv-result.is-ok { background: var(--es-ok-bg); } .esv-result.is-ok svg { color: var(--es-ok); }
+.esv-result.is-bad { background: var(--es-bad-bg); } .esv-result.is-bad svg { color: var(--es-bad); }
+.esv-key { display: flex !important; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11.5px !important; }
+.esv-foot { font-size: 11.5px; line-height: 1.9; color: var(--es-dim); padding: 0 4px; }
+@media (max-width: 680px) {
+  .esv-verdict { grid-template-columns: auto minmax(0, 1fr); } .esv-code { grid-column: 1 / -1; justify-self: start; }
+  .esv-hashes, .esv-tools { grid-template-columns: minmax(0, 1fr); }
+  .esv-sigs thead { display: none; } .esv-sigs tr { display: grid; grid-template-columns: 1fr 1fr; padding: 6px 0; border-top: 1px solid var(--es-line); }
+  .esv-sigs td { border: 0; padding: 3px 4px; }
+}
+
+/* ── «مرکز اعتبار اسناد» (admin) — follows the app's theme tokens */
+.esc { --es-panel: var(--bg-panel-solid, #121a23); --es-ink: var(--text-primary, #e6edf5); --es-dim: var(--text-muted, #8a99ab); --es-line: var(--border-subtle, rgb(148 163 184 / .18));
+  max-width: 1180px; margin: 0 auto; padding: 18px 16px 60px; display: grid; gap: 14px; color: var(--es-ink); }
+.esc-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.esc-head h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 900; } .esc-head h2 svg { color: var(--es-ok); }
+.esc-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--es-dim); }
+.esc-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(127 127 127 / .08); }
+.esc-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--es-dim); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.esc-tabs button.on { background: var(--es-panel); color: var(--es-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.esc-body { display: grid; gap: 12px; min-width: 0; }
+.esc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.esc-filters > button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 11px; border-radius: 99px; border: 1px solid var(--es-line); background: none; color: var(--es-ink); font: inherit; font-size: 12.5px; cursor: pointer; }
+.esc-filters > button small { color: var(--es-dim); font-size: 11px; }
+.esc-filters > button.on { border-color: var(--es-accent); background: rgb(94 163 255 / .12); font-weight: 800; }
+.esc-search { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--es-line); color: var(--es-dim); flex: 1 1 14rem; max-width: 22rem; margin-inline-start: auto; }
+.esc-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--es-ink); font: inherit; font-size: 13px; outline: none; }
+.esc-wait, .esc-empty { display: grid; place-items: center; padding: 40px 0; color: var(--es-dim); font-size: 13px; margin: 0; }
+.esc-tablewrap { overflow-x: auto; border: 1px solid var(--es-line); border-radius: 14px; background: var(--es-panel); }
+.esc-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.esc-table th, .esc-table td { text-align: start; padding: 10px 12px; border-top: 1px solid var(--es-line); white-space: nowrap; vertical-align: middle; }
+.esc-table th { border-top: 0; font-size: 11.5px; color: var(--es-dim); font-weight: 700; }
+.esc-table td small { color: var(--es-dim); } .esc-table code { font: 12px var(--es-mono); }
+.esc-table tbody tr[tabindex] { cursor: pointer; } .esc-table tbody tr[tabindex]:focus-visible { outline: 2px solid var(--es-accent); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .esc-table tbody tr[tabindex]:hover { background: rgb(127 127 127 / .06); } }
+.esc-table.is-tight th, .esc-table.is-tight td { padding: 7px 9px; }
+.esc-mine { font-style: normal; margin-inline-start: 6px; font-size: 10.5px; font-weight: 800; padding: 1px 7px; border-radius: 99px; color: var(--es-wait); background: var(--es-wait-bg); }
+.esc-sheet-back { position: fixed; inset: 0; z-index: 70; background: rgb(3 7 12 / .55); display: flex; justify-content: flex-start; }
+.esc-sheet { width: min(860px, 100vw); height: 100dvh; overflow-y: auto; background: var(--bg-app, #0b1016); border-inline-end: 1px solid var(--es-line); padding: 18px 18px 40px; display: grid; gap: 14px; align-content: start; box-sizing: border-box; }
+@media (prefers-reduced-motion: no-preference) { .esc-sheet { animation: esc-in 220ms cubic-bezier(.23, 1, .32, 1) both; } }
+@keyframes esc-in { from { transform: translateX(24px); opacity: 0; } }
+.esc-sheet > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.esc-sheet > header > div { display: grid; gap: 4px; min-width: 0; } .esc-sheet > header code { font: 700 13px var(--es-mono); color: var(--es-dim); }
+.esc-sheet h3 { margin: 0; font-size: 17px; font-weight: 900; overflow-wrap: anywhere; } .esc-sheet > header span { font-size: 12.5px; color: var(--es-dim); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.esc-x { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--es-line); background: none; color: var(--es-ink); cursor: pointer; flex: none; }
+.esc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.esc-btn { min-height: 38px; font-size: 13px; text-decoration: none; }
+.esc-btn.is-ghost { background: transparent; color: var(--es-ink); border-color: var(--es-line); }
+.esc-btn.is-bad { background: transparent; color: var(--es-bad); border-color: color-mix(in srgb, var(--es-bad) 55%, transparent); }
+.esc-revoke { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
+.esc-revoke input { flex: 1 1 16rem; min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--es-line); background: var(--es-panel); color: var(--es-ink); font: inherit; }
+.esc-ver { display: grid; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--es-line); background: var(--es-panel); min-width: 0; }
+.esc-ver h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 900; } .esc-ver h4 small { font-weight: 500; color: var(--es-dim); }
+.esc-ver .esc-tablewrap { border-radius: 10px; }
+.esc-note { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--es-dim); }
+.esc-trail { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.esc-trail li { display: grid; grid-template-columns: 14px 1fr; gap: 10px; padding-bottom: 10px; position: relative; }
+.esc-trail li::before { content: ''; position: absolute; inset-inline-start: 6px; top: 12px; bottom: 0; width: 1.5px; background: var(--es-line); }
+.esc-trail li:last-child::before { display: none; }
+.esc-dot { width: 13px; height: 13px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--es-ok); background: var(--es-panel); position: relative; z-index: 1; }
+.esc-trail li > div { display: grid; gap: 2px; } .esc-trail b { font-size: 12.5px; } .esc-trail small { font-size: 11.5px; color: var(--es-dim); }
+.esc-trail code { font: 10.5px var(--es-mono); color: var(--es-dim); justify-self: start; }
+.esc-settings { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--es-line); background: var(--es-panel); }
+.esc-settings label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; cursor: pointer; } .esc-settings small { color: var(--es-dim); font-weight: 500; }
+.esc-settings input, .esc-check { width: 17px; height: 17px; accent-color: var(--es-ok); cursor: pointer; }
+.esc-rowacts { display: flex; gap: 6px; }
+.esc-rowacts button { min-height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--es-line); background: none; color: var(--es-ink); font: inherit; font-size: 12px; cursor: pointer; }
+.esc-rowacts button.is-bad { color: var(--es-bad); }
+.esc-chain { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; } .esc-chain .esv-result { flex: 1 1 100%; margin: 0; }
+@media (max-width: 680px) { .esc-search { max-width: none; margin: 0; } .esc-sheet { padding: 14px 14px 40px; } }
