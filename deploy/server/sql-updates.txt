@@ -112,3 +112,4 @@ supabase/statements/008_financial_signature.sql
 supabase/esign/003_levels_public.sql
 supabase/usermgmt/004_phase0_hardening.sql
 supabase/usermgmt/005_single_arbiter.sql
+supabase/usermgmt/006_issues_risk_from_positions.sql
