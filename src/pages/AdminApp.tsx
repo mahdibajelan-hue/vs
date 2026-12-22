@@ -41,7 +41,7 @@ export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => vo
           <h1 className="m-0 text-[14.5px] font-extrabold">مدیریت کاربران و داده‌های پایه</h1>
           <span className="flex max-w-full items-center gap-1 overflow-x-auto">
           <TabButton active={tab === 'users'} icon={Users} label="افراد" onClick={() => setTab('users')} />
-          <TabButton active={tab === 'roles'} icon={Scale} label="نقش‌ها و قالب‌ها" onClick={() => setTab('roles')} />
+          <TabButton active={tab === 'roles'} icon={Scale} label="سمت‌ها و دسترسی‌ها" onClick={() => setTab('roles')} />
           <TabButton active={tab === 'masterdata'} icon={Database} label="داده‌های پایه" onClick={() => setTab('masterdata')} />
           <TabButton active={tab === 'security'} icon={ShieldCheck} label="امنیت و پیامک" onClick={() => setTab('security')} />
           <TabButton active={tab === 'esign' || tab === 'levels'} icon={FileCheck2} label="امضا و احراز هویت" onClick={() => setTab(tab === 'levels' ? 'levels' : 'esign')} />

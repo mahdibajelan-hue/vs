@@ -5,6 +5,7 @@ import '../usercenter.css'
 import { ALL_ACTIONS } from '../lib/access'
 import { MODULE_FA, ROLE_MODULES, roleFa, SIDE, syncSideRoles, useCatalog, type RoleModule, type Side, type SideDef } from '../lib/people'
 import { ConfirmDialog, ToastProvider, useToast } from '../components/ui'
+import { PositionAccess } from './PositionAccess'
 import { faNum } from '../lib/format'
 
 /** the roles each module accepts (the check constraints of its table) */
@@ -18,7 +19,7 @@ const MODULE_ROLES: Record<RoleModule, string[]> = {
 const SIDES: Side[] = ['contractor', 'consultant', 'employer']
 
 /**
- * «نقش‌ها و قالب‌ها»: the rules every person file follows — what each side may do in the project modules, and what
+ * «سمت‌ها و دسترسی‌ها»: the rules every person file follows — what each side may do in the project modules, and what
  * each position gives in each module. Edited here once instead of person by person in every module.
  */
 export function RolesPage() {
@@ -69,11 +70,18 @@ function RolesBody() {
   return (
     <div className="uc-rise mx-auto flex w-full max-w-[1280px] flex-col gap-5">
       <header>
-        <h1 className="m-0 text-[22px] font-extrabold">نقش‌ها و قالب‌ها</h1>
-        <p className="m-0 mt-1 text-[13px]" style={{ color: 'var(--uc-ink-2)' }}>قاعده‌هایی که پروندهٔ همهٔ افراد از آن پیروی می‌کند: هر جایگاه در ماژول‌های پروژه چه کاری می‌کند، و هر سمت در هر ماژول چه نقشی می‌دهد.</p>
+        <h1 className="m-0 text-[22px] font-extrabold">سمت‌ها و دسترسی‌ها</h1>
+        <p className="m-0 mt-1 text-[13px]" style={{ color: 'var(--uc-ink-2)' }}>سمت هر کس در تیم پروژه تعیین می‌کند چه ماژول‌هایی برایش باز باشد و در هر کدام چه کاری بکند. یک بار این‌جا تنظیم می‌شود، نه نفربه‌نفر.</p>
       </header>
 
-      {/* ---------------------------------------------------------------- sides */}
+      <PositionAccess positions={positions} reloadPositions={reload} />
+
+      <details className="uc-card uc-advanced">
+        <summary className="uc-sec-head" style={{ cursor: 'pointer' }}>
+          <span className="uc-sec-ico"><Scale size={15} /></span>
+          <div className="min-w-0 flex-1"><h2>پیشرفته: نقش در پنج ماژول نقش‌دار</h2><p>{ROLE_MODULES.map((m) => MODULE_FA[m]).join('، ')} علاوه بر سطح بالا، نقش خودشان را هم دارند (مثلاً «مالک ریسک» یا «پیگیر»). این نقش‌ها هم از سمت خوانده می‌شود.</p></div>
+        </summary>
+        <div className="flex flex-col gap-5 p-3 pt-0">
       <section className="uc-card">
         <header className="uc-sec-head">
           <span className="uc-sec-ico"><Scale size={15} /></span>
@@ -141,6 +149,9 @@ function RolesBody() {
           </table>
         </div>
       </section>
+
+        </div>
+      </details>
 
       {confirmSync && (
         <ConfirmDialog tone="primary" title="اعمال دسترسی جایگاه‌ها به همهٔ افراد" confirmLabel="اعمال کن"
