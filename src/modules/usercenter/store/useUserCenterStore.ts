@@ -170,7 +170,8 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
     load: async () => {
       set({ loading: true, error: null })
       const [profiles, authInfo, pp, rm, im, mPp, mRm, mIm, ov] = await Promise.all([
-        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+        // full rows (phone, status notes) only for the admin, through uc_profiles_full (usermgmt/004)
+        supabase.rpc('uc_profiles_full'),
         supabase.rpc('uc_auth_info'),
         supabase.from(PROJECT_TABLE.pipepulse).select('id, name'),
         supabase.from(PROJECT_TABLE.risk).select('id, name'),

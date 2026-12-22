@@ -74,7 +74,8 @@ const INACTIVE_NOTICE = {
 
 async function loadProfile(userId: string) {
   try {
-    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single()
+    // one's own full row (phone and the rest) comes from my_profile(): other people's are not readable (usermgmt/004)
+    const { data } = await supabase.rpc('my_profile').eq('id', userId).maybeSingle()
     const row = data as ProfileRow | null
     // A disabled / blocked account (changed by an admin, possibly mid-session) must not stay signed in.
     if (row && row.account_status && row.account_status !== 'active') {

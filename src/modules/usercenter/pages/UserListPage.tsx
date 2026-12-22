@@ -14,6 +14,7 @@ import { linkPerson, setPosition, usePeople, type PersonRow } from '../lib/peopl
 import { CreateUserDialog } from '../components/CreateUserDialog'
 import { SideMark } from '../tabs/SummaryTab'
 import { TodoStrip, NoAccountTable } from '../components/PeopleTodo'
+import { RoleDrift } from '../components/RoleDrift'
 
 export type Quick = 'all' | 'active' | 'inactive' | 'admin' | 'noproject' | 'never' | 'noposition' | 'nophone' | 'override' | 'noaccount'
 export type SortKey = 'name' | 'status' | 'projects' | 'lastSignIn' | 'created'
@@ -174,6 +175,7 @@ export function UserListPage({
       </div>
 
       <TodoStrip people={people.rows} users={users} quick={state.quick} onPick={(q) => setState({ quick: state.quick === q ? 'all' : q, page: 0 })} error={people.error} />
+      <RoleDrift />
 
       {state.quick === 'noaccount' ? <NoAccountTable rows={people.rows.filter((r) => !r.hasAccount)} query={state.query} onQuery={(q) => setState({ query: q })} onCreate={(r) => setCreatingFor(r)} /> : <>
       {/* ------------------------------------------------------------------ toolbar */}

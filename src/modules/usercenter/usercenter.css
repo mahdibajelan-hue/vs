@@ -415,3 +415,20 @@ button.uc-kpi[aria-pressed='true'] { background: color-mix(in srgb, var(--k) 12%
 .uc-side-card-title { margin: 0; font-size: 13px; }
 .uc-side-card-title small { color: var(--uc-muted); margin-inline-start: .3rem; }
 .uc-side-card .uc-pos-opt[aria-pressed='true'] { border-color: var(--side); background: color-mix(in srgb, var(--side) 14%, var(--uc-surface)); }
+
+/* «نقش ناهماهنگ با سمت» */
+.uc-drift { border-radius: 14px; border: 1px solid color-mix(in srgb, var(--uc-warn) 40%, var(--uc-line)); background: color-mix(in srgb, var(--uc-warn) 7%, var(--uc-surface)); overflow: hidden; }
+.uc-drift-head { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .7rem .9rem; border: 0; background: none; color: var(--uc-ink); font: inherit; text-align: start; cursor: pointer; }
+.uc-drift-head > svg:first-child { color: var(--uc-warn); }
+.uc-drift-head span { display: grid; } .uc-drift-head b { font-size: 13px; } .uc-drift-head small { font-size: 11.5px; color: var(--uc-muted); }
+.uc-drift-head svg.is-open { transform: rotate(180deg); }
+.uc-drift-head > svg:last-child { transition: transform .18s var(--uc-ease, ease); color: var(--uc-muted); }
+.uc-drift-list { list-style: none; margin: 0; padding: 0 .9rem; display: grid; }
+.uc-drift-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .7rem; padding: .5rem 0; border-top: 1px solid var(--uc-line); }
+.uc-drift-who { display: grid; min-width: 0; } .uc-drift-who b { font-size: 13px; } .uc-drift-who small { font-size: 11.5px; color: var(--uc-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uc-drift-roles { display: inline-flex; align-items: center; gap: .35rem; font-size: 12px; }
+.uc-drift-roles s { color: var(--uc-muted); } .uc-drift-roles b { color: var(--uc-accent); }
+.uc-drift-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .6rem .9rem .8rem; border-top: 1px solid var(--uc-line); }
+.uc-drift-foot small { font-size: 11.5px; color: var(--uc-muted); flex: 1 1 16rem; }
+.uc-drift-err { margin: 0; padding: 0 .9rem .7rem; font-size: 12px; color: var(--uc-bad); }
+@media (max-width: 640px) { .uc-drift-list li { grid-template-columns: minmax(0, 1fr) auto; } .uc-drift-list li .uc-btn { grid-column: 1 / -1; justify-self: start; } }
