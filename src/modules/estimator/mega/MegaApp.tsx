@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Check, Copy, FileText, Layers3, Loader2, Plus, Printer, Save, SlidersHorizontal, Trash2, TrendingUp, Workflow } from 'lucide-react'
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../../../lib/supabaseClient'
-import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2 } from '../lib/theme'
+import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, SAFETY_INK } from '../lib/theme'
 import { Card, CardTitle, Field, Kpi, Segmented, TextField, Toggle } from '../components/ui'
 import { calculate, DEFAULT_INPUTS, GROUP_FA, KIND, KINDS, newComponent, type Component, type FieldDef, type Kind, type MegaInputs, type Priced } from './engine'
 import { DEFAULT_FIN, feasibility, tornado, type FinInputs } from './feasibility'
@@ -98,7 +98,7 @@ export function MegaApp() {
             <button type="button" className="est-btn is-ghost" onClick={() => start(emptyPlan())}><Plus size={15} /> طرح خالی</button>
           </div>
         </Card>
-        {rows === null ? <div className="flex justify-center p-8"><Loader2 className="animate-spin" style={{ color: SAFETY }} /></div> : rows.length === 0 ? (
+        {rows === null ? <div className="flex justify-center p-8"><Loader2 className="animate-spin" style={{ color: SAFETY_INK }} /></div> : rows.length === 0 ? (
           <p className="text-center text-sm" style={{ color: MUTED_FG }}>هنوز طرحی ذخیره نشده است.</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -107,7 +107,7 @@ export function MegaApp() {
                 <button type="button" className="min-w-0 flex-1 text-right" onClick={() => void open(r.id)}>
                   <b className="block truncate text-sm" style={{ color: INK }}>{r.name}</b>
                   <span className="block truncate text-[11.5px]" style={{ color: MUTED_FG }}>{r.description || '—'}</span>
-                  <span className="est-mono mt-1 block text-[13px]" style={{ color: SAFETY }}>{r.total_usd ? usdM(Number(r.total_usd)) : '—'}</span>
+                  <span className="est-mono mt-1 block text-[13px]" style={{ color: SAFETY_INK }}>{r.total_usd ? usdM(Number(r.total_usd)) : '—'}</span>
                 </button>
                 <button type="button" className="est-btn is-quiet" aria-label={`حذف ${r.name}`} onClick={() => { if (confirm(`طرح «${r.name}» حذف شود؟`)) void remove(r.id) }}><Trash2 size={14} /></button>
               </div>
@@ -127,7 +127,7 @@ export function MegaApp() {
         <button type="button" className="est-btn is-quiet" onClick={() => { if (!dirty || confirm('تغییرات ذخیره نشده‌اند. بازگشت؟')) { setPlan(null); void loadList() } }}><ArrowRight size={15} /> فهرست طرح‌ها</button>
         <input className="est-input mg-title" value={plan.name} onChange={(e) => patch((p) => ({ ...p, name: e.target.value }))} aria-label="نام طرح" />
         <span className="flex-1" />
-        {msg && <span className="text-xs" style={{ color: SAFETY }}>{msg}</span>}
+        {msg && <span className="text-xs" style={{ color: SAFETY_INK }}>{msg}</span>}
         <button type="button" className="est-btn is-primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? <Loader2 size={14} className="animate-spin" /> : dirty ? <Save size={14} /> : <Check size={14} />} {dirty ? 'ذخیره' : 'ذخیره شده'}</button>
       </div>
 
@@ -372,9 +372,9 @@ const MEGA_STYLE = `
   .mg-comp.is-on { border-color: color-mix(in srgb, var(--c) 55%, ${BORDER}); }
   .mg-comp-toggle { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .7rem .85rem; text-align: right; }
   .mg-comp-body { padding: .2rem .9rem .9rem; border-top: 1px solid ${BORDER}; padding-top: .9rem; }
-  .mg-method { margin-top: .2rem; padding: .6rem .75rem; border-radius: 10px; background: #131E36; font-size: 12px; line-height: 1.85; color: ${INK_SOFT}; }
-  .mg-ref { display: inline-block; margin-top: .3rem; padding: .1rem .5rem; border-radius: 99px; font-size: 11px; color: ${SAFETY}; background: rgba(245,188,66,.1); }
-  .mg-warn { margin-top: .35rem; color: #f3c56b; }
+  .mg-method { margin-top: .2rem; padding: .6rem .75rem; border-radius: 10px; background: var(--est-bg); font-size: 12px; line-height: 1.85; color: ${INK_SOFT}; }
+  .mg-ref { display: inline-block; margin-top: .3rem; padding: .1rem .5rem; border-radius: 99px; font-size: 11px; color: ${SAFETY_INK}; background: color-mix(in srgb, var(--est-safety) 10%, transparent); }
+  .mg-warn { margin-top: .35rem; color: var(--est-warn-ink); }
   .mg-add { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .6rem; border-radius: 9px; font-size: 11.5px; font-weight: 600; color: ${INK}; background: color-mix(in srgb, var(--c) 10%, ${SURFACE_2}); border: 1px solid color-mix(in srgb, var(--c) 35%, ${BORDER}); transition: transform .14s var(--ease); }
   .mg-add:active { transform: scale(.97); }
   .mg-comp { animation: mg-in .22s var(--ease) both; }

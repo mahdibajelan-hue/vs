@@ -148,6 +148,13 @@
       "source": "emilkowalski/skill",
       "sourceType": "github"
     },
+    "oklch-skill": {
+      "commit": "50eae510b2f7dfd112d549a6159ba3bfbb038c37",
+      "computedHash": "b182e7e02a3411268cdd8fb9cea6839062c6673ef6ec1adcdd3e5e66554a63ef",
+      "skillPath": "skills/oklch-skill/SKILL.md",
+      "source": "jakubkrehel/oklch-skill",
+      "sourceType": "github"
+    },
     "pick-ui-library": {
       "computedHash": "c5d418c22e298c1c85856dc838190ec366782c0b476752dfae71d32ae8342cd5",
       "skillPath": "skills/pick-ui-library/SKILL.md",
@@ -164,6 +171,13 @@
       "computedHash": "a462c359ad5d5d2d96d18f9c1d2abefdf08318a1ec78f7852660d51ae098be4f",
       "skillPath": "skills/redesign-skill/SKILL.md",
       "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    },
+    "refactoring-ui": {
+      "commit": "a060189f9381540537d899f44761ed08e5e7fa53",
+      "computedHash": "d995183dd20c1685f8eda5bc6a9f537846354589026d64bc3aac80c2e7e8ce6b",
+      "skillPath": "refactoring-ui/SKILL.md",
+      "source": "wondelai/skills",
       "sourceType": "github"
     },
     "review-animations": {

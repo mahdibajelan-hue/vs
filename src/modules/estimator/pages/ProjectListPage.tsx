@@ -4,7 +4,7 @@ import { formatJalali } from '../../../lib/jalali'
 import { useEstimatorStore } from '../store/useEstimatorStore'
 import type { EstProjectDraft } from '../types'
 import { scopeLabels } from '../lib/calc'
-import { BORDER, fmtEUR, fmtEURm, INK, INK_SOFT, MUTED_FG, SAFETY, SECTION_COLOR, SURFACE, SURFACE_2, toFa } from '../lib/theme'
+import { BORDER, fmtEUR, fmtEURm, INK, INK_SOFT, MUTED_FG, SAFETY, SECTION_COLOR, SURFACE, SURFACE_2, toFa, SAFETY_INK } from '../lib/theme'
 import { AnimatedNumber, Btn, Stepper, TextField } from '../components/ui'
 import { RouteSchematic } from '../components/RouteSchematic'
 import { Guide } from '../components/Guide'
@@ -118,7 +118,7 @@ export function ProjectListPage({ onOpenLibrary }: { onOpenLibrary: () => void }
                         {sm ? (
                           <div>
                             <div className="text-[11px]" style={{ color: MUTED_FG }}>آخرین برآورد · {formatJalali(sm.latestAt)}</div>
-                            <div className="est-mono text-base font-bold" style={{ color: SAFETY }}>{fmtEUR(sm.latestEur)}</div>
+                            <div className="est-mono text-base font-bold" style={{ color: SAFETY_INK }}>{fmtEUR(sm.latestEur)}</div>
                           </div>
                         ) : (
                           <div className="text-[11px]" style={{ color: MUTED_FG }}>هنوز برآوردی ذخیره نشده</div>
@@ -214,7 +214,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
           <RouteSchematic project={draft} lengthKm={draft.hasOnshore || draft.hasOffshore ? undefined : 0} height={150} />
           <p className="text-sm font-extrabold truncate" style={{ color: INK }}>{draft.name.trim() || 'پروژهٔ بی‌نام'}</p>
           <p className="text-[11px] leading-relaxed" style={{ color: INK_SOFT }}>{scopeLabels(draft).map((l) => l.replace(/\d+/g, (d) => toFa(d))).join(' · ') || 'هیچ بخشی انتخاب نشده'}</p>
-          {error && <p className="text-xs font-semibold" role="alert" style={{ color: '#e66767' }}>{error}</p>}
+          {error && <p className="text-xs font-semibold" role="alert" style={{ color: 'var(--est-danger-ink)' }}>{error}</p>}
           <div className="flex justify-end gap-2 mt-auto pt-2">
             <Btn kind="quiet" onClick={onClose}>انصراف</Btn>
             <Btn kind="primary" onClick={submit} disabled={busy}>{busy ? 'در حال ایجاد…' : <>ایجاد و ورود مشخصات <ArrowLeft size={14} /></>}</Btn>
@@ -238,7 +238,7 @@ function ScopeTile({ on, onClick, icon, color, label }: { on: boolean; onClick: 
 function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
   return (
     <div className="est-stat est-fade-in">
-      <span style={{ color: SAFETY }}>{icon}</span>
+      <span style={{ color: SAFETY_INK }}>{icon}</span>
       <div className="min-w-0">
         <div className="text-[11px]" style={{ color: MUTED_FG }}>{label}</div>
         <div className="est-mono text-lg font-bold truncate" style={{ color: INK }}>{value}</div>
@@ -261,15 +261,15 @@ function Badge({ icon, label }: { icon: ReactNode; label: string }) {
 
 const PAGE_STYLE = `
   .est-hero { display: grid; gap: 1.5rem; grid-template-columns: 1fr; align-items: center; padding: 1.6rem; border-radius: 22px; border: 1px solid ${BORDER};
-    background: radial-gradient(120% 140% at 0% 0%, rgba(57,135,229,.12), transparent 55%), radial-gradient(90% 120% at 100% 100%, rgba(245,188,66,.08), transparent 60%), ${SURFACE}; }
+    background: radial-gradient(120% 140% at 0% 0%, rgba(57,135,229,.12), transparent 55%), radial-gradient(90% 120% at 100% 100%, color-mix(in srgb, var(--est-safety) 8%, transparent), transparent 60%), ${SURFACE}; }
   @media (min-width: 900px) { .est-hero { grid-template-columns: 1.05fr 1fr; padding: 2rem 2.2rem; } }
-  .est-eyebrow { display: inline-flex; align-items: center; gap: .4rem; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(245,188,66,.08); border: 1px solid rgba(245,188,66,.25); padding: .25rem .6rem; border-radius: 99px; }
+  .est-eyebrow { display: inline-flex; align-items: center; gap: .4rem; font-size: 11px; font-weight: 700; color: ${SAFETY_INK}; background: color-mix(in srgb, var(--est-safety) 8%, transparent); border: 1px solid color-mix(in srgb, var(--est-safety) 25%, transparent); padding: .25rem .6rem; border-radius: 99px; }
   .est-hero h1 { font-size: clamp(1.5rem, 2.6vw, 2.15rem); font-weight: 900; line-height: 1.35; letter-spacing: -.01em; color: ${INK}; margin: .8rem 0 .6rem; }
   .est-hero p { font-size: 13px; line-height: 2; color: ${INK_SOFT}; max-width: 60ch; }
   .est-flow-steps { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
-  .est-flow-steps li { display: inline-flex; align-items: center; gap: .45rem; font-size: 12px; color: ${INK_SOFT}; padding: .3rem .7rem .3rem .4rem; border-radius: 99px; background: rgba(255,255,255,.03); border: 1px solid ${BORDER}; }
+  .est-flow-steps li { display: inline-flex; align-items: center; gap: .45rem; font-size: 12px; color: ${INK_SOFT}; padding: .3rem .7rem .3rem .4rem; border-radius: 99px; background: color-mix(in srgb, var(--est-ink) 3%, transparent); border: 1px solid ${BORDER}; }
   .est-flow-steps b { width: 20px; height: 20px; border-radius: 99px; display: grid; place-items: center; background: ${SAFETY}; color: #1A1400; font-size: 11px; }
-  .est-hero-art { border-radius: 16px; border: 1px solid ${BORDER}; background: rgba(19,30,54,.55); padding: .6rem .8rem .8rem; }
+  .est-hero-art { border-radius: 16px; border: 1px solid ${BORDER}; background: color-mix(in srgb, var(--est-bg) 55%, transparent); padding: .6rem .8rem .8rem; }
   .est-legend { display: flex; flex-wrap: wrap; gap: .4rem .9rem; justify-content: center; font-size: 10.5px; color: ${MUTED_FG}; }
   .est-legend i { width: 8px; height: 8px; border-radius: 99px; display: inline-block; }
 
@@ -283,26 +283,26 @@ const PAGE_STYLE = `
   .est-empty svg { max-width: 320px; }
 
   .est-pcard { position: relative; border-radius: 18px; background: ${SURFACE}; border: 1px solid ${BORDER}; overflow: hidden; transition: border-color .2s ease, box-shadow .25s ease, transform .25s var(--ease); }
-  @media (hover: hover) and (pointer: fine) { .est-pcard:hover { border-color: #46618f; box-shadow: 0 22px 40px -28px rgba(0,0,0,.9); transform: translateY(-2px); } }
+  @media (hover: hover) and (pointer: fine) { .est-pcard:hover { border-color: var(--est-border-strong); box-shadow: 0 22px 40px -28px rgba(0,0,0,.9); transform: translateY(-2px); } }
   .est-pcard-main { display: block; width: 100%; text-align: right; }
   .est-pcard-art { background: linear-gradient(180deg, rgba(57,135,229,.07), transparent); border-bottom: 1px solid ${BORDER}; padding: .2rem .4rem 0; }
   .est-pcard:not(:hover) .est-route * { animation-play-state: paused !important; }
   .est-pcard .est-arrow { transition: transform .25s var(--ease); }
   @media (hover: hover) and (pointer: fine) { .est-pcard:hover .est-arrow { transform: translateX(-4px); } }
-  .est-pcard-del { position: absolute; left: .6rem; top: .6rem; padding: .45rem; border-radius: 9px; color: ${MUTED_FG}; background: rgba(19,30,54,.7); transition: opacity .15s ease, color .15s ease; }
-  @media (hover: hover) and (pointer: fine) { .est-pcard-del:hover { color: #e66767; } }
+  .est-pcard-del { position: absolute; left: .6rem; top: .6rem; padding: .45rem; border-radius: 9px; color: ${MUTED_FG}; background: color-mix(in srgb, var(--est-bg) 70%, transparent); transition: opacity .15s ease, color .15s ease; }
+  @media (hover: hover) and (pointer: fine) { .est-pcard-del:hover { color: var(--est-danger-ink); } }
   @media (hover: hover) { .est-pcard-del { opacity: 0; } .est-pcard:hover .est-pcard-del, .est-pcard-del:focus-visible { opacity: 1; } }
 
-  .est-create { padding: 1.4rem; border-radius: 20px; background: ${SURFACE}; border: 1px solid rgba(245,188,66,.35); box-shadow: 0 0 0 4px rgba(245,188,66,.05); }
-  .est-create-preview { display: flex; flex-direction: column; gap: .5rem; padding: 1rem; border-radius: 16px; background: rgba(19,30,54,.6); border: 1px solid ${BORDER}; min-height: 100%; }
+  .est-create { padding: 1.4rem; border-radius: 20px; background: ${SURFACE}; border: 1px solid color-mix(in srgb, var(--est-safety) 35%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--est-safety) 5%, transparent); }
+  .est-create-preview { display: flex; flex-direction: column; gap: .5rem; padding: 1rem; border-radius: 16px; background: color-mix(in srgb, var(--est-bg) 60%, transparent); border: 1px solid ${BORDER}; min-height: 100%; }
   .est-preset { text-align: right; padding: .6rem .75rem; border-radius: 12px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; transition: border-color .15s ease, transform .14s var(--ease); display: grid; gap: .15rem; }
   .est-preset b { font-size: 12px; color: ${INK}; }
   .est-preset span { font-size: 10.5px; color: ${MUTED_FG}; }
   .est-preset:active { transform: scale(.98); }
-  .est-preset.is-on { border-color: ${SAFETY}; background: rgba(245,188,66,.07); }
+  .est-preset.is-on { border-color: ${SAFETY}; background: color-mix(in srgb, var(--est-safety) 7%, transparent); }
   .est-tile { position: relative; display: grid; justify-items: center; gap: .4rem; padding: .85rem .5rem; border-radius: 14px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; color: ${MUTED_FG}; transition: border-color .15s ease, color .15s ease, background .15s ease, transform .14s var(--ease); }
   .est-tile:active { transform: scale(.97); }
-  .est-tile-icon { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,.04); transition: background .2s ease, color .2s ease; }
+  .est-tile-icon { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--est-ink) 4%, transparent); transition: background .2s ease, color .2s ease; }
   .est-tile.is-on { color: ${INK}; border-color: var(--c); background: color-mix(in srgb, var(--c) 9%, ${SURFACE_2}); }
   .est-tile.is-on .est-tile-icon { background: var(--c); color: #fff; }
   .est-tile-check { position: absolute; top: .4rem; left: .4rem; width: 16px; height: 16px; border-radius: 99px; display: grid; place-items: center; background: var(--c); color: #fff; opacity: 0; transform: scale(.6); transition: opacity .18s ease, transform .22s var(--ease); }

@@ -5,7 +5,7 @@ import { BookMarked, CheckCircle2, CircleDashed, Pencil, Plus, Ruler, Search, Si
 import { useEstimatorStore } from '../store/useEstimatorStore'
 import type { EstBenchmark, EstBenchmarkDraft } from '../types'
 import { benchmarkMetrics, DEFAULT_BENCH_ESCALATION, librarySummary, SETTING_LABEL, stats, TERRAIN_LABEL, toEur } from '../lib/methods'
-import { BORDER, fmtEUR, fmtEURm, GRID, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, toFa, TOOLTIP_STYLE } from '../lib/theme'
+import { BORDER, fmtEUR, fmtEURm, GRID, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, toFa, TOOLTIP_STYLE, SAFETY_INK } from '../lib/theme'
 import { Btn, Card, CardTitle, Kpi, Segmented, TextField } from '../components/ui'
 
 const SETTING_COLOR: Record<EstBenchmark['setting'], string> = { onshore: '#3987e5', offshore: '#d95926', mixed: '#9085e9' }
@@ -67,7 +67,7 @@ export function LibraryPage({ nowYear }: { nowYear: number }) {
           <div className="grid gap-3">{[0, 1, 2].map((i) => <div key={i} className="est-skel" />)}</div>
         ) : !benchmarks.length ? (
           <div className="est-empty est-fade-in">
-            <BookMarked size={30} style={{ color: SAFETY }} />
+            <BookMarked size={30} style={{ color: SAFETY_INK }} />
             <p className="text-sm font-bold" style={{ color: INK }}>کتابخانه هنوز خالی است</p>
             <p className="text-xs max-w-md leading-relaxed" style={{ color: MUTED_FG }}>برای هر پروژهٔ اخیر نام، طول، قطر، نوع مسیر، سال هزینه و مبلغ (به یورو، دلار یا ریال با نرخ همان زمان) را وارد کنید. با دو سه پروژه، روش‌های تاریخی و قیاسی فعال می‌شوند.</p>
             <Btn kind="primary" onClick={() => setEditing('new')}><Plus size={15} /> ثبت اولین پروژهٔ مرجع</Btn>
@@ -145,7 +145,7 @@ export function LibraryPage({ nowYear }: { nowYear: number }) {
                     {b.setting !== 'offshore' && <span className="est-pill">{TERRAIN_LABEL[b.terrain]}</span>}
                     <span className="est-pill est-mono" dir="ltr">{b.diameterIn}″ · {b.lengthKm} km</span>
                     {b.hasCompressor && <span className="est-pill">با تقویت فشار</span>}
-                    {!b.useInEstimates && <span className="est-pill" style={{ color: '#f0b45a', borderColor: 'rgba(240,180,90,.4)' }}>خارج از برآورد</span>}
+                    {!b.useInEstimates && <span className="est-pill" style={{ color: 'var(--est-warn-ink)', borderColor: 'rgba(240,180,90,.4)' }}>خارج از برآورد</span>}
                   </div>
                   {b.notes && <p className="est-bm-notes">{b.notes}</p>}
                   <div className="grid grid-cols-3 gap-2 pt-2.5" style={{ borderTop: `1px dashed ${BORDER}` }}>
@@ -246,7 +246,7 @@ function BenchmarkForm({ initial, nowYear, onClose }: { initial: EstBenchmark | 
           <label className="block"><span className="block text-xs font-medium mb-1" style={{ color: INK_SOFT }}>توضیحات</span>
             <textarea value={d.notes} onChange={(e) => set('notes', e.target.value)} rows={2} className="est-input w-full rounded-lg px-3 py-2 text-sm" style={{ background: SURFACE_2, border: `1px solid ${BORDER}`, color: INK }} placeholder="دامنه، شرایط خاص، منبع عدد…" />
           </label>
-          {err && <p role="alert" className="text-xs font-semibold" style={{ color: '#f08a8a' }}>{err}</p>}
+          {err && <p role="alert" className="text-xs font-semibold" style={{ color: 'var(--est-danger-ink)' }}>{err}</p>}
         </div>
         <footer className="flex justify-end gap-2 mt-5">
           <Btn kind="quiet" onClick={onClose}>انصراف</Btn>
@@ -263,14 +263,14 @@ const LIB_STYLE = `
   .est-lib-hero > div { max-width: 68ch; }
   .est-lib-hero h1 { font-size: clamp(1.25rem, 2.3vw, 1.7rem); font-weight: 900; color: ${INK}; margin: .55rem 0 .35rem; line-height: 1.4; }
   .est-lib-hero p { font-size: 12.5px; line-height: 2; color: ${INK_SOFT}; }
-  .est-eyebrow { display: inline-flex; align-items: center; gap: .35rem; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(245,188,66,.08); border: 1px solid rgba(245,188,66,.25); padding: .25rem .65rem; border-radius: 99px; }
+  .est-eyebrow { display: inline-flex; align-items: center; gap: .35rem; font-size: 11px; font-weight: 700; color: ${SAFETY_INK}; background: color-mix(in srgb, var(--est-safety) 8%, transparent); border: 1px solid color-mix(in srgb, var(--est-safety) 25%, transparent); padding: .25rem .65rem; border-radius: 99px; }
   .est-search { display: flex; align-items: center; gap: .4rem; color: ${MUTED_FG}; background: ${SURFACE}; border: 1px solid ${BORDER}; border-radius: 10px; padding: .45rem .7rem; min-width: 220px; }
   .est-search input { background: transparent; outline: none; color: ${INK}; font-size: 12px; flex: 1; }
   .est-search:focus-within { border-color: ${SAFETY}; }
   .est-empty { display: grid; justify-items: center; gap: .6rem; text-align: center; padding: 2.4rem 1rem; border-radius: 20px; border: 1px dashed ${BORDER}; background: ${SURFACE}; }
   .est-skel { height: 120px; border-radius: 16px; background: linear-gradient(90deg, ${SURFACE} 0%, ${SURFACE_2} 50%, ${SURFACE} 100%); background-size: 200% 100%; animation: est-skel 1.3s ease-in-out infinite; }
   @keyframes est-skel { to { background-position: -200% 0; } }
-  .est-box { position: relative; height: 16px; border-radius: 6px; background: rgba(255,255,255,.03); }
+  .est-box { position: relative; height: 16px; border-radius: 6px; background: color-mix(in srgb, var(--est-ink) 3%, transparent); }
   .est-box-whisker { position: absolute; top: 7px; height: 2px; background: ${MUTED_FG}; }
   .est-box-iqr { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; opacity: .85; transform-origin: left; animation: est-grow .7s var(--ease) both; }
   .est-box-med { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #fff; }
@@ -281,19 +281,19 @@ const LIB_STYLE = `
   @media (hover: hover) and (pointer: fine) { .est-bm-notes:hover { -webkit-line-clamp: unset; } }
   .est-bm-actions { position: absolute; left: .55rem; bottom: .55rem; display: flex; gap: .1rem; }
   @media (hover: hover) { .est-bm-actions { opacity: 0; transition: opacity .15s ease; } .est-bm:hover .est-bm-actions, .est-bm-actions:focus-within { opacity: 1; } }
-  .est-kind { display: inline-flex; align-items: center; gap: .25rem; font-size: 10.5px; font-weight: 700; padding: .15rem .5rem; border-radius: 99px; color: ${INK_SOFT}; background: rgba(255,255,255,.05); border: 1px solid ${BORDER}; white-space: nowrap; }
-  .est-kind.is-actual { color: #34d399; background: rgba(25,158,112,.12); border-color: rgba(52,211,153,.35); }
+  .est-kind { display: inline-flex; align-items: center; gap: .25rem; font-size: 10.5px; font-weight: 700; padding: .15rem .5rem; border-radius: 99px; color: ${INK_SOFT}; background: color-mix(in srgb, var(--est-ink) 5%, transparent); border: 1px solid ${BORDER}; white-space: nowrap; }
+  .est-kind.is-actual { color: var(--est-good-ink); background: rgba(25,158,112,.12); border-color: rgba(52,211,153,.35); }
   .est-pill { font-size: 10.5px; font-weight: 600; padding: .12rem .5rem; border-radius: 99px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; color: ${INK_SOFT}; }
   .est-icon-btn { padding: .45rem; border-radius: 9px; color: ${MUTED_FG}; transition: color .15s ease, background .15s ease; }
-  .est-icon-btn:hover { color: ${INK}; background: rgba(255,255,255,.06); }
-  @media (hover: hover) and (pointer: fine) { .est-icon-btn.is-danger:hover { color: #e66767; } }
+  .est-icon-btn:hover { color: ${INK}; background: color-mix(in srgb, var(--est-ink) 6%, transparent); }
+  @media (hover: hover) and (pointer: fine) { .est-icon-btn.is-danger:hover { color: var(--est-danger-ink); } }
   .est-drawer-back { position: fixed; inset: 0; z-index: 80; background: rgba(3,7,13,.62); backdrop-filter: blur(3px); display: flex; justify-content: flex-start; animation: est-fade .2s ease both; }
   @keyframes est-fade { from { opacity: 0; } }
   .est-drawer { width: min(100%, 460px); height: 100%; overflow-y: auto; padding: 1.3rem; background: ${SURFACE}; border-inline-end: 1px solid ${BORDER}; box-shadow: 0 0 60px rgba(0,0,0,.6); animation: est-drawer-in .32s var(--ease) both; }
   @keyframes est-drawer-in { from { transform: translateX(40px); opacity: 0; } }
-  .est-convert { display: grid; gap: .15rem; padding: .75rem .9rem; border-radius: 12px; background: rgba(245,188,66,.07); border: 1px solid rgba(245,188,66,.28); }
+  .est-convert { display: grid; gap: .15rem; padding: .75rem .9rem; border-radius: 12px; background: color-mix(in srgb, var(--est-safety) 7%, transparent); border: 1px solid color-mix(in srgb, var(--est-safety) 28%, transparent); }
   .est-convert span { font-size: 11px; color: ${MUTED_FG}; }
-  .est-convert b { font-size: 1.2rem; color: ${SAFETY}; }
+  .est-convert b { font-size: 1.2rem; color: ${SAFETY_INK}; }
   .est-convert small { font-size: 11px; color: ${INK_SOFT}; }
   @media (prefers-reduced-motion: reduce) { .est-skel, .est-drawer, .est-drawer-back { animation: none; } }
 `

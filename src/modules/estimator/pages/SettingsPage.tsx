@@ -4,7 +4,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { useEstimatorStore } from '../store/useEstimatorStore'
 import { buildDefaultAssumptions } from '../lib/calc'
 import type { EstAssumptions } from '../types'
-import { BORDER, INK, MUTED_FG, SAFETY, SECTION_COLOR } from '../lib/theme'
+import { BORDER, INK, MUTED_FG, SAFETY, SAFETY_INK, SECTION_COLOR } from '../lib/theme'
 import { Card, Field, Section, Segmented } from '../components/ui'
 import { DEFAULT_ESC_RATES, ESC_LABEL, ESC_ORDER } from '../lib/escalation'
 
@@ -60,7 +60,7 @@ export function SettingsPage() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm font-bold flex items-center gap-2" style={{ color: INK }}>
-              <Lock size={14} style={{ color: SAFETY }} /> مبانی برآورد
+              <Lock size={14} style={{ color: SAFETY_INK }} /> مبانی برآورد
             </p>
             <p className="text-[11px] mt-0.5" style={{ color: MUTED_FG }}>
               این نرخ‌ها مبنای همه پروژه‌های جدید هستند و در بخش «مشخصات و آپشن‌ها» دیگر قابل ویرایش نیستند — فقط اینجا و فقط برای مدیر سامانه.
