@@ -13,7 +13,7 @@ export const isSide = (s: unknown): s is Side => s === 'contractor' || s === 'co
 /** modules whose roles follow the person's position on a project */
 export type RoleModule = 'issues' | 'risk' | 'landacq' | 'execution' | 'materials'
 export const MODULE_FA: Record<RoleModule, string> = {
-  issues: 'موانع و اقدامات', risk: 'ریسک', landacq: 'تملک اراضی', execution: 'اجرا', materials: 'مصالح',
+  issues: 'مسائل', risk: 'ریسک', landacq: 'تملک اراضی', execution: 'اجرا', materials: 'تأمین کالا',
 }
 export const ROLE_MODULES: RoleModule[] = ['issues', 'risk', 'landacq', 'execution', 'materials']
 
