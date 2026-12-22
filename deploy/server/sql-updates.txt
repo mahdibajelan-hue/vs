@@ -123,3 +123,4 @@ supabase/usermgmt/012_positions_revised.sql
 supabase/usermgmt/013_one_module_each.sql
 supabase/bale/004_neda_moved.sql
 supabase/usermgmt/014_position_access.sql
+supabase/estimator/001_mega_plans.sql
