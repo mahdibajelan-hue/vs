@@ -87,3 +87,15 @@ Origin city **and** destination city, a list of companions, and an approver list
 
 ## Visual skin
 The module uses a light "bento" skin by default (a sun/moon button in its header switches to a dark variant, remembered in localStorage) (tokens at the top of `missions.css`), independent of the app-wide dark/light switch: neutral sheet, white raised cards with a colour bar on top (`--bar`), solid-gradient KPI badges (`.ms-kpi`, `--h`), indigo primary actions, dark bold text. The same language as the Farin launchpad tiles.
+
+## Phase 4 — learning from earlier visits (missions 023)
+
+- **Open items before a visit** (`ms_previsit`, `components/plan/PreVisitCard.tsx`): the plan editor lists what earlier
+  visits to the same project left open: issues still open in Issue management, serious problems never handed over,
+  stations left undone. One click puts each on this visit's plan as a follow-up station.
+- **Findings → issues in one step** (`ms_transfer_findings_bulk`): the executive's «انتقال همه Issue/Risk» is one server
+  call per kind; each finding goes on its own and those that cannot go are reported with the reason. Confidential
+  findings are never moved in bulk.
+- **Template learning** (`ms_template_learning`, «الگوهای بازدید»): stations written by hand on two or more trips are
+  offered for the template; template stations left undone on most trips (at least 3 uses, 60% undone) are offered for
+  review. Applying a suggestion changes the draft only; the template owner saves it.

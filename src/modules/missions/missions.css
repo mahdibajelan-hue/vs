@@ -1117,3 +1117,21 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
 /* steps passed over (the claim settled without the report): a dashed, quiet node */
 .ms-tl-step.is-skip .ms-tl-node { border-style: dashed; opacity: .55; }
 .ms-tl-step.is-skip .ms-tl-label { opacity: .7; }
+
+/* ---------------------------------------------------------------- open items of earlier visits (missions 023) */
+.ms-previsit { display: flex; flex-direction: column; gap: .6rem; margin: 0 0 .9rem; padding: .85rem .95rem; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--ms-warn) 32%, var(--ms-line)); background: color-mix(in srgb, var(--ms-warn) 6%, transparent); }
+.ms-previsit > header { display: flex; align-items: flex-start; gap: .6rem; color: var(--ms-warn); }
+.ms-previsit h3 { margin: 0; font-size: 13.5px; font-weight: 800; color: inherit; }
+.ms-previsit header p { margin: .15rem 0 0; font-size: 12px; line-height: 1.85; color: var(--ms-muted, inherit); opacity: .9; }
+.ms-previsit ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
+.ms-previsit li { display: flex; align-items: center; gap: .6rem; padding: .5rem .65rem; border-radius: 10px; border: 1px solid var(--ms-line); border-inline-start: 3px solid var(--k); background: var(--ms-surface, transparent); }
+.ms-previsit li > svg { color: var(--k); flex-shrink: 0; }
+.ms-previsit-title { margin: 0; font-size: 12.8px; font-weight: 700; line-height: 1.8; }
+.ms-previsit-meta { margin: 0; font-size: 11px; line-height: 1.8; opacity: .75; }
+.ms-previsit-done { font-size: 11px; font-weight: 700; color: var(--ms-accent); white-space: nowrap; }
+@media (max-width: 560px) { .ms-previsit li { flex-wrap: wrap; } }
+.ms-tpl-learn { display: flex; flex-direction: column; gap: .5rem; padding: .8rem .9rem; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--ms-accent) 45%, var(--ms-line)); background: var(--ms-accent-soft); }
+.ms-tpl-learn-head { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: 13px; font-weight: 800; color: var(--ms-accent); }
+.ms-tpl-learn ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.ms-tpl-learn li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: 12.3px; line-height: 1.85; }
+.ms-tpl-learn li.is-drop b { color: var(--ms-warn); }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, DatabaseZap, Loader2, Plus, Save, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, DatabaseZap, Lightbulb, Loader2, Plus, Save, Trash2 } from 'lucide-react'
+import { supabase } from '../platform'
 import { useMissionStore } from '../store/useMissionStore'
 import { DISCIPLINE_LABEL } from '../lib/discipline'
 import { faNum } from '../lib/fa'
@@ -9,6 +10,16 @@ import { VISIT_TYPE_LABEL, type VisitType } from '../types'
 import { Card, SectionHead } from '../components/ui'
 
 const lines = (v: string) => v.split('\n').map((x) => x.trim()).filter(Boolean)
+
+/** what the finished trips say about the templates (missions 023 · ms_template_learning) */
+interface Learning {
+  add: { title: string; trips: number; minutes: number; discipline: string | null; template_key: string | null; guidance: string }[]
+  drop: { template_key: string; station_key: string; title: string; uses: number; undone: number }[]
+}
+async function loadLearning(): Promise<Learning> {
+  const { data, error } = await supabase.rpc('ms_template_learning')
+  return error || !data ? { add: [], drop: [] } : (data as Learning)
+}
 
 /**
  * «الگوهای بازدید»: the stations, guides and checklists each field starts its visit plans from. Written once with the
@@ -24,6 +35,8 @@ export function PlanTemplatesPage() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
+  const [learning, setLearning] = useState<Learning>({ add: [], drop: [] })
+  useEffect(() => { void loadLearning().then(setLearning) }, [])
   const reload = async () => { const r = await loadTemplates(); setList(r.templates); setFromDefaults(r.fromDefaults); return r.templates }
   useEffect(() => { reload().then((t) => { if (t[0]) { setSel(t[0].key); setDraft(structuredClone(t[0])) } }) }, [])
   const pick = (k: string) => { setSel(k); setDraft(structuredClone(list!.find((t) => t.key === k)!)); setMsg(null) }
@@ -70,6 +83,7 @@ export function PlanTemplatesPage() {
                 </select>
               </label>
             )}
+            <Suggestions learning={learning} draft={draft} editable={edit} onChange={setDraft} />
             <ol className="flex flex-col gap-3">
               {draft.stations.map((s, i) => (
                 <li key={i} className="ms-card-flat p-3">
@@ -106,6 +120,39 @@ export function PlanTemplatesPage() {
           {msg && <p role={msg.ok ? 'status' : 'alert'} className="mt-3 flex items-center gap-1.5 text-[12.5px]" style={{ color: msg.ok ? 'var(--ms-good)' : 'var(--ms-bad)' }}>{msg.ok && <Check size={14} aria-hidden />}{msg.text}</p>}
         </Card>
       )}
+    </div>
+  )
+}
+
+/**
+ * «پیشنهادهای برگرفته از سفرها»: stations people write by hand on two or more trips of this field (add them to the
+ * template), and template stations left undone on most trips (drop or rethink them). Applying one changes the draft;
+ * nothing is saved until «ذخیرهٔ الگو».
+ */
+function Suggestions({ learning, draft, editable, onChange }: { learning: Learning; draft: PlanTemplate; editable: boolean; onChange: (t: PlanTemplate) => void }) {
+  const norm = (t: string) => t.replace(/\s+/g, ' ').trim()
+  const has = (title: string) => draft.stations.some((s) => norm(s.title) === norm(title))
+  const add = learning.add.filter((a) => (a.template_key === draft.key || (!a.template_key && a.discipline === draft.discipline)) && !has(a.title))
+  const drop = learning.drop.filter((d) => d.template_key === draft.key && draft.stations.some((s) => s.key === d.station_key))
+  if (!add.length && !drop.length) return null
+  return (
+    <div className="ms-tpl-learn" role="region" aria-label="پیشنهادهای برگرفته از سفرها">
+      <p className="ms-tpl-learn-head"><Lightbulb size={15} aria-hidden /> پیشنهادهای برگرفته از سفرهای انجام‌شده</p>
+      <ul>
+        {add.map((a) => (
+          <li key={`a:${a.title}`}>
+            <span className="min-w-0 flex-1"><b>افزودن «{a.title}»</b> — در {faNum(a.trips)} سفر دستی به برنامه اضافه شده است (میانگین {faNum(a.minutes)} دقیقه).</span>
+            {editable && <button type="button" className="ms-btn ms-btn-sm" onClick={() => onChange({ ...draft, stations: [...draft.stations, { key: `s${Date.now().toString(36)}`, title: a.title, minutes: a.minutes || 45, guidance: a.guidance, checklist: [], evidence: [] }] })}><Plus size={13} aria-hidden /> به الگو</button>}
+          </li>
+        ))}
+        {drop.map((d) => (
+          <li key={`d:${d.station_key}`} className="is-drop">
+            <span className="min-w-0 flex-1"><b>بازنگری «{d.title}»</b> — در {faNum(d.undone)} سفر از {faNum(d.uses)} سفر انجام نشده است. شاید لازم نیست یا جای دیگری از برنامه بهتر است.</span>
+            {editable && <button type="button" className="ms-btn ms-btn-sm ms-btn-ghost" onClick={() => onChange({ ...draft, stations: draft.stations.filter((s) => s.key !== d.station_key) })}><Trash2 size={13} aria-hidden /> برداشتن</button>}
+          </li>
+        ))}
+      </ul>
+      {editable && <p className="ms-muted text-[11px]">تغییر تا «ذخیرهٔ الگو» ثبت نمی‌شود.</p>}
     </div>
   )
 }

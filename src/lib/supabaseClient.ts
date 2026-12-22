@@ -39,6 +39,12 @@ const KEYS: Record<string, string[]> = {
   sv_month_signoffs: ['master_project_id', 'month'], sv_punch_tokens: ['token'], sv_settings: ['master_project_id'], tm_projects: ['name'],
   tm_users: ['user_id'], tmp_doc_map: [], user_signatures: ['user_id'], user_hr_info: ['user_id'], rpl_settings: ['project_id'],
   ms_rate_years: ['year'], ms_city_rates: ['year', 'city'], ms_carrier_logos: ['code'], ms_bale_links: ['user_id'],
+  ms_plan_templates: ['key'], ms_bot_settings: ['key'], ms_bale_codes: ['code'], ms_bale_event_sent: ['event_id'], ms_bale_sent: ['mission_id', 'user_id', 'kind', 'day'],
+  um_positions: ['key'], um_sides: ['key'], um_side_roles: ['side'], um_position_module_roles: ['position_key', 'module'],
+  esg_enrollment: ['user_id'], esg_level_override: ['user_id'], esg_signers: ['version_id', 'user_id'], sec_verified: ['user_id', 'session_id', 'purpose'],
+  ofc_bale_chats: ['chat_id'], ofc_bale_codes: ['code'], ofc_bale_links_legacy: ['user_id'], ofc_bale_sent: ['user_id', 'note_id'], ofc_kv: ['key'],
+  ofc_minutes_projects: ['minutes_id', 'project_id'], ofc_mn_counters: ['year'], ofc_oauth_states: ['state'],
+  cs_qc_settings: ['project_id'], sv_demo_unlinked: ['team_id'], im_bale_codes: ['code'], im_bale_links_legacy: ['user_id'],
 }
 // read-only (STABLE) functions the app calls on every page, and the radar's visit log: they change nothing a page reads
 const READ_ONLY_RPC = new Set(['rasta_my_accessible_modules', 'wq_my_caps', 'inbox_my_items', 'inbox_my_delays', 'inbox_my_finance', 'inbox_my_project_work', 'inbox_my_stakeholder_work',

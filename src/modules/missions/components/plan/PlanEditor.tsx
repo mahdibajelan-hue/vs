@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Check, ChevronDown, ClipboardList, Loader2, Plus, S
 import { faNum, shamsiLong } from '../../lib/fa'
 import { checkPlan, daysOf, layoutStations, retime, suggestTemplate, type PlanItem, type PlanTemplate } from '../../lib/visitPlan'
 import { loadPlan, loadTemplates, savePlan } from '../../repo/planRepo'
+import { PreVisitCard, type PreVisitItem } from './PreVisitCard'
 import type { MissionDiscipline, VisitType } from '../../types'
 
 const MINUTES = [15, 20, 30, 45, 60, 90, 120, 150, 180, 240, 300]
@@ -82,6 +83,16 @@ export function PlanEditor({ missionId, discipline, visitType, start, end, edita
     if (!s) setOpen(list.length - 1)
   }
 
+  // an open item of an earlier visit becomes a follow-up station on the first day of this one
+  const addFollowUp = (it: PreVisitItem) => {
+    const day = items![0]?.day ?? start
+    const title = it.kind === 'station' ? it.title : `پیگیری: ${it.title}`
+    const guidance = it.kind === 'station' ? (it.guidance ?? '') : `از بازدید ${it.mission}. وضعیت فعلی را ببینید و اگر هنوز باز است، علت و اقدام بعدی را با مسئول آن روشن کنید.`
+    const st: PlanItem = { day, startTime: '', minutes: it.minutes ?? 30, title, stationKey: it.stationKey ?? '', templateKey: it.templateKey ?? '', guidance,
+      checklist: it.kind === 'station' ? [] : [{ text: 'وضعیت فعلی در محل دیده شد' }, { text: 'مسئول پیگیری و مهلت تازه روشن شد' }], evidence: [], status: 'planned', note: '' }
+    commit([...items!, st])
+  }
+
   if (err && !items) return <p role="alert" className="text-[12.5px]" style={{ color: 'var(--ms-bad)' }}>{err}</p>
   if (!items) return <p className="ms-muted flex items-center gap-2 text-[12.5px]"><Loader2 size={14} className="animate-spin" aria-hidden /> در حال خواندن برنامه…</p>
   const check = checkPlan(items, start, end)
@@ -103,6 +114,8 @@ export function PlanEditor({ missionId, discipline, visitType, start, end, edita
             : <span className="flex flex-wrap items-center gap-2 text-[12px]">برنامهٔ فعلی جایگزین می‌شود.<button type="button" className="ms-btn ms-btn-sm" onClick={fromTemplate}>بله، جایگزین کن</button><button type="button" className="ms-btn ms-btn-ghost ms-btn-sm" onClick={() => setConfirmReplace(false)}>انصراف</button></span>}
         </div>
       )}
+
+      <PreVisitCard missionId={missionId} editable={editable} planned={items.map((x) => x.title)} onAdd={addFollowUp} />
 
       {items.length === 0 ? (
         <div className="ms-plan-empty"><ClipboardList size={20} aria-hidden /><p>هنوز ایستگاهی در برنامه نیست. برنامه را از الگو بچینید یا ایستگاه دلخواه اضافه کنید.</p></div>

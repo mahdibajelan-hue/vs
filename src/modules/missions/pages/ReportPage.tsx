@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../platform'
 import { openRecord } from '../integration/recordSystems'
 import { ArrowRight, Check, FileQuestion, Printer, RotateCcw, Undo2 } from 'lucide-react'
 import { useMissionStore, engineInputFor } from '../store/useMissionStore'
@@ -65,12 +66,24 @@ export function ReportPage({ id }: { id: string }) {
     if (ok) go({ kind: 'mission', id })
   }
 
+  // one server call per kind (missions 023): each finding goes on its own; one that cannot go is reported back
   async function bulkTransfer() {
-    const targets = reviewable.filter((f) => (f.kind === 'issue' || f.kind === 'risk') && !f.transferredId && f.approval !== 'rejected')
-    if (!targets.length || !window.confirm(`${faNum(targets.length)} مسئله/ریسک به سامانه‌های اصلی منتقل شود؟`)) return
+    const targets = reviewable.filter((f) => (f.kind === 'issue' || f.kind === 'risk') && !f.transferredId && f.approval !== 'rejected' && !f.confidential)
+    if (!targets.length || !window.confirm(`${faNum(targets.length)} مسئله/ریسک به سامانه‌های اصلی منتقل شود؟ (یافته‌های محرمانه منتقل نمی‌شوند)`)) return
     setBulkBusy(true)
-    for (const f of targets) await transfer(f.id, f.kind === 'issue' ? 'issue' : 'risk')
+    let moved = 0
+    const failed: string[] = []
+    for (const target of ['issue', 'risk'] as const) {
+      if (!targets.some((f) => f.kind === target)) continue
+      const { data, error } = await supabase.rpc('ms_transfer_findings_bulk', { p_mission: id, p_target: target, p_params: {} })
+      if (error) { failed.push(error.message); continue }
+      const r = data as { transferred: number; failed: { title: string; error: string }[] }
+      moved += r.transferred
+      for (const x of r.failed) failed.push(`«${x.title}»: ${/no_(issue|risk)_mapping/.test(x.error) ? 'این پروژه هنوز به ماژول مسائل/ریسک وصل نشده است' : x.error}`)
+    }
+    await Promise.all([useMissionStore.getState().refreshBundle(), useMissionStore.getState().refreshPortfolio()])
     setBulkBusy(false)
+    window.alert(failed.length ? `${faNum(moved)} مورد منتقل شد. منتقل نشد:\n${failed.join('\n')}` : `${faNum(moved)} مورد به سامانه‌های اصلی منتقل شد.`)
   }
 
   return (
