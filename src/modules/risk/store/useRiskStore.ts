@@ -32,7 +32,7 @@ const ERR: Record<string, string> = {
   note_required_for_rejection: 'برای رد، دلیل را بنویسید.',
   acceptance_not_pending: 'این درخواست دیگر در انتظار تصمیم نیست.',
   risk_project_not_mapped: 'پروژهٔ این ریسک هنوز به پروژهٔ مرجع نگاشت نشده است.',
-  no_issue_mapping: 'پروژهٔ مرجع این ریسک در مدیریت مسائل نگاشت نشده است.',
+  no_issue_mapping: 'پروژهٔ مرجع این ریسک در مدیریت موانع و اقدامات نگاشت نشده است.',
   no_risk_mapping: 'پروژهٔ مرجع در مدیریت ریسک نگاشت نشده است.',
   not_authorized_for_project: 'دسترسی لازم به این پروژه را ندارید.',
   not_authorized: 'دسترسی لازم را ندارید.',

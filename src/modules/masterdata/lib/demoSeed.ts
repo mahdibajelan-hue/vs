@@ -317,7 +317,7 @@ export async function wipeAllDemoData(onProgress?: DemoSeedProgress): Promise<vo
   await step('حذف پروژه‌های ریسک...', () => del('rm_projects'))
   await step('حذف مسائل...', () => del('im_issues'))
   await step('حذف اعضای پروژه مسائل...', () => supabase.from('im_project_members').delete().neq('project_id', anyId))
-  await step('حذف پروژه‌های مدیریت مسائل...', () => del('im_projects'))
+  await step('حذف پروژه‌های مدیریت موانع و اقدامات...', () => del('im_projects'))
   await step('حذف گزارش‌های روزانه Farin Piping...', () => del('daily_logs'))
   await step('حذف خطوط Farin Piping...', () => del('lines'))
   await step('حذف اعضای پروژه Farin Piping...', () => supabase.from('project_members').delete().neq('project_id', anyId))
@@ -594,7 +594,7 @@ export async function seedDemoData(onProgress?: DemoSeedProgress): Promise<DemoS
   // -------------------------------------------------------------------------
   // Issue Management
   // -------------------------------------------------------------------------
-  onProgress?.('ایجاد پروژه‌های مدیریت مسائل...')
+  onProgress?.('ایجاد پروژه‌های مدیریت موانع و اقدامات...')
   const { data: imProjectRows, error: impErr } = await supabase
     .from('im_projects')
     .insert(
@@ -604,7 +604,7 @@ export async function seedDemoData(onProgress?: DemoSeedProgress): Promise<DemoS
       })),
     )
     .select('id, name')
-  if (impErr || !imProjectRows) throw new Error(impErr?.message ?? 'خطا در ایجاد پروژه‌های مدیریت مسائل')
+  if (impErr || !imProjectRows) throw new Error(impErr?.message ?? 'خطا در ایجاد پروژه‌های مدیریت موانع و اقدامات')
   const imProjectIds = PROJECT_DEFS.map((p) => imProjectRows.find((r) => r.name === p.name)!.id as string)
 
   const imMemberRows: Record<string, unknown>[] = []
@@ -620,7 +620,7 @@ export async function seedDemoData(onProgress?: DemoSeedProgress): Promise<DemoS
   }
   await supabase.from('im_project_members').insert(imMemberRows)
 
-  onProgress?.('اتصال پروژه‌ها به ماژول مدیریت مسائل...')
+  onProgress?.('اتصال پروژه‌ها به ماژول مدیریت موانع و اقدامات...')
   await supabase.from('rasta_project_mappings').insert(
     masterProjectIds.map((masterProjectId, i) => ({
       master_project_id: masterProjectId,

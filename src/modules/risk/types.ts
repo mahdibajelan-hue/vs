@@ -267,7 +267,7 @@ export interface RmRisk {
 
 export type RmSource = 'manual' | 'mission_debrief' | 'issue' | 'import' | 'meeting' | 'api' | 'ai' | 'lifecycle' | 'kri'
 export const RM_SOURCE_LABEL_FA: Record<RmSource, string> = {
-  manual: 'ثبت دستی', mission_debrief: 'گزارش بازدید/مأموریت', issue: 'مدیریت مسائل', import: 'ورود از فایل', meeting: 'صورت‌جلسه', api: 'سامانهٔ خارجی', ai: 'پیشنهاد هوشمند', lifecycle: 'چرخهٔ عمر پروژه', kri: 'شاخص هشدار',
+  manual: 'ثبت دستی', mission_debrief: 'گزارش بازدید/مأموریت', issue: 'مدیریت موانع و اقدامات', import: 'ورود از فایل', meeting: 'صورت‌جلسه', api: 'سامانهٔ خارجی', ai: 'پیشنهاد هوشمند', lifecycle: 'چرخهٔ عمر پروژه', kri: 'شاخص هشدار',
 }
 
 /** Impact dimensions (each 0–5; the risk's impact score is the worst dimension — never an average). */

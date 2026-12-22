@@ -62,7 +62,7 @@ export function LinksTab({ risk, canEdit, canManage }: TabProps) {
         </section>
       )}
       <section>
-        <div className="im-section-title"><span><ArrowLeftRight size={15} style={{ color: 'var(--im-sky)' }} /> مسائل مرتبط (مدیریت مسائل)</span>{canEdit && <ProposeChangeButton type="risk" id={risk.id} />}</div>
+        <div className="im-section-title"><span><ArrowLeftRight size={15} style={{ color: 'var(--im-sky)' }} /> مسائل مرتبط (مدیریت موانع و اقدامات)</span>{canEdit && <ProposeChangeButton type="risk" id={risk.id} />}</div>
         {issues === null ? <div className="im-skeleton" style={{ height: 50 }} /> : issues.length === 0 ? <div className="im-helper">مسئلهٔ تحقق‌یافته‌ای برای این ریسک ثبت نشده است.</div> : issues.map((i) => (
           <div key={i.id} className="im-task" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
             <div><span className="im-code">{i.code}</span> <b>{i.title}</b><div className="im-helper">مرحله: {i.stage ?? i.status} — ریسک بالقوه و مسئلهٔ تحقق‌یافته دو رکورد جدا با سوابق مستقل‌اند.</div></div>
@@ -83,7 +83,7 @@ export function LinksTab({ risk, canEdit, canManage }: TabProps) {
       <section>
         <div className="im-section-title"><FileText size={15} style={{ color: 'var(--im-violet)' }} /> منبع و همگام‌سازی</div>
         <div className="im-card-flat" style={{ fontSize: 12.5, display: 'grid', gap: 4 }}>
-          <div>منبع ثبت: <b>{({ manual: 'ثبت دستی', mission_debrief: 'گزارش بازدید/مأموریت', issue: 'مدیریت مسائل', import: 'ورود از فایل', meeting: 'صورت‌جلسه', api: 'سامانهٔ خارجی', ai: 'پیشنهاد هوشمند', lifecycle: 'چرخهٔ عمر', kri: 'شاخص هشدار' } as Record<string, string>)[risk.source]}</b></div>
+          <div>منبع ثبت: <b>{({ manual: 'ثبت دستی', mission_debrief: 'گزارش بازدید/مأموریت', issue: 'مدیریت موانع و اقدامات', import: 'ورود از فایل', meeting: 'صورت‌جلسه', api: 'سامانهٔ خارجی', ai: 'پیشنهاد هوشمند', lifecycle: 'چرخهٔ عمر', kri: 'شاخص هشدار' } as Record<string, string>)[risk.source]}</b></div>
           {snap.mission_id && <div>مأموریت: <b>{snap.mission_code}</b>{snap.destination ? ` · ${snap.destination}` : ''}{snap.visit_date ? ` · ${formatJalali(String(snap.visit_date).slice(0, 10))}` : ''} <button className="im-ghostlink" onClick={() => goMission(snap.mission_id!)}><ExternalLink size={11} /> بازگشت به گزارش منبع</button></div>}
           {risk.externalSystem && <div>شناسهٔ خارجی: <code dir="ltr">{risk.externalSystem}:{risk.externalId}</code> · وضعیت همگام‌سازی: {risk.syncStatus}{risk.syncedAt ? ` (${formatJalali(risk.syncedAt.slice(0, 10))})` : ''}</div>}
           {!snap.mission_id && !risk.externalSystem && <div className="im-helper">ریسک مستقیماً در این سامانه ثبت شده است.</div>}

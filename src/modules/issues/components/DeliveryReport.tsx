@@ -79,7 +79,7 @@ export function DeliveryReport() {
       </div>
       {err && <div className="im-notice bad">{err}</div>}
       {rows === null ? <div className="im-helper"><Loader2 size={13} className="animate-spin" aria-hidden /> در حال خواندن…</div>
-        : !issues.length ? <div className="im-helper">{rows.length ? 'موردی با این جستجو پیدا نشد.' : 'در این بازه هشداری ثبت نشده است، یا شما مدیر پروژه‌ای در مدیریت مسائل نیستید.'}</div>
+        : !issues.length ? <div className="im-helper">{rows.length ? 'موردی با این جستجو پیدا نشد.' : 'در این بازه هشداری ثبت نشده است، یا شما مدیر پروژه‌ای در مدیریت موانع و اقدامات نیستید.'}</div>
         : <div className="im-dr-list">{issues.slice(0, shown).map(([id, it]) => {
           const total = [...it.people.values()].reduce((s, p) => s + p.ch.reduce((x, c) => x + c.alerts, 0), 0)
           const isOpen = open === id

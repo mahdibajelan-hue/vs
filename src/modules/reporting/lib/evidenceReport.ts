@@ -208,7 +208,7 @@ export function buildEvidenceReport(inp: EvidenceInput): EvidenceReport {
   const activeRisks = (inp.risks ?? []).filter((r) => ACTIVE_RISK.has(r.status))
   if (inp.risks) statusLines.push({ label: 'ریسک‌های فعال (بحرانی / بالا)', value: `${fa(activeRisks.length)} (${fa(activeRisks.filter((r) => r.level === 'critical').length)} / ${fa(activeRisks.filter((r) => r.level === 'high').length)})`, evidence: { source: 'ثبت ریسک', asOf: today } })
   const openIssues = (inp.issues ?? []).filter((i) => OPEN_ISSUE.has(i.status))
-  if (inp.issues) statusLines.push({ label: 'مسائل باز (معوق)', value: `${fa(openIssues.length)} (${fa(openIssues.filter((i) => i.deadline && i.deadline < today).length)})`, evidence: { source: 'مدیریت مسائل', asOf: today } })
+  if (inp.issues) statusLines.push({ label: 'مسائل باز (معوق)', value: `${fa(openIssues.length)} (${fa(openIssues.filter((i) => i.deadline && i.deadline < today).length)})`, evidence: { source: 'مدیریت موانع و اقدامات', asOf: today } })
 
   /* 2–3 · deviations and their materiality */
   if (m) {
@@ -270,7 +270,7 @@ export function buildEvidenceReport(inp: EvidenceInput): EvidenceReport {
   const overdueIssues = openIssues.filter((i) => i.deadline && i.deadline < today && (i.priority === 'critical' || i.priority === 'high'))
   if (overdueIssues.length) {
     findings.push({ id: 'f-issue', kind: 'issue', title: 'مسائل مهمِ معوق', materiality: overdueIssues.some((i) => i.priority === 'critical') ? 'material' : 'watch', actual: overdueIssues.length,
-      statement: `${fa(overdueIssues.length)} مسئلهٔ با اولویت بالا یا بحرانی از مهلت گذشته است.`, evidence: overdueIssues.map((i) => ({ source: 'مدیریت مسائل', ref: i.title, asOf: i.deadline, value: `${fa(daysBetween(i.deadline as string, today))} روز تأخیر` })) })
+      statement: `${fa(overdueIssues.length)} مسئلهٔ با اولویت بالا یا بحرانی از مهلت گذشته است.`, evidence: overdueIssues.map((i) => ({ source: 'مدیریت موانع و اقدامات', ref: i.title, asOf: i.deadline, value: `${fa(daysBetween(i.deadline as string, today))} روز تأخیر` })) })
     for (const i of overdueIssues.slice(0, 5)) recs.push({ id: `r-issue-${i.id}`, findingIds: ['f-issue'], text: `تعیین تکلیف مسئلهٔ «${i.title}» — ${fa(daysBetween(i.deadline as string, today))} روز از مهلت گذشته`, owner: i.owner, urgency: i.priority === 'critical' ? 'now' : 'soon' })
   }
 
@@ -317,7 +317,7 @@ export function buildEvidenceReport(inp: EvidenceInput): EvidenceReport {
       }
     }
     for (const d of (m?.health?.dims ?? []).filter((x) => x.assessed && (x.status === 'red' || x.status === 'black') && x.key !== 'schedule' && x.key !== 'cost').slice(0, 2)) causes.push({ findingIds: ids, strength: 'associated', text: `${d.label}: ${d.explanation}`, evidence: [pm(m?.asOf ?? null, `بُعد ${d.label}`)] })
-    if (overdueIssues.length) causes.push({ findingIds: ids, strength: 'associated', text: `${fa(overdueIssues.length)} مسئلهٔ مهمِ معوق باز است`, evidence: overdueIssues.slice(0, 3).map((i) => ({ source: 'مدیریت مسائل', ref: i.title, asOf: i.deadline })) })
+    if (overdueIssues.length) causes.push({ findingIds: ids, strength: 'associated', text: `${fa(overdueIssues.length)} مسئلهٔ مهمِ معوق باز است`, evidence: overdueIssues.slice(0, 3).map((i) => ({ source: 'مدیریت موانع و اقدامات', ref: i.title, asOf: i.deadline })) })
     if (!causes.length && perf.some((f) => f.materiality === 'material')) recs.push({ id: 'r-cause', findingIds: ids, text: `ثبت علت انحراف «${perf.find((f) => f.materiality === 'material')!.title}» — در داده‌های سامانه شاهدی برای علت آن نیست`, owner: null, urgency: 'soon' })
   }
 
@@ -377,7 +377,7 @@ export function buildEvidenceReport(inp: EvidenceInput): EvidenceReport {
     const issue = (inp.issues ?? []).find((i) => i.id === a.relatedIssueId)
     if (!issue) continue
     const ev: Evidence[] = [{ source: 'اقدامات مدیریتی', ref: a.title, asOf: a.updatedAt.slice(0, 10) }]
-    if (!OPEN_ISSUE.has(issue.status)) effects.push({ id: a.id, title: a.title, target: issue.title, verdict: 'effective', statement: 'مسئلهٔ مرتبط پس از اقدام بسته شده است.', evidence: [...ev, { source: 'مدیریت مسائل', ref: issue.title, asOf: issue.closedAt?.slice(0, 10) ?? null }] })
+    if (!OPEN_ISSUE.has(issue.status)) effects.push({ id: a.id, title: a.title, target: issue.title, verdict: 'effective', statement: 'مسئلهٔ مرتبط پس از اقدام بسته شده است.', evidence: [...ev, { source: 'مدیریت موانع و اقدامات', ref: issue.title, asOf: issue.closedAt?.slice(0, 10) ?? null }] })
     else effects.push({ id: a.id, title: a.title, target: issue.title, verdict: daysBetween(a.updatedAt, today) < th.effectWaitDays ? 'too_early' : 'not_effective', statement: 'اقدام تکمیل شده ولی مسئلهٔ مرتبط هنوز باز است.', evidence: ev })
   }
   if (effects.some((e) => e.verdict === 'unmeasurable')) recs.push({ id: 'r-reassess', findingIds: [], text: `ارزیابی دوبارهٔ ${fa(effects.filter((e) => e.verdict === 'unmeasurable').length)} ریسک پس از اقدام‌های تکمیل‌شده تا اثرشان سنجیده شود`, owner: null, urgency: 'soon' })

@@ -143,7 +143,7 @@ export function computeEarlyWarnings(bundle: ProjectIntelligenceBundle, today = 
         id: 'wi-closure-drop',
         warning: 'نرخ بستن مسائل روند نزولی دارد',
         severity: 'attention',
-        source: 'مدیریت مسائل',
+        source: 'مدیریت موانع و اقدامات',
         date: today,
         explanation: `نرخ بستن مسائل نسبت به هفته قبل ${metrics.trendClosedPct}% کاهش داشته است.`,
         recommendedAction: '',
@@ -155,7 +155,7 @@ export function computeEarlyWarnings(bundle: ProjectIntelligenceBundle, today = 
         id: 'wi-critical-overdue',
         warning: `${criticalOverdue.length} مسئله بحرانی از مهلت گذشته`,
         severity: 'critical',
-        source: 'مدیریت مسائل',
+        source: 'مدیریت موانع و اقدامات',
         date: today,
         explanation: criticalOverdue.map((i) => i.title).slice(0, 3).join('، '),
         recommendedAction: '',
@@ -279,7 +279,7 @@ export function computeExecutiveInsight(bundle: ProjectIntelligenceBundle, metri
       id: 'insight-issues',
       text: `${metrics.total - metrics.closedCount} مسئله باز از مجموع ${metrics.total} مسئله؛ نرخ پیگیری به‌موقع ${metrics.onTimeRate}%.`,
       tone: metrics.onTimeRate >= 70 ? 'good' : metrics.onTimeRate >= 40 ? 'attention' : 'critical',
-      sourceLabel: 'مدیریت مسائل',
+      sourceLabel: 'مدیریت موانع و اقدامات',
     })
   }
 

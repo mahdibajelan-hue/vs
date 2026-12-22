@@ -108,7 +108,7 @@ export function SchedulePage() {
         )}
       </Card>
 
-      <Card title="مغایرت برنامهٔ آزادسازی با برنامهٔ پیمانکار" hint="جاهایی که زمین دیرتر از شروع فعالیت پیمانکار آزاد می‌شود؛ هر مغایرت را به مدیریت مسائل بفرستید." help="schedule" pad={false}>
+      <Card title="مغایرت برنامهٔ آزادسازی با برنامهٔ پیمانکار" hint="جاهایی که زمین دیرتر از شروع فعالیت پیمانکار آزاد می‌شود؛ هر مغایرت را به مدیریت موانع و اقدامات بفرستید." help="schedule" pad={false}>
         {conflicts.length === 0 ? <p className="la-eyebrow m-0 p-4">{acts.length === 0 ? 'ابتدا فعالیت‌های پیمانکار را وارد کنید.' : 'مغایرتی دیده نمی‌شود: همهٔ زمین‌ها پیش از رسیدن فعالیت‌ها آزاد می‌شوند.'}</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-[12px]" style={{ borderCollapse: 'collapse' }}>

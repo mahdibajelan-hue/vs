@@ -10,4 +10,4 @@ export function openRecord(target: TransferTarget, recordId: string, masterProje
   useModuleStore.getState().enterModule(MODULE_FOR_TARGET[target])
 }
 
-export const TARGET_LABEL: Record<TransferTarget, string> = { risk: 'مدیریت ریسک', issue: 'مدیریت مسائل', schedule: 'برنامه زمان‌بندی (هشدار زودهنگام)' }
+export const TARGET_LABEL: Record<TransferTarget, string> = { risk: 'مدیریت ریسک', issue: 'مدیریت موانع و اقدامات', schedule: 'برنامه زمان‌بندی (هشدار زودهنگام)' }

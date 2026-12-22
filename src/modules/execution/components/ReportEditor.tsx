@@ -274,7 +274,7 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
     const mat = s.materialId ? mm.materials.find((x) => x.id === s.materialId) : undefined
     const title = `توقف اجرا — ${STOPPAGE_CATEGORY_FA[s.category]}${mat ? `: ${mat.description || mat.materialCode}` : ''} (${r.reportNo})`
     const res = await ex.raise({ projectId: m.projectId, reportId, stoppageId: s.key, target: 'issue', title, description: `${s.description || title}\nمدت توقف: ${s.hours} ساعت · جبهه: ${r.front || '—'} · تاریخ: ${r.reportDate}`, severity: s.hours >= 8 ? 'high' : 'medium', station: head.station })
-    if (res) window.alert(res.existing ? 'برای این توقف قبلاً مسئله ثبت شده است.' : 'مسئله در ماژول مدیریت مسائل ثبت شد.')
+    if (res) window.alert(res.existing ? 'برای این توقف قبلاً مسئله ثبت شده است.' : 'مسئله در ماژول مدیریت موانع و اقدامات ثبت شد.')
   }
   const hist = m.history.filter((h) => h.reportId === reportId)
 
@@ -639,7 +639,7 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
                 <input disabled={!editable} placeholder="شرح" value={s.description} onChange={(e) => { setStops((a) => a.map((x) => (x.key === s.key ? { ...x, description: e.target.value } : x))); setDirty(true) }} dir="auto" style={{ flex: 1 }} />
               </span>
               <span style={{ display: 'inline-flex', gap: 4 }}>
-                {saved.has(s.key) && ex.can(m.projectId, 'raise') && !(m.stoppages.find((x) => x.id === s.key)?.issueRef) && <button className="im-btn im-btn-sm" title="مسئلهٔ اجرایی در ماژول مدیریت مسائل ثبت می‌شود" onClick={() => void raise(s)}>ثبت مسئله</button>}
+                {saved.has(s.key) && ex.can(m.projectId, 'raise') && !(m.stoppages.find((x) => x.id === s.key)?.issueRef) && <button className="im-btn im-btn-sm" title="مسئلهٔ اجرایی در ماژول مدیریت موانع و اقدامات ثبت می‌شود" onClick={() => void raise(s)}>ثبت مسئله</button>}
                 {m.stoppages.find((x) => x.id === s.key)?.issueRef && <Chip tone="good">مسئله ثبت شد</Chip>}
                 {editable && <button className="im-btn im-btn-sm" aria-label="حذف" onClick={() => { setStops((a) => a.filter((x) => x.key !== s.key)); setDirty(true) }}><Trash2 size={12} /></button>}
               </span>

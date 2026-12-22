@@ -143,7 +143,7 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
             ]} />
           </Section>
 
-          <Section title="ریسک‌ها و مسائل تأمین" hint="رکوردها در مدیریت ریسک و مدیریت مسائل نگهداری می‌شوند؛ وضعیت، مسئول و مهلت از همان‌جا خوانده می‌شود." flush>
+          <Section title="ریسک‌ها و مسائل تأمین" hint="رکوردها در مدیریت ریسک و مدیریت موانع و اقدامات نگهداری می‌شوند؛ وضعیت، مسئول و مهلت از همان‌جا خوانده می‌شود." flush>
             <div className="mt-two" style={{ padding: 12 }}>
               <div style={{ display: 'grid', gap: 6, alignContent: 'start' }}>
                 {openTargets.length === 0 ? <p className="im-helper" style={{ margin: 0 }}>ریسک یا مسئلهٔ بازی به اقلام متریال وصل نیست. پیشنهادها را در «تطبیق و مغایرت‌ها» ببینید{m.suggestions.length ? ` (${fa(m.suggestions.length)} پیشنهاد)` : ''}.</p> : openTargets.slice(0, 8).map((t) => (

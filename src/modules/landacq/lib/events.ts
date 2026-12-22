@@ -14,7 +14,7 @@ export function describeEvent(e: LandEvent): string {
     case 'stage':
       return `مرحلهٔ «${STAGE_LABEL[d.stage_key as keyof typeof STAGE_LABEL] ?? d.stage_key}» ← ${STAGE_STATUS_LABEL[d.status as keyof typeof STAGE_STATUS_LABEL] ?? d.status}`
     case 'transfer':
-      return `به ${d.target === 'risk' ? 'مدیریت ریسک' : d.target === 'issue' ? 'مدیریت مسائل' : 'برنامه زمان‌بندی'} منتقل شد`
+      return `به ${d.target === 'risk' ? 'مدیریت ریسک' : d.target === 'issue' ? 'مدیریت موانع و اقدامات' : 'برنامه زمان‌بندی'} منتقل شد`
     default:
       return e.kind
   }

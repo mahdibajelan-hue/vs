@@ -26,7 +26,7 @@ export function IssueButton({ a }: { a: Analysis }) {
   }
   return (
     <button className="la-btn la-btn-sm" disabled={busy} onClick={async () => { setBusy(true); await transfer(p.id, 'issue', issueDraftFor(a, today).params); setBusy(false) }}>
-      <Flag size={12} /> {busy ? 'در حال ثبت…' : 'ارسال به مدیریت مسائل'}
+      <Flag size={12} /> {busy ? 'در حال ثبت…' : 'ارسال به مدیریت موانع و اقدامات'}
     </button>
   )
 }

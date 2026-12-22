@@ -114,7 +114,7 @@ export function CrossingDrawer({ crossing, onClose }: { crossing: Crossing | nul
                   return id ? (
                     <button key={t} className="la-btn la-btn-sm" onClick={() => openRecord(t, id, crossing.masterProjectId)}>{t === 'issue' ? 'مسئله ثبت شد' : 'ریسک ثبت شد'} <ArrowUpRight size={12} /></button>
                   ) : (
-                    <button key={t} className="la-btn la-btn-sm" disabled={!d && !canEdit} onClick={() => transfer(crossing.id, t, d?.params)}>{t === 'issue' ? 'ثبت در مدیریت مسائل' : 'ثبت در مدیریت ریسک'}</button>
+                    <button key={t} className="la-btn la-btn-sm" disabled={!d && !canEdit} onClick={() => transfer(crossing.id, t, d?.params)}>{t === 'issue' ? 'ثبت در مدیریت موانع و اقدامات' : 'ثبت در مدیریت ریسک'}</button>
                   )
                 })}
               </div>

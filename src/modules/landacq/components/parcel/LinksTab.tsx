@@ -11,7 +11,7 @@ import { Badge } from '../ui'
 
 const CARDS: { target: TransferTarget; title: string; text: string; icon: typeof Flag; cta: string }[] = [
   { target: 'risk', title: 'ریسک', text: 'ثبت این قطعه به‌عنوان ریسک بیرونی با امتیاز و توضیح آماده در ثبت ریسک پروژه.', icon: ShieldAlert, cta: 'ثبت در مدیریت ریسک' },
-  { target: 'issue', title: 'مسئله', text: 'ثبت مسئلهٔ باز با منبع «تحصیل اراضی» برای پیگیری و مسئول‌گذاری.', icon: Flag, cta: 'ثبت در مدیریت مسائل' },
+  { target: 'issue', title: 'مسئله', text: 'ثبت مسئلهٔ باز با منبع «تحصیل اراضی» برای پیگیری و مسئول‌گذاری.', icon: Flag, cta: 'ثبت در مدیریت موانع و اقدامات' },
   { target: 'schedule', title: 'هشدار برنامه زمان‌بندی', text: 'ارسال هشدار زودهنگام به برنامه زمان‌بندی: این زمین فعالیت‌های اجرایی را به تأخیر می‌اندازد.', icon: CalendarClock, cta: 'ارسال هشدار زودهنگام' },
 ]
 

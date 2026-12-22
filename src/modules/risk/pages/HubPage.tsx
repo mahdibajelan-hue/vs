@@ -50,7 +50,7 @@ export function HubPage({ onGo }: { onGo: (tab: RiskTab) => void }) {
     { tab: 'response', en: 'Risk Response', fa: 'پاسخ و اقدامات کاهشی', desc: 'برنامهٔ پاسخ، اقدامات کاهشی و پذیرش رسمی', icon: ShieldCheck, color: '#22c55e', stat: { n: s.openActs, label: 'اقدام باز' } },
     { tab: 'monitoring', en: 'Risk Monitoring', fa: 'پایش و اثربخشی', desc: 'شاخص‌های هشدار (KRI) و اثربخشی کنترل‌ها و اقدام‌ها', icon: Activity, color: '#8b5cf6', stat: { n: s.kriBad, label: 'KRI در هشدار' } },
     { tab: 'portfolio', en: 'Portfolio Risk Intelligence', fa: 'هوش پورتفولیو', desc: 'ریسک‌های مشترک، تجمیعی و گلوگاه‌های سازمانی', icon: Network, color: '#14b8a6' },
-    { tab: 'integration', en: 'Risk–Issue Integration', fa: 'یکپارچگی با مدیریت مسائل', desc: 'ارتباط دوطرفه با Issue Management، مأموریت و سامانه‌های شرکت', icon: ArrowLeftRight, color: '#f43f5e', stat: { n: s.pending, label: 'پیشنهاد منتظر' } },
+    { tab: 'integration', en: 'Risk–Issue Integration', fa: 'یکپارچگی با مدیریت موانع و اقدامات', desc: 'ارتباط دوطرفه با Issue Management، مأموریت و سامانه‌های شرکت', icon: ArrowLeftRight, color: '#f43f5e', stat: { n: s.pending, label: 'پیشنهاد منتظر' } },
   ]
   const more: TileDef[] = [
     { tab: 'assistant', en: 'AI Risk Assistant', fa: 'دستیار هوشمند', desc: 'پرسش، استخراج و پیشنهاد', icon: Bot, color: '#a78bfa' },

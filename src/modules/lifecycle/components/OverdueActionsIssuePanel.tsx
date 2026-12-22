@@ -72,7 +72,7 @@ export function OverdueActionsIssuePanel({
     <div className="space-y-2">
       {!mappingLoading && !mapped && (
         <p className="rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed text-muted" style={{ borderColor: 'var(--border-soft)' }}>
-          این پروژه هنوز به یک پروژه «مدیریت مسائل» متصل نشده — برای تبدیل اقدام به Issue، ابتدا این اتصال را در
+          این پروژه هنوز به یک پروژه «مدیریت موانع و اقدامات» متصل نشده — برای تبدیل اقدام به Issue، ابتدا این اتصال را در
           «داده‌های پایه ← نگاشت پروژه‌ها» برقرار کنید.
         </p>
       )}

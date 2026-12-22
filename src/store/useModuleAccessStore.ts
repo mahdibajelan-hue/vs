@@ -31,6 +31,9 @@ export const useModuleAccessStore = create<ModuleAccessState>()((set) => ({
       return
     }
     const keys = new Set((data as { module_key: string }[]).map((r) => r.module_key)) as Set<ModuleKey>
+    // one module, two doors: the project radar opens «موانع و اقدامات» as 'taskissue', the catalogue keeps it as 'issues'
+    // (usermgmt/013), so whoever may open the one may open the other
+    if (keys.has('issues')) keys.add('taskissue')
     set({ accessibleModules: keys, loading: false, fetched: true })
   },
 

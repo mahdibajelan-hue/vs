@@ -178,7 +178,7 @@ export function answer(question: string, all: ProjectFacts[], ctx: AssistantCont
         return { f, i, area, od, score: (i.priority === 'critical' ? 2 : 1) + (od ? 2 : 0) + (area ? 2 : 0) }
       })).sort((a, b) => b.score - a.score).slice(0, n ?? 7)
       if (!rows.length) { line('none', 'مسئلهٔ باز بحرانی یا بالایی در این محدوده ثبت نشده است.'); break }
-      rows.forEach((r, i) => line(`i-${r.i.id}`, `${fa(i + 1)}. «${r.i.title}» — ${r.f.name}${r.od ? ' · معوق' : ''}${r.area ? ` · در حوزهٔ ${DISCIPLINE_FA[r.area]} که از برنامه عقب است` : ''}`, [`اولویت ${r.i.priority === 'critical' ? 'بحرانی' : 'بالا'}${r.i.due ? ` · مهلت ${jd(r.i.due)}` : ''}${r.i.owner ? ` · ${r.i.owner}` : ''}`, 'مدیریت مسائل']))
+      rows.forEach((r, i) => line(`i-${r.i.id}`, `${fa(i + 1)}. «${r.i.title}» — ${r.f.name}${r.od ? ' · معوق' : ''}${r.area ? ` · در حوزهٔ ${DISCIPLINE_FA[r.area]} که از برنامه عقب است` : ''}`, [`اولویت ${r.i.priority === 'critical' ? 'بحرانی' : 'بالا'}${r.i.due ? ` · مهلت ${jd(r.i.due)}` : ''}${r.i.owner ? ` · ${r.i.owner}` : ''}`, 'مدیریت موانع و اقدامات']))
       caveats.push('«اثر بر پیشرفت» از اولویت، معوق بودن و هم‌حوزه بودن مسئله با رشتهٔ عقب‌افتاده سنجیده شده است؛ پیوند مستقیم مسئله با فعالیت در داده ثبت نمی‌شود.')
       links.push({ label: 'هشدارهای مسائل', projectId: null, view: 'warnings' })
       break

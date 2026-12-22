@@ -82,7 +82,7 @@ export function RaiseModal({ projectId, sources, defaults, onClose }: { projectI
     { key: 'existing', label: 'رکورد موجود', kind: 'select', required: true, options: open.map((t) => ({ value: t.id, label: `${t.kind === 'risk' ? 'ریسک' : 'مسئله'} ${t.code} · ${t.title}` })), span: 2, show: (v) => v.mode === 'attach' },
   ]
   return (
-    <FormModal title={defaults.target === 'risk' ? 'ثبت ریسک تأمین' : 'ثبت مسئلهٔ تأمین'} subtitle={`${sources.length.toLocaleString('fa-IR')} مورد به این رکورد وصل می‌شود. رکورد در ماژول ${target === 'risk' ? 'مدیریت ریسک' : 'مدیریت مسائل'} ساخته و پیگیری می‌شود؛ وضعیت، مسئول و مهلت از همان‌جا خوانده می‌شود.`}
+    <FormModal title={defaults.target === 'risk' ? 'ثبت ریسک تأمین' : 'ثبت مسئلهٔ تأمین'} subtitle={`${sources.length.toLocaleString('fa-IR')} مورد به این رکورد وصل می‌شود. رکورد در ماژول ${target === 'risk' ? 'مدیریت ریسک' : 'مدیریت موانع و اقدامات'} ساخته و پیگیری می‌شود؛ وضعیت، مسئول و مهلت از همان‌جا خوانده می‌شود.`}
       fields={fields} initial={{ mode: 'new', target, severity: defaults.severity, title: defaults.title, description: defaults.description, existing: open[0]?.id ?? '' }} submitLabel="ثبت" onClose={onClose}
       onSubmit={async (v) => {
         setTarget(v.target as 'risk' | 'issue')

@@ -149,7 +149,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
         </>}
         {canPublish && <>
           <button type="button" className="ofc-btn is-primary" disabled={busy || (!policyMet && !st.boss)} title={!policyMet && !st.boss ? 'هنوز همهٔ تأییدها نرسیده است' : undefined}
-            onClick={() => (policyMet ? void run(async () => { const n = await st.rpc<number>('ofc_mn_publish', { p_minutes: id, p_exception: null }); setOk(`ابلاغ شد؛ ${fa(n)} اقدام در مدیریت مسائل ساخته یا به‌روز شد`) }, 'ابلاغ شد') : setAsk({ kind: 'exception', text: '' }))}>
+            onClick={() => (policyMet ? void run(async () => { const n = await st.rpc<number>('ofc_mn_publish', { p_minutes: id, p_exception: null }); setOk(`ابلاغ شد؛ ${fa(n)} اقدام در مدیریت موانع و اقدامات ساخته یا به‌روز شد`) }, 'ابلاغ شد') : setAsk({ kind: 'exception', text: '' }))}>
             <Send size={15} /> نهایی‌سازی و ابلاغ</button>
           {pending > 0 && <button type="button" className="ofc-btn" disabled={busy} onClick={() => void run(async () => { const n = await st.rpc<number>('ofc_mn_remind', { p_minutes: id }); setOk(`یادآوری برای ${fa(n)} نفر فرستاده شد`) }, 'یادآوری فرستاده شد')}><BellRing size={15} /> یادآوری به {fa(pending)} نفر</button>}
           {!policyMet && <span className="ofc-hint">{fa(pending)} نفر هنوز پاسخ نداده‌اند{st.boss ? '؛ ابلاغ با ثبت استثنا ممکن است' : ''}</span>}

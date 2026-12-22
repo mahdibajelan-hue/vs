@@ -18,7 +18,7 @@ export const issueTopWidget: WidgetDefinition<ImIssue[] | null> = {
       .slice(0, 6)
   },
   Render: ({ data }) => {
-    if (data === null) return <UnmappedNotice moduleLabel="مدیریت مسائل" />
+    if (data === null) return <UnmappedNotice moduleLabel="مدیریت موانع و اقدامات" />
     if (data.length === 0) return <EmptyWidgetState text="مسئله با اولویت بالای باز وجود ندارد" />
     return (
       <div className="space-y-1.5">
@@ -46,7 +46,7 @@ export const issueClosureWidget: WidgetDefinition<IssueMetrics | null> = {
   defaultReportTypes: ['weekly', 'monthly', 'management'],
   compute: ({ bundle }) => (bundle.issues ? computeIssueMetrics(bundle.issues.issues) : null),
   Render: ({ data }) => {
-    if (data === null) return <UnmappedNotice moduleLabel="مدیریت مسائل" />
+    if (data === null) return <UnmappedNotice moduleLabel="مدیریت موانع و اقدامات" />
     return (
       <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
         <div>
@@ -97,7 +97,7 @@ export const issueAgingWidget: WidgetDefinition<AgingBucket[] | null> = {
     return buckets.map(({ bucket, count }) => ({ bucket, count }))
   },
   Render: ({ data }) => {
-    if (data === null) return <UnmappedNotice moduleLabel="مدیریت مسائل" />
+    if (data === null) return <UnmappedNotice moduleLabel="مدیریت موانع و اقدامات" />
     const total = data.reduce((s, b) => s + b.count, 0)
     if (total === 0) return <EmptyWidgetState text="مسئله باز فعالی وجود ندارد" />
     return (
@@ -143,7 +143,7 @@ export const issueLifecycleOriginWidget: WidgetDefinition<LifecycleIssueSummary 
     return { items, openCount: items.filter(isIssueOpen).length }
   },
   Render: ({ data }) => {
-    if (data === null) return <UnmappedNotice moduleLabel="مدیریت مسائل" />
+    if (data === null) return <UnmappedNotice moduleLabel="مدیریت موانع و اقدامات" />
     if (data.items.length === 0) return <EmptyWidgetState text="تاکنون هیچ مسئله‌ای از برج کنترل ایجاد نشده است" />
     return (
       <div className="space-y-2">

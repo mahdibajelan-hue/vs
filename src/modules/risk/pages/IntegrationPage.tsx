@@ -94,7 +94,7 @@ export function IntegrationPage({ onOpenRisk }: PageProps) {
 
   return (
     <div className="im-page">
-      <div className="im-topbar"><div><div className="im-page-title">یکپارچگی با مدیریت مسائل، مأموریت و سامانه‌های دیگر</div><div className="im-page-sub">منبع هر ریسک و مقصد ریسک‌های تحقق‌یافته روشن و قابل‌ردیابی است</div></div><div className="im-actions"><HelpButton content={RK_HELP.integration} /></div></div>
+      <div className="im-topbar"><div><div className="im-page-title">یکپارچگی با مدیریت موانع و اقدامات، مأموریت و سامانه‌های دیگر</div><div className="im-page-sub">منبع هر ریسک و مقصد ریسک‌های تحقق‌یافته روشن و قابل‌ردیابی است</div></div><div className="im-actions"><HelpButton content={RK_HELP.integration} /></div></div>
 
       <div className="im-kpi-grid">
         <Kpi label="ریسک تحقق‌یافته" value={realized.length} icon={ArrowLeftRight} color="#a855f7" index={0} />

@@ -25,7 +25,7 @@ export interface PreVisitItem {
 }
 
 const KIND = {
-  issue: { label: 'مسئلهٔ باز در «مدیریت مسائل»', icon: AlertTriangle, tone: 'var(--ms-bad, #dc2626)' },
+  issue: { label: 'مسئلهٔ باز در «مدیریت موانع و اقدامات»', icon: AlertTriangle, tone: 'var(--ms-bad, #dc2626)' },
   finding: { label: 'مشکل جدی که هنوز به مسائل نرفته', icon: CircleDot, tone: 'var(--ms-warn, #d97706)' },
   station: { label: 'ایستگاه انجام‌نشده', icon: MapPinned, tone: 'var(--ms-accent, #2563eb)' },
 } as const

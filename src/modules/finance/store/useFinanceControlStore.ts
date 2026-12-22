@@ -177,7 +177,7 @@ export const useFinanceControlStore = create<State>()((set, get) => ({
     const { error } = await supabase.rpc('fin_raise', { p_source_type: a.sourceType, p_source_id: a.sourceId, p_project: a.projectId, p_target: a.target, p_title: a.title, p_description: a.description, p_severity: a.severity })
     if (error) {
       const m = error.message
-      useSystemStore.getState().setStorageError(m.includes('no_issue_mapping') ? 'برای این پروژه نگاشت تأییدشدهٔ «مدیریت مسائل» تعریف نشده است.' : m.includes('no_risk_mapping') ? 'برای این پروژه نگاشت تأییدشدهٔ «مدیریت ریسک» تعریف نشده است.' : m.includes('not_allowed') ? 'مجوز ثبت اقدام یا ریسک مالی را ندارید.' : `خطا در ثبت: ${friendlyErrorMessage(error)}`)
+      useSystemStore.getState().setStorageError(m.includes('no_issue_mapping') ? 'برای این پروژه نگاشت تأییدشدهٔ «مدیریت موانع و اقدامات» تعریف نشده است.' : m.includes('no_risk_mapping') ? 'برای این پروژه نگاشت تأییدشدهٔ «مدیریت ریسک» تعریف نشده است.' : m.includes('not_allowed') ? 'مجوز ثبت اقدام یا ریسک مالی را ندارید.' : `خطا در ثبت: ${friendlyErrorMessage(error)}`)
       return false
     }
     await get().fetchAll()

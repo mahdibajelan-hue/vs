@@ -63,7 +63,7 @@ export const DEFINITIONS: Record<string, { label: string; formula: string; sourc
   share: { label: 'سهم رشته در فاصلهٔ EPC', formula: 'وزن رشته × فاصلهٔ رشته ÷ مجموع وزن‌ها', source: 'وزن‌های EPC همان پروژه' },
   changes: { label: 'تغییرات تصویب‌شده', formula: 'جمع مبلغ تصویب‌شدهٔ درخواست‌های تغییر ÷ مبلغ قرارداد', source: 'مدیریت تغییرات + داده پایه' },
   criticalRisks: { label: 'ریسک بحرانی و بالا', formula: 'ریسک‌های فعال با سطح فعلی بحرانی یا بالا', source: 'ثبت ریسک' },
-  overdueIssues: { label: 'مسائل مهمِ معوق', formula: 'مسائل باز بحرانی/بالا که مهلت رفعشان گذشته', source: 'مدیریت مسائل' },
+  overdueIssues: { label: 'مسائل مهمِ معوق', formula: 'مسائل باز بحرانی/بالا که مهلت رفعشان گذشته', source: 'مدیریت موانع و اقدامات' },
   stoppage: { label: 'ساعت توقف دوره', formula: 'جمع ساعت توقف گزارش‌های روزانهٔ غیرپیش‌نویس در دورهٔ گزارش', source: 'گزارش روزانهٔ اجرا' },
   decisions: { label: 'تصمیم و اقدام معوق', formula: 'تصمیم‌های در انتظار با موعد گذشته + اقدام‌های باز با سررسید گذشته', source: 'مرکز تصمیم و اقدامات' },
 }
@@ -348,7 +348,7 @@ export function earlyWarnings(f: ProjectFacts): EarlyWarning[] {
   if (f.issues?.length) {
     const opened = f.issues.filter((i) => daysBetween(i.createdAt.slice(0, 10), today) <= 30).length
     const closed = f.issues.filter((i) => i.closedAt && daysBetween(i.closedAt.slice(0, 10), today) <= 30).length
-    if (opened >= 3 && closed < opened * 0.8) add({ key: 'r-issue-flow', kind: 'rule', severity: closed < opened * 0.5 ? 'high' : 'medium', title: 'انباشت مسائل', reason: `در ۳۰ روز اخیر ${fa(opened)} مسئلهٔ تازه و ${fa(closed)} مسئلهٔ بسته‌شده`, evidence: ['مدیریت مسائل'], confidence: 'high', suggestion: 'بازبینی ظرفیت پیگیری و اولویت مسائل باز' })
+    if (opened >= 3 && closed < opened * 0.8) add({ key: 'r-issue-flow', kind: 'rule', severity: closed < opened * 0.5 ? 'high' : 'medium', title: 'انباشت مسائل', reason: `در ۳۰ روز اخیر ${fa(opened)} مسئلهٔ تازه و ${fa(closed)} مسئلهٔ بسته‌شده`, evidence: ['مدیریت موانع و اقدامات'], confidence: 'high', suggestion: 'بازبینی ظرفیت پیگیری و اولویت مسائل باز' })
     const crit = f.issues.filter((i) => isOpenIssue(i.status) && i.priority === 'critical' && i.due && i.due.slice(0, 10) < today)
     if (crit.length) add({ key: 'r-issue-crit', kind: 'rule', severity: 'high', title: 'مسئلهٔ بحرانیِ معوق', reason: `${fa(crit.length)} مسئلهٔ بحرانی از مهلت رفع گذشته‌اند`, evidence: crit.slice(0, 4).map((i) => `«${i.title}» — مهلت ${jd(i.due)}`), confidence: 'high', suggestion: 'ارجاع مسائل بحرانی معوق به سطح مدیریت بالاتر' })
   }

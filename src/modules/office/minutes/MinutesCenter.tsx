@@ -345,7 +345,7 @@ function Dashboard({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () 
         <ol className="mn-first-steps">
           <li><b>پیش‌نویس دبیر</b><small>حاضرین، مذاکرات و مصوبات؛ یا مستقیم از یک جلسهٔ دفتر</small></li>
           <li><b>تأیید رئیس و شرکت‌کنندگان</b><small>با امضای الکترونیکی یا چاپ برای امضای دستی</small></li>
-          <li><b>ابلاغ</b><small>هر مصوبهٔ نیازمند پیگیری، اقدامی در مدیریت مسائل می‌شود</small></li>
+          <li><b>ابلاغ</b><small>هر مصوبهٔ نیازمند پیگیری، اقدامی در مدیریت موانع و اقدامات می‌شود</small></li>
         </ol>
         {st.canCreate && <button type="button" className="ofc-btn is-primary" onClick={onNew}><FilePlus2 size={15} /> ثبت اولین صورت‌جلسه</button>}
       </div>

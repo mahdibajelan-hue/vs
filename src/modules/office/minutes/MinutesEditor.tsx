@@ -364,7 +364,7 @@ function ResStep({ d, change, multi, projOpts }: { d: Draft; change: (fn: (x: Dr
     <div className="mn-res">
       <div className="ofc-row is-wrap">
         <button type="button" className="ofc-btn is-primary" onClick={add}><Plus size={15} /> مصوبهٔ تازه</button>
-        <span className="ofc-hint">فقط مصوباتی که «نیازمند پیگیری» باشند پس از ابلاغ به اقدام در «مدیریت مسائل و اقدامات» تبدیل می‌شوند.</span>
+        <span className="ofc-hint">فقط مصوباتی که «نیازمند پیگیری» باشند پس از ابلاغ به اقدام در «مدیریت موانع و اقدامات و اقدامات» تبدیل می‌شوند.</span>
       </div>
       {d.res.map((r, i) => {
         const warn = r.needs_followup && (!r.owner_id || !r.due_date)
@@ -398,7 +398,7 @@ function ResStep({ d, change, multi, projOpts }: { d: Draft; change: (fn: (x: Dr
               <Field label="شرکت یا واحد مسئول"><input className="ofc-input" value={r.org_unit ?? ''} onChange={(e) => setR(r.id, { org_unit: e.target.value })} /></Field>
               <Field label="تاریخ شروع"><JalaliDateInput value={r.start_date ?? ''} onChange={(v) => setR(r.id, { start_date: v || null })} /></Field>
               <Field label="مهلت انجام" required={r.needs_followup}><JalaliDateInput value={r.due_date ?? ''} onChange={(v) => setR(r.id, { due_date: v || null })} /></Field>
-              {(r.rtype === 'issue_fix' || r.issue_id) && <Field label="مسئلهٔ مرتبط (مدیریت مسائل)" wide hint="اقدام زیر همین مسئله ساخته می‌شود و مسئلهٔ تازه‌ای ساخته نمی‌شود"><IssuePick value={r.issue_id} onChange={(v) => setR(r.id, { issue_id: v })} projectIds={d.projects} /></Field>}
+              {(r.rtype === 'issue_fix' || r.issue_id) && <Field label="مسئلهٔ مرتبط (مدیریت موانع و اقدامات)" wide hint="اقدام زیر همین مسئله ساخته می‌شود و مسئلهٔ تازه‌ای ساخته نمی‌شود"><IssuePick value={r.issue_id} onChange={(v) => setR(r.id, { issue_id: v })} projectIds={d.projects} /></Field>}
               <Field label="توضیحات تکمیلی" wide><textarea className="ofc-input" rows={2} value={r.notes ?? ''} onChange={(e) => setR(r.id, { notes: e.target.value })} /></Field>
             </div>
           </article>

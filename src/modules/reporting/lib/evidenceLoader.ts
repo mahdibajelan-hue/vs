@@ -84,7 +84,7 @@ export async function loadEvidenceReport(masterProjectId: string, projectName: s
     sourceDates: [
       { source: 'پیشرفت (منحنی EPC)', available: !!metrics && curve.some((p) => p.earned != null), date: maxDate(curve.filter((p) => p.earned != null && p.date <= todayTehran()).map((p) => p.date)) },
       { source: 'ثبت ریسک', available: !!risks?.length, date: maxDate([...(risks ?? []).flatMap((r) => [r.identifiedDate, ...r.assessments.map((a) => a.date)])]) },
-      { source: 'مدیریت مسائل', available: !!issues?.length, date: maxDate((bundle?.issues?.issues ?? []).map((i) => i.updatedAt)) },
+      { source: 'مدیریت موانع و اقدامات', available: !!issues?.length, date: maxDate((bundle?.issues?.issues ?? []).map((i) => i.updatedAt)) },
       { source: 'اقدامات و تصمیم‌ها', available: actions.length + decisions.length > 0, date: maxDate([...actions.map((a) => a.updatedAt), ...decisions.map((d) => d.createdAt)]) },
     ],
     thresholds: th.thresholds,
