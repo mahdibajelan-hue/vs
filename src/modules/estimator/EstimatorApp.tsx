@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BookMarked, Compass, FileSliders, FileStack, Gauge, Home, ListChecks, Loader2, SlidersHorizontal } from 'lucide-react'
+import { BookMarked, Compass, FileSliders, FileStack, Gauge, Home, ListChecks, Loader2, SlidersHorizontal, Workflow } from 'lucide-react'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { useAuthStore } from '../../store/useAuthStore'
 import { todayJalali } from '../../lib/jalali'
@@ -17,11 +17,13 @@ import { HistoryPage, versionName } from './pages/HistoryPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { useRemembered } from '../../lib/navMemory'
+import { MegaApp } from './mega/MegaApp'
 
-type View = 'home' | 'library' | 'settings' | 'start' | 'specs' | 'results' | 'history'
+type View = 'home' | 'library' | 'settings' | 'start' | 'specs' | 'results' | 'history' | 'mega'
 
 const VIEW_TITLE: Record<View, string> = {
   home: 'خانه و راهنما', library: 'کتابخانهٔ پروژه‌های مرجع', settings: 'مبانی برآورد',
+  mega: 'طرح‌های جامع (مگاپروژه)',
   start: 'گام ۱ — نرخ یورو و روش برآورد', specs: 'گام ۲ — مشخصات فنی', results: 'گام ۳ — برآورد و گزارش', history: 'نسخه‌های برآورد',
 }
 
@@ -125,12 +127,13 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
           <span className="est-logo"><Gauge size={19} /></span>
           <span className="min-w-0 text-right">
             <b>برآورد هزینهٔ پروژه</b>
-            <small>برآورد سرمایه‌ای خطوط لوله</small>
+            <small>خطوط لوله و طرح‌های جامع نفت و گاز</small>
           </span>
         </button>
 
         <nav className="est-rail-group">
           <RailBtn on={shown === 'home'} onClick={() => go('home')} icon={<Home size={16} />} label="خانه و راهنما" />
+          <RailBtn on={shown === 'mega'} onClick={() => go('mega')} icon={<Workflow size={16} />} label="طرح‌های جامع (مگاپروژه)" />
           <RailBtn on={shown === 'library'} onClick={() => go('library')} icon={<BookMarked size={16} />} label="کتابخانهٔ مرجع" badge={benchmarks.length ? toFa(benchmarks.length) : undefined} />
           {isAdmin && <RailBtn on={shown === 'settings'} onClick={() => go('settings')} icon={<SlidersHorizontal size={16} />} label="مبانی برآورد" />}
         </nav>
@@ -175,6 +178,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
 
         <main key={`${currentProjectId ?? 'none'}-${shown}`} className="est-view est-page-in">
           {shown === 'settings' ? <SettingsPage />
+            : shown === 'mega' ? <MegaApp />
             : shown === 'library' ? <LibraryPage nowYear={nowYear} />
             : shown === 'home' || !currentProject ? <ProjectListPage onOpenLibrary={() => go('library')} />
             : shown === 'start' ? <StartPage project={currentProject} inputs={inputs} benchmarks={benchmarks} nowYear={nowYear} onChange={changeInputs} onNext={() => setView('specs')} onOpenLibrary={() => go('library')} />
@@ -186,6 +190,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
         {/* bottom bar (phones) */}
         <nav className="est-bottom no-print" aria-label="ناوبری ماژول">
           <BottomBtn on={shown === 'home'} onClick={() => go('home')} icon={<Home size={18} />} label="خانه" />
+          {!currentProject && <BottomBtn on={shown === 'mega'} onClick={() => go('mega')} icon={<Workflow size={18} />} label="مگاپروژه" />}
           <BottomBtn on={shown === 'library'} onClick={() => go('library')} icon={<BookMarked size={18} />} label="کتابخانه" />
           {currentProject && <>
             <BottomBtn on={shown === 'start'} onClick={() => go('start')} icon={<Compass size={18} />} label="شروع" />

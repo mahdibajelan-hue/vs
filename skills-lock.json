@@ -191,11 +191,25 @@
       "source": "supabase/agent-skills",
       "sourceType": "github"
     },
+    "time-value-of-money": {
+      "commit": "90a62e205583062044697ad83d97fca1b12ad9b8",
+      "computedHash": "69fa98963b12a5226a11b4455b33c364b5d8ed122368787d020e28516cf8a0a0",
+      "skillPath": "plugins/core/skills/time-value-of-money/SKILL.md",
+      "source": "joellewis/finance_skills",
+      "sourceType": "github"
+    },
     "ui-craft-dense-dashboard": {
       "commit": "7899ade2076bb3e2adbfc6be051f1f55c4ab6987",
       "computedHash": "966301437243347e91c0e74dc9d70638542b304e4c5184883d0a2b1b69b23ad3",
       "skillPath": "skills/ui-craft-dense-dashboard/SKILL.md",
       "source": "educlopez/ui-craft",
+      "sourceType": "github"
+    },
+    "unido-feasibility-study": {
+      "commit": "1e7db6a4afb5d0efcd988453e3b96885639bdcf0",
+      "computedHash": "1b853eaa24fba3af84d41729d540bdc4328b77f69647ab97a0f76ce37b3caf73",
+      "skillPath": "skills/unido-feasibility-study/SKILL.md",
+      "source": "labdotsa/skills",
       "sourceType": "github"
     },
     "vercel-react-best-practices": {
