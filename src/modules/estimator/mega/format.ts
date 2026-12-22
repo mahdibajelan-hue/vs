@@ -31,7 +31,7 @@ const ICONS: Record<Kind, typeof Plus> = {
   well: Drill, platform: Ship, flowline: Spline, cpf: Factory, processing: Factory, desalting: Droplets, gasProcessing: Fuel,
   pumpStation: Gauge, compressorStation: Gauge, pipelineOnshore: Route, pipelineOffshore: Waves, tanks: Cylinder,
   road: TrainTrack, bridge: Landmark, tunnel: Mountain, building: Building2, shed: Warehouse, wellPad: MapPinned,
-  telecom: RadioTower, land: MapPinned, custom: Plus,
+  telecom: RadioTower, land: MapPinned, custom: Plus, pipelineDetailed: Route,
 }
 export function KindIcon({ kind, size = 16 }: { kind: Kind; size?: number }): ReactNode {
   return createElement(ICONS[kind] ?? Container, { size, 'aria-hidden': true })

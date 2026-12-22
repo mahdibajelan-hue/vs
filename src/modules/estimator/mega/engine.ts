@@ -18,6 +18,8 @@ export type Kind =
   | 'processing' | 'desalting' | 'cpf' | 'gasProcessing'
   | 'pumpStation' | 'compressorStation' | 'pipelineOnshore' | 'pipelineOffshore' | 'tanks'
   | 'road' | 'bridge' | 'tunnel' | 'building' | 'shed' | 'wellPad' | 'telecom' | 'land' | 'custom'
+  /** the project's main pipeline, priced by the detailed four-method estimate (not a guide chapter) */
+  | 'pipelineDetailed'
 
 export type Group = 'upstream' | 'process' | 'transport' | 'infra' | 'other'
 export const GROUP_FA: Record<Group, string> = { upstream: 'بالادستی', process: 'فرآورش', transport: 'انتقال و ذخیره', infra: 'زیرساخت و پشتیبانی', other: 'سایر' }
@@ -54,7 +56,7 @@ export interface FieldDef {
   key: string; label: string; unit?: string; kind?: 'number' | 'select' | 'bool'
   options?: [string, string][]; min?: number; step?: number; hint?: string
 }
-export interface KindDef { kind: Kind; label: string; group: Group; icon: string; chapter: string; defaults: Params; fields: FieldDef[] }
+export interface KindDef { kind: Kind; label: string; group: Group; icon: string; chapter: string; defaults: Params; fields: FieldDef[]; hidden?: boolean }
 
 const WALLS_ON: [string, string][] = [['STD', 'استاندارد (STD)'], ['XS', 'Extra Strong (XS)'], ['sch80', 'SCH 80'], ['sch100', 'SCH 100'], ['sch120', 'SCH 120'], ['sch140', 'SCH 140']]
 const WALLS_OFF: [string, string][] = [['STD', 'استاندارد (STD)'], ['XS', 'Extra Strong (XS)'], ['17.5', '۱۷٫۵ میلی‌متر'], ['20.6', '۲۰٫۶ میلی‌متر'], ['28.8', '۲۸٫۸ میلی‌متر']]
@@ -226,6 +228,8 @@ export const KINDS: KindDef[] = [
       { key: 'rial', label: 'مبلغ ریالی', unit: 'ریال', min: 0 },
     ] },
 ]
+KINDS.push({ kind: 'pipelineDetailed', label: 'خط لولهٔ اصلی (برآورد تفصیلی)', group: 'transport', icon: 'pipe', chapter: 'برآورد تفصیلی چهار روشی', defaults: {}, fields: [], hidden: true })
+
 export const KIND: Record<Kind, KindDef> = Object.fromEntries(KINDS.map((k) => [k.kind, k])) as Record<Kind, KindDef>
 
 // ===================================================================================================== pricing
@@ -241,6 +245,8 @@ export interface Priced {
   method: string
   ref?: Ref
   warnings: string[]
+  /** already a final amount with its own indirect costs and reserves (the detailed pipeline): no owner's %, contingency or escalation on top */
+  final?: boolean
 }
 
 const num = (p: Params, k: string, d = 0) => { const v = Number(p[k]); return Number.isFinite(v) ? v : d }
@@ -519,6 +525,8 @@ export function priceAll(components: Component[], inp: MegaInputs): Priced[] {
 export interface MegaResult {
   items: Priced[]
   direct: number
+  /** the part of `direct` that is already final (the detailed pipeline estimate) */
+  fixedTotal: number
   byGroup: Record<Group, number>
   parts: Parts
   owner: number
@@ -539,27 +547,30 @@ export function spendProfile(years: number): number[] {
   return w.map((x) => x / s)
 }
 
-export function calculate(components: Component[], inp: MegaInputs): MegaResult {
-  const items = priceAll(components, inp)
+export function calculate(components: Component[], inp: MegaInputs, fixed: Priced[] = []): MegaResult {
+  const priced = priceAll(components.filter((c) => c.kind !== 'pipelineDetailed'), inp)
+  const items = [...fixed.map((x) => ({ ...x, final: true })), ...priced]
   const direct = items.reduce((a, x) => a + x.usd, 0)
+  const guideDirect = priced.reduce((a, x) => a + x.usd, 0)
+  const fixedTotal = direct - guideDirect
   const byGroup = { upstream: 0, process: 0, transport: 0, infra: 0, other: 0 } as Record<Group, number>
   const parts: Parts = { goods: 0, works: 0, em: 0, other: 0 }
   for (const x of items) {
     byGroup[x.group] += x.usd
     for (const k of ['goods', 'works', 'em', 'other'] as const) parts[k] += x.usd * x.parts[k]
   }
-  const owner = direct * (inp.ownerPct / 100)
+  const owner = guideDirect * (inp.ownerPct / 100)
   const risk = simulateRisk({
-    sections: items.filter((x) => x.usd > 0).map((x) => ({ key: (SPREAD_KEY[x.kind] ?? x.kind) as EstSectionResult['key'], label: x.name, chartLabel: x.name, totalUsd: x.usd })),
+    sections: priced.filter((x) => x.usd > 0).map((x) => ({ key: (SPREAD_KEY[x.kind] ?? x.kind) as EstSectionResult['key'], label: x.name, chartLabel: x.name, totalUsd: x.usd })),
     indirectShare: inp.ownerPct / 100, risks: [], maturity: inp.maturity, confidence: inp.confidence,
   })
   const contingency = risk.contingency
   const spend = spendProfile(inp.buildYears)
-  const base = direct + owner + contingency
+  const base = guideDirect + owner + contingency
   const r = inp.usdEscPct / 100
   const buildEscalation = inp.escalateBuild ? base * spend.reduce((a, w, i) => a + w * (Math.pow(1 + r, i + 0.5) - 1), 0) : 0
-  const total = base + buildEscalation
-  return { items, direct, byGroup, parts, owner, risk, contingency, buildEscalation, spend, total, totalRial: total * inp.fxRialPerUsd }
+  const total = base + buildEscalation + fixedTotal
+  return { items, direct, fixedTotal, byGroup, parts, owner, risk, contingency, buildEscalation, spend, total, totalRial: total * inp.fxRialPerUsd }
 }
 /** the risk simulator's spread of each kind (its own table knows pipelines, compressors and telecom) */
 const SPREAD_KEY: Partial<Record<Kind, string>> = {

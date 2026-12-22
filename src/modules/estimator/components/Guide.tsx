@@ -7,10 +7,10 @@ const KEY = 'est.guide.open'
 const readOpen = () => { try { return localStorage.getItem(KEY) !== '0' } catch { return true } }
 
 const STEPS = [
-  { icon: <FolderPlus size={18} />, title: 'تعریف پروژه', text: 'نام پروژه و دامنهٔ کار را مشخص کنید: خط خشکی یا دریایی، ایستگاه تقویت فشار، انشعاب‌ها و مخابرات. با الگوهای آماده این مرحله سریع‌تر انجام می‌شود.' },
-  { icon: <Compass size={18} />, title: 'نرخ یورو و روش', text: 'هر برآورد با نرخ روز یورو در سامانه آغاز می‌شود. مرحلهٔ تعریف پروژه (از مطالعات مفهومی تا طراحی پایه) و روش برآورد نیز در همین گام انتخاب می‌شود.' },
-  { icon: <FileSliders size={18} />, title: 'مشخصات فنی', text: 'در این گام فقط مشخصات پروژه وارد می‌شود: طول، قطر، ضخامت، توپوگرافی، تملک اراضی، ایستگاه‌ها و زمان‌بندی. نرخ‌های واحد از «مبانی برآورد» خوانده می‌شود.' },
-  { icon: <ListChecks size={18} />, title: 'برآورد، نسخه و گزارش', text: 'نتیجهٔ روش‌ها را کنار هم مقایسه کنید، مبنا را انتخاب کنید، نسخه را ذخیره کنید و گزارش دوصفحه‌ای را چاپ کنید یا به PDF و اکسل تبدیل کنید.' },
+  { icon: <FolderPlus size={18} />, title: 'تعریف پروژه و ترکیب طرح', text: 'نام پروژه و نوع شروع: یک خط لوله، نمونهٔ طرح جامع یا طرح خالی. در «ترکیب طرح» هر واحدی که پروژه دارد اضافه می‌شود: خط لوله با برآورد تفصیلی، سکو، چاه، فرآورش، تقویت فشار، مخازن، راه، ابنیه، مخابرات و اراضی.' },
+  { icon: <Compass size={18} />, title: 'مبانی برآورد', text: 'سال پایه، نرخ دلار، تعدیل سالانه، هزینه‌های کارفرما و سطح اطمینان احتیاط. خط لوله مبانی خودش را دارد: نرخ روز یورو، مرحلهٔ تعریف پروژه و روش برآورد.' },
+  { icon: <FileSliders size={18} />, title: 'برآورد هر واحد', text: 'خط لوله با مشخصات فنی و چهار روش برآورد می‌شود؛ بقیهٔ واحدها با جدول‌های فصل مربوط در راهنمای برآورد شرکت ملی نفت، با شمارهٔ جدول و صفحهٔ منبع.' },
+  { icon: <ListChecks size={18} />, title: 'جمع، طرح توجیهی و گزارش', text: 'جمع برآورد با احتیاط مونت‌کارلو و تعدیل دورهٔ ساخت، جریان نقدی، ارزش فعلی خالص و نرخ بازده داخلی، و گزارش چهاربرگی قابل چاپ.' },
 ]
 
 const METHODS = [
@@ -30,7 +30,7 @@ export function Guide({ onOpenLibrary }: { onOpenLibrary: () => void }) {
         <span className="est-guide-ic"><Lightbulb size={18} /></span>
         <span className="flex-1 text-right">
           <b id="est-guide-title">راهنمای برآورد</b>
-          <small>چهار گام برآورد، چهار روش و کاربرد هر روش</small>
+          <small>چهار گام برآورد، و چهار روش برآورد تفصیلی خط لوله</small>
         </span>
         <ChevronDown size={18} className="est-chev" />
       </button>
@@ -46,7 +46,7 @@ export function Guide({ onOpenLibrary }: { onOpenLibrary: () => void }) {
           ))}
         </ol>
 
-        <h3 className="est-guide-h">روش‌های برآورد</h3>
+        <h3 className="est-guide-h">روش‌های برآورد تفصیلی خط لوله</h3>
         <div className="grid gap-2 sm:grid-cols-2">
           {METHODS.map(({ k, icon, when }) => (
             <div key={k} className="est-guide-m" style={{ ['--mc' as string]: METHOD_META[k].color }}>

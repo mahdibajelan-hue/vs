@@ -1,25 +1,34 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Check, Copy, FileText, Layers3, Loader2, Plus, Printer, Save, SlidersHorizontal, Trash2, TrendingUp, Workflow } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ArrowLeft, Copy, GitBranch, Layers3, Plus, Printer, Radio, SlidersHorizontal, Trash2, TrendingUp, Waves, Wind, Workflow } from 'lucide-react'
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { supabase } from '../../../lib/supabaseClient'
 import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, SAFETY_INK } from '../lib/theme'
-import { Card, CardTitle, Field, Kpi, Segmented, TextField, Toggle } from '../components/ui'
-import { calculate, DEFAULT_INPUTS, GROUP_FA, KIND, KINDS, newComponent, type Component, type FieldDef, type Kind, type MegaInputs, type Priced } from './engine'
-import { DEFAULT_FIN, feasibility, tornado, type FinInputs } from './feasibility'
-import { faInt, GROUP_COLOR, GROUP_ORDER, KindIcon, mNum, pct, rialB, toFa, usdM } from './format'
+import { Card, CardTitle, Field, Kpi, Segmented, Stepper, TextField, Toggle } from '../components/ui'
+import type { EstProject } from '../types'
+import { DEFAULT_INPUTS, GROUP_FA, KIND, KINDS, newComponent, type Component, type FieldDef, type Kind, type MegaInputs, type MegaResult, type Priced } from './engine'
+import { DEFAULT_FIN, type FinInputs, type FinResult, type TornadoBar } from './feasibility'
+import { faInt, GROUP_COLOR, GROUP_ORDER, KindIcon, mNum, pct, rialB, toFa } from './format'
 import { CHAIN_STYLE, ChainSchematic } from './ChainSchematic'
 import { MegaReport, REPORT_STYLE } from './MegaReport'
 
-interface PlanRow { id: string; name: string; description: string | null; total_usd: number | null; updated_at: string }
-interface Plan { id?: string; name: string; description: string; inputs: MegaInputs; components: Component[]; fin: FinInputs }
-type Tab = 'build' | 'basis' | 'feas' | 'report'
+/** what a project's composition pages edit: its units, its basis of estimate and its feasibility inputs */
+export interface Plan { name: string; description: string; inputs: MegaInputs; components: Component[]; fin: FinInputs }
+export type PlanPatch = (fn: (p: Plan) => Plan) => void
 
-/** a sample mega-project to start from: offshore wells and platforms, CPF, compression, pumping, pipeline, storage, infrastructure */
-function samplePlan(): Plan {
-  const mk = (k: Kind, p: Record<string, number | string | boolean>, count = 1, name?: string) => { const c = newComponent(k, name); Object.assign(c.p, p); c.count = count; return c }
+export function planOf(p: EstProject): Plan {
   return {
-    name: 'نمونهٔ طرح جامع توسعهٔ میدان', description: 'سکوهای سرچاهی و چاه‌های توسعه‌ای دریایی، خط جریانی تا ساحل، واحد متمرکز فرآورش، ایستگاه تقویت فشار گاز همراه، تلمبه‌خانه و خط لولهٔ صادراتی تا پایانه، مخازن، راه و ابنیهٔ پشتیبانی.',
-    inputs: { ...DEFAULT_INPUTS },
+    name: p.name, description: p.description,
+    inputs: { ...DEFAULT_INPUTS, ...((p.planInputs ?? {}) as Partial<MegaInputs>) },
+    components: (p.components ?? []) as Component[],
+    fin: { ...DEFAULT_FIN, ...((p.fin ?? {}) as Partial<FinInputs>) },
+  }
+}
+
+const mk = (k: Kind, p: Record<string, number | string | boolean>, count = 1, name?: string) => { const c = newComponent(k, name); Object.assign(c.p, p); c.count = count; return c }
+
+/** a sample field development to start from: offshore wells and platforms, CPF, compression, pumping, export pipeline, storage, infrastructure */
+export function samplePlanParts(): Pick<Plan, 'description' | 'components' | 'fin'> {
+  return {
+    description: 'سکوهای سرچاهی و چاه‌های توسعه‌ای دریایی، خط جریانی تا ساحل، واحد متمرکز فرآورش، ایستگاه تقویت فشار گاز همراه، تلمبه‌خانه و خط لولهٔ صادراتی تا پایانه، مخازن، راه و ابنیهٔ پشتیبانی.',
     components: [
       mk('platform', { company: 'icofc', platformKind: 'wellhead', jacketTon: 1500, topsideTon: 1200, bpd: 25000 }, 2, 'سکوی سرچاهی'),
       mk('well', { wellKind: 'offshoreOilDev', days: 100 }, 12, 'چاه توسعه‌ای دریایی'),
@@ -37,129 +46,77 @@ function samplePlan(): Plan {
     fin: { ...DEFAULT_FIN, oilBpd: 50000, gasMmscfd: 0, oilUsdPerBbl: 65 },
   }
 }
-const emptyPlan = (): Plan => ({ name: 'طرح تازه', description: '', inputs: { ...DEFAULT_INPUTS }, components: [], fin: { ...DEFAULT_FIN } })
 
-/**
- * «طرح‌های جامع»: estimate a mega-project made of many facilities, by the NIOC guide's method for each, then judge it
- * (cash flows, NPV, IRR) and print a report. The plan is saved per person (est_mega_plans).
- */
-export function MegaApp() {
-  const [rows, setRows] = useState<PlanRow[] | null>(null)
-  const [plan, setPlan] = useState<Plan | null>(null)
-  const [dirty, setDirty] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [msg, setMsg] = useState('')
-  const [tab, setTab] = useState<Tab>('build')
-
-  const loadList = useCallback(async () => {
-    const { data } = await supabase.from('est_mega_plans').select('id, name, description, total_usd, updated_at').order('updated_at', { ascending: false })
-    setRows((data ?? []) as PlanRow[])
-  }, [])
-  useEffect(() => { void loadList() }, [loadList])
-
-  const open = async (id: string) => {
-    const { data } = await supabase.from('est_mega_plans').select('*').eq('id', id).maybeSingle()
-    if (!data) return
-    setPlan({ id: data.id, name: data.name, description: data.description ?? '', inputs: { ...DEFAULT_INPUTS, ...(data.inputs ?? {}) }, components: (data.components ?? []) as Component[], fin: { ...DEFAULT_FIN, ...(data.fin ?? {}) } })
-    setDirty(false); setTab('build')
-  }
-  const start = (p: Plan) => { setPlan(p); setDirty(true); setTab('build') }
-  const patch = (fn: (p: Plan) => Plan) => { setPlan((p) => (p ? fn(p) : p)); setDirty(true) }
-
-  const res = useMemo(() => (plan ? calculate(plan.components, plan.inputs) : null), [plan])
-  const fin = useMemo(() => (plan && res ? feasibility(res.total, res.spend, plan.fin) : null), [plan, res])
-  const bars = useMemo(() => (plan && res && fin?.hasRevenue ? tornado(res.total, res.spend, plan.fin) : []), [plan, res, fin])
-
-  const save = async () => {
-    if (!plan || !res) return
-    setSaving(true)
-    const row = { name: plan.name.trim() || 'طرح بی‌نام', description: plan.description, inputs: plan.inputs, components: plan.components, fin: plan.fin, total_usd: Math.round(res.total) }
-    const q = plan.id ? supabase.from('est_mega_plans').update(row).eq('id', plan.id).select('id').single() : supabase.from('est_mega_plans').insert(row).select('id').single()
-    const { data, error } = await q
-    setSaving(false)
-    if (error) { setMsg('ذخیره نشد'); return }
-    setPlan((p) => (p ? { ...p, id: (data as { id: string }).id } : p)); setDirty(false); setMsg('ذخیره شد'); setTimeout(() => setMsg(''), 2000)
-    void loadList()
-  }
-  const remove = async (id: string) => {
-    await supabase.from('est_mega_plans').delete().eq('id', id)
-    void loadList()
-  }
-
-  // ---------------------------------------------------------------- the list
-  if (!plan || !res || !fin) {
-    return (
-      <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4">
-        <style>{CHAIN_STYLE}{MEGA_STYLE}</style>
-        <Card>
-          <CardTitle icon={<Workflow size={16} />} title="طرح‌های جامع (مگاپروژه)" hint="طرحی که از چند تأسیسات ساخته شده است: سکو، چاه، فرآورش، تقویت فشار، خط لوله، مخازن، راه و ابنیه، مخابرات و تحصیل اراضی. هر بخش با روش همان فصل از راهنمای برآورد شرکت ملی نفت ایران قیمت می‌شود." />
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className="est-btn is-primary" onClick={() => start(samplePlan())}><Layers3 size={15} /> شروع از نمونهٔ طرح جامع</button>
-            <button type="button" className="est-btn is-ghost" onClick={() => start(emptyPlan())}><Plus size={15} /> طرح خالی</button>
-          </div>
-        </Card>
-        {rows === null ? <div className="flex justify-center p-8"><Loader2 className="animate-spin" style={{ color: SAFETY_INK }} /></div> : rows.length === 0 ? (
-          <p className="text-center text-sm" style={{ color: MUTED_FG }}>هنوز طرحی ذخیره نشده است.</p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {rows.map((r) => (
-              <div key={r.id} className="mg-plan est-card">
-                <button type="button" className="min-w-0 flex-1 text-right" onClick={() => void open(r.id)}>
-                  <b className="block truncate text-sm" style={{ color: INK }}>{r.name}</b>
-                  <span className="block truncate text-[11.5px]" style={{ color: MUTED_FG }}>{r.description || '—'}</span>
-                  <span className="est-mono mt-1 block text-[13px]" style={{ color: SAFETY_INK }}>{r.total_usd ? usdM(Number(r.total_usd)) : '—'}</span>
-                </button>
-                <button type="button" className="est-btn is-quiet" aria-label={`حذف ${r.name}`} onClick={() => { if (confirm(`طرح «${r.name}» حذف شود؟`)) void remove(r.id) }}><Trash2 size={14} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // ---------------------------------------------------------------- the plan
-  const tabs: [Tab, string, typeof Workflow][] = [['build', 'ترکیب طرح', Workflow], ['basis', 'مبانی برآورد', SlidersHorizontal], ['feas', 'طرح توجیهی', TrendingUp], ['report', 'گزارش', FileText]]
+/** the four figures every plan page shows on top */
+export function PlanKpis({ inp, res, fin }: { inp: MegaInputs; res: MegaResult; fin: FinResult }) {
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4">
-      <style>{CHAIN_STYLE}{MEGA_STYLE}{REPORT_STYLE}</style>
-      <div className="no-print flex flex-wrap items-center gap-2">
-        <button type="button" className="est-btn is-quiet" onClick={() => { if (!dirty || confirm('تغییرات ذخیره نشده‌اند. بازگشت؟')) { setPlan(null); void loadList() } }}><ArrowRight size={15} /> فهرست طرح‌ها</button>
-        <input className="est-input mg-title" value={plan.name} onChange={(e) => patch((p) => ({ ...p, name: e.target.value }))} aria-label="نام طرح" />
-        <span className="flex-1" />
-        {msg && <span className="text-xs" style={{ color: SAFETY_INK }}>{msg}</span>}
-        <button type="button" className="est-btn is-primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? <Loader2 size={14} className="animate-spin" /> : dirty ? <Save size={14} /> : <Check size={14} />} {dirty ? 'ذخیره' : 'ذخیره شده'}</button>
-      </div>
-
-      <div className="no-print mg-tabs" role="tablist">
-        {tabs.map(([k, l, I]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}><I size={14} /> {l}</button>)}
-      </div>
-
-      <div className="no-print grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi icon={<Layers3 size={16} />} label="هزینهٔ کل سرمایه‌ای" value={<span className="est-mono">{mNum(res.total, 0)} <small>M$</small></span>} sub={rialB(res.totalRial)} tone={SAFETY} />
-        <Kpi icon={<Workflow size={16} />} label="هزینهٔ مستقیم" value={<span className="est-mono">{mNum(res.direct, 0)} <small>M$</small></span>} sub={`${faInt(res.items.length)} قلم`} tone="#4FB6D8" />
-        <Kpi icon={<SlidersHorizontal size={16} />} label={`احتیاط P${toFa(plan.inputs.confidence)}`} value={<span className="est-mono">{mNum(res.contingency, 0)} <small>M$</small></span>} sub={`بازهٔ P۱۰–P۹۰: ${mNum(res.risk.p10 + res.buildEscalation, 0)}–${mNum(res.risk.p90 + res.buildEscalation, 0)} M$`} tone="#E9785B" />
-        <Kpi icon={<TrendingUp size={16} />} label="ارزش فعلی خالص" value={<span className="est-mono">{fin.hasRevenue ? `${mNum(fin.npv, 0)} M$` : '—'}</span>} sub={fin.hasRevenue ? `IRR ${fin.irr == null ? '—' : pct(fin.irr)}` : 'تولید و قیمت در «طرح توجیهی»'} tone="#8FD18B" />
-      </div>
-
-      {tab === 'build' && <BuildTab plan={plan} items={res.items} patch={patch} />}
-      {tab === 'basis' && <BasisTab plan={plan} patch={patch} />}
-      {tab === 'feas' && <FeasTab plan={plan} patch={patch} f={fin} bars={bars} />}
-      {tab === 'report' && (
-        <div>
-          <div className="no-print mb-3 flex flex-wrap items-center gap-2">
-            <button type="button" className="est-btn is-primary" onClick={() => window.print()}><Printer size={15} /> چاپ یا ذخیرهٔ PDF</button>
-            <span className="text-xs" style={{ color: MUTED_FG }}>در پنجرهٔ چاپ «ذخیره به‌صورت PDF» را انتخاب کنید.</span>
-          </div>
-          <MegaReport name={plan.name} description={plan.description} inp={plan.inputs} res={res} fin={plan.fin} f={fin} bars={bars} />
-        </div>
-      )}
+    <div className="no-print grid grid-cols-2 gap-3 md:grid-cols-4">
+      <Kpi icon={<Layers3 size={16} />} label="هزینهٔ کل سرمایه‌ای" value={<span className="est-mono">{mNum(res.total, 0)} <small>M$</small></span>} sub={rialB(res.totalRial)} tone={SAFETY} />
+      <Kpi icon={<Workflow size={16} />} label="جمع هزینهٔ اقلام" value={<span className="est-mono">{mNum(res.direct, 0)} <small>M$</small></span>} sub={`${faInt(res.items.length)} قلم`} tone="#4FB6D8" />
+      <Kpi icon={<SlidersHorizontal size={16} />} label={`احتیاط P${toFa(inp.confidence)}`} value={<span className="est-mono">{mNum(res.contingency, 0)} <small>M$</small></span>} sub={`بازهٔ P۱۰–P۹۰: ${mNum(res.risk.p10 + res.buildEscalation + res.fixedTotal, 0)}–${mNum(res.risk.p90 + res.buildEscalation + res.fixedTotal, 0)} M$`} tone="#E9785B" />
+      <Kpi icon={<TrendingUp size={16} />} label="ارزش فعلی خالص" value={<span className="est-mono">{fin.hasRevenue ? `${mNum(fin.npv, 0)} M$` : '—'}</span>} sub={fin.hasRevenue ? `IRR ${fin.irr == null ? '—' : pct(fin.irr)}` : 'تولید و قیمت در «طرح توجیهی»'} tone="#8FD18B" />
     </div>
   )
 }
 
+/** the page frame every plan page uses: its styles, a short title line and the KPIs */
+export function PlanFrame({ title, hint, inp, res, fin, children }: { title: string; hint?: string; inp: MegaInputs; res: MegaResult; fin: FinResult; children: ReactNode }) {
+  return (
+    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4">
+      <style>{CHAIN_STYLE}{MEGA_STYLE}{REPORT_STYLE}</style>
+      <header className="no-print">
+        <h1 className="text-lg font-extrabold" style={{ color: INK }}>{title}</h1>
+        {hint && <p className="mt-0.5 max-w-[70ch] text-xs leading-relaxed" style={{ color: MUTED_FG }}>{hint}</p>}
+      </header>
+      <PlanKpis inp={inp} res={res} fin={fin} />
+      {children}
+    </div>
+  )
+}
+
+/** the detailed pipeline as the plan's first unit: on/off, its scope, its amount and the way into its four-method estimate */
+export interface PipelineUnit {
+  project: EstProject
+  usd: number
+  onChange: (patch: Partial<EstProject>) => void
+  onOpen: () => void
+}
+
+function PipelineCard({ unit }: { unit: PipelineUnit }) {
+  const p = unit.project
+  const scope: [keyof EstProject, string, ReactNode][] = [['hasOnshore', 'خشکی', <GitBranch size={14} />], ['hasOffshore', 'دریایی', <Waves size={14} />], ['hasCompressorStation', 'تقویت فشار', <Wind size={14} />], ['hasTelecomScada', 'مخابرات و اسکادا', <Radio size={14} />]]
+  return (
+    <section className={`pl-pipe${p.hasPipeline ? ' is-on' : ''}`} aria-label="خط لولهٔ اصلی">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="pl-pipe-ico"><KindIcon kind="pipelineDetailed" size={18} /></span>
+        <div className="min-w-0 flex-1 basis-[13rem]">
+          <b className="block text-sm" style={{ color: INK }}>خط لولهٔ اصلی با برآورد تفصیلی</b>
+          <small className="block text-[11.5px] leading-relaxed" style={{ color: MUTED_FG }}>چهار روش پارامتریک، تاریخی، قیاسی و ترکیبی با نرخ روز یورو؛ عدد نهایی آن با ذخایر خودش در جمع طرح می‌نشیند.</small>
+        </div>
+        <Toggle label="در این طرح هست" value={p.hasPipeline} onChange={(v) => unit.onChange(v ? { hasPipeline: true, hasOnshore: p.hasOnshore || !p.hasOffshore } : { hasPipeline: false })} />
+      </div>
+      {p.hasPipeline && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {scope.map(([k, l, ic]) => {
+            const on = p[k] === true
+            return <button key={k} type="button" aria-pressed={on} className={`pl-chip${on ? ' is-on' : ''}`} onClick={() => {
+              const next = { [k]: !on } as Partial<EstProject>
+              if ((k === 'hasOnshore' && on && !p.hasOffshore) || (k === 'hasOffshore' && on && !p.hasOnshore)) return
+              unit.onChange(next)
+            }}>{ic} {l}</button>
+          })}
+          <span className="pl-chip is-static">انشعاب <Stepper value={p.tieInCount} onChange={(v) => unit.onChange({ tieInCount: v })} max={20} /></span>
+          <span className="flex-1" />
+          {unit.usd ? <span className="est-mono text-sm font-bold" style={{ color: INK }}>{mNum(unit.usd)} M$</span> : <span className="text-xs" style={{ color: MUTED_FG }}>هنوز برآورد نشده</span>}
+          <button type="button" className="est-btn is-primary" onClick={unit.onOpen}>برآورد تفصیلی خط لوله <ArrowLeft size={14} /></button>
+        </div>
+      )}
+    </section>
+  )
+}
+
 // ===================================================================================================== build
-function BuildTab({ plan, items, patch }: { plan: Plan; items: Priced[]; patch: (fn: (p: Plan) => Plan) => void }) {
+export function PlanCompose({ plan, items, patch, pipeline }: { plan: Plan; items: Priced[]; patch: PlanPatch; pipeline: PipelineUnit }) {
   const [open, setOpen] = useState<string | null>(plan.components[0]?.id ?? null)
   const byId = new Map(items.map((x) => [x.id, x]))
   const setComp = (id: string, fn: (c: Component) => Component) => patch((p) => ({ ...p, components: p.components.map((c) => (c.id === id ? fn(c) : c)) }))
@@ -168,11 +125,12 @@ function BuildTab({ plan, items, patch }: { plan: Plan; items: Priced[]; patch: 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="flex min-w-0 flex-col gap-4">
+        <PipelineCard unit={pipeline} />
         <Card>
           <CardTitle icon={<Workflow size={16} />} title="زنجیرهٔ طرح" hint="از تولید تا مقصد؛ روی هر بخش بزنید تا مشخصاتش باز شود." />
-          <div className="mt-3"><ChainSchematic items={items} selected={open} onSelect={(id) => { setOpen(id); document.getElementById(`mg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} /></div>
+          <div className="mt-3"><ChainSchematic items={items} selected={open} onSelect={(id) => { if (id === 'pipeline') { pipeline.onOpen(); return } setOpen(id); document.getElementById(`mg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} /></div>
         </Card>
-        {ordered.length === 0 && <p className="text-center text-sm" style={{ color: MUTED_FG }}>از ستون کنار، تأسیسات طرح را اضافه کنید.</p>}
+        {ordered.length === 0 && <p className="text-center text-sm" style={{ color: MUTED_FG }}>{pipeline.project.hasPipeline ? 'اگر طرح جز خط لوله واحدهای دیگری هم دارد (سکو، چاه، فرآورش، مخازن، راه، اراضی و …)، از ستون کنار اضافه کنید.' : 'از ستون کنار، واحدهای طرح را اضافه کنید.'}</p>}
         {ordered.map((c) => {
           const x = byId.get(c.id)
           const def = KIND[c.kind], on = open === c.id
@@ -214,13 +172,13 @@ function BuildTab({ plan, items, patch }: { plan: Plan; items: Priced[]; patch: 
       </div>
       <aside className="flex flex-col gap-3 lg:sticky lg:top-3 lg:self-start">
         <Card>
-          <CardTitle icon={<Plus size={16} />} title="افزودن تأسیسات" />
+          <CardTitle icon={<Plus size={16} />} title="افزودن واحد به طرح" />
           {GROUP_ORDER.map((g) => {
-            const list = KINDS.filter((k) => k.group === g)
+            const list = KINDS.filter((k) => k.group === g && !k.hidden)
             if (!list.length) return null
             return (
               <div key={g} className="mt-2">
-                <p className="mb-1 text-[11px] font-bold" style={{ color: GROUP_COLOR[g] }}>{GROUP_FA[g]}</p>
+                <p className="mb-1 text-[11px] font-bold" style={{ color: `color-mix(in srgb, ${GROUP_COLOR[g]} 62%, var(--est-ink))` }}>{GROUP_FA[g]}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {list.map((k) => <button key={k.kind} type="button" className="mg-add" style={{ ['--c' as string]: GROUP_COLOR[g] }} onClick={() => add(k.kind)}><KindIcon kind={k.kind} size={13} /> {k.label}</button>)}
                 </div>
@@ -249,7 +207,7 @@ function ParamField({ fd, value, onChange }: { fd: FieldDef; value: unknown; onC
 }
 
 // ===================================================================================================== basis
-function BasisTab({ plan, patch }: { plan: Plan; patch: (fn: (p: Plan) => Plan) => void }) {
+export function PlanBasis({ plan, patch }: { plan: Plan; patch: PlanPatch }) {
   const set = <K extends keyof MegaInputs>(k: K, v: MegaInputs[K]) => patch((p) => ({ ...p, inputs: { ...p.inputs, [k]: v } }))
   const i = plan.inputs
   return (
@@ -281,7 +239,7 @@ function BasisTab({ plan, patch }: { plan: Plan; patch: (fn: (p: Plan) => Plan) 
 }
 
 // ===================================================================================================== feasibility
-function FeasTab({ plan, patch, f, bars }: { plan: Plan; patch: (fn: (p: Plan) => Plan) => void; f: ReturnType<typeof feasibility>; bars: ReturnType<typeof tornado> }) {
+export function PlanFeas({ plan, patch, f, bars }: { plan: Plan; patch: PlanPatch; f: FinResult; bars: TornadoBar[] }) {
   const set = <K extends keyof FinInputs>(k: K, v: FinInputs[K]) => patch((p) => ({ ...p, fin: { ...p.fin, [k]: v } }))
   const x = plan.fin
   const data = f.rows.map((r) => ({ y: toFa(r.year), net: Math.round(r.net / 1e6), cum: Math.round(r.cum / 1e6) }))
@@ -361,7 +319,105 @@ function FeasTab({ plan, patch, f, bars }: { plan: Plan; patch: (fn: (p: Plan) =
   )
 }
 
+
+// ===================================================================================================== summary
+/** the whole plan's estimate: every unit with its method and source, then the build-up to the total */
+export function PlanSummary({ inp, res, onOpenUnit }: { inp: MegaInputs; res: MegaResult; onOpenUnit: (id: string) => void }) {
+  const groups = GROUP_ORDER.filter((g) => res.byGroup[g] > 0)
+  const rows: [string, number, string?][] = [
+    ['جمع هزینهٔ اقلام', res.direct],
+    [`هزینه‌های کارفرما (${pct(inp.ownerPct / 100, 0)} اقلام راهنما)`, res.owner],
+    [`احتیاط با شبیه‌سازی مونت‌کارلو (P${toFa(inp.confidence)})`, res.contingency],
+    [`تعدیل قیمت در دورهٔ ساخت (${toFa(inp.buildYears)} سال)`, res.buildEscalation],
+  ]
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Card>
+        <CardTitle icon={<Workflow size={16} />} title="اقلام برآورد" hint="هر واحد با روش خودش؛ برای تغییر روی آن بزنید." />
+        {res.items.length === 0 ? <p className="py-6 text-center text-sm" style={{ color: MUTED_FG }}>هنوز واحدی در طرح نیست.</p> : (
+          <div className="pl-table" role="table">
+            {groups.map((g) => (
+              <div key={g} role="rowgroup">
+                <p className="pl-group" style={{ ['--c' as string]: GROUP_COLOR[g] }}><i />{GROUP_FA[g]}<span className="est-mono">{mNum(res.byGroup[g])} M$</span></p>
+                {res.items.filter((x) => x.group === g).map((x) => (
+                  <button key={x.id} type="button" role="row" className="pl-row" onClick={() => onOpenUnit(x.id)}>
+                    <span className="pl-row-ico"><KindIcon kind={x.kind} size={15} /></span>
+                    <span className="min-w-0 flex-1 text-right">
+                      <b className="block truncate text-[13px]" style={{ color: INK }}>{x.name}{x.count > 1 ? ` ×${toFa(x.count)}` : ''}</b>
+                      <small className="block text-[11.5px] leading-relaxed" style={{ color: MUTED_FG }}>{x.method}{x.ref ? ` — فصل ${toFa(x.ref.chapter)}، جدول ${x.ref.table}، ص ${toFa(x.ref.page)}` : ''}</small>
+                      {x.warnings.map((w, i) => <small key={i} className="block text-[11.5px]" style={{ color: 'var(--est-warn-ink)' }}>{w}</small>)}
+                    </span>
+                    <span className="text-left">
+                      <b className="est-mono block text-[13px]" style={{ color: INK }}>{mNum(x.usd)}</b>
+                      <small className="est-mono block text-[11px]" style={{ color: MUTED_FG }}>{pct(x.usd / Math.max(1, res.direct), 0)}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+      <aside className="flex flex-col gap-4 lg:sticky lg:top-3 lg:self-start">
+        <Card>
+          <CardTitle icon={<Layers3 size={16} />} title="از اقلام تا هزینهٔ کل" />
+          <dl className="pl-build">
+            {rows.map(([l, v]) => <div key={l}><dt>{l}</dt><dd className="est-mono">{mNum(v)}</dd></div>)}
+            <div className="is-total"><dt>هزینهٔ کل سرمایه‌ای</dt><dd className="est-mono">{mNum(res.total)} <small>M$</small></dd></div>
+          </dl>
+          <p className="mt-2 text-[11px]" style={{ color: MUTED_FG }}>{rialB(res.totalRial)} · هر دلار {faInt(inp.fxRialPerUsd)} ریال</p>
+          {res.fixedTotal > 0 && <p className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTED_FG }}>برآورد تفصیلی خط لوله با هزینه‌های غیرمستقیم، ذخایر و تعدیل خودش وارد شده است؛ کارفرما، احتیاط و تعدیل بالا فقط روی بقیهٔ اقلام است.</p>}
+        </Card>
+        {groups.length > 0 && (
+          <Card>
+            <CardTitle icon={<Workflow size={16} />} title="سهم بخش‌ها" />
+            <div className="pl-bar" aria-hidden>{groups.map((g) => <i key={g} style={{ width: `${(res.byGroup[g] / Math.max(1, res.direct)) * 100}%`, background: GROUP_COLOR[g] }} />)}</div>
+            <ul className="mt-2 grid gap-1 text-[12px]">
+              {groups.map((g) => <li key={g} className="flex items-center gap-2" style={{ color: INK_SOFT }}><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: GROUP_COLOR[g] }} />{GROUP_FA[g]}<span className="est-mono ms-auto">{pct(res.byGroup[g] / Math.max(1, res.direct), 0)}</span></li>)}
+            </ul>
+          </Card>
+        )}
+      </aside>
+    </div>
+  )
+}
+
+// ===================================================================================================== report
+export function PlanReport({ plan, res, f, bars }: { plan: Plan; res: MegaResult; f: FinResult; bars: TornadoBar[] }) {
+  return (
+    <div>
+      <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+        <button type="button" className="est-btn is-primary" onClick={() => window.print()}><Printer size={15} /> چاپ یا ذخیرهٔ PDF</button>
+        <span className="text-xs" style={{ color: MUTED_FG }}>در پنجرهٔ چاپ «ذخیره به‌صورت PDF» را انتخاب کنید. گزارش جزئیات خط لوله در گام «نتیجهٔ برآورد خط لوله» است.</span>
+      </div>
+      <MegaReport name={plan.name} description={plan.description} inp={plan.inputs} res={res} fin={plan.fin} f={f} bars={bars} />
+    </div>
+  )
+}
+
 const MEGA_STYLE = `
+  .pl-pipe { padding: 1rem 1.1rem; border-radius: 16px; background: ${SURFACE}; border: 1px solid ${BORDER}; border-inline-start: 3px solid ${BORDER}; transition: border-color .2s ease; }
+  .pl-pipe.is-on { border-inline-start-color: #4FB6D8; }
+  .pl-pipe-ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: #4FB6D8; background: color-mix(in srgb, #4FB6D8 14%, transparent); }
+  .pl-chip { display: inline-flex; align-items: center; gap: .35rem; min-height: 36px; padding: .3rem .7rem; border-radius: 99px; font-size: 12px; font-weight: 600; color: ${INK_SOFT}; background: ${SURFACE_2}; border: 1px solid ${BORDER}; transition: background .15s ease, border-color .15s ease, color .15s ease, transform .14s var(--ease); }
+  .pl-chip.is-on { color: ${INK}; border-color: #4FB6D8; background: color-mix(in srgb, #4FB6D8 14%, ${SURFACE_2}); }
+  button.pl-chip:active { transform: scale(.97); }
+  .pl-chip.is-static { padding-inline-end: .3rem; }
+  .pl-table { display: grid; gap: .9rem; }
+  .pl-group { display: flex; align-items: center; gap: .5rem; font-size: 12px; font-weight: 800; color: ${INK_SOFT}; padding-bottom: .35rem; border-bottom: 1px solid ${BORDER}; }
+  .pl-group i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+  .pl-group span { margin-inline-start: auto; color: ${INK}; }
+  .pl-row { display: flex; align-items: flex-start; gap: .65rem; width: 100%; padding: .6rem .4rem; border-radius: 10px; text-align: right; transition: background .15s ease; }
+  @media (hover: hover) and (pointer: fine) { .pl-row:hover { background: color-mix(in srgb, var(--est-ink) 4%, transparent); } }
+  .pl-row-ico { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border-radius: 9px; color: ${MUTED_FG}; background: ${SURFACE_2}; }
+  .pl-build { display: grid; gap: .1rem; }
+  .pl-build div { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; padding: .45rem 0; border-bottom: 1px dashed ${BORDER}; font-size: 12.5px; }
+  .pl-build dt { color: ${INK_SOFT}; }
+  .pl-build dd { color: ${INK}; font-weight: 700; }
+  .pl-build .is-total { border-bottom: 0; padding-top: .7rem; }
+  .pl-build .is-total dt { font-weight: 800; color: ${INK}; }
+  .pl-build .is-total dd { font-size: 1.25rem; color: ${SAFETY_INK}; }
+  .pl-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; }
   .mg-plan { display: flex; align-items: center; gap: .5rem; padding: .85rem 1rem; border-radius: 14px; background: ${SURFACE}; border: 1px solid ${BORDER}; }
   .mg-title { min-width: 0; flex: 0 1 420px; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: .4rem .6rem; font-size: 16px; font-weight: 800; color: ${INK}; }
   .mg-title:hover { border-color: ${BORDER}; }
