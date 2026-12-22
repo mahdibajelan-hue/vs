@@ -383,7 +383,7 @@ export interface MtlLink { id: string; masterProjectId: string; sourceType: 'mat
 export type MtlRole = 'contractor' | 'consultant' | 'employer' | 'storekeeper' | 'controller' | 'inspector' | 'manager'
 export const MTL_ROLE_LABEL_FA: Record<MtlRole, string> = { contractor: 'پیمانکار', consultant: 'مشاور', employer: 'کارفرما', storekeeper: 'انباردار', controller: 'کنترل متریال', inspector: 'بازرس', manager: 'مدیر سامانه' }
 export const MTL_ROLES: MtlRole[] = ['contractor', 'consultant', 'employer', 'storekeeper', 'controller', 'inspector', 'manager']
-export interface ProjectRole { id: string; projectId: string; userId: string; role: MtlRole; organizationId: string | null; active: boolean }
+export interface ProjectRole { id: string; projectId: string; userId: string; role: MtlRole; organizationId: string | null; active: boolean; source?: 'team' | 'manual' }
 export interface AuditRow { id: number; at: string; actor: string | null; tableName: string; rowId: string | null; masterProjectId: string | null; action: string; oldRow: Record<string, unknown> | null; newRow: Record<string, unknown> | null }
 
 export interface MtlSettings {

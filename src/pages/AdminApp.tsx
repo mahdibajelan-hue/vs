@@ -44,16 +44,40 @@ export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => vo
           <TabButton active={tab === 'roles'} icon={Scale} label="نقش‌ها و قالب‌ها" onClick={() => setTab('roles')} />
           <TabButton active={tab === 'masterdata'} icon={Database} label="داده‌های پایه" onClick={() => setTab('masterdata')} />
           <TabButton active={tab === 'security'} icon={ShieldCheck} label="امنیت و پیامک" onClick={() => setTab('security')} />
-          <TabButton active={tab === 'esign'} icon={FileCheck2} label="اعتبار اسناد" onClick={() => setTab('esign')} />
-          <TabButton active={tab === 'levels'} icon={UserCheck} label="سطح احراز هویت" onClick={() => setTab('levels')} />
+          <TabButton active={tab === 'esign' || tab === 'levels'} icon={FileCheck2} label="امضا و احراز هویت" onClick={() => setTab(tab === 'levels' ? 'levels' : 'esign')} />
           <TabButton active={tab === 'greetings'} icon={Gift} label="تبریک‌ها" onClick={() => setTab('greetings')} />
           </span>
         </div>
         <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />
       </header>
 
-      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'roles' ? <RolesPage /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : tab === 'greetings' ? <div className="min-h-0 flex-1 overflow-y-auto"><GreetingsPage /></div> : tab === 'esign' ? <div className="min-h-0 flex-1 overflow-y-auto"><EsignCenter /></div> : tab === 'levels' ? <div className="min-h-0 flex-1 overflow-y-auto"><div style={{ maxWidth: 860, margin: '0 auto', padding: '16px' }}><IdentityDesk /></div></div> : <MasterDataApp />}</div>
+      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'roles' ? <RolesPage /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : tab === 'greetings' ? <div className="min-h-0 flex-1 overflow-y-auto"><GreetingsPage /></div> : tab === 'esign' || tab === 'levels' ? <TrustTab sub={tab} onSub={setTab} /> : <MasterDataApp />}</div>
     </div>
+  )
+}
+
+/**
+ * «امضا و احراز هویت»: the two trust pages under one tab — who is verified at which level (the in-person desk) and
+ * the signed documents with their validity. Each person's own level and authorities also show in their person file.
+ */
+function TrustTab({ sub, onSub }: { sub: 'esign' | 'levels'; onSub: (t: Tab) => void }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="flex justify-center gap-1 px-3 pt-3" role="tablist" aria-label="امضا و احراز هویت">
+        <SubTab active={sub === 'levels'} icon={UserCheck} label="سطح احراز هویت افراد" onClick={() => onSub('levels')} />
+        <SubTab active={sub === 'esign'} icon={FileCheck2} label="اسناد امضاشده و اعتبار" onClick={() => onSub('esign')} />
+      </div>
+      {sub === 'levels' ? <div style={{ maxWidth: 860, margin: '0 auto', padding: '16px' }}><IdentityDesk /></div> : <EsignCenter />}
+    </div>
+  )
+}
+
+function SubTab({ active, icon: Icon, label, onClick }: { active: boolean; icon: typeof Users; label: string; onClick: () => void }) {
+  return (
+    <button role="tab" aria-selected={active} onClick={onClick}
+      className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] transition-colors ${active ? 'border-brand-500/40 bg-brand-500/15 text-brand-300 font-medium' : 'border-white/10 text-secondary hover:bg-white/5'}`}>
+      <Icon size={14} /> {label}
+    </button>
   )
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { PositionRolesNote, RoleSourceMark, roleWriteError, type RoleSourceKind } from '../../../components/common/RoleSource'
 import { Check, Plus, Save, Settings2, UserPlus } from 'lucide-react'
 import { formatJalali } from '../../../lib/jalali'
 import { supabase } from '../../../lib/supabaseClient'
@@ -56,17 +57,17 @@ export function SettingsPage({ onOpenRisk }: PageProps) {
 
   // ---- members (module roles); people themselves come from User Management
   const [mp, setMp] = useState(d.scope !== 'all' ? d.scope : projects[0]?.id ?? '')
-  const [members, setMembers] = useState<{ user_id: string; role: RmUserRole }[]>([])
+  const [members, setMembers] = useState<{ user_id: string; role: RmUserRole; source: RoleSourceKind }[]>([])
   const people = dir.all // every active user of the central platform, not only those already scoped to this project
   const projectPeople = useRiskPeopleStore((s) => s.byProject[mp])
   const scoped = new Set((projectPeople ?? []).map((x) => x.userId))
   const fetchProject = useRiskPeopleStore((s) => s.fetchProject)
-  const loadMembers = async () => { if (!mp) return; const { data } = await supabase.from('rm_project_members').select('user_id, role').eq('project_id', mp); setMembers((data ?? []) as { user_id: string; role: RmUserRole }[]) }
+  const loadMembers = async () => { if (!mp) return; const { data } = await supabase.from('rm_project_members').select('user_id, role, source').eq('project_id', mp); setMembers((data ?? []) as { user_id: string; role: RmUserRole; source: RoleSourceKind }[]) }
   useEffect(() => { if (tab === 'members' && mp) { fetchProject(mp); loadMembers() } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, mp])
   const [add, setAdd] = useState<{ user: string; role: RmUserRole }>({ user: '', role: 'team_member' })
   const setRole = async (userId: string, role: RmUserRole) => { const { error } = await supabase.from('rm_project_members').update({ role }).eq('project_id', mp).eq('user_id', userId); flash(error ? 'فقط مدیر پروژه یا مدیر سامانه می‌تواند نقش را تغییر دهد' : 'نقش ذخیره شد'); loadMembers() }
   const addMember = async () => { if (!add.user) return; const { error } = await supabase.from('rm_project_members').insert({ project_id: mp, user_id: add.user, role: add.role }); flash(error ? 'افزودن ممکن نشد (فقط مدیر پروژه یا مدیر سامانه)' : 'عضو افزوده شد'); setAdd({ user: '', role: 'team_member' }); loadMembers() }
-  const removeMember = async (userId: string) => { if (!window.confirm('این نقش حذف شود؟ (دسترسی مرکزی کاربر تغییر نمی‌کند)')) return; const { error } = await supabase.from('rm_project_members').delete().eq('project_id', mp).eq('user_id', userId); flash(error ? 'حذف ممکن نشد' : 'حذف شد'); loadMembers() }
+  const removeMember = async (userId: string) => { if (!window.confirm('این نقش حذف شود؟ (دسترسی مرکزی کاربر تغییر نمی‌کند)')) return; const { error } = await supabase.from('rm_project_members').delete().eq('project_id', mp).eq('user_id', userId); flash(error ? roleWriteError(error.message, 'حذف ممکن نشد') : 'حذف شد'); loadMembers() }
 
   // ---- audit
   const [audit, setAudit] = useState<Audit[] | null>(null)
@@ -139,8 +140,9 @@ export function SettingsPage({ onOpenRisk }: PageProps) {
         <div className="im-card">
           <div className="im-notice info" style={{ marginBottom: 12 }}>کاربران و دسترسی پروژه‌ها از «مدیریت کاربران» سامانه می‌آید؛ هر کاربر دارای دسترسی مرکزی خودکار با نقش «عضو تیم» کار می‌کند. در اینجا فقط نقش‌های ویژهٔ ریسک (مدیر ریسک، مالک، مدیریت ارشد…) تعیین می‌شود.</div>
           <Field label="پروژه"><select value={mp} onChange={(e) => setMp(e.target.value)}>{projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+          <PositionRolesNote />
           <div className="im-table-wrap"><table className="im-table"><thead><tr><th>کاربر</th><th>نقش در مدیریت ریسک</th><th /></tr></thead><tbody>
-            {members.map((m) => <tr key={m.user_id}><td><b>{dir.name(m.user_id)}</b><div className="im-helper">{dir.get(m.user_id)?.position}</div></td><td><select value={m.role} onChange={(e) => setRole(m.user_id, e.target.value as RmUserRole)}>{RM_ROLES.map((r) => <option key={r} value={r}>{RM_ROLE_LABEL_FA[r]}</option>)}</select><div className="im-helper">{RM_ROLE_DESCRIPTION_FA[m.role]}</div></td><td><button className="im-ghostlink" style={{ color: 'var(--im-coral)' }} onClick={() => removeMember(m.user_id)}>حذف نقش</button></td></tr>)}
+            {members.map((m) => <tr key={m.user_id}><td><b>{dir.name(m.user_id)}</b> <RoleSourceMark source={m.source} /><div className="im-helper">{dir.get(m.user_id)?.position}</div></td><td><select value={m.role} onChange={(e) => setRole(m.user_id, e.target.value as RmUserRole)}>{RM_ROLES.map((r) => <option key={r} value={r}>{RM_ROLE_LABEL_FA[r]}</option>)}</select><div className="im-helper">{RM_ROLE_DESCRIPTION_FA[m.role]}</div></td><td>{m.source === 'team' ? <span className="im-helper" title="با تغییر سمت فرد در پروندهٔ او برداشته می‌شود">از سمت فرد</span> : <button className="im-ghostlink" style={{ color: 'var(--im-coral)' }} onClick={() => removeMember(m.user_id)}>حذف نقش</button>}</td></tr>)}
             {members.length === 0 && <tr><td colSpan={3} className="im-helper">نقش ویژه‌ای تعریف نشده؛ کاربران مرکزی با نقش «عضو تیم» کار می‌کنند.</td></tr>}
           </tbody></table></div>
           <div className="im-actions" style={{ marginTop: 10, alignItems: 'flex-end' }}>

@@ -145,6 +145,8 @@ export interface ApprovalEntry {
 export interface RoleAssignment {
   userId: string
   role: LandRole
+  /** 'team' follows the person's position in the project team; 'manual' was given here or in the person file */
+  source?: 'team' | 'manual'
 }
 export interface Person {
   id: string

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { PositionRolesNote, RoleSourceMark } from '../../../../components/common/RoleSource'
 import { Pencil, Plus } from 'lucide-react'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { ACTIONS, DEFAULT_PERMS } from '../../lib/control/perms'
@@ -36,12 +37,13 @@ function Roles({ projectId }: { projectId: string }) {
     await cs.saveSettings({ ...cs.settings, rolePerms: { ...(cs.settings.rolePerms ?? {}), [role]: next } }, `تغییر دسترسی نقش ${MTL_ROLE_LABEL_FA[role]}`)
   }
   const cols: Col<(typeof rows)[number]>[] = [
-    { key: 'u', label: 'کاربر', render: (r) => <span className="strong">{cs.people.get(r.userId) ?? r.userId}</span> }, { key: 'r', label: 'نقش در پروژه', render: (r) => MTL_ROLE_LABEL_FA[r.role] },
+    { key: 'u', label: 'کاربر', render: (r) => <span className="strong">{cs.people.get(r.userId) ?? r.userId}</span> }, { key: 'r', label: 'نقش در پروژه', render: (r) => <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>{MTL_ROLE_LABEL_FA[r.role]} <RoleSourceMark source={r.source} /></span> },
     { key: 's', label: 'وضعیت', render: (r) => <Chip tone={r.active ? 'good' : 'neutral'}>{r.active ? 'فعال' : 'غیرفعال'}</Chip> },
     { key: 'a', label: '', render: (r) => <button className="im-btn im-btn-sm" onClick={() => void cs.setRole(projectId, r.userId, r.role, !r.active)}>{r.active ? 'غیرفعال' : 'فعال‌سازی'}</button> },
   ]
   return (
     <div style={{ display: 'grid', gap: 14 }}>
+      <PositionRolesNote />
       <Section title="نقش کاربران در این پروژه" hint="پیمانکار، مشاور، کارفرما، انباردار، کنترل متریال، بازرس و مدیر. یک کاربر می‌تواند چند نقش داشته باشد." flush action={<button className="im-btn im-btn-primary im-btn-sm" onClick={() => setAdd(true)}><Plus size={14} /> افزودن</button>}>
         <DataTable cols={cols} rows={rows} rowKey={(r) => r.id} empty="نقشی تعریف نشده است. مدیر سامانه در همه‌جا دسترسی کامل دارد." />
       </Section>

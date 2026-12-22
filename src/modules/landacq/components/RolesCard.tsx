@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Sparkles, Users } from 'lucide-react'
-import type { LandRole, RoleSuggestion } from '../types'
+import { useEffect } from 'react'
+import { Users } from 'lucide-react'
+import type { LandRole } from '../types'
+import { PositionRolesNote, RoleSourceMark } from '../../../components/common/RoleSource'
 import { useLandStore } from '../store/useLandStore'
 import { ROLE_HINT, ROLE_LABEL } from '../lib/approval'
 import { faNum } from '../lib/fa'
@@ -17,31 +18,13 @@ export function RolesCard() {
   const people = useLandStore((s) => s.people)
   const loadPeople = useLandStore((s) => s.loadPeople)
   const setRole = useLandStore((s) => s.setRole)
-  const caps = useLandStore((s) => s.data?.caps)
-  const suggest = useLandStore((s) => s.roleSuggestions)
-  const apply = useLandStore((s) => s.applyRoleSuggestions)
-  const [sug, setSug] = useState<RoleSuggestion[] | null>(null)
-  const [busy, setBusy] = useState(false)
   useEffect(() => { void loadPeople() }, [loadPeople])
-  useEffect(() => { if (caps?.configure) void suggest().then(setSug) }, [caps?.configure, suggest, rolesRaw])
-  const pendingSug = (sug ?? []).filter((x) => !x.assigned)
   const canAssign = people.length > 0
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? 'کاربر'
   return (
     <Card title="نقش‌های پروژه و زنجیرهٔ تأیید" hint="ورود اطلاعات با پیمانکار، بررسی و تأیید با مشاور، صحه‌گذاری با حقوقی کارفرما، تأیید نهایی با مدیر پروژه (مجری طرح هم می‌تواند تأیید نهایی کند)">
       <ChainGapAlert />
-      {caps?.configure && pendingSug.length > 0 && (
-        <div className="la-card-flat mb-3 flex flex-col gap-2 p-3" style={{ borderColor: 'color-mix(in srgb, var(--la-accent) 45%, var(--la-line))' }}>
-          <p className="la-title m-0 flex items-center gap-2"><Sparkles size={15} aria-hidden /> پیشنهاد نقش از روی «تیم پروژه»</p>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[12.5px]">
-            {pendingSug.map((x) => <li key={x.userId}>{x.name}<span className="la-eyebrow"> · {x.position}</span> ← <b>{ROLE_LABEL[x.suggested]}</b></li>)}
-          </ul>
-          <div className="flex flex-wrap items-center gap-2">
-            <button className="la-btn la-btn-primary la-btn-sm" disabled={busy} onClick={async () => { setBusy(true); await apply(); setBusy(false) }}>{busy ? 'در حال ثبت…' : `ثبت ${faNum(pendingSug.length)} نقش پیشنهادی`}</button>
-            <span className="la-eyebrow">نقشی که دستی تعیین شده تغییر نمی‌کند؛ بعداً از فهرست پایین قابل اصلاح است.</span>
-          </div>
-        </div>
-      )}
+      <PositionRolesNote />
       <ol className="m-0 flex list-none flex-col gap-2 p-0">
         {ROLES.map((r, i) => {
           const holders = roles.filter((x) => x.role === r)
@@ -51,7 +34,7 @@ export function RolesCard() {
               <div className="min-w-0 flex-1">
                 <p className="m-0 text-[13px] font-bold">{ROLE_LABEL[r]}{myRole === r && <span className="la-eyebrow font-normal"> · شما</span>}</p>
                 <p className="la-eyebrow m-0 leading-6">{ROLE_HINT[r]}</p>
-                {holders.length > 0 && <p className="m-0 mt-1 text-[12px]">{holders.map((h) => nameOf(h.userId)).join('، ')}</p>}
+                {holders.length > 0 && <p className="m-0 mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">{holders.map((h) => <span key={h.userId} className="inline-flex items-center gap-1">{nameOf(h.userId)} <RoleSourceMark source={h.source} /></span>)}</p>}
               </div>
             </li>
           )
@@ -64,10 +47,11 @@ export function RolesCard() {
             {people.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3">
                 <span className="min-w-0 truncate text-[12.5px]">{p.name}{p.position && <span className="la-eyebrow"> · {p.position}</span>}</span>
-                <select className="la-select" style={{ width: 190 }} value={roles.find((x) => x.userId === p.id)?.role ?? ''} onChange={(e) => void setRole(p.id, (e.target.value || null) as LandRole | null)} aria-label={`نقش ${p.name}`}>
+                {(() => { const cur = roles.find((x) => x.userId === p.id); return cur?.source === 'team' ? <span className="flex items-center gap-1.5 text-[12px]"><b>{ROLE_LABEL[cur.role]}</b> <RoleSourceMark source="team" /></span> : (
+                <select className="la-select" style={{ width: 190 }} value={cur?.role ?? ''} onChange={(e) => void setRole(p.id, (e.target.value || null) as LandRole | null)} aria-label={`نقش ${p.name}`}>
                   <option value="">بدون نقش</option>
                   {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-                </select>
+                </select>) })()}
               </li>
             ))}
           </ul>

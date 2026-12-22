@@ -155,7 +155,7 @@ export const useExecutionStore = create<State>((set, get) => ({
     for (const r of ok<Row>(sets)) sm.set(r.project_id, { ...DEFAULT_EX_SETTINGS, ...(r.values_json ?? {}) })
     const coverage = { core: addCoverage(cur.coverage.core, sc), full: lite ? cur.coverage.full : addCoverage(cur.coverage.full, sc) }
     set({
-      roles: mergeRows(cur.roles, ok<Row>(roles).map((r): ExProjectRole => ({ id: r.id, projectId: r.project_id, userId: r.user_id, role: r.role, organizationId: r.organization_id, active: !!r.active })), sc, (r) => r.projectId),
+      roles: mergeRows(cur.roles, ok<Row>(roles).map((r): ExProjectRole => ({ id: r.id, projectId: r.project_id, userId: r.user_id, role: r.role, organizationId: r.organization_id, active: !!r.active, source: r.source === 'team' ? 'team' : 'manual' })), sc, (r) => r.projectId),
       settingsByProject: sm,
       activities: mergeRows(cur.activities, ok<Row>(acts).map(actRow), sc, (r) => r.projectId),
       baselines: mergeRows(cur.baselines, basesNew, sc, (r) => r.projectId),

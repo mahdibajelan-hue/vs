@@ -1,4 +1,5 @@
 import { TEAM_POSITION_LABEL } from '../../masterdata/types'
+import { PositionRolesNote, RoleSourceMark } from '../../../components/common/RoleSource'
 import { SigningRoles, useSignRoles } from '../components/SigningRoles'
 import { ActionsSettings } from './ActionsSettings'
 import { EntryTimingPage } from './EntryTimingPage'
@@ -35,15 +36,16 @@ function RolesView({ projectId }: { projectId: string }) {
   const positionOf = (t: (typeof team)[number]) => t.positionTitle || TEAM_POSITION_LABEL[t.positionKey] || t.positionKey
   return (
     <div style={{ display: 'grid', gap: 12 }}>
+      <PositionRolesNote />
       <Section title="دسترسی سایر افراد پروژه" hint="افراد از «اطلاعات پایه ← ساختار پروژه» می‌آیند. امضاکنندگان فرم‌ها در «نقش‌های امضا» تعریف می‌شوند و گردش کار از همان ساخته می‌شود؛ اینجا فقط برای افراد دیگر، «مشاهده‌گر» (فقط دیدن) یا «تصویب‌کننده» (بررسی و تصویب) تعیین می‌شود.">
         {team.filter((t) => t.userId).length === 0 ? <Empty>فردی با حساب کاربری در ساختار این پروژه نیست.</Empty> : (
           <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}><table className="ex-lines"><thead><tr><th>فرد</th><th>سمت</th><th>سازمان</th><th>دسترسی</th></tr></thead><tbody>
-            {team.filter((t) => t.userId).map((t) => { const mine = roles.filter((r) => r.userId === t.userId), light = mine.find((r) => r.role === 'viewer' || r.role === 'approver'), sign = signRoles.filter((x) => x.userId === t.userId)
-              const pick = async (v: string) => { for (const r of mine) if ((r.role === 'viewer' || r.role === 'approver') && r.role !== v && r.active) await ex.setRoleActive(r.id, false); if (v === 'viewer' || v === 'approver') { const ex2 = mine.find((r) => r.role === v); if (ex2) await ex.setRoleActive(ex2.id, true); else await ex.addRole(projectId, t.userId!, v, t.organizationId) } }
+            {team.filter((t) => t.userId).map((t) => { const mine = roles.filter((r) => r.userId === t.userId), light = mine.find((r) => (r.role === 'viewer' || r.role === 'approver') && r.source !== 'team'), sign = signRoles.filter((x) => x.userId === t.userId)
+              const pick = async (v: string) => { for (const r of mine) if ((r.role === 'viewer' || r.role === 'approver') && r.source !== 'team' && r.role !== v && r.active) await ex.setRoleActive(r.id, false); if (v === 'viewer' || v === 'approver') { const ex2 = mine.find((r) => r.role === v); if (ex2) await ex.setRoleActive(ex2.id, true); else await ex.addRole(projectId, t.userId!, v, t.organizationId) } }
               return <tr key={t.id}><td><b>{t.personName || ex.people.get(t.userId!) || '—'}</b></td><td>{positionOf(t)}</td><td>{orgName(t.organizationId)}</td>
                 <td style={{ minWidth: 260 }}><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                   {sign.map((x) => <span key={x.key} className="im-chip" dir="auto" title="امضاکننده">{x.label}</span>)}
-                  {mine.filter((r) => r.role !== 'viewer' && r.role !== 'approver' && r.active).map((r) => <span key={r.id} className="im-chip">{EX_ROLE_LABEL_FA[r.role]}</span>)}
+                  {mine.filter((r) => (r.role !== 'viewer' && r.role !== 'approver' || r.source === 'team') && r.active).map((r) => <span key={r.id} className="im-chip" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>{EX_ROLE_LABEL_FA[r.role]} <RoleSourceMark source={r.source} /></span>)}
                   {canCfg && <select value={light?.active ? light.role : ''} onChange={(e) => void pick(e.target.value)} aria-label="مشاهده‌گر یا تصویب‌کننده"><option value="">{sign.length || mine.length ? '+ دسترسی' : 'بدون دسترسی'}</option><option value="viewer">مشاهده‌گر</option><option value="approver">تصویب‌کننده</option></select>}
                 </div></td></tr> })}
           </tbody></table></div>

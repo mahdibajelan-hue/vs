@@ -115,3 +115,4 @@ supabase/usermgmt/005_single_arbiter.sql
 supabase/usermgmt/006_issues_risk_from_positions.sql
 supabase/usermgmt/007_phase2_rest.sql
 supabase/usermgmt/008_person_file.sql
+supabase/usermgmt/009_module_role_guard.sql
