@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { addDays } from '../../execution/lib/periods'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
-import { useEpcStore } from '../../execution/store/useEpcStore'
+import { useStreamDocs } from '../lib/stream'
 import { KpiCard } from '../../finance/components/fn'
 import { fa } from '../../execution/components/common'
 import { COURT_COLOR, COURT_LABEL_FA, TASK_KIND_LABEL_FA, buildEngTasks, courtOf, type TaskKind } from '../lib/roles'
@@ -12,9 +12,9 @@ import { LensBar, useLens } from '../components/LensBar'
 
 /** «کارهای من»: the documents whose next move belongs to the viewer's role — with the allowed moves right on the card (the database re-checks the role). */
 export function EngMyTasks({ m, projectId }: { m: EpcModel; projectId: string }) {
-  const epc = useEpcStore()
+  const streamDocs = useStreamDocs()
   const { lens, setLens, canSwitch, real } = useLens(projectId)
-  const docs = epc.engDocs.filter((x) => x.projectId === projectId)
+  const docs = streamDocs.filter((x) => x.projectId === projectId)
   const blocked = useMemo(() => new Set(m.impacts.filter((i) => i.state !== 'ok' && i.state !== 'restricted' && (!i.needDate || i.needDate <= addDays(m.today, 21))).map((i) => i.docId)), [m.impacts, m.today])
   const tasks = useMemo(() => buildEngTasks(docs, lens, m.today, blocked), [docs, lens, m.today, blocked])
   const [kind, setKind] = useState<TaskKind | 'all'>('all')

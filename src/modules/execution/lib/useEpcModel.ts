@@ -20,13 +20,14 @@ import { addDays, weekOf } from './periods'
 export interface ActivityInsight { activityId: string; remaining: number; cum: number; base: number; prod: ProductivityResult; forecast: ActivityForecast; readiness: ActivityReadiness; logs: CrewLog[]; exec: ReadyOut; impacts: Impact[]; /** reasons that stop the execution engine from proposing more capacity */ capBlockers: string[] }
 
 /** All derived EPC-control figures for one project: productivity, forecast, readiness, ledger, alerts, metric totals. Everything is computed from stored data; nothing is predicted by a language model. */
-export function useEpcModel(projectId: string | null) {
+export function useEpcModel(projectId: string | null, stream: 'detail' | 'basic' = 'detail') {
   const ex = useExecutionModel(projectId)
   const epc = useEpcStore()
   const mat = useMaterialModel(projectId)
   const emp = useExecutionStore((s) => s.lines) // re-run when lines change (employer fields live on lines)
   return useMemo(() => {
     const pid = projectId ?? ''
+    const src = stream === 'basic' ? epc.basicDocs : epc.engDocs
     const set = epcSettings(ex.settings as unknown as Record<string, unknown>)
     const today = ex.today
     const employer = set.employerStep === 'binding' ? 'binding' : 'off'
@@ -39,12 +40,12 @@ export function useEpcModel(projectId: string | null) {
       const l: CrewLog = { date: r.reportDate, activityId: c.activityId, crew: c.crewName || 'اکیپ', composition: c.composition, usefulHours: c.usefulHours, idleHours: c.idleHours, outputQty: c.outputQty, limit: typeof c.conditions?.limit === 'string' ? c.conditions.limit : undefined, approved: r.status === 'approved' }
       const a = logsByAct.get(c.activityId); if (a) a.push(l); else logsByAct.set(c.activityId, [l])
     }
-    const docs = new Map<string, EngDoc>(epc.engDocs.filter((d) => d.projectId === pid).map((d) => [d.id, { id: d.id, docNo: d.docNo, title: d.title, rev: d.rev, status: d.status, restrictionNote: d.restrictionNote, dueDate: d.dueDate }]))
+    const docs = new Map<string, EngDoc>(src.filter((d) => d.projectId === pid).map((d) => [d.id, { id: d.id, docNo: d.docNo, title: d.title, rev: d.rev, status: d.status, restrictionNote: d.restrictionNote, dueDate: d.dueDate }]))
     const supply = new Map<string, SupplyState>()
     for (const [id, p] of mat.positions) supply.set(id, { id, onSite: p.onHand, required: Math.max(0, p.requiredQty - p.netConsumed) })
     const prereqs: Prereq[] = epc.prereqs.filter((p) => p.projectId === pid).map((p) => ({ id: p.id, activityId: p.activityId, kind: p.kind, title: p.title, refType: p.refType, refId: p.refId, status: p.status, neededDate: p.neededDate, readyDate: p.readyDate }))
     const rules = engRulesOf(ex.settings as { engCredits?: { first: number; later: number; noted: number; approved: number } })
-    const engDocs: Doc[] = engDocsOf(epc.engDocs, pid)
+    const engDocs: Doc[] = engDocsOf(src, pid)
     const docById = new Map(engDocs.map((d) => [d.id, d]))
     const docFc = new Map<string, DocForecast>(engDocs.map((d) => [d.id, forecastDoc(d, engDocs, today, rules)]))
     const dlinks: DocLink[] = epc.docLinks.filter((l) => l.projectId === pid).map((l) => ({ id: l.id, docId: l.docId, activityId: l.activityId, front: l.front, needKind: l.needKind, needDate: l.needDate, minStatus: l.minStatus, allowRestricted: l.allowRestricted, altActivityId: l.altActivityId }))
@@ -113,6 +114,6 @@ export function useEpcModel(projectId: string | null) {
       return { basis: observed > 0 && observed === Object.keys(composition).length ? 'observed' : 'assumed', state: { activityId, title: a.title, unit: a.unit, remainingQty: i.remaining, plannedEnd: a.plannedEnd, rate: i.prod.rates.perCrewDay, rateSd: i.prod.rates.sd, composition, elasticity: elas, constraints: o.constraints ?? [], blockers: i.capBlockers, frontsAvailable: o.frontsAvailable ?? 1 } }
     }
     return { ex, set, today, rules, eng, engDocs, docById, docFc, dlinks, impacts, floats, insights, ledger, alerts, metrics, spi, ppcLast, scenarioParams, stateFor, docs, supply, prereqs, cum, tick: emp.length }
-  }, [ex, epc.crewLogs, epc.engDocs, epc.docLinks, epc.deps, epc.prereqs, epc.lookahead, epc.measurements, mat.positions, projectId, emp.length])
+  }, [ex, epc.crewLogs, epc.engDocs, epc.basicDocs, stream, epc.docLinks, epc.deps, epc.prereqs, epc.lookahead, epc.measurements, mat.positions, projectId, emp.length])
 }
 export type EpcModel = ReturnType<typeof useEpcModel>

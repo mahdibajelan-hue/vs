@@ -10,6 +10,10 @@ export interface Doc {
   plannedPrepared: string | null; plannedApproved: string | null; actualPrepared: string | null; actualApproved: string | null; status: DocStatus
   /** the issue / review history; when present the progress credit comes from it */
   cycles?: Cycle[]
+  /** basic design: full (Approved) credit needs the electronic copy stamped AFD; until then the credit stays at `noted` */
+  afdRequired?: boolean
+  /** the date the AFD copy in force was uploaded */
+  afdOn?: string | null
 }
 export interface DocLink { id: string; docId: string; activityId: string; front: string; needKind: 'start' | 'continue'; needDate: string | null; minStatus: 'issued' | 'approved'; allowRestricted: boolean; altActivityId: string | null }
 
@@ -40,6 +44,10 @@ export const DEFAULT_ENG_RULES: EngRules = { prepWeight: 0.6, approveWeight: 0.4
  * status and dates decide: approved → `approved`, approved with restriction → `noted`, prepared → `first`.
  */
 export function creditAt(d: Doc, asOf: string, c: EngCredits = DEFAULT_ENG_CREDITS): number {
+  const v = rawCreditAt(d, asOf, c)
+  return d.afdRequired && v >= c.approved && !(d.afdOn && d.afdOn <= asOf) ? Math.min(v, c.noted) : v
+}
+function rawCreditAt(d: Doc, asOf: string, c: EngCredits): number {
   if (d.cycles && d.cycles.length) {
     let subs = 0, credit = 0
     for (const x of [...d.cycles].sort((a, b) => a.seq - b.seq)) {

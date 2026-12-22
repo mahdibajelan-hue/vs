@@ -3,6 +3,7 @@ import { Archive, BookmarkPlus, CheckCircle2, CopyCheck, Library, Loader2, X, XC
 import { supabase } from '../../../lib/supabaseClient'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
 import { useEpcStore } from '../../execution/store/useEpcStore'
+import { useStreamDocs } from '../lib/stream'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { jalaliText } from '../../execution/lib/periods'
@@ -37,7 +38,8 @@ export function LinkTemplates({ m, projectId, can }: { m: EpcModel; projectId: s
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [filter, setFilter] = useState<'all' | 'new' | 'missing'>('all')
 
-  const docs = useMemo(() => epc.engDocs.filter((x) => x.projectId === projectId && x.status !== 'superseded'), [epc.engDocs, projectId])
+  const streamDocs = useStreamDocs()
+  const docs = useMemo(() => streamDocs.filter((x) => x.projectId === projectId && x.status !== 'superseded'), [streamDocs, projectId])
   const acts = useMemo(() => m.ex.activities.filter((a) => a.active).map((a) => ({ id: a.id, itemNo: a.itemNo, title: a.title, plannedStart: a.plannedStart, spec: a.spec, rowNo: a.rowNo })), [m.ex.activities])
   const links = useMemo(() => epc.docLinks.filter((l) => l.projectId === projectId), [epc.docLinks, projectId])
 

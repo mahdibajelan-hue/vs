@@ -22,7 +22,7 @@ const isLevel = (v: unknown): v is Level => typeof v === 'string' && (LEVELS as 
 
 /** the modules in the order people think of them; «دفاتر» (open to all) and «مدیریت کاربران» (admins) are not in the table */
 const GROUPS: { title: string; keys: string[] }[] = [
-  { title: 'مهندسی و اجرا', keys: ['engineering', 'execution', 'material', 'landacq'] },
+  { title: 'مهندسی و اجرا', keys: ['basicdesign', 'engineering', 'execution', 'material', 'landacq'] },
   { title: 'برنامه و کنترل', keys: ['scheduling', 'change', 'issues', 'risk', 'reporting', 'stagegate'] },
   { title: 'قرارداد و مالی', keys: ['statements', 'finance', 'estimator', 'delivery'] },
   { title: 'کیفیت و راه‌اندازی', keys: ['weldqc', 'testing', 'stationpiping', 'pipepulse', 'pssr'] },

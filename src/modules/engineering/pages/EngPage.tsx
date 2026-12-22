@@ -22,9 +22,11 @@ import { readSheetRows } from '../lib/readRows'
 import { COURT_LABEL_FA, courtOf } from '../lib/roles'
 import { canonDiscipline } from '../lib/disciplines'
 import { DocTable } from '../components/DocTable'
+import { AfdLibrary } from '../components/AfdLibrary'
 import { LinkTemplates } from '../components/LinkTemplates'
 import { useLens } from '../components/LensBar'
 import { ENG_STATUS_LABEL_FA, type EngDocRow } from '../../execution/epcTypes'
+import { useEngStream, useStreamDocs } from '../lib/stream'
 
 const READY_FA = { ready: 'آماده', ready_with_restrictions: 'آماده با محدودیت', not_ready: 'غیرآماده' } as const
 const READY_TONE = { ready: 'good', ready_with_restrictions: 'warn', not_ready: 'bad' } as const
@@ -33,7 +35,8 @@ const d = (x: string | null) => (x ? jalaliText(x) : '—')
 /** Engineering progress & execution readiness. Scope: register, dates, weights, links to activities, readiness and schedule impact — no files, revisions or correspondence. */
 export function EngPage(p: { projectId: string; sub: string }) { return <EpcGate><Inner {...p} /></EpcGate> }
 function Inner({ projectId, sub }: { projectId: string; sub: string }) {
-  const m = useEpcModel(projectId)
+  const stream = useEngStream()
+  const m = useEpcModel(projectId, stream)
   const can = useExecutionStore((s) => s.can(projectId, 'edit_activities'))
   if (sub === 'register') return <Register m={m} projectId={projectId} can={can} />
   if (sub === 'links') return <Links m={m} projectId={projectId} can={can} />
@@ -47,7 +50,9 @@ function Inner({ projectId, sub }: { projectId: string; sub: string }) {
 const EMPTY = { docNo: '', title: '', discipline: '', contract: '', preparer: '', approver: '', rev: '', weight: 1, plannedPrepared: '', plannedApproved: '', critical: false }
 function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: boolean }) {
   const epc = useEpcStore()
-  const docs = epc.engDocs.filter((x) => x.projectId === projectId)
+  const stream = useEngStream()
+  const allDocs = useStreamDocs()
+  const docs = allDocs.filter((x) => x.projectId === projectId)
   const [f, setF] = useState(EMPTY)
   const [flt, setFlt] = useState({ disc: '', st: '', phase: '', cat: '', court: '', q: '' })
   const [mdl, setMdl] = useState<{ res: MdlResult; file: string } | null>(null)
@@ -72,14 +77,14 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
     let ok = 0
     for (const r of rows) {
       const no = String(pick(r, 'شناسه', 'شماره مدرک', 'doc_no', 'document no', 'کد')).trim(); if (!no) continue
-      const okSave = await epc.saveEngDoc({ projectId, docNo: no, rev: String(pick(r, 'rev', 'ویرایش')), title: String(pick(r, 'عنوان', 'title')), discipline: canonDiscipline(String(pick(r, 'رشته', 'discipline', 'دیسیپلین', 'دسته', 'دسته‌بندی', 'category')), no), contract: String(pick(r, 'پیمان', 'contract')), preparer: String(pick(r, 'مسئول تهیه', 'preparer')), approver: String(pick(r, 'مسئول تأیید', 'approver')), weight: Number(pick(r, 'وزن', 'weight')) || 1 })
+      const okSave = await epc.saveEngDoc({ projectId, docNo: no, rev: String(pick(r, 'rev', 'ویرایش')), title: String(pick(r, 'عنوان', 'title')), discipline: canonDiscipline(String(pick(r, 'رشته', 'discipline', 'دیسیپلین', 'دسته', 'دسته‌بندی', 'category')), no), contract: String(pick(r, 'پیمان', 'contract')), preparer: String(pick(r, 'مسئول تهیه', 'preparer')), approver: String(pick(r, 'مسئول تأیید', 'approver')), weight: Number(pick(r, 'وزن', 'weight')) || 1, stream })
       if (okSave) ok++; else break
     }
     setMsg(`${fa(ok)} مدرک وارد شد.`)
   }
   const commitMdl = async () => {
     if (!mdl) return
-    const n = await epc.saveEngDocsBulk(mdl.res.docs.map((x) => ({ projectId, docNo: x.docNo, title: x.title, discipline: x.discipline, category: x.category, phase: x.phase, targetIssue: x.targetIssue, price: x.price, weight: x.weight })))
+    const n = await epc.saveEngDocsBulk(mdl.res.docs.map((x) => ({ projectId, docNo: x.docNo, title: x.title, discipline: x.discipline, category: x.category, phase: x.phase, targetIssue: x.targetIssue, price: x.price, weight: x.weight, stream })))
     setMsg(`${fa(n)} مدرک از فهرست MDL وارد/به‌روز شد (وضعیت و تاریخ مدارک موجود دست‌نخورده ماند).`); setMdl(null)
   }
   return (
@@ -103,7 +108,7 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
         <label className="ex-lab">تهیه (برنامه)<JalaliDateInput value={f.plannedPrepared} onChange={(x) => setF({ ...f, plannedPrepared: x })} /></label>
         <label className="ex-lab">تأیید (برنامه)<JalaliDateInput value={f.plannedApproved} onChange={(x) => setF({ ...f, plannedApproved: x })} /></label>
         <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}><input type="checkbox" checked={f.critical} onChange={(e) => setF({ ...f, critical: e.target.checked })} /> بحرانی</label>
-        <button className="im-btn im-btn-primary im-btn-sm" disabled={!f.docNo.trim()} onClick={() => void epc.saveEngDoc({ projectId, ...f, discipline: canonDiscipline(f.discipline, f.docNo), plannedPrepared: f.plannedPrepared || null, plannedApproved: f.plannedApproved || null }).then((ok) => ok && setF(EMPTY))}><Plus size={13} /> مدرک</button>
+        <button className="im-btn im-btn-primary im-btn-sm" disabled={!f.docNo.trim()} onClick={() => void epc.saveEngDoc({ projectId, ...f, stream, discipline: canonDiscipline(f.discipline, f.docNo), plannedPrepared: f.plannedPrepared || null, plannedApproved: f.plannedApproved || null }).then((ok) => ok && setF(EMPTY))}><Plus size={13} /> مدرک</button>
       </div>}
       <input ref={ref} type="file" accept=".xlsx,.xls" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) void importFile(x); e.target.value = '' }} />
       {mdl && (
@@ -127,6 +132,7 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
         <select value={flt.st} onChange={(e) => setFlt({ ...flt, st: e.target.value })} aria-label="وضعیت"><option value="">همهٔ وضعیت‌ها</option>{Object.entries(ENG_STATUS_LABEL_FA).filter(([k]) => k !== 'pending_approval').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <select value={flt.court} onChange={(e) => setFlt({ ...flt, court: e.target.value })} aria-label="توپ دست"><option value="">همهٔ طرف‌ها</option>{(['contractor', 'consultant', 'done'] as const).map((c) => <option key={c} value={c}>{COURT_LABEL_FA[c]}</option>)}</select>
       </div>}
+      {stream === 'detail' && <AfdLibrary projectId={projectId} />}
       <DocTable docs={shown} all={docs} m={m} can={can} lens={lens} projectId={projectId} total={total} upd={upd} />
     </div>
   )
@@ -134,7 +140,8 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
 
 function Links({ m, projectId, can }: { m: EpcModel; projectId: string; can: boolean }) {
   const epc = useEpcStore()
-  const docs = epc.engDocs.filter((x) => x.projectId === projectId)
+  const allDocs = useStreamDocs()
+  const docs = allDocs.filter((x) => x.projectId === projectId)
   const acts = m.ex.activities.filter((a) => a.active && a.approval === 'approved')
   const [f, setF] = useState({ docId: '', activityId: '', front: '', needKind: 'start' as 'start' | 'continue', needDate: '', minStatus: 'approved' as 'issued' | 'approved', allowRestricted: false, altActivityId: '' })
   const links = epc.docLinks.filter((l) => l.projectId === projectId)
@@ -165,6 +172,7 @@ function Links({ m, projectId, can }: { m: EpcModel; projectId: string; can: boo
 
 function ImpactView({ m, projectId }: { m: EpcModel; projectId: string }) {
   const epc = useEpcStore()
+  const allDocs = useStreamDocs()
   const canRaise = useExecutionStore((s) => s.can(projectId, 'raise'))
   const [raised, setRaised] = useState<Map<string, string>>(new Map())
   const [note, setNote] = useState('')
@@ -175,7 +183,7 @@ function ImpactView({ m, projectId }: { m: EpcModel; projectId: string }) {
     const doc = m.docById.get(im.docId); if (!doc) return
     const a = m.ex.actById.get(im.activityId)
     const text = `${target === 'issue' ? 'عدم آمادگی' : 'خطر تأخیر'} مدرک ${doc.code}${doc.title ? ` (${doc.title})` : ''} برای فعالیت «${a?.title}»`
-    const desc = `مدرک ${doc.code} باید تا ${im.needDate ?? '—'} به وضعیت لازم برسد.${m.docFc.get(doc.id)?.expectedApproval ? ` تاریخ پیش‌بینی تأیید: ${m.docFc.get(doc.id)!.expectedApproval}.` : ''} اثر محاسبه‌شده بر شروع فعالیت: ${im.startSlipDays ?? 'نامشخص'} روز؛ بر تکمیل پروژه: ${im.projectSlipDays ?? 'نامشخص'} روز.\nمسئول تهیه: ${doc.discipline ? '' : ''}${epc.engDocs.find((x) => x.id === doc.id)?.preparer || '—'}؛ مسئول تأیید: ${epc.engDocs.find((x) => x.id === doc.id)?.approver || '—'}.${note ? `\nاقدام اصلاحی: ${note}` : ''}`
+    const desc = `مدرک ${doc.code} باید تا ${im.needDate ?? '—'} به وضعیت لازم برسد.${m.docFc.get(doc.id)?.expectedApproval ? ` تاریخ پیش‌بینی تأیید: ${m.docFc.get(doc.id)!.expectedApproval}.` : ''} اثر محاسبه‌شده بر شروع فعالیت: ${im.startSlipDays ?? 'نامشخص'} روز؛ بر تکمیل پروژه: ${im.projectSlipDays ?? 'نامشخص'} روز.\nمسئول تهیه: ${doc.discipline ? '' : ''}${allDocs.find((x) => x.id === doc.id)?.preparer || '—'}؛ مسئول تأیید: ${allDocs.find((x) => x.id === doc.id)?.approver || '—'}.${note ? `\nاقدام اصلاحی: ${note}` : ''}`
     const r = await epc.raiseDoc({ projectId, docId: doc.id, target, title: text, description: desc, severity: (im.projectSlipDays ?? 0) > 14 ? 'critical' : 'high', impactDays: im.projectSlipDays ?? im.startSlipDays, front: a?.front })
     if (r) setRaised((x) => new Map(x).set(`${doc.id}:${target}`, r.existing ? 'به‌روزرسانی شد' : 'ایجاد شد'))
   }
