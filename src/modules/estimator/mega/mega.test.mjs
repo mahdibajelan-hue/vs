@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { calculate, newComponent, DEFAULT_INPUTS, priceAll, lerp } from './engine.ts'
 import { feasibility, DEFAULT_FIN, tornado, irrOf, npvOf } from './feasibility.ts'
 import { CH1, CH3, CH5_CPF, CH8, band, CH7, tankUsd } from './guide.ts'
-import { ch5Detail, flareSize } from './detail.ts'
+import { ch5Detail, flareSize, tankDetail } from './detail.ts'
+import { CH2 } from './guide.ts'
 
 const mk = (k, p = {}, count = 1) => { const c = newComponent(k); Object.assign(c.p, p); c.count = count; return c }
 const at = (inp) => ({ ...DEFAULT_INPUTS, usdEscPct: 0, rialEscPct: 0, ...inp })
@@ -88,4 +89,21 @@ const fs = flareSize(50); assert.ok(fs.dIn > 17 && fs.dIn < 19.5, `flare ${fs.dI
 const ps = one(mk('pumpStation', { kbpd: 150, headBar: 60, pumps: '3' }))
 const psSum = ps.details.filter((d) => d.tone === 'sum').at(-1).usd
 near(psSum, ps.unitCost, 1e-9)
+// ── chapter 1: pipe line of a 42 in STD onshore line = table 1-4 (372,795 $/km); parts add up to the line
+const pl = one(mk('pipelineOnshore', { sizeIn: '42', wall: 'STD', lengthKm: 10 }))
+near(pl.details.find((d) => d.label === 'لوله').usd / 10, 372795, 0.002)
+const goodsSum = pl.details.filter((d) => d.tone !== 'sum' && d.tone !== 'info' && d.label !== 'اجرا' && !d.label.startsWith('مهندسی') && !d.label.startsWith('تست')).reduce((a, d) => a + d.usd, 0)
+near(goodsSum, pl.details.find((d) => d.label === 'جمع کالا').usd, 1e-9)
+// ── chapter 2: tanks rebuilt from plate weights = table 2-7
+const tk = (kb, roof, steel) => tankDetail(CH2, kb, roof, steel, 1).find((d) => d.label === 'جمع بازسازی‌شده از اجزا').usd
+near(tk(140, 'floating', 'A537'), 2290748); near(tk(1365, 'fixed', 'A537'), 12322987); near(tk(500, 'floating', 'A516'), 5319044)
+// ── every unit's last subtotal is the unit's own figure
+const kinds = [['platform', {}], ['pipelineOnshore', { rocky: true, nace: true }], ['pipelineOffshore', { lengthKm: 8 }], ['tanks', { nace: true }], ['pumpStation', {}], ['compressorStation', { sour: true }],
+  ['road', { freeway: true }], ['bridge', {}], ['tunnel', {}], ['building', {}], ['shed', {}], ['wellPad', {}], ['telecom', { lengthKm: 100 }], ['well', {}]]
+for (const [k, prm] of kinds) {
+  const x = one(mk(k, prm), { regionFactor: 1.2 })
+  assert.ok(x.details?.length, `${k} has details`)
+  const last = x.details.filter((d) => d.tone === 'sum').at(-1)
+  near(last.usd, x.unitCost, 1e-6)
+}
 console.log('mega estimator: ok')

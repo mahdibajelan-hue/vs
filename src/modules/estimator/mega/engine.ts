@@ -8,7 +8,7 @@
  * ------------------------------------------------------------------------------------------------------------------- */
 import { simulateRisk, type RiskResult } from '../lib/risk'
 import type { EstMaturity, EstSectionResult } from '../types'
-import { ch5Detail, type Detail } from './detail'
+import { ch5Detail, offshoreDetail, onshoreDetail, tankDetail, type Detail } from './detail'
 import {
   band, CH1, CH1_OFFSHORE, CH1_ONSHORE_CORRECTIONS, CH2, CH3, CH4, CH4_GAS, CH5, CH5_CPF, CH5_DESALT, CH7, CH8, tankUsd, type Ref,
 } from './guide'
@@ -257,6 +257,8 @@ const str = (p: Params, k: string, d = '') => (p[k] == null ? d : String(p[k]))
 const bool = (p: Params, k: string) => p[k] === true || p[k] === 'true'
 const fa = (n: number) => Math.round(n).toLocaleString('fa-IR')
 const fa1 = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 1 })
+/** a factor as the guide writes it (up to four decimals) */
+const faF = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 4 })
 
 /** linear interpolation over sorted x (clamped at the ends) */
 export function lerp(xs: number[], ys: number[], x: number): number {
@@ -276,12 +278,12 @@ function grid(tab: number[][][], bpds: number[], psis: number[], gors: number[],
 const sizeIdx = (s: number) => { const i = CH1.sizesIn.indexOf(s); return i >= 0 ? i : CH1.sizesIn.findIndex((x) => x >= s) }
 
 /** a unit whose main block is priced and the rest follows the guide's cost-composition shares */
-function splitDetails(total: number, main: [string, string, number, Detail['tone']][], shares: [string, number][], ref: Ref, mainShare: string, extra = 0): Detail[] {
+function splitDetails(total: number, main: [string, string, number, Detail['tone'], Ref?][], shares: [string, number][], ref: Ref, mainShare: string, extra = 0): Detail[] {
   const mainSum = main.reduce((a, m) => a + m[2], 0)
   return [
-    ...main.map(([label, basis, usd, tone]) => ({ label, basis, usd, ref, tone })),
+    ...main.map(([label, basis, usd, tone, r]) => ({ label, basis, usd, ref: r ?? ref, tone })),
     { label: `جمع بخش اصلی (${mainShare})`, basis: 'پایهٔ برآورد بقیهٔ بخش‌ها', usd: mainSum, ref, tone: 'sum' },
-    ...shares.filter(([, v]) => v > 0).map(([label, pctv]) => ({ label, basis: `${fa(pctv)}٪ کل`, usd: (total - extra) * pctv / 100, ref, tone: 'share' as const })),
+    ...shares.filter(([, v]) => v > 0).map(([label, pctv]) => ({ label, basis: `${fa1(pctv)}٪ کل`, usd: (total - extra) * pctv / 100, ref, tone: 'share' as const })),
     ...(extra ? [{ label: 'افزایش برای گاز ترش', basis: 'بخش‌های مکانیکی ۳۲٫۵٪ بیشتر', usd: extra, ref, tone: 'part' as const }] : []),
     { label: 'جمع یک واحد', basis: '', usd: total, tone: 'sum' },
   ]
@@ -336,6 +338,8 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
       const size = Number(str(p, 'sizeIn', '12')), i = sizeIdx(size), len = num(p, 'lengthKm')
       const wall = str(p, 'wall', 'STD')
       let perKm = 0, goodsShare = 0.7, ref: Ref
+      let baseRow: [number, number, number, number, number] | null = null
+      const xsWall = wall !== 'STD'
       if (offshore) {
         const row = CH1_OFFSHORE.totalKusdPerKm[wall] ?? CH1_OFFSHORE.totalKusdPerKm.STD
         perKm = row[i] * 1000; goodsShare = CH1_OFFSHORE.split.material / 100; ref = CH1_OFFSHORE.ref
@@ -351,14 +355,24 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         } else {
           const tab = wall === 'XS' || wall === '17.5' || wall === '20.6' || wall === '28.8' ? CH1.onshoreXsKusdPerKm : CH1.onshoreStdKusdPerKm
           if (wall !== 'STD' && wall !== 'XS') w.push('ضخامت‌های ویژه برای خشکی در راهنما نیست؛ از کلاس XS استفاده شد.')
-          const row = tab[i]; perKm = row[4] * 1000; goodsShare = row[0] / row[4]
+          const row = tab[i]; perKm = row[4] * 1000; goodsShare = row[0] / row[4]; baseRow = row as [number, number, number, number, number]
         }
         ref = CH1.onshoreRef
         if (bool(p, 'rocky')) perKm += perKm * (1 - goodsShare) * 0.9 * (CH1_ONSHORE_CORRECTIONS.rockyConstructionPct / 100)
         if (bool(p, 'seamless')) perKm += perKm * goodsShare * 0.5 * (CH1_ONSHORE_CORRECTIONS.seamlessPipePct / 100)
       }
+      const beforeNace = perKm
       if (bool(p, 'nace')) perKm += perKm * goodsShare * (size < 22 ? 0.10 : 0.275)
+      const offRow = offshore ? (CH1_OFFSHORE.totalKusdPerKm[wall] ?? CH1_OFFSHORE.totalKusdPerKm.STD)[i] * 1000 : 0
+      const details: Detail[] = offshore
+        ? offshoreDetail(len, offRow / 1000, CH1_OFFSHORE.split as unknown as Record<string, number>, size, xsWall)
+        : onshoreDetail(size, xsWall, len, baseRow, perKm / 1000)
+      if (offshore && beforeNace > offRow) details.push({ label: 'افزایش خط کوتاه', basis: len < 10 ? 'کمتر از ۱۰ کیلومتر: ۳۰٪' : '۱۰ تا ۲۵ کیلومتر: ۱۵٪', usd: (beforeNace - offRow) * len, ref: { chapter: 1, table: '۱-۱۸', page: 20 }, tone: 'part' })
+      if (!offshore && baseRow && beforeNace > baseRow[4] * 1000) details.push({ label: 'ضرایب اصلاح', basis: [bool(p, 'rocky') ? 'زمین سنگی: ۲۵٪ اجرا' : '', bool(p, 'seamless') ? 'لوله بدون درز: ۱۰٪ لوله' : ''].filter(Boolean).join('، '), usd: (beforeNace - baseRow[4] * 1000) * len, ref: { chapter: 1, table: '۱-۹', page: 11 }, tone: 'part' })
+      if (perKm > beforeNace) details.push({ label: 'لوله و اتصالات NACE (سرویس ترش)', basis: `${size < 22 ? '۱۰٪' : '۲۵ تا ۳۰٪'} کالا`, usd: (perKm - beforeNace) * len, ref: { chapter: 1, table: offshore ? '۱-۱۸' : '۱-۹', page: offshore ? 20 : 11 }, tone: 'part' })
+      details.push({ label: 'جمع خط', basis: `${fa1(perKm / 1000)} هزار دلار بر کیلومتر × ${fa1(len)} کیلومتر`, usd: perKm * len, tone: 'sum' })
       return {
+        details,
         unitCost: perKm * len, currency: 'USD', priceYear: CH1.edition.gregorian,
         parts: { goods: goodsShare, works: 1 - goodsShare - 0.03, em: 0.025, other: 0.005 },
         method: `${offshore ? 'دریایی' : 'خشکی'} ${size} اینچ، ${wall}: ${fa(perKm / 1000)} هزار دلار بر کیلومتر × ${fa(len)} کیلومتر`, ref, warnings: w,
@@ -425,11 +439,14 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         parts: { goods: (s.rotary + s.fixed + s.piping + s.electrical + s.instrument + s.fireSafety) / 100, works: s.construction / 100, em: s.em / 100, other: 0 },
         method: `${units} الکتروپمپ (${arr.n} در کار + ${arr.standby} یدک)، هر کدام ${fa(perPumpKbpd)} هزار بشکه و ${fa(head)} بار، موتور حدود ${fa(hp)} اسب؛ تجهیزات دوار ۲۵٫۵٪ کل ایستگاه`,
         ref: CH4.pumpStationRef, warnings: w,
-        details: splitDetails(total, [
-          ['پمپ‌ها', `${fa(units)} دستگاه × ${fa(pumpUsd)} دلار (هر کدام ${fa(perPumpKbpd)} هزار بشکه، ${fa(head)} بار)`, units * pumpUsd, 'part'],
-          ['الکتروموتورها', `${fa(units)} × ${fa(motorUsd)} دلار (${str(p, 'motor', 'tefc').toUpperCase()}، حدود ${fa(hp)} اسب، ۵۰ هرتز)`, units * motorUsd, 'part'],
-          ['ضرایب نصب و لجستیک', `× ${CH4.installFactor} نصب × ${f1} حمل و بازرگانی${disc < 1 ? ' × ۰٫۷ تأمین داخلی/شرق آسیا' : ''}`, rotary - units * (pumpUsd + motorUsd), 'part'],
-        ], [['تجهیزات ثابت', s.fixed], ['پایپینگ', s.piping], ['برق', s.electrical], ['ابزار دقیق', s.instrument], ['ایمنی و آتش‌نشانی', s.fireSafety], ['اجرا', s.construction], ['مهندسی و مدیریت', s.em]], CH4.pumpStationRef, `${fa1(s.rotary)}٪ ایستگاه`),
+        details: [
+          { label: 'توان هیدرولیکی هر پمپ', basis: `Q × Δp = ${fa1(perPumpKbpd)} هزار بشکه در روز (${fa1(perPumpKbpd * 0.00184 * 3600)} مترمکعب در ساعت) × ${fa(head)} بار ≈ ${fa(hydKw)} کیلووات`, ref: { chapter: 4, table: 'رابطهٔ ۱', page: 5 }, tone: 'info' as const },
+          { label: 'توان محرک', basis: `${fa(hydKw)} ÷ (راندمان پمپ ${faF(CH4.pumpEff)} × محرک ${faF(CH4.driverEff)}) × ضریب API ${faF(CH4.apiFactor)} × ضریب دما ${faF(CH4.tempFactor)} ≈ ${fa(driverKw)} کیلووات (${fa(hp)} اسب)`, ref: { chapter: 4, table: 'رابطهٔ ۳', page: 5 }, tone: 'info' as const },
+          ...splitDetails(total, [
+          ['پمپ‌ها', `${fa(units)} دستگاه × ${fa(pumpUsd)} دلار (هر کدام ${fa(perPumpKbpd)} هزار بشکه، ${fa(head)} بار)`, units * pumpUsd, 'part', CH4.pumpPrice.ref],
+          ['الکتروموتورها', `${fa(units)} × ${fa(motorUsd)} دلار (${str(p, 'motor', 'tefc').toUpperCase()}، حدود ${fa(hp)} اسب، ۵۰ هرتز با ضریب ${faF(CH4.hz50Factor)})`, units * motorUsd, 'part', CH4.motorUsd.ref],
+          ['ضرایب نصب و لجستیک', `× ${faF(CH4.installFactor)} نصب (اسکید، کوپلینگ) × ${faF(f1)} حمل و بازرگانی${disc < 1 ? ' × ۰٫۷ تأمین داخلی/شرق آسیا' : ''}`, rotary - units * (pumpUsd + motorUsd), 'part', { chapter: 4, table: 'رابطهٔ ۷', page: 12 }],
+        ], [['تجهیزات ثابت', s.fixed], ['پایپینگ', s.piping], ['برق', s.electrical], ['ابزار دقیق', s.instrument], ['ایمنی و آتش‌نشانی', s.fireSafety], ['اجرا', s.construction], ['مهندسی و مدیریت', s.em]], CH4.pumpStationRef, `${fa1(s.rotary)}٪ ایستگاه`)],
       }
     }
     case 'compressorStation': {
@@ -464,11 +481,14 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         parts: { goods: (s.rotary + s.fixed + s.piping + s.electrical + s.instrument + s.fireSafety) / 100, works: s.construction / 100, em: s.em / 100, other: 0 },
         method: `توان کل کمپرسورها ${fa(shaftMw)} مگاوات (رابطهٔ آیزنتروپیک، k=۱٫۳، راندمان ۷۰٪)؛ ${units} واحد در کار + ۱ یدک، ${driver}؛ تجهیزات دوار ۴۰٪ کل ایستگاه`,
         ref: g.stationRef, warnings: w,
-        details: splitDetails(total, [
-          ['کمپرسورها', `${fa(units + 1)} دستگاه × ${fa(compUsd * disc)} دلار (هر کدام حدود ${fa1(perUnitMw)} مگاوات)`, (units + 1) * compUsd * disc, 'part'],
-          ['محرک‌ها', `${fa(units + 1)} × ${fa(driverUsd)} دلار (${driver})`, (units + 1) * driverUsd, 'part'],
-          ['ضرایب نصب و لجستیک', `× ${g.installFactor} نصب × ${g.logisticsFactor} حمل و بازرگانی`, rotary - (units + 1) * (compUsd * disc + driverUsd), 'part'],
-        ], [['تجهیزات ثابت', s.fixed], ['پایپینگ', s.piping], ['برق', s.electrical], ['ابزار دقیق', s.instrument], ['ایمنی و آتش‌نشانی', s.fireSafety], ['اجرا', s.construction], ['مهندسی و مدیریت', s.em]], g.stationRef, `${fa1(s.rotary)}٪ ایستگاه`, bool(p, 'sour') ? total - rotary / (s.rotary / 100) : 0),
+        details: [
+          { label: 'شرایط گاز', basis: `${fa1(num(p, 'mmscmd'))} میلیون مترمکعب در روز؛ ورودی ${fa(num(p, 'p1Bar', 45))} بار، خروجی ${fa(num(p, 'p2Bar', 75))} بار؛ نسبت تراکم ${fa1(p2 / p1)}`, tone: 'info' as const },
+          { label: 'توان کمپرسورها', basis: `P = k/(k−1)·p₁·Q₁·[(p₂/p₁)^((k−1)/k) − 1] ÷ راندمان ${faF(g.compressorEff)}، با k=${faF(g.k)}: حدود ${fa1(shaftMw)} مگاوات؛ هر واحد ${fa1(perUnitMw)} مگاوات`, ref: { chapter: 4, table: 'روابط ۹ و ۱۰', page: 17 }, tone: 'info' as const },
+          ...splitDetails(total, [
+          ['کمپرسورها', `${fa(units + 1)} دستگاه × ${fa(compUsd * disc)} دلار (هر کدام حدود ${fa1(perUnitMw)} مگاوات)`, (units + 1) * compUsd * disc, 'part', g.compressorRef],
+          ['محرک‌ها', `${fa(units + 1)} × ${fa(driverUsd)} دلار (${driver})`, (units + 1) * driverUsd, 'part', driverOutMw <= g.motorLimitMw ? CH4.motorUsd.ref : g.turbineRef],
+          ['ضرایب نصب و لجستیک', `× ${faF(g.installFactor)} نصب × ${faF(g.logisticsFactor)} حمل و بازرگانی`, rotary - (units + 1) * (compUsd * disc + driverUsd), 'part', { chapter: 4, table: 'رابطهٔ ۱۵', page: 21 }],
+        ], [['تجهیزات ثابت', s.fixed], ['پایپینگ', s.piping], ['برق', s.electrical], ['ابزار دقیق', s.instrument], ['ایمنی و آتش‌نشانی', s.fireSafety], ['اجرا', s.construction], ['مهندسی و مدیریت', s.em]], g.stationRef, `${fa1(s.rotary)}٪ ایستگاه`, bool(p, 'sour') ? total - rotary / (s.rotary / 100) : 0)],
       }
     }
     case 'tanks': {
@@ -476,31 +496,44 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
       let key = `${roof}${steel}` as keyof typeof CH2.totalUsd
       if (steel === 'A516' && kbbl > 500) { w.push('ورق A516 برای مخازن بالاتر از ۵۰۰ هزار بشکه در راهنما نیست؛ A537 به کار رفت.'); key = `${roof}A537` as keyof typeof CH2.totalUsd }
       let usd = tankUsd(key, kbbl)
+      const base = usd
       const goods = 0.635
-      if (bool(p, 'nace')) usd += usd * goods * 0.125
-      if (bool(p, 'rocky')) usd += usd * 0.31 * (CH2.corrections.rockyGroundWorksPct / 100)
+      const tDetails = tankDetail(CH2, kbbl, roof === 'fixed' ? 'fixed' : 'floating', key.endsWith('A516') ? 'A516' : 'A537', base)
+      if (bool(p, 'nace')) { const add = usd * goods * 0.125; usd += add; tDetails.push({ label: 'ورق NACE', basis: '۱۰ تا ۱۵٪ کالا', usd: add, ref: { chapter: 2, table: '۲-۸', page: 11 }, tone: 'part' }) }
+      if (bool(p, 'rocky')) { const add = usd * 0.31 * (CH2.corrections.rockyGroundWorksPct / 100); usd += add; tDetails.push({ label: 'زمین سنگی', basis: `${fa(CH2.corrections.rockyGroundWorksPct)}٪ هزینهٔ اجرا`, usd: add, ref: { chapter: 2, table: '۲-۸', page: 11 }, tone: 'part' }) }
+      tDetails.push({ label: 'جمع یک مخزن', basis: `جدول ۲-۷${usd > base ? ' با ضرایب اصلاح' : ''}`, usd, ref: CH2.totalRef, tone: 'sum' })
       if (kbbl < 140 || kbbl > 1365) w.push('ظرفیت خارج از محدودهٔ ۱۴۰ تا ۱۳۶۵ هزار بشکهٔ راهنماست؛ نرخ هر بشکه ثابت فرض شد.')
       return {
         unitCost: usd, currency: 'USD', priceYear: CH2.edition.gregorian,
         parts: { goods, works: 0.31, em: 0.05, other: 0.005 },
-        method: `مخزن ${roof === 'floating' ? 'سقف متحرک' : 'سقف ثابت'} ${fa(kbbl)} هزار بشکه، ورق ${steel} (جدول ۲-۷)`, ref: CH2.totalRef, warnings: w,
+        method: `مخزن ${roof === 'floating' ? 'سقف متحرک' : 'سقف ثابت'} ${fa(kbbl)} هزار بشکه، ورق ${steel} (جدول ۲-۷)`, ref: CH2.totalRef, warnings: w, details: tDetails,
       }
     }
     case 'road': {
       const t = str(p, 'terrain', 'plain') as keyof typeof CH8.roadRialPerM2
       const area = num(p, 'lengthKm') * 1000 * num(p, 'lanes', 2) * CH8.laneWidthM
       const rial = area * (CH8.roadRialPerM2[t] ?? CH8.roadRialPerM2.plain) * (bool(p, 'freeway') ? CH8.freewayFactor : 1)
-      return civil(rial, `${fa(area)} مترمربع جادهٔ آسفالته (${num(p, 'lanes', 2)} خط × ۳٫۶۵ متر)`, CH8.roadRef, w)
+      const rRate = CH8.roadRialPerM2[t] ?? CH8.roadRialPerM2.plain
+      return civil(rial, `${fa(area)} مترمربع جادهٔ آسفالته (${num(p, 'lanes', 2)} خط × ۳٫۶۵ متر)`, CH8.roadRef, w, [
+        { label: 'سطح جاده', basis: `${fa1(num(p, 'lengthKm'))} کیلومتر × ${fa(num(p, 'lanes', 2))} خط × ${CH8.laneWidthM} متر = ${fa(area)} مترمربع`, tone: 'info' },
+        { label: 'احداث جاده', basis: `${fa(area)} مترمربع × ${fa(rRate)} ریال (${t === 'plain' ? 'دشت' : t === 'foothill' ? 'کوهپایه' : 'کوهستان'}؛ زیرسازی، روسازی، آسفالت، ابنیهٔ فنی)`, usd: area * rRate, ref: CH8.roadRef, tone: 'part' },
+        ...(bool(p, 'freeway') ? [{ label: 'آزادراه', basis: `× ${CH8.freewayFactor}`, usd: area * rRate * (CH8.freewayFactor - 1), ref: CH8.roadRef, tone: 'part' as const }] : []),
+      ])
     }
     case 'bridge': {
       const area = num(p, 'lengthM') * num(p, 'widthM')
       const rate = CH8.bridgeRialPerM2[str(p, 'span', 'lt25One') as keyof typeof CH8.bridgeRialPerM2] ?? CH8.bridgeRialPerM2.lt25One
-      return civil(area * rate, `${fa(area)} مترمربع عرشهٔ پل × ${fa(rate)} ریال`, CH8.bridgeRef, w)
+      return civil(area * rate, `${fa(area)} مترمربع عرشهٔ پل × ${fa(rate)} ریال`, CH8.bridgeRef, w, [
+        { label: 'عرشهٔ پل', basis: `${fa(num(p, 'lengthM'))} متر × ${fa(num(p, 'widthM'))} متر = ${fa(area)} مترمربع × ${fa(rate)} ریال`, usd: area * rate, ref: CH8.bridgeRef, tone: 'part' },
+      ])
     }
     case 'tunnel': {
       const area = num(p, 'lengthM') * num(p, 'widthM')
       const rate = band(CH8.tunnelRialPerM2, num(p, 'rmr', 45))
-      return civil(area * rate, `${fa(area)} مترمربع تونل با RMR ${fa(num(p, 'rmr'))} × ${fa(rate)} ریال`, CH8.tunnelRef, w)
+      return civil(area * rate, `${fa(area)} مترمربع تونل با RMR ${fa(num(p, 'rmr'))} × ${fa(rate)} ریال`, CH8.tunnelRef, w, [
+        { label: 'کیفیت توده‌سنگ', basis: `RMR ${fa(num(p, 'rmr', 45))}: هرچه کمتر، نگهداری سنگین‌تر و نرخ بالاتر`, tone: 'info' },
+        { label: 'حفاری و نگهداری تونل', basis: `${fa(num(p, 'lengthM'))} متر × ${fa(num(p, 'widthM'))} متر = ${fa(area)} مترمربع × ${fa(rate)} ریال`, usd: area * rate, ref: CH8.tunnelRef, tone: 'part' },
+      ])
     }
     case 'building': {
       const use = str(p, 'use', 'misc'), m2 = num(p, 'm2'), b = CH8.buildings
@@ -509,35 +542,53 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         : pair((b as unknown as Record<string, [number, number]>)[use] ?? b.misc)
       if (['clinic', 'healthHouse', 'hospital'].includes(use)) w.push('تجهیزات اداری و درمانی جدا محاسبه و افزوده شود.')
       if (['school', 'university'].includes(use)) w.push('محوطه‌سازی و تجهیزات آموزشی و اداری در این مبلغ نیست.')
-      return civil(m2 * rate, `${fa(m2)} مترمربع × ${fa(rate)} ریال (میانهٔ بازهٔ راهنما)`, b.ref, w)
+      return civil(m2 * rate, `${fa(m2)} مترمربع × ${fa(rate)} ریال (میانهٔ بازهٔ راهنما)`, b.ref, w, [
+        { label: 'ساختمان', basis: `${fa(m2)} مترمربع زیربنا × ${fa(rate)} ریال${use === 'hall' ? ' (بر پایهٔ مساحت زمین)' : ['misc', 'clinic', 'healthHouse', 'hospital', 'school', 'university'].includes(use) ? ' (میانهٔ کمینه و بیشینهٔ راهنما)' : ''}`, usd: m2 * rate, ref: b.ref, tone: 'part' },
+      ])
     }
     case 'shed': {
       const r = CH8.shed[str(p, 'weight', 'light') === 'heavy' ? 'heavy' : 'light']
       const rate = (r[0] + r[1]) / 2
-      return civil(num(p, 'm2') * rate, `${fa(num(p, 'm2'))} مترمربع سوله × ${fa(rate)} ریال (تمام‌شده)`, CH8.shed.ref, w)
+      return civil(num(p, 'm2') * rate, `${fa(num(p, 'm2'))} مترمربع سوله × ${fa(rate)} ریال (تمام‌شده)`, CH8.shed.ref, w, [
+        { label: 'سوله', basis: `${fa(num(p, 'm2'))} مترمربع × ${fa(rate)} ریال (میانهٔ ${fa(r[0])} تا ${fa(r[1])} ریال؛ با فونداسیون و تأسیسات)`, usd: num(p, 'm2') * rate, ref: CH8.shed.ref, tone: 'part' },
+      ])
     }
     case 'wellPad': {
       const pad = (CH8.wellPadRial[0] + CH8.wellPadRial[1]) / 2
       const road = num(p, 'accessM2') * (CH8.accessRoadRialPerM2[0] + CH8.accessRoadRialPerM2[1]) / 2
       w.push('عملیات خاکی جدا با فهرست بهای ۱۴۰۴ برآورد و افزوده شود.')
-      return civil(pad + road, `محوطهٔ چاه ${fa(pad / 1e9)} میلیارد ریال + راه دسترسی ${fa(num(p, 'accessM2'))} مترمربع`, CH8.wellPadRef, w)
+      return civil(pad + road, `محوطهٔ چاه ${fa(pad / 1e9)} میلیارد ریال + راه دسترسی ${fa(num(p, 'accessM2'))} مترمربع`, CH8.wellPadRef, w, [
+        { label: 'محوطهٔ چاه اکتشافی', basis: `میانهٔ ${fa(CH8.wellPadRial[0] / 1e9)} تا ${fa(CH8.wellPadRial[1] / 1e9)} میلیارد ریال`, usd: pad, ref: CH8.wellPadRef, tone: 'part' },
+        { label: 'راه دسترسی', basis: `${fa(num(p, 'accessM2'))} مترمربع × ${fa((CH8.accessRoadRialPerM2[0] + CH8.accessRoadRialPerM2[1]) / 2)} ریال`, usd: road, ref: CH8.wellPadRef, tone: 'part' },
+      ])
     }
     case 'telecom': {
       const usd = num(p, 'lengthKm') * num(p, 'perKmUsd') + num(p, 'centerUsd')
-      return { unitCost: usd, currency: 'USD', priceYear: inp.baseYear + 621, parts: { goods: 0.6, works: 0.3, em: 0.1, other: 0 }, method: `${fa(num(p, 'lengthKm'))} کیلومتر × ${fa(num(p, 'perKmUsd'))} دلار + مرکز کنترل ${fa(num(p, 'centerUsd'))} دلار (برآورد قابل تغییر)`, warnings: w }
+      return { unitCost: usd, currency: 'USD', priceYear: inp.baseYear + 621, parts: { goods: 0.6, works: 0.3, em: 0.1, other: 0 }, method: `${fa(num(p, 'lengthKm'))} کیلومتر × ${fa(num(p, 'perKmUsd'))} دلار + مرکز کنترل ${fa(num(p, 'centerUsd'))} دلار (برآورد قابل تغییر)`, warnings: w,
+        details: [
+          { label: 'فیبر نوری، تجهیزات مسیر و نصب', basis: `${fa1(num(p, 'lengthKm'))} کیلومتر × ${fa(num(p, 'perKmUsd'))} دلار (فرض قابل تغییر، نه از راهنما)`, usd: num(p, 'lengthKm') * num(p, 'perKmUsd'), tone: 'part' },
+          { label: 'مرکز کنترل و اسکادا', basis: 'سرور، نرم‌افزار، RTU و اتاق کنترل (فرض قابل تغییر)', usd: num(p, 'centerUsd'), tone: 'part' },
+          { label: 'جمع', basis: '', usd, tone: 'sum' },
+        ] }
     }
     case 'land': {
       const rial = num(p, 'm2') * num(p, 'rialPerM2')
       if (!rial) w.push('مساحت یا قیمت هر مترمربع خالی است.')
-      return { unitCost: rial, currency: 'IRR', priceYear: inp.baseYear, parts: { goods: 0, works: 0, em: 0, other: 1 }, method: `${fa(num(p, 'm2'))} مترمربع × ${fa(num(p, 'rialPerM2'))} ریال (ورود کاربر)`, warnings: w }
+      return { unitCost: rial, currency: 'IRR', priceYear: inp.baseYear, parts: { goods: 0, works: 0, em: 0, other: 1 }, method: `${fa(num(p, 'm2'))} مترمربع × ${fa(num(p, 'rialPerM2'))} ریال (ورود کاربر)`, warnings: w,
+        details: rial ? [{ label: 'تحصیل اراضی', basis: `${fa(num(p, 'm2'))} مترمربع × ${fa(num(p, 'rialPerM2'))} ریال؛ ${fa(num(p, 'm2') / 10_000)} هکتار`, usd: rial, tone: 'part' }] : undefined }
     }
     case 'custom': default: {
       const usd = num(p, 'usd') + (inp.fxRialPerUsd > 0 ? num(p, 'rial') / inp.fxRialPerUsd : 0)
       return { unitCost: usd, currency: 'USD', priceYear: inp.baseYear + 621, parts: { goods: 0.5, works: 0.5, em: 0, other: 0 }, method: 'مبلغ دستی کاربر', warnings: w }
     }
   }
-  function civil(rial: number, method: string, ref: Ref, warnings: string[]) {
-    return { unitCost: rial * inp.regionFactor, currency: 'IRR' as const, priceYear: CH8.edition.year, parts: { goods: 0.35, works: 0.6, em: 0.05, other: 0 }, method: `${method}${inp.regionFactor !== 1 ? ` × ضریب منطقه ${inp.regionFactor}` : ''}`, ref, warnings }
+  function civil(rial: number, method: string, ref: Ref, warnings: string[], lines: Detail[] = []) {
+    const details: Detail[] = [
+      ...lines,
+      ...(inp.regionFactor !== 1 ? [{ label: 'ضریب منطقه‌ای', basis: `× ${inp.regionFactor} (سازمان برنامه و بودجه)`, usd: rial * (inp.regionFactor - 1), tone: 'part' as const }] : []),
+      { label: 'جمع (ریال، قیمت ۱۴۰۴)', basis: `${fa(rial * inp.regionFactor / 1e9)} میلیارد ریال`, usd: rial * inp.regionFactor, ref, tone: 'sum' },
+    ]
+    return { unitCost: rial * inp.regionFactor, currency: 'IRR' as const, priceYear: CH8.edition.year, parts: { goods: 0.35, works: 0.6, em: 0.05, other: 0 }, method: `${method}${inp.regionFactor !== 1 ? ` × ضریب منطقه ${inp.regionFactor}` : ''}`, ref, warnings, details }
   }
 }
 

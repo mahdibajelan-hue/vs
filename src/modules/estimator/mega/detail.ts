@@ -179,3 +179,94 @@ export function ch5Detail(kind: 'processing' | 'cpf' | 'desalting', a: Ch5Args, 
   lines.push({ label: 'تطبیق با جدول کل راهنما', basis: Math.abs(gap) < 0.005 ? 'برابر با عدد جدول (اختلاف کمتر از نیم درصد)' : `اختلاف ${fa(Math.abs(gap) * 100, 1)}٪ ${gap > 0 ? 'بیشتر' : 'کمتر'} از جدول؛ عدد جدول مبنای برآورد است`, tone: 'check' })
   return lines
 }
+
+// ===================================================================================================== chapter 1
+/** outside diameter (mm) of a nominal pipe size (ASME B36.10) */
+export const pipeOdMm = (sizeIn: number) => ({ 6: 168.3, 8: 219.1, 10: 273.1, 12: 323.9 } as Record<number, number>)[sizeIn] ?? sizeIn * 25.4
+/** wall (mm): standard (table 1-4) and extra strong (table 1-5) */
+export const pipeWallMm = (sizeIn: number, xs: boolean) => xs
+  ? (({ 6: 10.97, 8: 12.7, 10: 12.7 } as Record<number, number>)[sizeIn] ?? 12.7)
+  : (({ 6: 7.11, 8: 8.18, 10: 9.27 } as Record<number, number>)[sizeIn] ?? 9.53)
+/** جدول ۱-۲ (ص ۵): the goods of a pipeline project, percent of the project — pipe 50 % and the rest */
+export const CH1_GOODS = [['اتصالات', 1.7], ['شیرآلات', 6.4], ['عایق (پوشش)', 3.5], ['پیگ ریسیور و لانچر', 2.3], ['حفاظت کاتدیک', 2.3], ['متفرقه', 3.4]] as [string, number][]
+
+/**
+ * an onshore line, per the guide: pipe = weight × steel price (tables 1-3, 1-4, 1-5); the other goods by table 1-2;
+ * construction, E&M and testing from table 1-6 or 1-7 (thousand USD/km, `row` = [material, construction, E&M, test, total])
+ */
+export function onshoreDetail(sizeIn: number, xs: boolean, lengthKm: number, row: [number, number, number, number, number] | null, totalPerKm: number): Detail[] {
+  const t = pipeWallMm(sizeIn, xs), od = pipeOdMm(sizeIn)
+  const kgM = 0.02466 * t * (od - t)
+  const usdKg = sizeIn <= 20 ? 1.4 : 1.5
+  const pipe = kgM * 1000 * usdKg * lengthKm
+  const r = row ?? [totalPerKm * 0.696, totalPerKm * 0.27, totalPerKm * 0.02, totalPerKm * 0.014, totalPerKm]
+  const material = r[0] * 1000 * lengthKm
+  const restGoods = Math.max(0, material - pipe)
+  const restPct = CH1_GOODS.reduce((a, g) => a + g[1], 0)
+  const ref = (table: string, page: number): Ref => ({ chapter: 1, table, page })
+  return [
+    { label: 'لوله', basis: `${fa(sizeIn)} اینچ، ضخامت ${fa(t, 2)} میلی‌متر، ${fa(kgM, 1)} کیلوگرم بر متر × ${fa(lengthKm, 1)} کیلومتر × ${fa(usdKg, 1)} دلار بر کیلوگرم (API 5L X52)`, usd: pipe, ref: ref(xs ? '۱-۵' : '۱-۴', 6), tone: 'part' },
+    ...CH1_GOODS.map(([label, pct]) => ({ label, basis: `${fa(pct, 1)}٪ هزینهٔ پروژه (سهم از بقیهٔ کالا)`, usd: restGoods * pct / restPct, ref: ref('۱-۲', 5), tone: 'share' as const })),
+    { label: 'جمع کالا', basis: `ستون کالای جدول ${xs ? '۱-۷' : '۱-۶'}: ${fa(r[0])} هزار دلار بر کیلومتر`, usd: material, ref: ref(xs ? '۱-۷' : '۱-۶', 7), tone: 'sum' },
+    { label: 'اجرا', basis: `${fa(r[1])} هزار دلار بر کیلومتر (راه دسترسی، خاکبرداری، جوشکاری، خمکاری و …)`, usd: r[1] * 1000 * lengthKm, ref: ref(xs ? '۱-۷' : '۱-۶', 7), tone: 'part' },
+    { label: 'مهندسی و نظارت', basis: `${fa(r[2])} هزار دلار بر کیلومتر`, usd: r[2] * 1000 * lengthKm, ref: ref(xs ? '۱-۷' : '۱-۶', 7), tone: 'part' },
+    { label: 'تست و راه‌اندازی', basis: `${fa(r[3])} هزار دلار بر کیلومتر`, usd: r[3] * 1000 * lengthKm, ref: ref(xs ? '۱-۷' : '۱-۶', 7), tone: 'part' },
+  ]
+}
+
+/** an offshore line: the total per km of tables 1-13 to 1-17 split by table 1-10 */
+export function offshoreDetail(lengthKm: number, basePerKm: number, split: Record<string, number>, sizeIn: number, xs: boolean): Detail[] {
+  const t = pipeWallMm(sizeIn, xs), od = pipeOdMm(sizeIn)
+  const kgM = 0.02466 * t * (od - t)
+  const tot = basePerKm * lengthKm
+  const ref: Ref = { chapter: 1, table: '۱-۱۰', page: 13 }
+  const parts: [string, string][] = [['material', 'کالا (لوله، پوشش بتنی و ضدخوردگی، اتصالات)'], ['offshoreWorks', 'اجرای دریایی (لوله‌گذاری، ترنچینگ، رایزر)'], ['onshoreWorks', 'اجرای خشکی (لندفال)'], ['mob', 'بسیج و برچیدن تجهیزات'], ['em', 'مهندسی و مدیریت'], ['generalServices', 'خدمات عمومی']]
+  return [
+    { label: 'وزن لوله', basis: `${fa(sizeIn)} اینچ، ضخامت حدود ${fa(t, 2)} میلی‌متر، ${fa(kgM, 1)} کیلوگرم بر متر؛ ${fa(kgM * lengthKm, 0)} تن برای ${fa(lengthKm, 1)} کیلومتر`, tone: 'info' },
+    ...parts.filter(([k]) => split[k]).map(([k, label]) => ({ label, basis: `${fa(split[k], 2)}٪ هزینهٔ خط`, usd: tot * split[k] / 100, ref, tone: 'share' as const })),
+  ]
+}
+
+// ===================================================================================================== chapter 2
+export interface TankData {
+  capacitiesKbbl: number[]
+  weightsTon: { shellA537: number[]; shellA516: (number | null)[]; roofFloating: number[]; roofFixed: number[] }
+  steelUsdPerKg: { A537: number; A516: number; A283: number }
+  goodsFactor: number; otherMechOfSteel: number
+  goodsShares: { mechanical: number; electrical: number; coating: number; misc: number }
+  totalShares: { goods: number; works: number; mgmt: number }
+}
+/** a storage tank rebuilt from its plates (tables 2-3 to 2-7); `tableUsd` is the guide's total for the same tank */
+export function tankDetail(d: TankData, kbbl: number, roof: 'floating' | 'fixed', steel: 'A537' | 'A516', tableUsd: number): Detail[] {
+  const at = (ys: (number | null)[]) => {
+    const pts = d.capacitiesKbbl.map((c, i) => [c, ys[i]] as [number, number | null]).filter((x): x is [number, number] => x[1] != null)
+    if (kbbl <= pts[0][0]) return pts[0][1] * kbbl / pts[0][0]
+    const last = pts[pts.length - 1]
+    if (kbbl >= last[0]) return last[1] * kbbl / last[0]
+    return lerp(pts.map((x) => x[0]), pts.map((x) => x[1]), kbbl)
+  }
+  const shellT = at(steel === 'A516' ? d.weightsTon.shellA516 : d.weightsTon.shellA537)
+  const roofT = at(roof === 'floating' ? d.weightsTon.roofFloating : d.weightsTon.roofFixed)
+  const shell = shellT * 1000 * d.steelUsdPerKg[steel] * d.goodsFactor
+  const roofUsd = roofT * 1000 * d.steelUsdPerKg.A283 * d.goodsFactor
+  const other = (shell + roofUsd) * d.otherMechOfSteel
+  const mech = shell + roofUsd + other
+  const goods = mech / (d.goodsShares.mechanical / 100)
+  const total = goods / (d.totalShares.goods / 100)
+  const ref = (table: string, page: number): Ref => ({ chapter: 2, table, page })
+  const gap = tableUsd ? (total - tableUsd) / tableUsd : 0
+  return [
+    { label: `ورق دیواره (${steel})`, basis: `${fa(shellT)} تن × ${fa(d.steelUsdPerKg[steel], 2)} دلار بر کیلوگرم × ${fa(d.goodsFactor, 4)} (حمل، بیمه، عوارض، بازرسی)`, usd: shell, ref: ref('۲-۳ و ۲-۴', 4), tone: 'part' },
+    { label: `سقف${roof === 'floating' ? ' متحرک' : ' ثابت'}، کف، پلکان و بادگیر (A283)`, basis: `${fa(roofT)} تن × ${fa(d.steelUsdPerKg.A283, 2)} دلار بر کیلوگرم × ${fa(d.goodsFactor, 4)}`, usd: roofUsd, ref: ref('۲-۳ و ۲-۴', 4), tone: 'part' },
+    { label: 'سایر تجهیزات مکانیکی', basis: `${fa(d.otherMechOfSteel * 100)}٪ هزینهٔ فولاد (شیرآلات، لوله و …)`, usd: other, ref: ref(steel === 'A516' ? '۲-۵ ب' : '۲-۵ الف', 5), tone: 'part' },
+    { label: `کالای مکانیکی (${fa(d.goodsShares.mechanical)}٪ کالا)`, basis: 'جمع بالا', usd: mech, ref: ref('۲-۶', 7), tone: 'sum' },
+    { label: 'کالای الکتریکال', basis: `${fa(d.goodsShares.electrical)}٪ کالا (برق، ابزار دقیق، حفاظت کاتدی)`, usd: goods * d.goodsShares.electrical / 100, ref: ref('۲-۲', 3), tone: 'share' },
+    { label: 'رنگ و پوشش', basis: `${fa(d.goodsShares.coating)}٪ کالا`, usd: goods * d.goodsShares.coating / 100, ref: ref('۲-۲', 3), tone: 'share' },
+    { label: 'ایمنی و متفرقه', basis: `${fa(d.goodsShares.misc)}٪ کالا`, usd: goods * d.goodsShares.misc / 100, ref: ref('۲-۲', 3), tone: 'share' },
+    { label: `جمع کالا (${fa(d.totalShares.goods)}٪ مخزن)`, basis: 'کالای مکانیکی ÷ ۰٫۸', usd: goods, ref: ref('۲-۶', 7), tone: 'sum' },
+    { label: 'ساخت، نصب، تست و بازرسی', basis: `${fa(d.totalShares.works)}٪ کل`, usd: total * d.totalShares.works / 100, ref: ref('۲-۷', 9), tone: 'share' },
+    { label: 'مدیریت و مهندسی', basis: `${fa(d.totalShares.mgmt)}٪ کل`, usd: total * d.totalShares.mgmt / 100, ref: ref('۲-۷', 9), tone: 'share' },
+    { label: 'جمع بازسازی‌شده از اجزا', basis: `کالا ÷ ${fa(d.totalShares.goods / 100, 2)}`, usd: total, tone: 'sum' },
+    { label: 'تطبیق با جدول کل راهنما', basis: Math.abs(gap) < 0.005 ? 'برابر با عدد جدول ۲-۷ (اختلاف کمتر از نیم درصد)' : `اختلاف ${fa(Math.abs(gap) * 100, 1)}٪ ${gap > 0 ? 'بیشتر' : 'کمتر'} از جدول ۲-۷؛ عدد جدول مبنای برآورد است`, tone: 'check' },
+  ]
+}

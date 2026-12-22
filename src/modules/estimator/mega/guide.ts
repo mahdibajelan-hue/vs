@@ -125,6 +125,15 @@ export const CH2 = {
     fixedA516: [1_443_487, 2_440_521, 4_616_346, null, null],
   } as Record<string, (number | null)[]>,
   totalRef: { chapter: 2, table: '۲-۷ الف و ب', page: 9 } as Ref,
+  /** جدول ۲-۳ (ص ۴): plate weight (tonnes) by capacity — shell (A537 or A516) and roof, bottom, stairs, wind girders (A283) */
+  weightsTon: {
+    shellA537: [309, 473, 780, 1280, 1672], shellA516: [252, 459, 856, null, null] as (number | null)[],
+    roofFloating: [326, 506, 976, 1903, 2322], roofFixed: [245, 381, 733, 1420, 1739],
+  },
+  /** جدول ۲-۵ و ۲-۶ (ص ۵ تا ۸): other mechanical equipment 10 % of the steel; mechanical goods 80 % of the goods (electrical 5, coating 10, miscellaneous 5) */
+  otherMechOfSteel: 0.10, goodsShares: { mechanical: 80, electrical: 5, coating: 10, misc: 5 },
+  /** جدول ۲-۷ (ص ۹): goods 63 %, construction 32 %, management and engineering 5 % of the total */
+  totalShares: { goods: 63, works: 32, mgmt: 5 },
   /** جدول ۲-۴: steel price at the mill (USD/kg), domestic purchase; ×1.1422 for logistics, inspection, insurance, customs */
   steelUsdPerKg: { A537: 1.75, A516: 1.17, A283: 1.16 }, goodsFactor: 1.1422,
   /** جدول ۲-۸: correction factors */
