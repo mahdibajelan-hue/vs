@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Ban, Building2, Fingerprint, KeyRound, Loader2, ShieldAlert, ShieldCheck, Signature } from 'lucide-react'
+import { Ban, Building2, CalendarClock, Fingerprint, KeyRound, Loader2, ShieldAlert, ShieldCheck, Signature } from 'lucide-react'
+import { ShamsiDate } from '../../../components/common/ShamsiField'
 import { supabase } from '../../../lib/supabaseClient'
 import { LevelShield } from '../../../components/common/LevelMark'
 import { LEVELS, STEP_FA, type LevelDetail } from '../../../lib/identityLevel'
-import { Badge } from '../components/ui'
+import { Badge, useToast } from '../components/ui'
 import { faNum, relTime } from '../lib/format'
 import { usePersonOverview } from '../lib/people'
 
@@ -13,8 +14,8 @@ export interface PersonTrust {
   signing: { enrollment: string | null; authorities: { doc_class: string; note: string; granted_at: string; project: string }[] }
   identity: LevelDetail | null
   exceptions: {
-    overrides: { module: string; action: string; effect: 'allow' | 'deny'; note: string; at: string; by: string | null }[]
-    closed_modules: { module: string; at: string; by: string | null }[]
+    overrides: { permission_id: string; module: string; action: string; effect: 'allow' | 'deny'; note: string; at: string; by: string | null; expires_at: string | null; expired: boolean; used: boolean }[]
+    closed_modules: { module: string; at: string; by: string | null; reason: string; expires_at: string | null; expired: boolean }[]
     level_override: number | null
   }
 }
@@ -46,7 +47,7 @@ function Loading({ text }: { text: string }) {
  * what they can sign, their office duties and the fixed signing places (PSSR, supervision).
  */
 export function TrustSection({ userId }: { userId: string }) {
-  const { data, error } = usePersonTrust(userId)
+  const { data, error, reload } = usePersonTrust(userId)
   const { data: ov } = usePersonOverview(userId)
   const idl = data?.identity ?? null
   const missing = idl ? idl.steps.filter((s) => !s.done && s.level <= Math.max(idl.required, 1)) : []
@@ -88,6 +89,7 @@ export function TrustSection({ userId }: { userId: string }) {
             {data.office.units.length > 0
               ? <div className="flex flex-wrap gap-1.5">{data.office.units.map((u) => <Badge key={u} tone="accent">مسئول واحد: {u}</Badge>)}</div>
               : <p className="uc-trust-sub">همه «جلسات من» را دارند؛ مسئول واحد نیست.</p>}
+            <OfficeEditor userId={userId} role={data.office.role} unit={data.office.units[0] ?? ''} onSaved={() => void reload()} />
           </div>
         </div>
       )}
@@ -95,48 +97,141 @@ export function TrustSection({ userId }: { userId: string }) {
   )
 }
 
-/** «استثناها»: everything that departs from what the positions give — allow/deny overrides, closures, a level override */
+const faDay = (iso: string) => new Date(iso).toLocaleDateString('fa-IR-u-ca-persian', { year: 'numeric', month: 'long', day: 'numeric' })
+
+/** the expiry mark of one exception: when it ends, that it already ended, or that it never ends (a warning) */
+function Expiry({ at, expired }: { at: string | null; expired: boolean }) {
+  if (expired) return <Badge>منقضی شده · بی‌اثر</Badge>
+  if (at) return <Badge tone="info"><CalendarClock size={11} /> تا {faDay(at)}</Badge>
+  return <Badge tone="warn" title="استثنای بی‌پایان را با تاریخ انقضا محدود کنید">بدون تاریخ انقضا</Badge>
+}
+
+interface ExRow { key: string; kind: 'override' | 'closure'; keys: string[]; deny: boolean; text: string; note: string; by: string | null; at: string; expiresAt: string | null; expired: boolean; used: boolean }
+
+/** the office role and unit of one person, set here instead of in the office settings (usermgmt/011) */
+function OfficeEditor({ userId, role, unit, onSaved }: { userId: string; role: PersonTrust['office']['role']; unit: string; onSaved: () => void }) {
+  const notify = useToast()
+  const [open, setOpen] = useState(false)
+  const [r, setR] = useState<string>(role === 'executive' || role === 'manager' ? role : '')
+  const [u, setU] = useState(unit)
+  const [busy, setBusy] = useState(false)
+  if (!open) return <button className="uc-btn uc-btn-sm uc-btn-ghost self-start" onClick={() => setOpen(true)}><Building2 size={12} /> تعیین نقش در دفتر</button>
+  const save = async () => {
+    setBusy(true)
+    const errs: string[] = []
+    if ((r || null) !== (role === 'admin' ? null : role)) {
+      const { error } = await supabase.rpc('um_set_office_role', { p_user: userId, p_role: r || null })
+      if (error) errs.push(error.message.includes('um_set_office_role') ? 'به‌روزرسانی پایگاه داده هنوز روی سرور نصب نشده است.' : 'نقش دفتر ذخیره نشد.')
+    }
+    if (u.trim() !== unit) {
+      const { error } = u.trim() ? await supabase.rpc('ofc_unit_set', { p_user: userId, p_unit: u.trim() }) : await supabase.rpc('ofc_unit_remove', { p_user: userId })
+      if (error) errs.push(error.message || 'مسئول واحد ذخیره نشد.')
+    }
+    setBusy(false)
+    notify(errs.length ? errs.join(' ') : 'نقش در دفتر ذخیره شد', errs.length ? 'bad' : 'ok')
+    if (!errs.length) { setOpen(false); onSaved() }
+  }
+  return (
+    <div className="uc-exc-edit">
+      <label><span className="uc-eyebrow">نقش در دفتر</span>
+        <select className="uc-select" value={r} onChange={(e) => setR(e.target.value)}>
+          <option value="">بدون نقش ثابت</option>
+          <option value="manager">مسئول دفتر</option>
+          <option value="executive">مجری طرح (صاحب دفتر؛ جای فرد قبلی را می‌گیرد)</option>
+        </select>
+      </label>
+      <label><span className="uc-eyebrow">مسئول واحد (خالی = نیست)</span><input className="uc-input" value={u} onChange={(e) => setU(e.target.value)} placeholder="مثلاً: امور مالی" /></label>
+      <div className="flex gap-1.5">
+        <button className="uc-btn uc-btn-sm uc-btn-primary" disabled={busy} onClick={() => void save()}>{busy ? 'در حال ذخیره…' : 'ذخیره'}</button>
+        <button className="uc-btn uc-btn-sm uc-btn-ghost" onClick={() => setOpen(false)}>انصراف</button>
+      </div>
+    </div>
+  )
+}
+
+/** «استثناها»: everything that departs from what the positions give — allow/deny overrides, closures, a level override.
+ *  Each has a reason and, ideally, an end date; an expired one stops applying by itself (usermgmt/010). */
 export function ExceptionsSection({ userId, moduleName }: { userId: string; moduleName: (key: string) => string }) {
-  const { data, error } = usePersonTrust(userId)
+  const { data, error, reload } = usePersonTrust(userId)
+  const [editing, setEditing] = useState<string | null>(null)
   const ex = data?.exceptions
-  const total = ex ? ex.overrides.length + ex.closed_modules.length + (ex.level_override != null ? 1 : 0) : 0
-  // one row per module and effect: «آزمایش‌ها · مجاز: مشاهده، ثبت، تأیید»
-  const groups = ex ? Object.values(ex.overrides.reduce<Record<string, { module: string; effect: 'allow' | 'deny'; actions: string[]; notes: string[]; by: string | null; at: string }>>((acc, o) => {
-    const g = (acc[`${o.module}|${o.effect}`] ??= { module: o.module, effect: o.effect, actions: [], notes: [], by: o.by, at: o.at })
-    g.actions.push(ACTION_FA[o.action] ?? o.action)
-    if (o.note && !g.notes.includes(o.note)) g.notes.push(o.note)
-    if (o.at > g.at) { g.at = o.at; g.by = o.by }
-    return acc
-  }, {})) : []
+  const rows: ExRow[] = []
+  if (ex) {
+    for (const c of ex.closed_modules) rows.push({ key: `c|${c.module}`, kind: 'closure', keys: [c.module], deny: true, text: `${moduleName(c.module)} برای این فرد بسته شده`, note: c.reason, by: c.by, at: c.at, expiresAt: c.expires_at, expired: c.expired, used: true })
+    // one row per module, effect and end date: «آزمایش‌ها · مجاز: مشاهده، ثبت، تأیید»
+    const g = new Map<string, ExRow & { actions: string[] }>()
+    for (const o of ex.overrides) {
+      const k = `o|${o.module}|${o.effect}|${o.expires_at ?? ''}|${o.expired}`
+      const row = g.get(k) ?? { key: k, kind: 'override' as const, keys: [], deny: o.effect === 'deny', text: '', note: '', by: o.by, at: o.at, expiresAt: o.expires_at, expired: o.expired, used: false, actions: [] }
+      row.keys.push(o.permission_id); row.actions.push(ACTION_FA[o.action] ?? o.action); row.used ||= o.used
+      if (o.note && !row.note.includes(o.note)) row.note = row.note ? `${row.note}؛ ${o.note}` : o.note
+      if (o.at > row.at) { row.at = o.at; row.by = o.by }
+      row.text = `${moduleName(o.module)} · ${o.effect === 'deny' ? 'ممنوع' : 'مجاز'}: ${row.actions.join('، ')}`
+      g.set(k, row)
+    }
+    rows.push(...g.values())
+  }
+  const live = rows.filter((r) => !r.expired).length + (ex?.level_override != null ? 1 : 0)
   return (
     <section className="uc-card">
       <header className="uc-sec-head">
         <span className="uc-sec-ico"><ShieldAlert size={15} /></span>
         <div className="min-w-0 flex-1">
           <h2>استثناها</h2>
-          <p>هرچه این فرد بیرون از قالب سمت‌هایش دارد یا ندارد. هر استثنا باید دلیل داشته باشد؛ اگر دیگر لازم نیست، برش دارید.</p>
+          <p>هرچه این فرد بیرون از قالب سمت‌هایش دارد یا ندارد. هر استثنا دلیل و تاریخ انقضا می‌خواهد؛ پس از آن تاریخ خودبه‌خود بی‌اثر می‌شود.</p>
         </div>
-        {ex && <Badge tone={total ? 'warn' : 'ok'}>{total ? `${faNum(total)} مجوز استثنا` : 'بدون استثنا'}</Badge>}
+        {ex && <Badge tone={live ? 'warn' : 'ok'}>{live ? `${faNum(live)} استثنای فعال` : 'بدون استثنای فعال'}</Badge>}
       </header>
-      {error ? <p className="uc-note is-bad">{error}</p> : !ex ? <Loading text="بارگذاری…" /> : total === 0 ? (
+      {error ? <p className="uc-note is-bad">{error}</p> : !ex ? <Loading text="بارگذاری…" /> : rows.length === 0 && ex.level_override == null ? (
         <p className="uc-note">دسترسی این فرد فقط از سمت‌هایش در پروژه‌ها می‌آید.</p>
       ) : (
         <ul className="uc-exc">
-          {ex.closed_modules.map((c) => (
-            <li key={`c${c.module}`} className="is-deny"><Ban size={13} aria-hidden /><span className="min-w-0 flex-1"><b>{moduleName(c.module)}</b> برای این فرد بسته شده</span><small>{c.by ?? 'مدیر'} · {relTime(c.at)}</small></li>
-          ))}
-          {groups.map((g) => (
-            <li key={`${g.module}|${g.effect}`} className={g.effect === 'deny' ? 'is-deny' : 'is-allow'}>
-              {g.effect === 'deny' ? <Ban size={13} aria-hidden /> : <KeyRound size={13} aria-hidden />}
-              <span className="min-w-0 flex-1"><b>{moduleName(g.module)}</b> · {g.effect === 'deny' ? 'ممنوع' : 'مجاز'}: {g.actions.join('، ')}{g.notes.length > 0 && <em> — {g.notes.join('؛ ')}</em>}</span>
-              <small>{g.by ?? 'مدیر'} · {relTime(g.at)}</small>
+          {rows.map((r) => (
+            <li key={r.key} className={`${r.deny ? 'is-deny' : 'is-allow'}${r.expired ? ' is-expired' : ''}`}>
+              <div className="uc-exc-line">
+                {r.deny ? <Ban size={13} aria-hidden /> : <KeyRound size={13} aria-hidden />}
+                <span className="min-w-0 flex-1"><b>{r.text}</b>{r.note && <em> — {r.note}</em>}</span>
+                {!r.used && <Badge title="هیچ بخشی از سامانه این مجوز را بررسی نمی‌کند">بی‌اثر</Badge>}
+                <Expiry at={r.expiresAt} expired={r.expired} />
+                <button className="uc-btn uc-btn-sm uc-btn-ghost" onClick={() => setEditing(editing === r.key ? null : r.key)} aria-expanded={editing === r.key}><CalendarClock size={12} /> مهلت و دلیل</button>
+              </div>
+              <small>{r.by ?? 'مدیر'} · {relTime(r.at)}</small>
+              {editing === r.key && <ExpiryEditor row={r} userId={userId} onDone={() => { setEditing(null); void reload() }} />}
             </li>
           ))}
           {ex.level_override != null && (
-            <li className="is-allow"><Fingerprint size={13} aria-hidden /><span className="min-w-0 flex-1">سطح احراز هویت لازم به‌دست مدیر روی <b>{LEVELS[ex.level_override as 1 | 2 | 3]?.short ?? ex.level_override}</b> گذاشته شده</span></li>
+            <li className="is-allow"><div className="uc-exc-line"><Fingerprint size={13} aria-hidden /><span className="min-w-0 flex-1">سطح احراز هویت لازم به‌دست مدیر روی <b>{LEVELS[ex.level_override as 1 | 2 | 3]?.short ?? ex.level_override}</b> گذاشته شده</span></div></li>
           )}
         </ul>
       )}
     </section>
+  )
+}
+
+function ExpiryEditor({ row, userId, onDone }: { row: ExRow; userId: string; onDone: () => void }) {
+  const notify = useToast()
+  const [date, setDate] = useState(row.expiresAt && !row.expired ? row.expiresAt.slice(0, 10) : '')
+  const [reason, setReason] = useState(row.note)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (!reason.trim()) return notify('دلیل استثنا را بنویسید', 'warn')
+    // end of the chosen day, Tehran time
+    const expires = date ? new Date(`${date}T23:59:00+03:30`).toISOString() : null
+    setBusy(true)
+    let err = ''
+    for (const k of row.keys) {
+      const { error } = await supabase.rpc('um_set_exception', { p_kind: row.kind, p_user: userId, p_key: k, p_expires_at: expires, p_reason: reason.trim() })
+      if (error) { err = error.message.includes('expiry_in_past') ? 'تاریخ انقضا باید بعد از امروز باشد.' : error.message.includes('um_set_exception') ? 'به‌روزرسانی پایگاه داده هنوز روی سرور نصب نشده است.' : 'ذخیره نشد.'; break }
+    }
+    setBusy(false)
+    notify(err || (expires ? `تا ${faDay(expires)} معتبر است` : 'بدون تاریخ انقضا ذخیره شد'), err ? 'bad' : 'ok')
+    if (!err) onDone()
+  }
+  return (
+    <div className="uc-exc-edit">
+      <label><span className="uc-eyebrow">دلیل</span><input className="uc-input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="مثلاً: جانشین موقت مدیر پروژه" /></label>
+      <label><span className="uc-eyebrow">معتبر تا (خالی = بی‌پایان)</span><ShamsiDate value={date} onChange={setDate} clearable label="تاریخ انقضا" /></label>
+      <button className="uc-btn uc-btn-sm uc-btn-primary" disabled={busy} onClick={() => void save()}>{busy ? 'در حال ذخیره…' : 'ذخیره'}</button>
+    </div>
   )
 }

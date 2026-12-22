@@ -138,7 +138,7 @@ export function SettingsPage({ onOpenRisk }: PageProps) {
 
       {tab === 'members' && (
         <div className="im-card">
-          <div className="im-notice info" style={{ marginBottom: 12 }}>کاربران و دسترسی پروژه‌ها از «مدیریت کاربران» سامانه می‌آید؛ هر کاربر دارای دسترسی مرکزی خودکار با نقش «عضو تیم» کار می‌کند. در اینجا فقط نقش‌های ویژهٔ ریسک (مدیر ریسک، مالک، مدیریت ارشد…) تعیین می‌شود.</div>
+          <div className="im-notice info" style={{ marginBottom: 12 }}>کاربران از «مدیریت کاربران» می‌آیند. کسی که در تیم پروژه سمت دارد نقشش را از همان سمت می‌گیرد؛ کسی که سمت ندارد ولی به پروژه دسترسی دارد با نقش «عضو تیم» کار می‌کند. اینجا فقط نقش‌های ویژهٔ ریسک (مدیر ریسک، مالک، مدیریت ارشد…) را دستی تعیین کنید.</div>
           <Field label="پروژه"><select value={mp} onChange={(e) => setMp(e.target.value)}>{projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
           <PositionRolesNote />
           <div className="im-table-wrap"><table className="im-table"><thead><tr><th>کاربر</th><th>نقش در مدیریت ریسک</th><th /></tr></thead><tbody>

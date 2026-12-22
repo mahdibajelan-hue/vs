@@ -3,7 +3,8 @@ import { Ban, Check, ChevronDown, Lock, MoreHorizontal, RotateCcw, ShieldCheck, 
 import type { PermissionAction } from '../../masterdata/rbacTypes'
 import { useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
-import { ALL_ACTIONS, PRIMARY_ACTIONS, moduleGrantCount, permissionCell, type PermissionCell } from '../lib/access'
+import { ALL_ACTIONS, PRIMARY_ACTIONS, permissionCell, type PermissionCell } from '../lib/access'
+import { usePermissionUsage } from '../lib/usePermissionUsage'
 import { faNum } from '../lib/format'
 import type { UcUser } from '../types'
 import { Badge, Popover, useToast } from '../components/ui'
@@ -17,19 +18,26 @@ export function ModulesTab({ user }: { user: UcUser }) {
   const { permCtx, blockedModules, overrides } = useUserAccess(user.id)
   const notify = useToast()
   const [more, setMore] = useState(false)
+  const usage = usePermissionUsage()
   const list = modules.filter((m) => m.isActive)
-  const columns = more ? ALL_ACTIONS : PRIMARY_ACTIONS
+  // by default only the actions some check really reads; «بی‌اثر» cells (no check anywhere) appear on demand
+  const usedActions = usage.loaded ? ALL_ACTIONS.filter((a) => list.some((m) => usage.isUsed(m.key, a.action))) : PRIMARY_ACTIONS
+  const columns = more ? ALL_ACTIONS : usedActions
+  const usedCount = (key: string) => ALL_ACTIONS.filter((a) => usage.isUsed(key, a.action)).length
+  const grantCount = (key: string) => ALL_ACTIONS.filter((a) => usage.isUsed(key, a.action) && permissionCell(permCtx, key, a.action).granted).length
+  const unusedTotal = usage.loaded ? usage.total - usage.used.size : 0
 
   const totals = useMemo(() => {
     let role = 0, direct = 0, denied = 0
     for (const m of list) for (const a of ALL_ACTIONS) {
+      if (!usage.isUsed(m.key, a.action)) continue
       const c = permissionCell(permCtx, m.key, a.action)
       if (c.source === 'role') role++
       else if (c.source === 'direct') direct++
       else if (c.source === 'denied') denied++
     }
     return { role, direct, denied }
-  }, [list, permCtx])
+  }, [list, permCtx, usage])
 
   const apply = async (c: PermissionCell, effect: 'allow' | 'deny' | 'clear', label: string) => {
     if (!c.permissionId) return notify('این مجوز برای این ماژول تعریف نشده است', 'warn')
@@ -38,7 +46,7 @@ export function ModulesTab({ user }: { user: UcUser }) {
   }
 
   const moduleBulk = async (moduleKey: string, kind: 'grantPrimary' | 'clear') => {
-    const ids = (kind === 'grantPrimary' ? PRIMARY_ACTIONS : ALL_ACTIONS).map((a) => permissionCell(permCtx, moduleKey, a.action)).filter((c) => c.permissionId && (kind === 'clear' ? overrides.some((o) => o.permissionId === c.permissionId) : c.source !== 'role' && c.source !== 'direct')).map((c) => c.permissionId!)
+    const ids = (kind === 'grantPrimary' ? PRIMARY_ACTIONS.filter((a) => usage.isUsed(moduleKey, a.action)) : ALL_ACTIONS).map((a) => permissionCell(permCtx, moduleKey, a.action)).filter((c) => c.permissionId && (kind === 'clear' ? overrides.some((o) => o.permissionId === c.permissionId) : c.source !== 'role' && c.source !== 'direct')).map((c) => c.permissionId!)
     if (!ids.length) return notify('تغییری لازم نبود', 'warn')
     const res = kind === 'grantPrimary' ? await setOverrides(user.id, ids, 'allow') : await clearOverrides(user.id, ids)
     notify(res.ok ? (kind === 'grantPrimary' ? `${faNum(ids.length)} مجوز اختصاصی داده شد` : `${faNum(ids.length)} مورد اختصاصی پاک شد`) : (res.error ?? 'ثبت نشد'), res.ok ? 'ok' : 'bad')
@@ -58,9 +66,10 @@ export function ModulesTab({ user }: { user: UcUser }) {
           <div>
             <h3 className="uc-section-title">ماتریس جزئی مجوزها</h3>
             <p className="uc-eyebrow mt-0.5">{faNum(totals.role)} مجوز ارثی از نقش‌ها · {faNum(totals.direct)} اختصاصی · {faNum(totals.denied)} ممنوع‌شده. روی هر خانه کلیک کنید.</p>
+            {usage.loaded && <p className="uc-eyebrow mt-0.5">فقط {faNum(usage.used.size)} خانه از {faNum(usage.total)} جایی بررسی می‌شود و اثر دارد؛ {faNum(unusedTotal)} خانهٔ دیگر بی‌اثرند و پنهان شده‌اند.</p>}
           </div>
           <button className="uc-btn uc-btn-sm" onClick={() => setMore((v) => !v)} aria-expanded={more}>
-            <ChevronDown size={14} style={{ transform: more ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} /> {more ? 'فقط عملیات اصلی' : `نمایش همهٔ عملیات (${faNum(ALL_ACTIONS.length)})`}
+            <ChevronDown size={14} style={{ transform: more ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} /> {more ? 'فقط خانه‌های مؤثر' : 'نمایش خانه‌های بی‌اثر هم'}
           </button>
         </header>
         <div className="overflow-x-auto">
@@ -77,14 +86,14 @@ export function ModulesTab({ user }: { user: UcUser }) {
             <tbody>
               {list.map((m) => {
                 const closed = blockedModules.has(m.key)
-                const grants = moduleGrantCount(permCtx, m.key)
+                const grants = grantCount(m.key)
                 return (
                   <tr key={m.key} className={closed ? 'is-blocked' : ''}>
                     <td>
                       <div className="flex items-center gap-3">
                         <div className="min-w-0">
                           <span className="block max-w-[200px] truncate text-[13px] font-bold">{m.labelFa}</span>
-                          <span className="uc-eyebrow flex items-center gap-1.5">{closed ? <Badge tone="bad"><Lock size={10} /> دسترسی بسته</Badge> : `${faNum(grants)} از ${faNum(ALL_ACTIONS.length)} مجوز`}</span>
+                          <span className="uc-eyebrow flex items-center gap-1.5">{closed ? <Badge tone="bad"><Lock size={10} /> دسترسی بسته</Badge> : `${faNum(grants)} از ${faNum(usedCount(m.key))} مجوز مؤثر`}</span>
                         </div>
                       </div>
                     </td>
@@ -93,6 +102,9 @@ export function ModulesTab({ user }: { user: UcUser }) {
                       const Icon = CELL_ICON[c.source]
                       const label = `${a.label} — ${m.labelFa}`
                       const has = overrides.some((o) => o.permissionId === c.permissionId)
+                      if (!usage.isUsed(m.key, a.action)) return (
+                        <td key={a.action}><span className="uc-cell is-void" title={`${label}: هیچ بخشی از سامانه این خانه را بررسی نمی‌کند (بی‌اثر)`} aria-label={`${label}: بی‌اثر`}>{has || c.source !== 'none' ? '·' : ''}</span></td>
+                      )
                       return (
                         <td key={a.action}>
                           <Popover
@@ -143,6 +155,7 @@ export function ModulesTab({ user }: { user: UcUser }) {
           <span><span className="uc-cell is-direct"><UserCheck size={11} strokeWidth={2.8} /></span> اختصاصی</span>
           <span><span className="uc-cell is-denied"><Ban size={11} strokeWidth={2.8} /></span> ممنوع‌شده</span>
           <span><span className="uc-cell is-none" /> ندارد</span>
+          {more && <span><span className="uc-cell is-void" /> بی‌اثر (هیچ‌جا بررسی نمی‌شود)</span>}
           <span><Lock size={12} /> باز و بسته کردن ماژول و سطح دسترسی آن در تب «دسترسی» است</span>
         </footer>
       </section>

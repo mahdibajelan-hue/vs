@@ -10,7 +10,7 @@ import { faNum } from '../lib/format'
 import { Badge, ConfirmDialog, EmptyState, useToast } from '../components/ui'
 import { PositionDialog } from '../components/PositionDialog'
 import { displayName } from '../lib/format'
-import { ROLE_MODULE_KEY } from '../lib/useOpenModules'
+import { OPEN_TO_ALL, ROLE_MODULE_KEY } from '../lib/useOpenModules'
 
 /** a short side mark: colour strip + name; the colour is never the only cue */
 export function SideMark({ side, compact = false }: { side: Side | null; compact?: boolean }) {
@@ -101,6 +101,7 @@ export function SeenSection({ user, onAccess }: { user: UcUser; onAccess: () => 
     }
     const sv = (ov?.signing ?? []).filter((s) => s.kind === 'supervision')
     if (sv.length) m.set('supervision', [...(m.get('supervision') ?? []), ...sv.map((s) => `${s.label} در ${s.project}`)])
+    for (const k of Object.keys(OPEN_TO_ALL)) if (!m.has(k)) m.set(k, [])
     return m
   }, [ov])
   const seen = useMemo(() => {
@@ -111,7 +112,7 @@ export function SeenSection({ user, onAccess }: { user: UcUser; onAccess: () => 
       const grants = moduleGrantCount(access.permCtx, m.key)
       const pos = byPosition.get(m.key as string)
       const matrix = view.source === 'direct' ? 'استثنای دستی' : view.source === 'denied' ? 'استثنا: ممنوع' : view.roleNames.length ? `قالب: ${view.roleNames.join('، ')}` : ''
-      const why = user.isAdmin ? '' : blocked ? 'بسته شده برای این فرد' : pos ? `از سمت: ${pos.join('؛ ')}` : matrix
+      const why = user.isAdmin ? '' : blocked ? 'بسته شده برای این فرد' : OPEN_TO_ALL[m.key as string] ? OPEN_TO_ALL[m.key as string] : pos ? `از سمت: ${pos.join('؛ ')}` : matrix
       const open = user.isAdmin || (!blocked && (view.granted || !!pos))
       const source = user.isAdmin ? 'admin' : blocked ? 'blocked' : pos && !view.granted ? 'role' : view.source
       return { key: m.key as string, label: m.labelFa, open, grants: user.isAdmin ? ALL_ACTIONS.length : grants, why, source, fromPosition: !!pos }
