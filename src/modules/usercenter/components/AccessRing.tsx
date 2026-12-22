@@ -1,14 +1,16 @@
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
 import { moduleGrantCount } from '../lib/access'
+import { useOpenModules } from '../lib/useOpenModules'
 import type { UcUser } from '../types'
 
 /**
  * The module's signature: one ring, one segment per active module. A segment fills with the share of that module's ten
- * actions the user effectively holds; a closed module is drawn dashed in the restricted colour. Admins show full.
+ * actions the user effectively holds (a module opened by a position role shows at least 60%); a closed module is drawn dashed in the restricted colour. Admins show full.
  */
 export function AccessRing({ user, size = 132 }: { user: UcUser; size?: number }) {
   const { modules } = useAccessData()
   const { permCtx, blockedModules } = useUserAccess(user.id)
+  const { open: openSet, byPosition } = useOpenModules(user)
   const list = modules.filter((m) => m.isActive)
   const n = Math.max(list.length, 1)
   const cx = size / 2
@@ -22,16 +24,17 @@ export function AccessRing({ user, size = 132 }: { user: UcUser; size?: number }
     const y = (a: number) => cx + rr * Math.sin(a)
     return `M ${x(a0)} ${y(a0)} A ${rr} ${rr} 0 0 1 ${x(a1)} ${y(a1)}`
   }
-  const open = list.filter((m) => !blockedModules.has(m.key)).length
+  const open = list.filter((m) => openSet.has(m.key as string)).length
   return (
     <figure className="m-0 flex flex-col items-center gap-2">
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${open} ماژول از ${list.length} ماژول در دسترس است`}>
         {list.map((m, i) => {
           const blocked = blockedModules.has(m.key)
-          const share = user.isAdmin ? 1 : moduleGrantCount(permCtx, m.key) / 10
+          const fromPos = !user.isAdmin && byPosition.has(m.key as string)
+          const share = user.isAdmin ? 1 : Math.max(moduleGrantCount(permCtx, m.key) / 10, fromPos ? 0.6 : 0)
           return (
             <g key={m.key}>
-              <title>{`${m.labelFa} — ${blocked ? 'دسترسی بسته' : user.isAdmin ? 'دسترسی کامل' : `${Math.round(share * 10)} از ۱۰ مجوز`}`}</title>
+              <title>{`${m.labelFa} — ${blocked ? 'دسترسی بسته' : user.isAdmin ? 'دسترسی کامل' : fromPos ? 'باز از راه سمت در پروژه' : `${Math.round(share * 10)} از ۱۰ مجوز`}`}</title>
               <path d={arc(i, r)} fill="none" stroke="var(--uc-line-2)" strokeWidth={9} strokeLinecap="round" opacity={0.55} />
               {blocked ? (
                 <path d={arc(i, r)} fill="none" stroke="var(--uc-bad)" strokeWidth={4} strokeLinecap="round" strokeDasharray="2 5" />

@@ -145,7 +145,9 @@ $$;
 do $$
 declare r record;
 begin
-  for r in select distinct user_id, project_id from public.master_project_team where user_id is not null loop
+  -- the two protected real projects (IGAT-9, Ahvaz) are never backfilled
+  for r in select distinct user_id, project_id from public.master_project_team
+            where user_id is not null and project_id::text not like '53ea4e50%' and project_id::text not like '07b39e09%' loop
     perform public.um_rederive_team_roles(r.user_id, r.project_id);
   end loop;
 end $$;

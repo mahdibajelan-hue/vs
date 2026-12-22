@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { Briefcase, Eye, EyeOff, FileSignature, Layers, Loader2, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Briefcase, Eye, EyeOff, Layers, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { UcUser } from '../types'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
 import { moduleGrantCount, permissionCell, ALL_ACTIONS } from '../lib/access'
@@ -10,6 +10,7 @@ import { faNum } from '../lib/format'
 import { Badge, ConfirmDialog, EmptyState, useToast } from '../components/ui'
 import { PositionDialog } from '../components/PositionDialog'
 import { displayName } from '../lib/format'
+import { ROLE_MODULE_KEY } from '../lib/useOpenModules'
 
 /** a short side mark: colour strip + name; the colour is never the only cue */
 export function SideMark({ side, compact = false }: { side: Side | null; compact?: boolean }) {
@@ -20,10 +21,10 @@ export function SideMark({ side, compact = false }: { side: Side | null; compact
 const STATE_FA = { match: 'مطابق سمت', differs: 'دستی، متفاوت با سمت', missing: 'هنوز داده نشده', extra: 'نقش اضافه' } as const
 
 /**
- * «خلاصه و چه می‌بیند»: the person's positions per project (with what each position gives in the modules, compared
- * with what they hold today), then every module they can open and where that comes from, then signing duties.
+ * «سمت در پروژه‌ها»: the person's positions per project, with what each position gives in the modules compared with
+ * what they hold today. Module roles follow the position automatically (usermgmt/006, 007).
  */
-export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => void }) {
+export function PositionsSection({ user }: { user: UcUser }) {
   const { data, error, reload } = usePersonOverview(user.id)
   const notify = useToast()
   const [editing, setEditing] = useState<PersonPosition | 'new' | null>(null)
@@ -34,22 +35,6 @@ export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => v
     void useMasterDataStore.getState().ensureTeam()
     void useAccessStore.getState().fetchAll()
   }
-  const { modules } = useAccessData()
-  const access = useUserAccess(user.id)
-
-  const seen = useMemo(() => {
-    const active = modules.filter((m) => m.isActive)
-    return active.map((m) => {
-      const blocked = access.blockedModules.has(m.key)
-      const view = permissionCell(access.permCtx, m.key, 'view')
-      const grants = moduleGrantCount(access.permCtx, m.key)
-      const why = user.isAdmin ? '' : blocked ? 'بسته شده برای این فرد' : view.source === 'direct' ? 'استثنای دستی' : view.source === 'denied' ? 'استثنا: ممنوع' : view.roleNames.length ? `قالب: ${view.roleNames.join('، ')}` : ''
-      const open = user.isAdmin || (!blocked && view.granted)
-      return { key: m.key as string, label: m.labelFa, open, grants: user.isAdmin ? ALL_ACTIONS.length : grants, why, source: user.isAdmin ? 'admin' : blocked ? 'blocked' : view.source }
-    }).sort((a, b) => Number(b.open) - Number(a.open) || b.grants - a.grants)
-  }, [modules, access, user.isAdmin])
-  const openCount = seen.filter((s) => s.open).length
-
   const extras = useMemo(() => {
     if (!data) return []
     const withPos = new Set(data.positions.map((p) => p.projectId))
@@ -58,13 +43,12 @@ export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => v
 
   return (
     <div className="flex flex-col gap-4">
-      {/* ---------------------------------------------------------------- positions */}
       <section className="uc-card">
         <header className="uc-sec-head">
           <span className="uc-sec-ico"><Briefcase size={15} /></span>
           <div className="min-w-0 flex-1">
             <h2>سمت در پروژه‌ها</h2>
-            <p>هر پروژه یک سمت؛ نقش‌های هر ماژول از همین سمت گرفته می‌شود. نقشی که با سمت نمی‌خواند «دستی» است.</p>
+            <p>هر پروژه یک سمت. نقش هر ماژول (موانع، ریسک، اجرا، مصالح، تملک، نظارت) خودکار از همین سمت می‌آید و با تغییر سمت عوض می‌شود. نقشی که مدیر دستی داده «دستی» نشان داده می‌شود و دست نمی‌خورد.</p>
           </div>
           <button className="uc-btn uc-btn-sm uc-btn-primary" onClick={() => setEditing('new')} disabled={!data}><Plus size={13} /> افزودن سمت</button>
         </header>
@@ -98,8 +82,44 @@ export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => v
             if (r.ok) { reload(); refreshAccess() }
           }} />
       )}
+    </div>
+  )
+}
 
-      {/* ---------------------------------------------------------------- what this person sees */}
+/** «چه می‌بیند و چرا»: every module the person can open and where that comes from */
+export function SeenSection({ user, onAccess }: { user: UcUser; onAccess: () => void }) {
+  const { modules } = useAccessData()
+  const access = useUserAccess(user.id)
+  const { data: ov } = usePersonOverview(user.id)
+  // project-module roles (mostly from the position) open a module just like the permission matrix does
+  const byPosition = useMemo(() => {
+    const m = new Map<string, string[]>()
+    for (const r of ov?.moduleRoles ?? []) {
+      const key = ROLE_MODULE_KEY[r.module]
+      const text = `${roleFa(r.role)}${r.project ? ` در ${r.project}` : ''}${r.source === 'manual' ? ' (دستی)' : ''}`
+      m.set(key, [...(m.get(key) ?? []), text])
+    }
+    const sv = (ov?.signing ?? []).filter((s) => s.kind === 'supervision')
+    if (sv.length) m.set('supervision', [...(m.get('supervision') ?? []), ...sv.map((s) => `${s.label} در ${s.project}`)])
+    return m
+  }, [ov])
+  const seen = useMemo(() => {
+    const active = modules.filter((m) => m.isActive)
+    return active.map((m) => {
+      const blocked = access.blockedModules.has(m.key)
+      const view = permissionCell(access.permCtx, m.key, 'view')
+      const grants = moduleGrantCount(access.permCtx, m.key)
+      const pos = byPosition.get(m.key as string)
+      const matrix = view.source === 'direct' ? 'استثنای دستی' : view.source === 'denied' ? 'استثنا: ممنوع' : view.roleNames.length ? `قالب: ${view.roleNames.join('، ')}` : ''
+      const why = user.isAdmin ? '' : blocked ? 'بسته شده برای این فرد' : pos ? `از سمت: ${pos.join('؛ ')}` : matrix
+      const open = user.isAdmin || (!blocked && (view.granted || !!pos))
+      const source = user.isAdmin ? 'admin' : blocked ? 'blocked' : pos && !view.granted ? 'role' : view.source
+      return { key: m.key as string, label: m.labelFa, open, grants: user.isAdmin ? ALL_ACTIONS.length : grants, why, source, fromPosition: !!pos }
+    }).sort((a, b) => Number(b.open) - Number(a.open) || Number(b.fromPosition) - Number(a.fromPosition) || b.grants - a.grants)
+  }, [modules, access, user.isAdmin, byPosition])
+  const openCount = seen.filter((s) => s.open).length
+
+  return (
       <section className="uc-card">
         <header className="uc-sec-head">
           <span className="uc-sec-ico"><Eye size={15} /></span>
@@ -114,32 +134,12 @@ export function SummaryTab({ user, onAccess }: { user: UcUser; onAccess: () => v
             <li key={m.key} className={m.open ? 'is-open' : 'is-shut'}>
               <span className="uc-seen-ico" aria-hidden>{m.open ? <Eye size={13} /> : <EyeOff size={13} />}</span>
               <span className="min-w-0 flex-1 truncate">{m.label}</span>
-              {m.open && <span className="uc-seen-meter" aria-label={`${faNum(m.grants)} از ${faNum(ALL_ACTIONS.length)} عمل`}><i style={{ width: `${(m.grants / ALL_ACTIONS.length) * 100}%` }} /></span>}
-              <span className={`uc-seen-why is-${m.source}`}>{m.why || (m.open ? '' : 'بدون دسترسی')}</span>
+              {m.open && !m.fromPosition && <span className="uc-seen-meter" aria-label={`${faNum(m.grants)} از ${faNum(ALL_ACTIONS.length)} عمل`}><i style={{ width: `${(m.grants / ALL_ACTIONS.length) * 100}%` }} /></span>}
+              <span className={`uc-seen-why is-${m.source}`} title={m.why || undefined}>{m.why || (m.open ? '' : 'بدون دسترسی')}</span>
             </li>
           ))}
         </ul>
       </section>
-
-      {/* ---------------------------------------------------------------- signing */}
-      <section className="uc-card">
-        <header className="uc-sec-head">
-          <span className="uc-sec-ico"><FileSignature size={15} /></span>
-          <div className="min-w-0 flex-1">
-            <h2>امضا و تأییدها</h2>
-            <p>جاهایی که نام این فرد به‌عنوان امضاکننده یا عضو نظارت ثبت شده است.</p>
-          </div>
-        </header>
-        {!data ? null : data.signing.length === 0 && data.projectRoles.length === 0 ? (
-          <p className="uc-note">امضاکنندهٔ ثابتی برای این فرد ثبت نشده است.</p>
-        ) : (
-          <div className="flex flex-wrap gap-1.5 px-4 pb-4">
-            {data.signing.map((s, i) => <Badge key={`s${i}`} tone="info">{s.kind === 'pssr' ? 'PSSR' : 'نظارت'}: {s.label} · {s.project}</Badge>)}
-            {data.projectRoles.map((r, i) => <Badge key={`r${i}`}><ShieldCheck size={11} /> {r.name} · {r.project}</Badge>)}
-          </div>
-        )}
-      </section>
-    </div>
   )
 }
 

@@ -432,3 +432,19 @@ button.uc-kpi[aria-pressed='true'] { background: color-mix(in srgb, var(--k) 12%
 .uc-drift-foot small { font-size: 11.5px; color: var(--uc-muted); flex: 1 1 16rem; }
 .uc-drift-err { margin: 0; padding: 0 .9rem .7rem; font-size: 12px; color: var(--uc-bad); }
 @media (max-width: 640px) { .uc-drift-list li { grid-template-columns: minmax(0, 1fr) auto; } .uc-drift-list li .uc-btn { grid-column: 1 / -1; justify-self: start; } }
+
+/* ---------------------------------------------------------------- person file: trust, exceptions (usermgmt phase 3) */
+.uc-trust { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; padding: 0 1rem 1rem; }
+.uc-trust-cell { display: flex; flex-direction: column; gap: .4rem; padding: .85rem .9rem; border-radius: 12px; background: var(--uc-surface-2); border: 1px solid var(--uc-line); min-width: 0; }
+.uc-trust-cell.is-short { border-color: color-mix(in srgb, var(--uc-warn) 45%, var(--uc-line)); background: color-mix(in srgb, var(--uc-warn) 7%, var(--uc-surface-2)); }
+.uc-trust-big { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: 14px; font-weight: 800; line-height: 1.7; }
+.uc-trust-sub { margin: 0; font-size: 11.5px; line-height: 1.8; color: var(--uc-muted); }
+.uc-exc { list-style: none; margin: 0; padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: .4rem; }
+.uc-exc li { display: flex; align-items: center; gap: .55rem; padding: .55rem .7rem; border-radius: 10px; font-size: 12.5px; line-height: 1.8; border: 1px solid var(--uc-line); border-inline-start: 3px solid var(--uc-direct); background: var(--uc-surface-2); }
+.uc-exc li.is-deny { border-inline-start-color: var(--uc-bad); }
+.uc-exc li small { flex-shrink: 0; font-size: 10.5px; color: var(--uc-muted); }
+.uc-exc li em { font-style: normal; color: var(--uc-muted); }
+.uc-advanced { padding: .85rem 1rem; }
+.uc-advanced > summary { cursor: pointer; font-size: 13px; font-weight: 700; line-height: 1.9; }
+.uc-advanced[open] > summary { margin-bottom: .6rem; }
+@media (max-width: 560px) { .uc-exc li { flex-wrap: wrap; } .uc-exc li small { width: 100%; } }

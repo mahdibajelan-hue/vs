@@ -1,23 +1,25 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { ArchiveRestore, ArrowRight, LayoutList, Ban, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, Trash2, UserCog, UserRound } from 'lucide-react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { ArchiveRestore, ArrowRight, Ban, Briefcase, Eye, IdCard, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, Trash2, UserRound } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { isBanMismatch, useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
-import { ALL_ACTIONS, moduleGrantCount } from '../lib/access'
 import { displayName, faNum, hueOf, relTime } from '../lib/format'
 import { Avatar, Badge, EmptyState, Popover, StatusBadge, TypeBadge } from '../components/ui'
 import { AccessRing } from '../components/AccessRing'
+import { useOpenModules } from '../lib/useOpenModules'
+import { usePersonOverview } from '../lib/people'
 import { StatusDialog } from '../components/StatusDialog'
 import { PasswordDialog } from '../components/PasswordDialog'
 import { DeleteUserDialog } from '../components/DeleteUserDialog'
 import { useToast } from '../components/ui'
 import { InfoTab } from '../tabs/InfoTab'
-import { SummaryTab } from '../tabs/SummaryTab'
+import { PositionsSection, SeenSection } from '../tabs/SummaryTab'
+import { ExceptionsSection, TrustSection } from '../tabs/TrustSections'
 import { RolesTab } from '../tabs/RolesTab'
 import { ModulesTab } from '../tabs/ModulesTab'
 import { AccessLevelTab } from '../tabs/AccessLevelTab'
 import { ActivityTab } from '../tabs/ActivityTab'
-import type { AccountStatus } from '../types'
+import type { AccountStatus, UcUser } from '../types'
 
 const COVERS = [
   'linear-gradient(115deg, #0a2358, #1d4ed8)',
@@ -28,15 +30,20 @@ const COVERS = [
   'linear-gradient(115deg, #0c2d57, #2563eb)',
 ]
 
-/** 'roles' / 'projects' / 'modules' are older addresses kept so saved links still open the right place */
-export type ProfileTab = 'summary' | 'info' | 'access' | 'advanced' | 'activity' | 'roles' | 'projects' | 'modules'
-const normalizeTab = (t: ProfileTab): ProfileTab => (t === 'projects' || t === 'modules' ? 'access' : t === 'roles' ? 'advanced' : t)
+/**
+ * The person file has three tabs (usermgmt phase 3) plus the basic details opened from «ویرایش»:
+ *   summary   «چه می‌بیند و چرا»     modules open to them and why, identity level, signing, office
+ *   positions «سمت‌ها در پروژه‌ها»   one position per project (module roles follow it) and the projects they reach
+ *   records   «استثناها و سوابق»     what departs from the positions, the rare per-permission settings, the history
+ * Older addresses ('access', 'projects', 'modules', 'roles', 'advanced', 'activity') still open the right tab.
+ */
+export type ProfileTab = 'summary' | 'positions' | 'records' | 'info' | 'access' | 'advanced' | 'activity' | 'roles' | 'projects' | 'modules'
+const normalizeTab = (t: ProfileTab): ProfileTab =>
+  t === 'access' || t === 'projects' || t === 'modules' ? 'positions' : t === 'roles' || t === 'advanced' || t === 'activity' ? 'records' : t
 const TABS: { id: ProfileTab; label: string; icon: typeof UserRound; color: string }[] = [
-  { id: 'summary', label: 'خلاصه و چه می‌بیند', icon: LayoutList, color: '#0f766e' },
-  { id: 'info', label: 'اطلاعات پایه', icon: UserRound, color: '#1d4ed8' },
-  { id: 'access', label: 'دسترسی (ماژول‌ها و پروژه‌ها)', icon: KeyRound, color: '#0369a1' },
-  { id: 'advanced', label: 'تکمیلی', icon: UserCog, color: '#6d28d9' },
-  { id: 'activity', label: 'تاریخچه', icon: ScrollText, color: '#b91c1c' },
+  { id: 'summary', label: 'چه می‌بیند و چرا', icon: Eye, color: '#0f766e' },
+  { id: 'positions', label: 'سمت‌ها در پروژه‌ها', icon: Briefcase, color: '#0369a1' },
+  { id: 'records', label: 'استثناها و سوابق', icon: ScrollText, color: '#b91c1c' },
 ]
 
 export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { userId: string; tab: ProfileTab; edit: boolean; onTab: (t: ProfileTab, edit?: boolean) => void; onBack: () => void }) {
@@ -62,12 +69,6 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
 
   useEffect(() => { loadAudit(userId) }, [loadAudit, userId])
 
-  const stats = useMemo(() => {
-    const active = modules.filter((m) => m.isActive)
-    const openModules = active.filter((m) => !access.blockedModules.has(m.key)).length
-    const perms = active.reduce((n, m) => n + moduleGrantCount(access.permCtx, m.key), 0)
-    return { openModules, totalModules: active.length, perms, permsMax: active.length * ALL_ACTIONS.length }
-  }, [modules, access])
 
   if (!user) {
     return (
@@ -83,7 +84,8 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
   if (!user.profileCompleted) flags.push({ tone: 'info', text: 'پروفایل را تکمیل نکرده است' })
   if (user.accountStatus !== 'active') flags.push({ tone: user.accountStatus === 'blocked' ? 'bad' : 'warn', text: user.statusReason ? `${user.accountStatus === 'blocked' ? 'مسدود' : 'غیرفعال'}: ${user.statusReason}` : user.accountStatus === 'blocked' ? 'حساب مسدود است' : 'حساب غیرفعال است' })
 
-  const tabCount: Partial<Record<ProfileTab, number>> = { access: access.accessibleProjects }
+  const tabCount: Partial<Record<ProfileTab, number>> = { positions: access.accessibleProjects }
+  const moduleName = (key: string) => modules.find((m) => m.key === key)?.labelFa ?? key
 
   return (
     <div className="uc-rise mx-auto flex w-full max-w-[1280px] flex-col gap-4">
@@ -120,7 +122,8 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button className="uc-btn" onClick={() => onTab('info', true)}><Pencil size={14} /> ویرایش</button>
-              <button className="uc-btn uc-btn-primary" onClick={() => onTab('access')}><KeyRound size={14} /> مدیریت دسترسی</button>
+              <button className="uc-btn uc-btn-primary" onClick={() => onTab('positions')}><Briefcase size={14} /> سمت و دسترسی</button>
+              <button className="uc-btn" aria-pressed={tab === 'info'} onClick={() => onTab('info')}><IdCard size={14} /> مشخصات پایه</button>
               <button className="uc-btn" onClick={() => setPasswordDialog(true)}><KeyRound size={14} style={{ opacity: 0.7 }} /> رمز عبور</button>
               {user.accountStatus === 'active' ? (
                 <button className="uc-btn uc-btn-warn" onClick={() => setStatusDialog('disabled')}><Power size={14} /> غیرفعال‌سازی</button>
@@ -131,7 +134,7 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
                 {(close) => (
                   <>
                     <button className="uc-pop-item" onClick={() => { close(); setStatusDialog(user.accountStatus === 'blocked' ? 'active' : 'blocked') }}><Ban size={14} style={{ color: 'var(--uc-bad)' }} /> {user.accountStatus === 'blocked' ? 'رفع مسدودیت' : 'مسدود کردن کاربر'}</button>
-                    <button className="uc-pop-item" onClick={() => { close(); onTab('activity') }}><ScrollText size={14} /> مشاهدهٔ تاریخچه</button>
+                    <button className="uc-pop-item" onClick={() => { close(); onTab('records') }}><ScrollText size={14} /> مشاهدهٔ تاریخچه</button>
                     {user.id !== myId && !user.deletedAt && <button className="uc-pop-item" style={{ color: 'var(--uc-bad)' }} onClick={() => { close(); setDeleteDialog(true) }}><Trash2 size={14} /> حذف کاربر</button>}
                   </>
                 )}
@@ -141,18 +144,7 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
 
           <div className="flex items-center gap-5 pt-3 sm:ms-auto">
             <AccessRing user={user} size={124} />
-            <dl className="m-0 grid gap-3">
-              {[
-                ['پروژه در دسترس', user.isAdmin ? 'همه' : faNum(access.accessibleProjects)],
-                ['ماژول باز', `${faNum(stats.openModules)} از ${faNum(stats.totalModules)}`],
-                ['مجوز مؤثر', `${faNum(stats.perms)} از ${faNum(stats.permsMax)}`],
-              ].map(([k, v]) => (
-                <div key={k}>
-                  <dt className="uc-eyebrow">{k}</dt>
-                  <dd className="m-0 text-[15px] font-bold uc-num">{v}</dd>
-                </div>
-              ))}
-            </dl>
+            <HeaderStats user={user} projects={access.accessibleProjects} />
           </div>
         </div>
         {flags.length > 0 && (
@@ -173,16 +165,25 @@ export function UserProfilePage({ userId, tab: rawTab, edit, onTab, onBack }: { 
         ))}
       </div>
 
-      <div id="uc-tabpanel" role="tabpanel" aria-labelledby={`uc-tab-${tab}`} key={tab} className="uc-rise">
-        {tab === 'summary' && <SummaryTab user={user} onAccess={() => onTab('access')} />}
-        {tab === 'info' && <InfoTab user={user} editing={edit} setEditing={(v) => onTab('info', v)} onPassword={() => setPasswordDialog(true)} onStatus={() => setStatusDialog(user.accountStatus === 'active' ? 'disabled' : 'active')} />}
-        {tab === 'access' && <AccessLevelTab user={user} />}
-        {tab === 'advanced' && <div className="flex flex-col gap-4">
-          <p className="uc-card p-4 text-[12.5px] leading-7" style={{ color: 'var(--uc-ink-2)' }}>این بخش برای موارد خاص است: نوع کاربر، دسترسی مدیر سیستم، نقش‌های سامانه (مثل طراح ارزیابی یا مشاهده‌گر گزارش) و تنظیم تک‌تک مجوزهای یک ماژول. برای کار روزمره، سطح هر ماژول و پروژه‌ها را در تب «دسترسی» تعیین کنید.</p>
-          <RolesTab user={user} />
-          <ModulesTab user={user} />
+      <div id="uc-tabpanel" role="tabpanel" aria-labelledby={tab === 'info' ? undefined : `uc-tab-${tab}`} aria-label={tab === 'info' ? 'مشخصات پایه' : undefined} key={tab} className="uc-rise">
+        {tab === 'summary' && <div className="flex flex-col gap-4">
+          <SeenSection user={user} onAccess={() => onTab('positions')} />
+          <TrustSection userId={user.id} />
         </div>}
-        {tab === 'activity' && <ActivityTab user={user} />}
+        {tab === 'positions' && <div className="flex flex-col gap-4">
+          <PositionsSection user={user} />
+          <AccessLevelTab user={user} />
+        </div>}
+        {tab === 'records' && <div className="flex flex-col gap-4">
+          <ExceptionsSection userId={user.id} moduleName={moduleName} />
+          <details className="uc-card uc-advanced">
+            <summary>تنظیمات تکمیلی: نوع کاربر، مدیر سیستم، نقش‌های سامانه و مجوزهای تک‌تک ماژول‌ها</summary>
+            <p className="text-[12.5px] leading-7" style={{ color: 'var(--uc-ink-2)' }}>برای موارد خاص است. برای کار روزمره سمت فرد را در «سمت‌ها در پروژه‌ها» تعیین کنید؛ هرچه اینجا تغییر کند، در «استثناها» بالای همین صفحه دیده می‌شود.</p>
+            <div className="flex flex-col gap-4"><RolesTab user={user} /><ModulesTab user={user} /></div>
+          </details>
+          <ActivityTab user={user} />
+        </div>}
+        {tab === 'info' && <InfoTab user={user} editing={edit} setEditing={(v) => onTab('info', v)} onPassword={() => setPasswordDialog(true)} onStatus={() => setStatusDialog(user.accountStatus === 'active' ? 'disabled' : 'active')} />}
       </div>
 
       {statusDialog && <StatusDialog user={user} initial={statusDialog} onClose={() => setStatusDialog(null)} />}
@@ -204,5 +205,27 @@ function BanMismatch({ userId }: { userId: string }) {
       <button className="uc-btn uc-btn-sm" disabled={busy} onClick={async () => { setBusy(true); const r = await lift(userId); setBusy(false); setMsg(r.ok ? '' : r.error ?? '') }}>باز کردن ورود</button>
       {msg && <span className="w-full text-[12px]" style={{ color: 'var(--uc-bad)' }}>{msg}</span>}
     </div>
+  )
+}
+
+/** the three numbers beside the ring: projects reached, modules really open (matrix or position), positions held */
+function HeaderStats({ user, projects }: { user: UcUser; projects: number }) {
+  const { modules } = useAccessData()
+  const { open } = useOpenModules(user)
+  const { data } = usePersonOverview(user.id)
+  const total = modules.filter((m) => m.isActive).length
+  return (
+    <dl className="m-0 grid gap-3">
+      {[
+        ['پروژه در دسترس', user.isAdmin ? 'همه' : faNum(projects)],
+        ['ماژول باز', `${faNum(open.size)} از ${faNum(total)}`],
+        ['سمت در پروژه‌ها', data ? faNum(data.positions.length) : '…'],
+      ].map(([k, v]) => (
+        <div key={k}>
+          <dt className="uc-eyebrow">{k}</dt>
+          <dd className="m-0 text-[15px] font-bold uc-num">{v}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }

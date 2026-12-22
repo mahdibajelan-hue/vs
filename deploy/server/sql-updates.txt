@@ -113,3 +113,5 @@ supabase/esign/003_levels_public.sql
 supabase/usermgmt/004_phase0_hardening.sql
 supabase/usermgmt/005_single_arbiter.sql
 supabase/usermgmt/006_issues_risk_from_positions.sql
+supabase/usermgmt/007_phase2_rest.sql
+supabase/usermgmt/008_person_file.sql
