@@ -20,7 +20,7 @@ console.log('notify logic ok')
 // Bale «Issue Tracker»
 assert.equal(n.startCode('/start it3fa9b0c1d2e3f4a5'), 'it3fa9b0c1d2e3f4a5')
 assert.equal(n.startCode('/start'), null); assert.ok(n.isBareStart('/start'))
-assert.equal(n.messengerByBale({ IM_BALE_BOT_TOKEN: ' ' }), false); assert.equal(n.messengerByBale({ IM_BALE_BOT_TOKEN: '1:a' }), true)
+assert.equal(n.messengerByBale({ BALE_BOT_TOKEN: ' ' }), false); assert.equal(n.messengerByBale({ BALE_BOT_TOKEN: '1:a' }), true); assert.equal(n.messengerByBale({ IM_BALE_BOT_TOKEN: '1:a' }), false)
 const al = (o) => ({ rule: 'overdue', title: 'تأخیر 8 روزه: ISS-7', body: 'تداخل حریم', level: 2, severity: 'high', code: 'ISS-7', ...o })
 const [m1] = n.baleMessages([al({ project: 'خط ۴۸ اینچ', responsible: 'علی رضایی', due: '2026-12-02', registered: '2026-11-01', stage: 'in_progress', followUp: 'سارا', extensions: 1 })], { today: '2026-12-10', appUrl: 'https://farin.example/' })
 for (const part of ['🏗 پروژه: خط ۴۸ اینچ', '🟠 گذشتن از سررسید — تشدید سطح ۲ · شدت بالا', '📌 ISS-7 · تداخل حریم', '👤 مسئول اقدام ⬅️ علی رضایی', '⬅️ ⏳ ۸ روز گذشته', '(۳۹ روز پیش)', 'مسئله در مرحلهٔ در حال رفع', '۱ بار تمدید', '👥 پیگیری: سارا', '✅ اقدام لازم: پیشرفت', 'https://farin.example/', 'یک هشدار']) assert.ok(m1.includes(part), part)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Farin PMIS — the executive office's tick (every minute, each run listening ~52 s): the office's own Bale bot (meeting requests from outside people,
-# reminders and buttons for the executive and the office managers) and the two-way Google Calendar sync (the function
+# Farin PMIS — the executive office's tick (every minute): the office's messages through «ندا»
+# (answers to requests, invitations, reminders for the executive and the office managers) and the two-way Google Calendar sync (the function
 # itself asks Google only every few minutes). Installed and kept by auto-update.sh as farin-office-tick.timer.
 #   bash /opt/farin-src/deploy/server/office-tick.sh        run once by hand (prints both answers)
 set -uo pipefail
@@ -18,8 +18,7 @@ call() {
 # the calendar first (quick), then the bot, which keeps listening to Bale for ~52 s so answers go out within seconds
 grep -q '^GOOGLE_CLIENT_ID=' "$FENV" && call office-gcal '{"action":"sync"}' 50
 # the office bot's tick also sends the meetings' SMS notices: it runs when there is a Bale bot or an SMS panel key
-# with «ندا» (BALE_BOT_TOKEN) the office no longer listens itself: the tick only queues and sends (and retires the old bot)
+# «ندا» (BALE_BOT_TOKEN) listens in its own tick: here the office only queues and sends
 if grep -q '^BALE_BOT_TOKEN=' "$FENV"; then call office-bot '{"action":"tick","listenSec":5}' 45
-elif grep -q '^BALE_OFFICE_BOT_TOKEN=' "$FENV"; then call office-bot '{"action":"tick","listenSec":52}' 75
 elif grep -q '^SMS_API_KEY=' "$FENV"; then call office-bot '{"action":"tick","listenSec":5}' 30; fi
 exit 0

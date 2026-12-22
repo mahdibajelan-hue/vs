@@ -1,14 +1,11 @@
-// The executive's office in Bale. Since «ندا» (one bot for all of Farin) it speaks through that bot:
+// The executive's office in Bale. It speaks through «ندا», the one Farin bot:
 //
-//   BALE_BOT_TOKEN          «ندا», the Farin bot (the former missions bot). Its messages are read by the «bale-bot»
-//                           function, which hands the office's to this one (action «update»).
-//   BALE_OFFICE_BOT_TOKEN   the retired office bot, kept only for a while: whoever writes to it is pointed to «ندا»,
-//                           the linked staff get a farewell with a one-tap link, and a message «ندا» cannot deliver (a
-//                           chat that never opened it) goes through the old bot with the same pointer.
-//   Without BALE_BOT_TOKEN, BALE_OFFICE_BOT_TOKEN is still the office's own bot as before (it listens by itself).
+//   BALE_BOT_TOKEN          «ندا». Its messages are read by the «bale-bot» function, which hands the office's to this
+//                           one (action «update»).
+//   BALE_OLD_BOT_TOKEN      the old «ندا», only while it moves to its new bot: a message the new bot cannot deliver (the
+//                           person has not opened it yet) goes through the old one with a pointer to the new one.
 //
-// What it does (through getUpdates long polling: the server's one-minute tick keeps listening for ~52 s, so answers go
-// out within a second or two; no public webhook is needed):
+// What it does:
 //   * an outside person introduces themselves once, then uses a menu: a meeting, a phone call back, a message, the state
 //     of their requests (and withdrawing one still under review) (logic.ts → converse);
 //     the request lands in «تماس‌ها و درخواست‌های ملاقات» with channel «bale», and the answer of the office (accepted with
@@ -20,6 +17,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { botUsername } from '../bale-bot/botName.ts'
+import { sendThroughOld } from '../bale-bot/moved.ts'
 import { flushSmsOutbox } from '../sms/send.ts'
 import { agendaText, cancelCode, helpText, isHelp, isHomeMarkup, inviteReply, inviteToken, outboxMarkup, profileField, chatName, converse, menuChoice, menuMarkup, outboxText, setNedaUser, staffMarkup, TODAY, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
 
@@ -29,14 +27,11 @@ const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   const env = Deno.env.toObject()
-  // «ندا» when it is set; otherwise the office's own bot as before
-  const neda = !!env.BALE_BOT_TOKEN
-  const token = env.BALE_BOT_TOKEN || env.BALE_OFFICE_BOT_TOKEN || ''
-  const legacy = neda && env.BALE_OFFICE_BOT_TOKEN && env.BALE_OFFICE_BOT_TOKEN !== env.BALE_BOT_TOKEN ? env.BALE_OFFICE_BOT_TOKEN : ''
-  const api = (m: string, t = token) => `https://tapi.bale.ai/bot${t}/${m}`
-  const nedaName = neda ? await botUsername(env.BALE_BOT_TOKEN, env.BALE_BOT_USERNAME || 'igdc_mission_bot') : (env.BALE_BOT_USERNAME || 'igdc_mission_bot')
-  const nedaLink = (code?: string) => `https://ble.ir/${nedaName}${code ? `?start=${code}` : ''}`
-  const POINTER = `\n\n📣 پیام‌های دفتر مجری طرح از این پس از ربات «ندا» می‌آید: ${nedaLink()}`
+  const token = env.BALE_BOT_TOKEN ?? ''
+  const neda = !!token
+  const oldToken = (env.BALE_OLD_BOT_TOKEN ?? '').trim() !== token ? (env.BALE_OLD_BOT_TOKEN ?? '').trim() : ''
+  const api = (m: string) => `https://tapi.bale.ai/bot${token}/${m}`
+  const nedaName = await botUsername(token, env.BALE_BOT_USERNAME || 'Neda_OfficialBot')
   let body: Record<string, unknown> = {}
   try { body = await req.json() } catch { /* empty */ }
   const db = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
@@ -47,13 +42,13 @@ Deno.serve(async (req) => {
   const logSend = (chatId: unknown, method: string, text: string, ok: boolean, error?: string) =>
     db.from('bale_log').insert({ bot: 'office', chat_id: Number(chatId), method, kind: ctx.kind, ref: ctx.ref ?? null, preview: text, ok, error: error ?? null })
       .then(({ error: e }) => { if (e) console.error('office-bot log', e.message) }, () => undefined)
-  async function call(method: string, payload: Record<string, unknown>, t = token) {
-    const r = await fetch(api(method, t), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  async function call(method: string, payload: Record<string, unknown>) {
+    const r = await fetch(api(method), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     const j = await r.json().catch(() => ({}))
     const failed = !r.ok || j.ok === false
-    // a chat «ندا» cannot reach (it only ever wrote to the old office bot): the old bot delivers it, pointing to «ندا»
-    if (failed && legacy && t === token && method === 'sendMessage' && payload.chat_id != null) {
-      try { return await call(method, { ...payload, text: `${String(payload.text ?? '')}${POINTER}` }, legacy) } catch { /* report the first failure */ }
+    // during the move: a chat that has not opened the new «ندا» yet gets the message from the old one, with the pointer
+    if (failed && oldToken && method === 'sendMessage' && payload.chat_id != null) {
+      try { const res = await sendThroughOld(db, oldToken, nedaName, payload); await logSend(payload.chat_id, method, `[ربات قبلی] ${String(payload.text ?? '')}`, true); return res } catch { /* report the first failure */ }
     }
     if (method.startsWith('send') && payload.chat_id != null) await logSend(payload.chat_id, method, String(payload.text ?? payload.caption ?? ''), !failed, failed ? String(j.description ?? r.status) : undefined)
     if (failed) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
@@ -81,46 +76,16 @@ Deno.serve(async (req) => {
 
   /** the bot's @name, asked of Bale once and kept for the settings page */
   async function botName(): Promise<string> {
-    if (neda) return nedaName
-    let n = await kv('bot_username')
-    if (!n && token) { try { n = ((await call('getMe', {})) as { username?: string }).username ?? ''; if (n) await setKv('bot_username', n) } catch { /* later */ } }
-    return n
+    if (nedaName && (await kv('bot_username')) !== nedaName) await setKv('bot_username', nedaName)
+    return nedaName
   }
 
-  // ------------------------------------------------------------------ reading what was written to the bot
-  // Each update is confirmed (offset) as soon as it is handled, so a slow step never makes Bale send it twice.
-  let offset = 0
-  async function readOnce(waitSec: number): Promise<number> {
-    const updates = ((await call('getUpdates', { ...(offset ? { offset } : {}), timeout: waitSec, limit: 50 })) ?? []) as BaleUpdate[]
-    for (const up of updates) {
-      offset = Math.max(offset, up.update_id + 1)
-      try { await handle(up) } catch (e) { console.error('office-bot update', e) }
-    }
-    return updates.length
-  }
-  /**
-   * Listen until `until` (epoch ms): Bale is asked to hold the request open for new messages (long polling), so an
-   * answer goes back within a second or two instead of at the next one-minute tick. If Bale answers at once with
-   * nothing, wait a little before asking again. The requesters' news (outbox) goes out every few seconds meanwhile.
-   */
-  async function listen(until: number): Promise<number> {
-    let n = 0, lastFlush = 0
-    while (Date.now() < until - 2_000) {
-      const left = Math.floor((until - Date.now()) / 1000) - 2
-      const t0 = Date.now()
-      try { n += await readOnce(Math.max(1, Math.min(20, left))) } catch (e) { console.error('office-bot poll', e); await new Promise((r) => setTimeout(r, 3_000)) }
-      if (Date.now() - t0 < 900) await new Promise((r) => setTimeout(r, 900))
-      if (Date.now() - lastFlush > 8_000) { lastFlush = Date.now(); await flushOutbox().catch((e) => console.error('office-bot outbox', e)) }
-    }
-    if (offset) await call('getUpdates', { offset, timeout: 0, limit: 1 }).catch(() => undefined)
-    return n
-  }
-
+  // ------------------------------------------------------------------ what «ندا» hands over
   /** the Farin user of a chat (its one link to «ندا»), and whether he is of the executive's office */
   const userOf = async (chatId: number) => ((await db.from('ms_bale_links').select('user_id').eq('chat_id', chatId).limit(1).maybeSingle()).data as { user_id: string } | null)?.user_id ?? null
   const staffOf = async (chatId: number) => {
-    const uid = neda ? await userOf(chatId) : ((await db.from('ofc_bale_links').select('user_id').eq('chat_id', chatId).maybeSingle()).data as { user_id: string } | null)?.user_id ?? null
-    if (!uid || !neda) return uid
+    const uid = await userOf(chatId)
+    if (!uid) return uid
     const { data: r } = await db.rpc('ofc_role_of', { p_user: uid })
     return r ? uid : null
   }
@@ -340,48 +305,6 @@ Deno.serve(async (req) => {
     return n
   }
 
-  /**
-   * The retired office bot, while its token is still set: whoever writes to it is pointed to «ندا» (a linked staff
-   * member with his own one-tap link), and the staff linked to it get one farewell with that link.
-   */
-  async function retireLegacy(): Promise<{ answered: number; farewell: number }> {
-    const out = { answered: 0, farewell: 0 }
-    if (!legacy) return out
-    const personal = async (chatId: number) => {
-      const { data: l } = await db.from('ofc_bale_links_legacy').select('user_id').eq('chat_id', chatId).maybeSingle()
-      if (!l) return nedaLink()
-      const { data: linked } = await db.from('ms_bale_links').select('user_id').eq('user_id', l.user_id).maybeSingle()
-      if (linked) return nedaLink()
-      const { data: code } = await db.rpc('neda_farewell_code', { p_user: l.user_id })
-      return nedaLink(code ? String(code) : undefined)
-    }
-    try {
-      const ups = ((await call('getUpdates', { timeout: 0, limit: 100 }, legacy)) ?? []) as BaleUpdate[]
-      let last = 0
-      const seen = new Set<number>()
-      for (const up of ups) {
-        last = Math.max(last, up.update_id)
-        const chatId = up.message?.chat?.id ?? up.callback_query?.message?.chat?.id
-        if (up.callback_query) await call('answerCallbackQuery', { callback_query_id: up.callback_query.id, text: 'این ربات بازنشسته شد؛ از ربات «ندا» استفاده کنید.' }, legacy).catch(() => undefined)
-        if (!chatId || seen.has(chatId)) continue
-        seen.add(chatId)
-        ctx = { kind: 'retired' }
-        await call('sendMessage', { chat_id: chatId, text: `🌿 دفتر مجری طرح از این پس در ربات «ندا» پاسخ می‌دهد.\nاین پیوند را بزنید و «شروع» را لمس کنید؛ درخواست‌ها و دعوت‌نامه‌های شما همان‌جا ادامه پیدا می‌کند:\n${await personal(chatId)}`, reply_markup: { remove_keyboard: true } }, legacy).catch(() => undefined)
-        out.answered++
-      }
-      if (last) await call('getUpdates', { offset: last + 1, timeout: 0, limit: 1 }, legacy).catch(() => undefined)
-    } catch (e) { console.error('office-bot legacy', e) }
-    // the farewell, once per linked staff member (a handful each minute)
-    const { data: rows } = await db.from('ofc_bale_links_legacy').select('user_id, chat_id').is('farewell_at', null).limit(15)
-    for (const r of (rows ?? []) as { user_id: string; chat_id: number }[]) {
-      await db.from('ofc_bale_links_legacy').update({ farewell_at: new Date().toISOString() }).eq('user_id', r.user_id)
-      ctx = { kind: 'farewell' }
-      await call('sendMessage', { chat_id: r.chat_id, text: `📣 ربات‌های فرین یکی شدند: از این پس یادآوری‌های دفتر، دعوت‌نامه‌ها و پیام‌های همهٔ بخش‌ها از ربات «ندا» می‌آید.\nبا این پیوند یک بار «شروع» را بزنید تا حساب شما وصل شود:\n${await personal(r.chat_id)}`, reply_markup: { remove_keyboard: true } }, legacy)
-        .then(() => out.farewell++, () => undefined)
-    }
-    return out
-  }
-
   // ------------------------------------------------------------------ entry points
   // «ندا» hands over what was written to it for the office (the server only), and asks now and then for the outbox
   if (body.action === 'update' || body.action === 'flush') {
@@ -405,7 +328,6 @@ Deno.serve(async (req) => {
     } catch (e) { console.error('office-bot sms', e instanceof Error ? e.message : String(e)) }
     if (!token) return json({ skipped: 'bot_not_configured', sms })
     try {
-      const started = Date.now()
       await botName()
       const reminders = await staffReminders()
       // the day before a meeting, its requester is reminded what to bring (queued into the outbox, sent just below)
@@ -420,16 +342,9 @@ Deno.serve(async (req) => {
       const { error: brErr } = await db.rpc('ofc_queue_brief')
       if (brErr) console.error('office-bot brief', brErr.message)
       const outbox = await flushOutbox()
-      // with «ندا» its own function listens and hands the office's messages here; the old bot only points to it
-      if (neda) {
-        const retired = await retireLegacy()
-        await setKv('last_tick', new Date().toISOString())
-        return json({ ok: true, outbox, reminders, sms, retired })
-      }
-      // the timer calls every minute: listen for most of it, so answers go out within seconds
-      const read = await listen(started + Math.min(55, Math.max(5, Number(body.listenSec) || 52)) * 1000)
+      // «ندا»'s own function listens and hands the office's messages here
       await setKv('last_tick', new Date().toISOString())
-      return json({ ok: true, read, outbox, reminders, sms })
+      return json({ ok: true, outbox, reminders, sms })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
   }
 

@@ -121,3 +121,4 @@ supabase/usermgmt/011_office_role_from_file.sql
 supabase/missions/023_previsit_learning.sql
 supabase/usermgmt/012_positions_revised.sql
 supabase/usermgmt/013_one_module_each.sql
+supabase/bale/004_neda_moved.sql
