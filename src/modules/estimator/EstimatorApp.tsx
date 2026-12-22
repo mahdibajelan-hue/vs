@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BookMarked, Calculator, Compass, FileSliders, FileStack, FileText, Gauge, Home, Layers3, ListChecks, Loader2, SlidersHorizontal, TrendingUp, Workflow } from 'lucide-react'
+import { BookMarked, Calculator, Compass, FileSliders, FileStack, FileText, FunctionSquare, Gauge, Home, Layers3, ListChecks, Loader2, SlidersHorizontal, TrendingUp, Workflow } from 'lucide-react'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { useAuthStore } from '../../store/useAuthStore'
 import { todayJalali } from '../../lib/jalali'
@@ -15,6 +15,7 @@ import { SpecsPage } from './pages/SpecsPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { HistoryPage, versionName } from './pages/HistoryPage'
 import { LibraryPage } from './pages/LibraryPage'
+import { CalculatorsPage } from './pages/CalculatorsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { useRemembered } from '../../lib/navMemory'
 import { calculate, type Priced } from './mega/engine'
@@ -22,12 +23,12 @@ import { feasibility, tornado } from './mega/feasibility'
 import { mNum } from './mega/format'
 import { PlanBasis, PlanCompose, PlanFeas, PlanFrame, PlanReport, PlanSchedulePage, PlanSummary, planOf, scheduleOf, type Plan } from './mega/PlanPages'
 
-type View = 'home' | 'library' | 'settings' | 'plan' | 'basis' | 'schedule' | 'start' | 'specs' | 'results' | 'history' | 'summary' | 'feas' | 'report'
+type View = 'home' | 'library' | 'calc' | 'settings' | 'plan' | 'basis' | 'schedule' | 'start' | 'specs' | 'results' | 'history' | 'summary' | 'feas' | 'report'
 const PROJECT_VIEWS: View[] = ['plan', 'basis', 'schedule', 'start', 'specs', 'results', 'history', 'summary', 'feas', 'report']
 const PIPELINE_VIEWS: View[] = ['start', 'specs', 'results', 'history']
 
 const VIEW_TITLE: Record<View, string> = {
-  home: 'خانه و راهنما', library: 'کتابخانهٔ پروژه‌های مرجع', settings: 'مبانی پیش‌فرض برآورد',
+  home: 'خانه و راهنما', library: 'کتابخانه: پروژه‌های مرجع و جدول‌های راهنما', calc: 'محاسبات مهندسی', settings: 'مبانی پیش‌فرض برآورد',
   plan: 'ترکیب طرح', basis: 'مبانی برآورد طرح', schedule: 'زمان‌بندی، ریسک و اقلام بلندمدت',
   start: 'خط لوله — نرخ یورو و روش', specs: 'خط لوله — مشخصات فنی', results: 'خط لوله — نتیجهٔ برآورد', history: 'خط لوله — نسخه‌ها',
   summary: 'جمع برآورد طرح', feas: 'طرح توجیهی', report: 'گزارش طرح',
@@ -183,6 +184,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
         <nav className="est-rail-group">
           <RailBtn on={shown === 'home'} onClick={() => go('home')} icon={<Home size={16} />} label="پروژه‌ها و راهنما" />
           <RailBtn on={shown === 'library'} onClick={() => go('library')} icon={<BookMarked size={16} />} label="کتابخانهٔ مرجع" badge={benchmarks.length ? toFa(benchmarks.length) : undefined} />
+          <RailBtn on={shown === 'calc'} onClick={() => go('calc')} icon={<FunctionSquare size={16} />} label="محاسبات مهندسی" />
           {isAdmin && <RailBtn on={shown === 'settings'} onClick={() => go('settings')} icon={<SlidersHorizontal size={16} />} label="مبانی پیش‌فرض" />}
         </nav>
 
@@ -238,6 +240,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
         <main key={`${currentProjectId ?? 'none'}-${shown}`} className="est-view est-page-in">
           {shown === 'settings' ? <SettingsPage />
             : shown === 'library' ? <LibraryPage nowYear={nowYear} />
+            : shown === 'calc' ? <CalculatorsPage />
             : shown === 'home' || !currentProject || !plan || !res || !fin || !pipelineUnit ? <ProjectListPage onOpenLibrary={() => go('library')} />
             : shown === 'plan' ? frame('ترکیب طرح', 'واحدهای پروژه را تعریف کنید: خط لولهٔ اصلی با برآورد تفصیلی، و هر واحد دیگری که طرح دارد. هر واحد با روش فصل خودش از راهنمای برآورد شرکت ملی نفت قیمت می‌شود.',
                 <PlanCompose plan={plan} items={res.items} patch={patchPlan} pipeline={pipelineUnit} />)
