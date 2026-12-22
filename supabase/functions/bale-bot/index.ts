@@ -6,6 +6,8 @@
 //   BALE_BOT_TOKEN      the bot's token from @botfather in Bale — set on the server with
 //                       deploy/server/function-secret.sh BALE_BOT_TOKEN (never stored in the database or the code)
 //   BALE_BOT_USERNAME   optional fallback; the username is asked from Bale (getMe)
+//   BALE_OLD_BOT_TOKEN  the old «ندا» (@igdc_mission_bot) during the move to the new bot only: it points everyone to the
+//                       new bot (moved.ts); removed with deploy/server/neda-move.sh --finish
 //
 // Actions (POST JSON, signed-in user): status · link · test · send_photo {missionId, image, caption, to?: user ids, ticketId?, greet?} · notify_issue {requestId}
 //   · greet_test {key, textId?} · greet_now {key} (system admin; «تبریک‌ها»)
@@ -21,7 +23,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { bareCode, chatName, isBareStart, linkKeyboard, ownContact, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
 import { runGreetings, trialGreeting } from './greetRun.ts'
 import { botUsername } from './botName.ts'
-import { inviteToken, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
+import { retireOldBot, sendThroughOld } from './moved.ts'
+import { HELP, inviteToken, isHelp, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 /** the statuses of a trip under way: the plan is followed and reported on */
@@ -32,8 +35,9 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   const env = Deno.env.toObject()
   const token = env.BALE_BOT_TOKEN ?? ''
+  const oldToken = (env.BALE_OLD_BOT_TOKEN ?? '').trim() !== token ? (env.BALE_OLD_BOT_TOKEN ?? '').trim() : ''
   // the bot's real username, from Bale itself (the links must name the bot that exists)
-  const bot = await botUsername(token, env.BALE_BOT_USERNAME || 'igdc_mission_bot')
+  const bot = await botUsername(token, env.BALE_BOT_USERNAME || 'Neda_OfficialBot')
   const api = (m: string) => `https://tapi.bale.ai/bot${token}/${m}`
   let body: Record<string, unknown> = {}
   try { body = await req.json() } catch { /* empty */ }
@@ -48,6 +52,10 @@ Deno.serve(async (req) => {
     const r = await fetch(api(method), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     const j = await r.json().catch(() => ({}))
     const failed = !r.ok || j.ok === false
+    // during the move: a person who has not opened the new bot yet gets the message from the old one, with the pointer
+    if (failed && oldToken && method === 'sendMessage' && payload.chat_id != null) {
+      try { const res = await sendThroughOld(db, oldToken, bot, payload); await logSend(payload.chat_id, method, `[ربات قبلی] ${String(payload.text ?? '')}`, true); return res } catch { /* report the first failure */ }
+    }
     if (method.startsWith('send') && payload.chat_id != null) await logSend(payload.chat_id, method, String(payload.text ?? payload.caption ?? ''), !failed, failed ? String(j.description ?? r.status) : undefined)
     if (failed) throw new Error(`bale_${method}_failed: ${j.description ?? r.status}`)
     return j.result
@@ -70,9 +78,11 @@ Deno.serve(async (req) => {
       const notices = await plan.stageNotices().catch((e) => { console.error('bale-bot notices', e); return -1 })
       // birthdays and occasions («تبریک‌ها»): once per person and day, after the occasion's hour
       const greetings = await runGreetings(db, send, ctx, { limit: 40 }).catch((e) => { console.error('bale-bot greetings', e); return null })
+      // the old «ندا» during the move: answers with the new bot's link, and sends each linked person one notice
+      const moved = oldToken ? await retireOldBot(db, oldToken, bot) : null
       // the timer calls every minute: listen for most of it, so answers (the office's conversations too) go out within seconds
       const read = await plan.listen(started + Math.min(55, Math.max(3, Number(body.listenSec) || 50)) * 1000)
-      return json({ ok: true, read, reminders, notices, greetings: greetings?.sent ?? -1 })
+      return json({ ok: true, read, reminders, notices, greetings: greetings?.sent ?? -1, moved })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
   }
 
@@ -281,7 +291,10 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx, handOver: HandOver) 
   /** link a chat to a Farin user: the link itself proves their Bale (and a shared own number proves the phone) */
   async function linkChat(uid: string, chat: { id: number; first_name?: string; last_name?: string; username?: string }, byPhone = false) {
     await db.from('ms_bale_links').delete().eq('chat_id', chat.id).neq('user_id', uid)
-    await db.from('ms_bale_links').upsert({ user_id: uid, chat_id: chat.id, bale_name: chatName(chat), linked_at: new Date().toISOString() })
+    const link = { user_id: uid, chat_id: chat.id, bale_name: chatName(chat), linked_at: new Date().toISOString() }
+    // linked through the new bot: no move notice is needed (the column exists once bale/004 is applied)
+    const { error: le } = await db.from('ms_bale_links').upsert({ ...link, moved_notice_at: link.linked_at })
+    if (le) await db.from('ms_bale_links').upsert(link)
     const now = new Date().toISOString()
     await db.from('profiles').update(byPhone ? { bale_verified_at: now, phone_verified_at: now } : { bale_verified_at: now }).eq('id', uid)
     const { data: p } = await db.from('profiles').select('full_name').eq('id', uid).maybeSingle()
@@ -350,11 +363,11 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx, handOver: HandOver) 
       return
     }
     // the office's menu, its conversations, a shared phone number, today's agenda
-    if (msg?.contact || menuChoice(text) || text === TODAY || /^\/today$/i.test(text) || await inOfficeFlow(chat.id)) {
+    if (msg?.contact || menuChoice(text) || isHelp(text) || text === TODAY || /^\/today$/i.test(text) || await inOfficeFlow(chat.id)) {
       await handOver('office-bot', { action: 'update', update: up }); return
     }
     const { data: p } = await db.from('profiles').select('full_name').eq('id', uid).maybeSingle()
-    await send(chat.id, isBareStart(text) ? welcome(String(p?.full_name ?? '').split(/\s+/)[0] ?? '') : 'این پیام خوانده نمی‌شود؛ از دکمه‌های زیر استفاده کنید. گزارش‌ها و کارها در سامانهٔ فرین ثبت می‌شوند.', await menuFor(uid)).catch(() => undefined)
+    await send(chat.id, isBareStart(text) || /^\/menu(@\S+)?$/i.test(text) ? welcome(String(p?.full_name ?? '').split(/\s+/)[0] ?? '') : `این پیام خوانده نمی‌شود؛ از دکمه‌های زیر استفاده کنید. گزارش‌ها و کارها در سامانهٔ فرین ثبت می‌شوند.\nکار هر دکمه را «${HELP}» توضیح می‌دهد.`, await menuFor(uid)).catch(() => undefined)
   }
 
   /**
