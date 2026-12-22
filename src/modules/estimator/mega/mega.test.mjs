@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { calculate, newComponent, DEFAULT_INPUTS, priceAll, lerp } from './engine.ts'
 import { feasibility, DEFAULT_FIN, tornado, irrOf, npvOf } from './feasibility.ts'
 import { CH1, CH3, CH5_CPF, CH8, band, CH7, tankUsd } from './guide.ts'
+import { ch5Detail, flareSize } from './detail.ts'
 
 const mk = (k, p = {}, count = 1) => { const c = newComponent(k); Object.assign(c.p, p); c.count = count; return c }
 const at = (inp) => ({ ...DEFAULT_INPUTS, usdEscPct: 0, rialEscPct: 0, ...inp })
@@ -68,4 +69,23 @@ const none = feasibility(r.total, r.spend, DEFAULT_FIN)
 assert.equal(none.hasRevenue, false); assert.ok(none.npv < 0)
 const t = tornado(r.total, r.spend, { ...DEFAULT_FIN, oilBpd: 50000 })
 assert.equal(t.length, 5); assert.ok(t[0].high > t[0].low)
+// ── chapter 5 detail model rebuilds the guide's own totals from its sub-tables (separators, flare, pumps, desalters, heaters)
+const rebuilt = (kind, a) => ch5Detail(kind, a, 1).find((d) => d.label === 'جمع بازسازی‌شده از اجزا').usd / 1000
+const near = (got, want, tol = 0.003) => assert.ok(Math.abs(got - want) / want < tol, `got ${got.toFixed(0)} want ${want}`)
+near(rebuilt('processing', { bpd: 25000, psi: 700, gor: 2000, head: 50, api: 0 }), 18193)   // table 5-8
+near(rebuilt('processing', { bpd: 25000, psi: 180, gor: 8000, head: 50, api: 0 }), 20734)
+near(rebuilt('processing', { bpd: 25000, psi: 75, gor: 4000, head: 100, api: 0 }), 17123)
+near(rebuilt('desalting', { bpd: 35000, psi: 0, gor: 0, head: 0, api: 0 }), 20020)         // table 5-13
+near(rebuilt('desalting', { bpd: 55000, psi: 0, gor: 0, head: 0, api: 3 }), 33796)
+near(rebuilt('cpf', { bpd: 25000, psi: 700, gor: 2000, head: 50, api: 0 }), 23624)          // table 5-15
+near(rebuilt('cpf', { bpd: 25000, psi: 75, gor: 8000, head: 100, api: 0 }), 25604)          // table 5-16
+// the engine's processing unit carries those details, summing to the table figure
+const pu = one(mk('processing', { bpd: 25000, psi: '700', gor: 2000, head: '50' }))
+assert.ok(pu.details && pu.details.some((d) => d.label.startsWith('فلر')), 'processing has detail lines')
+// flare sizing (pp 8–9): 50 MMSCFD → about 18 in tip
+const fs = flareSize(50); assert.ok(fs.dIn > 17 && fs.dIn < 19.5, `flare ${fs.dIn}`)
+// pump station details add up to the unit
+const ps = one(mk('pumpStation', { kbpd: 150, headBar: 60, pumps: '3' }))
+const psSum = ps.details.filter((d) => d.tone === 'sum').at(-1).usd
+near(psSum, ps.unitCost, 1e-9)
 console.log('mega estimator: ok')

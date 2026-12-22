@@ -8,6 +8,7 @@
  * ------------------------------------------------------------------------------------------------------------------- */
 import { simulateRisk, type RiskResult } from '../lib/risk'
 import type { EstMaturity, EstSectionResult } from '../types'
+import { ch5Detail, type Detail } from './detail'
 import {
   band, CH1, CH1_OFFSHORE, CH1_ONSHORE_CORRECTIONS, CH2, CH3, CH4, CH4_GAS, CH5, CH5_CPF, CH5_DESALT, CH7, CH8, tankUsd, type Ref,
 } from './guide'
@@ -245,6 +246,8 @@ export interface Priced {
   method: string
   ref?: Ref
   warnings: string[]
+  /** line-by-line build-up of one unit, in its source price year (see ./detail) */
+  details?: Detail[]
   /** already a final amount with its own indirect costs and reserves (the detailed pipeline): no owner's %, contingency or escalation on top */
   final?: boolean
 }
@@ -253,6 +256,7 @@ const num = (p: Params, k: string, d = 0) => { const v = Number(p[k]); return Nu
 const str = (p: Params, k: string, d = '') => (p[k] == null ? d : String(p[k]))
 const bool = (p: Params, k: string) => p[k] === true || p[k] === 'true'
 const fa = (n: number) => Math.round(n).toLocaleString('fa-IR')
+const fa1 = (n: number) => n.toLocaleString('fa-IR', { maximumFractionDigits: 1 })
 
 /** linear interpolation over sorted x (clamped at the ends) */
 export function lerp(xs: number[], ys: number[], x: number): number {
@@ -271,6 +275,18 @@ function grid(tab: number[][][], bpds: number[], psis: number[], gors: number[],
 }
 const sizeIdx = (s: number) => { const i = CH1.sizesIn.indexOf(s); return i >= 0 ? i : CH1.sizesIn.findIndex((x) => x >= s) }
 
+/** a unit whose main block is priced and the rest follows the guide's cost-composition shares */
+function splitDetails(total: number, main: [string, string, number, Detail['tone']][], shares: [string, number][], ref: Ref, mainShare: string, extra = 0): Detail[] {
+  const mainSum = main.reduce((a, m) => a + m[2], 0)
+  return [
+    ...main.map(([label, basis, usd, tone]) => ({ label, basis, usd, ref, tone })),
+    { label: `جمع بخش اصلی (${mainShare})`, basis: 'پایهٔ برآورد بقیهٔ بخش‌ها', usd: mainSum, ref, tone: 'sum' },
+    ...shares.filter(([, v]) => v > 0).map(([label, pctv]) => ({ label, basis: `${fa(pctv)}٪ کل`, usd: (total - extra) * pctv / 100, ref, tone: 'share' as const })),
+    ...(extra ? [{ label: 'افزایش برای گاز ترش', basis: 'بخش‌های مکانیکی ۳۲٫۵٪ بیشتر', usd: extra, ref, tone: 'part' as const }] : []),
+    { label: 'جمع یک واحد', basis: '', usd: total, tone: 'sum' },
+  ]
+}
+
 function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind' | 'name' | 'group' | 'count'> {
   const p = c.p, w: string[] = []
   switch (c.kind) {
@@ -284,6 +300,9 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         unitCost: (rate * days) / k.share, currency: 'USD', priceYear: CH3.edition.gregorian,
         parts: { goods: s.material / 100, works: (s.services + s.rig + s.logistics) / 100, em: s.em / 100, other: 0 },
         method: `${k.label}: نرخ دکل ${fa(rate)} دلار × ${fa(days)} روز ÷ سهم دکل و خدمات وابسته (${fa(k.share * 100)}٪)`, ref: k.ref, warnings: w,
+        details: splitDetails((rate * days) / k.share, [
+          ['دکل و خدمات وابسته', `${fa(rate)} دلار در روز × ${fa(days)} روز`, rate * days, 'part'],
+        ], [['مواد و کالا', s.material], ['خدمات حفاری', s.services], ['پشتیبانی و لجستیک', s.logistics], ['مهندسی و مدیریت', s.em]], k.ref, `${fa(k.share * 100)}٪ هزینهٔ چاه`),
       }
     }
     case 'platform': {
@@ -304,6 +323,12 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         parts: total ? { goods: equip / total, works: (jacket + topside) / total, em: 0, other: 0 } : { goods: 0, works: 1, em: 0, other: 0 },
         method: `پایه ${fa(jt)} تن × ${band(CH7.jacketUsdPerKg[co], jt)} $/kg + سازهٔ فوقانی ${fa(tt)} تن × ${band(CH7.topsideSteelUsdPerKg[co], tt)} $/kg${how ? ` + ${how}` : ''}`,
         ref: CH7.jacketUsdPerKg.ref, warnings: w,
+        details: [
+          { label: 'پایهٔ سکو (Jacket)', basis: `${fa(jt)} تن × ${band(CH7.jacketUsdPerKg[co], jt)} دلار بر کیلوگرم (تأمین، ساخت، حمل و نصب)`, usd: jacket, ref: CH7.jacketUsdPerKg.ref, tone: 'part' },
+          { label: 'سازهٔ فوقانی (Topside)', basis: `${fa(tt)} تن × ${band(CH7.topsideSteelUsdPerKg[co], tt)} دلار بر کیلوگرم`, usd: topside, ref: CH7.jacketUsdPerKg.ref, tone: 'part' },
+          ...(equip ? [{ label: 'تجهیزات', basis: how, usd: equip, ref: CH7.jacketUsdPerKg.ref, tone: 'part' as const }] : []),
+          { label: 'جمع یک سکو', basis: 'پایه + سازهٔ فوقانی + تجهیزات', usd: total, tone: 'sum' },
+        ],
       }
     }
     case 'flowline': case 'pipelineOnshore': case 'pipelineOffshore': {
@@ -355,6 +380,7 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         unitCost: kusd * 1000, currency: 'USD', priceYear: CH5.edition.gregorian,
         parts: { goods, works: s.construction / 100, em: s.em / 100, other: 0 },
         method: `${cpf ? 'CPF' : 'واحد فرآورش'} ${fa(bpd)} بشکه، ${psi} psi، GOR ${fa(gor)}، هد ${head} بار${cpf ? '، با ضریب نوع نفت' : ''}`, ref: src.ref, warnings: w,
+        details: ch5Detail(cpf ? 'cpf' : 'processing', { bpd, psi, gor, head: Number(head), api: cpf ? Number(str(p, 'api', '0')) : 0 }, kusd * 1000),
       }
     }
     case 'desalting': {
@@ -368,6 +394,7 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         unitCost: kusd * 1000, currency: 'USD', priceYear: CH5.edition.gregorian,
         parts: { goods: (s.desalterHeaters + s.otherMech + s.electrical + s.instrument) / 100, works: s.construction / 100, em: s.em / 100, other: 0 },
         method: `دو نمک‌زدا (هر کدام ۵۰٪)، دو کورهٔ نفت و یک کورهٔ آب برای ${fa(bpd)} بشکه`, ref: CH5_DESALT.ref, warnings: w,
+        details: ch5Detail('desalting', { bpd, psi: 0, gor: 0, head: 0, api: a }, kusd * 1000),
       }
     }
     case 'gasProcessing': {
@@ -398,6 +425,11 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         parts: { goods: (s.rotary + s.fixed + s.piping + s.electrical + s.instrument + s.fireSafety) / 100, works: s.construction / 100, em: s.em / 100, other: 0 },
         method: `${units} الکتروپمپ (${arr.n} در کار + ${arr.standby} یدک)، هر کدام ${fa(perPumpKbpd)} هزار بشکه و ${fa(head)} بار، موتور حدود ${fa(hp)} اسب؛ تجهیزات دوار ۲۵٫۵٪ کل ایستگاه`,
         ref: CH4.pumpStationRef, warnings: w,
+        details: splitDetails(total, [
+          ['پمپ‌ها', `${fa(units)} دستگاه × ${fa(pumpUsd)} دلار (هر کدام ${fa(perPumpKbpd)} هزار بشکه، ${fa(head)} بار)`, units * pumpUsd, 'part'],
+          ['الکتروموتورها', `${fa(units)} × ${fa(motorUsd)} دلار (${str(p, 'motor', 'tefc').toUpperCase()}، حدود ${fa(hp)} اسب، ۵۰ هرتز)`, units * motorUsd, 'part'],
+          ['ضرایب نصب و لجستیک', `× ${CH4.installFactor} نصب × ${f1} حمل و بازرگانی${disc < 1 ? ' × ۰٫۷ تأمین داخلی/شرق آسیا' : ''}`, rotary - units * (pumpUsd + motorUsd), 'part'],
+        ], [['تجهیزات ثابت', s.fixed], ['پایپینگ', s.piping], ['برق', s.electrical], ['ابزار دقیق', s.instrument], ['ایمنی و آتش‌نشانی', s.fireSafety], ['اجرا', s.construction], ['مهندسی و مدیریت', s.em]], CH4.pumpStationRef, `${fa1(s.rotary)}٪ ایستگاه`),
       }
     }
     case 'compressorStation': {
@@ -432,6 +464,11 @@ function price(c: Component, inp: MegaInputs): Omit<Priced, 'usd' | 'id' | 'kind
         parts: { goods: (s.rotary + s.fixed + s.piping + s.electrical + s.instrument + s.fireSafety) / 100, works: s.construction / 100, em: s.em / 100, other: 0 },
         method: `توان کل کمپرسورها ${fa(shaftMw)} مگاوات (رابطهٔ آیزنتروپیک، k=۱٫۳، راندمان ۷۰٪)؛ ${units} واحد در کار + ۱ یدک، ${driver}؛ تجهیزات دوار ۴۰٪ کل ایستگاه`,
         ref: g.stationRef, warnings: w,
+        details: splitDetails(total, [
+          ['کمپرسورها', `${fa(units + 1)} دستگاه × ${fa(compUsd * disc)} دلار (هر کدام حدود ${fa1(perUnitMw)} مگاوات)`, (units + 1) * compUsd * disc, 'part'],
+          ['محرک‌ها', `${fa(units + 1)} × ${fa(driverUsd)} دلار (${driver})`, (units + 1) * driverUsd, 'part'],
+          ['ضرایب نصب و لجستیک', `× ${g.installFactor} نصب × ${g.logisticsFactor} حمل و بازرگانی`, rotary - (units + 1) * (compUsd * disc + driverUsd), 'part'],
+        ], [['تجهیزات ثابت', s.fixed], ['پایپینگ', s.piping], ['برق', s.electrical], ['ابزار دقیق', s.instrument], ['ایمنی و آتش‌نشانی', s.fireSafety], ['اجرا', s.construction], ['مهندسی و مدیریت', s.em]], g.stationRef, `${fa1(s.rotary)}٪ ایستگاه`, bool(p, 'sour') ? total - rotary / (s.rotary / 100) : 0),
       }
     }
     case 'tanks': {

@@ -8,7 +8,7 @@ import { DEFAULT_INPUTS, GROUP_FA, KIND, KINDS, newComponent, type Component, ty
 import { DEFAULT_FIN, type FinInputs, type FinResult, type TornadoBar } from './feasibility'
 import { faInt, GROUP_COLOR, GROUP_ORDER, KindIcon, mNum, pct, rialB, toFa } from './format'
 import { CHAIN_STYLE, ChainSchematic } from './ChainSchematic'
-import { MegaReport, REPORT_STYLE } from './MegaReport'
+import { MegaReport, printMegaReport, REPORT_STYLE } from './MegaReport'
 
 /** what a project's composition pages edit: its units, its basis of estimate and its feasibility inputs */
 export interface Plan { name: string; description: string; inputs: MegaInputs; components: Component[]; fin: FinInputs }
@@ -51,10 +51,10 @@ export function samplePlanParts(): Pick<Plan, 'description' | 'components' | 'fi
 export function PlanKpis({ inp, res, fin }: { inp: MegaInputs; res: MegaResult; fin: FinResult }) {
   return (
     <div className="no-print grid grid-cols-2 gap-3 md:grid-cols-4">
-      <Kpi icon={<Layers3 size={16} />} label="هزینهٔ کل سرمایه‌ای" value={<span className="est-mono">{mNum(res.total, 0)} <small>M$</small></span>} sub={rialB(res.totalRial)} tone={SAFETY} />
-      <Kpi icon={<Workflow size={16} />} label="جمع هزینهٔ اقلام" value={<span className="est-mono">{mNum(res.direct, 0)} <small>M$</small></span>} sub={`${faInt(res.items.length)} قلم`} tone="#4FB6D8" />
-      <Kpi icon={<SlidersHorizontal size={16} />} label={`احتیاط P${toFa(inp.confidence)}`} value={<span className="est-mono">{mNum(res.contingency, 0)} <small>M$</small></span>} sub={`بازهٔ P۱۰–P۹۰: ${mNum(res.risk.p10 + res.buildEscalation + res.fixedTotal, 0)}–${mNum(res.risk.p90 + res.buildEscalation + res.fixedTotal, 0)} M$`} tone="#E9785B" />
-      <Kpi icon={<TrendingUp size={16} />} label="ارزش فعلی خالص" value={<span className="est-mono">{fin.hasRevenue ? `${mNum(fin.npv, 0)} M$` : '—'}</span>} sub={fin.hasRevenue ? `IRR ${fin.irr == null ? '—' : pct(fin.irr)}` : 'تولید و قیمت در «طرح توجیهی»'} tone="#8FD18B" />
+      <Kpi icon={<Layers3 size={16} />} label="هزینهٔ کل سرمایه‌ای" value={<span className="est-mono">{mNum(res.total, 0)} <small>⁦M$⁩</small></span>} sub={rialB(res.totalRial)} tone={SAFETY} />
+      <Kpi icon={<Workflow size={16} />} label="جمع هزینهٔ اقلام" value={<span className="est-mono">{mNum(res.direct, 0)} <small>⁦M$⁩</small></span>} sub={`${faInt(res.items.length)} قلم`} tone="#4FB6D8" />
+      <Kpi icon={<SlidersHorizontal size={16} />} label={`احتیاط P${toFa(inp.confidence)}`} value={<span className="est-mono">{mNum(res.contingency, 0)} <small>⁦M$⁩</small></span>} sub={`بازهٔ P۱۰–P۹۰: ${mNum(res.risk.p10 + res.buildEscalation + res.fixedTotal, 0)}–${mNum(res.risk.p90 + res.buildEscalation + res.fixedTotal, 0)} ⁦M$⁩`} tone="#E9785B" />
+      <Kpi icon={<TrendingUp size={16} />} label="ارزش فعلی خالص" value={<span className="est-mono">{fin.hasRevenue ? `${mNum(fin.npv, 0)} ⁦M$⁩` : '—'}</span>} sub={fin.hasRevenue ? `IRR ${fin.irr == null ? '—' : pct(fin.irr)}` : 'تولید و قیمت در «طرح توجیهی»'} tone="#8FD18B" />
     </div>
   )
 }
@@ -107,7 +107,7 @@ function PipelineCard({ unit }: { unit: PipelineUnit }) {
           })}
           <span className="pl-chip is-static">انشعاب <Stepper value={p.tieInCount} onChange={(v) => unit.onChange({ tieInCount: v })} max={20} /></span>
           <span className="flex-1" />
-          {unit.usd ? <span className="est-mono text-sm font-bold" style={{ color: INK }}>{mNum(unit.usd)} M$</span> : <span className="text-xs" style={{ color: MUTED_FG }}>هنوز برآورد نشده</span>}
+          {unit.usd ? <span className="est-mono text-sm font-bold" style={{ color: INK }}>{mNum(unit.usd)} ⁦M$⁩</span> : <span className="text-xs" style={{ color: MUTED_FG }}>هنوز برآورد نشده</span>}
           <button type="button" className="est-btn is-primary" onClick={unit.onOpen}>برآورد تفصیلی خط لوله <ArrowLeft size={14} /></button>
         </div>
       )}
@@ -143,7 +143,7 @@ export function PlanCompose({ plan, items, patch, pipeline }: { plan: Plan; item
                     <b className="block truncate text-[13px]" style={{ color: INK }}>{c.name}</b>
                     <small style={{ color: MUTED_FG }}>{def.label} · {def.chapter}</small>
                   </span>
-                  <span className="est-mono text-[13px] font-bold" style={{ color: INK }}>{x ? mNum(x.usd) : '—'} <small style={{ color: MUTED_FG }}>M$</small></span>
+                  <span className="est-mono text-[13px] font-bold" style={{ color: INK }}>{x ? mNum(x.usd) : '—'} <small style={{ color: MUTED_FG }}>⁦M$⁩</small></span>
                 </button>
               </div>
               {on && (
@@ -160,6 +160,7 @@ export function PlanCompose({ plan, items, patch, pipeline }: { plan: Plan; item
                       {x.warnings.map((w, i) => <p key={i} className="mg-warn">{w}</p>)}
                     </div>
                   )}
+                  {x?.details && <DetailTable x={x} />}
                   <div className="mt-2 flex gap-2">
                     <button type="button" className="est-btn is-ghost" onClick={() => { const d = { ...c, id: newComponent(c.kind).id, name: `${c.name} (۲)`, p: { ...c.p } }; patch((p) => ({ ...p, components: [...p.components, d] })); setOpen(d.id) }}><Copy size={13} /> تکرار</button>
                     <button type="button" className="est-btn is-danger" onClick={() => patch((p) => ({ ...p, components: p.components.filter((o) => o.id !== c.id) }))}><Trash2 size={13} /> حذف</button>
@@ -274,7 +275,7 @@ export function PlanFeas({ plan, patch, f, bars }: { plan: Plan; patch: PlanPatc
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Kpi icon={<TrendingUp size={16} />} label={`NPV @ ${toFa(x.discountPct)}٪`} value={<span className="est-mono">{mNum(f.npv, 0)} M$</span>} tone={f.npv >= 0 ? '#8FD18B' : '#e66767'} />
+              <Kpi icon={<TrendingUp size={16} />} label={`NPV @ ${toFa(x.discountPct)}٪`} value={<span className="est-mono">{mNum(f.npv, 0)} ⁦M$⁩</span>} tone={f.npv >= 0 ? '#8FD18B' : '#e66767'} />
               <Kpi icon={<TrendingUp size={16} />} label="IRR" value={<span className="est-mono">{f.irr == null ? '—' : pct(f.irr)}</span>} tone="#4FB6D8" />
               <Kpi icon={<TrendingUp size={16} />} label="بازگشت سرمایه" value={<span className="est-mono">{f.paybackYears == null ? '—' : `${toFa(f.paybackYears.toFixed(1))} سال`}</span>} sub="از آغاز ساخت" tone={SAFETY} />
               <Kpi icon={<TrendingUp size={16} />} label="شاخص سودآوری" value={<span className="est-mono">{toFa(f.pi.toFixed(2))}</span>} sub={f.capexPerBoed ? `${faInt(f.capexPerBoed)} $ بر بشکه معادل روزانه` : undefined} tone="#E9785B" />
@@ -287,7 +288,7 @@ export function PlanFeas({ plan, patch, f, bars }: { plan: Plan; patch: PlanPatc
                     <CartesianGrid stroke={BORDER} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="y" tick={{ fill: MUTED_FG, fontSize: 10 }} reversed />
                     <YAxis tick={{ fill: MUTED_FG, fontSize: 10 }} width={52} orientation="right" />
-                    <Tooltip contentStyle={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 8, fontFamily: 'Vazirmatn', fontSize: 12 }} formatter={(v, n) => [`${toFa(Number(v).toLocaleString('en-US'))} M$`, n === 'net' ? 'خالص سال' : 'تجمعی']} />
+                    <Tooltip contentStyle={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 8, fontFamily: 'Vazirmatn', fontSize: 12 }} formatter={(v, n) => [`${toFa(Number(v).toLocaleString('en-US'))} ⁦M$⁩`, n === 'net' ? 'خالص سال' : 'تجمعی']} />
                     <Bar dataKey="net" fill="#4FB6D8" radius={[3, 3, 0, 0]} isAnimationActive={false} />
                     <Line dataKey="cum" stroke={SAFETY} strokeWidth={2} dot={false} isAnimationActive={false} />
                   </ComposedChart>
@@ -320,6 +321,26 @@ export function PlanFeas({ plan, patch, f, bars }: { plan: Plan; patch: PlanPatc
 }
 
 
+
+/** a unit's build-up, line by line, in the plan's base-year dollars (count and escalation included) */
+export function DetailTable({ x }: { x: Priced }) {
+  if (!x.details?.length) return null
+  const k = x.unitCost ? x.usd / x.unitCost : 0
+  return (
+    <div className="pl-detail" role="table" aria-label={`جزئیات محاسبهٔ ${x.name}`}>
+      <div className="pl-detail-head" role="row"><span role="columnheader">جزء</span><span role="columnheader">مبنا</span><span role="columnheader" className="text-left">هزار دلار</span></div>
+      {x.details.map((d, i) => (
+        <div key={i} role="row" className={`pl-d is-${d.tone}`}>
+          <span role="cell" className="pl-d-label">{d.label}</span>
+          <span role="cell" className="pl-d-basis">{d.basis}{d.ref && d.tone !== 'share' ? <em> — فصل {toFa(d.ref.chapter)}، {d.ref.table.startsWith('۵') || /^[۰-۹]/.test(d.ref.table) ? `جدول ${d.ref.table}` : d.ref.table}، ص {toFa(d.ref.page)}</em> : null}</span>
+          <span role="cell" className="pl-d-usd est-mono">{d.usd == null ? '' : toFa(Math.round((d.usd * k) / 1000).toLocaleString('en-US'))}</span>
+        </div>
+      ))}
+      {x.count > 1 || k !== 1 ? <p className="pl-detail-note">مبالغ برای {toFa(x.count)} واحد و به قیمت سال پایه است (ضریب تعدیل و تعداد اعمال شده).</p> : null}
+    </div>
+  )
+}
+
 // ===================================================================================================== summary
 /** the whole plan's estimate: every unit with its method and source, then the build-up to the total */
 export function PlanSummary({ inp, res, onOpenUnit }: { inp: MegaInputs; res: MegaResult; onOpenUnit: (id: string) => void }) {
@@ -338,9 +359,10 @@ export function PlanSummary({ inp, res, onOpenUnit }: { inp: MegaInputs; res: Me
           <div className="pl-table" role="table">
             {groups.map((g) => (
               <div key={g} role="rowgroup">
-                <p className="pl-group" style={{ ['--c' as string]: GROUP_COLOR[g] }}><i />{GROUP_FA[g]}<span className="est-mono">{mNum(res.byGroup[g])} M$</span></p>
+                <p className="pl-group" style={{ ['--c' as string]: GROUP_COLOR[g] }}><i />{GROUP_FA[g]}<span className="est-mono">{mNum(res.byGroup[g])} ⁦M$⁩</span></p>
                 {res.items.filter((x) => x.group === g).map((x) => (
-                  <button key={x.id} type="button" role="row" className="pl-row" onClick={() => onOpenUnit(x.id)}>
+                  <div key={x.id}>
+                  <button type="button" role="row" className="pl-row" onClick={() => onOpenUnit(x.id)}>
                     <span className="pl-row-ico"><KindIcon kind={x.kind} size={15} /></span>
                     <span className="min-w-0 flex-1 text-right">
                       <b className="block truncate text-[13px]" style={{ color: INK }}>{x.name}{x.count > 1 ? ` ×${toFa(x.count)}` : ''}</b>
@@ -352,6 +374,8 @@ export function PlanSummary({ inp, res, onOpenUnit }: { inp: MegaInputs; res: Me
                       <small className="est-mono block text-[11px]" style={{ color: MUTED_FG }}>{pct(x.usd / Math.max(1, res.direct), 0)}</small>
                     </span>
                   </button>
+                  {x.details && <details className="pl-more"><summary>جزئیات محاسبه طبق راهنما</summary><DetailTable x={x} /></details>}
+                  </div>
                 ))}
               </div>
             ))}
@@ -363,7 +387,7 @@ export function PlanSummary({ inp, res, onOpenUnit }: { inp: MegaInputs; res: Me
           <CardTitle icon={<Layers3 size={16} />} title="از اقلام تا هزینهٔ کل" />
           <dl className="pl-build">
             {rows.map(([l, v]) => <div key={l}><dt>{l}</dt><dd className="est-mono">{mNum(v)}</dd></div>)}
-            <div className="is-total"><dt>هزینهٔ کل سرمایه‌ای</dt><dd className="est-mono">{mNum(res.total)} <small>M$</small></dd></div>
+            <div className="is-total"><dt>هزینهٔ کل سرمایه‌ای</dt><dd className="est-mono">{mNum(res.total)} <small>⁦M$⁩</small></dd></div>
           </dl>
           <p className="mt-2 text-[11px]" style={{ color: MUTED_FG }}>{rialB(res.totalRial)} · هر دلار {faInt(inp.fxRialPerUsd)} ریال</p>
           {res.fixedTotal > 0 && <p className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTED_FG }}>برآورد تفصیلی خط لوله با هزینه‌های غیرمستقیم، ذخایر و تعدیل خودش وارد شده است؛ کارفرما، احتیاط و تعدیل بالا فقط روی بقیهٔ اقلام است.</p>}
@@ -383,19 +407,40 @@ export function PlanSummary({ inp, res, onOpenUnit }: { inp: MegaInputs; res: Me
 }
 
 // ===================================================================================================== report
-export function PlanReport({ plan, res, f, bars }: { plan: Plan; res: MegaResult; f: FinResult; bars: TornadoBar[] }) {
+export function PlanReport({ plan, res, f, bars, preparedBy }: { plan: Plan; res: MegaResult; f: FinResult; bars: TornadoBar[]; preparedBy?: string }) {
+  const [blocked, setBlocked] = useState(false)
+  const props = { name: plan.name, description: plan.description, inp: plan.inputs, res, fin: plan.fin, f, bars, preparedBy }
   return (
     <div>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
-        <button type="button" className="est-btn is-primary" onClick={() => window.print()}><Printer size={15} /> چاپ یا ذخیرهٔ PDF</button>
-        <span className="text-xs" style={{ color: MUTED_FG }}>در پنجرهٔ چاپ «ذخیره به‌صورت PDF» را انتخاب کنید. گزارش جزئیات خط لوله در گام «نتیجهٔ برآورد خط لوله» است.</span>
+        <button type="button" className="est-btn is-primary" onClick={() => setBlocked(!printMegaReport(props))}><Printer size={15} /> چاپ یا ذخیرهٔ PDF</button>
+        <span className="text-xs" style={{ color: blocked ? 'var(--est-danger-ink)' : MUTED_FG }}>{blocked ? 'مرورگر پنجرهٔ چاپ را بست؛ اجازهٔ باز شدن پنجره را بدهید و دوباره بزنید.' : 'گزارش در پنجرهٔ تازه با قطع A4 باز می‌شود؛ «ذخیره به‌صورت PDF» را انتخاب کنید. جزئیات برآورد خط لوله در گام «نتیجهٔ برآورد» آن است.'}</span>
       </div>
-      <MegaReport name={plan.name} description={plan.description} inp={plan.inputs} res={res} fin={plan.fin} f={f} bars={bars} />
+      <MegaReport {...props} />
     </div>
   )
 }
 
 const MEGA_STYLE = `
+  .pl-detail { margin-top: .6rem; border: 1px solid ${BORDER}; border-radius: 12px; overflow: hidden; font-size: 12px; }
+  .pl-detail-head, .pl-d { display: grid; grid-template-columns: minmax(7.5rem, 11rem) 1fr 6.5rem; gap: .75rem; padding: .45rem .75rem; align-items: baseline; }
+  .pl-detail-head { background: ${SURFACE_2}; color: ${MUTED_FG}; font-size: 11px; font-weight: 700; }
+  .pl-d { border-top: 1px solid color-mix(in srgb, ${BORDER} 60%, transparent); color: ${INK_SOFT}; }
+  .pl-d-label { color: ${INK}; font-weight: 600; }
+  .pl-d-basis { line-height: 1.75; }
+  .pl-d-basis em { font-style: normal; color: ${MUTED_FG}; }
+  .pl-d-usd { text-align: left; color: ${INK}; font-variant-numeric: tabular-nums; }
+  .pl-d.is-sum { background: color-mix(in srgb, var(--est-safety) 7%, transparent); }
+  .pl-d.is-sum .pl-d-label, .pl-d.is-sum .pl-d-usd { font-weight: 800; }
+  .pl-d.is-share .pl-d-label { font-weight: 500; color: ${INK_SOFT}; }
+  .pl-d.is-info, .pl-d.is-check { font-size: 11.5px; }
+  .pl-d.is-info .pl-d-label, .pl-d.is-check .pl-d-label { color: ${MUTED_FG}; font-weight: 600; }
+  .pl-d.is-check { color: var(--est-good-ink); }
+  .pl-detail-note { padding: .45rem .75rem; font-size: 11px; color: ${MUTED_FG}; border-top: 1px solid ${BORDER}; }
+  @media (max-width: 640px) { .pl-detail-head { display: none; } .pl-d { grid-template-columns: 1fr auto; } .pl-d-basis { grid-column: 1 / -1; grid-row: 2; } }
+  .pl-more { margin: 0 .4rem .5rem 2.6rem; }
+  .pl-more summary { cursor: pointer; font-size: 11.5px; font-weight: 700; color: ${SAFETY_INK}; padding: .15rem 0; width: max-content; }
+  .pl-more summary::marker { color: ${MUTED_FG}; }
   .pl-pipe { padding: 1rem 1.1rem; border-radius: 16px; background: ${SURFACE}; border: 1px solid ${BORDER}; border-inline-start: 3px solid ${BORDER}; transition: border-color .2s ease; }
   .pl-pipe.is-on { border-inline-start-color: #4FB6D8; }
   .pl-pipe-ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: #4FB6D8; background: color-mix(in srgb, #4FB6D8 14%, transparent); }

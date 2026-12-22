@@ -245,7 +245,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
                 <PlanSummary inp={plan.inputs} res={res} onOpenUnit={(id) => (id === 'pipeline' ? go('results') : go('plan'))} />)
             : shown === 'feas' ? frame('طرح توجیهی', 'جریان نقدی، ارزش فعلی خالص، نرخ بازده داخلی و حساسیت؛ به دلار ثابت سال پایه.',
                 <PlanFeas plan={plan} patch={patchPlan} f={fin} bars={bars} />)
-            : shown === 'report' ? scroll(<div className="mx-auto max-w-[1100px]"><PlanReport plan={plan} res={res} f={fin} bars={bars} /></div>)
+            : shown === 'report' ? scroll(<div className="mx-auto max-w-[1100px]"><PlanReport plan={plan} res={res} f={fin} bars={bars} preparedBy={profile?.fullName} /></div>)
             : shown === 'start' ? <StartPage project={currentProject} inputs={inputs} benchmarks={benchmarks} nowYear={nowYear} onChange={changeInputs} onNext={() => setView('specs')} onOpenLibrary={() => go('library')} />
             : shown === 'specs' ? <SpecsPage project={currentProject} inputs={inputs} benchmarks={benchmarks} nowYear={nowYear} onChange={changeInputs} onCalculate={() => setView('results')} onEditStart={() => setView('start')} />
             : shown === 'results' ? <ResultsPage project={currentProject} inputs={inputs} benchmarks={benchmarks} nowYear={nowYear} onChange={changeInputs} onSave={handleSave} saving={saving} versionLabel={openVersion} />
