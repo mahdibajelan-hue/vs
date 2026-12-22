@@ -75,6 +75,8 @@ const Note = ({ children }: { children: ReactNode }) => <p style={{ margin: '8px
 const M = (v: number, d = 1) => <span style={NUM}>{mNum(v, d)}</span>
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const STAGE_FA: Record<MegaInputs['maturity'], string> = { concept: 'مفهومی (کلاس ۵)', feasibility: 'امکان‌سنجی (کلاس ۴)', basic: 'طراحی پایه (کلاس ۳)' }
+/** right-to-left isolate, for Persian labels inside an LTR-laid-out chart */
+const rl = (t: string) => `\u2067${t}\u2069`
 const scoreTone = (s: number) => (s >= 15 ? '#b91c1c' : s >= 8 ? AMBER : '#15803d')
 
 /** the plan as a flow diagram: upstream → processing → transport (right to left), support units underneath */
@@ -137,9 +139,9 @@ function Gantt({ l, longLead }: { l: EstLifecycleInputs; longLead: PlanLongLead[
   const ticks: number[] = []
   for (let m = 0; m <= total; m += total > 48 ? 12 : 6) ticks.push(m)
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', fontFamily: FONT }} aria-label="زمان‌بندی چرخهٔ عمر">
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', fontFamily: FONT, direction: 'ltr' }} aria-label="زمان‌بندی چرخهٔ عمر">
       {ticks.map((m) => (
-        <g key={m}><line x1={xm(m)} x2={xm(m)} y1={16} y2={H - 4} stroke={LINE} /><text x={xm(m)} y={11} textAnchor="middle" fontSize={8.5} fill={MUTED}>ماه {toFa(m)}</text></g>
+        <g key={m}><line x1={xm(m)} x2={xm(m)} y1={16} y2={H - 4} stroke={LINE} /><text x={xm(m)} y={11} textAnchor="middle" fontSize={8.5} fill={MUTED}>{rl(`ماه ${toFa(m)}`)}</text></g>
       ))}
       <line x1={xm(execStart)} x2={xm(execStart)} y1={14} y2={H - 4} stroke={AMBER} strokeWidth={1.4} strokeDasharray="4 3" />
       {PHASES.map(([k, label, color], i) => {
@@ -147,9 +149,9 @@ function Gantt({ l, longLead }: { l: EstLifecycleInputs; longLead: PlanLongLead[
         const y = 22 + i * RH
         return (
           <g key={k}>
-            <text x={W - 4} y={y + 13} textAnchor="end" fontSize={9.5} fontWeight={700} fill={INK} direction="rtl">{label}</text>
+            <text x={W - 4} y={y + 13} textAnchor="end" fontSize={9.5} fontWeight={700} fill={INK}>{rl(label)}</text>
             <rect x={xm(e)} y={y + 3} width={Math.max(2, xm(s) - xm(e))} height={RH - 7} rx={3} fill={color} />
-            <text x={xm(e) - 4} y={y + 13} textAnchor="end" fontSize={8.5} fill={MUTED}>{toFa(l[k] || 0)} ماه</text>
+            <text x={(xm(e) + xm(s)) / 2} y={y + 12.5} textAnchor="middle" fontSize={8.5} fontWeight={700} fill={INK}>{rl(`${toFa(l[k] || 0)} ماه`)}</text>
           </g>
         )
       })}
@@ -158,9 +160,9 @@ function Gantt({ l, longLead }: { l: EstLifecycleInputs; longLead: PlanLongLead[
         const y = 22 + (PHASES.length + j) * RH
         return (
           <g key={x.id}>
-            <text x={W - 4} y={y + 13} textAnchor="end" fontSize={8.8} fill={INK} direction="rtl">{cut(x.title, 30)}</text>
+            <text x={W - 4} y={y + 13} textAnchor="end" fontSize={8.8} fill={INK}>{rl(cut(x.title, 30))}</text>
             <rect x={xm(execStart)} y={y + 6} width={Math.max(2, xm(ob) - xm(execStart))} height={RH - 12} rx={2} fill={late ? '#b91c1c' : NAVY} fillOpacity={0.75} />
-            <text x={xm(execStart) - 4} y={y + 13} textAnchor="end" fontSize={8.3} fill={late ? '#b91c1c' : MUTED}>{late ? `${toFa(-ob)} ماه دیر` : `سفارش تا ماه ${toFa(ob)}`}</text>
+            <text x={xm(execStart) - 5} y={y + 13} textAnchor="end" fontSize={8.3} fill={late ? '#b91c1c' : MUTED}>{rl(late ? `${toFa(-ob)} ماه دیر` : `سفارش تا ماه ${toFa(ob)}`)}</text>
           </g>
         )
       })}

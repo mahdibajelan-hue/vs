@@ -19,6 +19,7 @@ import { CalculatorsPage } from './pages/CalculatorsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { useRemembered } from '../../lib/navMemory'
 import { calculate, type Priced } from './mega/engine'
+import { loadGuideOverrides, useGuideVersion } from './mega/guideTablesDb'
 import { feasibility, tornado } from './mega/feasibility'
 import { mNum } from './mega/format'
 import { PlanBasis, PlanCompose, PlanFeas, PlanFrame, PlanReport, PlanSchedulePage, PlanSummary, planOf, scheduleOf, type Plan } from './mega/PlanPages'
@@ -59,6 +60,8 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
   /** name of the saved version currently on screen; cleared as soon as an input changes */
   const [openVersion, setOpenVersion] = useState<string | undefined>()
   const nowYear = useMemo(() => todayJalali().jy, [])
+  const guideV = useGuideVersion()
+  useEffect(() => { void loadGuideOverrides() }, [])
 
   useEffect(() => {
     fetchProjects()
@@ -92,7 +95,8 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
       warnings: pipelineUsd ? [] : ['برآورد تفصیلی خط لوله هنوز انجام نشده است؛ از «برآورد تفصیلی خط لوله» کاملش کنید.'],
     }]
   }, [currentProject?.hasPipeline, live, estimates, pipelineUsd, nowYear])
-  const res = useMemo(() => (plan ? calculate(plan.components, plan.inputs, fixed) : null), [plan, fixed])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const res = useMemo(() => (plan ? calculate(plan.components, plan.inputs, fixed) : null), [plan, fixed, guideV])
   const sched = useMemo(() => (plan && currentProject ? scheduleOf(plan, currentProject.hasPipeline, currentProject.hasPipeline ? defaultLongLeadItems(currentProject) : []) : null), [plan, currentProject])
   const fin = useMemo(() => (plan && res ? feasibility(res.total, res.spend, plan.fin) : null), [plan, res])
   const bars = useMemo(() => (plan && res && fin?.hasRevenue ? tornado(res.total, res.spend, plan.fin) : []), [plan, res, fin])
