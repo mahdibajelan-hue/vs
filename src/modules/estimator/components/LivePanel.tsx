@@ -3,7 +3,7 @@ import { ArrowLeft, CalendarRange, Gauge, Ruler } from 'lucide-react'
 import type { EstBenchmark, EstFullInputs, EstProject } from '../types'
 import { buildCashFlowTimeline, estimateKpis, MATURITY, maturityOf } from '../lib/calc'
 import { finalResults, METHOD_META } from '../lib/methods'
-import { BORDER, fmtEUR, fmtEURm, fmtPct, fmtRialBn, INK, INK_SOFT, MUTED_FG, SAFETY, SECTION_COLOR, SURFACE, toFa } from '../lib/theme'
+import { BORDER, fmtEUR, fmtEURm, fmtPct, fmtRialBn, INK, INK_SOFT, MUTED_FG, SAFETY, SECTION_COLOR, SURFACE, toFa, SAFETY_INK } from '../lib/theme'
 import { AnimatedNumber, Btn } from './ui'
 
 /** Running total next to the inputs: every change re-prices the project immediately, so the
@@ -29,7 +29,7 @@ export function LivePanel({ project, inputs, benchmarks, nowYear, onOpenResults 
         </div>
         <div>
           <div className="text-[11px]" style={{ color: MUTED_FG }}>برآورد کل</div>
-          <div className="est-mono text-[1.65rem] font-bold leading-tight" style={{ color: SAFETY }}><AnimatedNumber value={eur(results.grand)} format={fmtEUR} /></div>
+          <div className="est-mono text-[1.65rem] font-bold leading-tight" style={{ color: SAFETY_INK }}><AnimatedNumber value={eur(results.grand)} format={fmtEUR} /></div>
           <div className="est-mono text-xs mt-0.5" style={{ color: INK_SOFT }}>≈ {fmtRialBn(results.grand * inputs.overhead.fxRialPerUsd)}</div>
         </div>
 
@@ -71,7 +71,7 @@ export function LivePanel({ project, inputs, benchmarks, nowYear, onOpenResults 
       <div className="est-live-bar no-print">
         <div className="min-w-0">
           <div className="text-[11px]" style={{ color: MUTED_FG }}>برآورد زنده</div>
-          <div className="est-mono text-base font-bold truncate" style={{ color: SAFETY }}><AnimatedNumber value={eur(results.grand)} format={fmtEUR} /></div>
+          <div className="est-mono text-base font-bold truncate" style={{ color: SAFETY_INK }}><AnimatedNumber value={eur(results.grand)} format={fmtEUR} /></div>
         </div>
         <Btn kind="primary" onClick={onOpenResults}>گزارش <ArrowLeft size={14} /></Btn>
       </div>
@@ -82,7 +82,7 @@ export function LivePanel({ project, inputs, benchmarks, nowYear, onOpenResults 
 
 function Mini({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="rounded-xl p-2" style={{ background: 'rgba(255,255,255,.03)', border: `1px solid ${BORDER}` }}>
+    <div className="rounded-xl p-2" style={{ background: 'color-mix(in srgb, var(--est-ink) 3%, transparent)', border: `1px solid ${BORDER}` }}>
       <div className="flex items-center gap-1 text-[11px]" style={{ color: MUTED_FG }}>{icon}{label}</div>
       <div className="est-mono text-[12px] font-bold mt-0.5 truncate" style={{ color: INK }}>{value}</div>
     </div>
@@ -90,13 +90,13 @@ function Mini({ icon, label, value }: { icon: React.ReactNode; label: string; va
 }
 
 const LIVE_STYLE = `
-  .est-live { position: sticky; top: 1rem; display: flex; flex-direction: column; gap: 1rem; padding: 1.1rem; border-radius: 20px; background: linear-gradient(170deg, #22345a, ${SURFACE}); border: 1px solid ${BORDER}; box-shadow: 0 24px 50px -36px rgba(0,0,0,.9); }
+  .est-live { position: sticky; top: 1rem; display: flex; flex-direction: column; gap: 1rem; padding: 1.1rem; border-radius: 20px; background: linear-gradient(170deg, var(--est-raise), ${SURFACE}); border: 1px solid ${BORDER}; box-shadow: 0 24px 50px -36px rgba(0,0,0,.9); }
   .est-live .est-btn { justify-content: center; }
   .est-live-tag { display: inline-flex; align-items: center; gap: .4rem; font-size: 11px; font-weight: 700; color: ${INK}; }
   .est-live-dot { width: 7px; height: 7px; border-radius: 99px; background: #22c55e; box-shadow: 0 0 0 0 rgba(34,197,94,.6); animation: est-live 2s ease-out infinite; }
   @keyframes est-live { to { box-shadow: 0 0 0 8px rgba(34,197,94,0); } }
-  .est-range { position: relative; height: 8px; border-radius: 99px; background: linear-gradient(90deg, rgba(57,135,229,.5), rgba(245,188,66,.25) 40%, rgba(230,103,103,.55)); }
-  [dir=rtl] .est-range { background: linear-gradient(270deg, rgba(57,135,229,.5), rgba(245,188,66,.25) 40%, rgba(230,103,103,.55)); }
+  .est-range { position: relative; height: 8px; border-radius: 99px; background: linear-gradient(90deg, rgba(57,135,229,.5), color-mix(in srgb, var(--est-safety) 25%, transparent) 40%, rgba(230,103,103,.55)); }
+  [dir=rtl] .est-range { background: linear-gradient(270deg, rgba(57,135,229,.5), color-mix(in srgb, var(--est-safety) 25%, transparent) 40%, rgba(230,103,103,.55)); }
   .est-range span { position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: ${SAFETY}; transform: translateX(50%); transition: inset-inline-start .4s var(--ease); }
   .est-stack { display: flex; height: 12px; border-radius: 99px; overflow: hidden; gap: 2px; }
   .est-stack i { display: block; min-width: 3px; transition: flex-grow .45s var(--ease); }

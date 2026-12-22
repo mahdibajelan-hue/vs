@@ -42,6 +42,8 @@ interface EstimatorStoreState {
   createProject: (draft: EstProjectDraft) => Promise<string | null>
   selectProject: (id: string | null) => Promise<void>
   deleteProject: (id: string) => Promise<void>
+  /** change a project in place (scope, composition, basis, feasibility); the screen updates at once, the row is saved after */
+  updateProject: (id: string, patch: Partial<EstProject>) => Promise<boolean>
   fetchEstimates: (projectId: string) => Promise<void>
   saveEstimate: (args: {
     projectId: string
@@ -55,6 +57,9 @@ interface EstimatorStoreState {
   }) => Promise<void>
   deleteEstimate: (id: string, projectId: string) => Promise<void>
 }
+
+const pending = new Map<string, Record<string, unknown>>()
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
 export const useEstimatorStore = create<EstimatorStoreState>()((set, get) => ({
   projects: [],
@@ -149,6 +154,11 @@ export const useEstimatorStore = create<EstimatorStoreState>()((set, get) => ({
         has_compressor_station: draft.hasCompressorStation,
         tie_in_count: draft.tieInCount,
         has_telecom_scada: draft.hasTelecomScada,
+        has_pipeline: draft.hasPipeline ?? true,
+        description: draft.description ?? null,
+        components: draft.components ?? [],
+        plan_inputs: draft.planInputs ?? null,
+        fin: draft.fin ?? null,
       })
       .select('*')
       .single()
@@ -170,6 +180,30 @@ export const useEstimatorStore = create<EstimatorStoreState>()((set, get) => ({
     const project = get().projects.find((p) => p.id === id) ?? null
     set({ currentProjectId: id, currentProject: project })
     await get().fetchEstimates(id)
+  },
+
+  updateProject: async (id, patch) => {
+    const apply = (p: EstProject) => (p.id === id ? { ...p, ...patch } : p)
+    set((st) => ({ projects: st.projects.map(apply), currentProject: st.currentProject ? apply(st.currentProject) : st.currentProject }))
+    const row: Record<string, unknown> = {}
+    const map: [keyof EstProject, string][] = [['name', 'name'], ['hasOnshore', 'has_onshore'], ['hasOffshore', 'has_offshore'],
+      ['hasCompressorStation', 'has_compressor_station'], ['tieInCount', 'tie_in_count'], ['hasTelecomScada', 'has_telecom_scada'],
+      ['hasPipeline', 'has_pipeline'], ['description', 'description'], ['components', 'components'], ['planInputs', 'plan_inputs'],
+      ['fin', 'fin'], ['planTotalUsd', 'plan_total_usd']]
+    for (const [k, col] of map) if (k in patch) row[col] = patch[k]
+    if (!Object.keys(row).length) return true
+    // typing in a plan changes it many times a second: gather the changes and write once after a short pause
+    pending.set(id, { ...(pending.get(id) ?? {}), ...row })
+    clearTimeout(timers.get(id))
+    return new Promise<boolean>((resolve) => {
+      timers.set(id, setTimeout(async () => {
+        const body = pending.get(id); pending.delete(id); timers.delete(id)
+        if (!body) return resolve(true)
+        const { error } = await supabase.from('est_projects').update(body).eq('id', id)
+        if (error) { reportError('ذخیرهٔ پروژه', error); return resolve(false) }
+        resolve(true)
+      }, 700))
+    })
   },
 
   deleteProject: async (id) => {

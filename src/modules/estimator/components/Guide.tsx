@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { BookMarked, ChevronDown, Compass, FileSliders, FolderPlus, Layers3, Lightbulb, ListChecks, Sigma, Spline } from 'lucide-react'
 import { METHOD_META } from '../lib/methods'
-import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2 } from '../lib/theme'
+import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, SAFETY_INK } from '../lib/theme'
 
 const KEY = 'est.guide.open'
 const readOpen = () => { try { return localStorage.getItem(KEY) !== '0' } catch { return true } }
 
 const STEPS = [
-  { icon: <FolderPlus size={18} />, title: 'تعریف پروژه', text: 'نام پروژه و دامنهٔ کار را مشخص کنید: خط خشکی یا دریایی، ایستگاه تقویت فشار، انشعاب‌ها و مخابرات. با الگوهای آماده این مرحله سریع‌تر انجام می‌شود.' },
-  { icon: <Compass size={18} />, title: 'نرخ یورو و روش', text: 'هر برآورد با نرخ روز یورو در سامانه آغاز می‌شود. مرحلهٔ تعریف پروژه (از مطالعات مفهومی تا طراحی پایه) و روش برآورد نیز در همین گام انتخاب می‌شود.' },
-  { icon: <FileSliders size={18} />, title: 'مشخصات فنی', text: 'در این گام فقط مشخصات پروژه وارد می‌شود: طول، قطر، ضخامت، توپوگرافی، تملک اراضی، ایستگاه‌ها و زمان‌بندی. نرخ‌های واحد از «مبانی برآورد» خوانده می‌شود.' },
-  { icon: <ListChecks size={18} />, title: 'برآورد، نسخه و گزارش', text: 'نتیجهٔ روش‌ها را کنار هم مقایسه کنید، مبنا را انتخاب کنید، نسخه را ذخیره کنید و گزارش دوصفحه‌ای را چاپ کنید یا به PDF و اکسل تبدیل کنید.' },
+  { icon: <FolderPlus size={18} />, title: 'تعریف پروژه و ترکیب طرح', text: 'نام پروژه و نوع شروع: یک خط لوله، نمونهٔ طرح جامع یا طرح خالی. در «ترکیب طرح» هر واحدی که پروژه دارد اضافه می‌شود: خط لوله با برآورد تفصیلی، سکو، چاه، فرآورش، تقویت فشار، مخازن، راه، ابنیه، مخابرات و اراضی.' },
+  { icon: <Compass size={18} />, title: 'مبانی برآورد', text: 'سال پایه، نرخ دلار، تعدیل سالانه، هزینه‌های کارفرما و سطح اطمینان احتیاط. خط لوله مبانی خودش را دارد: نرخ روز یورو، مرحلهٔ تعریف پروژه و روش برآورد.' },
+  { icon: <FileSliders size={18} />, title: 'برآورد هر واحد', text: 'خط لوله با مشخصات فنی و چهار روش برآورد می‌شود؛ بقیهٔ واحدها با جدول‌های فصل مربوط در راهنمای برآورد شرکت ملی نفت، با شمارهٔ جدول و صفحهٔ منبع.' },
+  { icon: <ListChecks size={18} />, title: 'جمع، طرح توجیهی و گزارش', text: 'جمع برآورد با احتیاط مونت‌کارلو و تعدیل دورهٔ ساخت، جریان نقدی، ارزش فعلی خالص و نرخ بازده داخلی، و گزارش چهاربرگی قابل چاپ.' },
 ]
 
 const METHODS = [
@@ -30,7 +30,7 @@ export function Guide({ onOpenLibrary }: { onOpenLibrary: () => void }) {
         <span className="est-guide-ic"><Lightbulb size={18} /></span>
         <span className="flex-1 text-right">
           <b id="est-guide-title">راهنمای برآورد</b>
-          <small>چهار گام برآورد، چهار روش و کاربرد هر روش</small>
+          <small>چهار گام برآورد، و چهار روش برآورد تفصیلی خط لوله</small>
         </span>
         <ChevronDown size={18} className="est-chev" />
       </button>
@@ -46,7 +46,7 @@ export function Guide({ onOpenLibrary }: { onOpenLibrary: () => void }) {
           ))}
         </ol>
 
-        <h3 className="est-guide-h">روش‌های برآورد</h3>
+        <h3 className="est-guide-h">روش‌های برآورد تفصیلی خط لوله</h3>
         <div className="grid gap-2 sm:grid-cols-2">
           {METHODS.map(({ k, icon, when }) => (
             <div key={k} className="est-guide-m" style={{ ['--mc' as string]: METHOD_META[k].color }}>
@@ -74,7 +74,7 @@ export function Guide({ onOpenLibrary }: { onOpenLibrary: () => void }) {
 
 const GUIDE_STYLE = `
   .est-guide { border-radius: 20px; background: ${SURFACE}; border: 1px solid ${BORDER}; overflow: hidden; }
-  .est-guide.is-open { border-color: rgba(245,188,66,.32); }
+  .est-guide.is-open { border-color: color-mix(in srgb, var(--est-safety) 32%, transparent); }
   .est-guide-head { display: flex; align-items: center; gap: .8rem; width: 100%; padding: 1rem 1.2rem; min-height: 64px; }
   .est-guide-head b { display: block; font-size: 14px; font-weight: 800; color: ${INK}; }
   .est-guide-head small { display: block; font-size: 11.5px; color: ${MUTED_FG}; }
@@ -89,17 +89,17 @@ const GUIDE_STYLE = `
   .est-guide-steps li { position: relative; display: grid; gap: .35rem; align-content: start; padding: .9rem; border-radius: 14px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; animation: est-fade-up .5s var(--ease) both; }
   .est-guide-steps b { font-size: 13px; color: ${INK}; }
   .est-guide-steps p { font-size: 11.5px; line-height: 1.9; color: ${INK_SOFT}; }
-  .est-guide-n { position: absolute; top: .55rem; left: .7rem; font-size: 1.6rem; font-weight: 900; color: rgba(245,188,66,.2); line-height: 1; }
-  .est-guide-sic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: ${SAFETY}; background: rgba(245,188,66,.1); }
+  .est-guide-n { position: absolute; top: .55rem; left: .7rem; font-size: 1.6rem; font-weight: 900; color: color-mix(in srgb, var(--est-safety) 20%, transparent); line-height: 1; }
+  .est-guide-sic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: ${SAFETY_INK}; background: color-mix(in srgb, var(--est-safety) 10%, transparent); }
   .est-guide-h { font-size: 12.5px; font-weight: 800; color: ${INK}; margin: 1.1rem 0 .55rem; }
   .est-guide-m { display: flex; gap: .7rem; padding: .8rem .9rem; border-radius: 14px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; border-inline-start: 1px solid var(--mc); }
   .est-guide-m b { font-size: 12.5px; color: ${INK}; }
   .est-guide-m p { font-size: 11.5px; line-height: 1.85; color: ${INK_SOFT}; }
   .est-guide-when { color: ${MUTED_FG} !important; }
   .est-guide-mic { width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; color: var(--mc); background: color-mix(in srgb, var(--mc) 14%, transparent); }
-  .est-guide-tips { display: grid; gap: .45rem; margin-top: 1rem; padding: .9rem 1rem; border-radius: 14px; background: rgba(245,188,66,.05); border: 1px dashed rgba(245,188,66,.28); }
+  .est-guide-tips { display: grid; gap: .45rem; margin-top: 1rem; padding: .9rem 1rem; border-radius: 14px; background: color-mix(in srgb, var(--est-safety) 5%, transparent); border: 1px dashed color-mix(in srgb, var(--est-safety) 28%, transparent); }
   .est-guide-tips li { font-size: 11.5px; line-height: 1.95; color: ${INK_SOFT}; }
   .est-guide-tips b { color: ${INK}; }
-  .est-guide-tips button { color: ${SAFETY}; font-weight: 700; margin-inline-start: .3rem; }
+  .est-guide-tips button { color: ${SAFETY_INK}; font-weight: 700; margin-inline-start: .3rem; }
   @media (prefers-reduced-motion: reduce) { .est-guide-body, .est-guide .est-chev { transition: none; } .est-guide-steps li { animation: none; } }
 `

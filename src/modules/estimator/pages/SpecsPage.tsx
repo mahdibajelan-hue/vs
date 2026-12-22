@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowLeft, CalendarRange, Coins, GitBranch, Layers, Lock, PackageSearch, Pencil, Plus, ShieldAlert, Signpost, Trash2, Waves, Wind } from 'lucide-react'
 import type { EstBenchmark, EstFullInputs, EstLongLeadItem, EstProject, EstRisk } from '../types'
 import { computeAutoStationCounts, MATURITY, maturityOf } from '../lib/calc'
-import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SECTION_COLOR, SURFACE, SURFACE_2, toFa } from '../lib/theme'
+import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY_INK, SECTION_COLOR, SURFACE, SURFACE_2, toFa } from '../lib/theme'
 import { Btn, Field, Section, Segmented } from '../components/ui'
 import { METHOD_META } from '../lib/methods'
 import { LivePanel } from '../components/LivePanel'
@@ -58,7 +58,7 @@ export function SpecsPage({
       <div className="mx-auto max-w-6xl px-4 pt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px] items-start">
       <div className="space-y-4 min-w-0 pb-6">
         <div className="est-fade-in">
-          <p className="text-[11px] font-semibold" style={{ color: SAFETY }}>گام ۲ از ۳</p>
+          <p className="text-[11px] font-semibold" style={{ color: SAFETY_INK }}>گام ۲ از ۳</p>
           <h1 className="text-lg font-extrabold" style={{ color: INK }}>مشخصات فنی و زمان‌بندی «{project.name}»</h1>
           <p className="text-[11.5px] mt-1 leading-relaxed" style={{ color: MUTED_FG }}>فقط مشخصات فیزیکی و زمانی همین پروژه پرسیده می‌شود؛ نرخ‌های واحد، سربارها و ذخایر از «مبانی برآورد» خوانده می‌شوند و هر تغییر همان لحظه در برآورد زنده دیده می‌شود.</p>
         </div>
@@ -195,7 +195,7 @@ export function SpecsPage({
                       placeholder="توضیحات" className="est-input w-full rounded-md px-2 py-1 text-[11px]"
                       style={{ background: SURFACE_2, border: `1px solid ${BORDER}`, color: INK_SOFT }} />
                     {atRisk && (
-                      <p className="text-[11px] mt-1.5 flex items-center gap-1" style={{ color: '#e66767' }}><AlertTriangle size={11} />
+                      <p className="text-[11px] mt-1.5 flex items-center gap-1" style={{ color: 'var(--est-danger-ink)' }}><AlertTriangle size={11} />
                         مدت تأمین ({toFa(it.leadTimeMonths)} ماه) از دوره مشاور+طراحی پایه ({toFa(designWindow)} ماه) بیشتر است — سفارش باید زودتر آغاز شود.
                       </p>
                     )}
@@ -247,7 +247,7 @@ export function SpecsPage({
         </div>
 
         <div className="est-bases est-fade-in">
-          <Lock size={15} style={{ color: SAFETY }} />
+          <Lock size={15} style={{ color: SAFETY_INK }} />
           <p>از مبانی برآورد خوانده می‌شود و اینجا پرسیده نمی‌شود: قیمت فولاد و عملیات اجرایی هر کیلومتر، پوشش لوله، هزینهٔ واحد فرستنده و گیرندهٔ توپک، شیر بین‌راهی و انشعاب، نرخ مخابرات و اسکادا، منحنی تجهیزات دوار، درصدهای مهندسی، مدیریت، بیمه، پیش‌بینی‌نشده و ذخیرهٔ نوسان.</p>
         </div>
 
@@ -267,8 +267,8 @@ const SPECS_STYLE = `
   .est-startbar > span { display: inline-flex; align-items: center; gap: .35rem; font-size: 12px; color: ${INK_SOFT}; padding: .3rem .6rem; border-radius: 10px; background: ${SURFACE_2}; }
   .est-startbar b { color: ${INK}; }
   .est-startbar i { width: 8px; height: 8px; border-radius: 3px; display: inline-block; }
-  .est-startbar button { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .3rem; font-size: 12px; font-weight: 700; color: ${SAFETY}; padding: .35rem .7rem; border-radius: 10px; min-height: 36px; }
-  @media (hover: hover) and (pointer: fine) { .est-startbar button:hover { background: rgba(245,188,66,.08); } }
-  .est-bases { display: flex; gap: .65rem; align-items: flex-start; padding: .85rem 1rem; border-radius: 14px; background: rgba(245,188,66,.05); border: 1px dashed rgba(245,188,66,.3); }
+  .est-startbar button { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .3rem; font-size: 12px; font-weight: 700; color: ${SAFETY_INK}; padding: .35rem .7rem; border-radius: 10px; min-height: 36px; }
+  @media (hover: hover) and (pointer: fine) { .est-startbar button:hover { background: color-mix(in srgb, var(--est-safety) 8%, transparent); } }
+  .est-bases { display: flex; gap: .65rem; align-items: flex-start; padding: .85rem 1rem; border-radius: 14px; background: color-mix(in srgb, var(--est-safety) 5%, transparent); border: 1px dashed color-mix(in srgb, var(--est-safety) 30%, transparent); }
   .est-bases p { font-size: 11.5px; line-height: 1.95; color: ${INK_SOFT}; }
 `

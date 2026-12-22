@@ -3,7 +3,7 @@ import { ArrowLeft, BookMarked, Coins, Info, Layers3, Scale, Sigma, Spline } fro
 import type { EstBenchmark, EstFullInputs, EstMaturity, EstMethod, EstProject } from '../types'
 import { MATURITY, maturityOf } from '../lib/calc'
 import { DEFAULT_WEIGHTS, METHOD_META, runMethods } from '../lib/methods'
-import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, toFa } from '../lib/theme'
+import { BORDER, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, toFa, SAFETY_INK } from '../lib/theme'
 import { Btn, Segmented } from '../components/ui'
 import { MethodLadder } from '../components/MethodLadder'
 import { RouteSchematic } from '../components/RouteSchematic'
@@ -102,7 +102,7 @@ export function StartPage({ project, inputs, benchmarks, nowYear, onChange, onNe
 
           {method === 'blended' && (
             <div className="est-weights mt-4">
-              <p className="text-xs font-bold mb-2 flex items-center gap-1.5" style={{ color: INK }}><Scale size={14} style={{ color: SAFETY }} /> وزن هر روش در برآورد ترکیبی</p>
+              <p className="text-xs font-bold mb-2 flex items-center gap-1.5" style={{ color: INK }}><Scale size={14} style={{ color: SAFETY_INK }} /> وزن هر روش در برآورد ترکیبی</p>
               {(['parametric', 'historical', 'analog'] as const).map((k) => (
                 <label key={k} className="est-weight">
                   <span style={{ color: METHOD_META[k].color }}>{METHOD_META[k].short}</span>
@@ -137,16 +137,16 @@ const START_STYLE = `
   @media (min-width: 900px) { .est-start-hero { grid-template-columns: 1.2fr 1fr; } }
   .est-start-hero h1 { font-size: clamp(1.3rem, 2.4vw, 1.8rem); font-weight: 900; color: ${INK}; margin: .5rem 0 .4rem; line-height: 1.4; }
   .est-start-hero p { font-size: 13px; line-height: 2; color: ${INK_SOFT}; }
-  .est-start-art { border-radius: 16px; background: rgba(19,30,54,.6); border: 1px solid ${BORDER}; padding: .3rem .5rem; }
-  .est-eyebrow { display: inline-flex; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(245,188,66,.08); border: 1px solid rgba(245,188,66,.25); padding: .25rem .65rem; border-radius: 99px; }
-  .est-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1.2rem 1.3rem; border-radius: 20px; background: linear-gradient(150deg, rgba(245,188,66,.13), ${SURFACE} 60%); border: 1px solid rgba(245,188,66,.4); box-shadow: 0 0 0 5px rgba(245,188,66,.05); }
+  .est-start-art { border-radius: 16px; background: color-mix(in srgb, var(--est-bg) 60%, transparent); border: 1px solid ${BORDER}; padding: .3rem .5rem; }
+  .est-eyebrow { display: inline-flex; font-size: 11px; font-weight: 700; color: ${SAFETY_INK}; background: color-mix(in srgb, var(--est-safety) 8%, transparent); border: 1px solid color-mix(in srgb, var(--est-safety) 25%, transparent); padding: .25rem .65rem; border-radius: 99px; }
+  .est-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1.2rem 1.3rem; border-radius: 20px; background: linear-gradient(150deg, color-mix(in srgb, var(--est-safety) 13%, transparent), ${SURFACE} 60%); border: 1px solid color-mix(in srgb, var(--est-safety) 40%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--est-safety) 5%, transparent); }
   .est-rate.is-bad { border-color: #e66767; box-shadow: 0 0 0 5px rgba(230,103,103,.08); }
-  .est-rate-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: #1A1400; background: ${SAFETY}; box-shadow: 0 10px 26px -10px rgba(245,188,66,.7); }
+  .est-rate-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: #1A1400; background: ${SAFETY}; box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--est-safety) 70%, transparent); }
   .est-rate-input { display: flex; align-items: center; gap: .5rem; padding: .35rem .9rem; border-radius: 14px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; min-width: min(100%, 270px); }
-  .est-rate-input:focus-within { border-color: ${SAFETY}; box-shadow: 0 0 0 3px rgba(245,188,66,.18); }
-  .est-rate-input input { flex: 1; min-width: 0; background: transparent; outline: none; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 1.6rem; font-weight: 700; color: ${SAFETY}; text-align: left; padding: .2rem 0; }
+  .est-rate-input:focus-within { border-color: ${SAFETY}; box-shadow: 0 0 0 3px color-mix(in srgb, var(--est-safety) 18%, transparent); }
+  .est-rate-input input { flex: 1; min-width: 0; background: transparent; outline: none; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 1.6rem; font-weight: 700; color: ${SAFETY_INK}; text-align: left; padding: .2rem 0; }
   .est-rate-input span { font-size: 12px; color: ${MUTED_FG}; }
-  .est-rate-err { flex-basis: 100%; font-size: 12px; font-weight: 600; color: #f08a8a; }
+  .est-rate-err { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--est-danger-ink); }
   .est-panel { padding: 1.2rem 1.3rem; border-radius: 20px; background: ${SURFACE}; border: 1px solid ${BORDER}; }
   .est-mcard { position: relative; display: grid; gap: .35rem; align-content: start; text-align: right; padding: 1rem; border-radius: 16px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; min-height: 150px; transition: border-color .18s ease, transform .14s var(--ease), background .18s ease; }
   .est-mcard:hover:not(:disabled) { border-color: color-mix(in srgb, var(--mc) 55%, ${BORDER}); }
@@ -154,11 +154,11 @@ const START_STYLE = `
   .est-mcard:disabled { opacity: .5; cursor: not-allowed; }
   .est-mcard b { font-size: 13px; color: ${INK}; }
   .est-mcard > span:not(.est-mcard-ic) { font-size: 11.5px; line-height: 1.8; color: ${MUTED_FG}; }
-  .est-mcard em { font-style: normal; font-size: 10.5px; color: #f0b45a; display: inline-flex; align-items: center; gap: .25rem; }
+  .est-mcard em { font-style: normal; font-size: 10.5px; color: var(--est-warn-ink); display: inline-flex; align-items: center; gap: .25rem; }
   .est-mcard-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--mc); background: color-mix(in srgb, var(--mc) 14%, transparent); margin-bottom: .2rem; transition: background .2s ease, color .2s ease; }
   .est-mcard.is-on { border-color: var(--mc); background: color-mix(in srgb, var(--mc) 9%, ${SURFACE_2}); box-shadow: 0 14px 34px -24px var(--mc); }
   .est-mcard.is-on .est-mcard-ic { background: var(--mc); color: #fff; }
-  .est-weights { padding: .9rem 1rem; border-radius: 14px; background: rgba(245,188,66,.05); border: 1px dashed rgba(245,188,66,.3); }
+  .est-weights { padding: .9rem 1rem; border-radius: 14px; background: color-mix(in srgb, var(--est-safety) 5%, transparent); border: 1px dashed color-mix(in srgb, var(--est-safety) 30%, transparent); }
   .est-weight { display: grid; grid-template-columns: 80px 1fr 34px; align-items: center; gap: .6rem; font-size: 12px; font-weight: 700; padding: .25rem 0; }
   .est-weight input { width: 100%; }
 `

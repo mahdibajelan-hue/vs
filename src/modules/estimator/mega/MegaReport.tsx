@@ -66,7 +66,7 @@ export function MegaReport({ name, description, inp, res, fin, f, bars }: { name
             <span style={{ fontSize: 13, color: MUTED }}>≈ {rialB(res.totalRial)}</span>
           </div>
           <div style={{ fontSize: 11.5, color: MUTED, marginBottom: 14 }}>
-            بازهٔ احتمال: P۱۰ {mNum(r.p10 + res.buildEscalation, 0)} تا P۹۰ {mNum(r.p90 + res.buildEscalation, 0)} میلیون دلار · قیمت پایهٔ {toFa(inp.baseYear)} · هر دلار {faInt(inp.fxRialPerUsd)} ریال · تاریخ گزارش {today}
+            بازهٔ احتمال: P۱۰ {mNum(r.p10 + res.buildEscalation + res.fixedTotal, 0)} تا P۹۰ {mNum(r.p90 + res.buildEscalation + res.fixedTotal, 0)} میلیون دلار · قیمت پایهٔ {toFa(inp.baseYear)} · هر دلار {faInt(inp.fxRialPerUsd)} ریال · تاریخ گزارش {today}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
             <Kpi label="هزینهٔ مستقیم" value={`${mNum(res.direct, 0)} M$`} sub={`${faInt(res.items.length)} قلم تأسیسات`} />
@@ -151,10 +151,10 @@ export function MegaReport({ name, description, inp, res, fin, f, bars }: { name
         <Head name={name} page="۳ · ریسک و طرح توجیهی" />
         <Box>
           <h3 style={H2}>بازهٔ احتمالی هزینه (شبیه‌سازی مونت‌کارلو، {faInt(3000)} اجرا)</h3>
-          {([['P۱۰', r.p10], ['P۵۰', r.p50], ['P۸۰', r.p80], ['P۹۰', r.p90]] as [string, number][]).map(([l, v]) => (
+          {([['P۱۰', r.p10], ['P۵۰', r.p50], ['P۸۰', r.p80], ['P۹۰', r.p90]] as [string, number][]).map(([l, v0]) => [l, v0 + res.fixedTotal] as [string, number]).map(([l, v]) => (
             <div key={l} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 110px', alignItems: 'center', gap: 8, fontSize: 11.5, marginBottom: 5 }}>
               <b>{l}</b>
-              <div style={{ height: 10, background: LINE, borderRadius: 3 }}><div style={{ height: '100%', width: `${(v / r.p90) * 100}%`, background: l === `P${toFa(inp.confidence)}` ? AMBER : NAVY, borderRadius: 3 }} /></div>
+              <div style={{ height: 10, background: LINE, borderRadius: 3 }}><div style={{ height: '100%', width: `${(v / (r.p90 + res.fixedTotal)) * 100}%`, background: l === `P${toFa(inp.confidence)}` ? AMBER : NAVY, borderRadius: 3 }} /></div>
               <span style={{ ...NUM, textAlign: 'left' }}>{mNum(v + res.buildEscalation, 0)} M$</span>
             </div>
           ))}

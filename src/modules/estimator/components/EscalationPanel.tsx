@@ -72,8 +72,8 @@ const ESC_STYLE = `
   .est-esc-name { display: flex; align-items: center; gap: .45rem; font-size: 12.5px; color: ${INK}; min-width: 0; }
   .est-esc-name i { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
   .est-esc-rate { display: flex; align-items: center; gap: .3rem; font-size: 10px; color: ${MUTED_FG}; white-space: nowrap; }
-  .est-esc-rate input { width: 58px; padding: .25rem .35rem; border-radius: 7px; background: rgba(19,30,54,.7); border: 1px solid ${BORDER}; color: ${INK}; font-size: 12px; direction: ltr; text-align: center; }
-  .est-esc-bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.05); overflow: hidden; direction: ltr; }
+  .est-esc-rate input { width: 58px; padding: .25rem .35rem; border-radius: 7px; background: color-mix(in srgb, var(--est-bg) 70%, transparent); border: 1px solid ${BORDER}; color: ${INK}; font-size: 12px; direction: ltr; text-align: center; }
+  .est-esc-bar { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--est-ink) 5%, transparent); overflow: hidden; direction: ltr; }
   .est-esc-bar b { display: block; height: 100%; border-radius: 99px; transform-origin: left; animation: est-grow .7s var(--ease) both; }
   @media (max-width: 640px) { .est-esc-row { grid-template-columns: minmax(0, 1fr) 104px 58px; } .est-esc-row > :nth-child(3) { display: none; } .est-esc-bar { grid-column: 1 / -1; } }
 `

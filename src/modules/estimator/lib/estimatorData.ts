@@ -8,6 +8,12 @@ export interface EstProjectRow {
   has_compressor_station: boolean
   tie_in_count: number
   has_telecom_scada: boolean
+  has_pipeline?: boolean | null
+  description?: string | null
+  components?: unknown[] | null
+  plan_inputs?: Record<string, unknown> | null
+  fin?: Record<string, unknown> | null
+  plan_total_usd?: number | string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -22,6 +28,12 @@ export function estProjectFromRow(r: EstProjectRow): EstProject {
     hasCompressorStation: r.has_compressor_station,
     tieInCount: r.tie_in_count,
     hasTelecomScada: r.has_telecom_scada,
+    hasPipeline: r.has_pipeline ?? true,
+    description: r.description ?? '',
+    components: Array.isArray(r.components) ? r.components : [],
+    planInputs: r.plan_inputs ?? null,
+    fin: r.fin ?? null,
+    planTotalUsd: r.plan_total_usd == null ? null : Number(r.plan_total_usd),
     createdBy: r.created_by,
     createdAt: r.created_at,
     updatedAt: r.updated_at,

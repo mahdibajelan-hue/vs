@@ -13,8 +13,7 @@ import { RouteSchematic } from '../components/RouteSchematic'
 import {
   BORDER, fmtEUR, fmtEURm, fmtPct, fmtRial, fmtRialBn, fmtUSD, GRID, INK, INK_SOFT, MUTED_FG,
   SAFETY, SECTION_COLOR, STATUS, SURFACE, SURFACE_2, TOOLTIP_ITEM_STYLE, TOOLTIP_LABEL_STYLE,
-  TOOLTIP_STYLE, toFa,
-} from '../lib/theme'
+  TOOLTIP_STYLE, toFa, SAFETY_INK } from '../lib/theme'
 import { AnimatedNumber, Btn, Card, CardTitle, Kpi } from '../components/ui'
 import { EstimatorPrintReport } from '../components/EstimatorPrintReport'
 import { RiskPanel } from '../components/RiskPanel'
@@ -156,7 +155,7 @@ export function ResultsPage({
       <div className="est-actionbar no-print">
         <div className="mx-auto max-w-6xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold" style={{ color: SAFETY }}>{versionLabel ? 'نسخهٔ ذخیره‌شده' : 'گام ۳ از ۳ — برآورد و گزارش'}</p>
+            <p className="text-[11px] font-semibold" style={{ color: SAFETY_INK }}>{versionLabel ? 'نسخهٔ ذخیره‌شده' : 'گام ۳ از ۳ — برآورد و گزارش'}</p>
             <p className="text-sm font-extrabold truncate" style={{ color: INK }}>{versionLabel ?? project.name}</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -188,7 +187,7 @@ export function ResultsPage({
             </div>
             <h1 className="text-xl md:text-2xl font-black leading-snug" style={{ color: INK }}>{project.name}</h1>
             <p className="text-[11.5px] mt-1" style={{ color: MUTED_FG }}>{scopeLabels(project).map((l) => l.replace(/\d+/g, (d) => toFa(d))).join(' · ')}</p>
-            <div className="mt-3 rounded-xl overflow-hidden" style={{ background: 'rgba(19,30,54,.55)', border: `1px solid ${BORDER}` }}>
+            <div className="mt-3 rounded-xl overflow-hidden" style={{ background: 'color-mix(in srgb, var(--est-bg) 55%, transparent)', border: `1px solid ${BORDER}` }}>
               <RouteSchematic project={project} lengthKm={kpis.lengthKm} height={112} />
             </div>
             <p className="text-[13px] leading-[2] mt-3" style={{ color: INK_SOFT }}>{summary}</p>
@@ -201,7 +200,7 @@ export function ResultsPage({
               <div className="text-[10.5px] mb-1.5" style={{ color: MUTED_FG }}>بازهٔ برآورد ({fmtPct(range.lowPct)} تا +{fmtPct(range.highPct)})</div>
               <div className="est-range-lg"><span style={{ insetInlineStart: `${(-range.lowPct / ((range.highPct - range.lowPct) || 1)) * 100}%` }} /></div>
               <div className="flex justify-between text-xs mt-1.5" style={{ color: INK_SOFT }}>
-                <span className="est-mono">{fmtEURm(toEur(range.low))}</span><span style={{ color: SAFETY }}>برآورد</span><span className="est-mono">{fmtEURm(toEur(range.high))}</span>
+                <span className="est-mono">{fmtEURm(toEur(range.low))}</span><span style={{ color: SAFETY_INK }}>برآورد</span><span className="est-mono">{fmtEURm(toEur(range.high))}</span>
               </div>
             </div>
             <p className="text-[10.5px] leading-relaxed mt-3" style={{ color: MUTED_FG }}>{chosen.method === 'parametric' ? `${MATURITY[maturity].hint}. با پیشرفت طراحی، مرحله را در گام ۱ به‌روز کنید تا بازه تنگ‌تر شود.` : chosen.note}</p>
@@ -210,7 +209,7 @@ export function ResultsPage({
 
         <Card>
           <CardTitle icon={<Layers3 size={15} />} title="مقایسهٔ روش‌های برآورد"
-            hint={<>همهٔ روش‌ها روی یک محور؛ نوار بازهٔ هر روش و خط عمودی برآورد آن است. روی هر روش بزنید تا مبنای عدد نهایی شود — ساختار شکست هزینه و جریان نقدینگی به نسبت روش پارامتریک به همان عدد تخصیص داده می‌شود.{fr.methods.fellBack && <b style={{ color: '#f0b45a' }}> روش انتخاب‌شده داده ندارد؛ برآورد پارامتریک نمایش داده می‌شود.</b>}</>} />
+            hint={<>همهٔ روش‌ها روی یک محور؛ نوار بازهٔ هر روش و خط عمودی برآورد آن است. روی هر روش بزنید تا مبنای عدد نهایی شود — ساختار شکست هزینه و جریان نقدینگی به نسبت روش پارامتریک به همان عدد تخصیص داده می‌شود.{fr.methods.fellBack && <b style={{ color: 'var(--est-warn-ink)' }}> روش انتخاب‌شده داده ندارد؛ برآورد پارامتریک نمایش داده می‌شود.</b>}</>} />
           <MethodLadder list={fr.methods.list} chosen={chosen.method} onPick={(m) => onChange({ ...inputs, method: m })} />
         </Card>
 
@@ -249,7 +248,7 @@ export function ResultsPage({
                   <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={GRID} />
                   <XAxis type="number" tickFormatter={(v) => fmtEURm(v * eurRate)} tick={{ fontSize: 11, fill: MUTED_FG }} />
                   <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11, fill: INK_SOFT }} />
-                  <Tooltip isAnimationActive={false} formatter={(v) => fmtEUR(Number(v) * eurRate)} contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
+                  <Tooltip isAnimationActive={false} formatter={(v) => fmtEUR(Number(v) * eurRate)} contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: 'color-mix(in srgb, var(--est-ink) 4%, transparent)' }} />
                   <Bar dataKey="value" radius={[0, 4, 4, 0]} animationDuration={700} animationEasing="ease-out">
                     {barData.map((d) => (<Cell key={d.key} fill={SECTION_COLOR[d.key]} />))}
                     <LabelList dataKey="value" position="right" formatter={(v) => fmtEURm(Number(v) * eurRate)} style={{ fontSize: 11, fill: INK_SOFT }} />
@@ -290,7 +289,7 @@ export function ResultsPage({
               <Tooltip isAnimationActive={false}
                 formatter={(v) => fmtEUR(Number(v) * eurRate)}
                 labelFormatter={(m) => `ماه ${toFa(Number(m))}`}
-                contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: 'color-mix(in srgb, var(--est-ink) 4%, transparent)' }}
               />
               <Bar dataKey="monthlyUsd" name="هزینه ماهانه" radius={[3, 3, 0, 0]} animationDuration={600}>
                 {cashFlow.map((p, i) => (<Cell key={i} fill={LIFECYCLE_COLOR[p.phase]} />))}
@@ -464,7 +463,7 @@ export function ResultsPage({
                 <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 11, fill: INK_SOFT }} />
                 <Tooltip isAnimationActive={false}
                   formatter={(v, key) => (key === 'range' ? fmtEUR(Number(v)) + ' نوسان' : null)}
-                  contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                  contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} cursor={{ fill: 'color-mix(in srgb, var(--est-ink) 4%, transparent)' }}
                 />
                 <ReferenceLine x={toEur(results.grand) - tMin} stroke={SAFETY} strokeDasharray="4 4" label={{ value: 'برآورد پایه', fontSize: 10, fill: SAFETY, position: 'insideTopLeft' }} />
                 <Bar dataKey="base" stackId="tornado" fill="transparent" isAnimationActive={false} />
@@ -554,16 +553,16 @@ export function ResultsPage({
 }
 
 const RESULTS_STYLE = `
-  .est-actionbar { position: sticky; top: 0; z-index: 6; background: rgba(19,30,54,.88); backdrop-filter: blur(10px); border-bottom: 1px solid ${BORDER}; }
+  .est-actionbar { position: sticky; top: 0; z-index: 6; background: color-mix(in srgb, var(--est-bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid ${BORDER}; }
   .est-name-form { display: flex; align-items: center; gap: .35rem; }
   .est-name-form input { width: min(62vw, 250px); background: ${SURFACE_2}; border: 1px solid ${BORDER}; color: ${INK}; border-radius: 10px; padding: .5rem .7rem; font-size: 12px; }
   .est-exec { display: grid; gap: 1rem; grid-template-columns: 1fr; padding: 1.3rem; border-radius: 22px; border: 1px solid ${BORDER};
-    background: radial-gradient(110% 120% at 100% 0%, rgba(245,188,66,.09), transparent 55%), radial-gradient(90% 120% at 0% 100%, rgba(57,135,229,.10), transparent 60%), ${SURFACE}; }
+    background: radial-gradient(110% 120% at 100% 0%, color-mix(in srgb, var(--est-safety) 9%, transparent), transparent 55%), radial-gradient(90% 120% at 0% 100%, rgba(57,135,229,.10), transparent 60%), ${SURFACE}; }
   @media (min-width: 1024px) { .est-exec { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); padding: 1.6rem 1.8rem; } }
-  .est-exec-total { display: flex; flex-direction: column; padding: 1.2rem 1.3rem; border-radius: 18px; background: rgba(19,30,54,.6); border: 1px solid ${BORDER}; }
-  .est-total { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.15; color: ${SAFETY}; font-weight: 700; margin: .25rem 0 .2rem; text-shadow: 0 0 28px rgba(245,188,66,.25); }
-  .est-chip { display: inline-flex; align-items: center; gap: .3rem; font-size: 11px; font-weight: 700; color: ${SAFETY}; background: rgba(245,188,66,.08); border: 1px solid rgba(245,188,66,.25); padding: .2rem .55rem; border-radius: 99px; }
-  .est-chip.is-soft { color: ${INK_SOFT}; background: rgba(255,255,255,.04); border-color: ${BORDER}; }
-  .est-range-lg { position: relative; height: 10px; border-radius: 99px; background: linear-gradient(270deg, rgba(57,135,229,.55), rgba(245,188,66,.3) 40%, rgba(230,103,103,.6)); }
-  .est-range-lg span { position: absolute; top: -5px; width: 4px; height: 20px; border-radius: 2px; background: ${SAFETY}; transform: translateX(50%); box-shadow: 0 0 12px rgba(245,188,66,.6); }
+  .est-exec-total { display: flex; flex-direction: column; padding: 1.2rem 1.3rem; border-radius: 18px; background: color-mix(in srgb, var(--est-bg) 60%, transparent); border: 1px solid ${BORDER}; }
+  .est-total { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.15; color: ${SAFETY_INK}; font-weight: 700; margin: .25rem 0 .2rem; text-shadow: 0 0 28px color-mix(in srgb, var(--est-safety) 25%, transparent); }
+  .est-chip { display: inline-flex; align-items: center; gap: .3rem; font-size: 11px; font-weight: 700; color: ${SAFETY_INK}; background: color-mix(in srgb, var(--est-safety) 8%, transparent); border: 1px solid color-mix(in srgb, var(--est-safety) 25%, transparent); padding: .2rem .55rem; border-radius: 99px; }
+  .est-chip.is-soft { color: ${INK_SOFT}; background: color-mix(in srgb, var(--est-ink) 4%, transparent); border-color: ${BORDER}; }
+  .est-range-lg { position: relative; height: 10px; border-radius: 99px; background: linear-gradient(270deg, rgba(57,135,229,.55), color-mix(in srgb, var(--est-safety) 30%, transparent) 40%, rgba(230,103,103,.6)); }
+  .est-range-lg span { position: absolute; top: -5px; width: 4px; height: 20px; border-radius: 2px; background: ${SAFETY}; transform: translateX(50%); box-shadow: 0 0 12px color-mix(in srgb, var(--est-safety) 60%, transparent); }
 `

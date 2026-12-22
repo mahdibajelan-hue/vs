@@ -3,7 +3,7 @@ import { Dices, Percent } from 'lucide-react'
 import type { EstFullInputs, EstResults } from '../types'
 import { MATURITY, maturityOf } from '../lib/calc'
 import { RISK_IMPACT_SHARE, RISK_PROBABILITY } from '../lib/risk'
-import { BORDER, fmtEUR, fmtEURm, fmtPct, GRID, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE_2, toFa, TOOLTIP_STYLE } from '../lib/theme'
+import { BORDER, fmtEUR, fmtEURm, fmtPct, GRID, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE_2, toFa, TOOLTIP_STYLE, SAFETY_INK } from '../lib/theme'
 import { Card, CardTitle, Field, Segmented } from './ui'
 
 const CURVE = '#5b8fd6'
@@ -81,19 +81,19 @@ export function RiskPanel({ inputs, results, onChange }: { inputs: EstFullInputs
                     return [`با احتمال ${toFa(Math.round(d.p))}٪ کمتر از ${fmtEURm(d.x)}`, '']
                   }} />
                 <ReferenceLine x={baseE} stroke={INK_SOFT} strokeDasharray="2 4" label={{ value: 'پایه', fontSize: 10, fill: INK_SOFT, position: 'top' }} />
-                <ReferenceLine x={flatE} stroke="#e66767" strokeDasharray="4 4" label={{ value: `ثابت ${toFa(Math.round(r.flatPct * 100))}٪`, fontSize: 10, fill: '#f08a8a', position: 'insideBottomRight' }} />
+                <ReferenceLine x={flatE} stroke="#e66767" strokeDasharray="4 4" label={{ value: `ثابت ${toFa(Math.round(r.flatPct * 100))}٪`, fontSize: 10, fill: 'var(--est-danger-ink)', position: 'insideBottomRight' }} />
                 {P_LEVELS.map((l) => (
                   <ReferenceLine key={l.k} x={eur(pv[l.k])} stroke={l.k === r.confidence ? SAFETY : 'rgba(200,211,230,.45)'} strokeWidth={l.k === r.confidence ? 2 : 1}
                     label={{ value: l.label, fontSize: 10.5, fontWeight: 700, fill: l.k === r.confidence ? SAFETY : INK_SOFT, position: 'top' }} />
                 ))}
                 <ReferenceLine y={r.confidence} stroke={SAFETY} strokeOpacity={0.35} strokeDasharray="2 3" />
-                <Area type="monotone" dataKey="p" stroke={CURVE} strokeWidth={2} fill="url(#est-risk-fill)" animationDuration={700} activeDot={{ r: 4, fill: CURVE, stroke: '#1B2944', strokeWidth: 2 }} />
+                <Area type="monotone" dataKey="p" stroke={CURVE} strokeWidth={2} fill="url(#est-risk-fill)" animationDuration={700} activeDot={{ r: 4, fill: CURVE, stroke: 'var(--est-surface)', strokeWidth: 2 }} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
           <p className="text-[11.5px] leading-relaxed mt-2" style={{ color: INK_SOFT }}>
-            با ذخیرهٔ ثابت {toFa(Math.round(r.flatPct * 100))}٪، بودجه فقط با احتمال <b style={{ color: pFlat < 70 ? '#f08a8a' : INK }}>{toFa(pFlat)}٪</b> کافی است.
-            با سطح اطمینان {toFa(r.confidence)}٪ ذخیره <b className="est-mono" style={{ color: SAFETY }}>{fmtEURm(eur(r.contingency))}</b> یورو ({fmtPct(r.contingency / (r.base || 1))} پایه) می‌شود.
+            با ذخیرهٔ ثابت {toFa(Math.round(r.flatPct * 100))}٪، بودجه فقط با احتمال <b style={{ color: pFlat < 70 ? 'var(--est-danger-ink)' : INK }}>{toFa(pFlat)}٪</b> کافی است.
+            با سطح اطمینان {toFa(r.confidence)}٪ ذخیره <b className="est-mono" style={{ color: SAFETY_INK }}>{fmtEURm(eur(r.contingency))}</b> یورو ({fmtPct(r.contingency / (r.base || 1))} پایه) می‌شود.
           </p>
         </div>
 
@@ -151,13 +151,13 @@ const RISK_STYLE = `
   .est-plevels button span { font-size: 11px; font-weight: 800; color: ${MUTED_FG}; letter-spacing: .02em; }
   .est-plevels button b { font-size: 15px; color: ${INK}; }
   .est-plevels button small { font-size: 9.5px; color: ${MUTED_FG}; line-height: 1.4; }
-  .est-plevels button.is-on { border-color: ${SAFETY}; background: color-mix(in srgb, ${SAFETY} 10%, ${SURFACE_2}); box-shadow: 0 0 0 3px rgba(245,188,66,.12); }
-  .est-plevels button.is-on span, .est-plevels button.is-on b { color: ${SAFETY}; }
+  .est-plevels button.is-on { border-color: ${SAFETY}; background: color-mix(in srgb, ${SAFETY} 10%, ${SURFACE_2}); box-shadow: 0 0 0 3px color-mix(in srgb, var(--est-safety) 12%, transparent); }
+  .est-plevels button.is-on span, .est-plevels button.is-on b { color: ${SAFETY_INK}; }
   .est-drivers { display: grid; gap: .4rem; }
   .est-drivers li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: .55rem; font-size: 11.5px; color: ${INK_SOFT}; }
   .est-drivers small { color: ${MUTED_FG}; font-size: 10px; }
   .est-drivers b { font-size: 11px; color: ${INK}; min-width: 3.4rem; text-align: left; }
-  .est-driver-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.05); overflow: hidden; direction: ltr; }
+  .est-driver-bar { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--est-ink) 5%, transparent); overflow: hidden; direction: ltr; }
   .est-driver-bar i { display: block; height: 100%; border-radius: 99px; transform-origin: left; animation: est-grow .7s var(--ease) both; }
   .est-risk-basis { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid ${BORDER}; }
   .est-risk-basis summary { cursor: pointer; font-size: 11.5px; color: ${INK_SOFT}; }

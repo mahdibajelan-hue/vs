@@ -3,7 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Clock, Eye, FileStack, GitCompare, Minus,
 import { formatJalali } from '../../../lib/jalali'
 import type { EstEstimateRecord, EstProject } from '../types'
 import { compareResults, MATURITY, maturityOf } from '../lib/calc'
-import { BORDER, fmtEUR, fmtEURm, fmtPct, fmtRialBn, INK, INK_SOFT, MUTED_FG, SAFETY, SECTION_COLOR, STATUS, SURFACE, SURFACE_2 } from '../lib/theme'
+import { BORDER, fmtEUR, fmtEURm, fmtPct, fmtRialBn, INK, INK_SOFT, MUTED_FG, SAFETY, SAFETY_INK, SECTION_COLOR, STATUS, SURFACE, SURFACE_2 } from '../lib/theme'
 import { Btn, Card, CardTitle } from '../components/ui'
 
 /** older rows were saved with an ISO timestamp as their label */
@@ -30,7 +30,7 @@ export function HistoryPage({
       <div className="mx-auto max-w-5xl px-4 py-6 space-y-4 pb-24 lg:pb-8">
         <div className="flex flex-wrap items-end justify-between gap-3 est-fade-in">
           <div>
-            <p className="text-[11px] font-semibold" style={{ color: SAFETY }}>نسخه‌های برآورد</p>
+            <p className="text-[11px] font-semibold" style={{ color: SAFETY_INK }}>نسخه‌های برآورد</p>
             <h1 className="text-lg font-extrabold" style={{ color: INK }}>{project.name}</h1>
             <p className="text-[11.5px] mt-1" style={{ color: MUTED_FG }}>هر «ذخیرهٔ نسخه» یک عکس ثابت از ورودی‌ها و نتیجه است. دو نسخه را علامت بزنید تا تغییر هر سرفصل را ببینید.</p>
           </div>
@@ -159,15 +159,15 @@ const HISTORY_STYLE = `
   .est-timeline { position: relative; display: grid; gap: .6rem; padding-inline-start: 1.1rem; }
   .est-timeline::before { content: ''; position: absolute; inset-inline-start: .3rem; top: .6rem; bottom: .6rem; width: 2px; background: linear-gradient(${SAFETY}, ${BORDER}); border-radius: 2px; }
   .est-ver { position: relative; display: flex; align-items: center; gap: .75rem; padding: .85rem 1rem; border-radius: 16px; background: ${SURFACE}; border: 1px solid ${BORDER}; transition: border-color .15s ease; }
-  @media (hover: hover) and (pointer: fine) { .est-ver:hover { border-color: #46618f; } }
-  .est-ver.is-on { border-color: ${SAFETY}; box-shadow: 0 0 0 3px rgba(245,188,66,.08); }
+  @media (hover: hover) and (pointer: fine) { .est-ver:hover { border-color: var(--est-border-strong); } }
+  .est-ver.is-on { border-color: ${SAFETY}; box-shadow: 0 0 0 3px color-mix(in srgb, var(--est-safety) 8%, transparent); }
   .est-ver-dot { position: absolute; inset-inline-start: -1.05rem; top: 50%; width: 11px; height: 11px; margin-top: -5.5px; border-radius: 99px; background: ${SURFACE}; border: 2px solid ${SAFETY}; }
   .est-ver-pick input { width: 16px; height: 16px; accent-color: ${SAFETY}; cursor: pointer; }
   .est-tag { font-size: 10px; font-weight: 700; padding: .1rem .45rem; border-radius: 99px; color: #1A1400; background: ${SAFETY}; }
-  .est-tag.is-soft { color: ${INK_SOFT}; background: rgba(255,255,255,.05); border: 1px solid ${BORDER}; }
+  .est-tag.is-soft { color: ${INK_SOFT}; background: color-mix(in srgb, var(--est-ink) 5%, transparent); border: 1px solid ${BORDER}; }
   .est-icon-btn { padding: .45rem; border-radius: 9px; color: ${MUTED_FG}; transition: color .15s ease, background .15s ease; }
-  .est-icon-btn:hover { color: ${INK}; background: rgba(255,255,255,.05); }
-  @media (hover: hover) and (pointer: fine) { .est-icon-btn.is-danger:hover { color: #e66767; } }
+  .est-icon-btn:hover { color: ${INK}; background: color-mix(in srgb, var(--est-ink) 5%, transparent); }
+  @media (hover: hover) and (pointer: fine) { .est-icon-btn.is-danger:hover { color: var(--est-danger-ink); } }
   .est-skel { height: 64px; border-radius: 16px; background: linear-gradient(90deg, ${SURFACE} 0%, ${SURFACE_2} 50%, ${SURFACE} 100%); background-size: 200% 100%; animation: est-skel 1.3s ease-in-out infinite; }
   @keyframes est-skel { to { background-position: -200% 0; } }
   .est-diverge { position: relative; height: 10px; border-radius: 99px; background: ${SURFACE_2}; }

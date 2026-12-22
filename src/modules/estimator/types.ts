@@ -25,6 +25,14 @@ export interface EstProject {
   hasCompressorStation: boolean
   tieInCount: number
   hasTelecomScada: boolean
+  /** the project has the detailed pipeline unit (four-method estimate); false = a plan of guide-priced units only */
+  hasPipeline: boolean
+  description: string
+  /** the plan's units other than the detailed pipeline, its basis and feasibility inputs (engine in ./mega) */
+  components: unknown[]
+  planInputs: Record<string, unknown> | null
+  fin: Record<string, unknown> | null
+  planTotalUsd: number | null
   createdBy: string | null
   createdAt: string
   updatedAt: string
@@ -32,6 +40,11 @@ export interface EstProject {
 
 export interface EstProjectDraft {
   name: string
+  hasPipeline?: boolean
+  description?: string
+  components?: unknown[]
+  planInputs?: Record<string, unknown> | null
+  fin?: Record<string, unknown> | null
   hasOnshore: boolean
   hasOffshore: boolean
   hasCompressorStation: boolean
