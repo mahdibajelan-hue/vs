@@ -9,6 +9,7 @@ export type ModuleKeyRef =
   | 'material'
   | 'execution'
   | 'engineering'
+  | 'basicdesign'
   | 'scheduling'
   | 'pipelinedigitaltwin'
   | 'competency'

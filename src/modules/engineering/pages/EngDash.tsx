@@ -4,7 +4,7 @@ import { engProgress, forecastEngCurve } from '../../execution/lib/engine/engine
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { EngCurve, CURVE_COLORS, ENG_FC_CSS } from '../components/EngCurve'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
-import { useEpcStore } from '../../execution/store/useEpcStore'
+import { useStreamDocs } from '../lib/stream'
 import { ENG_STATUS_LABEL_FA } from '../../execution/epcTypes'
 import { Chip, DataTable, KpiCard, Section, type Col } from '../../finance/components/fn'
 import { Donut, HBars, PB, Ring, Tile } from '../../finance/components/charts'
@@ -18,7 +18,7 @@ const num = (v: number) => fa(v, 0)
 /** Power BI–style dashboard: weighted progress, who holds the ball, aging, discipline/phase breakdown, execution impact — with a KPI row that changes with the viewer's role. */
 export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
   const { eng } = m
-  const rows = useEpcStore((s) => s.engDocs).filter((x) => x.projectId === projectId)
+  const rows = useStreamDocs().filter((x) => x.projectId === projectId)
   const { lens, setLens, canSwitch, real } = useLens(projectId)
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId) ?? null)
   const fcRaw = useMemo(() => forecastEngCurve(m.engDocs, m.today, m.rules), [m.engDocs, m.today, m.rules])

@@ -3,7 +3,8 @@ import { ScheduleBacklink } from '../../scheduling/components/ScheduleBacklink'
 import { AlertTriangle, Building2, CheckCircle2, ChevronDown, ChevronLeft, ChevronsDownUp, ChevronsUpDown, CircleDashed, Cog, FileText, FlaskConical, FolderTree, Gauge, PenLine, Send, ShieldAlert, Sigma, Workflow, Zap, type LucideIcon } from 'lucide-react'
 import { jalaliText } from '../../execution/lib/periods'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
-import { ENG_STATUS_LABEL_FA, type EngDocRow, type EngStatus } from '../../execution/epcTypes'
+import { ENG_STATUS_LABEL_FA, currentAfd, needsAfd, type EngDocRow, type EngStatus } from '../../execution/epcTypes'
+import { AfdPanel } from './AfdPanel'
 import { fa, pct } from '../../execution/components/common'
 import { canonDiscipline } from '../lib/disciplines'
 import { COURT_COLOR, COURT_LABEL_FA, courtOf, type EngLens } from '../lib/roles'
@@ -59,7 +60,7 @@ export function DocTable({ docs, all, m, can, lens, projectId, total, upd }: { d
         <div><small>جمع مبلغ (ریال)</small><b title={money(rollAmount)}>{rollAmount == null ? '—' : bn(rollAmount)}</b><small>{rollAmount == null ? 'مبلغ کل وارد نشده' : `کسب‌شده ${bn(roll.w ? (roll.earned / roll.w) * rollAmount : 0)}`}</small></div>
         <div><small>پیشرفت وزنی</small><b>{roll.w ? pct(roll.earned / roll.w, 1) : '—'}</b><span className="dt-bar" style={{ ['--c' as string]: '#14b8a6' }}><i style={{ width: `${roll.w ? (roll.earned / roll.w) * 100 : 0}%` }} /></span></div>
         <div><small>پیشرفت برنامه‌ای</small><b>{roll.w ? pct(roll.plan / roll.w, 1) : '—'}</b><small>{roll.w ? `انحراف ${fa(((roll.earned - roll.plan) / roll.w) * 100, 1)} واحد درصد` : ''}</small></div>
-        <div><small>تأیید نهایی</small><b>{fa(shownLive.filter((x) => x.status === 'approved').length)}</b><small>{fa(shownLive.filter((x) => courtOf(x.status) === 'consultant').length)} منتظر مشاور</small></div>
+        <div><small>تأیید نهایی</small><b>{fa(shownLive.filter((x) => x.status === 'approved').length)}</b><small>{fa(shownLive.filter((x) => courtOf(x.status) === 'consultant').length)} منتظر مشاور{shownLive.some((x) => x.stream === 'basic') ? ` · ${fa(shownLive.filter(needsAfd).length)} بی AFD` : ''}</small></div>
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button type="button" className="im-btn im-btn-sm" onClick={() => setShut(shut.size >= groups.length ? new Set() : new Set(groups.map(([k]) => k)))}>{shut.size >= groups.length ? <><ChevronsUpDown size={13} /> باز کردن همه</> : <><ChevronsDownUp size={13} /> جمع کردن همه</>}</button></div>
       {groups.map(([disc, rows]) => {
@@ -88,7 +89,7 @@ export function DocTable({ docs, all, m, can, lens, projectId, total, upd }: { d
                       <span style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><button type="button" className="dt-t" onClick={() => setOpen(isOpen ? '' : x.id)} aria-expanded={isOpen} title={x.title}>{x.title || x.docNo}</button>{fc?.overdue && <small className="ex-bad" style={{ whiteSpace: 'nowrap' }}>{fa(fc.overdueDays)}ر دیرکرد</small>}</span>
                       <span className="dt-n">{fa(x.weight, 3)}</span><span className="dt-n dt-hide">{money(cost(x))}</span>
                       <span className="dt-pg dt-hide" title="سهم پیشرفت این مدرک بر پایهٔ مرحلهٔ گردش"><span className="dt-bar"><i style={{ width: `${credit(x) * 100}%`, background: ui.color }} /></span><b style={{ fontSize: 11 }}>{fa(Math.round(credit(x) * 100))}٪</b></span>
-                      <span style={{ display: 'grid', minWidth: 0 }}><span className="dt-st" style={{ color: ui.color }}><SI size={13} />{STATUS_SHORT[x.status]}</span>{cycleLine(x) && <span className="dt-cyc" dir="auto" title={cycleLine(x) ?? ''}>{cycleLine(x)}</span>}</span>
+                      <span style={{ display: 'grid', minWidth: 0 }}><span className="dt-st" style={{ color: ui.color }}><SI size={13} />{STATUS_SHORT[x.status]}</span>{x.stream === 'basic' && x.status === 'approved' ? <span className="dt-cyc" style={{ color: currentAfd(x) ? '#16a34a' : '#dc2626', fontWeight: 700 }}>{currentAfd(x) ? 'AFD بارگذاری شده' : 'AFD بارگذاری نشده'}</span> : cycleLine(x) && <span className="dt-cyc" dir="auto" title={cycleLine(x) ?? ''}>{cycleLine(x)}</span>}</span>
                       <span className="dt-hide" style={{ color: c === 'done' ? undefined : COURT_COLOR[c], fontWeight: 600 }}>{c === 'done' ? '—' : COURT_LABEL_FA[c].replace(' / طراح', '').replace(' نظارت', '')}</span>
                     </div>
                     {isOpen && <div className="dt-d"><Detail x={x} can={can} lens={lens} projectId={projectId} upd={upd} credit={credit(x)} /></div>}
@@ -125,6 +126,7 @@ function Detail({ x, can, lens, projectId, upd, credit }: { x: EngDocRow; can: b
       </div>
       <label className="ex-lab">توضیح مدیریتی{can ? <input defaultValue={x.note} dir="auto" onBlur={(e) => e.target.value !== x.note && upd(x, { note: e.target.value })} /> : <span>{x.note || '—'}</span>}</label>
       <DocCycle doc={x} lens={lens} canSubmit={can} />
+      {x.stream === 'basic' && <AfdPanel doc={x} can={can} />}
     </div>
   )
 }

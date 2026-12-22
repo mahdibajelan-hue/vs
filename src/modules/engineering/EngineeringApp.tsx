@@ -17,8 +17,15 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { todayTehran } from '../../lib/today'
 import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
+import { EngStreamCtx } from './lib/stream'
+import type { EngStream } from '../execution/epcTypes'
 
 export const ENGINEERING_ACCENT = '#6366f1'
+/** how each register presents itself: the detailed engineering module and its twin «مدیریت طراحی پایه» */
+const LOOK: Record<EngStream, { title: string; eyebrow: string; accent: string; logo: string; dash: string; area: string }> = {
+  detail: { title: 'پیشرفت مهندسی و آمادگی اجرا', eyebrow: 'Engineering Progress & Execution Readiness', accent: ENGINEERING_ACCENT, logo: 'linear-gradient(135deg, #818cf8, #6366f1 70%, #3730a3)', dash: 'داشبورد مهندسی', area: 'پایش مهندسی' },
+  basic: { title: 'مدیریت طراحی پایه', eyebrow: 'Basic Design Management · AFD', accent: '#0d9488', logo: 'linear-gradient(135deg, #5eead4, #0d9488 70%, #115e59)', dash: 'داشبورد طراحی پایه', area: 'طراحی پایه' },
+}
 type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'reports' | 'settings'
 const NAV: { id: Tab; label: string; icon: LucideIcon; color: string }[] = [
   { id: 'dash', label: 'داشبورد مهندسی', icon: Gauge, color: '#6366f1' },
@@ -36,7 +43,8 @@ const EngPage = lazy(() => import('./pages/EngPage').then((m) => ({ default: m.E
  * from documents to activities, execution readiness and the schedule impact of late documents. It manages no files, revisions or correspondence.
  * Activities, baselines and productivity inputs are read from the execution module; the readiness result flows back into its engine.
  */
-export function EngineeringApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
+export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }: { onExitToHub: () => void; onBackToRadar: () => void; stream?: EngStream }) {
+  const look = LOOK[stream]
   const projects = useMasterDataStore((s) => s.projects)
   const mdLoaded = useMasterDataStore((s) => s.loaded)
   const fetchMasterData = useMasterDataStore((s) => s.fetchAll)
@@ -60,7 +68,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
     setProjectId(projects[0].id)
   }, [projects, projectId, contextProjectId])
   const loading = !mdLoaded || !exLoaded
-  const engDocs = useEpcStore((s) => s.engDocs)
+  const engDocs = useEpcStore((s) => (stream === 'basic' ? s.basicDocs : s.engDocs))
   const exRoles = useExecutionStore((s) => s.roles)
   const isAdmin = useAuthStore((s) => !!s.profile?.isAdmin)
   const uid = useAuthStore((s) => s.profile?.id)
@@ -71,14 +79,14 @@ export function EngineeringApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
   }, [exRoles, uid, engDocs, projectId, isAdmin])
 
   return (
-    <div className="im-root fn-root mt-root ex-root" dir="rtl" style={{ ['--im-accent' as string]: ENGINEERING_ACCENT }}>
+    <div className="im-root fn-root mt-root ex-root" dir="rtl" style={{ ['--im-accent' as string]: look.accent }}>
       <header className="im-head no-print">
         <div className="im-head-row">
           <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
-            <span className="im-logo" aria-hidden style={{ background: 'linear-gradient(135deg, #818cf8, #6366f1 70%, #3730a3)', boxShadow: '0 10px 22px -10px #6366f1, inset 0 1px 0 rgba(255,255,255,.35)' }}><Ruler size={22} /></span>
+            <span className="im-logo" aria-hidden style={{ background: look.logo, boxShadow: `0 10px 22px -10px ${look.accent}, inset 0 1px 0 rgba(255,255,255,.35)` }}><Ruler size={22} /></span>
             <div style={{ minWidth: 0, lineHeight: 1.3 }}>
-              <h1 className="im-head-title">پیشرفت مهندسی و آمادگی اجرا</h1>
-              <p className="im-head-eyebrow">Engineering Progress &amp; Execution Readiness</p>
+              <h1 className="im-head-title">{look.title}</h1>
+              <p className="im-head-eyebrow">{look.eyebrow}</p>
             </div>
           </div>
           <div className="im-actions" style={{ minWidth: 0 }}>
@@ -90,7 +98,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
         </div>
         <NavScroller label="بخش‌های پایش مهندسی"><nav className="im-nav" role="tablist" aria-label="بخش‌های پایش مهندسی">
           {NAV.map((n) => (
-            <button key={n.id} role="tab" aria-selected={tab === n.id} className="im-nav-tab" style={{ ['--c' as string]: n.color }} onClick={() => setTab(n.id)}><n.icon size={15} aria-hidden />{n.label}{n.id === 'my' && myCount > 0 && <em className="im-nav-badge" style={{ fontStyle: 'normal', marginInlineStart: 4, background: '#ef4444', color: '#fff', borderRadius: 99, padding: '0 6px', fontSize: 10.5 }}>{myCount.toLocaleString('fa-IR')}</em>}</button>
+            <button key={n.id} role="tab" aria-selected={tab === n.id} className="im-nav-tab" style={{ ['--c' as string]: n.color }} onClick={() => setTab(n.id)}><n.icon size={15} aria-hidden />{n.id === 'dash' ? look.dash : n.label}{n.id === 'my' && myCount > 0 && <em className="im-nav-badge" style={{ fontStyle: 'normal', marginInlineStart: 4, background: '#ef4444', color: '#fff', borderRadius: 99, padding: '0 6px', fontSize: 10.5 }}>{myCount.toLocaleString('fa-IR')}</em>}</button>
           ))}
         </nav></NavScroller>
       </header>
@@ -105,7 +113,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
           <div className="im-page"><div className="im-card im-empty">{projects.length === 0 ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'یک پروژه را از بالای صفحه انتخاب کنید.'}</div></div>
         ) : (
           <div className="im-page" key={`${tab}:${projectId}`}>
-            <ErrorBoundary area="پایش مهندسی"><Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}><EngPage projectId={projectId} sub={tab} /></Suspense></ErrorBoundary>
+            <ErrorBoundary area={look.area}><Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}><EngStreamCtx.Provider value={stream}><EngPage projectId={projectId} sub={tab} /></EngStreamCtx.Provider></Suspense></ErrorBoundary>
           </div>
         )}
       </main>

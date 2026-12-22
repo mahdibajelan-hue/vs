@@ -126,3 +126,4 @@ supabase/usermgmt/014_position_access.sql
 supabase/estimator/001_mega_plans.sql
 supabase/estimator/002_project_composition.sql
 supabase/estimator/003_guide_tables.sql
+supabase/execution/072_basic_design_afd.sql

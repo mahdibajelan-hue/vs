@@ -49,3 +49,12 @@ assert.equal(m1.thisAmount, 600); assert.equal(m2.cumAmount, 1000); assert.equal
 const neg = totals([{ sysCumAmount: 800, cumAmount: 800 }], { advRecoveryPct: 10, retPct: 5, taxPct: 2.5, insPct: 5 }, null, Infinity, 1000)
 assert.equal(neg.thisAmount, -200); assert.deepEqual(neg.deductions, { advance: 0, retention: -10, tax: -5, insurance: -10, total: -25 }); assert.equal(neg.payable, -175)
 console.log('statements/core: all assertions passed')
+
+// basic design: the approval stage is paid only once the AFD copy is uploaded by the period end
+{
+  const b = (afdOn) => buildE([doc('b', 1000, '2026-09-01', '2026-10-01', { status: 'approved', afdRequired: true, afdOn })], DEFAULT_ENG_SPLIT, mehr.to, 'C1')
+  assert.equal(b(null).lines[0].sysCumAmount, 600)
+  assert.ok(b(null).warnings.some((w) => w.includes('AFD')))
+  assert.equal(b('2026-10-10').lines[0].sysCumAmount, 1000)
+  assert.equal(b('2026-11-05').lines[0].sysCumAmount, 600) // uploaded after the period
+}

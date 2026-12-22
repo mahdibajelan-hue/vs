@@ -24,7 +24,18 @@ export interface EngDocRow {
   category: string; phase: string; targetIssue: string; price: number
   /** the issue / review history (ex_eng_doc_cycles), oldest first */
   cycles: EngCycleRow[]
+  /** detailed engineering (default) or basic design (the «مدیریت طراحی پایه» module) */
+  stream: EngStream
+  /** the uploaded copies stamped AFD (basic design), oldest first; voided ones included */
+  afd: AfdRow[]
 }
+export type EngStream = 'detail' | 'basic'
+/** an electronic copy of an approved basic-design document stamped AFD (Approved For Design); never deleted, only voided by an admin */
+export interface AfdRow { id: string; docId: string; projectId: string; rev: string; filePath: string; fileName: string; sizeBytes: number; sha256: string; stampedOn: string | null; note: string; uploadedBy: string | null; uploadedAt: string; voidedAt: string | null; voidReason: string | null }
+/** the copy in force: the latest one that is not voided */
+export const currentAfd = (d: Pick<EngDocRow, 'afd'>): AfdRow | null => [...d.afd].reverse().find((a) => !a.voidedAt) ?? null
+/** an approved basic-design document that still needs its AFD copy */
+export const needsAfd = (d: Pick<EngDocRow, 'stream' | 'status' | 'afd'>): boolean => d.stream === 'basic' && d.status === 'approved' && !currentAfd(d)
 export type EngCycleResult = 'pending' | 'commented' | 'rejected' | 'approved_as_noted' | 'approved' | 'withdrawn'
 export type EngPurpose = 'IFI' | 'IFR' | 'IFA' | 'IFC'
 export interface EngCycleRow { id: string; seq: number; rev: string; purpose: EngPurpose; submittedOn: string; result: EngCycleResult; resultOn: string | null }

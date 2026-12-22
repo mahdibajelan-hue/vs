@@ -2,7 +2,7 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BarChart3, ClipboardList, FileSpreadsheet, Hourglass, MessageSquareWarning, PenLine, Printer } from 'lucide-react'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
-import { useEpcStore } from '../../execution/store/useEpcStore'
+import { useStreamDocs } from '../lib/stream'
 import { canonDiscipline } from '../lib/disciplines'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { creditAt } from '../../execution/lib/engine/engineering'
@@ -68,7 +68,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
   const [limitK, setLimitK] = useState<number>(settings.engCommentDays ?? 15)
   const ref = useRef<HTMLDivElement>(null)
 
-  const all = useEpcStore((s) => s.engDocs)
+  const all = useStreamDocs()
   const rows = useMemo(() => all.filter((x) => x.projectId === projectId), [all, projectId])
   const discOf = (x: EngDocRow) => canonDiscipline(x.discipline, x.docNo) || 'بدون رشته'
   const discs = useMemo(() => [...new Set(rows.map(discOf))].sort((a, b) => a.localeCompare(b)), [rows])

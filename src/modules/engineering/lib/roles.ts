@@ -1,4 +1,4 @@
-import type { EngDocRow, EngStatus } from '../../execution/epcTypes'
+import { needsAfd, type EngDocRow, type EngStatus } from '../../execution/epcTypes'
 import type { ExRole } from '../../execution/types'
 import { jalaliText } from '../../execution/lib/periods'
 
@@ -42,8 +42,8 @@ export function nextMoves(status: EngStatus, lens: EngLens): { to: EngStatus; la
   return m
 }
 
-export type TaskKind = 'prepare' | 'review' | 'approve' | 'lift' | 'escalate'
-export const TASK_KIND_LABEL_FA: Record<TaskKind, string> = { prepare: 'تهیه و ارسال مدرک', review: 'بررسی مشاور', approve: 'تأیید مشاور', lift: 'ارسال ویرایش نهایی', escalate: 'پیگیری معوق' }
+export type TaskKind = 'prepare' | 'review' | 'approve' | 'lift' | 'escalate' | 'afd'
+export const TASK_KIND_LABEL_FA: Record<TaskKind, string> = { prepare: 'تهیه و ارسال مدرک', review: 'بررسی مشاور', approve: 'تأیید مشاور', lift: 'ارسال ویرایش نهایی', escalate: 'پیگیری معوق', afd: 'بارگذاری نسخهٔ AFD' }
 export interface EngTask { id: string; docId: string; kind: TaskKind; title: string; sub: string; urgent: boolean; overdueDays: number; blocking: boolean; critical: boolean }
 
 const diff = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000)
@@ -53,6 +53,12 @@ export function buildEngTasks(docs: EngDocRow[], lens: EngLens, today: string, b
   const out: EngTask[] = []
   for (const d of docs) {
     if (d.status === 'superseded') continue
+    // basic design: an Approved document still needs its AFD copy — the contractor's (and the manager's) job, urgent from the approval date
+    if (needsAfd(d) && (lens === 'contractor' || lens === 'manager')) {
+      const late = d.actualApproved && d.actualApproved < today ? diff(today, d.actualApproved) : 0
+      out.push({ id: `${d.id}:afd`, docId: d.id, kind: 'afd', title: `${d.docNo} — ${d.title}`, sub: `${d.discipline}${d.category ? ` · ${d.category}` : ''} · تأیید نهایی شده؛ نسخهٔ مهرشدهٔ AFD بارگذاری نشده (وزن کامل پس از بارگذاری)`, urgent: true, overdueDays: late, blocking: false, critical: d.critical })
+      continue
+    }
     const court = courtOf(d.status)
     if (court === 'done') continue
     const mine = lens === 'manager' ? true : court === lens

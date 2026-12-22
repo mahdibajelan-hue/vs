@@ -37,6 +37,7 @@ export const PROJECT_NAV: ProjectNavGroup[] = [
   ] },
   { id: 'time', label: 'زمان و اجرا', items: [
     { id: 'scheduling', module: 'scheduling', label: 'برنامه‌ریزی و کنترل زمان', icon: IcSchedule, accent: '#14b8a6' },
+    { id: 'basicdesign', module: 'basicdesign', label: 'مدیریت طراحی پایه', icon: IcEngineering, accent: '#2dd4bf' },
     { id: 'engineering', module: 'engineering', label: 'پیشرفت مهندسی', icon: IcEngineering, accent: '#818cf8' },
     { id: 'material', module: 'material', label: 'کنترل و تأمین کالا', icon: IcGoods, accent: '#f59e0b' },
     { id: 'execution', module: 'execution', label: 'مدیریت اجرا', icon: IcConstruction, accent: '#fb923c' },

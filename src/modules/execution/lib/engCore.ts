@@ -5,8 +5,11 @@ import { todayTehran } from '../../../lib/today'
 type EngRow = ReturnType<typeof useEpcStore.getState>['engDocs'][number]
 
 /** A project's engineering documents in the engine's shape — the same mapping the engineering pages use. */
+/** the date (YYYY-MM-DD) since which the document has had an AFD copy in force */
+const afdOnOf = (d: EngRow): string | null => d.afd?.filter((a) => !a.voidedAt).map((a) => a.uploadedAt.slice(0, 10)).sort()[0] ?? null
 export function engDocsOf(rows: EngRow[], projectId: string): Doc[] {
-  return rows.filter((d) => d.projectId === projectId).map((d) => ({ id: d.id, code: d.docNo, title: d.title, discipline: d.discipline, contract: d.contract, weight: d.weight, critical: d.critical, plannedPrepared: d.plannedPrepared, plannedApproved: d.plannedApproved, actualPrepared: d.actualPrepared, actualApproved: d.actualApproved, status: d.status, cycles: d.cycles?.length ? d.cycles.map((c) => ({ seq: c.seq, rev: c.rev, purpose: c.purpose, submittedOn: c.submittedOn, result: c.result, resultOn: c.resultOn })) : undefined }))
+  return rows.filter((d) => d.projectId === projectId).map((d) => ({ id: d.id, code: d.docNo, title: d.title, discipline: d.discipline, contract: d.contract, weight: d.weight, critical: d.critical, plannedPrepared: d.plannedPrepared, plannedApproved: d.plannedApproved, actualPrepared: d.actualPrepared, actualApproved: d.actualApproved, status: d.status, cycles: d.cycles?.length ? d.cycles.map((c) => ({ seq: c.seq, rev: c.rev, purpose: c.purpose, submittedOn: c.submittedOn, result: c.result, resultOn: c.resultOn })) : undefined,
+    ...(d.stream === 'basic' ? { afdRequired: true, afdOn: afdOnOf(d) } : {}) }))
 }
 
 /** Weighted engineering progress (prepared + approved milestones) of one project, as the engineering dashboard shows it. */
