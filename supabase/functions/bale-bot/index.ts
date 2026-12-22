@@ -21,7 +21,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { bareCode, chatName, isBareStart, linkKeyboard, ownContact, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
 import { runGreetings, trialGreeting } from './greetRun.ts'
 import { botUsername } from './botName.ts'
-import { inviteToken, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
+import { HELP, inviteToken, isHelp, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 /** the statuses of a trip under way: the plan is followed and reported on */
@@ -350,11 +350,11 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx, handOver: HandOver) 
       return
     }
     // the office's menu, its conversations, a shared phone number, today's agenda
-    if (msg?.contact || menuChoice(text) || text === TODAY || /^\/today$/i.test(text) || await inOfficeFlow(chat.id)) {
+    if (msg?.contact || menuChoice(text) || isHelp(text) || text === TODAY || /^\/today$/i.test(text) || await inOfficeFlow(chat.id)) {
       await handOver('office-bot', { action: 'update', update: up }); return
     }
     const { data: p } = await db.from('profiles').select('full_name').eq('id', uid).maybeSingle()
-    await send(chat.id, isBareStart(text) ? welcome(String(p?.full_name ?? '').split(/\s+/)[0] ?? '') : 'این پیام خوانده نمی‌شود؛ از دکمه‌های زیر استفاده کنید. گزارش‌ها و کارها در سامانهٔ فرین ثبت می‌شوند.', await menuFor(uid)).catch(() => undefined)
+    await send(chat.id, isBareStart(text) || /^\/menu(@\S+)?$/i.test(text) ? welcome(String(p?.full_name ?? '').split(/\s+/)[0] ?? '') : `این پیام خوانده نمی‌شود؛ از دکمه‌های زیر استفاده کنید. گزارش‌ها و کارها در سامانهٔ فرین ثبت می‌شوند.\nکار هر دکمه را «${HELP}» توضیح می‌دهد.`, await menuFor(uid)).catch(() => undefined)
   }
 
   /**

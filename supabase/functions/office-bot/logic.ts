@@ -14,7 +14,9 @@ export type Step =
   | 'c_phone' | 'c_subject' | 'c_time' | 'c_confirm' // phone call back
   | 'g_text' | 'g_confirm'                          // message to the office
 export type Kind = 'meeting' | 'session' | 'call_back' | 'message'
-export interface Profile { name?: string; org?: string; role?: string; phone?: string | null }
+export interface Profile { name?: string; org?: string; role?: string; phone?: string | null; farin?: FarinCard }
+/** what Farin knows of a linked user, for their details card (never stored in the office's chat row) */
+export interface FarinCard { level?: number | null; posts?: string[]; site?: string }
 export interface Draft { kind?: Kind; subject?: string; mode?: 'in_person' | 'online' | 'phone'; time?: string | null; editing?: boolean; one?: boolean }
 export type Markup = { keyboard: { text: string; request_contact?: boolean }[][]; resize_keyboard: true; one_time_keyboard?: boolean; is_persistent?: boolean } | { remove_keyboard: true } | { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] }
 /** one step: where the conversation goes, the profile when it changed, what to say, and whether to save a request or show the person's requests */
@@ -77,12 +79,26 @@ export const BACK = '↩️ بازگشت به منو'
 export const TODAY = '📋 برنامهٔ امروز'
 /** «ندا», the one Farin bot: a person linked to Farin also gets these buttons under the office's menu */
 export const NEDA = { trip: '🧳 مأموریت امروز', work: '✅ کارهای من در فرین' } as const
+/** the guide: what each button does */
+export const HELP = '❓ راهنما'
+export const isHelp = (text: string | undefined) => { const t = (text ?? '').trim(); return t === HELP || t === 'راهنما' || /^\/help(@\S+)?$/i.test(t) }
+/** the main menu keyboard (to swap in the staff's own when a conversation answers with it) */
+export const isHomeMarkup = (m: Markup | undefined) => !!m && 'keyboard' in m && !!m.is_persistent
 let nedaRow: { text: string }[] | null = null
 /** set for each update the bot handles: whether the chat belongs to a linked Farin user */
 export function setNedaUser(linked: boolean) { nedaRow = linked ? [{ text: NEDA.trip }, { text: NEDA.work }] : null }
-const withNeda = (rows: { text: string }[][]) => (nedaRow ? [...rows, nedaRow] : rows)
-export const staffMarkup = (): Markup => ({ keyboard: withNeda([[{ text: TODAY }], [{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]]), resize_keyboard: true, is_persistent: true })
-export const menuMarkup = (): Markup => ({ keyboard: withNeda([[{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }], [{ text: MENU.track }, { text: MENU.profile }]]), resize_keyboard: true, is_persistent: true })
+/**
+ * The main menu, in groups: a Farin user's own work first (today's mission, their work), then the agenda for the office's
+ * staff, then the office's services, then their requests and details, and the guide last.
+ */
+const SERVICES = [[{ text: MENU.meeting }, { text: MENU.session }], [{ text: MENU.call }, { text: MENU.message }]]
+const OWN = [{ text: MENU.track }, { text: MENU.profile }]
+const home = (staff: boolean): Markup => ({
+  keyboard: [...(nedaRow ? [nedaRow] : []), ...(staff ? [[{ text: TODAY }]] : []), ...SERVICES, OWN, [{ text: HELP }]],
+  resize_keyboard: true, is_persistent: true,
+})
+export const staffMarkup = (): Markup => home(true)
+export const menuMarkup = (): Markup => home(false)
 /** a button press of the office's own (staff decisions, invitation answers, withdrawing a request, the request and profile flows) */
 export const isOfficeCallback = (data: string | undefined) => /^(iv:|cx:|req:|pf:|st:|ofc:)/.test(data ?? '') || staffAction(data) !== null || cancelCode(data) !== null
 const keyboard = (rows: string[][], contact = false): Markup => ({
@@ -95,22 +111,55 @@ const CONFIRM: Markup = { inline_keyboard: [[{ text: '✅ ثبت', callback_data
 export const profileComplete = (p: Profile | undefined) => !!p?.name && p.name.length >= 3
 const firstName = (p: Profile) => (p.name ?? '').split(/\s+/)[0]
 
-export const WELCOME = 'سلام 🌿\nاینجا دفتر مجری طرح است. برای اینکه هر بار لازم نباشد خودتان را معرفی کنید، یک بار مشخصات شما را می‌پرسم.\n\nنام و نام خانوادگی شما؟'
-const menuTurn = (profile: Profile, reply: string): Turn => ({ step: 'menu', draft: {}, reply, markup: menuMarkup() })
-const greeting = (p: Profile) => `${firstName(p)} عزیز، چه کاری برایتان انجام دهم؟`
-
-export function profileText(p: Profile): string {
-  return ['مشخصات شما:', `• نام: ${p.name ?? '-'}`, `• سازمان و سمت: ${[p.org, p.role].filter(Boolean).join('، ') || '-'}`, `• تلفن: ${p.phone ? faNum(p.phone) : '-'}`].join('\n')
+/** what each button does, in the order of the menu */
+export function helpText(linked: boolean, staff = false): string {
+  return [
+    '❓ راهنمای «ندا»',
+    '',
+    ...(linked ? [`${NEDA.trip} — برنامهٔ بازدید سفری که امروز در آن هستید`, `${NEDA.work} — کارتابل و کارهای شما در سامانهٔ فرین`] : []),
+    ...(staff ? [`${TODAY} — جلسات امروز دفتر مجری طرح`] : []),
+    `${MENU.meeting} — وقت دیدار با مجری طرح`,
+    `${MENU.session} — جلسه با چند نفر (مدعوین را دفتر تعیین می‌کند)`,
+    `${MENU.call} — دفتر با شما تماس می‌گیرد`,
+    `${MENU.message} — پیام کوتاه برای دفتر مجری طرح`,
+    `${MENU.track} — وضعیت درخواست‌ها و لغو درخواستی که هنوز بررسی نشده`,
+    `${MENU.profile} — کارت مشخصات شما${linked ? ' (از پروفایل فرین)' : ' و اصلاح آن'}`,
+    '',
+    'در هر مرحله «↩️ بازگشت به منو» یا /menu شما را به منوی اصلی برمی‌گرداند.',
+  ].join('\n')
 }
 
+export const WELCOME = 'سلام 🌿\nاینجا دفتر مجری طرح است. برای اینکه هر بار لازم نباشد خودتان را معرفی کنید، یک بار مشخصات شما را می‌پرسم.\n\nنام و نام خانوادگی شما؟'
+const menuTurn = (_profile: Profile, reply: string): Turn => ({ step: 'menu', draft: {}, reply, markup: menuMarkup() })
+const greeting = (p: Profile) => `${firstName(p)} عزیز، چه کاری برایتان انجام دهم؟`
+
+const LEVEL_FA: Record<number, string> = { 0: 'احراز نشده', 1: 'سطح ۱ · شماره و بله', 2: 'سطح ۲ · هویت ملی', 3: 'سطح ۳ · تأیید حضوری' }
+export function profileText(p: Profile): string {
+  const f = p.farin
+  return [
+    '🪪 کارت مشخصات شما',
+    `👤 نام: ${p.name || '—'}`,
+    `🏢 سازمان: ${p.org || '—'}`,
+    `💼 سمت: ${p.role || '—'}`,
+    `📱 تلفن: ${p.phone ? faNum(p.phone) : '—'}`,
+    ...(f ? [
+      '🔗 حساب فرین: وصل ✅',
+      f.level != null ? `🛡 احراز هویت: ${LEVEL_FA[f.level] ?? faNum(f.level)}` : '',
+      ...(f.posts?.length ? ['🏗 سمت در پروژه‌ها:', ...f.posts.slice(0, 6).map((x) => `   ▫️ ${x}`), f.posts.length > 6 ? `   … و ${faNum(f.posts.length - 6)} پروژهٔ دیگر` : ''] : []),
+    ] : []),
+  ].filter(Boolean).join('\n')
+}
+
+const KIND_ICON: Record<Kind, string> = { meeting: '📅', session: '👥', call_back: '📞', message: '✉️' }
+const MODE_ICON: Record<string, string> = { in_person: '🤝', online: '💻', phone: '📞' }
 export function summary(kind: Kind, d: Draft, p: Profile): string {
   return [
-    `${KIND_FA[kind]}:`,
-    `• از طرف: ${p.name}${p.org ? `، ${p.org}` : ''}`,
-    `• ${kind === 'message' ? 'متن' : 'موضوع'}: ${d.subject}`,
-    kind === 'meeting' || kind === 'session' ? `• نحوهٔ ${kind === 'session' ? 'برگزاری' : 'ملاقات'}: ${MODE_FA[d.mode ?? 'in_person']}` : '',
-    kind === 'call_back' ? `• شمارهٔ تماس: ${p.phone ? faNum(p.phone) : '-'}` : '',
-    kind !== 'message' ? `• زمان مناسب شما: ${d.time || 'فرقی نمی‌کند'}` : '',
+    `${KIND_ICON[kind]} ${KIND_FA[kind]}`,
+    `👤 از طرف: ${p.name}${p.org ? `، ${p.org}` : ''}`,
+    `📌 ${kind === 'message' ? 'متن' : 'موضوع'}: ${d.subject}`,
+    kind === 'meeting' || kind === 'session' ? `${MODE_ICON[d.mode ?? 'in_person']} نحوهٔ ${kind === 'session' ? 'برگزاری' : 'ملاقات'}: ${MODE_FA[d.mode ?? 'in_person']}` : '',
+    kind === 'call_back' ? `📱 شمارهٔ تماس: ${p.phone ? faNum(p.phone) : '-'}` : '',
+    kind !== 'message' ? `🕒 زمان مناسب شما: ${d.time || 'فرقی نمی‌کند'}` : '',
   ].filter(Boolean).join('\n')
 }
 
@@ -133,6 +182,10 @@ function startFlow(choice: keyof typeof MENU, p: Profile): Turn {
   }
   if (choice === 'message') return { step: 'g_text', draft: { kind: 'message' }, reply: 'پیام خود را برای دفتر مجری طرح بنویسید.', markup: withBack() }
   if (choice === 'track') return { step: 'menu', draft: {}, reply: '', track: true, markup: menuMarkup() }
+  if (p.farin) {
+    return { step: 'menu', draft: {}, reply: `${profileText(p)}\n\nاین مشخصات از پروفایل شما در فرین می‌آید؛ برای اصلاح، در فرین روی تصویر خود و «پروفایل من» بزنید.`,
+      markup: p.farin.site ? { inline_keyboard: [[{ text: '✏️ اصلاح در فرین', url: p.farin.site }]] } : menuMarkup() }
+  }
   return { step: 'menu', draft: {}, reply: `${profileText(p)}\n\nکدام را اصلاح کنم؟`, markup: PROFILE_EDIT }
 }
 const PROFILE_EDIT: Markup = { inline_keyboard: [[{ text: '✏️ نام', callback_data: 'pf:name' }, { text: '✏️ سازمان و سمت', callback_data: 'pf:org' }, { text: '✏️ تلفن', callback_data: 'pf:phone' }], [{ text: '🔁 همه را از نو', callback_data: 'pf:all' }]] }
@@ -156,16 +209,17 @@ export function converse(step: Step, draft: Draft, profile: Profile, input: { te
   // a menu button always starts its flow, whatever step the chat was in (also the very first one)
   const picked = known ? menuChoice(text) : null
   if (picked) return startFlow(picked, profile)
+  if (known && isHelp(text)) return menuTurn(profile, helpText(!!profile.farin))
   if (known && (/^\/(start|new|menu)/.test(text) || step === 'idle')) return menuTurn(profile, greeting(profile))
   if (CANCEL.test(text) || text === 'req:cancel') return known ? menuTurn(profile, 'به منو برگشتید. چه کاری برایتان انجام دهم؟') : { step: 'p_name', draft: {}, reply: WELCOME, markup: { remove_keyboard: true } }
-  const field = known ? profileField(text) : undefined
+  const field = known && !profile.farin ? profileField(text) : undefined
   if (field === 'name' || field === 'all') return { step: 'p_name', draft: { editing: true, one: field === 'name' }, reply: 'نام و نام خانوادگی درست را بنویسید.', markup: withBack() }
   if (field === 'org') return { step: 'p_org', draft: { editing: true, one: true }, reply: ORG_PROMPT, markup: keyboard([['شخصی'], [BACK]]) }
   if (field === 'phone') return { step: 'p_phone', draft: { editing: true, one: true }, reply: PHONE_PROMPT, markup: PHONE_KB() }
 
   switch (step) {
     case 'p_name':
-      if (text.length < 3 || text.length > 120 || /^\//.test(text)) return { step, draft, reply: 'لطفاً نام و نام خانوادگی خود را بنویسید.' }
+      if (text.length < 3 || text.length > 120 || /^\//.test(text) || isHelp(text)) return { step, draft, reply: 'لطفاً نام و نام خانوادگی خود را بنویسید.\n(یک بار مشخصات شما را می‌پرسم؛ پس از آن منو و «راهنما» باز می‌شود.)' }
       if (draft.one) return saved({ ...profile, name: text }, true)
       return { step: 'p_org', draft, profile: { ...profile, name: text }, reply: ORG_PROMPT, markup: keyboard([['شخصی']]) }
     case 'p_org': {

@@ -21,7 +21,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { botUsername } from '../bale-bot/botName.ts'
 import { flushSmsOutbox } from '../sms/send.ts'
-import { agendaText, cancelCode, inviteReply, inviteToken, outboxMarkup, profileField, chatName, converse, menuChoice, menuMarkup, outboxText, setNedaUser, staffMarkup, TODAY, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
+import { agendaText, cancelCode, helpText, isHelp, isHomeMarkup, inviteReply, inviteToken, outboxMarkup, profileField, chatName, converse, menuChoice, menuMarkup, outboxText, setNedaUser, staffMarkup, TODAY, quietNow, staffAction, staffMessage, startCode, submitted, trackMessage, type BaleUpdate, type Chat, type Draft, type Markup, type Note, type Profile, type Step, type TrackRow } from './logic.ts'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -155,7 +155,7 @@ Deno.serve(async (req) => {
         return
       }
       await call('answerCallbackQuery', { callback_query_id: cq.id }).catch(() => undefined)
-      if (cq.data === 'req:submit' || cq.data === 'req:cancel' || profileField(cq.data)) await converseWith(chatId, cq.message?.chat, { text: cq.data })
+      if (cq.data === 'req:submit' || cq.data === 'req:cancel' || profileField(cq.data)) await converseWith(chatId, cq.message?.chat, { text: cq.data }, !!(await staffOf(chatId)))
       return
     }
     const msg = up.message, chat = msg?.chat
@@ -200,7 +200,8 @@ Deno.serve(async (req) => {
     if (uid) {
       const { data: st } = await db.from('ofc_bale_chats').select('step').eq('chat_id', chat.id).maybeSingle()
       const midFlow = !!st?.step && !['idle', 'menu'].includes(String(st.step))
-      if ((text && (menuChoice(text) || midFlow)) || (midFlow && msg?.contact)) { await converseWith(chat.id, chat, { text, phone: msg?.contact?.phone_number }); return }
+      if ((text && (menuChoice(text) || midFlow)) || (midFlow && msg?.contact)) { await converseWith(chat.id, chat, { text, phone: msg?.contact?.phone_number }, true); return }
+      if (isHelp(text)) { await send(chat.id, helpText(neda, true), staffMarkup()).catch(() => undefined); return }
       if (text && (/^(\/today|امروز|برنامه|برنامهٔ امروز)$/.test(text) || text === TODAY)) {
         // Iran keeps +03:30 all year
         const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -222,20 +223,41 @@ Deno.serve(async (req) => {
     await converseWith(chat.id, chat, { text: text ?? '', phone: msg?.contact?.phone_number })
   }
 
-  async function converseWith(chatId: number, chat: Chat | undefined, input: { text?: string; phone?: string }) {
+  /** what Farin knows of a linked user: always read afresh (the office's copy of an outsider's details is not used) */
+  async function farinProfile(uid: string): Promise<Profile | null> {
+    const { data: p } = await db.from('profiles').select('full_name, organization, position_title, phone').eq('id', uid).maybeSingle()
+    if (!p?.full_name) return null
+    const [{ data: lvl }, { data: team }] = await Promise.all([
+      db.rpc('esg_level', { p_user: uid }).then((r) => r, () => ({ data: null })),
+      db.from('master_project_team').select('project_id, position_title').eq('user_id', uid).limit(20),
+    ])
+    const rows = (team ?? []) as { project_id: string; position_title: string | null }[]
+    const ids = [...new Set(rows.map((r) => r.project_id))]
+    const { data: prj } = ids.length ? await db.from('master_projects').select('id, official_name').in('id', ids) : { data: [] }
+    const nameOf = new Map(((prj ?? []) as { id: string; official_name: string | null }[]).map((x) => [x.id, x.official_name ?? '']))
+    const posts = rows.map((r) => [r.position_title, nameOf.get(r.project_id)].filter(Boolean).join(' — ')).filter(Boolean)
+    return {
+      name: String(p.full_name), org: String(p.organization ?? ''), role: String(p.position_title ?? ''), phone: p.phone ? String(p.phone) : null,
+      farin: { level: typeof lvl === 'number' ? lvl : null, posts: [...new Set(posts)], site: (await kv('site')).replace(/\/+$/, '') || undefined },
+    }
+  }
+
+  async function converseWith(chatId: number, chat: Chat | undefined, input: { text?: string; phone?: string }, staff = false) {
     const { data: row } = await db.from('ofc_bale_chats').select('step, draft, profile').eq('chat_id', chatId).maybeSingle()
     let profile = ((row?.profile as Profile) ?? {}) as Profile
-    // a Farin user writing through «ندا» is not asked to introduce himself: his profile is it
-    if (neda && !profile.name) {
+    // a Farin user writing through «ندا» is not asked to introduce himself: his Farin profile is it
+    if (neda) {
       const uid = await userOf(chatId)
-      if (uid) {
-        const { data: p } = await db.from('profiles').select('full_name, organization, position_title, phone').eq('id', uid).maybeSingle()
-        if (p?.full_name) profile = { name: String(p.full_name), org: String(p.organization ?? ''), role: String(p.position_title ?? ''), phone: p.phone ? String(p.phone) : null }
-      }
+      const fp = uid ? await farinProfile(uid) : null
+      if (fp) profile = fp
     }
     const turn = converse(((row?.step as Step) ?? 'idle'), ((row?.draft as Draft) ?? {}), profile, input)
     const prof = turn.profile ?? profile
-    await db.from('ofc_bale_chats').upsert({ chat_id: chatId, step: turn.step, draft: turn.submit ? {} : turn.draft, profile: prof, bale_name: chatName(chat), updated_at: new Date().toISOString() })
+    // the staff keep their own keyboard (with today's agenda) whenever a conversation returns to the menu
+    if (staff && isHomeMarkup(turn.markup)) turn.markup = staffMarkup()
+    const home = () => (staff ? staffMarkup() : menuMarkup())
+    const { farin: _farin, ...kept } = prof
+    await db.from('ofc_bale_chats').upsert({ chat_id: chatId, step: turn.step, draft: turn.submit ? {} : turn.draft, profile: kept, bale_name: chatName(chat), updated_at: new Date().toISOString() })
     if (turn.submit) {
       const d = turn.draft
       const details = [d.time ? `زمان مناسب از نظر درخواست‌کننده: ${d.time}` : '', `ثبت از بله (${chatName(chat) || 'بدون نام'})`].filter(Boolean).join('\n')
@@ -244,7 +266,7 @@ Deno.serve(async (req) => {
         p_chat: chatId, p_name: prof.name ?? '', p_org: prof.org ?? '', p_role: prof.role ?? '', p_phone: prof.phone ?? '',
         p_subject: subject, p_details: turn.submit === 'message' ? [d.subject, details].join('\n\n') : details, p_mode: d.mode ?? 'in_person', p_kind: turn.submit,
       })
-      await send(chatId, error ? `ثبت نشد: ${error.message.replace(/^.*ERROR:\s*/, '')}` : submitted(String(code), turn.submit), menuMarkup()).catch(() => undefined)
+      await send(chatId, error ? `ثبت نشد: ${error.message.replace(/^.*ERROR:\s*/, '')}` : submitted(String(code), turn.submit), home()).catch(() => undefined)
       return
     }
     if (turn.track) {
@@ -255,7 +277,7 @@ Deno.serve(async (req) => {
       const { data: ms } = ids.length ? await db.from('ofc_meetings').select('id, starts_at').in('id', ids) : { data: [] }
       const at = new Map(((ms ?? []) as { id: string; starts_at: string }[]).map((m) => [m.id, m.starts_at]))
       const t = trackMessage(rows.map((r) => ({ ...r, starts_at: r.meeting_id ? at.get(r.meeting_id) ?? null : null })))
-      await send(chatId, t.text, t.markup ?? menuMarkup()).catch(() => undefined)
+      await send(chatId, t.text, t.markup ?? home()).catch(() => undefined)
       return
     }
     if (turn.reply) await send(chatId, turn.reply, turn.markup).catch(() => undefined)
