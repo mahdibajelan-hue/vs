@@ -178,7 +178,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
 
         <main key={`${currentProjectId ?? 'none'}-${shown}`} className="est-view est-page-in">
           {shown === 'settings' ? <SettingsPage />
-            : shown === 'mega' ? <MegaApp />
+            : shown === 'mega' ? <div className="h-full overflow-y-auto est-font est-scroll"><div className="px-4 py-6 pb-24 lg:pb-8"><MegaApp /></div></div>
             : shown === 'library' ? <LibraryPage nowYear={nowYear} />
             : shown === 'home' || !currentProject ? <ProjectListPage onOpenLibrary={() => go('library')} />
             : shown === 'start' ? <StartPage project={currentProject} inputs={inputs} benchmarks={benchmarks} nowYear={nowYear} onChange={changeInputs} onNext={() => setView('specs')} onOpenLibrary={() => go('library')} />
