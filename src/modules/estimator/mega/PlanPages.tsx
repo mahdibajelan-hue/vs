@@ -9,6 +9,7 @@ import { DEFAULT_FIN, type FinInputs, type FinResult, type TornadoBar } from './
 import { faInt, GROUP_COLOR, GROUP_ORDER, KindIcon, mNum, pct, rialB, toFa } from './format'
 import { CHAIN_STYLE, ChainSchematic } from './ChainSchematic'
 import { MegaReport, printMegaReport, REPORT_STYLE } from './MegaReport'
+import { BASIS_HINT, KIND_GUIDE } from './guidance'
 import { defaultLifecycle, defaultLongLead, defaultRisks, orderBy, PHASES, RISK_CATEGORY_FA, type PlanSchedule } from './schedule'
 import type { EstLongLeadItem, EstRisk } from '../types'
 
@@ -150,10 +151,16 @@ export function PlanCompose({ plan, items, patch, pipeline }: { plan: Plan; item
               </div>
               {on && (
                 <div className="mg-comp-body">
+                  {KIND_GUIDE[c.kind] && (
+                    <div className="mg-guide">
+                      <p>{KIND_GUIDE[c.kind]!.about}</p>
+                      {KIND_GUIDE[c.kind]!.choose && <p className="mg-guide-choose">{KIND_GUIDE[c.kind]!.choose}</p>}
+                    </div>
+                  )}
                   <div className="grid gap-x-4 sm:grid-cols-2">
                     <TextField label="نام" value={c.name} onChange={(v) => setComp(c.id, (o) => ({ ...o, name: v }))} />
                     <Field label="تعداد" value={c.count} min={0} onChange={(v) => setComp(c.id, (o) => ({ ...o, count: Math.max(0, Math.round(v)) }))} />
-                    {def.fields.map((fd) => <ParamField key={fd.key} fd={fd} value={c.p[fd.key]} onChange={(v) => setComp(c.id, (o) => ({ ...o, p: { ...o.p, [fd.key]: v } }))} />)}
+                    {def.fields.map((fd) => <ParamField key={fd.key} fd={fd} hint={fd.hint ?? KIND_GUIDE[c.kind]?.fields?.[fd.key]} value={c.p[fd.key]} onChange={(v) => setComp(c.id, (o) => ({ ...o, p: { ...o.p, [fd.key]: v } }))} />)}
                   </div>
                   {x && (
                     <div className="mg-method">
@@ -183,7 +190,7 @@ export function PlanCompose({ plan, items, patch, pipeline }: { plan: Plan; item
               <div key={g} className="mt-2">
                 <p className="mb-1 text-[11px] font-bold" style={{ color: `color-mix(in srgb, ${GROUP_COLOR[g]} 62%, var(--est-ink))` }}>{GROUP_FA[g]}</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {list.map((k) => <button key={k.kind} type="button" className="mg-add" style={{ ['--c' as string]: GROUP_COLOR[g] }} onClick={() => add(k.kind)}><KindIcon kind={k.kind} size={13} /> {k.label}</button>)}
+                  {list.map((k) => <button key={k.kind} type="button" className="mg-add" style={{ ['--c' as string]: GROUP_COLOR[g] }} title={KIND_GUIDE[k.kind]?.about} onClick={() => add(k.kind)}><KindIcon kind={k.kind} size={13} /> {k.label}</button>)}
                 </div>
               </div>
             )
@@ -194,7 +201,7 @@ export function PlanCompose({ plan, items, patch, pipeline }: { plan: Plan; item
   )
 }
 
-function ParamField({ fd, value, onChange }: { fd: FieldDef; value: unknown; onChange: (v: number | string | boolean) => void }) {
+function ParamField({ fd, value, onChange, hint }: { fd: FieldDef; value: unknown; onChange: (v: number | string | boolean) => void; hint?: string }) {
   if (fd.kind === 'select') {
     return (
       <label className="mb-3 block">
@@ -202,11 +209,12 @@ function ParamField({ fd, value, onChange }: { fd: FieldDef; value: unknown; onC
         <select className="est-input w-full rounded-lg px-2.5 py-2 text-sm" style={{ background: SURFACE_2, border: `1px solid ${BORDER}`, color: INK }} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}>
           {fd.options?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        {hint && <span className="mt-1 block text-[11px] leading-relaxed" style={{ color: MUTED_FG }}>{hint}</span>}
       </label>
     )
   }
-  if (fd.kind === 'bool') return <div className="mb-3"><Toggle label={fd.label} value={value === true} onChange={(v) => onChange(v)} hint={fd.hint} /></div>
-  return <Field label={fd.label} unit={fd.unit} value={Number(value ?? 0)} min={fd.min ?? 0} step={fd.step ?? 1} hint={fd.hint} onChange={(v) => onChange(v)} />
+  if (fd.kind === 'bool') return <div className="mb-3"><Toggle label={fd.label} value={value === true} onChange={(v) => onChange(v)} hint={hint} /></div>
+  return <Field label={fd.label} unit={fd.unit} value={Number(value ?? 0)} min={fd.min ?? 0} step={fd.step ?? 1} hint={hint} onChange={(v) => onChange(v)} />
 }
 
 // ===================================================================================================== basis
@@ -218,23 +226,25 @@ export function PlanBasis({ plan, patch }: { plan: Plan; patch: PlanPatch }) {
       <Card>
         <CardTitle icon={<SlidersHorizontal size={16} />} title="قیمت پایه و ارز" hint="هر فصل راهنما قیمت سال خودش را دارد؛ همه به سال پایهٔ طرح برده می‌شوند." />
         <div className="mt-3 grid gap-x-4 sm:grid-cols-2">
-          <Field label="سال پایهٔ قیمت" value={i.baseYear} min={1390} onChange={(v) => set('baseYear', Math.round(v))} />
-          <Field label="نرخ دلار" unit="ریال" value={i.fxRialPerUsd} onChange={(v) => set('fxRialPerUsd', v)} />
-          <Field label="تعدیل سالانهٔ جدول‌های دلاری" unit="٪" value={i.usdEscPct} step={0.5} onChange={(v) => set('usdEscPct', v)} />
-          <Field label="تعدیل سالانهٔ جدول‌های ریالی" unit="٪" value={i.rialEscPct} onChange={(v) => set('rialEscPct', v)} />
+          <Field label="سال پایهٔ قیمت" value={i.baseYear} min={1390} onChange={(v) => set('baseYear', Math.round(v))} hint={BASIS_HINT.baseYear} />
+          <Field label="نرخ دلار" unit="ریال" value={i.fxRialPerUsd} onChange={(v) => set('fxRialPerUsd', v)} hint={BASIS_HINT.fx} />
+          <Field label="تعدیل سالانهٔ جدول‌های دلاری" unit="٪" value={i.usdEscPct} step={0.5} onChange={(v) => set('usdEscPct', v)} hint={BASIS_HINT.usdEsc} />
+          <Field label="تعدیل سالانهٔ جدول‌های ریالی" unit="٪" value={i.rialEscPct} onChange={(v) => set('rialEscPct', v)} hint={BASIS_HINT.rialEsc} />
           <Field label="ضریب منطقه‌ای کارهای ساختمانی" value={i.regionFactor} step={0.05} onChange={(v) => set('regionFactor', v)} hint="فصل ۸ بر پایهٔ ضریب ۱ است؛ ضریب منطقه طبق دستورالعمل سازمان برنامه و بودجه." />
         </div>
       </Card>
       <Card>
         <CardTitle icon={<Layers3 size={16} />} title="هزینه‌های غیرمستقیم، ریسک و زمان" />
         <div className="mt-3 grid gap-x-4 sm:grid-cols-2">
-          <Field label="هزینه‌های کارفرما" unit="٪ هزینهٔ مستقیم" value={i.ownerPct} step={0.5} onChange={(v) => set('ownerPct', v)} hint="مدیریت طرح، نظارت، بیمه، راه‌اندازی" />
-          <Field label="دورهٔ ساخت" unit="سال" value={i.buildYears} min={1} onChange={(v) => set('buildYears', Math.max(1, Math.round(v)))} />
+          <Field label="هزینه‌های کارفرما" unit="٪ هزینهٔ مستقیم" value={i.ownerPct} step={0.5} onChange={(v) => set('ownerPct', v)} hint={BASIS_HINT.owner} />
+          <Field label="دورهٔ ساخت" unit="سال" value={i.buildYears} min={1} onChange={(v) => set('buildYears', Math.max(1, Math.round(v)))} hint={BASIS_HINT.build} />
         </div>
         <p className="mb-1 text-xs" style={{ color: INK_SOFT }}>مرحلهٔ طرح (پهنای عدم قطعیت)</p>
         <Segmented value={i.maturity} onChange={(v) => set('maturity', v)} options={[['concept', 'ایجاد (مفهومی)'], ['feasibility', 'امکان‌سنجی'], ['basic', 'طراحی پایه']]} full />
+        <p className="mt-1 text-[11px] leading-relaxed" style={{ color: MUTED_FG }}>{BASIS_HINT.maturity}</p>
         <p className="mb-1 mt-3 text-xs" style={{ color: INK_SOFT }}>سطح اطمینان احتیاط</p>
         <Segmented value={String(i.confidence) as '50' | '80' | '90'} onChange={(v) => set('confidence', Number(v) as 50 | 80 | 90)} options={[['50', 'P۵۰'], ['80', 'P۸۰'], ['90', 'P۹۰']]} full />
+        <p className="mt-1 text-[11px] leading-relaxed" style={{ color: MUTED_FG }}>{BASIS_HINT.confidence}</p>
         <div className="mt-3"><Toggle label="تعدیل قیمت در دورهٔ ساخت" value={i.escalateBuild} onChange={(v) => set('escalateBuild', v)} /></div>
       </Card>
     </div>
@@ -590,6 +600,9 @@ const MEGA_STYLE = `
   .mg-comp.is-on { border-color: color-mix(in srgb, var(--c) 55%, ${BORDER}); }
   .mg-comp-toggle { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .7rem .85rem; text-align: right; }
   .mg-comp-body { padding: .2rem .9rem .9rem; border-top: 1px solid ${BORDER}; padding-top: .9rem; }
+  .mg-guide { margin-bottom: .75rem; padding: .55rem .75rem; border-radius: 10px; border-inline-start: 3px solid var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); font-size: 12px; line-height: 1.85; color: ${INK_SOFT}; }
+  .mg-guide p { margin: 0; }
+  .mg-guide-choose { margin-top: .25rem !important; color: ${MUTED_FG}; }
   .mg-method { margin-top: .2rem; padding: .6rem .75rem; border-radius: 10px; background: var(--est-bg); font-size: 12px; line-height: 1.85; color: ${INK_SOFT}; }
   .mg-ref { display: inline-block; margin-top: .3rem; padding: .1rem .5rem; border-radius: 99px; font-size: 11px; color: ${SAFETY_INK}; background: color-mix(in srgb, var(--est-safety) 10%, transparent); }
   .mg-warn { margin-top: .35rem; color: var(--est-warn-ink); }
