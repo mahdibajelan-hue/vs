@@ -144,7 +144,7 @@ const START_STYLE = `
   .est-rate-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: #1A1400; background: ${SAFETY}; box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--est-safety) 70%, transparent); }
   .est-rate-input { display: flex; align-items: center; gap: .5rem; padding: .35rem .9rem; border-radius: 14px; background: ${SURFACE_2}; border: 1px solid ${BORDER}; min-width: min(100%, 270px); }
   .est-rate-input:focus-within { border-color: ${SAFETY}; box-shadow: 0 0 0 3px color-mix(in srgb, var(--est-safety) 18%, transparent); }
-  .est-rate-input input { flex: 1; min-width: 0; background: transparent; outline: none; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 1.6rem; font-weight: 700; color: ${SAFETY_INK}; text-align: left; padding: .2rem 0; }
+  .est-rate-input input { flex: 1; min-width: 0; background: transparent; outline: none; font-family: 'Vazirmatn', Tahoma, sans-serif; font-variant-numeric: tabular-nums; font-size: 1.6rem; font-weight: 700; color: ${SAFETY_INK}; text-align: left; padding: .2rem 0; }
   .est-rate-input span { font-size: 12px; color: ${MUTED_FG}; }
   .est-rate-err { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--est-danger-ink); }
   .est-panel { padding: 1.2rem 1.3rem; border-radius: 20px; background: ${SURFACE}; border: 1px solid ${BORDER}; }

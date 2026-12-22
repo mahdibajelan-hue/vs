@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { calculate, newComponent, DEFAULT_INPUTS, priceAll, lerp } from './engine.ts'
 import { feasibility, DEFAULT_FIN, tornado, irrOf, npvOf } from './feasibility.ts'
 import { CH1, CH3, CH5_CPF, CH8, band, CH7, tankUsd } from './guide.ts'
+import { ch5Detail, flareSize, tankDetail } from './detail.ts'
+import { CH2 } from './guide.ts'
 
 const mk = (k, p = {}, count = 1) => { const c = newComponent(k); Object.assign(c.p, p); c.count = count; return c }
 const at = (inp) => ({ ...DEFAULT_INPUTS, usdEscPct: 0, rialEscPct: 0, ...inp })
@@ -68,4 +70,52 @@ const none = feasibility(r.total, r.spend, DEFAULT_FIN)
 assert.equal(none.hasRevenue, false); assert.ok(none.npv < 0)
 const t = tornado(r.total, r.spend, { ...DEFAULT_FIN, oilBpd: 50000 })
 assert.equal(t.length, 5); assert.ok(t[0].high > t[0].low)
+// ── chapter 5 detail model rebuilds the guide's own totals from its sub-tables (separators, flare, pumps, desalters, heaters)
+const rebuilt = (kind, a) => ch5Detail(kind, a, 1).find((d) => d.label === 'جمع بازسازی‌شده از اجزا').usd / 1000
+const near = (got, want, tol = 0.003) => assert.ok(Math.abs(got - want) / want < tol, `got ${got.toFixed(0)} want ${want}`)
+near(rebuilt('processing', { bpd: 25000, psi: 700, gor: 2000, head: 50, api: 0 }), 18193)   // table 5-8
+near(rebuilt('processing', { bpd: 25000, psi: 180, gor: 8000, head: 50, api: 0 }), 20734)
+near(rebuilt('processing', { bpd: 25000, psi: 75, gor: 4000, head: 100, api: 0 }), 17123)
+near(rebuilt('desalting', { bpd: 35000, psi: 0, gor: 0, head: 0, api: 0 }), 20020)         // table 5-13
+near(rebuilt('desalting', { bpd: 55000, psi: 0, gor: 0, head: 0, api: 3 }), 33796)
+near(rebuilt('cpf', { bpd: 25000, psi: 700, gor: 2000, head: 50, api: 0 }), 23624)          // table 5-15
+near(rebuilt('cpf', { bpd: 25000, psi: 75, gor: 8000, head: 100, api: 0 }), 25604)          // table 5-16
+// the engine's processing unit carries those details, summing to the table figure
+const pu = one(mk('processing', { bpd: 25000, psi: '700', gor: 2000, head: '50' }))
+assert.ok(pu.details && pu.details.some((d) => d.label.startsWith('فلر')), 'processing has detail lines')
+// flare sizing (pp 8–9): 50 MMSCFD → about 18 in tip
+const fs = flareSize(50); assert.ok(fs.dIn > 17 && fs.dIn < 19.5, `flare ${fs.dIn}`)
+// pump station details add up to the unit
+const ps = one(mk('pumpStation', { kbpd: 150, headBar: 60, pumps: '3' }))
+const psSum = ps.details.filter((d) => d.tone === 'sum').at(-1).usd
+near(psSum, ps.unitCost, 1e-9)
+// ── chapter 1: pipe line of a 42 in STD onshore line = table 1-4 (372,795 $/km); parts add up to the line
+const pl = one(mk('pipelineOnshore', { sizeIn: '42', wall: 'STD', lengthKm: 10 }))
+near(pl.details.find((d) => d.label === 'لوله').usd / 10, 372795, 0.002)
+const goodsSum = pl.details.filter((d) => d.tone !== 'sum' && d.tone !== 'info' && d.label !== 'اجرا' && !d.label.startsWith('مهندسی') && !d.label.startsWith('تست')).reduce((a, d) => a + d.usd, 0)
+near(goodsSum, pl.details.find((d) => d.label === 'جمع کالا').usd, 1e-9)
+// ── chapter 2: tanks rebuilt from plate weights = table 2-7
+const tk = (kb, roof, steel) => tankDetail(CH2, kb, roof, steel, 1).find((d) => d.label === 'جمع بازسازی‌شده از اجزا').usd
+near(tk(140, 'floating', 'A537'), 2290748); near(tk(1365, 'fixed', 'A537'), 12322987); near(tk(500, 'floating', 'A516'), 5319044)
+// ── every unit's last subtotal is the unit's own figure
+const kinds = [['platform', {}], ['pipelineOnshore', { rocky: true, nace: true }], ['pipelineOffshore', { lengthKm: 8 }], ['tanks', { nace: true }], ['pumpStation', {}], ['compressorStation', { sour: true }],
+  ['road', { freeway: true }], ['bridge', {}], ['tunnel', {}], ['building', {}], ['shed', {}], ['wellPad', {}], ['telecom', { lengthKm: 100 }], ['well', {}]]
+for (const [k, prm] of kinds) {
+  const x = one(mk(k, prm), { regionFactor: 1.2 })
+  assert.ok(x.details?.length, `${k} has details`)
+  const last = x.details.filter((d) => d.tone === 'sum').at(-1)
+  near(last.usd, x.unitCost, 1e-6)
+}
 console.log('mega estimator: ok')
+
+// ── the plan cash flow adds up to the engine's escalation and total
+{
+  const { planCashFlow, defaultLifecycle } = await import('./schedule.ts')
+  const inp = { ...DEFAULT_INPUTS, buildYears: 4, usdEscPct: 4 }
+  const res = calculate([newComponent('cpf'), newComponent('road')], inp)
+  const cash = planCashFlow(res, inp, defaultLifecycle(4))
+  assert.equal(cash.length, 4)
+  assert.ok(Math.abs(cash.reduce((a, c) => a + c.esc, 0) - res.buildEscalation) < 1)
+  assert.ok(Math.abs(cash[cash.length - 1].cum - res.total) < 1)
+  assert.equal(cash[0].year, 1404 + 1) // 20 months of pre-execution → execution starts in the second calendar year
+}

@@ -37,6 +37,13 @@
       "source": "wshobson/agents",
       "sourceType": "github"
     },
+    "better-typography": {
+      "commit": "2c72762dbc0c87b787ee4ec3e8c9de2579e57c5a",
+      "computedHash": "e8ef58f4e0cefdd8861cda30d3b1fc69907ee6144a00be398843b76a0962d17e",
+      "skillPath": "skills/better-typography/SKILL.md",
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
+    },
     "brandkit": {
       "computedHash": "c89a5763a53a705a6fb3a3af83796b10d2aa05faf7b8b8fe1db0589c454ba80e",
       "skillPath": "skills/brandkit/SKILL.md",
@@ -238,6 +245,13 @@
       "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
       "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "web-typography": {
+      "commit": "a060189f9381540537d899f44761ed08e5e7fa53",
+      "computedHash": "dec11effdd7686fbbf0efda5e41ce2a5681a2f83b339bcec9ca41bf855b1841f",
+      "skillPath": "web-typography/SKILL.md",
+      "source": "wondelai/skills",
       "sourceType": "github"
     },
     "write-swift": {

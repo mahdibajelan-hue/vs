@@ -7,6 +7,7 @@ import type { EstBenchmark, EstBenchmarkDraft } from '../types'
 import { benchmarkMetrics, DEFAULT_BENCH_ESCALATION, librarySummary, SETTING_LABEL, stats, TERRAIN_LABEL, toEur } from '../lib/methods'
 import { BORDER, fmtEUR, fmtEURm, GRID, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, toFa, TOOLTIP_STYLE, SAFETY_INK } from '../lib/theme'
 import { Btn, Card, CardTitle, Kpi, Segmented, TextField } from '../components/ui'
+import { GuideTablesPanel } from './GuideTablesPanel'
 
 const SETTING_COLOR: Record<EstBenchmark['setting'], string> = { onshore: '#3987e5', offshore: '#d95926', mixed: '#9085e9' }
 const fmtK = (n: number) => (n >= 1000 ? `${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}k` : Math.round(n).toLocaleString('en-US'))
@@ -14,6 +15,18 @@ const fmtK = (n: number) => (n >= 1000 ? `${(n / 1000).toLocaleString('en-US', {
 /** Recent projects' estimated or final costs, brought to today's euros, averaged and plotted —
  * and the data the historical and analog methods estimate from. */
 export function LibraryPage({ nowYear }: { nowYear: number }) {
+  const [tab, setTab] = useState<'refs' | 'guide'>('refs')
+  return (
+    <div className="flex h-full flex-col">
+      <div className="mx-auto w-full max-w-6xl shrink-0 px-4 pt-4">
+        <Segmented value={tab} onChange={setTab} options={[['refs', 'پروژه‌های مرجع'], ['guide', 'جدول‌های راهنمای برآورد']]} />
+      </div>
+      <div className="min-h-0 flex-1">{tab === 'refs' ? <BenchmarkLibrary nowYear={nowYear} /> : <GuideTablesPanel />}</div>
+    </div>
+  )
+}
+
+function BenchmarkLibrary({ nowYear }: { nowYear: number }) {
   const benchmarks = useEstimatorStore((s) => s.benchmarks)
   const loading = useEstimatorStore((s) => s.loadingBenchmarks)
   const assumptions = useEstimatorStore((s) => s.assumptions)

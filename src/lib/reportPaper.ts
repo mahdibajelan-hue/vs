@@ -15,9 +15,13 @@ export const COMPANY_EN = 'Iranian Gas Engineering & Development Co.'
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const abs = (u: string) => new URL(u, location.href).href
 
-export const PAPER_CSS = `
+/** the app's Vazirmatn for a separate print window (absolute URLs, so the new window can load them) */
+export const paperFontFaces = () => `
 @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; font-display: block; src: url(${abs(vazirArabic)}) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
 @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; font-display: block; src: url(${abs(vazirLatin)}) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+`
+
+export const PAPER_CSS = `${paperFontFaces()}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 :root{--navy:#1e2a5a;--ink:#16182a;--muted:#5b6074;--line:#d9dceb;--soft:#f4f5fb;--accent:#4f46e5;--bad:#c2261d;--good:#047857}
 html{direction:rtl}body{margin:0;font-family:Vazirmatn,Tahoma,sans-serif;color:var(--ink);background:#fff;font-size:11.5px;line-height:1.75;font-feature-settings:'tnum'}

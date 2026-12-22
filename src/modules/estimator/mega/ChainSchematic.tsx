@@ -17,7 +17,7 @@ export function ChainSchematic({ items, selected, onSelect, animated = true }: {
       <span className="mg-node-ico"><KindIcon kind={x.kind} size={15} /></span>
       <span className="min-w-0 flex-1 text-right">
         <b className="block truncate">{x.name}{x.count > 1 ? ` ×${x.count.toLocaleString('fa-IR')}` : ''}</b>
-        <small className="est-mono">{mNum(x.usd)} M$ · {pct(x.usd / total, 0)}</small>
+        <small className="est-mono">{mNum(x.usd)} ⁦M$⁩ · {pct(x.usd / total, 0)}</small>
       </span>
     </button>
   )
