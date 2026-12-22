@@ -3,7 +3,8 @@ import { supabase } from '../../../lib/supabaseClient'
 import { friendlyErrorMessage } from '../../../lib/friendlyError'
 import { useAccessStore } from '../../masterdata/store/useAccessStore'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
-import { productRoleFor, teamPositionFor } from '../lib/access'
+import { productRoleFor } from '../lib/access'
+import { setPosition } from '../lib/people'
 import { PRODUCTS } from '../types'
 import type { AccountStatus, AuditCategory, AuditEntry, Membership, OverrideEffect, PermissionOverride, ProductKey, UcProject, UcUser, UserType } from '../types'
 
@@ -144,7 +145,8 @@ interface UcState {
    * (rasta_project_role_assignments), their place in the project's team in master data (master_project_team) and — for
    * the legacy products whose module is open to them — a membership with the product's own role in the mapped project.
    */
-  joinProjects: (user: UcUser, projectIds: string[], projectRoleId: string) => Promise<Result & { count?: number }>
+  /** add the person to projects with a position (one position per project; an existing one is replaced) */
+  joinProjects: (user: UcUser, projectIds: string[], positionKey: string) => Promise<Result & { count?: number }>
   /** The reverse: the person's roles, team places, project-level scopes and product memberships in these projects are removed. */
   leaveProjects: (user: UcUser, projectIds: string[]) => Promise<Result>
   setMemberships: (userId: string, product: ProductKey, projectIds: string[], role: string) => Promise<Result>
@@ -319,26 +321,16 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
       return { ok: true }
     },
 
-    joinProjects: async (user, projectIds, projectRoleId) => {
+    joinProjects: async (user, projectIds, positionKey) => {
       if (!projectIds.length) return { ok: true, count: 0 }
-      await useMasterDataStore.getState().ensureTeam()
       const acc = useAccessStore.getState(), md = useMasterDataStore.getState()
-      const roleName = acc.projectRoles.find((r) => r.id === projectRoleId)?.name
-      // 1 · the project role (membership itself)
-      const haveRole = new Set(acc.projectRoleAssignments.filter((a) => a.userId === user.id && a.projectRoleId === projectRoleId).map((a) => a.projectId))
-      const roleRows = projectIds.filter((p) => !haveRole.has(p)).map((project_id) => ({ project_id, user_id: user.id, project_role_id: projectRoleId }))
-      if (roleRows.length) { const { error } = await supabase.from('rasta_project_role_assignments').insert(roleRows); if (error) return fail(error) }
-      // 2 · the person in the project's team (master data «ساختار و تیم»)
-      const inTeam = new Set(md.team.filter((t) => t.userId === user.id).map((t) => t.projectId))
-      const pos = teamPositionFor(roleName, user.userType)
-      const orgId = md.organizations.find((o) => user.organization && (o.name === user.organization.trim() || o.shortName === user.organization.trim()))?.id ?? null
-      const teamRows = projectIds.filter((p) => !inTeam.has(p)).map((project_id) => ({
-        project_id, user_id: user.id, person_name: user.fullName || user.email, position_key: pos.positionKey, position_title: pos.positionTitle,
-        organization_id: orgId, email: user.email, phone: user.phone, sort: 100,
-      }))
+      // 1 · the position in the project's team («ساختار و تیم»): it decides the person's access (usermgmt/014)
       let warning: string | undefined
-      if (teamRows.length) { const { error } = await supabase.from('master_project_team').insert(teamRows); if (error) warning = `عضویت ثبت شد ولی افزودن به تیم پروژه در داده‌های پایه انجام نشد: ${friendlyErrorMessage(error)}` }
-      // 3 · the legacy products (Farin Piping / Risk / Issues keep their own project members)
+      for (const projectId of projectIds) {
+        const r = await setPosition(user.id, projectId, positionKey, true)
+        if (!r.ok) { if (projectId === projectIds[0]) return { ok: false, error: r.error }; warning = `در بعضی پروژه‌ها ثبت نشد: ${r.error}`; }
+      }
+      // 2 · the legacy products (Farin Piping / Risk / Issues keep their own project members)
       const blocked = new Set(acc.moduleAccess.filter((a) => a.userId === user.id && !a.hasAccess).map((a) => a.moduleKey as string))
       for (const product of PRODUCTS) {
         if (!user.isAdmin && blocked.has(product)) continue

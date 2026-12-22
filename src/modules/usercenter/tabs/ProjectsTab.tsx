@@ -5,7 +5,8 @@ import { SCOPE_LEVEL_LABEL_FA } from '../../masterdata/rbacTypes'
 import { useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
 import { useAccessActions } from '../lib/useAccessActions'
-import { DEFAULT_PROJECT_ROLE, isMember, rowHasAccess, type ProjectRow } from '../lib/access'
+import { DEFAULT_POSITION, isMember, rowHasAccess, type ProjectRow } from '../lib/access'
+import { SIDE, useCatalog, type Side } from '../lib/people'
 import { PRODUCT_ROLES, roleLabel } from '../lib/productRoles'
 import { TEAM_POSITION_LABEL } from '../../masterdata/types'
 import { faNum, toggled } from '../lib/format'
@@ -28,7 +29,12 @@ export function ProjectsTab({ user }: { user: UcUser }) {
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const defaultRoleId = projectRoles.find((r) => r.name === DEFAULT_PROJECT_ROLE[user.userType])?.id ?? projectRoles[0]?.id ?? ''
+  // the positions (um_positions), by side: the one list a person's place in a project is chosen from
+  const { positions } = useCatalog()
+  const active = positions.filter((p) => p.active)
+  const groups = (['employer', 'consultant', 'contractor'] as Side[]).map((s) => ({ side: s, label: SIDE[s].label, items: active.filter((p) => p.side === s) }))
+    .concat([{ side: 'employer' as Side, label: 'سایر', items: active.filter((p) => !p.side) }]).filter((g) => g.items.length)
+  const defaultRoleId = active.find((p) => p.key === DEFAULT_POSITION[user.userType as keyof typeof DEFAULT_POSITION])?.key ?? active[0]?.key ?? ''
   const [bulkRole, setBulkRole] = useState('')
   const roleId = bulkRole || defaultRoleId
   const [busy, setBusy] = useState(false)
@@ -58,14 +64,15 @@ export function ProjectsTab({ user }: { user: UcUser }) {
   const pickedIds = projectRows.filter((r) => picked.has(r.key)).map((r) => r.masterId!)
   const allVisiblePicked = visible.length > 0 && visible.every((r) => picked.has(r.key))
   const roleName = (id: string) => projectRoles.find((r) => r.id === id)?.name ?? '—'
+  const positionName = (key: string) => positions.find((p) => p.key === key)?.title ?? '—'
 
   const join = async (ids: string[], rid: string) => {
-    if (!rid) return notify('ابتدا در داده‌های پایه سمت‌های پروژه را تعریف کنید', 'warn')
+    if (!rid) return notify('ابتدا در «سمت‌ها و دسترسی‌ها» سمت‌ها را تعریف کنید', 'warn')
     setBusy(true)
     const res = await joinProjects(user, ids, rid)
     setBusy(false)
     if (!res.ok) return notify(res.error ?? 'ثبت نشد', 'bad')
-    notify(res.warning ?? `${user.fullName || user.email} با سمت «${roleName(rid)}» به ${faNum(ids.length)} پروژه افزوده شد`, res.warning ? 'warn' : 'ok')
+    notify(res.warning ?? `${user.fullName || user.email} با سمت «${positionName(rid)}» به ${faNum(ids.length)} پروژه افزوده شد`, res.warning ? 'warn' : 'ok')
     setPicked(new Set())
   }
   const leave = (ids: string[], label: string) =>
@@ -110,7 +117,16 @@ export function ProjectsTab({ user }: { user: UcUser }) {
 
   const RolePicker = ({ onPick, label, icon }: { onPick: (id: string) => void; label: string; icon: React.ReactNode }) => (
     <Popover label={label} align="start" trigger={({ toggle }) => <button className="uc-btn uc-btn-sm" onClick={toggle} disabled={busy}>{icon} {label}</button>}>
-      {(close) => <div className="max-h-72 overflow-y-auto"><p className="uc-eyebrow px-2.5 pb-1.5 pt-1">سمت در پروژه</p>{projectRoles.map((r) => <button key={r.id} className="uc-pop-item" onClick={() => { close(); onPick(r.id) }}><UserCheck size={14} /> {r.name}{r.id === defaultRoleId ? <span className="uc-eyebrow"> — پیشنهادی</span> : null}</button>)}</div>}
+      {(close) => (
+        <div className="max-h-80 overflow-y-auto">
+          {groups.map((g) => (
+            <div key={g.label}>
+              <p className="uc-eyebrow px-2.5 pb-1 pt-2" style={{ color: g.label === 'سایر' ? undefined : SIDE[g.side].color }}>{g.label}</p>
+              {g.items.map((p) => <button key={p.key} className="uc-pop-item" onClick={() => { close(); onPick(p.key) }}><UserCheck size={14} /> {p.title}{p.key === defaultRoleId ? <span className="uc-eyebrow"> — پیشنهادی</span> : null}</button>)}
+            </div>
+          ))}
+        </div>
+      )}
     </Popover>
   )
 
@@ -131,18 +147,17 @@ export function ProjectsTab({ user }: { user: UcUser }) {
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {mine.map((a) => (
-              <span key={a.id} className="uc-chip" style={{ paddingInlineStart: 8 }}><UserCheck size={12} /> {roleName(a.projectRoleId)}<button aria-label={`حذف سمت ${roleName(a.projectRoleId)}`} onClick={() => actions.removeProjectRole(a.id)}>×</button></span>
+              <span key={a.id} className="uc-chip" style={{ paddingInlineStart: 8 }}><UserCheck size={12} /> {roleName(a.projectRoleId)} <small style={{ opacity: 0.6 }}>(نقش قدیمی)</small><button aria-label={`حذف سمت ${roleName(a.projectRoleId)}`} onClick={() => actions.removeProjectRole(a.id)}>×</button></span>
             ))}
-            {place && <span className="uc-chip" title="جایگاه در «ساختار و تیم» داده‌های پایه"><Users size={12} /> تیم پروژه: {place.positionTitle || TEAM_POSITION_LABEL[place.positionKey] || place.positionKey}</span>}
-            {member && !place && <span className="uc-eyebrow">در «ساختار و تیم» داده‌های پایه ثبت نشده</span>}
+            {place && <span className="uc-chip" title="سمت در «ساختار و تیم»؛ دسترسی‌های او از همین سمت خوانده می‌شود"><Users size={12} /> سمت: {positionName(place.positionKey) !== '—' ? positionName(place.positionKey) : place.positionTitle || TEAM_POSITION_LABEL[place.positionKey] || place.positionKey}</span>}
+            {member && !place && <span className="uc-eyebrow">سمتی ندارد؛ «تعیین سمت» را بزنید</span>}
             {legacy.map((p) => <Cell key={p} row={r} product={p} />)}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {member ? (
             <>
-              <RolePicker label="سمت دیگر" icon={<Plus size={13} />} onPick={(id) => join([r.masterId!], id)} />
-              {!place && <button className="uc-btn uc-btn-sm" disabled={busy} onClick={() => join([r.masterId!], mine[0]?.projectRoleId ?? roleId)}><Users size={13} /> افزودن به تیم</button>}
+              <RolePicker label={place ? 'تغییر سمت' : 'تعیین سمت'} icon={<UserCheck size={13} />} onPick={(id) => join([r.masterId!], id)} />
               <button className="uc-btn uc-btn-ghost uc-btn-icon uc-btn-sm" aria-label={`حذف از ${r.label}`} onClick={() => leave([r.masterId!], `«${r.label}»`)}><Trash2 size={14} /></button>
             </>
           ) : (
@@ -161,7 +176,7 @@ export function ProjectsTab({ user }: { user: UcUser }) {
           <div className="min-w-0" style={{ maxWidth: 620 }}>
             <h3 className="uc-section-title">پروژه‌های کاربر</h3>
             <p className="uc-eyebrow mt-0.5 leading-6">
-              کاربر را با یک سمت به پروژه اضافه کنید؛ همان پروژه در همهٔ ماژول‌هایی که برایش باز است{openModules != null ? ` (${faNum(openModules)} ماژول)` : ''} نمایش داده می‌شود و نام او در «ساختار و تیم» همان پروژه در داده‌های پایه ثبت می‌شود. انتخاب ماژول لازم نیست.
+              کاربر را با یک سمت به پروژه اضافه کنید. سمت تعیین می‌کند چه ماژول‌هایی برایش باز باشد و در هر کدام چه کاری بکند (جدول «سمت‌ها و دسترسی‌ها»)؛ نام او هم در «ساختار و تیم» همان پروژه ثبت می‌شود{openModules != null ? ` · اکنون ${faNum(openModules)} ماژول برایش باز است` : ''}.
             </p>
             <p className="mt-1 text-[12px]"><b>{faNum(members)}</b> پروژهٔ عضو · <b>{faNum(accessibleProjects)}</b> پروژه در دسترس از {faNum(projectRows.length)}</p>
           </div>
@@ -179,7 +194,7 @@ export function ProjectsTab({ user }: { user: UcUser }) {
             <b className="text-[12.5px]">{faNum(picked.size)} پروژه انتخاب شد</b>
             <span className="uc-eyebrow">افزودن با سمت</span>
             <select className="uc-select" style={{ width: 'auto', minHeight: 32 }} value={roleId} onChange={(e) => setBulkRole(e.target.value)} aria-label="سمت در پروژه">
-              {projectRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              {groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((p) => <option key={p.key} value={p.key}>{p.title}</option>)}</optgroup>)}
             </select>
             <button className="uc-btn uc-btn-primary uc-btn-sm" disabled={busy} onClick={() => join(pickedIds, roleId)}><Plus size={13} /> {busy ? 'در حال ثبت…' : 'افزودن به پروژه‌ها'}</button>
             <button className="uc-btn uc-btn-danger uc-btn-sm" disabled={busy} onClick={() => leave(pickedIds, `${faNum(pickedIds.length)} پروژهٔ انتخاب‌شده`)}><Trash2 size={13} /> حذف از پروژه‌ها</button>

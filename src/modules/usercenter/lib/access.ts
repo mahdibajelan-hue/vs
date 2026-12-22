@@ -173,6 +173,8 @@ export const isMember = (row: ProjectRow) => row.roleIds.length > 0 || row.inTea
 type UserTypeKey = 'project_manager' | 'owner' | 'consultant' | 'contractor' | 'supervisor' | 'other'
 /** the project role a person of this type usually holds (by the role's name in rasta_project_roles) */
 export const DEFAULT_PROJECT_ROLE: Record<UserTypeKey, string> = { project_manager: 'مدیر پروژه', owner: 'بازرس کارفرما', consultant: 'مشاور', contractor: 'پیمانکار', supervisor: 'بازرس کارفرما', other: 'پیمانکار' }
+/** the position suggested when adding a person of this type to a project (um_positions) */
+export const DEFAULT_POSITION: Record<UserTypeKey, string> = { project_manager: 'project_manager', owner: 'other', consultant: 'site_supervisor', contractor: 'contractor_rep', supervisor: 'site_supervisor', other: 'other' }
 /** where a project role sits in the project's team structure (master data «ساختار و تیم») */
 const POSITION_BY_ROLE: Record<string, string> = {
   'مدیر پروژه': 'project_manager', 'مدیر ارشد پروژه': 'project_manager', 'مجری': 'executive', 'مدیر مهندسی': 'engineering_manager',
