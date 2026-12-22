@@ -9,6 +9,8 @@ import { DEFAULT_FIN, type FinInputs, type FinResult, type TornadoBar } from './
 import { faInt, GROUP_COLOR, GROUP_ORDER, KindIcon, mNum, pct, rialB, toFa } from './format'
 import { CHAIN_STYLE, ChainSchematic } from './ChainSchematic'
 import { MegaReport, printMegaReport, REPORT_STYLE } from './MegaReport'
+import { defaultLifecycle, defaultLongLead, defaultRisks, orderBy, PHASES, RISK_CATEGORY_FA, type PlanSchedule } from './schedule'
+import type { EstLongLeadItem, EstRisk } from '../types'
 
 /** what a project's composition pages edit: its units, its basis of estimate and its feasibility inputs */
 export interface Plan { name: string; description: string; inputs: MegaInputs; components: Component[]; fin: FinInputs }
@@ -341,6 +343,101 @@ export function DetailTable({ x }: { x: Priced }) {
   )
 }
 
+
+// ===================================================================================================== schedule, risks, long-lead
+/** the plan's schedule data: the user's, or proposed from its units until edited */
+export function scheduleOf(plan: Plan, hasPipeline: boolean, pipelineLongLead: EstLongLeadItem[]): PlanSchedule {
+  return plan.inputs.schedule ?? {
+    lifecycle: defaultLifecycle(plan.inputs.buildYears),
+    risks: defaultRisks(plan.components, hasPipeline),
+    longLead: defaultLongLead(plan.components, hasPipeline ? pipelineLongLead : []),
+  }
+}
+
+export function PlanSchedulePage({ plan, patch, sched, onReset }: { plan: Plan; patch: PlanPatch; sched: PlanSchedule; onReset: () => void }) {
+  const set = (fn: (x: PlanSchedule) => PlanSchedule) => patch((p) => {
+    const next = fn(sched)
+    return { ...p, inputs: { ...p.inputs, schedule: next, buildYears: Math.max(1, Math.round(next.lifecycle.executionMonths / 12)) } }
+  })
+  const l = sched.lifecycle
+  const total = PHASES.reduce((a, [k]) => a + (l[k] || 0), 0) || 1
+  const execStart = l.consultantSelectionMonths + l.basicDesignMonths + l.epcContractorSelectionMonths
+  const lateLL = sched.longLead.filter((x) => orderBy(l, x.leadTimeMonths) < l.consultantSelectionMonths)
+  const newId = () => `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+  return (
+    <div className="flex flex-col gap-4">
+      {!plan.inputs.schedule && (
+        <p className="pl-note">این زمان‌بندی، ریسک‌ها و اقلام بلندمدت از روی واحدهای طرح پیشنهاد شده‌اند؛ با اولین تغییر برای این پروژه ذخیره می‌شوند.</p>
+      )}
+      <Card>
+        <CardTitle icon={<Workflow size={16} />} title="چرخهٔ عمر و زمان‌بندی" hint="مدت هر فاز به ماه؛ مدت اجرا دورهٔ ساخت، توزیع هزینه‌کرد و تعدیل قیمت دورهٔ ساخت را تعیین می‌کند." right={plan.inputs.schedule ? <button type="button" className="est-btn is-quiet" onClick={onReset}>بازگشت به پیشنهاد</button> : undefined} />
+        <div className="mt-2 grid grid-cols-2 gap-x-3 md:grid-cols-4">
+          {PHASES.map(([k, label]) => <Field key={k} label={label} unit="ماه" value={l[k]} min={0} onChange={(v) => set((x) => ({ ...x, lifecycle: { ...x.lifecycle, [k]: Math.max(0, Math.round(v)) } }))} />)}
+        </div>
+        <div className="pl-gantt" aria-label="نمودار زمانی فازها">
+          {PHASES.map(([k, label, color]) => {
+            const start = PHASES.slice(0, PHASES.findIndex((p) => p[0] === k)).reduce((a, [kk]) => a + l[kk], 0)
+            return (
+              <div key={k} className="pl-gantt-row">
+                <span>{label}</span>
+                <div><i style={{ insetInlineStart: `${(start / total) * 100}%`, width: `${(l[k] / total) * 100}%`, background: color }} /></div>
+                <small className="est-mono">{toFa(l[k])} ماه</small>
+              </div>
+            )
+          })}
+          {sched.longLead.map((x) => {
+            const o = orderBy(l, x.leadTimeMonths)
+            return (
+              <div key={x.id} className="pl-gantt-row is-ll">
+                <span title={x.title}>{x.title}</span>
+                <div><i style={{ insetInlineStart: `${(Math.max(0, o) / total) * 100}%`, width: `${(Math.min(x.leadTimeMonths, execStart - Math.max(0, o)) / total) * 100}%` }} /></div>
+                <small className="est-mono">سفارش تا ماه {toFa(Math.max(0, o))}</small>
+              </div>
+            )
+          })}
+          <p className="text-[11px]" style={{ color: MUTED_FG }}>کل طرح {toFa(total)} ماه؛ اجرا از ماه {toFa(execStart)}. نوارهای کهربایی زمان ساخت و حمل هر قلم بلندمدت است تا آغاز اجرا.</p>
+        </div>
+        {lateLL.length > 0 && <p className="mg-warn text-[12px]">{toFa(lateLL.length)} قلم باید پیش از پایان انتخاب مشاور سفارش شود: {lateLL.map((x) => x.title).join('، ')}. خرید زودهنگام یا خرید توسط کارفرما پیشنهاد می‌شود.</p>}
+      </Card>
+
+      <Card>
+        <CardTitle icon={<Layers3 size={16} />} title={`اقلام بلندمدت‌تأمین و اقدامات خاص (${toFa(sched.longLead.length)})`} hint="هر قلم: زمان تأمین (ماه) و اقدام ویژهٔ تدارکاتی. این اقلام در گزارش و نمودار زمانی می‌آیند." right={<button type="button" className="est-btn is-ghost" onClick={() => set((x) => ({ ...x, longLead: [...x.longLead, { id: newId(), title: 'قلم تازه', leadTimeMonths: 6, notes: '', action: '' }] }))}><Plus size={13} /> افزودن</button>} />
+        <div className="flex flex-col gap-2">
+          {sched.longLead.map((x) => (
+            <div key={x.id} className="pl-edit-row">
+              <input className="est-input pl-in" value={x.title} aria-label="عنوان قلم" onChange={(e) => set((s0) => ({ ...s0, longLead: s0.longLead.map((y) => (y.id === x.id ? { ...y, title: e.target.value } : y)) }))} />
+              <label className="pl-num"><input type="number" className="est-input" value={x.leadTimeMonths} min={0} aria-label="زمان تأمین (ماه)" onChange={(e) => set((s0) => ({ ...s0, longLead: s0.longLead.map((y) => (y.id === x.id ? { ...y, leadTimeMonths: Math.max(0, Number(e.target.value) || 0) } : y)) }))} /><small>ماه</small></label>
+              <input className="est-input pl-in pl-wide" value={x.action} placeholder="اقدام خاص تأمین (سفارش زودهنگام، FAT، فهرست سازندگان، …)" aria-label="اقدام خاص تأمین" onChange={(e) => set((s0) => ({ ...s0, longLead: s0.longLead.map((y) => (y.id === x.id ? { ...y, action: e.target.value } : y)) }))} />
+              <button type="button" className="est-btn is-quiet" aria-label={`حذف ${x.title}`} onClick={() => set((s0) => ({ ...s0, longLead: s0.longLead.filter((y) => y.id !== x.id) }))}><Trash2 size={13} /></button>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle icon={<SlidersHorizontal size={16} />} title={`ریسک‌های طرح (${toFa(sched.risks.length)})`} hint="احتمال و اثر از ۱ تا ۵؛ ریسک‌ها در شبیه‌سازی مونت‌کارلو و در نتیجه در ذخیرهٔ پیش‌بینی‌نشده اثر می‌گذارند." right={<button type="button" className="est-btn is-ghost" onClick={() => set((x) => ({ ...x, risks: [...x.risks, { id: newId(), title: 'ریسک تازه', category: 'other', likelihood: 3, impact: 3, mitigation: '' }] }))}><Plus size={13} /> افزودن</button>} />
+        <div className="flex flex-col gap-2">
+          {sched.risks.map((r) => {
+            const up = (patch0: Partial<EstRisk>) => set((s0) => ({ ...s0, risks: s0.risks.map((y) => (y.id === r.id ? { ...y, ...patch0 } : y)) }))
+            const score = r.likelihood * r.impact
+            return (
+              <div key={r.id} className="pl-edit-row">
+                <span className={`pl-score${score >= 15 ? ' is-high' : score >= 8 ? ' is-mid' : ''}`} title="امتیاز = احتمال × اثر">{toFa(score)}</span>
+                <input className="est-input pl-in" value={r.title} aria-label="عنوان ریسک" onChange={(e) => up({ title: e.target.value })} />
+                <select className="est-input pl-sel" value={r.category} aria-label="دستهٔ ریسک" onChange={(e) => up({ category: e.target.value as EstRisk['category'] })}>{Object.entries(RISK_CATEGORY_FA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                <label className="pl-num"><small>احتمال</small><input type="number" className="est-input" min={1} max={5} value={r.likelihood} onChange={(e) => up({ likelihood: Math.min(5, Math.max(1, Number(e.target.value) || 1)) as EstRisk['likelihood'] })} /></label>
+                <label className="pl-num"><small>اثر</small><input type="number" className="est-input" min={1} max={5} value={r.impact} onChange={(e) => up({ impact: Math.min(5, Math.max(1, Number(e.target.value) || 1)) as EstRisk['impact'] })} /></label>
+                <input className="est-input pl-in pl-wide" value={r.mitigation} placeholder="اقدام کاهش" aria-label="اقدام کاهش" onChange={(e) => up({ mitigation: e.target.value })} />
+                <button type="button" className="est-btn is-quiet" aria-label={`حذف ${r.title}`} onClick={() => set((s0) => ({ ...s0, risks: s0.risks.filter((y) => y.id !== r.id) }))}><Trash2 size={13} /></button>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+    </div>
+  )
+}
+
 // ===================================================================================================== summary
 /** the whole plan's estimate: every unit with its method and source, then the build-up to the total */
 export function PlanSummary({ inp, res, onOpenUnit }: { inp: MegaInputs; res: MegaResult; onOpenUnit: (id: string) => void }) {
@@ -407,9 +504,9 @@ export function PlanSummary({ inp, res, onOpenUnit }: { inp: MegaInputs; res: Me
 }
 
 // ===================================================================================================== report
-export function PlanReport({ plan, res, f, bars, preparedBy }: { plan: Plan; res: MegaResult; f: FinResult; bars: TornadoBar[]; preparedBy?: string }) {
+export function PlanReport({ plan, res, f, bars, preparedBy, sched }: { plan: Plan; res: MegaResult; f: FinResult; bars: TornadoBar[]; preparedBy?: string; sched?: PlanSchedule }) {
   const [blocked, setBlocked] = useState(false)
-  const props = { name: plan.name, description: plan.description, inp: plan.inputs, res, fin: plan.fin, f, bars, preparedBy }
+  const props = { name: plan.name, description: plan.description, inp: plan.inputs, res, fin: plan.fin, f, bars, preparedBy, sched: sched ?? undefined }
   return (
     <div>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
@@ -422,6 +519,26 @@ export function PlanReport({ plan, res, f, bars, preparedBy }: { plan: Plan; res
 }
 
 const MEGA_STYLE = `
+  .pl-note { padding: .6rem .8rem; border-radius: 10px; font-size: 12px; color: ${INK_SOFT}; background: color-mix(in srgb, var(--est-safety) 8%, transparent); border: 1px dashed color-mix(in srgb, var(--est-safety) 35%, transparent); }
+  .pl-gantt { display: grid; gap: .35rem; margin-top: .4rem; }
+  .pl-gantt-row { display: grid; grid-template-columns: minmax(7rem, 15rem) 1fr 7.5rem; gap: .6rem; align-items: center; font-size: 12px; color: ${INK_SOFT}; }
+  .pl-gantt-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl-gantt-row > div { position: relative; height: 12px; border-radius: 99px; background: ${SURFACE_2}; }
+  .pl-gantt-row > div i { position: absolute; top: 0; bottom: 0; border-radius: 99px; }
+  .pl-gantt-row.is-ll > div { height: 8px; }
+  .pl-gantt-row.is-ll > div i { background: color-mix(in srgb, var(--est-safety) 70%, transparent); }
+  .pl-gantt-row small { color: ${MUTED_FG}; font-size: 11px; }
+  .pl-edit-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; padding: .5rem; border-radius: 10px; background: ${SURFACE_2}; }
+  .pl-edit-row .est-input { background: ${SURFACE}; border: 1px solid ${BORDER}; color: ${INK}; border-radius: 8px; padding: .4rem .55rem; font-size: 12.5px; }
+  .pl-in { flex: 1 1 12rem; min-width: 0; }
+  .pl-wide { flex-basis: 18rem; }
+  .pl-sel { flex: 0 0 auto; }
+  .pl-num { display: inline-flex; align-items: center; gap: .3rem; font-size: 11px; color: ${MUTED_FG}; }
+  .pl-num input { width: 4.2rem; text-align: center; font-variant-numeric: tabular-nums; }
+  .pl-score { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border-radius: 8px; font-size: 12px; font-weight: 800; color: ${INK}; background: color-mix(in srgb, var(--est-good-ink) 18%, transparent); }
+  .pl-score.is-mid { background: color-mix(in srgb, var(--est-safety) 25%, transparent); }
+  .pl-score.is-high { background: color-mix(in srgb, var(--est-danger-ink) 28%, transparent); }
+  @media (max-width: 640px) { .pl-gantt-row { grid-template-columns: 6.5rem 1fr; } .pl-gantt-row small { display: none; } }
   .pl-detail { margin-top: .6rem; border: 1px solid ${BORDER}; border-radius: 12px; overflow: hidden; font-size: 12px; }
   .pl-detail-head, .pl-d { display: grid; grid-template-columns: minmax(7.5rem, 11rem) 1fr 6.5rem; gap: .75rem; padding: .45rem .75rem; align-items: baseline; }
   .pl-detail-head { background: ${SURFACE_2}; color: ${MUTED_FG}; font-size: 11px; font-weight: 700; }

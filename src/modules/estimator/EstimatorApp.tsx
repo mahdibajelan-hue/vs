@@ -4,7 +4,7 @@ import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions
 import { useAuthStore } from '../../store/useAuthStore'
 import { todayJalali } from '../../lib/jalali'
 import { useEstimatorStore } from './store/useEstimatorStore'
-import { buildDefaultInputs } from './lib/calc'
+import { buildDefaultInputs, defaultLongLeadItems } from './lib/calc'
 import { finalResults, METHOD_META } from './lib/methods'
 import { EST_GLOBAL_STYLE } from './components/ui'
 import { BG, BORDER, fmtEURm, INK, INK_SOFT, MUTED_FG, SAFETY, SURFACE, SURFACE_2, toFa, SAFETY_INK } from './lib/theme'
@@ -20,15 +20,15 @@ import { useRemembered } from '../../lib/navMemory'
 import { calculate, type Priced } from './mega/engine'
 import { feasibility, tornado } from './mega/feasibility'
 import { mNum } from './mega/format'
-import { PlanBasis, PlanCompose, PlanFeas, PlanFrame, PlanReport, PlanSummary, planOf, type Plan } from './mega/PlanPages'
+import { PlanBasis, PlanCompose, PlanFeas, PlanFrame, PlanReport, PlanSchedulePage, PlanSummary, planOf, scheduleOf, type Plan } from './mega/PlanPages'
 
-type View = 'home' | 'library' | 'settings' | 'plan' | 'basis' | 'start' | 'specs' | 'results' | 'history' | 'summary' | 'feas' | 'report'
-const PROJECT_VIEWS: View[] = ['plan', 'basis', 'start', 'specs', 'results', 'history', 'summary', 'feas', 'report']
+type View = 'home' | 'library' | 'settings' | 'plan' | 'basis' | 'schedule' | 'start' | 'specs' | 'results' | 'history' | 'summary' | 'feas' | 'report'
+const PROJECT_VIEWS: View[] = ['plan', 'basis', 'schedule', 'start', 'specs', 'results', 'history', 'summary', 'feas', 'report']
 const PIPELINE_VIEWS: View[] = ['start', 'specs', 'results', 'history']
 
 const VIEW_TITLE: Record<View, string> = {
   home: 'خانه و راهنما', library: 'کتابخانهٔ پروژه‌های مرجع', settings: 'مبانی پیش‌فرض برآورد',
-  plan: 'ترکیب طرح', basis: 'مبانی برآورد طرح',
+  plan: 'ترکیب طرح', basis: 'مبانی برآورد طرح', schedule: 'زمان‌بندی، ریسک و اقلام بلندمدت',
   start: 'خط لوله — نرخ یورو و روش', specs: 'خط لوله — مشخصات فنی', results: 'خط لوله — نتیجهٔ برآورد', history: 'خط لوله — نسخه‌ها',
   summary: 'جمع برآورد طرح', feas: 'طرح توجیهی', report: 'گزارش طرح',
 }
@@ -92,6 +92,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
     }]
   }, [currentProject?.hasPipeline, live, estimates, pipelineUsd, nowYear])
   const res = useMemo(() => (plan ? calculate(plan.components, plan.inputs, fixed) : null), [plan, fixed])
+  const sched = useMemo(() => (plan && currentProject ? scheduleOf(plan, currentProject.hasPipeline, currentProject.hasPipeline ? defaultLongLeadItems(currentProject) : []) : null), [plan, currentProject])
   const fin = useMemo(() => (plan && res ? feasibility(res.total, res.spend, plan.fin) : null), [plan, res])
   const bars = useMemo(() => (plan && res && fin?.hasRevenue ? tornado(res.total, res.spend, plan.fin) : []), [plan, res, fin])
 
@@ -196,6 +197,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
             <ol className="est-steps">
               <StepBtn n="۱" on={shown === 'plan'} done={(res?.items.length ?? 0) > 0} onClick={() => go('plan')} label="ترکیب طرح" icon={<Workflow size={14} />} />
               <StepBtn n="۲" on={shown === 'basis'} onClick={() => go('basis')} label="مبانی برآورد" icon={<SlidersHorizontal size={14} />} />
+              <StepBtn n="۳" on={shown === 'schedule'} done={!!plan?.inputs.schedule} onClick={() => go('schedule')} label="زمان‌بندی، ریسک، اقلام بلندمدت" icon={<Compass size={14} />} />
               {hasPipe && (
                 <li className="est-substeps">
                   <span className="est-substeps-cap">برآورد تفصیلی خط لوله</span>
@@ -205,9 +207,9 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
                   <SubBtn on={shown === 'history'} onClick={() => go('history')} label={`نسخه‌ها${estimates.length ? ` (${toFa(estimates.length)})` : ''}`} icon={<FileStack size={13} />} />
                 </li>
               )}
-              <StepBtn n="۳" on={shown === 'summary'} onClick={() => go('summary')} label="جمع برآورد طرح" icon={<Calculator size={14} />} />
-              <StepBtn n="۴" on={shown === 'feas'} done={!!fin?.hasRevenue} onClick={() => go('feas')} label="طرح توجیهی" icon={<TrendingUp size={14} />} />
-              <StepBtn n="۵" on={shown === 'report'} onClick={() => go('report')} label="گزارش طرح" icon={<FileText size={14} />} />
+              <StepBtn n="۴" on={shown === 'summary'} onClick={() => go('summary')} label="جمع برآورد طرح" icon={<Calculator size={14} />} />
+              <StepBtn n="۵" on={shown === 'feas'} done={!!fin?.hasRevenue} onClick={() => go('feas')} label="طرح توجیهی" icon={<TrendingUp size={14} />} />
+              <StepBtn n="۶" on={shown === 'report'} onClick={() => go('report')} label="گزارش طرح" icon={<FileText size={14} />} />
             </ol>
           </div>
         )}
@@ -241,11 +243,13 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
                 <PlanCompose plan={plan} items={res.items} patch={patchPlan} pipeline={pipelineUnit} />)
             : shown === 'basis' ? frame('مبانی برآورد طرح', 'سال پایه، نرخ ارز، تعدیل، هزینه‌های کارفرما و سطح اطمینان احتیاط برای واحدهای راهنما. خط لوله مبانی خودش را در گام «نرخ یورو و روش» دارد.',
                 <PlanBasis plan={plan} patch={patchPlan} />)
+            : shown === 'schedule' ? frame('زمان‌بندی، ریسک و اقلام بلندمدت', 'فازهای چرخهٔ عمر، اقلامی که زمان تأمین آن‌ها برنامه را تعیین می‌کند با اقدام ویژهٔ هر کدام، و ریسک‌هایی که در ذخیرهٔ پیش‌بینی‌نشده اثر می‌گذارند.',
+                <PlanSchedulePage plan={plan} patch={patchPlan} sched={sched!} onReset={() => patchPlan((p) => ({ ...p, inputs: { ...p.inputs, schedule: undefined } }))} />)
             : shown === 'summary' ? frame('جمع برآورد طرح', 'همهٔ واحدها با روش و منبع، و ساختن هزینهٔ کل از جمع اقلام.',
                 <PlanSummary inp={plan.inputs} res={res} onOpenUnit={(id) => (id === 'pipeline' ? go('results') : go('plan'))} />)
             : shown === 'feas' ? frame('طرح توجیهی', 'جریان نقدی، ارزش فعلی خالص، نرخ بازده داخلی و حساسیت؛ به دلار ثابت سال پایه.',
                 <PlanFeas plan={plan} patch={patchPlan} f={fin} bars={bars} />)
-            : shown === 'report' ? scroll(<div className="mx-auto max-w-[1100px]"><PlanReport plan={plan} res={res} f={fin} bars={bars} preparedBy={profile?.fullName} /></div>)
+            : shown === 'report' ? scroll(<div className="mx-auto max-w-[1100px]"><PlanReport plan={plan} res={res} f={fin} bars={bars} preparedBy={profile?.fullName} sched={sched ?? undefined} /></div>)
             : shown === 'start' ? <StartPage project={currentProject} inputs={inputs} benchmarks={benchmarks} nowYear={nowYear} onChange={changeInputs} onNext={() => setView('specs')} onOpenLibrary={() => go('library')} />
             : shown === 'specs' ? <SpecsPage project={currentProject} inputs={inputs} benchmarks={benchmarks} nowYear={nowYear} onChange={changeInputs} onCalculate={() => setView('results')} onEditStart={() => setView('start')} />
             : shown === 'results' ? <ResultsPage project={currentProject} inputs={inputs} benchmarks={benchmarks} nowYear={nowYear} onChange={changeInputs} onSave={handleSave} saving={saving} versionLabel={openVersion} />

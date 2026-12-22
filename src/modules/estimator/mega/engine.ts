@@ -8,6 +8,7 @@
  * ------------------------------------------------------------------------------------------------------------------- */
 import { simulateRisk, type RiskResult } from '../lib/risk'
 import type { EstMaturity, EstSectionResult } from '../types'
+import { defaultRisks, type PlanSchedule } from './schedule'
 import { ch5Detail, offshoreDetail, onshoreDetail, tankDetail, type Detail } from './detail'
 import {
   band, CH1, CH1_OFFSHORE, CH1_ONSHORE_CORRECTIONS, CH2, CH3, CH4, CH4_GAS, CH5, CH5_CPF, CH5_DESALT, CH7, CH8, tankUsd, type Ref,
@@ -45,6 +46,8 @@ export interface MegaInputs {
   buildYears: number
   /** include escalation during construction */
   escalateBuild: boolean
+  /** lifecycle, risk register and long-lead items as edited by the user (absent: proposed from the units) */
+  schedule?: PlanSchedule
 }
 
 export const DEFAULT_INPUTS: MegaInputs = {
@@ -650,7 +653,7 @@ export function calculate(components: Component[], inp: MegaInputs, fixed: Price
   const owner = guideDirect * (inp.ownerPct / 100)
   const risk = simulateRisk({
     sections: priced.filter((x) => x.usd > 0).map((x) => ({ key: (SPREAD_KEY[x.kind] ?? x.kind) as EstSectionResult['key'], label: x.name, chartLabel: x.name, totalUsd: x.usd })),
-    indirectShare: inp.ownerPct / 100, risks: [], maturity: inp.maturity, confidence: inp.confidence,
+    indirectShare: inp.ownerPct / 100, risks: inp.schedule?.risks ?? defaultRisks(components, fixed.length > 0), maturity: inp.maturity, confidence: inp.confidence,
   })
   const contingency = risk.contingency
   const spend = spendProfile(inp.buildYears)

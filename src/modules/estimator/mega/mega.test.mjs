@@ -107,3 +107,15 @@ for (const [k, prm] of kinds) {
   near(last.usd, x.unitCost, 1e-6)
 }
 console.log('mega estimator: ok')
+
+// ── the plan cash flow adds up to the engine's escalation and total
+{
+  const { planCashFlow, defaultLifecycle } = await import('./schedule.ts')
+  const inp = { ...DEFAULT_INPUTS, buildYears: 4, usdEscPct: 4 }
+  const res = calculate([newComponent('cpf'), newComponent('road')], inp)
+  const cash = planCashFlow(res, inp, defaultLifecycle(4))
+  assert.equal(cash.length, 4)
+  assert.ok(Math.abs(cash.reduce((a, c) => a + c.esc, 0) - res.buildEscalation) < 1)
+  assert.ok(Math.abs(cash[cash.length - 1].cum - res.total) < 1)
+  assert.equal(cash[0].year, 1404 + 1) // 20 months of pre-execution → execution starts in the second calendar year
+}
