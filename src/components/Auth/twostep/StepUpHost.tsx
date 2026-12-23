@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Fingerprint, Loader2, PenLine, X } from 'lucide-react'
+import { Fingerprint, Loader2, PenLine, Smartphone, X } from 'lucide-react'
 import { setSignGate } from '../../../lib/supabaseClient'
 import { myPolicy, totpFactor, type SecPolicy } from '../../../lib/twoStep'
 import { SecondStepForm, TotpSetup } from './TwoStep'
-import { deviceKeyError, deviceKeyStepUp } from '../../../lib/identityLevel'
+import { deviceKeyError, deviceKeyStepUp, onPhoneNow } from '../../../lib/identityLevel'
 import './twostep.css'
 
 const SIGN_FA: Record<string, string> = {
@@ -71,6 +71,7 @@ export function StepUpHost() {
 function DeviceKeyAsk({ onClose }: { onClose: (ok: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const phone = onPhoneNow()
   const go = async () => {
     setBusy(true); setErr(null)
     try { await deviceKeyStepUp(); onClose(true) } catch (e) { setErr(deviceKeyError(e)) } finally { setBusy(false) }
@@ -78,12 +79,14 @@ function DeviceKeyAsk({ onClose }: { onClose: (ok: boolean) => void }) {
   return (
     <div className="ts-modal-back" onClick={() => onClose(false)}>
       <div className="ts-modal" role="dialog" aria-modal="true" aria-label="تأیید امضای مالی" dir="rtl" onClick={(e) => e.stopPropagation()}>
-        <header><span><Fingerprint size={17} aria-hidden /></span><div><b>تأیید امضای مالی</b><small>تأیید صورت‌وضعیت</small></div>
+        <header><span><Fingerprint size={17} aria-hidden /></span><div><b>تأیید امضای مالی</b><small>امضای صورت‌وضعیت</small></div>
           <button type="button" className="ts-x" onClick={() => onClose(false)} aria-label="انصراف"><X size={16} /></button></header>
-        <p className="ts-note">امضای اسناد مالی فقط با کلید دستگاه تأیید می‌شود: اثر انگشت، Face ID یا قفل صفحهٔ همین دستگاه.</p>
+        {phone ? <p className="ts-note">با اثر انگشت، چهره یا قفل صفحهٔ همین گوشی، امضا را تأیید کنید.</p>
+          : <><p className="ts-note">امضای اسناد مالی فقط با گوشی یا تبلت خودتان تأیید می‌شود؛ رمز رایانه پذیرفته نیست.</p>
+            <ol className="ts-steps"><li>بلوتوث رایانه و گوشی روشن و گوشی به اینترنت وصل باشد.</li><li>دکمهٔ زیر را بزنید تا مرورگر کد QR نشان دهد.</li><li>QR را با دوربین گوشی ثبت‌شده بخوانید و با اثر انگشت یا چهره تأیید کنید.</li></ol></>}
         {err && <p className="ts-note is-bad" role="alert">{err}</p>}
         <button type="button" className="ts-btn" disabled={busy} onClick={() => void go()}>
-          {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Fingerprint size={15} aria-hidden />} تأیید با اثر انگشت یا چهره
+          {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : phone ? <Fingerprint size={15} aria-hidden /> : <Smartphone size={15} aria-hidden />} {phone ? 'تأیید با اثر انگشت یا چهره' : 'تأیید با گوشی (نمایش QR)'}
         </button>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { ArrowRight, Ban, CheckCircle2, FilePlus2, FileSpreadsheet, Loader2, Printer, RefreshCw, Send, Undo2 } from 'lucide-react'
+import { ArrowRight, Ban, FilePlus2, FileSpreadsheet, Loader2, Printer, RefreshCw, Send, Undo2 } from 'lucide-react'
 import { JalaliDateInput } from '../../components/common/JalaliDateInput'
 import { isoToJalali, jalaliToIso } from '../../lib/jalali'
 import { pressable } from '../../lib/pressable'
@@ -11,7 +11,7 @@ import { canonDiscipline } from '../engineering/lib/disciplines'
 import { xlsxDownload } from '../engineering/lib/reportOutput'
 import { BD_STATUS_COLOR, BD_STATUS_FA, groupBy, STEP_FA, totalRows, type BdLine, type BdPreview, type BdStatement, type BdStatus, type BdTerms, type BdTotals } from './bdCore'
 import { useBdStore } from './useBdStore'
-import { printBdStatement } from './printStatement'
+import { SignPanel } from './StatementSigns'
 import './basicdesign.css'
 
 const rial = (n: number) => fa(Math.round(n))
@@ -20,7 +20,7 @@ const Chip = ({ s }: { s: BdStatus }) => <span className="bd-status" style={{ ['
 /**
  * «صورت‌وضعیت» — the design consultant picks any cut-off date; the statement is the work done to the end of that day
  * (from the register: submissions, answers and AFD copies up to it) minus the previous approved statement. The draft is
- * checked, sent, and approved or returned by the employer's side.
+ * checked and sent; then it is signed in turn (StatementSigns) or sent back, and the last signature approves it.
  */
 export function BdStatementsPage({ projectId, today, onContract }: { projectId: string; today: string; onContract: () => void }) {
   const bd = useBdStore()
@@ -64,7 +64,7 @@ function Maker({ projectId, today, last, existing, onClose, onSaved }: { project
     return () => { live = false }
   }, [projectId, cutoff, dateErr]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = async (send: boolean) => {
-    if (send && !window.confirm(`صورت‌وضعیت تا پایان ${jalaliText(cutoff)} برای بررسی و تأیید ارسال شود؟`)) return
+    if (send && !window.confirm(`صورت‌وضعیت تا پایان ${jalaliText(cutoff)} برای بررسی و امضا ارسال شود؟ پس از ارسال، تا برگشت یا پس گرفتن تغییر نمی‌کند.`)) return
     setBusy(true); setErr('')
     const r = await bd.save(projectId, cutoff, note, existing?.id)
     if (typeof r === 'string') { setErr(r); setBusy(false); return }
@@ -112,6 +112,17 @@ function Detail({ s, today, onBack }: { s: BdStatement; today: string; onBack: (
     ...lines.map((l, i) => ({ 'ردیف': i + 1, 'شماره مدرک': l.docNo, 'عنوان': l.title, 'رشته': canonDiscipline(l.discipline, l.docNo), 'Rev': l.rev, 'وزن': l.weight, 'سهم (٪)': l.share, 'مبلغ مدرک': l.amount, 'مرحله': STEP_FA[l.step], 'پیشرفت (٪)': l.pct, 'تجمعی': l.cumAmount, 'قبلی': l.prevAmount, 'این صورت‌وضعیت': l.cumAmount - l.prevAmount })),
     ...totalRows(s.totals, s.terms).map((r) => ({ 'عنوان': r.label, 'پیشرفت (٪)': r.rate ?? '', 'این صورت‌وضعیت': r.value })),
   ], `صورت‌وضعیت ${s.no}`, `صورت‌وضعیت ${s.no} طراحی پایه ${s.terms.contractNo}.xlsx`)
+  const signs = bd.signs.find((x) => x.statementId === s.id)
+  const reviewed = !!signs?.signers.some((x) => x.seq > 1 && x.state === 'signed')
+  /** on the reviewer's own turn the button stands beside the signature */
+  const myReturn = !!signs?.myTurn && (signs.signers.find((x) => x.state === 'pending')?.seq ?? 0) > 1
+  const print = async () => {
+    setBusy(true); setErr('')
+    const [g, { printBdStatement }] = await Promise.all([bd.signImages(s.projectId, s.id), import('./printStatement')])
+    setBusy(false)
+    if ('error' in g) { setErr(g.error); return }
+    if (!printBdStatement(s, lines, project, g.signs)) setErr('مرورگر پنجرهٔ چاپ را بست؛ اجازهٔ باز شدن پنجره را بدهید.')
+  }
   const editable = s.status === 'draft' || s.status === 'rejected'
   return (
     <div style={{ display: 'grid', gap: 12 }}>
@@ -121,11 +132,11 @@ function Detail({ s, today, onBack }: { s: BdStatement; today: string; onBack: (
         {s.note && <p className="im-helper" style={{ margin: 0 }}>{s.note}</p>}
         <p className="im-helper" style={{ margin: 0 }}>ساخته‌شده {jalaliText(s.createdAt.slice(0, 10))}{s.submittedAt ? ` · ارسال ${jalaliText(s.submittedAt.slice(0, 10))}` : ''}{s.approvedAt ? ` · تأیید ${jalaliText(s.approvedAt.slice(0, 10))}` : ''}</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {bd.canWrite && s.status === 'draft' && <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={busy} onClick={() => { if (window.confirm('برای بررسی و تأیید ارسال شود؟')) void act('submitted') }}><Send size={13} /> ارسال</button>}
+          {bd.canWrite && s.status === 'draft' && <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={busy} onClick={() => { if (window.confirm('برای بررسی و امضا ارسال شود؟')) void act('submitted') }}><Send size={13} /> ارسال</button>}
           {bd.canWrite && editable && <button type="button" className="im-btn im-btn-sm" disabled={busy} onClick={() => setAgain(true)}><RefreshCw size={13} /> محاسبهٔ دوباره / تغییر تاریخ</button>}
-          {bd.canApprove && s.status === 'submitted' && <><button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={busy} onClick={() => { if (window.confirm('این صورت‌وضعیت تأیید شود؟ پس از تأیید تغییر نمی‌کند و مبنای صورت‌وضعیت بعدی است.')) void act('approved') }}>{busy ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} تأیید</button><button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy} onClick={() => setReason('')}><Undo2 size={13} /> برگشت برای اصلاح</button></>}
-          {bd.canWrite && s.status === 'submitted' && <button type="button" className="im-btn im-btn-sm" disabled={busy} onClick={() => void act('draft')}>پس گرفتن ارسال</button>}
-          <button type="button" className="im-btn im-btn-sm" disabled={!lines.length} onClick={() => { if (!printBdStatement(s, lines, project)) setErr('مرورگر پنجرهٔ چاپ را بست؛ اجازهٔ باز شدن پنجره را بدهید.') }}><Printer size={13} /> چاپ / PDF</button>
+          {bd.canApprove && s.status === 'submitted' && !myReturn && <button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy} onClick={() => setReason('')}><Undo2 size={13} /> برگشت برای اصلاح</button>}
+          {bd.canWrite && s.status === 'submitted' && !reviewed && <button type="button" className="im-btn im-btn-sm" disabled={busy} onClick={() => void act('draft')}>پس گرفتن ارسال</button>}
+          <button type="button" className="im-btn im-btn-sm" disabled={!lines.length || busy} onClick={() => void print()}><Printer size={13} /> چاپ / PDF</button>
           <button type="button" className="im-btn im-btn-sm" disabled={!lines.length} onClick={excel}><FileSpreadsheet size={13} /> اکسل</button>
           {bd.canWrite && editable && <button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy} onClick={() => { if (window.confirm('این صورت‌وضعیت باطل شود؟ شمارهٔ آن آزاد می‌شود.')) void act('void') }}><Ban size={13} /> باطل کردن</button>}
         </div>
@@ -133,6 +144,7 @@ function Detail({ s, today, onBack }: { s: BdStatement; today: string; onBack: (
         {err && <p className="ex-bad" role="alert" style={{ margin: 0 }}>{err}</p>}
         <Totals t={s.totals} c={s.terms} />
       </section>
+      <SignPanel s={s} busy={busy} onReturn={() => setReason('')} />
       <Section title="ریز مدارک" hint="مبلغ هر مدرک از ساختار شکست قرارداد؛ درصد از مرحلهٔ مدرک در پایان تاریخ مبنا." flush><Lines lines={lines} /></Section>
     </div>
   )

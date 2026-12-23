@@ -37,3 +37,4 @@
 @keyframes ts-fade { from { opacity: 0; } }
 @keyframes ts-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .ts-modal-back, .ts-modal { animation: none; } }
+.ts-steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 5px; font-size: 13px; line-height: 1.9; }

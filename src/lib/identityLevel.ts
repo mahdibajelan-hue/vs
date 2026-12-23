@@ -12,7 +12,7 @@ import { explainEsign } from './esign'
 
 export type StepKey = 'contact' | 'identity' | 'two_step' | 'commitment' | 'signature' | 'device' | 'in_person'
 export interface LevelStep { key: StepKey; level: 1 | 2 | 3; done: boolean; totp?: boolean; otp?: boolean; active?: number; pending?: number; at?: string | null; expires_at?: string | null; by?: string | null }
-export interface DeviceRow { id: string; label: string; status: 'pending' | 'active'; registered_at: string; activated_at: string | null; last_used_at: string | null }
+export interface DeviceRow { id: string; label: string; kind?: 'phone' | 'computer'; status: 'pending' | 'active'; registered_at: string; activated_at: string | null; last_used_at: string | null }
 export interface LevelDetail {
   user_id: string; name: string; level: 0 | 1 | 2 | 3; required: 1 | 2 | 3; ok: boolean; suspended: boolean
   steps: LevelStep[]; positions: { title: string; level: number }[]; override: { level: number; reason: string } | null
@@ -23,7 +23,7 @@ export interface LevelDetail {
 export const LEVELS: Record<1 | 2 | 3, { fa: string; short: string; can: string[] }> = {
   1: { fa: 'سطح ۱ — پایه', short: 'پایه', can: ['دیدن داشبوردها و گرفتن گزارش', 'جلسات من و پاسخ به دعوت‌ها'] },
   2: { fa: 'سطح ۲ — امضای عادی', short: 'امضای عادی', can: ['امضای صورت‌جلسات', 'امضای صورت‌جلسات کارگاهی و فرم‌های نظارتی'] },
-  3: { fa: 'سطح ۳ — امضای مالی', short: 'امضای مالی', can: ['امضای صورت‌وضعیت‌ها و اسناد مالی', 'تأیید هر امضا با اثر انگشت یا چهرهٔ دستگاه خودتان'] },
+  3: { fa: 'سطح ۳ — امضای مالی', short: 'امضای مالی', can: ['امضای صورت‌وضعیت‌ها و اسناد مالی', 'تأیید هر امضا با اثر انگشت یا چهره روی گوشی خودتان'] },
 }
 
 export const STEP_FA: Record<StepKey, { title: string; why: string }> = {
@@ -32,7 +32,7 @@ export const STEP_FA: Record<StepKey, { title: string; why: string }> = {
   two_step: { title: 'ورود دومرحله‌ای', why: 'Google Authenticator یا کد پیامکی؛ رمز تنها کافی نیست' },
   commitment: { title: 'تعهدنامهٔ امضای الکترونیکی', why: 'پذیرش اینکه امضای شما در سامانه همان امضای شماست' },
   signature: { title: 'نمونهٔ امضا', why: 'روی برگهٔ اسنادی که تأیید می‌کنید نقش می‌بندد' },
-  device: { title: 'کلید دستگاه', why: 'اثر انگشت یا Face ID گوشی یا رایانهٔ خودتان؛ هر امضای مالی با آن تأیید می‌شود' },
+  device: { title: 'کلید گوشی یا تبلت', why: 'اثر انگشت یا چهره روی گوشی یا تبلت خودتان؛ هر امضای مالی با آن تأیید می‌شود، نه با رمز رایانه' },
   in_person: { title: 'تأیید حضوری هویت', why: 'امور اداری طرح یا مجری طرح کارت ملی را با خود شما تطبیق می‌دهد (اعتبار یک‌ساله)' },
 }
 
@@ -51,8 +51,11 @@ export const setFinancial = (user: string, project: string | null, grant: boolea
 // ── the device key (WebAuthn) ──────────────────────────────────────────────────────────────────────────────────────
 export async function deviceKeySupported(): Promise<boolean> {
   try {
-    return typeof window !== 'undefined' && !!window.PublicKeyCredential && window.isSecureContext
-      && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+    if (typeof window === 'undefined' || !window.PublicKeyCredential || !window.isSecureContext) return false
+    if (onPhoneNow()) return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+    // a computer calls the phone: it needs Bluetooth; browsers that cannot tell are given the benefit of the doubt
+    const can = await (PublicKeyCredential as unknown as { getClientCapabilities?: () => Promise<Record<string, boolean>> }).getClientCapabilities?.().catch(() => null)
+    return can?.hybridTransport !== false
   } catch { return false }
 }
 const toBytes = (s: string) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)) }
@@ -61,8 +64,12 @@ type Json = Record<string, unknown>
 type CredDesc = { id: string; transports?: AuthenticatorTransport[] }
 const descs = (list: unknown): PublicKeyCredentialDescriptor[] => ((list ?? []) as CredDesc[]).map((c) => ({ id: toBytes(c.id), type: 'public-key', transports: c.transports }))
 
+/** an iPad's browser calls itself a Mac; the touch screen tells it apart */
+const isTablet = () => /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+/** is the page open on a phone or tablet? there its own fingerprint or face confirms; on a computer the phone is called by a QR code */
+export const onPhoneNow = () => /android|iphone|ipad|ipod/i.test(navigator.userAgent) || isTablet()
 async function call(action: string, body: Json = {}): Promise<Json> {
-  const { data, error } = await supabase.functions.invoke('esign', { body: { action, ...body } })
+  const { data, error } = await supabase.functions.invoke('esign', { body: { action, tablet: isTablet(), ...body } })
   const err = (data as { error?: string } | null)?.error
   if (error || err) {
     let code = err ?? error?.message ?? 'failed'
@@ -82,6 +89,7 @@ export function deviceLabel(): string {
 }
 
 /** registers this device's key for the signed-in person (pending until the officer activates it in person) */
+type Hinted<T> = T & { hints?: string[] }
 export async function registerDeviceKey(): Promise<{ status: string }> {
   const o = await call('pk_register_options')
   const user = o.user as { id: string; name: string; displayName: string }
@@ -90,8 +98,8 @@ export async function registerDeviceKey(): Promise<{ status: string }> {
       challenge: toBytes(String(o.challenge)), rp: o.rp as PublicKeyCredentialRpEntity,
       user: { id: toBytes(user.id), name: user.name, displayName: user.displayName },
       pubKeyCredParams: o.pubKeyCredParams as PublicKeyCredentialParameters[], timeout: o.timeout as number, attestation: 'none',
-      excludeCredentials: descs(o.excludeCredentials), authenticatorSelection: o.authenticatorSelection as AuthenticatorSelectionCriteria,
-    },
+      excludeCredentials: descs(o.excludeCredentials), authenticatorSelection: o.authenticatorSelection as AuthenticatorSelectionCriteria, hints: o.hints as string[] | undefined,
+    } as Hinted<PublicKeyCredentialCreationOptions>,
   }) as PublicKeyCredential | null
   if (!cred) throw new Error('cancelled')
   const r = cred.response as AuthenticatorAttestationResponse
@@ -99,14 +107,14 @@ export async function registerDeviceKey(): Promise<{ status: string }> {
     id: cred.id, rawId: toB64(cred.rawId), type: cred.type, authenticatorAttachment: cred.authenticatorAttachment ?? undefined, clientExtensionResults: cred.getClientExtensionResults(),
     response: { clientDataJSON: toB64(r.clientDataJSON), attestationObject: toB64(r.attestationObject), transports: typeof r.getTransports === 'function' ? r.getTransports() : [] },
   }
-  return call('pk_register_verify', { response, label: deviceLabel() }) as Promise<{ status: string }>
+  return call('pk_register_verify', { response, label: onPhoneNow() ? deviceLabel() : 'گوشی یا تبلت (ثبت با QR)' }) as Promise<{ status: string }>
 }
 
 /** the second step of a financial signature: this device signs a fresh challenge after fingerprint / face */
 export async function deviceKeyStepUp(): Promise<void> {
   const o = await call('pk_sign_options')
   const cred = await navigator.credentials.get({
-    publicKey: { challenge: toBytes(String(o.challenge)), rpId: o.rpId as string, timeout: o.timeout as number, userVerification: 'required', allowCredentials: descs(o.allowCredentials) },
+    publicKey: { challenge: toBytes(String(o.challenge)), rpId: o.rpId as string, timeout: o.timeout as number, userVerification: 'required', allowCredentials: descs(o.allowCredentials), hints: o.hints as string[] | undefined } as Hinted<PublicKeyCredentialRequestOptions>,
   }) as PublicKeyCredential | null
   if (!cred) throw new Error('cancelled')
   const r = cred.response as AuthenticatorAssertionResponse
@@ -119,19 +127,21 @@ export async function deviceKeyStepUp(): Promise<void> {
 
 const DEV_ERR: Record<string, string> = {
   cancelled: 'تأیید با اثر انگشت یا چهره انجام نشد. دوباره بزنید و تأیید را کامل کنید.',
-  NotAllowedError: 'تأیید با اثر انگشت یا چهره لغو شد یا زمانش گذشت. دوباره بزنید.',
-  InvalidStateError: 'کلید این دستگاه قبلاً برای شما ثبت شده است.',
-  too_many_devices: 'بیش از سه دستگاه نمی‌شود ثبت کرد؛ اول یکی از دستگاه‌های قبلی را حذف کنید.',
-  no_active_device: 'کلید دستگاه فعالی ندارید؛ کلید را ثبت کنید و برای فعال شدن آن به امور اداری طرح مراجعه کنید.',
-  device_not_active: 'کلید این دستگاه فعال نیست؛ با دستگاهی که فعال شده امضا کنید.',
+  NotAllowedError: 'تأیید انجام نشد یا زمانش گذشت. اگر با رایانه امضا می‌کنید: بلوتوث رایانه و گوشی روشن باشد، گوشی نزدیک رایانه و به اینترنت وصل باشد و QR را با دوربین همان گوشی ثبت‌شده بخوانید. می‌توانید فرین را روی خود گوشی باز کنید و همان‌جا امضا کنید.',
+  phone_required: 'رمز، PIN یا اثر انگشت رایانه پذیرفته نیست؛ تأیید باید با گوشی یا تبلت خودتان انجام شود.',
+  phone_not_registered: 'کلیدی که برای شما فعال است مربوط به رایانه است و دیگر پذیرفته نمی‌شود. از «حساب من ← احراز هویت من» گوشی خود را ثبت کنید و آن را حضوری فعال کنید.',
+  InvalidStateError: 'این گوشی قبلاً برای شما ثبت شده است.',
+  too_many_devices: 'بیش از سه گوشی یا تبلت نمی‌شود ثبت کرد؛ اول یکی از قبلی‌ها را حذف کنید.',
+  no_active_device: 'گوشی فعالی برای امضا ندارید؛ از «حساب من ← احراز هویت من» گوشی را ثبت کنید و برای فعال شدن آن به امور اداری طرح مراجعه کنید.',
+  device_not_active: 'این گوشی فعال نیست؛ با گوشی‌ای که فعال شده امضا کنید.',
   challenge_expired: 'زمان تأیید گذشت. دوباره بزنید.',
   verify_failed: 'امضای دستگاه تأیید نشد. دوباره امتحان کنید.',
-  origin_not_allowed: 'کلید دستگاه فقط از نشانی رسمی سامانه ثبت و استفاده می‌شود.',
-  already_registered: 'کلید این دستگاه قبلاً ثبت شده است.',
+  origin_not_allowed: 'کلید گوشی فقط از نشانی رسمی سامانه ثبت و استفاده می‌شود.',
+  already_registered: 'این گوشی قبلاً ثبت شده است.',
   no_session: 'نشست شما شناخته نشد؛ یک بار خارج و دوباره وارد شوید.',
 }
 export function deviceKeyError(e: unknown): string {
   const name = (e as { name?: string })?.name ?? ''
   const msg = (e as Error)?.message ?? String(e)
-  return DEV_ERR[name] ?? DEV_ERR[msg] ?? Object.entries(DEV_ERR).find(([k]) => msg.includes(k))?.[1] ?? 'ارتباط با سرور برای کلید دستگاه برقرار نشد. اینترنت را بررسی کنید و دوباره بزنید.'
+  return DEV_ERR[name] ?? DEV_ERR[msg] ?? Object.entries(DEV_ERR).find(([k]) => msg.includes(k))?.[1] ?? 'ارتباط با سرور برای تأیید با گوشی برقرار نشد. اینترنت را بررسی کنید و دوباره بزنید.'
 }

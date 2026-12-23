@@ -11,7 +11,7 @@ import './basicdesign.css'
 
 /** «کارهای من», above the documents: the list, the transmittals and the statements that wait for the viewer's side */
 export function BdInbox({ projectId, lens, onGo }: { projectId: string; lens: EngLens; onGo: (tab: string) => void }) {
-  const { lists, transmittals, statements, comments, reviewers, openTransmittal, openReview } = useBdStore()
+  const { lists, transmittals, statements, signs, comments, reviewers, openTransmittal, openReview } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id)
   const docs = useEpcStore((s) => s.basicDocs).filter((d) => d.projectId === projectId)
   const employer = lens === 'consultant' || lens === 'manager', designer = lens === 'contractor' || lens === 'manager'
@@ -33,7 +33,7 @@ export function BdInbox({ projectId, lens, onGo }: { projectId: string; lens: En
     if (designer && k.live) items.push({ key: `cm-${d.id}`, icon: MessagesSquare, title: `پاسخ به کامنت‌های ${d.docNo}`, sub: `${fa(k.live)} کامنت منتظر پاسخ${k.late ? `؛ ${fa(k.late)} مورد از مهلت گذشته` : ''}`, bad: k.late > 0, go: () => first && openReview({ cycleId: first.cycleId, commentId: first.id }) })
   }
   const s = statements.find((x) => x.status === 'submitted' || x.status === 'rejected')
-  if (s && (s.status === 'submitted' ? employer : designer)) items.push({ key: s.id, icon: Receipt, title: s.status === 'submitted' ? `تأیید صورت‌وضعیت شمارهٔ ${fa(s.no)}` : `اصلاح صورت‌وضعیت شمارهٔ ${fa(s.no)}`, sub: s.status === 'submitted' ? `خالص ${fa(Math.round(s.totals.payable))} ریال` : `دلیل برگشت: ${s.rejectReason}`, bad: s.status === 'rejected', go: () => onGo('statements') })
+  if (s && (s.status === 'submitted' ? signs.some((g) => g.statementId === s.id && g.myTurn) : designer)) items.push({ key: s.id, icon: Receipt, title: s.status === 'submitted' ? `نوبت امضای شما: صورت‌وضعیت شمارهٔ ${fa(s.no)}` : `اصلاح صورت‌وضعیت شمارهٔ ${fa(s.no)}`, sub: s.status === 'submitted' ? `خالص ${fa(Math.round(s.totals.payable))} ریال` : `دلیل برگشت: ${s.rejectReason}`, bad: s.status === 'rejected', go: () => onGo('statements') })
   if (!items.length) return null
   return <div className="im-card bd-inbox">{items.map((i) => <button key={i.key} type="button" onClick={i.go} className={i.bad ? 'is-bad' : undefined}><i.icon size={17} aria-hidden /><span><b>{i.title}</b><small>{i.sub}</small></span><ChevronLeft size={15} aria-hidden /></button>)}</div>
 }
