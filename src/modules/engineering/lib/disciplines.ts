@@ -1,5 +1,7 @@
 /** One canonical name per engineering discipline, whatever the spelling in the source (MDL workbook, hand-typed list, Persian names, the code inside the document number). */
 export const DISC_BY_CODE: Record<string, string> = { CV: 'Civil', ME: 'Mechanical', EL: 'Electrical', IN: 'Instrument', PI: 'Piping', PL: 'Pipeline', PR: 'Process', GE: 'General', GT: 'Geotechnical', CP: 'Cathodic Protection', SF: 'Safety', HS: 'Safety', SU: 'Surveying of Land', PC: 'Project Control', WE: 'Welding', CT: 'Coating' }
+/** the canonical names, for choosing one */
+export const DISC_NAMES = [...new Set(Object.values(DISC_BY_CODE))].sort()
 const ALIAS: Record<string, string> = {
   civil: 'Civil', mechanic: 'Mechanical', mechanical: 'Mechanical', electric: 'Electrical', electrical: 'Electrical', instrument: 'Instrument', instrumentation: 'Instrument', piping: 'Piping', pipeline: 'Pipeline', process: 'Process', general: 'General',
   geotech: 'Geotechnical', geotechnical: 'Geotechnical', cathodic: 'Cathodic Protection', cathodicprotection: 'Cathodic Protection', cp: 'Cathodic Protection', safety: 'Safety', hse: 'Safety', surveying: 'Surveying of Land', surveyingofland: 'Surveying of Land', survey: 'Surveying of Land',

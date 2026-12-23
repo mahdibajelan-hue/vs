@@ -131,3 +131,5 @@ supabase/execution/073_basic_design_contract_statements.sql
 supabase/execution/074_basic_design_transmittals.sql
 supabase/execution/075_basic_design_demo.sql
 supabase/finance/007_paid_status_net_payable.sql
+supabase/execution/076_document_review.sql
+supabase/execution/077_document_review_demo.sql

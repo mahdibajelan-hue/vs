@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { supabase } from '../../lib/supabaseClient'
 import { explainEsign } from '../../lib/esign'
 import { DEFAULT_CREDITS, type BdContract, type BdLine, type BdPreview, type BdStatement, type BdStatus, type BdTerms, type BdTotals, type Credits } from './bdCore'
-import type { BdComment, BdList, BdTransmittal, LogEntry } from './bdFlow'
+import type { BdComment, BdList, BdReviewer, BdTransmittal, LogEntry } from './bdFlow'
 import { demoFileUrl, useEpcStore } from '../execution/store/useEpcStore'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -16,7 +16,22 @@ const statementOf = (r: Row): BdStatement => ({ id: r.id, projectId: r.project_i
 const logOf = (x: unknown): LogEntry[] => (Array.isArray(x) ? x as LogEntry[] : [])
 const listOf = (r: Row): BdList => ({ id: r.id, rev: n(r.rev), status: r.status, items: ((r.items ?? []) as Row[]).map((x) => ({ docId: x.doc_id, docNo: x.doc_no ?? '', title: x.title ?? '', discipline: x.discipline ?? '', weight: n(x.weight) })), note: r.note ?? '', reason: r.reason ?? '', submittedAt: r.submitted_at, decidedAt: r.decided_at, log: logOf(r.log) })
 const trOf = (r: Row): BdTransmittal => ({ id: r.id, no: n(r.no), code: r.code, subject: r.subject ?? '', note: r.note ?? '', mode: r.mode, status: r.status, issuedOn: r.issued_on, receivedOn: r.received_on, reason: r.reason ?? '', log: logOf(r.log) })
-const commentOf = (r: Row): BdComment => ({ id: r.id, cycleId: r.cycle_id, parentId: r.parent_id, side: r.side, body: r.body ?? '', filePath: r.file_path, fileName: r.file_name, author: r.author, authorName: r.author_name ?? '', createdAt: r.created_at })
+const commentOf = (r: Row): BdComment => ({
+  id: r.id, cycleId: r.cycle_id, docId: r.doc_id, parentId: r.parent_id, side: r.side, body: r.body ?? '', filePath: r.file_path, fileName: r.file_name, author: r.author, authorName: r.author_name ?? '', createdAt: r.created_at,
+  no: r.no ?? null, status: r.status ?? (r.parent_id ? 'reply' : 'open'), sentAt: r.sent_at ?? null, page: r.page ?? null, shape: r.shape ?? null, geom: r.geom ?? null, quote: r.quote ?? '', topic: r.topic ?? '', discipline: r.discipline ?? '', kind: r.kind ?? 'other',
+  mandatory: r.mandatory !== false, priority: r.priority ?? 'normal', lang: r.lang ?? 'fa', stdRef: r.std_ref ?? '', ownerName: r.owner_name ?? '', dueOn: r.due_on ?? null, mergedInto: r.merged_into ?? null, conflictsWith: r.conflicts_with ?? null,
+  answerAct: r.answer_act ?? null, answeredAt: r.answered_at ?? null, closedAt: r.closed_at ?? null, closedByName: r.closed_by_name ?? '', waiveReason: r.waive_reason ?? '' })
+const reviewerOf = (r: Row): BdReviewer => ({ id: r.id, cycleId: r.cycle_id, userId: r.user_id, userName: r.user_name ?? '', discipline: r.discipline ?? '', dueOn: r.due_on, doneAt: r.done_at, note: r.note ?? '' })
+/** every comment of the project: the server hands out at most a thousand rows at a time */
+async function readComments(projectId: string): Promise<{ data: Row[]; error: { message: string } | null }> {
+  const out: Row[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('ex_bd_comments').select('*').eq('project_id', projectId).order('created_at').order('id').range(from, from + 999)
+    if (error) return { data: [], error }
+    out.push(...(data as Row[]))
+    if ((data as Row[]).length < 1000) return { data: out, error: null }
+  }
+}
 const why = (e: { message: string }) => (/does not exist|schema cache|could not find/i.test(e.message) ? 'جدول‌های طراحی پایه هنوز روی این سرور ساخته نشده است؛ به‌روزرسانی پایگاه داده را اجرا کنید.' : /row-level security|not_allowed/i.test(e.message) ? 'برای این کار دسترسی ندارید.' : explainEsign(e.message))
 
 interface State {
@@ -25,11 +40,19 @@ interface State {
   /** revisions of the document list, latest first */
   lists: BdList[]
   transmittals: BdTransmittal[]; comments: BdComment[]
+  reviewers: BdReviewer[]
+  /** the submission open on the review desk (its PDF with the comments), and the comment to show first */
+  review: { cycleId: string; commentId?: string } | null
+  openReview: (r: State['review']) => void
+  /** one step on a comment or its review; only the comments are read again */
+  cstep: (fn: 'ex_bd_comment_save' | 'ex_bd_comment_act' | 'ex_bd_reviewer_set', args: Record<string, unknown>) => Promise<{ error: string } | { data: unknown }>
+  /** may let a document pass over an open mandatory comment, with a written reason */
+  canWaive: boolean
   /** the transmittal to show when its page opens (its id, 'new', or null for the list) */
   shown: string | null
   openTransmittal: (id: string | null) => void
   /** one step of the flow (a database function), then the register and this store are read again; returns the reason when refused */
-  step: (fn: 'ex_bd_list_act' | 'ex_bd_transmittal_issue' | 'ex_bd_transmittal_act' | 'ex_bd_review' | 'ex_bd_review_undo' | 'ex_bd_comment_add' | 'ex_bd_comment_del', args: Record<string, unknown>) => Promise<{ error: string } | { data: unknown }>
+  step: (fn: 'ex_bd_list_act' | 'ex_bd_transmittal_issue' | 'ex_bd_transmittal_act' | 'ex_bd_review' | 'ex_bd_review_undo' | 'ex_bd_cycle_native', args: Record<string, unknown>) => Promise<{ error: string } | { data: unknown }>
   /** a file of a transmittal or a comment; returns its path */
   upload: (projectId: string, file: File) => Promise<{ error: string } | { path: string }>
   fileUrl: (path: string) => Promise<string | null>
@@ -46,20 +69,20 @@ interface State {
 
 /** the design consultant's contract and payment statements of one project */
 export const useBdStore = create<State>()((set, get) => ({
-  projectId: null, loaded: false, error: '', contract: null, statements: [], lists: [], transmittals: [], comments: [], shown: null, canWrite: false, canApprove: false,
+  projectId: null, loaded: false, error: '', contract: null, statements: [], lists: [], transmittals: [], comments: [], reviewers: [], review: null, shown: null, canWrite: false, canApprove: false, canWaive: false,
   load: async (projectId) => {
-    if (get().projectId !== projectId) set({ projectId, loaded: false, error: '', contract: null, statements: [], lists: [], transmittals: [], comments: [], shown: null, canWrite: false, canApprove: false })
-    const [c, s, w, a, l, t, k] = await Promise.all([
+    if (get().projectId !== projectId) set({ projectId, loaded: false, error: '', contract: null, statements: [], lists: [], transmittals: [], comments: [], reviewers: [], review: null, shown: null, canWrite: false, canApprove: false, canWaive: false })
+    const [c, s, w, a, l, t, k, v, z] = await Promise.all([
       supabase.from('ex_bd_contracts').select('*').eq('project_id', projectId).maybeSingle(),
       supabase.from('ex_bd_statements').select('*').eq('project_id', projectId).neq('status', 'void').order('no', { ascending: false }),
       supabase.rpc('ex_bd_can_write', { p: projectId }), supabase.rpc('ex_bd_can_approve', { p: projectId }),
       supabase.from('ex_bd_lists').select('*').eq('project_id', projectId).order('rev', { ascending: false }),
       supabase.from('ex_bd_transmittals').select('*').eq('project_id', projectId).order('no', { ascending: false }),
-      supabase.from('ex_bd_comments').select('*').eq('project_id', projectId).order('created_at'),
+      readComments(projectId), supabase.from('ex_bd_reviewers').select('*').eq('project_id', projectId).order('added_at'), supabase.rpc('ex_bd_can_waive', { p: projectId }),
     ])
     if (get().projectId !== projectId) return // another project was opened meanwhile
     const e = c.error ?? s.error ?? l.error ?? t.error ?? k.error
-    set({ loaded: true, error: e ? why(e) : '', contract: c.data ? contractOf(c.data) : null, statements: ((s.data ?? []) as Row[]).map(statementOf), lists: ((l.data ?? []) as Row[]).map(listOf), transmittals: ((t.data ?? []) as Row[]).map(trOf), comments: ((k.data ?? []) as Row[]).map(commentOf), canWrite: !!w.data, canApprove: !!a.data })
+    set({ loaded: true, error: e ? why(e) : '', contract: c.data ? contractOf(c.data) : null, statements: ((s.data ?? []) as Row[]).map(statementOf), lists: ((l.data ?? []) as Row[]).map(listOf), transmittals: ((t.data ?? []) as Row[]).map(trOf), comments: k.data.map(commentOf), reviewers: ((v.data ?? []) as Row[]).map(reviewerOf), canWrite: !!w.data, canApprove: !!a.data, canWaive: !!z.data })
   },
   saveContract: async (c) => {
     const { error } = await supabase.from('ex_bd_contracts').upsert({ project_id: c.projectId, contract_no: c.contractNo, title: c.title, consultant: c.consultant, signed_on: c.signedOn || null, start_on: c.startOn || null, end_on: c.endOn || null, amount: c.amount, credits: c.credits, advance_amount: c.advanceAmount, adv_pct: c.advPct, ret_pct: c.retPct, ins_pct: c.insPct, tax_pct: c.taxPct, vat_pct: c.vatPct, locked: c.locked, note: c.note })
@@ -69,11 +92,22 @@ export const useBdStore = create<State>()((set, get) => ({
     await get().load(c.projectId); return null
   },
   openTransmittal: (id) => set({ shown: id }),
+  openReview: (review) => set({ review }),
+  cstep: async (fn, args) => {
+    const { data, error } = await supabase.rpc(fn, args)
+    if (error) return { error: why(error) }
+    const p = get().projectId
+    if (p) {
+      const [k, v] = await Promise.all([readComments(p), supabase.from('ex_bd_reviewers').select('*').eq('project_id', p).order('added_at')])
+      if (get().projectId === p && !k.error) set({ comments: k.data.map(commentOf), reviewers: ((v.data ?? []) as Row[]).map(reviewerOf) })
+    }
+    return { data }
+  },
   step: async (fn, args) => {
     const { data, error } = await supabase.rpc(fn, args)
     if (error) return { error: why(error) }
     const p = get().projectId
-    await Promise.all([p ? get().load(p) : null, fn.startsWith('ex_bd_comment') ? null : useEpcStore.getState().fetchAll()])
+    await Promise.all([p ? get().load(p) : null, useEpcStore.getState().fetchAll()])
     return { data }
   },
   upload: async (projectId, file) => {
@@ -82,7 +116,7 @@ export const useBdStore = create<State>()((set, get) => ({
     const { error } = await supabase.storage.from('bd-files').upload(path, file, { upsert: false, contentType: file.type || 'application/octet-stream' })
     return error ? { error: `بارگذاری «${file.name}»: ${error.message}` } : { path }
   },
-  fileUrl: async (path) => { if (path.startsWith('demo/')) return demoFileUrl(path); const { data, error } = await supabase.storage.from('bd-files').createSignedUrl(path, 600); return error ? null : data.signedUrl },
+  fileUrl: async (path) => { if (path.startsWith('demo/')) return demoFileUrl(path); const { data, error } = await supabase.storage.from('bd-files').createSignedUrl(path, 14400); return error ? null : data.signedUrl },
   preview: async (projectId, cutoff) => {
     const { data, error } = await supabase.rpc('ex_bd_preview', { p_project: projectId, p_cutoff: cutoff })
     if (error) return why(error)
