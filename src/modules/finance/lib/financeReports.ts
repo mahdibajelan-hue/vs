@@ -2,6 +2,7 @@ import type { FinClaim, FinContract, FinContractAmendment, FinGuarantee, FinPaym
 import type { FinThresholds } from './financeControl'
 import { contractFile } from './financeControl'
 import { isoMonthIdx } from './financeCurves'
+import { certificateOwed } from './financeCalc'
 
 const day = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)
 
@@ -41,7 +42,7 @@ export function slaOf(t: FinThresholds): Record<StageKey, number> {
 export function certStages(cert: FinPaymentCertificate, today: string, t: FinThresholds): CertDelay {
   const sla = slaOf(t)
   const paid = cert.paidAmount + cert.paidFx.fcRialEquivalent
-  const owed = cert.certifiedAmount ?? cert.payableAmount
+  const owed = certificateOwed(cert)
   const settled = cert.status === 'paid' || (paid > 0 && paid >= owed - 1)
   // payment is measured from final approval; a certificate paid without a recorded approval is measured from certification
   const approvedAt = cert.approvedDate ?? (cert.paidDate ? cert.certifiedDate : null)
@@ -99,7 +100,7 @@ export function agingReport(certs: FinPaymentCertificate[], today: string): { ke
   const out = AGING_BUCKETS.map((b) => ({ key: b.key, label: b.label, amount: 0, count: 0 }))
   for (const c of certs) {
     if (c.status === 'rejected' || c.status === 'draft') continue
-    const owed = (c.certifiedAmount ?? c.payableAmount) - (c.paidAmount + c.paidFx.fcRialEquivalent)
+    const owed = certificateOwed(c) - (c.paidAmount + c.paidFx.fcRialEquivalent)
     if (owed <= 0) continue
     const age = Math.max(0, day(today, c.submittedDate ?? c.certificateDate))
     const i = AGING_BUCKETS.findIndex((b) => age >= b.from && age <= b.to)
