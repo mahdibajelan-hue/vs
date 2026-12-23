@@ -134,3 +134,4 @@ supabase/finance/007_paid_status_net_payable.sql
 supabase/execution/076_document_review.sql
 supabase/execution/077_document_review_demo.sql
 supabase/execution/078_document_review_letters.sql
+supabase/execution/079_document_review_library.sql
