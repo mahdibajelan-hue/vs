@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import * as cesiumPluginModule from 'vite-plugin-cesium'
 import { execSync } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
 
 // Short commit id shown in the Missions header so it is obvious which deployed build a browser is running.
 const buildId = (process.env.GITHUB_SHA ?? (() => { try { return execSync('git rev-parse HEAD').toString() } catch { return 'dev' } })()).slice(0, 7)
@@ -12,6 +13,24 @@ const buildId = (process.env.GITHUB_SHA ?? (() => { try { return execSync('git r
 // default export as the whole namespace object) — the plugin itself works fine at runtime, so this
 // just recovers the callable default without fighting the package's dual-module type declarations.
 const cesium = (cesiumPluginModule as unknown as { default: (options?: Record<string, unknown>) => Plugin }).default
+
+// pdf.js reads its image decoders, base fonts and character maps by address while a PDF is open (scanned drawings, PDFs
+// with fonts left out): they are served from pdfjs/ next to the app, in development and in the build alike.
+const PDFJS_DIRS = ['wasm', 'standard_fonts', 'cmaps', 'iccs']
+const pdfjsAssets = (): Plugin => {
+  const root = fileURLToPath(new URL('./node_modules/pdfjs-dist/', import.meta.url))
+  return {
+    name: 'pdfjs-assets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const m = /\/pdfjs\/(\w+)\/([\w.-]+)(?:\?|$)/.exec(req.url ?? '')
+        if (!m || !PDFJS_DIRS.includes(m[1])) return next()
+        try { const b = readFileSync(`${root}${m[1]}/${m[2]}`); res.setHeader('Content-Type', m[2].endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream'); res.end(b) } catch { next() }
+      })
+    },
+    generateBundle() { for (const d of PDFJS_DIRS) for (const f of readdirSync(root + d)) this.emitFile({ type: 'asset', fileName: `pdfjs/${d}/${f}`, source: readFileSync(`${root}${d}/${f}`) }) },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -29,7 +48,7 @@ export default defineConfig({
   // when that module is actually opened.
   // The plugin also puts Cesium's widgets.css into index.html for every page; the viewer imports it itself
   // (PipelineViewer.tsx), so the global link is dropped and the file loads only with that module.
-  plugins: [react(), tailwindcss(), cesium({ rebuildCesium: true }), {
+  plugins: [react(), tailwindcss(), cesium({ rebuildCesium: true }), pdfjsAssets(), {
     name: 'drop-global-cesium-css',
     enforce: 'post',
     transformIndexHtml: (html: string) => html.replace(/\s*<link rel="stylesheet" href="[^"]*cesium\/Widgets\/widgets\.css">/, ''),

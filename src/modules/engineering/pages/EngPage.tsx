@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Coins, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { supabase } from '../../../lib/supabaseClient'
@@ -32,15 +32,26 @@ import { AfdLibrary } from '../components/AfdLibrary'
 import { LinkTemplates } from '../components/LinkTemplates'
 import { useLens } from '../components/LensBar'
 import { ENG_STATUS_LABEL_FA, type EngDocRow } from '../../execution/epcTypes'
+import { todayTehran } from '../../../lib/today'
 import { useEngStream, useRegisterDocs, useStreamDocs, useWords } from '../lib/stream'
 
+const ReviewDesk = lazy(() => import('../../basicdesign/review/ReviewDesk').then((m) => ({ default: m.ReviewDesk })))
 const READY_FA = { ready: 'آماده', ready_with_restrictions: 'آماده با محدودیت', not_ready: 'غیرآماده' } as const
 const READY_TONE = { ready: 'good', ready_with_restrictions: 'warn', not_ready: 'bad' } as const
 const d = (x: string | null) => (x ? jalaliText(x) : '—')
 
 /** Engineering progress & execution readiness. Scope: register, dates, weights, links to activities, readiness and schedule impact — no files, revisions or correspondence. */
 export function EngPage(p: { projectId: string; sub: string; onGo: (tab: string) => void }) { return <EpcGate><Inner {...p} /></EpcGate> }
-function Inner({ projectId, sub, onGo }: { projectId: string; sub: string; onGo: (tab: string) => void }) {
+/** the review desk of a basic-design document, over whichever page it was opened from */
+function Desk({ projectId, today }: { projectId: string; today: string }) {
+  const r = useBdStore((s) => s.review)
+  return r && <Suspense fallback={null}><ReviewDesk projectId={projectId} cycleId={r.cycleId} commentId={r.commentId} today={today} /></Suspense>
+}
+function Inner(p: { projectId: string; sub: string; onGo: (tab: string) => void }) {
+  const stream = useEngStream()
+  return <><Pages {...p} />{stream === 'basic' && <Desk projectId={p.projectId} today={todayTehran()} />}</>
+}
+function Pages({ projectId, sub, onGo }: { projectId: string; sub: string; onGo: (tab: string) => void }) {
   const stream = useEngStream()
   const bd = useBdStore()
   useEffect(() => { if (stream === 'basic') void useBdStore.getState().load(projectId) }, [stream, projectId])

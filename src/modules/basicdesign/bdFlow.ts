@@ -3,6 +3,8 @@
  * transmittals the design consultant issues from it. The steps themselves are database functions (execution/074); this
  * holds the shapes and the small rules the pages share.
  */
+import type { Answer, CStatus, Geom, Kind, Priority, Shape } from './review/reviewCore'
+import type { Lang } from './review/faText'
 import type { EngCycleResult, EngCycleRow, EngDocRow } from '../execution/epcTypes'
 
 export interface LogEntry { at: string; name: string; act: string; note: string }
@@ -29,7 +31,15 @@ export const sumWeight = (items: { weight: number }[]) => Math.round(items.reduc
 // ── transmittals
 export type BdMode = 'status' | 'comments'
 export interface BdTransmittal { id: string; no: number; code: string; subject: string; note: string; mode: BdMode; status: 'issued' | 'received' | 'refused' | 'withdrawn'; issuedOn: string; receivedOn: string | null; reason: string; log: LogEntry[] }
-export interface BdComment { id: string; cycleId: string; parentId: string | null; side: 'employer' | 'designer'; body: string; filePath: string | null; fileName: string | null; author: string | null; authorName: string; createdAt: string }
+export interface BdComment {
+  id: string; cycleId: string; docId: string; parentId: string | null; side: 'employer' | 'designer'; body: string; filePath: string | null; fileName: string | null; author: string | null; authorName: string; createdAt: string
+  /** its official number, given when it is sent to the designer; page null = about the whole document */
+  no: number | null; status: CStatus; sentAt: string | null; page: number | null; shape: Shape | null; geom: Geom | null; quote: string
+  topic: string; discipline: string; kind: Kind; mandatory: boolean; priority: Priority; lang: Lang; stdRef: string; ownerName: string; dueOn: string | null
+  mergedInto: string | null; conflictsWith: string | null; answerAct: Answer | null; answeredAt: string | null; closedAt: string | null; closedByName: string; waiveReason: string
+}
+/** an expert asked to comment on one submission */
+export interface BdReviewer { id: string; cycleId: string; userId: string; userName: string; discipline: string; dueOn: string | null; doneAt: string | null; note: string }
 export interface TrRow { doc: EngDocRow; cycle: EngCycleRow }
 export function rowsOf(id: string, docs: EngDocRow[]): TrRow[] {
   return docs.flatMap((doc) => doc.cycles.filter((c) => c.transmittalId === id).map((cycle) => ({ doc, cycle }))).sort((a, b) => (a.doc.docNo < b.doc.docNo ? -1 : 1))
