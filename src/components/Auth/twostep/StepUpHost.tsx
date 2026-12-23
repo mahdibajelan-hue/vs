@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2, PenLine, X } from 'lucide-react'
-import { setSignGate } from '../../../lib/supabaseClient'
+import { ALWAYS_CODE, setSignGate } from '../../../lib/supabaseClient'
 import { myPolicy, totpFactor, type SecPolicy } from '../../../lib/twoStep'
 import { SecondStepForm, TotpSetup } from './TwoStep'
 import { finConfirm, finOpen, type FinAsk } from '../../../lib/esign'
@@ -11,7 +11,7 @@ import './twostep.css'
 const SIGN_FA: Record<string, string> = {
   ex_report_sign: 'امضای گزارش روزانه', ex_doc_sign: 'امضای سند گزارش', ex_person_sign: 'امضای فرم پرسنلی', ms_sign_form: 'امضای فرم مأموریت',
   ms_sign_step: 'امضای مرحلهٔ مأموریت', ofc_mn_sign: 'امضای صورتجلسه', mtl_req_sign: 'امضای حوالهٔ انبار', sv_sign: 'امضای گزارش ماهانهٔ نظارت',
-  wq_sign: 'امضای تفسیر جوش', wq_passport_sign: 'امضای شناسنامهٔ جوش', wq_capa_sign: 'امضای جلسهٔ اقدام اصلاحی',
+  wq_sign: 'امضای تفسیر جوش', wq_passport_sign: 'امضای شناسنامهٔ جوش', wq_capa_sign: 'امضای جلسهٔ اقدام اصلاحی', ex_bd_freeze_sign: 'امضای گواهی تثبیت طراحی پایه',
 }
 
 /**
@@ -33,7 +33,7 @@ export function StepUpHost() {
       // the policy is read at most every 20 seconds while signing several things in a row
       if (!cache.current || Date.now() - cache.current.at > 20_000) cache.current = { at: Date.now(), policy: await myPolicy() }
       const policy = cache.current.policy
-      if (!policy || !policy.sign_2fa || policy.sign_ok) return true
+      if (!policy || (policy.sign_2fa ? policy.sign_ok : !ALWAYS_CODE.has(fn))) return true
       const f = await totpFactor().catch(() => null)
       return new Promise<boolean>((resolve) => {
         done.current = (ok) => { cache.current = null; resolve(ok) }

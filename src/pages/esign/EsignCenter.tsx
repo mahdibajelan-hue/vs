@@ -100,7 +100,7 @@ function DocSheet({ id, onClose, onChanged }: { id: string; onClose: () => void;
   /** a file the server makes: saved (ZIP) or opened (PDF) */
   const zip = async () => { if (!d) return; setBusy(true); setErr(''); try { const a = Object.assign(window.document.createElement('a'), { href: URL.createObjectURL(await dossier(id)), download: `dossier-${d.document.code}.zip` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) } }
   const paper = async () => { const w = window.open('', '_blank'); setBusy(true); setErr(''); try { const u = await sealedPdf(id); if (w) w.location.href = u; load() } catch (e) { w?.close(); setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) } }
-  const signed = !!d && ['signed', 'superseded', 'revoked'].includes(d.document.status), strict = ['payment_statement', 'change_request', 'minutes', 'work_quantity', 'authenticity_sheet'].includes(d?.document.doc_type ?? '')
+  const signed = !!d && ['signed', 'superseded', 'revoked'].includes(d.document.status), strict = ['payment_statement', 'change_request', 'minutes', 'work_quantity', 'authenticity_sheet', 'design_freeze'].includes(d?.document.doc_type ?? '')
   const doRevoke = async () => {
     if (!d || !rv || rv.trim().length < 5) return
     if (!window.confirm(`سند ${d.document.code} ابطال شود؟ این کار برگشت ندارد و در سوابق می‌ماند.`)) return

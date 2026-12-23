@@ -7,6 +7,7 @@ import { jalaliText } from '../execution/lib/periods'
 import { Section } from '../finance/components/fn'
 import { BasisDialog } from './BasisDialog'
 import { discOf } from './BdWorkList'
+import { FrozenMark } from './ValidityBits'
 import { useBdStore } from './useBdStore'
 import { approvedCycle, CAUSE_FA, coming, KIND_FA, OUTCOME_FA, stateOf, V_COLOR, V_FA, V_ORDER, type Cause, type ExtSource, type LogLine, type Outcome, type Reval, type SrcKind, type VState } from './validityCore'
 import './basicdesign.css'
@@ -36,7 +37,7 @@ export function BdValidityPage({ projectId, today }: { projectId: string; today:
         {!shown.length ? <p className="bd-wl-none">{rows.length ? 'مدرکی با این فیلتر نیست.' : 'هنوز مدرکی تأیید نهایی نشده است.'}</p> : <div className="bd-wl-wrap"><table className="bd-wl-t">
           <thead><tr><th>شماره</th><th className="w">عنوان</th><th title="Technical Validity Status">اعتبار فنی</th><th className="h" title="Document Approval Status">تأیید نهایی</th><th className="h">رشته</th><th title="مدارک و منابعی که این مدرک از آن‌ها گرفته شده">مراجع</th><th title="مدارکی که از این مدرک گرفته شده‌اند">وابسته‌ها</th><th /></tr></thead>
           <tbody>{shown.map(({ d, s }) => { const ok = approvedCycle(d); return (
-            <tr key={d.id} data-rec={d.id}><td className="code" dir="ltr">{d.docNo}</td><td className="w" title={d.title}>{d.critical && <b className="crit" title="بحرانی">●</b>}{d.title}</td>
+            <tr key={d.id} data-rec={d.id}><td className="code" dir="ltr">{d.docNo}</td><td className="w" title={d.title}><FrozenMark docId={d.id} />{d.critical && <b className="crit" title="بحرانی">●</b>}{d.title}</td>
               <td><span className="bd-st" style={{ ['--c' as string]: V_COLOR[s] }}>{V_FA[s]}</span></td><td className="h">{ok ? <>Rev {ok.rev} · {jalaliText(ok.resultOn!)}</> : 'Approved'}</td><td className="h">{discOf(d)}</td>
               <td>{v.basis.has(d.id) ? fa(v.links.filter((l) => l.docId === d.id).length) : '؟'}</td><td>{fa(v.links.filter((l) => l.sourceDoc === d.id).length)}</td>
               <td className="a"><button type="button" title="مراجع، وابسته‌ها و سوابق" aria-label={`جزئیات ${d.docNo}`} onClick={() => setOpen(d.id)}><Link2 size={14} /></button></td></tr>) })}</tbody></table></div>}

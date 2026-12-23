@@ -28,6 +28,7 @@ import { BdContractPage } from '../../basicdesign/BdContractPage'
 import { BdStatementsPage } from '../../basicdesign/BdStatementsPage'
 import { BdTransmittalsPage } from '../../basicdesign/BdTransmittalsPage'
 import { BdValidityPage } from '../../basicdesign/BdValidityPage'
+import { BdFreezePage } from '../../basicdesign/freeze/BdFreezePage'
 import { BdListBar } from '../../basicdesign/BdListBar'
 import { AfdLibrary } from '../components/AfdLibrary'
 import { LinkTemplates } from '../components/LinkTemplates'
@@ -67,6 +68,7 @@ function Pages({ projectId, sub, onGo }: { projectId: string; sub: string; onGo:
     if ((sub === 'contract' || sub === 'statements') && bd.error) return <Empty>{bd.error}</Empty>
     if (sub === 'transmittals') return bd.error ? <Empty>{bd.error}</Empty> : <BdTransmittalsPage projectId={projectId} today={m.today} onList={() => onGo('register')} />
     if (sub === 'validity') return bd.error ? <Empty>{bd.error}</Empty> : <BdValidityPage projectId={projectId} today={m.today} />
+    if (sub === 'freeze') return bd.error ? <Empty>{bd.error}</Empty> : <BdFreezePage projectId={projectId} today={m.today} onGo={onGo} />
     if (sub === 'contract') return <BdContractPage m={m} projectId={projectId} />
     if (sub === 'statements') return <BdStatementsPage projectId={projectId} today={m.today} onContract={() => onGo('contract')} />
   }

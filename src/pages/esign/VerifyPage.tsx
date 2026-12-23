@@ -11,8 +11,8 @@ import './esign.css'
 
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const when = (iso?: string | null) => (iso ? tehranDateTime(iso) : '—')
-const FACT_FA: Record<string, string> = { no: 'شماره', contract: 'شمارهٔ قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این صورت‌وضعیت', payable: 'خالص قابل پرداخت', amount: 'مبلغ مصوب', days: 'زمان مصوب', date: 'تاریخ', items: 'تعداد مصوبه‌ها', people: 'تعداد حاضران', rev: 'بازنگری', rows: 'تعداد ردیف‌ها', files: 'تعداد فایل‌ها' }
-const factText = (k: string, v: string) => (!v ? '—' : k === 'cutoff' || k === 'date' ? (/^\d{4}-\d\d-\d\d/.test(v) ? formatJalaliFa(v.slice(0, 10)) : fa(v)) : ['items', 'people', 'rows', 'files'].includes(k) ? fa(v) : k === 'this' || k === 'payable' ? `${Number(v).toLocaleString('fa-IR')} ریال` : k === 'amount' ? Number(v).toLocaleString('fa-IR') : k === 'days' ? `${fa(v)} روز` : v)
+const FACT_FA: Record<string, string> = { docs: 'تعداد مدارک', no: 'شماره', contract: 'شمارهٔ قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این صورت‌وضعیت', payable: 'خالص قابل پرداخت', amount: 'مبلغ مصوب', days: 'زمان مصوب', date: 'تاریخ', items: 'تعداد مصوبه‌ها', people: 'تعداد حاضران', rev: 'بازنگری', rows: 'تعداد ردیف‌ها', files: 'تعداد فایل‌ها' }
+const factText = (k: string, v: string) => (!v ? '—' : k === 'cutoff' || k === 'date' ? (/^\d{4}-\d\d-\d\d/.test(v) ? formatJalaliFa(v.slice(0, 10)) : fa(v)) : ['items', 'people', 'rows', 'files', 'docs'].includes(k) ? fa(v) : k === 'this' || k === 'payable' ? `${Number(v).toLocaleString('fa-IR')} ریال` : k === 'amount' ? Number(v).toLocaleString('fa-IR') : k === 'days' ? `${fa(v)} روز` : v)
 const STATE_FA: Record<string, string> = { pending: 'در انتظار', signed: 'امضا کرد', rejected: 'مخالفت کرد', skipped: 'امضا نکرد' }
 /** the system's public key as last seen here: a phone without a connection can still check a QR code */
 const KEY = 'farin.seal.key'
