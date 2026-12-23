@@ -1,3 +1,4 @@
+import { AppleKeyHelp } from '../../common/AppleKeyHelp'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Building2, Check, ChevronLeft, Fingerprint, IdCard, KeyRound, Landmark, Loader2, Lock, PenLine, ScrollText,
@@ -162,7 +163,7 @@ function RegisterDevice({ reload }: { reload: () => void }) {
   useEffect(() => { void deviceKeySupported().then(setOk) }, [])
   const run = async () => {
     setBusy(true); setMsg(null)
-    try { await registerDeviceKey(); reload() } catch (e) { setMsg(deviceKeyError(e)) } finally { setBusy(false) }
+    try { await registerDeviceKey(); reload() } catch (e) { setMsg(deviceKeyError(e, true)) } finally { setBusy(false) }
   }
   if (ok === false) return <em className="idl-wait" title="این دستگاه اثر انگشت، چهره یا قفل صفحه ندارد یا مرورگر آن را پشتیبانی نمی‌کند">این مرورگر پشتیبانی نمی‌کند؛ فرین را روی گوشی باز کنید</em>
   return (
@@ -172,6 +173,7 @@ function RegisterDevice({ reload }: { reload: () => void }) {
       </button>
       {!onPhoneNow() && <small>بلوتوث رایانه و گوشی روشن باشد؛ یا فرین را روی گوشی باز و همان‌جا ثبت کنید.</small>}
       {msg && <small className="idl-err" role="alert">{msg}</small>}
+      <AppleKeyHelp open={!!msg} />
     </span>
   )
 }

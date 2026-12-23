@@ -1,0 +1,3 @@
+.akh { max-width: 24rem; font-size: 12px; line-height: 1.9; text-align: start; }
+.akh summary { cursor: pointer; padding-block: .35rem; text-decoration: underline; text-underline-offset: 4px; }
+.akh p, .akh ol { margin: 0 0 .35rem; } .akh ol { padding-inline-start: 1.2rem; list-style: decimal; }

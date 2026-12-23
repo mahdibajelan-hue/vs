@@ -140,8 +140,9 @@ const DEV_ERR: Record<string, string> = {
   already_registered: 'این گوشی قبلاً ثبت شده است.',
   no_session: 'نشست شما شناخته نشد؛ یک بار خارج و دوباره وارد شوید.',
 }
-export function deviceKeyError(e: unknown): string {
+export function deviceKeyError(e: unknown, registering = false): string {
   const name = (e as { name?: string })?.name ?? ''
+  if (registering && name === 'NotAllowedError') return onPhoneNow() ? 'گوشی ثبت نشد: پنجرهٔ تأیید بسته شد یا زمانش گذشت.' : 'گوشی ثبت نشد. بلوتوث رایانه و گوشی روشن و گوشی به اینترنت وصل باشد؛ یا فرین را روی خود گوشی باز و همان‌جا ثبت کنید.'
   const msg = (e as Error)?.message ?? String(e)
   return DEV_ERR[name] ?? DEV_ERR[msg] ?? Object.entries(DEV_ERR).find(([k]) => msg.includes(k))?.[1] ?? 'ارتباط با سرور برای تأیید با گوشی برقرار نشد. اینترنت را بررسی کنید و دوباره بزنید.'
 }
