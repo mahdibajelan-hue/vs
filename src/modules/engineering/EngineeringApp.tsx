@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
-import { Gauge, Link2, ListChecks, Loader2, Printer, Ruler, Settings2, ShieldCheck, FileStack } from 'lucide-react'
+import { FileText, Gauge, Link2, ListChecks, Loader2, Printer, Receipt, Ruler, Settings2, ShieldCheck, FileStack } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -26,13 +26,16 @@ const LOOK: Record<EngStream, { title: string; eyebrow: string; accent: string; 
   detail: { title: 'پیشرفت مهندسی و آمادگی اجرا', eyebrow: 'Engineering Progress & Execution Readiness', accent: ENGINEERING_ACCENT, logo: 'linear-gradient(135deg, #818cf8, #6366f1 70%, #3730a3)', dash: 'داشبورد مهندسی', area: 'پایش مهندسی' },
   basic: { title: 'مدیریت طراحی پایه', eyebrow: 'Basic Design Management · AFD', accent: '#0d9488', logo: 'linear-gradient(135deg, #5eead4, #0d9488 70%, #115e59)', dash: 'داشبورد طراحی پایه', area: 'طراحی پایه' },
 }
-type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'reports' | 'settings'
-const NAV: { id: Tab; label: string; icon: LucideIcon; color: string }[] = [
+type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'contract' | 'statements' | 'reports' | 'settings'
+/** `only`: a section of one register — readiness for execution belongs to detailed engineering, the consultant's contract to basic design */
+const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: EngStream }[] = [
   { id: 'dash', label: 'داشبورد مهندسی', icon: Gauge, color: '#6366f1' },
   { id: 'my', label: 'کارهای من', icon: ListChecks, color: '#ec4899' },
   { id: 'register', label: 'فهرست مدارک', icon: FileStack, color: '#0ea5e9' },
-  { id: 'links', label: 'ارتباط مدارک و فعالیت‌ها', icon: Link2, color: '#14b8a6' },
-  { id: 'impact', label: 'آمادگی و اثر تأخیر', icon: ShieldCheck, color: '#f97316' },
+  { id: 'links', label: 'ارتباط مدارک و فعالیت‌ها', icon: Link2, color: '#14b8a6', only: 'detail' },
+  { id: 'impact', label: 'آمادگی و اثر تأخیر', icon: ShieldCheck, color: '#f97316', only: 'detail' },
+  { id: 'contract', label: 'قرارداد', icon: FileText, color: '#14b8a6', only: 'basic' },
+  { id: 'statements', label: 'صورت‌وضعیت', icon: Receipt, color: '#f97316', only: 'basic' },
   { id: 'reports', label: 'گزارش‌های مهندسی', icon: Printer, color: '#22c55e' },
   { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#94a3b8' },
 ]
@@ -51,7 +54,8 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
   const exLoaded = useExecutionStore((s) => s.loaded)
   const fetchEx = useExecutionStore((s) => s.fetchAll)
   const contextProjectId = useProjectContextStore((s) => s.projectId)
-  const [tab, setTab] = useRemembered<Tab>('tab', 'dash', (v) => typeof v === 'string' && NAV.some((x) => x.id === v), 'tab')
+  const nav = NAV.filter((x) => !x.only || x.only === stream)
+  const [tab, setTab] = useRemembered<Tab>('tab', 'dash', (v) => typeof v === 'string' && nav.some((x) => x.id === v), 'tab')
   const [projectId, setProjectId] = useRemembered<string | null>('projectId', null, (v) => v === null || typeof v === 'string', 'p')
   const [locked, setLocked] = useState(false)
 
@@ -97,7 +101,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
           </div>
         </div>
         <NavScroller label="بخش‌های پایش مهندسی"><nav className="im-nav" role="tablist" aria-label="بخش‌های پایش مهندسی">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <button key={n.id} role="tab" aria-selected={tab === n.id} className="im-nav-tab" style={{ ['--c' as string]: n.color }} onClick={() => setTab(n.id)}><n.icon size={15} aria-hidden />{n.id === 'dash' ? look.dash : n.label}{n.id === 'my' && myCount > 0 && <em className="im-nav-badge" style={{ fontStyle: 'normal', marginInlineStart: 4, background: '#ef4444', color: '#fff', borderRadius: 99, padding: '0 6px', fontSize: 10.5 }}>{myCount.toLocaleString('fa-IR')}</em>}</button>
           ))}
         </nav></NavScroller>
@@ -113,7 +117,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
           <div className="im-page"><div className="im-card im-empty">{projects.length === 0 ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'یک پروژه را از بالای صفحه انتخاب کنید.'}</div></div>
         ) : (
           <div className="im-page" key={`${tab}:${projectId}`}>
-            <ErrorBoundary area={look.area}><Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}><EngStreamCtx.Provider value={stream}><EngPage projectId={projectId} sub={tab} /></EngStreamCtx.Provider></Suspense></ErrorBoundary>
+            <ErrorBoundary area={look.area}><Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}><EngStreamCtx.Provider value={stream}><EngPage projectId={projectId} sub={tab} onGo={(t) => setTab(t as Tab)} /></EngStreamCtx.Provider></Suspense></ErrorBoundary>
           </div>
         )}
       </main>

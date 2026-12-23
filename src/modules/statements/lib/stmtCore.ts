@@ -48,9 +48,7 @@ export interface Built { lines: GenLine[]; warnings: string[] }
 const line = (x: Omit<GenLine, 'cumAmount' | 'prevAmount' | 'edited' | 'note'>): GenLine => ({ ...x, cumAmount: x.sysCumAmount, prevAmount: 0, edited: false, note: '' })
 
 // ── E: documents × reached stages ─────────────────────────────────────────────────────────────────────────────
-export interface EngDoc { id: string; docNo: string; title: string; discipline: string; status: string; price: number; actualPrepared: string | null; actualApproved: string | null; contract: string
-  /** basic design: final approval is paid only once the AFD copy is in the register — the date it was uploaded (null: not yet) */
-  afdRequired?: boolean; afdOn?: string | null }
+export interface EngDoc { id: string; docNo: string; title: string; discipline: string; status: string; price: number; actualPrepared: string | null; actualApproved: string | null; contract: string }
 export interface EngStep { key: 'prepared' | 'approved'; label: string; pct: number }
 export const DEFAULT_ENG_SPLIT: EngStep[] = [{ key: 'prepared', label: 'ارسال اولیه (IFR)', pct: 60 }, { key: 'approved', label: 'تأیید نهایی (AFC)', pct: 40 }]
 /** documents of the contract (tagged with its number, or untagged) — superseded revisions are not paid again */
@@ -58,13 +56,11 @@ export function buildE(docs: EngDoc[], split: EngStep[], to: string, contractNo:
   const warnings: string[] = []
   const mine = docs.filter((d) => d.status !== 'superseded' && (!contractNo || !d.contract || d.contract === contractNo))
   const unpriced = mine.filter((d) => !(d.price > 0)).length
-  const noAfd = mine.filter((d) => d.price > 0 && d.afdRequired && !!d.actualApproved && d.actualApproved <= to && !(d.afdOn && d.afdOn <= to)).length
-  if (noAfd) warnings.push(`${noAfd.toLocaleString('fa-IR')} مدرک طراحی پایه تأیید نهایی شده ولی نسخهٔ AFD آن تا پایان دوره بارگذاری نشده؛ مرحلهٔ تأیید آن پرداخت نشد.`)
   if (unpriced) warnings.push(`${unpriced.toLocaleString('fa-IR')} مدرک قیمت ندارد و در صورت‌وضعیت نیامده است (قیمت را در فهرست مدارک ماژول مهندسی وارد کنید).`)
   const sum = split.reduce((s, x) => s + x.pct, 0)
   if (Math.abs(sum - 100) > 0.01) warnings.push(`جمع درصد مراحل مدارک ${sum.toLocaleString('fa-IR')}٪ است، نه ۱۰۰٪.`)
   const lines = mine.filter((d) => d.price > 0).map((d) => {
-    const approved = !!d.actualApproved && d.actualApproved <= to && (!d.afdRequired || (!!d.afdOn && d.afdOn <= to))
+    const approved = !!d.actualApproved && d.actualApproved <= to
     const prepared = approved || (!!d.actualPrepared && d.actualPrepared <= to)
     const stages = split.map((s) => { const reached = s.key === 'approved' ? approved : prepared; return { key: s.key, label: s.label, pct: s.pct, reached, date: s.key === 'approved' ? d.actualApproved : d.actualPrepared } })
     const pct = stages.filter((s) => s.reached).reduce((a, s) => a + s.pct, 0)

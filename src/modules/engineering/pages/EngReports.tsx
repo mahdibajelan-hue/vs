@@ -2,7 +2,8 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BarChart3, ClipboardList, FileSpreadsheet, Hourglass, MessageSquareWarning, PenLine, Printer } from 'lucide-react'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
-import { useStreamDocs } from '../lib/stream'
+import { useEngStream, useStreamDocs } from '../lib/stream'
+import { useBdStore } from '../../basicdesign/useBdStore'
 import { canonDiscipline } from '../lib/disciplines'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { creditAt } from '../../execution/lib/engine/engineering'
@@ -74,7 +75,10 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
   const discs = useMemo(() => [...new Set(rows.map(discOf))].sort((a, b) => a.localeCompare(b)), [rows])
   const shown = useMemo(() => (disc ? rows.filter((r) => discOf(r) === disc) : rows), [rows, disc])
   const credit = (x: EngDocRow, t: string) => { const e = m.docById.get(x.id); return e ? creditAt(e, t, m.rules.credits) : 0 }
-  const total = (settings.engAmount ?? 0) > 0 ? (settings.engAmount as number) : rows.reduce((a, x) => a + x.price, 0)
+  const stream = useEngStream()
+  const contractAmount = useBdStore((s) => s.contract?.amount ?? 0)
+  const amount = stream === 'basic' ? contractAmount : settings.engAmount ?? 0
+  const total = amount > 0 ? amount : rows.reduce((a, x) => a + x.price, 0)
   // amounts are shares of the whole project's live weight, also when a discipline is filtered
   const allW = rows.filter((x) => x.status !== 'superseded').reduce((a, x) => a + x.weight, 0)
   const shownW = shown.filter((x) => x.status !== 'superseded').reduce((a, x) => a + x.weight, 0)

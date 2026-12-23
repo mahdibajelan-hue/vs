@@ -4,8 +4,9 @@ import { engProgress, forecastEngCurve } from '../../execution/lib/engine/engine
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { EngCurve, CURVE_COLORS, ENG_FC_CSS } from '../components/EngCurve'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
-import { useStreamDocs } from '../lib/stream'
-import { ENG_STATUS_LABEL_FA } from '../../execution/epcTypes'
+import { useEngStream, useStreamDocs } from '../lib/stream'
+import { useBdStore } from '../../basicdesign/useBdStore'
+import { ENG_STATUS_LABEL_FA, needsAfd } from '../../execution/epcTypes'
 import { Chip, DataTable, KpiCard, Section, type Col } from '../../finance/components/fn'
 import { Donut, HBars, PB, Ring, Tile } from '../../finance/components/charts'
 import { Empty, fa, pct } from '../../execution/components/common'
@@ -19,6 +20,8 @@ const num = (v: number) => fa(v, 0)
 export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
   const { eng } = m
   const rows = useStreamDocs().filter((x) => x.projectId === projectId)
+  const basic = useEngStream() === 'basic'
+  const contract = useBdStore((s) => s.contract), statements = useBdStore((s) => s.statements)
   const { lens, setLens, canSwitch, real } = useLens(projectId)
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId) ?? null)
   const fcRaw = useMemo(() => forecastEngCurve(m.engDocs, m.today, m.rules), [m.engDocs, m.today, m.rules])
@@ -52,11 +55,17 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
   const typeBars = Object.entries(live.reduce<Record<string, { n: number; done: number }>>((a, x) => { const k = x.category || '—'; const e = a[k] ?? { n: 0, done: 0 }; e.n++; if (x.status === 'approved' || x.status === 'restricted') e.done++; a[k] = e; return a }, {})).sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([k, v]) => ({ name: `${k} (${fa(v.n)})`, value: v.n ? v.done / v.n * 100 : 0, color: PB.teal }))
   const impacted = [...eng.notReady].sort((a, b) => b.remaining - a.remaining).slice(0, 8)
 
+  // basic design has no execution readiness: the AFD copies and the consultant's payment take that place
+  const okDocs = live.filter((x) => x.status === 'approved'), noAfd = okDocs.filter(needsAfd).length
+  const money = contract?.amount ? contract.amount * pr.actualScore : 0, paid = statements.find((x) => x.status === 'approved')?.totals.cum ?? 0
+  const bn = (v: number) => `${fa(v / 1e9, 2)} میلیارد ریال`
+  const afdKpi = <KpiCard key="c" i={2} label="منتظر بارگذاری AFD" value={fa(noAfd)} tone={noAfd ? 'bad' : 'good'} sub="تأیید نهایی شده، بدون نسخهٔ مهرشده" />
+  const moneyKpi = <KpiCard key="d" i={3} label="آمادهٔ صورت‌وضعیت بعدی" value={contract?.amount ? bn(money - paid) : '—'} sub={contract?.amount ? `تأییدشدهٔ قبلی ${bn(paid)}` : 'مبلغ قرارداد ثبت نشده'} />
   const kpiRole = (l: EngLens) => {
     if (l === 'contractor') return [
       <KpiCard key="a" i={0} label="با پیمانکار / طراح" value={fa(courts.contractor.n)} sub={`${pct(courts.contractor.w / totalW, 0)} وزن`} tone={courts.contractor.n ? 'warn' : 'good'} />,
       <KpiCard key="b" i={1} label="معوق تهیه" value={fa(byCourtOverdue('contractor'))} tone={byCourtOverdue('contractor') ? 'bad' : 'good'} sub="از موعد برنامه‌ای گذشته" />,
-      <KpiCard key="c" i={2} label="مسدودکنندهٔ اجرا" value={fa(blocking.size)} tone={blocking.size ? 'bad' : 'good'} sub="مدرک مانع شروع/ادامهٔ فعالیت" />,
+      basic ? afdKpi : <KpiCard key="c" i={2} label="مسدودکنندهٔ اجرا" value={fa(blocking.size)} tone={blocking.size ? 'bad' : 'good'} sub="مدرک مانع شروع/ادامهٔ فعالیت" />,
       <KpiCard key="d" i={3} label="برگشتی از مشاور" value={fa(live.filter((x) => x.status === 'in_preparation' && x.actualPrepared).length)} sub="در حال اصلاح" />,
     ]
     if (l === 'consultant') return [
@@ -69,13 +78,13 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
       <KpiCard key="a" i={0} label="تأییدشده" value={fa(courts.done.n)} tone="good" sub={`${pct(courts.done.w / totalW, 0)} وزن`} />,
       <KpiCard key="b" i={1} label="در بررسی مشاور" value={fa(courts.consultant.n)} tone={courts.consultant.n ? 'warn' : 'good'} sub={`${pct(courts.consultant.w / totalW, 0)} وزن`} />,
       <KpiCard key="c" i={2} label="با پیمانکار" value={fa(courts.contractor.n)} sub="در حال تهیه" />,
-      <KpiCard key="d" i={3} label="بیشترین اثر بر تکمیل" value={eng.slipMax == null ? 'نامشخص' : `${fa(eng.slipMax)} روز`} tone={eng.slipMax ? 'bad' : 'neutral'} />,
+      basic ? moneyKpi : <KpiCard key="d" i={3} label="بیشترین اثر بر تکمیل" value={eng.slipMax == null ? 'نامشخص' : `${fa(eng.slipMax)} روز`} tone={eng.slipMax ? 'bad' : 'neutral'} />,
     ]
     return [
       <KpiCard key="a" i={0} label="پایان پیش‌بینی مهندسی" value={fc ? jalaliText(fc.endDate) : '—'} tone={fc && (fc.slipDays ?? 0) > 0 ? 'bad' : 'neutral'} sub={fc ? (fc.slipDays == null ? 'تاریخ برنامه‌ای پایان ثبت نشده' : fc.slipDays > 0 ? `${fa(fc.slipDays)} روز دیرتر از برنامه` : fc.slipDays < 0 ? `${fa(-fc.slipDays)} روز زودتر از برنامه` : 'مطابق برنامه') : 'reason' in fcRaw ? fcRaw.reason : ''} />,
       <KpiCard key="b" i={1} label="مدارک بحرانی باز" value={fa(eng.criticalOpen.length)} tone={eng.criticalOpen.some((c) => c.fc.overdue) ? 'bad' : 'neutral'} sub={`${fa(eng.criticalOpen.filter((c) => c.fc.overdue).length)} عقب‌افتاده`} />,
-      <KpiCard key="c" i={2} label="فعالیت غیرآمادهٔ اجرا" value={fa(eng.notReady.length)} tone={eng.notReady.length ? 'bad' : 'good'} />,
-      <KpiCard key="d" i={3} label="بیشترین اثر بر تکمیل" value={eng.slipMax == null ? 'نامشخص' : `${fa(eng.slipMax)} روز`} tone={eng.slipMax ? 'bad' : 'neutral'} />,
+      basic ? afdKpi : <KpiCard key="c" i={2} label="فعالیت غیرآمادهٔ اجرا" value={fa(eng.notReady.length)} tone={eng.notReady.length ? 'bad' : 'good'} />,
+      basic ? moneyKpi : <KpiCard key="d" i={3} label="بیشترین اثر بر تکمیل" value={eng.slipMax == null ? 'نامشخص' : `${fa(eng.slipMax)} روز`} tone={eng.slipMax ? 'bad' : 'neutral'} />,
     ]
   }
 
@@ -96,7 +105,8 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
         <KpiCard i={0} label="امتیاز پیشرفت وزنی مهندسی" value={pct(pr.actualScore, 1)} tone={pr.actualScore + 0.03 >= pr.plannedScore ? 'good' : 'warn'} sub={`برنامه ${pct(pr.plannedScore, 1)}`} spark={sparkA} sparkColor={PB.teal} />
         <KpiCard i={1} label="پیشرفت تهیه" value={pct(pr.actualPrepared, 1)} sub={`برنامه ${pct(pr.plannedPrepared, 1)}`} spark={curve.filter((c) => c.date <= today).map((c) => c.registered * 100)} sparkColor={PB.blue} />
         <KpiCard i={2} label="پیشرفت تأیید" value={pct(pr.actualApproved, 1)} sub={`برنامه ${pct(pr.plannedApproved, 1)}`} />
-        <KpiCard i={3} label="آمادهٔ اجرا" value={pct(pr.ready, 1)} sub="تأییدشدهٔ کامل + سهم تأیید با محدودیت" />
+        {basic ? <KpiCard i={3} label="نسخهٔ AFD" value={`${fa(okDocs.length - noAfd)} از ${fa(okDocs.length)}`} sub="مدارک تأیید نهایی که AFD دارند" tone={noAfd ? 'warn' : 'good'} />
+          : <KpiCard i={3} label="آمادهٔ اجرا" value={pct(pr.ready, 1)} sub="تأییدشدهٔ کامل + سهم تأیید با محدودیت" />}
       </div>
       <div className="fn-kpis">{kpiRole(lens)}</div>
       <div className="fn-tiles">
@@ -105,28 +115,28 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
           <style>{ENG_FC_CSS}</style>
           <div className="eng-fc">
             <div style={{ ['--c' as string]: CURVE_COLORS.forecast }}><small>پایان پیش‌بینی مهندسی</small><b>{fc ? jalaliText(fc.endDate) : '—'}</b><span>{fc ? (fc.plannedEnd ? `برنامه: ${jalaliText(fc.plannedEnd)}${fc.slipDays ? ` · ${fc.slipDays > 0 ? `${fa(fc.slipDays)} روز تأخیر` : `${fa(-fc.slipDays)} روز زودتر`}` : ''}` : 'تاریخ برنامه‌ای پایان ثبت نشده') : ('reason' in fcRaw ? fcRaw.reason : '')}</span></div>
-            <div style={{ ['--c' as string]: '#ef4444' }}><small>پایان پیش‌بینی پروژه</small><b>{projFc ? jalaliText(projFc) : '—'}</b><span>{!projEnd ? 'تاریخ پایان قراردادی پروژه در داده‌های پایه ثبت نشده' : !fc ? 'پیش‌بینی مهندسی در دسترس نیست' : `پایان قراردادی ${jalaliText(projEnd)}${(fc.slipDays ?? 0) > 0 ? ` + ${fa(fc.slipDays as number)} روز تأخیر مهندسی` : ' (تأخیر مهندسی ندارد)'}`}</span></div>
+            {!basic && <div style={{ ['--c' as string]: '#ef4444' }}><small>پایان پیش‌بینی پروژه</small><b>{projFc ? jalaliText(projFc) : '—'}</b><span>{!projEnd ? 'تاریخ پایان قراردادی پروژه در داده‌های پایه ثبت نشده' : !fc ? 'پیش‌بینی مهندسی در دسترس نیست' : `پایان قراردادی ${jalaliText(projEnd)}${(fc.slipDays ?? 0) > 0 ? ` + ${fa(fc.slipDays as number)} روز تأخیر مهندسی` : ' (تأخیر مهندسی ندارد)'}`}</span></div>}
             <div style={{ ['--c' as string]: CURVE_COLORS.actual }}><small>نرخ تولید مدارک</small><b>{fc ? `${fa(fc.productionSharePerWeek * 100, 1)}٪ در هفته` : '—'}</b><span>{fc ? `از وزن کل مدارک · فاصلهٔ ارسال تا تأیید نهایی ${fa(fc.turnaroundDays)} روز` : ''}</span></div>
           </div>
-          {fc && <p className="im-helper" style={{ margin: '6px 4px 0', lineHeight: 1.9 }}>مبنای پیش‌بینی: {fc.basis.join('؛ ').replace(/\d/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[+x])}. پایان پروژه با فرض این برآورد شده است که تأخیر مهندسی به همان اندازه به پایان پروژه منتقل شود (مهندسی روی مسیر بحرانی). اگر بخشی از آن با شناوری یا موازی‌کاری جبران شود، تأخیر پروژه کمتر خواهد بود.</p>}
+          {fc && <p className="im-helper" style={{ margin: '6px 4px 0', lineHeight: 1.9 }}>مبنای پیش‌بینی: {fc.basis.join('؛ ').replace(/\d/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[+x])}.{basic ? '' : ' پایان پروژه با فرض این برآورد شده است که تأخیر مهندسی به همان اندازه به پایان پروژه منتقل شود (مهندسی روی مسیر بحرانی). اگر بخشی از آن با شناوری یا موازی‌کاری جبران شود، تأخیر پروژه کمتر خواهد بود.'}</p>}
         </Tile>
         <Tile title="توپ دست کیست؟" hint="سهم وزنی مدارک باز نزد هر طرف"><Donut data={donut} fmt={(v) => `${fa(v, 1)}٪`} center={{ v: fa(live.length), l: 'مدرک فعال' }} /></Tile>
         <Tile title="قیف وضعیت مدارک" hint="سهم وزنی در هر وضعیت"><HBars data={statusFunnel} fmt={(v) => `${fa(v, 1)}٪`} /></Tile>
-        <Tile title="مراحل پروژه" hint="طراحی تفصیلی (DP1) و مهندسی تدارکات (PP1)">
+        {!basic && <Tile title="مراحل پروژه" hint="طراحی تفصیلی (DP1) و مهندسی تدارکات (PP1)">
           <div style={{ display: 'flex', gap: 14, justifyContent: 'space-around', flexWrap: 'wrap', padding: '6px 0' }}>
             <Ring pct={dp ? dp.actualScore * 100 : null} color={PB.teal} label="طراحی تفصیلی" />
             <Ring pct={pp ? pp.actualScore * 100 : null} color={PB.violet} label="مهندسی تدارکات" />
             <Ring pct={pr.ready * 100} color={PB.green} label="آمادهٔ اجرا" />
           </div>
-        </Tile>
+        </Tile>}
         <Tile title="سن تأخیر مدارک معوق" hint={`${fa(overdueRows.length)} مدرک از موعد گذشته`}><HBars data={aging} fmt={num} /></Tile>
         <Tile title="تکمیل بر حسب نوع مدرک" hint="درصد تأییدشده از هر نوع (تعداد در پرانتز)"><HBars data={typeBars} fmt={(v) => `${fa(v, 0)}٪`} /></Tile>
         <Tile title="پیشرفت وزنی به‌تفکیک رشته" hint="سبز: مطابق برنامه · زرد: کمی عقب · قرمز: عقب" span={3}><HBars data={disc} fmt={(v) => `${fa(v, 1)}٪`} h={Math.max(160, disc.length * 34 + 20)} /></Tile>
       </div>
-      <Section title={lens === 'manager' ? 'مدارک معوق (همهٔ طرف‌ها)' : `مدارک معوق نزد ${lens === 'employer' ? 'مشاور' : COURT_LABEL_FA[lens]}`} hint="مدارک مانع اجرا و بحرانی در صدر" flush>
+      <Section title={lens === 'manager' ? 'مدارک معوق (همهٔ طرف‌ها)' : `مدارک معوق نزد ${lens === 'employer' ? 'مشاور' : COURT_LABEL_FA[lens]}`} hint={basic ? 'بیشترین تأخیر در صدر' : 'مدارک مانع اجرا و بحرانی در صدر'} flush>
         <DataTable cols={lateCols} rows={top} rowKey={(x) => x.r.id} empty="مدرک معوقی نزد این نقش نیست." />
       </Section>
-      {impacted.length > 0 && (
+      {!basic && impacted.length > 0 && (
         <Section title="فعالیت‌های غیرآمادهٔ اجرا به‌دلیل مدارک" hint="بیشترین مقدار باقی‌مانده" flush>
           <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}><table className="ex-lines"><thead><tr><th>فعالیت</th><th>دلیل</th></tr></thead>
             <tbody>{impacted.map((i) => <tr key={i.activityId}><td style={{ maxWidth: 360, whiteSpace: 'normal' }}>{m.ex.actById.get(i.activityId)?.title ?? '—'}</td><td className="sub" style={{ whiteSpace: 'normal' }}>{i.exec.reasons.join('؛ ')}</td></tr>)}</tbody></table></div>

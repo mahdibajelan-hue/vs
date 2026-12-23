@@ -22,6 +22,10 @@ import { readSheetRows } from '../lib/readRows'
 import { COURT_LABEL_FA, courtOf } from '../lib/roles'
 import { canonDiscipline } from '../lib/disciplines'
 import { DocTable } from '../components/DocTable'
+import { useBdStore } from '../../basicdesign/useBdStore'
+import { DEFAULT_CREDITS } from '../../basicdesign/bdCore'
+import { BdContractPage } from '../../basicdesign/BdContractPage'
+import { BdStatementsPage } from '../../basicdesign/BdStatementsPage'
 import { AfdLibrary } from '../components/AfdLibrary'
 import { LinkTemplates } from '../components/LinkTemplates'
 import { useLens } from '../components/LensBar'
@@ -33,11 +37,23 @@ const READY_TONE = { ready: 'good', ready_with_restrictions: 'warn', not_ready: 
 const d = (x: string | null) => (x ? jalaliText(x) : '—')
 
 /** Engineering progress & execution readiness. Scope: register, dates, weights, links to activities, readiness and schedule impact — no files, revisions or correspondence. */
-export function EngPage(p: { projectId: string; sub: string }) { return <EpcGate><Inner {...p} /></EpcGate> }
-function Inner({ projectId, sub }: { projectId: string; sub: string }) {
+export function EngPage(p: { projectId: string; sub: string; onGo: (tab: string) => void }) { return <EpcGate><Inner {...p} /></EpcGate> }
+function Inner({ projectId, sub, onGo }: { projectId: string; sub: string; onGo: (tab: string) => void }) {
   const stream = useEngStream()
-  const m = useEpcModel(projectId, stream)
+  const bd = useBdStore()
+  useEffect(() => { if (stream === 'basic') void useBdStore.getState().load(projectId) }, [stream, projectId])
+  const epcLoaded = useEpcStore((s) => s.loaded)
+  // the amounts are read together with the register: never a contract over a half-loaded list
+  const bdReady = bd.projectId === projectId && bd.loaded && epcLoaded
+  // basic design: the stage weights are the ones of the consultant's contract, never those of detailed engineering
+  const m = useEpcModel(projectId, stream, stream === 'basic' ? (bdReady && bd.contract?.credits) || DEFAULT_CREDITS : undefined)
   const can = useExecutionStore((s) => s.can(projectId, 'edit_activities'))
+  if (stream === 'basic') {
+    if (!bdReady) return <div className="im-skeleton" style={{ height: 240 }} />
+    if ((sub === 'contract' || sub === 'statements') && bd.error) return <Empty>{bd.error}</Empty>
+    if (sub === 'contract') return <BdContractPage m={m} projectId={projectId} />
+    if (sub === 'statements') return <BdStatementsPage projectId={projectId} today={m.today} onContract={() => onGo('contract')} />
+  }
   if (sub === 'register') return <Register m={m} projectId={projectId} can={can} />
   if (sub === 'links') return <Links m={m} projectId={projectId} can={can} />
   if (sub === 'impact') return <ImpactView m={m} projectId={projectId} />
@@ -59,7 +75,8 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
   const ref = useRef<HTMLInputElement>(null)
   const ex = useExecutionStore()
   const { lens } = useLens(projectId)
-  const settingsAmount = ex.settings(projectId).engAmount ?? 0
+  const contract = useBdStore((s) => s.contract)
+  const settingsAmount = stream === 'basic' ? contract?.amount ?? 0 : ex.settings(projectId).engAmount ?? 0
   const sumPrice = docs.reduce((a, x) => a + x.price, 0)
   const total = settingsAmount > 0 ? settingsAmount : sumPrice
   const [msg, setMsg] = useState('')
@@ -121,7 +138,7 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
       )}
       {msg && <div className="im-card" style={{ padding: 10 }}>{msg}</div>}
       {panel === 'amount' && <div className="im-card" style={{ padding: 10, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <label className="ex-lab">مبلغ کل مهندسی (ریال)<NumInput value={settingsAmount} label="مبلغ کل مهندسی" decimals={0} onCommit={(n) => can && void ex.saveSettings(projectId, { engAmount: n })} /></label>
+        {stream === 'basic' ? <span>مبلغ قرارداد طراحی پایه: <b>{settingsAmount > 0 ? `${fa(settingsAmount)} ریال` : 'ثبت نشده'}</b> — در بخش «قرارداد» وارد می‌شود.</span> : <label className="ex-lab">مبلغ کل مهندسی (ریال)<NumInput value={settingsAmount} label="مبلغ کل مهندسی" decimals={0} onCommit={(n) => can && void ex.saveSettings(projectId, { engAmount: n })} /></label>}
         <span className="im-helper" style={{ margin: 0 }}>هزینهٔ هر مدرک = سهم وزن آن از مبلغ کل{settingsAmount > 0 ? '' : sumPrice > 0 ? ' (مبلغ کل از جمع مبلغ مدارک MDL برداشته شد)' : ' — برای نمایش هزینه، مبلغ را وارد کنید'}.</span>
       </div>}
       {panel === 'filter' && <div className="mt-filters" style={{ flexWrap: 'wrap' }}>

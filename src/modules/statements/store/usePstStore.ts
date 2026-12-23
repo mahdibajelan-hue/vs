@@ -77,13 +77,12 @@ export const usePstStore = create<State>()((set, get) => {
   /** everything each part needs, read from the source modules at the period end */
   const sourceE = async (pid: string, cfg: Cfg, c: Contract, p: Period): Promise<Built> => {
     const base = 'id, doc_no, title, discipline, status, price, actual_prepared, actual_approved, contract'
-    // with the basic-design register (execution/072): the stream and the AFD copies; without it, the plain register
-    let res: { data: unknown[] | null; error: { message: string } | null } = await supabase.from('ex_eng_docs').select(`${base}, stream, ex_eng_afd(uploaded_at, voided_at)`).eq('project_id', pid)
-    if (res.error && /stream|ex_eng_afd|relationship|schema cache/i.test(res.error.message)) res = await supabase.from('ex_eng_docs').select(base).eq('project_id', pid)
+    // detailed engineering only: basic design is paid through its own contract and statements («مدیریت طراحی پایه»)
+    let res: { data: unknown[] | null; error: { message: string } | null } = await supabase.from('ex_eng_docs').select(base).eq('project_id', pid).eq('stream', 'detail')
+    if (res.error && /stream|schema cache/i.test(res.error.message)) res = await supabase.from('ex_eng_docs').select(base).eq('project_id', pid)
     const { data, error } = res
     if (error) throw error
-    const afdOn = (r: Row) => ((r.ex_eng_afd ?? []) as Row[]).filter((a) => !a.voided_at).map((a) => String(a.uploaded_at).slice(0, 10)).sort()[0] ?? null
-    const docs = ((data ?? []) as Row[]).map((r) => ({ id: r.id, docNo: r.doc_no ?? '', title: r.title ?? '', discipline: r.discipline ?? '', status: r.status ?? '', price: n(r.price), actualPrepared: r.actual_prepared, actualApproved: r.actual_approved, contract: r.contract ?? '', afdRequired: r.stream === 'basic', afdOn: afdOn(r) }))
+    const docs = ((data ?? []) as Row[]).map((r) => ({ id: r.id, docNo: r.doc_no ?? '', title: r.title ?? '', discipline: r.discipline ?? '', status: r.status ?? '', price: n(r.price), actualPrepared: r.actual_prepared, actualApproved: r.actual_approved, contract: r.contract ?? '' }))
     return buildE(docs, cfg.engSplit, p.to, cfg.eDocContract || c.no)
   }
   const sourceP = async (pid: string, cfg: Cfg, c: Contract, p: Period): Promise<Built> => {
