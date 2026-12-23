@@ -50,7 +50,7 @@ export type ListKey = 'todo' | 'employer' | 'designer'
 export interface WorkRow { doc: EngDocRow; list: ListKey; /** the last submission, null when nothing was sent */ cycle: EngCycleRow | null; since: string | null; /** days waited */ days: number | null; /** the day the limit ends */ due: string | null; /** days left; negative = late; null = no deadline */ left: number | null }
 export interface Limits { employer: number; designer: number }
 /** `start`: the day the consultant could begin on a document (the approval of the list it came in), when nothing was sent yet */
-export function workRows(docs: EngDocRow[], today: string, days: ReturnType<typeof dayCounter>, lim: Limits, start: (d: EngDocRow) => string | null): WorkRow[] {
+export function workRows(docs: EngDocRow[], today: string, days: ReturnType<typeof dayCounter>, lim: Limits, start: (d: EngDocRow) => string | null, /** approved documents a changed source has reopened, and since when */ again?: Map<string, string>): WorkRow[] {
   const out: WorkRow[] = []
   for (const doc of docs) {
     if (doc.status === 'superseded') continue
@@ -59,6 +59,9 @@ export function workRows(docs: EngDocRow[], today: string, days: ReturnType<type
       if (doc.status === 'approved') continue // entered as approved, without its submissions
       const st = start(doc), s = st && st <= today ? st : null, due = doc.plannedPrepared
       out.push({ doc, list: 'todo', cycle: null, since: s, days: s ? days(s, today) : null, due, left: due ? (due >= today ? days(today, due) : -days(due, today)) : null })
+    } else if (c.result === 'approved' && again?.has(doc.id)) {
+      const since = again.get(doc.id)!, n = days(since, today)
+      out.push({ doc, list: 'designer', cycle: c, since, days: n, due: null, left: lim.designer - n })
     } else if (c.result === 'pending' || (c.resultOn && BACK.includes(c.result))) {
       const list = c.result === 'pending' ? 'employer' as const : 'designer' as const, since = c.result === 'pending' ? c.submittedOn : c.resultOn!, n = days(since, today)
       out.push({ doc, list, cycle: c, since, days: n, due: null, left: lim[list] - n })

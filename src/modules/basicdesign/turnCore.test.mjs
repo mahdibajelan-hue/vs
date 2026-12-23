@@ -22,6 +22,7 @@ assert.deepEqual(turnsOf(a, '2026-11-20').map((t) => [t.party, t.to]), [['employ
 const rows = workRows([a, b, c, w, z, y], T, cal, lim, () => '2026-12-01')
 assert.deepEqual(rows.map((r) => [r.doc.id, r.list, r.days, r.left]), [['b', 'designer', 26, -11], ['w', 'todo', 30, -5], ['c', 'employer', 11, 4], ['z', 'todo', 30, 10], ['y', 'todo', 30, null]], 'the least time left first, no deadline last; an approved document is in no list')
 
+assert.deepEqual(workRows([a], T, cal, lim, () => null, new Map([['a', '2026-12-21']])).map((r) => [r.list, r.days, r.left]), [['designer', 10, 5]], 'an approved document reopened by a changed source')
 assert.deepEqual(['contractor', 'consultant', 'manager', 'employer'].map((l) => forLens(rows, l).map((r) => r.doc.id).join('')), ['bwz', 'c', 'bw', ''])
 assert.deepEqual(ruleOf({ bdReplyDays: 10, bdDayMode: 'calendar' }), { rule: { mode: 'calendar', week: [0, 1, 2, 3, 4], off: [] }, lim: { employer: 15, designer: 10 } })
 

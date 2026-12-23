@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CheckCircle2, FilePlus2, FileSpreadsheet, History, Loader2, Paperclip, Printer, RotateCcw, ScanEye, PenLine, Send, Undo2, X } from 'lucide-react'
+import { ArrowRight, CheckCircle2, FilePlus2, FileSpreadsheet, History, Link2, Loader2, Paperclip, Printer, RotateCcw, ScanEye, PenLine, Send, Undo2, X } from 'lucide-react'
 import { JalaliDateInput } from '../../components/common/JalaliDateInput'
 import { pressable } from '../../lib/pressable'
 import { nextRev } from '../engineering/components/DocCycle'
@@ -11,6 +11,8 @@ import { useExecutionStore } from '../execution/store/useExecutionStore'
 import { Section } from '../finance/components/fn'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { ACT_FA, defaultPurpose, issuable, RESULT_CHOICES, rowsOf, TR_STATE_COLOR, TR_STATE_FA, trState, type BdTransmittal, type TrRow, type TrState } from './bdFlow'
+import { BasisDialog } from './BasisDialog'
+import { approvedCycle, reopened, staleLinks } from './validityCore'
 import { FilePick } from './FilePick'
 import { stageOf, STAGES } from './routeCore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -31,7 +33,7 @@ const PURPOSES = Object.keys(PURPOSE_FA) as EngPurpose[]
  * employer confirms its receipt and sets each document's status (and, in the full mode, comments on it).
  */
 export function BdTransmittalsPage({ projectId, today, onList }: { projectId: string; today: string; onList: () => void }) {
-  const { transmittals, lists, routing, shown, openTransmittal } = useBdStore(), canWrite = routing.mayIssue
+  const { transmittals, lists, routing, shown, openTransmittal, validity } = useBdStore(), canWrite = routing.mayIssue
   const all = useEpcStore((s) => s.basicDocs)
   const docs = useMemo(() => all.filter((d) => d.projectId === projectId), [all, projectId])
   const listed = lists.some((l) => l.status === 'approved')
@@ -39,7 +41,7 @@ export function BdTransmittalsPage({ projectId, today, onList }: { projectId: st
   const cur = transmittals.find((t) => t.id === shown)
   if (cur) return <Detail key={cur.id} t={cur} docs={docs} today={today} projectId={projectId} />
   if (!listed && !transmittals.length) return <div className="im-card im-empty" style={{ padding: 28, display: 'grid', gap: 10, justifyItems: 'center' }}><b>ابتدا فهرست مدارک باید به تأیید کارفرما برسد</b><span className="im-helper" style={{ margin: 0 }}>مدارک هر ترانسمیتال از فهرست تأییدشده انتخاب می‌شوند.</span><button type="button" className="im-btn im-btn-primary im-btn-sm" onClick={onList}>رفتن به فهرست مدارک</button></div>
-  const ready = issuable(docs).length
+  const ready = issuable(docs, reopened(validity)).length
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       {canWrite && <div className="im-card bd-new"><div><b>ترانسمیتال تازه</b><span>{ready ? `${fa(ready)} مدرک از فهرست تأییدشده آمادهٔ ارسال است.` : 'همهٔ مدارک نزد کارفرما هستند یا تأیید نهایی شده‌اند.'}</span></div><button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!ready || !listed} onClick={() => openTransmittal('new')}><FilePlus2 size={14} /> انتخاب مدارک و صدور</button></div>}
@@ -54,20 +56,22 @@ export function BdTransmittalsPage({ projectId, today, onList }: { projectId: st
 }
 
 // ── a new transmittal
-type Pick = { rev: string; purpose: EngPurpose; file: File | null; native: File | null }
+type Pick = { change: string; rev: string; purpose: EngPurpose; file: File | null; native: File | null }
 function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRow[]; today: string }) {
-  const { step, upload, openTransmittal, basket, setBasket, routing, comments } = useBdStore()
+  const { step, upload, openTransmittal, basket, setBasket, routing, comments, validity } = useBdStore(), [basisOf, setBasisOf] = useState<string | null>(null)
   const needFile = useExecutionStore((s) => s.settings(projectId).bdMode) === 'comments'
-  const picked = useMemo(() => { const by = new Map(issuable(docs).map((d) => [d.id, d])); return basket.flatMap((id) => by.get(id) ?? []) }, [docs, basket])
+  const picked = useMemo(() => { const by = new Map(issuable(docs, reopened(validity)).map((d) => [d.id, d])); return basket.flatMap((id) => by.get(id) ?? []) }, [docs, basket, validity])
+  const byId = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]), undeclared = picked.filter((d) => !validity.basis.has(d.id)), stale = picked.filter((d) => staleLinks(d.id, byId, validity).length > 0)
   // what was entered for a document stays when it leaves the package and comes back
   const [entered, setEntered] = useState<Map<string, Partial<Pick>>>(new Map())
-  const of = (d: EngDocRow): Pick => ({ rev: routing.ready.get(d.id)?.rev ?? nextRev(d), purpose: routing.ready.get(d.id)?.purpose ?? defaultPurpose(d), file: null, native: null, ...entered.get(d.id) })
+  const of = (d: EngDocRow): Pick => ({ change: '', rev: routing.ready.get(d.id)?.rev ?? nextRev(d), purpose: routing.ready.get(d.id)?.purpose ?? defaultPurpose(d), file: null, native: null, ...entered.get(d.id) })
   const open = useMemo(() => new Set(comments.filter((c) => !c.parentId && (c.status === 'open' || c.status === 'reopened')).map((c) => c.docId)), [comments]), held = picked.filter((d) => open.has(d.id))
   const put = (id: string, p: Partial<Pick>) => setEntered((m) => new Map(m).set(id, { ...m.get(id), ...p }))
   const [subject, setSubject] = useState(''), [note, setNote] = useState(''), [date, setDate] = useState(today)
   const [busy, setBusy] = useState(''), [err, setErr] = useState('')
   const noFile = picked.filter((d) => !of(d).file && !routing.ready.has(d.id)).length
-  const missing = held.length ? `ابتدا به کامنت‌های باز پاسخ دهید: ${held.map((d) => d.docNo).join('، ')}` : picked.some((d) => !of(d).rev.trim()) ? 'ویرایش (Rev) همهٔ مدارک را وارد کنید.' : needFile && picked.some((d) => { const f = of(d).file; return f && !/\.pdf$/i.test(f.name) }) ? 'فایل بررسی باید PDF باشد؛ فایل اصلی را در ستون Native بگذارید.' : needFile && noFile ? `فایل ${fa(noFile)} مدرک انتخاب نشده است.` : ''
+  const silent = picked.filter((d) => approvedCycle(d) && !of(d).change.trim())
+  const missing = held.length ? `ابتدا به کامنت‌های باز پاسخ دهید: ${held.map((d) => d.docNo).join('، ')}` : undeclared.length ? `مراجع ${fa(undeclared.length)} مدرک اعلام نشده است.` : stale.length ? `مبنای این مدارک قدیمی است: ${stale.map((d) => d.docNo).join('، ')}` : silent.length ? `بنویسید چه چیزی تغییر کرده است: ${silent.map((d) => d.docNo).join('، ')}` : picked.some((d) => !of(d).rev.trim()) ? 'ویرایش (Rev) همهٔ مدارک را وارد کنید.' : needFile && picked.some((d) => { const f = of(d).file; return f && !/\.pdf$/i.test(f.name) }) ? 'فایل بررسی باید PDF باشد؛ فایل اصلی را در ستون Native بگذارید.' : needFile && noFile ? `فایل ${fa(noFile)} مدرک انتخاب نشده است.` : ''
   const issue = async () => {
     if (!window.confirm(`ترانسمیتال با ${fa(picked.length)} مدرک برای کارفرما صادر شود؟`)) return
     setErr('')
@@ -77,7 +81,7 @@ function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRo
       let path: string | null = y?.filePath ?? null, native: string | null = y?.nativePath ?? null
       if (p.file) { setBusy(`بارگذاری فایل ${fa(i + 1)} از ${fa(picked.length)}`); const u = await upload(projectId, p.file); if ('error' in u) { setErr(u.error); setBusy(''); return } path = u.path }
       if (p.native) { setBusy(`بارگذاری فایل Native ${fa(i + 1)} از ${fa(picked.length)}`); const u = await upload(projectId, p.native); if ('error' in u) { setErr(u.error); setBusy(''); return } native = u.path }
-      items.push({ doc_id: d.id, rev: p.rev.trim(), purpose: p.purpose, file_path: path, file_name: p.file?.name ?? y?.fileName ?? null, native_path: native, native_name: p.native?.name ?? y?.nativeName ?? null })
+      items.push({ change: p.change.trim(), doc_id: d.id, rev: p.rev.trim(), purpose: p.purpose, file_path: path, file_name: p.file?.name ?? y?.fileName ?? null, native_path: native, native_name: p.native?.name ?? y?.nativeName ?? null })
     }
     setBusy('در حال صدور')
     const r = await step('ex_bd_transmittal_issue', { p_project: projectId, p_subject: subject, p_note: note, p_date: date || today, p_items: items })
@@ -92,12 +96,13 @@ function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRo
       </section>
       <Section title={`مدارک این ترانسمیتال (${fa(picked.length)})`} hint={needFile ? 'PDF هر مدرک لازم است؛ کامنت‌ها روی همان PDF گذاشته می‌شوند. فایل Native (Word، Excel، DWG…) اختیاری است.' : 'پیوست فایل اختیاری است.'} flush>
         {!picked.length ? <p className="bd-wl-none">هنوز مدرکی انتخاب نشده است؛ از فهرست پایین انتخاب کنید.</p> : <div className="bd-wl-wrap"><table className="bd-wl-t bd-wl-in">
-          <thead><tr><th>شماره</th><th className="w">عنوان</th><th className="h">رشته</th><th>Rev</th><th>هدف صدور</th><th>{needFile ? 'PDF' : 'فایل'}</th><th>Native</th><th /></tr></thead>
+          <thead><tr><th>شماره</th><th className="w">عنوان</th><th className="h">رشته</th><th>Rev</th><th>هدف صدور</th><th>مراجع</th><th>{needFile ? 'PDF' : 'فایل'}</th><th>Native</th><th /></tr></thead>
           <tbody>{picked.map((d) => { const p = of(d); return (
             <tr key={d.id}>
               <td dir="ltr" className="code">{d.docNo}</td><td className="w" title={d.title}>{d.title}</td><td className="h">{discOf(d)}</td>
               <td><input dir="ltr" className="bd-revin" value={p.rev} maxLength={10} aria-label={`ویرایش ${d.docNo}`} onChange={(e) => put(d.id, { rev: e.target.value })} /></td>
               <td><select value={p.purpose} aria-label={`هدف صدور ${d.docNo}`} onChange={(e) => put(d.id, { purpose: e.target.value as EngPurpose })}>{PURPOSES.map((k) => <option key={k} value={k}>{PURPOSE_FA[k]}</option>)}</select></td>
+              <td><button type="button" className={`bd-basis${undeclared.includes(d) || stale.includes(d) || silent.includes(d) ? ' is-late' : ''}`} onClick={() => setBasisOf(d.id)}><Link2 size={13} aria-hidden /> {undeclared.includes(d) ? 'اعلام نشده' : stale.includes(d) ? 'مبنا قدیمی است' : silent.includes(d) ? 'شرح تغییر' : (n => (n ? `${fa(n)} مرجع` : 'مرجع ندارد'))(validity.links.filter((l) => l.docId === d.id).length)}</button></td>
               <td><FilePick file={p.file} name={routing.ready.get(d.id)?.fileName} label={`فایل ${d.docNo}`} accept={needFile ? '.pdf,application/pdf' : undefined} onPick={(f) => put(d.id, { file: f })} /></td>
               <td><FilePick file={p.native} name={routing.ready.get(d.id)?.nativeName ?? undefined} label={`فایل Native ${d.docNo}`} onPick={(f) => put(d.id, { native: f })} /></td>
               <td className="a"><button type="button" title="برگرداندن به فهرست" aria-label={`برگرداندن ${d.docNo} به فهرست`} onClick={() => setBasket(basket.filter((x) => x !== d.id))}><X size={14} /></button></td>
@@ -108,6 +113,7 @@ function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRo
           <button type="button" className="im-btn im-btn-primary" disabled={!picked.length || !!missing || !!busy} onClick={() => void issue()}>{busy ? <><Loader2 size={14} className="animate-spin" /> {busy}</> : <><Send size={14} /> صدور ترانسمیتال (Issue)</>}</button>
         </div>
       </Section>
+      {basisOf && byId.has(basisOf) && <BasisDialog doc={byId.get(basisOf)!} docs={docs} {...(approvedCycle(byId.get(basisOf)!) ? { change: of(byId.get(basisOf)!).change, onChange: (t: string) => put(basisOf, { change: t }) } : {})} onClose={() => setBasisOf(null)} />}
       <BdWorkList projectId={projectId} today={today} docs={docs} pick />
     </div>
   )
