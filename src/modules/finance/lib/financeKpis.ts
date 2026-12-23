@@ -70,7 +70,7 @@ export function projectKpis(a: ProjectInputs): ProjectKpi {
     certified, paid, paidPct: a.bac > 0 ? Math.round((paid / a.bac) * 1000) / 10 : null, remaining: a.bac - committed,
     eac: fc.baseEac, scenarioEac: fc.scenarioEac, vac: a.bac > 0 ? a.bac - fc.baseEac : 0, overrun: fc.overrun,
     overdueAmount: overduePayableTotal(certs, a.today, a.thresholds.overdueCertificateDays), avgDelay: averagePaymentDelayDays(certs),
-    pendingCerts: certs.filter((c) => c.status === 'submitted' || c.status === 'under_review').length, cashNext3, cashDeviationPct: rial.deviationPct, unpaidCertified: certs.reduce((n, c) => n + (c.certifiedAmount == null ? 0 : certificateOutstanding(c)), 0),
+    pendingCerts: certs.filter((c) => c.status === 'submitted' || c.status === 'under_review').length, cashNext3, cashDeviationPct: rial.deviationPct, unpaidCertified: certs.reduce((n, c) => n + ((c.certifiedAmount ?? 0) > 0 ? certificateOutstanding(c) : 0), 0),
     activeContracts: active.length, valueOriginal, valueCurrent, growthPct: growth,
     pendingChanges: pending.length, pendingChangesAmount: pending.reduce((n, c) => n + c.proposedAmount, 0), guaranteesAtRisk: guar, claimsOpen: claimsExposureTotal(a.claims.filter((c) => ids.has(c.contractId))), clearancesMissing, advanceOpen,
     physical: a.physical, financialPct, gapPct, cpi,

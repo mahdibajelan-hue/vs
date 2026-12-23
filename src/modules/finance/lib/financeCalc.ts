@@ -39,20 +39,20 @@ export function certificateGrossTotal(cert: FinPaymentCertificate): number {
 }
 
 /**
- * The rial amount that has to be paid on a certificate. `certifiedAmount` is written in two ways: certificates posted by the
- * statements and basic-design modules hold the certified work (gross − retention), where the money due is `payableAmount`
- * (advance recovery, tax and insurance off, VAT on — so it may be lower or higher); one certified by hand holds a net amount
- * the certifier may have lowered below `payableAmount`. Same rule as fin_certificate_due() in supabase/finance/007_payment_due.sql,
- * which sets the «paid» status — keep the two together.
+ * What a certificate really has to be paid. The certified figure is the accepted work (gross less retention); advance
+ * recovery, tax and insurance come off it (and VAT on top) in the payable amount, so a certificate whose work was fully
+ * accepted owes its payable amount. When less was certified, never more than that. A certificate with a currency
+ * part (settled apart), or one not certified yet, keeps its certified figure as before. Same rule: fin_certificate_owed (finance/007).
  */
-export function certificateDue(cert: Pick<FinPaymentCertificate, 'certifiedAmount' | 'payableAmount' | 'grossAmount' | 'retentionAmount'>): number {
-  if (cert.certifiedAmount == null || Math.abs(cert.certifiedAmount - (cert.grossAmount - cert.retentionAmount)) < 1) return cert.payableAmount
-  return Math.min(cert.certifiedAmount, cert.payableAmount)
+export function certificateOwed(c: Pick<FinPaymentCertificate, 'certifiedAmount' | 'payableAmount' | 'grossAmount' | 'retentionAmount'> & { grossFx?: { fcRialEquivalent: number } }): number {
+  if (c.certifiedAmount == null) return c.payableAmount
+  if (c.certifiedAmount <= 0 || (c.grossFx?.fcRialEquivalent ?? 0) > 0) return c.certifiedAmount
+  return Math.abs(c.certifiedAmount - (c.grossAmount - c.retentionAmount)) <= 1 ? c.payableAmount : Math.min(c.certifiedAmount, c.payableAmount)
 }
 
-/** Outstanding = what is due on the certificate minus what's actually been paid (incl. FX). */
+/** Outstanding = what is owed on it minus what's actually been paid (incl. FX). */
 export function certificateOutstanding(cert: FinPaymentCertificate): number {
-  return Math.max(0, certificateDue(cert) - certificatePaidTotal(cert))
+  return Math.max(0, certificateOwed(cert) - certificatePaidTotal(cert))
 }
 
 /** Days since the certificate was submitted (or dated, if never formally submitted) and still not fully paid — null once paid in full. */
@@ -86,9 +86,11 @@ export function overduePayableTotal(certificates: FinPaymentCertificate[], today
   return certificates.filter((c) => (paymentAgingDays(c, today) ?? 0) > thresholdDays).reduce((sum, c) => sum + certificateOutstanding(c), 0)
 }
 
-/** When paid exceeds what is due on a certificate (e.g. advance not yet fully recovered), that's owed back by the contractor. */
+/** When paid exceeds certified on a certificate (e.g. advance not yet fully recovered), that's owed back by the contractor. */
 export function contractorOverpaymentTotal(certificates: FinPaymentCertificate[]): number {
-  return certificates.reduce((sum, c) => sum + Math.max(0, certificatePaidTotal(c) - certificateDue(c)), 0)
+  return certificates.reduce((sum, c) => {
+    return sum + Math.max(0, certificatePaidTotal(c) - certificateOwed(c))
+  }, 0)
 }
 
 // ---------------------------------------------------------------------------

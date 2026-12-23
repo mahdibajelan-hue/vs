@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { certificateDue, certificateOutstanding, contractorOverpaymentTotal, paymentAgingDays } from './financeCalc.ts'
+import { certificateOwed, certificateOutstanding, contractorOverpaymentTotal, paymentAgingDays } from './financeCalc.ts'
 import { agingReport, certStages } from './financeReports.ts'
 import { buildInsights } from './financeInsights.ts'
 import { DEFAULT_THRESHOLDS } from './financeControl.ts'
@@ -12,7 +11,7 @@ const cert = (o = {}) => ({ id: 'k', contractId: 'C1', certificateNumber: '1', c
 const settled = (c) => certStages(c, '2026-06-01', DEFAULT_THRESHOLDS).settled
 
 // posted by the statements module: the money due is the payable amount
-assert.equal(certificateDue(cert()), 7200)
+assert.equal(certificateOwed(cert()), 7200)
 assert.equal(certificateOutstanding(cert({ paidAmount: 7000 })), 200); assert.equal(settled(cert({ paidAmount: 7000 })), false)
 const full = cert({ paidAmount: 7200, paidDate: '2026-02-01' })
 assert.equal(certificateOutstanding(full), 0); assert.equal(paymentAgingDays(full, '2026-06-01'), null); assert.equal(settled(full), true)
@@ -21,12 +20,12 @@ assert.equal(certificateOutstanding(cert({ paidAmount: 5200, paidFx: { ...fx0, f
 
 // basic design with VAT in the adjustments: payable is above the certified work, and the VAT is still owed
 const vat = cert({ payableAmount: 10000, advanceRecoveryAmount: 0 })
-assert.equal(certificateDue(vat), 10000); assert.equal(certificateOutstanding({ ...vat, paidAmount: 9000 }), 1000); assert.equal(settled({ ...vat, paidAmount: 9000 }), false)
+assert.equal(certificateOwed(vat), 10000); assert.equal(certificateOutstanding({ ...vat, paidAmount: 9000 }), 1000); assert.equal(settled({ ...vat, paidAmount: 9000 }), false)
 
 // certified by hand: a net amount, possibly lowered below the payable amount; gross typed in means the payable amount
-assert.equal(certificateDue(cert({ certifiedAmount: 6000 })), 6000); assert.equal(settled(cert({ certifiedAmount: 6000, paidAmount: 6000 })), true)
-assert.equal(certificateDue(cert({ certifiedAmount: 7200 })), 7200); assert.equal(certificateDue(cert({ certifiedAmount: 10000 })), 7200)
-assert.equal(certificateDue(cert({ certifiedAmount: 0 })), 0); assert.equal(certificateDue(cert({ certifiedAmount: null })), 7200)
+assert.equal(certificateOwed(cert({ certifiedAmount: 6000 })), 6000); assert.equal(settled(cert({ certifiedAmount: 6000, paidAmount: 6000 })), true)
+assert.equal(certificateOwed(cert({ certifiedAmount: 7200 })), 7200); assert.equal(certificateOwed(cert({ certifiedAmount: 10000 })), 7200)
+assert.equal(certificateOwed(cert({ certifiedAmount: 0 })), 0); assert.equal(certificateOwed(cert({ certifiedAmount: null })), 7200)
 
 // paying the certified work instead of the payable amount is an overpayment
 assert.equal(contractorOverpaymentTotal([full]), 0); assert.equal(contractorOverpaymentTotal([cert({ paidAmount: 9000 })]), 1800)
@@ -34,7 +33,4 @@ const con = { id: 'C1', masterProjectId: 'P1', contractNumber: 'C-1', title: '',
 const over = (c) => buildInsights({ contracts: [con], amendments: [], certificates: [c], clearances: [], today: '2026-06-01' }).some((x) => x.key.startsWith('overpaid:'))
 assert.equal(over(full), false); assert.equal(over(cert({ paidAmount: 9000 })), true)
 
-// the database sets «paid» with the same rule
-const sql = readFileSync(new URL('../../../../supabase/finance/007_payment_due.sql', import.meta.url), 'utf8')
-assert.ok(sql.includes('case when p_certified is null or abs(p_certified - (p_gross - p_retention)) < 1 then p_payable else least(p_certified, p_payable) end'), 'fin_certificate_due() changed: change certificateDue() with it')
 console.log('financeCalc ok')

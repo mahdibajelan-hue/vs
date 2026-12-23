@@ -1,4 +1,4 @@
--- finance/007: when a certificate reads «paid». Run on the test database only (everything is rolled back).
+-- finance/007 and 008: when a certificate reads «paid». Run on the test database only (everything is rolled back).
 \set ON_ERROR_STOP on
 begin;
 insert into fin_contracts (id, master_project_id, contract_number, title, contract_value, status)
@@ -30,12 +30,14 @@ begin
 end $$;
 select pg_temp.check_due('trigger');
 
--- existing rows: put back what the old threshold would have written, then run the migration again (twice: idempotent)
+-- existing rows: put back what the old threshold would have written, then run the migrations again (twice: idempotent)
 update fin_payment_certificates set status = case when paid_amount >= coalesce(certified_amount, payable_amount) - 1 then 'paid' else 'partially_paid' end
 where contract_id = 'ad500000-0000-4000-8000-000000000077';
-\ir ../../finance/007_payment_due.sql
+\ir ../../finance/007_paid_status_net_payable.sql
+\ir ../../finance/008_paid_status_vat.sql
 select pg_temp.check_due('refresh');
-\ir ../../finance/007_payment_due.sql
+\ir ../../finance/007_paid_status_net_payable.sql
+\ir ../../finance/008_paid_status_vat.sql
 select pg_temp.check_due('second run');
 
 -- deleting the payment returns the certificate to where it was

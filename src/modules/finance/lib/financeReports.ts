@@ -1,8 +1,8 @@
 import type { FinClaim, FinContract, FinContractAmendment, FinGuarantee, FinPayment, FinPaymentCertificate } from '../types'
 import type { FinThresholds } from './financeControl'
 import { contractFile } from './financeControl'
-import { certificateDue, certificateOutstanding } from './financeCalc'
 import { isoMonthIdx } from './financeCurves'
+import { certificateOwed } from './financeCalc'
 
 const day = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)
 
@@ -42,7 +42,7 @@ export function slaOf(t: FinThresholds): Record<StageKey, number> {
 export function certStages(cert: FinPaymentCertificate, today: string, t: FinThresholds): CertDelay {
   const sla = slaOf(t)
   const paid = cert.paidAmount + cert.paidFx.fcRialEquivalent
-  const owed = certificateDue(cert)
+  const owed = certificateOwed(cert)
   const settled = cert.status === 'paid' || (paid > 0 && paid >= owed - 1)
   // payment is measured from final approval; a certificate paid without a recorded approval is measured from certification
   const approvedAt = cert.approvedDate ?? (cert.paidDate ? cert.certifiedDate : null)
@@ -95,12 +95,12 @@ export function delayByContract(rows: CertDelay[]): { contractId: string; n: num
 
 // ───────────────────────────────────────────── aging of what is owed
 export const AGING_BUCKETS = [{ key: 'b0', label: 'تا ۳۰ روز', from: 0, to: 30 }, { key: 'b1', label: '۳۱ تا ۶۰', from: 31, to: 60 }, { key: 'b2', label: '۶۱ تا ۹۰', from: 61, to: 90 }, { key: 'b3', label: 'بیش از ۹۰', from: 91, to: Infinity }]
-/** Unpaid amount due bucketed by days since submission. */
+/** Unpaid certified (or payable) amount bucketed by days since submission. */
 export function agingReport(certs: FinPaymentCertificate[], today: string): { key: string; label: string; amount: number; count: number }[] {
   const out = AGING_BUCKETS.map((b) => ({ key: b.key, label: b.label, amount: 0, count: 0 }))
   for (const c of certs) {
     if (c.status === 'rejected' || c.status === 'draft') continue
-    const owed = certificateOutstanding(c)
+    const owed = certificateOwed(c) - (c.paidAmount + c.paidFx.fcRialEquivalent)
     if (owed <= 0) continue
     const age = Math.max(0, day(today, c.submittedDate ?? c.certificateDate))
     const i = AGING_BUCKETS.findIndex((b) => age >= b.from && age <= b.to)
