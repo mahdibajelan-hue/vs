@@ -5,6 +5,7 @@
  * token that sv_punch requires where the project demands a registered phone.
  */
 import { supabase } from '../../../lib/supabaseClient'
+import { onPhoneNow } from '../../../lib/identityLevel'
 
 const INSTALL_KEY = 'sv.install.v1'
 /** a random id kept by this browser: lets the server notice one phone used for two people */
@@ -19,7 +20,7 @@ export function installId(): string {
 export async function passkeySupported(): Promise<boolean> {
   try {
     return typeof window !== 'undefined' && !!window.PublicKeyCredential && window.isSecureContext
-      && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+      && (onPhoneNow() || await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())
   } catch { return false }
 }
 

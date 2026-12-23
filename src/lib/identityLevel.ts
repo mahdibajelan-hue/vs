@@ -52,7 +52,8 @@ export const setFinancial = (user: string, project: string | null, grant: boolea
 export async function deviceKeySupported(): Promise<boolean> {
   try {
     if (typeof window === 'undefined' || !window.PublicKeyCredential || !window.isSecureContext) return false
-    if (onPhoneNow()) return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+    // a phone may still be missing a place to keep the key (keyStoreReady); that is a setting, not a lack of support
+    if (onPhoneNow()) return true
     // a computer calls the phone: it needs Bluetooth; browsers that cannot tell are given the benefit of the doubt
     const can = await (PublicKeyCredential as unknown as { getClientCapabilities?: () => Promise<Record<string, boolean>> }).getClientCapabilities?.().catch(() => null)
     return can?.hybridTransport !== false
@@ -77,6 +78,16 @@ async function call(action: string, body: Json = {}): Promise<Json> {
     throw new Error(code)
   }
   return data as Json
+}
+
+/**
+ * Does this phone say it can keep a key right now? An iPhone answers no when no password app is on or iCloud Keychain is
+ * off, and some iOS versions answer no in browsers other than Safari although it works. So a no only shows the guide;
+ * the button stays, and iOS itself offers to turn the Keychain on.
+ */
+export async function keyStoreReady(): Promise<boolean> {
+  if (!onPhoneNow()) return true
+  try { return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable() } catch { return true }
 }
 
 /** a short, plain name of this device for the lists */
