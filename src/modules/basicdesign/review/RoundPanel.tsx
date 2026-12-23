@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react'
+import { Check, CheckCircle2, CircleDashed, FileCog, Loader2, Trash2, UserPlus } from 'lucide-react'
+import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
+import { supabase } from '../../../lib/supabaseClient'
+import { useAuthStore } from '../../../store/useAuthStore'
+import { DISC_NAMES } from '../../engineering/lib/disciplines'
+import { fa } from '../../execution/components/common'
+import { RESULT_COLOR, RESULT_FA, type EngCycleRow, type EngDocRow } from '../../execution/epcTypes'
+import { jalaliText } from '../../execution/lib/periods'
+import { RESULT_CHOICES, type BdComment, type BdTransmittal } from '../bdFlow'
+import { useOpenFile } from '../BdDocCycle'
+import { useBdStore } from '../useBdStore'
+import { Attach, Warn } from './CommentPanel'
+import { countOf } from './reviewCore'
+
+/** one round of review: who looks at it, how far it is, and the employer's decision that sends the comments to the designer */
+export function RoundPanel({ projectId, doc, cycle, t, roots, today }: { projectId: string; doc: EngDocRow; cycle: EngCycleRow; t: BdTransmittal | undefined; roots: BdComment[]; today: string }) {
+  const { step, cstep, upload, canApprove, canWrite, reviewers } = useBdStore()
+  const uid = useAuthStore((s) => s.profile?.id), openFile = useOpenFile()
+  const team = reviewers.filter((r) => r.cycleId === cycle.id), me = team.find((r) => r.userId === uid)
+  const [busy, setBusy] = useState(''), [err, setErr] = useState('')
+  const [result, setResult] = useState(''), [due, setDue] = useState('')
+  const k = countOf(roots, today), pending = cycle.result === 'pending', open = pending && (t?.status === 'issued' || t?.status === 'received')
+  const drafts = roots.filter((c) => c.cycleId === cycle.id && c.status === 'draft'), waiting = team.filter((r) => !r.doneAt)
+  const run = async (key: string, f: () => Promise<{ error: string } | { data: unknown }>) => { setBusy(key); setErr(''); const r = await f(); setBusy(''); if ('error' in r) setErr(r.error); return !('error' in r) }
+  const decide = async () => {
+    const l = RESULT_CHOICES.find((x) => x.k === result)?.label ?? ''
+    if (!window.confirm(`${l}\n${drafts.length ? `${fa(drafts.length)} کامنت شماره می‌گیرد و همراه این وضعیت برای مشاور ارسال می‌شود.` : 'کامنت تازه‌ای ارسال نمی‌شود.'}${waiting.length ? `\n${fa(waiting.length)} کارشناس هنوز پایان بررسی را اعلام نکرده‌اند.` : ''}\nپیشرفت و صورت‌وضعیت با این وضعیت حساب می‌شود. ثبت شود؟`)) return
+    if (await run('decide', () => step('ex_bd_review', { p_id: t!.id, p_items: [{ cycle_id: cycle.id, result, on: today, due: due || null }], p_final: true }))) setResult('')
+  }
+  return (
+    <div className="rv-round">
+      <section>
+        <h3>وضعیت این ارسال</h3>
+        <dl><div><dt>ترانسمیتال</dt><dd dir="ltr">{t?.code ?? '—'}</dd></div><div><dt>ویرایش</dt><dd dir="ltr">Rev {cycle.rev}</dd></div><div><dt>صدور</dt><dd>{jalaliText(cycle.submittedOn)}</dd></div><div><dt>نتیجه</dt><dd style={{ color: RESULT_COLOR[cycle.result], fontWeight: 800 }}>{pending ? 'در بررسی کارفرما' : RESULT_FA[cycle.result]}</dd></div></dl>
+        <h3>کامنت‌های مدرک (همهٔ ویرایش‌ها)</h3>
+        <ul className="rv-meter">
+          <li><b>{fa(k.live)}</b>منتظر پاسخ</li><li><b>{fa(k.answered)}</b>پاسخ داده</li><li><b>{fa(k.done)}</b>بسته</li><li className={k.mandatoryOpen ? 'is-bad' : 'is-good'}><b>{fa(k.mandatoryOpen)}</b>الزامی باز</li>
+        </ul>
+        {k.mandatoryOpen > 0 ? <Warn>تا بستن {fa(k.mandatoryOpen)} کامنت الزامی، این مدرک Approved نمی‌شود؛ مگر با مجوز و ثبت دلیل مسئول مجاز.</Warn> : roots.length > 0 && <p className="rv-good"><CheckCircle2 size={14} aria-hidden /> کامنت الزامی بازی نمانده است.</p>}
+      </section>
+      <section>
+        <h3>فایل‌ها</h3>
+        <div className="rv-files">
+          {cycle.filePath && <button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => void openFile(cycle.filePath!)}>PDF اصلی</button>}
+          {cycle.nativePath ? <button type="button" className="im-btn im-btn-sm im-btn-ghost" title={cycle.nativeName ?? ''} onClick={() => void openFile(cycle.nativePath!)}><FileCog size={13} aria-hidden /> Native: <span dir="ltr">{cycle.nativeName}</span></button>
+            : canWrite && cycle.result !== 'withdrawn' ? <Attach file={null} label={busy === 'native' ? 'در حال بارگذاری…' : 'پیوست فایل Native (Word، Excel، DWG…)'} onPick={(f) => { if (f) void run('native', async () => { const u = await upload(projectId, f); return 'error' in u ? u : step('ex_bd_cycle_native', { p_cycle: cycle.id, p_path: u.path, p_name: f.name }) }) }} />
+              : <span className="rv-mute">فایل Native همراه این ارسال نیست.</span>}
+        </div>
+      </section>
+      {t?.mode === 'comments' && (canApprove || team.length > 0) && <section>
+        <h3>کارشناسان بررسی</h3>
+        {team.length > 0 && <ul className="rv-team">{team.map((r) => <li key={r.id}>{r.doneAt ? <CheckCircle2 size={15} className="ok" aria-label="تمام شد" /> : <CircleDashed size={15} aria-label="در حال بررسی" />}<span><b>{r.userName}</b><small>{[r.discipline, `${fa(roots.filter((c) => c.cycleId === cycle.id && c.author === r.userId).length)} نظر`, r.doneAt ? `پایان ${jalaliText(r.doneAt.slice(0, 10))}` : r.dueOn && `مهلت ${jalaliText(r.dueOn)}`].filter(Boolean).join(' · ')}</small></span>
+          {open && canApprove && <button type="button" className="rv-x" aria-label={`حذف ${r.userName}`} disabled={!!busy} onClick={() => void run('team', () => cstep('ex_bd_reviewer_set', { p_cycle: cycle.id, p_user: r.userId, p_act: 'remove' }))}><Trash2 size={13} /></button>}</li>)}</ul>}
+        {!team.length && <p className="rv-mute">بدون تعیین کارشناس، هر عضو کارفرما با حق تأیید می‌تواند نظر ثبت کند.</p>}
+        {me && open && <button type="button" className="im-btn im-btn-sm rv-main" disabled={!!busy} onClick={() => void run('me', () => cstep('ex_bd_reviewer_set', { p_cycle: cycle.id, p_user: null, p_act: me.doneAt ? 'undone' : 'done' }))}><Check size={13} aria-hidden /> {me.doneAt ? 'بررسی من ادامه دارد' : 'بررسی من تمام شد'}</button>}
+        {open && canApprove && <AddExpert projectId={projectId} taken={team.map((r) => r.userId)} discipline={doc.discipline} busy={!!busy} onAdd={(u, d, on) => run('team', () => cstep('ex_bd_reviewer_set', { p_cycle: cycle.id, p_user: u, p_act: 'add', p_discipline: d, p_due: on || null }))} />}
+      </section>}
+      {open && canApprove && t && <section className="rv-decide">
+        <h3>تعیین وضعیت و ارسال به مشاور</h3>
+        {k.conflicts > 0 && <Warn>دو نظر متناقض هنوز تعیین تکلیف نشده‌اند.</Warn>}
+        {waiting.length > 0 && <Warn>بررسی {fa(waiting.length)} کارشناس هنوز تمام نشده است: {waiting.map((r) => r.userName).join('، ')}</Warn>}
+        <label>وضعیت مدرک<select value={result} onChange={(e) => setResult(e.target.value)}><option value="">انتخاب…</option>{RESULT_CHOICES.map((x) => <option key={x.k} value={x.k} disabled={x.k === 'approved' && t.mode === 'comments' && k.mandatoryOpen > 0}>{x.label}</option>)}</select></label>
+        {t.mode === 'comments' && drafts.length > 0 && <label>مهلت پاسخ (برای کامنت‌های بی‌مهلت)<JalaliDateInput value={due} onChange={(v) => setDue(v ?? '')} /></label>}
+        <button type="button" className="im-btn rv-main" disabled={!result || !!busy} onClick={() => void decide()}>{busy === 'decide' && <Loader2 size={14} className="animate-spin" />}{drafts.length ? `ثبت وضعیت و ارسال ${fa(drafts.length)} کامنت` : 'ثبت وضعیت'}</button>
+      </section>}
+      {err && <p className="rv-err" role="alert">{err}</p>}
+    </div>
+  )
+}
+function AddExpert({ projectId, taken, discipline, busy, onAdd }: { projectId: string; taken: string[]; discipline: string; busy: boolean; onAdd: (user: string, disc: string, due: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false), [people, setPeople] = useState<{ id: string; name: string }[] | null>(null)
+  const [u, setU] = useState(''), [d, setD] = useState(discipline), [on, setOn] = useState('')
+  useEffect(() => { if (open && !people) void supabase.rpc('ex_bd_people', { p_project: projectId }).then(({ data }) => setPeople((data ?? []) as { id: string; name: string }[])) }, [open, people, projectId])
+  if (!open) return <button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => setOpen(true)}><UserPlus size={13} aria-hidden /> افزودن کارشناس</button>
+  const free = (people ?? []).filter((x) => !taken.includes(x.id))
+  return (
+    <div className="rv-form">
+      {people && !free.length ? <p>شخص دیگری در تیم این پروژه نیست؛ اعضا در «مدیریت کاربران» به پروژه افزوده می‌شوند.</p> : <div className="rv-grid">
+        <label>کارشناس<select value={u} onChange={(e) => setU(e.target.value)}><option value="">{people ? 'انتخاب…' : 'در حال خواندن…'}</option>{free.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label>تخصص<select value={d} onChange={(e) => setD(e.target.value)}><option value="">—</option>{[...new Set([discipline, ...DISC_NAMES])].filter(Boolean).map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label>مهلت بررسی<JalaliDateInput value={on} onChange={(v) => setOn(v ?? '')} /></label></div>}
+      <div className="rv-line"><span style={{ flex: 1 }} /><button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => setOpen(false)}>انصراف</button><button type="button" className="im-btn im-btn-sm rv-main" disabled={!u || busy} onClick={() => void onAdd(u, d, on).then((ok) => { if (ok) { setU(''); setOpen(false) } })}>افزودن</button></div>
+    </div>
+  )
+}

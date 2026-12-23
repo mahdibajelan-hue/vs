@@ -42,7 +42,9 @@ export type EngCycleResult = 'pending' | 'commented' | 'rejected' | 'approved_as
 export type EngPurpose = 'IFI' | 'IFR' | 'IFA' | 'IFC'
 export interface EngCycleRow { id: string; seq: number; rev: string; purpose: EngPurpose; submittedOn: string; result: EngCycleResult; resultOn: string | null
   /** basic design: the transmittal it was sent with, the day the employer confirmed its receipt, the status entered but not confirmed yet, the sent file */
-  transmittalId?: string | null; receivedOn?: string | null; proposedResult?: EngCycleResult | null; proposedOn?: string | null; filePath?: string | null; fileName?: string | null }
+  transmittalId?: string | null; receivedOn?: string | null; proposedResult?: EngCycleResult | null; proposedOn?: string | null; filePath?: string | null; fileName?: string | null
+  /** the source file beside the PDF (Word, Excel, DWG …) */
+  nativePath?: string | null; nativeName?: string | null }
 /** a submission earns credit only when it was received (sent without a transmittal: always) */
 export const isReceived = (c: Pick<EngCycleRow, 'transmittalId' | 'receivedOn'>) => !c.transmittalId || !!c.receivedOn
 /** basic design as the approved list has it: approved weights, and a document stays in until a new revision of the list drops it. Before the first approval: the register as it is. */
