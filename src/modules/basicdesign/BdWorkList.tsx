@@ -7,6 +7,7 @@ import { needsAfd, PURPOSE_FA, RESULT_COLOR, type EngCycleResult, type EngDocRow
 import { jalaliText } from '../execution/lib/periods'
 import { issuable, type BdComment } from './bdFlow'
 import { typeFa, typeOf } from './review/library'
+import { afdBehind, reopened } from './validityCore'
 import { countOf } from './review/reviewCore'
 import { workRows, type ListKey, type WorkRow } from './turnCore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -28,18 +29,18 @@ export const discOf = (d: EngDocRow) => canonDiscipline(d.discipline, d.docNo) |
  * the next transmittal leaves the list and stands in the basket. `pick`: inside a new transmittal, only what can be sent.
  */
 export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pick = false }: { projectId: string; today: string; docs: EngDocRow[]; lens?: EngLens; onGo?: (tab: string) => void; pick?: boolean }) {
-  const { lists, comments, contract, basket, setBasket, canWrite, openTransmittal, openReview, routing, reviewers, rstep } = useBdStore(), uid = useAuthStore((s) => s.profile?.id ?? '')
+  const { lists, comments, contract, basket, setBasket, canWrite, openTransmittal, openReview, routing, reviewers, rstep, validity } = useBdStore(), again = useMemo(() => reopened(validity), [validity]), uid = useAuthStore((s) => s.profile?.id ?? '')
   const { days, lim, unit } = useTurnRule(projectId)
   const listed = lists.some((l) => l.status === 'approved')
   const rows = useMemo(() => {
     // the consultant could begin on a document from the first approved list it stood in
     const since = new Map<string, string>()
     for (const l of [...lists].sort((a, b) => a.rev - b.rev)) if (l.status === 'approved' && l.decidedAt) for (const x of l.items) if (!since.has(x.docId)) since.set(x.docId, tehran(l.decidedAt))
-    const out: Row[] = workRows(docs, today, days, lim, (d) => since.get(d.id) ?? contract?.startOn ?? null)
-    if (!pick) for (const d of docs) if (needsAfd(d)) { const n = d.actualApproved && d.actualApproved <= today ? days(d.actualApproved, today) : null; out.push({ doc: d, list: 'afd', cycle: [...d.cycles].filter((c) => c.result !== 'withdrawn').sort((a, b) => b.seq - a.seq)[0] ?? null, since: d.actualApproved, days: n, due: null, left: null }) }
+    const out: Row[] = workRows(docs, today, days, lim, (d) => since.get(d.id) ?? contract?.startOn ?? null, again)
+    if (!pick) for (const d of docs) if (needsAfd(d) || afdBehind(d)) { const n = d.actualApproved && d.actualApproved <= today ? days(d.actualApproved, today) : null; out.push({ doc: d, list: 'afd', cycle: [...d.cycles].filter((c) => c.result !== 'withdrawn').sort((a, b) => b.seq - a.seq)[0] ?? null, since: d.actualApproved, days: n, due: null, left: null }) }
     return out
-  }, [docs, today, days, lim, lists, contract?.startOn, pick])
-  const can = useMemo(() => new Set(routing.mayIssue && listed ? issuable(docs).map((d) => d.id) : []), [docs, routing.mayIssue, listed])
+  }, [docs, today, days, lim, lists, contract?.startOn, pick, again])
+  const can = useMemo(() => new Set(routing.mayIssue && listed ? issuable(docs, again).map((d) => d.id) : []), [docs, again, routing.mayIssue, listed])
   const inBasket = useMemo(() => new Set(basket.filter((id) => can.has(id))), [basket, can])
   const roots = useMemo(() => { const m = new Map<string, BdComment[]>(); for (const c of comments) if (!c.parentId) { const g = m.get(c.docId); if (g) g.push(c); else m.set(c.docId, [c]) } return m }, [comments])
 
@@ -92,7 +93,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
                 <td title={r.due ? `موعد ${jalaliText(r.due)}` : undefined}>{r.left == null ? <small>{r.list === 'afd' ? '—' : 'بی‌موعد'}</small> : <span className={`bd-left${r.left < 0 ? ' is-late' : r.left <= 3 ? ' is-near' : ''}`}>{r.left < 0 ? `${fa(-r.left)} روز دیرکرد` : r.left === 0 ? 'امروز' : `${fa(r.left)} روز مانده`}</span>}</td>
                 <td className="h">{typeFa(typeOf(d.docNo, d.title))}</td><td className="h">{discOf(d)}</td>
                 <td dir="ltr" title={c ? PURPOSE_FA[c.purpose] : undefined}>{c ? <><b>{c.rev}</b> <small>{c.purpose}</small></> : '—'}</td>
-                <td className="h">{c ? <span className="bd-st" style={{ ['--c' as string]: RESULT_COLOR[c.result] }}>{r.list === 'afd' ? 'تأییدشده بدون AFD' : STATE_FA[c.result]}</span> : <span className="bd-st" style={{ ['--c' as string]: '#94a3b8' }}>ارسال نشده</span>}</td>
+                <td className="h">{c ? <span className="bd-st" style={{ ['--c' as string]: RESULT_COLOR[c.result] }}>{r.list === 'afd' ? (needsAfd(d) ? 'تأییدشده بدون AFD' : 'AFD ویرایش قبلی') : r.list === 'designer' && c.result === 'approved' ? 'ویرایش پس از تأیید' : STATE_FA[c.result]}</span> : <span className="bd-st" style={{ ['--c' as string]: '#94a3b8' }}>ارسال نشده</span>}</td>
                 <td className="h">{who(r)}</td>
                 <td>{open > 0 ? <button type="button" className={`cm${k.late ? ' is-late' : ''}`} disabled={!go} onClick={go ?? undefined} title={[k.live && `${fa(k.live)} منتظر پاسخ مشاور`, k.answered && `${fa(k.answered)} پاسخ منتظر بررسی کارفرما`, k.draft && `${fa(k.draft)} پیش‌نویس`, k.late && `${fa(k.late)} از مهلت گذشته`].filter(Boolean).join(' · ')}><MessageSquare size={12} aria-hidden />{fa(open)}</button> : k.done ? <span className="ok" title="همهٔ کامنت‌ها بسته شده‌اند">بسته</span> : '—'}</td>
                 <td className="a">

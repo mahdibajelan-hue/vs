@@ -1,10 +1,10 @@
-import { ChevronLeft, FileStack, GitMerge, ListChecks, MessagesSquare, ScanEye, Receipt, Send, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, FileStack, GitMerge, ListChecks, MessagesSquare, ScanEye, Receipt, Send, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { fa } from '../execution/components/common'
 import { useEpcStore } from '../execution/store/useEpcStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import type { EngLens } from '../engineering/lib/roles'
 import { rowsOf, trState, type BdComment } from './bdFlow'
-import { designerHas, stageOf } from './routeCore'
+import { designerHas, ownerOf, stageOf } from './routeCore'
 import { countOf } from './review/reviewCore'
 import { useBdStore } from './useBdStore'
 import './basicdesign.css'
@@ -12,7 +12,7 @@ import './basicdesign.css'
 interface Item { key: string; icon: LucideIcon; title: string; sub: string; bad?: boolean; go?: () => void; /** one step for several documents: each opens its own */ docs?: { id: string; no: string; n: number; bad: boolean; go: () => void }[] }
 /** «کارهای من», above the documents: what waits for the viewer's side besides the documents themselves, a line each */
 export function BdInbox({ projectId, lens, today, onGo }: { projectId: string; lens: EngLens; today: string; onGo: (tab: string) => void }) {
-  const { lists, transmittals, statements, signs, comments, reviewers, openTransmittal, openReview, routing, setBasket, basket } = useBdStore()
+  const { lists, transmittals, statements, signs, comments, reviewers, openTransmittal, openReview, routing, setBasket, basket, validity } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id)
   const docs = useEpcStore((s) => s.basicDocs).filter((d) => d.projectId === projectId)
   const employer = lens === 'consultant' || lens === 'manager', designer = lens === 'contractor' || lens === 'manager'
@@ -45,6 +45,9 @@ export function BdInbox({ projectId, lens, today, onGo }: { projectId: string; l
   if (designer && routing.mayIssue && routing.ready.size) items.push({ key: 'ready', icon: Send, title: 'مدارک آمادهٔ ارسال', sub: `${fa(routing.ready.size)} مدرک را کارشناسان تحویل داده‌اند`, go: () => { setBasket([...new Set([...basket, ...routing.ready.keys()])]); openTransmittal('new'); onGo('transmittals') } })
   if (check.length) items.push({ key: 'check', icon: MessagesSquare, title: 'بررسی پاسخ مشاور به کامنت‌ها', sub: `${sum(check)} پاسخ در ${fa(check.length)} مدرک`, docs: check })
   if (reply.length) items.push({ key: 'reply', icon: MessagesSquare, title: 'پاسخ به کامنت‌های کارفرما', sub: `${sum(reply)} کامنت در ${fa(reply.length)} مدرک`, bad: reply.some((r) => r.bad), docs: reply })
+  const judge = validity.revals.filter((r) => r.status === 'open' && designer && (routing.mayIssue || ownerOf(docs.find((d) => d.id === r.docId) ?? { id: '', docNo: '', title: '', discipline: '' }, routing)?.userId === uid)), nod = validity.revals.filter((r) => r.mayConfirm)
+  if (judge.length) items.push({ key: 'judge', icon: ShieldAlert, title: 'ارزیابی اثر تغییر مراجع', sub: `${fa(new Set(judge.map((r) => r.docId)).size)} مدرک تأییدشده`, bad: judge.some((r) => !!r.dueOn && r.dueOn < today), go: () => onGo('validity') })
+  if (nod.length) items.push({ key: 'nod', icon: ShieldAlert, title: 'تأیید ارزیابی اعتبار فنی', sub: `${fa(nod.length)} مورد`, go: () => onGo('validity') })
   const s = statements.find((x) => x.status === 'submitted' || x.status === 'rejected')
   if (s && (s.status === 'submitted' ? signs.some((g) => g.statementId === s.id && g.myTurn) : designer)) items.push({ key: s.id, icon: Receipt, title: s.status === 'submitted' ? `نوبت امضای شما: صورت‌وضعیت شمارهٔ ${fa(s.no)}` : `اصلاح صورت‌وضعیت شمارهٔ ${fa(s.no)}`, sub: s.status === 'submitted' ? `خالص ${fa(Math.round(s.totals.payable))} ریال` : `دلیل برگشت: ${s.rejectReason}`, bad: s.status === 'rejected', go: () => onGo('statements') })
   if (!items.length) return null

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
-import { FileText, Gauge, Link2, ListChecks, Loader2, Printer, Receipt, Ruler, Send, Settings2, ShieldCheck, FileStack } from 'lucide-react'
+import { FileText, Gauge, Link2, ListChecks, Loader2, Printer, Receipt, Ruler, Send, Settings2, ShieldAlert, ShieldCheck, FileStack } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -28,7 +28,7 @@ const LOOK: Record<EngStream, { title: string; eyebrow: string; accent: string; 
   detail: { title: 'پیشرفت مهندسی و آمادگی اجرا', eyebrow: 'Engineering Progress & Execution Readiness', accent: ENGINEERING_ACCENT, logo: 'linear-gradient(135deg, #818cf8, #6366f1 70%, #3730a3)', dash: 'داشبورد مهندسی', area: 'پایش مهندسی' },
   basic: { title: 'مدیریت طراحی پایه', eyebrow: 'Basic Design Management · AFD', accent: '#0d9488', logo: 'linear-gradient(135deg, #5eead4, #0d9488 70%, #115e59)', dash: 'داشبورد طراحی پایه', area: 'طراحی پایه' },
 }
-type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'transmittals' | 'contract' | 'statements' | 'reports' | 'settings'
+type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'transmittals' | 'validity' | 'contract' | 'statements' | 'reports' | 'settings'
 /** `only`: a section of one register — readiness for execution belongs to detailed engineering, the consultant's contract to basic design */
 const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: EngStream }[] = [
   { id: 'dash', label: 'داشبورد مهندسی', icon: Gauge, color: '#6366f1' },
@@ -37,6 +37,7 @@ const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: Eng
   { id: 'links', label: 'ارتباط مدارک و فعالیت‌ها', icon: Link2, color: '#14b8a6', only: 'detail' },
   { id: 'impact', label: 'آمادگی و اثر تأخیر', icon: ShieldCheck, color: '#f97316', only: 'detail' },
   { id: 'transmittals', label: 'ترانسمیتال', icon: Send, color: '#8b5cf6', only: 'basic' },
+  { id: 'validity', label: 'اعتبار فنی', icon: ShieldAlert, color: '#eab308', only: 'basic' },
   { id: 'contract', label: 'قرارداد', icon: FileText, color: '#14b8a6', only: 'basic' },
   { id: 'statements', label: 'صورت‌وضعیت', icon: Receipt, color: '#f97316', only: 'basic' },
   { id: 'reports', label: 'گزارش‌های مهندسی', icon: Printer, color: '#22c55e' },

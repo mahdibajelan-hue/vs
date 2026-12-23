@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict'
+import { afdBehind, coming, likelySeq, NO_VALIDITY, reopened, staleLinks, stateOf } from './validityCore.ts'
+const c = (seq, on, result = 'pending', back = null) => ({ id: `c${seq}`, seq, rev: 'ABCDE'[seq - 1], submittedOn: on, result, resultOn: back })
+const doc = (id, cycles, o = {}) => ({ id, docNo: id, status: 'approved', cycles, afd: [], ...o })
+const S = doc('S', [c(1, '2026-01-01', 'approved', '2026-01-10'), c(2, '2026-03-01', 'approved', '2026-03-10'), c(3, '2026-05-01')]), D = doc('D', [c(1, '2026-01-20', 'commented', '2026-01-25'), c(2, '2026-02-01', 'approved', '2026-02-05')]), N = doc('N', [c(1, '2026-02-01')], { status: 'issued' })
+const link = (docId, sourceDoc, seq) => ({ id: docId + sourceDoc, docId, sourceDoc, sourceId: null, seq, rev: '', topic: '' })
+const v = (o = {}) => ({ ...NO_VALIDITY, basis: new Map([['D', {}], ['S', {}]]), links: [link('D', 'S', 1)], ...o }), docs = new Map([S, D, N].map((d) => [d.id, d]))
+const r = (status, o = {}) => ({ docId: 'D', sourceDoc: 'S', status, confirmedAt: '2026-04-01T10:00:00Z', ...o })
+assert.equal(stateOf(N, v()), null); assert.equal(stateOf(D, v({ basis: new Map() })), 'unassessed', 'nothing declared is never shown as valid'); assert.equal(stateOf(D, v()), 'valid')
+for (const [s, want] of [['open', 'review'], ['assessed', 'review'], ['revise', 'needs_revision'], ['carry', 'valid'], ['closed', 'valid']]) assert.equal(stateOf(D, v({ revals: [r(s)] })), want, s)
+assert.equal(stateOf(S, v()), 'revising'); assert.equal(stateOf(D, v({ stops: new Map([['D', {}]]), revals: [r('open')] })), 'stopped')
+assert.deepEqual(staleLinks('D', docs, v()).map((l) => l.id), ['DS']); assert.equal(staleLinks('D', docs, v({ links: [link('D', 'S', 2)] })).length, 0, 'a revision still under review is no change yet')
+assert.deepEqual(coming(docs, v()).map((x) => [x.source.id, x.rev, x.docs]), [['S', 'C', ['D']]])
+assert.equal(likelySeq(D, S), 1); assert.equal(likelySeq(doc('X', []), S), 2); assert.deepEqual([...reopened(v({ revals: [r('revise'), r('open')] }))], [['D', '2026-04-01']])
+const afd = (rev, at) => ({ rev, uploadedAt: at, voidedAt: null })
+assert.equal(afdBehind({ ...S, afd: [afd('A', '2026-01-12T00:00:00Z')] }), true); assert.equal(afdBehind({ ...S, afd: [afd('B', '2026-03-12T00:00:00Z')] }), false); assert.equal(afdBehind({ ...D, afd: [afd('0', '2026-02-06T00:00:00Z')] }), false)
+console.log('validityCore ok')

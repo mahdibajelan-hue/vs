@@ -55,8 +55,8 @@ export function trState(t: BdTransmittal, rows: TrRow[]): TrState {
   return rows.some((r) => r.cycle.result === 'pending') ? 'review' : 'closed'
 }
 const lastOf = (d: EngDocRow) => d.cycles.filter((c) => c.result !== 'withdrawn').sort((a, b) => b.seq - a.seq)[0] ?? null
-/** the documents that can go into a new transmittal: in the approved list, not waiting for an answer, not finally approved */
-export const issuable = (docs: EngDocRow[]) => docs.filter((d) => { const l = lastOf(d); return d.listWeight != null && d.status !== 'superseded' && l?.result !== 'pending' && l?.result !== 'approved' })
+/** the documents that can go into a new transmittal: in the approved list, not waiting for an answer, not finally approved (unless a changed source has reopened it) */
+export const issuable = (docs: EngDocRow[], again?: Pick<Map<string, string>, 'has'>) => docs.filter((d) => { const l = lastOf(d); return d.listWeight != null && d.status !== 'superseded' && l?.result !== 'pending' && (l?.result !== 'approved' || !!again?.has(d.id)) })
 /** the purpose a document is issued for by default: the final revision after «as noted», else the list's own target */
 export const defaultPurpose = (d: EngDocRow) => (lastOf(d)?.result === 'approved_as_noted' ? 'IFC' : (['IFI', 'IFR', 'IFA', 'IFC'] as const).find((p) => p === d.targetIssue) ?? 'IFA')
 export const RESULT_CHOICES: { k: Exclude<EngCycleResult, 'pending' | 'withdrawn'>; label: string }[] = [

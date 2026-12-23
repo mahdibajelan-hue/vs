@@ -123,3 +123,11 @@
 @media (max-width: 620px) { .bd-rt dl { grid-template-columns: 1fr; } .bd-rt dt { border: 0; padding-bottom: 0; } }
 .im-root.bd-dlg { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(4, 10, 20, .55); overflow: auto; } .bd-dlg > form { width: min(560px, 100%); }
 .bd-wl-t td:has(> .own) { max-width: none; padding-inline: 2px; } .bd-dlg .ex-lab { display: grid; gap: 4px; } .bd-dlg .bd-row > span { font-size: 12.5px; }
+
+/* technical validity */
+.im-root .bd-dlg > .is-wide, .bd-dlg > .is-wide { width: min(860px, 100%); } .bd-wl-t td.bd-long { max-width: 260px; overflow: hidden; text-overflow: ellipsis; line-height: 1.7; } .bd-long em { font-style: normal; color: #b45309; }
+.im-root .bd-wl-t td button.bd-basis { padding: 0 8px; font-size: 11.5px; font-weight: 700; color: var(--im-accent); } .im-root .bd-wl-t td button.bd-basis.is-late { color: #dc2626; } :root:not([data-theme='light']) .bd-wl-t td button.bd-basis.is-late { color: #f87171; }
+.bd-find { display: grid; gap: 4px; } .bd-find ul { list-style: none; margin: 0; padding: 4px; display: grid; border: 1px solid var(--im-line); border-radius: 10px; max-height: 190px; overflow: auto; } .bd-find li button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; padding: 6px 9px; border-radius: 7px; font-size: 12.5px; } .bd-find li span { color: var(--im-muted); } .bd-find li button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--im-accent) 13%, transparent); }
+.bd-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; font-size: 12.5px; } .bd-two h3 { margin: 0 0 6px; font-size: 12.5px; font-weight: 800; } .bd-two ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; } .bd-two li button { all: unset; cursor: pointer; font-weight: 700; color: var(--im-accent); } .bd-two li button:disabled { cursor: default; color: inherit; } .bd-two li button:focus-visible { outline: 2px solid var(--im-accent); }
+.im-root .bd-compose .bd-bar :is(select, input) { height: 34px; font-size: 12.5px; padding: 0 9px; width: auto; min-width: 0; } .im-root .bd-compose .bd-bar input { flex: 1 1 200px; }
+.im-root .bd-wl-in td input.bd-topic { min-width: 190px; }
