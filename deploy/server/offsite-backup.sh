@@ -26,7 +26,7 @@ newest() { s3 list farin/ | awk '{print $2}' | grep '/manifest-.*\.enc$' | sort 
 
 setup() {
   local ep bk k s p q
-  read -rp "Storage address (e.g. https://s3.ir-thr-at1.arvanstorage.ir): " ep; read -rp "Bucket name: " bk
+  read -rp "Storage address (e.g. https://s3.ir-northwest1.arvanstorage.ir): " ep; read -rp "Bucket name: " bk
   read -rp "Access key: " k; read -rsp "Secret key (hidden): " s; echo
   read -rsp "Passphrase for the backups, at least 12 characters (hidden): " p; echo; read -rsp "Passphrase again: " q; echo
   [[ "$ep" =~ ^https?://[^/]+/?$ ]] && [ -n "$bk" ] && [ -n "$k" ] && [ -n "$s" ] || die "The address, bucket, access key and secret key are all needed."
