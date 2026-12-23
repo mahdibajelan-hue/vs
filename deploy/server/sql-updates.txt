@@ -137,4 +137,5 @@ supabase/execution/078_document_review_letters.sql
 supabase/execution/079_document_review_library.sql
 supabase/esign/004_phone_only.sql
 supabase/execution/080_statement_signatures.sql
+supabase/execution/081_comment_tools.sql
 supabase/landacq/003_schedule_warning_to_scheduling.sql
