@@ -16,8 +16,10 @@
 .esv-head h1 { margin: 0; font-size: 20px; font-weight: 900; }
 .esv-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--es-dim); }
 .esv-search { display: grid; gap: 6px; } .esv-search label { font-size: 12px; color: var(--es-dim); }
-.esv-search > div { display: flex; gap: 8px; }
-.esv-search input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--es-line); background: var(--es-panel); color: var(--es-ink); font: 600 15px var(--es-mono); letter-spacing: .06em; }
+.esv-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; } .esv-two label { display: grid; gap: 5px; font-size: 12.5px; color: var(--es-dim); }
+.esv-acts { display: flex; gap: 8px; flex-wrap: wrap; } .esv-acts > button { flex: 1 1 150px; } .esv-search button.is-soft { background: transparent; color: var(--es-ink); border-color: var(--es-line); } .esv-search small, .esv-hint { font-size: 12.5px; color: var(--es-dim); } .esv-hint { margin: 0; line-height: 1.9; } .esv-card > p { margin: 0; font-size: 13px; line-height: 1.9; color: var(--es-dim); }
+.esv-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 18px; } .esv-facts dt { font-size: 12px; color: var(--es-dim); } .esv-facts dd { margin: 2px 0 0; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; } .esv-scroll { overflow-x: auto; }
+.esv-search input, .esv-two input { width: 100%; box-sizing: border-box; flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--es-line); background: var(--es-panel); color: var(--es-ink); font: 600 15px var(--es-mono); letter-spacing: .06em; }
 .esv-search button, .esv-tools button, .esc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--es-accent); background: var(--es-accent); color: #fff; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .esv-search button:active, .esv-tools button:active, .esc-btn:active { transform: scale(.97); }
 .esv-search button:disabled, .esv-tools button:disabled, .esc-btn:disabled { opacity: .55; cursor: default; }
@@ -119,3 +121,7 @@
 .esc-rowacts button.is-bad { color: var(--es-bad); }
 .esc-chain { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; } .esc-chain .esv-result { flex: 1 1 100%; margin: 0; }
 @media (max-width: 680px) { .esc-search { max-width: none; margin: 0; } .esc-sheet { padding: 14px 14px 40px; } }
+.esc-out { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px 26px; margin: 14px 0; } .esc-out section { display: grid; gap: 8px; align-content: start; } .esc-out h3 { margin: 0; font-size: 14px; font-weight: 800; } .esc-out p { margin: 0; font-size: 12.5px; line-height: 1.9; color: var(--es-dim); } .esc-out p.esv-ok { color: var(--es-ok); } .esc-out p.esv-bad { color: var(--es-bad); font-weight: 700; } .esc-out ul { margin: 0; padding-inline-start: 18px; font-size: 12.5px; line-height: 2; }
+.esc-out :is(select, input) { min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--es-line); background: var(--es-panel); color: var(--es-ink); font: inherit; min-width: 0; max-width: 100%; } .esc-out form { display: flex; gap: 8px; } .esc-out form input { flex: 1; font-family: var(--es-mono); }
+.esc-tags { display: flex; flex-wrap: wrap; gap: 6px; } .esc-tags span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: color-mix(in srgb, var(--es-accent) 13%, transparent); font-size: 12.5px; } .esc-tags button { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 0; background: none; color: inherit; cursor: pointer; } .esc-tags em { font-size: 12.5px; color: var(--es-dim); font-style: normal; }
+@media (max-width: 560px) { .esv-two { grid-template-columns: minmax(0, 1fr); } }

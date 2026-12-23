@@ -11,6 +11,7 @@ import { Field, StatusChip, money, nf } from './cm'
 import { RequestFormModal } from './RequestFormModal'
 import { DecideDialog, ExceptionDecisionDialog, ExceptionDialog, ImplementDialog, ReasonDialog, ResultDialog } from './drawer/Dialogs'
 import { HistoryTab, LinksTab } from './drawer/LinksHistory'
+import { SealedButton } from '../../../components/common/DocMark'
 import { printRequest } from '../lib/changeExport'
 
 export type DrawerTab = 'flow' | 'impact' | 'exec' | 'links' | 'history'
@@ -66,6 +67,7 @@ export function RequestDrawer({ requestId, initialTab = 'flow', onClose }: { req
               <div className="im-helper">{ctx.projectName(r.masterProjectId)} · {ctx.contractLabel(r)} · اولویت {PRIORITY_FA[r.priority]} · مرحله از {jd(r.stageEnteredAt)}</div>
             </div>
             <div className="im-actions" style={{ flexWrap: 'nowrap' }}>
+              <SealedButton table="chg_change_requests" id={r.id} when={r.status} className="im-btn im-btn-ghost" />
               <button className="im-btn im-btn-ghost" onClick={() => printRequest(r, steps, detail.history, ctx)} aria-label="چاپ فرم"><Printer size={14} /></button>
               <HelpButton content={CM_HELP.drawer} /><button className="im-modal-close" onClick={onClose} aria-label="بستن"><X size={16} /></button>
             </div>
