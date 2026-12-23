@@ -37,7 +37,7 @@ export interface SiteInput {
   shipments: { number: string; date: string | null; eta: string | null; ata: string | null; status: string; origin: string }[] | null
   orders: { number: string; date: string | null; status: string }[] | null
   discrepancies: { detectedAt: string; status: string; kind: string; cause: string }[] | null
-  certificates: { number: string; contract: string; date: string | null; gross: number; certified: number; paid: number; status: string }[] | null
+  certificates: { number: string; contract: string; date: string | null; gross: number; certified: number; /** net amount to pay on a certified certificate; 0 before certification */ due: number; paid: number; status: string }[] | null
   payments: { date: string; amount: number; contract: string }[] | null
   facts: ProjectFacts | null
 }
@@ -379,18 +379,18 @@ export function buildSiteReport(kind: PeriodKind, date: string, inp: SiteInput, 
       const pays = (inp.payments ?? []).filter((x) => inP(x.date, from, to))
       const paid = sum(pays.map((x) => x.amount)), prevPaid = sum((inp.payments ?? []).filter((x) => inP(x.date, prevFrom, prevTo)).map((x) => x.amount))
       const cert = sum(certs.map((c) => c.certified || c.gross))
-      const unpaid = (inp.certificates ?? []).filter((c) => (c.date ?? '') <= to && c.certified > c.paid)
+      const unpaid = (inp.certificates ?? []).filter((c) => (c.date ?? '') <= to && c.due > c.paid)
       const series = bks.map((b) => sum((inp.payments ?? []).filter((x) => inP(x.date, b.from, b.to)).map((x) => x.amount)))
       tiles.push({
         key: 'finance', title: 'مالی و صورت‌وضعیت', icon: 'Wallet', color: C.pink, tone: unpaid.length ? 'warn' : 'good',
         headline: { label: 'پرداخت در دوره', value: money(paid), sub: delta(paid, prevPaid) },
-        stats: [{ label: 'صورت‌وضعیت در دوره', value: fa(certs.length) }, { label: 'مبلغ تأییدشدهٔ دوره', value: money(cert) }, { label: 'مانده پرداخت‌نشده', value: money(sum(unpaid.map((c) => c.certified - c.paid))), tone: unpaid.length ? 'warn' : 'good' }],
+        stats: [{ label: 'صورت‌وضعیت در دوره', value: fa(certs.length) }, { label: 'مبلغ تأییدشدهٔ دوره', value: money(cert) }, { label: 'مانده پرداخت‌نشده', value: money(sum(unpaid.map((c) => c.due - c.paid))), tone: unpaid.length ? 'warn' : 'good' }],
         chart: series.some((x) => x > 0) ? { kind: 'columns', items: bks.map((b, i) => ({ key: b.key, label: b.label, value: series[i], color: C.pink })), unit: 'ریال' } : null,
         note: unpaid.length ? `${fa(unpaid.length)} صورت‌وضعیت تأییدشده هنوز کامل پرداخت نشده است.` : 'صورت‌وضعیت پرداخت‌نشده‌ای نیست.',
         detail: [
           ...(certs.length ? [{ title: 'صورت‌وضعیت‌های دوره', head: ['شماره', 'قرارداد', 'تاریخ', 'ناخالص', 'تأییدشده', 'پرداخت‌شده', 'وضعیت'], rows: certs.map((c) => [c.number, c.contract, jd(c.date), money(c.gross), money(c.certified), money(c.paid), c.status]) }] : []),
           ...(pays.length ? [{ title: 'پرداخت‌های دوره', head: ['تاریخ', 'قرارداد', 'مبلغ'], rows: pays.map((x) => [jd(x.date), x.contract, money(x.amount)]) }] : []),
-          ...(unpaid.length ? [{ title: 'صورت‌وضعیت‌های با مانده', head: ['شماره', 'قرارداد', 'تاریخ', 'تأییدشده', 'پرداخت‌شده', 'مانده'], rows: unpaid.map((c) => [c.number, c.contract, jd(c.date), money(c.certified), money(c.paid), money(c.certified - c.paid)]), tones: unpaid.map(() => 'warn' as Tone) }] : []),
+          ...(unpaid.length ? [{ title: 'صورت‌وضعیت‌های با مانده', head: ['شماره', 'قرارداد', 'تاریخ', 'قابل پرداخت', 'پرداخت‌شده', 'مانده'], rows: unpaid.map((c) => [c.number, c.contract, jd(c.date), money(c.due), money(c.paid), money(c.due - c.paid)]), tones: unpaid.map(() => 'warn' as Tone) }] : []),
         ],
         empty: null,
       })

@@ -5,8 +5,7 @@ import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore
 import { useFinanceStore } from '../../store/useFinanceStore'
 import { useFinanceControlStore } from '../../store/useFinanceControlStore'
 import { useThresholds } from '../../lib/useThresholds'
-import { todayIso } from '../../lib/financeCalc'
-import { computeContractorScorecard } from '../../lib/financeCalc'
+import { certificateOutstanding, computeContractorScorecard, todayIso } from '../../lib/financeCalc'
 import { exportFinanceReportToExcel } from '../../lib/financeExport'
 import { idxToYM } from '../../lib/financeCurves'
 import { JALALI_MONTHS } from '../../../../lib/jalali'
@@ -176,7 +175,7 @@ export function ReportsCenter({ masterProjectId, only }: { masterProjectId: stri
             <HBars data={aging.map((b, i) => ({ name: b.label, value: b.amount / 1e9, color: [PB.teal, PB.yellow, PB.orange, PB.coral][i] }))} fmt={(v) => `${fa(v, 1)} میلیارد`} />
           </Tile>
           <div style={{ height: 12 }} />
-          <DataTable rows={certs.filter((c) => c.status !== 'rejected' && c.status !== 'draft' && (c.certifiedAmount ?? c.payableAmount) - c.paidAmount - c.paidFx.fcRialEquivalent > 0).map((c) => ({ c, age: Math.max(0, Math.round((Date.parse(today) - Date.parse(c.submittedDate ?? c.certificateDate)) / 86400000)), left: (c.certifiedAmount ?? c.payableAmount) - c.paidAmount - c.paidFx.fcRialEquivalent })).sort((a, b) => b.age - a.age)} rowKey={(r) => r.c.id} empty="مانده‌ای نیست." foot cols={[
+          <DataTable rows={certs.filter((c) => c.status !== 'rejected' && c.status !== 'draft' && certificateOutstanding(c) > 0).map((c) => ({ c, age: Math.max(0, Math.round((Date.parse(today) - Date.parse(c.submittedDate ?? c.certificateDate)) / 86400000)), left: certificateOutstanding(c) })).sort((a, b) => b.age - a.age)} rowKey={(r) => r.c.id} empty="مانده‌ای نیست." foot cols={[
             { key: 'n', label: 'صورت‌وضعیت', render: (r) => <><span className="strong">{r.c.certificateNumber}</span><span className="sub">{cName(r.c.contractId)}</span></> },
             { key: 'a', label: 'سن (روز)', num: true, render: (r) => <span style={{ color: r.age > 90 ? '#fd625e' : r.age > 60 ? '#fe9666' : undefined }}>{fa(r.age)}</span>, sort: (r) => r.age },
             { key: 'l', label: 'مانده (میلیارد)', num: true, render: (r) => fmtBn(r.left), sort: (r) => r.left }]} />

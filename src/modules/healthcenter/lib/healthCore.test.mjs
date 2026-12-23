@@ -47,7 +47,7 @@ const site = {
   materials: null, receipts: null,
   shipments: [{ number: 'S1', date: null, eta: '2026-10-01', ata: null, status: '', origin: '' }],
   orders: null, discrepancies: [{ detectedAt: '2026-10-01', status: 'open', kind: '', cause: '' }],
-  certificates: [{ number: 'C1', contract: '', date: '2026-08-01', gross: 100, certified: 100, paid: 40, status: '' }, { number: 'C2', contract: '', date: '2026-10-10', gross: 100, certified: 100, paid: 0, status: '' }],
+  certificates: [{ number: 'C1', contract: '', date: '2026-08-01', gross: 100, certified: 100, due: 100, paid: 40, status: '' }, { number: 'C2', contract: '', date: '2026-10-10', gross: 100, certified: 100, due: 100, paid: 0, status: '' }],
   payments: [{ date: '2026-10-15', amount: 50, contract: '' }],
 }
 const A = facts('a', 'پروژه الف')
