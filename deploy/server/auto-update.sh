@@ -254,6 +254,8 @@ fi
 # 4. the server-side functions
 # (compared with what was last copied, so a run that stopped earlier does not skip them)
 fn_new=$(git -C "$SRC_DIR" rev-parse -q --verify HEAD:supabase/functions || true)
+# the router of the functions (their time and memory limits) stands outside that folder: it counts too
+[ -z "$fn_new" ] || fn_new="$fn_new $(git -C "$SRC_DIR" rev-parse -q --verify HEAD:deploy/server/supabase-docker/volumes/functions/main/index.ts || true)"
 if [ -n "$fn_new" ] && [ "$fn_new" != "$(cat "$STATE/functions" 2>/dev/null)" ]; then
   for d in "$SRC_DIR"/supabase/functions/*/; do
     n=$(basename "$d"); rm -rf "$SUPA_DIR/volumes/functions/$n" && cp -r "$d" "$SUPA_DIR/volumes/functions/$n"

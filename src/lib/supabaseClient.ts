@@ -99,9 +99,10 @@ const FN_STATUS: Record<number, string> = {
   502: 'سرویس پاسخ درستی نداد',
   503: 'سرویس موقتاً در دسترس نیست؛ چند لحظه بعد دوباره تلاش کنید',
   504: 'پاسخ سرویس طول کشید؛ دوباره تلاش کنید',
+  546: 'سرور وقت یا حافظهٔ کافی برای این کار نداشت؛ یک بار دیگر بزنید و اگر تکرار شد به مدیر سامانه خبر دهید',
 }
 export function describeFunctionError(fn: string, status: number, reason: string): string {
-  const why = reason.trim() || FN_STATUS[status] || 'خطای ناشناخته'
+  const why = (status === 546 ? FN_STATUS[546] : reason.trim()) || FN_STATUS[status] || 'خطای ناشناخته'
   return `${why} (سرویس ${fn}، کد ${status})`
 }
 /** the functions client with the reason added to its errors (supabase-js makes a new client on every `supabase.functions`) */
