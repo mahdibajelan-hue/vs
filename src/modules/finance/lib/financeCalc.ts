@@ -38,10 +38,21 @@ export function certificateGrossTotal(cert: FinPaymentCertificate): number {
   return cert.grossAmount + cert.grossFx.fcRialEquivalent
 }
 
-/** Outstanding = what's been certified (or, before certification, what's payable) minus what's actually been paid (incl. FX). */
+/**
+ * What a certificate really has to be paid. The certified figure is the accepted work (gross less retention); advance
+ * recovery, tax and insurance come off it (and VAT on top) in the payable amount, so a certificate whose work was fully
+ * accepted owes its payable amount. When less was certified, never more than that. A certificate with a currency
+ * part (settled apart), or one not certified yet, keeps its certified figure as before. Same rule: fin_certificate_owed (finance/007).
+ */
+export function certificateOwed(c: FinPaymentCertificate): number {
+  if (c.certifiedAmount == null) return c.payableAmount
+  if (c.certifiedAmount <= 0 || (c.grossFx?.fcRialEquivalent ?? 0) > 0) return c.certifiedAmount
+  return Math.abs(c.certifiedAmount - (c.grossAmount - c.retentionAmount)) <= 1 ? c.payableAmount : Math.min(c.certifiedAmount, c.payableAmount)
+}
+
+/** Outstanding = what is owed on it minus what's actually been paid (incl. FX). */
 export function certificateOutstanding(cert: FinPaymentCertificate): number {
-  const owed = cert.certifiedAmount ?? cert.payableAmount
-  return Math.max(0, owed - certificatePaidTotal(cert))
+  return Math.max(0, certificateOwed(cert) - certificatePaidTotal(cert))
 }
 
 /** Days since the certificate was submitted (or dated, if never formally submitted) and still not fully paid — null once paid in full. */
@@ -78,8 +89,7 @@ export function overduePayableTotal(certificates: FinPaymentCertificate[], today
 /** When paid exceeds certified on a certificate (e.g. advance not yet fully recovered), that's owed back by the contractor. */
 export function contractorOverpaymentTotal(certificates: FinPaymentCertificate[]): number {
   return certificates.reduce((sum, c) => {
-    const owed = c.certifiedAmount ?? c.payableAmount
-    return sum + Math.max(0, certificatePaidTotal(c) - owed)
+    return sum + Math.max(0, certificatePaidTotal(c) - certificateOwed(c))
   }, 0)
 }
 
