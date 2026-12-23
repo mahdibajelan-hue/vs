@@ -1,11 +1,12 @@
 /** What the verification page says at the top, from everything it knows: the record, the file chosen, the QR code's own signature. */
 import type { FileCheck, VerifyResult } from '../../lib/esign'
 
-export type Verdict = 'unknown' | 'forged' | 'revoked' | 'genuine' | 'outdated' | 'altered' | 'copy' | 'paper' | 'wrong' | 'unsigned' | 'rejected' | 'registered' | 'damaged'
+export type Verdict = 'unknown' | 'forged' | 'revoked' | 'genuine' | 'outdated' | 'altered' | 'copy' | 'paper' | 'wrong' | 'unsigned' | 'rejected' | 'registered' | 'damaged' | 'original'
 export interface Known { r: VerifyResult; /** the chosen file: `ours` = it carries the marks of a file Farin wrote */ file?: (FileCheck & { ours: boolean }) | null; /** the signature inside the QR code; null = could not be checked here */ qr?: { ok: boolean | null; version: number; hash: string } | null }
 export const VERDICT: Record<Verdict, { fa: string; tone: 'ok' | 'wait' | 'bad'; why: string }> = {
   genuine: { fa: 'اصل و معتبر', tone: 'ok', why: 'این فایل، بیت‌به‌بیت همان فایلی است که سامانه ثبت کرده و نسخهٔ جاری سند است.' },
   paper: { fa: 'سند معتبر است؛ برگه را مقایسه کنید', tone: 'ok', why: 'QR یا کد کنترل درست است. برگه وقتی معتبر است که ارقام زیر با ارقام روی آن یکی باشد.' },
+  original: { fa: 'فایل اصلی و دست‌نخورده', tone: 'ok', why: 'این فایل، بیت‌به‌بیت همان فایلی است که در شناسنامهٔ اصالت ثبت شده است.' },
   outdated: { fa: 'اصل است، ولی نسخهٔ تازه دارد', tone: 'wait', why: 'این نسخه در زمان خود معتبر بوده و نسخهٔ دیگری جای آن را گرفته است.' },
   revoked: { fa: 'ابطال‌شده', tone: 'bad', why: 'این سند در فرین صادر شده، ولی دیگر اعتبار ندارد.' },
   altered: { fa: 'دستکاری‌شده', tone: 'bad', why: 'فایل نشانه‌های فایل فرین را دارد، ولی با نسخهٔ ثبت‌شده یکی نیست: پس از صدور تغییر کرده یا دوباره ذخیره شده است.' },
@@ -25,7 +26,7 @@ export function verdictOf({ r, file, qr }: Known): Verdict {
   if (cur && !cur.intact) return 'damaged'
   if (file && !file.match) return file.ours ? 'altered' : 'copy'
   if (r.status === 'revoked') return 'revoked'
-  if (file?.match) return (file.version ?? 0) < (r.current_version ?? 0) || r.status === 'superseded' ? 'outdated' : 'genuine'
+  if (file?.match) return (file.version ?? 0) < (r.current_version ?? 0) || r.status === 'superseded' ? 'outdated' : file.what === 'original' ? 'original' : 'genuine'
   if (r.wrong_check) return 'wrong'
   if (r.status === 'superseded' || (r.held_version && r.held_version < (r.current_version ?? 0))) return 'outdated'
   if (r.status === 'signing') return 'unsigned'

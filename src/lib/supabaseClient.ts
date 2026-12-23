@@ -59,7 +59,8 @@ export function onDatabaseWrite(fn: () => void) { writeListeners.add(fn); return
 // signing a document can ask for the second step first (Google Authenticator / SMS code, when the admin turned it on):
 // the app registers the gate (StepUpHost); a call to one of these functions waits for it, and a cancelled check answers
 // like a refused call instead of signing
-export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign'])
+export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create'])
+const SEALED_RPCS = new Set(['ofc_mn_sign', 'ofc_mn_sign_for', 'ofc_mn_chair_decide', 'ex_doc_sign', 'esg_sheet_create'])
 /** financial signatures: the id of the document whose commitment and one-time code are asked, every time; '' for others */
 export function financialSignId(fn: string, body: unknown): string {
   if ((fn !== 'ex_bd_statement_sign' && fn !== 'pst_set_status') || typeof body !== 'string') return ''
@@ -74,7 +75,10 @@ const gatedFetch: typeof fetch = async (input, init) => {
   if (m && (SIGN_RPCS.has(m[1]) || fin) && signGate && !(await signGate(m[1], fin))) {
     return new Response(JSON.stringify({ code: 'P0001', message: 'step_up_cancelled', details: null, hint: null }), { status: 400, headers: { 'Content-Type': 'application/json' } })
   }
-  return fetch(input, init)
+  const r = await fetch(input, init)
+  // a signature was given: the server puts its own seal on it (functions/esign, action «tick»)
+  if (r.ok && m && (fin || SEALED_RPCS.has(m[1]))) void supabase.functions.invoke('esign', { body: { action: 'tick' } }).catch(() => undefined)
+  return r
 }
 const restFetch = createRestFetch((input, init) => gatedFetch(input, init), {
   keys: KEYS, harmless, persist: browserAnswers, onWrite: () => writeListeners.forEach((f) => f()),

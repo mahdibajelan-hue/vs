@@ -8,6 +8,10 @@
 //                                  binds the hash to the signed version (once; later calls change nothing)
 //   sealed_pdf {documentId}        the final PDF of a signed strict document (payment statement, change request): written,
 //                                  marked and sealed here from the frozen content, once; returns its path in «esg-pdf»
+//   copy {documentId, name, org, contact, purpose, userId}  a numbered copy for one person (its number is in the hidden layers)
+//   dossier {documentId}           «پروندهٔ اختلاف»: a ZIP with the sealed papers, the evidence, the keys and a guide for an expert
+//   lab {code, version, record}    the references of the hidden layers, for the laboratory (system administrator only)
+//   tick                           seals the signatures that have no seal of their own yet
 //   report {code, check, file}     the official report of a check, for whatever the asker may see (also signed out)
 //   seal_key                       the public key of the seal (also kept in esg_settings for the verification page)
 //   pk_register_options / pk_register_verify {response, label}
@@ -26,9 +30,13 @@ import {
 } from 'npm:@simplewebauthn/server@13'
 import { isoBase64URL } from 'npm:@simplewebauthn/server@13/helpers'
 import { keyKind, onPhone, signedByPhone } from './phone.ts'
-import { checkMark, fromB64, signMark } from './mark.ts'
-import { modelOf, reportModel } from './models.ts'
+import { checkMark, fromB64, keyStream, signMark, tagBits, tagMac, toHex } from './mark.ts'
+import { CHECK_PY, ed25519Pem, guide, pem } from './dossier.ts'
+import { GRAIN, RECORD } from './hidden.ts'
+import { AUTH, clock, jalali, KIND, modelOf, reportModel } from './models.ts'
+import { zip } from './zip.ts'
 import type { SealKeys } from './pades.ts'
+import type { Sealed } from './sealedPdf.ts'
 import { canonical, seal, sealKey, sha256Hex } from './seal.ts'
 
 const PK_HOSTS = ['mahdibajelan-hue.github.io', 'localhost']
@@ -73,7 +81,32 @@ Deno.serve(async (req) => {
     if (s && s.seal_public_key !== k.publicKey) await db.from('esg_settings').update({ seal_public_key: k.publicKey }).eq('id', 1)
   }
 
+  // every signature gets its own seal: the ones given since the last call, now
+  const sealPending = async () => {
+    if (!k) return
+    const { data: list } = await db.rpc('esg_unsealed'), rows = (list ?? []) as { id: string; text: string }[]
+    if (rows.length) await db.rpc('esg_seal_signatures', { p_key: Number(env.ESIGN_SEAL_KEY_NO ?? 1) || 1, p: await Promise.all(rows.map(async (x) => ({ id: x.id, sig: btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, k!.key, new TextEncoder().encode(x.text))))) }))) })
+  }
+  const secretOf = async () => fromB64(await sha256Hex(`farin-mark|${env.ESIGN_SEAL_KEY}`)).slice(0, 32), keyId = Number(env.ESIGN_SEAL_KEY_NO ?? 1) || 1
+  // deno-lint-ignore no-explicit-any
+  type Input = Record<string, any>
+  /** the paper of a signed version; a numbered copy differs only in its number */
+  const paper = async (x: Input, copy?: { no: number; name: string }): Promise<{ out: Sealed; facts: { k: string; v: string }[] } | Response> => {
+    if (!x.strict || x.status !== 'signed') return json({ error: 'not_signed' }, 409)
+    if (!x.intact) return json({ error: 'content_changed' }, 409)
+    if (!k) return json({ error: 'seal_key_missing' }, 503)
+    // the address on the paper: the site's own host; the page's address only where no host is set (test installations)
+    const host = (env.SV_PASSKEY_HOSTS ?? '').split(',')[0]?.trim()
+    let site = host ? `https://${host}/` : ''
+    if (!site) { const b = new URL(String(body.site ?? req.headers.get('Origin') ?? '')); if (!PK_HOSTS.includes(b.hostname)) return json({ error: 'origin_not_allowed' }, 403); site = `${b.origin}${b.pathname}` }
+    const at = copy && x.sealed_at ? new Date(x.sealed_at) : new Date(), facts = (await db.rpc('esg_facts', { p_doc: x.document_id })).data ?? [], { makeSealed } = await import('./sealedPdf.ts')
+    const out = await makeSealed({ model: modelOf(x.content, { names: x.names ?? {}, note: x.note }), code: x.code, version: x.version, check: x.check, hash: x.sha256, at, signatures: x.signatures, secret: await secretOf(), pdf: pdfKeys, copy,
+      qr: async ({ pages }) => `${site}?verify=${x.code}&v=${x.version}&k=${x.check}#s=${await signMark({ key: keyId, at: Math.floor(at.getTime() / 1000), version: x.version, pages: Math.min(255, pages), code: x.code, check: x.check, hash: x.sha256, facts }, k!.key)}` })
+    return { out, facts }
+  }
+
   try {
+    if (body.action === 'tick') { await sealPending(); return json({ ok: true }) }
     if (body.action === 'seal_key') return json({ public_key: k?.publicKey ?? null })
 
     if (body.action === 'sealed_pdf') {
@@ -82,31 +115,45 @@ Deno.serve(async (req) => {
       if (!can) return json({ error: 'not_allowed' }, 403)
       const { data: x, error } = await db.rpc('esg_seal_input', { p_document: id })
       if (error || !x) return json({ error: error?.message ?? 'not_found' }, 404)
-      if (x.path) return json({ path: x.path })
-      if (!x.strict || x.status !== 'signed') return json({ error: 'not_signed' }, 409)
-      if (!x.intact) return json({ error: 'content_changed' }, 409)
-      if (!k) return json({ error: 'seal_key_missing' }, 503)
-      // the address on the paper: the site's own host; the page's address only where no host is set (test installations)
-      const host = (env.SV_PASSKEY_HOSTS ?? '').split(',')[0]?.trim()
-      let site = host ? `https://${host}/` : ''
-      if (!site) { const b = new URL(String(body.site ?? req.headers.get('Origin') ?? '')); if (!PK_HOSTS.includes(b.hostname)) return json({ error: 'origin_not_allowed' }, 403); site = `${b.origin}${b.pathname}` }
-      const at = new Date(), facts = (await db.rpc('esg_facts', { p_doc: id })).data ?? [], secret = fromB64(await sha256Hex(`farin-mark|${env.ESIGN_SEAL_KEY}`)).slice(0, 32), keyId = Number(env.ESIGN_SEAL_KEY_NO ?? 1) || 1
-      const { makeSealed } = await import('./sealedPdf.ts')
-      const out = await makeSealed({ model: modelOf(x.content), code: x.code, version: x.version, check: x.check, hash: x.sha256, at, signatures: x.signatures, secret, pdf: pdfKeys,
-        qr: async ({ pages }) => `${site}?verify=${x.code}&v=${x.version}&k=${x.check}#s=${await signMark({ key: keyId, at: Math.floor(at.getTime() / 1000), version: x.version, pages: Math.min(255, pages), code: x.code, check: x.check, hash: x.sha256, facts }, k!.key)}` })
+      const opened = () => db.rpc('esg_opened', { p_doc: id, p_user: u.user.id })
+      if (x.path) { await opened(); return json({ path: x.path }) }
+      await sealPending()
+      const made = await paper(x); if (made instanceof Response) return made
+      const { out, facts } = made
       const path = `${id}/v${x.version}-${crypto.randomUUID().slice(0, 8)}.pdf`
       const up = await db.storage.from('esg-pdf').upload(path, out.bytes, { contentType: 'application/pdf', upsert: false })
       if (up.error) return json({ error: 'store_failed' }, 502)
       const { data: kept, error: se } = await db.rpc('esg_seal_store', { p_version: x.version_id, p_path: path, p_sha256: await sha256Hex(out.bytes), p: { key_id: keyId, qr: out.qr, facts, pages: out.pages, page_seals: out.pageSeals, page_facts: out.pageFacts, signed_pdf: out.signedPdf, tsa: out.tsa } })
       if (se) return json({ error: se.message }, 500)
+      await opened()
       if (kept) return json({ path })
       // someone else opened it at the same moment: theirs is the file
       await db.storage.from('esg-pdf').remove([path])
       return json({ path: (await db.rpc('esg_seal_input', { p_document: id })).data?.path })
     }
 
-    if (body.action === 'evidence') {
+    if (body.action === 'copy') {
+      const id = String(body.documentId ?? ''), t = (v: unknown) => String(v ?? '').slice(0, 200)
+      const { data: c, error } = await asUser.rpc('esg_copy_new', { p_doc: id, p_name: t(body.name), p_org: t(body.org), p_contact: t(body.contact), p_purpose: t(body.purpose), p_user: body.userId || null })
+      if (error) return json({ error: error.message }, /not_allowed|42501/.test(error.message) ? 403 : 400)
+      const { data: x } = await db.rpc('esg_seal_input', { p_document: id }), made = await paper(x, { no: c.no, name: c.name }); if (made instanceof Response) return made
+      const path = `${id}/copy-${c.no}-${crypto.randomUUID().slice(0, 8)}.pdf`, up = await db.storage.from('esg-pdf').upload(path, made.out.bytes, { contentType: 'application/pdf', upsert: false })
+      if (up.error) return json({ error: 'store_failed' }, 502)
+      const { error: se } = await db.rpc('esg_copy_store', { p_copy: c.id, p_path: path, p_sha256: await sha256Hex(made.out.bytes) })
+      return se ? json({ error: se.message }, 500) : json({ path, no: c.no })
+    }
+
+    if (body.action === 'lab') {
+      const code = String(body.code ?? ''), version = Number(body.version) || 1
+      const { data: r, error } = await asUser.rpc('esg_lab', { p_code: code, p_copy: Number(body.copy) || 0 })
+      if (error) return json({ error: 'not_allowed' }, 403)
+      const secret = await secretOf(), rec = /^[0-9a-f]+$/.test(String(body.record ?? '')) ? Uint8Array.from(String(body.record).match(/../g) ?? [], (h) => parseInt(h, 16)) : null
+      return json({ ...r, bits: await tagBits(secret, code, version), grains: btoa(String.fromCharCode(...await keyStream(secret, `grain|${code}|${version}`, Math.ceil(GRAIN.n ** 2 / 8)))), record_ok: rec?.length === RECORD ? toHex(await tagMac(secret, rec.slice(0, 34))) === toHex(rec.slice(34)) : null })
+    }
+
+    if (body.action === 'evidence' || body.action === 'dossier') {
       const id = String(body.documentId ?? '')
+      await sealPending()
       const { data: doc, error } = await asUser.rpc('esg_document', { p_doc: id })
       if (error) return json({ error: /not_allowed|42501/.test(error.message) ? 'not_allowed' : error.message }, 403)
       const { data: chain } = await db.rpc('esg_chain_check', { p_from: 0 })
@@ -121,10 +168,31 @@ Deno.serve(async (req) => {
           'Each event\'s hash covers the previous event\'s hash (a chain): an edited, deleted or inserted event breaks it (chain_check).',
           'The seal is the system\'s Ed25519 signature over this manifest in canonical JSON; it attests what the system recorded, not a personal digital signature of the signers.',
         ],
-        recomputed,
+        recomputed, seal_public_key: k?.publicKey ?? null, files: [] as { name: string; sha256: string }[],
       }
+      if (body.action === 'dossier') return await dossier(manifest)
       const sealed = k ? await seal(manifest, k) : null
       return json({ manifest, seal: sealed, manifest_sha256: await sha256Hex(canonical(manifest)) })
+    }
+
+    async function dossier(m: Input) {
+      const enc = new TextEncoder(), at = new Date(), d = m.document as Input, files: { name: string; data: Uint8Array; sha256: string; what: string }[] = []
+      const { data: extra } = await asUser.rpc('esg_doc_holders', { p_doc: d.document.id })
+      for (const v of d.versions as Input[]) if (v.pdf_path) {
+        const { data: f } = await db.storage.from(String(v.pdf_path).split('/')[1]?.startsWith('final-') ? 'office-minutes' : 'esg-pdf').download(v.pdf_path)
+        if (f) files.push({ name: `${d.document.code}-v${v.version}.pdf`, data: new Uint8Array(await f.arrayBuffer()), sha256: v.pdf_sha256, what: `فایل رسمی نسخهٔ ${v.version}` })
+      }
+      const last = Math.max(0, ...(d.events as Input[]).map((e) => e.id)), first = Math.min(...(d.events as Input[]).map((e) => e.id))
+      const [{ data: anchors }, { data: seals }] = await Promise.all([db.from('esg_anchors').select('at, last_event_id, head_hash').gte('last_event_id', first).order('id').limit(400), db.from('esg_seals').select('tsa').eq('document_id', d.document.id)])
+      const near = ((anchors ?? []) as { at: string; last_event_id: number; head_hash: string }[]), upto = near.findIndex((a) => a.last_event_id >= last)
+      m.files = files.map(({ name, sha256 }) => ({ name, sha256 })); m.anchors = near.slice(0, upto < 0 ? undefined : upto + 1).slice(-60); m.copies = extra?.copies ?? []
+      const sealed = k ? await seal(m, k) : null, when = (s: string) => `${jalali(s)} ${clock(s)}`
+      const out = zip([
+        { name: 'README.html', data: enc.encode(guide({ code: d.document.code, title: d.document.title, type: KIND[d.document.doc_type] ?? d.document.doc_type, at: when(at.toISOString()), files, tsa: !!seals?.some((x) => x.tsa), chainOk: !!m.chain_check?.ok,
+          anchors: m.anchors.map((a: Input) => ({ ...a, at: when(a.at) })), signatures: (d.signatures as Input[]).map((g) => ({ signer_name: g.signer_name, signer_role: g.signer_role, signed: when(g.signed_at), auth: AUTH[g.auth_method] ?? g.auth_method, keyed: !!g.ed25519 })) })) },
+        ...files, { name: 'evidence.json', data: enc.encode(JSON.stringify({ manifest: m, seal: sealed })) }, { name: 'check.py', data: enc.encode(CHECK_PY) },
+        ...(k ? [{ name: 'seal-public-key.pem', data: enc.encode(ed25519Pem(k.publicKey)) }] : []), ...(pdfKeys ? [{ name: 'pdf-certificate.pem', data: enc.encode(pem('CERTIFICATE', pdfKeys.cert)) }] : [])], at)
+      return new Response(out as BodyInit, { headers: { ...CORS, 'Content-Type': 'application/zip' } })
     }
 
     if (String(body.action ?? '').startsWith('pk_')) {

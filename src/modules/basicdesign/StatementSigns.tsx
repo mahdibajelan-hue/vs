@@ -30,7 +30,7 @@ export function SignPanel({ s, onReturn, busy }: { s: BdStatement; onReturn: () 
   return (
     <section className="im-card bd-form" aria-label="امضاهای صورت‌وضعیت">
       <div className="bd-head"><div><h2>امضاها</h2><p>کد سند <bdi>{g.code}</bdi> · اثر انگشت محتوا (SHA-256) <bdi title={g.sha256}>{shortHash(g.sha256)}</bdi></p></div>
-        <a className="im-btn im-btn-sm" href={verifyUrl(g.code)} target="_blank" rel="noreferrer"><ShieldCheck size={13} /> بررسی اصالت <ExternalLink size={11} /></a></div>
+        <a className="im-btn im-btn-sm" href={verifyUrl(g.code, g.check ? g : null)} target="_blank" rel="noreferrer"><ShieldCheck size={13} /> بررسی اصالت <ExternalLink size={11} /></a></div>
       <ol className="bd-signs">{g.signers.map((x) => {
         const mine = s.status === 'submitted' && x === now
         return <li key={x.seq} className={x.state === 'signed' ? 'is-ok' : x.state === 'rejected' ? 'is-bad' : mine ? 'is-now' : undefined} aria-current={mine ? 'step' : undefined}>
@@ -40,9 +40,10 @@ export function SignPanel({ s, onReturn, busy }: { s: BdStatement; onReturn: () 
             {x.note && <small>«{x.note}»</small>}</span></li>
       })}</ol>
       {g.myTurn && g.versionId && <div className="bd-signbox">
+        {g.proxy && <p className="bd-note" role="note">این نوبت با {now?.name} است. اگر امضا کنید، «{'امضا به نیابت از ' + (now?.name ?? '')}» با نام خود شما ثبت و روی سند چاپ می‌شود.</p>}
         <label className="ex-lab">یادداشت (اختیاری)<input value={note} dir="auto" onChange={(e) => setNote(e.target.value)} /></label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={sending || busy} onClick={() => void sign()}>{sending ? <Loader2 size={13} className="animate-spin" /> : <Signature size={14} />} امضا</button>
+          <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={sending || busy} onClick={() => void sign()}>{sending ? <Loader2 size={13} className="animate-spin" /> : <Signature size={14} />} {g.proxy ? 'امضا به نیابت' : 'امضا'}</button>
           {now && now.seq > 1 && <button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={sending || busy} onClick={onReturn}><Undo2 size={13} /> برگشت برای اصلاح</button>}
           <span className="im-helper" style={{ margin: 0 }}><Smartphone size={13} style={{ display: 'inline', verticalAlign: -2 }} /> پیش از ثبت امضا، تعهدنامه را می‌پذیرید و کد Google Authenticator را وارد می‌کنید.</span>
         </div>

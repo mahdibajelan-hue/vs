@@ -414,6 +414,10 @@ export function outboxText(kind: string, p: Record<string, unknown>): string {
   if (kind.startsWith('mn_')) return minutesText(kind, p)
   // the trust center's evening anchor (esign/005): kept by its readers, outside the system
   if (kind === 'esg_anchor') return ['🔏 هش روزانهٔ سوابق اعتبار اسناد فرین', `روز: ${faDate(String(p.day))} · رویداد: ${String(p.last)}`, '', String(p.head), '', 'این پیام را پاک نکنید. اگر روزی دربارهٔ دست‌خوردن سوابق تردید شد، این هش در «مرکز اعتبار اسناد» با سوابق مقایسه می‌شود.'].join('\n')
+  // the trust center (esign/007): a document was revoked or replaced · someone keeps failing to verify a code
+  if (kind === 'esg_news') return [p.news === 'revoked' ? '⛔️ سندی که در دست دارید باطل شد' : '🔄 سندی که در دست دارید نسخهٔ تازه دارد', `${String(p.title ?? '')}`, `شناسه: ${String(p.code)}`, ...(p.news === 'revoked' && p.reason ? [`دلیل: ${String(p.reason)}`] : []), '', p.news === 'revoked' ? 'به نسخهٔ قبلی استناد نکنید.' : 'نسخهٔ قبلی را کنار بگذارید و فایل تازه را از فرین بگیرید.',
+    ...(Array.isArray(p.outside) && p.outside.length ? ['', 'به این افراد هم رونوشت داده‌اید؛ به آن‌ها خبر دهید:', ...(p.outside as string[]).map((x) => `• ${x}`)] : [])].join('\n')
+  if (kind === 'esg_alert') return [p.forged ? '🚨 یک QR ساختگی با نام سند فرین بررسی شد' : '⚠️ چند بررسی ناموفق روی یک سند فرین', String(p.title ?? ''), `شناسه: ${String(p.code)} · ${String(p.n)} بررسی ناموفق در ۲۴ ساعت`, '', 'شاید کسی برگه یا فایل دستکاری‌شده‌ای در دست دارد. جزئیات در «مرکز اعتبار اسناد ← سوابق و زنجیره» است.'].join('\n')
   if (kind === 'day_brief' || kind === 'day_close') return dayText(kind, p)
   const code = String(p.code ?? ''), subject = String(p.subject ?? '')
   const where = [p.location ? `محل: ${p.location}` : '', p.link ? `پیوند جلسه: ${p.link}` : ''].filter(Boolean).join('\n')

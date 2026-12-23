@@ -5,7 +5,7 @@ import { formatJalaliFa } from '../../../lib/jalali'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { useMinutesStore, type Minutes } from './useMinutesStore'
 import { minutesPdfBlob, type PaperInput } from './minutesPaper'
-import { markOf, registerMinutesPdf, verifyUrl, type MarkOf } from '../../../lib/esign'
+import { markOf, registerMinutesPdf, sealedPdf, verifyUrl, type MarkOf } from '../../../lib/esign'
 
 const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 
@@ -22,11 +22,12 @@ export async function paperInputOf(m: Minutes): Promise<PaperInput> {
 }
 
 /**
- * The stored PDF of a final minutes: made once — by whoever runs the meeting (the server refuses anyone else's) — uploaded,
- * and recorded on the minutes; after that the same file is always shown. Nobody can change or replace it.
+ * The PDF of a final minutes. With a signed version in the trust center the server writes and seals it (esign/007): nothing
+ * comes from a browser. Minutes from before the trust center keep the file made here once by whoever runs the meeting.
  */
 async function finalPdfUrl(m: Minutes): Promise<{ url: string; stored: boolean }> {
   let path = m.final_pdf_path ?? null
+  if (!path) { const k = await markOf('ofc_minutes', m.id).catch(() => null); if (k?.document_id && k.status === 'signed') return { url: await sealedPdf(k.document_id), stored: true } }
   if (!path) {
     const blob = await minutesPdfBlob(await paperInputOf(m))
     const target = `${m.id}/final-${Date.now()}.pdf`

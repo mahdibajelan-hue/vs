@@ -50,6 +50,12 @@ export async function pageSeal(secret: Uint8Array, code: string, version: number
 }
 /** the numbers the rosette is drawn from (0…1): from the document's code and the server's key, so another document's differs */
 export const rosetteSeed = async (secret: Uint8Array, code: string, version: number): Promise<number[]> => Array.from((await mac(secret, `rosette|${code}|${version}`)).slice(0, 8), (b) => b / 255)
+/** a long stream of bytes only the server's key can make (the copy pattern) */
+export async function keyStream(secret: Uint8Array, text: string, n: number): Promise<Uint8Array> { const u = new Uint8Array(n); for (let i = 0; i * 32 < n; i++) u.set((await mac(secret, `${text}|${i}`)).slice(0, Math.min(32, n - i * 32)), i * 32); return u }
+/** the 24 bits of the weave */
+export const tagBits = async (secret: Uint8Array, code: string, version: number): Promise<number[]> => { const h = await mac(secret, `weave|${code}|${version}`); return Array.from({ length: 24 }, (_, i) => (h[i >> 3] >> (i & 7)) & 1) }
+/** the key's mark on the hidden record of the emblem */
+export const tagMac = async (secret: Uint8Array, record: Uint8Array): Promise<Uint8Array> => (await mac(secret, `emblem|${toHex(record)}`)).slice(0, 8)
 /** three woven curves round a centre: [colour index, closed polyline] */
 export function rosette(r: number[], cx: number, cy: number, R: number): [number, [number, number][]][] {
   const out: [number, [number, number][]][] = []

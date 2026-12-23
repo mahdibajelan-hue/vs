@@ -2,7 +2,7 @@
 export interface SignStep { seq: number; title: string; position_key: string | null; named: string | null; user_id: string | null; name: string; people: number; level: number | null; authority: boolean }
 export interface SignFlow { own: boolean; admin: boolean; steps: SignStep[] }
 export interface SignerRow { seq: number; title: string; user_id: string; name: string; state: 'pending' | 'signed' | 'rejected' | 'skipped'; at: string | null; auth: string | null; seal: string | null; note: string | null; image?: string | null }
-export interface BdSigns { statementId: string; code: string; status: string; sha256: string; versionId: string | null; myTurn: boolean; signers: SignerRow[] }
+export interface BdSigns { statementId: string; code: string; status: string; sha256: string; versionId: string | null; version: number; check: string; myTurn: boolean; /** the turn is another person's; the viewer may sign in his place */ proxy: boolean; signers: SignerRow[] }
 
 /** what keeps the person of a turn from signing */
 export function flowProblems(x: SignStep): string[] {

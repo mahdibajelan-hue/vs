@@ -3,10 +3,12 @@ import { keepTags } from './faText.ts'
 
 export interface Col { t: string; w: number; num?: boolean; ltr?: boolean }
 export interface Row { cells: string[]; group?: boolean; id?: string; amount?: number }
+export interface Table { title: string; cols: Col[]; rows: Row[]; /** more header rows under the first */ heads?: string[][] }
 export interface Model {
   title: string; project: string; landscape: boolean; meta: [string, string][]; facts: string[]
   summary: [string, string, string, ('sum' | 'key')?][]; blocks?: [string, string][]
-  table?: { title: string; cols: Col[]; rows: Row[] }; reason: string
+  table?: Table; reason: string
+  /** longer papers: texts [heading, body] and tables in their order */ parts?: ([string, string] | Table)[]
   /** a line under the signatures that were given with a one-time code */ pledge?: string
 }
 type J = Record<string, any> // deno-lint-ignore-line no-explicit-any
@@ -39,7 +41,48 @@ const grouped = (lines: J[], key: (l: J) => string, row: (l: J, i: number) => Ro
 const add = (ls: J[], k: string) => ls.reduce((s, l) => s + Number(l[k] ?? 0), 0)
 
 const PLEDGE = 'هر امضاکننده پیش از امضا، تعهدنامهٔ پذیرش مسئولیت حقوقی و مالی این سند را پذیرفته و با رمز یک‌بارمصرف گوشی خود تأیید کرده است؛ متن تعهدنامه در سوابق سند ثبت است.'
-export function modelOf(c: J): Model {
+const MTYPE: Record<string, string> = { management: 'مدیریتی', technical: 'فنی', executive: 'اجرایی', contractual: 'قراردادی', coordination: 'هماهنگی', supervisory: 'نظارتی', followup: 'پیگیری مصوبات', other: 'سایر' }
+const MODE: Record<string, string> = { in_person: 'حضوری', online: 'آنلاین', hybrid: 'ترکیبی' }
+const t5 = (t: unknown) => fa(String(t ?? '').slice(0, 5))
+/** the sheet a report's table makes: joined cells are written once, in their first place */
+function grid(rows: J[][], width: number): string[][] {
+  const out: string[][] = [], taken = new Set<string>()
+  rows.forEach((row, r) => { out[r] ??= []; let c = 0
+    for (const x of row) { while (taken.has(`${r}:${c}`)) c++; const rs = x.rs ?? 1, cs = x.cs ?? 1; out[r][c] = typeof x.v === 'number' ? num(x.v, 3) : String(x.v ?? ''); for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) taken.add(`${r + i}:${c + j}`); c += cs } })
+  return out.map((r) => Array.from({ length: width }, (_, i) => r?.[i] ?? ''))
+}
+/** a table of an execution report, its columns as wide as their words need */
+function reportTable(t: J): Table {
+  const heads = (t.heads ?? [(t.head ?? []).map((v: string) => ({ v }))]) as J[][], width = Math.max(...heads.map((h) => h.reduce((s, x) => s + (x.cs ?? 1), 0)), 1), h = grid(heads, width), rows = grid(t.rows ?? [], width)
+  const w = Array.from({ length: width }, (_, i) => { const l = rows.slice(0, 200).map((r) => r[i].length).sort((a, b) => a - b); return Math.max(5, Math.min(34, Math.max(l[Math.floor(l.length * 0.9)] ?? 0, ...h.map((r) => Math.min(14, Math.max(0, ...r[i].split(' ').map((x) => x.length)))))) + 2) })
+  const number = (i: number) => rows.length > 0 && rows.every((r) => !r[i] || /^[\d۰-۹.,٪%()+\-—\s]+$/.test(r[i]))
+  return { title: [t.title, t.note].filter(Boolean).join(' — '), cols: w.map((x, i) => ({ t: h[0][i], w: x, num: number(i) })), heads: h.slice(1), rows: rows.map((cells) => ({ cells, id: cells.find((x) => x) })) }
+}
+export function modelOf(c: J, more: { names?: Record<string, string>; note?: string | null } = {}): Model {
+  if (c.type === 'minutes') {
+    const m = c.minutes ?? {}, nm = (id: unknown, fb?: unknown) => String((id && more.names?.[String(id)]) || fb || '—'), all = (c.people ?? []) as J[], here = all.filter((p) => p.attendance === 'present' || p.attendance === 'online'), away = all.filter((p) => !here.includes(p))
+    const place = [m.location && `محل: ${m.location}`, m.starts_at && `ساعت: ${t5(m.starts_at)}${m.ends_at ? ` تا ${t5(m.ends_at)}` : ''}`, `نوع: ${MTYPE[m.mtype] ?? 'جلسه'}${MODE[m.mode] ? `، ${MODE[m.mode]}` : ''}`].filter(Boolean).join(' · ')
+    return { title: 'صورتجلسه', project: m.title ?? '', landscape: false, reason: 'مهر اصالت صورت‌جلسهٔ نهایی', meta: [['شماره', `${m.code ?? '—'}${m.version > 1 ? ` (نسخهٔ ${fa(m.version)})` : ''}`], ['تاریخ', jalali(m.held_on)]],
+      facts: [`پروژه: ${m.scope === 'general' ? 'جلسهٔ عمومی / ستادی' : (c.projects ?? []).map((p: string) => nm(p)).join('، ') || '—'}`, place, `رئیس جلسه: ${nm(m.chair_id, m.chair_name)}`, `دبیر جلسه: ${nm(m.secretary_id, m.secretary_name)}`], summary: [],
+      parts: [
+        { title: 'حاضران جلسه', cols: [{ t: 'ردیف', w: 6 }, { t: 'نام', w: 28 }, { t: 'سمت', w: 34 }, { t: 'شرکت / واحد', w: 32 }], rows: here.map((p, i) => ({ cells: [fa(i + 1), `${p.name}${p.role === 'chair' ? ' (رئیس)' : p.role === 'secretary' ? ' (دبیر)' : ''}`, p.position ?? '', p.org ?? ''], id: p.name })) },
+        ...(away.length ? [['غایبان', away.map((p) => p.name + (p.absence_reason ? ` (${p.absence_reason})` : '')).join('، ')] as [string, string]] : []),
+        ...(m.intro ? [['خلاصهٔ مذاکرات', m.intro] as [string, string]] : []),
+        ...((c.topics ?? []) as J[]).map((t, i) => [`${fa(i + 1)}. ${t.title}`, [t.discussion, t.notes].filter(Boolean).join('\n') || '—'] as [string, string]),
+        { title: 'مصوبات', cols: [{ t: 'بند', w: 6 }, { t: 'شرح مصوبه', w: 56 }, { t: 'مسئول اقدام', w: 24 }, { t: 'مهلت', w: 14 }], rows: ((c.resolutions ?? []) as J[]).map((r, i) => ({ id: fa(i + 1), cells: [fa(i + 1), [r.title, r.body, r.collaborators?.length ? `همکاران: ${r.collaborators.map((x: string) => nm(x)).join('، ')}` : '', r.follow_up_id ? `مسئول پیگیری: ${nm(r.follow_up_id)}` : ''].filter(Boolean).join('\n'),
+          r.needs_followup ? [nm(r.owner_id, r.owner_name), r.org_unit].filter(Boolean).join('\n') : '—', r.needs_followup ? (r.due_date ? jalali(r.due_date) : 'مستمر') : 'تصمیم'] })) },
+        ...(m.closing ? [['توضیحات', m.closing] as [string, string]] : []), ...(more.note ? [['ابلاغ با وجود امضاهای ناتمام', more.note] as [string, string]] : [])] }
+  }
+  if (c.kind === 'work_quantity') {
+    const r = c.report ?? {}, tables = ((r.tables ?? []) as J[]).filter((t) => t.rows?.length).map(reportTable)
+    return { title: String(c.title ?? r.title ?? 'گزارش مقادیر کار'), project: c.project?.name ?? '', landscape: true, reason: 'مهر اصالت مقادیر تأییدشده', meta: [['شمارهٔ مدرک', c.no ?? '—'], ['بازنگری', fa(c.revision ?? 0)]],
+      facts: [`دوره: ${jalali(c.period_from)} تا ${jalali(c.period_to)}`, `تهیه: ${c.prepared?.name ?? '—'}، ${jalali(c.prepared?.at)}`, `بررسی: ${c.checked?.name ?? '—'}، ${jalali(c.checked?.at)}`, c.reason ? `علت بازنگری: ${c.reason}` : '', c.distribution ? `توزیع: ${c.distribution}` : ''].filter(Boolean),
+      summary: [...(r.header ?? []), ...(r.kpis ?? [])].map((x: J) => [String(x.label), '', String(x.value)] as [string, string, string]), parts: tables }
+  }
+  if (c.kind === 'authenticity_sheet') return {
+    title: 'شناسنامهٔ اصالت', project: c.title ?? '', landscape: false, reason: 'مهر شناسنامهٔ اصالت', meta: [['شمارهٔ مدرک', c.no || '—'], ['بازنگری', c.revision || '—']], facts: [`پروژه: ${c.project?.name ?? '—'}`, `صادرکنندهٔ فایل: ${c.source || '—'}`, `تعداد فایل: ${fa((c.files ?? []).length)}`, 'فایل اصلی دست نخورده و جدا نگه داشته شده است.'], summary: [],
+    parts: [{ title: 'فایل‌های زیر پوشش این شناسنامه', cols: [{ t: 'ردیف', w: 5 }, { t: 'نام فایل', w: 30, ltr: true }, { t: 'اندازه (بایت)', w: 12, num: true }, { t: 'صفحه', w: 7, num: true }, { t: 'قطع', w: 12 }, { t: 'SHA-256', w: 44, ltr: true }], rows: ((c.files ?? []) as J[]).map((f, i) => ({ id: f.name, cells: [fa(i + 1), String(f.name).replace(/([^\s]{26})(?=\S)/g, '$1 '), num(f.size), f.pages ? fa(f.pages) : '—', f.format || '—', String(f.sha256).replace(/(.{16})(?=.)/g, '$1 ')] })) },
+      ...(c.note ? [['توضیح', c.note] as [string, string]] : []), ['روش بررسی', 'فایل در دست خود را در صفحهٔ راستی‌آزمایی فرین انتخاب کنید. اگر حتی یک بایت آن با فایل بالا فرق داشته باشد، یکی شناخته نمی‌شود.']] }
   const k = c.contract ?? {}, project = c.project?.name ?? ''
   if (c.kind === 'basic_design_statement') return {
     title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — خدمات طراحی پایه`, project, landscape: true, pledge: PLEDGE, reason: 'مهر اصالت صورت‌وضعیت امضاشده',
@@ -62,9 +105,9 @@ export function modelOf(c: J): Model {
   return { title: 'سند', project, landscape: false, reason: 'مهر اصالت سند', meta: [], facts: [], summary: [] }
 }
 
-const KIND: Record<string, string> = { minutes: 'صورت‌جلسه', payment_statement: 'صورت‌وضعیت مالی', change_request: 'درخواست تغییر', work_quantity: 'تأیید مقادیر کار', ex_reports: 'گزارش کارگاهی', mtl_requisitions: 'سند انبار' }
-const FACT: Record<string, string> = { no: 'شماره', contract: 'شمارهٔ قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این صورت‌وضعیت (ریال)', payable: 'خالص قابل پرداخت (ریال)', amount: 'مبلغ مصوب', days: 'زمان مصوب (روز)' }
-const factValue = (k: string, v: string) => (k === 'cutoff' ? jalali(v) : k === 'this' || k === 'payable' || k === 'amount' ? rial(v) : k === 'days' ? num(v) : v)
+export const KIND: Record<string, string> = { minutes: 'صورت‌جلسه', payment_statement: 'صورت‌وضعیت مالی', change_request: 'درخواست تغییر', work_quantity: 'تأیید مقادیر کار', authenticity_sheet: 'شناسنامهٔ اصالت', ex_reports: 'گزارش کارگاهی', mtl_requisitions: 'سند انبار', ms_request: 'درخواست مأموریت', ms_claim: 'هزینهٔ مأموریت', ms_ticket: 'درخواست بلیت', sv_month: 'کارکرد ماهانهٔ نظارت', wq_joints: 'شناسنامهٔ سرجوش', wq_capa: 'اقدام اصلاحی جوش' }
+const FACT: Record<string, string> = { no: 'شماره', contract: 'شمارهٔ قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این صورت‌وضعیت (ریال)', payable: 'خالص قابل پرداخت (ریال)', amount: 'مبلغ مصوب', days: 'زمان مصوب (روز)', date: 'تاریخ', items: 'تعداد مصوبه', people: 'تعداد حاضران', rev: 'بازنگری', rows: 'تعداد ردیف', files: 'تعداد فایل' }
+const factValue = (k: string, v: string) => (k === 'cutoff' || k === 'date' ? jalali(v) : k === 'this' || k === 'payable' || k === 'amount' ? rial(v) : ['days', 'items', 'people', 'rows', 'files', 'rev'].includes(k) ? fa(v) : v)
 /** the official report of a check: what was asked, what the server found, for the level of the person who asked */
 export function reportModel(r: J, verdict: string, file: { name: string; sha256: string; match: boolean } | null, at: Date, who: string): Model {
   const v = (r.versions ?? []).find((x: J) => x.version === (r.held_version ?? r.current_version)) ?? {}

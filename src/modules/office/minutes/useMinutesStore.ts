@@ -21,7 +21,7 @@ export interface Minutes {
 export interface MPerson {
   id: string; minutes_id: string; user_id: string | null; name: string; position: string | null; org: string | null; phone: string | null
   role: string; attendance: string; absence_reason: string | null; must_sign: boolean; sign_state: string; sign_note: string | null
-  signed_at: string | null; signed_version: number | null; sort: number
+  signed_at: string | null; signed_version: number | null; sort: number; /** signed in the person's place (esign/008) */ signed_by?: string | null
 }
 export interface MTopic { id: string; minutes_id: string; sort: number; title: string; discussion: string | null; notes: string | null; project_id: string | null; attachments: Attach[] }
 export interface Attach { path: string; name: string }
