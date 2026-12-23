@@ -11,6 +11,8 @@
 //                                  the person's own device key (fingerprint / Face ID / screen lock, WebAuthn): stored
 //                                  «pending»; the administrative affairs of the project activate it in person
 //                                  (esg_verify_identity), which binds the key to the person they have seen
+//                                  only a key kept in a phone or tablet is accepted (phone.ts); from a computer the browser
+//                                  shows a QR code and the phone answers over Bluetooth (WebAuthn hybrid)
 //   pk_sign_options / pk_sign_verify {response}
 //                                  the second step of a financial signature: the active device signs a fresh challenge,
 //                                  and this session is marked verified for signing with method «passkey» (sec_verified)
@@ -20,6 +22,7 @@ import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from 'npm:@simplewebauthn/server@13'
 import { isoBase64URL } from 'npm:@simplewebauthn/server@13/helpers'
+import { keyKind, onPhone, signedByPhone } from './phone.ts'
 import { canonical, seal, sealKey, sha256Hex } from './seal.ts'
 
 const PK_HOSTS = ['mahdibajelan-hue.github.io', 'localhost']
@@ -81,6 +84,8 @@ Deno.serve(async (req) => {
       const hosts = new Set([...PK_HOSTS, ...(env.SV_PASSKEY_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)])
       if (!rpID || !hosts.has(rpID)) return json({ error: 'origin_not_allowed' }, 403)
       const uid = u.user.id
+      const ua = req.headers.get('user-agent') ?? '', tablet = body.tablet === true, phone = onPhone(ua, tablet)
+      const attachment = String((body.response as { authenticatorAttachment?: string } | undefined)?.authenticatorAttachment ?? '')
       const save = (kind: 'register' | 'sign', challenge: string) =>
         db.from('esg_passkey_challenges').insert({ user_id: uid, kind, challenge, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() })
       const take = async (kind: 'register' | 'sign') => {
@@ -89,22 +94,23 @@ Deno.serve(async (req) => {
         if (data) await db.from('esg_passkey_challenges').update({ used_at: new Date().toISOString() }).eq('id', data.id)
         return data?.challenge as string | undefined
       }
-      const { data: devs } = await db.from('esg_devices').select('id, credential_id, public_key, sign_count, transports, status').eq('user_id', uid).neq('status', 'revoked')
+      const { data: devs } = await db.from('esg_devices').select('id, credential_id, public_key, sign_count, transports, status, kind').eq('user_id', uid).neq('status', 'revoked')
       const mine = devs ?? []
 
       if (body.action === 'pk_register_options') {
-        if (mine.length >= 3) return json({ error: 'too_many_devices' }, 409)
+        if (mine.filter((d) => d.kind === 'phone').length >= 3) return json({ error: 'too_many_devices' }, 409)
         const { data: p } = await db.from('profiles').select('full_name, email').eq('id', uid).maybeSingle()
         const options = await generateRegistrationOptions({
           rpName: 'فرین — امضای اسناد', rpID,
           userID: new TextEncoder().encode(uid), userName: p?.email ?? uid, userDisplayName: p?.full_name || p?.email || uid,
           attestationType: 'none',
-          excludeCredentials: mine.map((d) => ({ id: d.credential_id as string, transports: (d.transports ?? []) as never })),
-          authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
+          // an old computer key may have been synced to the phone; it must not stop the phone from registering
+          excludeCredentials: mine.filter((d) => d.kind === 'phone').map((d) => ({ id: d.credential_id as string, transports: (d.transports ?? []) as never })),
+          authenticatorSelection: { authenticatorAttachment: phone ? 'platform' : 'cross-platform', residentKey: 'preferred', userVerification: 'required' },
           timeout: 120_000,
         })
         await save('register', options.challenge)
-        return json(options)
+        return json({ ...options, hints: [phone ? 'client-device' : 'hybrid'] })
       }
       if (body.action === 'pk_register_verify') {
         const expectedChallenge = await take('register')
@@ -114,22 +120,24 @@ Deno.serve(async (req) => {
         catch (e) { return json({ error: 'verify_failed', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 400) }
         if (!v.verified || !v.registrationInfo) return json({ error: 'verify_failed' }, 400)
         const c = v.registrationInfo.credential
+        if (keyKind({ ua, tablet, attachment, transports: c.transports as string[] | undefined, aaguid: v.registrationInfo.aaguid }) !== 'phone') return json({ error: 'phone_required' }, 403)
         const { data: dev, error } = await db.from('esg_devices').insert({
           user_id: uid, credential_id: c.id, public_key: isoBase64URL.fromBuffer(c.publicKey), sign_count: c.counter, transports: c.transports ?? [],
-          label: String(body.label ?? '').slice(0, 80), user_agent: (req.headers.get('user-agent') ?? '').slice(0, 300), status: 'pending',
+          label: String(body.label ?? '').slice(0, 80), user_agent: ua.slice(0, 300), status: 'pending', kind: 'phone',
         }).select('id, status').single()
         if (error) return json({ error: /duplicate/i.test(error.message) ? 'already_registered' : 'save_failed' }, 409)
         return json({ id: dev.id, status: dev.status })
       }
-      const active = mine.filter((d) => d.status === 'active')
+      const active = mine.filter((d) => d.status === 'active' && d.kind === 'phone')
       if (body.action === 'pk_sign_options') {
-        if (!active.length) return json({ error: 'no_active_device' }, 409)
+        if (!active.length) return json({ error: mine.some((d) => d.status === 'active') ? 'phone_not_registered' : 'no_active_device' }, 409)
         const options = await generateAuthenticationOptions({
           rpID, userVerification: 'required', timeout: 90_000,
-          allowCredentials: active.map((d) => ({ id: d.credential_id as string, transports: (d.transports ?? []) as never })),
+          allowCredentials: active.map((d) => ({ id: d.credential_id as string, transports: (phone ? ['internal', 'hybrid'] : ['hybrid']) as never })),
         })
         await save('sign', options.challenge)
-        return json(options)
+        // a computer offers only «use a phone or tablet» (the QR code), not its own PIN
+        return json({ ...options, hints: [phone ? 'client-device' : 'hybrid'] })
       }
       if (body.action === 'pk_sign_verify') {
         const expectedChallenge = await take('sign')
@@ -137,6 +145,7 @@ Deno.serve(async (req) => {
         const credId = String((body.response as { id?: string })?.id ?? '')
         const dev = active.find((d) => d.credential_id === credId)
         if (!dev) return json({ error: 'device_not_active' }, 403)
+        if (!signedByPhone({ ua, tablet, attachment })) return json({ error: 'phone_required' }, 403)
         let v
         try {
           v = await verifyAuthenticationResponse({

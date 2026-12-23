@@ -52,7 +52,7 @@ export function IdentityDesk({ onBack }: { onBack?: () => void }) {
         {onBack && <button type="button" className="idl-back" onClick={onBack} aria-label="بازگشت"><ArrowRight size={16} /></button>}
         <div className="idd-title">
           <b>میز تأیید حضوری</b>
-          <small>کارت ملی را با خود فرد تطبیق دهید و کلید دستگاهی را که همراه دارد فعال کنید. کارهای دیگر را خود فرد در «احراز هویت من» انجام می‌دهد.</small>
+          <small>کارت ملی را با خود فرد تطبیق دهید و گوشی یا تبلتی را که همراه دارد فعال کنید. کارهای دیگر را خود فرد در «احراز هویت من» انجام می‌دهد.</small>
         </div>
       </header>
 
@@ -144,8 +144,8 @@ function PersonPanel({ r, admin, reload }: { r: Row; admin: boolean; reload: () 
           </div>
         )}
         {showForm && (
-          <form className="idd-verify" onSubmit={(e) => { e.preventDefault(); void act('verify', () => verifyIdentity(r.user_id, note), pending ? 'تأیید ثبت و کلید دستگاه فعال شد' : 'تأیید حضوری ثبت شد') }}>
-            {verified && pending > 0 && <p className="idd-note is-wait"><Fingerprint size={13} aria-hidden /> {fa(pending)} کلید دستگاه منتظر است؛ با دیدن دوبارهٔ کارت ملی و دستگاه، آن را فعال کنید.</p>}
+          <form className="idd-verify" onSubmit={(e) => { e.preventDefault(); void act('verify', () => verifyIdentity(r.user_id, note), pending ? 'تأیید ثبت و گوشی فعال شد' : 'تأیید حضوری ثبت شد') }}>
+            {verified && pending > 0 && <p className="idd-note is-wait"><Fingerprint size={13} aria-hidden /> {fa(pending)} گوشی منتظر فعال‌سازی است؛ با دیدن دوبارهٔ کارت ملی و گوشی، آن را فعال کنید.</p>}
             {!identityOk && <p className="idl-err"><ShieldAlert size={13} aria-hidden /> کد ملی و تاریخ تولد این فرد هنوز ثبت نشده است.</p>}
             <label className="idl-check"><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} /> کارت ملی را دیدم و با خود فرد تطبیق دادم</label>
             <input className="idl-in" placeholder="یادداشت (اختیاری)، مثلاً شمارهٔ سریال کارت" value={note} onChange={(e) => setNote(e.target.value)} />

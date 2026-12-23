@@ -17,7 +17,7 @@ export interface BdContract {
 export const emptyContract = (projectId: string): BdContract => ({ projectId, contractNo: '', title: '', consultant: '', signedOn: null, startOn: null, endOn: null, amount: 0, credits: DEFAULT_CREDITS, advanceAmount: 0, advPct: 0, retPct: 0, insPct: 0, taxPct: 0, vatPct: 0, locked: false, note: '' })
 
 export type BdStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'void'
-export const BD_STATUS_FA: Record<BdStatus, string> = { draft: 'پیش‌نویس', submitted: 'ارسال‌شده، در انتظار تأیید', approved: 'تأییدشده', rejected: 'برگشت برای اصلاح', void: 'باطل' }
+export const BD_STATUS_FA: Record<BdStatus, string> = { draft: 'پیش‌نویس', submitted: 'در گردش امضا', approved: 'تأییدشده', rejected: 'برگشت برای اصلاح', void: 'باطل' }
 export const BD_STATUS_COLOR: Record<BdStatus, string> = { draft: '#64748b', submitted: '#0ea5e9', approved: '#16a34a', rejected: '#ef4444', void: '#94a3b8' }
 export interface BdTotals { cum: number; prev: number; this: number; advance: number; retention: number; insurance: number; tax: number; vat: number; payable: number }
 export type BdTerms = Pick<BdContract, 'contractNo' | 'title' | 'consultant' | 'amount' | 'credits' | 'advPct' | 'retPct' | 'insPct' | 'taxPct' | 'vatPct'>

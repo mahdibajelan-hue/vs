@@ -1,8 +1,9 @@
 import { create } from 'zustand'
 import { supabase } from '../../lib/supabaseClient'
-import { explainEsign } from '../../lib/esign'
+import { consent, explainEsign } from '../../lib/esign'
 import { DEFAULT_CREDITS, type BdContract, type BdLine, type BdPreview, type BdStatement, type BdStatus, type BdTerms, type BdTotals, type Credits } from './bdCore'
 import type { BdComment, BdList, BdPlace, BdReviewer, BdTransmittal, LogEntry } from './bdFlow'
+import type { BdSigns } from './signCore'
 import type { BdLetter } from './review/letterCore'
 import { demoFileUrl, useEpcStore } from '../execution/store/useEpcStore'
 
@@ -24,6 +25,7 @@ const commentOf = (r: Row): BdComment => ({
   answerAct: r.answer_act ?? null, answeredAt: r.answered_at ?? null, closedAt: r.closed_at ?? null, closedByName: r.closed_by_name ?? '', waiveReason: r.waive_reason ?? '' })
 const placeOf = (r: Row): BdPlace => ({ commentId: r.comment_id, cycleId: r.cycle_id, state: r.state, page: r.page ?? null, shape: r.shape ?? null, geom: r.geom ?? null, byName: r.by_name ?? '' })
 const letterOf = (r: Row): BdLetter => ({ id: r.id, cycleId: r.cycle_id, docId: r.doc_id, lang: r.lang, letterNo: r.letter_no ?? '', letterDate: r.letter_date, recipient: r.recipient ?? '', subject: r.subject ?? '', body: r.body ?? '', signerName: r.signer_name ?? '', signerTitle: r.signer_title ?? '', replyBy: r.reply_by, commentIds: r.comment_ids ?? [], attachments: r.attachments ?? [], status: r.status, filePath: r.file_path, fileName: r.file_name, createdAt: r.created_at, issuedAt: r.issued_at, log: logOf(r.log) })
+const signsOf = (x: unknown): BdSigns[] => (Array.isArray(x) ? x as Row[] : []).map((r) => ({ statementId: r.statement_id, code: r.code, status: r.status, sha256: r.sha256, versionId: r.version_id ?? null, myTurn: !!r.my_turn, signers: r.signers ?? [] }))
 /** what the review desk reads beside the comments */
 const readDesk = (p: string) => Promise.all([supabase.from('ex_bd_reviewers').select('*').eq('project_id', p).order('added_at'), supabase.from('ex_bd_comment_places').select('*').eq('project_id', p), supabase.from('ex_bd_letters').select('*').eq('project_id', p).order('created_at', { ascending: false })])
   .then(([v, q, l]) => ({ reviewers: ((v.data ?? []) as Row[]).map(reviewerOf), places: ((q.data ?? []) as Row[]).map(placeOf), letters: ((l.data ?? []) as Row[]).map(letterOf) }))
@@ -43,6 +45,8 @@ const why = (e: { message: string }) => (/does not exist|schema cache|could not 
 interface State {
   projectId: string | null; loaded: boolean; error: string
   contract: BdContract | null; statements: BdStatement[]
+  /** the signatures of the statements that have been sent */
+  signs: BdSigns[]
   /** revisions of the document list, latest first */
   lists: BdList[]
   transmittals: BdTransmittal[]; comments: BdComment[]
@@ -73,24 +77,28 @@ interface State {
   /** saves a draft and returns its id */
   save: (projectId: string, cutoff: string, note: string, id?: string) => Promise<{ id: string } | string>
   act: (id: string, status: BdStatus, reason?: string) => Promise<string | null>
+  /** the viewer's own signature: consent to the exact version, then the signature (the phone is asked on the way) */
+  sign: (id: string, versionId: string, note: string) => Promise<{ error: string } | { result: string }>
+  /** one statement's signatures with their pictures, for the paper */
+  signImages: (projectId: string, id: string) => Promise<{ error: string } | { signs: BdSigns | null }>
 }
 
 /** the design consultant's contract and payment statements of one project */
 export const useBdStore = create<State>()((set, get) => ({
-  projectId: null, loaded: false, error: '', contract: null, statements: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, canWrite: false, canApprove: false, canWaive: false,
+  projectId: null, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, canWrite: false, canApprove: false, canWaive: false,
   load: async (projectId) => {
-    if (get().projectId !== projectId) set({ projectId, loaded: false, error: '', contract: null, statements: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, canWrite: false, canApprove: false, canWaive: false })
-    const [c, s, w, a, l, t, k, v, z] = await Promise.all([
+    if (get().projectId !== projectId) set({ projectId, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, canWrite: false, canApprove: false, canWaive: false })
+    const [c, s, w, a, l, t, k, v, z, g] = await Promise.all([
       supabase.from('ex_bd_contracts').select('*').eq('project_id', projectId).maybeSingle(),
       supabase.from('ex_bd_statements').select('*').eq('project_id', projectId).neq('status', 'void').order('no', { ascending: false }),
       supabase.rpc('ex_bd_can_write', { p: projectId }), supabase.rpc('ex_bd_can_approve', { p: projectId }),
       supabase.from('ex_bd_lists').select('*').eq('project_id', projectId).order('rev', { ascending: false }),
       supabase.from('ex_bd_transmittals').select('*').eq('project_id', projectId).order('no', { ascending: false }),
-      readComments(projectId), readDesk(projectId), supabase.rpc('ex_bd_can_waive', { p: projectId }),
+      readComments(projectId), readDesk(projectId), supabase.rpc('ex_bd_can_waive', { p: projectId }), supabase.rpc('ex_bd_statement_signs', { p_project: projectId }),
     ])
     if (get().projectId !== projectId) return // another project was opened meanwhile
-    const e = c.error ?? s.error ?? l.error ?? t.error ?? k.error
-    set({ loaded: true, error: e ? why(e) : '', contract: c.data ? contractOf(c.data) : null, statements: ((s.data ?? []) as Row[]).map(statementOf), lists: ((l.data ?? []) as Row[]).map(listOf), transmittals: ((t.data ?? []) as Row[]).map(trOf), comments: k.data.map(commentOf), ...v, canWrite: !!w.data, canApprove: !!a.data, canWaive: !!z.data })
+    const e = c.error ?? s.error ?? l.error ?? t.error ?? k.error ?? g.error
+    set({ loaded: true, error: e ? why(e) : '', contract: c.data ? contractOf(c.data) : null, statements: ((s.data ?? []) as Row[]).map(statementOf), signs: signsOf(g.data), lists: ((l.data ?? []) as Row[]).map(listOf), transmittals: ((t.data ?? []) as Row[]).map(trOf), comments: k.data.map(commentOf), ...v, canWrite: !!w.data, canApprove: !!a.data, canWaive: !!z.data })
   },
   saveContract: async (c) => {
     const { error } = await supabase.from('ex_bd_contracts').upsert({ project_id: c.projectId, contract_no: c.contractNo, title: c.title, consultant: c.consultant, signed_on: c.signedOn || null, start_on: c.startOn || null, end_on: c.endOn || null, amount: c.amount, credits: c.credits, advance_amount: c.advanceAmount, adv_pct: c.advPct, ret_pct: c.retPct, ins_pct: c.insPct, tax_pct: c.taxPct, vat_pct: c.vatPct, locked: c.locked, note: c.note })
@@ -145,5 +153,16 @@ export const useBdStore = create<State>()((set, get) => ({
     if (error) return why(error)
     const p = get().projectId; if (p) await get().load(p)
     return null
+  },
+  sign: async (id, versionId, note) => {
+    try { await consent(versionId) } catch (e) { return { error: why(e as Error) } }
+    const { data, error } = await supabase.rpc('ex_bd_statement_sign', { p_id: id, p_note: note })
+    if (error) return { error: /step_up_cancelled/.test(error.message) ? 'امضا انجام نشد: تأیید با گوشی کامل نشد.' : why(error) }
+    const p = get().projectId; if (p) await get().load(p)
+    return { result: data as string }
+  },
+  signImages: async (projectId, id) => {
+    const { data, error } = await supabase.rpc('ex_bd_statement_signs', { p_project: projectId, p_images: id })
+    return error ? { error: why(error) } : { signs: signsOf(data)[0] ?? null }
   },
 }))
