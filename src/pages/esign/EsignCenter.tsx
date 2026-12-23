@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Anchor, BadgeCheck, Ban, ExternalLink, FileArchive, Fingerprint, Link2, Loader2, PackageCheck, RefreshCw, Scale, ScrollText, Search, ShieldAlert, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { formatJalaliFa } from '../../lib/jalali'
-import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, EVENT_FA, anchor, chainCheck, document as loadDoc, evidence, list, revoke, setAuthority, setEnrollment, shortHash, verifyUrl,
+import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, EVENT_FA, anchor, anchorCheck, anchorSet, doubts, chainCheck, document as loadDoc, evidence, list, revoke, setAuthority, setEnrollment, shortHash, verifyUrl,
   type DocDetail, type DocStatus, type ListRow } from '../../lib/esign'
 import './esign.css'
 
@@ -247,6 +247,7 @@ function Trail() {
           <small>این هش را بیرون از سامانه نگه دارید (چاپ، پیام به مجری طرح، بایگانی)؛ اگر روزی سوابق پیش از آن تغییر کند، با این هش جور نمی‌شود.</small></span></p>}
       </div>
       {err && <p className="esv-err">{err}</p>}
+      <Outside />
       {!ev ? <p className="esc-wait"><Loader2 className="animate-spin" size={20} /></p> : (
         <div className="esc-tablewrap"><table className="esc-table is-tight">
           <thead><tr><th>#</th><th>زمان</th><th>رویداد</th><th>کاربر</th><th>نشانی</th><th>هش</th></tr></thead>
@@ -256,6 +257,31 @@ function Trail() {
         </table></div>
       )}
     </section>
+  )
+}
+
+/** what leaves the system every evening and what comes back to it: the anchor's readers, a hash kept outside, doubtful checks */
+function Outside() {
+  const [people, setPeople] = useState<{ id: string; name: string }[] | null>(null), [to, setTo] = useState<string[]>([]), [msg, setMsg] = useState('')
+  const [hash, setHash] = useState(''), [found, setFound] = useState<Awaited<ReturnType<typeof anchorCheck>> | null>(null), [bad, setBad] = useState<Awaited<ReturnType<typeof doubts>>>([])
+  useEffect(() => {
+    void Promise.all([supabase.from('ms_bale_links').select('user_id').limit(1000), supabase.from('profiles').select('id,full_name,email').order('full_name'), supabase.from('esg_settings').select('anchor_to').eq('id', 1).maybeSingle(), doubts().catch(() => [])]).then(([l, p, s, d]) => {
+      const linked = new Set(((l.data ?? []) as { user_id: string }[]).map((x) => x.user_id))
+      setPeople(((p.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).filter((x) => !linked.size || linked.has(x.id)).map((x) => ({ id: x.id, name: x.full_name || x.email || 'کاربر' }))); setTo((s.data as { anchor_to?: string[] } | null)?.anchor_to ?? []); setBad(d)
+    })
+  }, [])
+  const save = async (next: string[]) => { const was = to; setTo(next); setMsg(''); try { await anchorSet(next); setMsg('ذخیره شد.') } catch (e) { setTo(was); setMsg(e instanceof Error ? e.message : String(e)) } }
+  const name = (id: string) => people?.find((x) => x.id === id)?.name ?? '…'
+  return (
+    <div className="esc-out">
+      <section><h3>گیرندگان هش روزانه</h3><p>هر شب ساعت ۲۰:۳۰ هش همهٔ سوابق با ربات بله برای این افراد فرستاده می‌شود تا تغییر پنهانی سوابق بعداً آشکار شود. دست‌کم سه نفر از سه واحد انتخاب کنید.</p>
+        <div className="esc-tags">{to.map((id) => <span key={id}>{name(id)}<button type="button" aria-label={`حذف ${name(id)}`} onClick={() => void save(to.filter((x) => x !== id))}><X size={13} /></button></span>)}{!to.length && <em>هنوز کسی انتخاب نشده است.</em>}</div>
+        <select value="" aria-label="افزودن گیرنده" disabled={!people} onChange={(e) => e.target.value && void save([...to, e.target.value])}><option value="">افزودن گیرنده…</option>{people?.filter((x) => !to.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{msg && <small role="status">{msg}</small>}</section>
+      <section><h3>بررسی هش نگهداری‌شده</h3><p>هشی را که قبلاً دریافت شده وارد کنید. اگر در زنجیرهٔ امروز نباشد، سوابق پس از آن روز تغییر کرده است.</p>
+        <form onSubmit={(e) => { e.preventDefault(); void anchorCheck(hash).then(setFound, (x) => setMsg(String(x))) }}><input dir="ltr" value={hash} aria-label="هش نگهداری‌شده" onChange={(e) => { setHash(e.target.value); setFound(null) }} /><button type="submit" className="esc-btn is-ghost" disabled={hash.trim().length < 64}>بررسی</button></form>
+        {found && <p className={found.found ? 'esv-ok' : 'esv-bad'} role="status">{found.found ? `این هش در رویداد #${fa(found.event ?? 0)} (${when(found.at)}) هست.` : 'این هش در زنجیره نیست.'}</p>}</section>
+      {bad.length > 0 && <section><h3>بررسی‌های ناموفق ۳۰ روز اخیر</h3><ul>{bad.slice(0, 12).map((x) => <li key={x.code}><code dir="ltr">{x.code}</code> {x.title ?? 'شناسهٔ ناشناخته'} — {fa(x.n)} بار، {fa(x.people)} نشانی، آخرین {when(x.last)}</li>)}</ul></section>}
+    </div>
   )
 }
 

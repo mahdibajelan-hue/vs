@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { fmtD } from '../../finance/components/fn'
 import { JALALI_MONTHS, isoToJalali, jalaliWeekday } from '../../../lib/jalali'
+import { MarkQr, useLightMark } from '../../../components/common/DocMark'
 import { fa } from './common'
 import type { PaperCtx } from './ReportPaper'
 
@@ -19,9 +20,11 @@ export function dayTitle(iso: string): string {
 export function PaperHead({ c, page = 1, pages = 1, title, en, info }: { c: PaperCtx; page?: number; pages?: number; title?: string; en?: string; info?: [ReactNode, ReactNode][] }) {
   const r = c.report
   const t = title ?? c.form?.title ?? 'گزارش', e = en ?? c.form?.en ?? ''
+  const m = useLightMark('ex_reports', r.id, r.status === 'approved')
   const shown = (info ?? []).filter(([, v]) => v !== '' && v != null)
   return (
     <div className="fp-head" dir="rtl">
+      {m && page === 1 && <div className="fp-head-qr"><MarkQr m={m} size={50} /></div>}
       <div className="fp-head-proj">{c.projectName}</div>
       <div className="fp-head-title"><b>{t}</b>{e && e !== t && <small dir="ltr">{e}</small>}</div>
       <div className="fp-head-meta">
@@ -36,10 +39,11 @@ export function PaperHead({ c, page = 1, pages = 1, title, en, info }: { c: Pape
 
 /** the one foot of every form's page: the sheet code, the archive line and the page */
 export function PaperFoot({ c, page = 1, pages = 1 }: { c: PaperCtx; page?: number; pages?: number }) {
+  const m = useLightMark('ex_reports', c.report.id, c.report.status === 'approved')
   return (
     <div className="fp-foot2" dir="rtl">
       <span dir="ltr">{c.report.reportNo}{c.form?.sheet ? ` · ${c.form.sheet}` : ''}</span>
-      <span>نسخهٔ بایگانی — سامانهٔ فرین</span>
+      <span>{m ? <>سامانهٔ فرین · اعتبار <b dir="ltr">{m.code}</b> · کد <b dir="ltr">{m.check}</b></> : 'نسخهٔ بایگانی — سامانهٔ فرین'}</span>
       <span>صفحهٔ {fa(page)} از {fa(pages)}</span>
     </div>
   )

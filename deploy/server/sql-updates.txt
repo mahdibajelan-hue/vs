@@ -138,4 +138,5 @@ supabase/execution/079_document_review_library.sql
 supabase/esign/004_phone_only.sql
 supabase/execution/080_statement_signatures.sql
 supabase/execution/081_comment_tools.sql
+supabase/esign/005_authenticity.sql
 supabase/finance/008_paid_status_vat.sql

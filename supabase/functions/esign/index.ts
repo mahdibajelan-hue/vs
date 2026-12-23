@@ -6,6 +6,9 @@
 //                                  Ed25519 key when ESIGN_SEAL_KEY is set (seal.ts)
 //   register_minutes_pdf {minutesId}  after the final PDF of minutes is stored: reads the stored bytes, hashes them and
 //                                  binds the hash to the signed version (once; later calls change nothing)
+//   sealed_pdf {documentId}        the final PDF of a signed strict document (payment statement, change request): written,
+//                                  marked and sealed here from the frozen content, once; returns its path in «esg-pdf»
+//   report {code, check, file}     the official report of a check, for whatever the asker may see (also signed out)
 //   seal_key                       the public key of the seal (also kept in esg_settings for the verification page)
 //   pk_register_options / pk_register_verify {response, label}
 //                                  the person's own device key (fingerprint / Face ID / screen lock, WebAuthn): stored
@@ -23,6 +26,9 @@ import {
 } from 'npm:@simplewebauthn/server@13'
 import { isoBase64URL } from 'npm:@simplewebauthn/server@13/helpers'
 import { keyKind, onPhone, signedByPhone } from './phone.ts'
+import { checkMark, fromB64, signMark } from './mark.ts'
+import { modelOf, reportModel } from './models.ts'
+import type { SealKeys } from './pades.ts'
 import { canonical, seal, sealKey, sha256Hex } from './seal.ts'
 
 const PK_HOSTS = ['mahdibajelan-hue.github.io', 'localhost']
@@ -40,7 +46,22 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({})) as Record<string, unknown>
   const db = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')
-  const { data: u } = jwt ? await db.auth.getUser(jwt) : { data: null }
+  const { data: u } = jwt ? await db.auth.getUser(jwt).catch(() => ({ data: null })) : { data: null }
+  const pdfKeys: SealKeys | undefined = env.ESIGN_PDF_KEY && env.ESIGN_PDF_CERT ? { key: env.ESIGN_PDF_KEY, cert: env.ESIGN_PDF_CERT, tsa: env.ESIGN_TSA_URL || undefined } : undefined
+  if (body.action === 'report') try {
+    const caller = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { auth: { persistSession: false }, ...(u?.user ? { global: { headers: { Authorization: `Bearer ${jwt}` } } } : {}) })
+    const sha = String((body.file as { sha256?: string } | undefined)?.sha256 ?? '').toLowerCase(), has = /^[0-9a-f]{64}$/.test(sha)
+    const { data: f } = has ? await caller.rpc('esg_check_file', { p_code: body.code ?? null, p_sha256: sha }) : { data: null }
+    const { data: r, error } = await caller.rpc('esg_verify', { p_code: body.code ?? f?.code ?? '', p_check: f?.match ? sha : body.check ?? null })
+    if (error) return json({ error: error.message }, 429)
+    // the QR code of the paper, when it was read: its own signature is checked here too
+    const { data: st } = await db.from('esg_settings').select('seal_public_key').eq('id', 1).maybeSingle(), qr = typeof body.qr === 'string' && st?.seal_public_key ? await checkMark(body.qr.slice(0, 2000), st.seal_public_key) : null
+    const verdict = qr?.ok === false || (qr && r.found && qr.mark.code !== r.code) ? 'QR ساختگی است' : !r.found ? 'شناسه در فرین ثبت نشده است' : r.status === 'revoked' ? 'ابطال‌شده' : has && !f?.match ? 'فایل با نسخهٔ ثبت‌شده یکی نیست' : r.wrong_check ? 'کد کنترل نادرست است' : r.status === 'signing' ? 'هنوز امضا نشده است' : r.status === 'superseded' || (r.held_version && r.held_version < r.current_version) ? 'اصل است، ولی نسخهٔ تازه دارد' : r.status === 'signed' || r.status === 'legacy' ? 'معتبر' : 'بی‌اعتبار'
+    const at = new Date(), { makeSealed } = await import('./sealedPdf.ts')
+    const { data: me } = u?.user ? await db.from('profiles').select('full_name').eq('id', u.user.id).maybeSingle() : { data: null }
+    const out = await makeSealed({ model: reportModel(r, verdict, has ? { name: String((body.file as { name?: string }).name ?? '').slice(0, 120), sha256: sha, match: !!f?.match } : null, at, me?.full_name || 'بازدیدکنندهٔ صفحهٔ عمومی'), code: String(r.code ?? '—'), version: 1, check: '', hash: sha, at, signatures: [], secret: new Uint8Array(32).fill(1), pdf: pdfKeys, plain: `گزارش راستی‌آزمایی ${r.code ?? ''}`, qr: () => Promise.resolve('') })
+    return new Response(out.bytes as BodyInit, { headers: { ...CORS, 'Content-Type': 'application/pdf' } })
+  } catch (e) { console.error('esign report', e); return json({ error: 'report_failed' }, 500) }
   if (!u?.user) return json({ error: 'unauthorized' }, 401)
   // the caller's own rights are checked by the database with their own token
   const asUser = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } })
@@ -54,6 +75,35 @@ Deno.serve(async (req) => {
 
   try {
     if (body.action === 'seal_key') return json({ public_key: k?.publicKey ?? null })
+
+    if (body.action === 'sealed_pdf') {
+      const id = String(body.documentId ?? '')
+      const { data: can } = await asUser.rpc('esg_can_see', { p_doc: id })
+      if (!can) return json({ error: 'not_allowed' }, 403)
+      const { data: x, error } = await db.rpc('esg_seal_input', { p_document: id })
+      if (error || !x) return json({ error: error?.message ?? 'not_found' }, 404)
+      if (x.path) return json({ path: x.path })
+      if (!x.strict || x.status !== 'signed') return json({ error: 'not_signed' }, 409)
+      if (!x.intact) return json({ error: 'content_changed' }, 409)
+      if (!k) return json({ error: 'seal_key_missing' }, 503)
+      // the address on the paper: the site's own host; the page's address only where no host is set (test installations)
+      const host = (env.SV_PASSKEY_HOSTS ?? '').split(',')[0]?.trim()
+      let site = host ? `https://${host}/` : ''
+      if (!site) { const b = new URL(String(body.site ?? req.headers.get('Origin') ?? '')); if (!PK_HOSTS.includes(b.hostname)) return json({ error: 'origin_not_allowed' }, 403); site = `${b.origin}${b.pathname}` }
+      const at = new Date(), facts = (await db.rpc('esg_facts', { p_doc: id })).data ?? [], secret = fromB64(await sha256Hex(`farin-mark|${env.ESIGN_SEAL_KEY}`)).slice(0, 32), keyId = Number(env.ESIGN_SEAL_KEY_NO ?? 1) || 1
+      const { makeSealed } = await import('./sealedPdf.ts')
+      const out = await makeSealed({ model: modelOf(x.content), code: x.code, version: x.version, check: x.check, hash: x.sha256, at, signatures: x.signatures, secret, pdf: pdfKeys,
+        qr: async ({ pages }) => `${site}?verify=${x.code}&v=${x.version}&k=${x.check}#s=${await signMark({ key: keyId, at: Math.floor(at.getTime() / 1000), version: x.version, pages: Math.min(255, pages), code: x.code, check: x.check, hash: x.sha256, facts }, k!.key)}` })
+      const path = `${id}/v${x.version}-${crypto.randomUUID().slice(0, 8)}.pdf`
+      const up = await db.storage.from('esg-pdf').upload(path, out.bytes, { contentType: 'application/pdf', upsert: false })
+      if (up.error) return json({ error: 'store_failed' }, 502)
+      const { data: kept, error: se } = await db.rpc('esg_seal_store', { p_version: x.version_id, p_path: path, p_sha256: await sha256Hex(out.bytes), p: { key_id: keyId, qr: out.qr, facts, pages: out.pages, page_seals: out.pageSeals, page_facts: out.pageFacts, signed_pdf: out.signedPdf, tsa: out.tsa } })
+      if (se) return json({ error: se.message }, 500)
+      if (kept) return json({ path })
+      // someone else opened it at the same moment: theirs is the file
+      await db.storage.from('esg-pdf').remove([path])
+      return json({ path: (await db.rpc('esg_seal_input', { p_document: id })).data?.path })
+    }
 
     if (body.action === 'evidence') {
       const id = String(body.documentId ?? '')

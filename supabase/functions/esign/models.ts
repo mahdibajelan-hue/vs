@@ -1,0 +1,75 @@
+// What the sealed paper of each kind of document says, from the frozen content of the signed version (esg_versions.content).
+import { keepTags } from './faText.ts'
+
+export interface Col { t: string; w: number; num?: boolean; ltr?: boolean }
+export interface Row { cells: string[]; group?: boolean; id?: string; amount?: number }
+export interface Model {
+  title: string; project: string; landscape: boolean; meta: [string, string][]; facts: string[]
+  summary: [string, string, string, ('sum' | 'key')?][]; blocks?: [string, string][]
+  table?: { title: string; cols: Col[]; rows: Row[] }; reason: string
+}
+type J = Record<string, any> // deno-lint-ignore-line no-explicit-any
+export const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
+const num = (v: unknown, d = 0) => fa((Math.round(Number(v ?? 0) * 10 ** d) / 10 ** d).toLocaleString('en-US', { maximumFractionDigits: d }))
+const rial = (v: unknown) => (Number(v) < 0 ? `(${num(-Number(v))})` : num(v))
+const cal = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' })
+export function jalali(iso: unknown): string {
+  if (!iso) return '—'
+  const s = String(iso), p = Object.fromEntries(cal.formatToParts(new Date(s.length === 10 ? `${s}T09:00:00Z` : s)).map((x) => [x.type, x.value]))
+  return fa(`${p.year}/${p.month}/${p.day}`)
+}
+export const clock = (iso: string) => fa(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)))
+export const AUTH: Record<string, string> = { totp: 'کد یک‌بارمصرف', sms: 'پیامک', bale: 'بله', passkey: 'گوشی شخصی امضاکننده', session: 'نشست ورود', legacy: 'پیشین' }
+const STEP: Record<string, string> = { none: 'ارسال نشده', first: 'ارسال اول', later: 'ارسال بعدی', noted: 'تأیید با ملاحظات', approved: 'تأیید نهایی + AFD', no_afd: 'تأیید نهایی، بدون AFD', removed: 'حذف‌شده از فهرست' }
+const PART: Record<string, string> = { E: 'مهندسی', P: 'تأمین کالا', C: 'اجرا' }
+const DECISION: Record<string, string> = { approved: 'تأیید', rejected: 'رد', returned: 'برگشت', waiting: 'در انتظار', active: 'در انتظار' }
+
+function deductions(t: J, c: J): Model['summary'] {
+  const rows: Model['summary'] = [['کارکرد تجمعی تا پایان دوره', '', rial(t.cum)], ['کسر می‌شود: کارکرد تأییدشدهٔ قبلی', '', rial(-Number(t.prev ?? 0))], ['مبلغ این صورت‌وضعیت (ناخالص)', '', rial(t.this), 'sum']]
+  for (const [k, l, p] of [['advance', 'کسر پیش‌پرداخت', 'adv_pct'], ['retention', 'کسر حسن انجام کار', 'ret_pct'], ['insurance', 'کسر بیمه', 'ins_pct'], ['tax', 'کسر مالیات', 'tax_pct']]) if (Number(t[k]) || Number(c[p])) rows.push([l, c[p] != null ? `${num(c[p], 2)}٪` : '', rial(-Number(t[k] ?? 0))])
+  if (Number(t.vat)) rows.push(['مالیات بر ارزش افزوده (اضافه می‌شود)', c.vat_pct != null ? `${num(c.vat_pct, 2)}٪` : '', rial(t.vat)])
+  rows.push(['خالص قابل پرداخت (ریال)', '', rial(t.payable), 'key'])
+  return rows
+}
+const grouped = (lines: J[], key: (l: J) => string, row: (l: J, i: number) => Row, head: (g: string, ls: J[]) => string[]): Row[] => {
+  const m = new Map<string, J[]>(); for (const l of lines) { const k = key(l) || 'سایر'; m.set(k, [...(m.get(k) ?? []), l]) }
+  return [...m].flatMap(([g, ls]) => [{ cells: head(g, ls), group: true }, ...ls.map(row)])
+}
+const add = (ls: J[], k: string) => ls.reduce((s, l) => s + Number(l[k] ?? 0), 0)
+
+export function modelOf(c: J): Model {
+  const k = c.contract ?? {}, project = c.project?.name ?? ''
+  if (c.kind === 'basic_design_statement') return {
+    title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — خدمات طراحی پایه`, project, landscape: true, reason: 'مهر اصالت صورت‌وضعیت امضاشده',
+    meta: [['تاریخ مبنا', jalali(c.cutoff)], ['شمارهٔ قرارداد', k.contract_no || '—']],
+    facts: [`مشاور: ${k.consultant || '—'}`, `مبلغ قرارداد: ${rial(k.amount)} ریال`, c.prev_cutoff ? `صورت‌وضعیت قبلی تا ${jalali(c.prev_cutoff)}` : 'نخستین صورت‌وضعیت'], summary: deductions(c.totals ?? {}, k),
+    table: { title: `ریز مدارک تا پایان ${jalali(c.cutoff)}`, cols: [{ t: 'ردیف', w: 4 }, { t: 'شماره مدرک', w: 15, ltr: true }, { t: 'عنوان', w: 25 }, { t: 'سهم', w: 5, num: true }, { t: 'مبلغ مدرک', w: 11, num: true }, { t: 'مرحله', w: 11 }, { t: 'پیشرفت', w: 6, num: true }, { t: 'تجمعی', w: 11, num: true }, { t: 'قبلی', w: 11, num: true }, { t: 'این دوره', w: 11, num: true }],
+      rows: grouped(c.lines ?? [], (l) => l.discipline, (l, i) => ({ id: l.doc_no, amount: Number(l.cum_amount) - Number(l.prev_amount), cells: [fa(i + 1), l.doc_no, l.title, `${num(l.share, 2)}٪`, rial(l.amount), STEP[l.step] ?? '', `${num(l.pct, 1)}٪`, rial(l.cum_amount), rial(l.prev_amount), rial(Number(l.cum_amount) - Number(l.prev_amount))] }),
+        (g, ls) => ['', '', g, '', rial(add(ls, 'amount')), '', '', rial(add(ls, 'cum_amount')), rial(add(ls, 'prev_amount')), rial(add(ls, 'cum_amount') - add(ls, 'prev_amount'))]) } }
+  if (c.kind === 'payment_statement') return {
+    title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — ${PART[c.part] ?? c.part} (${c.part})`, project, landscape: true, reason: 'مهر اصالت صورت‌وضعیت تأییدشده',
+    meta: [['دوره', `${jalali(c.period_from)} تا ${jalali(c.period_to)}`], ['شمارهٔ قرارداد', k.contract_no || '—']],
+    facts: [`قرارداد: ${k.title || '—'}`, c.prepared?.name ? `ارسال‌کننده: ${c.prepared.name}` : '', c.note ? `توضیح: ${c.note}` : ''].filter(Boolean), summary: deductions(c.totals ?? {}, k),
+    table: { title: 'ریز کارکرد', cols: [{ t: 'ردیف', w: 4 }, { t: 'کد', w: 14, ltr: true }, { t: 'شرح', w: 28 }, { t: 'واحد', w: 6 }, { t: 'مقدار پیمان', w: 9, num: true }, { t: 'بهای واحد', w: 11, num: true }, { t: 'مبلغ پیمان', w: 12, num: true }, { t: 'مقدار تجمعی', w: 9, num: true }, { t: 'مبلغ تجمعی', w: 12, num: true }],
+      rows: grouped(c.lines ?? [], (l) => l.group, (l, i) => ({ id: l.code, amount: Number(l.cum ?? 0), cells: [fa(i + 1), l.code, `${l.title}${l.edited ? ' *' : ''}`, l.unit ?? '', num(l.qty, 2), rial(l.price), rial(l.amount), num(l.cum_qty, 3), rial(l.cum)] }), (g, ls) => ['', '', g, '', '', '', rial(add(ls, 'amount')), '', rial(add(ls, 'cum'))]) } }
+  if (c.kind === 'change_request') return {
+    title: `درخواست تغییر ${keepTags(c.no ?? '')}`, project, landscape: false, reason: 'مهر اصالت تغییر مصوب', meta: [['شمارهٔ قرارداد', k.contract_no || '—']], facts: [`قرارداد: ${k.title || '—'}`, `درخواست‌کننده: ${[c.requester?.name, c.requester?.org].filter(Boolean).join('، ') || '—'}`],
+    summary: [['مبلغ درخواستی', '', rial(c.proposed?.amount)], ['مبلغ مصوب', '', rial(c.approved?.amount), 'key'], ['زمان درخواستی (روز)', '', num(c.proposed?.days)], ['زمان مصوب (روز)', '', num(c.approved?.days), 'sum']],
+    blocks: ([['موضوع', c.title], ['شرح', c.description], ['دلیل', c.reason], ['نظر تصمیم‌گیرنده', c.note]] as [string, string][]).filter((x) => x[1]),
+    table: { title: 'مراحل تصمیم‌گیری', cols: [{ t: 'مرحله', w: 26 }, { t: 'نتیجه', w: 9 }, { t: 'تصمیم‌گیرنده', w: 19 }, { t: 'تاریخ', w: 12 }, { t: 'نظر', w: 34 }], rows: (c.steps ?? []).map((s: J) => ({ id: s.label, cells: [s.label, DECISION[s.status] ?? s.status, s.by ?? '—', jalali(s.at), [s.opinion, s.ref && `مرجع: ${s.ref}`].filter(Boolean).join(' — ')] })) } }
+  return { title: 'سند', project, landscape: false, reason: 'مهر اصالت سند', meta: [], facts: [], summary: [] }
+}
+
+const KIND: Record<string, string> = { minutes: 'صورت‌جلسه', payment_statement: 'صورت‌وضعیت مالی', change_request: 'درخواست تغییر', work_quantity: 'تأیید مقادیر کار', ex_reports: 'گزارش کارگاهی', mtl_requisitions: 'سند انبار' }
+const FACT: Record<string, string> = { no: 'شماره', contract: 'شمارهٔ قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این صورت‌وضعیت (ریال)', payable: 'خالص قابل پرداخت (ریال)', amount: 'مبلغ مصوب', days: 'زمان مصوب (روز)' }
+const factValue = (k: string, v: string) => (k === 'cutoff' ? jalali(v) : k === 'this' || k === 'payable' || k === 'amount' ? rial(v) : k === 'days' ? num(v) : v)
+/** the official report of a check: what was asked, what the server found, for the level of the person who asked */
+export function reportModel(r: J, verdict: string, file: { name: string; sha256: string; match: boolean } | null, at: Date, who: string): Model {
+  const v = (r.versions ?? []).find((x: J) => x.version === (r.held_version ?? r.current_version)) ?? {}
+  return { title: 'گزارش راستی‌آزمایی سند', project: r.title ?? KIND[r.type] ?? '', landscape: false, reason: 'گزارش راستی‌آزمایی', meta: [['تاریخ بررسی', jalali(at.toISOString())], ['ساعت', clock(at.toISOString())]],
+    facts: [`شناسهٔ سند: ${r.code ?? '—'}`, `درخواست‌کننده: ${who}`], summary: [['نتیجه', '', verdict, 'key'], ['نوع سند', '', KIND[r.type] ?? '—'], ['نسخهٔ جاری', '', fa(r.current_version ?? '—')], ...(r.held_version ? [['نسخهٔ در دست درخواست‌کننده', '', fa(r.held_version)] as [string, string, string]] : []),
+      ...(v.closed_at ? [['تاریخ نهایی شدن', '', jalali(v.closed_at)] as [string, string, string]] : []), ...(r.facts ?? []).map((x: J) => [FACT[x.k] ?? x.k, '', factValue(x.k, x.v)] as [string, string, string])],
+    blocks: [...(file ? [['فایل بررسی‌شده', `${file.name}\nSHA-256: ${file.sha256}\n${file.match ? 'با فایل ثبت‌شده یکی است.' : 'با هیچ فایل ثبت‌شده‌ای یکی نیست.'}`] as [string, string]] : []), ...(v.content_sha256 ? [['اثر انگشت محتوای ثبت‌شده', `SHA-256: ${v.content_sha256}`] as [string, string]] : []),
+      ['حدود این گزارش', 'این گزارش آنچه را سامانهٔ فرین در لحظهٔ بررسی دربارهٔ سند ثبت کرده است نشان می‌دهد و در حد دسترسی درخواست‌کننده تنظیم شده است. مهر دیجیتال آن، تغییر بعدی گزارش را آشکار می‌کند.']],
+    table: (v.signatures ?? []).length ? { title: 'امضاها', cols: [{ t: 'نقش', w: 40 }, { t: 'نام', w: 20 }, { t: 'زمان', w: 20 }, { t: 'روش تأیید', w: 20 }], rows: v.signatures.map((s: J) => ({ cells: [s.role, s.name ?? '—', `${jalali(s.signed_at)} ${clock(s.signed_at)}`, AUTH[s.auth] ?? s.auth] })) } : undefined }
+}

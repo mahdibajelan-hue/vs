@@ -102,6 +102,24 @@ if [ -f "$FENV" ]; then
     (cd "$SUPA_DIR" && docker compose up -d functions >/dev/null 2>&1) && sleep 8
     log "notifications: scheduler key created"
   fi
+  # the trust center's keys, made once: Ed25519 for the QR codes and evidence packages, RSA with a self-signed certificate
+  # for the seal inside the PDFs (a certificate from an accredited authority replaces it: function-secret.sh ESIGN_PDF_KEY / _CERT)
+  if ! grep -q '^ESIGN_SEAL_KEY=' "$FENV" || ! grep -q '^ESIGN_PDF_KEY=' "$FENV"; then
+    t=$(mktemp -d); chmod 700 "$t"; made=
+    if ! grep -q '^ESIGN_SEAL_KEY=' "$FENV" && openssl genpkey -algorithm ed25519 -outform DER -out "$t/s" 2>/dev/null; then
+      printf "ESIGN_SEAL_KEY='%s'\n" "$(base64 -w0 < "$t/s")" >> "$FENV"; made=1
+    fi
+    if ! grep -q '^ESIGN_PDF_KEY=' "$FENV" && openssl req -x509 -newkey rsa:3072 -nodes -keyout "$t/k" -out "$t/c" -days 3650 -subj '/O=Farin PMIS/CN=Farin Document Seal' \
+         -addext 'keyUsage=critical,digitalSignature,nonRepudiation' 2>/dev/null \
+       && openssl pkcs8 -topk8 -nocrypt -in "$t/k" -outform DER -out "$t/kd" && openssl x509 -in "$t/c" -outform DER -out "$t/cd"; then
+      printf "ESIGN_PDF_KEY='%s'\nESIGN_PDF_CERT='%s'\n" "$(base64 -w0 < "$t/kd")" "$(base64 -w0 < "$t/cd")" >> "$FENV"; made=1
+    fi
+    rm -rf "$t"
+    if [ -n "$made" ]; then
+      (cd "$SUPA_DIR" && docker compose up -d functions >/dev/null 2>&1) && sleep 8
+      log "trust center: sealing keys created - keep a copy: bash $SRC_DIR/deploy/server/key-backup.sh"
+    fi
+  fi
   sec=$(grep '^IM_CRON_SECRET=' "$FENV" | head -1 | cut -d= -f2- | tr -d "'")
   out=$(curl -s -m 90 -X POST http://127.0.0.1:8000/functions/v1/im-notify -H 'Content-Type: application/json' \
         -H "x-cron-secret: $sec" -d '{"action":"dispatch"}' 2>&1 || true)

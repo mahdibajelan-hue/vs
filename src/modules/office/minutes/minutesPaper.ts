@@ -3,7 +3,7 @@ import { openPrintDocument } from '../../../lib/printWindow'
 import { MODE, MTYPE, P_ROLE, R_STATUS, SIGN, effStatus } from './labels'
 import { LH_ADDRESS, LH_CSS, LOGO_URL, bandHtml, footHtml, headHtml } from '../lib/letterhead'
 import type { DirPerson, MPerson, MRes, MTopic, Minutes, MnSettings, PaperText, Proj } from './useMinutesStore'
-import { verifyUrl } from '../../../lib/esign'
+import { verifyUrl, type MarkOf } from '../../../lib/esign'
 
 /**
  * The official minutes paper («صورتجلسه»), laid out on the company's letterhead: the logo and company lines with
@@ -19,7 +19,7 @@ export interface PaperInput {
   /** saved sample signatures (PNG data URLs) of those who approved, by user id */
   signatures?: Record<string, string>
   /** the document's code in the trust center: the QR code then opens its public verification */
-  verifyCode?: string | null
+  verifyCode?: MarkOf | null
 }
 /** `manual`: a copy for signing by hand — no electronic signatures, empty signature cells for everyone */
 export interface PaperOpts { word?: boolean; manual?: boolean; /** flat parts (letterhead, body, footer, band) that minutesPdfBlob lays out page by page */ pdf?: boolean }
@@ -64,8 +64,8 @@ export function minutesHtml(x: PaperInput, opts: PaperOpts = {}): string {
 
   // the letterhead of «فرم صورتجلسه»: logo and names, number / date / attachment with the tracking code, the hairline
   const header = headHtml({
-    logo, company: P.company_fa, project: P.project_fa, qr: opts.word ? undefined : x.verifyCode ? verifyUrl(x.verifyCode) : `${location.origin}/meetings?code=${m.code}`,
-    meta: [['شماره', `${fa(m.code)}${m.version > 1 ? ` (نسخهٔ ${fa(m.version)})` : ''}`], ['تاریخ', formatJalaliFa(m.held_on)], ['پیوست', hasAttach ? 'دارد' : 'ندارد'], ...(x.verifyCode && !opts.word ? [['اعتبار', x.verifyCode] as [string, string]] : [])],
+    logo, company: P.company_fa, project: P.project_fa, qr: opts.word ? undefined : x.verifyCode ? verifyUrl(x.verifyCode.code, x.verifyCode) : `${location.origin}/meetings?code=${m.code}`,
+    meta: [['شماره', `${fa(m.code)}${m.version > 1 ? ` (نسخهٔ ${fa(m.version)})` : ''}`], ['تاریخ', formatJalaliFa(m.held_on)], ['پیوست', hasAttach ? 'دارد' : 'ندارد'], ...(x.verifyCode && !opts.word ? [['اعتبار', x.verifyCode.code], ['کد کنترل', x.verifyCode.check]] as [string, string][] : [])],
   })
   const footer = footHtml(P.address || LH_ADDRESS, `صورتجلسهٔ ${fa(m.code)}`)
   const body = `
