@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { PDFDocument } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { cleanFa, dirOf, keepTags, langOf, visualRuns, wrapText } from './faText.ts'
-import { boundsOf, cloudPath, countOf, filterComments, labelsOf, NO_FILTER, pinAt, thin, toPdf } from './reviewCore.ts'
+import { boundsOf, calloutGeom, cloudPath, countOf, filterComments, labelsOf, linesFor, SHAPE, wordsBox, NO_FILTER, pinAt, thin, toPdf } from './reviewCore.ts'
 import { sheetLines } from './sheet.ts'
 
 // ── direction: by the first strong letter, or Persian when most letters are
@@ -121,3 +121,12 @@ assert.equal(cleanPolish({ standard: 'API 520' }, 'طبق api 520 بخش ۵', []
 assert.equal(cleanCheck({ verdict: 'maybe', reasons: 'x' }).verdict, 'needs_review')
 assert.deepEqual(cleanSimilar({ groups: [{ ids: ['a', 'b', 'zz'], kind: 'same' }, { ids: ['a', 'zz'] }] }, ['a', 'b']).groups.map((g) => g.ids), [['a', 'b']])
 assert.equal(redact('a@b.com 09121234567', 100), '[email] [phone]')
+
+// ── the later markings: every kind draws something on screen and paper, one line per line of text, boxes inside the page
+for (const k of ['underline', 'strike', 'squiggle', 'caret', 'check', 'cross', 'line', 'ellipse', 'text', 'callout']) {
+  const g = k === 'callout' ? calloutGeom([0.1, 0.1], [0.98, 0.99]) : [[0.1, 0.1], [0.3, 0.12]]
+  assert.ok(SHAPE[k].fa && SHAPE[k].en, k)
+  assert.ok(linesFor(k, g.map(([x, y]) => [x * 600, y * 800]), 600).flat().length >= 2, k)
+}
+assert.equal(linesFor('underline', [[0, 0], [100, 10], [0, 20], [80, 30]], 600).length, 2)
+{ const b = wordsBox('callout', calloutGeom([0.1, 0.1], [0.98, 0.99])); assert.ok(b.x + b.w <= 1 && b.y + b.h <= 1) }
