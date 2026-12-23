@@ -55,7 +55,7 @@ export function minutesHtml(x: PaperInput, opts: PaperOpts = {}): string {
     if (approved) {
       const img = p.user_id ? sigs[p.user_id] : undefined
       const when = p.signed_at ?? (isChair ? m.finalized_at : null)
-      return `${img ? `<img class="sig-img" src="${esc(img)}" alt="امضای ${esc(p.name)}" />` : ''}<span class="esign">تأیید الکترونیکی${when ? ` · ${esc(formatJalaliFa(when.slice(0, 10)))}` : ''}</span>`
+      return `${img ? `<img class="sig-img" src="${esc(img)}" alt="امضای ${esc(p.name)}" />` : ''}<span class="esign">تأیید الکترونیکی${p.signed_by ? ` به نیابت (${esc(nm(p.signed_by))})` : ''}${when ? ` · ${esc(formatJalaliFa(when.slice(0, 10)))}` : ''}</span>`
     }
     if (final && p.sign_state && p.sign_state !== 'none') return `<span class="st">${esc(SIGN[p.sign_state]?.fa)}</span>`
     return ''

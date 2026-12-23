@@ -15,7 +15,7 @@ export function RequestPaper({ m, objectives, t }: { m: Mission; objectives: Obj
   const draft = m.status === 'draft' || m.status === 'returned'
   return (
     <article className="ms-a4" aria-label={DOC_TITLE.request}>
-      <Head title={DOC_TITLE.request} m={m} docNo={`${m.code}-DR`} />
+      <Head title={DOC_TITLE.request} m={m} docNo={`${m.code}-DR`} mark={draft || m.status === 'pending_approval' ? undefined : ['ms_request', m.id]} />
       <p className="note" style={{ textAlign: 'center', margin: '-4px 0 6px' }}>
         وضعیت: <span className="stamp" style={{ color: draft || m.status === 'pending_approval' ? '#b45309' : ['cancelled', 'rejected'].includes(m.status) ? '#b91c1c' : '#047857' }}>{draft ? 'پیش‌نویس — امضا نشده' : m.status === 'pending_approval' ? 'امضای متقاضی — در انتظار امضای مجری طرح' : ['cancelled', 'rejected'].includes(m.status) ? (m.status === 'rejected' ? 'ردشده' : 'لغوشده') : 'امضا و تأیید شده'}</span>
       </p>

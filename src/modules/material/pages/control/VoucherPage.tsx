@@ -1,3 +1,4 @@
+import { LightCorner } from '../../../../components/common/DocMark'
 import { useMemo, useState } from 'react'
 import { ArrowLeftRight, CheckCircle2, Circle, ClipboardSignature, Flame, PackageMinus, Plus, Printer, Recycle, Scale, Trash2, Undo2, XCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -257,6 +258,7 @@ function VoucherSheet({ id, model: m, onClose }: { id: string; model: MaterialMo
             <header className="mt-doc-head">
               <div><small>{project?.officialName ?? ''}</small><h2>{VOUCHER_OP_TITLE_FA[r.operation]}</h2></div>
               <dl><div><dt>شمارهٔ حواله</dt><dd className="fn-code">{r.number}</dd></div><div><dt>تاریخ</dt><dd>{fmtD(r.requestDate)}</dd></div><div><dt>وضعیت</dt><dd>{REQUISITION_STATUS_LABEL_FA[r.status]}</dd></div></dl>
+              {!['draft', 'awaiting_signatures', 'rejected', 'cancelled'].includes(r.status) && <LightCorner table="mtl_requisitions" id={r.id} />}
             </header>
             <div className="mt-doc-info">{info.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
             <table className="mt-doc-tbl">

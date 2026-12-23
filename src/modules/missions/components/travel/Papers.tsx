@@ -1,3 +1,4 @@
+import { LightCorner } from '../../../../components/common/DocMark'
 import { faNum, shamsi, todayIso } from '../../lib/fa'
 import { calculateFor, COUNT_LABEL, DIRECTION_LABEL, isTicketed, LODGING_LABEL, TRANSPORT_LABEL, ZERO, type Counts, type Leg, type Participant } from '../../lib/travel'
 import type { FormDoc, FormSignature, SignSlot, TicketRequest, TravelData } from '../../repo/travelRepo'
@@ -27,7 +28,7 @@ const DOC_SLOTS: Record<FormDoc, SignSlot[]> = { request: ['requester', 'manager
 
 const dash = (v: string | null | undefined) => (v && String(v).trim() ? faNum(String(v)) : '—')
 
-export function Head({ title, m, docNo }: { title: string; m: Mission; docNo: string }) {
+export function Head({ title, m, docNo, mark }: { title: string; m: Mission; docNo: string; /** the light mark's record, once the form is final */ mark?: [table: string, id: string] }) {
   return (
     <header className="ms-a4-head">
       <div className="meta">
@@ -41,6 +42,7 @@ export function Head({ title, m, docNo }: { title: string; m: Mission; docNo: st
       <div className="meta">
         <div>شمارهٔ فرم: <b>{docNo}</b></div>
         <div>تاریخ تهیه: <b>{shamsi(todayIso())}</b></div>
+        {mark && <LightCorner table={mark[0]} id={mark[1]} />}
       </div>
     </header>
   )
@@ -126,7 +128,7 @@ export function CostItemsPaper({ m, t, ctl }: { m: Mission; t: TravelData; ctl?:
   const STATE: Record<string, string> = { requester: 'منتظر ثبت اقلام شخصی و امضای متقاضی', manager: 'منتظر تأیید مجری طرح', admin_affairs: 'منتظر ثبت و امضای امور اداری' }
   return (
     <article className="ms-a4" aria-label="کلیم هزینه‌های مأموریت اداری">
-      <Head title={DOC_TITLE.claim} m={m} docNo={`${m.code}-HZ`} />
+      <Head title={DOC_TITLE.claim} m={m} docNo={`${m.code}-HZ`} mark={m.status === 'claimed' ? ['ms_claim', m.id] : undefined} />
       <p className="note" style={{ textAlign: 'center', margin: '-4px 0 6px' }}>
         وضعیت: <span className="stamp" style={{ color: approved ? '#047857' : '#b45309' }}>{approved ? 'تأییدشده و ثبت‌شده توسط امور اداری' : stage ? STATE[stage] : 'پیش‌نویس — هنوز تأیید نشده'}</span>
       </p>
@@ -254,7 +256,7 @@ export function TicketRequestPaper({ m, t, ctl, req }: { m: Mission; t: TravelDa
   const onlyBack = !!req && req.directions.length === 1 && req.directions[0] === 'back'
   return (
     <article className="ms-a4" aria-label="فرم درخواست تهیه بلیت مأموریت اداری">
-      <Head title={onlyBack ? `${DOC_TITLE.ticket} (برگشت)` : DOC_TITLE.ticket} m={m} docNo={req ? `${m.code}-BL-${faNum(req.seq)}` : `${m.code}-BL`} />
+      <Head title={onlyBack ? `${DOC_TITLE.ticket} (برگشت)` : DOC_TITLE.ticket} m={m} docNo={req ? `${m.code}-BL-${faNum(req.seq)}` : `${m.code}-BL`} mark={req && ['sent', 'issued'].includes(req.status) ? ['ms_ticket', req.id] : undefined} />
       <p className="note" style={{ textAlign: 'center', margin: '-4px 0 6px' }}>
         وضعیت: <span className="stamp" style={{ color }}>{stamp}</span>
       </p>

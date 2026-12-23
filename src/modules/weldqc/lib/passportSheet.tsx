@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QRCodeSVG } from 'qrcode.react'
 import type { Defect, Evaluation, Film, Repair, Vt, Wps } from '../repo'
 import type { WeldQc } from './useQc'
+import { openPrintDocument } from '../../../lib/printWindow'
+import { lightHtml } from '../../../components/common/DocMark'
 import { codeOf, fa, faDate, weldLabel } from './useQc'
 import { CODE_FA, type Code } from './api1104'
 import { crewGrid, PASSES, QUAD_SHORT } from './crew'
@@ -91,11 +93,4 @@ footer{margin-top:8px;font-size:8.5px;color:#64748b;text-align:center}
 </style></head><body>${body}</body></html>`
 }
 
-export function openPassport(x: SheetInput) {
-  const win = window.open('', '_blank'); if (!win) return false
-  win.document.write(passportHtml(x)); win.document.close()
-  // printed from here (no inline script in the sheet): once its font is in
-  const go = () => { try { win.focus(); win.print() } catch { /* closed */ } }
-  void (win.document.fonts?.ready ?? Promise.resolve()).then(() => setTimeout(go, 400))
-  return true
-}
+export const openPassport = (x: SheetInput) => openPrintDocument(passportHtml(x), { print: true, mark: x.row.joint?.closed ? lightHtml('wq_joints', x.row.weld.id) : undefined })

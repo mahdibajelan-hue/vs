@@ -10,7 +10,7 @@ import { ATTEND, MODE, MTYPE, M_STATUS, P_ROLE, R_PRIORITY, R_STATUS, R_TYPE, SI
 import { UserPick, UsersPick } from './pickers'
 import { downloadMinutesWord, printMinutes, type PaperInput } from './minutesPaper'
 import { useMinutesStore, type Draft, type MRes, type MSign, type MTopic } from './useMinutesStore'
-import { consent, explainEsign, openVersionOf, shortHash, verifyUrl, type OpenVersion } from '../../../lib/esign'
+import { consent, explainEsign, openVersionOf, proxyState, shortHash, verifyUrl, type OpenVersion } from '../../../lib/esign'
 
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const dt = (iso: string) => `${formatJalaliFa(iso.slice(0, 10))}، ${new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}`
@@ -38,6 +38,9 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
   // the version open for signature in the trust center (its hash), and the signer's explicit consent to it
   const [esg, setEsg] = useState<OpenVersion | null>(null)
   const [agree, setAgree] = useState(false)
+  /** the one person who may sign in the place of others (esign/008) */
+  const [proxy, setProxy] = useState(false)
+  useEffect(() => { void proxyState().then((x) => setProxy(x.me)).catch(() => undefined) }, [])
   useEffect(() => {
     setAgree(false)
     if (m?.status !== 'chair_review' && m?.status !== 'signing') { setEsg(null); return }
@@ -142,6 +145,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
           <button type="button" className="ofc-btn is-danger" disabled={mustAgree && !agree} onClick={() => setAsk({ kind: 'return', text: '' })}><RotateCcw size={15} /> برگشت به دبیر</button>
         </>}
         {m.status === 'chair_review' && !isChair && <p className="ofc-hint">منتظر تأیید {name(m.chair_id, m.chair_name)} (رئیس جلسه)</p>}
+        {m.status === 'chair_review' && !isChair && proxy && m.chair_id && <button type="button" className="ofc-btn" disabled={busy} onClick={() => { const n = name(m.chair_id, m.chair_name); if (window.confirm(`به نیابت از ${n} امضا می‌کنید؟ «به نیابت از ${n}» با نام شما ثبت و چاپ می‌شود.`)) void run(() => st.rpc('ofc_mn_chair_decide', { p_minutes: id, p_approve: true, p_note: null }), 'به نیابت از رئیس جلسه امضا شد') }}><ShieldCheck size={15} /> امضا به نیابت از رئیس جلسه</button>}
         {m.status === 'signing' && mine && ['pending', 'approved', 'rejected'].includes(mine.sign_state) && <>
           <span className="ofc-hint">تأیید شما: <Chip label={SIGN[mine.sign_state].fa} c={SIGN[mine.sign_state].c} /></span>
           {mine.sign_state !== 'approved' && <button type="button" className="ofc-btn is-ok" disabled={busy || (mustAgree && !agree)} onClick={() => void run(signed(() => st.rpc('ofc_mn_sign', { p_minutes: id, p_approve: true, p_note: null })), 'تأیید و امضای شما ثبت شد')}><ShieldCheck size={15} /> تأیید می‌کنم</button>}
@@ -202,6 +206,8 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
                 <span><b>{p.name}</b><small>{[P_ROLE[p.role], p.position, p.org].filter(Boolean).join(' · ')}</small></span>
                 <Chip label={ATTEND[p.attendance]?.fa} c={ATTEND[p.attendance]?.c} />
                 {p.sign_state !== 'none' && <Chip label={SIGN[p.sign_state]?.fa} c={SIGN[p.sign_state]?.c} title={p.sign_note ?? undefined} />}
+                {p.signed_by && <small className="mn-note">به نیابت، با امضای {name(p.signed_by)}</small>}
+                {proxy && m.status === 'signing' && p.sign_state === 'pending' && p.user_id && p.user_id !== me && <button type="button" className="ofc-btn is-sm" disabled={busy} onClick={() => { if (window.confirm(`به نیابت از ${p.name} امضا می‌کنید؟ «به نیابت از ${p.name}» با نام شما ثبت و چاپ می‌شود.`)) void run(() => st.rpc('ofc_mn_sign_for', { p_minutes: id, p_user: p.user_id, p_note: null }), `به نیابت از ${p.name} امضا شد`) }}>امضا به نیابت</button>}
                 {p.sign_note && <small className="mn-note">«{p.sign_note}»</small>}
                 {p.absence_reason && <small className="mn-note">دلیل غیبت: {p.absence_reason}</small>}
               </li>
@@ -260,7 +266,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
           {(detail?.signs ?? []).map((s) => (
             <li key={s.id} className={`is-${s.result}`}>
               <b>{STEP_KIND[s.kind] ?? s.kind}: {STEP_RESULT[s.result] ?? s.result}</b>
-              <small>{name(s.user_id)} · {dt(s.at)} · نسخهٔ {fa(s.version)}</small>
+              <small>{name(s.user_id)}{s.kind === 'chair' && m.chair_id && s.user_id !== m.chair_id && s.result !== 'sent' ? ` به نیابت از ${name(m.chair_id, m.chair_name)}` : ''} · {dt(s.at)} · نسخهٔ {fa(s.version)}</small>
               {s.note && <span className="mn-note">{s.note.split(' | پیش از اصلاح:')[0]}</span>}
             </li>
           ))}
