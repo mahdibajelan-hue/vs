@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BarChart3, ClipboardList, FileSpreadsheet, Hourglass, MessageSquareWarning, PenLine, Printer } from 'lucide-react'
+import { BarChart3, ClipboardList, FileSpreadsheet, Hourglass, MessageSquareWarning, MessagesSquare, PenLine, Printer } from 'lucide-react'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
 import { useEngStream, useStreamDocs, useWords } from '../lib/stream'
+import { ReviewReport } from '../../basicdesign/review/ReviewReport'
 import { useBdStore } from '../../basicdesign/useBdStore'
 import { canonDiscipline } from '../lib/disciplines'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
@@ -14,13 +15,14 @@ import { fa } from '../../execution/components/common'
 import { DOC_STATE_COLOR, DOC_STATE_FA, commentsOverdue, consultantOverdue, engStats, notProduced, statusRegister, type WaitRow } from '../lib/engReports'
 import { printReport, xlsxDownload, type SheetRow } from '../lib/reportOutput'
 
-type Kind = 'register' | 'consultant' | 'todo' | 'comments' | 'stats'
+type Kind = 'review' | 'register' | 'consultant' | 'todo' | 'comments' | 'stats'
 const KINDS: { id: Kind; label: string; icon: typeof Printer; color: string }[] = [
   { id: 'register', label: 'وضعیت مدارک (مبنای صورت‌وضعیت)', icon: ClipboardList, color: '#6366f1' },
   { id: 'consultant', label: 'معوق نزد مشاور', icon: Hourglass, color: '#0ea5e9' },
   { id: 'todo', label: 'تهیه‌نشده نزد پیمانکار', icon: PenLine, color: '#f97316' },
   { id: 'comments', label: 'رفع کامنت معوق', icon: MessageSquareWarning, color: '#f59e0b' },
   { id: 'stats', label: 'گزارش آماری', icon: BarChart3, color: '#22c55e' },
+  { id: 'review', label: 'بازبینی و کامنت‌ها', icon: MessagesSquare, color: '#8b5cf6' },
 ]
 const d = (x: string | null | undefined) => (x ? jalaliText(x) : '—')
 const p1 = (v: number | null | undefined) => (v == null ? '—' : `${fa(v * 100, 1)}٪`)
@@ -226,8 +228,9 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
   return (
     <div className="er"><style>{CSS}</style>
       <div className="er-kinds" role="group" aria-label="نوع گزارش">
-        {KINDS.map((k) => <button key={k.id} className="er-kind" aria-pressed={kind === k.id} style={{ ['--c' as string]: k.color }} onClick={() => setKind(k.id)}><k.icon size={15} aria-hidden />{w(k.label)}</button>)}
+        {KINDS.filter((k) => k.id !== 'review' || basic).map((k) => <button key={k.id} className="er-kind" aria-pressed={kind === k.id} style={{ ['--c' as string]: k.color }} onClick={() => setKind(k.id)}><k.icon size={15} aria-hidden />{w(k.label)}</button>)}
       </div>
+      {kind === 'review' ? <ReviewReport projectId={projectId} today={m.today} /> : <>
       <div className="im-card er-bar">
         <label>تاریخ گزارش<JalaliDateInput value={asOf} onChange={(v) => setAsOf(v > m.today ? m.today : v)} /></label>
         {kind === 'register' && <label>شروع دوره (اختیاری)<span style={{ display: 'flex', gap: 4 }}><JalaliDateInput value={from} onChange={(v) => setFrom(v && v < asOf ? v : '')} />{from && <button className="im-btn im-btn-sm" onClick={() => setFrom('')}>حذف</button>}</span></label>}
@@ -245,7 +248,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
       <div className="im-card er-doc" ref={ref}>
         <div className="er-head"><div><h2>{title}</h2><p>{meta}</p></div><p style={{ alignSelf: 'end' }}>وزن مراحل: ارسال اول {fa(Math.round(m.rules.credits.first * 100))}٪ · ارسال‌های بعدی {fa(Math.round(m.rules.credits.later * 100))}٪ · تأیید با ملاحظات {fa(Math.round(m.rules.credits.noted * 100))}٪ · تأیید نهایی {fa(Math.round(m.rules.credits.approved * 100))}٪</p></div>
         {out.body}
-      </div>
+      </div></>}
     </div>
   )
 }

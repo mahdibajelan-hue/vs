@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Download, FileSpreadsheet, FileText, Loader2, Mail, Package, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, Loader2, Mail, Package, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { fa } from '../../execution/components/common'
@@ -9,6 +9,7 @@ import type { BdComment } from '../bdFlow'
 import { useOpenFile } from '../BdDocCycle'
 import { useBdStore } from '../useBdStore'
 import { Attach, Warn } from './CommentPanel'
+import { askAi, NO_AI } from './ai'
 import { dirOf, keepTags } from './faText'
 import { ATTACH, countsOf, suggestBody, suggestSubject, type AttachKind, type BdLetter, type LetterFacts } from './letterCore'
 import type { OutCtx } from './outputs'
@@ -71,7 +72,7 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
     return { id: '', cycleId: ctx.cycle.id, docId: ctx.doc.id, lang: 'fa', letterNo: '', letterDate: ctx.today, recipient: contract?.consultant ? `شرکت محترم ${contract.consultant}` : 'مشاور محترم طراح', subject: suggestSubject('fa', f), body: suggestBody('fa', f), signerName: me, signerTitle: '', replyBy: null, commentIds: ids, attachments: [{ kind: 'marked' }, { kind: 'sheet' }], status: 'draft', filePath: null, fileName: null, createdAt: '', issuedAt: null, log: [] }
   })
   // the text follows the choices until someone writes in it
-  const [own, setOwn] = useState(!!letter), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [id, setId] = useState(letter?.id ?? '')
+  const [own, setOwn] = useState(!!letter), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [id, setId] = useState(letter?.id ?? ''), [offer, setOffer] = useState('')
   const put = (p: Partial<BdLetter>, retext = false) => setL((x) => { const n = { ...x, ...p }; if (!retext || own) return n; const f = factsFor(n.commentIds, n.replyBy); return { ...n, subject: suggestSubject(n.lang, f), body: suggestBody(n.lang, f) } })
   const redo = () => { const f = factsFor(l.commentIds, l.replyBy); setOwn(false); put({ subject: suggestSubject(l.lang, f), body: suggestBody(l.lang, f) }) }
   const has = (k: AttachKind) => l.attachments.some((a) => a.kind === k)
@@ -102,7 +103,7 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
           <section><h3>کامنت‌های نامه ({fa(chosen.length)} از {fa(pool.length)})</h3>
             {pending && <Warn>وضعیت مدرک هنوز ثبت نشده است؛ نامه را می‌توان نوشت، اما پس از ثبت وضعیت صادر می‌شود.</Warn>}
             <div className="rv-choose">{pool.map((c) => <label key={c.id} className="rv-check"><input type="checkbox" checked={l.commentIds.includes(c.id)} onChange={(e) => put({ commentIds: e.target.checked ? [...l.commentIds, c.id] : l.commentIds.filter((x) => x !== c.id) }, true)} /><b style={{ color: STATUS[c.status].color }}>{names.get(c.id)}</b><span dir={dirOf(c.body)}>{keepTags(c.body)}</span></label>)}{!pool.length && <p className="rv-mute">در این ارسال کامنتی نیست.</p>}</div></section>
-          <section><h3>متن</h3><textarea rows={11} dir={rtl ? 'rtl' : 'ltr'} value={l.body} aria-label="متن نامه" onChange={(e) => { setOwn(true); put({ body: e.target.value }) }} />{own && <button type="button" className="rv-link" onClick={redo}><RefreshCw size={12} aria-hidden /> بازنویسی با متن پیشنهادی</button>}</section>
+          <section><h3>متن</h3><textarea rows={11} dir={rtl ? 'rtl' : 'ltr'} value={l.body} aria-label="متن نامه" onChange={(e) => { setOwn(true); put({ body: e.target.value }) }} />{own && <button type="button" className="rv-link" onClick={redo}><RefreshCw size={12} aria-hidden /> بازنویسی با متن پیشنهادی</button>}<button type="button" className="rv-link" disabled={!!busy || !l.body.trim()} onClick={() => void guard('ai', async () => { const r = await askAi<{ text: string }>('letter', { body: l.body, lang: l.lang, facts: factsFor(l.commentIds, l.replyBy) }); if (!r?.text) throw new Error(NO_AI); setOffer(r.text) })}>{busy === 'ai' ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} aria-hidden />} بهبود متن با دستیار</button>{offer && <div className="rv-ai"><b>پیشنهاد دستیار</b><p style={{ whiteSpace: 'pre-line' }} dir={dirOf(offer)}>{offer}</p><div className="rv-line"><button type="button" className="rv-link" onClick={() => { setOwn(true); put({ body: offer }); setOffer('') }}>جایگزینی متن نامه</button><button type="button" className="rv-link" onClick={() => setOffer('')}>نادیده گرفتن</button></div></div>}</section>
           <section><h3>پیوست‌ها</h3>{(['marked', 'sheet', 'clean', 'native'] as const).map((k) => { const off = (k === 'native' && !ctx.cycle.nativePath) || ((k === 'marked' || k === 'clean') && !ctx.cycle.filePath); return <label key={k} className="rv-check"><input type="checkbox" disabled={off} checked={has(k) && !off} onChange={(e) => put({ attachments: e.target.checked ? [...l.attachments, { kind: k }] : l.attachments.filter((a) => a.kind !== k) })} /> {ATTACH[k].fa}{off && ' (بارگذاری نشده)'}</label> })}
             {l.attachments.filter((a) => a.kind === 'file').map((a) => <span key={a.path} className="rv-file">{a.name}<button type="button" aria-label="برداشتن پیوست" onClick={() => put({ attachments: l.attachments.filter((x) => x !== a) })}><X size={12} /></button></span>)}
             <Attach file={null} label={busy === 'file' ? 'در حال بارگذاری…' : 'افزودن مستندات تکمیلی'} onPick={(f) => { if (f) void guard('file', async () => { const u = await upload(projectId, f); if ('error' in u) throw new Error(u.error); setL((x) => ({ ...x, attachments: [...x.attachments, { kind: 'file', path: u.path, name: f.name }] })) }) }} /></section>

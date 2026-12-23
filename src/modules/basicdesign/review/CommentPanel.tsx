@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, CornerDownLeft, EyeOff, GitMerge, History, Loader2, LocateFixed, Paperclip, Pencil, RotateCcw, Scale, Search, Send, ShieldCheck, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Check, ChevronDown, CornerDownLeft, EyeOff, GitMerge, History, Loader2, LocateFixed, Paperclip, Pencil, RotateCcw, Scale, Search, Send, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -9,6 +9,9 @@ import { jalaliText } from '../../execution/lib/periods'
 import type { BdComment, BdPlace } from '../bdFlow'
 import { useOpenFile } from '../BdDocCycle'
 import { useBdStore } from '../useBdStore'
+import { askAi, NO_AI } from './ai'
+import { answerGaps, vagueWhy } from './assist'
+import { BankPicker } from './LibraryParts'
 import { dirOf, keepTags, langOf } from './faText'
 import { ANSWER, byPlace, DOC_ACT, filterComments, isDone, isLive, KIND, NO_FILTER, PRIORITY, SHAPE, STATUS, type Answer, type CFilter, type Geom, type Kind, type Priority, type Shape } from './reviewCore'
 
@@ -19,16 +22,18 @@ const when = (iso: string) => `${jalaliText(iso.slice(0, 10))} \u2067ساعت ${
 export const Txt = ({ t, className }: { t: string; className?: string }) => <p dir={dirOf(t)} className={`rv-txt${className ? ` ${className}` : ''}`}>{keepTags(t)}</p>
 
 // ── writing a comment
-export interface ComposerProps { projectId: string; cycleId: string; discipline: string; pending: Pending | null; edit: BdComment | null; onDropPlace: () => void; onDone: (id: string | null) => void }
+export interface ComposerProps { projectId: string; cycleId: string; discipline: string; pending: Pending | null; edit: BdComment | null; /** words to begin with (a checklist item) */ start?: string; docType: string; onDropPlace: () => void; onDone: (id: string | null) => void }
 const last: { kind: Kind; mandatory: boolean } = { kind: 'error', mandatory: true }
-export function Composer({ projectId, cycleId, discipline, pending, edit, onDropPlace, onDone }: ComposerProps) {
+export function Composer({ projectId, cycleId, discipline, pending, edit, start, docType, onDropPlace, onDone }: ComposerProps) {
   const { cstep, upload } = useBdStore()
-  const [f, setF] = useState(() => ({ body: edit?.body ?? '', kind: edit?.kind ?? last.kind, mandatory: edit?.mandatory ?? last.mandatory, discipline: edit?.discipline || discipline, topic: edit?.topic ?? '', priority: edit?.priority ?? 'normal' as Priority, stdRef: edit?.stdRef ?? '', ownerName: edit?.ownerName ?? '', dueOn: edit?.dueOn ?? '' }))
+  const [f, setF] = useState(() => ({ body: edit?.body ?? start ?? '', kind: edit?.kind ?? last.kind, mandatory: edit?.mandatory ?? last.mandatory, discipline: edit?.discipline || discipline, topic: edit?.topic ?? '', priority: edit?.priority ?? 'normal' as Priority, stdRef: edit?.stdRef ?? '', ownerName: edit?.ownerName ?? '', dueOn: edit?.dueOn ?? '' }))
   const [file, setFile] = useState<File | null>(null), [keep, setKeep] = useState(!!edit?.filePath)
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { box.current?.focus() }, [])
   const put = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
+  const [bankOpen, setBankOpen] = useState(false), [ai, setAi] = useState<'busy' | 'none' | { fa: string; en: string; kind: Kind | null; discipline: string; standard: string; issues: string[] } | null>(null)
+  const polish = async () => { setAi('busy'); setAi(await askAi<Exclude<typeof ai, string | null>>('polish', { body: f.body, quote: (pending ?? edit)?.quote ?? '', discipline: f.discipline, standards: [f.stdRef] }) ?? 'none') }
   const place = pending ?? (edit?.page && edit.shape && edit.geom ? { page: edit.page, shape: edit.shape, geom: edit.geom, quote: edit.quote } : null)
   const save = async () => {
     if (!f.body.trim() || busy) return
@@ -48,6 +53,12 @@ export function Composer({ projectId, cycleId, discipline, pending, edit, onDrop
         {place ? <span className="rv-place"><LocateFixed size={12} aria-hidden /> صفحهٔ {fa(place.page)} · {SHAPE[place.shape].fa}<button type="button" onClick={onDropPlace} title="بدون محل (دربارهٔ کل مدرک)" aria-label="برداشتن محل کامنت"><X size={12} /></button></span> : <span className="rv-place is-none">دربارهٔ کل مدرک؛ برای تعیین محل، با ابزارها روی صفحه بکشید</span>}</header>
       {place?.quote && <blockquote dir={dirOf(place.quote)}>{place.quote}</blockquote>}
       <textarea ref={box} rows={4} dir={f.body ? dirOf(f.body) : 'rtl'} value={f.body} placeholder="متن کامنت، فارسی یا انگلیسی…" aria-label="متن کامنت" onChange={(e) => put({ body: e.target.value })} />
+      {!bankOpen && vagueWhy(f.body, !!place) && f.body.trim().length > 6 && <p className="rv-hint">{vagueWhy(f.body, !!place)}</p>}
+      <div className="rv-line"><button type="button" className="rv-link" onClick={() => setBankOpen(!bankOpen)}><BookOpen size={13} aria-hidden /> بانک کامنت</button><button type="button" className="rv-link" disabled={!f.body.trim() || ai === 'busy'} onClick={() => void polish()}>{ai === 'busy' ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} aria-hidden />} بهبود متن با دستیار</button></div>
+      {bankOpen && <BankPicker projectId={projectId} discipline={f.discipline} docType={docType} onClose={() => setBankOpen(false)} onPick={(b, l) => { put({ body: l === 'fa' ? b.bodyFa : b.bodyEn, kind: b.kind, mandatory: b.mandatory, topic: b.topic, stdRef: b.stdRef, discipline: f.discipline || b.discipline }); setBankOpen(false); box.current?.focus() }} />}
+      {ai === 'none' && <p className="rv-hint">{NO_AI}</p>}
+      {ai && typeof ai === 'object' && <div className="rv-ai"><b>پیشنهاد دستیار</b>{ai.issues.map((x) => <p key={x}>⚠ {x}</p>)}{ai.fa && <><Txt t={ai.fa} /><button type="button" className="rv-link" onClick={() => { put({ body: ai.fa }); setAi(null) }}>استفاده از متن فارسی</button></>}{ai.en && <><Txt t={ai.en} /><button type="button" className="rv-link" onClick={() => { put({ body: ai.en }); setAi(null) }}>استفاده از متن انگلیسی</button></>}
+        {(ai.kind || ai.discipline || ai.standard) && <button type="button" className="rv-link" onClick={() => put({ ...(ai.kind ? { kind: ai.kind } : {}), ...(DISC_NAMES.includes(ai.discipline) ? { discipline: ai.discipline } : {}), ...(ai.standard ? { stdRef: ai.standard } : {}) })}>اعمال دسته‌بندی: {[ai.kind && KIND[ai.kind].fa, ai.discipline, ai.standard].filter(Boolean).join(' · ')}</button>}<button type="button" className="rv-link" onClick={() => setAi(null)}>نادیده گرفتن</button></div>}
       <div className="rv-two">
         <div className="rv-seg" role="radiogroup" aria-label="درجهٔ الزام">{([true, false] as const).map((v) => <button key={String(v)} type="button" role="radio" aria-checked={f.mandatory === v} onClick={() => put({ mandatory: v })}>{v ? 'الزامی' : 'توصیه‌ای'}</button>)}</div>
         <select value={f.discipline} aria-label="تخصص" onChange={(e) => put({ discipline: e.target.value })}><option value="">تخصص…</option>{[...new Set([f.discipline, ...DISC_NAMES])].filter(Boolean).map((d) => <option key={d}>{d}</option>)}</select>
@@ -149,6 +160,8 @@ function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
   const [form, setForm] = useState<'' | 'answer' | 'reopen' | 'waive' | 'remark' | 'close' | 'merge' | 'conflict'>('')
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const act = async (a: string, note = '', extra: Record<string, unknown> = {}) => { setBusy(true); setErr(''); const r = await cstep('ex_bd_comment_act', { p_id: c.id, p_act: a, p_note: note, p: extra }); setBusy(false); if ('error' in r) { setErr(r.error); return false } setForm(''); return true }
+  const gaps = answerGaps(c, rs), [check, setCheck] = useState<'none' | { verdict: string; reasons: string[] } | null>(null)
+  const weigh = async () => { const l = [...rs].reverse().find((r) => r.side === 'designer'); setBusy(true); setCheck(await askAi<{ verdict: string; reasons: string[] }>('check_reply', { comment: c.body, kind: KIND[c.kind].en, mandatory: c.mandatory, answer_type: l?.answerAct ? ANSWER[l.answerAct].en : '', reply: l?.body ?? '', has_attachment: !!l?.filePath }) ?? 'none'); setBusy(false) }
   const desk = !c.sentAt && p.writing, others = p.roots.filter((x) => x.id !== c.id && x.cycleId === c.cycleId && x.status === 'draft')
   const B = ({ i: I, t, a, danger, main }: { i: typeof Check; t: string; a: () => void; danger?: boolean; main?: boolean }) => <button type="button" className={`im-btn im-btn-sm ${main ? 'rv-main' : danger ? 'im-btn-danger' : 'im-btn-ghost'}`} disabled={busy} onClick={a}><I size={13} aria-hidden /> {t}</button>
   return (
@@ -164,6 +177,7 @@ function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
         <li key={r.id} className={`is-${r.side}`}><header><b>{r.side === 'employer' ? 'کارفرما' : 'مشاور طراح'}</b> {r.authorName}<time>{when(r.createdAt)}</time></header>
           {r.answerAct && <em>{ANSWER[r.answerAct].fa}</em>}{r.body && <Txt t={r.body} />}{r.filePath && <button type="button" className="rv-link" onClick={() => void openFile(r.filePath!)}><Paperclip size={12} aria-hidden /> {r.fileName || 'پیوست'}</button>}</li>))}</ol>}
       {c.status === 'waived' && <p className="rv-note"><ShieldCheck size={13} aria-hidden /> عبور با مجوز: {c.waiveReason}</p>}
+      {expert && c.status === 'answered' && (gaps.length > 0 || check) && <div className="rv-ai"><b>{check === 'none' ? 'راهنما' : check ? 'نظر دستیار دربارهٔ پاسخ' : 'پیش از بستن بررسی کنید'}</b>{check && typeof check === 'object' ? <><p>{check.verdict === 'enough' ? 'پاسخ همهٔ بخش‌های کامنت را پوشش می‌دهد. درستی فنی آن با شماست.' : 'پاسخ به بررسی بیشتر نیاز دارد.'}</p>{check.reasons.map((x) => <p key={x}>• {x}</p>)}</> : <>{check === 'none' && <p>{NO_AI}</p>}{gaps.map((x) => <p key={x}>• {x}</p>)}</>}</div>}
       {!form && <div className="rv-acts">
         {desk && (c.status === 'draft' || c.status === 'internal') && (canApprove || mine) && <><B i={Pencil} t="ویرایش" a={() => p.onEdit(c)} /><B i={Trash2} t="کنار گذاشتن" danger a={() => void act('drop')} /></>}
         {desk && canApprove && c.status === 'draft' && <><B i={EyeOff} t="داخلی بماند" a={() => void act('internal')} />{others.length > 0 && <B i={GitMerge} t="تجمیع با…" a={() => setForm('merge')} />}{c.conflictsWith && p.names.has(c.conflictsWith) ? <B i={Scale} t="رفع تناقض" a={() => void act('conflict')} /> : others.length > 0 && <B i={Scale} t="تناقض با…" a={() => setForm('conflict')} />}</>}
@@ -171,6 +185,7 @@ function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
         {desk && (c.status === 'merged' || c.status === 'dropped') && (canApprove || mine) && <B i={RotateCcw} t="بازگرداندن" a={() => void act('restore')} />}
         {canWrite && isLive(c.status) && <B i={CornerDownLeft} t={c.status === 'answered' ? 'پاسخ تکمیلی' : 'ثبت پاسخ مشاور'} main={!canApprove || c.status !== 'answered'} a={() => setForm('answer')} />}
         {(canApprove || (expert && mine)) && c.status === 'answered' && <><B i={Check} t="تأیید و بستن" main a={() => void act('close')} /><B i={RotateCcw} t="برگشت برای اصلاح" danger a={() => setForm('reopen')} /></>}
+        {expert && c.status === 'answered' && !check && <B i={Sparkles} t="سنجش پاسخ" a={() => void weigh()} />}
         {(canApprove || (expert && mine)) && !c.mandatory && (c.status === 'open' || c.status === 'reopened') && <B i={Check} t="بستن بدون پاسخ" a={() => setForm('close')} />}
         {(canApprove || (expert && mine)) && isDone(c.status) && <B i={RotateCcw} t="باز کردن دوباره" a={() => setForm('reopen')} />}
         {canWaive && c.mandatory && isLive(c.status) && <B i={ShieldCheck} t="عبور با مجوز" a={() => setForm('waive')} />}
