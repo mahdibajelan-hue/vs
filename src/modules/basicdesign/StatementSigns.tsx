@@ -14,7 +14,6 @@ import './basicdesign.css'
 export function SignPanel({ s, onReturn, busy }: { s: BdStatement; onReturn: () => void; busy: boolean }) {
   const bd = useBdStore()
   const g = bd.signs.find((x) => x.statementId === s.id)
-  const [agree, setAgree] = useState(false)
   const [note, setNote] = useState('')
   const [sending, setSending] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -23,10 +22,10 @@ export function SignPanel({ s, onReturn, busy }: { s: BdStatement; onReturn: () 
   const now = g.signers.find((x) => x.state === 'pending')
   const sign = async () => {
     setSending(true); setMsg(null)
-    const r = await bd.sign(s.id, g.versionId!, note)
+    const r = await bd.sign(s.id, note)
     setSending(false)
     if ('error' in r) setMsg({ ok: false, text: r.error })
-    else { setAgree(false); setNote(''); setMsg({ ok: true, text: r.result === 'approved' ? 'آخرین امضا ثبت و صورت‌وضعیت تأیید شد.' : 'امضای شما ثبت شد و نوبت به نفر بعد رسید.' }) }
+    else { setNote(''); setMsg({ ok: true, text: r.result === 'approved' ? 'آخرین امضا ثبت و صورت‌وضعیت تأیید شد.' : 'امضای شما ثبت شد و نوبت به نفر بعد رسید.' }) }
   }
   return (
     <section className="im-card bd-form" aria-label="امضاهای صورت‌وضعیت">
@@ -42,11 +41,10 @@ export function SignPanel({ s, onReturn, busy }: { s: BdStatement; onReturn: () 
       })}</ol>
       {g.myTurn && g.versionId && <div className="bd-signbox">
         <label className="ex-lab">یادداشت (اختیاری)<input value={note} dir="auto" onChange={(e) => setNote(e.target.value)} /></label>
-        <label className="bd-check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> صورت‌وضعیت و ریز مدارک را بررسی کردم و همین نسخه را امضا می‌کنم.</label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!agree || sending || busy} onClick={() => void sign()}>{sending ? <Loader2 size={13} className="animate-spin" /> : <Signature size={14} />} امضا</button>
+          <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={sending || busy} onClick={() => void sign()}>{sending ? <Loader2 size={13} className="animate-spin" /> : <Signature size={14} />} امضا</button>
           {now && now.seq > 1 && <button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={sending || busy} onClick={onReturn}><Undo2 size={13} /> برگشت برای اصلاح</button>}
-          <span className="im-helper" style={{ margin: 0 }}><Smartphone size={13} style={{ display: 'inline', verticalAlign: -2 }} /> امضا با اثر انگشت یا چهره روی گوشی یا تبلت ثبت‌شدهٔ شما تأیید می‌شود.</span>
+          <span className="im-helper" style={{ margin: 0 }}><Smartphone size={13} style={{ display: 'inline', verticalAlign: -2 }} /> پیش از ثبت امضا، تعهدنامه را می‌پذیرید و کد Google Authenticator را وارد می‌کنید.</span>
         </div>
       </div>}
       {msg && <p className={msg.ok ? 'im-helper' : 'ex-bad'} role="status" style={{ margin: 0 }}>{msg.text}</p>}
@@ -106,7 +104,7 @@ export function SignFlowCard({ projectId }: { projectId: string }) {
           <button type="button" className="im-btn im-btn-sm" disabled={busy} onClick={() => setEdit(null)}>انصراف</button>
         </div></div>}
       {msg && <p className={msg.ok ? 'im-helper' : 'ex-bad'} role="status" style={{ margin: 0 }}>{msg.text}</p>}
-      <p className="im-helper" style={{ margin: 0 }}>هر صاحب امضا باید {LEVELS[3].fa} و اختیار امضای مالی این پروژه را داشته باشد و گوشی خود را در «حساب من ← احراز هویت من» ثبت کرده باشد.{flow && !flow.admin && ' تغییر گردش با مدیر سامانه است.'}</p>
+      <p className="im-helper" style={{ margin: 0 }}>هر صاحب امضا باید {LEVELS[3].fa} و اختیار امضای مالی این پروژه را داشته باشد. هر امضا با پذیرش تعهدنامه و کد یک‌بارمصرف ثبت می‌شود.{flow && !flow.admin && ' تغییر گردش با مدیر سامانه است.'}</p>
     </section>
   )
 }

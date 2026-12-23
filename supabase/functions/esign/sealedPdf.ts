@@ -107,6 +107,7 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
       }
       y -= bh + 12
     }
+    if (m.pledge && job.signatures.every((s) => s.auth === 'totp' || s.auth === 'sms')) for (const l of lines(m.pledge, inner, f.r, 7.5)) { room(14); put(l, M, y - 6, inner, 7.5, { dir: 'rtl', color: MUTED }); y -= 13 }
   }
 
   // ── the mark

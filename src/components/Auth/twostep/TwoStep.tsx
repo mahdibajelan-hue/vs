@@ -13,12 +13,14 @@ export function CodeInput({ value, onChange, onEnter, autoFocus }: { value: stri
 
 /**
  * Pass the second step: the code of Google Authenticator, or one sent by SMS — whichever the admin allowed and the
- * person has. `purpose` decides what is recorded (this sign-in, or a signature in the next minutes).
+ * person has. `purpose` decides what is recorded (this sign-in, or a signature in the next minutes); with `onProof` and
+ * `methods` the caller decides both (a financial signature: the code counts for one document only).
  */
-export function SecondStepForm({ purpose, policy, factorId, onDone, compact }: { purpose: Purpose; policy: SecPolicy; factorId: string | null; onDone: () => void; compact?: boolean }) {
-  const methods = purpose === 'login' ? policy.login_methods : policy.sign_methods
-  const canTotp = !!factorId && methods.includes('totp')
-  const canSms = (purpose === 'login' ? policy.sms_login : policy.sms_sign) && !!policy.phone_masked
+export function SecondStepForm({ purpose, policy, methods: given, factorId, onDone, onProof, submit = 'تأیید', compact }: { purpose: Purpose; policy?: SecPolicy; methods?: { totp: boolean; sms: boolean }; factorId: string | null; onDone?: () => void; onProof?: (method: 'totp' | 'sms') => Promise<void>; submit?: string; compact?: boolean }) {
+  const methods = (purpose === 'login' ? policy?.login_methods : policy?.sign_methods) ?? []
+  const smsOn = given ? given.sms : purpose === 'login' ? !!policy?.sms_login : !!policy?.sms_sign
+  const canTotp = !!factorId && (given ? given.totp : methods.includes('totp'))
+  const canSms = smsOn && (!!given || !!policy?.phone_masked)
   const [method, setMethod] = useState<'totp' | 'sms'>(canTotp ? 'totp' : 'sms')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,14 +38,14 @@ export function SecondStepForm({ purpose, policy, factorId, onDone, compact }: {
     if (code.length !== 6) return
     setBusy(true); setErr(null)
     try {
-      if (method === 'totp') await verifyTotp(factorId!, code, purpose)
+      if (method === 'totp') await verifyTotp(factorId!, code, onProof ? undefined : purpose)
       else await smsVerify(purpose, code)
-      onDone()
+      if (onProof) await onProof(method); else onDone?.()
     } catch (e) { setErr((e as Error).message); setCode('') }
     setBusy(false)
   }
 
-  if (!canTotp && !canSms) return <p className="ts-note is-bad">هیچ روش تأییدی برای شما آماده نیست: Google Authenticator را در «حساب من» فعال کنید{policy.sms_login || policy.sms_sign ? ' یا شمارهٔ همراه خود را در پروفایل ثبت کنید' : ''}.</p>
+  if (!canTotp && !canSms) return <p className="ts-note is-bad">هیچ روش تأییدی برای شما آماده نیست: Google Authenticator را در «حساب من» فعال کنید{smsOn ? ' یا شمارهٔ همراه خود را در پروفایل ثبت کنید' : ''}.</p>
   return (
     <div className={`ts-form ${compact ? 'is-compact' : ''}`}>
       {canTotp && canSms && (
@@ -57,7 +59,7 @@ export function SecondStepForm({ purpose, policy, factorId, onDone, compact }: {
       ) : sentTo ? (
         <p className="ts-note">کد به شمارهٔ <b dir="ltr">{sentTo}</b> فرستاده شد و تا ۵ دقیقه معتبر است.</p>
       ) : (
-        <p className="ts-note">یک کد شش‌رقمی به شمارهٔ <b dir="ltr">{policy.phone_masked}</b> پیامک می‌شود.</p>
+        <p className="ts-note">یک کد شش‌رقمی به {policy?.phone_masked ? <>شمارهٔ <b dir="ltr">{policy.phone_masked}</b></> : 'تلفن همراه شما'} پیامک می‌شود.</p>
       )}
       {method === 'sms' && (
         <button type="button" className="ts-btn is-ghost" disabled={busy || wait > 0} onClick={send}>
@@ -67,7 +69,7 @@ export function SecondStepForm({ purpose, policy, factorId, onDone, compact }: {
       {(method === 'totp' || sentTo) && <>
         <CodeInput value={code} onChange={(v) => { setCode(v); setErr(null) }} onEnter={check} autoFocus />
         <button type="button" className="ts-btn" disabled={busy || code.length !== 6} onClick={check}>
-          {busy ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />} تأیید
+          {busy ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />} {submit}
         </button>
       </>}
       {err && <p className="ts-note is-bad" role="alert">{err}</p>}

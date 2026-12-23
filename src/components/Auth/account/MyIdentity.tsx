@@ -1,12 +1,11 @@
-import { AppleKeyHelp } from '../../common/AppleKeyHelp'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Building2, Check, ChevronLeft, Fingerprint, IdCard, KeyRound, Landmark, Loader2, Lock, PenLine, ScrollText,
-  ShieldCheck, Smartphone, Trash2, UserCheck, UsersRound,
+  Building2, Check, ChevronLeft, IdCard, KeyRound, Landmark, PenLine, ScrollText,
+  Smartphone, UserCheck, UsersRound,
 } from 'lucide-react'
 import { formatJalaliFa } from '../../../lib/jalali'
 import {
-  LEVELS, STEP_FA, deviceKeyError, deviceKeySupported, myLevel, onPhoneNow, registerDeviceKey, revokeDevice,
+  LEVELS, STEP_FA, myLevel,
   type LevelDetail, type LevelStep, type StepKey,
 } from '../../../lib/identityLevel'
 import type { ProfileTab } from '../../../store/useProfileModal'
@@ -16,7 +15,7 @@ import './identity.css'
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const day = (iso?: string | null) => (iso ? formatJalaliFa(iso.slice(0, 10)) : '')
 const ICON: Record<StepKey, typeof Check> = {
-  contact: Smartphone, identity: IdCard, two_step: KeyRound, commitment: ScrollText, signature: PenLine, device: Fingerprint, in_person: UserCheck,
+  contact: Smartphone, identity: IdCard, two_step: KeyRound, commitment: ScrollText, signature: PenLine, in_person: UserCheck,
 }
 
 /**
@@ -51,7 +50,7 @@ export function MyIdentity({ onGo }: { onGo: (tab: ProfileTab) => void }) {
         </div>
       </section>
 
-      <Pipe d={d} onGo={onGo} reload={load} />
+      <Pipe d={d} onGo={onGo} />
 
       {d.financial.length > 0 && (
         <section className="idl-fin">
@@ -63,7 +62,7 @@ export function MyIdentity({ onGo }: { onGo: (tab: ProfileTab) => void }) {
       {d.officer && (
         <button type="button" className="idl-desk-open" onClick={() => setDesk(true)}>
           <UsersRound size={17} aria-hidden />
-          <span><b>میز تأیید حضوری</b><small>سطح همکاران، تأیید هویت و فعال‌سازی گوشی</small></span>
+          <span><b>میز تأیید حضوری</b><small>سطح همکاران، تأیید هویت و اختیار امضای مالی</small></span>
           <ChevronLeft size={16} aria-hidden />
         </button>
       )}
@@ -96,7 +95,7 @@ export function Gauge({ level, required, size = 168 }: { level: number; required
 }
 
 // ── the pipe: the steps from level 1 to 3; the pipe fills up to the first missing step
-function Pipe({ d, onGo, reload }: { d: LevelDetail; onGo: (tab: ProfileTab) => void; reload: () => void }) {
+function Pipe({ d, onGo }: { d: LevelDetail; onGo: (tab: ProfileTab) => void }) {
   const firstMissing = d.steps.findIndex((s) => !s.done)
   const fill = firstMissing < 0 ? 1 : firstMissing / d.steps.length
   const byLevel = useMemo(() => [1, 2, 3].map((l) => ({ l: l as 1 | 2 | 3, steps: d.steps.filter((s) => s.level === l) })), [d.steps])
@@ -111,7 +110,7 @@ function Pipe({ d, onGo, reload }: { d: LevelDetail; onGo: (tab: ProfileTab) => 
               <div><b>{LEVELS[l].fa}</b><small>{LEVELS[l].can.join(' · ')}</small></div>
               {l === d.required && <em className="idl-req-chip">لازم برای سمت شما</em>}
             </div>
-            <ul>{steps.map((s) => <Step key={s.key} n={d.steps.indexOf(s)} s={s} isNext={d.steps[firstMissing]?.key === s.key} d={d} onGo={onGo} reload={reload} />)}</ul>
+            <ul>{steps.map((s) => <Step key={s.key} n={d.steps.indexOf(s)} s={s} isNext={d.steps[firstMissing]?.key === s.key} onGo={onGo} />)}</ul>
           </li>
         )
       })}
@@ -119,7 +118,7 @@ function Pipe({ d, onGo, reload }: { d: LevelDetail; onGo: (tab: ProfileTab) => 
   )
 }
 
-function Step({ n, s, isNext, d, onGo, reload }: { n: number; s: LevelStep; isNext: boolean; d: LevelDetail; onGo: (tab: ProfileTab) => void; reload: () => void }) {
+function Step({ n, s, isNext, onGo }: { n: number; s: LevelStep; isNext: boolean; onGo: (tab: ProfileTab) => void }) {
   const I = ICON[s.key]
   const t = STEP_FA[s.key]
   return (
@@ -129,9 +128,8 @@ function Step({ n, s, isNext, d, onGo, reload }: { n: number; s: LevelStep; isNe
       <div className="idl-step-t">
         <b>{t.title}<span className="sr-only">{s.done ? ' — انجام شده' : ' — مانده'}</span></b>
         <small>{detailOf(s) ?? t.why}</small>
-        {s.key === 'device' && <Devices d={d} reload={reload} />}
       </div>
-      {!s.done && <StepAction s={s} onGo={onGo} reload={reload} />}
+      {!s.done && <StepAction s={s} onGo={onGo} />}
     </li>
   )
 }
@@ -139,11 +137,12 @@ function Step({ n, s, isNext, d, onGo, reload }: { n: number; s: LevelStep; isNe
 function detailOf(s: LevelStep): string | null {
   if (s.key === 'two_step' && s.done) return s.totp ? 'فعال با Google Authenticator' : 'فعال با کد پیامکی'
   if (s.key === 'in_person' && s.done) return `تأیید ${s.by ?? ''} در ${day(s.at)} · معتبر تا ${day(s.expires_at)}`
-  if (s.key === 'in_person' && !s.done) return 'با کارت ملی و گوشی خود به امور اداری طرح یا مجری طرح مراجعه کنید؛ گوشی همان‌جا فعال می‌شود'
+  if (s.key === 'in_person' && s.changed) return 'Google Authenticator شما پس از تأیید حضوری عوض شده است؛ یک بار دیگر با کارت ملی به امور اداری طرح یا مجری طرح مراجعه کنید'
+  if (s.key === 'in_person') return 'اول Google Authenticator را فعال کنید؛ بعد با کارت ملی به امور اداری طرح یا مجری طرح مراجعه کنید'
   return null
 }
 
-function StepAction({ s, onGo, reload }: { s: LevelStep; onGo: (tab: ProfileTab) => void; reload: () => void }) {
+function StepAction({ s, onGo }: { s: LevelStep; onGo: (tab: ProfileTab) => void }) {
   const go = (tab: ProfileTab, label: string) => <button type="button" className="idl-act" onClick={() => onGo(tab)}>{label}<ChevronLeft size={14} aria-hidden /></button>
   switch (s.key) {
     case 'contact': return go('neda', 'تأیید')
@@ -151,50 +150,8 @@ function StepAction({ s, onGo, reload }: { s: LevelStep; onGo: (tab: ProfileTab)
     case 'signature': return go('info', 'ثبت امضا')
     case 'two_step': return go('security', 'فعال‌سازی')
     case 'commitment': return go('security', 'پذیرش')
-    case 'device': return (s.pending ?? 0) > 0 ? <em className="idl-wait">منتظر تأیید حضوری</em> : <RegisterDevice reload={reload} />
     default: return <em className="idl-wait"><Building2 size={13} aria-hidden /> حضوری</em>
   }
-}
-
-function RegisterDevice({ reload }: { reload: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<string | null>(null)
-  const [ok, setOk] = useState<boolean | null>(null)
-  useEffect(() => { void deviceKeySupported().then(setOk) }, [])
-  const run = async () => {
-    setBusy(true); setMsg(null)
-    try { await registerDeviceKey(); reload() } catch (e) { setMsg(deviceKeyError(e, true)) } finally { setBusy(false) }
-  }
-  if (ok === false) return <em className="idl-wait" title="این دستگاه اثر انگشت، چهره یا قفل صفحه ندارد یا مرورگر آن را پشتیبانی نمی‌کند">این مرورگر پشتیبانی نمی‌کند؛ فرین را روی گوشی باز کنید</em>
-  return (
-    <span className="idl-reg">
-      <button type="button" className="idl-act is-primary" disabled={busy || ok === null} onClick={() => void run()}>
-        {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : onPhoneNow() ? <Fingerprint size={14} aria-hidden /> : <Smartphone size={14} aria-hidden />} {onPhoneNow() ? 'ثبت همین گوشی' : 'ثبت گوشی با QR'}
-      </button>
-      {!onPhoneNow() && <small>بلوتوث رایانه و گوشی روشن باشد؛ یا فرین را روی گوشی باز و همان‌جا ثبت کنید.</small>}
-      {msg && <small className="idl-err" role="alert">{msg}</small>}
-      <AppleKeyHelp open={!!msg} />
-    </span>
-  )
-}
-
-function Devices({ d, reload }: { d: LevelDetail; reload: () => void }) {
-  const [busy, setBusy] = useState<string | null>(null)
-  if (!d.devices.length) return null
-  const drop = async (id: string) => {
-    if (!window.confirm('این گوشی حذف شود؟ برای گوشی تازه دوباره باید حضوری تأیید شوید.')) return
-    setBusy(id)
-    try { await revokeDevice(id, 'حذف توسط صاحب دستگاه'); reload() } finally { setBusy(null) }
-  }
-  return (
-    <ul className="idl-devs">{d.devices.map((v) => (
-      <li key={v.id} className={`is-${v.status}`}>
-        {v.status === 'active' ? <ShieldCheck size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
-        <span>{v.label || 'دستگاه'}{v.kind === 'computer' && ' — رایانه؛ برای امضا پذیرفته نیست'}<small>{v.status === 'active' ? `فعال از ${day(v.activated_at)}${v.last_used_at ? ` · آخرین امضا ${day(v.last_used_at)}` : ''}` : `ثبت ${day(v.registered_at)} · منتظر تأیید حضوری`}</small></span>
-        <button type="button" className="idl-x" aria-label={`حذف ${v.label}`} disabled={busy === v.id} onClick={() => void drop(v.id)}>{busy === v.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}</button>
-      </li>
-    ))}</ul>
-  )
 }
 
 function IdentitySkeleton() {
