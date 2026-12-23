@@ -92,6 +92,12 @@ export interface ExSettings {
   /** basic design: days a transmittal may wait for the employer / a returned document for the designer (default 15) */
   bdReviewDays?: number
   bdReplyDays?: number
+  /** basic design: count the waiting in working days (default) or calendar days; the working weekdays (0 = Saturday), and the holidays beside the fixed solar ones */
+  bdDayMode?: 'work' | 'calendar'
+  bdWeek?: number[]
+  bdHolidays?: string[]
+  /** basic design: working days an expert of the employer has for one document (default 10) */
+  bdExpertDays?: number
   /** progress credit (percent) of an engineering document by the step reached: first submission (Rev A), a later one (Rev B, …), Approved as Noted, Approved */
   engCredits?: { first: number; later: number; noted: number; approved: number }
   rolePerms?: Partial<Record<ExRole, string[]>>

@@ -59,6 +59,11 @@ export class Paper {
   next() { this.page = this.doc.addPage([this.W, this.H]); this.mine.push(this.page); this.y = this.H - this.M }
   room(h: number) { if (this.y - h < this.M + 18) this.next() }
   gap(h: number) { this.y -= h }
+  /** a signature, on the side a letter is signed */
+  async picture(url: string, h: number) {
+    const raw = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)), im = await (/^data:image\/jpe?g/.test(url) ? this.doc.embedJpg(raw) : this.doc.embedPng(raw)), k = Math.min(h / im.height, 170 / im.width), w = im.width * k
+    this.gap(8); this.page.drawImage(im, { x: this.o.dir === 'rtl' ? this.M : this.W - this.M - w, y: this.y - im.height * k, width: w, height: im.height * k }); this.gap(im.height * k + 4)
+  }
   private head() {
     const { M, W, o } = this, rtl = o.dir === 'rtl', top = this.y
     if (this.logo) { const h = 42, w = (this.logo.width / this.logo.height) * h; this.page.drawImage(this.logo, { x: rtl ? W - M - w : M, y: top - h, width: w, height: h }); }

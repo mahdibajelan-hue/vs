@@ -24,6 +24,7 @@
 //                                  the second step of a financial signature: the active device signs a fresh challenge,
 //                                  and this session is marked verified for signing with method «passkey» (sec_verified)
 // The device key is bound to the page's host (Origin), limited to SV_PASSKEY_HOSTS plus localhost.
+// (writing a long PDF takes seconds of processor time: the limits are in deploy/server/supabase-docker/volumes/functions/main/index.ts)
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,

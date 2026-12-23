@@ -52,7 +52,7 @@ export function docxRuns(text: string, rtl: boolean, o: RunOpts = {}): string {
 }
 export const docxPara = (text: string, rtl: boolean, o: RunOpts & { align?: 'start' | 'center' | 'end' | 'both'; after?: number; line?: number } = {}) =>
   `<w:p><w:pPr><w:bidi${rtl ? '' : ' w:val="0"'}/><w:spacing w:after="${o.after ?? 120}" w:line="${o.line ?? 340}" w:lineRule="auto"/><w:jc w:val="${o.align ?? 'start'}"/></w:pPr>${docxRuns(text, rtl, o)}</w:p>`
-export interface LetterModel { rtl: boolean; company: string; meta: [string, string][]; recipient: string; subject: string; body: { t: string; rtl: boolean }[]; facts: [string, string][]; attachTitle: string; attachments: string[]; signer: string; signerTitle: string; foot: string }
+export interface LetterModel { rtl: boolean; company: string; meta: [string, string][]; recipient: string; subject: string; body: { t: string; rtl: boolean }[]; facts: [string, string][]; attachTitle: string; attachments: string[]; signer: string; signerTitle: string; /** the signer's own picture (data URL), put when the letter is issued */ sign?: string | null; foot: string }
 /** the main part of the letter's .docx */
 export function letterXml(m: LetterModel): string {
   const cell = (t: string, w: number, bold: boolean) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${bold ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F3FA"/>' : ''}</w:tcPr>${docxPara(t, m.rtl, { size: 10, bold, after: 40, line: 300 })}</w:tc>`

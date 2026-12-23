@@ -364,7 +364,12 @@ Deno.serve({ onError }, async (req: Request) => {
     })
   }
 
-  const memoryLimitMb = 256
+  // Farin: without these the runtime stops a worker after 2 s of processor time (its built-in limit, error 546); writing and
+  // sealing a long PDF (esign) takes more on a small server
+  const heavy = service_name === 'esign'
+  const memoryLimitMb = heavy ? 512 : 256
+  const cpuTimeSoftLimitMs = heavy ? 60_000 : 10_000
+  const cpuTimeHardLimitMs = heavy ? 90_000 : 20_000
   // Keep the wall clock above the 150s request idle timeout configured in Compose.
   const workerTimeoutMs = 400_000
   const requestAbsentTimeoutMs = 60_000
@@ -389,6 +394,8 @@ Deno.serve({ onError }, async (req: Request) => {
       const worker = await EdgeRuntime.userWorkers.create({
         servicePath,
         memoryLimitMb,
+        cpuTimeSoftLimitMs,
+        cpuTimeHardLimitMs,
         workerTimeoutMs,
         context: { supervisor: { requestAbsentTimeoutMs } },
         noModuleCache,

@@ -44,7 +44,7 @@ const narrow = () => window.innerWidth < 900
  * The review desk: pages on one side, the document in the middle, its comments on the other. The PDF is the basis of the
  * review for every kind of document; its Word, Excel or DWG source is kept beside it.
  */
-export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId: string; cycleId: string; commentId?: string; today: string }) {
+export function ReviewDesk({ projectId, cycleId, commentId, compare, today }: { projectId: string; cycleId: string; commentId?: string; compare?: boolean; today: string }) {
   const { comments, transmittals, reviewers, places, canApprove, fileUrl, openReview, cstep, step } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id)
   const doc = useEpcStore((s) => s.basicDocs.find((d) => d.cycles.some((c) => c.id === cycleId)))
@@ -60,7 +60,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
   const [tab, setTab] = useState<'comments' | 'round' | 'out'>('comments')
   const [side, setSide] = useState(!narrow()), [panel, setPanel] = useState(true), [layer, setLayer] = useState(true)
   const [tool, setTool] = useState<Tool>('select')
-  const [pending, setPending] = useState<Pending | null>(null), [edit, setEdit] = useState<BdComment | null>(null), [writeOpen, setWriteOpen] = useState(false), [start, setStart] = useState(''), [versus, setVersus] = useState(false)
+  const [pending, setPending] = useState<Pending | null>(null), [edit, setEdit] = useState<BdComment | null>(null), [writeOpen, setWriteOpen] = useState(false), [start, setStart] = useState(''), [versus, setVersus] = useState(!!compare)
   const [page, setPage] = useState(1), [zoom, setZoom] = useState(1)
   const [sel, setSel] = useState<ReturnType<typeof selectionOn>>(null)
   const view = useRef<PdfViewHandle>(null), root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)

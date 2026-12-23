@@ -30,7 +30,7 @@ export const sumWeight = (items: { weight: number }[]) => Math.round(items.reduc
 
 // ── transmittals
 export type BdMode = 'status' | 'comments'
-export interface BdTransmittal { id: string; no: number; code: string; subject: string; note: string; mode: BdMode; status: 'issued' | 'received' | 'refused' | 'withdrawn'; issuedOn: string; receivedOn: string | null; reason: string; log: LogEntry[] }
+export interface BdTransmittal { id: string; no: number; code: string; subject: string; note: string; mode: BdMode; status: 'issued' | 'received' | 'refused' | 'withdrawn'; issuedOn: string; issuedBy: string | null; receivedOn: string | null; receivedBy: string | null; reason: string; log: LogEntry[] }
 export interface BdComment {
   id: string; cycleId: string; docId: string; parentId: string | null; side: 'employer' | 'designer'; body: string; filePath: string | null; fileName: string | null; author: string | null; authorName: string; createdAt: string
   /** its official number, given when it is sent to the designer; page null = about the whole document */
@@ -41,7 +41,7 @@ export interface BdComment {
 /** where a comment of an earlier revision stands in a later one, as a person confirmed it («gone»: what it was about is not there any more) */
 export interface BdPlace { commentId: string; cycleId: string; state: 'placed' | 'gone'; page: number | null; shape: Shape | null; geom: Geom | null; byName: string }
 /** an expert asked to comment on one submission */
-export interface BdReviewer { id: string; cycleId: string; userId: string; userName: string; discipline: string; dueOn: string | null; doneAt: string | null; note: string }
+export interface BdReviewer { id: string; cycleId: string; userId: string; userName: string; discipline: string; dueOn: string | null; doneAt: string | null; note: string; /** merges the others' comments and hands the document over */ lead: boolean; /** the status proposed when done */ advice: EngCycleResult | null }
 export interface TrRow { doc: EngDocRow; cycle: EngCycleRow }
 export function rowsOf(id: string, docs: EngDocRow[]): TrRow[] {
   return docs.flatMap((doc) => doc.cycles.filter((c) => c.transmittalId === id).map((cycle) => ({ doc, cycle }))).sort((a, b) => (a.doc.docNo < b.doc.docNo ? -1 : 1))

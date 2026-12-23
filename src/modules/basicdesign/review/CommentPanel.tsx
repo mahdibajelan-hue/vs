@@ -154,8 +154,9 @@ function Item({ c, ...p }: PanelProps & { c: BdComment }) {
 }
 
 function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
-  const { cstep, canApprove, canWrite, canWaive, reviewers } = useBdStore()
+  const { cstep, canApprove: head, canWrite, canWaive, reviewers } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id), openFile = useOpenFile()
+  const canApprove = head || reviewers.some((r) => r.cycleId === c.cycleId && r.userId === uid && r.lead) // the discipline's lead has the coordinator's desk
   const expert = canApprove || reviewers.some((r) => r.cycleId === c.cycleId && r.userId === uid), mine = c.author === uid
   const [form, setForm] = useState<'' | 'answer' | 'reopen' | 'waive' | 'remark' | 'close' | 'merge' | 'conflict'>('')
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
@@ -179,7 +180,7 @@ function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
       {c.status === 'waived' && <p className="rv-note"><ShieldCheck size={13} aria-hidden /> عبور با مجوز: {c.waiveReason}</p>}
       {expert && c.status === 'answered' && (gaps.length > 0 || check) && <div className="rv-ai"><b>{check === 'none' ? 'راهنما' : check ? 'نظر دستیار دربارهٔ پاسخ' : 'پیش از بستن بررسی کنید'}</b>{check && typeof check === 'object' ? <><p>{check.verdict === 'enough' ? 'پاسخ همهٔ بخش‌های کامنت را پوشش می‌دهد. درستی فنی آن با شماست.' : 'پاسخ به بررسی بیشتر نیاز دارد.'}</p>{check.reasons.map((x) => <p key={x}>• {x}</p>)}</> : <>{check === 'none' && <p>{NO_AI}</p>}{gaps.map((x) => <p key={x}>• {x}</p>)}</>}</div>}
       {!form && <div className="rv-acts">
-        {desk && (c.status === 'draft' || c.status === 'internal') && (canApprove || mine) && <><B i={Pencil} t="ویرایش" a={() => p.onEdit(c)} /><B i={Trash2} t="کنار گذاشتن" danger a={() => void act('drop')} /></>}
+        {desk && (c.status === 'draft' || c.status === 'internal') && (canApprove || mine) && <><B i={Pencil} t="ویرایش" a={() => p.onEdit(c)} /><B i={Trash2} t="کنار گذاشتن" danger a={() => { const why = mine ? '' : window.prompt('دلیل کنار گذاشتن این نظر:'); if (why === null || (!mine && !why.trim())) return; void act('drop', why) }} /></>}
         {desk && canApprove && c.status === 'draft' && <><B i={EyeOff} t="داخلی بماند" a={() => void act('internal')} />{others.length > 0 && <B i={GitMerge} t="تجمیع با…" a={() => setForm('merge')} />}{c.conflictsWith && p.names.has(c.conflictsWith) ? <B i={Scale} t="رفع تناقض" a={() => void act('conflict')} /> : others.length > 0 && <B i={Scale} t="تناقض با…" a={() => setForm('conflict')} />}</>}
         {desk && canApprove && c.status === 'internal' && <B i={Send} t="در فهرست ارسال" a={() => void act('restore')} />}
         {desk && (c.status === 'merged' || c.status === 'dropped') && (canApprove || mine) && <B i={RotateCcw} t="بازگرداندن" a={() => void act('restore')} />}

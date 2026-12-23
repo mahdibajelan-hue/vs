@@ -96,11 +96,11 @@ export function statusRegister(docs: EngDocRow[], c: Ctx & { from?: string | nul
 
 // ── 2. with the consultant longer than the limit
 export interface WaitRow { id: string; docNo: string; title: string; discipline: string; weight: number; rev: string; purpose: string; since: string; days: number; over: number; result?: EngCycleResult; seq: number }
-export function consultantOverdue(docs: EngDocRow[], today: string, limitDays: number): WaitRow[] {
+export function consultantOverdue(docs: EngDocRow[], today: string, limitDays: number, count: typeof daysBetween = daysBetween): WaitRow[] {
   return docs.filter((d) => d.status !== 'superseded').flatMap((d) => {
     const c = lastCycle(d, today)
     if (!c || c.result !== 'pending') return []
-    const days = daysBetween(c.submittedOn, today)
+    const days = count(c.submittedOn, today)
     return days > limitDays ? [{ id: d.id, docNo: d.docNo, title: d.title, discipline: canonDiscipline(d.discipline, d.docNo) || 'بدون رشته', weight: d.weight, rev: c.rev, purpose: c.purpose, since: c.submittedOn, days, over: days - limitDays, seq: c.seq }] : []
   }).sort((a, b) => b.days - a.days)
 }
@@ -117,13 +117,13 @@ export function notProduced(docs: EngDocRow[], today: string): TodoRow[] {
 }
 
 // ── 4. answered by the consultant (commented / rejected / approved as noted), not resubmitted within the limit
-export function commentsOverdue(docs: EngDocRow[], today: string, limitDays: number): WaitRow[] {
+export function commentsOverdue(docs: EngDocRow[], today: string, limitDays: number, count: typeof daysBetween = daysBetween): WaitRow[] {
   return docs.filter((d) => d.status !== 'superseded').flatMap((d) => {
     const all = cyclesAsOf(d, today)
     if (all.some((c) => c.result === 'approved')) return []
     const c = all[all.length - 1]
     if (!c || !c.resultOn || !['commented', 'rejected', 'approved_as_noted'].includes(c.result)) return []
-    const days = daysBetween(c.resultOn, today)
+    const days = count(c.resultOn, today)
     return days > limitDays ? [{ id: d.id, docNo: d.docNo, title: d.title, discipline: canonDiscipline(d.discipline, d.docNo) || 'بدون رشته', weight: d.weight, rev: c.rev, purpose: c.purpose, since: c.resultOn, days, over: days - limitDays, result: c.result, seq: c.seq }] : []
   }).sort((a, b) => b.days - a.days)
 }
@@ -140,7 +140,8 @@ export interface EngStats {
   progress: number
   byDiscipline: { name: string; n: number; weight: number; progress: number; approved: number; withConsultant: number; notStarted: number; returned: number }[]
 }
-export function engStats(docs: EngDocRow[], c: Ctx): EngStats {
+export function engStats(docs: EngDocRow[], c: Ctx & { count?: typeof daysBetween }): EngStats {
+  const count = c.count ?? daysBetween
   const live = docs.filter((d) => d.status !== 'superseded')
   const W = live.reduce((a, d) => a + d.weight, 0)
   const st = new Map(docs.map((d) => [d.id, docState(d, c.asOf)]))
@@ -150,9 +151,9 @@ export function engStats(docs: EngDocRow[], c: Ctx): EngStats {
   for (const { x } of cyc) { byPurpose[x.purpose] = (byPurpose[x.purpose] ?? 0) + 1; byResult[x.result] = (byResult[x.result] ?? 0) + 1 }
   const approvedVia = live.map((d) => cyclesAsOf(d, c.asOf)).filter((cs) => cs.some((x) => x.result === 'approved'))
   const nToApproval = approvedVia.map((cs) => cs.findIndex((x) => x.result === 'approved') + 1)
-  const consultantDays = median(cyc.filter(({ x }) => x.resultOn).map(({ x }) => daysBetween(x.submittedOn, x.resultOn as string)))
+  const consultantDays = median(cyc.filter(({ x }) => x.resultOn).map(({ x }) => count(x.submittedOn, x.resultOn as string)))
   const back: number[] = []
-  for (const d of live) { const cs = cyclesAsOf(d, c.asOf); for (let i = 1; i < cs.length; i++) if (cs[i - 1].resultOn) back.push(daysBetween(cs[i - 1].resultOn as string, cs[i].submittedOn)) }
+  for (const d of live) { const cs = cyclesAsOf(d, c.asOf); for (let i = 1; i < cs.length; i++) if (cs[i - 1].resultOn) back.push(count(cs[i - 1].resultOn as string, cs[i].submittedOn)) }
   const earned = live.reduce((a, d) => a + d.weight * c.credit(d, c.asOf), 0)
   const discs = new Map<string, EngDocRow[]>()
   for (const d of live) { const k = canonDiscipline(d.discipline, d.docNo) || 'بدون رشته'; discs.set(k, [...(discs.get(k) ?? []), d]) }
