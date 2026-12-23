@@ -9,6 +9,7 @@ import { NumInput, Section } from '../../finance/components/fn'
 import { Dlg, DocPick, Dot, refuse } from './bits'
 import { changeStage, CHANGE_FA, CR_FA, currentFreeze, liveFreeze, type Change, type FreezeData, type ImpactRow } from './freezeCore'
 import { useFreezeStore } from './useFreezeStore'
+import { W } from '../words'
 
 type P = { projectId: string; data: FreezeData; docs: EngDocRow[]; byId: Map<string, EngDocRow> }
 const toChange = (id: string) => { useDeepLinkStore.getState().request({ module: 'change', recordId: id }); useModuleStore.getState().enterModule('change') }
@@ -37,7 +38,7 @@ function Row({ c, data, byId }: P & { c: Change }) {
     </article>)
 }
 export function Impact({ rows }: { rows: ImpactRow[] }) {
-  return <div className="bd-wl"><div className="bd-wl-wrap"><table className="bd-wl-t"><thead><tr><th>مدرک</th><th className="w">عنوان</th><th>Rev</th><th>وابستگی</th><th className="h">دور بررسی</th><th className="h">پیشرفت کسب‌شده</th><th>AFD</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td className="code" dir="ltr">{r.no}</td><td className="w" title={r.title}>{r.critical && <b className="crit" title="بحرانی">●</b>}{r.title}</td><td>{r.rev ?? '—'}</td><td>{r.depth === 0 ? <b>تغییر می‌کند</b> : <>سطح {fa(r.depth)} <small dir="ltr">{r.via}</small></>}</td><td className="h">{fa(r.rounds)}</td><td className="h">{fa(Math.round(r.earned))}٪</td><td>{r.afd ? 'صادر شده' : '—'}</td></tr>)}</tbody></table></div></div>
+  return <div className="bd-wl"><div className="bd-wl-wrap"><table className="bd-wl-t"><thead><tr><th>مدرک</th><th className="w">عنوان</th><th>Rev</th><th>وابستگی</th><th className="h">دور بررسی</th><th className="h">پیشرفت کسب‌شده</th><th>{W('AFD')}</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td className="code" dir="ltr">{r.no}</td><td className="w" title={r.title}>{r.critical && <b className="crit" title="بحرانی">●</b>}{r.title}</td><td>{r.rev ?? '—'}</td><td>{r.depth === 0 ? <b>تغییر می‌کند</b> : <>سطح {fa(r.depth)} <small dir="ltr">{r.via}</small></>}</td><td className="h">{fa(r.rounds)}</td><td className="h">{fa(Math.round(r.earned))}٪</td><td>{r.afd ? 'صادر شده' : '—'}</td></tr>)}</tbody></table></div></div>
 }
 function NewChange({ projectId, data, docs, onClose }: P & { onClose: () => void }) {
   const { run, impact } = useFreezeStore(), now = currentFreeze(data.freezes)!, busy = useMemo(() => new Set(data.changes.filter((c) => !['done', 'dead'].includes(changeStage(c))).flatMap((c) => c.docs)), [data.changes]), list = docs.filter((d) => now.docs.some((x) => x.doc_id === d.id) && !busy.has(d.id))
@@ -48,7 +49,7 @@ function NewChange({ projectId, data, docs, onClose }: P & { onClose: () => void
     <Dlg wide title="درخواست تغییر در طراحی تثبیت‌شده" sub={`${now.code} · پیش‌نویس در «مدیریت تغییر» ساخته می‌شود و همان‌جا ارزیابی و تصویب می‌شود.`} onClose={onClose} action={<><GitPullRequestArrow size={13} /> ساخت درخواست تغییر</>} disabled={!sel.size || f.title.trim().length < 3 || f.description.trim().length < 10 || f.reason.trim().length < 10} onSubmit={async () => { const r = await run('ex_bd_change_open', { p_project: projectId, p: { docs: [...sel], ...f } }); if ('error' in r) return r.error; toChange(r.data as string); return null }}>
       <DocPick docs={list} sel={sel} setSel={setSel} />
       {err && <p className="ex-bad" role="alert" style={{ margin: 0 }}>{err}</p>}
-      {sel.size > 0 && <section className="fz-im"><h3>اثر تغییر: {dep.length ? `${fa(dep.length)} مدرک وابسته، ${fa(dep.filter((x) => x.afd).length)} مدرک با نسخهٔ AFD صادرشده` : 'مدرک وابسته‌ای ثبت نشده است'}</h3>{none ? <p className="bd-note">اگر مراجع مدارک در «اعتبار فنی» کامل ثبت نشده باشد، این فهرست ناقص است.</p> : <Impact rows={im} />}</section>}
+      {sel.size > 0 && <section className="fz-im"><h3>اثر تغییر: {dep.length ? W`${fa(dep.length)} مدرک وابسته، ${fa(dep.filter((x) => x.afd).length)} مدرک با نسخهٔ AFD صادرشده` : 'مدرک وابسته‌ای ثبت نشده است'}</h3>{none ? <p className="bd-note">اگر مراجع مدارک در «اعتبار فنی» کامل ثبت نشده باشد، این فهرست ناقص است.</p> : <Impact rows={im} />}</section>}
       <label className="ex-lab">عنوان<input dir="auto" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
       <label className="ex-lab">شرح تغییر<textarea dir="auto" rows={3} className="fz-text" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
       <label className="ex-lab">دلیل و ضرورت<textarea dir="auto" rows={2} className="fz-text" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>

@@ -23,6 +23,7 @@ import { countOf, isOfficial } from './review/reviewCore'
 import { BdWorkList, discOf } from './BdWorkList'
 import { useBdStore } from './useBdStore'
 import './basicdesign.css'
+import { T, W, streamDocs, streamSettings } from './words'
 
 const Chip = ({ s }: { s: TrState }) => <span className="bd-status" style={{ ['--c' as string]: TR_STATE_COLOR[s] }}>{TR_STATE_FA[s]}</span>
 const NO_SIGN = 'نمونه‌امضای شما ثبت نشده است؛ آن را در پروفایل خود بارگذاری کنید تا روی برگه بنشیند.'
@@ -34,18 +35,18 @@ const PURPOSES = Object.keys(PURPOSE_FA) as EngPurpose[]
  */
 export function BdTransmittalsPage({ projectId, today, onList }: { projectId: string; today: string; onList: () => void }) {
   const { transmittals, lists, routing, shown, openTransmittal, validity } = useBdStore(), canWrite = routing.mayIssue
-  const all = useEpcStore((s) => s.basicDocs)
+  const all = useEpcStore(streamDocs)
   const docs = useMemo(() => all.filter((d) => d.projectId === projectId), [all, projectId])
   const listed = lists.some((l) => l.status === 'approved')
   if (shown === 'new' && canWrite && listed) return <Compose projectId={projectId} docs={docs} today={today} />
   const cur = transmittals.find((t) => t.id === shown)
   if (cur) return <Detail key={cur.id} t={cur} docs={docs} today={today} projectId={projectId} />
-  if (!listed && !transmittals.length) return <div className="im-card im-empty" style={{ padding: 28, display: 'grid', gap: 10, justifyItems: 'center' }}><b>ابتدا فهرست مدارک باید به تأیید کارفرما برسد</b><span className="im-helper" style={{ margin: 0 }}>مدارک هر ترانسمیتال از فهرست تأییدشده انتخاب می‌شوند.</span><button type="button" className="im-btn im-btn-primary im-btn-sm" onClick={onList}>رفتن به فهرست مدارک</button></div>
+  if (!listed && !transmittals.length) return <div className="im-card im-empty" style={{ padding: 28, display: 'grid', gap: 10, justifyItems: 'center' }}><b>{W('ابتدا فهرست مدارک باید به تأیید کارفرما برسد')}</b><span className="im-helper" style={{ margin: 0 }}>مدارک هر ترانسمیتال از فهرست تأییدشده انتخاب می‌شوند.</span><button type="button" className="im-btn im-btn-primary im-btn-sm" onClick={onList}>رفتن به فهرست مدارک</button></div>
   const ready = issuable(docs, reopened(validity)).length
   return (
     <div style={{ display: 'grid', gap: 12 }}>
-      {canWrite && <div className="im-card bd-new"><div><b>ترانسمیتال تازه</b><span>{ready ? `${fa(ready)} مدرک از فهرست تأییدشده آمادهٔ ارسال است.` : 'همهٔ مدارک نزد کارفرما هستند یا تأیید نهایی شده‌اند.'}</span></div><button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!ready || !listed} onClick={() => openTransmittal('new')}><FilePlus2 size={14} /> انتخاب مدارک و صدور</button></div>}
-      <Section title="ترانسمیتال‌ها" hint="وزن ارسال هر مدرک پس از تأیید دریافت کارفرما و از تاریخ صدور ترانسمیتال می‌نشیند." flush>
+      {canWrite && <div className="im-card bd-new"><div><b>ترانسمیتال تازه</b><span>{ready ? `${fa(ready)} مدرک از فهرست تأییدشده آمادهٔ ارسال است.` : W('همهٔ مدارک نزد کارفرما هستند یا تأیید نهایی شده‌اند.')}</span></div><button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!ready || !listed} onClick={() => openTransmittal('new')}><FilePlus2 size={14} /> انتخاب مدارک و صدور</button></div>}
+      <Section title="ترانسمیتال‌ها" hint={W('وزن ارسال هر مدرک پس از تأیید دریافت کارفرما و از تاریخ صدور ترانسمیتال می‌نشیند.')} flush>
         {!transmittals.length ? <div className="im-empty" style={{ padding: 24 }}>هنوز ترانسمیتالی صادر نشده است.</div> : (
           <div className="fn-tbl-wrap"><table className="ex-lines bd-table"><thead><tr><th>شماره</th><th>موضوع</th><th>صدور</th><th>دریافت</th><th className="n">مدارک</th><th className="n">تعیین وضعیت</th><th>وضعیت</th></tr></thead>
             <tbody>{transmittals.map((t) => { const rows = rowsOf(t.id, docs), done = rows.filter((r) => r.cycle.result !== 'pending' && r.cycle.result !== 'withdrawn').length; return (
@@ -59,7 +60,7 @@ export function BdTransmittalsPage({ projectId, today, onList }: { projectId: st
 type Pick = { change: string; rev: string; purpose: EngPurpose; file: File | null; native: File | null }
 function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRow[]; today: string }) {
   const { step, upload, openTransmittal, basket, setBasket, routing, comments, validity } = useBdStore(), [basisOf, setBasisOf] = useState<string | null>(null)
-  const needFile = useExecutionStore((s) => s.settings(projectId).bdMode) === 'comments'
+  const needFile = useExecutionStore((s) => streamSettings(s.settings(projectId)).bdMode) === 'comments'
   const picked = useMemo(() => { const by = new Map(issuable(docs, reopened(validity)).map((d) => [d.id, d])); return basket.flatMap((id) => by.get(id) ?? []) }, [docs, basket, validity])
   const byId = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]), undeclared = picked.filter((d) => !validity.basis.has(d.id)), stale = picked.filter((d) => staleLinks(d.id, byId, validity).length > 0)
   // what was entered for a document stays when it leaves the package and comes back
@@ -73,7 +74,7 @@ function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRo
   const silent = picked.filter((d) => approvedCycle(d) && !of(d).change.trim())
   const missing = held.length ? `ابتدا به کامنت‌های باز پاسخ دهید: ${held.map((d) => d.docNo).join('، ')}` : undeclared.length ? `مراجع ${fa(undeclared.length)} مدرک اعلام نشده است.` : stale.length ? `مبنای این مدارک قدیمی است: ${stale.map((d) => d.docNo).join('، ')}` : silent.length ? `بنویسید چه چیزی تغییر کرده است: ${silent.map((d) => d.docNo).join('، ')}` : picked.some((d) => !of(d).rev.trim()) ? 'ویرایش (Rev) همهٔ مدارک را وارد کنید.' : needFile && picked.some((d) => { const f = of(d).file; return f && !/\.pdf$/i.test(f.name) }) ? 'فایل بررسی باید PDF باشد؛ فایل اصلی را در ستون Native بگذارید.' : needFile && noFile ? `فایل ${fa(noFile)} مدرک انتخاب نشده است.` : ''
   const issue = async () => {
-    if (!window.confirm(`ترانسمیتال با ${fa(picked.length)} مدرک برای کارفرما صادر شود؟`)) return
+    if (!window.confirm(W`ترانسمیتال با ${fa(picked.length)} مدرک برای کارفرما صادر شود؟`)) return
     setErr('')
     const items: Record<string, unknown>[] = []
     for (const [i, d] of picked.entries()) {
@@ -123,10 +124,10 @@ type Choice = { result: string; on: string }
 function Detail({ t, docs, today, projectId }: { t: BdTransmittal; docs: EngDocRow[]; today: string; projectId: string }) {
   const { step, canWrite, canApprove, comments, contract, openTransmittal, openReview, routing, reviewers } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id), [signs, setSigns] = useState<PaperSign[]>([]), [seen, setSeen] = useState(0)
-  useEffect(() => { let live = true; void supabase.rpc('ex_bd_paper_signs', { p_ref: t.id }).then(({ data }) => { if (live) setSigns((data ?? []) as PaperSign[]) }); return () => { live = false } }, [t.id, t.status, seen])
+  useEffect(() => { let live = true; void supabase.rpc(T('ex_bd_paper_signs'), { p_ref: t.id }).then(({ data }) => { if (live) setSigns((data ?? []) as PaperSign[]) }); return () => { live = false } }, [t.id, t.status, seen])
   // a paper from before the signatures: its own issuer or receiver may put his on it
   const bare = ([['tr_issue', t.issuedBy], ['tr_receive', t.receivedBy]] as const).find(([k, u]) => u && u === uid && !signs.some((x) => x.kind === k && x.image))?.[0]
-  const signMine = async (k: string) => { setBusy(true); setErr(''); const { error } = await supabase.rpc('ex_bd_sign_mine', { p_kind: k, p_ref: t.id }); setBusy(false); if (error) setErr(error.message); else setSeen((n) => n + 1) }
+  const signMine = async (k: string) => { setBusy(true); setErr(''); const { error } = await supabase.rpc(T('ex_bd_sign_mine'), { p_kind: k, p_ref: t.id }); setBusy(false); if (error) setErr(error.message); else setSeen((n) => n + 1) }
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId)?.officialName ?? '')
   const rows = useMemo(() => rowsOf(t.id, docs), [t.id, docs])
   const state = trState(t, rows)
@@ -173,7 +174,7 @@ function Detail({ t, docs, today, projectId }: { t: BdTransmittal; docs: EngDocR
           {official.length > 0 && (['xlsx', 'pdf'] as const).map((k) => <button key={k} type="button" className="im-btn im-btn-sm" disabled={busy} title="کامنت‌ها و پاسخ‌های همهٔ مدارک این ترانسمیتال" onClick={() => void replySheet(k)}><FileSpreadsheet size={13} /> Reply Sheet ({k === 'xlsx' ? 'Excel' : 'PDF'})</button>)}
         </div>
         {why != null && <div className="bd-row"><label className="ex-lab" style={{ flex: '1 1 260px' }}>دلیل نپذیرفتن<input autoFocus dir="auto" value={why} onChange={(e) => setWhy(e.target.value)} /></label><button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy || !why.trim()} onClick={() => void run('ex_bd_transmittal_act', { p_id: t.id, p_act: 'refuse', p_note: why }).then((ok) => ok && setWhy(null))}>ثبت</button><button type="button" className="im-btn im-btn-sm" onClick={() => setWhy(null)}>انصراف</button></div>}
-        {state === 'waiting' && <p className="im-helper" style={{ margin: 0 }}>{routing.mayReceive ? `با تأیید دریافت، امضای شما روی برگه درج می‌شود، وزن ارسال مدارک از تاریخ صدور می‌نشیند و هر مدرک خودکار به کارشناسان رشته‌های آن سپرده می‌شود.${routing.hasSign ? '' : ` ${NO_SIGN}`}` : 'وزن ارسال مدارک پس از تأیید دریافت کارفرما می‌نشیند.'}</p>}
+        {state === 'waiting' && <p className="im-helper" style={{ margin: 0 }}>{routing.mayReceive ? `با تأیید دریافت، امضای شما روی برگه درج می‌شود، وزن ارسال مدارک از تاریخ صدور می‌نشیند و هر مدرک خودکار به کارشناسان رشته‌های آن سپرده می‌شود.${routing.hasSign ? '' : ` ${NO_SIGN}`}` : W('وزن ارسال مدارک پس از تأیید دریافت کارفرما می‌نشیند.')}</p>}
         {err && <p className="ex-bad" role="alert" style={{ margin: 0 }}>{err}</p>}
       </section>
       <Section title="مدارک ترانسمیتال" flush>
@@ -188,8 +189,8 @@ function Detail({ t, docs, today, projectId }: { t: BdTransmittal; docs: EngDocR
                   <td dir="ltr" className="fn-code">{r.doc.docNo}</td><td className="t">{r.doc.title}</td><td dir="ltr"><b>{c.rev}</b></td><td title={PURPOSE_FA[c.purpose]}>{c.purpose}</td>
                   <td>{c.filePath ? <button type="button" className="im-btn im-btn-sm" title={c.fileName ?? ''} onClick={() => void openFile(c.filePath!)}><Paperclip size={12} /> دریافت</button> : '—'}{c.nativePath && <button type="button" className="im-btn im-btn-sm" title={c.nativeName ?? ''} onClick={() => void openFile(c.nativePath!)}>Native</button>}</td>
                   <td>{c.result === 'pending' && (mayFinal || mayEnter)
-                    ? <><select value={ch.result} aria-label={`وضعیت ${r.doc.docNo}`} style={{ color: ch.result ? RESULT_COLOR[ch.result as keyof typeof RESULT_COLOR] : undefined, fontWeight: 700 }} onChange={(e) => set(c.id, { result: e.target.value }, r)}><option value="">تعیین نشده</option>{RESULT_CHOICES.map((x) => <option key={x.k} value={x.k}>{x.label}</option>)}</select>{c.proposedResult && <small className="sub">{mayFinal ? 'واردشده؛ منتظر تأیید شما' : 'منتظر تأیید کارفرما'}</small>}</>
-                    : c.result === 'pending' ? <span style={{ color: RESULT_COLOR.pending }}>{c.proposedResult ? `${RESULT_FA[c.proposedResult]} — منتظر تأیید کارفرما` : 'در انتظار تعیین وضعیت'}</span>
+                    ? <><select value={ch.result} aria-label={`وضعیت ${r.doc.docNo}`} style={{ color: ch.result ? RESULT_COLOR[ch.result as keyof typeof RESULT_COLOR] : undefined, fontWeight: 700 }} onChange={(e) => set(c.id, { result: e.target.value }, r)}><option value="">تعیین نشده</option>{RESULT_CHOICES.map((x) => <option key={x.k} value={x.k}>{x.label}</option>)}</select>{c.proposedResult && <small className="sub">{mayFinal ? 'واردشده؛ منتظر تأیید شما' : W('منتظر تأیید کارفرما')}</small>}</>
+                    : c.result === 'pending' ? <span style={{ color: RESULT_COLOR.pending }}>{c.proposedResult ? W`${RESULT_FA[c.proposedResult]} — منتظر تأیید کارفرما` : 'در انتظار تعیین وضعیت'}</span>
                     : <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><b style={{ color: RESULT_COLOR[c.result] }}>{RESULT_FA[c.result]}</b>{canApprove && t.status === 'received' && lastOne && c.result !== 'withdrawn' && <button type="button" className="im-btn im-btn-sm" disabled={busy} title="برداشتن این وضعیت و بررسی دوباره" aria-label={`برداشتن وضعیت ${r.doc.docNo}`} onClick={() => { if (window.confirm(`وضعیت مدرک ${r.doc.docNo} برداشته شود تا دوباره تعیین شود؟`)) void run('ex_bd_review_undo', { p_cycle: c.id }) }}><RotateCcw size={12} /></button>}</span>}</td>
                   <td>{c.result === 'pending' && (mayFinal || mayEnter) && ch.result ? <JalaliDateInput value={ch.on} onChange={(v) => set(c.id, { on: v && v <= today ? v : today }, r)} /> : c.resultOn && c.result !== 'withdrawn' ? jalaliText(c.resultOn) : '—'}</td>
                   <td>{c.result !== 'withdrawn' && <button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => openReview({ cycleId: c.id })}><ScanEye size={13} aria-hidden /> بازبینی{here > 0 && ` · ${fa(here)} کامنت`}</button>}{k.live + k.answered > 0 && <small className="sub">{[k.live > 0 && `${fa(k.live)} منتظر پاسخ`, k.answered > 0 && `${fa(k.answered)} پاسخ داده`].filter(Boolean).join(' · ')}</small>}{team.length > 0 && c.result === 'pending' && <small className="sub" title={team.map((x) => `${x.userName} (${x.discipline})${x.doneAt ? ' ✓' : ''}`).join('\n')}>{STAGES.find((x) => x.k === stageOf({ result: c.result, received: t.status === 'received', team, today }))!.fa}: {fa(team.filter((x) => x.doneAt).length)} از {fa(team.length)} کارشناس</small>}</td>
@@ -197,7 +198,7 @@ function Detail({ t, docs, today, projectId }: { t: BdTransmittal; docs: EngDocR
         {(mayFinal || mayEnter) && openRows.length > 0 && <div className="bd-bar">
           <b>{fa(chosen.length)} از {fa(openRows.length)} مدرک باز تعیین وضعیت شده</b>
           {busy && <Loader2 size={15} className="animate-spin" aria-label="در حال ثبت" />}
-          {mayEnter ? <button type="button" className="im-btn im-btn-primary" disabled={busy || !Object.keys(pick).length} onClick={() => review(false)}><Send size={14} /> ثبت و ارسال برای تأیید کارفرما</button>
+          {mayEnter ? <button type="button" className="im-btn im-btn-primary" disabled={busy || !Object.keys(pick).length} onClick={() => review(false)}><Send size={14} />{W(' ثبت و ارسال برای تأیید کارفرما')}</button>
             : <button type="button" className="im-btn im-btn-primary" disabled={busy || !chosen.length} onClick={() => review(true)}><CheckCircle2 size={14} /> تأیید نهایی وضعیت {fa(chosen.length)} مدرک</button>}
         </div>}
       </Section>

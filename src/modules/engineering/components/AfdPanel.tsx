@@ -6,6 +6,7 @@ import { useEpcStore } from '../../execution/store/useEpcStore'
 import { currentAfd, type EngDocRow } from '../../execution/epcTypes'
 import { jalaliText } from '../../execution/lib/periods'
 import { fa } from '../../execution/components/common'
+import { W } from '../../basicdesign/words'
 
 const size = (b: number) => (b >= 1048576 ? `${fa(b / 1048576, 1)} مگابایت` : `${fa(Math.max(1, Math.round(b / 1024)))} کیلوبایت`)
 const when = (iso: string) => jalaliText(iso.slice(0, 10))
@@ -14,7 +15,8 @@ const when = (iso: string) => jalaliText(iso.slice(0, 10))
  * The AFD (Approved For Design) copy of a basic-design document: once the consultant gives the final Approved, the
  * electronic copy carrying the AFD stamp is uploaded here; only then does the document earn its full weight. Copies are
  * kept for the life of the project as the basis of detailed design — a new upload becomes the copy in force, earlier ones
- * stay in the history, and only an admin can void one (with a reason); nothing is deleted.
+ * stay in the history, and only an admin can void one (with a reason); nothing is deleted. In detailed design the same copy
+ * is AFC (Approved For Construction), and progress does not wait for it.
  */
 export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
   const epc = useEpcStore()
@@ -26,7 +28,7 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const approved = doc.status === 'approved'
+  const approved = doc.status === 'approved', basic = doc.stream === 'basic'
 
   const open = async (path: string) => { const u = await epc.afdUrl(path); if (u) window.open(u, '_blank', 'noopener'); else setMsg({ ok: false, t: 'پیوند فایل ساخته نشد.' }) }
   const upload = async () => {
@@ -36,7 +38,7 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
     setBusy(false)
     if (err) { setMsg({ ok: false, t: err }); return }
     setFile(null); setNote(''); if (input.current) input.current.value = ''
-    setMsg({ ok: true, t: 'نسخهٔ AFD ثبت شد؛ مدرک اکنون وزن کامل می‌گیرد.' })
+    setMsg({ ok: true, t: doc.stream === 'basic' ? 'نسخهٔ AFD ثبت شد؛ مدرک اکنون وزن کامل می‌گیرد.' : 'نسخهٔ AFC ثبت شد.' })
   }
   const voidIt = async (id: string) => {
     const reason = window.prompt('دلیل ابطال این نسخه (فایل حذف نمی‌شود و در تاریخچه می‌ماند):')
@@ -47,12 +49,12 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
 
   const tone = cur ? '#16a34a' : approved ? '#dc2626' : '#94a3b8'
   return (
-    <section className="afd" style={{ ['--t' as string]: tone }} aria-label="نسخهٔ AFD">
+    <section className="afd" style={{ ['--t' as string]: tone }} aria-label={W('نسخهٔ AFD')}>
       <style>{CSS}</style>
       <header className="afd-h">
         {cur ? <BadgeCheck size={16} /> : approved ? <ShieldAlert size={16} /> : <Lock size={16} />}
-        <b>نسخهٔ مهرشدهٔ AFD</b>
-        <span className="afd-state">{cur ? 'بارگذاری شده — وزن کامل' : approved ? 'لازم است — تا بارگذاری، اعتبار در حد «تأیید با ملاحظات»' : 'پس از تأیید نهایی (Approved) بارگذاری می‌شود'}</span>
+        <b>{W('نسخهٔ مهرشدهٔ AFD')}</b>
+        <span className="afd-state">{cur ? (basic ? 'بارگذاری شده — وزن کامل' : 'بارگذاری شده') : approved ? (basic ? 'لازم است — تا بارگذاری، اعتبار در حد «تأیید با ملاحظات»' : 'لازم است؛ نسخهٔ مجاز برای اجرا هنوز بارگذاری نشده') : 'پس از تأیید نهایی (Approved) بارگذاری می‌شود'}</span>
       </header>
 
       {cur && (
@@ -69,10 +71,10 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
           <label className="ex-lab">فایل (PDF مهرشده)
             <input ref={input} type="file" accept="application/pdf,.pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
-          <label className="ex-lab">تاریخ مهر AFD<JalaliDateInput value={stamped} onChange={setStamped} /></label>
+          <label className="ex-lab">{W('تاریخ مهر AFD')}<JalaliDateInput value={stamped} onChange={setStamped} /></label>
           <label className="ex-lab" style={{ flex: 1, minWidth: 160 }}>توضیح<input value={note} dir="auto" onChange={(e) => setNote(e.target.value)} placeholder="اختیاری" /></label>
           <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!file || busy} onClick={() => void upload()}>
-            {busy ? <Loader2 size={13} className="animate-spin" /> : <FileUp size={13} />} {cur ? 'بارگذاری نسخهٔ تازه' : 'بارگذاری AFD'}
+            {busy ? <Loader2 size={13} className="animate-spin" /> : <FileUp size={13} />} {cur ? 'بارگذاری نسخهٔ تازه' : W('بارگذاری AFD')}
           </button>
         </div>
       )}
@@ -80,7 +82,7 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
 
       {doc.afd.length > 0 && (
         <details className="afd-hist" open={doc.afd.length > 1}>
-          <summary>تاریخچهٔ نسخه‌ها ({fa(doc.afd.length)}) — نگهداری دائمی برای ادامهٔ طراحی تفصیلی</summary>
+          <summary>تاریخچهٔ نسخه‌ها ({fa(doc.afd.length)}) — {basic ? 'نگهداری دائمی برای ادامهٔ طراحی تفصیلی' : 'نگهداری دائمی'}</summary>
           <ol>
             {[...doc.afd].reverse().map((a) => (
               <li key={a.id} className={a.voidedAt ? 'is-void' : a.id === cur?.id ? 'is-cur' : ''}>

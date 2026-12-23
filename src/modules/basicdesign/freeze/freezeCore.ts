@@ -1,4 +1,5 @@
 /** «تثبیت طراحی»: the operator's comments, the design review, the certificate and the changes after it. The rules are the database's (execution/084); here is what the pages read from them. */
+import { WT } from '../words'
 export type Answer = 'none' | 'no_objection' | 'comment' | 'reservation' | 'lapsed'
 export type Silence = 'meeting' | 'accept' | 'remind'
 export interface LogLine { at: string; name: string; act: string; note: string }
@@ -23,17 +24,17 @@ export interface Gate { key: GateKey; hard: boolean; n: number; bad: { no: strin
 export const ANSWER_FA: Record<Answer, string> = { none: 'بی‌پاسخ', no_objection: 'بدون نظر', comment: 'با نظر', reservation: 'با تحفظ', lapsed: 'تعیین تکلیف بدون پاسخ' }
 export const ANSWER_COLOR: Record<Answer, string> = { none: '#94a3b8', no_objection: '#16a34a', comment: '#0284c7', reservation: '#d97706', lapsed: '#7c3aed' }
 export const SILENCE_FA: Record<Silence, string> = { meeting: 'تصمیم در جلسهٔ بازبینی طراحی', accept: 'سکوت به منزلهٔ عدم اعتراض', remind: 'یادآوری رسمی، سپس عدم اعتراض' }
-export const SILENCE_NOTE: Record<Silence, string> = {
+export const SILENCE_NOTE: Record<Silence, string> = WT({
   meeting: 'سکوت به‌خودی‌خود اثری ندارد. تکلیف مدارک بی‌پاسخ در جلسهٔ بازبینی طراحی تعیین و به صورت‌جلسهٔ نهایی مستند می‌شود.',
   accept: 'پس از پایان مهلت، رئیس مهندسی با استناد به بند قرارداد یا دستورالعمل، مدرک را بدون اعتراض ثبت می‌کند.',
   remind: 'پس از پایان مهلت، نامهٔ یادآوری با مهلت دوم ارسال می‌شود. اگر باز هم پاسخی نرسد، مدرک با استناد به بند قرارداد بدون اعتراض ثبت می‌شود.',
-}
+})
 export const ORIGIN_FA: Record<Point['origin'], string> = { operator: 'بهره‌بردار', meeting: 'جلسهٔ بازبینی', stakeholder: 'ذی‌نفع دیگر' }
 export const OUTCOME_FA: Record<Outcome, string> = { clarified: 'با توضیح برطرف شد', rejected: 'پذیرفته نشد', apply: 'در ویرایش تازه اعمال شود', reserved: 'به‌عنوان تحفظ در گواهی بماند' }
 export const FREEZE_FA: Record<FreezeStatus, string> = { preparing: 'در حال آماده‌سازی', signing: 'در گردش امضا', frozen: 'معتبر و جاری', superseded: 'جایگزین‌شده', rejected: 'برگشت‌خورده' }
 export const FREEZE_COLOR: Record<FreezeStatus, string> = { preparing: '#64748b', signing: '#d97706', frozen: '#0d9488', superseded: '#94a3b8', rejected: '#dc2626' }
 /** each gate as a thing that holds, and what to do while it does not */
-export const GATE_FA: Record<GateKey, { ok: string; todo: string; tab?: 'transmittals' | 'validity' | 'register' | 1 | 2 }> = {
+export const GATE_FA: Record<GateKey, { ok: string; todo: string; tab?: 'transmittals' | 'validity' | 'register' | 1 | 2 }> = WT({
   approved: { ok: 'همهٔ مدارک تأیید نهایی دارند', todo: 'مدرکی که تأیید نهایی ندارد تثبیت نمی‌شود', tab: 'transmittals' },
   cases: { ok: 'هیچ ارزیابی اعتبار فنی باز نیست', todo: 'اثر تغییر مراجع باید تعیین و تأیید شود', tab: 'validity' },
   stopped: { ok: 'کاربرد هیچ مدرکی متوقف نیست', todo: 'توقف کاربرد باید برداشته شود', tab: 'validity' },
@@ -44,7 +45,7 @@ export const GATE_FA: Record<GateKey, { ok: string; todo: string; tab?: 'transmi
   basis: { ok: 'مراجع همهٔ مدارک ثبت شده است', todo: 'بدون ثبت مراجع، اثر تغییرات بعدی دیده نمی‌شود', tab: 'validity' },
   file: { ok: 'فایل ویرایش تأییدشده موجود است', todo: 'بدون فایل، اثر انگشتی در گواهی نمی‌آید', tab: 'transmittals' },
   afd: { ok: 'نسخهٔ AFD همهٔ مدارک بارگذاری شده است', todo: 'نسخهٔ AFD بارگذاری نشده است', tab: 'register' },
-}
+})
 export const CR_FA: Record<string, string> = { draft: 'پیش‌نویس', submitted: 'ثبت‌شده', evaluating: 'در حال ارزیابی', awaiting_approval: 'در انتظار تصویب', approved: 'مصوب', rejected: 'ردشده', returned: 'عودت‌شده', implementing: 'در حال اجرا', implemented: 'اجراشده', closed: 'بسته‌شده', cancelled: 'لغوشده' }
 
 /** the term that runs now: the second one after a reminder */

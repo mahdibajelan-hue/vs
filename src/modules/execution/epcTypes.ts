@@ -37,7 +37,8 @@ export interface AfdRow { id: string; docId: string; projectId: string; rev: str
 /** the copy in force: the latest one that is not voided */
 export const currentAfd = (d: Pick<EngDocRow, 'afd'>): AfdRow | null => [...d.afd].reverse().find((a) => !a.voidedAt) ?? null
 /** an approved basic-design document that still needs its AFD copy */
-export const needsAfd = (d: Pick<EngDocRow, 'stream' | 'status' | 'afd'>): boolean => d.stream === 'basic' && d.status === 'approved' && !currentAfd(d)
+export const needsAfd = (d: Pick<EngDocRow, 'stream' | 'status' | 'afd'> & Partial<Pick<EngDocRow, 'cycles'>>): boolean => d.status === 'approved'
+  && (d.stream === 'basic' || !!d.cycles?.some((c) => c.result === 'approved' && c.transmittalId)) && !currentAfd(d) // detailed design: only what was approved through a transmittal asks for its AFC copy, and its progress does not wait for it
 export type EngCycleResult = 'pending' | 'commented' | 'rejected' | 'approved_as_noted' | 'approved' | 'withdrawn'
 export type EngPurpose = 'IFI' | 'IFR' | 'IFA' | 'IFC'
 export interface EngCycleRow { id: string; seq: number; rev: string; purpose: EngPurpose; submittedOn: string; result: EngCycleResult; resultOn: string | null
@@ -49,9 +50,9 @@ export interface EngCycleRow { id: string; seq: number; rev: string; purpose: En
 export const isReceived = (c: Pick<EngCycleRow, 'transmittalId' | 'receivedOn'>) => !c.transmittalId || !!c.receivedOn
 /** basic design as the approved list has it: approved weights, and a document stays in until a new revision of the list drops it. Before the first approval: the register as it is. */
 export function officialDocs(rows: EngDocRow[]): EngDocRow[] {
-  const listed = new Set(rows.filter((d) => d.stream === 'basic' && d.listWeight != null).map((d) => d.projectId))
+  const listed = new Set(rows.filter((d) => d.listWeight != null).map((d) => `${d.stream}:${d.projectId}`))
   if (!listed.size) return rows
-  return rows.flatMap((d) => (d.stream !== 'basic' || !listed.has(d.projectId) ? [d] : d.listWeight == null ? [] : d.weight === d.listWeight && d.status !== 'superseded' ? [d] : [{ ...d, weight: d.listWeight, status: d.status === 'superseded' ? 'in_preparation' as const : d.status }]))
+  return rows.flatMap((d) => (!listed.has(`${d.stream}:${d.projectId}`) ? [d] : d.listWeight == null ? [] : d.weight === d.listWeight && d.status !== 'superseded' ? [d] : [{ ...d, weight: d.listWeight, status: d.status === 'superseded' ? 'in_preparation' as const : d.status }]))
 }
 export const PURPOSE_FA: Record<EngPurpose, string> = { IFI: 'برای اطلاع (IFI)', IFR: 'برای بررسی (IFR)', IFA: 'برای تأیید (IFA)', IFC: 'برای ساخت (IFC)' }
 export const RESULT_FA: Record<EngCycleResult, string> = { pending: 'در انتظار بررسی مشاور', commented: 'کامنت‌دار (Commented)', rejected: 'ردشده (Rejected)', approved_as_noted: 'تأیید با ملاحظات (Approved as Noted)', approved: 'تأییدشده (Approved)', withdrawn: 'پس‌گرفته‌شده' }

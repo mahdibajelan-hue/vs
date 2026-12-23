@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
-import { FileText, Gauge, Link2, ListChecks, Loader2, Lock, Printer, Receipt, Ruler, Send, Settings2, ShieldAlert, ShieldCheck, FileStack } from 'lucide-react'
+import { FileText, Gauge, Link2, ListChecks, Loader2, Lock, Printer, Receipt, Send, Settings2, ShieldAlert, ShieldCheck, FileStack } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -11,7 +11,7 @@ import '../material/material-control.css'
 import '../execution/execution.css'
 import { useExecutionStore } from '../execution/store/useExecutionStore'
 import { useEpcStore } from '../execution/store/useEpcStore'
-import { buildEngTasks, lensOf, say } from './lib/roles'
+import { lensOf, say } from './lib/roles'
 import { useBdStore } from '../basicdesign/useBdStore'
 import { dayCounter, forLens, ruleOf, workRows } from '../basicdesign/turnCore'
 import { needsAfd, officialDocs } from '../execution/epcTypes'
@@ -19,15 +19,17 @@ import { ErrorBoundary } from '../../components/common/ErrorBoundary'
 import { useAuthStore } from '../../store/useAuthStore'
 import { todayTehran } from '../../lib/today'
 import { useRemembered } from '../../lib/navMemory'
+import { IcDetailDesign, IcEngineering, type NavIcon } from '../../components/Auth/radar/industryIcons'
 import { NavScroller } from '../../components/common/NavScroller'
 import { EngStreamCtx } from './lib/stream'
 import type { EngStream } from '../execution/epcTypes'
+import { setStream } from '../basicdesign/words'
 
 export const ENGINEERING_ACCENT = '#6366f1'
 /** how each register presents itself: the detailed engineering module and its twin «مدیریت طراحی پایه» */
-const LOOK: Record<EngStream, { title: string; eyebrow: string; accent: string; logo: string; dash: string; area: string }> = {
-  detail: { title: 'پیشرفت مهندسی و آمادگی اجرا', eyebrow: 'Engineering Progress & Execution Readiness', accent: ENGINEERING_ACCENT, logo: 'linear-gradient(135deg, #818cf8, #6366f1 70%, #3730a3)', dash: 'داشبورد مهندسی', area: 'پایش مهندسی' },
-  basic: { title: 'مدیریت طراحی پایه', eyebrow: 'Basic Design Management · AFD', accent: '#0d9488', logo: 'linear-gradient(135deg, #5eead4, #0d9488 70%, #115e59)', dash: 'داشبورد طراحی پایه', area: 'طراحی پایه' },
+const LOOK: Record<EngStream, { title: string; eyebrow: string; accent: string; logo: string; dash: string; area: string; icon: NavIcon }> = {
+  detail: { title: 'مدیریت مهندسی و طراحی تفصیلی', eyebrow: 'Engineering & Detailed Design Management · AFC', accent: ENGINEERING_ACCENT, logo: 'linear-gradient(135deg, #818cf8, #6366f1 70%, #3730a3)', dash: 'داشبورد مهندسی', area: 'مهندسی و طراحی تفصیلی', icon: IcDetailDesign },
+  basic: { title: 'مدیریت طراحی پایه', eyebrow: 'Basic Design Management · AFD', accent: '#0d9488', logo: 'linear-gradient(135deg, #5eead4, #0d9488 70%, #115e59)', dash: 'داشبورد طراحی پایه', area: 'طراحی پایه', icon: IcEngineering },
 }
 type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'transmittals' | 'validity' | 'freeze' | 'contract' | 'statements' | 'reports' | 'settings'
 /** `only`: a section of one register — readiness for execution belongs to detailed engineering, the consultant's contract to basic design */
@@ -37,9 +39,9 @@ const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: Eng
   { id: 'register', label: 'فهرست مدارک', icon: FileStack, color: '#0ea5e9' },
   { id: 'links', label: 'ارتباط مدارک و فعالیت‌ها', icon: Link2, color: '#14b8a6', only: 'detail' },
   { id: 'impact', label: 'آمادگی و اثر تأخیر', icon: ShieldCheck, color: '#f97316', only: 'detail' },
-  { id: 'transmittals', label: 'ترانسمیتال', icon: Send, color: '#8b5cf6', only: 'basic' },
-  { id: 'validity', label: 'اعتبار فنی', icon: ShieldAlert, color: '#eab308', only: 'basic' },
-  { id: 'freeze', label: 'تثبیت طراحی', icon: Lock, color: '#0d9488', only: 'basic' },
+  { id: 'transmittals', label: 'ترانسمیتال', icon: Send, color: '#8b5cf6' },
+  { id: 'validity', label: 'اعتبار فنی', icon: ShieldAlert, color: '#eab308' },
+  { id: 'freeze', label: 'تثبیت طراحی', icon: Lock, color: '#0d9488' },
   { id: 'contract', label: 'قرارداد', icon: FileText, color: '#14b8a6', only: 'basic' },
   { id: 'statements', label: 'صورت‌وضعیت', icon: Receipt, color: '#f97316', only: 'basic' },
   { id: 'reports', label: 'گزارش‌های مهندسی', icon: Printer, color: '#22c55e' },
@@ -48,11 +50,14 @@ const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: Eng
 const EngPage = lazy(() => import('./pages/EngPage').then((m) => ({ default: m.EngPage })))
 
 /**
- * «پایش پیشرفت مهندسی و آمادگی اجرا» — a module of its own. It monitors the document register, weighted engineering progress, the links
- * from documents to activities, execution readiness and the schedule impact of late documents. It manages no files, revisions or correspondence.
+ * «مدیریت مهندسی و طراحی تفصیلی» — the document register, weighted engineering progress, the links from documents to activities, execution
+ * readiness and the schedule impact of late documents, with the circulation it shares with basic design: list approval, transmittals, comments,
+ * technical validity and the design freeze. Here the contractor makes and the supervision consultant reviews; the employer gives opinions now and
+ * then and never holds a document. The statements of engineering are made in the statements module, with those of procurement and construction.
  * Activities, baselines and productivity inputs are read from the execution module; the readiness result flows back into its engine.
  */
 export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }: { onExitToHub: () => void; onBackToRadar: () => void; stream?: EngStream }) {
+  setStream(stream) // the shared pages of the circulation read which register they are in
   const look = LOOK[stream]
   const projects = useMasterDataStore((s) => s.projects)
   const mdLoaded = useMasterDataStore((s) => s.loaded)
@@ -60,7 +65,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
   const exLoaded = useExecutionStore((s) => s.loaded)
   const fetchEx = useExecutionStore((s) => s.fetchAll)
   const contextProjectId = useProjectContextStore((s) => s.projectId)
-  const operatorOnly = useBdStore((s) => s.operatorOnly) && stream === 'basic' // the operator's own person has no part in the consultant's money
+  const operatorOnly = useBdStore((s) => s.operatorOnly && s.stream === 'basic') && stream === 'basic' // the operator's own person has no part in the consultant's money
   const nav = NAV.filter((x) => (!x.only || x.only === stream) && !(operatorOnly && (x.id === 'contract' || x.id === 'statements')))
   const [tab, setTab] = useRemembered<Tab>('tab', 'dash', (v) => typeof v === 'string' && nav.some((x) => x.id === v), 'tab')
   const [projectId, setProjectId] = useRemembered<string | null>('projectId', null, (v) => v === null || typeof v === 'string', 'p')
@@ -87,7 +92,6 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
     if (!projectId) return 0
     const mine = exRoles.filter((r) => r.projectId === projectId && r.userId === uid && r.active).map((r) => r.role)
     const lens = isAdmin ? 'manager' : lensOf(mine, stream), docs = engDocs.filter((d) => d.projectId === projectId)
-    if (stream === 'detail') return buildEngTasks(docs, lens, todayTehran()).length
     const { rule, lim } = ruleOf(exSettings), rows = workRows(officialDocs(docs), todayTehran(), dayCounter(rule), lim, () => null)
     return forLens(rows, lens).length + (lens === 'contractor' || lens === 'manager' ? docs.filter(needsAfd).length : 0)
   }, [exRoles, uid, engDocs, projectId, isAdmin, stream, exSettings])
@@ -97,7 +101,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
       <header className="im-head no-print">
         <div className="im-head-row">
           <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
-            <span className="im-logo" aria-hidden style={{ background: look.logo, boxShadow: `0 10px 22px -10px ${look.accent}, inset 0 1px 0 rgba(255,255,255,.35)` }}><Ruler size={22} /></span>
+            <span className="im-logo" aria-hidden style={{ background: look.logo, boxShadow: `0 10px 22px -10px ${look.accent}, inset 0 1px 0 rgba(255,255,255,.35)` }}><look.icon size={22} /></span>
             <div style={{ minWidth: 0, lineHeight: 1.3 }}>
               <h1 className="im-head-title">{look.title}</h1>
               <p className="im-head-eyebrow">{look.eyebrow}</p>

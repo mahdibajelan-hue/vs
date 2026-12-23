@@ -7,6 +7,7 @@ import { defaultPurpose } from './bdFlow'
 import { FilePick } from './FilePick'
 import { useBdStore } from './useBdStore'
 import './basicdesign.css'
+import { W } from './words'
 
 /** the consultant's expert hands the next revision to the project manager; the employer sees it only with its transmittal */
 export function ReadyDialog({ projectId, doc, onClose }: { projectId: string; doc: EngDocRow; onClose: () => void }) {
@@ -32,7 +33,7 @@ export function ReadyDialog({ projectId, doc, onClose }: { projectId: string; do
         <div className="bd-row"><label className="ex-lab">Rev<input dir="ltr" autoFocus maxLength={10} style={{ width: 80 }} value={rev} onChange={(e) => setRev(e.target.value)} /></label><label className="ex-lab">هدف صدور<select value={purpose} onChange={(e) => setPurpose(e.target.value as EngPurpose)}>{(Object.keys(PURPOSE_FA) as EngPurpose[]).map((k) => <option key={k} value={k}>{PURPOSE_FA[k]}</option>)}</select></label></div>
         <div className="bd-row"><span>PDF (لازم): <FilePick file={pdf} label="فایل PDF" accept=".pdf,application/pdf" onPick={setPdf} /> {!pdf && was && <small>{was.fileName}</small>}</span><span>Native: <FilePick file={native} label="فایل Native" onPick={setNative} /> {!native && was?.nativeName && <small>{was.nativeName}</small>}</span></div>
         <label className="ex-lab">یادداشت برای مدیر پروژه<input dir="auto" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-        <p className="im-helper" style={{ margin: 0 }}>این فایل برای کارفرما نمایش داده نمی‌شود و فقط هنگام صدور ترانسمیتال همراه آن می‌رود.</p>
+        <p className="im-helper" style={{ margin: 0 }}>{W('این فایل برای کارفرما نمایش داده نمی‌شود و فقط هنگام صدور ترانسمیتال همراه آن می‌رود.')}</p>
         {err && <p className="ex-bad" role="alert" style={{ margin: 0 }}>{err}</p>}
         <div className="bd-row"><button type="submit" className="im-btn im-btn-primary im-btn-sm" disabled={busy || !rev.trim() || (!pdf && !was)}>{busy ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} تحویل به مدیر پروژه</button>{was && <button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy} onClick={() => void send(true)}>برداشتن فایل آماده</button>}</div>
       </form>

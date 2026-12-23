@@ -15,11 +15,10 @@ export function useWords() {
   const stream = useEngStream()
   return useCallback((t: string) => say(stream, t), [stream])
 }
-/** every document of the stream (all projects); basic design as its approved list has it */
+/** every document of the stream (all projects); as its approved list has it */
 export function useStreamDocs() {
-  const stream = useEngStream()
   const rows = useRegisterDocs()
-  return useMemo(() => (stream === 'basic' ? officialDocs(rows) : rows), [stream, rows])
+  return useMemo(() => officialDocs(rows), [rows])
 }
 /** the register itself, with the changes of an open revision of the list */
 export function useRegisterDocs() {

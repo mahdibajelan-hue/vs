@@ -1,6 +1,7 @@
 /** Review of a design document on its PDF: words, states and geometry. The steps themselves are database functions (execution/076). */
 import type { BdComment } from '../bdFlow'
 import { cleanFa } from './faText'
+import { WT } from '../words'
 
 export type CStatus = 'reply' | 'draft' | 'internal' | 'merged' | 'dropped' | 'open' | 'answered' | 'reopened' | 'closed' | 'waived'
 export type Shape = 'point' | 'note' | 'highlight' | 'box' | 'cloud' | 'arrow' | 'pen' | 'underline' | 'strike' | 'squiggle' | 'caret' | 'check' | 'cross' | 'line' | 'ellipse' | 'text' | 'callout'
@@ -16,13 +17,13 @@ export type Answer = 'fixed' | 'not_fixed' | 'decision' | 'next_rev' | 'explaine
 export type Geom = [number, number][]
 export type L2 = { fa: string; en: string }
 
-export const STATUS: Record<CStatus, L2 & { color: string }> = {
+export const STATUS: Record<CStatus, L2 & { color: string }> = WT({
   reply: { fa: 'پاسخ', en: 'Reply', color: '#64748b' },
   draft: { fa: 'پیش‌نویس کارفرما', en: 'Draft', color: '#7c3aed' }, internal: { fa: 'داخلی', en: 'Internal', color: '#64748b' },
   merged: { fa: 'تجمیع‌شده', en: 'Merged', color: '#94a3b8' }, dropped: { fa: 'کنار گذاشته', en: 'Dropped', color: '#94a3b8' },
   open: { fa: 'منتظر پاسخ مشاور', en: 'Open', color: '#dc2626' }, answered: { fa: 'پاسخ داده شد', en: 'Answered', color: '#0284c7' },
   reopened: { fa: 'برگشت برای اصلاح', en: 'Reopened', color: '#ea580c' }, closed: { fa: 'بسته شد', en: 'Closed', color: '#16a34a' }, waived: { fa: 'عبور با مجوز', en: 'Waived', color: '#0f766e' },
-}
+})
 export const KIND: Record<Kind, L2> = {
   error: { fa: 'ایراد فنی یا خطای طراحی', en: 'Technical / design error' }, standard: { fa: 'مغایرت با استاندارد', en: 'Non-compliance with standard' }, contract: { fa: 'مغایرت با الزامات قرارداد', en: 'Non-compliance with contract' },
   unclear: { fa: 'ابهام یا نیاز به توضیح', en: 'Clarification required' }, improve: { fa: 'پیشنهاد بهبود', en: 'Improvement' }, drawing: { fa: 'اصلاح نقشه یا مدرک', en: 'Drawing / document correction' },
@@ -36,10 +37,10 @@ export const ANSWER: Record<Answer, L2> = {
 export const SHAPE: Record<Shape, L2> = { point: { fa: 'نقطه', en: 'Point' }, note: { fa: 'یادداشت', en: 'Note' }, highlight: { fa: 'هایلایت', en: 'Highlight' }, box: { fa: 'کادر', en: 'Box' }, cloud: { fa: 'ابر اصلاحی', en: 'Revision cloud' }, arrow: { fa: 'فلش', en: 'Arrow' }, pen: { fa: 'قلم آزاد', en: 'Freehand' },
   underline: { fa: 'زیرخط', en: 'Underline' }, strike: { fa: 'خط‌خورده (حذف)', en: 'Strike-out' }, squiggle: { fa: 'خط موج‌دار', en: 'Wavy underline' }, caret: { fa: 'درج متن', en: 'Insert' }, check: { fa: 'چک‌مارک', en: 'Check mark' }, cross: { fa: 'ضربدر', en: 'Cross' }, line: { fa: 'خط', en: 'Line' }, ellipse: { fa: 'بیضی', en: 'Ellipse' }, text: { fa: 'متن روی صفحه', en: 'Text' }, callout: { fa: 'کادر توضیح با پیکان', en: 'Callout' } }
 export const MAND: Record<'true' | 'false', L2> = { true: { fa: 'الزامی', en: 'Mandatory' }, false: { fa: 'توصیه‌ای', en: 'Advisory' } }
-export const DOC_ACT: Record<string, string> = {
+export const DOC_ACT: Record<string, string> = WT({
   create: 'ثبت نظر', edit: 'ویرایش متن', send: 'ارسال برای مشاور', unsend: 'برگشت به میز کارفرما', drop: 'کنار گذاشتن', restore: 'بازگرداندن', internal: 'نگه‌داشتن به‌صورت داخلی', merge: 'تجمیع با نظر دیگر', conflict: 'علامت تناقض',
   remark: 'یادداشت', answer: 'پاسخ مشاور', close: 'تأیید و بستن', reopen: 'برگشت برای اصلاح', waive: 'عبور با مجوز', plan: 'مسئول و مهلت', place: 'تعیین محل در ویرایش تازه',
-}
+})
 /** still between the two parties */
 export const isLive = (s: CStatus) => s === 'open' || s === 'answered' || s === 'reopened'
 export const isDone = (s: CStatus) => s === 'closed' || s === 'waived'

@@ -145,4 +145,5 @@ supabase/esign/008_proxy_signature.sql
 supabase/execution/082_review_routing_signatures.sql
 supabase/execution/083_technical_validity.sql
 supabase/execution/084_design_freeze.sql
+supabase/execution/085_detail_design_circulation.sql
 supabase/landacq/003_schedule_warning_to_scheduling.sql
