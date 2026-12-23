@@ -38,6 +38,8 @@ export interface BdComment {
   topic: string; discipline: string; kind: Kind; mandatory: boolean; priority: Priority; lang: Lang; stdRef: string; ownerName: string; dueOn: string | null
   mergedInto: string | null; conflictsWith: string | null; answerAct: Answer | null; answeredAt: string | null; closedAt: string | null; closedByName: string; waiveReason: string
 }
+/** where a comment of an earlier revision stands in a later one, as a person confirmed it («gone»: what it was about is not there any more) */
+export interface BdPlace { commentId: string; cycleId: string; state: 'placed' | 'gone'; page: number | null; shape: Shape | null; geom: Geom | null; byName: string }
 /** an expert asked to comment on one submission */
 export interface BdReviewer { id: string; cycleId: string; userId: string; userName: string; discipline: string; dueOn: string | null; doneAt: string | null; note: string }
 export interface TrRow { doc: EngDocRow; cycle: EngCycleRow }

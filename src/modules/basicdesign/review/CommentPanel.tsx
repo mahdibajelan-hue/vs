@@ -6,7 +6,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { DISC_NAMES } from '../../engineering/lib/disciplines'
 import { fa } from '../../execution/components/common'
 import { jalaliText } from '../../execution/lib/periods'
-import type { BdComment } from '../bdFlow'
+import type { BdComment, BdPlace } from '../bdFlow'
 import { useOpenFile } from '../BdDocCycle'
 import { useBdStore } from '../useBdStore'
 import { dirOf, keepTags, langOf } from './faText'
@@ -80,6 +80,8 @@ export function Attach({ file, onPick, label = 'پیوست', accept }: { file: F
 export interface PanelProps {
   projectId: string; cycleId: string; revOf: (cycleId: string) => string; roots: BdComment[]; replies: Map<string, BdComment[]>; names: Map<string, string>; active: string | null; today: string
   /** comments may be written on this submission now */ writing: boolean
+  /** places confirmed for earlier comments in this revision; `onPlace` proposes one */
+  placeHere: Map<string, BdPlace>; onPlace?: (c: BdComment) => void
   onPick: (c: BdComment | null) => void; onEdit: (c: BdComment) => void
   filter: CFilter; onFilter: (f: CFilter) => void
 }
@@ -122,13 +124,14 @@ function Item({ c, ...p }: PanelProps & { c: BdComment }) {
   const on = p.active === c.id, st = STATUS[c.status], ref = useRef<HTMLElement>(null)
   useEffect(() => { if (on) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [on])
   const rs = p.replies.get(c.id) ?? [], late = (c.status === 'open' || c.status === 'reopened') && c.dueOn && c.dueOn < p.today
+  const moved = c.cycleId !== p.cycleId ? p.placeHere.get(c.id) : undefined
   const rival = c.conflictsWith && c.status === 'draft' ? p.names.get(c.conflictsWith) : null
   return (
     <article ref={ref} className={`rv-item${on ? ' on' : ''}${c.status === 'merged' || c.status === 'dropped' ? ' is-aside' : ''}`} style={{ ['--c' as string]: st.color }}>
       <button type="button" className="rv-item-h" aria-expanded={on} onClick={() => p.onPick(on ? null : c)}>
         <span className={`rv-num${c.mandatory ? '' : ' is-soft'}`}>{p.names.get(c.id)}</span>
         <span className="rv-item-b">
-          <span className="rv-tags"><em>{st.fa}</em>{late && <em className="is-late">مهلت گذشته</em>}{rival && <em className="is-late">متناقض با {rival}</em>}{(c.priority === 'high' || c.priority === 'critical') && <i style={{ color: PRIORITY[c.priority].color }}>اولویت {PRIORITY[c.priority].fa}</i>}<i>{c.page ? `ص ${fa(c.page)}` : 'کل مدرک'}{c.cycleId !== p.cycleId && ` · Rev ${p.revOf(c.cycleId)}`}</i></span>
+          <span className="rv-tags"><em>{st.fa}</em>{late && <em className="is-late">مهلت گذشته</em>}{rival && <em className="is-late">متناقض با {rival}</em>}{(c.priority === 'high' || c.priority === 'critical') && <i style={{ color: PRIORITY[c.priority].color }}>اولویت {PRIORITY[c.priority].fa}</i>}{moved && (moved.state === 'gone' ? <i>در این ویرایش نیست</i> : <i>اینجا ص {fa(moved.page!)}</i>)}<i>{c.page ? `ص ${fa(c.page)}` : 'کل مدرک'}{c.cycleId !== p.cycleId && ` · Rev ${p.revOf(c.cycleId)}`}</i></span>
           {c.topic && <b dir="auto">{c.topic}</b>}
           <Txt t={c.body} className={on ? '' : 'is-short'} />
           <small><bdi>{c.authorName || 'کارفرما'}</bdi>{c.discipline && <> · <bdi>{c.discipline}</bdi></>}{!on && rs.length > 0 && <> · <bdi>{fa(rs.length)} پاسخ</bdi></>}</small>
@@ -171,6 +174,7 @@ function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
         {(canApprove || (expert && mine)) && !c.mandatory && (c.status === 'open' || c.status === 'reopened') && <B i={Check} t="بستن بدون پاسخ" a={() => setForm('close')} />}
         {(canApprove || (expert && mine)) && isDone(c.status) && <B i={RotateCcw} t="باز کردن دوباره" a={() => setForm('reopen')} />}
         {canWaive && c.mandatory && isLive(c.status) && <B i={ShieldCheck} t="عبور با مجوز" a={() => setForm('waive')} />}
+        {p.onPlace && c.cycleId !== p.cycleId && c.page && c.sentAt && <B i={LocateFixed} t={p.placeHere.has(c.id) ? 'محل دیگر در این ویرایش' : 'محل در این ویرایش'} a={() => p.onPlace!(c)} />}
         {(c.sentAt ? expert || canWrite : expert) && <B i={CornerDownLeft} t="یادداشت" a={() => setForm('remark')} />}
       </div>}
       {(form === 'merge' || form === 'conflict') && <div className="rv-form"><b>{form === 'merge' ? 'این نظر در کدام نظر تجمیع شود؟' : 'با کدام نظر متناقض است؟'}</b><p>{form === 'merge' ? 'متن و نام ثبت‌کنندهٔ این نظر محفوظ می‌ماند و فقط نظر مقصد برای مشاور ارسال می‌شود.' : 'تا رفع تناقض، مجموعهٔ کامنت‌ها برای مشاور ارسال نمی‌شود.'}</p>{others.map((o) => <button key={o.id} type="button" className="rv-pick" disabled={busy} onClick={() => void act(form, '', { with: o.id })}><span className="rv-num" style={{ ['--c' as string]: STATUS.draft.color }}>{p.names.get(o.id)}</span><span dir={dirOf(o.body)}>{o.body}</span></button>)}<button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => setForm('')}>انصراف</button></div>}

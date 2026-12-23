@@ -55,7 +55,7 @@ async function commentTable(doc: PDFDocument, f: Awaited<ReturnType<typeof faces
   const en = o.lang === 'en', H = (k: keyof typeof HEAD) => say(o.lang, HEAD[k], '\n')
   const p = await Paper.create({ dir: en ? 'ltr' : 'rtl', landscape: true, title: say(o.lang, { fa: 'فهرست کامنت‌ها', en: 'Comment list' }), sub: `${o.docNo} · Rev ${o.rev}`, company: en ? COMPANY_EN : COMPANY_FA, meta: [[en ? 'Date' : 'تاریخ', o.date], [en ? 'Comments' : 'تعداد', o.digits(String(o.lines.length))]],
     foot: o.title, digits: (n) => o.digits(String(n)), pageWord: (n, all) => (en ? `Page ${n} of ${all}` : `صفحهٔ ${n} از ${all}`) }, doc, f)
-  p.table([{ title: H('no'), w: 5, align: 'center' }, { title: H('page'), w: 6, align: 'center' }, { title: H('disc'), w: 9 }, { title: H('kind'), w: 13 }, { title: H('level'), w: 8 }, { title: H('body'), w: 34 }, { title: H('answer'), w: 27 }, { title: H('state'), w: 11 }],
+  p.table([{ title: H('no'), w: 5.4, align: 'center' }, { title: H('page'), w: 6.6, align: 'center' }, { title: H('disc'), w: 10 }, { title: H('kind'), w: 13 }, { title: H('level'), w: 9 }, { title: H('body'), w: 34 }, { title: H('answer'), w: 27 }, { title: H('state'), w: 11 }],
     o.lines.map((l) => [{ t: l.no, bold: true }, l.page, l.disc, l.kind, { t: l.level, bold: l.mandatory }, l.body, l.answer, { t: l.state, color: l.color, bold: true }]), 8.5)
   p.finish()
 }

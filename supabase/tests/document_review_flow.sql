@@ -58,5 +58,27 @@ begin
   select string_agg(status, ' ') into f from ex_bd_comments where cycle_id = cyc and parent_id is null; o := o || '[end: ' || f || '] ';
   begin update ex_bd_comment_log set note = 'x' where comment_id = a; o := o || 'BAD log changed; '; exception when others then null; end;
   begin delete from ex_bd_comment_log where comment_id = a; o := o || 'BAD log deleted; '; exception when others then null; end;
+  -- letters and places (078)
+  if to_regprocedure('public.ex_bd_letter_save(uuid,uuid,jsonb)') is not null then
+    perform set_config('request.jwt.claims', json_build_object('sub', dg, 'role', 'authenticated')::text, true);
+    begin perform ex_bd_letter_save(cyc, null, '{"body":"x"}'); o := o || 'BAD designer writes a letter; '; exception when others then null; end;
+    begin perform ex_bd_comment_place(a, cyc, 'gone'); o := o || 'BAD place in its own revision; '; exception when others then null; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', em, 'role', 'authenticated')::text, true);
+    b := ex_bd_letter_save(cyc, null, jsonb_build_object('letter_no', 'T-1', 'letter_date', current_date, 'recipient', 'r', 'subject', 's', 'body', 'b', 'signer_name', 'n', 'comment_ids', jsonb_build_array(a)));
+    begin perform ex_bd_letter_act(b, 'issue'); o := o || 'BAD issued without a file; '; exception when others then null; end;
+    begin perform ex_bd_letter_save(cyc, b, jsonb_build_object('comment_ids', jsonb_build_array(gen_random_uuid()))); o := o || 'BAD foreign comment in a letter; '; exception when others then null; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', dg, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    select count(*) into n from ex_bd_letters where id = b; if n > 0 then o := o || 'BAD designer sees a draft letter; '; end if;
+    execute 'reset role';
+    update ex_bd_letters set status = 'issued' where id = b;
+    execute 'set local role authenticated';
+    select count(*) into n from ex_bd_letters where id = b; if n <> 1 then o := o || 'BAD designer does not see an issued letter; '; end if;
+    execute 'reset role';
+    perform set_config('request.jwt.claims', json_build_object('sub', em, 'role', 'authenticated')::text, true);
+    begin perform ex_bd_letter_save(cyc, b, '{"body":"changed"}'); o := o || 'BAD issued letter changed; '; exception when others then null; end;
+    begin perform ex_bd_letter_act(b, 'delete'); o := o || 'BAD issued letter deleted; '; exception when others then null; end;
+    o := o || '[letters ok] ';
+  end if;
   raise exception 'RESULT %', o;
 end $t$;

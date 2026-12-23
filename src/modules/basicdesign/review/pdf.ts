@@ -89,6 +89,20 @@ export function hitsIn(t: PageText, page: number, query: string): Hit[] {
   }
   return out
 }
+/** where the words of an earlier place are now: the nearest hit, the same page first; how far the marking has to move */
+export async function findPlace(pdf: Pdf, words: string, page: number, old: Box): Promise<{ page: number; dx: number; dy: number } | null> {
+  const whole = words.replace(/\s+/g, ' ').trim(), tries = [whole, ...whole.split(' ').filter((w) => w.length > 3 && /\d/.test(w)).sort((a, b) => b.length - a.length).slice(0, 3)].filter((t, i, a) => t.length > 2 && a.indexOf(t) === i)
+  const near = [...new Set([page, page + 1, page - 1, page + 2, page - 2, page + 3, page - 3])].filter((n) => n >= 1 && n <= pdf.numPages), cx = old.x + old.w / 2, cy = old.y + old.h / 2
+  for (const t of tries) for (const n of near) {
+    const hits = hitsIn(await pageText(pdf, n), n, t).filter((h) => h.boxes.length); if (!hits.length) continue
+    const at = hits.map((h) => { const x = Math.min(...h.boxes.map((b) => b.x)), y = Math.min(...h.boxes.map((b) => b.y)), X = Math.max(...h.boxes.map((b) => b.x + b.w)), Y = Math.max(...h.boxes.map((b) => b.y + b.h)); return { dx: (x + X) / 2 - cx, dy: (y + Y) / 2 - cy } }).sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))[0]
+    // the same words far away are most likely another place (a title block, a list): not proposed
+    if (n === page && Math.hypot(at.dx, at.dy) > 0.22) continue
+    // words that hardly moved: the marking keeps its exact place
+    return Math.hypot(at.dx, at.dy) < 0.07 && n === page ? { page: n, dx: 0, dy: 0 } : { page: n, ...at }
+  }
+  return null
+}
 /** the words inside an area of a page (kept with a comment, and used to find its place in the next revision) */
 export function wordsIn(t: PageText, b: Box): string {
   let out = '', end = -1
