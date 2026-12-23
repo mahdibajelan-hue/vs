@@ -1,0 +1,39 @@
+/* «مدیریت طراحی پایه» — contract and statements */
+.bd-terms, .bd-form { padding: 16px; display: grid; gap: 12px; }
+.bd-terms header, .bd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bd-terms header > svg { color: var(--im-accent); flex: none; }
+.bd-terms h2, .bd-form h2 { margin: 0; font-size: 16px; font-weight: 900; }
+.bd-terms header p, .bd-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--im-muted); }
+.bd-head > div { flex: 1; min-width: 200px; }
+.bd-acts { margin-inline-start: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.bd-lock { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; color: #b45309; background: color-mix(in srgb, #f59e0b 16%, transparent); border-radius: 99px; padding: 2px 10px; }
+.bd-terms dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 18px; }
+.bd-terms dt { font-size: 11.5px; color: var(--im-muted); } .bd-terms dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bd-note { margin: 0; font-size: 12.5px; line-height: 1.9; padding: 7px 11px; border-radius: 10px; background: color-mix(in srgb, #f59e0b 12%, transparent); }
+.bd-note.is-bad { background: color-mix(in srgb, #ef4444 13%, transparent); }
+.bd-form fieldset { border: 1px solid var(--im-line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; margin: 0; }
+.bd-form legend { font-size: 12.5px; font-weight: 700; padding: 0 6px; }
+.bd-row { display: flex; gap: 10px 12px; flex-wrap: wrap; align-items: flex-end; }
+.bd-num { width: 170px; }
+.bd-steps { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 0; }
+.bd-steps > div { flex: 1 1 120px; display: grid; gap: 1px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--im-accent) 10%, transparent); }
+.bd-steps small, .bd-steps span { font-size: 11px; color: var(--im-muted); } .bd-steps b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.bd-table { font-size: 12.5px; } .bd-table td { padding: 6px 8px; vertical-align: middle; }
+.ex-lines.bd-table :is(th, td):first-child { padding-inline-start: 14px; } .ex-lines.bd-table :is(th, td):last-child { padding-inline-end: 14px; }
+.bd-table .n, .bd-totals .n { text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bd-table td.t { min-width: 190px; white-space: normal; }
+.bd-table tr.g td { font-weight: 800; background: color-mix(in srgb, var(--im-accent) 9%, var(--im-panel)); }
+.bd-table tr.g svg { display: inline; vertical-align: -2px; }
+.bd-table tr.click { cursor: pointer; } .bd-table tr.click:hover td { background: color-mix(in srgb, var(--im-accent) 7%, transparent); }
+.bd-table tfoot td { font-weight: 900; border-top: 2px solid var(--im-accent); }
+.bd-table td.bd-done { color: #16a34a; font-weight: 700; }
+.bd-table .bd-weight { width: 76px; min-width: 0; text-align: left; }
+.bd-totals { width: 100%; max-width: 720px; border-collapse: collapse; font-size: 13px; }
+.bd-totals td { padding: 7px 10px; border-bottom: 1px solid var(--im-line); }
+.bd-totals .is-sum td { font-weight: 800; }
+.bd-totals .is-key td { font-weight: 900; font-size: 14.5px; background: color-mix(in srgb, var(--im-accent) 15%, transparent); }
+.bd-totals .u { font-size: 11.5px; color: var(--im-muted); border: 0; }
+.bd-status { display: inline-block; font-size: 11.5px; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border-radius: 99px; padding: 2px 10px; white-space: nowrap; }
+.bd-check { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; }
+.bd-new { padding: 14px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.bd-new > div { display: grid; gap: 3px; } .bd-new span { font-size: 12.5px; color: var(--im-muted); }

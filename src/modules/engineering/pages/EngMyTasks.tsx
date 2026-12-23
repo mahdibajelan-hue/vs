@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { addDays } from '../../execution/lib/periods'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
-import { useStreamDocs } from '../lib/stream'
+import { useEngStream, useStreamDocs } from '../lib/stream'
 import { KpiCard } from '../../finance/components/fn'
 import { fa } from '../../execution/components/common'
 import { COURT_COLOR, COURT_LABEL_FA, TASK_KIND_LABEL_FA, buildEngTasks, courtOf, type TaskKind } from '../lib/roles'
@@ -13,6 +13,7 @@ import { LensBar, useLens } from '../components/LensBar'
 /** «کارهای من»: the documents whose next move belongs to the viewer's role — with the allowed moves right on the card (the database re-checks the role). */
 export function EngMyTasks({ m, projectId }: { m: EpcModel; projectId: string }) {
   const streamDocs = useStreamDocs()
+  const basic = useEngStream() === 'basic'
   const { lens, setLens, canSwitch, real } = useLens(projectId)
   const docs = streamDocs.filter((x) => x.projectId === projectId)
   const blocked = useMemo(() => new Set(m.impacts.filter((i) => i.state !== 'ok' && i.state !== 'restricted' && (!i.needDate || i.needDate <= addDays(m.today, 21))).map((i) => i.docId)), [m.impacts, m.today])
@@ -27,8 +28,8 @@ export function EngMyTasks({ m, projectId }: { m: EpcModel; projectId: string })
       <LensBar lens={lens} setLens={setLens} canSwitch={canSwitch} real={real} />
       <div className="fn-kpis">
         <KpiCard i={0} label="کارهای باز من" value={fa(tasks.length)} tone={tasks.length ? 'warn' : 'good'} />
-        <KpiCard i={1} label="فوری" value={fa(tasks.filter((t) => t.urgent).length)} tone={tasks.some((t) => t.urgent) ? 'bad' : 'good'} sub="معوق، بحرانی یا مانع اجرا" />
-        <KpiCard i={2} label="مانع اجرا" value={fa(tasks.filter((t) => t.blocking).length)} tone={tasks.some((t) => t.blocking) ? 'bad' : 'good'} />
+        <KpiCard i={1} label="فوری" value={fa(tasks.filter((t) => t.urgent).length)} tone={tasks.some((t) => t.urgent) ? 'bad' : 'good'} sub={basic ? 'معوق، بحرانی یا بدون AFD' : 'معوق، بحرانی یا مانع اجرا'} />
+        {basic ? <KpiCard i={2} label="منتظر بارگذاری AFD" value={fa(tasks.filter((t) => t.kind === 'afd').length)} tone={tasks.some((t) => t.kind === 'afd') ? 'bad' : 'good'} /> : <KpiCard i={2} label="مانع اجرا" value={fa(tasks.filter((t) => t.blocking).length)} tone={tasks.some((t) => t.blocking) ? 'bad' : 'good'} />}
         <KpiCard i={3} label="معوق" value={fa(tasks.filter((t) => t.overdueDays > 0).length)} tone={tasks.some((t) => t.overdueDays > 0) ? 'bad' : 'good'} />
       </div>
       <div className="mt-pills no-print">
