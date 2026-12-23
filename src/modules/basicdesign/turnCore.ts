@@ -7,12 +7,14 @@
  */
 import type { EngCycleResult, EngCycleRow, EngDocRow } from '../execution/epcTypes'
 import { addDays, jalaliParts, weekdayOf } from '../execution/lib/periods'
+import { streamSettings } from './words'
 
 export type Party = 'employer' | 'designer'
 export interface DayRule { mode: 'work' | 'calendar'; /** 0 = Saturday … 6 = Friday */ week: number[]; /** holidays entered by the project (ISO), beside the fixed solar ones */ off: string[] }
 export const DEFAULT_RULE: DayRule = { mode: 'work', week: [0, 1, 2, 3, 4], off: [] }
 /** the deadlines and the way days are counted, from the project's settings */
-export function ruleOf(s: { bdReviewDays?: number; bdReplyDays?: number; bdDayMode?: 'work' | 'calendar'; bdWeek?: number[]; bdHolidays?: string[] }): { rule: DayRule; lim: Limits } {
+export function ruleOf(raw: { bdReviewDays?: number; bdReplyDays?: number; bdDayMode?: 'work' | 'calendar'; bdWeek?: number[]; bdHolidays?: string[] }): { rule: DayRule; lim: Limits } {
+  const s = streamSettings(raw)
   return { rule: { mode: s.bdDayMode ?? 'work', week: s.bdWeek?.length ? s.bdWeek : DEFAULT_RULE.week, off: s.bdHolidays ?? [] }, lim: { employer: s.bdReviewDays ?? 15, designer: s.bdReplyDays ?? 15 } }
 }
 /** the holidays that stand on the same solar date every year; the lunar ones move and are entered by the project */

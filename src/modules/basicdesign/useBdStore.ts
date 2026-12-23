@@ -7,7 +7,9 @@ import type { BdSigns } from './signCore'
 import { NO_ROUTING, type Routing } from './routeCore'
 import { NO_VALIDITY, type Validity } from './validityCore'
 import type { BdLetter } from './review/letterCore'
+import type { EngStream } from '../execution/epcTypes'
 import { demoFileUrl, useEpcStore } from '../execution/store/useEpcStore'
+import { curStream, T, W } from './words'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const n = (x: unknown) => Number(x ?? 0)
@@ -29,11 +31,11 @@ const placeOf = (r: Row): BdPlace => ({ commentId: r.comment_id, cycleId: r.cycl
 const letterOf = (r: Row): BdLetter => ({ id: r.id, cycleId: r.cycle_id, docId: r.doc_id, lang: r.lang, letterNo: r.letter_no ?? '', letterDate: r.letter_date, recipient: r.recipient ?? '', subject: r.subject ?? '', body: r.body ?? '', signerName: r.signer_name ?? '', signerTitle: r.signer_title ?? '', replyBy: r.reply_by, commentIds: r.comment_ids ?? [], attachments: r.attachments ?? [], status: r.status, filePath: r.file_path, fileName: r.file_name, createdAt: r.created_at, issuedAt: r.issued_at, log: logOf(r.log) })
 const signsOf = (x: unknown): BdSigns[] => (Array.isArray(x) ? x as Row[] : []).map((r) => ({ statementId: r.statement_id, code: r.code, status: r.status, sha256: r.sha256, versionId: r.version_id ?? null, version: r.version ?? 1, check: r.check ?? '', myTurn: !!r.my_turn, proxy: !!r.proxy, signers: r.signers ?? [] }))
 /** what the review desk reads beside the comments */
-const readDesk = (p: string) => Promise.all([supabase.from('ex_bd_reviewers').select('*').eq('project_id', p).order('added_at'), supabase.from('ex_bd_comment_places').select('*').eq('project_id', p), supabase.from('ex_bd_letters').select('*').eq('project_id', p).order('created_at', { ascending: false })])
+const readDesk = (p: string) => Promise.all([supabase.from(T('ex_bd_reviewers')).select('*').eq('project_id', p).order('added_at'), supabase.from(T('ex_bd_comment_places')).select('*').eq('project_id', p), supabase.from(T('ex_bd_letters')).select('*').eq('project_id', p).order('created_at', { ascending: false })])
   .then(([v, q, l]) => ({ reviewers: ((v.data ?? []) as Row[]).map(reviewerOf), places: ((q.data ?? []) as Row[]).map(placeOf), letters: ((l.data ?? []) as Row[]).map(letterOf) }))
 const reviewerOf = (r: Row): BdReviewer => ({ id: r.id, cycleId: r.cycle_id, userId: r.user_id, userName: r.user_name ?? '', discipline: r.discipline ?? '', dueOn: r.due_on, doneAt: r.done_at, note: r.note ?? '', lead: !!r.lead, advice: r.advice ?? null })
 const readRouting = async (p: string): Promise<Routing> => {
-  const { data } = await supabase.rpc('ex_bd_routing', { p_project: p }), r = data as Row | null
+  const { data } = await supabase.rpc(T('ex_bd_routing'), { p_project: p }), r = data as Row | null
   if (!r) return { ...NO_ROUTING, mayIssue: true, mayReceive: true } // a server without 082: as before
   return { experts: (r.experts as Row[]).map((e) => ({ side: e.side, discipline: e.discipline, userId: e.user_id, name: e.name, lead: !!e.lead, ok: !!e.ok })), routes: r.routes, owners: new Map((r.owners as Row[]).map((o) => [o.doc_id, { userId: o.user_id, name: o.name }])),
     ready: new Map((r.ready as Row[]).map((y) => [y.doc_id, { docId: y.doc_id, rev: y.rev, purpose: y.purpose, filePath: y.file_path, fileName: y.file_name, nativePath: y.native_path, nativeName: y.native_name, note: y.note, byName: y.by_name, at: y.at }])), people: r.people, mayIssue: !!r.may_issue, mayReceive: !!r.may_receive, hasSign: !!r.has_sign, myTitle: r.my_title ?? '' }
@@ -42,30 +44,32 @@ const readRouting = async (p: string): Promise<Routing> => {
 async function readComments(projectId: string): Promise<{ data: Row[]; error: { message: string } | null }> {
   const out: Row[] = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('ex_bd_comments').select('*').eq('project_id', projectId).order('created_at').order('id').range(from, from + 999)
+    const { data, error } = await supabase.from(T('ex_bd_comments')).select('*').eq('project_id', projectId).order('created_at').order('id').range(from, from + 999)
     if (error) return { data: [], error }
     out.push(...(data as Row[]))
     if ((data as Row[]).length < 1000) return { data: out, error: null }
   }
 }
-const why = (e: { message: string }) => (/does not exist|schema cache|could not find/i.test(e.message) ? 'جدول‌های طراحی پایه هنوز روی این سرور ساخته نشده است؛ به‌روزرسانی پایگاه داده را اجرا کنید.' : /row-level security|not_allowed/i.test(e.message) ? 'برای این کار دسترسی ندارید.' : explainEsign(e.message))
+const why = (e: { message: string }) => (/does not exist|schema cache|could not find/i.test(e.message) ? W('جدول‌های طراحی پایه هنوز روی این سرور ساخته نشده است؛ به‌روزرسانی پایگاه داده را اجرا کنید.') : /row-level security|not_allowed/i.test(e.message) ? 'برای این کار دسترسی ندارید.' : explainEsign(e.message))
 
-const readBasket = (p: string): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(`bd-basket:${p}`) ?? '[]'); return Array.isArray(x) ? x.filter((i): i is string => typeof i === 'string') : [] } catch { return [] } }
+const readBasket = (p: string): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(`${T('bd-basket')}:${p}`) ?? '[]'); return Array.isArray(x) ? x.filter((i): i is string => typeof i === 'string') : [] } catch { return [] } }
 
 const readValidity = async (p: string): Promise<Validity> => {
-  const { data } = await supabase.rpc('ex_bd_validity', { p_project: p }), r = data as Row | null
+  const { data } = await supabase.rpc(T('ex_bd_validity'), { p_project: p }), r = data as Row | null
   if (!r) return NO_VALIDITY
   return { sources: (r.sources as Row[]).map((s) => ({ id: s.id, title: s.title, kind: s.kind, rev: s.rev, ver: s.ver, changed: s.changed, at: s.at, byName: s.by_name })), links: (r.links as Row[]).map((l) => ({ id: l.id, docId: l.doc_id, sourceDoc: l.source_doc, sourceId: l.source_id, seq: l.seq, rev: l.rev, topic: l.topic })),
     basis: new Map((r.basis as Row[]).map((b) => [b.doc_id, { name: b.name, at: b.at, log: logOf(b.log) }])), stops: new Map((r.stops as Row[]).map((s) => [s.doc_id, { reason: s.reason, name: s.by_name, at: s.at }])), stopLog: (r.stop_log as Row[]).map((g) => ({ docId: g.doc_id, at: g.at, name: g.name, act: g.act, note: g.note })),
     revals: (r.revals as Row[]).map((x) => ({ id: x.id, docId: x.doc_id, sourceDoc: x.source_doc, sourceId: x.source_id, fromRev: x.from_rev, toRev: x.to_rev, toCycle: x.to_cycle, changed: x.changed, status: x.status, outcome: x.outcome, reason: x.reason, cause: x.cause, assessedName: x.assessed_name, assessedAt: x.assessed_at, confirmedName: x.confirmed_name, confirmedAt: x.confirmed_at, note: x.note, dueOn: x.due_on, openedAt: x.opened_at, mayConfirm: !!x.may_confirm, log: logOf(x.log) })) }
 }
 /** what a design freeze holds today (execution/084); nothing on a server without it */
-const readFrozen = async (p: string): Promise<State['frozen']> => { const { data } = await supabase.rpc('ex_bd_frozen_docs', { p_project: p }); return new Map(((data ?? []) as Row[]).map((r) => [r.doc_id, { code: r.code, signing: r.status === 'signing', cr: r.cr ?? null }])) }
+const readFrozen = async (p: string): Promise<State['frozen']> => { const { data } = await supabase.rpc(T('ex_bd_frozen_docs'), { p_project: p }); return new Map(((data ?? []) as Row[]).map((r) => [r.doc_id, { code: r.code, signing: r.status === 'signing', cr: r.cr ?? null }])) }
 const readBoth = async (p: string) => { const [routing, validity, frozen] = await Promise.all([readRouting(p), readValidity(p), readFrozen(p)]); return { routing, validity, frozen } }
 
 interface State {
   /** the documents of the freeze certificate in force or under signature, with the change request that has opened them */
   frozen: Map<string, { code: string; signing: boolean; cr: string | null }>
+  /** the register these data belong to */
+  stream: EngStream
   /** the operator's own person: no contract and no statements */
   operatorOnly: boolean
   /** what each document stands on, and the cases a changed source has opened */
@@ -117,20 +121,22 @@ interface State {
   signImages: (projectId: string, id: string) => Promise<{ error: string } | { signs: BdSigns | null }>
 }
 
+const NOTHING = { data: null, error: null }
 /** the design consultant's contract and payment statements of one project */
 export const useBdStore = create<State>()((set, get) => ({
-  routing: NO_ROUTING, validity: NO_VALIDITY, frozen: new Map(), operatorOnly: false, projectId: null, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: [], canWrite: false, canApprove: false, canWaive: false,
+  stream: 'basic', routing: NO_ROUTING, validity: NO_VALIDITY, frozen: new Map(), operatorOnly: false, projectId: null, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: [], canWrite: false, canApprove: false, canWaive: false,
   load: async (projectId) => {
-    if (get().projectId !== projectId) set({ routing: NO_ROUTING, validity: NO_VALIDITY, frozen: new Map(), operatorOnly: false, projectId, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: readBasket(projectId), canWrite: false, canApprove: false, canWaive: false })
+    const stream = curStream(), money = stream === 'basic' // the contract and the statements belong to basic design alone
+    if (get().projectId !== projectId || get().stream !== stream) set({ stream, routing: NO_ROUTING, validity: NO_VALIDITY, frozen: new Map(), operatorOnly: false, projectId, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: readBasket(projectId), canWrite: false, canApprove: false, canWaive: false })
     const [c, s, w, a, l, t, k, v, z, g, both, op] = await Promise.all([
-      supabase.from('ex_bd_contracts').select('*').eq('project_id', projectId).maybeSingle(),
-      supabase.from('ex_bd_statements').select('*').eq('project_id', projectId).neq('status', 'void').order('no', { ascending: false }),
-      supabase.rpc('ex_bd_can_write', { p: projectId }), supabase.rpc('ex_bd_can_approve', { p: projectId }),
-      supabase.from('ex_bd_lists').select('*').eq('project_id', projectId).order('rev', { ascending: false }),
-      supabase.from('ex_bd_transmittals').select('*').eq('project_id', projectId).order('no', { ascending: false }),
-      readComments(projectId), readDesk(projectId), supabase.rpc('ex_bd_can_waive', { p: projectId }), supabase.rpc('ex_bd_statement_signs', { p_project: projectId }), readBoth(projectId), supabase.rpc('ex_bd_operator_only', { p: projectId }),
+      money ? supabase.from('ex_bd_contracts').select('*').eq('project_id', projectId).maybeSingle() : NOTHING,
+      money ? supabase.from('ex_bd_statements').select('*').eq('project_id', projectId).neq('status', 'void').order('no', { ascending: false }) : NOTHING,
+      supabase.rpc(T('ex_bd_can_write'), { p: projectId }), supabase.rpc(T('ex_bd_can_approve'), { p: projectId }),
+      supabase.from(T('ex_bd_lists')).select('*').eq('project_id', projectId).order('rev', { ascending: false }),
+      supabase.from(T('ex_bd_transmittals')).select('*').eq('project_id', projectId).order('no', { ascending: false }),
+      readComments(projectId), readDesk(projectId), supabase.rpc(T('ex_bd_can_waive'), { p: projectId }), money ? supabase.rpc('ex_bd_statement_signs', { p_project: projectId }) : NOTHING, readBoth(projectId), supabase.rpc(T('ex_bd_operator_only'), { p: projectId }),
     ])
-    if (get().projectId !== projectId) return // another project was opened meanwhile
+    if (get().projectId !== projectId || get().stream !== stream) return // another project was opened meanwhile
     const e = c.error ?? s.error ?? l.error ?? t.error ?? k.error ?? g.error
     set({ ...both, operatorOnly: op.data === true, loaded: true, error: e ? why(e) : '', contract: c.data ? contractOf(c.data) : null, statements: ((s.data ?? []) as Row[]).map(statementOf), signs: signsOf(g.data), lists: ((l.data ?? []) as Row[]).map(listOf), transmittals: ((t.data ?? []) as Row[]).map(trOf), comments: k.data.map(commentOf), ...v, canWrite: !!w.data, canApprove: !!a.data, canWaive: !!z.data })
   },
@@ -142,27 +148,29 @@ export const useBdStore = create<State>()((set, get) => ({
     await get().load(c.projectId); return null
   },
   openTransmittal: (id) => set({ shown: id }),
-  setBasket: (ids) => { set({ basket: ids }); try { localStorage.setItem(`bd-basket:${get().projectId}`, JSON.stringify(ids)) } catch { /* kept for this visit only */ } },
+  setBasket: (ids) => { set({ basket: ids }); try { localStorage.setItem(`${T('bd-basket')}:${get().projectId}`, JSON.stringify(ids)) } catch { /* kept for this visit only */ } },
   openReview: (review) => set({ review }),
   cstep: async (fn, args) => {
-    const { data, error } = await supabase.rpc(fn, args)
+    const stream = curStream()
+    const { data, error } = await supabase.rpc(T(fn), args)
     if (error) return { error: why(error) }
     const p = get().projectId
-    if (p) {
+    if (p && get().stream === stream) {
       const [k, v] = await Promise.all([readComments(p), readDesk(p)])
-      if (get().projectId === p && !k.error) set({ comments: k.data.map(commentOf), ...v })
+      if (get().projectId === p && get().stream === stream && !k.error) set({ comments: k.data.map(commentOf), ...v })
     }
     return { data }
   },
   rstep: async (fn, args) => {
-    const { error } = await supabase.rpc(fn, args)
+    const stream = curStream()
+    const { error } = await supabase.rpc(T(fn), args)
     if (error) return why(error)
     const p = get().projectId, both = p ? await readBoth(p) : null
-    if (both && get().projectId === p) set(both)
+    if (both && get().projectId === p && get().stream === stream) set(both)
     return null
   },
   step: async (fn, args) => {
-    const { data, error } = await supabase.rpc(fn, args)
+    const { data, error } = await supabase.rpc(T(fn), args)
     if (error) return { error: why(error) }
     const p = get().projectId
     await Promise.all([p ? get().load(p) : null, useEpcStore.getState().fetchAll()])

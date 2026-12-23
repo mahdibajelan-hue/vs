@@ -103,6 +103,9 @@ export interface ExSettings {
   bdOpSilence?: 'meeting' | 'accept' | 'remind'
   bdOpBasis?: string
   bdOpRemind?: number
+  /** the same settings for the circulation of detailed design, contractor to supervision consultant (basicdesign/words.ts maps them) */
+  ddMode?: 'status' | 'comments'; ddReviewDays?: number; ddReplyDays?: number; ddExpertDays?: number; ddDayMode?: 'work' | 'calendar'; ddWeek?: number[]; ddHolidays?: string[]
+  ddOpDays?: number; ddOpSilence?: 'meeting' | 'accept' | 'remind'; ddOpBasis?: string; ddOpRemind?: number
   /** progress credit (percent) of an engineering document by the step reached: first submission (Rev A), a later one (Rev B, …), Approved as Noted, Approved */
   engCredits?: { first: number; later: number; noted: number; approved: number }
   rolePerms?: Partial<Record<ExRole, string[]>>

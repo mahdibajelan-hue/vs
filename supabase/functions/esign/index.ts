@@ -139,10 +139,11 @@ Deno.serve(async (req) => {
 
     if (body.action === 'bd_hash' || body.action === 'bd_verify') {
       const id = String(body.freezeId ?? ''), check = body.action === 'bd_verify', began = Date.now()
-      const { data: f } = await db.from('ex_bd_freezes').select('project_id, status').eq('id', id).maybeSingle()
-      const { data: may } = f ? await asUser.rpc(check ? 'ex_can_view' : 'ex_bd_may_receive', check ? { p_project: f.project_id } : { p: f.project_id }) : { data: false }
+      const own = (n: string) => (body.stream === 'detail' ? n.replace('ex_bd_', 'ex_dd_') : n) // the twin of detailed design (execution/085)
+      const { data: f } = await db.from(own('ex_bd_freezes')).select('project_id, status').eq('id', id).maybeSingle()
+      const { data: may } = f ? await asUser.rpc(check ? 'ex_can_view' : own('ex_bd_may_receive'), check ? { p_project: f.project_id } : { p: f.project_id }) : { data: false }
       if (!f || !may) return json({ error: 'not_allowed' }, 403)
-      const { data: list, error } = await db.rpc('ex_bd_hash_todo', { p_freeze: id, p_all: check })
+      const { data: list, error } = await db.rpc(own('ex_bd_hash_todo'), { p_freeze: id, p_all: check })
       if (error) return json({ error: error.message }, 500)
       const rows = ((list ?? []) as { doc: string; kind: string; path: string; sha: string | null; no: string }[]).filter((r) => !r.path.startsWith('demo/') && (!check || r.sha)), from = check ? Math.max(0, Number(body.from) || 0) : 0
       const out: { doc: string; kind: string; sha: string }[] = [], bad: { no: string; kind: string; why: string }[] = Array.isArray(body.bad) && check ? (body.bad as typeof bad).slice(0, 200) : []
@@ -155,9 +156,9 @@ Deno.serve(async (req) => {
         const sha = h.digest('hex')
         if (check) { if (sha !== r.sha) bad.push({ no: r.no, kind: r.kind, why: 'changed' }) } else out.push({ doc: r.doc, kind: r.kind, sha })
       }
-      if (out.length) { const { error: pe } = await db.rpc('ex_bd_hash_put', { p_freeze: id, p: out }); if (pe) return json({ error: pe.message }, 500) }
+      if (out.length) { const { error: pe } = await db.rpc(own('ex_bd_hash_put'), { p_freeze: id, p: out }); if (pe) return json({ error: pe.message }, 500) }
       // the record of a check is kept only when it was made from the beginning in one go
-      if (check && i >= rows.length && from === 0) await db.rpc('ex_bd_hash_checked', { p_freeze: id, p_bad: bad })
+      if (check && i >= rows.length && from === 0) await db.rpc(own('ex_bd_hash_checked'), { p_freeze: id, p_bad: bad })
       return json({ done: i, total: rows.length, left: rows.length - i, bad })
     }
 

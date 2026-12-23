@@ -11,7 +11,7 @@ import { JALALI_MONTHS, isoToJalali, jalaliMonthLength, jalaliToIso } from '../.
 export type Part = 'E' | 'P' | 'C'
 export const PARTS: Part[] = ['E', 'P', 'C']
 export const PART_META: Record<Part, { title: string; long: string; source: string; color: string; unitWord: string }> = {
-  E: { title: 'مهندسی', long: 'خدمات مهندسی و طراحی', source: 'فهرست مدارک و وزن/قیمت هر مدرک (ماژول پیشرفت مهندسی)', color: '#818cf8', unitWord: 'مدرک' },
+  E: { title: 'مهندسی', long: 'خدمات مهندسی و طراحی', source: 'فهرست مدارک و وزن/قیمت هر مدرک (ماژول مدیریت مهندسی و طراحی تفصیلی)', color: '#818cf8', unitWord: 'مدرک' },
   P: { title: 'تأمین کالا', long: 'خرید و تأمین کالا', source: 'سفارش، حمل، رسید انبار و بازرسی ورودی (ماژول کنترل و تأمین کالا)', color: '#f59e0b', unitWord: 'قلم کالا' },
   C: { title: 'اجرا', long: 'عملیات اجرایی و ساختمانی', source: 'مقادیر کارکرد تأییدشدهٔ نظارت × قیمت واحد ردیف‌های پیمان (ماژول مدیریت اجرا)', color: '#fb923c', unitWord: 'ردیف پیمان' },
 }

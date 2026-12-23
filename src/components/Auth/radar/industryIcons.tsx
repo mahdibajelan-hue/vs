@@ -56,7 +56,13 @@ export const IcSchedule = make('IcSchedule', <>
   <circle cx="17" cy="17" r="5" /><path d="M17 14.800V17l1.6 1.1" />
 </>)
 
-/** پیشرفت مهندسی — a drafting compass drawing an arc */
+/** مدیریت مهندسی و طراحی تفصیلی — a dimensioned drawing sheet with its title block */
+export const IcDetailDesign = make('IcDetailDesign', <>
+  <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M13 21v-5h8" /><rect x="13" y="16" width="8" height="5" fill="currentColor" fillOpacity=".3" stroke="none" />
+  <path d="M6.500 12.500V9h4V6.500H16v6z" /><path d="M6.500 16h4M6.500 15v2M10.500 15v2" opacity=".6" />
+</>)
+
+/** مدیریت طراحی پایه — a drafting compass drawing an arc */
 export const IcEngineering = make('IcEngineering', <>
   <circle cx="12" cy="5" r="2" fill="currentColor" fillOpacity=".3" />
   <path d="M11.1 6.8 6.5 20M12.9 6.8 17.5 20" /><path d="M9.2 12.500h5.6" />

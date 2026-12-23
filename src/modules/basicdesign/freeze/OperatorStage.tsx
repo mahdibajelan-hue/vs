@@ -14,6 +14,7 @@ import { Dlg, DocPick, Dot, refuse } from './bits'
 import { ANSWER_COLOR, ANSWER_FA, countAnswers, dueOf, packState, silenceStep, SILENCE_FA, SILENCE_NOTE, type Answer, type FreezeData, type Pack, type PackItem, type Silence } from './freezeCore'
 import { printPack } from './printPack'
 import { useFreezeStore } from './useFreezeStore'
+import { W, streamPatch } from '../words'
 
 type P = { projectId: string; data: FreezeData; docs: EngDocRow[]; byId: Map<string, EngDocRow>; today: string }
 export function OperatorStage(p: P) {
@@ -33,7 +34,7 @@ export function OperatorStage(p: P) {
 function RuleLine({ projectId, data }: { projectId: string; data: FreezeData }) {
   const ex = useExecutionStore(), can = ex.can(projectId, '*') || ex.can(projectId, 'configure'), [edit, setEdit] = useState(false), r = data.rule
   const [f, setF] = useState(r)
-  const save = async () => { if (f.silence !== 'meeting' && f.basis.trim().length < 5) return 'بند قرارداد یا دستورالعملی را بنویسید که به سکوت بهره‌بردار اثر می‌دهد.'; const ok = await ex.saveSettings(projectId, { bdOpDays: f.days, bdOpSilence: f.silence, bdOpBasis: f.basis.trim(), bdOpRemind: f.remind }); if (!ok) return 'ذخیره نشد.'; await useFreezeStore.getState().load(projectId); return null }
+  const save = async () => { if (f.silence !== 'meeting' && f.basis.trim().length < 5) return 'بند قرارداد یا دستورالعملی را بنویسید که به سکوت بهره‌بردار اثر می‌دهد.'; const ok = await ex.saveSettings(projectId, streamPatch({ bdOpDays: f.days, bdOpSilence: f.silence, bdOpBasis: f.basis.trim(), bdOpRemind: f.remind })); if (!ok) return 'ذخیره نشد.'; await useFreezeStore.getState().load(projectId); return null }
   return (
     <div className="fz-rule"><Gavel size={15} aria-hidden /><p><b>قاعدهٔ عدم پاسخ:</b> {SILENCE_FA[r.silence]}، پس از {fa(r.days)} روز کاری.{r.basis && <> مبنا: {r.basis}.</>} <span>{SILENCE_NOTE[r.silence]}</span></p>
       {can && <button type="button" className="im-btn im-btn-sm" onClick={() => { setF(r); setEdit(true) }}>تغییر قاعده</button>}
@@ -51,7 +52,7 @@ function SendDialog({ projectId, data, docs, onClose }: P & { onClose: () => voi
   const busy = useMemo(() => new Set([...data.packs.filter((k) => k.status === 'sent').flatMap((k) => k.items.filter((i) => i.answer === 'none').map((i) => i.doc_id)), ...data.freezes.filter((f) => f.status === 'signing' || f.status === 'frozen').flatMap((f) => f.docs.map((d) => d.doc_id))]), [data]), told = useMemo(() => new Set(data.packs.filter((k) => k.status === 'sent').flatMap((k) => k.items.map((i) => i.doc_id))), [data.packs])
   const list = docs.filter((d) => !busy.has(d.id) && d.cycles.some((c) => c.result !== 'withdrawn')), ok = (d: EngDocRow) => d.cycles.filter((c) => c.result !== 'withdrawn').pop()?.result === 'approved'
   const [sel, setSel] = useState(() => new Set(list.filter((d) => ok(d) && !told.has(d.id)).map((d) => d.id)))
-  const [f, setF] = useState({ recipient: data.packs[0]?.recipient ?? '', subject: 'اعلام نظر دربارهٔ مدارک طراحی پایه', letterNo: '', letterDate: '', days: data.rule.days, body: DEFAULT_BODY }), [file, setFile] = useState<File | null>(null)
+  const [f, setF] = useState({ recipient: data.packs[0]?.recipient ?? '', subject: W('اعلام نظر دربارهٔ مدارک طراحی پایه'), letterNo: '', letterDate: '', days: data.rule.days, body: W(DEFAULT_BODY) }), [file, setFile] = useState<File | null>(null)
   const early = list.filter((d) => sel.has(d.id) && !ok(d)).length
   const send = async () => {
     let path: string | null = null
@@ -64,7 +65,7 @@ function SendDialog({ projectId, data, docs, onClose }: P & { onClose: () => voi
       <label className="ex-lab">موضوع<input dir="auto" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></label>
       <details className="bd-more"><summary>متن نامه</summary><textarea dir="auto" rows={6} className="fz-text" value={f.body} aria-label="متن نامه" onChange={(e) => setF({ ...f, body: e.target.value })} /></details>
       <DocPick docs={list} sel={sel} setSel={setSel} tag={(d) => (told.has(d.id) ? 'پیش‌تر ارسال شده' : ok(d) ? <Dot c="#16a34a">تأیید نهایی</Dot> : <Dot c="#d97706">در گردش</Dot>)} />
-      {early > 0 && <p className="bd-note">{fa(early)} مدرک هنوز تأیید نهایی کارفرما را ندارد. اگر ویرایش آن پس از نظر بهره‌بردار تغییر کند، بررسی کنید که نظر تازه لازم است یا نه.</p>}
+      {early > 0 && <p className="bd-note">{fa(early)}{W(' مدرک هنوز تأیید نهایی کارفرما را ندارد. اگر ویرایش آن پس از نظر بهره‌بردار تغییر کند، بررسی کنید که نظر تازه لازم است یا نه.')}</p>}
       <div className="bd-row"><span>نسخهٔ امضاشدهٔ نامه (اختیاری): <FilePick file={file} label="فایل نامه" onPick={setFile} /></span></div>
     </Dlg>)
 }

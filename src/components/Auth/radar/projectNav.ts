@@ -1,5 +1,5 @@
 import {
-  IcContract, IcEngineering, IcDashboard, IcConstruction, IcStrategy, IcRisk, IcLifecycle, IcPeople, IcHydrotest, IcPiping, IcQuality, IcPipePulse, IcGoods,
+  IcContract, IcEngineering, IcDetailDesign, IcDashboard, IcConstruction, IcStrategy, IcRisk, IcLifecycle, IcPeople, IcHydrotest, IcPiping, IcQuality, IcPipePulse, IcGoods,
   IcHealth, IcRadar, IcChange, IcLand, IcStartup, IcSchedule, IcBarrier, IcStatement, IcTwin, type NavIcon,
 } from './industryIcons'
 import { PROJECT_SCOPED_MODULES, type ModuleKey } from '../../../store/useModuleStore'
@@ -38,7 +38,7 @@ export const PROJECT_NAV: ProjectNavGroup[] = [
   { id: 'time', label: 'زمان و اجرا', items: [
     { id: 'scheduling', module: 'scheduling', label: 'برنامه‌ریزی و کنترل زمان', icon: IcSchedule, accent: '#14b8a6' },
     { id: 'basicdesign', module: 'basicdesign', label: 'مدیریت طراحی پایه', icon: IcEngineering, accent: '#2dd4bf' },
-    { id: 'engineering', module: 'engineering', label: 'پیشرفت مهندسی', icon: IcEngineering, accent: '#818cf8' },
+    { id: 'engineering', module: 'engineering', label: 'مهندسی و طراحی تفصیلی', icon: IcDetailDesign, accent: '#818cf8' },
     { id: 'material', module: 'material', label: 'کنترل و تأمین کالا', icon: IcGoods, accent: '#f59e0b' },
     { id: 'execution', module: 'execution', label: 'مدیریت اجرا', icon: IcConstruction, accent: '#fb923c' },
     { id: 'weldqc', module: 'weldqc', label: 'کنترل کیفیت', icon: IcQuality, accent: '#0891b2', parent: 'execution' },

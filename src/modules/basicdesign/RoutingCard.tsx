@@ -7,9 +7,10 @@ import { useBdStore } from './useBdStore'
 import { TYPES } from './review/library'
 import type { Expert, RouteSide } from './routeCore'
 import './basicdesign.css'
+import { W, WT } from './words'
 
 type Row = Pick<Expert, 'discipline' | 'userId' | 'name' | 'lead' | 'ok'>
-const TITLE: Record<RouteSide, string> = { employer: 'کارشناسان کارفرما (بررسی مدارک)', designer: 'کارشناسان مشاور طراح (تهیهٔ مدرک و رفع کامنت)' }
+const TITLE: Record<RouteSide, string> = WT({ employer: 'کارشناسان کارفرما (بررسی مدارک)', designer: 'کارشناسان مشاور طراح (تهیهٔ مدرک و رفع کامنت)' })
 const HINT: Record<RouteSide, string> = { employer: 'با تأیید دریافت ترانسمیتال، هر مدرک خودکار به کارشناسان همین رشته‌ها سپرده می‌شود. سرگروهِ رشتهٔ اصلی نظرها را تجمیع می‌کند.', designer: 'سرگروه هر رشته مسئول مدارک همان رشته است، مگر برای مدرکی شخص دیگری تعیین شود. کامنت‌ها نیز با رشتهٔ خود به کارشناس می‌رسند.' }
 
 /** the experts of one side, a line per discipline; the star is the lead */
@@ -33,7 +34,7 @@ function Side({ projectId, side, can }: { projectId: string; side: RouteSide; ca
         <button type="button" className="im-btn im-btn-sm" disabled={!disc || !who} onClick={add}><Plus size={13} /> افزودن</button>
         <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!draft || busy} onClick={() => void save()}>{busy ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} ذخیره</button>
         {draft && <button type="button" className="im-btn im-btn-sm" onClick={() => setDraft(null)}>انصراف</button>}</div>}
-      {can && !people.length && <p className="im-helper">{side === 'designer' ? 'اعضا در «مدیریت کاربران» با سمت «مشاور طراح» به پروژه افزوده می‌شوند.' : 'اعضا در «مدیریت کاربران» به تیم پروژه افزوده می‌شوند.'}</p>}
+      {can && !people.length && <p className="im-helper">{side === 'designer' ? W('اعضا در «مدیریت کاربران» با سمت «مشاور طراح» به پروژه افزوده می‌شوند.') : 'اعضا در «مدیریت کاربران» به تیم پروژه افزوده می‌شوند.'}</p>}
       {msg && <p className="im-helper" role="status">{msg}</p>}
     </div>
   )

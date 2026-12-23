@@ -45,7 +45,7 @@ export function SettingsPage({ contractId, onContract }: { contractId: string; o
           {f.engSplit.map((s, i) => <label key={s.key} className="ps-field"><span>{s.label}</span><input type="number" min={0} max={100} value={s.pct} onChange={(e) => setF({ ...f, engSplit: f.engSplit.map((x, j) => (j === i ? { ...x, pct: Number(e.target.value) } : x)) })} dir="ltr" /></label>)}
           <label className="ps-field"><span>مدارک این قرارداد در فهرست مدارک</span><select value={f.eDocContract ?? ''} onChange={(e) => setF({ ...f, eDocContract: e.target.value || null })}><option value="">برچسب «{c.no}» (و مدارک بدون برچسب)</option>{st.lookups.docContracts.map((d) => <option key={d} value={d}>برچسب «{d}»</option>)}</select></label>
         </div>
-        <p className="ps-hint">مبلغ هر مدرک = قیمت مدرک در فهرست مدارک ماژول پیشرفت مهندسی × جمع سهم مراحلی که تا پایان ماه انجام شده است (تاریخ واقعی تهیه/ارسال و تاریخ واقعی تأیید). نسخه‌های جایگزین‌شده (superseded) دوباره پرداخت نمی‌شوند.</p>
+        <p className="ps-hint">مبلغ هر مدرک = قیمت مدرک در فهرست مدارک ماژول مدیریت مهندسی و طراحی تفصیلی × جمع سهم مراحلی که تا پایان ماه انجام شده است (تاریخ واقعی تهیه/ارسال و تاریخ واقعی تأیید). نسخه‌های جایگزین‌شده (superseded) دوباره پرداخت نمی‌شوند.</p>
       </section>
 
       <section className="ps-card">
