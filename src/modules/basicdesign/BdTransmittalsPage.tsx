@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, CheckCircle2, FilePlus2, FileSpreadsheet, History, Loader2, Paperclip, Printer, RotateCcw, ScanEye, Send, Undo2 } from 'lucide-react'
+import { ArrowRight, CheckCircle2, FilePlus2, FileSpreadsheet, History, Loader2, Paperclip, Printer, RotateCcw, ScanEye, Send, Undo2, X } from 'lucide-react'
 import { JalaliDateInput } from '../../components/common/JalaliDateInput'
 import { pressable } from '../../lib/pressable'
-import { canonDiscipline } from '../engineering/lib/disciplines'
 import { nextRev } from '../engineering/components/DocCycle'
 import { fa } from '../execution/components/common'
 import { PURPOSE_FA, RESULT_COLOR, RESULT_FA, type EngDocRow, type EngPurpose } from '../execution/epcTypes'
@@ -15,6 +14,7 @@ import { ACT_FA, defaultPurpose, issuable, RESULT_CHOICES, rowsOf, TR_STATE_COLO
 import { useOpenFile } from './BdDocCycle'
 import { printTransmittal } from './printTransmittal'
 import { countOf, isOfficial } from './review/reviewCore'
+import { BdWorkList, discOf } from './BdWorkList'
 import { useBdStore } from './useBdStore'
 import './basicdesign.css'
 
@@ -51,27 +51,23 @@ export function BdTransmittalsPage({ projectId, today, onList }: { projectId: st
 // ── a new transmittal
 type Pick = { rev: string; purpose: EngPurpose; file: File | null; native: File | null }
 function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRow[]; today: string }) {
-  const { step, upload, openTransmittal } = useBdStore()
+  const { step, upload, openTransmittal, basket, setBasket } = useBdStore()
   const needFile = useExecutionStore((s) => s.settings(projectId).bdMode) === 'comments'
-  const list = useMemo(() => issuable(docs), [docs])
-  const [sel, setSel] = useState<Map<string, Pick>>(new Map())
-  const [q, setQ] = useState(''), [disc, setDisc] = useState(''), [only, setOnly] = useState(false)
+  const picked = useMemo(() => { const by = new Map(issuable(docs).map((d) => [d.id, d])); return basket.flatMap((id) => by.get(id) ?? []) }, [docs, basket])
+  // what was entered for a document stays when it leaves the package and comes back
+  const [entered, setEntered] = useState<Map<string, Partial<Pick>>>(new Map())
+  const of = (d: EngDocRow): Pick => ({ rev: nextRev(d), purpose: defaultPurpose(d), file: null, native: null, ...entered.get(d.id) })
+  const put = (id: string, p: Partial<Pick>) => setEntered((m) => new Map(m).set(id, { ...m.get(id), ...p }))
   const [subject, setSubject] = useState(''), [note, setNote] = useState(''), [date, setDate] = useState(today)
   const [busy, setBusy] = useState(''), [err, setErr] = useState('')
-  const discOf = (d: EngDocRow) => canonDiscipline(d.discipline, d.docNo) || 'بدون رشته'
-  const discs = [...new Set(list.map(discOf))].sort()
-  const shown = list.filter((d) => (!disc || discOf(d) === disc) && (!only || sel.has(d.id)) && (!q.trim() || `${d.docNo} ${d.title}`.toLowerCase().includes(q.trim().toLowerCase())))
-  const put = (id: string, p: Partial<Pick> | null) => setSel((m) => { const n = new Map(m); if (!p) n.delete(id); else n.set(id, { ...(n.get(id) as Pick), ...p }); return n })
-  const pick = (d: EngDocRow) => put(d.id, sel.has(d.id) ? null : { rev: nextRev(d), purpose: defaultPurpose(d), file: null, native: null })
-  const allOn = shown.length > 0 && shown.every((d) => sel.has(d.id))
-  const picked = list.filter((d) => sel.has(d.id))
-  const missing = picked.find((d) => !sel.get(d.id)!.rev.trim()) ? 'ویرایش (Rev) همهٔ مدارک انتخاب‌شده را وارد کنید.' : needFile && picked.some((d) => sel.get(d.id)!.file && !/\.pdf$/i.test(sel.get(d.id)!.file!.name)) ? 'فایل بررسی باید PDF باشد؛ فایل اصلی را در ستون Native بگذارید.' : needFile && picked.some((d) => !sel.get(d.id)!.file) ? `فایل ${fa(picked.filter((d) => !sel.get(d.id)!.file).length)} مدرک انتخاب نشده است.` : ''
+  const noFile = picked.filter((d) => !of(d).file).length
+  const missing = picked.some((d) => !of(d).rev.trim()) ? 'ویرایش (Rev) همهٔ مدارک را وارد کنید.' : needFile && picked.some((d) => { const f = of(d).file; return f && !/\.pdf$/i.test(f.name) }) ? 'فایل بررسی باید PDF باشد؛ فایل اصلی را در ستون Native بگذارید.' : needFile && noFile ? `فایل ${fa(noFile)} مدرک انتخاب نشده است.` : ''
   const issue = async () => {
     if (!window.confirm(`ترانسمیتال با ${fa(picked.length)} مدرک برای کارفرما صادر شود؟`)) return
     setErr('')
     const items: Record<string, unknown>[] = []
     for (const [i, d] of picked.entries()) {
-      const p = sel.get(d.id)!
+      const p = of(d)
       let path: string | null = null, native: string | null = null
       if (p.file) { setBusy(`بارگذاری فایل ${fa(i + 1)} از ${fa(picked.length)}`); const u = await upload(projectId, p.file); if ('error' in u) { setErr(u.error); setBusy(''); return } path = u.path }
       if (p.native) { setBusy(`بارگذاری فایل Native ${fa(i + 1)} از ${fa(picked.length)}`); const u = await upload(projectId, p.native); if ('error' in u) { setErr(u.error); setBusy(''); return } native = u.path }
@@ -80,40 +76,33 @@ function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRo
     setBusy('در حال صدور')
     const r = await step('ex_bd_transmittal_issue', { p_project: projectId, p_subject: subject, p_note: note, p_date: date || today, p_items: items })
     setBusy('')
-    if ('error' in r) setErr(r.error); else openTransmittal(r.data as string)
+    if ('error' in r) setErr(r.error); else { setBasket([]); openTransmittal(r.data as string) }
   }
   return (
-    <div style={{ display: 'grid', gap: 12 }}>
+    <div className="bd-compose" style={{ display: 'grid', gap: 12 }}>
       <section className="im-card bd-form">
         <div className="bd-head"><button type="button" className="im-btn im-btn-sm" onClick={() => openTransmittal(null)}><ArrowRight size={13} /> فهرست</button><div><h2>ترانسمیتال تازه</h2><p>شماره هنگام صدور خودکار داده می‌شود.</p></div></div>
         <div className="bd-row"><label className="ex-lab" style={{ flex: '2 1 260px' }}>موضوع<input value={subject} dir="auto" onChange={(e) => setSubject(e.target.value)} /></label><label className="ex-lab">تاریخ صدور<JalaliDateInput value={date} onChange={(v) => setDate(v && v <= today ? v : today)} /></label><label className="ex-lab" style={{ flex: '2 1 260px' }}>توضیح<input value={note} dir="auto" placeholder="اختیاری" onChange={(e) => setNote(e.target.value)} /></label></div>
-        <p className="im-helper" style={{ margin: 0 }}>{needFile ? 'بررسی و کامنت‌گذاری روی PDF انجام می‌شود؛ PDF هر مدرک لازم است و فایل Native آن (Word، Excel، DWG…) کنارش پیوست می‌شود.' : 'پیوست فایل اختیاری است.'}</p>
       </section>
-      <Section title="انتخاب مدارک از فهرست تأییدشده" flush>
-        <div className="mt-filters" style={{ flexWrap: 'wrap', padding: '10px 14px' }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="شماره یا عنوان…" aria-label="جست‌وجوی مدرک" dir="auto" style={{ flex: '1 1 200px', width: 'auto', maxWidth: 360 }} />
-          <select value={disc} onChange={(e) => setDisc(e.target.value)} aria-label="رشته"><option value="">همهٔ رشته‌ها</option>{discs.map((x) => <option key={x}>{x}</option>)}</select>
-          <label className="bd-check"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> فقط انتخاب‌شده‌ها</label>
-        </div>
-        <div className="fn-tbl-wrap" style={{ maxHeight: '56vh' }}><table className="ex-lines bd-table bd-pick">
-          <thead><tr><th><input type="checkbox" aria-label="انتخاب همهٔ ردیف‌های نمایش‌داده‌شده" checked={allOn} onChange={() => setSel((m) => { const n = new Map(m); for (const d of shown) { if (allOn) n.delete(d.id); else if (!n.has(d.id)) n.set(d.id, { rev: nextRev(d), purpose: defaultPurpose(d), file: null, native: null }) } return n })} /></th><th>شماره</th><th>عنوان</th><th>وضعیت قبلی</th><th>Rev</th><th>هدف صدور</th><th>{needFile ? 'PDF' : 'فایل'}</th><th>Native</th></tr></thead>
-          <tbody>{shown.map((d) => { const p = sel.get(d.id), last = [...d.cycles].filter((c) => c.result !== 'withdrawn').sort((a, b) => b.seq - a.seq)[0]; return (
-            <tr key={d.id} className={p ? 'on' : undefined}>
-              <td><input type="checkbox" checked={!!p} onChange={() => pick(d)} aria-label={`انتخاب ${d.docNo}`} /></td>
-              <td dir="ltr" className="fn-code">{d.docNo}</td><td className="t">{d.title}</td>
-              <td>{last ? <span style={{ color: RESULT_COLOR[last.result] }}>Rev {last.rev} · {RESULT_FA[last.result].replace(/\s*\(.*/, '')}</span> : 'ارسال نشده'}</td>
-              <td>{p && <input dir="ltr" className="bd-revin" value={p.rev} maxLength={10} aria-label={`ویرایش ${d.docNo}`} onChange={(e) => put(d.id, { rev: e.target.value })} />}</td>
-              <td>{p && <select value={p.purpose} aria-label={`هدف صدور ${d.docNo}`} onChange={(e) => put(d.id, { purpose: e.target.value as EngPurpose })}>{PURPOSES.map((k) => <option key={k} value={k}>{PURPOSE_FA[k]}</option>)}</select>}</td>
-              <td>{p && <FilePick file={p.file} label={`فایل ${d.docNo}`} accept={needFile ? '.pdf,application/pdf' : undefined} onPick={(f) => put(d.id, { file: f })} />}</td>
-              <td>{p && <FilePick file={p.native} label={`فایل Native ${d.docNo}`} onPick={(f) => put(d.id, { native: f })} />}</td>
-            </tr>) })}
-            {!shown.length && <tr><td colSpan={8} style={{ textAlign: 'center', padding: 18 }}>{list.length ? 'مدرکی با این جست‌وجو نیست.' : 'همهٔ مدارک نزد کارفرما هستند یا تأیید نهایی شده‌اند.'}</td></tr>}</tbody></table></div>
+      <Section title={`مدارک این ترانسمیتال (${fa(picked.length)})`} hint={needFile ? 'PDF هر مدرک لازم است؛ کامنت‌ها روی همان PDF گذاشته می‌شوند. فایل Native (Word، Excel، DWG…) اختیاری است.' : 'پیوست فایل اختیاری است.'} flush>
+        {!picked.length ? <p className="bd-wl-none">هنوز مدرکی انتخاب نشده است؛ از فهرست پایین انتخاب کنید.</p> : <div className="bd-wl-wrap"><table className="bd-wl-t bd-wl-in">
+          <thead><tr><th>شماره</th><th className="w">عنوان</th><th className="h">رشته</th><th>Rev</th><th>هدف صدور</th><th>{needFile ? 'PDF' : 'فایل'}</th><th>Native</th><th /></tr></thead>
+          <tbody>{picked.map((d) => { const p = of(d); return (
+            <tr key={d.id}>
+              <td dir="ltr" className="code">{d.docNo}</td><td className="w" title={d.title}>{d.title}</td><td className="h">{discOf(d)}</td>
+              <td><input dir="ltr" className="bd-revin" value={p.rev} maxLength={10} aria-label={`ویرایش ${d.docNo}`} onChange={(e) => put(d.id, { rev: e.target.value })} /></td>
+              <td><select value={p.purpose} aria-label={`هدف صدور ${d.docNo}`} onChange={(e) => put(d.id, { purpose: e.target.value as EngPurpose })}>{PURPOSES.map((k) => <option key={k} value={k}>{PURPOSE_FA[k]}</option>)}</select></td>
+              <td><FilePick file={p.file} label={`فایل ${d.docNo}`} accept={needFile ? '.pdf,application/pdf' : undefined} onPick={(f) => put(d.id, { file: f })} /></td>
+              <td><FilePick file={p.native} label={`فایل Native ${d.docNo}`} onPick={(f) => put(d.id, { native: f })} /></td>
+              <td className="a"><button type="button" title="برگرداندن به فهرست" aria-label={`برگرداندن ${d.docNo} به فهرست`} onClick={() => setBasket(basket.filter((x) => x !== d.id))}><X size={14} /></button></td>
+            </tr>) })}</tbody></table></div>}
         <div className="bd-bar">
-          <b>{fa(picked.length)} مدرک انتخاب شده</b>
+          <b>{fa(picked.length)} مدرک</b>
           {(err || (picked.length > 0 && missing)) && <span className="ex-bad" role="alert">{err || missing}</span>}
           <button type="button" className="im-btn im-btn-primary" disabled={!picked.length || !!missing || !!busy} onClick={() => void issue()}>{busy ? <><Loader2 size={14} className="animate-spin" /> {busy}</> : <><Send size={14} /> صدور ترانسمیتال (Issue)</>}</button>
         </div>
       </Section>
+      <BdWorkList projectId={projectId} today={today} docs={docs} pick />
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BarChart3, ClipboardList, FileSpreadsheet, Hourglass, MessageSquareWarning, MessagesSquare, PenLine, Printer } from 'lucide-react'
+import { BarChart3, ClipboardList, FileSpreadsheet, Hourglass, MessageSquareWarning, Timer, MessagesSquare, PenLine, Printer } from 'lucide-react'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
 import { useEngStream, useStreamDocs, useWords } from '../lib/stream'
@@ -13,15 +13,18 @@ import { PURPOSE_FA, RESULT_FA, type EngDocRow, type EngPurpose } from '../../ex
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { fa } from '../../execution/components/common'
 import { DOC_STATE_COLOR, DOC_STATE_FA, commentsOverdue, consultantOverdue, engStats, notProduced, statusRegister, type WaitRow } from '../lib/engReports'
+import { timeOutput } from '../../basicdesign/timeReportView'
+import { useTurnRule } from '../../basicdesign/useTurns'
 import { printReport, xlsxDownload, type SheetRow } from '../lib/reportOutput'
 
-type Kind = 'review' | 'register' | 'consultant' | 'todo' | 'comments' | 'stats'
+type Kind = 'review' | 'time' | 'register' | 'consultant' | 'todo' | 'comments' | 'stats'
 const KINDS: { id: Kind; label: string; icon: typeof Printer; color: string }[] = [
   { id: 'register', label: 'وضعیت مدارک (مبنای صورت‌وضعیت)', icon: ClipboardList, color: '#6366f1' },
   { id: 'consultant', label: 'معوق نزد مشاور', icon: Hourglass, color: '#0ea5e9' },
   { id: 'todo', label: 'تهیه‌نشده نزد پیمانکار', icon: PenLine, color: '#f97316' },
   { id: 'comments', label: 'رفع کامنت معوق', icon: MessageSquareWarning, color: '#f59e0b' },
   { id: 'stats', label: 'گزارش آماری', icon: BarChart3, color: '#22c55e' },
+  { id: 'time', label: 'زمان نزد پیمانکار و مشاور', icon: Timer, color: '#0d9488' },
   { id: 'review', label: 'بازبینی و کامنت‌ها', icon: MessagesSquare, color: '#8b5cf6' },
 ]
 const d = (x: string | null | undefined) => (x ? jalaliText(x) : '—')
@@ -53,7 +56,10 @@ table.er-t{width:100%;border-collapse:collapse;font-size:12px;font-variant-numer
 .er-bars{display:grid;gap:7px}.er-bars>div{display:grid;grid-template-columns:minmax(150px,220px) 1fr 160px;gap:10px;align-items:center;font-size:12px}
 .er-bars i{display:block;height:9px;border-radius:9px;background:var(--c)}.er-bars span.n{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
 .er-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}
-.er-two h3{font-size:13px;margin:0 0 8px;font-weight:900}`
+.er-two h3{font-size:13px;margin:0 0 8px;font-weight:900}
+.er-doc>h3{font-size:13px;margin:16px 0 8px;font-weight:900}.er-doc>h3+table .er-t th{position:static}
+.er-says{margin:0 0 12px;padding:10px 26px 10px 14px;border-radius:12px;background:color-mix(in srgb,var(--im-accent,#6366f1) 9%,transparent);display:grid;gap:4px;font-size:13px;line-height:1.9}
+table.er-vs{max-width:680px}.er-foot,.er-none{margin:10px 0 0;font-size:11.5px;line-height:1.9;color:var(--im-muted,#94a3b8)}`
 
 /** گزارش‌های مهندسی — printable, Excel-exportable reports over the document register and its issue / review cycles. */
 export function EngReports({ m, projectId }: { m: EpcModel; projectId: string }) {
@@ -71,6 +77,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
   const [limitC, setLimitC] = useState<number>((basic ? settings.bdReviewDays : settings.engConsultantDays) ?? 15)
   const [limitK, setLimitK] = useState<number>((basic ? settings.bdReplyDays : settings.engCommentDays) ?? 15)
   const ref = useRef<HTMLDivElement>(null)
+  const { days, unit } = useTurnRule(projectId)
 
   const all = useStreamDocs()
   const rows = useMemo(() => all.filter((x) => x.projectId === projectId), [all, projectId])
@@ -88,10 +95,11 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
 
   const saveLimit = (k: 'engConsultantDays' | 'engCommentDays' | 'bdReviewDays' | 'bdReplyDays', v: number) => { if (can && Number.isFinite(v) && v >= 0) void ex.saveSettings(projectId, { [k]: Math.round(v) }) }
   const title = w(KINDS.find((k) => k.id === kind)?.label ?? '')
-  const meta = `${project?.officialName ?? ''} · تاریخ گزارش ${d(asOf)}${disc ? ` · رشته: ${disc}` : ''}`
+  const meta = `${project?.officialName ?? ''} · ${kind === 'time' ? `از ${from ? d(from) : 'ابتدا'} تا ${d(asOf)}` : `تاریخ گزارش ${d(asOf)}`}${disc ? ` · رشته: ${disc}` : ''}`
 
   // ── build the active report once: the screen, the printout and the Excel file share it
-  const out = useMemo((): { body: ReactNode; sheet: SheetRow[]; sheetName: string } => {
+  const out = useMemo((): { body: ReactNode; sheet: SheetRow[]; sheetName: string; more?: { name: string; rows: SheetRow[] }[] } => {
+    if (kind === 'time') return timeOutput(shown, { from: from || null, to: asOf, days, lim: { employer: limitC, designer: limitK }, unit })
     if (kind === 'register') {
       const reg = statusRegister(shown, { asOf, credit, total: shownTotal, from: from || null, includeSuperseded: withOld })
       const per = !!from
@@ -133,7 +141,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
       return { body, sheet, sheetName: 'وضعیت مدارک' }
     }
     if (kind === 'consultant' || kind === 'comments') {
-      const list: WaitRow[] = kind === 'consultant' ? consultantOverdue(shown, asOf, limitC) : commentsOverdue(shown, asOf, limitK)
+      const list: WaitRow[] = kind === 'consultant' ? consultantOverdue(shown, asOf, limitC, basic ? days : undefined) : commentsOverdue(shown, asOf, limitK, basic ? days : undefined)
       const since = kind === 'consultant' ? 'تاریخ ارسال' : w('تاریخ پاسخ مشاور')
       const sheet: SheetRow[] = list.map((r, i) => ({ 'ردیف': i + 1, 'شماره مدرک': r.docNo, 'عنوان': r.title, 'رشته': r.discipline, 'وزن (٪)': +r.weight.toFixed(4), 'ویرایش': r.rev, 'هدف صدور': r.purpose, ...(r.result ? { 'نتیجهٔ بررسی': w(RESULT_FA[r.result]) } : {}), [since]: jalaliText(r.since), 'روزهای انتظار': r.days, 'روز بیش از مهلت': r.over }))
       const body = !list.length ? <div className="er-empty">{kind === 'consultant' ? w(`هیچ مدرکی بیش از ${fa(limitC)} روز نزد مشاور نمانده است.`) : `هیچ مدرکی بیش از ${fa(limitK)} روز منتظر رفع کامنت نمانده است.`}</div> : <>
@@ -177,7 +185,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
       return { body, sheet, sheetName: 'تهیه‌نشده' }
     }
     // statistics
-    const s = engStats(shown, { asOf, credit, total: 0 })
+    const s = engStats(shown, { asOf, credit, total: 0, count: basic ? days : undefined })
     const maxN = Math.max(1, ...s.byState.map((x) => x.n))
     const answered = Object.entries(s.byResult).filter(([k]) => k !== 'pending')
     const sheet: SheetRow[] = [
@@ -222,31 +230,31 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
     </>
     return { body, sheet, sheetName: 'آمار مدارک' }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, shown, asOf, from, withOld, lateOnly, limitC, limitK, shownTotal, m.docById, m.rules, w])
+  }, [kind, shown, asOf, from, withOld, lateOnly, limitC, limitK, shownTotal, m.docById, m.rules, w, days, unit])
 
   const fileBase = `${title.split(' (')[0]} - ${project?.officialName ?? ''} - ${jalaliText(asOf).replace(/\//g, '-')}`
   return (
     <div className="er"><style>{CSS}</style>
       <div className="er-kinds" role="group" aria-label="نوع گزارش">
-        {KINDS.filter((k) => k.id !== 'review' || basic).map((k) => <button key={k.id} className="er-kind" aria-pressed={kind === k.id} style={{ ['--c' as string]: k.color }} onClick={() => setKind(k.id)}><k.icon size={15} aria-hidden />{w(k.label)}</button>)}
+        {KINDS.filter((k) => (k.id !== 'review' && k.id !== 'time') || basic).map((k) => <button key={k.id} className="er-kind" aria-pressed={kind === k.id} style={{ ['--c' as string]: k.color }} onClick={() => setKind(k.id)}><k.icon size={15} aria-hidden />{w(k.label)}</button>)}
       </div>
       {kind === 'review' ? <ReviewReport projectId={projectId} today={m.today} /> : <>
       <div className="im-card er-bar">
-        <label>تاریخ گزارش<JalaliDateInput value={asOf} onChange={(v) => setAsOf(v > m.today ? m.today : v)} /></label>
-        {kind === 'register' && <label>شروع دوره (اختیاری)<span style={{ display: 'flex', gap: 4 }}><JalaliDateInput value={from} onChange={(v) => setFrom(v && v < asOf ? v : '')} />{from && <button className="im-btn im-btn-sm" onClick={() => setFrom('')}>حذف</button>}</span></label>}
+        <label>{kind === 'time' ? 'پایان بازه' : 'تاریخ گزارش'}<JalaliDateInput value={asOf} onChange={(v) => setAsOf(v > m.today ? m.today : v)} /></label>
+        {(kind === 'register' || kind === 'time') && <label>{kind === 'time' ? 'آغاز بازه (خالی = از ابتدا)' : 'شروع دوره (اختیاری)'}<span style={{ display: 'flex', gap: 4 }}><JalaliDateInput value={from} onChange={(v) => setFrom(v && v < asOf ? v : '')} />{from && <button className="im-btn im-btn-sm" onClick={() => setFrom('')}>حذف</button>}</span></label>}
         <label>رشته<select value={disc} onChange={(e) => setDisc(e.target.value)} aria-label="رشته"><option value="">همهٔ رشته‌ها</option>{discs.map((x) => <option key={x}>{x}</option>)}</select></label>
         {kind === 'register' && <label style={{ display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'center' }}><input type="checkbox" checked={withOld} onChange={(e) => setWithOld(e.target.checked)} />نمایش مدارک منسوخ</label>}
         {kind === 'todo' && <label style={{ display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'center' }}><input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} />فقط مدارکِ از موعد گذشته</label>}
-        {kind === 'consultant' && <label>{w('مهلت بررسی مشاور (روز)')}<input type="number" min={0} value={limitC} onChange={(e) => setLimitC(Number(e.target.value))} onBlur={() => saveLimit(basic ? 'bdReviewDays' : 'engConsultantDays', limitC)} /></label>}
-        {kind === 'comments' && <label>مهلت رفع کامنت (روز)<input type="number" min={0} value={limitK} onChange={(e) => setLimitK(Number(e.target.value))} onBlur={() => saveLimit(basic ? 'bdReplyDays' : 'engCommentDays', limitK)} /></label>}
+        {(kind === 'consultant' || kind === 'time') && <label>{w('مهلت بررسی مشاور (روز)')}<input type="number" min={0} value={limitC} onChange={(e) => setLimitC(Number(e.target.value))} onBlur={() => saveLimit(basic ? 'bdReviewDays' : 'engConsultantDays', limitC)} /></label>}
+        {(kind === 'comments' || kind === 'time') && <label>مهلت رفع کامنت (روز)<input type="number" min={0} value={limitK} onChange={(e) => setLimitK(Number(e.target.value))} onBlur={() => saveLimit(basic ? 'bdReplyDays' : 'engCommentDays', limitK)} /></label>}
         <span style={{ flex: 1 }} />
-        <button className="im-btn im-btn-sm" onClick={() => xlsxDownload(out.sheet, out.sheetName, `${fileBase}.xlsx`)} disabled={!out.sheet.length}><FileSpreadsheet size={14} /> خروجی Excel</button>
+        <button className="im-btn im-btn-sm" onClick={() => xlsxDownload(out.sheet, out.sheetName, `${fileBase}.xlsx`, out.more)} disabled={!out.sheet.length}><FileSpreadsheet size={14} /> خروجی Excel</button>
         <button className="im-btn im-btn-primary im-btn-sm" onClick={() => ref.current && printReport(ref.current, title)}><Printer size={14} /> چاپ</button>
       </div>
       {(kind === 'register' && from) && <p className="im-helper" style={{ margin: '0 4px' }}>«مبلغ این دوره» برابر است با مبلغ هر مدرک × (پیشرفت در تاریخ گزارش − پیشرفت در شروع دوره). این ستون را می‌توان مستقیم در صورت‌وضعیت مهندسی به کار برد.</p>}
       {(kind === 'consultant' || kind === 'comments') && !can && <p className="im-helper" style={{ margin: '0 4px' }}>مهلت تغییر‌یافته فقط برای همین نمایش است؛ ذخیرهٔ آن برای پروژه با کسی است که اجازهٔ پیکربندی پروژه را دارد.</p>}
       <div className="im-card er-doc" ref={ref}>
-        <div className="er-head"><div><h2>{title}</h2><p>{meta}</p></div><p style={{ alignSelf: 'end' }}>وزن مراحل: ارسال اول {fa(Math.round(m.rules.credits.first * 100))}٪ · ارسال‌های بعدی {fa(Math.round(m.rules.credits.later * 100))}٪ · تأیید با ملاحظات {fa(Math.round(m.rules.credits.noted * 100))}٪ · تأیید نهایی {fa(Math.round(m.rules.credits.approved * 100))}٪</p></div>
+        <div className="er-head"><div><h2>{title}</h2><p>{meta}</p></div>{kind !== 'time' && <p style={{ alignSelf: 'end' }}>وزن مراحل: ارسال اول {fa(Math.round(m.rules.credits.first * 100))}٪ · ارسال‌های بعدی {fa(Math.round(m.rules.credits.later * 100))}٪ · تأیید با ملاحظات {fa(Math.round(m.rules.credits.noted * 100))}٪ · تأیید نهایی {fa(Math.round(m.rules.credits.approved * 100))}٪</p>}</div>
         {out.body}
       </div></>}
     </div>

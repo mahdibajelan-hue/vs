@@ -19,6 +19,7 @@ tr.g td{background:#eef2ff;font-weight:800}tr.s td{font-weight:800;background:#f
 .er-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}h3{font-size:11.5px;margin:8px 0 4px}
 .er-empty{padding:20px;text-align:center;color:#64748b}
 .er-sign{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:16px;margin-top:22px;page-break-inside:avoid}
+.er-says{margin:0 0 8px;padding:6px 20px 6px 8px;border:1px solid #cbd5e1;border-radius:6px;line-height:1.9}.er-vs{width:auto;min-width:60%}.er-foot,.er-none{color:#475569;font-size:9px;line-height:1.8}
 .er-sign>div{border-top:1px solid #0f172a;padding-top:6px;text-align:center;font-weight:800;min-height:60px}
 .foot{margin-top:10px;color:#64748b;font-size:9px}`
 
@@ -41,14 +42,17 @@ export function printReport(el: HTMLElement, title: string) {
   else setTimeout(go, 400)
 }
 
-/** download rows as an .xlsx file with one right-to-left sheet */
-export async function xlsxDownload(rows: SheetRow[], sheetName: string, fileName: string) {
+/** download rows as an .xlsx file, a right-to-left sheet each */
+export async function xlsxDownload(rows: SheetRow[], sheetName: string, fileName: string, more: { name: string; rows: SheetRow[] }[] = []) {
   const XLSX = await import('xlsx')
+  const wb = XLSX.utils.book_new()
+  wb.Workbook = { Views: [{ RTL: true }] }
+  for (const s of [{ name: sheetName, rows }, ...more]) add(s.rows, s.name)
+  XLSX.writeFile(wb, fileName.replace(/[\\/:*?"<>|]/g, ' '))
+  function add(rows: SheetRow[], name: string) {
   const ws = XLSX.utils.json_to_sheet(rows)
   const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))]
   ws['!cols'] = keys.map((k) => ({ wch: Math.min(60, Math.max(k.length + 2, ...rows.map((r) => String(r[k] ?? '').length + 2))) }))
-  const wb = XLSX.utils.book_new()
-  wb.Workbook = { Views: [{ RTL: true }] }
-  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31))
-  XLSX.writeFile(wb, fileName.replace(/[\\/:*?"<>|]/g, ' '))
+  XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31))
+  }
 }

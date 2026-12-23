@@ -45,7 +45,7 @@ export function EngPage(p: { projectId: string; sub: string; onGo: (tab: string)
 /** the review desk of a basic-design document, over whichever page it was opened from */
 function Desk({ projectId, today }: { projectId: string; today: string }) {
   const r = useBdStore((s) => s.review)
-  return r && <Suspense fallback={null}><ReviewDesk projectId={projectId} cycleId={r.cycleId} commentId={r.commentId} today={today} /></Suspense>
+  return r && <Suspense fallback={null}><ReviewDesk projectId={projectId} cycleId={r.cycleId} commentId={r.commentId} compare={r.compare} today={today} /></Suspense>
 }
 function Inner(p: { projectId: string; sub: string; onGo: (tab: string) => void }) {
   const stream = useEngStream()

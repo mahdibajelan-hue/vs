@@ -42,6 +42,8 @@ async function readComments(projectId: string): Promise<{ data: Row[]; error: { 
 }
 const why = (e: { message: string }) => (/does not exist|schema cache|could not find/i.test(e.message) ? 'جدول‌های طراحی پایه هنوز روی این سرور ساخته نشده است؛ به‌روزرسانی پایگاه داده را اجرا کنید.' : /row-level security|not_allowed/i.test(e.message) ? 'برای این کار دسترسی ندارید.' : explainEsign(e.message))
 
+const readBasket = (p: string): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(`bd-basket:${p}`) ?? '[]'); return Array.isArray(x) ? x.filter((i): i is string => typeof i === 'string') : [] } catch { return [] } }
+
 interface State {
   projectId: string | null; loaded: boolean; error: string
   contract: BdContract | null; statements: BdStatement[]
@@ -54,7 +56,7 @@ interface State {
   /** confirmed places of earlier comments in later revisions, and the cover letters */
   places: BdPlace[]; letters: BdLetter[]
   /** the submission open on the review desk (its PDF with the comments), and the comment to show first */
-  review: { cycleId: string; commentId?: string } | null
+  review: { cycleId: string; commentId?: string; /** open it against the revision before */ compare?: boolean } | null
   openReview: (r: State['review']) => void
   /** one step on a comment or its review; only the comments are read again */
   cstep: (fn: 'ex_bd_comment_save' | 'ex_bd_comment_act' | 'ex_bd_reviewer_set' | 'ex_bd_comment_place' | 'ex_bd_letter_save' | 'ex_bd_letter_act', args: Record<string, unknown>) => Promise<{ error: string } | { data: unknown }>
@@ -63,6 +65,9 @@ interface State {
   /** the transmittal to show when its page opens (its id, 'new', or null for the list) */
   shown: string | null
   openTransmittal: (id: string | null) => void
+  /** the documents set aside for the next transmittal (kept in this browser, per project) */
+  basket: string[]
+  setBasket: (ids: string[]) => void
   /** one step of the flow (a database function), then the register and this store are read again; returns the reason when refused */
   step: (fn: 'ex_bd_list_act' | 'ex_bd_transmittal_issue' | 'ex_bd_transmittal_act' | 'ex_bd_review' | 'ex_bd_review_undo' | 'ex_bd_cycle_native', args: Record<string, unknown>) => Promise<{ error: string } | { data: unknown }>
   /** a file of a transmittal or a comment; returns its path */
@@ -85,9 +90,9 @@ interface State {
 
 /** the design consultant's contract and payment statements of one project */
 export const useBdStore = create<State>()((set, get) => ({
-  projectId: null, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, canWrite: false, canApprove: false, canWaive: false,
+  projectId: null, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: [], canWrite: false, canApprove: false, canWaive: false,
   load: async (projectId) => {
-    if (get().projectId !== projectId) set({ projectId, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, canWrite: false, canApprove: false, canWaive: false })
+    if (get().projectId !== projectId) set({ projectId, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: readBasket(projectId), canWrite: false, canApprove: false, canWaive: false })
     const [c, s, w, a, l, t, k, v, z, g] = await Promise.all([
       supabase.from('ex_bd_contracts').select('*').eq('project_id', projectId).maybeSingle(),
       supabase.from('ex_bd_statements').select('*').eq('project_id', projectId).neq('status', 'void').order('no', { ascending: false }),
@@ -108,6 +113,7 @@ export const useBdStore = create<State>()((set, get) => ({
     await get().load(c.projectId); return null
   },
   openTransmittal: (id) => set({ shown: id }),
+  setBasket: (ids) => { set({ basket: ids }); try { localStorage.setItem(`bd-basket:${get().projectId}`, JSON.stringify(ids)) } catch { /* kept for this visit only */ } },
   openReview: (review) => set({ review }),
   cstep: async (fn, args) => {
     const { data, error } = await supabase.rpc(fn, args)
