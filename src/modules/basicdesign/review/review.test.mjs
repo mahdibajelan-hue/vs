@@ -57,3 +57,20 @@ assert.deepEqual(L.map((x) => x.no), ['1', '2'])
 assert.equal(L[1].answer, 'اصلاح انجام شد / Corrected — Corrected in table 2')
 assert.equal(L[1].result, '', 'an internal remark never reaches the sheet')
 assert.equal(L[0].result, 'پذیرفته شد / Accepted')
+
+// ── the letter
+import { docxPara, docxRuns, hideFont, letterXml, suggestBody, suggestSubject } from './letterCore.ts'
+const F = { docNo: 'KS42-001', title: 'مشخصات فنی', rev: 'A', tr: 'TR-7', trDate: '۱۴۰۵/۰۸/۱۲', trDateEn: '2026-11-03', result: 'commented', total: 7, mandatory: 6, replyBy: '۱۴۰۵/۱۰/۲۰', replyByEn: '2027-01-10' }
+const fa = suggestBody('fa', F), en = suggestBody('en', F)
+assert.ok(fa.includes('۷ مورد (۶ مورد الزامی و ۱ مورد توصیه‌ای)') && fa.includes('حداکثر تا تاریخ ۱۴۰۵/۱۰/۲۰') && fa.includes('«کامنت‌دار»'))
+assert.ok(en.includes('7 in total (6 mandatory and 1 advisory)') && en.includes('no later than 2027-01-10'))
+assert.equal(suggestBody('both', F), `${fa}\n\n${en}`)
+assert.ok(suggestBody('fa', { ...F, result: 'approved', total: 0 }).includes('AFD') && !suggestBody('fa', { ...F, total: 0 }).includes('۰ مورد'))
+assert.ok(suggestSubject('fa', F).includes('KS42-001 ویرایش A'))
+// Word: Persian runs are right-to-left, English ones are not; an English paragraph says so itself
+const runs = docxRuns('مدرک KS42-BD-001 بررسی شد', true).split('</w:r>').filter(Boolean)
+assert.equal(runs.length, 3); assert.ok(runs[0].includes('<w:rtl/>') && !runs[1].includes('<w:rtl/>') && runs[1].includes('>KS42-BD-001<'))
+assert.ok(docxPara('Dear Sir', false).includes('<w:bidi w:val="0"/>'))
+assert.ok(letterXml({ rtl: true, company: 'c', meta: [], recipient: 'الف & ب <x>', subject: 's', body: [], facts: [['a', 'b']], attachTitle: '', attachments: [], signer: '', signerTitle: '', foot: '' }).includes('&lt;'))
+const g = '{6F1D2C3A-8B4E-4F57-9A60-1C2D3E4F5A6B}', secret = hideFont(raw, g)
+assert.notDeepEqual([...secret.slice(0, 32)], [...raw.subarray(0, 32)]); assert.deepEqual([...hideFont(secret, g).slice(0, 64)], [...raw.subarray(0, 64)])

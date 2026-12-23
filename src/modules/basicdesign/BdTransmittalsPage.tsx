@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, CheckCircle2, FilePlus2, History, Loader2, Paperclip, Printer, RotateCcw, ScanEye, Send, Undo2 } from 'lucide-react'
+import { ArrowRight, CheckCircle2, FilePlus2, FileSpreadsheet, History, Loader2, Paperclip, Printer, RotateCcw, ScanEye, Send, Undo2 } from 'lucide-react'
 import { JalaliDateInput } from '../../components/common/JalaliDateInput'
 import { pressable } from '../../lib/pressable'
 import { canonDiscipline } from '../engineering/lib/disciplines'
@@ -136,6 +136,17 @@ function Detail({ t, docs, today, projectId }: { t: BdTransmittal; docs: EngDocR
   const live = t.status === 'issued' || t.status === 'received'
   // the employer sets the final status; the designer may enter it for confirmation when comments are kept outside
   const mayFinal = canApprove && live, mayEnter = !mayFinal && canWrite && live && !full
+  const official = comments.filter((c) => !c.parentId && c.sentAt && rows.some((r) => r.cycle.id === c.cycleId))
+  const replySheet = async (k: 'xlsx' | 'pdf') => {
+    setBusy(true); setErr('')
+    try {
+      const o = await import('./review/outputs'), under = new Map<string, typeof comments>()
+      for (const c of comments) if (c.parentId) under.set(c.parentId, [...(under.get(c.parentId) ?? []), c])
+      const sets = rows.map((r) => ({ doc: r.doc, roots: official.filter((c) => c.cycleId === r.cycle.id), replies: under })).filter((s) => s.roots.length), q = { lang: 'fa' as const, project, today, sub: t.code }
+      if (k === 'xlsx') o.saveFile(await o.sheetXlsx(sets, q), `${t.code}_ReplySheet.xlsx`, o.XLSX); else o.saveFile(await o.sheetPdf(sets, q) as BlobPart, `${t.code}_ReplySheet.pdf`, o.PDF)
+    } catch (e) { setErr(e instanceof Error ? e.message : 'ساخت Reply Sheet ناموفق بود.') }
+    setBusy(false)
+  }
   const choice = (r: TrRow): Choice => pick[r.cycle.id] ?? { result: r.cycle.proposedResult ?? '', on: r.cycle.proposedOn ?? today }
   const openRows = rows.filter((r) => r.cycle.result === 'pending')
   const chosen = openRows.filter((r) => choice(r).result)
@@ -156,6 +167,7 @@ function Detail({ t, docs, today, projectId }: { t: BdTransmittal; docs: EngDocR
           {canApprove && t.status === 'issued' && <><button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={busy} onClick={() => void run('ex_bd_transmittal_act', { p_id: t.id, p_act: 'receive' })}><CheckCircle2 size={13} /> تأیید دریافت</button><button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy} onClick={() => setWhy('')}><Undo2 size={13} /> نپذیرفتن</button></>}
           {canWrite && t.status === 'issued' && <button type="button" className="im-btn im-btn-sm" disabled={busy} onClick={() => { if (window.confirm('ترانسمیتال پس گرفته شود؟ مدارک آن دوباره آمادهٔ ارسال می‌شوند.')) void run('ex_bd_transmittal_act', { p_id: t.id, p_act: 'withdraw' }) }}>پس گرفتن ترانسمیتال</button>}
           <button type="button" className="im-btn im-btn-sm" onClick={() => { if (!printTransmittal(t, rows, project, contract?.consultant ?? '')) setErr('مرورگر پنجرهٔ چاپ را بست؛ اجازهٔ باز شدن پنجره را بدهید.') }}><Printer size={13} /> چاپ / PDF</button>
+          {official.length > 0 && (['xlsx', 'pdf'] as const).map((k) => <button key={k} type="button" className="im-btn im-btn-sm" disabled={busy} title="کامنت‌ها و پاسخ‌های همهٔ مدارک این ترانسمیتال" onClick={() => void replySheet(k)}><FileSpreadsheet size={13} /> Reply Sheet ({k === 'xlsx' ? 'Excel' : 'PDF'})</button>)}
         </div>
         {why != null && <div className="bd-row"><label className="ex-lab" style={{ flex: '1 1 260px' }}>دلیل نپذیرفتن<input autoFocus dir="auto" value={why} onChange={(e) => setWhy(e.target.value)} /></label><button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy || !why.trim()} onClick={() => void run('ex_bd_transmittal_act', { p_id: t.id, p_act: 'refuse', p_note: why }).then((ok) => ok && setWhy(null))}>ثبت</button><button type="button" className="im-btn im-btn-sm" onClick={() => setWhy(null)}>انصراف</button></div>}
         {state === 'waiting' && <p className="im-helper" style={{ margin: 0 }}>{canApprove ? 'با تأیید دریافت، وزن ارسال مدارک از تاریخ صدور می‌نشیند. ثبت نهایی وضعیت مدارک هم به‌معنای دریافت است.' : 'وزن ارسال مدارک پس از تأیید دریافت کارفرما می‌نشیند.'}</p>}
