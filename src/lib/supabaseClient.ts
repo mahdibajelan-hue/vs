@@ -44,7 +44,7 @@ const KEYS: Record<string, string[]> = {
   esg_enrollment: ['user_id'], esg_level_override: ['user_id'], esg_signers: ['version_id', 'user_id'], sec_verified: ['user_id', 'session_id', 'purpose'],
   ofc_bale_chats: ['chat_id'], ofc_bale_codes: ['code'], ofc_bale_links_legacy: ['user_id'], ofc_bale_sent: ['user_id', 'note_id'], ofc_kv: ['key'],
   ofc_minutes_projects: ['minutes_id', 'project_id'], ofc_mn_counters: ['year'], ofc_oauth_states: ['state'],
-  ex_bd_contracts: ['project_id'], ex_bd_statement_lines: ['statement_id', 'doc_id'], est_guide_tables: ['key'],
+  ex_bd_contracts: ['project_id'], ex_bd_statement_lines: ['statement_id', 'doc_id'], est_guide_tables: ['key'], ex_bd_comment_places: ['comment_id', 'cycle_id'],
   cs_qc_settings: ['project_id'], sv_demo_unlinked: ['team_id'], im_bale_codes: ['code'], im_bale_links_legacy: ['user_id'],
 }
 // read-only (STABLE) functions the app calls on every page, and the radar's visit log: they change nothing a page reads

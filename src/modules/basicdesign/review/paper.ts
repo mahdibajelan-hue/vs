@@ -79,12 +79,13 @@ export class Paper {
     this.y -= o.after ?? 0
   }
   /** a table whose header repeats on every page; a row taller than the page goes on over the next one */
-  table(cols: Col[], rows: Cell[][], size = 8) {
+  table(cols: Col[], rows: Cell[][], size = 8, titled = true) {
     const total = cols.reduce((s, c) => s + c.w, 0), lead = size * 1.75, pad = 4, rtl = this.o.dir === 'rtl'
     const w = cols.map((c) => (c.w / total) * this.inner), x: number[] = []
     let at = rtl ? this.W - this.M : this.M
     w.forEach((k, i) => { if (rtl) { at -= k; x[i] = at } else { x[i] = at; at += k } })
     const header = () => {
+      if (!titled) { this.page.drawLine({ start: { x: this.M, y: this.y }, end: { x: this.W - this.M, y: this.y }, thickness: 0.5, color: LINE }); return }
       const ls = cols.map((c, i) => linesOf(c.title, w[i] - 2 * pad, this.f.b, size)), h = Math.max(...ls.map((l) => l.length)) * lead + 2 * pad
       this.page.drawRectangle({ x: this.M, y: this.y - h, width: this.inner, height: h, color: NAVY })
       ls.forEach((l, i) => l.forEach((t, k) => drawLine(this.page, t, { x: x[i] + pad, y: this.y - pad - size - k * lead, width: w[i] - 2 * pad, size, font: this.f.b, color: WHITE, dir: this.o.dir, align: cols[i].align })))

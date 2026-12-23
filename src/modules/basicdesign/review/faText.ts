@@ -24,7 +24,7 @@ export function langOf(text: string): Lang {
 export const cleanFa = (t: string) => t.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\t/g, ' ').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
 
 /** tags and sizes that begin with a digit («30"-GAS-1004», «4"», «§5.6») keep their order inside a Persian line: a left-to-right mark goes before and after them */
-export const keepTags = (t: string) => t.replace(/(^|[^A-Za-z0-9\u200e])(\d[\d"'./#×-]*[A-Za-z][\w"'./#&+-]*|\d+(?:[./-]\d+)*["']|§ ?\d[\d.]*)/g, '$1\u200e$2\u200e')
+export const keepTags = (t: string) => t.replace(/(^|[^\w\u200e./"'-])(\d[\d"'./#×-]*[A-Za-z][\w"'./#&+-]*|\d+(?:[./-]\d+)*["']|§ ?\d[\d.]*)/g, '$1\u200e$2\u200e')
 
 export interface Run { text: string; rtl: boolean }
 /** one line, as runs from left to right on the paper; each run's text stays in reading order */
