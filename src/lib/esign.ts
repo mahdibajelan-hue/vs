@@ -18,7 +18,7 @@ export const DOC_STATUS: Record<DocStatus, { fa: string; tone: 'ok' | 'wait' | '
 }
 export const DOC_TYPE: Record<string, string> = { minutes: 'صورت‌جلسه', payment_statement: 'صورت‌وضعیت مالی', work_quantity: 'تأیید مقادیر کار' }
 export const DOC_CLASS: Record<string, string> = { technical: 'فنی', financial: 'مالی', managerial: 'مدیریتی', organizational: 'سازمانی' }
-export const AUTH_FA: Record<string, string> = { totp: 'Google Authenticator', sms: 'پیامک', bale: 'بله', session: 'نشست ورود (بدون مرحلهٔ دوم)', passkey: 'کلید دستگاه (اثر انگشت یا چهره)', legacy: 'پیش از مرکز اعتبار' }
+export const AUTH_FA: Record<string, string> = { totp: 'Google Authenticator', sms: 'پیامک', bale: 'بله', session: 'نشست ورود (بدون مرحلهٔ دوم)', passkey: 'گوشی شخصی (اثر انگشت یا چهره)', legacy: 'پیش از مرکز اعتبار' }
 export const EVENT_FA: Record<string, string> = {
   document_created: 'ثبت سند', version_opened: 'باز شدن نسخه برای امضا', version_superseded: 'جایگزینی نسخهٔ باز', consent: 'رضایت به محتوای نسخه',
   signed: 'امضا (تأیید)', rejected: 'امضا (مخالفت)', sign_refused: 'امضای ردشده توسط سامانه', locked: 'قفل نسخهٔ امضاشده', version_rejected: 'برگشت نسخه',
@@ -38,7 +38,7 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 export function explainEsign(m: string): string {
   if (/esg_consent_required/.test(m)) return 'رضایت شما به محتوای این نسخه ثبت نشد؛ کادر تأیید را بزنید و دوباره امضا کنید.'
   if (/step_up_required/.test(m)) return 'برای امضا، مرحلهٔ دوم (کد یک‌بارمصرف) لازم است؛ دوباره امضا کنید و کد را وارد کنید.'
-  if (/passkey_required/.test(m)) return 'امضای اسناد مالی فقط با کلید دستگاه (اثر انگشت یا چهره) تأیید می‌شود؛ کد پیامکی یا Google Authenticator برای آن پذیرفته نیست.'
+  if (/passkey_required/.test(m)) return 'امضای اسناد مالی فقط با گوشی یا تبلت ثبت‌شدهٔ خودتان تأیید می‌شود؛ رمز رایانه، کد پیامکی یا Google Authenticator برای آن پذیرفته نیست.'
   if (/step_up_cancelled/.test(m)) return 'امضا انجام نشد (مرحلهٔ دوم لغو شد).'
   if (/not_allowed|permission denied|42501/.test(m)) return 'برای این کار دسترسی ندارید.'
   return m
@@ -65,6 +65,8 @@ export interface VerifyResult {
   found: boolean; code?: string; type?: string; class?: string; status?: DocStatus; title?: string | null; source_code?: string | null
   can_see?: boolean; document_id?: string | null; created_at?: string; revoked_at?: string | null; revoke_reason?: string | null; current_version?: number
   seal_public_key?: string | null
+  /** figures of the signed content, to compare with the paper */
+  facts?: { k: string; v: string }[] | null
   versions?: { version: number; status: DocStatus; content_sha256: string; pdf_sha256: string | null; opened_at: string; closed_at: string | null; intact: boolean
     signers: { seq: number; role: string; state: string; name: string }[]
     signatures: { name: string; role: string; position: string; decision: 'approve' | 'reject'; signed_at: string; auth: string; legacy: boolean; hash_ok: boolean; seal: string }[] }[]

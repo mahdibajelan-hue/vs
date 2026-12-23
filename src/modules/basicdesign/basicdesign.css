@@ -70,3 +70,11 @@
 .bd-modes label { position: relative; display: grid; grid-template-columns: auto auto 1fr; gap: 6px 9px; align-items: center; align-content: start; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--im-line); cursor: pointer; }
 .bd-modes label.on { border-color: var(--im-accent); background: color-mix(in srgb, var(--im-accent) 9%, transparent); } .bd-modes label svg { color: var(--im-accent); }
 .bd-modes label span { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.9; color: var(--im-muted); } .bd-modes:disabled label { cursor: default; }
+/* the signature turns of a statement */
+.bd-signs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.bd-signs li { display: flex; gap: 10px; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--im-line); min-width: 0; }
+.bd-signs li.is-now { border-color: var(--im-accent); background: color-mix(in srgb, var(--im-accent) 9%, transparent); }
+.bd-signs i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12.5px; font-weight: 800; color: var(--im-muted); background: color-mix(in srgb, var(--im-muted) 15%, transparent); }
+.bd-signs .is-now i { color: #fff; background: var(--im-accent); } .bd-signs .is-ok i { color: #fff; background: #15803d; } .bd-signs .is-bad i { color: #fff; background: #dc2626; } .bd-signs .is-wait i { color: #fff; background: #b45309; }
+.bd-signs span { display: grid; align-content: start; gap: 3px; min-width: 0; justify-items: start; } .bd-signs b { font-size: 13.5px; overflow-wrap: anywhere; } .bd-signs small { font-size: 12px; line-height: 1.7; color: var(--im-muted); overflow-wrap: anywhere; } .bd-signs small.ex-bad { color: #dc2626; }
+.bd-signbox { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--im-line); }

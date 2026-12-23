@@ -7,6 +7,7 @@ import './esign.css'
 
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const when = (iso?: string | null) => (iso ? `${formatJalaliFa(iso.slice(0, 10))}، ${new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' })}` : '—')
+const FACT_FA: Record<string, string> = { no: 'شمارهٔ صورت‌وضعیت', contract: 'شمارهٔ قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این صورت‌وضعیت', payable: 'خالص قابل پرداخت' }
 const STATE_FA: Record<string, string> = { pending: 'در انتظار', signed: 'امضا کرد', rejected: 'مخالفت کرد', skipped: 'امضا نکرد' }
 
 /**
@@ -92,6 +93,14 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
             </div>
             <code dir="ltr" className="esv-code">{r.code}</code>
           </section>
+
+          {r.facts && r.facts.length > 0 && (
+            <section className="esv-card">
+              <h2>با برگهٔ خود مقایسه کنید</h2>
+              <p>این ارقام از محتوای امضاشده خوانده شده است و باید با برگه یکی باشد.</p>
+              <dl className="esv-hashes">{r.facts.map((f) => <div key={f.k}><dt>{FACT_FA[f.k] ?? f.k}</dt><dd><b>{f.k === 'cutoff' ? (f.v ? formatJalaliFa(f.v) : '—') : f.k === 'this' || f.k === 'payable' ? `${Number(f.v).toLocaleString('fa-IR')} ریال` : f.k === 'no' ? fa(f.v) : <bdi>{f.v || '—'}</bdi>}</b></dd></div>)}</dl>
+            </section>
+          )}
 
           {r.versions?.map((v) => (
             <section key={v.version} className="esv-card">
