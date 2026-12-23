@@ -1,4 +1,5 @@
-import { ChevronLeft, FileStack, GitMerge, ListChecks, MessagesSquare, ScanEye, Receipt, Send, ShieldAlert, type LucideIcon } from 'lucide-react'
+import { useEffect } from 'react'
+import { ChevronLeft, FileStack, GitMerge, ListChecks, Lock, MessagesSquare, ScanEye, Receipt, Send, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { fa } from '../execution/components/common'
 import { useEpcStore } from '../execution/store/useEpcStore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -7,6 +8,8 @@ import { rowsOf, trState, type BdComment } from './bdFlow'
 import { designerHas, ownerOf, stageOf } from './routeCore'
 import { countOf } from './review/reviewCore'
 import { useBdStore } from './useBdStore'
+import { stages } from './freeze/freezeCore'
+import { useFreezeStore } from './freeze/useFreezeStore'
 import './basicdesign.css'
 
 interface Item { key: string; icon: LucideIcon; title: string; sub: string; bad?: boolean; go?: () => void; /** one step for several documents: each opens its own */ docs?: { id: string; no: string; n: number; bad: boolean; go: () => void }[] }
@@ -16,6 +19,8 @@ export function BdInbox({ projectId, lens, today, onGo }: { projectId: string; l
   const uid = useAuthStore((s) => s.profile?.id)
   const docs = useEpcStore((s) => s.basicDocs).filter((d) => d.projectId === projectId)
   const employer = lens === 'consultant' || lens === 'manager', designer = lens === 'contractor' || lens === 'manager'
+  const freeze = useFreezeStore((x) => (x.projectId === projectId ? x.data : null))
+  useEffect(() => { void useFreezeStore.getState().load(projectId) }, [projectId])
   const items: Item[] = []
   const l = lists[0], st = l?.status ?? 'draft'
   if (employer && st === 'submitted') items.push({ key: 'list', icon: FileStack, title: `تأیید فهرست مدارک Rev ${l.rev}`, sub: `${fa(l.items.length)} مدرک با وزن`, go: () => onGo('register') })
@@ -48,6 +53,7 @@ export function BdInbox({ projectId, lens, today, onGo }: { projectId: string; l
   const judge = validity.revals.filter((r) => r.status === 'open' && designer && (routing.mayIssue || ownerOf(docs.find((d) => d.id === r.docId) ?? { id: '', docNo: '', title: '', discipline: '' }, routing)?.userId === uid)), nod = validity.revals.filter((r) => r.mayConfirm)
   if (judge.length) items.push({ key: 'judge', icon: ShieldAlert, title: 'ارزیابی اثر تغییر مراجع', sub: `${fa(new Set(judge.map((r) => r.docId)).size)} مدرک تأییدشده`, bad: judge.some((r) => !!r.dueOn && r.dueOn < today), go: () => onGo('validity') })
   if (nod.length) items.push({ key: 'nod', icon: ShieldAlert, title: 'تأیید ارزیابی اعتبار فنی', sub: `${fa(nod.length)} مورد`, go: () => onGo('validity') })
+  if (freeze) for (const x of stages(freeze, today, uid ?? null)) if (x.count > 0) items.push({ key: `fz-${x.no}`, icon: Lock, title: `تثبیت طراحی: ${x.title}`, sub: x.line, bad: x.tone === 'bad', go: () => onGo('freeze') })
   const s = statements.find((x) => x.status === 'submitted' || x.status === 'rejected')
   if (s && (s.status === 'submitted' ? signs.some((g) => g.statementId === s.id && g.myTurn) : designer)) items.push({ key: s.id, icon: Receipt, title: s.status === 'submitted' ? `نوبت امضای شما: صورت‌وضعیت شمارهٔ ${fa(s.no)}` : `اصلاح صورت‌وضعیت شمارهٔ ${fa(s.no)}`, sub: s.status === 'submitted' ? `خالص ${fa(Math.round(s.totals.payable))} ریال` : `دلیل برگشت: ${s.rejectReason}`, bad: s.status === 'rejected', go: () => onGo('statements') })
   if (!items.length) return null

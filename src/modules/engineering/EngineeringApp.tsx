@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
-import { FileText, Gauge, Link2, ListChecks, Loader2, Printer, Receipt, Ruler, Send, Settings2, ShieldAlert, ShieldCheck, FileStack } from 'lucide-react'
+import { FileText, Gauge, Link2, ListChecks, Loader2, Lock, Printer, Receipt, Ruler, Send, Settings2, ShieldAlert, ShieldCheck, FileStack } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -12,6 +12,7 @@ import '../execution/execution.css'
 import { useExecutionStore } from '../execution/store/useExecutionStore'
 import { useEpcStore } from '../execution/store/useEpcStore'
 import { buildEngTasks, lensOf, say } from './lib/roles'
+import { useBdStore } from '../basicdesign/useBdStore'
 import { dayCounter, forLens, ruleOf, workRows } from '../basicdesign/turnCore'
 import { needsAfd, officialDocs } from '../execution/epcTypes'
 import { ErrorBoundary } from '../../components/common/ErrorBoundary'
@@ -28,7 +29,7 @@ const LOOK: Record<EngStream, { title: string; eyebrow: string; accent: string; 
   detail: { title: 'پیشرفت مهندسی و آمادگی اجرا', eyebrow: 'Engineering Progress & Execution Readiness', accent: ENGINEERING_ACCENT, logo: 'linear-gradient(135deg, #818cf8, #6366f1 70%, #3730a3)', dash: 'داشبورد مهندسی', area: 'پایش مهندسی' },
   basic: { title: 'مدیریت طراحی پایه', eyebrow: 'Basic Design Management · AFD', accent: '#0d9488', logo: 'linear-gradient(135deg, #5eead4, #0d9488 70%, #115e59)', dash: 'داشبورد طراحی پایه', area: 'طراحی پایه' },
 }
-type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'transmittals' | 'validity' | 'contract' | 'statements' | 'reports' | 'settings'
+type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'transmittals' | 'validity' | 'freeze' | 'contract' | 'statements' | 'reports' | 'settings'
 /** `only`: a section of one register — readiness for execution belongs to detailed engineering, the consultant's contract to basic design */
 const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: EngStream }[] = [
   { id: 'dash', label: 'داشبورد مهندسی', icon: Gauge, color: '#6366f1' },
@@ -38,6 +39,7 @@ const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: Eng
   { id: 'impact', label: 'آمادگی و اثر تأخیر', icon: ShieldCheck, color: '#f97316', only: 'detail' },
   { id: 'transmittals', label: 'ترانسمیتال', icon: Send, color: '#8b5cf6', only: 'basic' },
   { id: 'validity', label: 'اعتبار فنی', icon: ShieldAlert, color: '#eab308', only: 'basic' },
+  { id: 'freeze', label: 'تثبیت طراحی', icon: Lock, color: '#0d9488', only: 'basic' },
   { id: 'contract', label: 'قرارداد', icon: FileText, color: '#14b8a6', only: 'basic' },
   { id: 'statements', label: 'صورت‌وضعیت', icon: Receipt, color: '#f97316', only: 'basic' },
   { id: 'reports', label: 'گزارش‌های مهندسی', icon: Printer, color: '#22c55e' },
@@ -58,7 +60,8 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
   const exLoaded = useExecutionStore((s) => s.loaded)
   const fetchEx = useExecutionStore((s) => s.fetchAll)
   const contextProjectId = useProjectContextStore((s) => s.projectId)
-  const nav = NAV.filter((x) => !x.only || x.only === stream)
+  const operatorOnly = useBdStore((s) => s.operatorOnly) && stream === 'basic' // the operator's own person has no part in the consultant's money
+  const nav = NAV.filter((x) => (!x.only || x.only === stream) && !(operatorOnly && (x.id === 'contract' || x.id === 'statements')))
   const [tab, setTab] = useRemembered<Tab>('tab', 'dash', (v) => typeof v === 'string' && nav.some((x) => x.id === v), 'tab')
   const [projectId, setProjectId] = useRemembered<string | null>('projectId', null, (v) => v === null || typeof v === 'string', 'p')
   const [locked, setLocked] = useState(false)

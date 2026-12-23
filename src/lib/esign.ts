@@ -16,7 +16,7 @@ export const DOC_STATUS: Record<DocStatus, { fa: string; tone: 'ok' | 'wait' | '
   revoked: { fa: 'ابطال‌شده', tone: 'bad' },
   legacy: { fa: 'ثبت‌شده پیش از مرکز اعتبار', tone: 'muted' },
 }
-export const DOC_TYPE: Record<string, string> = { minutes: 'صورت‌جلسه', payment_statement: 'صورت‌وضعیت مالی', work_quantity: 'تأیید مقادیر کار', change_request: 'درخواست تغییر', authenticity_sheet: 'شناسنامهٔ اصالت', ex_reports: 'گزارش کارگاهی', mtl_requisitions: 'سند انبار',
+export const DOC_TYPE: Record<string, string> = { minutes: 'صورت‌جلسه', payment_statement: 'صورت‌وضعیت مالی', work_quantity: 'تأیید مقادیر کار', change_request: 'درخواست تغییر', design_freeze: 'گواهی تثبیت طراحی پایه', authenticity_sheet: 'شناسنامهٔ اصالت', ex_reports: 'گزارش کارگاهی', mtl_requisitions: 'سند انبار',
   ms_request: 'درخواست مأموریت', ms_claim: 'هزینهٔ مأموریت', ms_ticket: 'درخواست بلیت', sv_month: 'کارکرد ماهانهٔ نظارت', wq_joints: 'شناسنامهٔ سرجوش', wq_capa: 'اقدام اصلاحی جوش' }
 export const DOC_CLASS: Record<string, string> = { technical: 'فنی', financial: 'مالی', managerial: 'مدیریتی', organizational: 'سازمانی' }
 export const AUTH_FA: Record<string, string> = { totp: 'Google Authenticator', sms: 'پیامک', bale: 'بله', session: 'نشست ورود (بدون مرحلهٔ دوم)', passkey: 'گوشی شخصی (اثر انگشت یا چهره)', legacy: 'پیش از مرکز اعتبار' }

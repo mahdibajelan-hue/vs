@@ -98,6 +98,11 @@ export interface ExSettings {
   bdHolidays?: string[]
   /** basic design: working days an expert of the employer has for one document (default 10) */
   bdExpertDays?: number
+  /** base design freeze: working days the operator has to answer (default 15), what silence means, the contract clause it rests on, and the second term after a reminder */
+  bdOpDays?: number
+  bdOpSilence?: 'meeting' | 'accept' | 'remind'
+  bdOpBasis?: string
+  bdOpRemind?: number
   /** progress credit (percent) of an engineering document by the step reached: first submission (Rev A), a later one (Rev B, …), Approved as Noted, Approved */
   engCredits?: { first: number; later: number; noted: number; approved: number }
   rolePerms?: Partial<Record<ExRole, string[]>>
