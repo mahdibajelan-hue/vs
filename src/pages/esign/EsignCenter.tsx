@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Anchor, BadgeCheck, Ban, ExternalLink, FileArchive, FileSignature, Fingerprint, FolderArchive, Link2, Loader2, PackageCheck, RefreshCw, Scale, ScanSearch, ScrollText, Search, ShieldAlert, ShieldCheck, UserCheck, X } from 'lucide-react'
+import { Anchor, BadgeCheck, Ban, BookOpen, ExternalLink, FileArchive, FileSignature, Fingerprint, FolderArchive, Link2, Loader2, PackageCheck, RefreshCw, Scale, ScanSearch, ScrollText, Search, ShieldAlert, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { formatJalaliFa } from '../../lib/jalali'
 import { alertSet, dossier, proxyClaim, proxyState, sealedPdf, AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, EVENT_FA, anchor, anchorCheck, anchorSet, doubts, chainCheck, document as loadDoc, evidence, list, revoke, setAuthority, setEnrollment, shortHash, verifyUrl,
   type DocDetail, type DocStatus, type ListRow } from '../../lib/esign'
+import { Guide } from './Guide'
 import { Holders } from './Holders'
 import { Lab } from './lab/Lab'
 import { Sheets } from './Sheets'
@@ -12,7 +13,7 @@ import './esign.css'
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const when = (iso?: string | null) => (iso ? `${formatJalaliFa(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' })}` : '—')
 const CLASSES = ['technical', 'financial', 'managerial', 'organizational'] as const
-type Tab = 'docs' | 'sheets' | 'people' | 'trail' | 'lab'
+type Tab = 'docs' | 'sheets' | 'people' | 'trail' | 'lab' | 'guide'
 
 /**
  * «مرکز اعتبار اسناد و امضای الکترونیکی» (system admin): the signed documents by state, each with its versions and
@@ -27,12 +28,12 @@ export function EsignCenter() {
         <div><h2><ShieldCheck size={20} aria-hidden /> مرکز اعتبار اسناد و امضای الکترونیکی</h2>
           <p>هر امضا به هش SHA-256 همان نسخهٔ سند بسته است؛ سوابق زنجیره‌ای‌اند و حذف یا ویرایش نمی‌شوند.</p></div>
         <nav className="esc-tabs" role="tablist">
-          {([['docs', 'اسناد', ScrollText], ['sheets', 'شناسنامهٔ اصالت', FileSignature], ['people', 'اختیار امضا', UserCheck], ['trail', 'سوابق و زنجیره', Link2], ['lab', 'آزمایشگاه', ScanSearch]] as const).map(([k, l, I]) => (
+          {([['docs', 'اسناد', ScrollText], ['sheets', 'شناسنامهٔ اصالت', FileSignature], ['people', 'اختیار امضا', UserCheck], ['trail', 'سوابق و زنجیره', Link2], ['lab', 'آزمایشگاه', ScanSearch], ['guide', 'راهنما', BookOpen]] as const).map(([k, l, I]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><I size={15} aria-hidden /> {l}</button>
           ))}
         </nav>
       </header>
-      {tab === 'docs' ? <Docs /> : tab === 'sheets' ? <Sheets /> : tab === 'people' ? <People /> : tab === 'lab' ? <Lab /> : <Trail />}
+      {tab === 'docs' ? <Docs /> : tab === 'sheets' ? <Sheets /> : tab === 'people' ? <People /> : tab === 'lab' ? <Lab /> : tab === 'guide' ? <Guide /> : <Trail />}
     </div>
   )
 }

@@ -12,6 +12,8 @@ import '../execution/execution.css'
 import { useExecutionStore } from '../execution/store/useExecutionStore'
 import { useEpcStore } from '../execution/store/useEpcStore'
 import { buildEngTasks, lensOf, say } from './lib/roles'
+import { dayCounter, forLens, ruleOf, workRows } from '../basicdesign/turnCore'
+import { needsAfd, officialDocs } from '../execution/epcTypes'
 import { ErrorBoundary } from '../../components/common/ErrorBoundary'
 import { useAuthStore } from '../../store/useAuthStore'
 import { todayTehran } from '../../lib/today'
@@ -74,14 +76,17 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
   }, [projects, projectId, contextProjectId])
   const loading = !mdLoaded || !exLoaded
   const engDocs = useEpcStore((s) => (stream === 'basic' ? s.basicDocs : s.engDocs))
-  const exRoles = useExecutionStore((s) => s.roles)
+  const exRoles = useExecutionStore((s) => s.roles), exSettings = useExecutionStore((s) => s.settings(projectId ?? ''))
   const isAdmin = useAuthStore((s) => !!s.profile?.isAdmin)
   const uid = useAuthStore((s) => s.profile?.id)
   const myCount = useMemo(() => {
     if (!projectId) return 0
     const mine = exRoles.filter((r) => r.projectId === projectId && r.userId === uid && r.active).map((r) => r.role)
-    return buildEngTasks(engDocs.filter((d) => d.projectId === projectId), isAdmin ? 'manager' : lensOf(mine, stream), todayTehran()).length
-  }, [exRoles, uid, engDocs, projectId, isAdmin, stream])
+    const lens = isAdmin ? 'manager' : lensOf(mine, stream), docs = engDocs.filter((d) => d.projectId === projectId)
+    if (stream === 'detail') return buildEngTasks(docs, lens, todayTehran()).length
+    const { rule, lim } = ruleOf(exSettings), rows = workRows(officialDocs(docs), todayTehran(), dayCounter(rule), lim, () => null)
+    return forLens(rows, lens).length + (lens === 'contractor' || lens === 'manager' ? docs.filter(needsAfd).length : 0)
+  }, [exRoles, uid, engDocs, projectId, isAdmin, stream, exSettings])
 
   return (
     <div className="im-root fn-root mt-root ex-root" dir="rtl" style={{ ['--im-accent' as string]: look.accent }}>
