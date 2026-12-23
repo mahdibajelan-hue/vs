@@ -13,6 +13,9 @@
 //   lab {code, version, record}    the references of the hidden layers, for the laboratory (system administrator only)
 //   tick                           seals the signatures that have no seal of their own yet
 //   report {code, check, file}     the official report of a check, for whatever the asker may see (also signed out)
+//   bd_hash {freezeId}             the SHA-256 of the files of a base design freeze being prepared, read from the storage here, a
+//                                  part of them at each call (answers how many are left)
+//   bd_verify {freezeId, from}     reads the files of a certificate again and compares them with what was signed
 //   seal_key                       the public key of the seal (also kept in esg_settings for the verification page)
 //   pk_register_options / pk_register_verify {response, label}
 //                                  the person's own device key (fingerprint / Face ID / screen lock, WebAuthn): stored
@@ -38,6 +41,7 @@ import { AUTH, clock, jalali, KIND, modelOf, reportModel } from './models.ts'
 import { zip } from './zip.ts'
 import type { SealKeys } from './pades.ts'
 import type { Sealed } from './sealedPdf.ts'
+import { createHash } from 'node:crypto'
 import { canonical, seal, sealKey, sha256Hex } from './seal.ts'
 
 const PK_HOSTS = ['mahdibajelan-hue.github.io', 'localhost']
@@ -131,6 +135,30 @@ Deno.serve(async (req) => {
       // someone else opened it at the same moment: theirs is the file
       await db.storage.from('esg-pdf').remove([path])
       return json({ path: (await db.rpc('esg_seal_input', { p_document: id })).data?.path })
+    }
+
+    if (body.action === 'bd_hash' || body.action === 'bd_verify') {
+      const id = String(body.freezeId ?? ''), check = body.action === 'bd_verify', began = Date.now()
+      const { data: f } = await db.from('ex_bd_freezes').select('project_id, status').eq('id', id).maybeSingle()
+      const { data: may } = f ? await asUser.rpc(check ? 'ex_can_view' : 'ex_bd_may_receive', check ? { p_project: f.project_id } : { p: f.project_id }) : { data: false }
+      if (!f || !may) return json({ error: 'not_allowed' }, 403)
+      const { data: list, error } = await db.rpc('ex_bd_hash_todo', { p_freeze: id, p_all: check })
+      if (error) return json({ error: error.message }, 500)
+      const rows = ((list ?? []) as { doc: string; kind: string; path: string; sha: string | null; no: string }[]).filter((r) => !r.path.startsWith('demo/') && (!check || r.sha)), from = check ? Math.max(0, Number(body.from) || 0) : 0
+      const out: { doc: string; kind: string; sha: string }[] = [], bad: { no: string; kind: string; why: string }[] = Array.isArray(body.bad) && check ? (body.bad as typeof bad).slice(0, 200) : []
+      let i = from
+      // read as a stream, one after another: a drawing may weigh a hundred megabytes
+      for (; i < rows.length && (i === from || Date.now() - began < 25_000); i++) {
+        const r = rows[i], { data: u2 } = await db.storage.from(r.kind === 'afd' ? 'eng-afd' : 'bd-files').createSignedUrl(r.path, 600), res = u2 ? await fetch(u2.signedUrl) : null
+        if (!res?.ok || !res.body) { if (!check) return json({ error: `فایل مدرک ${r.no} در انبارهٔ فایل خوانده نشد.` }, 502); bad.push({ no: r.no, kind: r.kind, why: 'missing' }); continue }
+        const h = createHash('sha256'); for await (const part of res.body) h.update(part)
+        const sha = h.digest('hex')
+        if (check) { if (sha !== r.sha) bad.push({ no: r.no, kind: r.kind, why: 'changed' }) } else out.push({ doc: r.doc, kind: r.kind, sha })
+      }
+      if (out.length) { const { error: pe } = await db.rpc('ex_bd_hash_put', { p_freeze: id, p: out }); if (pe) return json({ error: pe.message }, 500) }
+      // the record of a check is kept only when it was made from the beginning in one go
+      if (check && i >= rows.length && from === 0) await db.rpc('ex_bd_hash_checked', { p_freeze: id, p_bad: bad })
+      return json({ done: i, total: rows.length, left: rows.length - i, bad })
     }
 
     if (body.action === 'copy') {

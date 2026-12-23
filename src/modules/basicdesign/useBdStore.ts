@@ -59,9 +59,15 @@ const readValidity = async (p: string): Promise<Validity> => {
     basis: new Map((r.basis as Row[]).map((b) => [b.doc_id, { name: b.name, at: b.at, log: logOf(b.log) }])), stops: new Map((r.stops as Row[]).map((s) => [s.doc_id, { reason: s.reason, name: s.by_name, at: s.at }])), stopLog: (r.stop_log as Row[]).map((g) => ({ docId: g.doc_id, at: g.at, name: g.name, act: g.act, note: g.note })),
     revals: (r.revals as Row[]).map((x) => ({ id: x.id, docId: x.doc_id, sourceDoc: x.source_doc, sourceId: x.source_id, fromRev: x.from_rev, toRev: x.to_rev, toCycle: x.to_cycle, changed: x.changed, status: x.status, outcome: x.outcome, reason: x.reason, cause: x.cause, assessedName: x.assessed_name, assessedAt: x.assessed_at, confirmedName: x.confirmed_name, confirmedAt: x.confirmed_at, note: x.note, dueOn: x.due_on, openedAt: x.opened_at, mayConfirm: !!x.may_confirm, log: logOf(x.log) })) }
 }
-const readBoth = async (p: string) => { const [routing, validity] = await Promise.all([readRouting(p), readValidity(p)]); return { routing, validity } }
+/** what a design freeze holds today (execution/084); nothing on a server without it */
+const readFrozen = async (p: string): Promise<State['frozen']> => { const { data } = await supabase.rpc('ex_bd_frozen_docs', { p_project: p }); return new Map(((data ?? []) as Row[]).map((r) => [r.doc_id, { code: r.code, signing: r.status === 'signing', cr: r.cr ?? null }])) }
+const readBoth = async (p: string) => { const [routing, validity, frozen] = await Promise.all([readRouting(p), readValidity(p), readFrozen(p)]); return { routing, validity, frozen } }
 
 interface State {
+  /** the documents of the freeze certificate in force or under signature, with the change request that has opened them */
+  frozen: Map<string, { code: string; signing: boolean; cr: string | null }>
+  /** the operator's own person: no contract and no statements */
+  operatorOnly: boolean
   /** what each document stands on, and the cases a changed source has opened */
   validity: Validity
   /** the experts of both sides, the review matrix, and what this person may do */
@@ -113,20 +119,20 @@ interface State {
 
 /** the design consultant's contract and payment statements of one project */
 export const useBdStore = create<State>()((set, get) => ({
-  routing: NO_ROUTING, validity: NO_VALIDITY, projectId: null, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: [], canWrite: false, canApprove: false, canWaive: false,
+  routing: NO_ROUTING, validity: NO_VALIDITY, frozen: new Map(), operatorOnly: false, projectId: null, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: [], canWrite: false, canApprove: false, canWaive: false,
   load: async (projectId) => {
-    if (get().projectId !== projectId) set({ routing: NO_ROUTING, validity: NO_VALIDITY, projectId, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: readBasket(projectId), canWrite: false, canApprove: false, canWaive: false })
-    const [c, s, w, a, l, t, k, v, z, g, both] = await Promise.all([
+    if (get().projectId !== projectId) set({ routing: NO_ROUTING, validity: NO_VALIDITY, frozen: new Map(), operatorOnly: false, projectId, loaded: false, error: '', contract: null, statements: [], signs: [], lists: [], transmittals: [], comments: [], reviewers: [], places: [], letters: [], review: null, shown: null, basket: readBasket(projectId), canWrite: false, canApprove: false, canWaive: false })
+    const [c, s, w, a, l, t, k, v, z, g, both, op] = await Promise.all([
       supabase.from('ex_bd_contracts').select('*').eq('project_id', projectId).maybeSingle(),
       supabase.from('ex_bd_statements').select('*').eq('project_id', projectId).neq('status', 'void').order('no', { ascending: false }),
       supabase.rpc('ex_bd_can_write', { p: projectId }), supabase.rpc('ex_bd_can_approve', { p: projectId }),
       supabase.from('ex_bd_lists').select('*').eq('project_id', projectId).order('rev', { ascending: false }),
       supabase.from('ex_bd_transmittals').select('*').eq('project_id', projectId).order('no', { ascending: false }),
-      readComments(projectId), readDesk(projectId), supabase.rpc('ex_bd_can_waive', { p: projectId }), supabase.rpc('ex_bd_statement_signs', { p_project: projectId }), readBoth(projectId),
+      readComments(projectId), readDesk(projectId), supabase.rpc('ex_bd_can_waive', { p: projectId }), supabase.rpc('ex_bd_statement_signs', { p_project: projectId }), readBoth(projectId), supabase.rpc('ex_bd_operator_only', { p: projectId }),
     ])
     if (get().projectId !== projectId) return // another project was opened meanwhile
     const e = c.error ?? s.error ?? l.error ?? t.error ?? k.error ?? g.error
-    set({ ...both, loaded: true, error: e ? why(e) : '', contract: c.data ? contractOf(c.data) : null, statements: ((s.data ?? []) as Row[]).map(statementOf), signs: signsOf(g.data), lists: ((l.data ?? []) as Row[]).map(listOf), transmittals: ((t.data ?? []) as Row[]).map(trOf), comments: k.data.map(commentOf), ...v, canWrite: !!w.data, canApprove: !!a.data, canWaive: !!z.data })
+    set({ ...both, operatorOnly: op.data === true, loaded: true, error: e ? why(e) : '', contract: c.data ? contractOf(c.data) : null, statements: ((s.data ?? []) as Row[]).map(statementOf), signs: signsOf(g.data), lists: ((l.data ?? []) as Row[]).map(listOf), transmittals: ((t.data ?? []) as Row[]).map(trOf), comments: k.data.map(commentOf), ...v, canWrite: !!w.data, canApprove: !!a.data, canWaive: !!z.data })
   },
   saveContract: async (c) => {
     const { error } = await supabase.from('ex_bd_contracts').upsert({ project_id: c.projectId, contract_no: c.contractNo, title: c.title, consultant: c.consultant, signed_on: c.signedOn || null, start_on: c.startOn || null, end_on: c.endOn || null, amount: c.amount, credits: c.credits, advance_amount: c.advanceAmount, adv_pct: c.advPct, ret_pct: c.retPct, ins_pct: c.insPct, tax_pct: c.taxPct, vat_pct: c.vatPct, locked: c.locked, note: c.note })

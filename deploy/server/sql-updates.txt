@@ -144,3 +144,4 @@ supabase/esign/007_authenticity_2.sql
 supabase/esign/008_proxy_signature.sql
 supabase/execution/082_review_routing_signatures.sql
 supabase/execution/083_technical_validity.sql
+supabase/execution/084_design_freeze.sql
