@@ -191,8 +191,10 @@ UNIT
 fi
 
 # 1. the code
-git -C "$SRC_DIR" fetch -q --depth 1 origin "$BRANCH" || die "GitHub could not be reached (code)"
-git -C "$WEB_SRC" fetch -q --depth 1 origin server-build || die "GitHub could not be reached (app)"
+# (the connection to GitHub is often cut from Iran: four tries before the run gives up; Farin itself does not need GitHub)
+get() { local i; for i in 1 2 3 4; do git -C "$1" fetch -q --depth 1 origin "$2" 2>/dev/null && return 0; [ $i = 4 ] || sleep $((i * 5)); done; return 1; }
+get "$SRC_DIR" "$BRANCH"    || die "GitHub could not be reached for the new version (code). Farin keeps working with the present one; run this again later"
+get "$WEB_SRC" server-build || die "GitHub could not be reached for the new version (app). Farin keeps working with the present one; run this again later"
 if [ "$(git -C "$SRC_DIR" rev-parse HEAD)" != "$(git -C "$SRC_DIR" rev-parse FETCH_HEAD)" ]; then
   git -C "$SRC_DIR" reset -q --hard FETCH_HEAD
   log "code: $(git -C "$SRC_DIR" log -1 --format='%h %s' | cut -c1-80)"
