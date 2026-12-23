@@ -47,7 +47,7 @@ export function useEpcLive(projectId: string | null): EpcLive | null | 'loading'
         const ex = useExecutionStore.getState()
         const docs = engCore(useEpcStore.getState().engDocs, projectId, today, ex.settings(projectId)).docs
         const fc = forecastEngCurve(docs, today, engRulesOf(ex.settings(projectId)))
-        forecasts.eng = 'reason' in fc ? fc : forecastFromPoints(fc.points.map((p) => ({ date: p.date, value: p.value * 100 })), fc.endDate, fc.plannedEnd, ['همان پیش‌بینی ماژول پیشرفت مهندسی: ' + fc.basis.join('؛ ')])
+        forecasts.eng = 'reason' in fc ? fc : forecastFromPoints(fc.points.map((p) => ({ date: p.date, value: p.value * 100 })), fc.endDate, fc.plannedEnd, ['همان پیش‌بینی ماژول مدیریت مهندسی و طراحی تفصیلی: ' + fc.basis.join('؛ ')])
       }
       if (curves?.proc) forecasts.proc = esForecast(curves.proc, today)
       if (curves?.cons) forecasts.cons = esForecast(curves.cons, today)

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { CheckCircle2, Loader2, RotateCcw, Send } from 'lucide-react'
+import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { jalaliText } from '../../execution/lib/periods'
 import { useEpcStore } from '../../execution/store/useEpcStore'
-import { PURPOSE_FA, RESULT_COLOR, RESULT_FA, type EngCycleResult, type EngDocRow, type EngPurpose } from '../../execution/epcTypes'
+import { PURPOSE_FA, RESULT_COLOR, RESULT_FA, type EngCycleResult, type EngDocRow } from '../../execution/epcTypes'
 import type { EngLens } from '../lib/roles'
 import { todayTehran } from '../../../lib/today'
 
@@ -20,7 +20,7 @@ export const lastCycle = (doc: Pick<EngDocRow, 'cycles'>) => [...doc.cycles].fil
 /** a one-line state of the document from its cycle: «Rev B · IFA · در انتظار بررسی مشاور» */
 export function cycleLine(doc: Pick<EngDocRow, 'cycles'>): string | null {
   const c = lastCycle(doc)
-  const st = !c ? '' : c.result === 'pending' && c.transmittalId ? (c.receivedOn ? 'در انتظار بررسی کارفرما' : 'در انتظار تأیید دریافت') : RESULT_FA[c.result].replace(/\s*\(.*\)$/, '')
+  const st = !c ? '' : c.result === 'pending' && c.transmittalId ? (c.receivedOn ? 'در بررسی' : 'در انتظار تأیید دریافت') : RESULT_FA[c.result].replace(/\s*\(.*\)$/, '')
   return c ? `Rev ${c.rev || '—'} · ${c.purpose} · ${st}` : null
 }
 const RESULTS: { k: Exclude<EngCycleResult, 'pending' | 'withdrawn'>; tone: string }[] = [
@@ -28,21 +28,18 @@ const RESULTS: { k: Exclude<EngCycleResult, 'pending' | 'withdrawn'>; tone: stri
 ]
 
 /**
- * گردش مدرک — the submissions of a document and the consultant's answers, without technical comment text. The contractor
- * sends a revision for a purpose (IFI / IFR / IFA / IFC); the consultant answers Commented, Rejected, Approved as Noted or
- * Approved. The database checks the role of each step.
+ * A submission registered before the transmittals came to detailed design: the consultant's answer to it (Commented,
+ * Rejected, Approved as Noted or Approved) is still entered here. Every new submission goes with a transmittal. The
+ * database checks the role of each step.
  */
 export function DocCycle({ doc, lens, canSubmit, compact = false }: { doc: EngDocRow; lens: EngLens; canSubmit: boolean; compact?: boolean }) {
   const epc = useEpcStore()
   const last = lastCycle(doc)
   const pending = last?.result === 'pending'
   const done = last?.result === 'approved'
-  const [rev, setRev] = useState(nextRev(doc))
-  const [purpose, setPurpose] = useState<EngPurpose>(last?.result === 'approved_as_noted' ? 'IFC' : (['IFI', 'IFR', 'IFA', 'IFC'].includes(doc.targetIssue) ? doc.targetIssue as EngPurpose : 'IFA'))
   const [date, setDate] = useState(today())
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
-  const contractorTurn = (lens === 'contractor' || lens === 'manager') && canSubmit && !pending && !done && doc.status !== 'superseded'
   const consultantTurn = (lens === 'consultant' || lens === 'manager') && pending
   const run = async (key: string, f: () => Promise<string | null>) => { setBusy(key); setErr(''); const e = await f(); setBusy(''); if (e) setErr(e) }
   const history = [...doc.cycles].sort((a, b) => a.seq - b.seq)
@@ -62,14 +59,6 @@ export function DocCycle({ doc, lens, canSubmit, compact = false }: { doc: EngDo
         </div>
       ) : <span className="sub">هنوز ارسالی ثبت نشده است.</span>)}
 
-      {contractorTurn && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <label className="ex-lab">Rev<input value={rev} onChange={(e) => setRev(e.target.value)} dir="ltr" style={{ width: 56 }} /></label>
-          <label className="ex-lab">هدف صدور<select value={purpose} onChange={(e) => setPurpose(e.target.value as EngPurpose)}>{(Object.keys(PURPOSE_FA) as EngPurpose[]).map((k) => <option key={k} value={k}>{PURPOSE_FA[k]}</option>)}</select></label>
-          <label className="ex-lab">تاریخ ارسال<JalaliDateInput value={date} onChange={(v) => setDate(v || today())} /></label>
-          <button className="im-btn im-btn-sm im-btn-primary" disabled={!!busy} onClick={() => void run('send', () => epc.submitDoc(doc.id, rev.trim(), purpose, date))}>{busy === 'send' ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} ارسال برای مشاور</button>
-        </div>
-      )}
       {consultantTurn && last && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <span className="im-helper" style={{ margin: 0, alignSelf: 'center' }}>Rev {last.rev || '—'} برای {last.purpose} — نتیجهٔ بررسی:</span>

@@ -2,6 +2,7 @@
 import type { EngCycleResult } from '../../execution/epcTypes'
 import type { BdComment } from '../bdFlow'
 import type { OutLang } from './sheet'
+import { W } from '../words'
 
 export type AttachKind = 'marked' | 'clean' | 'sheet' | 'native' | 'file'
 export interface LetterFile { kind: AttachKind; path?: string; name?: string }
@@ -28,14 +29,14 @@ export function suggestBody(l: OutLang, f: LetterFacts & { trDateEn: string; rep
     'با سلام و احترام،',
     `پیرو ارسال مدرک «${f.title}» به شمارهٔ ${f.docNo} ویرایش ${f.rev} طی ترانسمیتال ${f.tr} مورخ ${f.trDate}، به آگاهی می‌رساند این مدرک توسط کارشناسان بررسی و نتیجهٔ بازبینی آن «${RESULT2[f.result].fa}» تعیین شد.`,
     f.total ? `نظرات و ملاحظات فنی کارشناسان شامل ${n(f.total)} مورد (${n(f.mandatory)} مورد الزامی و ${n(adv)} مورد توصیه‌ای) در فایل پیوست و به‌صورت نشانه‌گذاری‌شده روی مدرک درج گردیده است.` : '',
-    done ? 'خواهشمند است نسخهٔ نهایی مدرک با مهر AFD را همراه فایل Native ارسال فرمایید.'
+    done ? W('خواهشمند است نسخهٔ نهایی مدرک با مهر AFD را همراه فایل Native ارسال فرمایید.')
       : `خواهشمند است ضمن بررسی موارد مذکور، نسبت به اعمال اصلاحات لازم یا ارائهٔ پاسخ فنی مستدل به هر یک از موارد اقدام و نسخهٔ اصلاح‌شدهٔ مدرک را${f.replyBy ? ` حداکثر تا تاریخ ${f.replyBy}` : ''} جهت بررسی مجدد ارسال فرمایید.`,
   ].filter(Boolean).join('\n')
   const en = [
     'Dear Sir or Madam,',
     `With reference to document "${f.docNo}", Rev ${f.rev}, submitted under transmittal ${f.tr} dated ${f.trDateEn}, please be informed that the document has been reviewed and its status is "${RESULT2[f.result].en}".`,
     f.total ? `The technical comments, ${f.total} in total (${f.mandatory} mandatory and ${adv} advisory), are given in the attached files and marked on the document.` : '',
-    done ? 'Kindly submit the final document bearing the AFD stamp, together with its native file.'
+    done ? W('Kindly submit the final document bearing the AFD stamp, together with its native file.')
       : `You are kindly requested to incorporate the necessary corrections or provide a justified technical reply to each comment, and to resubmit the revised document for review${f.replyByEn ? ` no later than ${f.replyByEn}` : ''}.`,
   ].filter(Boolean).join('\n')
   return l === 'fa' ? fa : l === 'en' ? en : `${fa}\n\n${en}`

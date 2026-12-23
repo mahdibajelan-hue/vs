@@ -11,7 +11,7 @@ import './twostep.css'
 const SIGN_FA: Record<string, string> = {
   ex_report_sign: 'امضای گزارش روزانه', ex_doc_sign: 'امضای سند گزارش', ex_person_sign: 'امضای فرم پرسنلی', ms_sign_form: 'امضای فرم مأموریت',
   ms_sign_step: 'امضای مرحلهٔ مأموریت', ofc_mn_sign: 'امضای صورتجلسه', mtl_req_sign: 'امضای حوالهٔ انبار', sv_sign: 'امضای گزارش ماهانهٔ نظارت',
-  wq_sign: 'امضای تفسیر جوش', wq_passport_sign: 'امضای شناسنامهٔ جوش', wq_capa_sign: 'امضای جلسهٔ اقدام اصلاحی', ex_bd_freeze_sign: 'امضای گواهی تثبیت طراحی پایه',
+  wq_sign: 'امضای تفسیر جوش', wq_passport_sign: 'امضای شناسنامهٔ جوش', wq_capa_sign: 'امضای جلسهٔ اقدام اصلاحی', ex_bd_freeze_sign: 'امضای گواهی تثبیت طراحی پایه', ex_dd_freeze_sign: 'امضای گواهی تثبیت طراحی تفصیلی',
 }
 
 /**

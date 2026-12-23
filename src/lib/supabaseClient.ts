@@ -45,12 +45,14 @@ const KEYS: Record<string, string[]> = {
   ofc_bale_chats: ['chat_id'], ofc_bale_codes: ['code'], ofc_bale_links_legacy: ['user_id'], ofc_bale_sent: ['user_id', 'note_id'], ofc_kv: ['key'],
   ofc_minutes_projects: ['minutes_id', 'project_id'], ofc_mn_counters: ['year'], ofc_oauth_states: ['state'],
   ex_bd_contracts: ['project_id'], ex_bd_statement_lines: ['statement_id', 'doc_id'], est_guide_tables: ['key'], ex_bd_comment_places: ['comment_id', 'cycle_id'], ex_bd_check_marks: ['cycle_id', 'doc_type', 'item'],
+  ex_dd_comment_places: ['comment_id', 'cycle_id'], ex_dd_check_marks: ['cycle_id', 'doc_type', 'item'],
   cs_qc_settings: ['project_id'], sv_demo_unlinked: ['team_id'], im_bale_codes: ['code'], im_bale_links_legacy: ['user_id'],
 }
 // read-only (STABLE) functions the app calls on every page, and the radar's visit log: they change nothing a page reads
 const READ_ONLY_RPC = new Set(['rasta_my_accessible_modules', 'wq_my_caps', 'inbox_my_items', 'inbox_my_delays', 'inbox_my_finance', 'inbox_my_project_work', 'inbox_my_stakeholder_work',
   'my_notifications', 'my_finance_notifications', 'my_land_notifications', 'cm_my_notifications', 'my_material_notifications', 'my_engineering_notifications',
-  'my_execution_notifications', 'my_supervision_notifications', 'my_mission_notifications', 'my_office_notifications', 'ofc_role', 'ofc_missions', 'ofc_people', 'ofc_projects', 'ofc_busy', 'ofc_mn_access', 'ofc_mn_is_office', 'ofc_mn_is_boss', 'ofc_mn_can_create', 'ofc_mn_actions', 'ofc_mn_projects', 'ofc_mn_directory', 'ofc_mn_project_names', 'ofc_mn_source_of_task', 'ofc_mn_signatures', 'notification_projects', 'fin_land_summary', 'my_notifications_all', 'inbox_my_all', 'ex_bd_preview', 'ex_bd_rules', 'ex_bd_can_write', 'ex_bd_can_approve', 'ex_bd_can_waive', 'ex_bd_people', 'ex_bd_sign_flow', 'ex_bd_statement_signs', 'ex_bd_freeze_data', 'ex_bd_freeze_check', 'ex_bd_change_impact', 'ex_bd_review_choices', 'ex_bd_frozen_docs', 'ex_bd_operator_only', 'esg_mark_of'])
+  'my_execution_notifications', 'my_supervision_notifications', 'my_mission_notifications', 'my_office_notifications', 'ofc_role', 'ofc_missions', 'ofc_people', 'ofc_projects', 'ofc_busy', 'ofc_mn_access', 'ofc_mn_is_office', 'ofc_mn_is_boss', 'ofc_mn_can_create', 'ofc_mn_actions', 'ofc_mn_projects', 'ofc_mn_directory', 'ofc_mn_project_names', 'ofc_mn_source_of_task', 'ofc_mn_signatures', 'notification_projects', 'fin_land_summary', 'my_notifications_all', 'inbox_my_all', 'ex_bd_preview', 'ex_bd_rules', 'ex_bd_can_write', 'ex_bd_can_approve', 'ex_bd_can_waive', 'ex_bd_people', 'ex_bd_sign_flow', 'ex_bd_statement_signs', 'ex_bd_freeze_data', 'ex_bd_freeze_check', 'ex_bd_change_impact', 'ex_bd_review_choices', 'ex_bd_frozen_docs', 'ex_bd_operator_only', 'esg_mark_of',
+  'ex_dd_can_write', 'ex_dd_can_approve', 'ex_dd_can_waive', 'ex_dd_people', 'ex_dd_freeze_data', 'ex_dd_freeze_check', 'ex_dd_change_impact', 'ex_dd_review_choices', 'ex_dd_frozen_docs', 'ex_dd_operator_only', 'ex_dd_opinion_list'])
 const harmless = (method: string, path: string) => (method === 'POST' && path.startsWith('rpc/') && READ_ONLY_RPC.has(path.slice(4))) || path === 'radar_project_visits'
 const writeListeners = new Set<() => void>()
 /** called on every database write (before it is sent and once it has answered) */
@@ -59,10 +61,10 @@ export function onDatabaseWrite(fn: () => void) { writeListeners.add(fn); return
 // signing a document can ask for the second step first (Google Authenticator / SMS code, when the admin turned it on):
 // the app registers the gate (StepUpHost); a call to one of these functions waits for it, and a cancelled check answers
 // like a refused call instead of signing
-export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign'])
-const SEALED_RPCS = new Set(['ofc_mn_sign', 'ofc_mn_sign_for', 'ofc_mn_chair_decide', 'ex_doc_sign', 'esg_sheet_create', 'ex_bd_freeze_sign'])
+export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
+const SEALED_RPCS = new Set(['ofc_mn_sign', 'ofc_mn_sign_for', 'ofc_mn_chair_decide', 'ex_doc_sign', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
 /** signatures that ask for a one-time code even where the general setting does not */
-export const ALWAYS_CODE = new Set(['ex_bd_freeze_sign'])
+export const ALWAYS_CODE = new Set(['ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
 /** financial signatures: the id of the document whose commitment and one-time code are asked, every time; '' for others */
 export function financialSignId(fn: string, body: unknown): string {
   if ((fn !== 'ex_bd_statement_sign' && fn !== 'pst_set_status') || typeof body !== 'string') return ''

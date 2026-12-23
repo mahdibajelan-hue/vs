@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FileCheck2, FileUp, GitCompareArrows, MessageSquare, Plus, ScanEye, Send, Upload, X } from 'lucide-react'
+import { FileCheck2, FileUp, GitCompareArrows, ListChecks, MessageSquare, Plus, ScanEye, Send, Upload, X } from 'lucide-react'
 import { canonDiscipline } from '../engineering/lib/disciplines'
 import type { EngLens } from '../engineering/lib/roles'
 import { fa } from '../execution/components/common'
@@ -16,11 +16,12 @@ import { designerHas, ownerOf } from './routeCore'
 import { useBdStore } from './useBdStore'
 import { useTurnRule } from './useTurns'
 import './basicdesign.css'
+import { W, WT } from './words'
 
 type Row = Omit<WorkRow, 'list'> & { list: ListKey | 'afd' }
 type Pill = Row['list'] | 'all'
-const PILL_FA: Record<Pill, string> = { todo: 'تولیدنشده', employer: 'نزد کارفرما برای کامنت‌گذاری', designer: 'نزد مشاور برای رفع کامنت', afd: 'منتظر نسخهٔ AFD', all: 'همه' }
-const STATE_FA: Partial<Record<EngCycleResult, string>> = { pending: 'در بررسی کارفرما', commented: 'کامنت‌دار', rejected: 'ردشده', approved_as_noted: 'تأیید با ملاحظات', approved: 'تأییدشده' }
+const PILL_FA: Record<Pill, string> = WT({ todo: 'تولیدنشده', employer: 'نزد کارفرما برای کامنت‌گذاری', designer: 'نزد مشاور برای رفع کامنت', afd: 'منتظر نسخهٔ AFD', all: 'همه' })
+const STATE_FA: Partial<Record<EngCycleResult, string>> = WT({ pending: 'در بررسی', commented: 'کامنت‌دار', rejected: 'ردشده', approved_as_noted: 'تأیید با ملاحظات', approved: 'تأییدشده' })
 const tehran = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' })
 export const discOf = (d: EngDocRow) => canonDiscipline(d.discipline, d.docNo) || 'بدون رشته'
 
@@ -47,7 +48,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
   const free = rows.filter((r) => !inBasket.has(r.doc.id) && (!pick || can.has(r.doc.id)))
   const count = (k: Pill) => free.filter((r) => k === 'all' || r.list === k)
   const pills: Pill[] = pick ? ['todo', 'designer', 'all'] : ['todo', 'employer', 'designer', ...(rows.some((r) => r.list === 'afd') ? ['afd' as const] : []), 'all']
-  const [on, setOn] = useState<Pill>(() => (pick ? 'all' : lens === 'consultant' || lens === 'manager' ? 'employer' : rows.some((r) => r.list === 'designer') ? 'designer' : 'todo'))
+  const [on, setOn] = useState<Pill>(() => (pick ? 'all' : lens !== 'contractor' ? 'employer' : rows.some((r) => r.list === 'designer') ? 'designer' : 'todo'))
   const [disc, setDisc] = useState(''), [type, setType] = useState(''), [q, setQ] = useState(''), [late, setLate] = useState(false)
   // an expert opens on his own part of the work
   const has = (r: Row) => (r.list === 'employer' ? reviewers.some((x) => x.cycleId === r.cycle?.id && x.userId === uid) : designerHas(uid, r.doc, roots.get(r.doc.id) ?? [], routing))
@@ -93,15 +94,16 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
                 <td title={r.due ? `موعد ${jalaliText(r.due)}` : undefined}>{r.left == null ? <small>{r.list === 'afd' ? '—' : 'بی‌موعد'}</small> : <span className={`bd-left${r.left < 0 ? ' is-late' : r.left <= 3 ? ' is-near' : ''}`}>{r.left < 0 ? `${fa(-r.left)} روز دیرکرد` : r.left === 0 ? 'امروز' : `${fa(r.left)} روز مانده`}</span>}</td>
                 <td className="h">{typeFa(typeOf(d.docNo, d.title))}</td><td className="h">{discOf(d)}</td>
                 <td dir="ltr" title={c ? PURPOSE_FA[c.purpose] : undefined}>{c ? <><b>{c.rev}</b> <small>{c.purpose}</small></> : '—'}</td>
-                <td className="h">{c ? <span className="bd-st" style={{ ['--c' as string]: RESULT_COLOR[c.result] }}>{r.list === 'afd' ? (needsAfd(d) ? 'تأییدشده بدون AFD' : 'AFD ویرایش قبلی') : r.list === 'designer' && c.result === 'approved' ? 'ویرایش پس از تأیید' : STATE_FA[c.result]}</span> : <span className="bd-st" style={{ ['--c' as string]: '#94a3b8' }}>ارسال نشده</span>}</td>
+                <td className="h">{c ? <span className="bd-st" style={{ ['--c' as string]: RESULT_COLOR[c.result] }}>{r.list === 'afd' ? (needsAfd(d) ? W('تأییدشده بدون AFD') : W('AFD ویرایش قبلی')) : r.list === 'designer' && c.result === 'approved' ? 'ویرایش پس از تأیید' : STATE_FA[c.result]}</span> : <span className="bd-st" style={{ ['--c' as string]: '#94a3b8' }}>ارسال نشده</span>}</td>
                 <td className="h">{who(r)}</td>
-                <td>{open > 0 ? <button type="button" className={`cm${k.late ? ' is-late' : ''}`} disabled={!go} onClick={go ?? undefined} title={[k.live && `${fa(k.live)} منتظر پاسخ مشاور`, k.answered && `${fa(k.answered)} پاسخ منتظر بررسی کارفرما`, k.draft && `${fa(k.draft)} پیش‌نویس`, k.late && `${fa(k.late)} از مهلت گذشته`].filter(Boolean).join(' · ')}><MessageSquare size={12} aria-hidden />{fa(open)}</button> : k.done ? <span className="ok" title="همهٔ کامنت‌ها بسته شده‌اند">بسته</span> : '—'}</td>
+                <td>{open > 0 ? <button type="button" className={`cm${k.late ? ' is-late' : ''}`} disabled={!go} onClick={go ?? undefined} title={[k.live && W`${fa(k.live)} منتظر پاسخ مشاور`, k.answered && W`${fa(k.answered)} پاسخ منتظر بررسی کارفرما`, k.draft && `${fa(k.draft)} پیش‌نویس`, k.late && `${fa(k.late)} از مهلت گذشته`].filter(Boolean).join(' · ')}><MessageSquare size={12} aria-hidden />{fa(open)}</button> : k.done ? <span className="ok" title="همهٔ کامنت‌ها بسته شده‌اند">بسته</span> : '—'}</td>
                 <td className="a">
                   {canWrite && !pick && (r.list === 'todo' || r.list === 'designer') && listed && <button type="button" className={routing.ready.has(d.id) ? 'is-ok' : undefined} disabled={k.live > 0} onClick={() => setReady(d)} title={k.live > 0 ? `ابتدا به ${fa(k.live)} کامنت باز روی ویرایش قبلی پاسخ دهید` : routing.ready.has(d.id) ? `آماده: Rev ${routing.ready.get(d.id)!.rev}، ${routing.ready.get(d.id)!.byName}` : 'بارگذاری ویرایش آمادهٔ ارسال'} aria-label={`ویرایش آمادهٔ ${d.docNo}`}>{routing.ready.has(d.id) ? <FileCheck2 size={14} /> : <FileUp size={14} />}</button>}
                   {older && <button type="button" onClick={() => openReview({ cycleId: c!.id, compare: true })} title="مقایسه با ویرایش قبل" aria-label={`مقایسهٔ ${d.docNo} با ویرایش قبل`}><GitCompareArrows size={14} /></button>}
                   {go && <button type="button" onClick={() => openReview({ cycleId: c!.id })} title="باز کردن مدرک و کامنت‌ها" aria-label={`باز کردن ${d.docNo}`}><ScanEye size={14} /></button>}
+                  {!pick && r.list === 'employer' && c && !c.transmittalId && <button type="button" onClick={() => onGo?.('register')} title="ارسال پیش از راه‌اندازی ترانسمیتال؛ نتیجهٔ آن در فهرست مدارک ثبت می‌شود" aria-label={`ثبت نتیجهٔ ${d.docNo} در فهرست مدارک`}><ListChecks size={14} /></button>}
                   {!pick && r.list === 'employer' && c?.transmittalId && <button type="button" onClick={() => { openTransmittal(c.transmittalId!); onGo?.('transmittals') }} title="باز کردن ترانسمیتال" aria-label={`ترانسمیتال ${d.docNo}`}><Send size={14} /></button>}
-                  {r.list === 'afd' && <button type="button" onClick={() => onGo?.('register')} title="بارگذاری AFD در فهرست مدارک" aria-label={`بارگذاری AFD ${d.docNo}`}><Upload size={14} /></button>}
+                  {r.list === 'afd' && <button type="button" onClick={() => onGo?.('register')} title={W('بارگذاری AFD در فهرست مدارک')} aria-label={W`بارگذاری AFD ${d.docNo}`}><Upload size={14} /></button>}
                   {pick && <button type="button" onClick={() => add([d.id])} title="افزودن به ترانسمیتال" aria-label={`افزودن ${d.docNo}`}><Plus size={14} /></button>}
                 </td>
               </tr>) })}</tbody></table></div>)}
@@ -112,7 +114,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
         <button type="button" className="im-btn im-btn-primary im-btn-sm" onClick={() => { openTransmittal('new'); onGo?.('transmittals') }}><Send size={13} /> پیوست فایل و صدور</button>
       </div>}
       {ready && <ReadyDialog projectId={projectId} doc={ready} onClose={() => setReady(null)} />}
-      {!pick && <p className="bd-wl-note">مهلت بررسی کارفرما {fa(lim.employer)} و مهلت رفع کامنت مشاور {fa(lim.designer)} {unit} است؛ موعد مدارک تولیدنشده از تاریخ برنامه‌ای فهرست می‌آید. {canWrite && !listed ? 'انتخاب مدارک برای ترانسمیتال پس از تأیید فهرست مدارک ممکن می‌شود.' : ''}</p>}
+      {!pick && <p className="bd-wl-note">{W('مهلت بررسی کارفرما ')}{fa(lim.employer)}{W(' و مهلت رفع کامنت مشاور ')}{fa(lim.designer)} {unit} است؛ موعد مدارک تولیدنشده از تاریخ برنامه‌ای فهرست می‌آید. {canWrite && !listed ? 'انتخاب مدارک برای ترانسمیتال پس از تأیید فهرست مدارک ممکن می‌شود.' : ''}</p>}
     </section>
   )
 }

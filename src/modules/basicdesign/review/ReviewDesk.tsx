@@ -23,6 +23,8 @@ import type { Mark } from './MarkLayer'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import '../../issues/issues.css'
 import './review.css'
+import { W, isDetail, streamDocs } from '../words'
+import { OpinionPanel } from '../opinions/OpinionPanel'
 
 const TOOLS: { k: Tool; label: string; icon: LucideIcon; key: string }[] = [
   { k: 'select', label: 'انتخاب متن', icon: MousePointer2, key: 'v' }, { k: 'hand', label: 'جابه‌جایی صفحه', icon: Hand, key: 'h' },
@@ -47,7 +49,7 @@ const narrow = () => window.innerWidth < 900
 export function ReviewDesk({ projectId, cycleId, commentId, compare, today }: { projectId: string; cycleId: string; commentId?: string; compare?: boolean; today: string }) {
   const { comments, transmittals, reviewers, places, canApprove, fileUrl, openReview, cstep, step } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id)
-  const doc = useEpcStore((s) => s.basicDocs.find((d) => d.cycles.some((c) => c.id === cycleId)))
+  const doc = useEpcStore((s) => streamDocs(s).find((d) => d.cycles.some((c) => c.id === cycleId)))
   const cycles = useMemo(() => (doc?.cycles ?? []).filter((c) => c.result !== 'withdrawn' || c.id === cycleId).sort((a, b) => b.seq - a.seq), [doc, cycleId])
   const cycle = cycles.find((c) => c.id === cycleId), t = transmittals.find((x) => x.id === cycle?.transmittalId)
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId)?.officialName ?? '')
@@ -68,7 +70,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, compare, today }: { 
   const mine = canApprove || reviewers.some((r) => r.cycleId === cycleId && r.userId === uid)
   const writing = !!t && cycle?.result === 'pending' && (t.status === 'issued' || t.status === 'received') && mine
   /** the desk never just hides its tools: it says why no comment can be placed, and what to do */
-  const locked = !cycle || writing ? '' : !mine ? 'کامنت تازه را کارفرما یا کارشناسِ معرفی‌شده برای این ارسال می‌گذارد؛ شما می‌توانید کامنت‌ها را ببینید و پاسخ دهید.'
+  const locked = !cycle || writing ? '' : !mine ? W('کامنت تازه را کارفرما یا کارشناسِ معرفی‌شده برای این ارسال می‌گذارد؛ شما می‌توانید کامنت‌ها را ببینید و پاسخ دهید.')
     : !t ? 'این ارسال بدون ترانسمیتال ثبت شده است؛ کامنت روی مدرکی گذاشته می‌شود که با ترانسمیتال رسیده باشد.'
     : t.status !== 'issued' && t.status !== 'received' ? 'این ترانسمیتال پس گرفته یا پذیرفته نشده است؛ کامنت روی آن ثبت نمی‌شود.'
     : `وضعیت این ارسال «${RESULT_FA[cycle.result]}» ثبت شده است و کامنت تازه نمی‌پذیرد.`
@@ -243,7 +245,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, compare, today }: { 
         <button type="button" className="rv-back" onClick={exit}><ArrowRight size={17} aria-hidden /><span>بازگشت</span></button>
         <div className="rv-title"><b dir="ltr">{doc.docNo}</b><span title={doc.title}>{doc.title}</span></div>
         <select className="rv-rev" value={cycleId} aria-label="ویرایش مدرک" onChange={(e) => go(e.target.value)}>{cycles.map((c) => <option key={c.id} value={c.id}>Rev {c.rev} · {c.result === 'pending' ? 'در بررسی' : RESULT_FA[c.result].replace(/\s*\(.*/, '')}</option>)}</select>
-        <span className="rv-state" style={{ ['--c' as string]: RESULT_COLOR[cycle.result] }}>{cycle.result === 'pending' ? 'در بررسی کارفرما' : RESULT_FA[cycle.result]}</span>
+        <span className="rv-state" style={{ ['--c' as string]: RESULT_COLOR[cycle.result] }}>{cycle.result === 'pending' ? W('در بررسی کارفرما') : RESULT_FA[cycle.result]}</span>
         <div className="rv-out">
           <button type="button" className="im-btn im-btn-sm im-btn-ghost" aria-expanded={out} disabled={!pdf || !!making} onClick={() => setOut(!out)}>{making ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} aria-hidden />} <span>{making || 'خروجی'}</span></button>
           {out && <div className="rv-menu" role="menu">
@@ -295,6 +297,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, compare, today }: { 
         </main>
         {panel && <aside className="rv-side" aria-label="کامنت‌ها و بازبینی">
           <div className="rv-tabs" role="tablist"><button type="button" role="tab" aria-selected={tab === 'comments'} onClick={() => setTab('comments')}>کامنت‌ها <em>{fa(n.total)}</em></button><button type="button" role="tab" aria-selected={tab === 'round'} onClick={() => setTab('round')}>دور بازبینی{n.mandatoryOpen > 0 && <em className="is-bad" title="کامنت الزامی باز">{fa(n.mandatoryOpen)}</em>}</button><button type="button" role="tab" aria-selected={tab === 'out'} onClick={() => setTab('out')}>نامه و خروجی</button><button type="button" className="rv-x rv-closeside" aria-label="بستن پنل" onClick={() => setPanel(false)}><X size={16} /></button></div>
+          {isDetail() && tab === 'comments' && <OpinionPanel doc={doc} cycleId={cycleId} page={pdf ? page : null} />}
           {tab === 'comments' ? <>
             {writeOpen ? <Composer key={edit?.id ?? `new${start}`} projectId={projectId} cycleId={cycleId} discipline={reviewers.find((r) => r.cycleId === cycleId && r.userId === uid)?.discipline || canonDiscipline(doc.discipline, doc.docNo)} pending={pending} edit={edit} start={start} docType={typeOf(doc.docNo, doc.title)} onDropPlace={() => { setPending(null); setEdit((x) => (x ? { ...x, page: null, shape: null, geom: null, quote: '' } : x)) }} onDone={done} />
               : writing && !moving && <button type="button" className="rv-new" onClick={() => setWriteOpen(true)}><Plus size={14} aria-hidden /> کامنت دربارهٔ کل مدرک</button>}

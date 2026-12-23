@@ -3,6 +3,7 @@
  * made from. Pure; the steps are database functions (execution/083). Nothing here turns a document valid or invalid.
  */
 import type { EngCycleRow, EngDocRow } from '../execution/epcTypes'
+import { WT } from './words'
 
 export type Outcome = 'none' | 'next_rev' | 'revise'
 export type Cause = 'employer' | 'consultant' | 'new_data'
@@ -24,7 +25,7 @@ export const V_ORDER: VState[] = ['stopped', 'needs_revision', 'review', 'revisi
 export const V_FA: Record<VState, string> = { valid: 'معتبر', unassessed: 'ارزیابی‌نشده', review: 'نیازمند بررسی اثر', needs_revision: 'نیازمند ویرایش', revising: 'در حال بازبینی', stopped: 'کاربرد متوقف' }
 export const V_COLOR: Record<VState, string> = { valid: '#16a34a', unassessed: '#64748b', review: '#d97706', needs_revision: '#ea580c', revising: '#0284c7', stopped: '#dc2626' }
 export const OUTCOME_FA: Record<Outcome, string> = { none: 'بی‌اثر', next_rev: 'اثر جزئی؛ اصلاح در ویرایش بعدی', revise: 'نیازمند ویرایش' }
-export const CAUSE_FA: Record<Cause, string> = { employer: 'تغییر خواستهٔ کارفرما', consultant: 'خطا یا اصلاح مشاور', new_data: 'دادهٔ تازه (سازنده، زمین، استاندارد)' }
+export const CAUSE_FA: Record<Cause, string> = WT({ employer: 'تغییر خواستهٔ کارفرما', consultant: 'خطا یا اصلاح مشاور', new_data: 'دادهٔ تازه (سازنده، زمین، استاندارد)' })
 export const KIND_FA: Record<SrcKind, string> = { letter: 'نامه یا ابلاغ', vendor: 'مدرک سازنده', standard: 'استاندارد', other: 'سایر' }
 
 type Doc = Pick<EngDocRow, 'id' | 'cycles' | 'status'>

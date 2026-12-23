@@ -16,6 +16,7 @@ import { DOC_STATE_COLOR, DOC_STATE_FA, commentsOverdue, consultantOverdue, engS
 import { timeOutput } from '../../basicdesign/timeReportView'
 import { useTurnRule } from '../../basicdesign/useTurns'
 import { printReport, xlsxDownload, type SheetRow } from '../lib/reportOutput'
+import { streamSettings, streamPatch } from '../../basicdesign/words'
 
 type Kind = 'review' | 'time' | 'register' | 'consultant' | 'todo' | 'comments' | 'stats'
 const KINDS: { id: Kind; label: string; icon: typeof Printer; color: string }[] = [
@@ -64,7 +65,7 @@ table.er-vs{max-width:680px}.er-foot,.er-none{margin:10px 0 0;font-size:11.5px;l
 /** گزارش‌های مهندسی — printable, Excel-exportable reports over the document register and its issue / review cycles. */
 export function EngReports({ m, projectId }: { m: EpcModel; projectId: string }) {
   const ex = useExecutionStore()
-  const settings = ex.settings(projectId)
+  const settings = streamSettings(ex.settings(projectId))
   const w = useWords(), stream = useEngStream(), basic = stream === 'basic'
   const can = ex.can(projectId, '*') || ex.can(projectId, 'configure')
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId) ?? null)
@@ -74,8 +75,8 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
   const [withOld, setWithOld] = useState(false)
   const [disc, setDisc] = useState('')
   const [lateOnly, setLateOnly] = useState(false)
-  const [limitC, setLimitC] = useState<number>((basic ? settings.bdReviewDays : settings.engConsultantDays) ?? 15)
-  const [limitK, setLimitK] = useState<number>((basic ? settings.bdReplyDays : settings.engCommentDays) ?? 15)
+  const [limitC, setLimitC] = useState<number>(settings.bdReviewDays ?? 15)
+  const [limitK, setLimitK] = useState<number>(settings.bdReplyDays ?? 15)
   const ref = useRef<HTMLDivElement>(null)
   const { days, unit } = useTurnRule(projectId)
 
@@ -93,7 +94,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
   const shownW = shown.filter((x) => x.status !== 'superseded').reduce((a, x) => a + x.weight, 0)
   const shownTotal = allW > 0 ? (total * shownW) / allW : 0
 
-  const saveLimit = (k: 'engConsultantDays' | 'engCommentDays' | 'bdReviewDays' | 'bdReplyDays', v: number) => { if (can && Number.isFinite(v) && v >= 0) void ex.saveSettings(projectId, { [k]: Math.round(v) }) }
+  const saveLimit = (k: 'bdReviewDays' | 'bdReplyDays', v: number) => { if (can && Number.isFinite(v) && v >= 0) void ex.saveSettings(projectId, streamPatch({ [k]: Math.round(v) })) }
   const title = w(KINDS.find((k) => k.id === kind)?.label ?? '')
   const meta = `${project?.officialName ?? ''} · ${kind === 'time' ? `از ${from ? d(from) : 'ابتدا'} تا ${d(asOf)}` : `تاریخ گزارش ${d(asOf)}`}${disc ? ` · رشته: ${disc}` : ''}`
 
@@ -141,7 +142,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
       return { body, sheet, sheetName: 'وضعیت مدارک' }
     }
     if (kind === 'consultant' || kind === 'comments') {
-      const list: WaitRow[] = kind === 'consultant' ? consultantOverdue(shown, asOf, limitC, basic ? days : undefined) : commentsOverdue(shown, asOf, limitK, basic ? days : undefined)
+      const list: WaitRow[] = kind === 'consultant' ? consultantOverdue(shown, asOf, limitC, days) : commentsOverdue(shown, asOf, limitK, days)
       const since = kind === 'consultant' ? 'تاریخ ارسال' : w('تاریخ پاسخ مشاور')
       const sheet: SheetRow[] = list.map((r, i) => ({ 'ردیف': i + 1, 'شماره مدرک': r.docNo, 'عنوان': r.title, 'رشته': r.discipline, 'وزن (٪)': +r.weight.toFixed(4), 'ویرایش': r.rev, 'هدف صدور': r.purpose, ...(r.result ? { 'نتیجهٔ بررسی': w(RESULT_FA[r.result]) } : {}), [since]: jalaliText(r.since), 'روزهای انتظار': r.days, 'روز بیش از مهلت': r.over }))
       const body = !list.length ? <div className="er-empty">{kind === 'consultant' ? w(`هیچ مدرکی بیش از ${fa(limitC)} روز نزد مشاور نمانده است.`) : `هیچ مدرکی بیش از ${fa(limitK)} روز منتظر رفع کامنت نمانده است.`}</div> : <>
@@ -185,7 +186,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
       return { body, sheet, sheetName: 'تهیه‌نشده' }
     }
     // statistics
-    const s = engStats(shown, { asOf, credit, total: 0, count: basic ? days : undefined })
+    const s = engStats(shown, { asOf, credit, total: 0, count: days })
     const maxN = Math.max(1, ...s.byState.map((x) => x.n))
     const answered = Object.entries(s.byResult).filter(([k]) => k !== 'pending')
     const sheet: SheetRow[] = [
@@ -236,7 +237,7 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
   return (
     <div className="er"><style>{CSS}</style>
       <div className="er-kinds" role="group" aria-label="نوع گزارش">
-        {KINDS.filter((k) => (k.id !== 'review' && k.id !== 'time') || basic).map((k) => <button key={k.id} className="er-kind" aria-pressed={kind === k.id} style={{ ['--c' as string]: k.color }} onClick={() => setKind(k.id)}><k.icon size={15} aria-hidden />{w(k.label)}</button>)}
+        {KINDS.map((k) => <button key={k.id} className="er-kind" aria-pressed={kind === k.id} style={{ ['--c' as string]: k.color }} onClick={() => setKind(k.id)}><k.icon size={15} aria-hidden />{w(k.label)}</button>)}
       </div>
       {kind === 'review' ? <ReviewReport projectId={projectId} today={m.today} /> : <>
       <div className="im-card er-bar">
@@ -245,8 +246,8 @@ export function EngReports({ m, projectId }: { m: EpcModel; projectId: string })
         <label>رشته<select value={disc} onChange={(e) => setDisc(e.target.value)} aria-label="رشته"><option value="">همهٔ رشته‌ها</option>{discs.map((x) => <option key={x}>{x}</option>)}</select></label>
         {kind === 'register' && <label style={{ display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'center' }}><input type="checkbox" checked={withOld} onChange={(e) => setWithOld(e.target.checked)} />نمایش مدارک منسوخ</label>}
         {kind === 'todo' && <label style={{ display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'center' }}><input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} />فقط مدارکِ از موعد گذشته</label>}
-        {(kind === 'consultant' || kind === 'time') && <label>{w('مهلت بررسی مشاور (روز)')}<input type="number" min={0} value={limitC} onChange={(e) => setLimitC(Number(e.target.value))} onBlur={() => saveLimit(basic ? 'bdReviewDays' : 'engConsultantDays', limitC)} /></label>}
-        {(kind === 'comments' || kind === 'time') && <label>مهلت رفع کامنت (روز)<input type="number" min={0} value={limitK} onChange={(e) => setLimitK(Number(e.target.value))} onBlur={() => saveLimit(basic ? 'bdReplyDays' : 'engCommentDays', limitK)} /></label>}
+        {(kind === 'consultant' || kind === 'time') && <label>{w('مهلت بررسی مشاور (روز)')}<input type="number" min={0} value={limitC} onChange={(e) => setLimitC(Number(e.target.value))} onBlur={() => saveLimit('bdReviewDays', limitC)} /></label>}
+        {(kind === 'comments' || kind === 'time') && <label>مهلت رفع کامنت (روز)<input type="number" min={0} value={limitK} onChange={(e) => setLimitK(Number(e.target.value))} onBlur={() => saveLimit('bdReplyDays', limitK)} /></label>}
         <span style={{ flex: 1 }} />
         <button className="im-btn im-btn-sm" onClick={() => xlsxDownload(out.sheet, out.sheetName, `${fileBase}.xlsx`, out.more)} disabled={!out.sheet.length}><FileSpreadsheet size={14} /> خروجی Excel</button>
         <button className="im-btn im-btn-primary im-btn-sm" onClick={() => ref.current && printReport(ref.current, title)}><Printer size={14} /> چاپ</button>

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ChevronLeft, FileStack, GitMerge, ListChecks, Lock, MessagesSquare, ScanEye, Receipt, Send, ShieldAlert, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, FileStack, GitMerge, ListChecks, MessageCircleQuestion, Lock, MessagesSquare, ScanEye, Receipt, Send, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { fa } from '../execution/components/common'
 import { useEpcStore } from '../execution/store/useEpcStore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -11,20 +11,23 @@ import { useBdStore } from './useBdStore'
 import { stages } from './freeze/freezeCore'
 import { useFreezeStore } from './freeze/useFreezeStore'
 import './basicdesign.css'
+import { W, curStream, streamDocs } from './words'
+import { useOpinions } from './opinions/useOpinions'
 
 interface Item { key: string; icon: LucideIcon; title: string; sub: string; bad?: boolean; go?: () => void; /** one step for several documents: each opens its own */ docs?: { id: string; no: string; n: number; bad: boolean; go: () => void }[] }
 /** «کارهای من», above the documents: what waits for the viewer's side besides the documents themselves, a line each */
-export function BdInbox({ projectId, lens, today, onGo }: { projectId: string; lens: EngLens; today: string; onGo: (tab: string) => void }) {
+export function BdInbox({ projectId, lens, today, onGo, holding = 0 }: { projectId: string; lens: EngLens; today: string; onGo: (tab: string) => void; /** detailed design: documents that hold a site activity back */ holding?: number }) {
   const { lists, transmittals, statements, signs, comments, reviewers, openTransmittal, openReview, routing, setBasket, basket, validity } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id)
-  const docs = useEpcStore((s) => s.basicDocs).filter((d) => d.projectId === projectId)
+  const docs = useEpcStore(streamDocs).filter((d) => d.projectId === projectId)
   const employer = lens === 'consultant' || lens === 'manager', designer = lens === 'contractor' || lens === 'manager'
-  const freeze = useFreezeStore((x) => (x.projectId === projectId ? x.data : null))
+  const freeze = useFreezeStore((x) => (x.projectId === projectId && x.stream === curStream() ? x.data : null))
   useEffect(() => { void useFreezeStore.getState().load(projectId) }, [projectId])
+  const opinions = useOpinions()
   const items: Item[] = []
   const l = lists[0], st = l?.status ?? 'draft'
   if (employer && st === 'submitted') items.push({ key: 'list', icon: FileStack, title: `تأیید فهرست مدارک Rev ${l.rev}`, sub: `${fa(l.items.length)} مدرک با وزن`, go: () => onGo('register') })
-  if (designer && (st === 'returned' || (st === 'draft' && docs.length > 0))) items.push({ key: 'list-d', icon: FileStack, title: st === 'returned' ? 'اصلاح فهرست مدارک' : 'ارسال فهرست مدارک برای تأیید', sub: st === 'returned' ? `دلیل برگشت: ${l.reason}` : 'فهرست هنوز برای کارفرما ارسال نشده است', bad: st === 'returned', go: () => onGo('register') })
+  if (designer && (st === 'returned' || (st === 'draft' && docs.length > 0))) items.push({ key: 'list-d', icon: FileStack, title: st === 'returned' ? 'اصلاح فهرست مدارک' : 'ارسال فهرست مدارک برای تأیید', sub: st === 'returned' ? `دلیل برگشت: ${l.reason}` : W('فهرست هنوز برای کارفرما ارسال نشده است'), bad: st === 'returned', go: () => onGo('register') })
   for (const t of transmittals) {
     const rows = rowsOf(t.id, docs), s = trState(t, rows)
     const go = () => { openTransmittal(t.id); onGo('transmittals') }
@@ -48,12 +51,15 @@ export function BdInbox({ projectId, lens, today, onGo }: { projectId: string; l
   if (merge.length) items.push({ key: 'merge', icon: GitMerge, title: 'تجمیع نظر کارشناسان', sub: `${fa(merge.length)} مدرک؛ بررسی کارشناسان پایان یافته است`, docs: merge })
   if (ripe.length) items.push({ key: 'ripe', icon: ListChecks, title: 'آمادهٔ تعیین وضعیت', sub: `${fa(ripe.length)} مدرک؛ گردش کارشناسی کامل شده است`, docs: ripe })
   if (designer && routing.mayIssue && routing.ready.size) items.push({ key: 'ready', icon: Send, title: 'مدارک آمادهٔ ارسال', sub: `${fa(routing.ready.size)} مدرک را کارشناسان تحویل داده‌اند`, go: () => { setBasket([...new Set([...basket, ...routing.ready.keys()])]); openTransmittal('new'); onGo('transmittals') } })
-  if (check.length) items.push({ key: 'check', icon: MessagesSquare, title: 'بررسی پاسخ مشاور به کامنت‌ها', sub: `${sum(check)} پاسخ در ${fa(check.length)} مدرک`, docs: check })
-  if (reply.length) items.push({ key: 'reply', icon: MessagesSquare, title: 'پاسخ به کامنت‌های کارفرما', sub: `${sum(reply)} کامنت در ${fa(reply.length)} مدرک`, bad: reply.some((r) => r.bad), docs: reply })
+  if (check.length) items.push({ key: 'check', icon: MessagesSquare, title: W('بررسی پاسخ مشاور به کامنت‌ها'), sub: `${sum(check)} پاسخ در ${fa(check.length)} مدرک`, docs: check })
+  if (reply.length) items.push({ key: 'reply', icon: MessagesSquare, title: W('پاسخ به کامنت‌های کارفرما'), sub: `${sum(reply)} کامنت در ${fa(reply.length)} مدرک`, bad: reply.some((r) => r.bad), docs: reply })
   const judge = validity.revals.filter((r) => r.status === 'open' && designer && (routing.mayIssue || ownerOf(docs.find((d) => d.id === r.docId) ?? { id: '', docNo: '', title: '', discipline: '' }, routing)?.userId === uid)), nod = validity.revals.filter((r) => r.mayConfirm)
   if (judge.length) items.push({ key: 'judge', icon: ShieldAlert, title: 'ارزیابی اثر تغییر مراجع', sub: `${fa(new Set(judge.map((r) => r.docId)).size)} مدرک تأییدشده`, bad: judge.some((r) => !!r.dueOn && r.dueOn < today), go: () => onGo('validity') })
   if (nod.length) items.push({ key: 'nod', icon: ShieldAlert, title: 'تأیید ارزیابی اعتبار فنی', sub: `${fa(nod.length)} مورد`, go: () => onGo('validity') })
   if (freeze) for (const x of stages(freeze, today, uid ?? null)) if (x.count > 0) items.push({ key: `fz-${x.no}`, icon: Lock, title: `تثبیت طراحی: ${x.title}`, sub: x.line, bad: x.tone === 'bad', go: () => onGo('freeze') })
+  const said = opinions.mayAnswer && employer ? opinions.list.filter((o) => o.state === 'new') : []
+  if (said.length) items.push({ key: 'opinion', icon: MessageCircleQuestion, title: 'نظر کارفرما برای رسیدگی', sub: `${fa(said.length)} نظر؛ گردش مدرک منتظر آن نمی‌ماند`, docs: [...new Set(said.map((o) => o.doc_id))].flatMap((id) => { const d = docs.find((x) => x.id === id), own = said.filter((o) => o.doc_id === id), c = d?.cycles.find((x) => x.id === own[0].cycle_id); return d ? [{ id, no: d.docNo, n: own.length, bad: false, go: () => (c?.filePath ? openReview({ cycleId: c.id }) : onGo('register')) }] : [] }) })
+  if (holding > 0) items.push({ key: 'hold', icon: ShieldAlert, title: 'مدارک مانع شروع یا ادامهٔ کار کارگاه', sub: `${fa(holding)} مدرک، لازم تا سه هفتهٔ آینده`, bad: true, go: () => onGo('impact') })
   const s = statements.find((x) => x.status === 'submitted' || x.status === 'rejected')
   if (s && (s.status === 'submitted' ? signs.some((g) => g.statementId === s.id && g.myTurn) : designer)) items.push({ key: s.id, icon: Receipt, title: s.status === 'submitted' ? `نوبت امضای شما: صورت‌وضعیت شمارهٔ ${fa(s.no)}` : `اصلاح صورت‌وضعیت شمارهٔ ${fa(s.no)}`, sub: s.status === 'submitted' ? `خالص ${fa(Math.round(s.totals.payable))} ریال` : `دلیل برگشت: ${s.rejectReason}`, bad: s.status === 'rejected', go: () => onGo('statements') })
   if (!items.length) return null

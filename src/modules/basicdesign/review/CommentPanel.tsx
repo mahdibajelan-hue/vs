@@ -14,6 +14,7 @@ import { answerGaps, vagueWhy } from './assist'
 import { BankPicker } from './LibraryParts'
 import { dirOf, keepTags, langOf } from './faText'
 import { ANSWER, byPlace, DOC_ACT, filterComments, isDone, isLive, KIND, NO_FILTER, PRIORITY, SHAPE, STATUS, type Answer, type CFilter, type Geom, type Kind, type Priority, type Shape } from './reviewCore'
+import { T, W, WT } from '../words'
 
 export interface Pending { page: number; shape: Shape; geom: Geom; quote: string }
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' })
@@ -145,7 +146,7 @@ function Item({ c, ...p }: PanelProps & { c: BdComment }) {
           <span className="rv-tags"><em>{st.fa}</em>{late && <em className="is-late">مهلت گذشته</em>}{rival && <em className="is-late">متناقض با {rival}</em>}{(c.priority === 'high' || c.priority === 'critical') && <i style={{ color: PRIORITY[c.priority].color }}>اولویت {PRIORITY[c.priority].fa}</i>}{moved && (moved.state === 'gone' ? <i>در این ویرایش نیست</i> : <i>اینجا ص {fa(moved.page!)}</i>)}<i>{c.page ? `ص ${fa(c.page)}` : 'کل مدرک'}{c.cycleId !== p.cycleId && ` · Rev ${p.revOf(c.cycleId)}`}</i></span>
           {c.topic && <b dir="auto">{c.topic}</b>}
           <Txt t={c.body} className={on ? '' : 'is-short'} />
-          <small><bdi>{c.authorName || 'کارفرما'}</bdi>{c.discipline && <> · <bdi>{c.discipline}</bdi></>}{!on && rs.length > 0 && <> · <bdi>{fa(rs.length)} پاسخ</bdi></>}</small>
+          <small><bdi>{c.authorName || W('کارفرما')}</bdi>{c.discipline && <> · <bdi>{c.discipline}</bdi></>}{!on && rs.length > 0 && <> · <bdi>{fa(rs.length)} پاسخ</bdi></>}</small>
         </span>
       </button>
       {on && <Open c={c} rs={rs} {...p} />}
@@ -175,7 +176,7 @@ function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
       {c.quote && <blockquote dir={dirOf(c.quote)}>{c.quote}</blockquote>}
       {c.filePath && <button type="button" className="rv-link" onClick={() => void openFile(c.filePath!)}><Paperclip size={12} aria-hidden /> {c.fileName || 'پیوست'}</button>}
       {rs.length > 0 && <ol className="rv-talk">{rs.map((r) => (
-        <li key={r.id} className={`is-${r.side}`}><header><b>{r.side === 'employer' ? 'کارفرما' : 'مشاور طراح'}</b> {r.authorName}<time>{when(r.createdAt)}</time></header>
+        <li key={r.id} className={`is-${r.side}`}><header><b>{r.side === 'employer' ? W('کارفرما') : W('مشاور طراح')}</b> {r.authorName}<time>{when(r.createdAt)}</time></header>
           {r.answerAct && <em>{ANSWER[r.answerAct].fa}</em>}{r.body && <Txt t={r.body} />}{r.filePath && <button type="button" className="rv-link" onClick={() => void openFile(r.filePath!)}><Paperclip size={12} aria-hidden /> {r.fileName || 'پیوست'}</button>}</li>))}</ol>}
       {c.status === 'waived' && <p className="rv-note"><ShieldCheck size={13} aria-hidden /> عبور با مجوز: {c.waiveReason}</p>}
       {expert && c.status === 'answered' && (gaps.length > 0 || check) && <div className="rv-ai"><b>{check === 'none' ? 'راهنما' : check ? 'نظر دستیار دربارهٔ پاسخ' : 'پیش از بستن بررسی کنید'}</b>{check && typeof check === 'object' ? <><p>{check.verdict === 'enough' ? 'پاسخ همهٔ بخش‌های کامنت را پوشش می‌دهد. درستی فنی آن با شماست.' : 'پاسخ به بررسی بیشتر نیاز دارد.'}</p>{check.reasons.map((x) => <p key={x}>• {x}</p>)}</> : <>{check === 'none' && <p>{NO_AI}</p>}{gaps.map((x) => <p key={x}>• {x}</p>)}</>}</div>}
@@ -184,7 +185,7 @@ function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
         {desk && canApprove && c.status === 'draft' && <><B i={EyeOff} t="داخلی بماند" a={() => void act('internal')} />{others.length > 0 && <B i={GitMerge} t="تجمیع با…" a={() => setForm('merge')} />}{c.conflictsWith && p.names.has(c.conflictsWith) ? <B i={Scale} t="رفع تناقض" a={() => void act('conflict')} /> : others.length > 0 && <B i={Scale} t="تناقض با…" a={() => setForm('conflict')} />}</>}
         {desk && canApprove && c.status === 'internal' && <B i={Send} t="در فهرست ارسال" a={() => void act('restore')} />}
         {desk && (c.status === 'merged' || c.status === 'dropped') && (canApprove || mine) && <B i={RotateCcw} t="بازگرداندن" a={() => void act('restore')} />}
-        {canWrite && isLive(c.status) && <B i={CornerDownLeft} t={c.status === 'answered' ? 'پاسخ تکمیلی' : 'ثبت پاسخ مشاور'} main={!canApprove || c.status !== 'answered'} a={() => setForm('answer')} />}
+        {canWrite && isLive(c.status) && <B i={CornerDownLeft} t={c.status === 'answered' ? 'پاسخ تکمیلی' : W('ثبت پاسخ مشاور')} main={!canApprove || c.status !== 'answered'} a={() => setForm('answer')} />}
         {(canApprove || (expert && mine)) && c.status === 'answered' && <><B i={Check} t="تأیید و بستن" main a={() => void act('close')} /><B i={RotateCcw} t="برگشت برای اصلاح" danger a={() => setForm('reopen')} /></>}
         {expert && c.status === 'answered' && !check && <B i={Sparkles} t="سنجش پاسخ" a={() => void weigh()} />}
         {(canApprove || (expert && mine)) && !c.mandatory && (c.status === 'open' || c.status === 'reopened') && <B i={Check} t="بستن بدون پاسخ" a={() => setForm('close')} />}
@@ -193,17 +194,17 @@ function Open({ c, rs, ...p }: PanelProps & { c: BdComment; rs: BdComment[] }) {
         {p.onPlace && c.cycleId !== p.cycleId && c.page && c.sentAt && <B i={LocateFixed} t={p.placeHere.has(c.id) ? 'محل دیگر در این ویرایش' : 'محل در این ویرایش'} a={() => p.onPlace!(c)} />}
         {(c.sentAt ? expert || canWrite : expert) && <B i={CornerDownLeft} t="یادداشت" a={() => setForm('remark')} />}
       </div>}
-      {(form === 'merge' || form === 'conflict') && <div className="rv-form"><b>{form === 'merge' ? 'این نظر در کدام نظر تجمیع شود؟' : 'با کدام نظر متناقض است؟'}</b><p>{form === 'merge' ? 'متن و نام ثبت‌کنندهٔ این نظر محفوظ می‌ماند و فقط نظر مقصد برای مشاور ارسال می‌شود.' : 'تا رفع تناقض، مجموعهٔ کامنت‌ها برای مشاور ارسال نمی‌شود.'}</p>{others.map((o) => <button key={o.id} type="button" className="rv-pick" disabled={busy} onClick={() => void act(form, '', { with: o.id })}><span className="rv-num" style={{ ['--c' as string]: STATUS.draft.color }}>{p.names.get(o.id)}</span><span dir={dirOf(o.body)}>{o.body}</span></button>)}<button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => setForm('')}>انصراف</button></div>}
+      {(form === 'merge' || form === 'conflict') && <div className="rv-form"><b>{form === 'merge' ? 'این نظر در کدام نظر تجمیع شود؟' : 'با کدام نظر متناقض است؟'}</b><p>{form === 'merge' ? W('متن و نام ثبت‌کنندهٔ این نظر محفوظ می‌ماند و فقط نظر مقصد برای مشاور ارسال می‌شود.') : W('تا رفع تناقض، مجموعهٔ کامنت‌ها برای مشاور ارسال نمی‌شود.')}</p>{others.map((o) => <button key={o.id} type="button" className="rv-pick" disabled={busy} onClick={() => void act(form, '', { with: o.id })}><span className="rv-num" style={{ ['--c' as string]: STATUS.draft.color }}>{p.names.get(o.id)}</span><span dir={dirOf(o.body)}>{o.body}</span></button>)}<button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => setForm('')}>انصراف</button></div>}
       {form && form !== 'merge' && form !== 'conflict' && <Say key={form} kind={form} projectId={p.projectId} busy={busy} onSend={(note, extra) => act(form, note, extra)} onCancel={() => setForm('')} />}
       {err && <p className="rv-err" role="alert">{err}</p>}
       <Trail id={c.id} stamp={`${c.status}${rs.length}${c.body.length}`} names={p.names} />
     </div>
   )
 }
-const SAY: Record<'answer' | 'reopen' | 'waive' | 'remark' | 'close', { title: string; hint: string; go: string }> = {
+const SAY: Record<'answer' | 'reopen' | 'waive' | 'remark' | 'close', { title: string; hint: string; go: string }> = WT({
   answer: { title: 'پاسخ مشاور طراح', hint: 'توضیح فنی، فارسی یا انگلیسی…', go: 'ثبت پاسخ' }, reopen: { title: 'چه چیزی باید اصلاح شود؟', hint: 'دلیل برگشت…', go: 'برگشت برای اصلاح' },
   waive: { title: 'عبور از کامنت الزامی با مجوز', hint: 'دلیل فنی و مستند تصمیم (صورت‌جلسه، نامه…)', go: 'ثبت مجوز' }, remark: { title: 'یادداشت', hint: 'یادداشت…', go: 'ثبت' }, close: { title: 'بستن بدون پاسخ مشاور', hint: 'دلیل بستن…', go: 'بستن کامنت' },
-}
+})
 function Say({ kind, projectId, busy, onSend, onCancel }: { kind: keyof typeof SAY; projectId: string; busy: boolean; onSend: (note: string, extra: Record<string, unknown>) => Promise<boolean>; onCancel: () => void }) {
   const upload = useBdStore((s) => s.upload)
   const [t, setT] = useState(''), [ans, setAns] = useState<Answer | ''>(''), [file, setFile] = useState<File | null>(null), [err, setErr] = useState(''), [up, setUp] = useState(false)
@@ -227,7 +228,7 @@ function Say({ kind, projectId, busy, onSend, onCancel }: { kind: keyof typeof S
 /** the steps of one comment, read when it is opened */
 function Trail({ id, stamp, names }: { id: string; stamp: string; names: Map<string, string> }) {
   const [open, setOpen] = useState(false), [rows, setRows] = useState<{ id: number; at: string; name: string; act: string; note: string; was: { body?: string } | null }[] | null>(null)
-  useEffect(() => { if (open) void supabase.from('ex_bd_comment_log').select('id,at,name,act,note,was').eq('comment_id', id).order('id', { ascending: false }).then(({ data }) => setRows((data ?? []) as typeof rows)) }, [open, id, stamp])
+  useEffect(() => { if (open) void supabase.from(T('ex_bd_comment_log')).select('id,at,name,act,note,was').eq('comment_id', id).order('id', { ascending: false }).then(({ data }) => setRows((data ?? []) as typeof rows)) }, [open, id, stamp])
   return (
     <details className="rv-trail" onToggle={(e) => setOpen(e.currentTarget.open)}><summary><History size={12} aria-hidden /> تاریخچه</summary>
       {!rows ? <p>در حال خواندن…</p> : !rows.length ? <p>این کامنت پیش از راه‌اندازی تاریخچه ثبت شده است.</p> : <ul>{rows.map((r) => <li key={r.id}><b>{DOC_ACT[r.act] ?? r.act}</b> {r.name} <time>{when(r.at)}</time>{r.act === 'merge' ? <span>در نظر {names.get(r.note) ?? '—'}</span> : r.note && r.act === 'plan' ? <span>{r.note}</span> : null}{r.was?.body && <span dir={dirOf(r.was.body)}>متن پیشین: {r.was.body}</span>}</li>)}</ul>}

@@ -16,6 +16,7 @@ import { ATTACH, countsOf, suggestBody, suggestSubject, type AttachKind, type Bd
 import type { OutCtx } from './outputs'
 import { byPlace, isOfficial, STATUS } from './reviewCore'
 import type { OutLang } from './sheet'
+import { W } from '../words'
 
 const LANGS: [OutLang, string][] = [['fa', 'فارسی'], ['en', 'انگلیسی'], ['both', 'دوزبانه']]
 export const LangSeg = ({ v, on }: { v: OutLang; on: (l: OutLang) => void }) => <div className="rv-seg" role="radiogroup" aria-label="زبان خروجی">{LANGS.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={v === k} onClick={() => on(k)}>{l}</button>)}</div>
@@ -70,7 +71,7 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
   const [l, setL] = useState<BdLetter>(() => {
     if (letter) return letter
     const ids = pool.map((c) => c.id), f = factsFor(ids, null)
-    return { id: '', cycleId: ctx.cycle.id, docId: ctx.doc.id, lang: 'fa', letterNo: '', letterDate: ctx.today, recipient: contract?.consultant ? `شرکت محترم ${contract.consultant}` : 'مشاور محترم طراح', subject: suggestSubject('fa', f), body: suggestBody('fa', f), signerName: me, signerTitle: routing.myTitle, replyBy: null, commentIds: ids, attachments: [{ kind: 'marked' }, { kind: 'sheet' }], status: 'draft', filePath: null, fileName: null, createdAt: '', issuedAt: null, log: [] }
+    return { id: '', cycleId: ctx.cycle.id, docId: ctx.doc.id, lang: 'fa', letterNo: '', letterDate: ctx.today, recipient: contract?.consultant ? `شرکت محترم ${contract.consultant}` : W('مشاور محترم طراح'), subject: suggestSubject('fa', f), body: suggestBody('fa', f), signerName: me, signerTitle: routing.myTitle, replyBy: null, commentIds: ids, attachments: [{ kind: 'marked' }, { kind: 'sheet' }], status: 'draft', filePath: null, fileName: null, createdAt: '', issuedAt: null, log: [] }
   })
   // the text follows the choices until someone writes in it
   const [own, setOwn] = useState(!!letter), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [id, setId] = useState(letter?.id ?? ''), [offer, setOffer] = useState('')
@@ -82,7 +83,7 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
   const save = async () => { const r = await cstep('ex_bd_letter_save', { p_cycle: ctx.cycle.id, p_id: id || null, p: { lang: l.lang, letter_no: l.letterNo, letter_date: l.letterDate || null, recipient: l.recipient, subject: l.subject, body: l.body, signer_name: l.signerName, signer_title: l.signerTitle, reply_by: l.replyBy || null, comment_ids: l.commentIds, attachments: l.attachments } }); if ('error' in r) throw new Error(r.error); setId(r.data as string); return r.data as string }
   const model = async () => { const o = await outs(); return { o, m: o.letterModel(l, ctx, chosen) } }
   const issue = () => guard('issue', async () => {
-    if (!window.confirm(`نامهٔ ${l.letterNo} صادر شود؟ پس از صدور، متن آن قفل می‌شود و مشاور طراح آن را می‌بیند.`)) return
+    if (!window.confirm(W`نامهٔ ${l.letterNo} صادر شود؟ پس از صدور، متن آن قفل می‌شود و مشاور طراح آن را می‌بیند.`)) return
     const mine = l.signerName.trim() === me ? await loadMySignature() : null
     if (!mine && !window.confirm(l.signerName.trim() === me ? 'نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟' : 'امضاکننده شخص دیگری است؛ امضای تصویری فقط با صدور توسط خود او درج می‌شود و جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
     const lid = await save(), { o, m } = await model(); m.sign = mine

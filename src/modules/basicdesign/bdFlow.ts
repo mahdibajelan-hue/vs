@@ -6,12 +6,13 @@
 import type { Answer, CStatus, Geom, Kind, Priority, Shape } from './review/reviewCore'
 import type { Lang } from './review/faText'
 import type { EngCycleResult, EngCycleRow, EngDocRow } from '../execution/epcTypes'
+import { WT } from './words'
 
 export interface LogEntry { at: string; name: string; act: string; note: string }
-export const ACT_FA: Record<string, string> = {
+export const ACT_FA: Record<string, string> = WT({
   submit: 'ارسال برای تأیید', withdraw: 'پس گرفتن', approve: 'تأیید', return: 'برگشت برای اصلاح', revise: 'شروع بازنگری',
   issue: 'صدور', receive: 'تأیید دریافت', refuse: 'نپذیرفتن', review: 'ثبت نهایی وضعیت مدارک', propose: 'ورود وضعیت (منتظر تأیید کارفرما)', undo: 'برداشتن وضعیت مدرک',
-}
+})
 // ── the list
 export type ListStatus = 'draft' | 'submitted' | 'approved' | 'returned'
 export interface ListItem { docId: string; docNo: string; title: string; discipline: string; weight: number }
@@ -47,7 +48,7 @@ export function rowsOf(id: string, docs: EngDocRow[]): TrRow[] {
   return docs.flatMap((doc) => doc.cycles.filter((c) => c.transmittalId === id).map((cycle) => ({ doc, cycle }))).sort((a, b) => (a.doc.docNo < b.doc.docNo ? -1 : 1))
 }
 export type TrState = 'waiting' | 'review' | 'closed' | 'refused' | 'withdrawn'
-export const TR_STATE_FA: Record<TrState, string> = { waiting: 'منتظر تأیید دریافت', review: 'در بررسی کارفرما', closed: 'تعیین وضعیت شد', refused: 'پذیرفته نشد', withdrawn: 'پس گرفته شد' }
+export const TR_STATE_FA: Record<TrState, string> = WT({ waiting: 'منتظر تأیید دریافت', review: 'در بررسی کارفرما', closed: 'تعیین وضعیت شد', refused: 'پذیرفته نشد', withdrawn: 'پس گرفته شد' })
 export const TR_STATE_COLOR: Record<TrState, string> = { waiting: '#d97706', review: '#0284c7', closed: '#16a34a', refused: '#dc2626', withdrawn: '#64748b' }
 export function trState(t: BdTransmittal, rows: TrRow[]): TrState {
   if (t.status === 'refused' || t.status === 'withdrawn') return t.status

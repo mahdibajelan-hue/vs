@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Loader2, Save, X } from 'lucide-react'
 import { fa } from '../execution/components/common'
 import type { EngDocRow } from '../execution/epcTypes'
+import { discOf } from './BdWorkList'
 import { useBdStore } from './useBdStore'
 import { approvedCycle, likelySeq, sourceNow, stateOf } from './validityCore'
 import './basicdesign.css'
@@ -15,10 +16,11 @@ export function BasisDialog({ doc, docs, change, onChange, onClose }: { doc: Eng
   const [rows, setRows] = useState<Row[]>(() => v.links.filter((l) => l.docId === doc.id).map((l) => ({ sourceDoc: l.sourceDoc, sourceId: l.sourceId, seq: l.seq, rev: l.rev, topic: l.topic, fixed: frozen })))
   const [none, setNone] = useState(v.basis.has(doc.id) && !rows.length), [q, setQ] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
-  const has = new Set(rows.map((r) => r.sourceDoc ?? r.sourceId)), qn = q.trim().toLowerCase()
-  const found = qn.length < 2 ? [] : [...docs.filter((d) => d.id !== doc.id && d.status !== 'superseded' && !has.has(d.id) && `${d.docNo} ${d.title}`.toLowerCase().includes(qn)).slice(0, 8), ...v.sources.filter((s) => !has.has(s.id) && s.title.toLowerCase().includes(qn)).slice(0, 4)]
+  // the whole register to tick from; the search and the discipline only shorten it
+  const has = new Set(rows.map((r) => r.sourceDoc ?? r.sourceId)), qn = q.trim().toLowerCase(), pool = useMemo(() => docs.filter((d) => d.id !== doc.id && d.status !== 'superseded').sort((a, b) => a.docNo.localeCompare(b.docNo)), [docs, doc.id]), [disc, setDisc] = useState('')
+  const found: (EngDocRow | (typeof v.sources)[number])[] = [...(disc ? [] : v.sources.filter((s) => !qn || s.title.toLowerCase().includes(qn))), ...pool.filter((d) => (!disc || discOf(d) === disc) && (!qn || `${d.docNo} ${d.title}`.toLowerCase().includes(qn)))]
   const add = (x: (typeof found)[number]) => {
-    setQ(''); setNone(false)
+    setNone(false)
     if (!('docNo' in x)) { setRows([...rows, { sourceDoc: null, sourceId: x.id, seq: x.ver, rev: x.rev, topic: '', fixed: false }]); return }
     const now = approvedCycle(x), seq = frozen ? likelySeq(doc, x) : now?.seq ?? likelySeq(doc, x)
     setRows([...rows, { sourceDoc: x.id, sourceId: null, seq, rev: x.cycles.find((c) => c.seq === seq)?.rev ?? '', topic: '', fixed: false }])
@@ -41,8 +43,11 @@ export function BasisDialog({ doc, docs, change, onChange, onClose }: { doc: Eng
               <td className="a"><button type="button" aria-label={`حذف ${name(r)}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}><X size={14} /></button></td></tr>) })}</tbody></table></div>}
         {old.length > 0 && !frozen && <p className="bd-note">{fa(old.length)} مرجع ویرایش تأییدشدهٔ تازه‌تری دارد: {old.map((x) => `${name(x.r)} Rev ${x.now!.rev}`).join('، ')}. <button type="button" className="im-btn im-btn-sm" onClick={refresh}>مدرک با ویرایش‌های تازه هماهنگ است</button></p>}
         {unsent.length > 0 && <p className="bd-note is-bad">{unsent.map(name).join('، ')} هنوز ارسال نشده است و نمی‌تواند مبنا باشد.</p>}
-        <div className="bd-find"><label className="ex-lab">افزودن مرجع<input dir="auto" value={q} placeholder="شماره یا عنوان مدرک، یا نام مرجع بیرونی" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (found[0]) add(found[0]) } }} /></label>
-          {found.length > 0 && <ul>{found.map((x) => <li key={x.id}><button type="button" onClick={() => add(x)}>{'docNo' in x ? <><bdi>{x.docNo}</bdi> <span>{x.title}</span></> : <><b>{x.title}</b> <span>مرجع بیرونی</span></>}</button></li>)}</ul>}{qn.length > 1 && !found.length && <small className="sub">موردی پیدا نشد. مرجع بیرونی را در «اعتبار فنی» ثبت کنید.</small>}</div>
+        <div className="bd-wl bd-pick">
+          <div className="bd-wl-bar"><b>انتخاب از فهرست مدارک</b><div className="bd-wl-f"><select value={disc} aria-label="رشته" onChange={(e) => setDisc(e.target.value)}><option value="">همهٔ رشته‌ها</option>{[...new Set(pool.map(discOf))].sort().map((x) => <option key={x}>{x}</option>)}</select><input dir="auto" value={q} placeholder="جست‌وجو (اختیاری)" aria-label="جست‌وجوی مرجع" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} /></div></div>
+          <div className="bd-wl-wrap"><table className="bd-wl-t"><thead><tr><th className="k" /><th>شماره</th><th className="w">عنوان</th><th className="h">رشته</th><th>Rev</th></tr></thead><tbody>{found.map((x) => { const d = 'docNo' in x ? x : null, on = has.has(x.id), name = d ? d.docNo : 'مرجع بیرونی', title = 'docNo' in x ? x.title : x.title, sent = !d || d.cycles.some((c) => c.result !== 'withdrawn'); return (
+            <tr key={x.id} className={on ? 'is-on' : undefined}><td className="k"><input type="checkbox" checked={on} disabled={!on && !sent} aria-label={`${on ? 'حذف' : 'افزودن'} ${d ? d.docNo : title}`} onChange={() => (on ? setRows(rows.filter((r) => (r.sourceDoc ?? r.sourceId) !== x.id)) : add(x))} /></td><td className={d ? 'code' : undefined} dir={d ? 'ltr' : undefined}>{name}</td><td className="w" title={title}>{title}</td><td className="h">{d ? discOf(d) : '—'}</td><td>{'docNo' in x ? approvedCycle(x)?.rev ?? [...x.cycles].reverse().find((c) => c.result !== 'withdrawn')?.rev ?? <small>ارسال نشده</small> : x.rev || '—'}</td></tr>) })}</tbody></table>
+            {!found.length && <p className="bd-wl-none">موردی با این فیلتر نیست. مرجع بیرونی را در «اعتبار فنی» ثبت کنید.</p>}</div></div>
         {!rows.length && <label className="bd-check"><input type="checkbox" checked={none} onChange={(e) => setNone(e.target.checked)} /> این مدرک مرجع ندارد (خود مدرک مبناست)</label>}
         {onChange && <label className="ex-lab">در این ویرایش چه چیزی تغییر کرده است؟ (لازم)<input dir="auto" maxLength={1000} value={change ?? ''} placeholder="مثلاً ضخامت جدار از ۱۷٫۵ به ۱۹٫۱ میلی‌متر" onChange={(e) => onChange(e.target.value)} /></label>}
         {err && <p className="ex-bad" role="alert" style={{ margin: 0 }}>{err}</p>}

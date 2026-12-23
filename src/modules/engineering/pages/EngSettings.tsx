@@ -47,11 +47,11 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
 
   return (
     <div style={{ display: 'grid', gap: 12, maxWidth: 900 }}>
-      {basic && <BdModeCard projectId={projectId} can={can} />}
-      {basic && <DaysCard projectId={projectId} can={can} />}
-      {basic && <RoutingCard projectId={projectId} />}
+      <BdModeCard projectId={projectId} can={can} />
+      <DaysCard projectId={projectId} can={can} />
+      <RoutingCard projectId={projectId} />
       {basic && <SignFlowCard projectId={projectId} />}
-      {basic && <LibraryCard projectId={projectId} />}
+      <LibraryCard projectId={projectId} />
       {basic ? <div className="im-card" style={{ padding: 16 }}><p className="im-helper" style={{ margin: 0 }}>وزن مراحل مدرک و مبلغ کل طراحی پایه، شرایط قرارداد مشاور طراح است و در بخش «قرارداد» وارد می‌شود. پیشرفت و صورت‌وضعیت هر دو با همان درصدها محاسبه می‌شوند.</p></div> : <div className="im-card" style={{ padding: 16, display: 'grid', gap: 12 }}>
         <h2 style={{ fontSize: 16, fontWeight: 900, margin: 0 }}><Scale size={17} style={{ display: 'inline', verticalAlign: -3 }} /> وزن مراحل گردش مدرک در پیشرفت</h2>
         <p className="im-helper" style={{ margin: 0, lineHeight: 1.9 }}>
@@ -78,15 +78,6 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
           </div>
         ) : <p className="im-helper" style={{ margin: 0 }}>تغییر وزن مراحل با مدیر پروژه یا کسی است که اجازهٔ پیکربندی پروژه را دارد.</p>}
         {msg && <p className={msg.ok ? 'im-helper' : 'ex-bad'} style={{ margin: 0, color: msg.ok ? '#16a34a' : undefined }}>{msg.text}</p>}
-      </div>}
-
-      {!basic && <div className="im-card" style={{ padding: 16, display: 'grid', gap: 10 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 900, margin: 0 }}>مهلت‌ها در گزارش‌های مهندسی</h2>
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          <label className="ex-lab">مهلت بررسی مشاور (روز)<input type="number" min={0} disabled={!can} defaultValue={settings.engConsultantDays ?? 15} key={`c${settings.engConsultantDays ?? 15}`} style={{ width: 90 }} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (can && Number.isFinite(v) && v >= 0 && v !== (settings.engConsultantDays ?? 15)) void ex.saveSettings(projectId, { engConsultantDays: v }) }} /></label>
-          <label className="ex-lab">مهلت رفع کامنت پیمانکار (روز)<input type="number" min={0} disabled={!can} defaultValue={settings.engCommentDays ?? 15} key={`k${settings.engCommentDays ?? 15}`} style={{ width: 90 }} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (can && Number.isFinite(v) && v >= 0 && v !== (settings.engCommentDays ?? 15)) void ex.saveSettings(projectId, { engCommentDays: v }) }} /></label>
-        </div>
-        <p className="im-helper" style={{ margin: 0 }}>مدرکی که بیش از این مدت نزد مشاور بماند، یا پاسخ کامنت‌دار، ردشده یا تأیید با ملاحظاتِ آن بیش از این مدت بدون ارسال دوباره بماند، در گزارش‌های «معوق نزد مشاور» و «رفع کامنت معوق» می‌آید.</p>
       </div>}
 
       {!basic && <div className="im-card" style={{ padding: 16, display: 'grid', gap: 8 }}>

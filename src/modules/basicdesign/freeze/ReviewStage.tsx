@@ -12,6 +12,7 @@ import { Section } from '../../finance/components/fn'
 import { Dlg, Dot, refuse } from './bits'
 import { ORIGIN_FA, OUTCOME_FA, type FreezeData, type Outcome, type Point, type Review } from './freezeCore'
 import { useFreezeStore } from './useFreezeStore'
+import { T, W, WT } from '../words'
 
 type P = { projectId: string; data: FreezeData; docs: EngDocRow[]; byId: Map<string, EngDocRow>; today: string }
 interface Choices { minutes: { id: string; code: string; title: string; held_on: string; status: string }[]; people: { user_id: string; name: string; position: string }[] }
@@ -23,7 +24,7 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZ
 export function ReviewStage(p: P) {
   const { data, projectId } = p, [dlg, setDlg] = useState<'plan' | 'link' | 'point' | null>(null), [target, setTarget] = useState<string | null>(null), [ch, setCh] = useState<Choices | null>(null), [err, setErr] = useState('')
   const run = useFreezeStore((s) => s.run)
-  useEffect(() => { if (!data.head) return; let live = true; void supabase.rpc('ex_bd_review_choices', { p_project: projectId }).then(({ data: x }) => { if (live && x) setCh(x as Choices) }); return () => { live = false } }, [data.head, data.reviews, projectId])
+  useEffect(() => { if (!data.head) return; let live = true; void supabase.rpc(T('ex_bd_review_choices'), { p_project: projectId }).then(({ data: x }) => { if (live && x) setCh(x as Choices) }); return () => { live = false } }, [data.head, data.reviews, projectId])
   const drop = async (r: Review) => { if (!window.confirm(`پیوند «${r.title}» با تثبیت طراحی حذف شود؟ خود جلسه و صورت‌جلسه می‌ماند.`)) return; setErr(refuse(await run('ex_bd_review_link', { p_project: projectId, p_minutes: null, p_review: r.id })) ?? '') }
   return (
     <>
@@ -45,7 +46,7 @@ export function ReviewStage(p: P) {
 
 function PlanDialog({ projectId, data, byId, people, onClose }: P & { people: Choices['people']; onClose: () => void }) {
   const run = useFreezeStore((s) => s.run), me = useAuthStore((s) => s.profile?.id), open = data.points.filter((x) => x.status !== 'settled')
-  const [f, setF] = useState({ title: 'جلسهٔ بازبینی طراحی پایه (Design Review)', day: '', from: '09:00', to: '12:00', location: '', agenda: ['مرور پاسخ بهره‌بردار به مدارک طراحی پایه', ...open.slice(0, 40).map((x) => `نظر ${fa(x.no)}${x.doc_id ? ` (${byId.get(x.doc_id)?.docNo ?? ''})` : ''}: ${x.body.slice(0, 120)}`), 'جمع‌بندی تحفظات و آمادگی تثبیت طراحی'].join('\n') }), [who, setWho] = useState<Set<string>>(new Set()), [guests, setGuests] = useState<{ name: string; phone: string; org: string }[]>([])
+  const [f, setF] = useState({ title: W('جلسهٔ بازبینی طراحی پایه (Design Review)'), day: '', from: '09:00', to: '12:00', location: '', agenda: [W('مرور پاسخ بهره‌بردار به مدارک طراحی پایه'), ...open.slice(0, 40).map((x) => `نظر ${fa(x.no)}${x.doc_id ? ` (${byId.get(x.doc_id)?.docNo ?? ''})` : ''}: ${x.body.slice(0, 120)}`), 'جمع‌بندی تحفظات و آمادگی تثبیت طراحی'].join('\n') }), [who, setWho] = useState<Set<string>>(new Set()), [guests, setGuests] = useState<{ name: string; phone: string; org: string }[]>([])
   const at = (t: string) => `${f.day}T${t}:00+03:30`
   const send = async () => refuse(await run('ex_bd_review_plan', { p_project: projectId, p: { title: f.title, starts_at: at(f.from), ends_at: at(f.to), location: f.location, agenda: f.agenda, invitees: [...people.filter((x) => who.has(x.user_id)).map((x) => ({ user_id: x.user_id, name: x.name, position: x.position })), ...guests.filter((g) => g.name.trim())] } }))
   return (
@@ -69,7 +70,7 @@ function PointDialog({ projectId, data, docs, onClose }: P & { onClose: () => vo
     <Dlg title="ثبت نظر ذی‌نفع یا جلسه" sub="نظر بهره‌بردار دربارهٔ مدارک ارسال‌شده در مرحلهٔ «نظر بهره‌بردار» ثبت می‌شود." onClose={onClose} action="ثبت نظر" disabled={f.body.trim().length < 3 || !f.by.trim()} onSubmit={async () => refuse(await run('ex_bd_point_save', { p_project: projectId, p: { doc_id: f.doc || null, body: f.body, kind: f.kind, by_name: f.by, review_id: f.review || null } }))}>
       <label className="ex-lab">متن نظر<textarea dir="auto" rows={3} autoFocus className="fz-text" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></label>
       <div className="bd-row"><label className="ex-lab" style={{ flex: '1 1 200px' }}>اعلام‌کننده<input dir="auto" value={f.by} placeholder="نام و سازمان" onChange={(e) => setF({ ...f, by: e.target.value })} /></label><label className="ex-lab">نوع<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="comment">نظر</option><option value="reservation">تحفظ</option></select></label></div>
-      <div className="bd-row"><label className="ex-lab" style={{ flex: '1 1 220px' }}>مدرک<select value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })}><option value="">کل طراحی پایه</option>{docs.map((d) => <option key={d.id} value={d.id}>{d.docNo} — {d.title}</option>)}</select></label>
+      <div className="bd-row"><label className="ex-lab" style={{ flex: '1 1 220px' }}>مدرک<select value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })}><option value="">{W('کل طراحی پایه')}</option>{docs.map((d) => <option key={d.id} value={d.id}>{d.docNo} — {d.title}</option>)}</select></label>
         <label className="ex-lab" style={{ flex: '1 1 200px' }}>جلسه<select value={f.review} onChange={(e) => setF({ ...f, review: e.target.value })}><option value="">بیرون از جلسه</option>{data.reviews.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label></div>
     </Dlg>)
 }
@@ -85,7 +86,7 @@ function Points({ data, byId, today, people, onNew }: P & { people: Choices['peo
         <ul className="fz-points">{shown.map((x) => { const d = x.doc_id ? byId.get(x.doc_id) : null; return (
           <li key={x.id} data-rec={x.id}>
             <div className="fz-pno"><b>{fa(x.no)}</b><Dot c={ST[x.status][1]}>{ST[x.status][0]}</Dot></div>
-            <div className="fz-pb"><p className="fz-src">{d ? <bdi title={d.title}>{d.docNo} Rev {x.rev}</bdi> : 'کل طراحی پایه'} · {ORIGIN_FA[x.origin]}: {x.by_name}{x.kind === 'reservation' && <em>تحفظ</em>}</p>
+            <div className="fz-pb"><p className="fz-src">{d ? <bdi title={d.title}>{d.docNo} Rev {x.rev}</bdi> : W('کل طراحی پایه')} · {ORIGIN_FA[x.origin]}: {x.by_name}{x.kind === 'reservation' && <em>تحفظ</em>}</p>
               <p className="fz-q">{x.body}</p>
               {x.answer && <p><b>پاسخ {x.answer_name}:</b> {x.answer}</p>}
               {x.status === 'settled' && x.outcome && <p><b>{OUTCOME_FA[x.outcome]}.</b> {x.decision} <small>{x.decided_name}، {x.decided_at && jalaliText(x.decided_at.slice(0, 10))}{x.review_id && `، مستند به ${data.reviews.find((r) => r.id === x.review_id)?.code ?? 'جلسهٔ بازبینی'}`}</small></p>}
@@ -98,7 +99,7 @@ function Points({ data, byId, today, people, onNew }: P & { people: Choices['peo
       {act && <PointAct {...act} data={data} doc={act.p.doc_id ? byId.get(act.p.doc_id) : undefined} people={people} onClose={() => setAct(null)} />}
     </Section>)
 }
-const HINT: Record<Outcome, string> = { clarified: 'پاسخ مشاور کافی است و مدرک تغییر نمی‌کند.', apply: 'مدرک برای ویرایش تازه باز می‌شود و پیش از تثبیت باید دوباره تأیید شود.', reserved: 'متن تحفظ و این تصمیم در گواهی تثبیت چاپ می‌شود.', rejected: 'برای نظر بهره‌بردار باید به صورت‌جلسهٔ نهایی مستند باشد.' }
+const HINT: Record<Outcome, string> = WT({ clarified: 'پاسخ مشاور کافی است و مدرک تغییر نمی‌کند.', apply: 'مدرک برای ویرایش تازه باز می‌شود و پیش از تثبیت باید دوباره تأیید شود.', reserved: 'متن تحفظ و این تصمیم در گواهی تثبیت چاپ می‌شود.', rejected: 'برای نظر بهره‌بردار باید به صورت‌جلسهٔ نهایی مستند باشد.' })
 function PointAct({ p, kind, data, doc, people, onClose }: { p: Point; kind: 'owner' | 'answer' | 'settle' | 'reopen'; data: FreezeData; doc?: EngDocRow; people: Choices['people']; onClose: () => void }) {
   const run = useFreezeStore((s) => s.run), final = data.reviews.filter((r) => r.status === 'final'), [t, setT] = useState(''), [o, setO] = useState<Outcome | ''>(p.kind === 'reservation' ? 'reserved' : ''), [rv, setRv] = useState(p.review_id ?? ''), [who, setWho] = useState(p.owner_id ?? ''), [due, setDue] = useState(p.due_on ?? '')
   const T = { owner: 'مسئول رفع نظر', answer: 'پاسخ به نظر', settle: 'تصمیم دربارهٔ نظر', reopen: 'بازگشایی نظر' }[kind], must = o === 'rejected' && p.origin === 'operator'

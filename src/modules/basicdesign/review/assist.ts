@@ -2,6 +2,7 @@
 import type { BdComment } from '../bdFlow'
 import { cleanFa } from './faText'
 import { ANSWER, boundsOf, isDone, isLive, KIND } from './reviewCore'
+import { W } from '../words'
 
 const STOP = new Set('از به در با را که و یا این آن برای است شود شوند باید می های ها هر بر تا the a an of to in on for and or is are be shall should must please with by as at it this that'.split(' '))
 export const wordsOf = (t: string) => cleanFa(t).toLowerCase().replace(/\u200c/g, ' ').replace(/[^\p{L}\p{N}./-]+/gu, ' ').split(' ').map((w) => w.replace(/^[./-]+|[./-]+$/g, '')).filter((w) => w.length > 1 && !STOP.has(w))
@@ -29,7 +30,7 @@ export function vagueWhy(body: string, placed: boolean): string | null {
   if (w.length < 3) return 'متن کوتاه است؛ بنویسید چه چیزی و چگونه اصلاح شود.'
   if (/^(اصلاح|بررسی|بازنگری|چک|کنترل) (شود|گردد|کنید)[.!؟]*$|^(check|revise|correct|clarify)[.!?]*$/i.test(t)) return 'مشخص نیست چه چیزی باید اصلاح شود.'
   if (/(مناسب نیست|درست نیست|مشکل دارد|ایراد دارد|not (ok|correct|acceptable))[.!؟]*$/i.test(t) && w.length < 8) return 'دلیل ایراد یا اقدام موردنظر را هم بنویسید.'
-  if (!placed && !tagsOf(t).size && w.length < 7) return 'نه محل روی مدرک دارد و نه تگ یا شمارهٔ مشخص؛ مشاور ممکن است مورد را پیدا نکند.'
+  if (!placed && !tagsOf(t).size && w.length < 7) return W('نه محل روی مدرک دارد و نه تگ یا شمارهٔ مشخص؛ مشاور ممکن است مورد را پیدا نکند.')
   return null
 }
 /** why an answer probably needs another look before the comment is closed */
@@ -37,7 +38,7 @@ export function answerGaps(c: BdComment, replies: BdComment[]): string[] {
   const last = [...replies].reverse().find((r) => r.side === 'designer'); if (!last || !last.answerAct) return []
   const out: string[] = [], n = wordsOf(last.body).length
   if (last.answerAct === 'fixed' && c.kind === 'calc' && !last.filePath && n < 6) out.push('محاسبه یا مستندی خواسته شده، ولی پیوست یا ارجاعی در پاسخ نیست.')
-  if (last.answerAct === 'fixed' && n === 0) out.push('مشاور فقط «اصلاح شد» را انتخاب کرده و محل اصلاح را ننوشته است؛ با ویرایش تازه مقایسه کنید.')
+  if (last.answerAct === 'fixed' && n === 0) out.push(W('مشاور فقط «اصلاح شد» را انتخاب کرده و محل اصلاح را ننوشته است؛ با ویرایش تازه مقایسه کنید.'))
   if (last.answerAct === 'not_fixed' && n < 6) out.push('دلیل فنی کوتاه است و ممکن است کافی نباشد.')
   if (last.answerAct === 'next_rev') out.push('اصلاح به ویرایش بعد موکول شده است؛ تا دیدن آن، بستن کامنت زود است.')
   if (last.answerAct === 'decision') out.push('این مورد نیازمند تصمیم یا جلسه است و هنوز حل نشده است.')
@@ -53,10 +54,10 @@ export function roundSummary(o: { docNo: string; title: string; rev: string; res
   const late = live.filter((c) => c.status !== 'answered' && c.dueOn && c.dueOn < o.today), kinds = top(all.map((c) => c.kind), 2), disc = top(all.map((c) => c.discipline).filter(Boolean), 2), acts = top(roots.map((c) => c.answerAct).filter((x) => x != null), 2)
   return [
     `مدرک ${o.docNo} «${o.title}» ویرایش ${o.rev}؛ وضعیت: ${o.result}.`,
-    `در مجموع ${fa(all.length)} کامنت ثبت شده است: ${fa(done.length)} بسته، ${fa(live.filter((c) => c.status === 'answered').length)} پاسخ‌داده و منتظر بررسی، ${fa(live.filter((c) => c.status !== 'answered').length)} منتظر پاسخ مشاور${drafts.length ? ` و ${fa(drafts.length)} پیش‌نویس ارسال‌نشده` : ''}.`,
+    W`در مجموع ${fa(all.length)} کامنت ثبت شده است: ${fa(done.length)} بسته، ${fa(live.filter((c) => c.status === 'answered').length)} پاسخ‌داده و منتظر بررسی، ${fa(live.filter((c) => c.status !== 'answered').length)} منتظر پاسخ مشاور${drafts.length ? ` و ${fa(drafts.length)} پیش‌نویس ارسال‌نشده` : ''}.`,
     mand.length ? `${fa(mand.length)} کامنت الزامی هنوز باز است و مانع Approved شدن مدرک می‌شود.` : 'کامنت الزامی بازی نمانده است و از این نظر مانعی برای تأیید نهایی نیست.',
     `بیشترین موضوع: ${kinds.map(([k, n]) => `${KIND[k].fa} (${fa(n)})`).join('، ')}${disc.length ? `؛ تخصص: ${disc.map(([d, n]) => `${d} (${fa(n)})`).join('، ')}` : ''}.`,
-    acts.length ? `پاسخ غالب مشاور: ${acts.map(([a, n]) => `${ANSWER[a!].fa} (${fa(n)})`).join('، ')}.` : '',
+    acts.length ? W`پاسخ غالب مشاور: ${acts.map(([a, n]) => `${ANSWER[a!].fa} (${fa(n)})`).join('، ')}.` : '',
     late.length ? `${fa(late.length)} کامنت از مهلت پاسخ گذشته است.` : '',
   ].filter(Boolean).join('\n')
 }

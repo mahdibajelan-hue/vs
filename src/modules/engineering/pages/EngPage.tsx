@@ -36,42 +36,43 @@ import { useLens } from '../components/LensBar'
 import { ENG_STATUS_LABEL_FA, type EngDocRow } from '../../execution/epcTypes'
 import { todayTehran } from '../../../lib/today'
 import { useEngStream, useRegisterDocs, useStreamDocs, useWords } from '../lib/stream'
+import { W } from '../../basicdesign/words'
+import { useOpinions } from '../../basicdesign/opinions/useOpinions'
 
 const ReviewDesk = lazy(() => import('../../basicdesign/review/ReviewDesk').then((m) => ({ default: m.ReviewDesk })))
 const READY_FA = { ready: 'آماده', ready_with_restrictions: 'آماده با محدودیت', not_ready: 'غیرآماده' } as const
 const READY_TONE = { ready: 'good', ready_with_restrictions: 'warn', not_ready: 'bad' } as const
 const d = (x: string | null) => (x ? jalaliText(x) : '—')
 
-/** Engineering progress & execution readiness. Scope: register, dates, weights, links to activities, readiness and schedule impact — no files, revisions or correspondence. */
+/** Engineering progress & execution readiness. Register, dates, weights, links to activities, readiness and schedule impact, and the circulation of the documents. */
 export function EngPage(p: { projectId: string; sub: string; onGo: (tab: string) => void }) { return <EpcGate><Inner {...p} /></EpcGate> }
-/** the review desk of a basic-design document, over whichever page it was opened from */
+/** the review desk of a document, over whichever page it was opened from */
 function Desk({ projectId, today }: { projectId: string; today: string }) {
   const r = useBdStore((s) => s.review)
   return r && <Suspense fallback={null}><ReviewDesk projectId={projectId} cycleId={r.cycleId} commentId={r.commentId} compare={r.compare} today={today} /></Suspense>
 }
 function Inner(p: { projectId: string; sub: string; onGo: (tab: string) => void }) {
-  const stream = useEngStream()
-  return <><Pages {...p} />{stream === 'basic' && <Desk projectId={p.projectId} today={todayTehran()} />}</>
+  return <><Pages {...p} /><Desk projectId={p.projectId} today={todayTehran()} /></>
 }
 function Pages({ projectId, sub, onGo }: { projectId: string; sub: string; onGo: (tab: string) => void }) {
   const stream = useEngStream()
   const bd = useBdStore()
-  useEffect(() => { if (stream === 'basic') void useBdStore.getState().load(projectId) }, [stream, projectId])
+  useEffect(() => { void useBdStore.getState().load(projectId); if (stream === 'detail') void useOpinions.getState().load(projectId) }, [stream, projectId])
   const epcLoaded = useEpcStore((s) => s.loaded)
   // the amounts are read together with the register: never a contract over a half-loaded list
-  const bdReady = bd.projectId === projectId && bd.loaded && epcLoaded
+  const bdReady = bd.projectId === projectId && bd.stream === stream && bd.loaded && epcLoaded
   // basic design: the stage weights are the ones of the consultant's contract, never those of detailed engineering
   const m = useEpcModel(projectId, stream, stream === 'basic' ? (bdReady && bd.contract?.credits) || DEFAULT_CREDITS : undefined)
   const can = useExecutionStore((s) => s.can(projectId, 'edit_activities'))
+  if (!bdReady) return <div className="im-skeleton" style={{ height: 240 }} />
   if (stream === 'basic') {
-    if (!bdReady) return <div className="im-skeleton" style={{ height: 240 }} />
     if ((sub === 'contract' || sub === 'statements') && bd.error) return <Empty>{bd.error}</Empty>
-    if (sub === 'transmittals') return bd.error ? <Empty>{bd.error}</Empty> : <BdTransmittalsPage projectId={projectId} today={m.today} onList={() => onGo('register')} />
-    if (sub === 'validity') return bd.error ? <Empty>{bd.error}</Empty> : <BdValidityPage projectId={projectId} today={m.today} />
-    if (sub === 'freeze') return bd.error ? <Empty>{bd.error}</Empty> : <BdFreezePage projectId={projectId} today={m.today} onGo={onGo} />
     if (sub === 'contract') return <BdContractPage m={m} projectId={projectId} />
     if (sub === 'statements') return <BdStatementsPage projectId={projectId} today={m.today} onContract={() => onGo('contract')} />
   }
+  if (sub === 'transmittals') return bd.error ? <Empty>{bd.error}</Empty> : <BdTransmittalsPage projectId={projectId} today={m.today} onList={() => onGo('register')} />
+  if (sub === 'validity') return bd.error ? <Empty>{bd.error}</Empty> : <BdValidityPage projectId={projectId} today={m.today} />
+  if (sub === 'freeze') return bd.error ? <Empty>{bd.error}</Empty> : <BdFreezePage projectId={projectId} today={m.today} onGo={onGo} />
   if (sub === 'register') return <Register m={m} projectId={projectId} can={stream === 'basic' ? bd.canWrite : can} />
   if (sub === 'links') return <Links m={m} projectId={projectId} can={can} />
   if (sub === 'impact') return <ImpactView m={m} projectId={projectId} />
@@ -89,7 +90,7 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
   const docs = allDocs.filter((x) => x.projectId === projectId)
   // an approved (or submitted) basic-design list is locked until a new revision of it is opened
   const listState = useBdStore((s) => (s.lists[0] ? s.lists[0].status : 'draft'))
-  const locked = stream === 'basic' && (listState === 'submitted' || listState === 'approved')
+  const locked = (listState === 'submitted' || listState === 'approved')
   const edit = can && !locked
   const [f, setF] = useState(EMPTY)
   const [flt, setFlt] = useState({ disc: '', st: '', phase: '', cat: '', court: '', q: '' })
@@ -128,13 +129,13 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
   }
   return (
     <div style={{ display: 'grid', gap: 12 }}>
-      {stream === 'basic' && <BdListBar projectId={projectId} docs={docs} />}
+      <BdListBar projectId={projectId} docs={docs} />
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className={`im-btn im-btn-sm${panel === 'filter' || nFlt ? ' im-btn-primary' : ''}`} onClick={() => setPanel(panel === 'filter' ? '' : 'filter')}><Search size={13} /> جست‌وجو و فیلتر{nFlt ? ` (${fa(nFlt)})` : ''}</button>
         {edit && <button className={`im-btn im-btn-sm${panel === 'add' ? ' im-btn-primary' : ''}`} onClick={() => setPanel(panel === 'add' ? '' : 'add')}><Plus size={13} /> مدرک جدید</button>}
         {edit && <button className="im-btn im-btn-sm" onClick={() => ref.current?.click()}><Upload size={13} /> ورود از اکسل</button>}
         <button className={`im-btn im-btn-sm${panel === 'amount' ? ' im-btn-primary' : ''}`} onClick={() => setPanel(panel === 'amount' ? '' : 'amount')} title="هزینهٔ هر مدرک = سهم وزن آن از مبلغ کل"><Coins size={13} /> مبلغ کل{total > 0 ? `: ${fa(Math.round(total / 1e6))} م.ر` : ''}</button>
-        <span className="im-helper" style={{ margin: 0, marginInlineStart: 'auto' }} title={stream === 'basic' ? 'مدارک پس از تأیید فهرست توسط کارفرما، با ترانسمیتال برای او ارسال می‌شوند.' : 'این فهرست فقط شناسه، وزن، تاریخ‌ها و وضعیت مدارک را پایش می‌کند؛ فایل‌ها و مکاتبات در سامانهٔ مدیریت مدارک می‌مانند. گردش فقط بین پیمانکار و مشاور نظارت است؛ کارفرما می‌تواند کامنت بگذارد.'}>{fa(shown.length)} مدرک · وزن کل {fa(docs.reduce((a, x) => a + (x.status === 'superseded' ? 0 : x.weight), 0), 1)}</span>
+        <span className="im-helper" style={{ margin: 0, marginInlineStart: 'auto' }} title={W('مدارک پس از تأیید فهرست توسط کارفرما، با ترانسمیتال برای او ارسال می‌شوند.')}>{fa(shown.length)} مدرک · وزن کل {fa(docs.reduce((a, x) => a + (x.status === 'superseded' ? 0 : x.weight), 0), 1)}</span>
       </div>
       {edit && panel === 'add' && <div className="im-card" style={{ padding: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <label className="ex-lab">شناسه *<input value={f.docNo} onChange={(e) => setF({ ...f, docNo: e.target.value })} dir="ltr" style={{ width: 120 }} /></label>

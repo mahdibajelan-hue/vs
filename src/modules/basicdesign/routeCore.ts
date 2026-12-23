@@ -3,6 +3,7 @@ import type { EngCycleResult, EngDocRow } from '../execution/epcTypes'
 import { canonDiscipline } from '../engineering/lib/disciplines'
 import { typeOf } from './review/library'
 import type { BdComment, BdReviewer } from './bdFlow'
+import { WT } from './words'
 
 export type RouteSide = 'employer' | 'designer'
 export interface Expert { side: RouteSide; discipline: string; userId: string; name: string; lead: boolean; /** still a member of that side's team */ ok: boolean }
@@ -36,7 +37,7 @@ export function designerHas(uid: string, d: Doc, roots: Pick<BdComment, 'status'
 }
 
 export type Stage = 'receive' | 'review' | 'merge' | 'decide' | 'done'
-export const STAGES: { k: Stage; fa: string }[] = [{ k: 'receive', fa: 'دریافت' }, { k: 'review', fa: 'بررسی کارشناسان' }, { k: 'merge', fa: 'تجمیع سرگروه' }, { k: 'decide', fa: 'تعیین وضعیت' }, { k: 'done', fa: 'ارسال به مشاور' }]
+export const STAGES: { k: Stage; fa: string }[] = WT([{ k: 'receive', fa: 'دریافت' }, { k: 'review', fa: 'بررسی کارشناسان' }, { k: 'merge', fa: 'تجمیع سرگروه' }, { k: 'decide', fa: 'تعیین وضعیت' }, { k: 'done', fa: 'ارسال به مشاور' }])
 /** where the review of one submission stands; an expert past the date no longer holds it */
 export function stageOf(o: { result: EngCycleResult; received: boolean; team: Pick<BdReviewer, 'lead' | 'doneAt' | 'dueOn'>[]; today: string }): Stage {
   if (o.result !== 'pending') return 'done'

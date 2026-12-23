@@ -33,7 +33,7 @@ const SYS: Record<string, string> = {
   check_reply: `${BASE} Compare the consultant's reply with the original comment {comment, kind, mandatory, answer_type, reply, has_attachment}. JSON {"verdict":"enough" when the reply addresses every part of the comment, else "needs_review","reasons":["short reasons in Persian: parts not answered, missing evidence, a deferral"]}. Judge completeness only, not engineering correctness.`,
   similar: `${BASE} Given review comments [{id,page,discipline,body}] in Persian or English, find the ones that say the same thing (also across languages) and the ones that contradict each other. JSON {"groups":[{"ids":["…"],"kind":"same"|"conflict","why":"short Persian reason"}]}. Leave out unsure cases.`,
   summary: `${BASE} Write a management summary of a review round in formal Persian, 4 to 6 sentences, from {facts, comments}. Numbers only from the facts. JSON {"text":"…"}.`,
-  letter: `${BASE} Improve the wording of an official cover letter {body, lang, facts} to a design consultant. Keep every number, date, document number and request; keep the language(s) and the line breaks between paragraphs; polite, formal and short. JSON {"text":"…"}.`,
+  letter: `${BASE} Improve the wording of an official cover letter {body, lang, facts} to the party that prepared the documents (a design consultant or an EPC contractor). Keep every number, date, document number and request; keep the language(s) and the line breaks between paragraphs; polite, formal and short. JSON {"text":"…"}.`,
 }
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
@@ -41,10 +41,10 @@ Deno.serve(async (req) => {
     const auth = req.headers.get('Authorization'); if (!auth) return json({ error: 'unauthorized' }, 401)
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
     const { data: u, error } = await sb.auth.getUser(); if (error || !u.user) return json({ error: 'unauthorized' }, 401)
-    const { task, payload } = (await req.json()) as { task?: string; payload?: J }
+    const { task, payload, stream } = (await req.json()) as { task?: string; payload?: J; stream?: string }
     if (task === 'ping') return json({ available: configured() })
     if (!task || !SYS[task]) return json({ error: 'unknown_task' }, 400)
-    const { data: open } = await sb.rpc('app_module_open', { p_module: 'basicdesign' }); if (!open) return json({ error: 'not_allowed' }, 403)
+    const { data: open } = await sb.rpc('app_module_open', { p_module: stream === 'detail' ? 'engineering' : 'basicdesign' }); if (!open) return json({ error: 'not_allowed' }, 403)
     if (!configured()) return json({ available: false })
     const p = payload ?? {}, r = await ask(SYS[task], redact(JSON.stringify(p), 24000))
     const result = task === 'polish' ? cleanPolish(r, `${p.body ?? ''} ${p.quote ?? ''}`, Array.isArray(p.standards) ? p.standards.map(String) : []) : task === 'check_reply' ? cleanCheck(r) : task === 'similar' ? cleanSimilar(r, (Array.isArray(p.comments) ? p.comments as J[] : []).map((c) => String(c.id))) : cleanText(r)
