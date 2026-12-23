@@ -2,20 +2,27 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BadgeCheck, CircleAlert, FileSearch, FileText, KeyRound, Loader2, PackageCheck, Search, ShieldAlert, ShieldCheck, ShieldQuestion, Stamp, Upload } from 'lucide-react'
 import { formatJalaliFa } from '../../lib/jalali'
 import { tehranDateTime } from '../../lib/today'
-import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, checkFile, sealedPdf, sha256Hex, shortHash, verify, verifyReport, type FileCheck, type VerifyResult } from '../../lib/esign'
+import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, checkFile, noteForged, sealedPdf, sha256Hex, shortHash, verify, verifyReport, type FileCheck, type VerifyResult } from '../../lib/esign'
 import { checkMark, type Mark } from '../../../supabase/functions/esign/mark.ts'
 import { canonical } from '../../../supabase/functions/esign/seal.ts'
 import { VERDICT, verdictOf } from './verdict'
+import { ComparePages } from './lab/ComparePages'
 import './esign.css'
 
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const when = (iso?: string | null) => (iso ? tehranDateTime(iso) : '—')
-const FACT_FA: Record<string, string> = { no: 'شماره', contract: 'شمارهٔ قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این صورت‌وضعیت', payable: 'خالص قابل پرداخت', amount: 'مبلغ مصوب', days: 'زمان مصوب' }
-const factText = (k: string, v: string) => (!v ? '—' : k === 'cutoff' ? formatJalaliFa(v) : k === 'this' || k === 'payable' ? `${Number(v).toLocaleString('fa-IR')} ریال` : k === 'amount' ? Number(v).toLocaleString('fa-IR') : k === 'days' ? `${fa(v)} روز` : v)
+const FACT_FA: Record<string, string> = { no: 'شماره', contract: 'شمارهٔ قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این صورت‌وضعیت', payable: 'خالص قابل پرداخت', amount: 'مبلغ مصوب', days: 'زمان مصوب', date: 'تاریخ', items: 'تعداد مصوبه‌ها', people: 'تعداد حاضران', rev: 'بازنگری', rows: 'تعداد ردیف‌ها', files: 'تعداد فایل‌ها' }
+const factText = (k: string, v: string) => (!v ? '—' : k === 'cutoff' || k === 'date' ? (/^\d{4}-\d\d-\d\d/.test(v) ? formatJalaliFa(v.slice(0, 10)) : fa(v)) : ['items', 'people', 'rows', 'files'].includes(k) ? fa(v) : k === 'this' || k === 'payable' ? `${Number(v).toLocaleString('fa-IR')} ریال` : k === 'amount' ? Number(v).toLocaleString('fa-IR') : k === 'days' ? `${fa(v)} روز` : v)
 const STATE_FA: Record<string, string> = { pending: 'در انتظار', signed: 'امضا کرد', rejected: 'مخالفت کرد', skipped: 'امضا نکرد' }
 /** the system's public key as last seen here: a phone without a connection can still check a QR code */
 const KEY = 'farin.seal.key'
 const keptKey = () => { try { return localStorage.getItem(KEY) } catch { return null } }
+
+/** does the system's key hold the words of this signature? null: this browser has no Ed25519 */
+async function sealHolds(key: string, sig: string, text: string): Promise<boolean | null> {
+  const raw = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+  try { return await crypto.subtle.verify({ name: 'Ed25519' }, await crypto.subtle.importKey('raw', raw(key) as BufferSource, { name: 'Ed25519' }, false, ['verify']), raw(sig) as BufferSource, new TextEncoder().encode(text)) } catch { return null }
+}
 
 /**
  * «راستی‌آزمایی سند»: public (no sign-in). One answer at the top — genuine, outdated, revoked, altered, forged … — from
@@ -32,6 +39,7 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
   const [file, setFile] = useState<{ name: string; sha: string; res: FileCheck & { ours: boolean } } | null>(null)
   const [qr, setQr] = useState<{ ok: boolean | null; mark: Mark } | null>(null)
   const [pkg, setPkg] = useState<{ ok: boolean; why: string } | null>(null)
+  const [chosen, setChosen] = useState<File | null>(null), [seals, setSeals] = useState<Record<string, boolean | null>>({}), told = useRef('')
   const [pageNo, setPageNo] = useState(''), [pageSeal, setPageSeal] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const pkgRef = useRef<HTMLInputElement>(null)
@@ -39,7 +47,7 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
   const look = useCallback(async (c: string, k: string, keep = false) => {
     const v = c.trim().toUpperCase()
     if (!v) return
-    setBusy(true); setErr(''); setPkg(null); if (!keep) setFile(null)
+    setBusy(true); setErr(''); setPkg(null); if (!keep) { setFile(null); setChosen(null) }
     // the QR code speaks for itself first: this part needs no connection when the key has been seen before
     const payload = s0.current, known = keptKey()
     if (payload && known) setQr(await checkMark(payload, known))
@@ -56,10 +64,11 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
     setBusy(true); setErr('')
     try {
       const data = new Uint8Array(await f.arrayBuffer()), sha = await sha256Hex(data), text = new TextDecoder('latin1').decode(data)
-      const typed = code.trim().toUpperCase(), res = await checkFile(typed, sha)
-      // a file Farin wrote names its document inside; an altered one still does
-      const inside = /FD-[A-Z2-9]{10}/.exec(text)?.[0] ?? null, ours = !!inside && /Farin/.test(text), c = typed || res.code || inside || ''
-      setFile({ name: f.name, sha, res: { ...res, ours } })
+      // a registered file says itself which document it is, whatever code stands in the field; an altered one still names it inside
+      const own = await checkFile('', sha), typed = own.match ? '' : code.trim().toUpperCase()
+      const plain = /FD-[A-Z2-9]{10}/.exec(text)?.[0] ?? null, read = own.match || plain || !text.startsWith('%PDF-') ? null : await (await import('./lab/labFile')).codeInPdf(f), inside = plain ?? read
+      const res = own.match ? own : typed || inside ? await checkFile(typed || inside!, sha) : own, ours = !!read || (!!plain && /Farin/.test(text)), c = typed || res.code || inside || ''
+      setChosen(f); setFile({ name: f.name, sha, res: { ...res, ours } })
       if (c) { setCode(c); await look(c, res.match ? sha : check, true) } else setR(null)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
@@ -80,6 +89,16 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
     }
   }
 
+
+  // the seal of every single signature is checked here, in the reader's own browser, not taken from the server's word
+  useEffect(() => {
+    let on = true; setSeals({})
+    const key = r?.seal_public_key, all = (r?.versions ?? []).flatMap((x) => x.signatures ?? []).filter((g) => g.keyed && g.text)
+    if (key && all.length) void Promise.all(all.map(async (g) => [g.seal, await sealHolds(key, g.keyed!, g.text!)] as const)).then((x) => { if (on) setSeals(Object.fromEntries(x)) })
+    return () => { on = false }
+  }, [r])
+  // a QR code with a wrong signature is reported once; the watchers of forgery get a message
+  useEffect(() => { if (qr?.ok === false && r && told.current !== qr.mark.code) { told.current = qr.mark.code; void noteForged(qr.mark.code).catch(() => undefined) } }, [qr, r])
 
   const open = async (fn: () => Promise<string>) => { const w = window.open('', '_blank'); setBusy(true); setErr(''); try { const u = await fn(); if (w) w.location.href = u } catch (e) { w?.close(); setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) } }
   const report = () => open(async () => URL.createObjectURL(await verifyReport(r?.code ?? code, check || null, file ? { name: file.name, sha256: file.sha } : null, qr ? s0.current : null)))
@@ -112,6 +131,7 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
         <div><b>{V.fa}</b><span>{V.why}</span>
           {r?.found && <small>{DOC_TYPE[r.type ?? ''] ?? r.type} · {DOC_CLASS[r.class ?? ''] ?? r.class} · نسخهٔ جاری {fa(r.current_version ?? 1)}{r.title ? ` · ${r.title}` : ''}</small>}
           {r?.status === 'revoked' && r.revoked_at && <small>تاریخ ابطال: {when(r.revoked_at)}{r.revoke_reason ? ` — ${r.revoke_reason}` : ''}</small>}
+          {file?.res.match && file.res.copy ? <small>رونوشت شمارهٔ {fa(file.res.copy)}{file.res.name ? ` · صادرشده برای ${file.res.name}` : ''}</small> : file?.res.match && file.res.what === 'original' && file.res.name ? <small>نام ثبت‌شدهٔ فایل: <bdi>{file.res.name}</bdi></small> : null}
           {file && <small dir="ltr">{file.name} · SHA-256 {shortHash(file.sha)}</small>}</div>
         {r?.found && <code dir="ltr" className="esv-code">{r.code}</code>}
       </section>}
@@ -144,15 +164,16 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
             <div><dt>مهر دیجیتال فایل</dt><dd>{x.signed_pdf ? `دارد${x.tsa ? '، همراه مهر زمانی' : ''}` : <span className="esv-dim">ندارد</span>}</dd></div>
           </dl>
           <div className="esv-scroll"><table className="esv-sigs">
-            <thead><tr><th>نقش</th><th>امضاکننده</th><th>نتیجه</th><th>زمان</th><th>روش تأیید</th></tr></thead>
+            <thead><tr><th>نقش</th><th>امضاکننده</th><th>نتیجه</th><th>زمان</th><th>روش تأیید</th><th>مهر امضا</th></tr></thead>
             <tbody>
-              {x.signatures?.map((g, i) => <tr key={`s${i}`}><td>{g.role}</td><td>{g.name ?? '—'}{g.position ? <small> — {g.position}</small> : null}</td><td className={g.decision === 'approve' ? 'esv-ok' : 'esv-bad'}>{g.decision === 'approve' ? 'تأیید و امضا' : 'مخالفت'}{!g.hash_ok && ' (هش ناسازگار)'}</td><td>{when(g.signed_at)}</td><td>{AUTH_FA[g.auth] ?? g.auth}{g.legacy && <small> (سابقهٔ پیشین)</small>}</td></tr>)}
-              {x.signers?.filter((s) => s.state !== 'signed' && s.state !== 'rejected').map((s, i) => <tr key={`p${i}`} className="esv-dim"><td>{s.role}</td><td>{s.name ?? '—'}</td><td>{STATE_FA[s.state] ?? s.state}</td><td>—</td><td>—</td></tr>)}
-              {!x.signatures?.length && !x.signers?.length && <tr><td colSpan={5} className="esv-dim">امضایی ثبت نشده است.</td></tr>}
+              {x.signatures?.map((g, i) => <tr key={`s${i}`}><td>{g.role}</td><td>{g.name ?? '—'}{g.position ? <small> — {g.position}</small> : null}</td><td className={g.decision === 'approve' ? 'esv-ok' : 'esv-bad'}>{g.decision === 'approve' ? 'تأیید و امضا' : 'مخالفت'}{!g.hash_ok && ' (هش ناسازگار)'}</td><td>{when(g.signed_at)}</td><td>{AUTH_FA[g.auth] ?? g.auth}{g.legacy && <small> (سابقهٔ پیشین)</small>}</td><td>{!g.keyed ? <span className="esv-dim">—</span> : !g.text ? 'دارد' : seals[g.seal] == null ? <span className="esv-dim">در این مرورگر بررسی نشد</span> : seals[g.seal] ? <span className="esv-ok">درست</span> : <span className="esv-bad">نادرست</span>}</td></tr>)}
+              {x.signers?.filter((s) => s.state !== 'signed' && s.state !== 'rejected').map((s, i) => <tr key={`p${i}`} className="esv-dim"><td>{s.role}</td><td>{s.name ?? '—'}</td><td>{STATE_FA[s.state] ?? s.state}</td><td>—</td><td>—</td><td>—</td></tr>)}
+              {!x.signatures?.length && !x.signers?.length && <tr><td colSpan={6} className="esv-dim">امضایی ثبت نشده است.</td></tr>}
             </tbody>
           </table></div>
         </section>
       ))}
+      {r?.can_see && r.document_id && held?.has_file && <ComparePages documentId={r.document_id} file={chosen} />}
       {r?.found && !r.can_see && <p className="esv-hint">{(r.level ?? 1) === 1 ? 'با شناسهٔ تنها، فقط وضعیت سند نمایش داده می‌شود. کد کنترل یا QR برگه، تاریخ‌ها و ارقام را نشان می‌دهد.' : 'نام امضاکنندگان و فایل سند فقط برای افراد مجاز، پس از ورود به فرین، نمایش داده می‌شود.'}</p>}
 
       {r && <section className="esv-card esv-tools">

@@ -140,4 +140,6 @@ supabase/execution/080_statement_signatures.sql
 supabase/execution/081_comment_tools.sql
 supabase/esign/005_authenticity.sql
 supabase/esign/006_financial_code.sql
+supabase/esign/007_authenticity_2.sql
+supabase/esign/008_proxy_signature.sql
 supabase/finance/008_paid_status_vat.sql

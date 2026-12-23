@@ -13,6 +13,7 @@ import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { usePartyBrand } from '../components/epc/PaperFrame'
 import { DrTotalsEditor } from '../components/DrTotalsEditor'
 import { drSheet } from '../lib/drSheet'
+import { SealedButton } from '../../../components/common/DocMark'
 
 interface Tpl { id: string; reportType: string; title: string; docPrefix: string; sections: SectionKey[]; headerLines: string[]; footer: string; distribution: string }
 interface Doc { id: string; reportType: string; docNo: string; revision: number; title: string; from: string | null; to: string | null; filters: { front?: string; activityIds?: string[] }; report: BuiltReport; status: string; reason: string; distribution: string
@@ -185,6 +186,7 @@ export function ReportBuilderPage({ projectId, initialType }: { projectId: strin
                 <td>{DOC_STATUS_FA[d.status] ?? d.status}</td><td>{name(d.preparedBy)}<small className="sub" style={{ display: 'block' }}>{dt(d.preparedAt)}</small></td>
                 <td>{name(d.checkedBy)}<small className="sub" style={{ display: 'block' }}>{dt(d.checkedAt)}</small></td><td>{name(d.approvedBy)}<small className="sub" style={{ display: 'block' }}>{dt(d.approvedAt)}</small></td>
                 <td style={{ whiteSpace: 'nowrap' }}>
+                  {(d.status === 'approved' || (d.status === 'superseded' && d.approvedAt)) && <SealedButton table="ex_issued_docs" id={d.id} when={d.status} className="im-btn im-btn-sm" />}
                   {d.report && <button className="im-btn im-btn-sm" onClick={() => printDoc(d.report, metaFor(d, t))} aria-label="چاپ همان نسخهٔ صادرشده"><Printer size={12} /></button>}
                   {d.report && <button className="im-btn im-btn-sm" onClick={() => void excel(d.report, `${d.docNo}-Rev${d.revision}`)} aria-label="اکسل همان نسخه"><Download size={12} /></button>}
                   {d.status === 'issued' && <button className="im-btn im-btn-sm" disabled={busy === d.id} onClick={() => void sign(d, 'checked')}><CheckCircle2 size={12} /> بررسی</button>}

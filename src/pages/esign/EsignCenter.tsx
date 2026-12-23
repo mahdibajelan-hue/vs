@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Anchor, BadgeCheck, Ban, ExternalLink, FileArchive, Fingerprint, Link2, Loader2, PackageCheck, RefreshCw, Scale, ScrollText, Search, ShieldAlert, ShieldCheck, UserCheck, X } from 'lucide-react'
+import { Anchor, BadgeCheck, Ban, ExternalLink, FileArchive, FileSignature, Fingerprint, FolderArchive, Link2, Loader2, PackageCheck, RefreshCw, Scale, ScanSearch, ScrollText, Search, ShieldAlert, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { formatJalaliFa } from '../../lib/jalali'
-import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, EVENT_FA, anchor, anchorCheck, anchorSet, doubts, chainCheck, document as loadDoc, evidence, list, revoke, setAuthority, setEnrollment, shortHash, verifyUrl,
+import { alertSet, dossier, proxyClaim, proxyState, sealedPdf, AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, EVENT_FA, anchor, anchorCheck, anchorSet, doubts, chainCheck, document as loadDoc, evidence, list, revoke, setAuthority, setEnrollment, shortHash, verifyUrl,
   type DocDetail, type DocStatus, type ListRow } from '../../lib/esign'
+import { Holders } from './Holders'
+import { Lab } from './lab/Lab'
+import { Sheets } from './Sheets'
 import './esign.css'
 
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const when = (iso?: string | null) => (iso ? `${formatJalaliFa(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' })}` : '—')
 const CLASSES = ['technical', 'financial', 'managerial', 'organizational'] as const
-type Tab = 'docs' | 'people' | 'trail'
+type Tab = 'docs' | 'sheets' | 'people' | 'trail' | 'lab'
 
 /**
  * «مرکز اعتبار اسناد و امضای الکترونیکی» (system admin): the signed documents by state, each with its versions and
@@ -24,12 +27,12 @@ export function EsignCenter() {
         <div><h2><ShieldCheck size={20} aria-hidden /> مرکز اعتبار اسناد و امضای الکترونیکی</h2>
           <p>هر امضا به هش SHA-256 همان نسخهٔ سند بسته است؛ سوابق زنجیره‌ای‌اند و حذف یا ویرایش نمی‌شوند.</p></div>
         <nav className="esc-tabs" role="tablist">
-          {([['docs', 'اسناد', ScrollText], ['people', 'اختیار امضا', UserCheck], ['trail', 'سوابق و زنجیره', Link2]] as const).map(([k, l, I]) => (
+          {([['docs', 'اسناد', ScrollText], ['sheets', 'شناسنامهٔ اصالت', FileSignature], ['people', 'اختیار امضا', UserCheck], ['trail', 'سوابق و زنجیره', Link2], ['lab', 'آزمایشگاه', ScanSearch]] as const).map(([k, l, I]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><I size={15} aria-hidden /> {l}</button>
           ))}
         </nav>
       </header>
-      {tab === 'docs' ? <Docs /> : tab === 'people' ? <People /> : <Trail />}
+      {tab === 'docs' ? <Docs /> : tab === 'sheets' ? <Sheets /> : tab === 'people' ? <People /> : tab === 'lab' ? <Lab /> : <Trail />}
     </div>
   )
 }
@@ -93,6 +96,10 @@ function DocSheet({ id, onClose, onChanged }: { id: string; onClose: () => void;
       printReport(d, p.seal, p.manifest)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
+  /** a file the server makes: saved (ZIP) or opened (PDF) */
+  const zip = async () => { if (!d) return; setBusy(true); setErr(''); try { const a = Object.assign(window.document.createElement('a'), { href: URL.createObjectURL(await dossier(id)), download: `dossier-${d.document.code}.zip` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) } }
+  const paper = async () => { const w = window.open('', '_blank'); setBusy(true); setErr(''); try { const u = await sealedPdf(id); if (w) w.location.href = u; load() } catch (e) { w?.close(); setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) } }
+  const signed = !!d && ['signed', 'superseded', 'revoked'].includes(d.document.status), strict = ['payment_statement', 'change_request', 'minutes', 'work_quantity', 'authenticity_sheet'].includes(d?.document.doc_type ?? '')
   const doRevoke = async () => {
     if (!d || !rv || rv.trim().length < 5) return
     if (!window.confirm(`سند ${d.document.code} ابطال شود؟ این کار برگشت ندارد و در سوابق می‌ماند.`)) return
@@ -111,6 +118,8 @@ function DocSheet({ id, onClose, onChanged }: { id: string; onClose: () => void;
         {!d ? <p className="esc-wait"><Loader2 className="animate-spin" size={20} /></p> : <>
           <div className="esc-acts">
             <button type="button" className="esc-btn" disabled={busy} onClick={() => void pack()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <PackageCheck size={15} aria-hidden />} بستهٔ اثبات امضا</button>
+            {signed && strict && <button type="button" className="esc-btn is-ghost" disabled={busy} onClick={() => void paper()}><FileSignature size={15} aria-hidden /> فایل رسمی</button>}
+            {signed && <button type="button" className="esc-btn is-ghost" disabled={busy} title="فایل، امضاها، سوابق و ابزار بررسی برای کارشناس بیرون از سامانه" onClick={() => void zip()}><FolderArchive size={15} aria-hidden /> پروندهٔ اختلاف (ZIP)</button>}
             <a className="esc-btn is-ghost" href={verifyUrl(d.document.code)} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} aria-hidden /> صفحهٔ راستی‌آزمایی</a>
             {d.document.status !== 'revoked' && (rv === null
               ? <button type="button" className="esc-btn is-bad" onClick={() => setRv('')}><Ban size={15} aria-hidden /> ابطال سند</button>
@@ -119,12 +128,13 @@ function DocSheet({ id, onClose, onChanged }: { id: string; onClose: () => void;
                   <button type="button" className="esc-btn is-ghost" onClick={() => setRv(null)}>انصراف</button></span>)}
           </div>
           {d.document.status === 'revoked' && <p className="esv-err">ابطال: {when(d.document.revoked_at)} — {d.document.revoke_reason}</p>}
+          {signed && strict && <Holders id={id} signed={d.document.status === 'signed'} />}
           {[...d.versions].reverse().map((v) => {
             const sigs = d.signatures.filter((g) => g.version_id === v.id)
-            const pend = d.signers.filter((s) => s.version_id === v.id && !sigs.some((g) => g.user_id === s.user_id))
+            const pend = d.signers.filter((s) => s.version_id === v.id && !sigs.some((g) => (g.on_behalf_of ?? g.user_id) === s.user_id))
             return (
               <section key={v.id} className="esc-ver">
-                <h4>نسخهٔ {fa(v.version)}{v.source_version ? <small> (نسخهٔ {fa(v.source_version)} صورت‌جلسه)</small> : null} <em className={`esv-chip is-${DOC_STATUS[v.status].tone}`}>{DOC_STATUS[v.status].fa}</em>
+                <h4>نسخهٔ {fa(v.version)}{v.source_version && d.document.doc_type === 'minutes' ? <small> (نسخهٔ {fa(v.source_version)} صورت‌جلسه)</small> : null} <em className={`esv-chip is-${DOC_STATUS[v.status].tone}`}>{DOC_STATUS[v.status].fa}</em>
                   <em className={`esv-chip ${v.intact ? 'is-ok' : 'is-bad'}`}>{v.intact ? <><Fingerprint size={11} aria-hidden /> محتوا سالم</> : 'محتوا ناسازگار با هش'}</em></h4>
                 <dl className="esv-hashes">
                   <div><dt>هش محتوا</dt><dd dir="ltr"><code>{v.content_sha256}</code></dd></div>
@@ -194,6 +204,7 @@ function People() {
           <p className="esc-note"><Scale size={13} aria-hidden /> اسناد مالی علاوه بر فعال‌سازی، اختیار صریح «مالی» و مرحلهٔ دوم احراز هویت را همیشه لازم دارند.</p>
         </div>
       )}
+      <Proxy />
       <label className="esc-search"><Search size={14} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجوی نام یا سمت…" /></label>
       {err && <p className="esv-err">{err}</p>}
       <div className="esc-tablewrap"><table className="esc-table">
@@ -220,6 +231,16 @@ function People() {
       </table></div>
     </section>
   )
+}
+
+/** who may sign in the place of others: one person for good, shown so that nobody has to guess */
+function Proxy() {
+  const [p, setP] = useState<Awaited<ReturnType<typeof proxyState>> | null>(null), [err, setErr] = useState('')
+  const load = useCallback(() => { proxyState().then(setP).catch(() => setP(null)) }, [])
+  useEffect(load, [load])
+  if (!p) return null
+  return <div className="esc-settings"><b>امضا به نیابت از دیگران</b><p className="esc-note">{p.name ? `فقط ${p.name}. این اختیار به کس دیگری داده نمی‌شود و هر امضا با عبارت «به نیابت از …» ثبت و چاپ می‌شود.` : 'هنوز برای کسی ثبت نشده است. فقط مجری طرحی که مدیر سامانه هم هست می‌تواند آن را به نام خود ثبت کند.'}</p>
+    {p.can_claim && <button type="button" className="esc-btn is-ghost" onClick={() => { if (window.confirm('این اختیار برای همیشه به نام شما ثبت می‌شود. ادامه می‌دهید؟')) proxyClaim().then(load, (e: Error) => setErr(e.message)) }}>ثبت به نام من</button>}{err && <p className="esv-err">{err}</p>}</div>
 }
 
 function Trail() {
@@ -262,21 +283,24 @@ function Trail() {
 
 /** what leaves the system every evening and what comes back to it: the anchor's readers, a hash kept outside, doubtful checks */
 function Outside() {
-  const [people, setPeople] = useState<{ id: string; name: string }[] | null>(null), [to, setTo] = useState<string[]>([]), [msg, setMsg] = useState('')
+  const [people, setPeople] = useState<{ id: string; name: string }[] | null>(null), [to, setTo] = useState<string[]>([]), [al, setAl] = useState<string[]>([]), [msg, setMsg] = useState('')
   const [hash, setHash] = useState(''), [found, setFound] = useState<Awaited<ReturnType<typeof anchorCheck>> | null>(null), [bad, setBad] = useState<Awaited<ReturnType<typeof doubts>>>([])
   useEffect(() => {
-    void Promise.all([supabase.from('ms_bale_links').select('user_id').limit(1000), supabase.from('profiles').select('id,full_name,email').order('full_name'), supabase.from('esg_settings').select('anchor_to').eq('id', 1).maybeSingle(), doubts().catch(() => [])]).then(([l, p, s, d]) => {
+    void Promise.all([supabase.from('ms_bale_links').select('user_id').limit(1000), supabase.from('profiles').select('id,full_name,email').order('full_name'), supabase.from('esg_settings').select('anchor_to, alert_to').eq('id', 1).maybeSingle(), doubts().catch(() => [])]).then(([l, p, s, d]) => {
       const linked = new Set(((l.data ?? []) as { user_id: string }[]).map((x) => x.user_id))
-      setPeople(((p.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).filter((x) => !linked.size || linked.has(x.id)).map((x) => ({ id: x.id, name: x.full_name || x.email || 'کاربر' }))); setTo((s.data as { anchor_to?: string[] } | null)?.anchor_to ?? []); setBad(d)
+      setPeople(((p.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).filter((x) => !linked.size || linked.has(x.id)).map((x) => ({ id: x.id, name: x.full_name || x.email || 'کاربر' }))); setTo((s.data as { anchor_to?: string[] } | null)?.anchor_to ?? []); setAl((s.data as { alert_to?: string[] } | null)?.alert_to ?? []); setBad(d)
     })
   }, [])
-  const save = async (next: string[]) => { const was = to; setTo(next); setMsg(''); try { await anchorSet(next); setMsg('ذخیره شد.') } catch (e) { setTo(was); setMsg(e instanceof Error ? e.message : String(e)) } }
+  const keep = async (next: string[], was: string[], put: (x: string[]) => void, send: (x: string[]) => Promise<void>) => { put(next); setMsg(''); try { await send(next); setMsg('ذخیره شد.') } catch (e) { put(was); setMsg(e instanceof Error ? e.message : String(e)) } }
+  const save = (next: string[]) => keep(next, to, setTo, anchorSet), alarm = (next: string[]) => keep(next, al, setAl, alertSet)
+  const pick = (list: string[], put: (x: string[]) => Promise<void>) => <><div className="esc-tags">{list.map((id) => <span key={id}>{name(id)}<button type="button" aria-label={`حذف ${name(id)}`} onClick={() => void put(list.filter((x) => x !== id))}><X size={13} /></button></span>)}{!list.length && <em>هنوز کسی انتخاب نشده است.</em>}</div>
+    <select value="" aria-label="افزودن گیرنده" disabled={!people} onChange={(e) => e.target.value && void put([...list, e.target.value])}><option value="">افزودن گیرنده…</option>{people?.filter((x) => !list.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></>
   const name = (id: string) => people?.find((x) => x.id === id)?.name ?? '…'
   return (
     <div className="esc-out">
       <section><h3>گیرندگان هش روزانه</h3><p>هر شب ساعت ۲۰:۳۰ هش همهٔ سوابق با ربات بله برای این افراد فرستاده می‌شود تا تغییر پنهانی سوابق بعداً آشکار شود. دست‌کم سه نفر از سه واحد انتخاب کنید.</p>
-        <div className="esc-tags">{to.map((id) => <span key={id}>{name(id)}<button type="button" aria-label={`حذف ${name(id)}`} onClick={() => void save(to.filter((x) => x !== id))}><X size={13} /></button></span>)}{!to.length && <em>هنوز کسی انتخاب نشده است.</em>}</div>
-        <select value="" aria-label="افزودن گیرنده" disabled={!people} onChange={(e) => e.target.value && void save([...to, e.target.value])}><option value="">افزودن گیرنده…</option>{people?.filter((x) => !to.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{msg && <small role="status">{msg}</small>}</section>
+        {pick(to, save)}{msg && <small role="status">{msg}</small>}</section>
+      <section><h3>گیرندگان هشدار جعل</h3><p>اگر QR ساختگی خوانده شود یا یک سند در ۲۴ ساعت سه بار بررسی ناموفق داشته باشد، ربات بله همان موقع به این افراد خبر می‌دهد.</p>{pick(al, alarm)}</section>
       <section><h3>بررسی هش نگهداری‌شده</h3><p>هشی را که قبلاً دریافت شده وارد کنید. اگر در زنجیرهٔ امروز نباشد، سوابق پس از آن روز تغییر کرده است.</p>
         <form onSubmit={(e) => { e.preventDefault(); void anchorCheck(hash).then(setFound, (x) => setMsg(String(x))) }}><input dir="ltr" value={hash} aria-label="هش نگهداری‌شده" onChange={(e) => { setHash(e.target.value); setFound(null) }} /><button type="submit" className="esc-btn is-ghost" disabled={hash.trim().length < 64}>بررسی</button></form>
         {found && <p className={found.found ? 'esv-ok' : 'esv-bad'} role="status">{found.found ? `این هش در رویداد #${fa(found.event ?? 0)} (${when(found.at)}) هست.` : 'این هش در زنجیره نیست.'}</p>}</section>

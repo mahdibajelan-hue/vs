@@ -1,3 +1,4 @@
+import { LightCorner } from '../../../components/common/DocMark'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatJalali } from '../../../lib/jalali'
 import { STATUS_FA, STATUS_MARK, type GuestTotals, type MonthTotals, type PersonMonth, type VehicleMonth } from '../lib/svCalc'
@@ -222,6 +223,7 @@ export function PagedDoc({ doc, d }: { doc: Doc; d: SheetData }) {
               <div><dt>شمارهٔ فرم</dt><dd>{doc.formNo}</dd></div>
               <div><dt>وضعیت</dt><dd>{status}</dd></div>
             </dl>
+            {i === 0 && <LightCorner table="sv_month" id={d.signatures.filter((x) => x.step === 'approved').at(-1)?.id} />}
           </header>
           <div className="sv-pg-body">{renderBody(items)}</div>
           <footer className="sv-pg-foot">

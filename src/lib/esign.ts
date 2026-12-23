@@ -16,7 +16,8 @@ export const DOC_STATUS: Record<DocStatus, { fa: string; tone: 'ok' | 'wait' | '
   revoked: { fa: 'ابطال‌شده', tone: 'bad' },
   legacy: { fa: 'ثبت‌شده پیش از مرکز اعتبار', tone: 'muted' },
 }
-export const DOC_TYPE: Record<string, string> = { minutes: 'صورت‌جلسه', payment_statement: 'صورت‌وضعیت مالی', work_quantity: 'تأیید مقادیر کار', change_request: 'درخواست تغییر', ex_reports: 'گزارش کارگاهی', mtl_requisitions: 'سند انبار' }
+export const DOC_TYPE: Record<string, string> = { minutes: 'صورت‌جلسه', payment_statement: 'صورت‌وضعیت مالی', work_quantity: 'تأیید مقادیر کار', change_request: 'درخواست تغییر', authenticity_sheet: 'شناسنامهٔ اصالت', ex_reports: 'گزارش کارگاهی', mtl_requisitions: 'سند انبار',
+  ms_request: 'درخواست مأموریت', ms_claim: 'هزینهٔ مأموریت', ms_ticket: 'درخواست بلیت', sv_month: 'کارکرد ماهانهٔ نظارت', wq_joints: 'شناسنامهٔ سرجوش', wq_capa: 'اقدام اصلاحی جوش' }
 export const DOC_CLASS: Record<string, string> = { technical: 'فنی', financial: 'مالی', managerial: 'مدیریتی', organizational: 'سازمانی' }
 export const AUTH_FA: Record<string, string> = { totp: 'Google Authenticator', sms: 'پیامک', bale: 'بله', session: 'نشست ورود (بدون مرحلهٔ دوم)', passkey: 'گوشی شخصی (اثر انگشت یا چهره)', legacy: 'پیش از مرکز اعتبار' }
 export const EVENT_FA: Record<string, string> = {
@@ -25,6 +26,7 @@ export const EVENT_FA: Record<string, string> = {
   revoked: 'ابطال', superseded: 'نسخهٔ تازه پس از امضا', exception: 'ابلاغ با وجود امضاهای ناتمام', amended_after_signing: 'اصلاح اجرایی پس از امضا',
   file_registered: 'ثبت فایل نهایی و هش آن', file_checked: 'بررسی یک فایل', verified: 'راستی‌آزمایی', viewed: 'مشاهده', sealed: 'ساخت و مهر فایل نهایی', anchor_people: 'تعیین گیرندگان لنگر روزانه', legacy_imported: 'انتقال از سوابق پیشین',
   enrolled: 'فعال‌سازی امضای الکترونیکی', enrollment_active: 'فعال‌سازی دوباره', enrollment_suspended: 'تعلیق امضا', enrollment_revoked: 'ابطال امضا',
+  copy_issued: 'صدور رونوشت شماره‌دار', alert_people: 'تعیین گیرندگان هشدار جعل', proxy_set: 'ثبت اختیار امضا به نیابت',
   authority_granted: 'اعطای اختیار امضا', authority_revoked: 'سلب اختیار امضا',
 }
 
@@ -45,6 +47,8 @@ export function explainEsign(m: string): string {
   if (/too_many_checks/.test(m)) return 'تعداد بررسی‌ها از این نشانی زیاد است؛ یک ساعت دیگر دوباره امتحان کنید.'
   if (/seal_key_missing/.test(m)) return 'کلید مهر سامانه روی سرور ساخته نشده است؛ پس از به‌روزرسانی بعدی سرور دوباره بزنید.'
   if (/content_changed/.test(m)) return 'محتوای ثبت‌شدهٔ این سند با هش خود یکی نیست؛ فایل رسمی ساخته نشد. به مدیر سامانه خبر دهید.'
+  if (/too_many_copies/.test(m)) return 'برای این سند هزار رونوشت صادر شده است.'
+  if (/store_failed/.test(m)) return 'فایل روی سرور ذخیره نشد؛ دوباره بزنید.'
   if (/not_signed/.test(m)) return 'فایل رسمی پس از امضای نهایی ساخته می‌شود.'
   if (/step_up_cancelled/.test(m)) return 'امضا انجام نشد (مرحلهٔ دوم لغو شد).'
   if (/not_allowed|permission denied|42501/.test(m)) return 'برای این کار دسترسی ندارید.'
@@ -84,6 +88,34 @@ async function call(body: Record<string, unknown>): Promise<Record<string, unkno
   if (m) throw new Error(explainEsign(m))
   return data as Record<string, unknown>
 }
+async function file(body: Record<string, unknown>): Promise<Blob> {
+  const { data, error } = await supabase.functions.invoke('esign', { body })
+  if (!error && data instanceof Blob) return data
+  let m = (data as { error?: string } | null)?.error ?? error?.message ?? ''
+  if (error) try { m = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error ?? m } catch { /* keep */ }
+  throw new Error(explainEsign(m || 'فایل ساخته نشد؛ دوباره بزنید.'))
+}
+/** signatures given just now get their own seal; nothing waits for it */
+export const sealNow = () => { void supabase.functions.invoke('esign', { body: { action: 'tick' } }).catch(() => undefined) }
+/** a numbered copy of a sealed paper for one person; returns the address of its file */
+export async function issueCopy(documentId: string, to: { name: string; org: string; contact: string; purpose: string; userId: string | null }): Promise<{ url: string; no: number }> { const r = await call({ action: 'copy', documentId, site: siteUrl(), ...to }); return { url: await pdfUrl(String(r.path)), no: Number(r.no) } }
+export async function pdfUrl(path: string): Promise<string> { const { data, error } = await supabase.storage.from('esg-pdf').createSignedUrl(path, 3600); if (error || !data) throw new Error('فایل خوانده نشد؛ دوباره بزنید.'); return data.signedUrl }
+export interface Holders { holders: { name: string; version: number; first_at: string; times: number }[]; copies: { id: string; no: number; name: string; org: string; contact: string; purpose: string; at: string; version: number; path: string | null; news: 'revoked' | 'replaced' | null; news_at: string | null; told_at: string | null }[] }
+export const docHolders = (id: string) => rpc<Holders>('esg_doc_holders', { p_doc: id })
+export const copyTold = (id: string) => rpc<void>('esg_copy_told', { p_copy: id })
+/** «پروندهٔ اختلاف»: a ZIP an outside expert can check without Farin */
+export const dossier = (documentId: string) => file({ action: 'dossier', documentId })
+export interface LabAnswer { found: boolean; title?: string; status?: DocStatus; current_version?: number; copy?: { no: number; name: string; org: string; at: string; purpose: string } | null; bits: number[]; grains: string; record_ok: boolean | null }
+export const lab = (code: string, version: number, copy: number, record: string | null) => call({ action: 'lab', code, version, copy, record }) as unknown as Promise<LabAnswer>
+export const noteForged = (code: string) => rpc<void>('esg_note_forged', { p_code: code })
+export const alertSet = (users: string[]) => rpc<void>('esg_alert_set', { p_users: users })
+export interface SheetFile { name: string; size: number; sha256: string; pages?: number; format?: string }
+export const sheetCreate = (x: { title: string; no: string; rev: string; source: string; note: string; project: string | null; files: SheetFile[] }) => rpc<{ id: string; document_id: string; code: string }>('esg_sheet_create', { p_title: x.title, p_no: x.no, p_rev: x.rev, p_source: x.source, p_note: x.note, p_project: x.project, p_files: x.files })
+export interface SheetRow { id: string; title: string; doc_no: string; revision: string; at: string; files: number; project: string | null; by: string; code: string; document_id: string; status: DocStatus }
+export const sheetList = () => rpc<SheetRow[]>('esg_sheet_list')
+/** who may sign in the place of others: one person, never passed on */
+export const proxyState = () => rpc<{ me: boolean; can_claim: boolean; name: string | null }>('esg_proxy_state')
+export const proxyClaim = () => rpc<void>('esg_proxy_claim')
 /** the official report of a check, as a sealed PDF */
 export async function verifyReport(code: string, check: string | null, file: { name: string; sha256: string } | null, qr: string | null): Promise<Blob> {
   const { data, error } = await supabase.functions.invoke('esign', { body: { action: 'report', code, check, file, qr } })
@@ -109,10 +141,10 @@ export interface VerifyResult {
   versions?: { version: number; status: DocStatus; closed_at: string | null; intact: boolean; opened_at?: string; content_sha256?: string; pdf_sha256?: string | null; has_file?: boolean; pages?: number | null; signed_pdf?: boolean; tsa?: boolean
     page_seals?: string[] | null; page_facts?: { page: number; from?: string; to?: string; rows: number; sum?: number }[] | null
     signers?: { seq: number; role: string; state: string; name: string | null }[]
-    signatures?: { name: string | null; role: string; position: string; decision: 'approve' | 'reject'; signed_at: string; auth: string; legacy: boolean; hash_ok: boolean; seal: string }[] }[]
+    signatures?: { name: string | null; role: string; position: string; decision: 'approve' | 'reject'; signed_at: string; auth: string; legacy: boolean; hash_ok: boolean; seal: string; /** the signature's own Ed25519 seal, and for level 3 the words it covers */ keyed?: string | null; text?: string | null }[] }[]
 }
 export const verify = (code: string, check?: string | null) => rpc<VerifyResult>('esg_verify', { p_code: code, p_check: check ?? null })
-export interface FileCheck { found: boolean; match?: boolean; version?: number; status?: DocStatus; what?: 'pdf'; code?: string }
+export interface FileCheck { found: boolean; match?: boolean; version?: number; status?: DocStatus; what?: 'pdf' | 'copy' | 'original'; name?: string | null; copy?: number | null; code?: string }
 /** without a code the file itself says which document it is */
 export const checkFile = (code: string, sha: string) => rpc<FileCheck>('esg_check_file', { p_code: code, p_sha256: sha })
 
@@ -122,7 +154,7 @@ export interface DocDetail {
   document: { id: string; code: string; doc_type: string; doc_class: string; title: string; source_code: string | null; status: DocStatus; current_version: number; created_at: string; revoked_at: string | null; revoke_reason: string | null }
   versions: { id: string; version: number; source_version: number | null; content: unknown; content_sha256: string; pdf_path: string | null; pdf_sha256: string | null; status: DocStatus; opened_at: string; closed_at: string | null; close_note: string | null; intact: boolean }[]
   signers: { version_id: string; user_id: string; seq: number; role_title: string; required: boolean; state: string; name: string | null }[]
-  signatures: { id: string; version_id: string; user_id: string; signer_name: string; signer_role: string; signer_position: string; decision: 'approve' | 'reject'; note: string | null; content_sha256: string; consent_at: string | null; auth_method: string; auth_at: string | null; signed_at: string; ip: string | null; user_agent: string | null; session_id: string | null; legacy: boolean; seal: string }[]
+  signatures: { id: string; version_id: string; user_id: string; on_behalf_of?: string | null; signer_name: string; signer_role: string; signer_position: string; decision: 'approve' | 'reject'; note: string | null; content_sha256: string; consent_at: string | null; auth_method: string; auth_at: string | null; signed_at: string; ip: string | null; user_agent: string | null; session_id: string | null; legacy: boolean; seal: string }[]
   events: { id: number; at: string; version_id: string | null; user_id: string | null; actor_name: string | null; actor_role: string | null; kind: string; detail: Record<string, unknown>; ip: string | null; user_agent: string | null; prev_hash: string; hash: string }[]
 }
 export const document = (id: string) => rpc<DocDetail>('esg_document', { p_doc: id })

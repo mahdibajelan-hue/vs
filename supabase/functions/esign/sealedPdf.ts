@@ -2,18 +2,20 @@
 // authenticity mark (signed QR code, rosette, codes) stands at the top of the first page; every page has the strip with its
 // own seal and a line of micro text. Nothing is printed over the words or figures of the document.
 import './proto.ts'
-import { PDFDocument, type PDFFont, PDFName, type PDFPage, PDFString, lineTo, moveTo, popGraphicsState, pushGraphicsState, rgb, setLineWidth, setStrokingColor, stroke } from 'npm:pdf-lib@1.17.1'
+import { PDFDocument, type PDFFont, PDFName, type PDFPage, PDFString, PDFOperator, PDFOperatorNames as Op, TextRenderingMode, asPDFNumber, beginText, drawObject, endText, fill, lineTo, moveTo, popGraphicsState, pushGraphicsState, rgb, setFillingColor, setFontAndSize, setLineWidth, setStrokingColor, setTextRenderingMode, showText, stroke } from 'npm:pdf-lib@1.17.1'
 import fontkit from 'npm:@pdf-lib/fontkit@1.1.1'
 import qrcode from 'npm:qrcode-generator@1.4.4'
 import { BOLD, LOGO, REGULAR } from './assets.ts'
 import { cleanFa, dirOf, visualRuns, wrapText } from './faText.ts'
-import { fromB64, type Mark, pageSeal, rosette, rosetteSeed } from './mark.ts'
-import { AUTH, clock, fa, jalali, type Model, type Row } from './models.ts'
+import { DOT, EMBLEM, GRAIN, dotsOf, grains, hide, png, recordOf, weave, WEAVE } from './hidden.ts'
+import { fromB64, keyStream, type Mark, pageSeal, rosette, rosetteSeed, tagBits, tagMac } from './mark.ts'
+import { AUTH, clock, fa, jalali, type Model, type Row, type Table } from './models.ts'
 import { type SealKeys, sealPdf } from './pades.ts'
 
 export interface Sig { role: string; name: string; position: string; at: string; auth: string; seal: string; note?: string | null; image?: string | null }
 export interface SealJob { model: Model; code: string; version: number; check: string; hash: string; at: Date; signatures: Sig[]; secret: Uint8Array; pdf?: SealKeys
   /** a report about a document, not the document itself: no mark, only the strip with these words */ plain?: string
+  /** a copy given to one person: its number is on the paper in plain sight and inside the hidden layers */ copy?: { no: number; name: string }
   /** the signed QR address, once the number of pages is known */ qr: (m: Pick<Mark, 'pages'>) => Promise<string> }
 export interface Sealed { bytes: Uint8Array; pages: number; pageSeals: string[]; pageFacts: { page: number; from?: string; to?: string; rows: number; sum?: number }[]; tsa: boolean; signedPdf: boolean; qr: string }
 
@@ -53,13 +55,13 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
   for (const l of lines(m.project, span, f.r, 9)) { put(l, left, ty + 3, span, 9, { color: VIO[0], align: 'center', dir: 'rtl' }); ty -= 13 }
   m.meta.forEach(([k, v], i) => put(`${k}: ${v}`, M, y - 14 - i * 15, 200, 9, { align: 'end', dir: 'rtl' }))
   y = Math.min(y - 54, ty - 2); rule(M, y, W - M, y, NAVY, 1.4); y -= 10
-  const mw = 92 * MM, mh = 31 * MM, mark = { x: M, y: y - mh, page }
+  const mw = 92 * MM, mh = 42.5 * MM, mark = { x: M, y: y - mh, page }
   const fx = job.plain ? 0 : mw + 16
   let fy = y - 14; for (const t of m.facts) for (const l of lines(t, inner - fx, f.r, 9.5)) { put(l, M + fx, fy, inner - fx, 9.5, { dir: 'rtl' }); fy -= 17 }
   y = (job.plain ? fy : Math.min(y - mh, fy)) - 14
 
   const room = (h: number) => { if (y - h < foot) next() }
-  const heading = (t: string) => { room(60); put(t, M, y - 11, inner, 11, { font: f.b, color: NAVY, dir: 'rtl' }); y -= 20 }
+  const heading = (t: string) => { const ls = lines(t, inner, f.b, 11); room(44 + ls.length * 16); for (const l of ls) { put(l, M, y - 11, inner, 11, { font: f.b, color: NAVY, dir: 'rtl' }); y -= 16 } y -= 4 }
   // ── the figures
   if (m.summary.length) {
     heading('خلاصه')
@@ -72,22 +74,33 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
     }
     y -= 14
   }
-  for (const [t, body] of m.blocks ?? []) { heading(t); for (const l of lines(body, inner, f.r, 10)) { room(18); put(l, M, y - 10, inner, 10); y -= 18 } y -= 8 }
-  // ── the lines, header repeated on every page
-  if (m.table) {
-    const { cols, rows, title } = m.table, all = cols.reduce((s, c) => s + c.w, 0), size = m.landscape ? 7.8 : 8.5, lead = size * 1.75, pad = 3.5, w = cols.map((c) => (c.w / all) * inner), x: number[] = []
+  const table = ({ cols, rows, title, heads = [] }: Table) => {
+    const all = cols.reduce((s, c) => s + c.w, 0), size = m.landscape || cols.length > 7 ? 7.8 : 8.5, lead = size * 1.75, pad = 3.5, w = cols.map((c) => (c.w / all) * inner), x: number[] = []
     let at = W - M; w.forEach((k, i) => { at -= k; x[i] = at })
-    const head = () => { page.drawRectangle({ x: M, y: y - lead - 2 * pad, width: inner, height: lead + 2 * pad, color: NAVY }); cols.forEach((c, i) => put(c.t, x[i] + pad, y - pad - size - 1, w[i] - 2 * pad, size, { font: f.b, color: WHITE, dir: 'rtl', align: c.num ? 'center' : 'start' })); y -= lead + 2 * pad }
-    heading(title); room(50); head()
+    // the header's rows, wrapped; repeated on every page
+    const hd = [cols.map((c) => c.t), ...heads].map((r) => { const cell = r.map((t, i) => (t ? lines(t, w[i] - 2 * pad, f.b, size) : [])); return { cell, h: Math.max(1, ...cell.map((c) => c.length)) * lead + 2 * pad } })
+    const head = () => hd.forEach((r) => { page.drawRectangle({ x: M, y: y - r.h, width: inner, height: r.h, color: NAVY }); r.cell.forEach((c, i) => c.forEach((t, k) => put(t, x[i] + pad, y - pad - size - 1 - k * lead, w[i] - 2 * pad, size, { font: f.b, color: WHITE, dir: 'rtl', align: cols[i].num ? 'center' : 'start' }))); y -= r.h })
+    const top = hd.reduce((s, r) => s + r.h, 0)
+    if (title) heading(title); room(top + 30); head()
     rows.forEach((row, ri) => {
-      const font = row.group ? f.b : f.r, cell = row.cells.map((t, i) => (row.group ? [cleanFa(t)] : lines(String(t ?? ''), w[i] - 2 * pad, font, size))), h = Math.max(...cell.map((c) => c.length)) * lead + 2 * pad
-      if (y - h - (row.group ? 24 : 0) < foot) { next(); head() }
-      if (row.group || ri % 2) page.drawRectangle({ x: M, y: y - h, width: inner, height: h, color: row.group ? C('e8eaf6') : SOFT })
-      cell.forEach((c, i) => c.forEach((t, k) => put(t, row.group && i === 2 ? x[i] : x[i] + pad, y - pad - size - k * lead, row.group && i === 2 ? w[i] + w[0] + w[1] - pad : w[i] - 2 * pad, size, { font, dir: row.group ? 'rtl' : cols[i].ltr ? 'ltr' : cols[i].num ? 'rtl' : undefined, align: cols[i].num ? 'center' : cols[i].ltr ? 'end' : 'start' })))
-      y -= h; rule(M, y, W - M, y)
+      const font = row.group ? f.b : f.r, cell = row.cells.map((t, i) => (row.group ? [cleanFa(t)] : lines(String(t ?? ''), w[i] - 2 * pad, font, size)))
+      // a cell longer than a page goes on under a new header
+      for (let from = 0, first = true; first || from < Math.max(...cell.map((c) => c.length)); first = false) {
+        const left = Math.max(1, ...cell.map((c) => c.length)) - from
+        let fits = Math.floor((y - foot - 2 * pad - (row.group ? 24 : 0)) / lead)
+        if (fits < left && (fits < 3 || left <= 12)) { next(); head(); fits = Math.floor((y - foot - 2 * pad) / lead) }
+        const n = Math.min(left, Math.max(1, fits)), h = n * lead + 2 * pad
+        if (row.group || ri % 2) page.drawRectangle({ x: M, y: y - h, width: inner, height: h, color: row.group ? C('e8eaf6') : SOFT })
+        cell.forEach((c, i) => c.slice(from, from + n).forEach((t, k) => put(t, row.group && i === 2 ? x[i] : x[i] + pad, y - pad - size - k * lead, row.group && i === 2 ? w[i] + w[0] + w[1] - pad : w[i] - 2 * pad, size, { font, dir: row.group ? 'rtl' : cols[i].ltr ? 'ltr' : cols[i].num ? 'rtl' : undefined, align: cols[i].num ? 'center' : cols[i].ltr ? 'end' : 'start' })))
+        y -= h; rule(M, y, W - M, y); from += n
+      }
       if (!row.group) pages[pages.length - 1].rows.push(row)
     })
     y -= 16
+  }
+  for (const p of [...(m.blocks ?? []), ...(m.table ? [m.table] : []), ...(m.parts ?? [])]) {
+    if (!Array.isArray(p)) { table(p); continue }
+    heading(p[0]); for (const l of lines(p[1], inner, f.r, 10)) { room(18); put(l, M, y - 10, inner, 10); y -= 18 } y -= 8
   }
   // ── the signatures
   if (job.signatures.length) {
@@ -115,25 +128,43 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
   if (!job.plain) {
   const p1 = mark.page, q = qrcode(0, 'M'); q.addData(qr); q.make()
   p1.drawRectangle({ x: mark.x, y: mark.y, width: mw, height: mh, borderColor: VIO[2], borderWidth: 0.9, color: WHITE })
-  const qs = 27 * MM, cell = qs / q.getModuleCount(), qx = mark.x + mw - qs - 2 * MM, qy = mark.y + 2 * MM
+  const qs = 27 * MM, cell = qs / q.getModuleCount(), qx = mark.x + mw - qs - 2 * MM, qy = mark.y + mh - qs - 2 * MM
   let path = ''
   for (let r = 0; r < q.getModuleCount(); r++) for (let c = 0; c < q.getModuleCount(); c++) if (q.isDark(r, c)) { let e = c; while (e + 1 < q.getModuleCount() && q.isDark(r, e + 1)) e++; path += `M${(c * cell).toFixed(3)} ${(r * cell).toFixed(3)}H${((e + 1) * cell).toFixed(3)}V${((r + 1) * cell).toFixed(3)}H${(c * cell).toFixed(3)}Z`; c = e }
   p1.drawSvgPath(path, { x: qx, y: qy + qs, color: INK, borderWidth: 0 })
   const seed = await rosetteSeed(job.secret, job.code, job.version), R = 12.5 * MM
-  for (const [col, pts] of rosette(seed, mark.x + R + 1.5 * MM, mark.y + mh / 2 + 2, R)) poly(p1, pts, VIO[col], 0.22)
+  for (const [col, pts] of rosette(seed, mark.x + R + 1.5 * MM, mark.y + mh - R - 3 * MM, R)) poly(p1, pts, VIO[col], 0.22)
   const tx = mark.x + 2 * R + 3 * MM, tw = qx - tx - 2 * MM, on = p1, k = { on, keep: false as const }
   put('سند رسمی سامانهٔ فرین', tx, mark.y + mh - 13, tw, 8, { ...k, font: f.b, color: NAVY, dir: 'rtl' }); put('نسخهٔ نهایی امضاشده', tx, mark.y + mh - 25, tw, 6.8, { ...k, color: MUTED, dir: 'rtl' })
   put(job.code, tx, mark.y + mh - 40, tw, 8.6, { ...k, font: f.b, dir: 'ltr', align: 'end' }); put(`نسخهٔ ${fa(job.version)} · صدور ${jalali(job.at.toISOString())}`, tx, mark.y + mh - 52, tw, 6.6, { ...k, dir: 'rtl' })
-  put(`کد کنترل: ${job.check}`, tx, mark.y + mh - 64, tw, 7.2, { ...k, font: f.b, dir: 'rtl' }); put('بدون بررسی، معتبر ندانید', tx, mark.y + 6, tw, 6.2, { ...k, color: RED, dir: 'rtl' })
+  put(`کد کنترل: ${job.check}`, tx, mark.y + mh - 64, tw, 7.2, { ...k, font: f.b, dir: 'rtl' }); put('بدون بررسی، معتبر ندانید', tx, mark.y + mh - 77, tw, 6.2, { ...k, color: RED, dir: 'rtl' })
   }
 
+  // ── the helping layers (hidden.ts): under the marks a band with the weave, the emblem and the copy pattern …
+  const tag = { code: job.code, version: job.version, copy: job.copy?.no ?? 0 }
+  if (!job.plain) {
+    const paint = async (w: number, h: number, ink: (i: number) => number, [a, b]: [number[], number[]], more?: (rgb: Uint8Array) => void) => { const u = new Uint8Array(w * h * 3); for (let i = 0; i < w * h; i++) { const t = ink(i); for (let c = 0; c < 3; c++) u[i * 3 + c] = Math.round(a[c] * (1 - t) + b[c] * t) } more?.(u); return await doc.embedPng(await png(u, w, h)) }
+    const p1 = mark.page, by = mark.y + 1.6 * MM, w = weave(await tagBits(job.secret, job.code, job.version)), VIOLET = [118, 104, 200], PAPER = [255, 255, 255]
+    p1.drawImage(await paint(w.w, w.h, (i) => w.data[i] as number, [VIOLET, PAPER]), { x: mark.x + 2 * MM, y: by, width: WEAVE.w * MM, height: WEAVE.h * MM })
+    const g = grains(await keyStream(job.secret, `grain|${job.code}|${job.version}`, Math.ceil(GRAIN.n ** 2 / 8)))
+    p1.drawImage(await paint(GRAIN.n, GRAIN.n, (i) => 1 - g[i], [[22, 24, 42], PAPER]), { x: mark.x + mw - 2 * MM - GRAIN.mm * MM, y: by, width: GRAIN.mm * MM, height: GRAIN.mm * MM })
+    const rec = recordOf({ ...tag, pages: n, hash: job.hash }), full = new Uint8Array(rec.length + 8); full.set(rec); full.set(await tagMac(job.secret, rec), rec.length)
+    const E = EMBLEM, seedE = await rosetteSeed(job.secret, `e${job.code}`, job.version)
+    p1.drawImage(await paint(E, E, (i) => { const dx = (i % E) - E / 2 + 0.5, dy = Math.floor(i / E) - E / 2 + 0.5, a = Math.atan2(dy, dx), d = Math.hypot(dx, dy) / E; return d > 0.49 ? 1 : 0.55 + 0.4 * Math.sin(d * 46 + Math.sin(a * (5 + Math.floor(seedE[0] * 6))) * 2.4) }, [[38, 42, 96], [222, 217, 246]], (u) => hide(u, full)), { x: mark.x + mw - 2 * MM - 2 * GRAIN.mm * MM - 3 * MM, y: by, width: 10 * MM, height: 10 * MM })
+  }
+  // … and on every page the dots of the side margins, with a line only a PDF reader sees
+  const num = (v: number) => asPDFNumber(+v.toFixed(2)), dots = job.plain ? null : doc.context.register(doc.context.formXObject([pushGraphicsState(), setFillingColor(C('9a90cf')), ...dotsOf(tag, W, H).map(([a, b]) => PDFOperator.of(Op.AppendRectangle, [num(a - DOT.size / 2), num(H - b - DOT.size / 2), num(DOT.size), num(DOT.size)])), fill(), popGraphicsState()], { BBox: doc.context.obj([0, 0, W, H]) }))
   // ── the strip of every page: its line is micro text, its seal covers the page's words
   const pageSeals: string[] = [], tiny = 0.72, unit = `FARIN ${job.code} v${job.version} · `, reps = Math.ceil(inner / f.r.widthOfTextAtSize(unit, tiny))
   for (const [i, p] of pages.entries()) {
     const s = await pageSeal(job.secret, job.code, job.version, i + 1, p.words.join('\n')); pageSeals.push(s)
     const o = { on: p.page, keep: false as const, color: MUTED, dir: 'rtl' as const }
+    if (dots) {
+      p.page.pushOperators(drawObject(p.page.node.newXObject('Dots', dots)))
+      const key = p.page.node.newFontDictionary('Hid', f.r.ref); p.page.pushOperators(beginText(), setTextRenderingMode(TextRenderingMode.Invisible), setFontAndSize(key, 1), PDFOperator.of(Op.SetTextMatrix, [1, 0, 0, 1, M, M + 9].map(num)), showText(f.r.encodeText(`FARIN ${job.code} v${job.version} p${i + 1} c${tag.copy} ${s}`)), setTextRenderingMode(TextRenderingMode.Fill), endText())
+    }
     p.page.drawText(unit.repeat(reps - 1), { x: M, y: M + 6, size: tiny, font: f.r, color: NAVY })
-    put(job.plain ?? `فرین · ${job.code} · نسخهٔ ${fa(job.version)}`, M, M - 5, inner, 7, { ...o, font: f.b, color: NAVY }); put(`صفحهٔ ${fa(i + 1)} از ${fa(n)}`, M, M - 5, inner, 7, { ...o, align: 'center' }); if (!job.plain) put(`مهر صفحه: ${s}`, M, M - 5, inner, 7, { ...o, align: 'end' })
+    put(job.plain ?? `فرین · ${job.code} · نسخهٔ ${fa(job.version)}${job.copy ? ` · رونوشت ${fa(job.copy.no)}، ${job.copy.name}` : ''}`, M, M - 5, inner, 7, { ...o, font: f.b, color: NAVY }); put(`صفحهٔ ${fa(i + 1)} از ${fa(n)}`, M, M - 5, inner, 7, { ...o, align: 'center' }); if (!job.plain) put(`مهر صفحه: ${s}`, M, M - 5, inner, 7, { ...o, align: 'end' })
   }
   doc.setTitle(job.plain ?? `${job.code} v${job.version}`); doc.setProducer('Farin'); doc.setCreator('Farin — Document Authenticity'); doc.setSubject(`${job.code} | v${job.version} | sha256:${job.hash}`); doc.setCreationDate(job.at); doc.setModificationDate(job.at)
   // in plain letters inside the file: an altered copy still tells which document it was made from
