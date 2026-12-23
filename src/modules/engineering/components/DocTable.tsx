@@ -11,6 +11,7 @@ import { COURT_COLOR, COURT_LABEL_FA, courtOf, type EngLens } from '../lib/roles
 import { creditAt, plannedCreditAt } from '../../execution/lib/engine/engineering'
 import { DocCycle, cycleLine } from './DocCycle'
 import { useWords } from '../lib/stream'
+import { ValidityChip, ValidityNote } from '../../basicdesign/ValidityBits'
 import { BdDocCycle } from '../../basicdesign/BdDocCycle'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { pressable } from '../../../lib/pressable'
@@ -93,7 +94,7 @@ export function DocTable({ docs, all, m, can, lens, projectId, total, upd, locke
                       <span style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><button type="button" className="dt-t" onClick={() => setOpen(isOpen ? '' : x.id)} aria-expanded={isOpen} title={x.title}>{x.title || x.docNo}</button>{fc?.overdue && <small className="ex-bad" style={{ whiteSpace: 'nowrap' }}>{fa(fc.overdueDays)}ر دیرکرد</small>}</span>
                       <span className="dt-n">{fa(x.weight, 3)}</span><span className="dt-n dt-hide">{money(cost(x))}</span>
                       <span className="dt-pg dt-hide" title="سهم پیشرفت این مدرک بر پایهٔ مرحلهٔ گردش"><span className="dt-bar"><i style={{ width: `${credit(x) * 100}%`, background: ui.color }} /></span><b style={{ fontSize: 11 }}>{fa(Math.round(credit(x) * 100))}٪</b></span>
-                      <span style={{ display: 'grid', minWidth: 0 }}><span className="dt-st" style={{ color: ui.color }}><SI size={13} />{say(STATUS_SHORT[x.status])}</span>{x.stream === 'basic' && x.status === 'approved' ? <span className="dt-cyc" style={{ color: currentAfd(x) ? '#16a34a' : '#dc2626', fontWeight: 700 }}>{currentAfd(x) ? 'AFD بارگذاری شده' : 'AFD بارگذاری نشده'}</span> : cycleLine(x) && <span className="dt-cyc" dir="auto" title={cycleLine(x) ?? ''}>{cycleLine(x)}</span>}</span>
+                      <span style={{ display: 'grid', minWidth: 0 }}><span className="dt-st" style={{ color: ui.color }}><SI size={13} />{say(STATUS_SHORT[x.status])}</span>{x.stream === 'basic' && x.status === 'approved' ? <span className="dt-cyc" style={{ color: currentAfd(x) ? '#16a34a' : '#dc2626', fontWeight: 700 }}>{currentAfd(x) ? 'AFD بارگذاری شده' : 'AFD بارگذاری نشده'}</span> : cycleLine(x) && <span className="dt-cyc" dir="auto" title={cycleLine(x) ?? ''}>{cycleLine(x)}</span>}{x.stream === 'basic' && <ValidityChip doc={x} />}</span>
                       <span className="dt-hide" style={{ color: c === 'done' ? undefined : COURT_COLOR[c], fontWeight: 600 }}>{c === 'done' ? '—' : say(COURT_LABEL_FA[c].replace(' / طراح', '').replace(' نظارت', ''))}</span>
                     </div>
                     {isOpen && <div className="dt-d"><Detail x={x} can={can} lens={lens} projectId={projectId} upd={upd} credit={credit(x)} locked={locked} /></div>}
@@ -132,7 +133,7 @@ function Detail({ x, can, lens, projectId, upd, credit, locked }: { locked: bool
       </div>
       <label className="ex-lab">توضیح مدیریتی{can ? <input defaultValue={x.note} dir="auto" onBlur={(e) => e.target.value !== x.note && upd(x, { note: e.target.value })} /> : <span>{x.note || '—'}</span>}</label>
       {basic ? <BdDocCycle doc={x} /> : <DocCycle doc={x} lens={lens} canSubmit={can} />}
-      {x.stream === 'basic' && <AfdPanel doc={x} can={can} />}
+      {x.stream === 'basic' && <><ValidityNote doc={x} /><AfdPanel doc={x} can={can} /></>}
     </div>
   )
 }

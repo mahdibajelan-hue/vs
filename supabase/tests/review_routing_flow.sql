@@ -36,6 +36,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
   if path is not null and not exists (select 1 from jsonb_array_elements(ex_bd_review_notices()) x where x->>'id' like 'bd-rd-%') then o := o || 'BAD manager is not told of the ready file; '; end if;
   if path is null then j := j #- '{0,file_path}'; end if;
+  perform ex_bd_basis_set(did, '[]'); -- execution/083: the sources are declared before sending
   tr := ex_bd_transmittal_issue(pid, '', '', null, j);
   if exists (select 1 from ex_bd_ready where doc_id = did) then o := o || 'BAD ready file left behind; '; end if;
   begin perform ex_bd_transmittal_act(tr, 'receive'); o := o || 'BAD sender receives; '; exception when others then null; end;

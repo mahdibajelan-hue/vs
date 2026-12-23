@@ -112,7 +112,7 @@ interface State {
   saveEngDoc: (d: Partial<EngDocRow> & { projectId: string; docNo: string }) => Promise<boolean>
   saveEngDocsBulk: (rows: (Partial<EngDocRow> & { projectId: string; docNo: string })[]) => Promise<number>
   /** basic design: upload the electronic copy stamped AFD of an approved document (kept for good; returns an error text or null) */
-  uploadAfd: (doc: Pick<EngDocRow, 'id' | 'projectId' | 'rev'>, file: File, stampedOn: string | null, note: string) => Promise<string | null>
+  uploadAfd: (doc: Pick<EngDocRow, 'id' | 'projectId' | 'rev' | 'cycles'>, file: File, stampedOn: string | null, note: string) => Promise<string | null>
   /** admin: void an AFD copy with a reason (the file stays) */
   voidAfd: (id: string, reason: string) => Promise<string | null>
   /** a short-lived link to open an AFD copy */
@@ -593,7 +593,7 @@ export const useEpcStore = create<State>((set, get) => ({
     const path = `${doc.projectId}/${doc.id}/${Date.now()}-${safe}`
     const up = await supabase.storage.from('eng-afd').upload(path, file, { upsert: false, contentType: file.type || 'application/pdf' })
     if (up.error) return `بارگذاری فایل: ${up.error.message}`
-    const { error } = await supabase.from('ex_eng_afd').insert({ doc_id: doc.id, project_id: doc.projectId, rev: doc.rev ?? '', file_path: path, file_name: file.name, size_bytes: file.size, sha256: await sha256Hex(file), stamped_on: stampedOn || null, note: note ?? '' })
+    const { error } = await supabase.from('ex_eng_afd').insert({ doc_id: doc.id, project_id: doc.projectId, rev: [...doc.cycles].sort((x, y) => y.seq - x.seq).find((c) => c.result === 'approved')?.rev || (doc.rev ?? ''), file_path: path, file_name: file.name, size_bytes: file.size, sha256: await sha256Hex(file), stamped_on: stampedOn || null, note: note ?? '' })
     if (error) return `ثبت نسخهٔ AFD: ${error.message}`
     await get().fetchAll(); return null
   },

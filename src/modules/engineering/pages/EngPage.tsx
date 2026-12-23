@@ -27,6 +27,7 @@ import { DEFAULT_CREDITS } from '../../basicdesign/bdCore'
 import { BdContractPage } from '../../basicdesign/BdContractPage'
 import { BdStatementsPage } from '../../basicdesign/BdStatementsPage'
 import { BdTransmittalsPage } from '../../basicdesign/BdTransmittalsPage'
+import { BdValidityPage } from '../../basicdesign/BdValidityPage'
 import { BdListBar } from '../../basicdesign/BdListBar'
 import { AfdLibrary } from '../components/AfdLibrary'
 import { LinkTemplates } from '../components/LinkTemplates'
@@ -65,6 +66,7 @@ function Pages({ projectId, sub, onGo }: { projectId: string; sub: string; onGo:
     if (!bdReady) return <div className="im-skeleton" style={{ height: 240 }} />
     if ((sub === 'contract' || sub === 'statements') && bd.error) return <Empty>{bd.error}</Empty>
     if (sub === 'transmittals') return bd.error ? <Empty>{bd.error}</Empty> : <BdTransmittalsPage projectId={projectId} today={m.today} onList={() => onGo('register')} />
+    if (sub === 'validity') return bd.error ? <Empty>{bd.error}</Empty> : <BdValidityPage projectId={projectId} today={m.today} />
     if (sub === 'contract') return <BdContractPage m={m} projectId={projectId} />
     if (sub === 'statements') return <BdStatementsPage projectId={projectId} today={m.today} onContract={() => onGo('contract')} />
   }

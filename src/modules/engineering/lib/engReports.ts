@@ -120,7 +120,6 @@ export function notProduced(docs: EngDocRow[], today: string): TodoRow[] {
 export function commentsOverdue(docs: EngDocRow[], today: string, limitDays: number, count: typeof daysBetween = daysBetween): WaitRow[] {
   return docs.filter((d) => d.status !== 'superseded').flatMap((d) => {
     const all = cyclesAsOf(d, today)
-    if (all.some((c) => c.result === 'approved')) return []
     const c = all[all.length - 1]
     if (!c || !c.resultOn || !['commented', 'rejected', 'approved_as_noted'].includes(c.result)) return []
     const days = count(c.resultOn, today)
