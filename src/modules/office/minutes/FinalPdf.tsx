@@ -5,14 +5,14 @@ import { formatJalaliFa } from '../../../lib/jalali'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { useMinutesStore, type Minutes } from './useMinutesStore'
 import { minutesPdfBlob, type PaperInput } from './minutesPaper'
-import { codeOf, registerMinutesPdf, verifyUrl } from '../../../lib/esign'
+import { markOf, registerMinutesPdf, verifyUrl, type MarkOf } from '../../../lib/esign'
 
 const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 
 /** everything the paper of one minutes needs (the same as its print), with the people's saved signatures */
 export async function paperInputOf(m: Minutes): Promise<PaperInput> {
   const st = useMinutesStore.getState()
-  const [d, sg, code] = await Promise.all([st.loadDetail(m.id), supabase.rpc('ofc_mn_signatures', { p_minutes: m.id }), codeOf('ofc_minutes', m.id).catch(() => null)])
+  const [d, sg, code] = await Promise.all([st.loadDetail(m.id), supabase.rpc('ofc_mn_signatures', { p_minutes: m.id }), markOf('ofc_minutes', m.id).catch(() => null)])
   const signatures = Object.fromEntries(((sg.data ?? []) as { user_id: string; image: string }[]).map((x) => [x.user_id, x.image]))
   return {
     m, projects: st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => st.projectNames[x.project_id]).filter(Boolean),
@@ -22,7 +22,7 @@ export async function paperInputOf(m: Minutes): Promise<PaperInput> {
 }
 
 /**
- * The stored PDF of a final minutes: made once — by the first person who opens it after it became final — uploaded,
+ * The stored PDF of a final minutes: made once — by whoever runs the meeting (the server refuses anyone else's) — uploaded,
  * and recorded on the minutes; after that the same file is always shown. Nobody can change or replace it.
  */
 async function finalPdfUrl(m: Minutes): Promise<{ url: string; stored: boolean }> {
@@ -63,8 +63,8 @@ export function FinalPdfViewer({ m, onClose, onManage, onDeleted }: { m: Minutes
   }
   const [state, setState] = useState<{ url: string; stored: boolean } | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [vcode, setVcode] = useState<string | null>(null)
-  useEffect(() => { void codeOf('ofc_minutes', m.id).then(setVcode).catch(() => setVcode(null)) }, [m.id])
+  const [vcode, setVcode] = useState<MarkOf | null>(null)
+  useEffect(() => { void markOf('ofc_minutes', m.id).then(setVcode).catch(() => setVcode(null)) }, [m.id])
   useEffect(() => {
     let live = true
     finalPdfUrl(m).then((r) => { if (live) setState(r) }).catch((e) => { if (live) setErr(e instanceof Error ? e.message : String(e)) })
@@ -84,7 +84,7 @@ export function FinalPdfViewer({ m, onClose, onManage, onDeleted }: { m: Minutes
               <a className="ofc-btn is-sm" href={state.url} download={name}><Download size={14} aria-hidden /> دریافت</a>
               <a className="ofc-btn is-sm" href={state.url} target="_blank" rel="noopener noreferrer"><Printer size={14} aria-hidden /> باز کردن / چاپ</a>
             </>}
-            {vcode && <a className="ofc-btn is-sm is-ghost" href={verifyUrl(vcode)} target="_blank" rel="noopener noreferrer" title={`شناسهٔ اعتبار ${vcode}`}><FileLock2 size={14} aria-hidden /> بررسی اعتبار</a>}
+            {vcode && <a className="ofc-btn is-sm is-ghost" href={verifyUrl(vcode.code, vcode)} target="_blank" rel="noopener noreferrer" title={`شناسهٔ اعتبار ${vcode.code}`}><FileLock2 size={14} aria-hidden /> بررسی اعتبار</a>}
             {onManage && <button type="button" className="ofc-btn is-sm is-ghost" onClick={onManage} title="پیگیری مصوبات و اصلاحیه"><ExternalLink size={14} aria-hidden /> مصوبات و پیگیری</button>}
             {onDeleted && <button type="button" className="ofc-btn is-sm is-danger" aria-expanded={del !== null} onClick={() => setDel((d) => (d === null ? '' : null))} title="فقط مجری طرح و مدیر سامانه"><Trash2 size={14} aria-hidden /> حذف</button>}
             <button type="button" className="ofc-x" onClick={onClose} aria-label="بستن"><X size={18} /></button>
@@ -103,7 +103,7 @@ export function FinalPdfViewer({ m, onClose, onManage, onDeleted }: { m: Minutes
             : !state ? <p className="mn-pdf-wait"><Loader2 size={18} className="animate-spin" aria-hidden /> {m.final_pdf_path ? 'در حال باز کردن…' : 'نسخهٔ نهایی و قفل‌شدهٔ این صورت‌جلسه یک بار ساخته می‌شود…'}</p>
             : <iframe title={`صورت‌جلسهٔ ${m.code}`} src={state.url} />}
         </div>
-        {state && !state.stored && <p className="mn-pdf-note">این نسخه نمایشی است؛ نسخهٔ ثابت پس از به‌روزرسانی سرور ذخیره می‌شود.</p>}
+        {state && !state.stored && <p className="mn-pdf-note">این نسخه نمایشی است؛ نسخهٔ ثابت وقتی ذخیره می‌شود که رئیس جلسه، دبیر یا دفتر آن را باز کند.</p>}
       </div>
     </ModalPortal>
   )

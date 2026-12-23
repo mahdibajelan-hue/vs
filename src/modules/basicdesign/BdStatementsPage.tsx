@@ -11,6 +11,7 @@ import { canonDiscipline } from '../engineering/lib/disciplines'
 import { xlsxDownload } from '../engineering/lib/reportOutput'
 import { BD_STATUS_COLOR, BD_STATUS_FA, groupBy, STEP_FA, totalRows, type BdLine, type BdPreview, type BdStatement, type BdStatus, type BdTerms, type BdTotals } from './bdCore'
 import { useBdStore } from './useBdStore'
+import { SealedButton } from '../../components/common/DocMark'
 import { SignPanel } from './StatementSigns'
 import './basicdesign.css'
 
@@ -136,7 +137,9 @@ function Detail({ s, today, onBack }: { s: BdStatement; today: string; onBack: (
           {bd.canWrite && editable && <button type="button" className="im-btn im-btn-sm" disabled={busy} onClick={() => setAgain(true)}><RefreshCw size={13} /> محاسبهٔ دوباره / تغییر تاریخ</button>}
           {bd.canApprove && s.status === 'submitted' && !myReturn && <button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy} onClick={() => setReason('')}><Undo2 size={13} /> برگشت برای اصلاح</button>}
           {bd.canWrite && s.status === 'submitted' && !reviewed && <button type="button" className="im-btn im-btn-sm" disabled={busy} onClick={() => void act('draft')}>پس گرفتن ارسال</button>}
-          <button type="button" className="im-btn im-btn-sm" disabled={!lines.length || busy} onClick={() => void print()}><Printer size={13} /> چاپ / PDF</button>
+          {s.status === 'approved' && <SealedButton table="ex_bd_statements" id={s.id} when={s.status} className="im-btn im-btn-sm im-btn-primary" />}
+          {/* the signed paper is the server's sealed file; the browser's print is for work in progress (and statements from before the signatures) */}
+          {!(s.status === 'approved' && signs) && <button type="button" className="im-btn im-btn-sm" disabled={!lines.length || busy} onClick={() => void print()}><Printer size={13} /> چاپ / PDF</button>}
           <button type="button" className="im-btn im-btn-sm" disabled={!lines.length} onClick={excel}><FileSpreadsheet size={13} /> اکسل</button>
           {bd.canWrite && editable && <button type="button" className="im-btn im-btn-sm im-btn-danger" disabled={busy} onClick={() => { if (window.confirm('این صورت‌وضعیت باطل شود؟ شمارهٔ آن آزاد می‌شود.')) void act('void') }}><Ban size={13} /> باطل کردن</button>}
         </div>

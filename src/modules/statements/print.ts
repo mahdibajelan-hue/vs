@@ -36,7 +36,7 @@ export function printStatement(s: Statement, c: Contract, lines: Line[], cfg: Cf
   <tr><td class="t">کسر بیمه</td><td>${fa(cfg.insPct, 2)}٪</td><td>${rial(d.insurance)}</td></tr>
   <tr><td class="t"><b>خالص قابل پرداخت</b></td><td></td><td><b>${rial(s.payable)}</b></td></tr></table>
   <table><tr><th>ردیف</th><th>کد</th><th>شرح</th><th>واحد</th><th>مقدار پیمان</th><th>بهای واحد</th><th>مبلغ پیمان</th><th>${s.part === 'E' ? 'پیشرفت تجمعی' : 'مقدار تجمعی'}</th><th>مبلغ تجمعی تا پایان ماه</th></tr>${body}</table>
-  <small>* ردیف‌های ستاره‌دار در بررسی اصلاح شده‌اند.</small>
+  <small>نسخهٔ کاری؛ نسخهٔ قابل استناد، «PDF رسمی مهرشده» است.</small> <small>* ردیف‌های ستاره‌دار در بررسی اصلاح شده‌اند.</small>
   <div class="sig"><div>تهیه‌کننده (پیمانکار)</div><div>بررسی‌کننده (مشاور)</div><div>تأییدکننده (کارفرما)</div><div>امور مالی</div></div>
   <script>window.onload=()=>window.print()</script></body></html>`)
   w.document.close()

@@ -412,6 +412,8 @@ export function minutesText(kind: string, p: Record<string, unknown>): string {
 export function outboxText(kind: string, p: Record<string, unknown>): string {
   if (kind.startsWith('invite')) return inviteText(kind, p)
   if (kind.startsWith('mn_')) return minutesText(kind, p)
+  // the trust center's evening anchor (esign/005): kept by its readers, outside the system
+  if (kind === 'esg_anchor') return ['🔏 هش روزانهٔ سوابق اعتبار اسناد فرین', `روز: ${faDate(String(p.day))} · رویداد: ${String(p.last)}`, '', String(p.head), '', 'این پیام را پاک نکنید. اگر روزی دربارهٔ دست‌خوردن سوابق تردید شد، این هش در «مرکز اعتبار اسناد» با سوابق مقایسه می‌شود.'].join('\n')
   if (kind === 'day_brief' || kind === 'day_close') return dayText(kind, p)
   const code = String(p.code ?? ''), subject = String(p.subject ?? '')
   const where = [p.location ? `محل: ${p.location}` : '', p.link ? `پیوند جلسه: ${p.link}` : ''].filter(Boolean).join('\n')
