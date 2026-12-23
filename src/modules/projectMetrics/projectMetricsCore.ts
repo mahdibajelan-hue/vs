@@ -94,7 +94,7 @@ export function projectMetrics(inp: MetricsInput): ProjectMetrics {
     phaseRows: lc.phaseRows.map((r) => ({ phase: r.phase, plannedStart: r.plannedStart, plannedFinish: r.plannedFinish, manualPct: r.manualPct, weightPct: r.weightPct })),
     schedule: lc.schedule.map((x) => ({ id: x.id, phase: x.phase, parentId: x.parentId, weightPct: x.weightPct, manualPct: x.manualPct })),
     clientReport: lc.clientReport,
-    epcLive: epcNow.overall,
+    epcLive: epcNow.overall, basicLive: epcNow.basic,
   }, new Date(`${today}T00:00:00Z`))
   const n = lc.phases.length || 1
   const weightOf = (code: string) => { const w = rows.get(code)?.weightPct; return typeof w === 'number' ? w : 100 / n }

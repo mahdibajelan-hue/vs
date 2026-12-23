@@ -44,7 +44,7 @@ export function StageGateApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
       onOpenGuide: (phase: string | null) => setGuide({ phase }),
       getMasterProjectId: (name: string) => projects.find((p) => p.name === name)?.masterProjectId ?? null,
       getPssr: (name: string) => pssrRef.current.get(name) ?? null,
-      onOpenModule: (key: 'engineering' | 'material' | 'execution' | 'pssr') => useModuleStore.getState().enterModule(key, contextProjectId ? 'project' : undefined),
+      onOpenModule: (key: 'engineering' | 'basicdesign' | 'material' | 'execution' | 'pssr') => useModuleStore.getState().enterModule(key, contextProjectId ? 'project' : undefined),
       // the EPC phase reads the engineering / material / execution modules (once their stores are loaded)
       getEpcWindow: (name: string) => { const m = projects.find((p) => p.name === name)?.masterProjectId; return m ? epcWindowOf(m) : null },
       getEpcLive: (name: string, report: Record<string, unknown> | null) => { const m = projects.find((p) => p.name === name)?.masterProjectId; return m ? epcProgressOf(m, weightsFromReport(report)) : null },

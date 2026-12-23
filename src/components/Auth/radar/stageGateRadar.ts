@@ -35,7 +35,7 @@ export async function loadStageGateRadar(masterProjectId: string): Promise<(SgRa
     phaseRows: ((pr.data ?? []) as Row[]).map((r) => ({ phase: s(r.phase_code), plannedStart: r.planned_start ? s(r.planned_start) : null, plannedFinish: r.planned_finish ? s(r.planned_finish) : null, manualPct: num(r.manual_actual_pct), weightPct: num(r.weight_pct) })),
     schedule: ((sc.data ?? []) as Row[]).map((r) => ({ id: Number(r.id), phase: s(r.phase_code), parentId: num(r.parent_id), weightPct: num(r.weight_pct), manualPct: num(r.manual_actual_pct) })),
     clientReport,
-    epcLive: epc.overall,
+    epcLive: epc.overall, basicLive: epc.basic,
   })
   const sec = stageGateRadarSection({
     project, engine: { phases: prog.phases, overall: prog.overall.actual, overallPlanned: prog.overall.planned },

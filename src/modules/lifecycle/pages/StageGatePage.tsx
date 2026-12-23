@@ -53,7 +53,9 @@ export function StageGatePage({ stageKey, onBack }: { stageKey: string; onBack: 
   const isPreProject = stageKey === 'pre_project'
   const isCurrent = bundle.lifecycle?.currentStageKey === stageKey
   const gateItems = items
-  const gateProgress = gateProgressFromLog((gate?.engine ?? 'step') as GateEngine, gateItems, bundle.progressLog.filter((e) => e.gateId === gate?.id))
+  // basic design: the phase's figure is the one of «مدیریت طراحی پایه»
+  const live = gate?.engine === 'basic_design' && bundle.basicLive ? bundle.sgProgress?.[stageKey] ?? null : null
+  const gateProgress = live ? Math.round(live.actual) : gateProgressFromLog((gate?.engine ?? 'step') as GateEngine, gateItems, bundle.progressLog.filter((e) => e.gateId === gate?.id))
   const orderedStages = bundle.stages.slice().sort((a, b) => a.sequence - b.sequence)
   const stageRow = bundle.stages.find((s) => s.stageKey === stageKey)
   const stageActivities = bundle.activities.filter((a) => a.stageKey === stageKey)
@@ -302,7 +304,7 @@ export function StageGatePage({ stageKey, onBack }: { stageKey: string; onBack: 
 
         {gate && (
           <TowerTile span={12} icon={<Target size={13} />} eyebrow="Progress" title="پیشرفت واقعی گیت (۵۰٪ اهداف · ۳۰٪ خروجی‌ها · ۲۰٪ معیارها)">
-            <GateProgressPanel gate={gate} items={gateItems} progress={gateProgress} />
+            <GateProgressPanel gate={gate} items={gateItems} progress={gateProgress} live={live} />
           </TowerTile>
         )}
 

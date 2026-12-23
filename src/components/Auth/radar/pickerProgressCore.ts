@@ -47,7 +47,7 @@ export function pickerProgress(src: PickerSource, today = new Date()): Map<strin
       phaseRows: eng.phaseRows.filter((r) => r.project === project),
       schedule: eng.schedule.filter((r) => r.project === project),
       clientReport: eng.clientReports.get(project) ?? null,
-      epcLive: src.epc?.get(masterId)?.overall ?? null,
+      epcLive: src.epc?.get(masterId)?.overall ?? null, basicLive: src.epc?.get(masterId)?.basic ?? null,
     }, today) : null
     const sec = stageGateRadarSection({
       project, phases: src.phases, steps: src.steps, prereqs: [],

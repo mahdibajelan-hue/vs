@@ -21,8 +21,8 @@ export const BD_STATUS_FA: Record<BdStatus, string> = { draft: 'پیش‌نوی�
 export const BD_STATUS_COLOR: Record<BdStatus, string> = { draft: '#64748b', submitted: '#0ea5e9', approved: '#16a34a', rejected: '#ef4444', void: '#94a3b8' }
 export interface BdTotals { cum: number; prev: number; this: number; advance: number; retention: number; insurance: number; tax: number; vat: number; payable: number }
 export type BdTerms = Pick<BdContract, 'contractNo' | 'title' | 'consultant' | 'amount' | 'credits' | 'advPct' | 'retPct' | 'insPct' | 'taxPct' | 'vatPct'>
-export type BdStep = 'none' | 'first' | 'later' | 'noted' | 'approved' | 'no_afd'
-export const STEP_FA: Record<BdStep, string> = { none: 'ارسال نشده', first: 'ارسال اول', later: 'ارسال بعدی', noted: 'تأیید با ملاحظات', approved: 'تأیید نهایی + AFD', no_afd: 'تأیید نهایی، بدون AFD' }
+export type BdStep = 'none' | 'first' | 'later' | 'noted' | 'approved' | 'no_afd' | 'removed'
+export const STEP_FA: Record<BdStep, string> = { none: 'ارسال نشده', first: 'ارسال اول', later: 'ارسال بعدی', noted: 'تأیید با ملاحظات', approved: 'تأیید نهایی + AFD', no_afd: 'تأیید نهایی، بدون AFD', removed: 'حذف‌شده از فهرست' }
 export interface BdLine { docId: string; pos: number; docNo: string; title: string; discipline: string; rev: string; weight: number; share: number; amount: number; step: BdStep; pct: number; cumAmount: number; prevAmount: number }
 export interface BdStatement {
   id: string; projectId: string; no: number; cutoff: string; prevCutoff: string | null; status: BdStatus

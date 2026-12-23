@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
-import { FileText, Gauge, Link2, ListChecks, Loader2, Printer, Receipt, Ruler, Settings2, ShieldCheck, FileStack } from 'lucide-react'
+import { FileText, Gauge, Link2, ListChecks, Loader2, Printer, Receipt, Ruler, Send, Settings2, ShieldCheck, FileStack } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -11,7 +11,7 @@ import '../material/material-control.css'
 import '../execution/execution.css'
 import { useExecutionStore } from '../execution/store/useExecutionStore'
 import { useEpcStore } from '../execution/store/useEpcStore'
-import { buildEngTasks, lensOf } from './lib/roles'
+import { buildEngTasks, lensOf, say } from './lib/roles'
 import { ErrorBoundary } from '../../components/common/ErrorBoundary'
 import { useAuthStore } from '../../store/useAuthStore'
 import { todayTehran } from '../../lib/today'
@@ -26,7 +26,7 @@ const LOOK: Record<EngStream, { title: string; eyebrow: string; accent: string; 
   detail: { title: 'پیشرفت مهندسی و آمادگی اجرا', eyebrow: 'Engineering Progress & Execution Readiness', accent: ENGINEERING_ACCENT, logo: 'linear-gradient(135deg, #818cf8, #6366f1 70%, #3730a3)', dash: 'داشبورد مهندسی', area: 'پایش مهندسی' },
   basic: { title: 'مدیریت طراحی پایه', eyebrow: 'Basic Design Management · AFD', accent: '#0d9488', logo: 'linear-gradient(135deg, #5eead4, #0d9488 70%, #115e59)', dash: 'داشبورد طراحی پایه', area: 'طراحی پایه' },
 }
-type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'contract' | 'statements' | 'reports' | 'settings'
+type Tab = 'dash' | 'my' | 'register' | 'links' | 'impact' | 'transmittals' | 'contract' | 'statements' | 'reports' | 'settings'
 /** `only`: a section of one register — readiness for execution belongs to detailed engineering, the consultant's contract to basic design */
 const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: EngStream }[] = [
   { id: 'dash', label: 'داشبورد مهندسی', icon: Gauge, color: '#6366f1' },
@@ -34,6 +34,7 @@ const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: Eng
   { id: 'register', label: 'فهرست مدارک', icon: FileStack, color: '#0ea5e9' },
   { id: 'links', label: 'ارتباط مدارک و فعالیت‌ها', icon: Link2, color: '#14b8a6', only: 'detail' },
   { id: 'impact', label: 'آمادگی و اثر تأخیر', icon: ShieldCheck, color: '#f97316', only: 'detail' },
+  { id: 'transmittals', label: 'ترانسمیتال', icon: Send, color: '#8b5cf6', only: 'basic' },
   { id: 'contract', label: 'قرارداد', icon: FileText, color: '#14b8a6', only: 'basic' },
   { id: 'statements', label: 'صورت‌وضعیت', icon: Receipt, color: '#f97316', only: 'basic' },
   { id: 'reports', label: 'گزارش‌های مهندسی', icon: Printer, color: '#22c55e' },
@@ -79,8 +80,8 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
   const myCount = useMemo(() => {
     if (!projectId) return 0
     const mine = exRoles.filter((r) => r.projectId === projectId && r.userId === uid && r.active).map((r) => r.role)
-    return buildEngTasks(engDocs.filter((d) => d.projectId === projectId), isAdmin ? 'manager' : lensOf(mine), todayTehran()).length
-  }, [exRoles, uid, engDocs, projectId, isAdmin])
+    return buildEngTasks(engDocs.filter((d) => d.projectId === projectId), isAdmin ? 'manager' : lensOf(mine, stream), todayTehran()).length
+  }, [exRoles, uid, engDocs, projectId, isAdmin, stream])
 
   return (
     <div className="im-root fn-root mt-root ex-root" dir="rtl" style={{ ['--im-accent' as string]: look.accent }}>
@@ -100,9 +101,9 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
             <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />
           </div>
         </div>
-        <NavScroller label="بخش‌های پایش مهندسی"><nav className="im-nav" role="tablist" aria-label="بخش‌های پایش مهندسی">
+        <NavScroller label={`بخش‌های ${look.area}`}><nav className="im-nav" role="tablist" aria-label={`بخش‌های ${look.area}`}>
           {nav.map((n) => (
-            <button key={n.id} role="tab" aria-selected={tab === n.id} className="im-nav-tab" style={{ ['--c' as string]: n.color }} onClick={() => setTab(n.id)}><n.icon size={15} aria-hidden />{n.id === 'dash' ? look.dash : n.label}{n.id === 'my' && myCount > 0 && <em className="im-nav-badge" style={{ fontStyle: 'normal', marginInlineStart: 4, background: '#ef4444', color: '#fff', borderRadius: 99, padding: '0 6px', fontSize: 10.5 }}>{myCount.toLocaleString('fa-IR')}</em>}</button>
+            <button key={n.id} role="tab" aria-selected={tab === n.id} className="im-nav-tab" style={{ ['--c' as string]: n.color }} onClick={() => setTab(n.id)}><n.icon size={15} aria-hidden />{n.id === 'dash' ? look.dash : say(stream, n.label)}{n.id === 'my' && myCount > 0 && <em className="im-nav-badge" style={{ fontStyle: 'normal', marginInlineStart: 4, background: '#ef4444', color: '#fff', borderRadius: 99, padding: '0 6px', fontSize: 10.5 }}>{myCount.toLocaleString('fa-IR')}</em>}</button>
           ))}
         </nav></NavScroller>
       </header>

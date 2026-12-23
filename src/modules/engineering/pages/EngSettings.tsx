@@ -5,7 +5,8 @@ import { useExecutionStore } from '../../execution/store/useExecutionStore'
 import { DEFAULT_ENG_CREDITS, engProgress, engRulesOf, type EngCredits } from '../../execution/lib/engine/engineering'
 import { NumInput } from '../../finance/components/fn'
 import { fa, pct } from '../../execution/components/common'
-import { useEngStream } from '../lib/stream'
+import { useEngStream, useWords } from '../lib/stream'
+import { BdModeCard } from '../../basicdesign/BdModeCard'
 
 const STEPS: { k: keyof EngCredits; label: string; hint: string }[] = [
   { k: 'first', label: 'ارسال اول (معمولاً Rev A)', hint: 'از تاریخ نخستین ارسالِ پذیرفته‌شدهٔ مدرک برای مشاور' },
@@ -18,7 +19,9 @@ const toPct = (c: EngCredits): Record<keyof EngCredits, number> => ({ first: Mat
 /** تنظیمات پایش مهندسی — the progress weight of each step of a document's issue / review cycle, and the total engineering amount. */
 export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }) {
   const ex = useExecutionStore()
-  const basic = useEngStream() === 'basic'
+  const basic = useEngStream() === 'basic', w = useWords()
+  // the deadlines of basic design are its own
+  const kC = basic ? 'bdReviewDays' as const : 'engConsultantDays' as const, kK = basic ? 'bdReplyDays' as const : 'engCommentDays' as const
   const can = ex.can(projectId, '*') || ex.can(projectId, 'configure')
   const settings = ex.settings(projectId)
   const saved = toPct(engRulesOf(settings).credits)
@@ -42,7 +45,8 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
 
   return (
     <div style={{ display: 'grid', gap: 12, maxWidth: 900 }}>
-      {basic ? <div className="im-card" style={{ padding: 16 }}><p className="im-helper" style={{ margin: 0 }}>وزن مراحل مدرک و مبلغ کل طراحی پایه، شرایط قرارداد مشاور است و در بخش «قرارداد» وارد می‌شود. پیشرفت و صورت‌وضعیت هر دو با همان درصدها محاسبه می‌شوند.</p></div> : <div className="im-card" style={{ padding: 16, display: 'grid', gap: 12 }}>
+      {basic && <BdModeCard projectId={projectId} can={can} />}
+      {basic ? <div className="im-card" style={{ padding: 16 }}><p className="im-helper" style={{ margin: 0 }}>وزن مراحل مدرک و مبلغ کل طراحی پایه، شرایط قرارداد مشاور طراح است و در بخش «قرارداد» وارد می‌شود. پیشرفت و صورت‌وضعیت هر دو با همان درصدها محاسبه می‌شوند.</p></div> : <div className="im-card" style={{ padding: 16, display: 'grid', gap: 12 }}>
         <h2 style={{ fontSize: 16, fontWeight: 900, margin: 0 }}><Scale size={17} style={{ display: 'inline', verticalAlign: -3 }} /> وزن مراحل گردش مدرک در پیشرفت</h2>
         <p className="im-helper" style={{ margin: 0, lineHeight: 1.9 }}>
           هر مدرک به اندازهٔ وزن خود در پیشرفت مهندسی سهم دارد. این سهم به مرحله‌ای بستگی دارد که مدرک در گردش بین پیمانکار و مشاور به آن رسیده است. پاسخ «کامنت‌دار» سهم را تغییر نمی‌دهد. پاسخ «ردشده» سهم همان ارسال را حذف می‌کند تا مدرک دوباره ارسال شود. پیشرفت برنامه‌ای با همین قاعده محاسبه می‌شود: سهم «ارسال اول» در تاریخ برنامه‌ای ارسال و سهم کامل در تاریخ برنامه‌ای تأیید.
@@ -71,12 +75,12 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
       </div>}
 
       <div className="im-card" style={{ padding: 16, display: 'grid', gap: 10 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 900, margin: 0 }}>مهلت‌ها در گزارش‌های مهندسی</h2>
+        <h2 style={{ fontSize: 16, fontWeight: 900, margin: 0 }}>{w('مهلت‌ها در گزارش‌های مهندسی')}</h2>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          <label className="ex-lab">مهلت بررسی مشاور (روز)<input type="number" min={0} disabled={!can} defaultValue={settings.engConsultantDays ?? 15} key={`c${settings.engConsultantDays ?? 15}`} style={{ width: 90 }} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (can && Number.isFinite(v) && v >= 0 && v !== (settings.engConsultantDays ?? 15)) void ex.saveSettings(projectId, { engConsultantDays: v }) }} /></label>
-          <label className="ex-lab">مهلت رفع کامنت پیمانکار (روز)<input type="number" min={0} disabled={!can} defaultValue={settings.engCommentDays ?? 15} key={`k${settings.engCommentDays ?? 15}`} style={{ width: 90 }} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (can && Number.isFinite(v) && v >= 0 && v !== (settings.engCommentDays ?? 15)) void ex.saveSettings(projectId, { engCommentDays: v }) }} /></label>
+          <label className="ex-lab">{w('مهلت بررسی مشاور (روز)')}<input type="number" min={0} disabled={!can} defaultValue={settings[kC] ?? 15} key={`c${settings[kC] ?? 15}`} style={{ width: 90 }} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (can && Number.isFinite(v) && v >= 0 && v !== (settings[kC] ?? 15)) void ex.saveSettings(projectId, { [kC]: v }) }} /></label>
+          <label className="ex-lab">{w('مهلت رفع کامنت پیمانکار (روز)')}<input type="number" min={0} disabled={!can} defaultValue={settings[kK] ?? 15} key={`k${settings[kK] ?? 15}`} style={{ width: 90 }} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (can && Number.isFinite(v) && v >= 0 && v !== (settings[kK] ?? 15)) void ex.saveSettings(projectId, { [kK]: v }) }} /></label>
         </div>
-        <p className="im-helper" style={{ margin: 0 }}>مدرکی که بیش از این مدت نزد مشاور بماند، یا پاسخ کامنت‌دار، ردشده یا تأیید با ملاحظاتِ آن بیش از این مدت بدون ارسال دوباره بماند، در گزارش‌های «معوق نزد مشاور» و «رفع کامنت معوق» می‌آید.</p>
+        <p className="im-helper" style={{ margin: 0 }}>{w('مدرکی که بیش از این مدت نزد مشاور بماند، یا پاسخ کامنت‌دار، ردشده یا تأیید با ملاحظاتِ آن بیش از این مدت بدون ارسال دوباره بماند، در گزارش‌های «معوق نزد مشاور» و «رفع کامنت معوق» می‌آید.')}</p>
       </div>
 
       {!basic && <div className="im-card" style={{ padding: 16, display: 'grid', gap: 8 }}>

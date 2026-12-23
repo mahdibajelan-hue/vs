@@ -249,7 +249,8 @@ async function fetchContractSummary(masterProjectId: string): Promise<ContractSu
   const { data: contractRows, error: contractError } = await supabase
     .from('fin_contracts').select('*').eq('master_project_id', masterProjectId)
   if (contractError) throw contractError
-  const contracts = ((contractRows ?? []) as any[]).map(finContractFromRow) as FinContract[]
+  // the design consultant's contract sits on the project's budget but is no part of the EPC contract
+  const contracts = (((contractRows ?? []) as any[]).map(finContractFromRow) as FinContract[]).filter((c) => c.contractType !== 'basic_design')
   if (contracts.length === 0) return null
 
   // "The" contract for this summary — the main EPC contract if one is mapped, else the largest.

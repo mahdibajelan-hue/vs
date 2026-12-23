@@ -481,6 +481,9 @@ export function createStageGateEngine(env) {
                 return { actual: lcEpcWeighted(lcState.clientReport, 'actual'), planned: lcEpcWeighted(lcState.clientReport, 'planned') };
             }
             if (phase.progress_engine === 'basic_design') {
+                // the basic design module's own progress wins over the manual %
+                const bd = lcEpcLive()?.basic;
+                if (bd) return { actual: bd.actual, planned: bd.planned == null ? bd.actual : bd.planned };
                 const actual = pp && typeof pp.manual_actual_pct === 'number' ? pp.manual_actual_pct : 0;
                 const planned = lcPlannedProgressByDate(pp?.planned_start, pp?.planned_finish);
                 return { actual, planned: planned == null ? actual : planned };
@@ -724,7 +727,8 @@ export function createStageGateEngine(env) {
             if (engine === 'epc') {
                 sections.push(lcSectionHtml('lcSec-epc', 'پیشرفت این فاز از ماژول‌ها', 'auto', 'اینجا چیزی وارد نمی‌شود: درصد و برنامهٔ این فاز از ماژول‌های پیشرفت مهندسی، کنترل و تأمین کالا و مدیریت اجرا خوانده می‌شود. برای به‌روزرسانی، اطلاعات را در همان ماژول‌ها ثبت کنید.', `${lcEpcDrilldownHtml()}${env.onOpenModule ? `<div class="sgx-modlinks no-print">${[['engineering', 'پیشرفت مهندسی'], ['material', 'کنترل و تأمین کالا'], ['execution', 'مدیریت اجرا']].map(([k, l]) => `<button type="button" data-lc-action="open-module" data-module="${k}" class="sgx-modlink">ثبت در ${l} ←</button>`).join('')}</div>` : ''}`));
             } else if (engine === 'basic_design') {
-                sections.push(lcSectionHtml('lcSec-bd', 'پیشرفت دوره‌ای طراحی پایه', 'input', 'در پایان هر دوره (مثلاً هفته یا ماه) برچسب دوره و درصد پیشرفت تجمعی طراحی پایه را وارد و «ثبت پیشرفت دوره» را بزنید.', lcBasicDesignHtml(phase, pp)));
+                if (lcEpcLive()?.basic) sections.push(lcSectionHtml('lcSec-bd', 'پیشرفت این فاز از ماژول «مدیریت طراحی پایه»', 'auto', 'اینجا چیزی وارد نمی‌شود: پیشرفت این فاز همان پیشرفت ماژول «مدیریت طراحی پایه» است.', lcBasicDesignHtml(phase, pp) + (env.onOpenModule ? '<div class="sgx-modlinks no-print"><button type="button" data-lc-action="open-module" data-module="basicdesign" class="sgx-modlink">رفتن به مدیریت طراحی پایه</button></div>' : '')));
+                else sections.push(lcSectionHtml('lcSec-bd', 'پیشرفت دوره‌ای طراحی پایه', 'input', 'در پایان هر دوره (مثلاً هفته یا ماه) برچسب دوره و درصد پیشرفت تجمعی طراحی پایه را وارد و «ثبت پیشرفت دوره» را بزنید.', lcBasicDesignHtml(phase, pp)));
             }
             // G8 (pre-commissioning & start-up): the commissioning systems' readiness from the PSSR module
             const pssr = phase.code === 'G8' && env.getPssr ? env.getPssr(lcState.projectName) : null;
@@ -1252,6 +1256,13 @@ export function createStageGateEngine(env) {
         function lcBasicDesignHtml(phase, pp) {
             const history = lcState.progressHistory[phase.code] || [];
             const latest = pp.manual_actual_pct;
+            const bd = lcEpcLive()?.basic;
+            if (bd) return `
+            <div class="border rounded-xl p-3 space-y-1.5">
+                <p class="text-[11px] font-extrabold text-slate-600">پیشرفت طراحی پایه</p>
+                <div class="text-xs text-slate-600">واقعی <b class="text-slate-800">${toPersianDigits(bd.actual)}٪</b>${bd.planned != null ? ` · برنامه ${toPersianDigits(bd.planned)}٪` : ''}</div>
+                <p class="text-[11px] text-slate-500">خوانده‌شده از ماژول «مدیریت طراحی پایه»؛ ثبت دستی لازم نیست.</p>
+            </div>`;
             return `
             <div class="border rounded-xl p-3 space-y-2.5">
                 <div class="flex items-center justify-between">

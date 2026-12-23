@@ -1,4 +1,4 @@
-import { needsAfd, type EngDocRow, type EngStatus } from '../../execution/epcTypes'
+import { needsAfd, type EngDocRow, type EngStatus, type EngStream } from '../../execution/epcTypes'
 import type { ExRole } from '../../execution/types'
 import { jalaliText } from '../../execution/lib/periods'
 
@@ -10,6 +10,12 @@ export const COURT_LABEL_FA: Record<Court, string> = { contractor: 'پیمانک
 export const COURT_COLOR: Record<Court, string> = { contractor: '#f97316', consultant: '#0ea5e9', done: '#22c55e' }
 export const LENS_LABEL_FA: Record<EngLens, string> = { contractor: 'پیمانکار', consultant: 'مشاور', employer: 'کارفرما', manager: 'مدیر / نظارت کل' }
 
+/** Basic design has two parties only: its design consultant makes and sends (the contractor's place), the employer reviews (the consultant's place). */
+export const say = (stream: EngStream, t: string): string => (stream !== 'basic' ? t
+  : t.replace(/پیمانکار \/ طراح|مشاور نظارت|پیمانکار|مشاور(?! طراح)|مهندسی/g, (m) => (m === 'مهندسی' ? 'طراحی پایه' : m.startsWith('مشاور') ? 'کارفرما' : 'مشاور طراح')))
+const BASIC_LENS_FA: Record<EngLens, string> = { contractor: 'مشاور طراح', consultant: 'کارفرما', employer: 'مشاهده‌گر', manager: 'مدیر پروژه' }
+export const lensLabel = (stream: EngStream, l: EngLens) => (stream === 'basic' ? BASIC_LENS_FA : LENS_LABEL_FA)[l]
+
 /** not started, in preparation, returned (Commented / Rejected) and Approved as Noted (the final revision is due) are
  *  the contractor's; a submission waiting for review is the consultant's */
 export function courtOf(status: EngStatus): Court {
@@ -19,8 +25,9 @@ export function courtOf(status: EngStatus): Court {
 }
 
 /** The person's lens on the module, from their execution-project roles (strongest first). */
-export function lensOf(roles: ExRole[]): EngLens {
+export function lensOf(roles: ExRole[], stream: EngStream = 'detail'): EngLens {
   if (roles.includes('manager')) return 'manager'
+  if (stream === 'basic') return roles.includes('employer') || roles.includes('approver') ? 'consultant' : roles.includes('designer') ? 'contractor' : 'employer'
   if (roles.includes('employer')) return 'employer'
   if (roles.includes('consultant') || roles.includes('supervision')) return 'consultant'
   return 'contractor'

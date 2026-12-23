@@ -13,7 +13,7 @@ const MODULE_ROLES: Record<RoleModule, string[]> = {
   issues: ['admin', 'pursuer', 'approver'],
   risk: ['project_manager', 'risk_manager', 'risk_owner', 'team_member', 'management'],
   landacq: ['executive', 'project_manager', 'employer_legal', 'consultant', 'contractor'],
-  execution: ['approver', 'manager', 'employer', 'planner', 'supervision', 'site_head', 'consultant', 'contractor', 'claims', 'payment', 'viewer'],
+  execution: ['approver', 'manager', 'employer', 'planner', 'supervision', 'site_head', 'consultant', 'contractor', 'claims', 'payment', 'viewer', 'designer'],
   materials: ['manager', 'employer', 'controller', 'consultant', 'inspector', 'storekeeper', 'contractor'],
 }
 const SIDES: Side[] = ['contractor', 'consultant', 'employer']

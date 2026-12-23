@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { ChevronDown, ChevronLeft, FileSpreadsheet, FileText, Lock, LockOpen, Pencil, Save, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, FileSpreadsheet, FileText, Lock, Pencil, Save, X } from 'lucide-react'
 import { JalaliDateInput } from '../../components/common/JalaliDateInput'
 import { pressable } from '../../lib/pressable'
 import { jalaliText } from '../execution/lib/periods'
 import { fa, pct } from '../execution/components/common'
 import { creditAt } from '../execution/lib/engine/engineering'
 import type { EpcModel } from '../execution/lib/useEpcModel'
+import { officialDocs } from '../execution/epcTypes'
 import { useEpcStore } from '../execution/store/useEpcStore'
 import { useExecutionStore } from '../execution/store/useExecutionStore'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
@@ -33,22 +34,17 @@ export function BdContractPage({ m, projectId }: { m: EpcModel; projectId: strin
   const c = bd.contract ?? emptyContract(projectId)
   const [edit, setEdit] = useState(false)
   const [shut, setShut] = useState<Set<string>>(new Set())
-  const docs = useMemo(() => epc.basicDocs.filter((d) => d.projectId === projectId), [epc.basicDocs, projectId])
+  const docs = useMemo(() => officialDocs(epc.basicDocs.filter((d) => d.projectId === projectId)), [epc.basicDocs, projectId])
+  const listed = docs.some((d) => d.listWeight != null)
   const slices = useMemo(() => breakdown(docs, c.amount), [docs, c.amount])
   const credit = (id: string) => { const d = m.docById.get(id); return d ? creditAt(d, m.today, m.rules.credits) : 0 }
   const rows = slices.map((s) => { const p = credit(s.doc.id); return { ...s, pct: p, earned: Math.round(s.amount * p) } })
   const sumW = rows.reduce((a, r) => a + r.doc.weight, 0), earned = rows.reduce((a, r) => a + r.earned, 0)
   const approved = bd.statements.find((s) => s.status === 'approved')
   const noWeight = docs.filter((d) => d.status !== 'superseded' && !(d.weight > 0)).length
-  const canWeight = manage || (bd.canWrite && !c.locked)
   const steps = stepShares(c.credits)
   const groups = groupBy(rows, (r) => canonDiscipline(r.doc.discipline, r.doc.docNo))
-  const [msg, setMsg] = useState('')
 
-  const setLock = async () => {
-    if (!window.confirm(c.locked ? 'قفل ساختار شکست باز شود؟ مشاور دوباره می‌تواند وزن مدارک را تغییر دهد.' : 'ساختار شکست قفل شود؟ از این پس فقط مدیر پروژه می‌تواند وزن یا فهرست مدارک را تغییر دهد.')) return
-    setMsg((await bd.saveContract({ ...c, locked: !c.locked })) ?? '')
-  }
   const excel = () => void xlsxDownload(rows.map((r, i) => ({
     'ردیف': i + 1, 'شماره مدرک': r.doc.docNo, 'عنوان': r.doc.title, 'رشته': canonDiscipline(r.doc.discipline, r.doc.docNo), 'وزن': r.doc.weight, 'سهم از قرارداد (٪)': +(r.share * 100).toFixed(4), 'مبلغ (ریال)': r.amount,
     ...Object.fromEntries(steps.map((s) => [`${s.label} — ${s.add}٪`, Math.round((r.amount * s.add) / 100)])), 'پیشرفت (٪)': Math.round(r.pct * 100), 'کارکرد تا امروز (ریال)': r.earned,
@@ -63,8 +59,8 @@ export function BdContractPage({ m, projectId }: { m: EpcModel; projectId: strin
           <section className="im-card bd-terms">
             <header>
               <FileText size={18} aria-hidden /><div><h2>{c.title || 'قرارداد خدمات طراحی پایه'}</h2><p>{c.consultant || 'نام مشاور ثبت نشده'}{c.contractNo ? ` · شمارهٔ ${c.contractNo}` : ''}</p></div>
-              {c.locked && <span className="bd-lock"><Lock size={12} aria-hidden /> ساختار شکست قفل است</span>}
-              {manage && <span className="bd-acts"><button type="button" className="im-btn im-btn-sm" onClick={() => void setLock()}>{c.locked ? <LockOpen size={13} /> : <Lock size={13} />} {c.locked ? 'باز کردن قفل' : 'قفل ساختار شکست'}</button><button type="button" className="im-btn im-btn-sm im-btn-primary" onClick={() => setEdit(true)}><Pencil size={13} /> ویرایش قرارداد</button></span>}
+              {listed && <span className="bd-lock"><Lock size={12} aria-hidden /> وزن‌ها از فهرست تأییدشدهٔ کارفرما</span>}
+              {manage && <span className="bd-acts"><button type="button" className="im-btn im-btn-sm im-btn-primary" onClick={() => setEdit(true)}><Pencil size={13} /> ویرایش قرارداد</button></span>}
             </header>
             <dl>
               <div><dt>تاریخ عقد</dt><dd>{day(c.signedOn)}</dd></div><div><dt>شروع</dt><dd>{day(c.startOn)}</dd></div><div><dt>پایان</dt><dd>{day(c.endOn)}</dd></div>
@@ -72,10 +68,10 @@ export function BdContractPage({ m, projectId }: { m: EpcModel; projectId: strin
               {DEDUCT.map((d) => <div key={d.k}><dt>{d.label}</dt><dd>{fa(c[d.k], 2)}٪</dd></div>)}
             </dl>
             {DEDUCT.every((d) => !c[d.k]) && <p className="bd-note">درصد کسور و ارزش افزوده صفر است؛ اگر قرارداد کسور دارد، در «ویرایش قرارداد» وارد کنید تا در صورت‌وضعیت بیاید.</p>}
+            <p className="im-helper" style={{ margin: 0 }}>این قرارداد جدا از قرارداد EPC است و مبلغ آن و صورت‌وضعیت‌های تأییدشده‌اش روی بودجهٔ همین پروژه در ماژول «قراردادها و مالی» می‌نشیند.</p>
             {c.note && <p className="im-helper" style={{ margin: 0 }}>{c.note}</p>}
           </section>
         )}
-      {msg && <p className="ex-bad" role="alert" style={{ margin: 0 }}>{msg}</p>}
 
       {bd.contract && <>
         <div className="fn-kpis">
@@ -90,6 +86,7 @@ export function BdContractPage({ m, projectId }: { m: EpcModel; projectId: strin
           <div className="bd-steps" aria-label="مراحل پرداخت هر مدرک">
             {steps.map((s) => <div key={s.key} style={{ flexGrow: Math.max(s.add, 8) }}><small>{s.label}</small><b>{fa(s.add, 1)}٪</b><span>تجمعی {fa(s.cum, 1)}٪</span></div>)}
           </div>
+          {!listed && <p className="bd-note">فهرست مدارک هنوز به تأیید کارفرما نرسیده است؛ این مبالغ پیش‌نویس‌اند و صورت‌وضعیت پس از تأیید فهرست صادر می‌شود.</p>}
           {noWeight > 0 && <p className="bd-note">{fa(noWeight)} مدرک وزن ندارد و در مبلغ قرارداد سهمی نمی‌گیرد.</p>}
           {!rows.length ? <div className="im-empty" style={{ padding: 24 }}>مدرک وزن‌داری نیست. در «فهرست مدارک» مدارک را با وزن وارد کنید.</div> : (
             <div className="fn-tbl-wrap"><table className="ex-lines bd-table">
@@ -108,7 +105,7 @@ export function BdContractPage({ m, projectId }: { m: EpcModel; projectId: strin
                       {open && list.map((r) => (
                         <tr key={r.doc.id}>
                           <td dir="ltr" className="fn-code">{r.doc.docNo}</td><td className="t">{r.doc.title}</td>
-                          <td className="n">{canWeight ? <NumInput className="bd-weight" value={r.doc.weight} decimals={4} label={`وزن ${r.doc.docNo}`} onCommit={(v) => { if (v >= 0) void epc.saveEngDoc({ ...r.doc, weight: v }) }} /> : fa(r.doc.weight, 3)}</td>
+                          <td className="n">{fa(r.doc.weight, 3)}</td>
                           <td className="n">{pct(r.share, 2)}</td><td className="n"><b>{rial(r.amount)}</b></td>
                           {steps.map((s) => <td key={s.key} className={`n${r.pct * 100 >= s.cum - 1e-9 && s.cum > 0 ? ' bd-done' : ''}`}>{rial((r.amount * s.add) / 100)}</td>)}
                           <td className="n">{pct(r.pct, 0)}</td><td className="n">{rial(r.earned)}</td>

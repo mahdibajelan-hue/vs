@@ -100,6 +100,8 @@ export interface ProjectLifecycleBundle {
   /** a Stage-Gate bundle carries the lifecycle module's own progress per phase (actual / planned / weight), so the
    * tower shows the same numbers as the Stage-Gate orbit */
   sgProgress?: Record<string, { actual: number; planned: number; weight: number }>
+  /** the basic design phase reads «مدیریت طراحی پایه» (no manual entry) */
+  basicLive?: boolean
 }
 
 const EMPTY_BUNDLE: ProjectLifecycleBundle = {

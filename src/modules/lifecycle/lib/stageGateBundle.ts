@@ -45,6 +45,8 @@ export interface SgBundleInput {
   clientReport?: Record<string, unknown> | null
   /** live EPC progress from the engineering / material / execution modules (see epc/epcProgress) */
   epcLive?: { actual: number; planned: number | null } | null
+  /** live progress of «مدیریت طراحی پایه» for the basic design phase */
+  basicLive?: { actual: number; planned: number | null } | null
   /** a hand-set overall health verdict, if one exists for the master project */
   healthOverride?: Pick<ProjectLifecycle, 'healthOverride' | 'healthOverrideReason' | 'healthOverrideBy' | 'healthOverrideAt'> | null
 }
@@ -92,7 +94,7 @@ export function buildStageGateBundle(input: SgBundleInput, today = new Date()): 
     phaseRows: input.phaseRows.map((r) => ({ phase: r.phase, plannedStart: r.plannedStart, plannedFinish: r.plannedFinish, manualPct: r.manualPct, weightPct: r.weightPct ?? null })),
     schedule: input.schedule.map((x) => ({ id: x.id, phase: x.phase, parentId: x.parentId, weightPct: x.weight, manualPct: x.manualPct })),
     clientReport: input.clientReport ?? null,
-    epcLive: input.epcLive ?? null,
+    epcLive: input.epcLive ?? null, basicLive: input.basicLive ?? null,
   }, today)
   const n = phases.length || 1
   const sgProg: Record<string, { actual: number; planned: number; weight: number }> = {}
@@ -160,6 +162,6 @@ export function buildStageGateBundle(input: SgBundleInput, today = new Date()): 
     lifecycle, stages, gates, checklist, activities, decisions, progressLog,
     milestones: input.milestones.map((m) => (isStageGateKey(m.stageKey) ? m : { ...m, stageKey: PLC_TO_SG[m.stageKey] ?? m.stageKey })),
     forecastHistory: input.forecastHistory, health: input.health, warnings: input.warnings, actions: input.actions,
-    sgProgress: sgProg,
+    sgProgress: sgProg, basicLive: !!input.basicLive,
   }
 }

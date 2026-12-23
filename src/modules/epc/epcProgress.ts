@@ -21,6 +21,8 @@ export interface EpcProgress {
   consParts?: { line: Discipline | null; stations: Discipline; stationShare: number }
   /** weighted over the disciplines that have data; null when none has */
   overall: { actual: number; planned: number | null } | null
+  /** basic design (its own module and contract, not a part of EPC): feeds the lifecycle's «طراحی پایه» phase; null without documents */
+  basic?: Discipline | null
 }
 
 export const EQUAL_EPC_WEIGHTS: EpcWeights = { e: 1, p: 1, c: 1 }

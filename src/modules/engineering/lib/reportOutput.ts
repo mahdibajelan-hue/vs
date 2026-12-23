@@ -18,7 +18,7 @@ tr.g td{background:#eef2ff;font-weight:800}tr.s td{font-weight:800;background:#f
 .er-bars i{display:block;height:8px;border-radius:8px;background:var(--c);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .er-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}h3{font-size:11.5px;margin:8px 0 4px}
 .er-empty{padding:20px;text-align:center;color:#64748b}
-.er-sign{display:grid!important;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px;page-break-inside:avoid}
+.er-sign{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:16px;margin-top:22px;page-break-inside:avoid}
 .er-sign>div{border-top:1px solid #0f172a;padding-top:6px;text-align:center;font-weight:800;min-height:60px}
 .foot{margin-top:10px;color:#64748b;font-size:9px}`
 
