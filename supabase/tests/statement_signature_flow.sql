@@ -1,4 +1,4 @@
--- Signing turns of a basic design statement (execution/080, esign/004) with four separate people. Test database only: ends
+-- Signing turns of a basic design statement (execution/080) and its commitment + one-time code (esign/006) with four separate people. Test database only: ends
 -- with an exception on purpose («RESULT …»), so nothing stays. Every «BAD» is a failure.
 do $t$
 declare u uuid[]; pid uuid; st uuid; o text := ''; i int; r text; x uuid; j jsonb; keys text[] := array['design_consultant_pm', 'engineering_head', 'contract_affairs', 'finance_officer']; nid text[] := array['9988771118', '9988771126', '9988771134', '9988771142']; -- made-up numbers with a right check digit
@@ -16,9 +16,8 @@ begin
     insert into user_signatures (user_id, image) values (u[i], 'data:image/png;base64,AA') on conflict (user_id) do nothing;
     insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at) values (gen_random_uuid(), u[i], 't' || i, 'totp', 'verified', now(), now());
     insert into esg_id_reviews (user_id, verified_by, expires_at) values (u[i], u[i], now() + interval '1 year');
-    insert into esg_devices (user_id, credential_id, public_key, status, kind) values (u[i], 'c' || i, 'k', 'active', case when i = 2 then 'computer' else 'phone' end);
     if i <> 3 then insert into esg_authority (user_id, doc_class, project_id, granted_by) values (u[i], 'financial', pid, u[i]); end if;
-    insert into sec_verified (user_id, session_id, purpose, method, verified_at) values (u[i], 's' || i, 'sign', 'passkey', now()) on conflict do nothing;
+    insert into sec_verified (user_id, session_id, purpose, method, verified_at) values (u[i], 's' || i, 'sign', 'totp', now()) on conflict do nothing; -- an ordinary second step: must not be enough here
   end loop;
   perform set_config('esg.rpc', 'off', true);
   -- nobody holds the positions yet: the statement cannot be sent
@@ -30,19 +29,34 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', u[1], 'role', 'authenticated', 'session_id', 's1')::text, true);
   begin perform ex_bd_sign_steps_save(pid, '[{"title":"a","position_key":"other"},{"title":"b","position_key":"other"}]'); o := o || 'BAD a user set the turns; '; exception when others then null; end;
   perform ex_bd_statement_act(st, 'submitted');
-  begin perform ex_bd_statement_sign(st); o := o || 'BAD signed without consent; '; exception when others then if sqlerrm !~ 'consent' then o := o || 'BAD ' || sqlerrm || '; '; end if; end;
-  perform esg_consent(ex_bd_open_version(st)); r := ex_bd_statement_sign(st); o := o || r || ' ';
+  begin perform ex_bd_statement_sign(st); o := o || 'BAD signed without the code; '; exception when others then if sqlerrm !~ 'fin_confirm_required' then o := o || 'BAD ' || sqlerrm || '; '; end if; end;
+  -- an old code, no agreement, then the right way; the same code or confirmation never works twice
+  j := esg_fin_open('ex_bd_statement_sign', st); o := o || format('[%s | %s | %s chars] ', j->>'title', j->'facts', length(j->>'commitment'));
+  perform set_config('request.jwt.claims', json_build_object('sub', u[1], 'role', 'authenticated', 'session_id', 's1', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint - 60)))::text, true);
+  begin perform esg_fin_confirm((j->>'id')::uuid, 'totp', true); o := o || 'BAD old code; '; exception when others then if sqlerrm !~ 'fin_code_required' then o := o || 'BAD ' || sqlerrm || '; '; end if; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', u[1], 'role', 'authenticated', 'session_id', 's1', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
+  begin perform esg_fin_confirm((j->>'id')::uuid, 'totp', false); o := o || 'BAD no agreement; '; exception when others then null; end;
+  begin perform esg_fin_confirm((j->>'id')::uuid, 'sms', true); o := o || 'BAD sms while off; '; exception when others then null; end;
+  perform esg_fin_confirm((j->>'id')::uuid, 'totp', true);
+  j := esg_fin_open('ex_bd_statement_sign', st);
+  begin perform esg_fin_confirm((j->>'id')::uuid, 'totp', true); o := o || 'BAD one code for two; '; exception when others then if sqlerrm !~ 'fin_code_used' then o := o || 'BAD ' || sqlerrm || '; '; end if; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', u[1], 'role', 'authenticated', 'session_id', 'other')::text, true);
+  begin perform ex_bd_statement_sign(st); o := o || 'BAD another session; '; exception when others then null; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', u[1], 'role', 'authenticated', 'session_id', 's1')::text, true);
+  r := ex_bd_statement_sign(st); o := o || r || ' ';
+  if not exists (select 1 from esg_events e where e.version_id = ex_bd_open_version(st) and e.kind = 'signed' and e.detail->>'auth' = 'totp' and length(e.detail->>'commitment') > 300) then o := o || 'BAD commitment not in the chain; '; end if;
   begin perform ex_bd_statement_sign(st); o := o || 'BAD signed twice; '; exception when others then null; end;
   -- the third before the second
   perform set_config('request.jwt.claims', json_build_object('sub', u[3], 'role', 'authenticated', 'session_id', 's3')::text, true);
   begin perform ex_bd_statement_sign(st); o := o || 'BAD out of turn; '; exception when others then null; end;
-  -- the second has only a computer key: refused; then a phone
-  perform set_config('request.jwt.claims', json_build_object('sub', u[2], 'role', 'authenticated', 'session_id', 's2')::text, true);
+  -- the second set up a new authenticator after the check in person: refused until seen again
+  perform set_config('request.jwt.claims', json_build_object('sub', u[2], 'role', 'authenticated', 'session_id', 's2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   if not exists (select 1 from jsonb_array_elements(my_engineering_notifications()) k where k->>'id' like 'bd-st-%' and k->>'body' like '%امضای شماست') then o := o || 'BAD no notice of the turn; '; end if;
   if not ex_bd_can_approve(pid) then o := o || 'BAD head of engineering cannot review; '; end if;
-  perform esg_consent(ex_bd_open_version(st));
-  begin perform ex_bd_statement_sign(st); o := o || 'BAD computer key accepted; '; exception when others then o := o || '[' || left(sqlerrm, 45) || '] '; end;
-  update esg_devices set kind = 'phone' where user_id = u[2];
+  update auth.mfa_factors set created_at = now() + interval '1 second' where user_id = u[2];
+  begin perform esg_fin_open('ex_bd_statement_sign', st); o := o || 'BAD new authenticator accepted; '; exception when others then o := o || '[' || left(sqlerrm, 60) || '] '; end;
+  update auth.mfa_factors set created_at = now() where user_id = u[2];
+  perform esg_fin_confirm((esg_fin_open('ex_bd_statement_sign', st)->>'id')::uuid, 'totp', true);
   -- a figure changed behind the signatures
   update ex_bd_statements set payable = payable, totals = jsonb_set(totals, '{payable}', '1') where id = st;
   begin perform ex_bd_statement_sign(st); o := o || 'BAD signed changed content; '; exception when others then o := o || '[' || left(sqlerrm, 50) || '] '; end;
@@ -52,13 +66,12 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', u[1], 'role', 'authenticated', 'session_id', 's1')::text, true);
   begin perform ex_bd_statement_act(st, 'draft'); o := o || 'BAD withdrawn after a signature; '; exception when others then null; end;
   begin perform ex_bd_statement_act(st, 'approved'); o := o || 'BAD approved without signatures; '; exception when others then null; end;
-  perform set_config('request.jwt.claims', json_build_object('sub', u[3], 'role', 'authenticated', 'session_id', 's3')::text, true);
-  perform esg_consent(ex_bd_open_version(st));
-  begin perform ex_bd_statement_sign(st); o := o || 'BAD signed without authority; '; exception when others then o := o || '[' || left(sqlerrm, 50) || '] '; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', u[3], 'role', 'authenticated', 'session_id', 's3', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
+  begin perform esg_fin_open('ex_bd_statement_sign', st); o := o || 'BAD signed without authority; '; exception when others then o := o || '[' || left(sqlerrm, 50) || '] '; end;
   perform set_config('esg.rpc', 'on', true); insert into esg_authority (user_id, doc_class, project_id, granted_by) values (u[3], 'financial', pid, u[3]); perform set_config('esg.rpc', 'off', true);
-  r := ex_bd_statement_sign(st); o := o || r || ' ';
-  perform set_config('request.jwt.claims', json_build_object('sub', u[4], 'role', 'authenticated', 'session_id', 's4')::text, true);
-  perform esg_consent(ex_bd_open_version(st)); r := ex_bd_statement_sign(st); o := o || r || ' ';
+  perform esg_fin_confirm((esg_fin_open('ex_bd_statement_sign', st)->>'id')::uuid, 'totp', true); r := ex_bd_statement_sign(st); o := o || r || ' ';
+  perform set_config('request.jwt.claims', json_build_object('sub', u[4], 'role', 'authenticated', 'session_id', 's4', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
+  perform esg_fin_confirm((esg_fin_open('ex_bd_statement_sign', st)->>'id')::uuid, 'totp', true); r := ex_bd_statement_sign(st); o := o || r || ' ';
   if not exists (select 1 from ex_bd_statements where id = st and status = 'approved' and fin_certificate_id is not null) then o := o || 'BAD not posted to finance; '; end if;
   j := ex_bd_statement_signs(pid, st); if (select count(*) from jsonb_array_elements(j->0->'signers') k where k->>'image' is not null and k->>'state' = 'signed') <> 4 then o := o || 'BAD signature pictures; '; end if;
   -- the public page, signed out
