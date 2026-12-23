@@ -61,7 +61,7 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
   y = (job.plain ? fy : Math.min(y - mh, fy)) - 14
 
   const room = (h: number) => { if (y - h < foot) next() }
-  const heading = (t: string) => { room(60); put(t, M, y - 11, inner, 11, { font: f.b, color: NAVY, dir: 'rtl' }); y -= 20 }
+  const heading = (t: string) => { const ls = lines(t, inner, f.b, 11); room(44 + ls.length * 16); for (const l of ls) { put(l, M, y - 11, inner, 11, { font: f.b, color: NAVY, dir: 'rtl' }); y -= 16 } y -= 4 }
   // ── the figures
   if (m.summary.length) {
     heading('خلاصه')

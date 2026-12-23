@@ -266,7 +266,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
           {(detail?.signs ?? []).map((s) => (
             <li key={s.id} className={`is-${s.result}`}>
               <b>{STEP_KIND[s.kind] ?? s.kind}: {STEP_RESULT[s.result] ?? s.result}</b>
-              <small>{name(s.user_id)} · {dt(s.at)} · نسخهٔ {fa(s.version)}</small>
+              <small>{name(s.user_id)}{s.kind === 'chair' && m.chair_id && s.user_id !== m.chair_id && s.result !== 'sent' ? ` به نیابت از ${name(m.chair_id, m.chair_name)}` : ''} · {dt(s.at)} · نسخهٔ {fa(s.version)}</small>
               {s.note && <span className="mn-note">{s.note.split(' | پیش از اصلاح:')[0]}</span>}
             </li>
           ))}

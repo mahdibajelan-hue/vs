@@ -22,7 +22,7 @@ export function Holders({ id, signed }: { id: string; signed: boolean }) {
       {err && <p className="esv-err" role="alert">{err}</p>}
       {h && h.copies.length > 0 && <div className="esc-tablewrap"><table className="esc-table is-tight"><thead><tr><th>شماره</th><th>گیرنده</th><th>تاریخ</th><th>خبررسانی</th><th /></tr></thead><tbody>{h.copies.map((c) => <tr key={c.id}><td>{fa(c.no)}<small> · نسخهٔ {fa(c.version)}</small></td><td><b>{c.name}</b><small> {[c.org, c.contact, c.purpose].filter(Boolean).join(' · ')}</small></td><td>{day(c.at)}</td>
         <td>{!c.news ? '—' : c.told_at ? `${NEWS[c.news]}؛ خبر داده شد (${day(c.told_at)})` : <><em className="esv-chip is-wait">{NEWS[c.news]}</em> <button type="button" className="esc-link" disabled={busy} onClick={() => void go(() => copyTold(c.id), false)}>خبر دادم</button></>}</td>
-        <td>{c.path && <button type="button" className="esc-link" disabled={busy} onClick={() => void go(() => pdfUrl(c.path!), true)}>باز کردن</button>}</td></tr>)}</tbody></table></div>}
+        <td>{!c.path ? <small className="esv-dim">فایل ساخته نشد</small> : <button type="button" className="esc-link" disabled={busy} onClick={() => void go(() => pdfUrl(c.path!), true)}>باز کردن</button>}</td></tr>)}</tbody></table></div>}
       {h && h.holders.length > 0 && <p className="esc-note">فایل رسمی را باز کرده‌اند: {h.holders.map((x) => `${x.name} (نسخهٔ ${fa(x.version)}، ${fa(x.times)} بار)`).join('، ')}. با ابطال یا نسخهٔ تازه، ربات بله به آنان خبر می‌دهد.</p>}
       {h && !h.copies.length && !h.holders.length && <p className="esc-note">هنوز کسی فایل رسمی را دریافت نکرده است.</p>}
     </section>

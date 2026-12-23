@@ -228,11 +228,14 @@ begin
     from esg_documents d join esg_versions v on v.document_id = d.id and v.version = d.current_version left join esg_seals s on s.version_id = v.id where d.id = p_document);
 end $f$;
 -- minutes with a signed version get their paper from the server only; the browser's file stays for minutes from before the trust center
+-- (a function named in a storage policy must be open to every signed-in user: without the grant every upload, to any bucket, is refused)
+create or replace function public.esg_mn_has_signed(p_minutes uuid) returns boolean language sql stable security definer set search_path to 'public' as $f$ select esg_mn_version_for_pdf(p_minutes) is not null $f$;
+revoke all on function public.esg_mn_has_signed(uuid) from public, anon; grant execute on function public.esg_mn_has_signed(uuid) to authenticated, service_role;
 drop policy if exists office_minutes_final_pdf on storage.objects;
 create policy office_minutes_final_pdf on storage.objects for insert to authenticated with check (
   bucket_id = 'office-minutes' and split_part(name, '/', 2) ~ '^final-[0-9]+\.pdf$'
   and exists (select 1 from ofc_minutes x where x.id = ofc_mn_path_minutes(name) and x.status = 'final' and x.final_pdf_path is null and x.deleted_at is null) and ofc_mn_may_file(ofc_mn_path_minutes(name))
-  and esg_mn_version_for_pdf(ofc_mn_path_minutes(name)) is null);
+  and not esg_mn_has_signed(ofc_mn_path_minutes(name)));
 
 -- ── light marks: more papers
 do $$ declare d text := pg_get_functiondef('public.esg_light_now(text,uuid)'::regprocedure); a text; begin

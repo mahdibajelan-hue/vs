@@ -28,3 +28,8 @@ export async function emblemOf(bytes: Uint8Array): Promise<{ hex: string; record
   }
   return null
 }
+/** the document a PDF says it is, read from its first page (a file saved again by another program hides it from a plain search) */
+export async function codeInPdf(f: Blob): Promise<string | null> {
+  const url = URL.createObjectURL(f), { ready, close } = openPdf(url)
+  try { return /FD-[A-Z2-9]{10}/.exec((await pageText(await ready, 1)).text.toUpperCase())?.[0] ?? null } catch { return null } finally { close(); URL.revokeObjectURL(url) }
+}

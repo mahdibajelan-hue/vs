@@ -48,6 +48,7 @@ export function explainEsign(m: string): string {
   if (/seal_key_missing/.test(m)) return 'کلید مهر سامانه روی سرور ساخته نشده است؛ پس از به‌روزرسانی بعدی سرور دوباره بزنید.'
   if (/content_changed/.test(m)) return 'محتوای ثبت‌شدهٔ این سند با هش خود یکی نیست؛ فایل رسمی ساخته نشد. به مدیر سامانه خبر دهید.'
   if (/too_many_copies/.test(m)) return 'برای این سند هزار رونوشت صادر شده است.'
+  if (/store_failed/.test(m)) return 'فایل روی سرور ذخیره نشد؛ دوباره بزنید.'
   if (/not_signed/.test(m)) return 'فایل رسمی پس از امضای نهایی ساخته می‌شود.'
   if (/step_up_cancelled/.test(m)) return 'امضا انجام نشد (مرحلهٔ دوم لغو شد).'
   if (/not_allowed|permission denied|42501/.test(m)) return 'برای این کار دسترسی ندارید.'

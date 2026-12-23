@@ -65,8 +65,9 @@ export function modelOf(c: J, more: { names?: Record<string, string>; note?: str
     return { title: 'صورتجلسه', project: m.title ?? '', landscape: false, reason: 'مهر اصالت صورت‌جلسهٔ نهایی', meta: [['شماره', `${m.code ?? '—'}${m.version > 1 ? ` (نسخهٔ ${fa(m.version)})` : ''}`], ['تاریخ', jalali(m.held_on)]],
       facts: [`پروژه: ${m.scope === 'general' ? 'جلسهٔ عمومی / ستادی' : (c.projects ?? []).map((p: string) => nm(p)).join('، ') || '—'}`, place, `رئیس جلسه: ${nm(m.chair_id, m.chair_name)}`, `دبیر جلسه: ${nm(m.secretary_id, m.secretary_name)}`], summary: [],
       parts: [
-        { title: 'حاضران جلسه', cols: [{ t: 'ردیف', w: 6 }, { t: 'نام', w: 28 }, { t: 'سمت', w: 34 }, { t: 'شرکت / واحد', w: 32 }], rows: here.map((p, i) => ({ cells: [fa(i + 1), `${p.name}${p.role === 'chair' ? ' (رئیس)' : p.role === 'secretary' ? ' (دبیر)' : ''}`, p.position ?? '', p.org ?? ''], id: p.name })) },
+        { title: 'حاضران جلسه', cols: [{ t: 'ردیف', w: 7 }, { t: 'نام', w: 27 }, { t: 'سمت', w: 34 }, { t: 'شرکت / واحد', w: 32 }], rows: here.map((p, i) => ({ cells: [fa(i + 1), `${p.name}${p.role === 'chair' ? ' (رئیس)' : p.role === 'secretary' ? ' (دبیر)' : ''}`, p.position ?? '', p.org ?? ''], id: p.name })) },
         ...(away.length ? [['غایبان', away.map((p) => p.name + (p.absence_reason ? ` (${p.absence_reason})` : '')).join('، ')] as [string, string]] : []),
+        ...(m.agenda ? [['دستور جلسه', m.agenda] as [string, string]] : []),
         ...(m.intro ? [['خلاصهٔ مذاکرات', m.intro] as [string, string]] : []),
         ...((c.topics ?? []) as J[]).map((t, i) => [`${fa(i + 1)}. ${t.title}`, [t.discussion, t.notes].filter(Boolean).join('\n') || '—'] as [string, string]),
         { title: 'مصوبات', cols: [{ t: 'بند', w: 6 }, { t: 'شرح مصوبه', w: 56 }, { t: 'مسئول اقدام', w: 24 }, { t: 'مهلت', w: 14 }], rows: ((c.resolutions ?? []) as J[]).map((r, i) => ({ id: fa(i + 1), cells: [fa(i + 1), [r.title, r.body, r.collaborators?.length ? `همکاران: ${r.collaborators.map((x: string) => nm(x)).join('، ')}` : '', r.follow_up_id ? `مسئول پیگیری: ${nm(r.follow_up_id)}` : ''].filter(Boolean).join('\n'),
@@ -81,7 +82,7 @@ export function modelOf(c: J, more: { names?: Record<string, string>; note?: str
   }
   if (c.kind === 'authenticity_sheet') return {
     title: 'شناسنامهٔ اصالت', project: c.title ?? '', landscape: false, reason: 'مهر شناسنامهٔ اصالت', meta: [['شمارهٔ مدرک', c.no || '—'], ['بازنگری', c.revision || '—']], facts: [`پروژه: ${c.project?.name ?? '—'}`, `صادرکنندهٔ فایل: ${c.source || '—'}`, `تعداد فایل: ${fa((c.files ?? []).length)}`, 'فایل اصلی دست نخورده و جدا نگه داشته شده است.'], summary: [],
-    parts: [{ title: 'فایل‌های زیر پوشش این شناسنامه', cols: [{ t: 'ردیف', w: 5 }, { t: 'نام فایل', w: 30, ltr: true }, { t: 'اندازه (بایت)', w: 12, num: true }, { t: 'صفحه', w: 7, num: true }, { t: 'قطع', w: 12 }, { t: 'SHA-256', w: 44, ltr: true }], rows: ((c.files ?? []) as J[]).map((f, i) => ({ id: f.name, cells: [fa(i + 1), String(f.name).replace(/([^\s]{26})(?=\S)/g, '$1 '), num(f.size), f.pages ? fa(f.pages) : '—', f.format || '—', String(f.sha256).replace(/(.{16})(?=.)/g, '$1 ')] })) },
+    parts: [{ title: 'فایل‌های زیر پوشش این شناسنامه', cols: [{ t: 'ردیف', w: 8 }, { t: 'نام فایل', w: 27, ltr: true }, { t: 'اندازه (بایت)', w: 12, num: true }, { t: 'صفحه', w: 7, num: true }, { t: 'قطع', w: 12 }, { t: 'SHA-256', w: 44, ltr: true }], rows: ((c.files ?? []) as J[]).map((f, i) => ({ id: f.name, cells: [fa(i + 1), String(f.name).replace(/([^\s]{26})(?=\S)/g, '$1 '), num(f.size), f.pages ? fa(f.pages) : '—', f.format || '—', String(f.sha256).replace(/(.{16})(?=.)/g, '$1 ')] })) },
       ...(c.note ? [['توضیح', c.note] as [string, string]] : []), ['روش بررسی', 'فایل در دست خود را در صفحهٔ راستی‌آزمایی فرین انتخاب کنید. اگر حتی یک بایت آن با فایل بالا فرق داشته باشد، یکی شناخته نمی‌شود.']] }
   const k = c.contract ?? {}, project = c.project?.name ?? ''
   if (c.kind === 'basic_design_statement') return {

@@ -192,7 +192,7 @@ Deno.serve(async (req) => {
           anchors: m.anchors.map((a: Input) => ({ ...a, at: when(a.at) })), signatures: (d.signatures as Input[]).map((g) => ({ signer_name: g.signer_name, signer_role: g.signer_role, signed: when(g.signed_at), auth: AUTH[g.auth_method] ?? g.auth_method, keyed: !!g.ed25519 })) })) },
         ...files, { name: 'evidence.json', data: enc.encode(JSON.stringify({ manifest: m, seal: sealed })) }, { name: 'check.py', data: enc.encode(CHECK_PY) },
         ...(k ? [{ name: 'seal-public-key.pem', data: enc.encode(ed25519Pem(k.publicKey)) }] : []), ...(pdfKeys ? [{ name: 'pdf-certificate.pem', data: enc.encode(pem('CERTIFICATE', pdfKeys.cert)) }] : [])], at)
-      return new Response(out as BodyInit, { headers: { ...CORS, 'Content-Type': 'application/zip' } })
+      return new Response(out as BodyInit, { headers: { ...CORS, 'Content-Type': 'application/octet-stream' } })
     }
 
     if (String(body.action ?? '').startsWith('pk_')) {

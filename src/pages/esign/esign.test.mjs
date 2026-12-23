@@ -39,3 +39,32 @@ import { verdictOf, VERDICT } from './verdict.ts'
   is({ r: rec({ status: 'revoked' }), file: { found: true, match: true, version: 1, ours: true } }, 'revoked')
   is({ r: rec({ held_version: 1 }), qr: { ok: false, version: 1, hash: '' } }, 'forged'); is({ r: rec({ held_version: 1 }), qr: { ok: true, version: 1, hash: 'cd'.repeat(16) } }, 'forged'); is({ r: rec({ versions: [ver({ intact: false })] }) }, 'damaged')
 }
+
+// ── hidden layers, the ZIP of the dispute dossier and the comparison of pages (esign/007)
+import { DOT, EMBLEM, GRAIN, RECORD, dotsOf, grainScore, grains, hide, readDots, readRecord, readTile, readWeave, recordOf, tileOf, unhide, weave, weaveScore } from '../../../supabase/functions/esign/hidden.ts'
+import { crc32, zip } from '../../../supabase/functions/esign/zip.ts'
+import { keyStream, tagBits } from '../../../supabase/functions/esign/mark.ts'
+import { pageDiff } from './lab/labCore.ts'
+{
+  const tag = { code: 'FD-NSU9AQ7CKT', version: 4, copy: 27 }, tile = tileOf(tag); assert.deepEqual(readTile(tile), tag)
+  const hurt = tile.map((r) => [...r]); hurt[5][4] ^= 1; assert.notDeepEqual(readTile(hurt), tag, 'a changed dot is noticed')
+  // the margins of an A4 page at 300 dpi
+  const W = 595, H = 842, k = 300 / 72, g = { w: Math.round(W * k), h: Math.round(H * k), data: null }; g.data = new Uint8Array(g.w * g.h).fill(255)
+  for (const [x, y] of dotsOf(tag, W, H)) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = Math.round(x * k) + i, Y = Math.round(y * k) + j; if (X >= 0 && Y >= 0 && X < g.w && Y < g.h) g.data[Y * g.w + X] = 90 }
+  assert.deepEqual(readDots(g, W)[0]?.tag, tag); assert.ok(DOT.size < 1)
+  const s1 = new Uint8Array(32).fill(1), s2 = new Uint8Array(32).fill(2), b1 = await tagBits(s1, tag.code, 4), b2 = await tagBits(s2, tag.code, 4), read = readWeave(weave(b1))
+  assert.ok(weaveScore(read, b1) > 0.7); assert.ok(weaveScore(read, b2) < 0.6)
+  const st = (s) => keyStream(s, 'x', (GRAIN.n * GRAIN.n) / 8), r1 = grains(await st(s1)), r2 = grains(await st(s2)), z = 6, pic = { w: GRAIN.n * z, h: GRAIN.n * z, data: new Uint8Array((GRAIN.n * z) ** 2) }
+  for (let y = 0; y < pic.h; y++) for (let x = 0; x < pic.w; x++) pic.data[y * pic.w + x] = r1[Math.floor(y / z) * GRAIN.n + Math.floor(x / z)] ? 0 : 255
+  assert.ok(grainScore(pic, r1) > 0.8); assert.ok(Math.abs(grainScore(pic, r2)) < 0.15)
+  const rgb = new Uint8Array(EMBLEM * EMBLEM * 3).fill(128), rec = new Uint8Array(RECORD); rec.set(recordOf({ ...tag, pages: 4, hash: 'ab'.repeat(32) })); hide(rgb, rec)
+  const back = unhide(rgb, RECORD); assert.deepEqual(back, rec); assert.equal(readRecord(back).copy, 27); assert.equal(unhide(new Uint8Array(rgb.length).fill(128), RECORD) && readRecord(unhide(new Uint8Array(rgb.length).fill(128), RECORD)), null)
+  // ZIP: the test value of CRC-32, and an archive whose first entry can be read back
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926)
+  const u = zip([{ name: 'سند.txt', data: new TextEncoder().encode('abc') }, { name: 'b', data: new Uint8Array(5) }], new Date('2026-12-23T10:00:00Z')), v = new DataView(u.buffer), nl = v.getUint16(26, true)
+  assert.equal(new TextDecoder().decode(u.slice(30, 30 + nl)), 'سند.txt'); assert.equal(new TextDecoder().decode(u.slice(30 + nl, 33 + nl)), 'abc'); assert.equal(v.getUint16(u.length - 12, true), 2)
+  // two pictures of a page: the same but moved by two pixels, then with one figure changed
+  const page = (dx, more) => { const p = { w: 600, h: 800, data: new Uint8Array(600 * 800).fill(255) }, box = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) p.data[j * 600 + i + dx] = 0 }; for (let l = 0; l < 20; l++) for (let c = 0; c < 12; c++) box(40 + c * 42, 40 + l * 34, 25 + ((l * c) % 9), 9); if (more) box(300, 740, 60, 12); return p }
+  assert.equal(pageDiff(page(0), page(2)).boxes.length, 0); const d = pageDiff(page(0), page(2, true)); assert.equal(d.boxes.length, 1); assert.ok(Math.abs(d.boxes[0].y - 740 / 800) < 0.02)
+}
+console.log('esign hidden layers: ok')

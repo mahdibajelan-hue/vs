@@ -64,9 +64,10 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
     setBusy(true); setErr('')
     try {
       const data = new Uint8Array(await f.arrayBuffer()), sha = await sha256Hex(data), text = new TextDecoder('latin1').decode(data)
-      const typed = code.trim().toUpperCase(), res = await checkFile(typed, sha)
-      // a file Farin wrote names its document inside; an altered one still does
-      const inside = /FD-[A-Z2-9]{10}/.exec(text)?.[0] ?? null, ours = !!inside && /Farin/.test(text), c = typed || res.code || inside || ''
+      // a registered file says itself which document it is, whatever code stands in the field; an altered one still names it inside
+      const own = await checkFile('', sha), typed = own.match ? '' : code.trim().toUpperCase()
+      const plain = /FD-[A-Z2-9]{10}/.exec(text)?.[0] ?? null, read = own.match || plain || !text.startsWith('%PDF-') ? null : await (await import('./lab/labFile')).codeInPdf(f), inside = plain ?? read
+      const res = own.match ? own : typed || inside ? await checkFile(typed || inside!, sha) : own, ours = !!read || (!!plain && /Farin/.test(text)), c = typed || res.code || inside || ''
       setChosen(f); setFile({ name: f.name, sha, res: { ...res, ours } })
       if (c) { setCode(c); await look(c, res.match ? sha : check, true) } else setR(null)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }

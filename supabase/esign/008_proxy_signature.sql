@@ -107,7 +107,7 @@ begin
   perform esg_consent_for(m.id);
   perform set_config('ofc.mn_rpc', 'on', true);
   update ofc_minutes_people set sign_state = 'approved', sign_note = nullif(btrim(coalesce(p_note, '')), ''), signed_at = now(), signed_version = m.version, signed_by = auth.uid() where id = pid;
-  perform ofc_mn_step(m.id, 'participant', 'approved', p_note);
+  perform ofc_mn_step(m.id, 'participant', 'approved', concat_ws(' — ', (select 'به نیابت از ' || coalesce(nullif(full_name, ''), email) from profiles where id = p_user), nullif(btrim(coalesce(p_note, '')), '')));
   perform set_config('ofc.mn_rpc', 'off', true);
 end $f$;
 /* the acting person's consent to the open version of the minutes */

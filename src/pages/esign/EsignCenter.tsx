@@ -128,12 +128,13 @@ function DocSheet({ id, onClose, onChanged }: { id: string; onClose: () => void;
                   <button type="button" className="esc-btn is-ghost" onClick={() => setRv(null)}>انصراف</button></span>)}
           </div>
           {d.document.status === 'revoked' && <p className="esv-err">ابطال: {when(d.document.revoked_at)} — {d.document.revoke_reason}</p>}
+          {signed && strict && <Holders id={id} signed={d.document.status === 'signed'} />}
           {[...d.versions].reverse().map((v) => {
             const sigs = d.signatures.filter((g) => g.version_id === v.id)
             const pend = d.signers.filter((s) => s.version_id === v.id && !sigs.some((g) => (g.on_behalf_of ?? g.user_id) === s.user_id))
             return (
               <section key={v.id} className="esc-ver">
-                <h4>نسخهٔ {fa(v.version)}{v.source_version ? <small> (نسخهٔ {fa(v.source_version)} صورت‌جلسه)</small> : null} <em className={`esv-chip is-${DOC_STATUS[v.status].tone}`}>{DOC_STATUS[v.status].fa}</em>
+                <h4>نسخهٔ {fa(v.version)}{v.source_version && d.document.doc_type === 'minutes' ? <small> (نسخهٔ {fa(v.source_version)} صورت‌جلسه)</small> : null} <em className={`esv-chip is-${DOC_STATUS[v.status].tone}`}>{DOC_STATUS[v.status].fa}</em>
                   <em className={`esv-chip ${v.intact ? 'is-ok' : 'is-bad'}`}>{v.intact ? <><Fingerprint size={11} aria-hidden /> محتوا سالم</> : 'محتوا ناسازگار با هش'}</em></h4>
                 <dl className="esv-hashes">
                   <div><dt>هش محتوا</dt><dd dir="ltr"><code>{v.content_sha256}</code></dd></div>
@@ -155,7 +156,6 @@ function DocSheet({ id, onClose, onChanged }: { id: string; onClose: () => void;
               </section>
             )
           })}
-          {signed && strict && <Holders id={id} signed={d.document.status === 'signed'} />}
           <section className="esc-ver">
             <h4>سوابق این سند <small>(هر ردیف به ردیف پیش از خود زنجیر شده است)</small></h4>
             <ol className="esc-trail">

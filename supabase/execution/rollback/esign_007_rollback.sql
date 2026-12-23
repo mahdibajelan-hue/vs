@@ -122,4 +122,5 @@ do $$ declare s text; begin
   for s in select oid::regprocedure::text from pg_proc where proname = 'esg_seal_signatures' and pronamespace = 'public'::regnamespace loop execute 'drop function ' || s; end loop;
   for s in select oid::regprocedure::text from pg_proc where proname = 'esg_unsealed' and pronamespace = 'public'::regnamespace loop execute 'drop function ' || s; end loop;
   for s in select oid::regprocedure::text from pg_proc where proname = 'esg_signature_text' and pronamespace = 'public'::regnamespace loop execute 'drop function ' || s; end loop;
+  for s in select oid::regprocedure::text from pg_proc where proname = 'esg_mn_has_signed' and pronamespace = 'public'::regnamespace loop execute 'drop function ' || s; end loop;
 end $$;
