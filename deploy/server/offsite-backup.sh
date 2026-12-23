@@ -91,8 +91,9 @@ bring() { local h; h=$(awk -v n="$1" '$1 == n {print $3}' "$STATE/plan"); s3 get
 last() { awk '{print $1}' "$STATE/plan" | grep "^$1-" | sort | tail -1; }
 check() {
   load; plan; local d n; d=$(last db)
-  n=$(bring "$d" | docker exec -i "$DB" pg_restore --list | grep -c 'TABLE DATA') || die "The database backup cannot be read."; ok "$d: $n tables"
-  bring "$(last settings)" | tar -tf - | grep -q functions.env && ok "$(last settings): settings and keys"
+  # the whole dump is read, not only its list (pg_restore --list closes the pipe early, which looks like a failure); nothing is restored
+  n=$(bring "$d" | docker exec -i "$DB" sh -c 'pg_restore -f -; r=$?; cat > /dev/null; exit $r' | grep -c '^COPY ') || die "The database backup cannot be read."; ok "$d: $n tables"
+  n=$(bring "$(last settings)" | tar -tf - | grep -c functions.env) || die "The settings backup cannot be read."; ok "$(last settings): settings and keys"
   for f in $(awk '{print $1}' "$STATE/plan" | grep '^files-' | sort); do n=$(bring "$f" | tar -tf - | grep -vc '/$' || true); ok "$f: $n files"; done
   ok "The newest backup can be read back."
 }
