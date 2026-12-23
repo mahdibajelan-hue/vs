@@ -1,6 +1,7 @@
 // The final paper of a strict document: written here, on the server, from the frozen content of the signed version. The
 // authenticity mark (signed QR code, rosette, codes) stands at the top of the first page; every page has the strip with its
-// own seal and a line of micro text. Nothing is printed over the words or figures of the document.
+// own seal and a line of micro text. Under the words of every page lies a very pale watermark (the company's logo and the
+// document's code); nothing is printed over the words or figures.
 import './proto.ts'
 import { PDFDocument, type PDFFont, PDFName, type PDFPage, PDFString, PDFOperator, PDFOperatorNames as Op, TextRenderingMode, asPDFNumber, beginText, drawObject, endText, fill, lineTo, moveTo, popGraphicsState, pushGraphicsState, rgb, setFillingColor, setFontAndSize, setLineWidth, setStrokingColor, setTextRenderingMode, showText, stroke } from 'npm:pdf-lib@1.17.1'
 import fontkit from 'npm:@pdf-lib/fontkit@1.1.1'
@@ -20,7 +21,7 @@ export interface SealJob { model: Model; code: string; version: number; check: s
 export interface Sealed { bytes: Uint8Array; pages: number; pageSeals: string[]; pageFacts: { page: number; from?: string; to?: string; rows: number; sum?: number }[]; tsa: boolean; signedPdf: boolean; qr: string }
 
 const C = (h: string) => { const n = parseInt(h, 16); return rgb((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255) }
-const INK = C('16182a'), MUTED = C('5b6074'), NAVY = C('262a60'), LINE = C('d3d7e6'), SOFT = C('f4f5fb'), VIO = [C('5d4fb3'), C('262a60'), C('9184d9')], RED = C('b3231d'), WHITE = rgb(1, 1, 1)
+const INK = C('16182a'), MUTED = C('5b6074'), NAVY = C('262a60'), LINE = C('d3d7e6'), SHADE = C('dfe2f3'), VIO = [C('5d4fb3'), C('262a60'), C('9184d9')], RED = C('b3231d'), WHITE = rgb(1, 1, 1)
 const MM = 72 / 25.4
 
 export async function makeSealed(job: SealJob): Promise<Sealed> {
@@ -29,7 +30,12 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
   const [W, H] = m.landscape ? [841.89, 595.28] : [595.28, 841.89], M = 34, inner = W - 2 * M, foot = M + 20
   const pages: { page: PDFPage; words: string[]; rows: Row[] }[] = []
   let page!: PDFPage, y = 0
-  const next = () => { page = doc.addPage([W, H]); pages.push({ page, words: [], rows: [] }); y = H - M }
+  /** the watermark is the first thing drawn on a page, so everything else lies over it */
+  const water = () => {
+    const h = Math.min(W, H) * 0.42, w = (logo.width / logo.height) * h, size = 30, tw = f.b.widthOfTextAtSize(job.code, size)
+    page.drawImage(logo, { x: (W - w) / 2, y: (H - h) / 2 - 14, width: w, height: h, opacity: 0.06 }); page.drawText(job.code, { x: (W - tw) / 2, y: (H + h) / 2 + 2, size, font: f.b, color: NAVY, opacity: 0.07 })
+  }
+  const next = () => { page = doc.addPage([W, H]); pages.push({ page, words: [], rows: [] }); y = H - M; if (!job.plain) water() }
   const cache = new Map<PDFFont, Map<string, number>>([[f.r, new Map()], [f.b, new Map()]])
   const wordW = (font: PDFFont, t: string) => { const k = cache.get(font)!; let w = k.get(t); if (w === undefined) { w = visualRuns(t, dirOf(t)).reduce((s, r) => s + font.widthOfTextAtSize(r.text, 1), 0); k.set(t, w) } return w }
   const width = (font: PDFFont, t: string) => { const p = t.split(' '); return p.reduce((s, x) => s + wordW(font, x), 0) + wordW(font, 'n') * 0.5 * (p.length - 1) }
@@ -90,7 +96,7 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
         let fits = Math.floor((y - foot - 2 * pad - (row.group ? 24 : 0)) / lead)
         if (fits < left && (fits < 3 || left <= 12)) { next(); head(); fits = Math.floor((y - foot - 2 * pad) / lead) }
         const n = Math.min(left, Math.max(1, fits)), h = n * lead + 2 * pad
-        if (row.group || ri % 2) page.drawRectangle({ x: M, y: y - h, width: inner, height: h, color: row.group ? C('e8eaf6') : SOFT })
+        if (row.group || ri % 2) page.drawRectangle({ x: M, y: y - h, width: inner, height: h, ...(row.group ? { color: C('e8eaf6') } : { color: SHADE, opacity: 0.35 }) })
         cell.forEach((c, i) => c.slice(from, from + n).forEach((t, k) => put(t, row.group && i === 2 ? x[i] : x[i] + pad, y - pad - size - k * lead, row.group && i === 2 ? w[i] + w[0] + w[1] - pad : w[i] - 2 * pad, size, { font, dir: row.group ? 'rtl' : cols[i].ltr ? 'ltr' : cols[i].num ? 'rtl' : undefined, align: cols[i].num ? 'center' : cols[i].ltr ? 'end' : 'start' })))
         y -= h; rule(M, y, W - M, y); from += n
       }
