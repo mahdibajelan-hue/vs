@@ -7,6 +7,7 @@ export interface Model {
   title: string; project: string; landscape: boolean; meta: [string, string][]; facts: string[]
   summary: [string, string, string, ('sum' | 'key')?][]; blocks?: [string, string][]
   table?: { title: string; cols: Col[]; rows: Row[] }; reason: string
+  /** a line under the signatures that were given with a one-time code */ pledge?: string
 }
 type J = Record<string, any> // deno-lint-ignore-line no-explicit-any
 export const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
@@ -37,17 +38,18 @@ const grouped = (lines: J[], key: (l: J) => string, row: (l: J, i: number) => Ro
 }
 const add = (ls: J[], k: string) => ls.reduce((s, l) => s + Number(l[k] ?? 0), 0)
 
+const PLEDGE = 'هر امضاکننده پیش از امضا، تعهدنامهٔ پذیرش مسئولیت حقوقی و مالی این سند را پذیرفته و با رمز یک‌بارمصرف گوشی خود تأیید کرده است؛ متن تعهدنامه در سوابق سند ثبت است.'
 export function modelOf(c: J): Model {
   const k = c.contract ?? {}, project = c.project?.name ?? ''
   if (c.kind === 'basic_design_statement') return {
-    title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — خدمات طراحی پایه`, project, landscape: true, reason: 'مهر اصالت صورت‌وضعیت امضاشده',
+    title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — خدمات طراحی پایه`, project, landscape: true, pledge: PLEDGE, reason: 'مهر اصالت صورت‌وضعیت امضاشده',
     meta: [['تاریخ مبنا', jalali(c.cutoff)], ['شمارهٔ قرارداد', k.contract_no || '—']],
     facts: [`مشاور: ${k.consultant || '—'}`, `مبلغ قرارداد: ${rial(k.amount)} ریال`, c.prev_cutoff ? `صورت‌وضعیت قبلی تا ${jalali(c.prev_cutoff)}` : 'نخستین صورت‌وضعیت'], summary: deductions(c.totals ?? {}, k),
     table: { title: `ریز مدارک تا پایان ${jalali(c.cutoff)}`, cols: [{ t: 'ردیف', w: 4 }, { t: 'شماره مدرک', w: 15, ltr: true }, { t: 'عنوان', w: 25 }, { t: 'سهم', w: 5, num: true }, { t: 'مبلغ مدرک', w: 11, num: true }, { t: 'مرحله', w: 11 }, { t: 'پیشرفت', w: 6, num: true }, { t: 'تجمعی', w: 11, num: true }, { t: 'قبلی', w: 11, num: true }, { t: 'این دوره', w: 11, num: true }],
       rows: grouped(c.lines ?? [], (l) => l.discipline, (l, i) => ({ id: l.doc_no, amount: Number(l.cum_amount) - Number(l.prev_amount), cells: [fa(i + 1), l.doc_no, l.title, `${num(l.share, 2)}٪`, rial(l.amount), STEP[l.step] ?? '', `${num(l.pct, 1)}٪`, rial(l.cum_amount), rial(l.prev_amount), rial(Number(l.cum_amount) - Number(l.prev_amount))] }),
         (g, ls) => ['', '', g, '', rial(add(ls, 'amount')), '', '', rial(add(ls, 'cum_amount')), rial(add(ls, 'prev_amount')), rial(add(ls, 'cum_amount') - add(ls, 'prev_amount'))]) } }
   if (c.kind === 'payment_statement') return {
-    title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — ${PART[c.part] ?? c.part} (${c.part})`, project, landscape: true, reason: 'مهر اصالت صورت‌وضعیت تأییدشده',
+    title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — ${PART[c.part] ?? c.part} (${c.part})`, project, landscape: true, pledge: PLEDGE, reason: 'مهر اصالت صورت‌وضعیت تأییدشده',
     meta: [['دوره', `${jalali(c.period_from)} تا ${jalali(c.period_to)}`], ['شمارهٔ قرارداد', k.contract_no || '—']],
     facts: [`قرارداد: ${k.title || '—'}`, c.prepared?.name ? `ارسال‌کننده: ${c.prepared.name}` : '', c.note ? `توضیح: ${c.note}` : ''].filter(Boolean), summary: deductions(c.totals ?? {}, k),
     table: { title: 'ریز کارکرد', cols: [{ t: 'ردیف', w: 4 }, { t: 'کد', w: 14, ltr: true }, { t: 'شرح', w: 28 }, { t: 'واحد', w: 6 }, { t: 'مقدار پیمان', w: 9, num: true }, { t: 'بهای واحد', w: 11, num: true }, { t: 'مبلغ پیمان', w: 12, num: true }, { t: 'مقدار تجمعی', w: 9, num: true }, { t: 'مبلغ تجمعی', w: 12, num: true }],

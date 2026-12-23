@@ -1,3 +1,4 @@
+import { AppleKeyHelp } from '../../../components/common/AppleKeyHelp'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Fingerprint, Loader2, LogIn, LogOut, MapPin, RefreshCw, ShieldCheck, Smartphone, TriangleAlert } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
@@ -232,6 +233,7 @@ function PhoneCard({ link, status, onRegistered }: { link: MyLink; status: Devic
         ? <p className="sv-me-msg bad"><TriangleAlert size={16} /> این مرورگر یا گوشی از تأیید با اثر انگشت یا قفل صفحه پشتیبانی نمی‌کند. سامانه را با Chrome (اندروید) یا Safari (آیفون) و با قفل صفحهٔ فعال باز کنید.</p>
         : <button className="im-btn im-btn-primary" onClick={register} disabled={busy || ok === null}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Fingerprint size={15} />} ثبت این گوشی</button>)}
       {msg && <p className={`sv-me-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.ok ? <ShieldCheck size={16} /> : <TriangleAlert size={16} />}{msg.text}</p>}
+      {ok !== false && (status === 'none' || status === 'revoked') && <AppleKeyHelp open={!!msg && !msg.ok} />}
     </section>
   )
 }

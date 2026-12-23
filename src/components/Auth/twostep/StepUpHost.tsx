@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Fingerprint, Loader2, PenLine, Smartphone, X } from 'lucide-react'
+import { Loader2, PenLine, X } from 'lucide-react'
 import { setSignGate } from '../../../lib/supabaseClient'
 import { myPolicy, totpFactor, type SecPolicy } from '../../../lib/twoStep'
 import { SecondStepForm, TotpSetup } from './TwoStep'
-import { deviceKeyError, deviceKeyStepUp, onPhoneNow } from '../../../lib/identityLevel'
+import { finConfirm, finOpen, type FinAsk } from '../../../lib/esign'
+import { formatJalaliFa } from '../../../lib/jalali'
 import './twostep.css'
 
 const SIGN_FA: Record<string, string> = {
@@ -20,15 +21,15 @@ const SIGN_FA: Record<string, string> = {
  */
 export function StepUpHost() {
   const [ask, setAsk] = useState<{ fn: string; policy: SecPolicy; factor: string | null } | null>(null)
-  const [fin, setFin] = useState<string | null>(null)
+  const [fin, setFin] = useState<{ fn: string; id: string } | null>(null)
   const [setup, setSetup] = useState(false)
   const done = useRef<((ok: boolean) => void) | null>(null)
   const cache = useRef<{ at: number; policy: SecPolicy | null } | null>(null)
 
   useEffect(() => {
-    setSignGate(async (fn, financial) => {
-      // a financial signature: the device key, every time (an SMS or authenticator code is not accepted there)
-      if (financial) return new Promise<boolean>((resolve) => { done.current = (ok) => { cache.current = null; resolve(ok) }; setFin(fn) })
+    setSignGate(async (fn, financialId) => {
+      // a financial signature: the commitment and a fresh code for that document, every time
+      if (financialId) return new Promise<boolean>((resolve) => { done.current = (ok) => { cache.current = null; resolve(ok) }; setFin({ fn, id: financialId }) })
       // the policy is read at most every 20 seconds while signing several things in a row
       if (!cache.current || Date.now() - cache.current.at > 20_000) cache.current = { at: Date.now(), policy: await myPolicy() }
       const policy = cache.current.policy
@@ -44,7 +45,7 @@ export function StepUpHost() {
   }, [])
 
   const close = (ok: boolean) => { done.current?.(ok); done.current = null; setAsk(null); setFin(null) }
-  if (fin) return createPortal(<DeviceKeyAsk onClose={close} />, document.body)
+  if (fin) return createPortal(<FinancialAsk fn={fin.fn} id={fin.id} onClose={close} />, document.body)
   if (!ask) return null
   const canSms = ask.policy.sms_sign && !!ask.policy.phone_masked
   const nothing = !ask.factor && !canSms
@@ -67,27 +68,41 @@ export function StepUpHost() {
   )
 }
 
-/** the second step of a financial signature: fingerprint / Face ID on the registered device */
-function DeviceKeyAsk({ onClose }: { onClose: (ok: boolean) => void }) {
-  const [busy, setBusy] = useState(false)
+const FACT_FA: Record<string, string> = { contract: 'قرارداد', cutoff: 'تاریخ مبنا', this: 'کارکرد این دوره (ریال)', payable: 'خالص قابل پرداخت (ریال)' }
+const fact = (k: string, v: string | number) => (k === 'cutoff' ? formatJalaliFa(String(v)) : k === 'contract' ? String(v) : Math.round(Number(v)).toLocaleString('fa-IR'))
+
+/**
+ * A financial signature: what is being signed, the commitment the signer accepts, then a one-time code for this very
+ * document. The server keeps the text and the code's time with the signature; the code is spent by one signature.
+ */
+function FinancialAsk({ fn, id, onClose }: { fn: string; id: string; onClose: (ok: boolean) => void }) {
+  const [a, setA] = useState<FinAsk | null>(null)
+  const [factor, setFactor] = useState<string | null>(null)
+  const [agree, setAgree] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const phone = onPhoneNow()
-  const go = async () => {
-    setBusy(true); setErr(null)
-    try { await deviceKeyStepUp(); onClose(true) } catch (e) { setErr(deviceKeyError(e)) } finally { setBusy(false) }
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    let on = true
+    setA(null)
+    Promise.all([finOpen(fn, id), totpFactor().catch(() => null)]).then(([x, f]) => { if (on) { setA(x); setFactor(f?.verified ? f.id : null) } }).catch((e: Error) => { if (on) setErr(e.message) })
+    return () => { on = false }
+  }, [fn, id, round])
+  const confirm = async (method: 'totp' | 'sms') => {
+    try { await finConfirm(a!.id, method); onClose(true) } catch (e) { setErr((e as Error).message); setRound((r) => r + 1) }
   }
   return (
-    <div className="ts-modal-back" onClick={() => onClose(false)}>
-      <div className="ts-modal" role="dialog" aria-modal="true" aria-label="تأیید امضای مالی" dir="rtl" onClick={(e) => e.stopPropagation()}>
-        <header><span><Fingerprint size={17} aria-hidden /></span><div><b>تأیید امضای مالی</b><small>امضای صورت‌وضعیت</small></div>
+    <div className="ts-modal-back">
+      <div className="ts-modal is-fin" role="dialog" aria-modal="true" aria-label="امضای سند مالی" dir="rtl">
+        <header><span><PenLine size={17} aria-hidden /></span><div><b>امضای سند مالی</b><small>{a?.title ?? 'در حال آماده‌سازی…'}</small></div>
           <button type="button" className="ts-x" onClick={() => onClose(false)} aria-label="انصراف"><X size={16} /></button></header>
-        {phone ? <p className="ts-note">با اثر انگشت، چهره یا قفل صفحهٔ همین گوشی، امضا را تأیید کنید.</p>
-          : <><p className="ts-note">امضای اسناد مالی فقط با گوشی یا تبلت خودتان تأیید می‌شود؛ رمز رایانه پذیرفته نیست.</p>
-            <ol className="ts-steps"><li>بلوتوث رایانه و گوشی روشن و گوشی به اینترنت وصل باشد.</li><li>دکمهٔ زیر را بزنید تا مرورگر کد QR نشان دهد.</li><li>QR را با دوربین گوشی ثبت‌شده بخوانید و با اثر انگشت یا چهره تأیید کنید.</li></ol></>}
         {err && <p className="ts-note is-bad" role="alert">{err}</p>}
-        <button type="button" className="ts-btn" disabled={busy} onClick={() => void go()}>
-          {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : phone ? <Fingerprint size={15} aria-hidden /> : <Smartphone size={15} aria-hidden />} {phone ? 'تأیید با اثر انگشت یا چهره' : 'تأیید با گوشی (نمایش QR)'}
-        </button>
+        {!a && !err && <div className="ts-wait" role="status" aria-label="در حال بارگذاری"><Loader2 size={20} className="animate-spin" /></div>}
+        {a && <>
+          <dl className="ts-facts">{a.facts.filter((x) => x.v != null && x.v !== '').map((x) => <div key={x.k}><dt>{FACT_FA[x.k] ?? x.k}</dt><dd>{x.k === 'contract' ? <bdi>{x.v}</bdi> : fact(x.k, x.v!)}</dd></div>)}</dl>
+          <section className="ts-commit" aria-label="تعهدنامه"><b>تعهدنامهٔ امضا</b><p>{a.commitment}</p></section>
+          <label className="ts-agree"><input type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setErr(null) }} /> متن بالا را خواندم و مسئولیت این امضا را می‌پذیرم.</label>
+          {agree && <SecondStepForm key={a.id} purpose="sign" methods={{ totp: a.totp, sms: a.sms }} factorId={factor} onProof={confirm} submit="تأیید و امضا" compact />}
+        </>}
       </div>
     </div>
   )

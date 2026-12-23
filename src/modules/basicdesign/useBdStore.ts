@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '../../lib/supabaseClient'
-import { consent, explainEsign } from '../../lib/esign'
+import { explainEsign } from '../../lib/esign'
 import { DEFAULT_CREDITS, type BdContract, type BdLine, type BdPreview, type BdStatement, type BdStatus, type BdTerms, type BdTotals, type Credits } from './bdCore'
 import type { BdComment, BdList, BdPlace, BdReviewer, BdTransmittal, LogEntry } from './bdFlow'
 import type { BdSigns } from './signCore'
@@ -77,8 +77,8 @@ interface State {
   /** saves a draft and returns its id */
   save: (projectId: string, cutoff: string, note: string, id?: string) => Promise<{ id: string } | string>
   act: (id: string, status: BdStatus, reason?: string) => Promise<string | null>
-  /** the viewer's own signature: consent to the exact version, then the signature (the phone is asked on the way) */
-  sign: (id: string, versionId: string, note: string) => Promise<{ error: string } | { result: string }>
+  /** the viewer's own signature; the commitment and the one-time code are asked on the way (StepUpHost) */
+  sign: (id: string, note: string) => Promise<{ error: string } | { result: string }>
   /** one statement's signatures with their pictures, for the paper */
   signImages: (projectId: string, id: string) => Promise<{ error: string } | { signs: BdSigns | null }>
 }
@@ -154,10 +154,9 @@ export const useBdStore = create<State>()((set, get) => ({
     const p = get().projectId; if (p) await get().load(p)
     return null
   },
-  sign: async (id, versionId, note) => {
-    try { await consent(versionId) } catch (e) { return { error: why(e as Error) } }
+  sign: async (id, note) => {
     const { data, error } = await supabase.rpc('ex_bd_statement_sign', { p_id: id, p_note: note })
-    if (error) return { error: /step_up_cancelled/.test(error.message) ? 'امضا انجام نشد: تأیید با گوشی کامل نشد.' : why(error) }
+    if (error) return { error: /step_up_cancelled/.test(error.message) ? 'امضا انجام نشد: تعهدنامه یا کد یک‌بارمصرف کامل نشد.' : why(error) }
     const p = get().projectId; if (p) await get().load(p)
     return { result: data as string }
   },

@@ -38,7 +38,10 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 export function explainEsign(m: string): string {
   if (/esg_consent_required/.test(m)) return 'رضایت شما به محتوای این نسخه ثبت نشد؛ کادر تأیید را بزنید و دوباره امضا کنید.'
   if (/step_up_required/.test(m)) return 'برای امضا، مرحلهٔ دوم (کد یک‌بارمصرف) لازم است؛ دوباره امضا کنید و کد را وارد کنید.'
-  if (/passkey_required/.test(m)) return 'امضای اسناد مالی فقط با گوشی یا تبلت ثبت‌شدهٔ خودتان تأیید می‌شود؛ رمز رایانه، کد پیامکی یا Google Authenticator برای آن پذیرفته نیست.'
+  if (/fin_code_used/.test(m)) return 'این کد یک بار استفاده شده است؛ صبر کنید تا کد بعدی نشان داده شود و همان را وارد کنید.'
+  if (/fin_code_required/.test(m)) return 'کد پذیرفته نشد؛ کد تازهٔ برنامه را وارد کنید.'
+  if (/fin_commitment_required/.test(m)) return 'پیش از امضا باید تعهدنامه را بپذیرید.'
+  if (/fin_confirm_required/.test(m)) return 'تأیید این سند کامل نشد یا محتوای آن عوض شده است؛ دوباره امضا را بزنید.'
   if (/too_many_checks/.test(m)) return 'تعداد بررسی‌ها از این نشانی زیاد است؛ یک ساعت دیگر دوباره امتحان کنید.'
   if (/seal_key_missing/.test(m)) return 'کلید مهر سامانه روی سرور ساخته نشده است؛ پس از به‌روزرسانی بعدی سرور دوباره بزنید.'
   if (/content_changed/.test(m)) return 'محتوای ثبت‌شدهٔ این سند با هش خود یکی نیست؛ فایل رسمی ساخته نشد. به مدیر سامانه خبر دهید.'
@@ -51,6 +54,10 @@ export function explainEsign(m: string): string {
 export const openVersionOf = (table: string, id: string) => rpc<OpenVersion | null>('esg_open_version_of', { p_source_table: table, p_source_id: id })
 export const codeOf = (table: string, id: string) => rpc<string | null>('esg_code_of', { p_source_table: table, p_source_id: id })
 export const consent = (versionId: string) => rpc<{ code: string; version: number; content_sha256: string }>('esg_consent', { p_version: versionId })
+/** a financial signature: what is signed and the commitment, then the proof of a fresh code (supabase/esign/006) */
+export interface FinAsk { id: string; title: string; facts: { k: string; v: string | number | null }[]; commitment: string; totp: boolean; sms: boolean }
+export const finOpen = (fn: string, id: string) => rpc<FinAsk>('esg_fin_open', { p_fn: fn, p_id: id })
+export const finConfirm = (id: string, method: 'totp' | 'sms') => rpc<void>('esg_fin_confirm', { p_id: id, p_method: method, p_agree: true })
 
 /** a document's mark for its page: code, version and the check code printed on its paper (null: none, or not allowed) */
 export interface MarkOf { document_id?: string; code: string; version: number; check: string; status: DocStatus; sealed?: boolean; light?: boolean }
