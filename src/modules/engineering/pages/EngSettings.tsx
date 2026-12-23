@@ -6,6 +6,7 @@ import { DEFAULT_ENG_CREDITS, engProgress, engRulesOf, type EngCredits } from '.
 import { NumInput } from '../../finance/components/fn'
 import { fa, pct } from '../../execution/components/common'
 import { useEngStream, useWords } from '../lib/stream'
+import { LibraryCard } from '../../basicdesign/review/LibraryParts'
 import { BdModeCard } from '../../basicdesign/BdModeCard'
 
 const STEPS: { k: keyof EngCredits; label: string; hint: string }[] = [
@@ -46,6 +47,7 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
   return (
     <div style={{ display: 'grid', gap: 12, maxWidth: 900 }}>
       {basic && <BdModeCard projectId={projectId} can={can} />}
+      {basic && <LibraryCard projectId={projectId} />}
       {basic ? <div className="im-card" style={{ padding: 16 }}><p className="im-helper" style={{ margin: 0 }}>وزن مراحل مدرک و مبلغ کل طراحی پایه، شرایط قرارداد مشاور طراح است و در بخش «قرارداد» وارد می‌شود. پیشرفت و صورت‌وضعیت هر دو با همان درصدها محاسبه می‌شوند.</p></div> : <div className="im-card" style={{ padding: 16, display: 'grid', gap: 12 }}>
         <h2 style={{ fontSize: 16, fontWeight: 900, margin: 0 }}><Scale size={17} style={{ display: 'inline', verticalAlign: -3 }} /> وزن مراحل گردش مدرک در پیشرفت</h2>
         <p className="im-helper" style={{ margin: 0, lineHeight: 1.9 }}>

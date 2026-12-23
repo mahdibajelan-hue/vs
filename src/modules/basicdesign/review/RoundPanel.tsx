@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, CheckCircle2, CircleDashed, FileCog, Loader2, Trash2, UserPlus } from 'lucide-react'
+import { Check, CheckCircle2, CircleDashed, Copy, FileCog, FileText, Loader2, Sparkles, Trash2, UserPlus } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -11,10 +11,13 @@ import { RESULT_CHOICES, type BdComment, type BdTransmittal } from '../bdFlow'
 import { useOpenFile } from '../BdDocCycle'
 import { useBdStore } from '../useBdStore'
 import { Attach, Warn } from './CommentPanel'
-import { countOf } from './reviewCore'
+import { askAi, NO_AI } from './ai'
+import { roundSummary, similarPairs } from './assist'
+import { ChecklistPanel } from './LibraryParts'
+import { countOf, isOfficial, STATUS } from './reviewCore'
 
 /** one round of review: who looks at it, how far it is, and the employer's decision that sends the comments to the designer */
-export function RoundPanel({ projectId, doc, cycle, t, roots, today }: { projectId: string; doc: EngDocRow; cycle: EngCycleRow; t: BdTransmittal | undefined; roots: BdComment[]; today: string }) {
+export function RoundPanel({ projectId, doc, cycle, t, roots, replies, names, today, onPick, onIssue }: { projectId: string; doc: EngDocRow; cycle: EngCycleRow; t: BdTransmittal | undefined; roots: BdComment[]; replies: Map<string, BdComment[]>; names: Map<string, string>; today: string; onPick: (c: BdComment) => void; onIssue: (text: string) => void }) {
   const { step, cstep, upload, canApprove, canWrite, reviewers } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id), openFile = useOpenFile()
   const team = reviewers.filter((r) => r.cycleId === cycle.id), me = team.find((r) => r.userId === uid)
@@ -56,6 +59,9 @@ export function RoundPanel({ projectId, doc, cycle, t, roots, today }: { project
         {me && open && <button type="button" className="im-btn im-btn-sm rv-main" disabled={!!busy} onClick={() => void run('me', () => cstep('ex_bd_reviewer_set', { p_cycle: cycle.id, p_user: null, p_act: me.doneAt ? 'undone' : 'done' }))}><Check size={13} aria-hidden /> {me.doneAt ? 'بررسی من ادامه دارد' : 'بررسی من تمام شد'}</button>}
         {open && canApprove && <AddExpert projectId={projectId} taken={team.map((r) => r.userId)} discipline={doc.discipline} busy={!!busy} onAdd={(u, d, on) => run('team', () => cstep('ex_bd_reviewer_set', { p_cycle: cycle.id, p_user: u, p_act: 'add', p_discipline: d, p_due: on || null }))} />}
       </section>}
+      {t?.mode === 'comments' && <ChecklistPanel projectId={projectId} doc={doc} cycle={cycle} can={open && (canApprove || !!me)} onIssue={onIssue} />}
+      {open && canApprove && drafts.length > 1 && <Alike drafts={drafts} names={names} onPick={onPick} />}
+      {roots.length > 0 && <Summary doc={doc} cycle={cycle} roots={roots} replies={replies} today={today} />}
       {open && canApprove && t && <section className="rv-decide">
         <h3>تعیین وضعیت و ارسال به مشاور</h3>
         {k.conflicts > 0 && <Warn>دو نظر متناقض هنوز تعیین تکلیف نشده‌اند.</Warn>}
@@ -67,6 +73,20 @@ export function RoundPanel({ projectId, doc, cycle, t, roots, today }: { project
       {err && <p className="rv-err" role="alert">{err}</p>}
     </div>
   )
+}
+/** comments of the experts that seem to say the same thing, or the opposite */
+function Alike({ drafts, names, onPick }: { drafts: BdComment[]; names: Map<string, string>; onPick: (c: BdComment) => void }) {
+  const local = similarPairs(drafts).map((p) => ({ ids: [p.a.id, p.b.id], kind: 'same', why: `شباهت ${fa(Math.round(p.score * 100))}٪` }))
+  const [ai, setAi] = useState<'busy' | 'none' | { ids: string[]; kind: string; why: string }[] | null>(null), groups = Array.isArray(ai) ? ai : local
+  const ask = async () => { setAi('busy'); setAi((await askAi<{ groups: { ids: string[]; kind: string; why: string }[] }>('similar', { comments: drafts.map((c) => ({ id: c.id, page: c.page, discipline: c.discipline, body: c.body })) }))?.groups ?? 'none') }
+  return <section><h3>نظرهای مشابه یا متناقض</h3>{groups.map((g) => <div key={g.ids.join()} className="rv-ai"><p><b>{g.kind === 'conflict' ? 'متناقض' : 'مشابه'}</b> · {g.why}</p><div className="rv-line">{g.ids.map((id) => { const c = drafts.find((x) => x.id === id); return c && <button key={id} type="button" className="im-btn im-btn-sm im-btn-ghost" title={c.body} onClick={() => onPick(c)}>{names.get(id)}</button> })}</div></div>)}
+    {!groups.length && <p className="rv-mute">مورد مشابهی پیدا نشد.</p>}{ai === 'none' && <p className="rv-mute">{NO_AI}</p>}<p className="rv-mute">تجمیع یا علامت تناقض را خودتان روی هر نظر ثبت می‌کنید.</p><button type="button" className="rv-link" disabled={ai === 'busy'} onClick={() => void ask()}>{ai === 'busy' ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} aria-hidden />} بررسی دقیق‌تر با دستیار</button></section>
+}
+function Summary({ doc, cycle, roots, replies, today }: { doc: EngDocRow; cycle: EngCycleRow; roots: BdComment[]; replies: Map<string, BdComment[]>; today: string }) {
+  const [open, setOpen] = useState(false), [ai, setAi] = useState<'busy' | 'none' | string | null>(null), plain = roundSummary({ docNo: doc.docNo, title: doc.title, rev: cycle.rev, result: cycle.result === 'pending' ? 'در بررسی کارفرما' : RESULT_FA[cycle.result], roots, replies, today, fa: (n) => fa(n) })
+  const text = ai && ai !== 'busy' && ai !== 'none' ? ai : plain
+  const ask = async () => { setAi('busy'); setAi((await askAi<{ text: string }>('summary', { facts: plain, comments: roots.filter((c) => isOfficial(c.status)).slice(0, 60).map((c) => ({ status: STATUS[c.status].en, mandatory: c.mandatory, discipline: c.discipline, body: c.body.slice(0, 400) })) }))?.text || 'none') }
+  return <section><button type="button" className="rv-fold" aria-expanded={open} onClick={() => setOpen(!open)}><FileText size={15} aria-hidden /><b>خلاصهٔ مدیریتی</b></button>{open && <><p style={{ margin: 0, fontSize: 13, lineHeight: 2, whiteSpace: 'pre-line' }}>{text}</p>{ai === 'none' && <p className="rv-mute">{NO_AI}</p>}<div className="rv-line"><button type="button" className="rv-link" onClick={() => void navigator.clipboard?.writeText(text)}><Copy size={13} aria-hidden /> کپی متن</button><button type="button" className="rv-link" disabled={ai === 'busy'} onClick={() => void ask()}>{ai === 'busy' ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} aria-hidden />} بازنویسی با دستیار</button></div></>}</section>
 }
 function AddExpert({ projectId, taken, discipline, busy, onAdd }: { projectId: string; taken: string[]; discipline: string; busy: boolean; onAdd: (user: string, disc: string, due: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false), [people, setPeople] = useState<{ id: string; name: string }[] | null>(null)

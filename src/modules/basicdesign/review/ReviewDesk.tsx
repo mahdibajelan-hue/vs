@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, ArrowUpRight, ChevronDown, ChevronUp, Cloud, Download, Eye, EyeOff, Hand, Highlighter, Loader2, Maximize, MessageSquarePlus, Minus, MousePointer2, PanelLeft, PanelRight, PenLine, Plus, Printer, Search, Square, StickyNote, X, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, ChevronDown, ChevronUp, Cloud, Download, Eye, EyeOff, GitCompareArrows, Hand, Highlighter, Loader2, Maximize, MessageSquarePlus, Minus, MousePointer2, PanelLeft, PanelRight, PenLine, Plus, Printer, Search, Square, StickyNote, X, type LucideIcon } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { canonDiscipline } from '../../engineering/lib/disciplines'
 import { fa } from '../../execution/components/common'
@@ -11,6 +11,8 @@ import type { BdComment } from '../bdFlow'
 import { useBdStore } from '../useBdStore'
 import { CommentList, Composer, Txt, type Pending } from './CommentPanel'
 import { langOf } from './faText'
+import { CompareView } from './CompareView'
+import { typeOf } from './library'
 import { OutPanel } from './OutPanel'
 import type { OutCtx } from './outputs'
 import { RoundPanel } from './RoundPanel'
@@ -53,7 +55,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
   const [tab, setTab] = useState<'comments' | 'round' | 'out'>('comments')
   const [side, setSide] = useState(!narrow()), [panel, setPanel] = useState(true), [layer, setLayer] = useState(true)
   const [tool, setTool] = useState<Tool>('select')
-  const [pending, setPending] = useState<Pending | null>(null), [edit, setEdit] = useState<BdComment | null>(null), [writeOpen, setWriteOpen] = useState(false)
+  const [pending, setPending] = useState<Pending | null>(null), [edit, setEdit] = useState<BdComment | null>(null), [writeOpen, setWriteOpen] = useState(false), [start, setStart] = useState(''), [versus, setVersus] = useState(false)
   const [page, setPage] = useState(1), [zoom, setZoom] = useState(1)
   const [sel, setSel] = useState<ReturnType<typeof selectionOn>>(null)
   const view = useRef<PdfViewHandle>(null), root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
@@ -135,7 +137,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
     const next = unplaced.find((c) => c.id !== moving.c.id)
     setMoving(null); setTool('select'); if (next) void propose(next)
   }
-  const done = (id: string | null) => { setPending(null); setEdit(null); setWriteOpen(false); if (id) setActive(id) }
+  const done = (id: string | null) => { setPending(null); setEdit(null); setWriteOpen(false); setStart(''); if (id) setActive(id) }
   const leaving = () => (writeOpen ? window.confirm('کامنت ثبت‌نشده کنار گذاشته شود؟') : true)
   const exit = () => { if (leaving()) openReview(null) }
   const go = (id: string) => { if (id !== cycleId && leaving()) { done(null); setActive(null); openReview({ cycleId: id }) } }
@@ -200,6 +202,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
     setMaking('')
   }
 
+  const marksOf = useCallback((n: number, oldCycle: string, oldPage: number) => roots.flatMap((c) => { const now = placeOf(c); return now ? (now.page === n ? [boundsOf(now.geom)] : []) : c.cycleId === oldCycle && c.page === oldPage && c.geom ? [boundsOf(c.geom)] : [] }), [roots, placeOf])
   const ctx: OutCtx | null = doc && cycle ? { doc, cycle, replies, project, today, tr: t, placeOf, fileUrl } : null
   if (!doc || !cycle || !ctx) return createPortal(<div className="im-root rv-root" style={ACCENT} dir="rtl"><div className="rv-msg"><p>این ارسال پیدا نشد؛ شاید فهرست تغییر کرده باشد.</p><button type="button" className="im-btn im-btn-ghost" onClick={() => openReview(null)}>بازگشت</button></div></div>, document.body)
   const n = countOf(roots, today), pages = pdf?.numPages ?? 0
@@ -235,6 +238,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
         <i />
         <Tb i={Search} l="جست‌وجو در مدرک" k="Ctrl+F" on={find} dis={!pdf} a={() => { setFind(!find); if (find) setQ('') }} />
         <Tb i={layer ? Eye : EyeOff} l={layer ? 'پنهان کردن نشانه‌ها' : 'نمایش نشانه‌ها'} on={!layer} a={() => setLayer(!layer)} />
+        {cycles.length > 1 && <Tb i={GitCompareArrows} l="مقایسه با ویرایش دیگر" on={versus} dis={!pdf} a={() => setVersus(!versus)} />}
         <Tb i={Maximize} l="تمام‌صفحه" a={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void root.current?.requestFullscreen?.() }} />
         <span style={{ flex: 1 }} />
         <Tb i={PanelLeft} l="پنل کامنت‌ها" on={panel} a={() => setPanel(!panel)} />
@@ -245,6 +249,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
         {side && pdf && <Thumbs pdf={pdf} page={page} marks={perPage} onGo={(x) => { view.current?.goTo(x); if (narrow()) setSide(false) }} />}
         <main ref={stage} className="rv-stage">
           {find && <div className="rv-find"><Search size={14} aria-hidden /><input id="rv-find" autoFocus dir="auto" value={q} placeholder="جست‌وجو در متن مدرک" aria-label="جست‌وجو در متن مدرک" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') jump(e.shiftKey ? -1 : 1) }} /><span role="status">{q.trim().length < 2 ? '' : hits.length ? `${fa(at + 1)} از ${fa(hits.length)}` : scanned >= pages ? 'یافت نشد' : 'جست‌وجو…'}</span><Tb i={ChevronUp} l="مورد قبل" dis={!hits.length} a={() => jump(-1)} /><Tb i={ChevronDown} l="مورد بعد" dis={!hits.length} a={() => jump(1)} /><Tb i={X} l="بستن جست‌وجو" a={() => { setFind(false); setQ('') }} /></div>}
+          {versus && pdf && <CompareView pdf={pdf} cycles={cycles} cycle={cycle} fileUrl={fileUrl} marksOf={marksOf} writing={!!writing} onClose={() => setVersus(false)} onComment={(n, a, words) => { setVersus(false); begin({ page: n, shape: 'cloud', geom: roundGeom([[a.x, a.y], [a.x + a.w, a.y + a.h]]), quote: words }); setTimeout(() => view.current?.goTo(n, a), 60) }} />}
           {pdf ? <PdfView ref={view} pdf={pdf} tool={tool} marks={marks} active={active} hits={hits} hitAt={at} pending={moving ?? pending} onPick={onPin} onDraw={onDraw} onPage={setPage} onZoom={setZoom} />
             : <div className="rv-msg">{bad ? <><p>{bad}</p>{path && <button type="button" className="im-btn im-btn-ghost" onClick={() => void fileUrl(path).then((u) => u && window.open(u, '_blank', 'noopener'))}>دریافت فایل</button>}</> : <><Loader2 size={22} className="animate-spin" aria-hidden /><p role="status">در حال باز کردن مدرک{part > 0 ? ` · ${fa(Math.round(part * 100))}٪` : '…'}</p></>}</div>}
           {moving && <div className="rv-placebar" role="region" aria-label="تعیین محل کامنت">
@@ -258,12 +263,12 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
         {panel && <aside className="rv-side" aria-label="کامنت‌ها و بازبینی">
           <div className="rv-tabs" role="tablist"><button type="button" role="tab" aria-selected={tab === 'comments'} onClick={() => setTab('comments')}>کامنت‌ها <em>{fa(n.total)}</em></button><button type="button" role="tab" aria-selected={tab === 'round'} onClick={() => setTab('round')}>دور بازبینی{n.mandatoryOpen > 0 && <em className="is-bad" title="کامنت الزامی باز">{fa(n.mandatoryOpen)}</em>}</button><button type="button" role="tab" aria-selected={tab === 'out'} onClick={() => setTab('out')}>نامه و خروجی</button><button type="button" className="rv-x rv-closeside" aria-label="بستن پنل" onClick={() => setPanel(false)}><X size={16} /></button></div>
           {tab === 'comments' ? <>
-            {writeOpen ? <Composer key={edit?.id ?? 'new'} projectId={projectId} cycleId={cycleId} discipline={reviewers.find((r) => r.cycleId === cycleId && r.userId === uid)?.discipline || canonDiscipline(doc.discipline, doc.docNo)} pending={pending} edit={edit} onDropPlace={() => { setPending(null); setEdit((x) => (x ? { ...x, page: null, shape: null, geom: null, quote: '' } : x)) }} onDone={done} />
+            {writeOpen ? <Composer key={edit?.id ?? `new${start}`} projectId={projectId} cycleId={cycleId} discipline={reviewers.find((r) => r.cycleId === cycleId && r.userId === uid)?.discipline || canonDiscipline(doc.discipline, doc.docNo)} pending={pending} edit={edit} start={start} docType={typeOf(doc.docNo, doc.title)} onDropPlace={() => { setPending(null); setEdit((x) => (x ? { ...x, page: null, shape: null, geom: null, quote: '' } : x)) }} onDone={done} />
               : writing && !moving && <button type="button" className="rv-new" onClick={() => setWriteOpen(true)}><Plus size={14} aria-hidden /> کامنت دربارهٔ کل مدرک</button>}
             {mayPlace && pdf && unplaced.length > 0 && !moving && !writeOpen && <div className="rv-carry"><span>{fa(unplaced.length)} کامنت باز از ویرایش‌های قبلی، در Rev {cycle.rev} هنوز محل تأییدشده ندارد.</span><button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => void propose(unplaced[0])}>بررسی محل‌ها</button></div>}
             <CommentList projectId={projectId} cycleId={cycleId} revOf={(id) => cycles.find((c) => c.id === id)?.rev ?? '—'} roots={roots} replies={replies} names={names} active={active} today={today} writing={!!writing} filter={filter} onFilter={setFilter}
               placeHere={here} onPlace={mayPlace && pdf ? (c) => void propose(c) : undefined} onPick={(c) => pick(c)} onEdit={(c) => { setEdit(c); setPending(null); setWriteOpen(true) }} />
-          </> : tab === 'out' ? <OutPanel ctx={ctx} projectId={projectId} roots={roots} names={names} /> : <RoundPanel projectId={projectId} doc={doc} cycle={cycle} t={t} roots={roots} today={today} />}
+          </> : tab === 'out' ? <OutPanel ctx={ctx} projectId={projectId} roots={roots} names={names} /> : <RoundPanel projectId={projectId} doc={doc} cycle={cycle} t={t} roots={roots} replies={replies} names={names} today={today} onPick={(c) => { setTab('comments'); pick(c) }} onIssue={(x) => { if (!writing || writeOpen) return; setStart(x); setPending(null); setWriteOpen(true); setTab('comments') }} />}
         </aside>}
       </div>
     </div>, document.body)
