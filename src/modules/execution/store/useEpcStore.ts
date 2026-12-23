@@ -138,6 +138,9 @@ interface State {
   decideProposal: (id: string, approve: boolean, note: string) => Promise<boolean>
 }
 
+/** the demo project's documents (execution/075) open a sample file shipped with the app (public/demo) */
+export const demoFileUrl = (path: string) => `${import.meta.env.BASE_URL}demo/${path.split('/').pop()}`
+
 /** the issue / review cycle's refusals in plain words */
 function cycleError(m: string): string {
   const map: Record<string, string> = {
@@ -600,6 +603,7 @@ export const useEpcStore = create<State>((set, get) => ({
     await get().fetchAll(); return null
   },
   afdUrl: async (path) => {
+    if (path.startsWith('demo/')) return demoFileUrl(path)
     const { data, error } = await supabase.storage.from('eng-afd').createSignedUrl(path, 600)
     return error ? null : data.signedUrl
   },

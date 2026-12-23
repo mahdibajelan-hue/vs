@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { explainEsign } from '../../lib/esign'
 import { DEFAULT_CREDITS, type BdContract, type BdLine, type BdPreview, type BdStatement, type BdStatus, type BdTerms, type BdTotals, type Credits } from './bdCore'
 import type { BdComment, BdList, BdTransmittal, LogEntry } from './bdFlow'
-import { useEpcStore } from '../execution/store/useEpcStore'
+import { demoFileUrl, useEpcStore } from '../execution/store/useEpcStore'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const n = (x: unknown) => Number(x ?? 0)
@@ -82,7 +82,7 @@ export const useBdStore = create<State>()((set, get) => ({
     const { error } = await supabase.storage.from('bd-files').upload(path, file, { upsert: false, contentType: file.type || 'application/octet-stream' })
     return error ? { error: `بارگذاری «${file.name}»: ${error.message}` } : { path }
   },
-  fileUrl: async (path) => { const { data, error } = await supabase.storage.from('bd-files').createSignedUrl(path, 600); return error ? null : data.signedUrl },
+  fileUrl: async (path) => { if (path.startsWith('demo/')) return demoFileUrl(path); const { data, error } = await supabase.storage.from('bd-files').createSignedUrl(path, 600); return error ? null : data.signedUrl },
   preview: async (projectId, cutoff) => {
     const { data, error } = await supabase.rpc('ex_bd_preview', { p_project: projectId, p_cutoff: cutoff })
     if (error) return why(error)
