@@ -51,7 +51,7 @@ export function RoundPanel({ projectId, doc, cycle, t, roots, replies, names, to
               : <span className="rv-mute">فایل Native همراه این ارسال نیست.</span>}
         </div>
       </section>
-      {t?.mode === 'comments' && (canApprove || team.length > 0) && <section>
+      {t && (canApprove || team.length > 0) && <section>
         <h3>کارشناسان بررسی</h3>
         {team.length > 0 && <ul className="rv-team">{team.map((r) => <li key={r.id}>{r.doneAt ? <CheckCircle2 size={15} className="ok" aria-label="تمام شد" /> : <CircleDashed size={15} aria-label="در حال بررسی" />}<span><b>{r.userName}</b><small>{[r.discipline, `${fa(roots.filter((c) => c.cycleId === cycle.id && c.author === r.userId).length)} نظر`, r.doneAt ? `پایان ${jalaliText(r.doneAt.slice(0, 10))}` : r.dueOn && `مهلت ${jalaliText(r.dueOn)}`].filter(Boolean).join(' · ')}</small></span>
           {open && canApprove && <button type="button" className="rv-x" aria-label={`حذف ${r.userName}`} disabled={!!busy} onClick={() => void run('team', () => cstep('ex_bd_reviewer_set', { p_cycle: cycle.id, p_user: r.userId, p_act: 'remove' }))}><Trash2 size={13} /></button>}</li>)}</ul>}
@@ -59,15 +59,15 @@ export function RoundPanel({ projectId, doc, cycle, t, roots, replies, names, to
         {me && open && <button type="button" className="im-btn im-btn-sm rv-main" disabled={!!busy} onClick={() => void run('me', () => cstep('ex_bd_reviewer_set', { p_cycle: cycle.id, p_user: null, p_act: me.doneAt ? 'undone' : 'done' }))}><Check size={13} aria-hidden /> {me.doneAt ? 'بررسی من ادامه دارد' : 'بررسی من تمام شد'}</button>}
         {open && canApprove && <AddExpert projectId={projectId} taken={team.map((r) => r.userId)} discipline={doc.discipline} busy={!!busy} onAdd={(u, d, on) => run('team', () => cstep('ex_bd_reviewer_set', { p_cycle: cycle.id, p_user: u, p_act: 'add', p_discipline: d, p_due: on || null }))} />}
       </section>}
-      {t?.mode === 'comments' && <ChecklistPanel projectId={projectId} doc={doc} cycle={cycle} can={open && (canApprove || !!me)} onIssue={onIssue} />}
+      {t && <ChecklistPanel projectId={projectId} doc={doc} cycle={cycle} can={open && (canApprove || !!me)} onIssue={onIssue} />}
       {open && canApprove && drafts.length > 1 && <Alike drafts={drafts} names={names} onPick={onPick} />}
       {roots.length > 0 && <Summary doc={doc} cycle={cycle} roots={roots} replies={replies} today={today} />}
       {open && canApprove && t && <section className="rv-decide">
         <h3>تعیین وضعیت و ارسال به مشاور</h3>
         {k.conflicts > 0 && <Warn>دو نظر متناقض هنوز تعیین تکلیف نشده‌اند.</Warn>}
         {waiting.length > 0 && <Warn>بررسی {fa(waiting.length)} کارشناس هنوز تمام نشده است: {waiting.map((r) => r.userName).join('، ')}</Warn>}
-        <label>وضعیت مدرک<select value={result} onChange={(e) => setResult(e.target.value)}><option value="">انتخاب…</option>{RESULT_CHOICES.map((x) => <option key={x.k} value={x.k} disabled={x.k === 'approved' && t.mode === 'comments' && k.mandatoryOpen > 0}>{x.label}</option>)}</select></label>
-        {t.mode === 'comments' && drafts.length > 0 && <label>مهلت پاسخ (برای کامنت‌های بی‌مهلت)<JalaliDateInput value={due} onChange={(v) => setDue(v ?? '')} /></label>}
+        <label>وضعیت مدرک<select value={result} onChange={(e) => setResult(e.target.value)}><option value="">انتخاب…</option>{RESULT_CHOICES.map((x) => <option key={x.k} value={x.k} disabled={x.k === 'approved' && k.mandatoryOpen > 0}>{x.label}</option>)}</select></label>
+        {drafts.length > 0 && <label>مهلت پاسخ (برای کامنت‌های بی‌مهلت)<JalaliDateInput value={due} onChange={(v) => setDue(v ?? '')} /></label>}
         <button type="button" className="im-btn rv-main" disabled={!result || !!busy} onClick={() => void decide()}>{busy === 'decide' && <Loader2 size={14} className="animate-spin" />}{drafts.length ? `ثبت وضعیت و ارسال ${fa(drafts.length)} کامنت` : 'ثبت وضعیت'}</button>
       </section>}
       {err && <p className="rv-err" role="alert">{err}</p>}

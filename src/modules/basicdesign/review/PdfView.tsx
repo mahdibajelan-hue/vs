@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { isCancel, TextLayer, type Hit, type Pdf, type PdfPage } from './pdf'
 import { MarkLayer, MarkShape, type Mark } from './MarkLayer'
-import { boundsOf, roundGeom, thin, type Box, type Geom, type Shape } from './reviewCore'
+import { boundsOf, calloutGeom, ON_TEXT, ONE_CLICK, roundGeom, thin, type Box, type Geom, type Shape } from './reviewCore'
 
 export type Tool = 'select' | 'hand' | Shape
 export interface PdfViewHandle { goTo: (page: number, box?: Box | null) => void; setZoom: (z: number | 'width' | 'page') => void; step: (d: 1 | -1) => void }
@@ -179,14 +179,17 @@ function Page({ pdf, n, w, h, top, view, tool, marksHere, active, hits, hitAt, p
   }, [page, w])
 
   const at = (e: React.PointerEvent): [number, number] => { const r = el.current!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] }
-  const drawing = tool !== 'select' && tool !== 'hand'
+  const drawing = tool !== 'select' && tool !== 'hand' && !ON_TEXT.includes(tool)
   const shape = drawing ? tool as Shape : null
   const start = (e: React.PointerEvent) => { if (!shape || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDraw([at(e), at(e)]) }
   const go = (e: React.PointerEvent) => { if (!draw || !shape) return; const q = at(e); setDraw(shape === 'pen' ? [...draw, q] : [draw[0], q]) }
   const end = () => {
     if (!draw || !shape) return
     setDraw(null)
-    if (shape === 'point' || shape === 'note') { onDraw(n, shape, roundGeom([draw[0]])); return }
+    if (ONE_CLICK.includes(shape)) { onDraw(n, shape, roundGeom([draw[0]])); return }
+    if (shape === 'callout') { const [a, z] = [draw[0], draw[draw.length - 1]], far = Math.hypot((a[0] - z[0]) * w, (a[1] - z[1]) * h) > 24; onDraw(n, shape, roundGeom(calloutGeom(a, far ? z : [a[0] + 0.2, a[1] - 0.09]))); return }
+    // a click with the text tool opens a box of a usual size there
+    if (shape === 'text' && Math.abs(draw[1][0] - draw[0][0]) * w < 24) { const x = Math.min(0.73, draw[0][0]), y = Math.min(0.93, draw[0][1]); onDraw(n, shape, roundGeom([[x, y], [x + 0.26, y + 0.06]])); return }
     const b = boundsOf(draw); if (b.w * w < 6 && b.h * h < 6) return // a click, not an area
     onDraw(n, shape, roundGeom(shape === 'pen' ? thin(draw) : draw))
   }
@@ -199,7 +202,7 @@ function Page({ pdf, n, w, h, top, view, tool, marksHere, active, hits, hitAt, p
       <div ref={text} className="textLayer" />
       <MarkLayer marks={marksHere} w={w} h={h} active={active} onPick={onPick} />
       {(draw || pending?.page === n) && <svg className="rv-shapes is-new" width={w} height={h} aria-hidden>
-        {draw && shape && <MarkShape m={{ shape, geom: draw, color: '#7c3aed' }} w={w} h={h} />}
+        {draw && shape && !ONE_CLICK.includes(shape) && <MarkShape m={{ shape, geom: shape === 'callout' ? calloutGeom(draw[0], draw[draw.length - 1]) : draw, color: '#7c3aed' }} w={w} h={h} />}
         {!draw && pending?.page === n && <><MarkShape m={{ shape: pending.shape, geom: pending.geom, color: '#7c3aed', dashed: true }} w={w} h={h} active />{(pending.shape === 'point' || pending.shape === 'note') && <circle cx={pending.geom[0][0] * w} cy={pending.geom[0][1] * h} r={9} fill="#7c3aed" stroke="#fff" strokeWidth={2} />}</>}
       </svg>}
       {drawing && <div className="rv-draw" onPointerDown={start} onPointerMove={go} onPointerUp={end} onPointerCancel={() => setDraw(null)} />}

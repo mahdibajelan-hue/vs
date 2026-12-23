@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, ArrowUpRight, ChevronDown, ChevronUp, Cloud, Download, Eye, EyeOff, GitCompareArrows, Hand, Highlighter, Loader2, Maximize, MessageSquarePlus, Minus, MousePointer2, PanelLeft, PanelRight, PenLine, Plus, Printer, Search, Square, StickyNote, X, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronUp, Circle, Cloud, Info, MessageSquareQuote, Slash, Spline, Strikethrough, TextCursorInput, Type, Underline, Undo2, Download, Eye, EyeOff, GitCompareArrows, Hand, Highlighter, Loader2, Maximize, MessageSquarePlus, Minus, MousePointer2, PanelLeft, PanelRight, PenLine, Plus, Printer, Search, Square, StickyNote, X, type LucideIcon } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { canonDiscipline } from '../../engineering/lib/disciplines'
 import { fa } from '../../execution/components/common'
@@ -18,21 +18,26 @@ import type { OutCtx } from './outputs'
 import { RoundPanel } from './RoundPanel'
 import { PdfView, selectionOn, type PdfViewHandle, type Tool } from './PdfView'
 import { hitsIn, findPlace, isLocked, openPdf, pageText, wordsIn, type Hit, type Pdf } from './pdf'
-import { boundsOf, byPlace, countOf, filterComments, labelsOf, NO_FILTER, isLive, roundGeom, STATUS, type CFilter, type Geom, type Shape } from './reviewCore'
+import { boundsOf, byPlace, countOf, filterComments, labelsOf, NO_FILTER, isLive, ON_TEXT, ONE_CLICK, roundGeom, STATUS, type CFilter, type Geom, type Shape } from './reviewCore'
 import type { Mark } from './MarkLayer'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import '../../issues/issues.css'
 import './review.css'
 
-const TOOLS: { k: Tool; label: string; icon: LucideIcon; key: string; mark?: boolean }[] = [
+const TOOLS: { k: Tool; label: string; icon: LucideIcon; key: string }[] = [
   { k: 'select', label: 'انتخاب متن', icon: MousePointer2, key: 'v' }, { k: 'hand', label: 'جابه‌جایی صفحه', icon: Hand, key: 'h' },
-  { k: 'point', label: 'کامنت روی نقطه', icon: MessageSquarePlus, key: 'c', mark: true }, { k: 'cloud', label: 'ابر اصلاحی', icon: Cloud, key: 'q', mark: true }, { k: 'box', label: 'کادر', icon: Square, key: 'r', mark: true },
-  { k: 'arrow', label: 'فلش', icon: ArrowUpRight, key: 'a', mark: true }, { k: 'highlight', label: 'هایلایت محدوده', icon: Highlighter, key: 'l', mark: true }, { k: 'pen', label: 'قلم آزاد', icon: PenLine, key: 'p', mark: true }, { k: 'note', label: 'یادداشت', icon: StickyNote, key: 'n', mark: true },
+]
+/** the markings, in the groups the toolbar shows; `d` is the short name under the icon */
+const MARKS: { k: Shape; d: string; label: string; icon: LucideIcon; key?: string; gap?: boolean }[] = [
+  { k: 'point', d: 'نقطه', label: 'کامنت روی یک نقطه', icon: MessageSquarePlus, key: 'c' }, { k: 'note', d: 'یادداشت', label: 'یادداشت', icon: StickyNote, key: 'n' }, { k: 'callout', d: 'توضیح', label: 'کادر توضیح با پیکان: از محل ایراد تا جای کادر بکشید', icon: MessageSquareQuote, key: 'k' }, { k: 'text', d: 'متن', label: 'نوشتن متن روی صفحه', icon: Type, key: 't' },
+  { k: 'highlight', d: 'هایلایت', label: 'هایلایت محدوده', icon: Highlighter, key: 'l', gap: true }, { k: 'underline', d: 'زیرخط', label: 'زیرخط: روی متن بکشید', icon: Underline, key: 'u' }, { k: 'strike', d: 'خط‌خورده', label: 'خط زدن متن: روی متن بکشید', icon: Strikethrough, key: 's' }, { k: 'squiggle', d: 'موج‌دار', label: 'خط موج‌دار: روی متن بکشید', icon: Spline, key: 'w' }, { k: 'caret', d: 'درج', label: 'درج متن: روی محل افتاده بزنید', icon: TextCursorInput, key: 'i' },
+  { k: 'cloud', d: 'ابر', label: 'ابر اصلاحی', icon: Cloud, key: 'q', gap: true }, { k: 'box', d: 'کادر', label: 'کادر', icon: Square, key: 'r' }, { k: 'ellipse', d: 'بیضی', label: 'بیضی', icon: Circle, key: 'o' }, { k: 'arrow', d: 'فلش', label: 'فلش', icon: ArrowUpRight, key: 'a' }, { k: 'line', d: 'خط', label: 'خط', icon: Slash, key: 'd' }, { k: 'pen', d: 'قلم', label: 'قلم آزاد', icon: PenLine, key: 'p' },
+  { k: 'check', d: 'چک', label: 'چک‌مارک: با هر کلیک ثبت می‌شود و داخلی می‌ماند', icon: Check, key: 'y', gap: true }, { k: 'cross', d: 'ضربدر', label: 'ضربدر روی مورد نادرست', icon: X, key: 'x' },
 ]
 const ACCENT = { ['--im-accent' as string]: '#0d9488' }
 const isPdf = (n: string | null | undefined) => !!n && /\.pdf$/i.test(n)
 /** a small area round a point, to read the words beside it */
-const around = (c: BdComment): Geom => { const [x, y] = c.shape === 'arrow' ? c.geom![c.geom!.length - 1] : c.geom![0]; return [[x - 0.045, y - 0.03], [x + 0.045, y + 0.04]] }
+const around = (c: BdComment): Geom => { const [x, y] = c.shape === 'arrow' || c.shape === 'line' ? c.geom![c.geom!.length - 1] : c.geom![0]; return [[x - 0.045, y - 0.03], [x + 0.045, y + 0.04]] }
 const narrow = () => window.innerWidth < 900
 
 /**
@@ -40,7 +45,7 @@ const narrow = () => window.innerWidth < 900
  * review for every kind of document; its Word, Excel or DWG source is kept beside it.
  */
 export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId: string; cycleId: string; commentId?: string; today: string }) {
-  const { comments, transmittals, reviewers, places, canApprove, fileUrl, openReview, cstep } = useBdStore()
+  const { comments, transmittals, reviewers, places, canApprove, fileUrl, openReview, cstep, step } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id)
   const doc = useEpcStore((s) => s.basicDocs.find((d) => d.cycles.some((c) => c.id === cycleId)))
   const cycles = useMemo(() => (doc?.cycles ?? []).filter((c) => c.result !== 'withdrawn' || c.id === cycleId).sort((a, b) => b.seq - a.seq), [doc, cycleId])
@@ -60,7 +65,15 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
   const [sel, setSel] = useState<ReturnType<typeof selectionOn>>(null)
   const view = useRef<PdfViewHandle>(null), root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
 
-  const writing = t?.mode === 'comments' && cycle?.result === 'pending' && (t.status === 'issued' || t.status === 'received') && (canApprove || reviewers.some((r) => r.cycleId === cycleId && r.userId === uid))
+  const mine = canApprove || reviewers.some((r) => r.cycleId === cycleId && r.userId === uid)
+  const writing = !!t && cycle?.result === 'pending' && (t.status === 'issued' || t.status === 'received') && mine
+  /** the desk never just hides its tools: it says why no comment can be placed, and what to do */
+  const locked = !cycle || writing ? '' : !mine ? 'کامنت تازه را کارفرما یا کارشناسِ معرفی‌شده برای این ارسال می‌گذارد؛ شما می‌توانید کامنت‌ها را ببینید و پاسخ دهید.'
+    : !t ? 'این ارسال بدون ترانسمیتال ثبت شده است؛ کامنت روی مدرکی گذاشته می‌شود که با ترانسمیتال رسیده باشد.'
+    : t.status !== 'issued' && t.status !== 'received' ? 'این ترانسمیتال پس گرفته یا پذیرفته نشده است؛ کامنت روی آن ثبت نمی‌شود.'
+    : `وضعیت این ارسال «${RESULT_FA[cycle.result]}» ثبت شده است و کامنت تازه نمی‌پذیرد.`
+  const reopen = !!locked && mine && canApprove && !!t && cycle?.result !== 'withdrawn' && cycle?.id === cycles[0]?.id && (t.status === 'issued' || t.status === 'received')
+  const undo = async () => { if (!window.confirm('وضعیت ثبت‌شدهٔ این ارسال برداشته شود تا کامنت بگذارید؟ پس از پایان، وضعیت را دوباره ثبت کنید.')) return; const r = await step('ex_bd_review_undo', { p_cycle: cycleId }); if ('error' in r) setNote(r.error) }
 
   // ── where a comment stands in this revision: its own place, or the one a person confirmed for it here
   const here = useMemo(() => new Map(places.filter((x) => x.cycleId === cycleId).map((x) => [x.commentId, x])), [places, cycleId])
@@ -92,7 +105,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
   const marks = useMemo(() => {
     const m = new Map<number, Mark[]>()
     if (!layer) return m
-    for (const c of shown) { const at = placeOf(c); if (at && c.id !== (pending ? edit?.id : null) && c.id !== moving?.c.id) m.set(at.page, [...(m.get(at.page) ?? []), { id: c.id, label: names.get(c.id) ?? '', shape: at.shape, geom: at.geom, color: STATUS[c.status].color, solid: c.mandatory, faded: c.status === 'closed' || c.status === 'waived' || c.status === 'merged' || c.status === 'dropped', title: c.body.slice(0, 160) }]) }
+    for (const c of shown) { const at = placeOf(c); if (at && c.id !== (pending ? edit?.id : null) && c.id !== moving?.c.id) m.set(at.page, [...(m.get(at.page) ?? []), { id: c.id, label: names.get(c.id) ?? '', shape: at.shape, geom: at.geom, color: at.shape === 'check' ? '#16a34a' : STATUS[c.status].color, text: at.shape === 'text' || at.shape === 'callout' ? c.body : undefined, solid: c.mandatory, faded: c.status === 'closed' || c.status === 'waived' || c.status === 'merged' || c.status === 'dropped', title: c.body.slice(0, 160) }]) }
     return m
   }, [shown, layer, placeOf, names, pending, edit, moving])
   const perPage = useMemo(() => { const m = new Map<number, number>(); for (const c of roots) { const at = placeOf(c); if (at && c.status !== 'merged' && c.status !== 'dropped') m.set(at.page, (m.get(at.page) ?? 0) + 1) } return m }, [roots, placeOf])
@@ -108,12 +121,13 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
 
   const begin = useCallback((x: Pending) => { setPending(x); setWriteOpen(true); setTab('comments'); setPanel(true) }, [])
   const onDraw = useCallback((n: number, shape: Shape, geom: Geom, quote = '') => {
+    if (shape === 'check' && !moving) { void cstep('ex_bd_comment_save', { p_cycle: cycleId, p_id: null, p: { body: 'بررسی شد؛ مورد تأیید است.', page: n, shape, geom, kind: 'other', mandatory: false, priority: 'low', lang: 'fa' } }).then((r) => { if ('error' in r) setNote(r.error) }); return }
     setTool('select')
     if (moving) { setMoving({ ...moving, page: n, shape, geom, found: true }); return }
     begin({ page: n, shape, geom, quote })
     // the words under the marking stay with the comment
-    if (pdf && !(quote && langOf(quote) === 'en') && shape !== 'point' && shape !== 'note' && shape !== 'arrow') void pageText(pdf, n).then((x) => { const q = wordsIn(x, boundsOf(geom)); if (q) setPending((p) => (p && p.geom === geom ? { ...p, quote: q } : p)) }, () => undefined)
-  }, [pdf, begin, moving])
+    if (pdf && !(quote && langOf(quote) === 'en') && !ONE_CLICK.includes(shape) && !['arrow', 'line', 'callout', 'text'].includes(shape)) void pageText(pdf, n).then((x) => { const q = wordsIn(x, boundsOf(geom)); if (q) setPending((p) => (p && p.geom === geom ? { ...p, quote: q } : p)) }, () => undefined)
+  }, [pdf, begin, moving, cstep, cycleId])
   /** proposes the place of an earlier comment: beside the same words when they are found, else where it was; nothing is kept before a person confirms */
   const propose = async (c: BdComment) => {
     if (!pdf || !c.page || !c.shape || !c.geom) return
@@ -124,7 +138,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
     if (!words) {
       // comments without a quote: read the words under them in the revision they were made on
       const old = cycles.find((x) => x.id === c.cycleId)?.filePath, url = old && isPdf(old) ? await fileUrl(old) : null
-      if (url) { const o = openPdf(url); try { words = wordsIn(await pageText(await o.ready, c.page), boundsOf(c.shape === 'point' || c.shape === 'note' || c.shape === 'arrow' ? around(c) : c.geom)) } catch { /* the old file is not there: the old place is proposed */ } o.close() }
+      if (url) { const o = openPdf(url); try { words = wordsIn(await pageText(await o.ready, c.page), boundsOf(ONE_CLICK.includes(c.shape) || ['arrow', 'line', 'callout'].includes(c.shape) ? around(c) : c.geom)) } catch { /* the old file is not there: the old place is proposed */ } o.close() }
     }
     const best = words ? await findPlace(pdf, words, c.page, boundsOf(c.geom)) : null
     setMoving((m) => { if (m?.c.id !== c.id || m.found !== null) return m; if (!best) return { ...m, found: false }; return { ...m, found: true, page: best.page, geom: roundGeom(c.geom!.map(([x, y]) => [x + best.dx, y + best.dy])) } })
@@ -145,11 +159,27 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
   // ── selected text → highlight
   useEffect(() => {
     if (!writing) return
-    const f = () => { if (tool === 'select') setSel(selectionOn(stage.current)) }
-    const up = () => setTimeout(f, 0), clear = () => { if (window.getSelection()?.isCollapsed) setSel(null) }
-    document.addEventListener('pointerup', up); document.addEventListener('selectionchange', clear)
-    return () => { document.removeEventListener('pointerup', up); document.removeEventListener('selectionchange', clear) }
-  }, [writing, tool])
+    const onText = ON_TEXT.includes(tool as Shape) ? tool as Shape : null
+    let from: { page: HTMLElement; x: number; y: number } | null = null
+    const down = (e: PointerEvent) => { const page = (e.target as HTMLElement).closest?.<HTMLElement>('.rv-page'); from = onText && page && e.button === 0 ? { page, x: e.clientX, y: e.clientY } : null }
+    const f = (e: PointerEvent) => {
+      if (tool === 'select') { setSel(selectionOn(stage.current)); return }
+      if (!onText || !from) return
+      const s = selectionOn(stage.current), a = from; from = null
+      const r = a.page.getBoundingClientRect()
+      // the browser may select words far from the pointer; only the lines the pointer went over are taken
+      const [top, end] = [Math.min(a.y, e.clientY) - 6, Math.max(a.y, e.clientY) + 6], over = s ? s.geom.flatMap((g, i): Geom => (i % 2 === 0 && s.geom[i + 1] && g[1] * r.height + r.top < end && s.geom[i + 1][1] * r.height + r.top > top ? [g, s.geom[i + 1]] : [])) : []
+      if (s) window.getSelection()?.removeAllRanges()
+      if (s && over.length) { onDraw(s.page, onText, over, over.length === s.geom.length ? s.text : ''); return }
+      // a scanned page has no text to select: the line drawn by the pointer is taken
+      if (Math.abs(e.clientX - a.x) < 12) return
+      const y1 = Math.max(a.y, e.clientY), y0 = Math.min(Math.min(a.y, e.clientY), y1 - 14), at = (x: number, y: number): [number, number] => [(x - r.left) / r.width, (y - r.top) / r.height]
+      onDraw(Number(a.page.dataset.page), onText, roundGeom([at(Math.min(a.x, e.clientX), y0), at(Math.max(a.x, e.clientX), y1)]))
+    }
+    const up = (e: PointerEvent) => { setTimeout(() => f(e), 0) }, clear = () => { if (window.getSelection()?.isCollapsed) setSel(null) }
+    document.addEventListener('pointerdown', down); document.addEventListener('pointerup', up); document.addEventListener('selectionchange', clear)
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('pointerup', up); document.removeEventListener('selectionchange', clear) }
+  }, [writing, tool, onDraw])
 
   // ── search in the document
   const [find, setFind] = useState(false), [q, setQ] = useState(''), [hits, setHits] = useState<Hit[]>([]), [at, setAt] = useState(0), [scanned, setScanned] = useState(0)
@@ -181,7 +211,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
       else if (e.key === '-') view.current?.step(-1)
       else if (e.key === '0') view.current?.setZoom('page')
       else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); view.current?.goTo(Math.min(pdf?.numPages ?? 1, Math.max(1, page + (e.key === 'PageDown' ? 1 : -1)))) }
-      else { const k = TOOLS.find((x) => e.code === `Key${x.key.toUpperCase()}`); if (k && (!k.mark || writing || moving)) setTool(k.k) }
+      else { const k = TOOLS.find((x) => e.code === `Key${x.key.toUpperCase()}`); if (k) setTool(k.k); const m = MARKS.find((x) => x.key && e.code === `Key${x.key.toUpperCase()}`); if (m && pdf && (writing || moving)) setTool(m.k) }
     }
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
   })
@@ -228,7 +258,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
       <div className="rv-tools" role="toolbar" aria-label="ابزارهای بازبینی">
         <Tb i={PanelRight} l="فهرست صفحات" on={side} a={() => setSide(!side)} />
         <i />
-        {TOOLS.filter((x) => !x.mark || writing || moving).map((x) => <Tb key={x.k} i={x.icon} l={x.label} k={x.key.toUpperCase()} on={tool === x.k} dis={!pdf} a={() => setTool(x.k)} />)}
+        {TOOLS.map((x) => <Tb key={x.k} i={x.icon} l={x.label} k={x.key.toUpperCase()} on={tool === x.k} dis={!pdf} a={() => setTool(x.k)} />)}
         <i />
         <Tb i={Minus} l="کوچک‌نمایی" dis={!pdf} a={() => view.current?.step(-1)} />
         <select className="rv-zoom" value="" disabled={!pdf} aria-label="بزرگ‌نمایی" onChange={(e) => { const v = e.target.value; view.current?.setZoom(v === 'width' || v === 'page' ? v : Number(v)) }}><option value="">{fa(Math.round(zoom * 100))}٪</option><option value="width">هم‌عرض صفحه</option><option value="page">تمام صفحه</option>{[0.5, 0.75, 1, 1.5, 2, 4].map((z) => <option key={z} value={z}>{fa(z * 100)}٪</option>)}</select>
@@ -243,6 +273,8 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
         <span style={{ flex: 1 }} />
         <Tb i={PanelLeft} l="پنل کامنت‌ها" on={panel} a={() => setPanel(!panel)} />
       </div>
+      {(writing || moving) && <div className="rv-marks" role="toolbar" aria-label="ابزارهای کامنت‌گذاری">{MARKS.map((x) => <button key={x.k} type="button" className={`${tool === x.k ? 'on' : ''}${x.gap ? ' gap' : ''}`} aria-pressed={tool === x.k} aria-label={x.label} title={x.key ? `${x.label} (${x.key.toUpperCase()})` : x.label} disabled={!pdf} onClick={() => setTool(tool === x.k ? 'select' : x.k)}><x.icon size={18} aria-hidden /><span>{x.d}</span></button>)}</div>}
+      {locked && <div className="rv-locked" role="status"><Info size={15} aria-hidden /><span>{locked}</span>{reopen && <button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => void undo()}><Undo2 size={13} aria-hidden /> برداشتن وضعیت و کامنت‌گذاری</button>}</div>}
       {note && <p className="rv-err rv-strip" role="alert">{note}<button type="button" onClick={() => setNote('')} aria-label="بستن پیام"><X size={14} /></button></p>}
 
       <div className="rv-body">
@@ -258,7 +290,8 @@ export function ReviewDesk({ projectId, cycleId, commentId, today }: { projectId
             <div className="rv-line"><button type="button" className="im-btn im-btn-sm rv-main" disabled={moving.found === null} onClick={() => void settle('placed')}>همین محل درست است</button><button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => setTool(moving.shape)}>تعیین محل دیگر</button><button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => void settle('gone')}>در این ویرایش وجود ندارد</button><span style={{ flex: 1 }} /><button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => { setMoving(null); setTool('select') }}>بعداً</button></div>
             {moveErr && <p className="rv-err" role="alert">{moveErr}</p>}
           </div>}
-          {sel && writing && !moving && <button type="button" className="rv-selbtn" style={{ left: Math.min(window.innerWidth - 190, Math.max(8, sel.at.x - 80)), top: Math.min(window.innerHeight - 60, sel.at.y + 8) }} onPointerDown={(e) => e.preventDefault()} onClick={() => { onDraw(sel.page, 'highlight', sel.geom, sel.text); window.getSelection()?.removeAllRanges(); setSel(null) }}><Highlighter size={14} aria-hidden /> هایلایت و کامنت</button>}
+          {sel && writing && !moving && <div className="rv-selbtn" role="toolbar" aria-label="نشانه‌گذاری متن انتخاب‌شده" style={{ left: Math.min(window.innerWidth - 330, Math.max(8, sel.at.x - 150)), top: Math.min(window.innerHeight - 60, sel.at.y + 8) }} onPointerDown={(e) => e.preventDefault()}>
+            {([['highlight', 'هایلایت', Highlighter], ['underline', 'زیرخط', Underline], ['strike', 'خط‌خورده', Strikethrough], ['squiggle', 'موج‌دار', Spline]] as [Shape, string, LucideIcon][]).map(([k, d, I]) => <button key={k} type="button" onClick={() => { onDraw(sel.page, k, sel.geom, sel.text); window.getSelection()?.removeAllRanges(); setSel(null) }}><I size={14} aria-hidden /> {d}</button>)}</div>}
         </main>
         {panel && <aside className="rv-side" aria-label="کامنت‌ها و بازبینی">
           <div className="rv-tabs" role="tablist"><button type="button" role="tab" aria-selected={tab === 'comments'} onClick={() => setTab('comments')}>کامنت‌ها <em>{fa(n.total)}</em></button><button type="button" role="tab" aria-selected={tab === 'round'} onClick={() => setTab('round')}>دور بازبینی{n.mandatoryOpen > 0 && <em className="is-bad" title="کامنت الزامی باز">{fa(n.mandatoryOpen)}</em>}</button><button type="button" role="tab" aria-selected={tab === 'out'} onClick={() => setTab('out')}>نامه و خروجی</button><button type="button" className="rv-x rv-closeside" aria-label="بستن پنل" onClick={() => setPanel(false)}><X size={16} /></button></div>

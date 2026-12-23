@@ -3,7 +3,12 @@ import type { BdComment } from '../bdFlow'
 import { cleanFa } from './faText'
 
 export type CStatus = 'reply' | 'draft' | 'internal' | 'merged' | 'dropped' | 'open' | 'answered' | 'reopened' | 'closed' | 'waived'
-export type Shape = 'point' | 'note' | 'highlight' | 'box' | 'cloud' | 'arrow' | 'pen'
+export type Shape = 'point' | 'note' | 'highlight' | 'box' | 'cloud' | 'arrow' | 'pen' | 'underline' | 'strike' | 'squiggle' | 'caret' | 'check' | 'cross' | 'line' | 'ellipse' | 'text' | 'callout'
+/** markings on the lines of a text: corners in pairs, one pair per line */
+export type TextShape = 'highlight' | 'underline' | 'strike' | 'squiggle'
+/** markings placed with one click */
+export const ONE_CLICK: Shape[] = ['point', 'note', 'caret', 'check', 'cross']
+export const ON_TEXT: Shape[] = ['underline', 'strike', 'squiggle']
 export type Kind = 'error' | 'standard' | 'contract' | 'unclear' | 'improve' | 'drawing' | 'calc' | 'operation' | 'other'
 export type Priority = 'low' | 'normal' | 'high' | 'critical'
 export type Answer = 'fixed' | 'not_fixed' | 'decision' | 'next_rev' | 'explained'
@@ -28,7 +33,8 @@ export const ANSWER: Record<Answer, L2> = {
   fixed: { fa: 'اصلاح انجام شد', en: 'Corrected' }, not_fixed: { fa: 'اصلاح انجام نشد (با دلیل فنی)', en: 'Not corrected (technical reason)' }, decision: { fa: 'نیازمند تصمیم‌گیری یا جلسه', en: 'Decision / meeting required' },
   next_rev: { fa: 'در Revision بعدی اصلاح می‌شود', en: 'To be corrected in next revision' }, explained: { fa: 'توضیح یا مستندات ارائه شد', en: 'Clarification / evidence provided' },
 }
-export const SHAPE: Record<Shape, L2> = { point: { fa: 'نقطه', en: 'Point' }, note: { fa: 'یادداشت', en: 'Note' }, highlight: { fa: 'هایلایت', en: 'Highlight' }, box: { fa: 'کادر', en: 'Box' }, cloud: { fa: 'ابر اصلاحی', en: 'Revision cloud' }, arrow: { fa: 'فلش', en: 'Arrow' }, pen: { fa: 'قلم آزاد', en: 'Freehand' } }
+export const SHAPE: Record<Shape, L2> = { point: { fa: 'نقطه', en: 'Point' }, note: { fa: 'یادداشت', en: 'Note' }, highlight: { fa: 'هایلایت', en: 'Highlight' }, box: { fa: 'کادر', en: 'Box' }, cloud: { fa: 'ابر اصلاحی', en: 'Revision cloud' }, arrow: { fa: 'فلش', en: 'Arrow' }, pen: { fa: 'قلم آزاد', en: 'Freehand' },
+  underline: { fa: 'زیرخط', en: 'Underline' }, strike: { fa: 'خط‌خورده (حذف)', en: 'Strike-out' }, squiggle: { fa: 'خط موج‌دار', en: 'Wavy underline' }, caret: { fa: 'درج متن', en: 'Insert' }, check: { fa: 'چک‌مارک', en: 'Check mark' }, cross: { fa: 'ضربدر', en: 'Cross' }, line: { fa: 'خط', en: 'Line' }, ellipse: { fa: 'بیضی', en: 'Ellipse' }, text: { fa: 'متن روی صفحه', en: 'Text' }, callout: { fa: 'کادر توضیح با پیکان', en: 'Callout' } }
 export const MAND: Record<'true' | 'false', L2> = { true: { fa: 'الزامی', en: 'Mandatory' }, false: { fa: 'توصیه‌ای', en: 'Advisory' } }
 export const DOC_ACT: Record<string, string> = {
   create: 'ثبت نظر', edit: 'ویرایش متن', send: 'ارسال برای مشاور', unsend: 'برگشت به میز کارفرما', drop: 'کنار گذاشتن', restore: 'بازگرداندن', internal: 'نگه‌داشتن به‌صورت داخلی', merge: 'تجمیع با نظر دیگر', conflict: 'علامت تناقض',
@@ -84,8 +90,9 @@ export function thin(g: Geom, eps = 0.0012): Geom {
 }
 /** where the numbered pin stands: the start of an arrow, a corner of the others */
 export function pinAt(shape: Shape, g: Geom): [number, number] {
-  if (shape === 'point' || shape === 'note' || shape === 'arrow') return g[0]
-  const b = boundsOf(shape === 'highlight' ? g.slice(0, 2) : g)
+  if (shape === 'point' || shape === 'note' || shape === 'arrow' || shape === 'line') return g[0]
+  if (ONE_CLICK.includes(shape)) return [g[0][0] + 0.018, g[0][1] - 0.012]
+  const b = boundsOf(shape === 'highlight' || ON_TEXT.includes(shape) ? g.slice(0, 2) : shape === 'callout' ? g.slice(1) : g)
   return [b.x + b.w, b.y]
 }
 /** a revision cloud: arcs of even size bulging outwards round the box, as an SVG path */
@@ -111,5 +118,36 @@ export function toPdf(p: [number, number], view: { x: number; y: number; w: numb
     case 180: return [x + (1 - u) * w, y + v * h]
     case 270: return [x + (1 - v) * w, y + (1 - u) * h]
     default: return [x + u * w, y + (1 - v) * h]
+  }
+}
+/** the box of a callout beside the point it speaks of: [target, top left, bottom right] */
+export function calloutGeom(target: [number, number], at: [number, number]): Geom {
+  const w = 0.26, h = 0.07, x = Math.min(1 - w - 0.01, Math.max(0.01, at[0] - w / 2)), y = Math.min(1 - h - 0.01, Math.max(0.01, at[1] - h / 2))
+  return [target, [x, y], [x + w, y + h]]
+}
+/** the box that holds the words of a text or callout marking */
+export const wordsBox = (shape: Shape, g: Geom): Box | null => (shape === 'text' ? boundsOf(g) : shape === 'callout' ? boundsOf(g.slice(1)) : null)
+type P2 = [number, number]
+/** the later markings as plain lines (screen and PDF draw the same ones); `g` in the units of a page `w` wide */
+export function linesFor(shape: Shape, g: P2[], w: number): P2[][] {
+  const u = Math.max(5, w * 0.011), [x, y] = g[0]
+  const pairs = () => Array.from({ length: Math.floor(g.length / 2) }, (_, i) => boundsOf(g.slice(i * 2, i * 2 + 2) as Geom))
+  switch (shape) {
+    case 'underline': return pairs().map((b) => [[b.x, b.y + b.h], [b.x + b.w, b.y + b.h]])
+    case 'strike': return pairs().map((b) => [[b.x, b.y + b.h * 0.55], [b.x + b.w, b.y + b.h * 0.55]])
+    case 'squiggle': return pairs().map((b) => { const n = Math.max(2, Math.round(b.w / (u * 0.45))); return Array.from({ length: n + 1 }, (_, i): P2 => [b.x + (b.w * i) / n, b.y + b.h + (i % 2 ? u * 0.22 : 0)]) })
+    case 'caret': return [[[x - u * 0.6, y + u * 0.5], [x, y - u * 0.5], [x + u * 0.6, y + u * 0.5]]]
+    case 'check': return [[[x - u * 0.8, y], [x - u * 0.2, y + u * 0.7], [x + u, y - u * 0.8]]]
+    case 'cross': return [[[x - u * 0.7, y - u * 0.7], [x + u * 0.7, y + u * 0.7]], [[x + u * 0.7, y - u * 0.7], [x - u * 0.7, y + u * 0.7]]]
+    case 'line': return [[g[0], g[g.length - 1]]]
+    case 'ellipse': { const b = boundsOf(g as Geom); return [Array.from({ length: 49 }, (_, i): P2 => { const t = (i / 48) * 2 * Math.PI; return [b.x + (b.w / 2) * (1 + Math.cos(t)), b.y + (b.h / 2) * (1 + Math.sin(t))] })] }
+    case 'text': case 'callout': {
+      const b = boundsOf((shape === 'callout' ? g.slice(1) : g) as Geom), X = b.x + b.w, Y = b.y + b.h, box: P2[] = [[b.x, b.y], [X, b.y], [X, Y], [b.x, Y], [b.x, b.y]]
+      if (shape === 'text') return [box]
+      // the leader starts at the nearest point of the box
+      const from: P2 = [Math.min(X, Math.max(b.x, x)), Math.min(Y, Math.max(b.y, y))], [p, q] = arrowHead(from, g[0], u * 0.9)
+      return [box, [from, g[0]], [p, g[0], q]]
+    }
+    default: return []
   }
 }
