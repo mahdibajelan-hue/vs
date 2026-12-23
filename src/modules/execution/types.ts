@@ -96,6 +96,8 @@ export interface ExSettings {
   bdDayMode?: 'work' | 'calendar'
   bdWeek?: number[]
   bdHolidays?: string[]
+  /** basic design: working days an expert of the employer has for one document (default 10) */
+  bdExpertDays?: number
   /** progress credit (percent) of an engineering document by the step reached: first submission (Rev A), a later one (Rev B, …), Approved as Noted, Approved */
   engCredits?: { first: number; later: number; noted: number; approved: number }
   rolePerms?: Partial<Record<ExRole, string[]>>

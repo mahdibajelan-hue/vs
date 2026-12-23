@@ -1,9 +1,10 @@
-import { ChevronLeft, FileStack, MessagesSquare, ScanEye, Receipt, Send, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, FileStack, GitMerge, ListChecks, MessagesSquare, ScanEye, Receipt, Send, type LucideIcon } from 'lucide-react'
 import { fa } from '../execution/components/common'
 import { useEpcStore } from '../execution/store/useEpcStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import type { EngLens } from '../engineering/lib/roles'
 import { rowsOf, trState, type BdComment } from './bdFlow'
+import { designerHas, stageOf } from './routeCore'
 import { countOf } from './review/reviewCore'
 import { useBdStore } from './useBdStore'
 import './basicdesign.css'
@@ -11,7 +12,7 @@ import './basicdesign.css'
 interface Item { key: string; icon: LucideIcon; title: string; sub: string; bad?: boolean; go?: () => void; /** one step for several documents: each opens its own */ docs?: { id: string; no: string; n: number; bad: boolean; go: () => void }[] }
 /** «کارهای من», above the documents: what waits for the viewer's side besides the documents themselves, a line each */
 export function BdInbox({ projectId, lens, today, onGo }: { projectId: string; lens: EngLens; today: string; onGo: (tab: string) => void }) {
-  const { lists, transmittals, statements, signs, comments, reviewers, openTransmittal, openReview } = useBdStore()
+  const { lists, transmittals, statements, signs, comments, reviewers, openTransmittal, openReview, routing, setBasket, basket } = useBdStore()
   const uid = useAuthStore((s) => s.profile?.id)
   const docs = useEpcStore((s) => s.basicDocs).filter((d) => d.projectId === projectId)
   const employer = lens === 'consultant' || lens === 'manager', designer = lens === 'contractor' || lens === 'manager'
@@ -22,22 +23,26 @@ export function BdInbox({ projectId, lens, today, onGo }: { projectId: string; l
   for (const t of transmittals) {
     const rows = rowsOf(t.id, docs), s = trState(t, rows)
     const go = () => { openTransmittal(t.id); onGo('transmittals') }
-    if (employer && s === 'waiting') items.push({ key: t.id, icon: Send, title: `تأیید دریافت ${t.code}`, sub: `${fa(rows.length)} مدرک${t.subject ? ` · ${t.subject}` : ''}`, go })
+    if (employer && routing.mayReceive && s === 'waiting') items.push({ key: t.id, icon: Send, title: `تأیید دریافت ${t.code}`, sub: `${fa(rows.length)} مدرک${t.subject ? ` · ${t.subject}` : ''}`, go })
     if (employer && s === 'review') { const open = rows.filter((r) => r.cycle.result === 'pending'); items.push({ key: t.id, icon: Send, title: `تعیین وضعیت مدارک ${t.code}`, sub: `${fa(open.length)} مدرک باز${open.some((r) => r.cycle.proposedResult) ? ` · ${fa(open.filter((r) => r.cycle.proposedResult).length)} وضعیت واردشده منتظر تأیید` : ''}`, go }) }
   }
   // the comments: a review asked of me, answers to check, comments to answer
   const of = new Map<string, BdComment[]>()
   for (const c of comments) if (!c.parentId) { const g = of.get(c.docId); if (g) g.push(c); else of.set(c.docId, [c]) }
-  const ask: Item['docs'] = [], check: Item['docs'] = [], reply: Item['docs'] = []
+  const ask: Item['docs'] = [], merge: Item['docs'] = [], ripe: Item['docs'] = [], check: Item['docs'] = [], reply: Item['docs'] = []
   for (const d of docs) {
-    for (const c of d.cycles) { const r = c.result === 'pending' && reviewers.find((x) => x.cycleId === c.id && x.userId === uid && !x.doneAt); if (r) ask.push({ id: r.id, no: `${d.docNo} Rev ${c.rev}`, n: 0, bad: !!r.dueOn && r.dueOn < today, go: () => openReview({ cycleId: c.id }) }) }
+    for (const c of d.cycles) if (c.result === 'pending') { const team = reviewers.filter((x) => x.cycleId === c.id); if (!team.length) continue; const st = stageOf({ result: c.result, received: !!c.receivedOn, team, today }), x = { id: c.id, no: `${d.docNo} Rev ${c.rev}`, n: 0, bad: false, go: () => openReview({ cycleId: c.id }) }; if (st === 'merge' && team.some((m) => m.lead && m.userId === uid)) merge.push(x); if (st === 'decide' && employer && routing.mayReceive) ripe.push(x) }
+    for (const c of d.cycles) { const r = c.result === 'pending' && reviewers.find((x) => x.cycleId === c.id && x.userId === uid && !x.doneAt); if (r && !merge.some((m) => m.id === c.id)) ask.push({ id: r.id, no: `${d.docNo} Rev ${c.rev}`, n: 0, bad: !!r.dueOn && r.dueOn < today, go: () => openReview({ cycleId: c.id }) }) }
     const ks = of.get(d.id); if (!ks) continue
     const k = countOf(ks, today), a = ks.find((c) => c.status === 'answered'), o = ks.find((c) => c.status === 'open' || c.status === 'reopened')
     if (employer && a) check.push({ id: d.id, no: d.docNo, n: k.answered, bad: false, go: () => openReview({ cycleId: a.cycleId, commentId: a.id }) })
-    if (designer && o) reply.push({ id: d.id, no: d.docNo, n: k.live, bad: k.late > 0, go: () => openReview({ cycleId: o.cycleId, commentId: o.id }) })
+    if (designer && o && (!uid || routing.mayIssue || !routing.experts.some((e) => e.side === 'designer' && e.userId === uid) || designerHas(uid, d, ks, routing))) reply.push({ id: d.id, no: d.docNo, n: k.live, bad: k.late > 0, go: () => openReview({ cycleId: o.cycleId, commentId: o.id }) })
   }
   const sum = (x: { n: number }[]) => fa(x.reduce((s, y) => s + y.n, 0))
   if (ask.length) items.push({ key: 'ask', icon: ScanEye, title: 'بررسی تخصصی خواسته‌شده از شما', sub: `${fa(ask.length)} مدرک`, docs: ask })
+  if (merge.length) items.push({ key: 'merge', icon: GitMerge, title: 'تجمیع نظر کارشناسان', sub: `${fa(merge.length)} مدرک؛ بررسی کارشناسان پایان یافته است`, docs: merge })
+  if (ripe.length) items.push({ key: 'ripe', icon: ListChecks, title: 'آمادهٔ تعیین وضعیت', sub: `${fa(ripe.length)} مدرک؛ گردش کارشناسی کامل شده است`, docs: ripe })
+  if (designer && routing.mayIssue && routing.ready.size) items.push({ key: 'ready', icon: Send, title: 'مدارک آمادهٔ ارسال', sub: `${fa(routing.ready.size)} مدرک را کارشناسان تحویل داده‌اند`, go: () => { setBasket([...new Set([...basket, ...routing.ready.keys()])]); openTransmittal('new'); onGo('transmittals') } })
   if (check.length) items.push({ key: 'check', icon: MessagesSquare, title: 'بررسی پاسخ مشاور به کامنت‌ها', sub: `${sum(check)} پاسخ در ${fa(check.length)} مدرک`, docs: check })
   if (reply.length) items.push({ key: 'reply', icon: MessagesSquare, title: 'پاسخ به کامنت‌های کارفرما', sub: `${sum(reply)} کامنت در ${fa(reply.length)} مدرک`, bad: reply.some((r) => r.bad), docs: reply })
   const s = statements.find((x) => x.status === 'submitted' || x.status === 'rejected')

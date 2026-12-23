@@ -5,6 +5,7 @@ import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { fa } from '../../execution/components/common'
 import { jalaliText } from '../../execution/lib/periods'
+import { loadMySignature } from '../../../lib/userSignature'
 import type { BdComment } from '../bdFlow'
 import { useOpenFile } from '../BdDocCycle'
 import { useBdStore } from '../useBdStore'
@@ -63,13 +64,13 @@ export function OutPanel({ ctx, projectId, roots, names }: { ctx: OutCtx; projec
 }
 
 function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: OutCtx; projectId: string; roots: BdComment[]; names: Map<string, string>; letter: BdLetter | null; onClose: () => void }) {
-  const { cstep, upload, contract } = useBdStore(), me = useAuthStore((s) => s.profile?.fullName ?? '')
+  const { cstep, upload, contract, routing } = useBdStore(), me = useAuthStore((s) => s.profile?.fullName ?? '')
   const pool = useMemo(() => roots.filter((c) => c.cycleId === ctx.cycle.id && isOfficial(c.status)).sort(byPlace), [roots, ctx.cycle.id])
   const factsFor = (ids: string[], replyBy: string | null): LetterFacts & { trDateEn: string; replyByEn: string } => ({ docNo: ctx.doc.docNo, title: ctx.doc.title, rev: ctx.cycle.rev, tr: ctx.tr?.code ?? '—', trDate: ctx.tr ? jalaliText(ctx.tr.issuedOn) : '—', trDateEn: ctx.tr?.issuedOn ?? '—', result: ctx.cycle.result === 'withdrawn' ? 'pending' : ctx.cycle.result, ...countsOf(pool.filter((c) => ids.includes(c.id))), replyBy: replyBy ? jalaliText(replyBy) : '', replyByEn: replyBy ?? '' })
   const [l, setL] = useState<BdLetter>(() => {
     if (letter) return letter
     const ids = pool.map((c) => c.id), f = factsFor(ids, null)
-    return { id: '', cycleId: ctx.cycle.id, docId: ctx.doc.id, lang: 'fa', letterNo: '', letterDate: ctx.today, recipient: contract?.consultant ? `شرکت محترم ${contract.consultant}` : 'مشاور محترم طراح', subject: suggestSubject('fa', f), body: suggestBody('fa', f), signerName: me, signerTitle: '', replyBy: null, commentIds: ids, attachments: [{ kind: 'marked' }, { kind: 'sheet' }], status: 'draft', filePath: null, fileName: null, createdAt: '', issuedAt: null, log: [] }
+    return { id: '', cycleId: ctx.cycle.id, docId: ctx.doc.id, lang: 'fa', letterNo: '', letterDate: ctx.today, recipient: contract?.consultant ? `شرکت محترم ${contract.consultant}` : 'مشاور محترم طراح', subject: suggestSubject('fa', f), body: suggestBody('fa', f), signerName: me, signerTitle: routing.myTitle, replyBy: null, commentIds: ids, attachments: [{ kind: 'marked' }, { kind: 'sheet' }], status: 'draft', filePath: null, fileName: null, createdAt: '', issuedAt: null, log: [] }
   })
   // the text follows the choices until someone writes in it
   const [own, setOwn] = useState(!!letter), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [id, setId] = useState(letter?.id ?? ''), [offer, setOffer] = useState('')
@@ -82,7 +83,10 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
   const model = async () => { const o = await outs(); return { o, m: o.letterModel(l, ctx, chosen) } }
   const issue = () => guard('issue', async () => {
     if (!window.confirm(`نامهٔ ${l.letterNo} صادر شود؟ پس از صدور، متن آن قفل می‌شود و مشاور طراح آن را می‌بیند.`)) return
-    const lid = await save(), { o, m } = await model(), name = `${l.letterNo.replace(/[^\w.-]+/g, '-') || 'letter'}.pdf`
+    const mine = l.signerName.trim() === me ? await loadMySignature() : null
+    if (!mine && !window.confirm(l.signerName.trim() === me ? 'نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟' : 'امضاکننده شخص دیگری است؛ امضای تصویری فقط با صدور توسط خود او درج می‌شود و جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
+    const lid = await save(), { o, m } = await model(); m.sign = mine
+    const name = `${l.letterNo.replace(/[^\w.-]+/g, '-') || 'letter'}.pdf`
     const u = await upload(projectId, new File([await o.letterPdf(m) as BlobPart], name, { type: 'application/pdf' })); if ('error' in u) throw new Error(u.error)
     const r = await cstep('ex_bd_letter_act', { p_id: lid, p_act: 'issue', p_note: '', p_file_path: u.path, p_file_name: name }); if ('error' in r) throw new Error(r.error)
     onClose()
@@ -99,7 +103,7 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
             <label style={{ gridColumn: '1 / -1' }}>گیرنده<input dir="auto" value={l.recipient} onChange={(e) => put({ recipient: e.target.value })} /></label>
             <label style={{ gridColumn: '1 / -1' }}>موضوع<input dir="auto" value={l.subject} onChange={(e) => { setOwn(true); put({ subject: e.target.value }) }} /></label>
             <label>امضاکننده<input dir="auto" value={l.signerName} onChange={(e) => put({ signerName: e.target.value })} /></label><label>سمت<input dir="auto" value={l.signerTitle} onChange={(e) => put({ signerTitle: e.target.value })} /></label>
-            <label>مهلت پاسخ یا ارسال مجدد<JalaliDateInput value={l.replyBy ?? ''} onChange={(v) => put({ replyBy: v || null }, true)} /></label></div></section>
+            <p className="rv-mute" style={{ gridColumn: '1 / -1' }}>{l.signerName.trim() === me ? 'هنگام صدور، امضای شما از پروفایلتان در نامه درج می‌شود.' : 'امضا فقط وقتی درج می‌شود که خود امضاکننده نامه را صادر کند.'}</p><label>مهلت پاسخ یا ارسال مجدد<JalaliDateInput value={l.replyBy ?? ''} onChange={(v) => put({ replyBy: v || null }, true)} /></label></div></section>
           <section><h3>کامنت‌های نامه ({fa(chosen.length)} از {fa(pool.length)})</h3>
             {pending && <Warn>وضعیت مدرک هنوز ثبت نشده است؛ نامه را می‌توان نوشت، اما پس از ثبت وضعیت صادر می‌شود.</Warn>}
             <div className="rv-choose">{pool.map((c) => <label key={c.id} className="rv-check"><input type="checkbox" checked={l.commentIds.includes(c.id)} onChange={(e) => put({ commentIds: e.target.checked ? [...l.commentIds, c.id] : l.commentIds.filter((x) => x !== c.id) }, true)} /><b style={{ color: STATUS[c.status].color }}>{names.get(c.id)}</b><span dir={dirOf(c.body)}>{keepTags(c.body)}</span></label>)}{!pool.length && <p className="rv-mute">در این ارسال کامنتی نیست.</p>}</div></section>

@@ -8,6 +8,7 @@ import { fa, pct } from '../../execution/components/common'
 import { useEngStream } from '../lib/stream'
 import { LibraryCard } from '../../basicdesign/review/LibraryParts'
 import { SignFlowCard } from '../../basicdesign/StatementSigns'
+import { RoutingCard } from '../../basicdesign/RoutingCard'
 import { DaysCard } from '../../basicdesign/DaysCard'
 import { BdModeCard } from '../../basicdesign/BdModeCard'
 
@@ -48,6 +49,7 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
     <div style={{ display: 'grid', gap: 12, maxWidth: 900 }}>
       {basic && <BdModeCard projectId={projectId} can={can} />}
       {basic && <DaysCard projectId={projectId} can={can} />}
+      {basic && <RoutingCard projectId={projectId} />}
       {basic && <SignFlowCard projectId={projectId} />}
       {basic && <LibraryCard projectId={projectId} />}
       {basic ? <div className="im-card" style={{ padding: 16 }}><p className="im-helper" style={{ margin: 0 }}>وزن مراحل مدرک و مبلغ کل طراحی پایه، شرایط قرارداد مشاور طراح است و در بخش «قرارداد» وارد می‌شود. پیشرفت و صورت‌وضعیت هر دو با همان درصدها محاسبه می‌شوند.</p></div> : <div className="im-card" style={{ padding: 16, display: 'grid', gap: 12 }}>

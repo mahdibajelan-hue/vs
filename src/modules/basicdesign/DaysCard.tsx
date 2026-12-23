@@ -14,12 +14,14 @@ export function DaysCard({ projectId, can }: { projectId: string; can: boolean }
   const ex = useExecutionStore(), { rule, lim } = ruleOf(ex.settings(projectId))
   const [day, setDay] = useState(''), [msg, setMsg] = useState('')
   const save = async (p: Partial<ExSettings>) => setMsg(await ex.saveSettings(projectId, p) ? 'ذخیره شد.' : 'ذخیره نشد.')
-  const num = (k: 'bdReviewDays' | 'bdReplyDays', label: string, v: number) => <label className="ex-lab">{label}<input type="number" min={0} disabled={!can} defaultValue={v} key={v} style={{ width: 90 }} onBlur={(e) => { const x = Math.round(Number(e.target.value)); if (e.target.value !== '' && Number.isFinite(x) && x >= 0 && x !== v) void save({ [k]: x }) }} /></label>
+  const expert = ex.settings(projectId).bdExpertDays ?? 10
+  const num = (k: 'bdReviewDays' | 'bdReplyDays' | 'bdExpertDays', label: string, v: number) => <label className="ex-lab">{label}<input type="number" min={0} disabled={!can} defaultValue={v} key={v} style={{ width: 90 }} onBlur={(e) => { const x = Math.round(Number(e.target.value)); if (e.target.value !== '' && Number.isFinite(x) && x >= 0 && x !== v) void save({ [k]: x }) }} /></label>
   return (
     <div className="im-card bd-days">
       <h2>مهلت‌ها و شمارش روز</h2>
       <div className="bd-row">
         {num('bdReviewDays', 'مهلت کامنت‌گذاری کارفرما (روز)', lim.employer)}{num('bdReplyDays', 'مهلت رفع کامنت مشاور (روز)', lim.designer)}
+        {num('bdExpertDays', 'مهلت هر کارشناس کارفرما (روز)', expert)}
         <label className="ex-lab">مبنای شمارش<select value={rule.mode} disabled={!can} onChange={(e) => void save({ bdDayMode: e.target.value as 'work' | 'calendar' })}><option value="work">روز کاری</option><option value="calendar">روز تقویمی</option></select></label>
       </div>
       {rule.mode === 'work' && <>

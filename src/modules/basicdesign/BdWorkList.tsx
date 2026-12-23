@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { GitCompareArrows, MessageSquare, Plus, ScanEye, Send, Upload, X } from 'lucide-react'
+import { FileCheck2, FileUp, GitCompareArrows, MessageSquare, Plus, ScanEye, Send, Upload, X } from 'lucide-react'
 import { canonDiscipline } from '../engineering/lib/disciplines'
 import type { EngLens } from '../engineering/lib/roles'
 import { fa } from '../execution/components/common'
@@ -9,6 +9,9 @@ import { issuable, type BdComment } from './bdFlow'
 import { typeFa, typeOf } from './review/library'
 import { countOf } from './review/reviewCore'
 import { workRows, type ListKey, type WorkRow } from './turnCore'
+import { useAuthStore } from '../../store/useAuthStore'
+import { ReadyDialog } from './ReadyDialog'
+import { designerHas, ownerOf } from './routeCore'
 import { useBdStore } from './useBdStore'
 import { useTurnRule } from './useTurns'
 import './basicdesign.css'
@@ -25,7 +28,7 @@ export const discOf = (d: EngDocRow) => canonDiscipline(d.discipline, d.docNo) |
  * the next transmittal leaves the list and stands in the basket. `pick`: inside a new transmittal, only what can be sent.
  */
 export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pick = false }: { projectId: string; today: string; docs: EngDocRow[]; lens?: EngLens; onGo?: (tab: string) => void; pick?: boolean }) {
-  const { lists, comments, contract, basket, setBasket, canWrite, openTransmittal, openReview } = useBdStore()
+  const { lists, comments, contract, basket, setBasket, canWrite, openTransmittal, openReview, routing, reviewers, rstep } = useBdStore(), uid = useAuthStore((s) => s.profile?.id ?? '')
   const { days, lim, unit } = useTurnRule(projectId)
   const listed = lists.some((l) => l.status === 'approved')
   const rows = useMemo(() => {
@@ -36,7 +39,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
     if (!pick) for (const d of docs) if (needsAfd(d)) { const n = d.actualApproved && d.actualApproved <= today ? days(d.actualApproved, today) : null; out.push({ doc: d, list: 'afd', cycle: [...d.cycles].filter((c) => c.result !== 'withdrawn').sort((a, b) => b.seq - a.seq)[0] ?? null, since: d.actualApproved, days: n, due: null, left: null }) }
     return out
   }, [docs, today, days, lim, lists, contract?.startOn, pick])
-  const can = useMemo(() => new Set(canWrite && listed ? issuable(docs).map((d) => d.id) : []), [docs, canWrite, listed])
+  const can = useMemo(() => new Set(routing.mayIssue && listed ? issuable(docs).map((d) => d.id) : []), [docs, routing.mayIssue, listed])
   const inBasket = useMemo(() => new Set(basket.filter((id) => can.has(id))), [basket, can])
   const roots = useMemo(() => { const m = new Map<string, BdComment[]>(); for (const c of comments) if (!c.parentId) { const g = m.get(c.docId); if (g) g.push(c); else m.set(c.docId, [c]) } return m }, [comments])
 
@@ -45,14 +48,23 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
   const pills: Pill[] = pick ? ['todo', 'designer', 'all'] : ['todo', 'employer', 'designer', ...(rows.some((r) => r.list === 'afd') ? ['afd' as const] : []), 'all']
   const [on, setOn] = useState<Pill>(() => (pick ? 'all' : lens === 'consultant' || lens === 'manager' ? 'employer' : rows.some((r) => r.list === 'designer') ? 'designer' : 'todo'))
   const [disc, setDisc] = useState(''), [type, setType] = useState(''), [q, setQ] = useState(''), [late, setLate] = useState(false)
+  // an expert opens on his own part of the work
+  const has = (r: Row) => (r.list === 'employer' ? reviewers.some((x) => x.cycleId === r.cycle?.id && x.userId === uid) : designerHas(uid, r.doc, roots.get(r.doc.id) ?? [], routing))
+  const anyMine = rows.some(has), [own, setOwn] = useState(() => !pick && anyMine && !routing.mayIssue && !routing.mayReceive), [ready, setReady] = useState<EngDocRow | null>(null)
   const here = count(on)
   const discs = [...new Set(rows.map((r) => discOf(r.doc)))].sort(), types = [...new Set(rows.map((r) => typeOf(r.doc.docNo, r.doc.title)))].sort()
   const qn = q.trim().toLowerCase()
-  const shown = here.filter((r) => (!disc || discOf(r.doc) === disc) && (!type || typeOf(r.doc.docNo, r.doc.title) === type) && (!late || (r.left ?? 0) < 0) && (!qn || `${r.doc.docNo} ${r.doc.title}`.toLowerCase().includes(qn)))
-  const tickable = shown.filter((r) => can.has(r.doc.id)), ticks = canWrite && (pick || on !== 'employer') && on !== 'afd'
+  const shown = here.filter((r) => (!disc || discOf(r.doc) === disc) && (!type || typeOf(r.doc.docNo, r.doc.title) === type) && (!late || (r.left ?? 0) < 0) && (!own || has(r)) && (!qn || `${r.doc.docNo} ${r.doc.title}`.toLowerCase().includes(qn)))
+  const tickable = shown.filter((r) => can.has(r.doc.id)), ticks = routing.mayIssue && (pick || on !== 'employer') && on !== 'afd'
   const add = (ids: string[]) => setBasket([...new Set([...basket.filter((id) => can.has(id)), ...ids])])
   const picked = docs.filter((d) => inBasket.has(d.id))
   const mode = (r: Row) => !!r.cycle?.filePath
+  /** the consultant's expert of the document, or how far the employer's review is */
+  const who = (r: Row) => {
+    if (r.list === 'employer') { const team = reviewers.filter((x) => x.cycleId === r.cycle?.id); return team.length ? <span title={team.map((x) => `${x.userName} (${x.discipline})${x.doneAt ? ' ✓' : ''}`).join('\n')}>{fa(team.filter((x) => x.doneAt).length)} از {fa(team.length)} کارشناس</span> : '—' }
+    const o = ownerOf(r.doc, routing)
+    return routing.mayIssue && !pick && routing.people.designer.length > 0 ? <select className="own" value={o?.userId ?? ''} aria-label={`مسئول ${r.doc.docNo}`} onChange={(e) => void rstep('ex_bd_owner_set', { p_doc: r.doc.id, p_user: e.target.value || null })}><option value="">{o ? 'طبق رشته' : 'تعیین نشده'}</option>{routing.people.designer.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{o && !routing.people.designer.some((x) => x.id === o.userId) && <option value={o.userId}>{o.name}</option>}</select> : o?.name ?? '—'
+  }
   return (
     <section className="im-card bd-wl" aria-label={pick ? 'انتخاب مدارک' : 'مدارک در گردش'}>
       <div className="bd-wl-bar no-print">
@@ -61,12 +73,13 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
           <select value={disc} onChange={(e) => setDisc(e.target.value)} aria-label="رشته"><option value="">همهٔ رشته‌ها</option>{discs.map((x) => <option key={x}>{x}</option>)}</select>
           <select value={type} onChange={(e) => setType(e.target.value)} aria-label="نوع مدرک"><option value="">همهٔ انواع مدرک</option>{types.map((x) => <option key={x} value={x}>{typeFa(x)}</option>)}</select>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="شماره یا عنوان" aria-label="جست‌وجوی مدرک" dir="auto" />
+          {(anyMine || own) && <label className="bd-check"><input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> فقط سهم من</label>}
           <label className="bd-check"><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} /> فقط دیرکردها</label>
         </div>
       </div>
       {!shown.length ? <p className="bd-wl-none">{here.length ? 'مدرکی با این فیلتر نیست.' : pick && inBasket.size ? 'همهٔ مدارک این فهرست انتخاب شده‌اند.' : 'مدرکی در این فهرست نیست.'}</p> : (
         <div className="bd-wl-wrap"><table className="bd-wl-t">
-          <thead><tr>{ticks && <th className="k"><input type="checkbox" checked={false} disabled={!tickable.length} onChange={() => add(tickable.map((r) => r.doc.id))} aria-label="انتخاب همهٔ ردیف‌های نمایش‌داده‌شده" title="انتخاب همهٔ ردیف‌های نمایش‌داده‌شده" /></th>}<th>شماره</th><th className="w">عنوان</th><th title={`${unit} از آغاز نوبت`}>انتظار</th><th title={unit}>مهلت</th><th className="h">نوع</th><th className="h">رشته</th><th>Rev</th><th className="h">وضعیت</th><th>کامنت</th><th /></tr></thead>
+          <thead><tr>{ticks && <th className="k"><input type="checkbox" checked={false} disabled={!tickable.length} onChange={() => add(tickable.map((r) => r.doc.id))} aria-label="انتخاب همهٔ ردیف‌های نمایش‌داده‌شده" title="انتخاب همهٔ ردیف‌های نمایش‌داده‌شده" /></th>}<th>شماره</th><th className="w">عنوان</th><th title={`${unit} از آغاز نوبت`}>انتظار</th><th title={unit}>مهلت</th><th className="h">نوع</th><th className="h">رشته</th><th>Rev</th><th className="h">وضعیت</th><th className="h">مسئول</th><th>کامنت</th><th /></tr></thead>
           <tbody>{shown.map((r) => {
             const d = r.doc, c = r.cycle, k = countOf(roots.get(d.id) ?? [], today), open = k.live + k.answered + k.draft
             const go = c && mode(r) ? () => { const f = (roots.get(d.id) ?? []).find((x) => x.status === (r.list === 'employer' && k.answered ? 'answered' : 'open') || x.status === 'reopened'); openReview(f ? { cycleId: f.cycleId === c.id || r.list === 'employer' ? c.id : f.cycleId, commentId: f.id } : { cycleId: c.id }) } : null
@@ -80,8 +93,10 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
                 <td className="h">{typeFa(typeOf(d.docNo, d.title))}</td><td className="h">{discOf(d)}</td>
                 <td dir="ltr" title={c ? PURPOSE_FA[c.purpose] : undefined}>{c ? <><b>{c.rev}</b> <small>{c.purpose}</small></> : '—'}</td>
                 <td className="h">{c ? <span className="bd-st" style={{ ['--c' as string]: RESULT_COLOR[c.result] }}>{r.list === 'afd' ? 'تأییدشده بدون AFD' : STATE_FA[c.result]}</span> : <span className="bd-st" style={{ ['--c' as string]: '#94a3b8' }}>ارسال نشده</span>}</td>
+                <td className="h">{who(r)}</td>
                 <td>{open > 0 ? <button type="button" className={`cm${k.late ? ' is-late' : ''}`} disabled={!go} onClick={go ?? undefined} title={[k.live && `${fa(k.live)} منتظر پاسخ مشاور`, k.answered && `${fa(k.answered)} پاسخ منتظر بررسی کارفرما`, k.draft && `${fa(k.draft)} پیش‌نویس`, k.late && `${fa(k.late)} از مهلت گذشته`].filter(Boolean).join(' · ')}><MessageSquare size={12} aria-hidden />{fa(open)}</button> : k.done ? <span className="ok" title="همهٔ کامنت‌ها بسته شده‌اند">بسته</span> : '—'}</td>
                 <td className="a">
+                  {canWrite && !pick && (r.list === 'todo' || r.list === 'designer') && listed && <button type="button" className={routing.ready.has(d.id) ? 'is-ok' : undefined} disabled={k.live > 0} onClick={() => setReady(d)} title={k.live > 0 ? `ابتدا به ${fa(k.live)} کامنت باز روی ویرایش قبلی پاسخ دهید` : routing.ready.has(d.id) ? `آماده: Rev ${routing.ready.get(d.id)!.rev}، ${routing.ready.get(d.id)!.byName}` : 'بارگذاری ویرایش آمادهٔ ارسال'} aria-label={`ویرایش آمادهٔ ${d.docNo}`}>{routing.ready.has(d.id) ? <FileCheck2 size={14} /> : <FileUp size={14} />}</button>}
                   {older && <button type="button" onClick={() => openReview({ cycleId: c!.id, compare: true })} title="مقایسه با ویرایش قبل" aria-label={`مقایسهٔ ${d.docNo} با ویرایش قبل`}><GitCompareArrows size={14} /></button>}
                   {go && <button type="button" onClick={() => openReview({ cycleId: c!.id })} title="باز کردن مدرک و کامنت‌ها" aria-label={`باز کردن ${d.docNo}`}><ScanEye size={14} /></button>}
                   {!pick && r.list === 'employer' && c?.transmittalId && <button type="button" onClick={() => { openTransmittal(c.transmittalId!); onGo?.('transmittals') }} title="باز کردن ترانسمیتال" aria-label={`ترانسمیتال ${d.docNo}`}><Send size={14} /></button>}
@@ -95,6 +110,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
         <button type="button" className="im-btn im-btn-sm" onClick={() => setBasket([])}>برگرداندن همه</button>
         <button type="button" className="im-btn im-btn-primary im-btn-sm" onClick={() => { openTransmittal('new'); onGo?.('transmittals') }}><Send size={13} /> پیوست فایل و صدور</button>
       </div>}
+      {ready && <ReadyDialog projectId={projectId} doc={ready} onClose={() => setReady(null)} />}
       {!pick && <p className="bd-wl-note">مهلت بررسی کارفرما {fa(lim.employer)} و مهلت رفع کامنت مشاور {fa(lim.designer)} {unit} است؛ موعد مدارک تولیدنشده از تاریخ برنامه‌ای فهرست می‌آید. {canWrite && !listed ? 'انتخاب مدارک برای ترانسمیتال پس از تأیید فهرست مدارک ممکن می‌شود.' : ''}</p>}
     </section>
   )
