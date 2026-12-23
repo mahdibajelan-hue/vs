@@ -26,6 +26,8 @@ export interface EngDocRow {
   cycles: EngCycleRow[]
   /** detailed engineering (default) or basic design (the «مدیریت طراحی پایه» module) */
   stream: EngStream
+  /** basic design: the weight in the list the employer approved (what progress and payment use); null = not in it */
+  listWeight: number | null
   /** the uploaded copies stamped AFD (basic design), oldest first; voided ones included */
   afd: AfdRow[]
 }
@@ -38,7 +40,17 @@ export const currentAfd = (d: Pick<EngDocRow, 'afd'>): AfdRow | null => [...d.af
 export const needsAfd = (d: Pick<EngDocRow, 'stream' | 'status' | 'afd'>): boolean => d.stream === 'basic' && d.status === 'approved' && !currentAfd(d)
 export type EngCycleResult = 'pending' | 'commented' | 'rejected' | 'approved_as_noted' | 'approved' | 'withdrawn'
 export type EngPurpose = 'IFI' | 'IFR' | 'IFA' | 'IFC'
-export interface EngCycleRow { id: string; seq: number; rev: string; purpose: EngPurpose; submittedOn: string; result: EngCycleResult; resultOn: string | null }
+export interface EngCycleRow { id: string; seq: number; rev: string; purpose: EngPurpose; submittedOn: string; result: EngCycleResult; resultOn: string | null
+  /** basic design: the transmittal it was sent with, the day the employer confirmed its receipt, the status entered but not confirmed yet, the sent file */
+  transmittalId?: string | null; receivedOn?: string | null; proposedResult?: EngCycleResult | null; proposedOn?: string | null; filePath?: string | null; fileName?: string | null }
+/** a submission earns credit only when it was received (sent without a transmittal: always) */
+export const isReceived = (c: Pick<EngCycleRow, 'transmittalId' | 'receivedOn'>) => !c.transmittalId || !!c.receivedOn
+/** basic design as the approved list has it: approved weights, and a document stays in until a new revision of the list drops it. Before the first approval: the register as it is. */
+export function officialDocs(rows: EngDocRow[]): EngDocRow[] {
+  const listed = new Set(rows.filter((d) => d.stream === 'basic' && d.listWeight != null).map((d) => d.projectId))
+  if (!listed.size) return rows
+  return rows.flatMap((d) => (d.stream !== 'basic' || !listed.has(d.projectId) ? [d] : d.listWeight == null ? [] : d.weight === d.listWeight && d.status !== 'superseded' ? [d] : [{ ...d, weight: d.listWeight, status: d.status === 'superseded' ? 'in_preparation' as const : d.status }]))
+}
 export const PURPOSE_FA: Record<EngPurpose, string> = { IFI: 'برای اطلاع (IFI)', IFR: 'برای بررسی (IFR)', IFA: 'برای تأیید (IFA)', IFC: 'برای ساخت (IFC)' }
 export const RESULT_FA: Record<EngCycleResult, string> = { pending: 'در انتظار بررسی مشاور', commented: 'کامنت‌دار (Commented)', rejected: 'ردشده (Rejected)', approved_as_noted: 'تأیید با ملاحظات (Approved as Noted)', approved: 'تأییدشده (Approved)', withdrawn: 'پس‌گرفته‌شده' }
 export const RESULT_COLOR: Record<EngCycleResult, string> = { pending: '#0ea5e9', commented: '#f59e0b', rejected: '#ef4444', approved_as_noted: '#84cc16', approved: '#22c55e', withdrawn: '#94a3b8' }

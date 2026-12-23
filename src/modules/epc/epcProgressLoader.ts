@@ -3,7 +3,7 @@ import { useEpcStore } from '../execution/store/useEpcStore'
 import { useMaterialStore } from '../material/store/useMaterialStore'
 import { useMaterialControlStore } from '../material/store/useMaterialControlStore'
 import { executionCore } from '../execution/lib/executionCore'
-import { engCore } from '../execution/lib/engCore'
+import { basicCore, engCore } from '../execution/lib/engCore'
 import { materialCore } from '../material/lib/control/materialCore'
 import { combineEpc, EQUAL_EPC_WEIGHTS, weightsFromReport, type EpcProgress, type EpcWeights } from './epcProgress'
 import { todayTehran } from '../../lib/today'
@@ -88,7 +88,7 @@ export function epcProgressOf(projectId: string, fallback?: EpcWeights | null, t
     eng: eng.progress.docs > 0 ? { actual: pct(eng.progress.actualScore), planned: pct(eng.progress.plannedScore) } : null,
     proc: mat.items.length > 0 ? { actual: pct(mat.progress.actual), planned: pct(mat.progress.planned) } : null,
     cons,
-  }, ws.w), weightSource: ws.source, values: ws.values,
+  }, ws.w), basic: basicCore(epc.basicDocs, projectId, today, epc.bdCredits.get(projectId)), weightSource: ws.source, values: ws.values,
   consParts: st ? { line, stations: { actual: st.actual, planned: st.planned }, stationShare: line ? st.share : 100 } : undefined }
 }
 

@@ -12,6 +12,8 @@ export const DEFAULT_PERMS: Record<ExRole, string[]> = {
   payment: ['raise', 'measure'],
   viewer: [],
   approver: ['review', 'approve_activity', 'approve_baseline'],
+  // rights only in «مدیریت طراحی پایه» (ex_bd_can_write), none here
+  designer: [],
   manager: ['*'],
 }
 export const ACTIONS: { key: string; label: string }[] = [

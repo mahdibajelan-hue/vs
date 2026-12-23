@@ -20,7 +20,8 @@ export const lastCycle = (doc: Pick<EngDocRow, 'cycles'>) => [...doc.cycles].fil
 /** a one-line state of the document from its cycle: «Rev B · IFA · در انتظار بررسی مشاور» */
 export function cycleLine(doc: Pick<EngDocRow, 'cycles'>): string | null {
   const c = lastCycle(doc)
-  return c ? `Rev ${c.rev || '—'} · ${c.purpose} · ${RESULT_FA[c.result].replace(/\s*\(.*\)$/, '')}` : null
+  const st = !c ? '' : c.result === 'pending' && c.transmittalId ? (c.receivedOn ? 'در انتظار بررسی کارفرما' : 'در انتظار تأیید دریافت') : RESULT_FA[c.result].replace(/\s*\(.*\)$/, '')
+  return c ? `Rev ${c.rev || '—'} · ${c.purpose} · ${st}` : null
 }
 const RESULTS: { k: Exclude<EngCycleResult, 'pending' | 'withdrawn'>; tone: string }[] = [
   { k: 'approved', tone: ' im-btn-primary' }, { k: 'approved_as_noted', tone: '' }, { k: 'commented', tone: '' }, { k: 'rejected', tone: ' im-btn-danger' },

@@ -22,6 +22,7 @@ const ROLE_FA: Record<string, string> = {
   risk_owner: 'مالک ریسک', team_member: 'عضو تیم', management: 'مدیریت', contractor: 'پیمانکار', consultant: 'مشاور',
   employer_legal: 'حقوقی کارفرما', executive: 'مجری', supervision: 'نظارت', employer: 'کارفرما', manager: 'مدیر',
   site_head: 'سرپرست کارگاه', planner: 'برنامه‌ریز', claims: 'ادعاها', payment: 'صورت‌وضعیت', viewer: 'مشاهده‌گر',
+  designer: 'مشاور طراح',
   storekeeper: 'انباردار', controller: 'کنترل‌کننده', inspector: 'بازرس',
 }
 export const roleFa = (r: string) => ROLE_FA[r] ?? r

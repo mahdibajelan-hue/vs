@@ -1,5 +1,5 @@
-export type ExRole = 'contractor' | 'supervision' | 'consultant' | 'employer' | 'manager' | 'site_head' | 'planner' | 'claims' | 'payment' | 'viewer' | 'approver'
-export const EX_ROLE_LABEL_FA: Record<ExRole, string> = { contractor: 'پیمانکار', supervision: 'دستگاه نظارت', consultant: 'مشاور', employer: 'کارفرما', manager: 'مدیر اجرا', site_head: 'سرپرست کارگاه', planner: 'مدیر برنامه‌ریزی', claims: 'تحلیلگر تأخیرات و کلیم', payment: 'کارشناس صورت‌وضعیت', viewer: 'مشاهده‌گر', approver: 'تصویب‌کننده' }
+export type ExRole = 'contractor' | 'supervision' | 'consultant' | 'employer' | 'manager' | 'site_head' | 'planner' | 'claims' | 'payment' | 'viewer' | 'approver' | 'designer'
+export const EX_ROLE_LABEL_FA: Record<ExRole, string> = { contractor: 'پیمانکار', supervision: 'دستگاه نظارت', consultant: 'مشاور', employer: 'کارفرما', manager: 'مدیر اجرا', site_head: 'سرپرست کارگاه', planner: 'مدیر برنامه‌ریزی', claims: 'تحلیلگر تأخیرات و کلیم', payment: 'کارشناس صورت‌وضعیت', viewer: 'مشاهده‌گر', approver: 'تصویب‌کننده', designer: 'مشاور طراح (طراحی پایه)' }
 export interface ExProjectRole { id: string; projectId: string; userId: string; role: ExRole; organizationId: string | null; active: boolean; source?: 'team' | 'manual' }
 
 export type ActivityKind = 'standard' | 'starred' | 'special'
@@ -87,6 +87,11 @@ export interface ExSettings {
   /** engineering reports: days a document may stay with the consultant / wait for the contractor's resubmission before it is listed as overdue (default 15) */
   engConsultantDays?: number
   engCommentDays?: number
+  /** basic design: how the employer reviews — statuses only, or files with comments and answers */
+  bdMode?: 'status' | 'comments'
+  /** basic design: days a transmittal may wait for the employer / a returned document for the designer (default 15) */
+  bdReviewDays?: number
+  bdReplyDays?: number
   /** progress credit (percent) of an engineering document by the step reached: first submission (Rev A), a later one (Rev B, …), Approved as Noted, Approved */
   engCredits?: { first: number; later: number; noted: number; approved: number }
   rolePerms?: Partial<Record<ExRole, string[]>>

@@ -4,7 +4,8 @@
  * the Stage-Gate orbit shows. Same rules as engine.ts (lcPhaseProgress / lcOverallProgress / lcItemActualPct):
  *  - 'step' phase: actual = weighted rollup of its schedule (Gantt) items' recorded %, planned = elapsed share of its
  *    planned window (falls back to actual when it has no window)
- *  - 'basic_design' phase: actual = the phase's manual %, planned by date
+ *  - 'basic_design' phase: the progress of «مدیریت طراحی پایه» when that module holds documents for the project;
+ *    otherwise the phase's manual %, planned by date
  *  - 'epc' phase: the project's live EPC progress from the engineering / material / execution modules (epcProgress)
  *    when they hold data for it; otherwise E/P/C from the latest client report, weighted
  *  - project: phases weighted by weight_pct (equal shares when unset)
@@ -47,6 +48,8 @@ export function sgProgress(input: {
   clientReport: SgpClientReport
   /** live EPC progress (0…100) from the EPC modules; wins over the client report for the 'epc' phase */
   epcLive?: { actual: number; planned: number | null } | null
+  /** live progress of the basic design module (0…100); wins over the manual % for the 'basic_design' phase */
+  basicLive?: { actual: number; planned: number | null } | null
 }, today = new Date()): SgProgress {
   const rows = new Map(input.phaseRows.map((r) => [r.phase, r]))
   const children = (phase: string, parentId: number | null) => input.schedule.filter((s) => s.phase === phase && (s.parentId ?? null) === parentId)
@@ -75,6 +78,9 @@ export function sgProgress(input: {
     } else if (p.engine === 'epc') {
       actual = epcWeighted(input.clientReport, 'actual')
       planned = epcWeighted(input.clientReport, 'planned')
+    } else if (p.engine === 'basic_design' && input.basicLive) {
+      actual = input.basicLive.actual
+      planned = input.basicLive.planned
     } else if (p.engine === 'basic_design') {
       actual = typeof r?.manualPct === 'number' ? r.manualPct : 0
       planned = plannedByDate(r?.plannedStart ?? null, r?.plannedFinish ?? null, today)

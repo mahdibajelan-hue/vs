@@ -12,7 +12,7 @@ const SERIES_LABEL: Record<ProgressSeries, string> = {
 }
 
 /** Shows how the gate's progress is built (50/30/20) and, for G4/G6, its engine inputs. */
-export function GateProgressPanel({ gate, items, progress }: { gate: ProjectGate; items: GateItemLite[]; progress: number }) {
+export function GateProgressPanel({ gate, items, progress, live = null }: { gate: ProjectGate; items: GateItemLite[]; progress: number; /** read from «مدیریت طراحی پایه»: no manual entry */ live?: { actual: number; planned: number } | null }) {
   const log = useLifecycleStore((s) => s.bundle.progressLog).filter((e) => e.gateId === gate.id)
   const logProgress = useLifecycleStore((s) => s.logProgress)
   const [val, setVal] = useState('')
@@ -54,7 +54,8 @@ export function GateProgressPanel({ gate, items, progress }: { gate: ProjectGate
         </p>
       )}
 
-      {(gate.engine === 'basic_design' || gate.engine === 'epc') && (
+      {live && <p className="plc-stat-sub">پیشرفت این گیت از ماژول «مدیریت طراحی پایه» خوانده می‌شود: واقعی <b>{faNum(live.actual)}٪</b> · برنامه <b>{faNum(live.planned)}٪</b></p>}
+      {!live && (gate.engine === 'basic_design' || gate.engine === 'epc') && (
         <div className="rounded-lg border p-2.5" style={{ borderColor: 'var(--border-soft)' }}>
           <p className="mb-1.5 text-[11px] font-bold">ثبت درصد پیشرفت (تاریخچه تغییرناپذیر)</p>
           <div className="flex flex-wrap items-center gap-1.5">

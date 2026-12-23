@@ -128,3 +128,4 @@ supabase/estimator/002_project_composition.sql
 supabase/estimator/003_guide_tables.sql
 supabase/execution/072_basic_design_afd.sql
 supabase/execution/073_basic_design_contract_statements.sql
+supabase/execution/074_basic_design_transmittals.sql

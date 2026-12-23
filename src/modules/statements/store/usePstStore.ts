@@ -161,7 +161,7 @@ export const usePstStore = create<State>()((set, get) => {
       if (e) { set({ loading: false, error: msg(e) }); return }
       const amend = new Map<string, number>()
       for (const a of (am.data ?? []) as Row[]) if (!a.voided_at) amend.set(a.contract_id, (amend.get(a.contract_id) ?? 0) + n(a.amount))
-      const contracts: Contract[] = ((cs.data ?? []) as Row[]).filter((c) => c.status !== 'cancelled').map((c) => ({ id: c.id, no: c.contract_number ?? '', title: c.title ?? '', type: c.contract_type ?? '', value: n(c.contract_value), amendments: amend.get(c.id) ?? 0, cap: n(c.contract_value) + (amend.get(c.id) ?? 0), advPct: n(c.advance_payment_percent), retPct: n(c.retention_percent), currency: c.currency ?? 'IRR' }))
+      const contracts: Contract[] = ((cs.data ?? []) as Row[]).filter((c) => c.status !== 'cancelled' && c.contract_type !== 'basic_design').map((c) => ({ id: c.id, no: c.contract_number ?? '', title: c.title ?? '', type: c.contract_type ?? '', value: n(c.contract_value), amendments: amend.get(c.id) ?? 0, cap: n(c.contract_value) + (amend.get(c.id) ?? 0), advPct: n(c.advance_payment_percent), retPct: n(c.retention_percent), currency: c.currency ?? 'IRR' }))
       const cfg = new Map<string, Cfg>()
       for (const r of (cf.data ?? []) as Row[]) cfg.set(r.contract_id, { contractId: r.contract_id, capE: nn(r.cap_e), capP: nn(r.cap_p), capC: nn(r.cap_c), advRecoveryPct: n(r.adv_recovery_pct), retPct: n(r.ret_pct), taxPct: n(r.tax_pct), insPct: n(r.ins_pct), engSplit: Array.isArray(r.eng_split) ? r.eng_split : DEFAULT_ENG_SPLIT, eDocContract: r.e_doc_contract, pPackages: r.p_packages, cBooks: r.c_books, saved: true })
       const rec = new Map<string, number>()

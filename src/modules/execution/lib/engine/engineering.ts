@@ -48,7 +48,8 @@ export function creditAt(d: Doc, asOf: string, c: EngCredits = DEFAULT_ENG_CREDI
   return d.afdRequired && v >= c.approved && !(d.afdOn && d.afdOn <= asOf) ? Math.min(v, c.noted) : v
 }
 function rawCreditAt(d: Doc, asOf: string, c: EngCredits): number {
-  if (d.cycles && d.cycles.length) {
+  // basic design has no older records: without a received submission there is no credit
+  if (d.cycles && (d.cycles.length || d.afdRequired)) {
     let subs = 0, credit = 0
     for (const x of [...d.cycles].sort((a, b) => a.seq - b.seq)) {
       if (x.result === 'withdrawn' || x.submittedOn > asOf) continue

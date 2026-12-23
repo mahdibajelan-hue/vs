@@ -26,11 +26,13 @@ import { useBdStore } from '../../basicdesign/useBdStore'
 import { DEFAULT_CREDITS } from '../../basicdesign/bdCore'
 import { BdContractPage } from '../../basicdesign/BdContractPage'
 import { BdStatementsPage } from '../../basicdesign/BdStatementsPage'
+import { BdTransmittalsPage } from '../../basicdesign/BdTransmittalsPage'
+import { BdListBar } from '../../basicdesign/BdListBar'
 import { AfdLibrary } from '../components/AfdLibrary'
 import { LinkTemplates } from '../components/LinkTemplates'
 import { useLens } from '../components/LensBar'
 import { ENG_STATUS_LABEL_FA, type EngDocRow } from '../../execution/epcTypes'
-import { useEngStream, useStreamDocs } from '../lib/stream'
+import { useEngStream, useRegisterDocs, useStreamDocs, useWords } from '../lib/stream'
 
 const READY_FA = { ready: 'آماده', ready_with_restrictions: 'آماده با محدودیت', not_ready: 'غیرآماده' } as const
 const READY_TONE = { ready: 'good', ready_with_restrictions: 'warn', not_ready: 'bad' } as const
@@ -51,13 +53,14 @@ function Inner({ projectId, sub, onGo }: { projectId: string; sub: string; onGo:
   if (stream === 'basic') {
     if (!bdReady) return <div className="im-skeleton" style={{ height: 240 }} />
     if ((sub === 'contract' || sub === 'statements') && bd.error) return <Empty>{bd.error}</Empty>
+    if (sub === 'transmittals') return bd.error ? <Empty>{bd.error}</Empty> : <BdTransmittalsPage projectId={projectId} today={m.today} onList={() => onGo('register')} />
     if (sub === 'contract') return <BdContractPage m={m} projectId={projectId} />
     if (sub === 'statements') return <BdStatementsPage projectId={projectId} today={m.today} onContract={() => onGo('contract')} />
   }
-  if (sub === 'register') return <Register m={m} projectId={projectId} can={can} />
+  if (sub === 'register') return <Register m={m} projectId={projectId} can={stream === 'basic' ? bd.canWrite : can} />
   if (sub === 'links') return <Links m={m} projectId={projectId} can={can} />
   if (sub === 'impact') return <ImpactView m={m} projectId={projectId} />
-  if (sub === 'my') return <EngMyTasks m={m} projectId={projectId} />
+  if (sub === 'my') return <EngMyTasks m={m} projectId={projectId} onGo={onGo} />
   if (sub === 'settings') return <EngSettings m={m} projectId={projectId} />
   if (sub === 'reports') return <EngReports m={m} projectId={projectId} />
   return <EngDash m={m} projectId={projectId} />
@@ -66,9 +69,13 @@ function Inner({ projectId, sub, onGo }: { projectId: string; sub: string; onGo:
 const EMPTY = { docNo: '', title: '', discipline: '', contract: '', preparer: '', approver: '', rev: '', weight: 1, plannedPrepared: '', plannedApproved: '', critical: false }
 function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: boolean }) {
   const epc = useEpcStore()
-  const stream = useEngStream()
-  const allDocs = useStreamDocs()
+  const stream = useEngStream(), w = useWords()
+  const allDocs = useRegisterDocs()
   const docs = allDocs.filter((x) => x.projectId === projectId)
+  // an approved (or submitted) basic-design list is locked until a new revision of it is opened
+  const listState = useBdStore((s) => (s.lists[0] ? s.lists[0].status : 'draft'))
+  const locked = stream === 'basic' && (listState === 'submitted' || listState === 'approved')
+  const edit = can && !locked
   const [f, setF] = useState(EMPTY)
   const [flt, setFlt] = useState({ disc: '', st: '', phase: '', cat: '', court: '', q: '' })
   const [mdl, setMdl] = useState<{ res: MdlResult; file: string } | null>(null)
@@ -106,14 +113,15 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
   }
   return (
     <div style={{ display: 'grid', gap: 12 }}>
+      {stream === 'basic' && <BdListBar projectId={projectId} docs={docs} />}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className={`im-btn im-btn-sm${panel === 'filter' || nFlt ? ' im-btn-primary' : ''}`} onClick={() => setPanel(panel === 'filter' ? '' : 'filter')}><Search size={13} /> جست‌وجو و فیلتر{nFlt ? ` (${fa(nFlt)})` : ''}</button>
-        {can && <button className={`im-btn im-btn-sm${panel === 'add' ? ' im-btn-primary' : ''}`} onClick={() => setPanel(panel === 'add' ? '' : 'add')}><Plus size={13} /> مدرک جدید</button>}
-        {can && <button className="im-btn im-btn-sm" onClick={() => ref.current?.click()}><Upload size={13} /> ورود از اکسل</button>}
+        {edit && <button className={`im-btn im-btn-sm${panel === 'add' ? ' im-btn-primary' : ''}`} onClick={() => setPanel(panel === 'add' ? '' : 'add')}><Plus size={13} /> مدرک جدید</button>}
+        {edit && <button className="im-btn im-btn-sm" onClick={() => ref.current?.click()}><Upload size={13} /> ورود از اکسل</button>}
         <button className={`im-btn im-btn-sm${panel === 'amount' ? ' im-btn-primary' : ''}`} onClick={() => setPanel(panel === 'amount' ? '' : 'amount')} title="هزینهٔ هر مدرک = سهم وزن آن از مبلغ کل"><Coins size={13} /> مبلغ کل{total > 0 ? `: ${fa(Math.round(total / 1e6))} م.ر` : ''}</button>
-        <span className="im-helper" style={{ margin: 0, marginInlineStart: 'auto' }} title="این فهرست فقط شناسه، وزن، تاریخ‌ها و وضعیت مدارک را پایش می‌کند؛ فایل‌ها و مکاتبات در سامانهٔ مدیریت مدارک می‌مانند. گردش فقط بین پیمانکار و مشاور نظارت است؛ کارفرما می‌تواند کامنت بگذارد.">{fa(shown.length)} مدرک · وزن کل {fa(docs.reduce((a, x) => a + (x.status === 'superseded' ? 0 : x.weight), 0), 1)}</span>
+        <span className="im-helper" style={{ margin: 0, marginInlineStart: 'auto' }} title={stream === 'basic' ? 'مدارک پس از تأیید فهرست توسط کارفرما، با ترانسمیتال برای او ارسال می‌شوند.' : 'این فهرست فقط شناسه، وزن، تاریخ‌ها و وضعیت مدارک را پایش می‌کند؛ فایل‌ها و مکاتبات در سامانهٔ مدیریت مدارک می‌مانند. گردش فقط بین پیمانکار و مشاور نظارت است؛ کارفرما می‌تواند کامنت بگذارد.'}>{fa(shown.length)} مدرک · وزن کل {fa(docs.reduce((a, x) => a + (x.status === 'superseded' ? 0 : x.weight), 0), 1)}</span>
       </div>
-      {can && panel === 'add' && <div className="im-card" style={{ padding: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      {edit && panel === 'add' && <div className="im-card" style={{ padding: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <label className="ex-lab">شناسه *<input value={f.docNo} onChange={(e) => setF({ ...f, docNo: e.target.value })} dir="ltr" style={{ width: 120 }} /></label>
         <label className="ex-lab">Rev<input value={f.rev} onChange={(e) => setF({ ...f, rev: e.target.value })} dir="ltr" style={{ width: 50 }} /></label>
         <label className="ex-lab">عنوان<input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} dir="auto" style={{ width: 200 }} /></label>
@@ -147,10 +155,10 @@ function Register({ m, projectId, can }: { m: EpcModel; projectId: string; can: 
         {phases.length > 0 && <select value={flt.phase} onChange={(e) => setFlt({ ...flt, phase: e.target.value })} aria-label="مرحله"><option value="">همهٔ مراحل</option>{phases.map((x) => <option key={x}>{x}</option>)}</select>}
         {cats.length > 0 && <select value={flt.cat} onChange={(e) => setFlt({ ...flt, cat: e.target.value })} aria-label="نوع مدرک"><option value="">همهٔ انواع</option>{cats.map((x) => <option key={x}>{x}</option>)}</select>}
         <select value={flt.st} onChange={(e) => setFlt({ ...flt, st: e.target.value })} aria-label="وضعیت"><option value="">همهٔ وضعیت‌ها</option>{Object.entries(ENG_STATUS_LABEL_FA).filter(([k]) => k !== 'pending_approval').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <select value={flt.court} onChange={(e) => setFlt({ ...flt, court: e.target.value })} aria-label="توپ دست"><option value="">همهٔ طرف‌ها</option>{(['contractor', 'consultant', 'done'] as const).map((c) => <option key={c} value={c}>{COURT_LABEL_FA[c]}</option>)}</select>
+        <select value={flt.court} onChange={(e) => setFlt({ ...flt, court: e.target.value })} aria-label="توپ دست"><option value="">همهٔ طرف‌ها</option>{(['contractor', 'consultant', 'done'] as const).map((c) => <option key={c} value={c}>{w(COURT_LABEL_FA[c])}</option>)}</select>
       </div>}
       {stream === 'detail' && <AfdLibrary projectId={projectId} />}
-      <DocTable docs={shown} all={docs} m={m} can={can} lens={lens} projectId={projectId} total={total} upd={upd} />
+      <DocTable docs={shown} all={docs} m={m} can={can} lens={lens} projectId={projectId} total={total} upd={upd} locked={locked} />
     </div>
   )
 }
