@@ -3,14 +3,14 @@
 // and laid over the document's pages, which are not changed: upright on turned pages too, and growing with the sheet
 // (A4 … A0). The file then carries the organisation's digital seal (pades.ts).
 import './proto.ts'
-import { degrees, LineCapStyle, PDFDocument, type PDFFont, type PDFPage, popGraphicsState, pushGraphicsState, rgb, closePath, fill, lineTo, moveTo, setFillingColor, setLineWidth, setStrokingColor, stroke } from 'npm:pdf-lib@1.17.1'
+import { BlendMode, degrees, LineCapStyle, PDFDocument, type PDFEmbeddedPage, PDFName, PDFRawStream, type PDFFont, type PDFPage, popGraphicsState, pushGraphicsState, rgb, closePath, fill, lineTo, moveTo, setFillingColor, setLineWidth, setStrokingColor, stroke } from 'npm:pdf-lib@1.17.1'
 import fontkit from 'npm:@pdf-lib/fontkit@1.1.1'
 import qrcode from 'npm:qrcode-generator@1.4.4'
 import { BOLD, REGULAR } from './assets.ts'
 import { cleanFa, dirOf, visualRuns } from './faText.ts'
 import { fromB64 } from './mark.ts'
 import { sealPdf, type SealKeys } from './pades.ts'
-import { artOf, type Face, GAP, type Op, scaleOf, SIZE, type Style } from './stampArt.ts'
+import { artOf, type Face, GAP, layers, type Op, scaleOf, SHEER, SIZE, type Style } from './stampArt.ts'
 
 export interface Place { /** 0 left … 1 right, 0 bottom … 1 top: the share of the free room of the page */ x: number; y: number; pages: 'all' | 'first' }
 const C = (h: string) => { const n = parseInt(h.slice(1), 16); return rgb((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255) }
@@ -50,9 +50,15 @@ function paint(page: PDFPage, ops: Op[], f: { r: PDFFont; b: PDFFont }) {
     } else if (o.t === 'qr') {
       const q = qrcode(0, 'M'); q.addData(o.s); q.make(); const n = q.getModuleCount(), c = o.size / n; let d = ''
       for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) { let e = k; while (e + 1 < n && q.isDark(r, e + 1)) e++; d += `M${(k * c).toFixed(3)} ${(r * c).toFixed(3)}H${((e + 1) * c).toFixed(3)}V${((r + 1) * c).toFixed(3)}H${(k * c).toFixed(3)}Z`; k = e }
-      page.drawRectangle({ x: o.x - 2, y: H - o.y - o.size - 2, width: o.size + 4, height: o.size + 4, color: C('#ffffff') }); page.drawSvgPath(d, { x: o.x, y: H - o.y, color: C('#111827'), borderWidth: 0, borderLineCap: LineCapStyle.Butt })
+      page.drawRectangle({ x: o.x - 2, y: H - o.y - o.size - 2, width: o.size + 4, height: o.size + 4, color: C('#ffffff'), opacity: SHEER.code }); page.drawSvgPath(d, { x: o.x, y: H - o.y, color: C('#111827'), borderWidth: 0, borderLineCap: LineCapStyle.Butt })
     }
   }
+}
+/** a layer is mixed with the page as a whole, not mark by mark: white letters on a coloured field stay letters */
+async function asOne(doc: PDFDocument, look: PDFEmbeddedPage) {
+  await look.embed(); const x = doc.context.lookup(look.ref)
+  if (x instanceof PDFRawStream) x.dict.set(PDFName.of('Group'), doc.context.obj({ Type: 'Group', S: 'Transparency', CS: 'DeviceRGB', I: true, K: false }))
+  else throw new Error('مهر آماده نشد')
 }
 export async function stampPdf(source: Uint8Array, faces: Face[], style: Style, at: Place, o: { title: string; reason: string; org: string; when: Date; keys?: SealKeys }): Promise<Uint8Array> {
   let doc: PDFDocument
@@ -60,14 +66,15 @@ export async function stampPdf(source: Uint8Array, faces: Face[], style: Style, 
   if (doc.isEncrypted) throw new Error('فایل PDF قفل (رمزدار) است و مهر روی آن درج نمی‌شود')
   const art = await PDFDocument.create(); art.registerFontkit(fontkit)
   const f = { r: await art.embedFont(fromB64(REGULAR), { subset: true }), b: await art.embedFont(fromB64(BOLD), { subset: true }) }, { w: SW, h: SH } = SIZE[style]
-  for (const face of faces) paint(art.addPage([SW, SH]), artOf(style, face), f)
-  const looks = await doc.embedPdf(await art.save(), faces.map((_, i) => i))
+  for (const face of faces) { const l = layers(artOf(style, face)); for (const part of [l.veil, l.ink, l.code]) paint(art.addPage([SW, SH]), part, f) }
+  const looks = await doc.embedPdf(await art.save(), faces.flatMap((_, i) => [3 * i, 3 * i + 1, 3 * i + 2]))
+  for (const look of looks) await asOne(doc, look)
   for (const page of at.pages === 'first' ? doc.getPages().slice(0, 1) : doc.getPages()) {
     const box = page.getCropBox(), rot = page.getRotation().angle, turned = rot % 180 !== 0, w = turned ? box.height : box.width, h = turned ? box.width : box.height
     const k = scaleOf(style, w, h), m = 10 * k, u = m + Math.min(1, Math.max(0, at.x)) * Math.max(0, w - 2 * m - SW * k)
     // the place is the first stamp's; the operator's goes under it, or over it where there is no room below
     const step = (SH + GAP) * k, v = m + Math.min(1, Math.max(0, at.y)) * Math.max(0, h - 2 * m - SH * k), down = v - step * (faces.length - 1) >= m
-    looks.forEach((look, i) => { const [x, y] = seen(box, rot, u, v + (down ? -1 : 1) * i * step); page.drawPage(look, { x, y, width: SW * k, height: SH * k, rotate: degrees(rot) }) })
+    faces.forEach((_, i) => { const [x, y] = seen(box, rot, u, v + (down ? -1 : 1) * i * step), at = { x, y, width: SW * k, height: SH * k, rotate: degrees(rot) }; page.drawPage(looks[3 * i], { ...at, opacity: SHEER.veil }); page.drawPage(looks[3 * i + 1], { ...at, opacity: SHEER.ink, blendMode: BlendMode.Multiply }); page.drawPage(looks[3 * i + 2], at) })
   }
   if (!o.keys) return doc.save()
   // forms and older signatures cannot stay valid under a new seal; the pages keep their looks

@@ -1,5 +1,6 @@
 /** «تثبیت طراحی»: the operator's comments, the design review, the certificate and the changes after it. The rules are the database's (execution/084); here is what the pages read from them. */
 import { WT } from '../words'
+import { staleOf, type Copy, type Release } from './releaseCore.ts'
 export type Answer = 'none' | 'no_objection' | 'comment' | 'reservation' | 'lapsed'
 export type Silence = 'meeting' | 'accept' | 'remind'
 export interface LogLine { at: string; name: string; act: string; note: string }
@@ -17,7 +18,7 @@ export interface Freeze { id: string; no: number; code: string; note: string; wa
 export interface ImpactRow { id: string; no: string; title: string; depth: number; via: string; rev: string | null; approved_on: string | null; rounds: number; critical: boolean; afd: boolean; frozen: boolean; earned: number }
 export interface Change { cr_id: string; freeze_id: string; docs: string[]; scope: string[]; impact: ImpactRow[]; by_name: string; at: string; released_at: string | null; released_name: string; closed_by: string | null; number: string; title: string; status: string; reason: string; proposed_cost: number; proposed_days: number; approved_cost: number | null; approved_days: number | null; approved_at: string | null }
 export interface Candidate { user_id: string; name: string; key: string; title: string; level: number }
-export interface FreezeData { rule: Rule; head: boolean; operator: boolean; operator_only: boolean; write: boolean; approve: boolean; packs: Pack[]; points: Point[]; reviews: Review[]; freezes: Freeze[]; changes: Change[]; signers: Candidate[] | null }
+export interface FreezeData { rule: Rule; head: boolean; operator: boolean; operator_only: boolean; write: boolean; approve: boolean; packs: Pack[]; points: Point[]; reviews: Review[]; freezes: Freeze[]; changes: Change[]; signers: Candidate[] | null; /** execution/090 */ releases?: Release[]; copies?: Copy[] }
 export type GateKey = 'approved' | 'cases' | 'stopped' | 'points' | 'applied' | 'operator' | 'meeting' | 'basis' | 'file' | 'afd'
 export interface Gate { key: GateKey; hard: boolean; n: number; bad: { no: string; note: string }[] }
 
@@ -71,18 +72,19 @@ export type ChangeStage = 'dead' | 'deciding' | 'approved' | 'revising' | 'done'
 export const changeStage = (c: Change): ChangeStage => (c.closed_by ? 'done' : c.released_at ? 'revising' : c.status === 'rejected' || c.status === 'cancelled' ? 'dead' : c.approved_at && ['approved', 'implementing', 'implemented', 'closed'].includes(c.status) ? 'approved' : 'deciding')
 export const CHANGE_FA: Record<ChangeStage, string> = { dead: 'بدون اثر', deciding: 'در مدیریت تغییر', approved: 'مصوب؛ منتظر بازگشایی', revising: 'در حال بازنگری', done: 'در گواهی تازه ثبت شد' }
 
-export type StageNo = 1 | 2 | 3 | 4
+export type StageNo = 1 | 2 | 3 | 4 | 5
 export interface Stage { no: StageNo; title: string; line: string; tone: 'idle' | 'now' | 'done' | 'bad'; count: number }
 const fa = (n: number) => n.toLocaleString('fa-IR')
-/** the four stations with where each stands; `count` = what waits for this very person */
+/** the five stations with where each stands; `count` = what waits for this very person */
 export function stages(d: FreezeData, today: string, uid: string | null): Stage[] {
   const sent = d.packs.filter((p) => p.status === 'sent'), all = sent.flatMap((p) => p.items), silent = all.filter((i) => i.answer === 'none').length, late = sent.filter((p) => packState(p, today) === 'overdue')
-  const open = d.points.filter((p) => p.status !== 'settled'), final = d.reviews.filter((r) => r.status === 'final').length, now = currentFreeze(d.freezes), live = liveFreeze(d.freezes), ch = d.changes.map(changeStage), busy = ch.filter((s) => s === 'deciding' || s === 'approved' || s === 'revising').length
+  const open = d.points.filter((p) => p.status !== 'settled'), final = d.reviews.filter((r) => r.status === 'final').length, now = currentFreeze(d.freezes), live = liveFreeze(d.freezes), ch = d.changes.map(changeStage), busy = ch.filter((s) => s === 'deciding' || s === 'approved' || s === 'revising').length, out = (d.releases ?? []).filter((r) => r.status === 'issued'), owed = out.filter((r) => staleOf(r).length).length
   return [
     { no: 1, title: 'نظر بهره‌بردار', tone: late.length ? 'bad' : silent ? 'now' : all.length ? 'done' : 'idle', line: !all.length ? 'هنوز ارسال نشده' : late.length ? `${fa(late.reduce((s, p) => s + countAnswers(p.items).none, 0))} مدرک، مهلت گذشته` : silent ? `${fa(silent)} مدرک منتظر پاسخ` : `${fa(all.length)} مدرک پاسخ گرفته`, count: d.operator ? silent : d.head ? late.length : 0 },
     { no: 2, title: 'بازبینی طراحی', tone: open.length ? 'now' : final || d.points.length ? 'done' : 'idle', line: open.length ? `${fa(open.length)} نظر باز` : final ? `${fa(final)} جلسه با صورت‌جلسهٔ نهایی` : d.points.length ? 'نظر بازی نیست' : 'جلسه‌ای ثبت نشده', count: d.head ? open.filter((p) => p.status === 'answered').length : open.filter((p) => p.status === 'open' && p.owner_id === uid).length },
     { no: 3, title: 'تثبیت', tone: live ? 'now' : now ? 'done' : 'idle', line: live ? `${live.code}: ${FREEZE_FA[live.status]}` : now ? `گواهی \u2068Rev ${fa(now.no)}\u2069، ${fa(now.docs.length)} مدرک` : 'گواهی صادر نشده', count: live?.my_turn ? 1 : 0 },
     { no: 4, title: 'تغییرات پس از تثبیت', tone: busy ? 'now' : ch.includes('done') ? 'done' : 'idle', line: busy ? `${fa(busy)} درخواست باز` : now ? 'تغییر بازی نیست' : 'پس از صدور گواهی', count: d.head ? ch.filter((s) => s === 'approved').length : 0 },
+    { no: 5, title: 'تحویل مدارک مهرشده', tone: owed ? 'bad' : out.length ? 'done' : 'idle', line: owed ? `${fa(owed)} گیرنده نسخهٔ قدیمی دارد` : out.length ? `${fa(out.length)} بستهٔ تحویل‌شده` : now ? `${fa(d.copies?.length ?? 0)} مدرک مهرشدهٔ آماده` : 'پس از صدور گواهی', count: d.head ? owed : 0 },
   ]
 }
 /** the station to open first: where this person is awaited, else where the work stands */

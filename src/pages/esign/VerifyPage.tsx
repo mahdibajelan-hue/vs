@@ -7,6 +7,7 @@ import { checkMark, type Mark } from '../../../supabase/functions/esign/mark.ts'
 import { canonical } from '../../../supabase/functions/esign/seal.ts'
 import { VERDICT, verdictOf } from './verdict'
 import { ComparePages } from './lab/ComparePages'
+import { ReleaseVerify } from './ReleaseVerify'
 import { StampVerify } from './StampVerify'
 import './esign.css'
 
@@ -33,6 +34,7 @@ async function sealHolds(key: string, sig: string, text: string): Promise<boolea
  */
 export function VerifyPage({ initialCode }: { initialCode: string }) {
   const [stamp, setStamp] = useState<{ code: string; sha: string | null } | null>(/^\s*ST-/i.test(initialCode) ? { code: initialCode, sha: null } : null)
+  if (/^\s*RL-/i.test(initialCode)) return <ReleaseVerify code={initialCode} />
   return stamp ? <StampVerify initial={stamp} onOther={(code) => { history.replaceState(null, '', `${location.pathname}?verify=${encodeURIComponent(code)}`); location.reload() }} /> : <DocVerify initialCode={initialCode} onStamp={setStamp} />
 }
 function DocVerify({ initialCode, onStamp }: { initialCode: string; onStamp: (s: { code: string; sha: string | null }) => void }) {
@@ -52,6 +54,7 @@ function DocVerify({ initialCode, onStamp }: { initialCode: string; onStamp: (s:
   const look = useCallback(async (c: string, k: string, keep = false) => {
     const v = c.trim().toUpperCase()
     if (!v) return
+    if (v.startsWith('RL-')) { location.assign(`${location.pathname}?verify=${encodeURIComponent(v)}`); return }
     if (v.startsWith('ST-')) { onStamp({ code: v, sha: null }); return }
     setBusy(true); setErr(''); setPkg(null); if (!keep) { setFile(null); setChosen(null) }
     // the QR code speaks for itself first: this part needs no connection when the key has been seen before

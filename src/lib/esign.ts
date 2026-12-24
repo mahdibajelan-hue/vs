@@ -146,6 +146,9 @@ export interface VerifyResult {
 export const verify = (code: string, check?: string | null) => rpc<VerifyResult>('esg_verify', { p_code: code, p_check: check ?? null })
 /** a stamp on a drawing, by its own code or by the fingerprint of the stamped file (execution/088) */
 export interface StampLook { found: boolean; code?: string; kind?: 'afd' | 'op'; mark?: string; style?: string | null; seed?: number[] | null; on?: string; who?: string; ref?: string; no?: string; title?: string; rev?: string; state?: 'ok' | 'review' | 'old' | 'void'; newer?: string | null; file?: boolean | null; can_see?: boolean; project?: string | null; path?: string | null }
+/** a package of stamped documents, by the code of its list (execution/090) */
+export interface ReleaseLook { found: boolean; code?: string; mark?: string; recipient?: string; on?: string; status?: 'issued' | 'void'; freeze?: string; next?: string | null; docs?: { no: string; title: string; rev: string; stamp: string | null; sha: string; state: 'ok' | 'review' | 'old' | 'void' }[] }
+export const releaseLook = (code: string) => rpc<ReleaseLook>('ex_release_look', { p_code: code })
 export const stampLook = (code: string, sha?: string | null) => rpc<StampLook>('ex_stamp_look', { p_code: code, p_sha256: sha ?? null })
 export interface FileCheck { found: boolean; match?: boolean; version?: number; status?: DocStatus; what?: 'pdf' | 'copy' | 'original'; name?: string | null; copy?: number | null; code?: string }
 /** without a code the file itself says which document it is */

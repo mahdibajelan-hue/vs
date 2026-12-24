@@ -76,5 +76,5 @@ function Preview({ d, style, place, onPlace }: { d: StampDoc; style: Style; plac
   return (
     <figure className="st-prev"><div onClick={click} style={{ aspectRatio: size ? `${size.w} / ${size.h}` : undefined }}><canvas ref={cv} dir="ltr" hidden={!size} />{!size && <span role="status">{bad ? 'پیش‌نمایش باز نشد' : 'در حال باز کردن…'}</span>}
       {size && faces.map((f, i) => { const step = ((SH + GAP) * k) / size.h, under = bottom - step >= m / size.h; return <i key={f.k} aria-hidden style={{ left: `${left * 100}%`, bottom: `${(bottom + (under ? -1 : 1) * i * step) * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }}><StampArt style={style} face={f} /></i> })}</div>
-      <figcaption>برای جابه‌جایی مهر، روی صفحه کلیک کنید. جای مهر را از نوشته‌های نقشه دور نگه دارید. نقش گل و رمزینهٔ هر مدرک هنگام درج ساخته می‌شود.</figcaption></figure>)
+      <figcaption>برای جابه‌جایی مهر، روی صفحه کلیک کنید. مهر شفاف است و نوشتهٔ زیر آن خوانده می‌شود، جز زیر رمزینه؛ رمزینه را روی جای خالی بگذارید. نقش گل و رمزینهٔ هر مدرک هنگام درج ساخته می‌شود.</figcaption></figure>)
 }
