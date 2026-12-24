@@ -1,8 +1,8 @@
 import { faDate, faNum } from './fmt'
 import { INSPECTION_STAGE_FA, inspectionMoves } from './thirdParty.ts'
-import type { EmployerTest, Inspection, ItemStage, MtlChange, MtlDiscrepancy, MtlQuote, MtlTxn, Requisition, RequisitionSigner, StageDef } from '../../types'
+import type { Inquiry, EmployerTest, Inspection, ItemStage, MtlChange, MtlDiscrepancy, MtlQuote, MtlTxn, Requisition, RequisitionSigner, StageDef } from '../../types'
 
-export type TaskKind = 'stage_decide' | 'stage_fix' | 'stage_do' | 'sign' | 'discrepancy' | 'change' | 'txn' | 'test' | 'inspection' | 'record'
+export type TaskKind = 'stage_decide' | 'stage_fix' | 'stage_do' | 'sign' | 'discrepancy' | 'change' | 'txn' | 'test' | 'inquiry' | 'inspection' | 'record'
 export interface MyTask {
   id: string
   kind: TaskKind
@@ -15,7 +15,7 @@ export interface MyTask {
   urgent: boolean
 }
 
-export const TASK_KIND_LABEL_FA: Record<TaskKind, string> = { stage_decide: 'تأیید مرحله', stage_fix: 'اصلاح مرحلهٔ ردشده', stage_do: 'مرحلهٔ من', sign: 'امضای مجوز خروج', discrepancy: 'مغایرت', change: 'تأیید مقدار یا قیمت', txn: 'تأیید تراکنش', test: 'تست کالای کارفرما', inspection: 'بازرسی شخص ثالث', record: 'ریسک و مسئله' }
+export const TASK_KIND_LABEL_FA: Record<TaskKind, string> = { stage_decide: 'تأیید مرحله', stage_fix: 'اصلاح مرحلهٔ ردشده', stage_do: 'مرحلهٔ من', sign: 'امضای مجوز خروج', discrepancy: 'مغایرت', change: 'تأیید مقدار یا قیمت', txn: 'تأیید تراکنش', test: 'تست کالای کارفرما', inquiry: 'استعلام انبار کارفرما', inspection: 'بازرسی شخص ثالث', record: 'ریسک و مسئله' }
 
 const day = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)
 
@@ -41,6 +41,8 @@ export interface TaskInput {
   /** test, overhaul and repair of the goods of the employer */
   tests?: EmployerTest[]
   inspections?: Inspection[]
+  /** letters to the employer's stores */
+  inquiries?: Inquiry[]
   records: { id: string; type: 'risk' | 'issue'; title: string; due: string | null }[]
 }
 
@@ -81,6 +83,11 @@ export function buildMyTasks(a: TaskInput): MyTask[] {
     if (doing ? !(a.can('submit_stage') || a.can('edit_packages')) : t.status !== 'reported' || t.reportedBy === a.uid || !(a.can('decide_discrepancy') || a.can('sync'))) continue
     const late = doing && t.dueOn && t.dueOn < a.today ? day(a.today, t.dueOn) : 0
     out.push({ id: `et:${t.id}`, kind: 'test', title: `درخواست تست ${t.testNo}`, sub: `${t.status === 'requested' ? 'کالا را به کارگاه تعمیر تحویل دهید' : t.status === 'taken' ? 'گزارش تست را ثبت کنید' : 'گزارش رسیده؛ تصمیم بگیرید'}${t.dueOn && doing ? ` · مهلت ${faDate(t.dueOn)}` : ''}`, go: { tab: 'mto', sub: 'tests' }, late, urgent: late > 0 })
+  }
+  for (const i of a.inquiries ?? []) {
+    if (i.status === 'draft' ? !a.can('approve_change') : i.status !== 'sent' || !(a.can('decide_discrepancy') || a.can('approve_change'))) continue
+    const late = i.status === 'sent' && i.replyBy && i.replyBy < a.today ? day(a.today, i.replyBy) : 0
+    out.push({ id: `iq:${i.id}`, kind: 'inquiry', title: `استعلام از انبار کارفرما ${i.letterNo}`.trim(), sub: i.status === 'draft' ? 'پیش‌نویس نامه منتظر بررسی و صدور است' : `پاسخ انبار را ثبت کنید${i.replyBy ? ` · مهلت ${faDate(i.replyBy)}` : ''}`, go: { tab: 'mto', sub: 'inquiry' }, late, urgent: late > 0 })
   }
   for (const i of a.inspections ?? []) {
     // only the one whose turn it is: a later correction or the cost is not a task

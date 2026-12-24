@@ -99,48 +99,6 @@ export const DETAIL_STATUS_LABEL_FA: Record<DetailStatus, string> = { none: 'ب�
 export type Criticality = 'A' | 'B' | 'C'
 export const CRITICALITY_LABEL_FA: Record<Criticality, string> = { A: 'بحرانی (A)', B: 'مهم (B)', C: 'عادی (C)' }
 
-export type ProcurementRequestStatus = 'draft' | 'mr_issued' | 'rfq_sent' | 'under_evaluation' | 'awarded' | 'cancelled'
-
-export const PROCUREMENT_REQUEST_STATUSES: ProcurementRequestStatus[] = ['draft', 'mr_issued', 'rfq_sent', 'under_evaluation', 'awarded', 'cancelled']
-
-export const PROCUREMENT_REQUEST_STATUS_LABEL_FA: Record<ProcurementRequestStatus, string> = {
-  draft: 'پیش‌نویس',
-  mr_issued: 'درخواست خرید صادرشده (MR)',
-  rfq_sent: 'استعلام ارسال‌شده (RFQ)',
-  under_evaluation: 'در حال ارزیابی',
-  awarded: 'واگذارشده',
-  cancelled: 'لغوشده',
-}
-
-export const PROCUREMENT_REQUEST_STATUS_COLOR: Record<ProcurementRequestStatus, string> = {
-  draft: '#64748b',
-  mr_issued: '#38bdf8',
-  rfq_sent: '#a78bfa',
-  under_evaluation: '#f59e0b',
-  awarded: '#2ecc71',
-  cancelled: '#e74c3c',
-}
-
-export interface ProcurementRequest {
-  id: string
-  masterProjectId: string
-  mrNumber: string
-  mrDate: string
-  status: ProcurementRequestStatus
-  supplierOrgId: string | null
-  notes: string
-  createdAt: string
-  updatedAt: string
-  packageId: string | null
-}
-
-export interface ProcurementLine {
-  id: string
-  requestId: string
-  materialId: string
-  quantityRequested: number
-}
-
 export type PoStatus = 'draft' | 'issued' | 'active' | 'completed' | 'cancelled'
 
 export const PO_STATUSES: PoStatus[] = ['draft', 'issued', 'active', 'completed', 'cancelled']
@@ -164,7 +122,6 @@ export const PO_STATUS_COLOR: Record<PoStatus, string> = {
 export interface PurchaseOrder {
   id: string
   masterProjectId: string
-  requestId: string | null
   poNumber: string
   poDate: string
   supplierOrgId: string | null
@@ -408,6 +365,9 @@ export interface MtlDiscrepancy { id: string; masterProjectId: string; materialI
 type MtlFile = { path: string; name: string }
 /** goods the employer supplies, from its stores or by buying them; they are added to the contractor's quantity */
 export interface EmployerItem { id: string; masterProjectId: string; materialId: string; lineNo: string; qty: number; source: 'store' | 'purchase'; place: string; deliveryDate: string | null; testNeed: 'unknown' | 'none' | 'required'; testNote: string; clearedQty: number; note: string; fileName: string; discrepancyId: string | null; createdAt: string }
+/** a letter to the employer's goods department asking what its stores have of the goods needed beyond the contract, and the answer */
+export interface Inquiry { id: string; masterProjectId: string; status: 'draft' | 'sent' | 'answered' | 'cancelled'; letterNo: string; letterDate: string | null; recipient: string; cc: string; subject: string; body: string; terms: string; signerName: string; signerTitle: string; replyBy: string | null; attachments: MtlFile[]; filePath: string | null; replyNo: string; replyDate: string | null; replyNote: string; replyFiles: MtlFile[]; createdBy: string | null; createdAt: string; issuedAt: string | null }
+export interface InquiryLine { id: string; inquiryId: string; materialId: string; qty: number; available: number | null; suitable: boolean | null; accepted: number; place: string; note: string; employerItemId: string | null }
 export type TestKind = 'test' | 'overhaul' | 'repair'
 export type EmployerTestStatus = 'requested' | 'taken' | 'reported' | 'closed' | 'cancelled'
 export interface EmployerTest { id: string; masterProjectId: string; testNo: string; status: EmployerTestStatus; kinds: TestKind[]; requestedOn: string; dueOn: string | null; scope: string; attachments: MtlFile[]; workshop: string; takenOn: string | null; expectedOn: string | null; planNote: string; reportNo: string; reportOn: string | null; reportNote: string; reportFiles: MtlFile[]; /** rial */ cost: number | null; decisionNote: string; parentId: string | null; requestedBy: string | null; reportedBy: string | null; reportedAt: string | null; decidedBy: string | null; decidedAt: string | null }
