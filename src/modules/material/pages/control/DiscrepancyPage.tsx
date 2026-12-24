@@ -11,9 +11,9 @@ import { ChangesPanel } from '../../components/control/ChangesPanel'
 import { DECISION_LABEL_FA, contractMove, decisionOptions, decisionState, movesContract, needsReason } from '../../lib/control/decisions'
 import { DISCREPANCY_KIND_LABEL_FA, DISCREPANCY_STATUS_LABEL_FA, type DiscrepancyKind, type Material, type MtlDiscrepancy } from '../../types'
 
-const KIND_ORDER: DiscrepancyKind[] = ['not_in_contract', 'qty_diff', 'no_order', 'under_ordered', 'delay_risk', 'unallocated', 'spec_mismatch', 'unit_mismatch', 'code_mismatch', 'location_mismatch', 'manual']
+const KIND_ORDER: DiscrepancyKind[] = ['not_in_contract', 'qty_diff', 'employer_open', 'no_order', 'under_ordered', 'delay_risk', 'unallocated', 'spec_mismatch', 'unit_mismatch', 'code_mismatch', 'location_mismatch', 'manual']
 
-/** Where the contract MTO, the detail design and the real supply disagree. The list is found from the data; deciding what to do about each item is for people. */
+/** Where the contract MTO, the goods of the employer, the detail design and the real supply disagree. The list is found from the data; deciding what to do about each item is for people. */
 export function DiscrepancyPage({ projectId }: { projectId: string }) {
   const m = useMaterialModel(projectId)
   const cs = useMaterialControlStore()
@@ -112,14 +112,14 @@ export function DiscrepancyPage({ projectId }: { projectId: string }) {
         )}
       </Section>
 
-      {decide && <DecideForm key={decide.id} d={decide} material={decide.materialId ? byId.get(decide.materialId) : undefined} canDecide={canDecide} onClose={() => setDecide(null)} />}
+      {decide && <DecideForm key={decide.id} employerQty={decide.materialId ? m.positions.get(decide.materialId)?.employerQty ?? 0 : 0} d={decide} material={decide.materialId ? byId.get(decide.materialId) : undefined} canDecide={canDecide} onClose={() => setDecide(null)} />}
       {open && <ItemDrawer model={m} materialId={open} onClose={() => setOpen(null)} />}
     </div>
   )
 }
 
 /** One question — what is to be done about it — with only the answers that fit this discrepancy, and what each of them leads to. */
-function DecideForm({ d, material, canDecide, onClose }: { d: MtlDiscrepancy; material?: Material; canDecide: boolean; onClose: () => void }) {
+function DecideForm({ d, material, employerQty, canDecide, onClose }: { d: MtlDiscrepancy; employerQty: number; material?: Material; canDecide: boolean; onClose: () => void }) {
   const cs = useMaterialControlStore()
   const options = decisionOptions(d, material, canDecide)
   const from = material?.contractQty ?? 0, unit = material?.unit ?? ''
@@ -129,13 +129,13 @@ function DecideForm({ d, material, canDecide, onClose }: { d: MtlDiscrepancy; ma
     <FormModal title={`تعیین تکلیف: ${DISCREPANCY_KIND_LABEL_FA[d.kind]}`} subtitle={[material?.description, d.probableCause].filter(Boolean).join(' · ')} submitLabel="ثبت تصمیم" onClose={onClose}
       fields={[
         { key: 'decision', label: 'چه باید بشود؟', kind: 'select', required: true, span: 2, options },
-        { key: 'newQty', label: `مقدار جدید پیمان${unit ? ` (${unit})` : ''}`, kind: 'num', show: (v) => movesContract(String(v.decision)), hint: `مقدار فعلی پیمان: ${fa(from, 2)}؛ خالی یعنی صفر` },
+        { key: 'newQty', label: `مقدار جدید پیمان${unit ? ` (${unit})` : ''}`, kind: 'num', show: (v) => movesContract(String(v.decision)), hint: `مقدار فعلی پیمان: ${fa(from, 2)}${employerQty > 0 ? `؛ ${fa(employerQty, 2)} هم در تعهد کارفرماست` : ''}؛ خالی یعنی صفر` },
         { key: 'doc', label: 'شمارهٔ نامه یا صورت‌جلسه', kind: 'text', show: (v) => movesContract(String(v.decision)) },
         { key: 'note', label: 'دلیل تصمیم', kind: 'area', required: true, span: 2, show: (v) => needsReason(String(v.decision ?? '')) },
         { key: 'responsible', label: 'مسئول پیگیری', kind: 'select', options: people },
         { key: 'due', label: 'مهلت اقدام', kind: 'date' },
       ]}
-      initial={{ decision: current, newQty: material?.detailQty ?? 0, doc: '', note: '', responsible: d.responsible ?? '', due: d.dueDate }}
+      initial={{ decision: current, newQty: Math.max(0, (material?.detailQty ?? 0) - employerQty), doc: '', note: '', responsible: d.responsible ?? '', due: d.dueDate }}
       preview={(v) => {
         const o = options.find((x) => x.value === v.decision)
         if (!o) return <p className="im-helper" style={{ margin: 0 }}>یکی از تصمیم‌ها را انتخاب کنید تا اثر آن اینجا نوشته شود.</p>

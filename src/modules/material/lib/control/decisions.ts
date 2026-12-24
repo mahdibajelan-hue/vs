@@ -25,14 +25,17 @@ export function decisionOptions(d: { kind: DiscrepancyKind; diffQty: number | nu
   const order: DecisionOption = { value: 'order', label: 'لازم است؛ سفارش داده شود', help: 'پیمانکار باید سفارش را ثبت یا کامل کند. با ثبت سفارش، مغایرت خودکار بسته می‌شود.' }
   const supply = d.kind === 'no_order' || d.kind === 'under_ordered'
   if (!canDecide) return supply ? [order, review] : [review]
+  if (d.kind === 'employer_open') return [
+    { value: 'keep', label: 'تا رسیدن کالا به همین شکل پذیرفته است', help: 'هشدار بسته می‌شود، ولی مقدار در کسری و در «کالای کارفرما» باز می‌ماند. اگر مقدار نرسیده بیشتر شود، دوباره باز می‌شود.' }, review,
+  ]
   if (d.kind === 'qty_diff' && (d.diffQty ?? 0) < 0) return [
-    { value: 'deduct', label: 'کسر کار: نیاز نیست، از پیمان کم شود', help: DEDUCT },
+    ...(contract > 0 ? [{ value: 'deduct' as const, label: 'کسر کار: نیاز نیست، از پیمان کم شود', help: DEDUCT }] : []),
     { value: 'keep', label: 'بدون کسر کار: مقدار پیمان بماند', help: 'مقدار پیمان عوض نمی‌شود و مازاد (مثلاً به‌عنوان یدکی) پذیرفته است.' },
     fixDesign('مقدار طراحی اشتباه است. با ورود ویرایش درست طراحی، مغایرت خودکار بسته می‌شود.'), review,
   ]
   if (d.kind === 'qty_diff') return [
-    { value: 'extra', label: 'اضافه کار: پیمانکار مقدار اضافه را بخرد', help: EXTRA },
-    { value: 'employer_supply', label: 'مقدار اضافه را کارفرما تأمین می‌کند', help: 'مقدار پیمان عوض نمی‌شود و خرید اضافه بر عهدهٔ پیمانکار نیست.' },
+    ...(contract > 0 || (x?.unitPrice ?? 0) > 0 ? [{ value: 'extra' as const, label: 'اضافه کار: پیمانکار مقدار اضافه را بخرد', help: EXTRA }] : []),
+    { value: 'employer_supply', label: 'مقدار اضافه را کارفرما تأمین می‌کند', help: 'مقدار پیمان عوض نمی‌شود. این مقدار خودکار به فهرست «کالای کارفرما» اضافه و تا رسیدن به کارگاه پیگیری می‌شود.' },
     fixDesign('مقدار اضافه پذیرفته نیست. با ورود ویرایش درست طراحی، مغایرت خودکار بسته می‌شود.'),
     { value: 'keep', label: 'بدون تغییر: مقدار پیمان بماند', help: 'اختلاف پذیرفته است و مقدار پیمان عوض نمی‌شود.' }, review,
   ]
@@ -40,7 +43,7 @@ export function decisionOptions(d: { kind: DiscrepancyKind; diffQty: number | nu
     { value: 'quote', label: 'پیمانکار قیمت بگیرد و پس از تأیید کارفرما بخرد', help: 'با نامه از پیمانکار قیمت خواسته می‌شود. قیمت او در «اضافه کار، کسر کار و خرید جدید» ثبت می‌شود و فقط با تأیید کارفرما، قلم با همان قیمت به پیمان اضافه می‌شود.' },
     // without a price there is nothing to buy at: then the price has to be found first
     ...((x?.unitPrice ?? 0) > 0 ? [{ value: 'extra' as const, label: 'پیمانکار با قیمت ثبت‌شدهٔ قلم بخرد', help: EXTRA }] : []),
-    { value: 'employer_supply', label: 'تأیید شد، کارفرما تأمین می‌کند', help: 'قلم لازم است ولی به پیمان اضافه نمی‌شود.' },
+    { value: 'employer_supply', label: 'تأیید شد، کارفرما تأمین می‌کند', help: 'قلم به پیمان اضافه نمی‌شود. خودکار به فهرست «کالای کارفرما» می‌رود و تا رسیدن به کارگاه پیگیری می‌شود.' },
     { value: 'reject', label: 'تأمین نشود: قلم پذیرفته نیست', help: 'این قلم خرید و پرداخت نمی‌شود. تا در طراحی بماند جزو نیاز شمرده می‌شود، پس طراحی هم باید اصلاح شود.' }, review,
   ]
   if (supply) return [

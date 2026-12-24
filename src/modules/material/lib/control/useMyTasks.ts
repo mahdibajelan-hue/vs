@@ -32,7 +32,8 @@ export function useMyTasks(model: MaterialModel, projectId: string | null): MyTa
       changes: cs.changes.filter((c) => c.masterProjectId === projectId), changeLabel: (c) => `${CHANGE_FIELD_LABEL_FA[c.field]} — ${mat.get(c.materialId)?.description ?? ''}`,
       quotes: waitingQuotes(cs.quotes, model.discrepancies), quoteLabel: (q) => `قیمت خرید جدید — ${mat.get(q.materialId)?.description ?? ''}`,
       txns: cs.txns.filter((t) => t.masterProjectId === projectId), txnLabel: (t) => `${TXN_KIND_LABEL_FA[t.kind]} ${mat.get(t.materialId)?.description ?? ''}`,
+      tests: cs.employerTests.filter((t) => t.masterProjectId === projectId), inspections: cs.inspections.filter((i) => i.masterProjectId === projectId),
       requisitions: reqs, signers: cs.reqSigners.filter((s) => reqIds.has(s.requisitionId)), records,
     })
-  }, [model, cs.stageDefs, cs.changes, cs.quotes, cs.txns, cs.requisitions, cs.reqSigners, cs.links, cs.linkTargets, cs.roles, cs.settings, projectId, uid]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [model, cs.stageDefs, cs.changes, cs.quotes, cs.txns, cs.requisitions, cs.reqSigners, cs.employerTests, cs.inspections, cs.links, cs.linkTargets, cs.roles, cs.settings, projectId, uid]) // eslint-disable-line react-hooks/exhaustive-deps
 }

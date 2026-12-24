@@ -7,7 +7,8 @@ import { useLookupOptions } from '../../lib/control/lookups'
 import { openQuantities, overReceipt } from '../../lib/control/receiving'
 import { Chip, DataTable, KpiCard, fmtD, type Col } from '../../../finance/components/fn'
 import { FormModal } from '../../../finance/components/FormModal'
-import { AttachmentLink } from '../../../finance/components/AttachmentField'
+import { DocFiles, DocLinks, type DocFile } from '../../components/control/DocFiles'
+import { SOURCE_FA, type EmployerRow } from '../../lib/control/employer'
 import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { todayTehran } from '../../../../lib/today'
@@ -34,10 +35,10 @@ export function ReceivingPage({ projectId }: { projectId: string }) {
   const expiring = lines.filter((l) => l.expiresOn && l.expiresOn <= soon && l.inspectionStatus !== 'rejected' && (m.positions.get(l.materialId)?.onHand ?? 0) > 0)
   const cols: Col<WarehouseLine>[] = [
     { key: 'd', label: 'رسید', render: (l) => { const r = recById.get(l.receiptId); const po = r?.poId && ms.purchaseOrders.find((p) => p.id === r.poId)?.poNumber, sh = r?.shipmentId && ms.shipments.find((s) => s.id === r.shipmentId)?.shipmentNumber; return <>{r?.receiptNumber}<span className="sub">{fmtD(r?.receiptDate)}{r?.warehouseLocation ? ` · ${r.warehouseLocation}` : ''}</span>{(po || sh) && <span className="sub">{sh ? `محموله ${sh}` : `سفارش ${po}`}</span>}</> } },
-    { key: 'm', label: 'قلم', render: (l) => <><span className="strong">{byId.get(l.materialId)?.description ?? '—'}</span>{(l.heatNo || l.certNo) && <span className="sub fn-code">{[l.heatNo && `Heat ${l.heatNo}`, l.certNo && `Cert ${l.certNo}`].filter(Boolean).join(' · ')}</span>}{l.expiresOn && <span className="sub" style={{ color: l.expiresOn <= soon ? 'var(--im-coral)' : undefined }}>{l.expiresOn < m.today ? 'منقضی‌شده در' : 'انقضا'} {fmtD(l.expiresOn)}</span>}</> },
+    { key: 'm', label: 'قلم', render: (l) => <><span className="strong">{byId.get(l.materialId)?.description ?? '—'}</span>{l.employerItemId && <span className="sub">کالای کارفرما؛ مشمول پرداخت به پیمانکار نیست</span>}{(l.heatNo || l.certNo) && <span className="sub fn-code">{[l.heatNo && `Heat ${l.heatNo}`, l.certNo && `Cert ${l.certNo}`].filter(Boolean).join(' · ')}</span>}{l.expiresOn && <span className="sub" style={{ color: l.expiresOn <= soon ? 'var(--im-coral)' : undefined }}>{l.expiresOn < m.today ? 'منقضی‌شده در' : 'انقضا'} {fmtD(l.expiresOn)}</span>}</> },
     { key: 'q', label: 'مقدار', num: true, render: (l) => qtyText(l.quantityReceived, byId.get(l.materialId)?.unit ?? '') },
     { key: 'c', label: 'وضعیت کالا', render: (l) => WAREHOUSE_LINE_CONDITION_LABEL_FA[l.condition] },
-    { key: 'i', label: 'بازرسی ورودی', render: (l) => l.condition !== 'ok' ? '—' : <><Chip tone={l.inspectionStatus === 'accepted' ? 'good' : l.inspectionStatus === 'rejected' ? 'bad' : 'warn'}>{INSPECTION_STATUS_LABEL_FA[l.inspectionStatus]}</Chip>{l.inspectNote && <span className="sub">{l.inspectNote}</span>}{l.inspectReport && <AttachmentLink path={l.inspectReport} />}</> },
+    { key: 'i', label: 'بازرسی ورودی', render: (l) => l.condition !== 'ok' ? '—' : <><Chip tone={l.inspectionStatus === 'accepted' ? 'good' : l.inspectionStatus === 'rejected' ? 'bad' : 'warn'}>{INSPECTION_STATUS_LABEL_FA[l.inspectionStatus]}</Chip>{l.inspectNote && <span className="sub">{l.inspectNote}</span>}{l.inspectReport && <DocLinks files={[{ path: l.inspectReport, name: 'گزارش بازرسی' }]} />}</> },
     { key: 'a', label: '', render: (l) => canInspect && waits(l) ? <button className="im-btn im-btn-primary im-btn-sm" onClick={() => setInspect(l)}><ClipboardCheck size={13} /> ثبت بازرسی</button> : null },
   ]
   return (
@@ -52,13 +53,14 @@ export function ReceivingPage({ projectId }: { projectId: string }) {
       <DataTable cols={cols} rows={[...pending, ...lines.filter((l) => !waits(l))]} rowKey={(l) => l.id} empty="رسیدی ثبت نشده است." />
       <MrsSection projectId={projectId} receipts={receipts} lines={lines} byId={byId} />
       {form && <ReceiptForm model={m} byId={byId} projectId={projectId} onClose={() => setForm(false)} />}
-      {inspect && <InspectForm line={inspect} material={byId.get(inspect.materialId)} onClose={() => setInspect(null)} />}
+      {inspect && <InspectForm projectId={projectId} line={inspect} material={byId.get(inspect.materialId)} onClose={() => setInspect(null)} />}
     </div>
   )
 }
 
-function InspectForm({ line: l, material: x, onClose }: { line: WarehouseLine; material?: Material; onClose: () => void }) {
+function InspectForm({ projectId, line: l, material: x, onClose }: { projectId: string; line: WarehouseLine; material?: Material; onClose: () => void }) {
   const inspect = useMaterialControlStore((s) => s.inspect), reload = useMaterialStore((s) => s.fetchAll)
+  const [files, setFiles] = useState<DocFile[]>([])
   const needsWhy = (v: Record<string, unknown>) => v.status !== 'accepted' || Number(v.qty) < l.quantityReceived
   return (
     <FormModal title="بازرسی ورودی" subtitle={`${x?.description ?? ''} · ${qtyText(l.quantityReceived, x?.unit ?? '')}`} submitLabel="ثبت نتیجه" onClose={onClose}
@@ -67,19 +69,19 @@ function InspectForm({ line: l, material: x, onClose }: { line: WarehouseLine; m
         { key: 'qty', label: `مقدار سالم (${x?.unit ?? ''})`, kind: 'num', show: (v) => v.status === 'accepted', hint: 'اگر کمتر از کل باشد، باقی‌مانده جداگانه «مردود» ثبت می‌شود' },
         { key: 'why', label: 'علت', kind: 'area', required: true, span: 2, show: needsWhy },
         { key: 'note', label: 'توضیح', kind: 'text', span: 2, show: (v) => !needsWhy(v) },
-        { key: 'report', label: 'گزارش یا عکس بازرسی', kind: 'file', folder: 'material-inspection', span: 2 },
       ]}
-      initial={{ status: 'accepted', qty: l.quantityReceived, why: '', note: '', report: '' }}
+      extra={<div className="im-field"><label>گزارش یا عکس بازرسی</label><DocFiles projectId={projectId} files={files} onChange={setFiles} single /></div>}
+      initial={{ status: 'accepted', qty: l.quantityReceived, why: '', note: '' }}
       onSubmit={async (v) => {
         const status = v.status as 'accepted' | 'quarantine' | 'rejected', qty = Number(v.qty)
-        if (!await inspect(l.id, { status, accepted: status === 'accepted' && qty !== l.quantityReceived ? qty : undefined, note: String((needsWhy(v) ? v.why : v.note) ?? ''), report: String(v.report ?? '') })) return false
+        if (!await inspect(l.id, { status, accepted: status === 'accepted' && qty !== l.quantityReceived ? qty : undefined, note: String((needsWhy(v) ? v.why : v.note) ?? ''), report: files[0]?.path ?? '' })) return false
         await reload()
       }} />
   )
 }
 
-interface FormLine { id: string; qty: number; cond: WarehouseLineCondition; heat: string; cert: string; exp: string }
-const blank = (id = '', qty = 0): FormLine => ({ id, qty, cond: 'ok', heat: '', cert: '', exp: '' })
+interface FormLine { id: string; /** row of the employer's list; empty: bought by the contractor */ emp: string; qty: number; cond: WarehouseLineCondition; heat: string; cert: string; exp: string }
+const blank = (id = '', qty = 0, emp = ''): FormLine => ({ id, emp, qty, cond: 'ok', heat: '', cert: '', exp: '' })
 
 function ReceiptForm({ model: m, byId, projectId, onClose }: { model: MaterialModel; byId: Map<string, Material>; projectId: string; onClose: () => void }) {
   const ms = useMaterialStore()
@@ -93,17 +95,26 @@ function ReceiptForm({ model: m, byId, projectId, onClose }: { model: MaterialMo
   const whOpts = useLookupOptions(projectId, 'warehouse')
   const orders = m.data.purchaseOrders.filter((p) => ['issued', 'active', 'completed'].includes(p.status))
   const ships = ms.shipments.filter((s) => s.masterProjectId === projectId)
+  const employerOf = useMemo(() => { const out = new Map<string, EmployerRow[]>(); for (const r of m.employer) out.set(r.item.materialId, [...(out.get(r.item.materialId) ?? []), r]); return out }, [m.employer])
+  const giving = m.employer.filter((r) => r.onWay + r.shippable > 0)
   const pickSource = (v: string) => {
     setSrc(v)
     const [kind, id] = v.split(':')
+    if (v === 'employer') return setLines(giving.length ? giving.map((r) => blank(r.item.materialId, r.onWay || r.shippable, r.item.id)) : [blank()])
     if (!id) return
     const mine = new Set(ms.warehouseReceipts.filter((r) => (kind === 'po' ? r.poId : r.shipmentId) === id).map((r) => r.id))
-    const planned = kind === 'po' ? m.data.poLines.filter((l) => l.poId === id).map((l) => ({ materialId: l.materialId, qty: l.quantityOrdered })) : m.data.shipmentLines.filter((l) => l.shipmentId === id).map((l) => ({ materialId: l.materialId, qty: l.quantityShipped }))
-    const rows = openQuantities(planned, m.data.warehouseLines.filter((l) => mine.has(l.receiptId)), m.positions)
-    setLines(rows.length ? rows.map((r) => blank(r.materialId, r.qty)) : [blank()])
+    const planned = kind === 'po' ? m.data.poLines.filter((l) => l.poId === id).map((l) => ({ materialId: l.materialId, qty: l.quantityOrdered })) : m.data.shipmentLines.filter((l) => l.shipmentId === id && !l.employerItemId).map((l) => ({ materialId: l.materialId, qty: l.quantityShipped }))
+    const rows = openQuantities(planned, m.data.warehouseLines.filter((l) => mine.has(l.receiptId) && !l.employerItemId), m.positions).map((r) => blank(r.materialId, r.qty))
+    // goods of the employer in the same shipment keep their own line
+    if (kind === 'ship') for (const e of m.employer) {
+      const sent = m.data.shipmentLines.filter((l) => l.shipmentId === id && l.employerItemId === e.item.id).reduce((a, l) => a + l.quantityShipped, 0)
+      const got = m.data.warehouseLines.filter((l) => mine.has(l.receiptId) && l.employerItemId === e.item.id && l.condition !== 'shortage').reduce((a, l) => a + l.quantityReceived, 0)
+      if (sent - got > 1e-6) rows.push(blank(e.item.materialId, Math.round((sent - got) * 1e6) / 1e6, e.item.id))
+    }
+    setLines(rows.length ? rows : [blank()])
   }
   const good = lines.filter((l) => l.id && l.qty > 0)
-  const over = overReceipt(good.map((l) => ({ materialId: l.id, qty: l.qty, condition: l.cond })), m.positions)
+  const over = overReceipt(good.filter((l) => !l.emp).map((l) => ({ materialId: l.id, qty: l.qty, condition: l.cond })), m.positions)
   const valid = good.length > 0 && num.trim() && loc.trim() && (!over.length || notes.trim())
   const set = (i: number, p: Partial<FormLine>) => setLines(lines.map((x, j) => (j === i ? { ...x, ...p } : x)))
   const save = async () => {
@@ -112,7 +123,7 @@ function ReceiptForm({ model: m, byId, projectId, onClose }: { model: MaterialMo
       const [kind, id] = src.split(':')
       const rid = await ms.createWarehouseReceipt(projectId, { receiptNumber: num.trim(), receiptDate: date, warehouseLocation: loc, shipmentId: kind === 'ship' ? id : null, poId: kind === 'po' ? id : null, notes: notes.trim() })
       if (!rid) return
-      if (await ms.addWarehouseLines(rid, good.map((l) => ({ materialId: l.id, quantityReceived: l.qty, condition: l.cond, heatNo: l.heat.trim(), certNo: l.cert.trim(), expiresOn: l.exp || null })))) onClose()
+      if (await ms.addWarehouseLines(rid, good.map((l) => ({ materialId: l.id, quantityReceived: l.qty, condition: l.cond, heatNo: l.heat.trim(), certNo: l.cert.trim(), expiresOn: l.exp || null, employerItemId: l.emp || null })))) onClose()
       // no receipt without its goods
       else await ms.deleteWarehouseReceipt(rid)
     } finally { setBusy(false) }
@@ -123,6 +134,7 @@ function ReceiptForm({ model: m, byId, projectId, onClose }: { model: MaterialMo
         <div className="im-modal-head"><div className="im-modal-title">ثبت رسید کالا</div><button className="im-modal-close" onClick={onClose} aria-label="بستن">✕</button></div>
         <div className="fn-form-grid">
           <div className="im-field" style={{ gridColumn: '1 / -1' }}><label htmlFor="rf-src">این کالا از کدام محموله یا سفارش رسیده است؟</label><select id="rf-src" value={src} onChange={(e) => pickSource(e.target.value)}><option value="">بدون سند (ورود دستی اقلام)</option>
+            {giving.length > 0 && <option value="employer">کالای در تعهد کارفرما ({fa(giving.length)} ردیف)</option>}
             {ships.length > 0 && <optgroup label="محموله‌ها">{ships.map((s) => <option key={s.id} value={`ship:${s.id}`}>{s.shipmentNumber}</option>)}</optgroup>}
             {orders.length > 0 && <optgroup label="سفارش‌های خرید">{orders.map((p) => <option key={p.id} value={`po:${p.id}`}>{p.poNumber}</option>)}</optgroup>}</select><p className="im-helper">با انتخاب آن، اقلام و مانده‌ای که هنوز نرسیده خودکار پر می‌شود.</p></div>
           <div className="im-field"><label htmlFor="rf-num">شمارهٔ رسید *</label><input id="rf-num" value={num} onChange={(e) => setNum(e.target.value)} /></div>
@@ -133,7 +145,8 @@ function ReceiptForm({ model: m, byId, projectId, onClose }: { model: MaterialMo
           <table className="fn-tbl"><thead><tr><th>قلم</th><th>مقدار</th><th>وضعیت کالا</th><th>شمارهٔ ذوب (Heat)</th><th>شمارهٔ گواهی</th><th>تاریخ انقضا</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => (
               <tr key={i}>
-                <td style={{ minWidth: 230 }}><select value={l.id} onChange={(e) => set(i, { id: e.target.value })} aria-label="قلم"><option value="">قلم…</option>{m.materials.map((x) => <option key={x.id} value={x.id}>{x.materialCode} · {x.description}</option>)}</select></td>
+                <td style={{ minWidth: 230 }}><select value={l.id} onChange={(e) => set(i, { id: e.target.value, emp: '' })} aria-label="قلم"><option value="">قلم…</option>{m.materials.map((x) => <option key={x.id} value={x.id}>{x.materialCode} · {x.description}</option>)}</select>
+                  {(employerOf.get(l.id) ?? []).length > 0 && <select value={l.emp} onChange={(e) => set(i, { emp: e.target.value })} aria-label="تأمین‌کننده" style={{ marginTop: 4 }}><option value="">خرید پیمانکار</option>{employerOf.get(l.id)!.map((r) => <option key={r.item.id} value={r.item.id}>کالای کارفرما · {r.item.place || SOURCE_FA[r.item.source]} ({fa(r.onWay || r.shippable, 2)})</option>)}</select>}</td>
                 <td style={{ minWidth: 90 }}><DecInput placeholder="مقدار" value={l.qty} onValue={(n) => set(i, { qty: n })} label="مقدار" /><span className="sub">{byId.get(l.id)?.unit}</span></td>
                 <td style={{ minWidth: 110 }}><select value={l.cond} onChange={(e) => set(i, { cond: e.target.value as WarehouseLineCondition })} aria-label="وضعیت">{Object.entries(WAREHOUSE_LINE_CONDITION_LABEL_FA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
                 <td><input dir="ltr" value={l.heat} onChange={(e) => set(i, { heat: e.target.value })} aria-label="شمارهٔ ذوب" /></td>

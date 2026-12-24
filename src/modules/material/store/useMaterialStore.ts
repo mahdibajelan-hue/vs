@@ -116,7 +116,7 @@ interface MaterialState {
   createShipment: (masterProjectId: string, data: Partial<Shipment>) => Promise<string | null>
   updateShipment: (id: string, data: Partial<Shipment>) => Promise<void>
   deleteShipment: (id: string) => Promise<void>
-  addShipmentLine: (shipmentId: string, materialId: string, quantityShipped: number) => Promise<void>
+  addShipmentLine: (shipmentId: string, materialId: string, quantityShipped: number, employerItemId?: string | null) => Promise<void>
   deleteShipmentLine: (id: string) => Promise<void>
 
   createWarehouseReceipt: (masterProjectId: string, data: Partial<WarehouseReceipt>) => Promise<string | null>
@@ -369,8 +369,8 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
     if (reportError('حذف محموله', error)) return
     set((s) => ({ shipments: s.shipments.filter((sh) => sh.id !== id) }))
   },
-  addShipmentLine: async (shipmentId, materialId, quantityShipped) => {
-    const { error } = await supabase.from('mtl_shipment_lines').insert(shipmentLineToRow(shipmentId, materialId, quantityShipped))
+  addShipmentLine: async (shipmentId, materialId, quantityShipped, employerItemId) => {
+    const { error } = await supabase.from('mtl_shipment_lines').insert(shipmentLineToRow(shipmentId, materialId, quantityShipped, employerItemId))
     if (reportError('افزودن قلم محموله', error)) return
     await get().fetchAll()
   },

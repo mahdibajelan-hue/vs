@@ -279,6 +279,8 @@ export interface ShipmentLine {
   shipmentId: string
   materialId: string
   quantityShipped: number
+  /** goods the employer supplies: the row of its list */
+  employerItemId?: string | null
 }
 
 export interface WarehouseReceipt {
@@ -317,6 +319,8 @@ export interface WarehouseLine {
   /** reason or remark of the entry inspection, and its report file */
   inspectNote?: string
   inspectReport?: string
+  /** goods the employer supplies: the row of its list. Never payable to the contractor. */
+  employerItemId?: string | null
 }
 
 export type InspectionStatus = 'pending' | 'accepted' | 'quarantine' | 'rejected'
@@ -382,10 +386,10 @@ export const TXN_KIND_LABEL_FA: Record<TxnKind, string> = { transfer: 'انتق�
 export interface MtlTxn { id: string; masterProjectId: string; materialId: string; kind: TxnKind; qty: number; adjustSign: 1 | -1 | null; txnDate: string; fromLoc: string; toLoc: string; facility: string; front: string; allocationId: string | null; workOp: string; activityQty: number | null; activityUnit: string; contractorOrgId: string | null; docRef: string; status: 'pending' | 'posted' | 'voided'; voidReason: string; notes: string; isDemo: boolean; createdBy: string | null; createdAt: string; approvedBy: string | null }
 export interface MtlNorm { id: string; masterProjectId: string; materialId: string | null; groupId: string | null; workOp: string; perUnit: string; qtyPerUnit: number; notes: string }
 
-export type DiscrepancyKind = 'not_in_contract' | 'qty_diff' | 'no_order' | 'under_ordered' | 'delay_risk' | 'unallocated' | 'spec_mismatch' | 'unit_mismatch' | 'code_mismatch' | 'location_mismatch' | 'manual'
+export type DiscrepancyKind = 'not_in_contract' | 'qty_diff' | 'no_order' | 'under_ordered' | 'delay_risk' | 'unallocated' | 'spec_mismatch' | 'unit_mismatch' | 'code_mismatch' | 'location_mismatch' | 'manual' | 'employer_open'
 export const DISCREPANCY_KIND_LABEL_FA: Record<DiscrepancyKind, string> = {
   not_in_contract: 'خارج از MTO پیمان', qty_diff: 'اختلاف مقدار پیمان و طراحی', no_order: 'فاقد سفارش خرید', under_ordered: 'سفارش کمتر از نیاز', delay_risk: 'احتمال تأخیر تأمین',
-  unallocated: 'تأمین‌شده بدون تخصیص', spec_mismatch: 'مغایرت مشخصات فنی', unit_mismatch: 'مغایرت واحد', code_mismatch: 'مغایرت کد کالا', location_mismatch: 'مغایرت محل مصرف', manual: 'ثبت دستی',
+  unallocated: 'تأمین‌شده بدون تخصیص', spec_mismatch: 'مغایرت مشخصات فنی', unit_mismatch: 'مغایرت واحد', code_mismatch: 'مغایرت کد کالا', location_mismatch: 'مغایرت محل مصرف', manual: 'ثبت دستی', employer_open: 'کالای کارفرما به کارگاه نرسیده',
 }
 export type DiscrepancyStatus = 'open' | 'in_review' | 'resolved' | 'accepted' | 'rejected' | 'escalated' | 'cleared'
 export const DISCREPANCY_STATUS_LABEL_FA: Record<DiscrepancyStatus, string> = { open: 'باز', in_review: 'در بررسی', resolved: 'برطرف‌شده', accepted: 'پذیرفته‌شده', rejected: 'ردشده', escalated: 'ارجاع‌شده', cleared: 'خودکار برطرف‌شده' }
@@ -400,6 +404,32 @@ export interface MtlLetter { id: string; masterProjectId: string; kind: LetterKi
 /** the contractor's price (rial) for goods outside the contract */
 export interface MtlQuote { id: string; masterProjectId: string; discrepancyId: string; materialId: string; qty: number; unitPrice: number; supplier: string; letterNo: string; note: string; filePath: string | null; fileName: string | null; status: 'submitted' | 'approved' | 'rejected'; submittedBy: string | null; submittedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string }
 export interface MtlDiscrepancy { id: string; masterProjectId: string; materialId: string | null; packageId: string | null; kind: DiscrepancyKind; source: 'auto' | 'manual'; fingerprint: string; diffQty: number | null; probableCause: string; usageLocation: string; impact: string; responsible: string | null; dueDate: string | null; status: DiscrepancyStatus; decision: DiscrepancyDecision | null; changeId: string | null; resolution: string; decidedBy: string | null; decidedAt: string | null; detectedAt: string }
+
+type MtlFile = { path: string; name: string }
+/** goods the employer supplies, from its stores or by buying them; they are added to the contractor's quantity */
+export interface EmployerItem { id: string; masterProjectId: string; materialId: string; lineNo: string; qty: number; source: 'store' | 'purchase'; place: string; deliveryDate: string | null; testNeed: 'unknown' | 'none' | 'required'; testNote: string; clearedQty: number; note: string; fileName: string; discrepancyId: string | null; createdAt: string }
+export type TestKind = 'test' | 'overhaul' | 'repair'
+export type EmployerTestStatus = 'requested' | 'taken' | 'reported' | 'closed' | 'cancelled'
+export interface EmployerTest { id: string; masterProjectId: string; testNo: string; status: EmployerTestStatus; kinds: TestKind[]; requestedOn: string; dueOn: string | null; scope: string; attachments: MtlFile[]; workshop: string; takenOn: string | null; expectedOn: string | null; planNote: string; reportNo: string; reportOn: string | null; reportNote: string; reportFiles: MtlFile[]; /** rial */ cost: number | null; decisionNote: string; parentId: string | null; requestedBy: string | null; reportedBy: string | null; reportedAt: string | null; decidedBy: string | null; decidedAt: string | null }
+export interface EmployerTestLine { id: string; testId: string; employerItemId: string; qty: number; passed: number | null; resultNote: string; action: 'repair' | 'replace' | 'accept' | null; released: number }
+
+export type InspectionStage = 'requested' | 'returned' | 'assigned' | 'reported' | 'analysed' | 'closed' | 'cancelled'
+export type InspectionPoint = 'hold' | 'witness' | 'review' | 'surveillance' | 'final'
+export type InspectionVerdict = 'release' | 'conditional' | 'hold' | 'reinspect'
+export type InspectionPayer = 'contractor' | 'consultant' | 'employer'
+export interface InspectionItem { materialId: string | null; title: string; specs: string; qty: number; unit: string }
+export interface InspectionAnalysis { summary: string; findings: string; risks: string; advice: string; verdict: InspectionVerdict | ''; signer: string; signerTitle: string }
+/** one visit of the third-party inspector, from the request to the decision of the employer */
+export interface Inspection {
+  id: string; masterProjectId: string; reqNo: string; status: InspectionStage; parentId: string | null; poId: string | null
+  items: InspectionItem[]; itpRef: string; itpClause: string; point: InspectionPoint; scope: string; manufacturer: string; place: string; contact: string; wantedOn: string | null; wantedTime: string; wantedDays: number; standards: string; readyNote: string; attachments: MtlFile[]; requestedBy: string | null; requestedAt: string
+  agency: string; agreedOn: string | null; inspector: string; callNote: string; payer: InspectionPayer
+  reportNo: string; visitedOn: string | null; reportOn: string | null; result: 'accepted' | 'conditional' | 'rejected' | 'not_done' | null; reportNote: string; reportFiles: MtlFile[]
+  analysis: InspectionAnalysis; analysisNo: string; analysisOn: string | null; analysisFile: string | null; analysedBy: string | null
+  decision: InspectionVerdict | null; decisionNote: string; decidedBy: string | null; decidedAt: string | null
+  manDays: number | null; dayRate: number | null; expenses: number | null; invoiceNo: string; paidOn: string | null
+  log: { at: string; by: string | null; step: string; note: string }[]
+}
 
 export interface MtlLink { id: string; masterProjectId: string; sourceType: 'material' | 'package' | 'discrepancy' | 'project' | 'risk'; sourceId: string | null; targetType: 'risk' | 'issue'; targetId: string; rel: 'raised' | 'attached' | 'realized'; label: string; createdAt: string }
 export type MtlRole = 'contractor' | 'consultant' | 'employer' | 'storekeeper' | 'controller' | 'inspector' | 'manager'

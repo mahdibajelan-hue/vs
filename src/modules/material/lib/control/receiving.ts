@@ -4,8 +4,9 @@ import type { Position } from './model'
 type Planned = { materialId: string; qty: number }
 const sumBy = (rows: Planned[]) => rows.reduce((m, r) => m.set(r.materialId, (m.get(r.materialId) ?? 0) + r.qty), new Map<string, number>())
 
-type Arrived = Pick<Position, 'ordered' | 'received' | 'shortReceived' | 'rejected'>
-const arrived = (p: Arrived) => p.received - p.shortReceived - p.rejected
+type Arrived = Pick<Position, 'ordered' | 'received' | 'shortReceived' | 'rejected'> & Partial<Pick<Position, 'orderArrived'>>
+/** against the order only: goods of the employer are received against its own list */
+const arrived = (p: Arrived) => p.orderArrived ?? p.received - p.shortReceived - p.rejected
 
 /**
  * What of an order or a shipment has not come yet: its lines less everything its earlier receipts brought (goods noted as short never came).

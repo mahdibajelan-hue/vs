@@ -34,7 +34,7 @@ export function BankPage({ projectId, onGo }: { projectId: string; onGo: (t: Mat
   const stationsList = useMemo(() => [...new Set(m.materials.flatMap(stationsOf))].sort(), [m.materials])
   const flags = (x: Material) => {
     const p = m.positions.get(x.id)!
-    return { noOrder: p.requiredQty > 0 && p.ordered === 0, under: p.ordered > 0 && p.ordered < p.requiredQty, short: p.uncoveredGap > 0, disc: (discByMat.get(x.id) ?? 0) > 0, excess: p.excess > 0, outside: !(x.contractQty && x.contractQty > 0) && !!x.detailQty, done: p.requiredQty > 0 && p.received >= p.requiredQty, gaps: dataGaps(x).length > 0 }
+    return { noOrder: p.contractorRequired > 0 && p.ordered === 0, under: p.ordered > 0 && p.orderGap > 0, short: p.uncoveredGap > 0, disc: (discByMat.get(x.id) ?? 0) > 0, excess: p.excess > 0, outside: !(x.contractQty && x.contractQty > 0) && !p.employerQty && !!x.detailQty, done: p.requiredQty > 0 && p.received >= p.requiredQty, gaps: dataGaps(x).length > 0 }
   }
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase()
@@ -56,7 +56,7 @@ export function BankPage({ projectId, onGo }: { projectId: string; onGo: (t: Mat
     { key: 's', label: 'وضعیت', render: (x) => { const f = flags(x); return <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>{f.outside && <Chip tone="warn">خارج از پیمان</Chip>}{f.noOrder && <Chip tone="bad">بدون سفارش</Chip>}{f.under && <Chip tone="warn">ناقص</Chip>}{f.disc && !f.outside && <Chip tone="warn">مغایرت</Chip>}{f.done && <Chip tone="good">تحویل کامل</Chip>}{f.gaps && <span title={dataGaps(x).join('، ')}><Chip>ناقص: {dataGaps(x)[0]}{dataGaps(x).length > 1 ? ` +${fa(dataGaps(x).length - 1)}` : ''}</Chip></span>}</span> } },
   ]
   const totalValue = m.materials.reduce((a, x) => a + (m.positions.get(x.id)?.baseValue ?? 0), 0)
-  const exportRows = () => writeXlsx(rows.map((x) => { const p = m.positions.get(x.id)!; return { 'کد یکتا': x.itemUid, 'ردیف پیمان': x.lineNo, 'کد': x.materialCode, 'شرح': x.description, 'گروه': m.groupById.get(x.groupId ?? '')?.title ?? '', 'مشخصات': x.spec, 'سایز': x.size, 'واحد': x.unit, 'ایستگاه': x.facility, 'بخش': x.area, 'خط': x.pipelineNo, 'ایزو': x.isometricNo, 'نقشه': x.pidNumber, 'تگ': x.tagNumber, 'جبهه': x.front, 'مقدار پیمان': p.contractQty, 'مقدار طراحی': p.detailQty ?? '', 'سفارش': p.ordered, 'تحویل': p.received, 'پذیرفته': p.accepted, 'مصرف': p.netConsumed, 'موجودی': p.onHand, 'کسری': p.uncoveredGap, 'قیمت واحد': x.unitPrice, 'ارزش': Math.round(p.baseValue), 'تاریخ نیاز': x.needDate ?? '' } }), 'بانک-متریال.xlsx', 'بانک متریال')
+  const exportRows = () => writeXlsx(rows.map((x) => { const p = m.positions.get(x.id)!; return { 'کد یکتا': x.itemUid, 'ردیف پیمان': x.lineNo, 'کد': x.materialCode, 'شرح': x.description, 'گروه': m.groupById.get(x.groupId ?? '')?.title ?? '', 'مشخصات': x.spec, 'سایز': x.size, 'واحد': x.unit, 'تعهد کارفرما': p.employerQty, 'ایستگاه': x.facility, 'بخش': x.area, 'خط': x.pipelineNo, 'ایزو': x.isometricNo, 'نقشه': x.pidNumber, 'تگ': x.tagNumber, 'جبهه': x.front, 'مقدار پیمان': p.contractQty, 'مقدار طراحی': p.detailQty ?? '', 'سفارش': p.ordered, 'تحویل': p.received, 'پذیرفته': p.accepted, 'مصرف': p.netConsumed, 'موجودی': p.onHand, 'کسری': p.uncoveredGap, 'قیمت واحد': x.unitPrice, 'ارزش': Math.round(p.baseValue), 'تاریخ نیاز': x.needDate ?? '' } }), 'بانک-متریال.xlsx', 'بانک متریال')
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="fn-kpis">

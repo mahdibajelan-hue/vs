@@ -2,6 +2,10 @@ import { friendlyErrorMessage } from '../../../../lib/friendlyError'
 
 /** Messages for the codes raised by the material-control functions and triggers. */
 export const MATERIAL_ERROR_CODES: Record<string, string> = {
+  employer_not_released: 'این کالای کارفرما تست یا اورهال لازم دارد و هنوز آزاد نشده است؛ فقط مقدار آزادشده ارسال و رسید می‌شود', employer_item_mismatch: 'این ردیفِ فهرست کارفرما برای کالای دیگری است',
+  employer_item_used: 'این ردیفِ کالای کارفرما ارسال، رسید یا درخواست تست دارد و حذف نمی‌شود', employer_qty_used: 'مقدار جدید کمتر از مقدار ارسال‌شده، رسیده یا در تست این کالاست', employer_test_open: 'این کالا درخواست تست باز دارد؛ اول آن را تمام یا لغو کنید',
+  test_incomplete: 'شماره، نوع کار، کالا و (هنگام تحویل) نام کارگاه تعمیر و تاریخ لازم است', test_no_used: 'این شمارهٔ درخواست قبلاً استفاده شده است', test_qty_invalid: 'مقدار تست با مقدار باقی‌ماندهٔ کالا یا مقدار درخواست نمی‌خواند', test_action_required: 'برای مقدار قبول‌نشده مشخص کنید تعمیر، جایگزین یا پذیرفته شود',
+  inspection_incomplete: 'فرم کامل نیست؛ فیلدهای ستاره‌دار را پر کنید', inspection_no_used: 'این شمارهٔ درخواست بازرسی قبلاً استفاده شده است',
   not_allowed: 'نقش شما اجازهٔ این کار را ندارد', separation_of_duties: 'ثبت‌کننده نمی‌تواند همان مورد را تأیید کند', reason_required: 'نوشتن علت لازم است', resolution_required: 'نوشتن نتیجهٔ تعیین تکلیف لازم است',
   evidence_required: 'مدرک یا توضیح اثبات انجام کار لازم است', stage_locked: 'مرحلهٔ ارسال‌شده یا تأییدشده تغییر نمی‌کند', stage_not_applicable: 'این مرحله برای قلم غیرقابل‌اعمال است', already_submitted: 'مرحله در انتظار تأیید است',
   nothing_new_to_submit: 'مقدار جدیدی برای ارسال نیست', qty_exceeds_item: 'مقدار انجام‌شده از مقدار قلم بیشتر است', not_awaiting_decision: 'این مرحله در انتظار تصمیم نیست', insufficient_stock: 'موجودی قابل‌مصرف کافی نیست',
