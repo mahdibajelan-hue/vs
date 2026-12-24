@@ -14,6 +14,8 @@ import {
   type MtlSettings, type MtlTxn, type MtlUnit, type MtlLookup, type PackageItem, type PatternWeight, type ProjectRole, type Requisition, type RequisitionLine, type RequisitionSigner, type StageDef, type TxnKind, type VoucherOp,
 } from '../types'
 import { todayTehran } from '../../../lib/today'
+import { fetchCurrentLines, type DesignLine } from '../lib/control/useDesign'
+import type { Place } from '../lib/control/places'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 export interface LinkTarget { id: string; kind: 'risk' | 'issue'; code: string; title: string; status: string; ownerId: string | null; dueDate: string | null; realizedAt: string | null }
@@ -88,6 +90,11 @@ interface State {
   designDecide: (revisionId: string, items: { line_id: string; state: 'open' | 'linked' | 'outside'; links?: { material_id: string; qty: number; factor: number }[] }[]) => Promise<boolean>
   designActivate: (revisionId: string) => Promise<boolean>
   designDiscard: (revisionId: string) => Promise<boolean>
+  /** the rows of the current design of one project, read by loadDesign */
+  design: { projectId: string; lines: DesignLine[] } | null
+  loadDesign: (projectId: string) => Promise<void>
+  /** completes or divides the places of design rows; quantities in the unit of the row */
+  designPlace: (projectId: string, items: { lineId: string; places: (Place & { qty: number })[] }[]) => Promise<boolean>
   decideChange: (id: string, approve: boolean, note?: string) => Promise<boolean>
   syncDiscrepancies: (projectId: string, items: Record<string, unknown>[]) => Promise<{ upserted: number; cleared: number } | null>
   decideDiscrepancy: (id: string, a: { status: string; resolution?: string; responsible?: string | null; due?: string | null; impact?: string | null }) => Promise<boolean>
@@ -124,7 +131,10 @@ interface State {
 }
 
 let lookupsPromise: Promise<void> | null = null
-const initial = { loaded: false, loading: false, coverage: EMPTY_COVERAGE as Coverage, groups: [], units: [], stageDefs: [], patterns: [], patternWeights: [], packages: [], items: [], stages: [], baselines: [], changes: [], txns: [], norms: [], discrepancies: [], links: [], linkTargets: new Map<string, LinkTarget>(), roles: [], lookups: [], weldSets: [], weldLines: [], requisitions: [], reqLines: [], reqSigners: [], settings: DEFAULT_MTL_SETTINGS, settingsVersion: 0, people: new Map<string, string>() }
+/** the project whose design rows were asked for last: a slower answer for another project is dropped */
+let designWanted = ''
+const reloadDesign = async () => { if (designWanted) await useMaterialControlStore.getState().loadDesign(designWanted) }
+const initial = { loaded: false, loading: false, coverage: EMPTY_COVERAGE as Coverage, groups: [], units: [], stageDefs: [], patterns: [], patternWeights: [], packages: [], items: [], stages: [], baselines: [], changes: [], txns: [], norms: [], discrepancies: [], links: [], linkTargets: new Map<string, LinkTarget>(), roles: [], lookups: [], weldSets: [], weldLines: [], requisitions: [], reqLines: [], reqSigners: [], settings: DEFAULT_MTL_SETTINGS, settingsVersion: 0, people: new Map<string, string>(), design: null }
 
 /** how each table reaches its project (lib/projectScope); tables not listed are shared lookups */
 const TABLES: Record<string, TableScope> = {
@@ -346,12 +356,23 @@ export const useMaterialControlStore = create<State>((set, get) => ({
   designDecide: async (revisionId, items) => {
     const { error } = await supabase.rpc('mtl_design_decide', { p_revision: revisionId, p_items: items })
     if (report('تطبیق ردیف طراحی', error)) return false
-    await useMaterialStore.getState().fetchAll(); return true
+    await Promise.all([useMaterialStore.getState().fetchAll(), reloadDesign()]); return true
   },
   designActivate: async (revisionId) => {
     const { error } = await supabase.rpc('mtl_design_activate', { p_revision: revisionId })
     if (report('نهایی کردن ویرایش طراحی', error)) return false
-    await useMaterialStore.getState().fetchAll(); return true
+    await Promise.all([useMaterialStore.getState().fetchAll(), reloadDesign()]); return true
+  },
+  loadDesign: async (projectId) => {
+    designWanted = projectId
+    // a database without the design tables simply has no design rows
+    const lines = await fetchCurrentLines(projectId).catch(() => null)
+    if (designWanted === projectId && (lines || get().design?.projectId !== projectId)) set({ design: { projectId, lines: lines ?? [] } })
+  },
+  designPlace: async (projectId, items) => {
+    const { error } = await supabase.rpc('mtl_design_place', { p_items: items.map((i) => ({ line_id: i.lineId, places: i.places.map((p) => ({ qty: p.qty, facility: p.facility, area: p.area, pipeline_no: p.pipelineNo, isometric_no: p.isometricNo, pid_number: p.pidNumber, tag_number: p.tagNumber, front: p.front, usage_location: p.usageLocation })) })) })
+    if (report('ثبت محل مصرف', error)) return false
+    await get().loadDesign(projectId); return true
   },
   designDiscard: async (revisionId) => {
     const { error } = await supabase.rpc('mtl_design_discard', { p_revision: revisionId })
@@ -524,7 +545,8 @@ export const useMaterialControlStore = create<State>((set, get) => ({
   renameLookup: async (projectId, kind, oldLabel, newLabel) => {
     const { data, error } = await supabase.rpc('mtl_lookup_rename', { p_project: projectId, p_kind: kind, p_old: oldLabel, p_new: newLabel })
     if (report('تغییر نام مورد فهرست', error)) return null
-    await Promise.all([get().fetchAll(), useMaterialStore.getState().fetchAll()]); return data as number
+    if (get().design?.lines.length) report('تغییر نام در ردیف‌های طراحی', (await supabase.rpc('mtl_design_rename_place', { p_project: projectId, p_kind: kind, p_old: oldLabel, p_new: newLabel })).error)
+    await Promise.all([get().fetchAll(), useMaterialStore.getState().fetchAll(), reloadDesign()]); return data as number
   },
 
   loadAudit: async (projectId, limit = 100) => {

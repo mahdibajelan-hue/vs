@@ -7,6 +7,7 @@ import { itemProgress } from '../../lib/control/progress'
 import { Chip, DataTable, fmtD } from '../../../finance/components/fn'
 import { CHANGE_FIELD_LABEL_FA, CRITICALITY_LABEL_FA, DETAIL_STATUS_LABEL_FA, DISCREPANCY_KIND_LABEL_FA, INSPECTION_STATUS_LABEL_FA, TXN_KIND_LABEL_FA, type AuditRow, type ItemStage } from '../../types'
 import { DemoBadge, LinkedRecords, ProgressBar, RaiseButton, bn, fa, pct, qtyText } from './common'
+import { stationsOf } from '../../lib/control/places'
 import { DesignUses } from './DesignUses'
 import { StageChain } from './StageChain'
 import { StageModal } from './StageModal'
@@ -21,6 +22,7 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
   const [tab, setTab] = useState<Tab>('id')
   const [edit, setEdit] = useState(false)
   const [change, setChange] = useState(false)
+  const [placing, setPlacing] = useState(false)
   const [pick, setPick] = useState<{ stage: ItemStage; itemId: string } | null>(null)
   const [audit, setAudit] = useState<AuditRow[] | null>(null)
   const cs = useMaterialControlStore()
@@ -28,9 +30,9 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
   const m = model.materials.find((x) => x.id === materialId)
   const p = m ? model.positions.get(m.id) : undefined
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !edit && !change && !pick) onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !edit && !change && !pick && !placing) onClose() }
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, edit, change, pick])
+  }, [onClose, edit, change, pick, placing])
   useEffect(() => { if (tab === 'history' && m && audit == null) void cs.loadAudit(m.masterProjectId, 200).then((rows) => setAudit(rows.filter((r) => r.rowId === m.id))) }, [tab, m]) // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => model.items.filter((i) => i.materialId === materialId), [model.items, materialId])
   const txns = useMemo(() => model.data.txns.filter((t) => t.materialId === materialId), [model.data.txns, materialId])
@@ -41,6 +43,9 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
   const group = m.groupId ? model.groupById.get(m.groupId) : undefined
   const projectId = m.masterProjectId
   const pr = model.priorityById.get(m.id)
+  const uses = model.uses.get(m.id) ?? []
+  // a risk or an issue belongs to one station; goods of several stations leave it to the person
+  const station = stationsOf(m).length === 1 ? m.facility : ''
   const kv = (k: string, v: React.ReactNode) => <div key={k}><span>{k}</span><b>{v || '—'}</b></div>
   const pickItem = pick ? items.find((i) => i.id === pick.itemId) : undefined
   const pickDef = pick ? cs.stageDefs.find((d) => d.key === pick.stage.stageKey) : undefined
@@ -51,7 +56,7 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
         <header>
           <div style={{ minWidth: 0 }}>
             <h2>{m.description || m.materialCode} {m.isDemo && <DemoBadge />}</h2>
-            <p className="im-helper" style={{ margin: 0 }}><span className="fn-code">{m.itemUid}</span> · {m.lineNo ? `ردیف پیمان ${m.lineNo} · ` : ''}<span className="fn-code">{m.materialCode}</span> · {group?.title ?? 'بدون گروه'} · {[m.facility, m.pipelineNo || m.tagNumber].filter(Boolean).join(' · ') || 'محل مصرف نامشخص'}</p>
+            <p className="im-helper" style={{ margin: 0 }}><span className="fn-code">{m.itemUid}</span> · {m.lineNo ? `ردیف پیمان ${m.lineNo} · ` : ''}<span className="fn-code">{m.materialCode}</span> · {group?.title ?? 'بدون گروه'} · {uses.length > 1 ? `${m.facility || 'بدون ایستگاه'} · ${fa(uses.length)} محل مصرف` : [m.facility, m.pipelineNo || m.tagNumber].filter(Boolean).join(' · ') || 'محل مصرف نامشخص'}</p>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             {cs.can(projectId, 'edit_items') && <button className="im-btn im-btn-sm" onClick={() => setEdit(true)}><Pencil size={13} /> ویرایش</button>}
@@ -66,11 +71,11 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
                 {kv('گروه کالا', group?.title)}{kv('واحد', m.unit)}{kv('مشخصات فنی', m.spec)}{kv('سایز / کلاس', [m.size, m.rating].filter(Boolean).join(' / '))}
                 {kv('MTO پیمان', qtyText(p.contractQty, m.unit))}{kv('MTO طراحی تفصیلی', p.detailQty == null ? 'ثبت نشده' : qtyText(p.detailQty, m.unit))}
                 {kv('اختلاف طراحی و پیمان', p.diffQty == null ? '—' : <span style={{ color: p.diffQty ? 'var(--im-amber)' : undefined }}>{p.diffQty > 0 ? '+' : ''}{qtyText(p.diffQty, m.unit)}</span>)}{kv('وضعیت طراحی', DETAIL_STATUS_LABEL_FA[m.detailStatus])}
-                {kv('ایستگاه', m.facility)}{kv('بخش اجرایی', m.area)}{kv('جبهه کاری', m.front)}{kv('شماره خط', m.pipelineNo)}{kv('ایزومتریک', m.isometricNo)}{kv('نقشه P&ID', [m.pidNumber, m.pidRevision].filter(Boolean).join(' Rev. '))}{kv('تگ', m.tagNumber)}{kv('محل مصرف', m.usageLocation)}
+                {uses.length === 0 && <>{kv('ایستگاه', m.facility)}{kv('بخش اجرایی', m.area)}{kv('جبهه کاری', m.front)}{kv('شماره خط', m.pipelineNo)}{kv('ایزومتریک', m.isometricNo)}{kv('نقشه P&ID', [m.pidNumber, m.pidRevision].filter(Boolean).join(' Rev. '))}{kv('تگ', m.tagNumber)}{kv('محل مصرف', m.usageLocation)}</>}
                 {kv('تاریخ نیاز', fmtD(m.needDate))}{kv('بحرانی‌بودن', CRITICALITY_LABEL_FA[m.criticality])}{kv('زمان تأمین', m.leadTimeDays ? `${fa(m.leadTimeDays)} روز` : '—')}
                 {kv('قیمت واحد', `${fa(m.unitPrice)} ${m.currency}`)}{kv('ضریب به ریال', m.fxRate !== 1 ? fa(m.fxRate, 4) : '—')}{kv('ارزش کل (میلیارد ریال)', bn(p.baseValue))}{kv('مبنای قیمت', [m.priceBasis, m.priceDate && fmtD(m.priceDate)].filter(Boolean).join(' · '))}
               </div>
-              <DesignUses materialId={m.id} unit={m.unit} />
+              <DesignUses projectId={projectId} uses={uses} unit={m.unit} onEditing={setPlacing} />
               {discs.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{discs.filter((d) => d.status !== 'cleared').map((d) => <Chip key={d.id} tone={d.status === 'open' ? 'warn' : 'neutral'}>{DISCREPANCY_KIND_LABEL_FA[d.kind]}</Chip>)}</div>}
               {pr && <div className="im-card" style={{ padding: '10px 14px' }}><b>اولویت: {fa(pr.score)}</b><div className="im-helper" style={{ margin: '2px 0 0' }}>{pr.reasons.join(' · ') || 'بدون عامل فوریت'}</div></div>}
             </>
@@ -118,8 +123,8 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
             <>
               <LinkedRecords projectId={projectId} sourceType="material" sourceIds={[m.id]} />
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <RaiseButton projectId={projectId} sources={[{ type: 'material', id: m.id }]} defaults={{ target: 'risk', title: `ریسک تأمین: ${m.description}`, description: `${m.description} (${m.materialCode}) — ${[m.facility, m.pipelineNo].filter(Boolean).join(' · ')}\nمانده نیاز: ${qtyText(p.siteGap, m.unit)}${m.needDate ? ` · تاریخ نیاز ${m.needDate}` : ''}`, severity: m.criticality === 'A' ? 'high' : 'medium', extra: { category: (m.leadTimeDays ?? 0) >= 90 ? 'proc_longlead' : 'procurement', station: m.facility, front: m.front } }} />
-                <RaiseButton projectId={projectId} sources={[{ type: 'material', id: m.id }]} defaults={{ target: 'issue', title: `مسئلهٔ تأمین: ${m.description}`, description: `${m.description} (${m.materialCode})\nکسری پوشش‌داده‌نشده: ${qtyText(p.uncoveredGap, m.unit)}${m.needDate ? ` · تاریخ نیاز ${m.needDate}` : ''}`, severity: pr?.stopRisk ? 'critical' : 'high', extra: { station: m.facility } }} />
+                <RaiseButton projectId={projectId} sources={[{ type: 'material', id: m.id }]} defaults={{ target: 'risk', title: `ریسک تأمین: ${m.description}`, description: `${m.description} (${m.materialCode}) — ${[m.facility, m.pipelineNo].filter(Boolean).join(' · ')}\nمانده نیاز: ${qtyText(p.siteGap, m.unit)}${m.needDate ? ` · تاریخ نیاز ${m.needDate}` : ''}`, severity: m.criticality === 'A' ? 'high' : 'medium', extra: { category: (m.leadTimeDays ?? 0) >= 90 ? 'proc_longlead' : 'procurement', station, front: m.front } }} />
+                <RaiseButton projectId={projectId} sources={[{ type: 'material', id: m.id }]} defaults={{ target: 'issue', title: `مسئلهٔ تأمین: ${m.description}`, description: `${m.description} (${m.materialCode})\nکسری پوشش‌داده‌نشده: ${qtyText(p.uncoveredGap, m.unit)}${m.needDate ? ` · تاریخ نیاز ${m.needDate}` : ''}`, severity: pr?.stopRisk ? 'critical' : 'high', extra: { station } }} />
               </div>
               <p className="im-helper" style={{ margin: 0 }}>ریسک و مسئله در ماژول‌های خودشان نگهداری می‌شوند و چند قلم می‌توانند به یک رکورد مشترک وصل شوند.</p>
             </>
@@ -133,7 +138,7 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
           )}
         </div>
       </aside>
-      {edit && <MaterialForm projectId={projectId} material={m} onClose={() => setEdit(false)} />}
+      {edit && <MaterialForm projectId={projectId} material={m} uses={uses} onClose={() => setEdit(false)} />}
       {change && <ChangeRequestModal material={m} onClose={() => setChange(false)} />}
       {pick && pickItem && pickDef && <StageModal projectId={projectId} stage={pick.stage} def={pickDef} item={pickItem} material={m} onClose={() => setPick(null)} />}
       {void ms}
