@@ -58,7 +58,7 @@ export const KINDS: Record<InboxKind, KindDef> = {
     A('approve', 'امضا و تأیید', 'good', 'opt', (i, x) => rpc('mtl_req_sign', { p_req: i.refId, p_decision: 'approve', p_note: x.note, p_issue: null })),
     A('reject', 'رد درخواست', 'bad', 'req', (i, x) => rpc('mtl_req_sign', { p_req: i.refId, p_decision: 'reject', p_note: x.note, p_issue: null })),
   ] },
-  discrepancy: { ...M.discrepancy, ask: 'مسئول تعیین تکلیف این مغایرت شمایید. «کسر کار» و «اضافه کار» را در کنترل متریال ← مغایرت‌ها ← تعیین تکلیف ثبت کنید؛ اینجا فقط تصمیم‌هایی است که مقدار پیمان را عوض نمی‌کنند.', actions: () => [
+  discrepancy: { ...M.discrepancy, ask: 'مسئول تعیین تکلیف این مغایرت شمایید. «کسر کار» و «اضافه کار» را در کنترل متریال ← کنترل MTO ← مغایرت‌ها ← تعیین تکلیف ثبت کنید؛ اینجا فقط تصمیم‌هایی است که مقدار پیمان را عوض نمی‌کنند.', actions: () => [
     A('resolved', 'برطرف شد', 'good', 'req', (i, x) => rpc('mtl_decide_discrepancy', { p_id: i.refId, p_status: 'resolved', p_resolution: x.note })),
     A('accepted', 'بدون تغییر، پذیرفته است', 'warn', 'req', (i, x) => rpc('mtl_decide_discrepancy', { p_id: i.refId, p_status: 'accepted', p_resolution: x.note })),
   ] },

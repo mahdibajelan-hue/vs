@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Trash2 } from 'lucide-react'
+import { Check, FileUp, Trash2 } from 'lucide-react'
 import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { useMaterialModel } from '../../lib/control/useMaterialModel'
@@ -10,6 +10,7 @@ import { compareRevisions, matchDesign, splitAcross, type Candidate, type Revisi
 import { unitFactor } from '../../lib/control/specs'
 import { REV_STATUS_FA, fetchLines, partLabel, useDesign, type DesignLine } from '../../lib/control/useDesign'
 import { placeText } from '../../lib/control/places'
+import { MtoImport } from '../../components/control/MtoImport'
 import type { Material } from '../../types'
 
 type View = 'open' | 'linked' | 'outside' | 'diff'
@@ -19,7 +20,7 @@ const titleOf = (x: Pick<DesignLine, 'description' | 'materialCode'>) => x.descr
 const subOf = (x: { materialCode: string; size: string; rating: string; spec: string }) => [x.materialCode, x.size, x.rating, x.spec].filter(Boolean).join(' · ')
 
 /** Joins the rows of a design revision to the items of the bank: what is certain is already joined, the rest is decided here once per kind of goods. */
-export function DesignMatchPage({ projectId, onCompare }: { projectId: string; onCompare: () => void }) {
+export function DesignMatchPage({ projectId, hasContract, onChanged, onCompare }: { projectId: string; hasContract: boolean; /** a file was loaded or a revision changed */ onChanged: () => void; onCompare: () => void }) {
   const m = useMaterialModel(projectId)
   const cs = useMaterialControlStore()
   // matching reads the items as the contract wrote them, without the places that came from the design
@@ -34,6 +35,7 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
   const [view, setView] = useState<View>('open')
   const [open, setOpen] = useState<Group | null>(null)
   const [busy, setBusy] = useState(false)
+  const [imp, setImp] = useState<'contract' | 'detail' | null>(null)
   const [diff, setDiff] = useState<RevisionDiff[] | null>(null)
   const byId = useMemo(() => new Map(m.materials.map((x) => [x.id, x])), [m.materials])
   const prev = rev ? head.revisions.find((r) => r.part === rev.part && r.id !== rev.id && (rev.status === 'draft' ? r.status === 'current' : r.status === 'superseded' && r.createdAt < rev.createdAt)) : undefined
@@ -58,7 +60,7 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
   const count = (s: Group['state']) => d.lines.filter((l) => l.state === s).length
   const orphans = groups.filter((g) => g.state === 'open' && g.candidates.length === 0)
   const canEdit = cs.can(projectId, 'edit_items') && !!rev && rev.status !== 'superseded'
-  const refresh = async () => { await Promise.all([head.reload(), d.reload()]) }
+  const refresh = async () => { await Promise.all([head.reload(), d.reload()]); onChanged() }
   const run = async (f: () => Promise<boolean>) => { setBusy(true); try { const ok = await f(); if (ok) await refresh(); return ok } finally { setBusy(false) } }
   const outside = (gs: Group[]) => run(() => cs.designDecide(revId!, gs.flatMap((g) => g.lines.map((l) => ({ line_id: l.id, state: 'outside' as const })))))
 
@@ -76,12 +78,16 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="mt-filters no-print">
         {head.revisions.length > 0 && <label>ویرایش طراحی <select value={revId ?? ''} onChange={(e) => setPicked(e.target.value)}>{head.revisions.map((r) => <option key={r.id} value={r.id}>{partLabel(r.part)} · Rev {r.rev} · {REV_STATUS_FA[r.status]}</option>)}</select></label>}
+        {cs.can(projectId, 'edit_items') && <>
+          <button className={`im-btn im-btn-sm${hasContract ? '' : ' im-btn-primary'}`} onClick={() => setImp('contract')}><FileUp size={14} /> ۱. بارگذاری MTO پیمان</button>
+          <button className={`im-btn im-btn-sm${hasContract && !head.revisions.length ? ' im-btn-primary' : ''}`} disabled={!hasContract} title={hasContract ? undefined : 'اول MTO پیمان را بارگذاری کنید'} onClick={() => setImp('detail')}><FileUp size={14} /> ۲. بارگذاری MTO طراحی تفصیلی</button>
+        </>}
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
           {canEdit && rev.status === 'draft' && <button className="im-btn im-btn-danger im-btn-sm" disabled={busy} onClick={() => { if (window.confirm(`پیش‌نویس ${partLabel(rev.part)} Rev ${rev.rev} و تصمیم‌های آن حذف شود؟`)) void run(() => cs.designDiscard(rev.id)) }}><Trash2 size={13} /> حذف پیش‌نویس</button>}
           {canEdit && rev.status === 'draft' && <button className="im-btn im-btn-primary im-btn-sm" disabled={busy || d.loading || count('open') > 0} title={count('open') ? 'اول همهٔ ردیف‌ها را تعیین تکلیف کنید' : undefined} onClick={() => { if (window.confirm(`مقدارهای این ویرایش در بانک متریال بنشیند؟${prev ? ` ویرایش ${prev.rev} جایگزین می‌شود.` : ''}${overlap.length ? `\n\nتوجه: ویرایش جاری «${overlap.map((r) => partLabel(r.part)).join('، ')}» هم سر جایش می‌ماند و مقدارها با هم جمع می‌شوند؛ اگر کالای یکسان در هر دو هست، دو بار شمرده می‌شود.` : ''}`)) void run(() => cs.designActivate(rev.id)).then((ok) => { if (ok) onCompare() }) }}><Check size={14} /> نهایی کردن ویرایش</button>}
         </span>
       </div>
-      {!rev ? (head.loading ? <div className="im-skeleton" style={{ height: 160 }} /> : <div className="im-card im-empty">هنوز MTO طراحی وارد نشده است. اول MTO پیمان و بعد MTO طراحی را در «پیمان در برابر طراحی» وارد کنید.</div>) : <>
+      {!rev ? (head.loading ? <div className="im-skeleton" style={{ height: 160 }} /> : <div className="im-card im-empty">{hasContract ? 'MTO پیمان وارد شده است. گام بعد: MTO طراحی تفصیلی را بارگذاری کنید تا تطبیق آغاز شود.' : 'از اینجا شروع کنید: اول MTO پیمان و بعد MTO طراحی تفصیلی را بارگذاری کنید.'}</div>) : <>
         <div className="fn-kpis">
           <KpiCard i={0} label="ردیف‌های طراحی" value={fa(d.lines.length)} sub={rev.coversAll ? 'طراحی کامل پروژه' : partLabel(rev.part)} />
           <KpiCard i={1} label="وصل‌شده به بانک" value={fa(count('linked'))} tone="good" onClick={() => setView('linked')} />
@@ -97,6 +103,7 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
           : <DataTable cols={cols} rows={groups.filter((g) => g.state === view)} rowKey={(g) => g.key} onRow={canEdit ? setOpen : undefined} empty={view === 'open' ? 'همهٔ ردیف‌ها تعیین تکلیف شده‌اند.' : 'ردیفی نیست.'} />}
         <p className="im-helper" style={{ margin: 0 }}>فقط کالایی خودکار وصل می‌شود که همهٔ مشخصاتش یکی باشد یا کد یکسان داشته باشد و مشخصاتش با هم تناقض نداشته باشد. سایز، کلاس یا ضخامت متفاوت هیچ‌وقت خودکار وصل نمی‌شود.</p>
       </>}
+      {imp && <MtoImport projectId={projectId} mode={imp} onClose={() => { setImp(null); setPicked(null); void refresh() }} onMatch={() => { setImp(null); setPicked(null); void refresh() }} />}
       {open && revId && <Decide group={open} materials={bank} byId={byId} busy={busy} onClose={() => setOpen(null)} onOutside={() => void outside([open]).then((ok) => { if (ok) setOpen(null) })}
         onLink={(targets) => { const links = splitAcross(open.lines, targets); void run(() => cs.designDecide(revId, open.lines.map((l) => ({ line_id: l.id, state: 'linked' as const, links: links.get(l.id)!.map((k) => ({ material_id: k.materialId, qty: k.qty, factor: k.factor })) })))).then((ok) => { if (ok) setOpen(null) }) }} />}
     </div>

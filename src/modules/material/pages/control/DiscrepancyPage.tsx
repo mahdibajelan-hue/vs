@@ -7,6 +7,7 @@ import { Chip, DataTable, KpiCard, Section, fmtD, type Col } from '../../../fina
 import { FormModal } from '../../../finance/components/FormModal'
 import { LinkedRecords, RaiseButton, fa } from '../../components/control/common'
 import { ItemDrawer } from '../../components/control/ItemDrawer'
+import { ChangesPanel } from '../../components/control/ChangesPanel'
 import { DECISION_LABEL_FA, contractMove, decisionOptions, decisionState, movesContract, needsReason } from '../../lib/control/decisions'
 import { DISCREPANCY_KIND_LABEL_FA, DISCREPANCY_STATUS_LABEL_FA, type DiscrepancyKind, type Material, type MtlDiscrepancy } from '../../types'
 
@@ -81,7 +82,7 @@ export function DiscrepancyPage({ projectId }: { projectId: string }) {
       </div>
       <div className="mt-filters no-print">
         <div className="mt-pills"><button className={`mt-pill${kind === '' ? ' on' : ''}`} onClick={() => setKind('')}>همه<em>{fa(openN)}</em></button>{KIND_ORDER.filter((k) => counts.get(k)).map((k) => <button key={k} className={`mt-pill${kind === k ? ' on' : ''}`} onClick={() => setKind(k)}>{DISCREPANCY_KIND_LABEL_FA[k]}<em>{fa(counts.get(k) ?? 0)}</em></button>)}
-          {(['deduct', 'extra'] as const).map((v) => { const n = m.discrepancies.filter((d) => settled(d, v)).length; return n > 0 && <button key={v} className={`mt-pill${kind === v ? ' on' : ''}`} title="تصمیم‌های ثبت‌شده؛ برای ابلاغ به پیمانکار «اکسل» بگیرید" onClick={() => setKind(v)}>{DECISION_LABEL_FA[v]}<em>{fa(n)}</em></button> })}</div>
+          {(['deduct', 'extra'] as const).map((v) => { const n = m.discrepancies.filter((d) => settled(d, v)).length; return n > 0 && <button key={v} className={`mt-pill${kind === v ? ' on' : ''}`} title="تصمیم‌های ثبت‌شده؛ نامهٔ ابلاغ در «اضافه کار، کسر کار و خرید جدید» است" onClick={() => setKind(v)}>{DECISION_LABEL_FA[v]}<em>{fa(n)}</em></button> })}</div>
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6, alignItems: 'center' }}>
           <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12 }}><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} style={{ width: 'auto' }} /> نمایش خودکار برطرف‌شده‌ها</label>
           {canSync && <button className="im-btn im-btn-sm" disabled={busy} onClick={() => void sync()}><RefreshCw size={13} /> همگام‌سازی</button>}
@@ -91,9 +92,10 @@ export function DiscrepancyPage({ projectId }: { projectId: string }) {
       {(counts.get('not_in_contract') ?? 0) > 0 && (kind === '' || kind === 'not_in_contract') && (
         <div className="im-card" style={{ padding: '12px 16px', display: 'grid', gap: 4, borderInlineStart: '3px solid var(--im-amber)' }}>
           <b style={{ fontSize: 13 }}>«خارج از MTO پیمان» یعنی چه؟</b>
-          <p className="im-helper" style={{ margin: 0 }}>این اقلام در طراحی تفصیلی یا سفارش آمده‌اند ولی در فهرست مقادیر (MTO) پیمان نیستند؛ پس تأمین و پرداخت آن‌ها پشتوانهٔ قراردادی ندارد. با «تعیین تکلیف» روشن کنید پیمانکار بخرد (<b>اضافه کار</b>)، کارفرما تأمین کند یا <b>تأمین نشود</b>. فقط <b>کارفرما یا مشاور</b> تصمیم می‌گیرد؛ دیگران می‌توانند مسئول و مهلت تعیین کنند.</p>
+          <p className="im-helper" style={{ margin: 0 }}>این اقلام در طراحی تفصیلی یا سفارش آمده‌اند ولی در فهرست مقادیر (MTO) پیمان نیستند؛ پس تأمین و پرداخت آن‌ها پشتوانهٔ قراردادی ندارد. با «تعیین تکلیف» روشن کنید پیمانکار قیمت بگیرد و پس از تأیید کارفرما بخرد (<b>خرید جدید با کشف قیمت</b>)، کارفرما تأمین کند یا <b>تأمین نشود</b>. فقط <b>کارفرما یا مشاور</b> تصمیم می‌گیرد؛ دیگران می‌توانند مسئول و مهلت تعیین کنند.</p>
         </div>
       )}
+      <ChangesPanel projectId={projectId} materials={byId} />
       <DataTable cols={cols} rows={rows} rowKey={(d) => d.id} onRow={(d) => d.materialId && setOpen(d.materialId)} empty={m.materials.length ? 'مغایرتی شناسایی نشده است.' : 'ابتدا اقلام MTO را وارد کنید.'} />
 
       <Section title="پیشنهاد ثبت ریسک و مسئله" hint="اقلام با علت یکسان در یک پیشنهاد جمع شده‌اند تا برای هر قلم رکورد جدا ساخته نشود. ریسک: ممکن است رخ دهد؛ مسئله: رخ داده است." flush>

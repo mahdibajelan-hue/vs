@@ -62,7 +62,7 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
       {empty ? (
         <div className="im-card im-empty" style={{ padding: 30 }}>
           برای این پروژه هنوز قلمی ثبت نشده است. فایل MTO پیمان را در «کنترل MTO» وارد کنید؛ پس از آن مغایرت‌ها، کسری‌ها و پیشرفت تأمین خودکار محاسبه می‌شود.
-          <div style={{ marginTop: 12 }}><button className="im-btn im-btn-primary" onClick={() => onGo('mto', 'compare')}>رفتن به کنترل MTO</button></div>
+          <div style={{ marginTop: 12 }}><button className="im-btn im-btn-primary" onClick={() => onGo('mto', 'match')}>رفتن به کنترل MTO</button></div>
         </div>
       ) : (
         <>
@@ -71,8 +71,8 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
             <KpiCard i={1} label="ارزش MTO پیمان" value={bn(v.base)} unit="میلیارد ریال" sub={`${fa(m.materials.length)} قلم`} onClick={() => onGo('bank')} />
             <KpiCard i={2} label="ارزش سفارش‌شده" value={bn(v.ordered)} unit="میلیارد ریال" sub={`${v.base ? fa((v.ordered / v.base) * 100) : '۰'}٪ از MTO پیمان`} tone={v.base && v.ordered / v.base < 0.5 ? 'warn' : 'neutral'} />
             <KpiCard i={3} label="ارزش کالای تحویل‌شده" value={bn(v.received)} unit="میلیارد ریال" sub={`${v.base ? fa((v.received / v.base) * 100) : '۰'}٪ از MTO پیمان`} tone="good" onClick={() => onGo('stock')} />
-            <KpiCard i={4} label="کسری مؤثر بر اجرا" value={fa(stopping.length)} unit="قلم" sub={stopping.length ? `${fa(m.fronts.length)} جبهه در خطر توقف` : 'بدون خطر توقف'} tone={stopping.length ? 'bad' : 'good'} onClick={() => onGo('discrepancy')} />
-            <KpiCard i={5} label="مغایرت‌های باز" value={fa(openDisc.length)} sub={`${fa(m.detected.length)} مورد با داده‌های فعلی شناسایی می‌شود`} tone={openDisc.length ? 'warn' : 'good'} onClick={() => onGo('discrepancy')} />
+            <KpiCard i={4} label="کسری مؤثر بر اجرا" value={fa(stopping.length)} unit="قلم" sub={stopping.length ? `${fa(m.fronts.length)} جبهه در خطر توقف` : 'بدون خطر توقف'} tone={stopping.length ? 'bad' : 'good'} onClick={() => onGo('mto', 'discrepancy')} />
+            <KpiCard i={5} label="مغایرت‌های باز" value={fa(openDisc.length)} sub={`${fa(m.detected.length)} مورد با داده‌های فعلی شناسایی می‌شود`} tone={openDisc.length ? 'warn' : 'good'} onClick={() => onGo('mto', 'discrepancy')} />
             <KpiCard i={6} label="ریسک و مسئلهٔ باز تأمین" value={fa(openTargets.length)} sub={`${fa(openRisks.length)} ریسک · ${fa(openIssues.length)} مسئله${overdue.length ? ` · ${fa(overdue.length)} سررسیدگذشته` : ''}`} tone={overdue.length ? 'bad' : openTargets.length ? 'warn' : 'good'} />
             <KpiCard i={7} label="موجودی قابل‌مصرف" value={bn(v.onHandV)} unit="میلیارد ریال" sub="پذیرفته‌شده و بازرسی‌شده" onClick={() => onGo('stock')} />
           </div>
@@ -133,7 +133,7 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
             </Tile>
           </div>
 
-          <Section title="اولویت اقدام" hint="امتیاز از بحرانی‌بودن، فاصلهٔ تاریخ نیاز تا زمان لازم تأمین، سهم پوشش‌داده‌نشده و ریسک‌های باز؛ وزن‌ها در تنظیمات قابل تغییر است." flush action={<button className="im-btn im-btn-sm" onClick={() => onGo('discrepancy')}>همهٔ مغایرت‌ها</button>}>
+          <Section title="اولویت اقدام" hint="امتیاز از بحرانی‌بودن، فاصلهٔ تاریخ نیاز تا زمان لازم تأمین، سهم پوشش‌داده‌نشده و ریسک‌های باز؛ وزن‌ها در تنظیمات قابل تغییر است." flush action={<button className="im-btn im-btn-sm" onClick={() => onGo('mto', 'discrepancy')}>همهٔ مغایرت‌ها</button>}>
             <DataTable rows={topItems} rowKey={(p) => p.materialId} empty="قلمی با نیاز باز نیست." cols={[
               { key: 'n', label: 'قلم', render: (p) => { const x = byId.get(p.materialId)!; return <><span className="strong">{x.description || x.materialCode}</span><span className="sub fn-code">{x.materialCode}{x.facility ? ` · ${x.facility}` : ''}</span></> } },
               { key: 'c', label: 'کسری پوشش‌داده‌نشده', num: true, render: (p) => { const q = m.positions.get(p.materialId)!; return `${fa(q.uncoveredGap, 1)} ${q.unit}` } },

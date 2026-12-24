@@ -153,7 +153,7 @@ function Audit({ projectId }: { projectId: string }) {
   const [rows, setRows] = useState<AuditRow[] | null>(null)
   const [tbl, setTbl] = useState('')
   useEffect(() => { void cs.loadAudit(projectId, 300).then(setRows) }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const names: Record<string, string> = { mtl_materials: 'اقلام', mtl_packages: 'بسته‌ها', mtl_package_items: 'اقلام بسته', mtl_item_stages: 'مراحل تأمین', mtl_changes: 'تغییرات', mtl_txns: 'تراکنش‌ها', mtl_discrepancies: 'مغایرت‌ها', mtl_baselines: 'مبنا', mtl_links: 'اتصال ریسک/مسئله', mtl_project_roles: 'نقش‌ها', mtl_warehouse_lines: 'رسید انبار', mtl_purchase_orders: 'سفارش‌ها' }
+  const names: Record<string, string> = { mtl_materials: 'اقلام', mtl_packages: 'بسته‌ها', mtl_package_items: 'اقلام بسته', mtl_item_stages: 'مراحل تأمین', mtl_changes: 'تغییرات', mtl_txns: 'تراکنش‌ها', mtl_letters: 'نامه‌ها و سوابق', mtl_quotes: 'قیمت خرید جدید', mtl_discrepancies: 'مغایرت‌ها', mtl_baselines: 'مبنا', mtl_links: 'اتصال ریسک/مسئله', mtl_project_roles: 'نقش‌ها', mtl_warehouse_lines: 'رسید انبار', mtl_purchase_orders: 'سفارش‌ها' }
   const shown = (rows ?? []).filter((r) => !tbl || r.tableName === tbl)
   return (
     <Section title="سابقهٔ فعالیت" hint="هر ثبت، ویرایش، تأیید، رد و ارجاع با زمان و کاربر نگه داشته می‌شود." flush action={<select value={tbl} onChange={(e) => setTbl(e.target.value)} aria-label="نوع رکورد" style={{ width: 'auto' }}><option value="">همه</option>{Object.entries(names).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}>
