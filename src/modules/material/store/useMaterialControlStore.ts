@@ -97,7 +97,8 @@ interface State {
   designPlace: (projectId: string, items: { lineId: string; places: (Place & { qty: number })[] }[]) => Promise<boolean>
   decideChange: (id: string, approve: boolean, note?: string) => Promise<boolean>
   syncDiscrepancies: (projectId: string, items: Record<string, unknown>[]) => Promise<{ upserted: number; cleared: number } | null>
-  decideDiscrepancy: (id: string, a: { status: string; resolution?: string; responsible?: string | null; due?: string | null; impact?: string | null }) => Promise<boolean>
+  /** a deduction or extra work also asks for the change of the contract quantity (newQty) */
+  settleDiscrepancy: (id: string, a: { decision: string; note?: string; responsible?: string | null; due?: string | null; impact?: string | null; newQty?: number | null; doc?: string }) => Promise<boolean>
   postTxn: (a: { materialId: string; kind: TxnKind; qty: number; date: string; from?: string; to?: string; facility?: string; front?: string; allocationId?: string | null; op?: string; activityQty?: number | null; activityUnit?: string; contractorId?: string | null; doc?: string; notes?: string; sign?: 1 | -1 }) => Promise<boolean>
   decideTxn: (id: string, approve: boolean, note?: string) => Promise<boolean>
   voidTxn: (id: string, reason: string) => Promise<boolean>
@@ -206,7 +207,7 @@ export const useMaterialControlStore = create<State>((set, get) => ({
       changes: ok<Row>(chg).map((r): MtlChange => ({ id: r.id, masterProjectId: r.master_project_id, materialId: r.material_id, field: r.field, oldValue: r.old_value ?? '', newValue: r.new_value ?? '', reason: r.reason ?? '', docRef: r.doc_ref ?? '', status: r.status, requestedBy: r.requested_by, requestedAt: r.requested_at, decidedBy: r.decided_by, decidedAt: r.decided_at, decisionNote: r.decision_note ?? '' })),
       txns: ok<Row>(txns).map((r): MtlTxn => ({ id: r.id, masterProjectId: r.master_project_id, materialId: r.material_id, kind: r.kind, qty: n(r.qty), adjustSign: r.adjust_sign, txnDate: r.txn_date, fromLoc: r.from_loc ?? '', toLoc: r.to_loc ?? '', facility: r.facility ?? '', front: r.front ?? '', allocationId: r.allocation_id, workOp: r.work_op ?? '', activityQty: r.activity_qty == null ? null : n(r.activity_qty), activityUnit: r.activity_unit ?? '', contractorOrgId: r.contractor_org_id, docRef: r.doc_ref ?? '', status: r.status, voidReason: r.void_reason ?? '', notes: r.notes ?? '', isDemo: !!r.is_demo, createdBy: r.created_by, createdAt: r.created_at, approvedBy: r.approved_by })),
       norms: ok<Row>(norms).map((r): MtlNorm => ({ id: r.id, masterProjectId: r.master_project_id, materialId: r.material_id, groupId: r.group_id, workOp: r.work_op ?? '', perUnit: r.per_unit ?? '', qtyPerUnit: n(r.qty_per_unit), notes: r.notes ?? '' })),
-      discrepancies: ok<Row>(disc).map((r): MtlDiscrepancy => ({ id: r.id, masterProjectId: r.master_project_id, materialId: r.material_id, packageId: r.package_id, kind: r.kind, source: r.source, fingerprint: r.fingerprint, diffQty: r.diff_qty == null ? null : n(r.diff_qty), probableCause: r.probable_cause ?? '', usageLocation: r.usage_location ?? '', impact: r.impact ?? '', responsible: r.responsible, dueDate: r.due_date, status: r.status, resolution: r.resolution ?? '', decidedBy: r.decided_by, decidedAt: r.decided_at, detectedAt: r.detected_at })),
+      discrepancies: ok<Row>(disc).map((r): MtlDiscrepancy => ({ id: r.id, masterProjectId: r.master_project_id, materialId: r.material_id, packageId: r.package_id, kind: r.kind, source: r.source, fingerprint: r.fingerprint, diffQty: r.diff_qty == null ? null : n(r.diff_qty), probableCause: r.probable_cause ?? '', usageLocation: r.usage_location ?? '', impact: r.impact ?? '', responsible: r.responsible, dueDate: r.due_date, status: r.status, decision: r.decision ?? null, changeId: r.change_id ?? null, resolution: r.resolution ?? '', decidedBy: r.decided_by, decidedAt: r.decided_at, detectedAt: r.detected_at })),
       links: linkRows.map((r): MtlLink => ({ id: r.id, masterProjectId: r.master_project_id, sourceType: r.source_type, sourceId: r.source_id, targetType: r.target_type, targetId: r.target_id, rel: r.rel, label: r.label ?? '', createdAt: r.created_at })),
       roles: ok<Row>(roles).map((r): ProjectRole => ({ id: r.id, projectId: r.project_id, userId: r.user_id, role: r.role, organizationId: r.organization_id, active: !!r.active, source: r.source === 'team' ? 'team' : 'manual' })),
       weldSets: ok<Row>(wsets).map((r): WeldSet => ({ id: r.id, masterProjectId: r.master_project_id, title: r.title, jointSize: r.joint_size ?? '', thickness: r.thickness ?? '', process: r.process ?? '', jointCount: n(r.joint_count), pipeLengthM: n(r.pipe_length_m), notes: r.notes ?? '' })),
@@ -388,8 +389,8 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     if (report('همگام‌سازی مغایرت‌ها', error)) return null
     await get().fetchAll(); return data as { upserted: number; cleared: number }
   },
-  decideDiscrepancy: async (id, a) => {
-    const { error } = await supabase.rpc('mtl_decide_discrepancy', { p_id: id, p_status: a.status, p_resolution: a.resolution ?? '', p_responsible: a.responsible ?? null, p_due: a.due ?? null, p_impact: a.impact ?? null })
+  settleDiscrepancy: async (id, a) => {
+    const { error } = await supabase.rpc('mtl_settle_discrepancy', { p_id: id, p_decision: a.decision, p_note: a.note ?? '', p_responsible: a.responsible ?? null, p_due: a.due ?? null, p_impact: a.impact ?? null, p_new_qty: a.newQty ?? null, p_doc: a.doc ?? '' })
     if (report('تعیین تکلیف مغایرت', error)) return false
     await get().fetchAll(); return true
   },

@@ -14,6 +14,7 @@ import { ProgressBar, bn, fa, pct } from '../../components/control/common'
 import { ReportPack, PACKS, type PackId } from './ReportPacks'
 import { ItemDrawer } from '../../components/control/ItemDrawer'
 import { FrontReadinessReport } from '../../components/control/FrontReadiness'
+import { decisionState } from '../../lib/control/decisions'
 import { CHANGE_FIELD_LABEL_FA, DISCREPANCY_KIND_LABEL_FA, DISCREPANCY_STATUS_LABEL_FA, INSPECTION_STATUS_LABEL_FA, STAGE_STATUS_LABEL_FA, type Material } from '../../types'
 
 type RId = `pack_${PackId}` | 'readiness' | 'overview' | 'station' | 'mto' | 'outside' | 'noorder' | 'shortage' | 'packages' | 'progress' | 'inbound' | 'receiving' | 'consumables' | 'norms' | 'balance' | 'surplus' | 'contractor' | 'history'
@@ -179,7 +180,7 @@ export function ReportsPage({ projectId }: { projectId: string }) {
       case 'history': {
         const rows = [
           ...cs.changes.filter((c) => c.masterProjectId === projectId).map((c) => ({ id: `c${c.id}`, at: c.requestedAt, kind: 'تغییر', text: `${CHANGE_FIELD_LABEL_FA[c.field]}: ${c.oldValue || '—'} ← ${c.newValue || '—'} (${c.reason})`, status: c.status === 'approved' ? 'تأیید شد' : c.status === 'rejected' ? 'رد شد' : 'در انتظار', by: c.decidedBy ?? c.requestedBy })),
-          ...m.discrepancies.map((d) => ({ id: `d${d.id}`, at: d.decidedAt ?? d.detectedAt, kind: 'مغایرت', text: `${DISCREPANCY_KIND_LABEL_FA[d.kind]}${d.resolution ? ` — ${d.resolution}` : ''}`, status: DISCREPANCY_STATUS_LABEL_FA[d.status], by: d.decidedBy })),
+          ...m.discrepancies.map((d) => ({ id: `d${d.id}`, at: d.decidedAt ?? d.detectedAt, kind: 'مغایرت', text: `${DISCREPANCY_KIND_LABEL_FA[d.kind]}${d.resolution ? ` — ${d.resolution}` : ''}`, status: decisionState(d, undefined, DISCREPANCY_STATUS_LABEL_FA[d.status]).label, by: d.decidedBy })),
           ...m.stages.filter((s) => s.approvedAt).map((s) => ({ id: `s${s.id}`, at: s.approvedAt!, kind: 'تأیید مرحله', text: `${cs.stageDefs.find((d) => d.key === s.stageKey)?.title}`, status: STAGE_STATUS_LABEL_FA[s.status], by: s.approvedBy })),
         ].sort((a, b) => (a.at < b.at ? 1 : -1))
         return <Rep name="سوابق" rows={rows} rowKey={(r) => r.id} xlsx={(r) => ({ 'زمان': r.at.slice(0, 10), 'نوع': r.kind, 'شرح': r.text, 'وضعیت': r.status, 'کاربر': r.by ? cs.people.get(r.by) ?? '' : '' })} cols={[

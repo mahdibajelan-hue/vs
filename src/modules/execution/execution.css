@@ -1024,9 +1024,9 @@
 .lw-welder:active { transform: scale(.96); }
 .lw-welder em { position: absolute; top: 3px; inset-inline-start: 5px; width: 15px; height: 15px; border-radius: 99px; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 900; color: #fff; background: #d97706; }
 .lw-toast { position: fixed; z-index: 70; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(640px, calc(100vw - 24px)); padding: 10px 12px 10px 14px; border-radius: 14px; background: var(--im-panel); border: 1px solid var(--im-line); box-shadow: 0 24px 50px -20px rgba(2, 8, 23, .6); font-size: 13px; animation: lw-toast 300ms cubic-bezier(.23,1,.32,1) both; }
-.lw-toast.ok { border-color: #10b981; } .lw-toast.bad { border-color: #ef4444; }
+.lw-toast.ok { border-color: #10b981; } .lw-toast.bad { background: #b91c1c; color: #fff; border: 2px solid #fff; } .lw-toast.bad .lw-toast-x { color: #fff; }
 .lw-toast-ico { width: 26px; height: 26px; flex: none; border-radius: 99px; display: grid; place-items: center; color: #fff; }
-.lw-toast.ok .lw-toast-ico { background: #10b981; } .lw-toast.bad .lw-toast-ico { background: #ef4444; }
+.lw-toast.ok .lw-toast-ico { background: #10b981; } .lw-toast.bad .lw-toast-ico { background: rgba(0, 0, 0, .25); }
 .lw-toast-x { border: 0; background: transparent; color: var(--im-muted); cursor: pointer; padding: 4px; }
 @keyframes lw-toast { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (max-width: 760px) {
