@@ -9,7 +9,7 @@ const current = (m: Material, f: ChangeField): string => ({ contract_qty: m.cont
 export function ChangeRequestModal({ material, field, onClose }: { material: Material; field?: ChangeField; onClose: () => void }) {
   const request = useMaterialControlStore((s) => s.requestChange)
   const fields: FieldDef[] = [
-    { key: 'field', label: 'چه چیزی تغییر می‌کند؟', kind: 'select', required: true, options: (Object.keys(CHANGE_FIELD_LABEL_FA) as ChangeField[]).filter((k) => k !== 'detail_qty').map((k) => ({ value: k, label: CHANGE_FIELD_LABEL_FA[k] })), span: 2 },
+    { key: 'field', label: 'چه چیزی تغییر می‌کند؟', kind: 'select', required: true, options: (Object.keys(CHANGE_FIELD_LABEL_FA) as ChangeField[]).filter((k) => k !== 'detail_qty').map((k) => ({ value: k, label: k === 'unit_price' ? 'اصلاح قیمت پیمان (فقط اگر اشتباه وارد شده)' : CHANGE_FIELD_LABEL_FA[k] })), span: 2 },
     { key: 'num', label: 'مقدار جدید', kind: 'num', show: (v) => NUMERIC.includes(v.field as ChangeField) },
     { key: 'date', label: 'تاریخ جدید', kind: 'date', show: (v) => v.field === 'need_date' },
     { key: 'text', label: 'مقدار جدید', kind: 'text', show: (v) => !NUMERIC.includes(v.field as ChangeField) && v.field !== 'need_date' },

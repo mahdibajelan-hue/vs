@@ -11,16 +11,16 @@ type Tone = 'bad' | 'warn' | 'good' | 'neutral'
 
 /** short names: chips, filters, reports */
 export const DECISION_LABEL_FA: Record<DiscrepancyDecision, string> = {
-  review: 'در بررسی', deduct: 'کسر کار', extra: 'اضافه کار', keep: 'بدون تغییر', employer_supply: 'تأمین با کارفرما', order: 'سفارش داده شود', fix_design: 'طراحی اصلاح شود', reject: 'تأمین نشود', fixed: 'برطرف شد',
+  review: 'در بررسی', deduct: 'کسر کار', extra: 'اضافه کار', keep: 'بدون تغییر', employer_supply: 'تأمین با کارفرما', order: 'سفارش داده شود', fix_design: 'طراحی اصلاح شود', reject: 'تأمین نشود', fixed: 'برطرف شد', quote: 'خرید جدید با کشف قیمت',
 }
 
 const review: DecisionOption = { value: 'review', label: 'هنوز تصمیمی گرفته نشده؛ فقط مسئول و مهلت', help: 'مغایرت باز می‌ماند و در «کارهای من» مسئول پیگیری دیده می‌شود.' }
 const fixDesign = (help: string): DecisionOption => ({ value: 'fix_design', label: 'طراحی اصلاح شود', help })
-const DEDUCT = 'مقدار پیمان کم می‌شود. درخواست تغییر آن خودکار ثبت می‌شود و پس از تأیید شخص دیگر (کنترل MTO ← تغییرات) اعمال و قابل ابلاغ به پیمانکار است.'
-const EXTRA = 'مقدار پیمان زیاد می‌شود. درخواست تغییر آن خودکار ثبت می‌شود و پس از تأیید شخص دیگر (کنترل MTO ← تغییرات) اعمال و قابل ابلاغ به پیمانکار است.'
+const DEDUCT = 'مقدار پیمان کم می‌شود. درخواست تغییر آن خودکار ثبت می‌شود و پس از تأیید شخص دیگر در همین صفحه اعمال و قابل ابلاغ به پیمانکار است.'
+const EXTRA = 'مقدار پیمان زیاد می‌شود. درخواست تغییر آن خودکار ثبت می‌شود و پس از تأیید شخص دیگر در همین صفحه اعمال و قابل ابلاغ به پیمانکار است.'
 
 /** The decisions that make sense for this discrepancy. Someone who may not decide only names who follows it up. */
-export function decisionOptions(d: { kind: DiscrepancyKind; diffQty: number | null }, x: { contractQty: number | null; detailQty: number | null } | undefined, canDecide: boolean): DecisionOption[] {
+export function decisionOptions(d: { kind: DiscrepancyKind; diffQty: number | null }, x: { contractQty: number | null; detailQty: number | null; unitPrice?: number } | undefined, canDecide: boolean): DecisionOption[] {
   const contract = x?.contractQty ?? 0
   const order: DecisionOption = { value: 'order', label: 'لازم است؛ سفارش داده شود', help: 'پیمانکار باید سفارش را ثبت یا کامل کند. با ثبت سفارش، مغایرت خودکار بسته می‌شود.' }
   const supply = d.kind === 'no_order' || d.kind === 'under_ordered'
@@ -37,7 +37,9 @@ export function decisionOptions(d: { kind: DiscrepancyKind; diffQty: number | nu
     { value: 'keep', label: 'بدون تغییر: مقدار پیمان بماند', help: 'اختلاف پذیرفته است و مقدار پیمان عوض نمی‌شود.' }, review,
   ]
   if (d.kind === 'not_in_contract') return [
-    { value: 'extra', label: 'اضافه کار: تأیید شد، پیمانکار بخرد', help: EXTRA },
+    { value: 'quote', label: 'پیمانکار قیمت بگیرد و پس از تأیید کارفرما بخرد', help: 'با نامه از پیمانکار قیمت خواسته می‌شود. قیمت او در «اضافه کار، کسر کار و خرید جدید» ثبت می‌شود و فقط با تأیید کارفرما، قلم با همان قیمت به پیمان اضافه می‌شود.' },
+    // without a price there is nothing to buy at: then the price has to be found first
+    ...((x?.unitPrice ?? 0) > 0 ? [{ value: 'extra' as const, label: 'پیمانکار با قیمت ثبت‌شدهٔ قلم بخرد', help: EXTRA }] : []),
     { value: 'employer_supply', label: 'تأیید شد، کارفرما تأمین می‌کند', help: 'قلم لازم است ولی به پیمان اضافه نمی‌شود.' },
     { value: 'reject', label: 'تأمین نشود: قلم پذیرفته نیست', help: 'این قلم خرید و پرداخت نمی‌شود. تا در طراحی بماند جزو نیاز شمرده می‌شود، پس طراحی هم باید اصلاح شود.' }, review,
   ]
