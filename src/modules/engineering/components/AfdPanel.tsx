@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react'
-import { Ban, BadgeCheck, ExternalLink, FileUp, Loader2, Lock, ShieldAlert } from 'lucide-react'
+import { Ban, BadgeCheck, ExternalLink, FileUp, Loader2, Lock, ShieldAlert, Stamp } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useEpcStore } from '../../execution/store/useEpcStore'
-import { currentAfd, type EngDocRow } from '../../execution/epcTypes'
+import { afdTurn, currentAfd, type EngDocRow } from '../../execution/epcTypes'
 import { jalaliText } from '../../execution/lib/periods'
 import { fa } from '../../execution/components/common'
 import { W } from '../../basicdesign/words'
+import { useBdStore } from '../../basicdesign/useBdStore'
+import { afdBehind } from '../../basicdesign/validityCore'
+import { useStamps } from '../../basicdesign/stamp/stampStore'
 
 const size = (b: number) => (b >= 1048576 ? `${fa(b / 1048576, 1)} مگابایت` : `${fa(Math.max(1, Math.round(b / 1024)))} کیلوبایت`)
 const when = (iso: string) => jalaliText(iso.slice(0, 10))
@@ -16,7 +19,7 @@ const when = (iso: string) => jalaliText(iso.slice(0, 10))
  * electronic copy carrying the AFD stamp is uploaded here; only then does the document earn its full weight. Copies are
  * kept for the life of the project as the basis of detailed design — a new upload becomes the copy in force, earlier ones
  * stay in the history, and only an admin can void one (with a reason); nothing is deleted. In detailed design the same copy
- * is AFC (Approved For Construction), and progress does not wait for it.
+ * is AFC (Approved For Construction). Normally the approving side stamps the approved PDF electronically (stamp/).
  */
 export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
   const epc = useEpcStore()
@@ -38,7 +41,7 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
     setBusy(false)
     if (err) { setMsg({ ok: false, t: err }); return }
     setFile(null); setNote(''); if (input.current) input.current.value = ''
-    setMsg({ ok: true, t: doc.stream === 'basic' ? 'نسخهٔ AFD ثبت شد؛ مدرک اکنون وزن کامل می‌گیرد.' : 'نسخهٔ AFC ثبت شد.' })
+    setMsg({ ok: true, t: W('نسخهٔ AFD ثبت شد؛ مدرک اکنون وزن کامل می‌گیرد.') })
   }
   const voidIt = async (id: string) => {
     const reason = window.prompt('دلیل ابطال این نسخه (فایل حذف نمی‌شود و در تاریخچه می‌ماند):')
@@ -47,6 +50,7 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
     setMsg(err ? { ok: false, t: err } : { ok: true, t: 'نسخه باطل شد.' })
   }
 
+  const mayStamp = useBdStore((b) => b.routing.mayReceive), mark = afdTurn(doc) === 'reviewer' && (!cur || afdBehind(doc)) // the approved PDF is here: it is stamped, not sent again
   const tone = cur ? '#16a34a' : approved ? '#dc2626' : '#94a3b8'
   return (
     <section className="afd" style={{ ['--t' as string]: tone }} aria-label={W('نسخهٔ AFD')}>
@@ -54,7 +58,7 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
       <header className="afd-h">
         {cur ? <BadgeCheck size={16} /> : approved ? <ShieldAlert size={16} /> : <Lock size={16} />}
         <b>{W('نسخهٔ مهرشدهٔ AFD')}</b>
-        <span className="afd-state">{cur ? (basic ? 'بارگذاری شده — وزن کامل' : 'بارگذاری شده') : approved ? (basic ? 'لازم است — تا بارگذاری، اعتبار در حد «تأیید با ملاحظات»' : 'لازم است؛ نسخهٔ مجاز برای اجرا هنوز بارگذاری نشده') : 'پس از تأیید نهایی (Approved) بارگذاری می‌شود'}</span>
+        <span className="afd-state">{cur ? 'ثبت شده — وزن کامل' : approved ? (basic ? 'لازم است؛ تا آن زمان اعتبار در حد «تأیید با ملاحظات» است' : 'لازم است؛ تا آن زمان وزن کامل مدرک در پیشرفت نمی‌نشیند') : 'پس از تأیید نهایی (Approved) بارگذاری می‌شود'}</span>
       </header>
 
       {cur && (
@@ -66,8 +70,10 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
         </div>
       )}
 
+      {approved && mark && mayStamp && <div><button type="button" className="im-btn im-btn-primary im-btn-sm" onClick={() => useStamps.getState().show([doc.id])}><Stamp size={13} aria-hidden /> {W('درج الکترونیک مهر AFD')}</button></div>}
+      {approved && mark && !mayStamp && <p className="afd-msg">{W('مهر را رئیس مهندسی به‌صورت الکترونیکی روی همین ویرایش درج می‌کند؛ ارسال دوباره لازم نیست.')}</p>}
       {can && approved && (
-        <div className="afd-up">
+        <details open={!mark && !cur}><summary style={{ cursor: 'pointer', fontSize: 12 }}>بارگذاری نسخهٔ مهرشدهٔ دستی</summary><div className="afd-up" style={{ marginTop: 8 }}>
           <label className="ex-lab">فایل (PDF مهرشده)
             <input ref={input} type="file" accept="application/pdf,.pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
@@ -76,7 +82,7 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
           <button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!file || busy} onClick={() => void upload()}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : <FileUp size={13} />} {cur ? 'بارگذاری نسخهٔ تازه' : W('بارگذاری AFD')}
           </button>
-        </div>
+        </div></details>
       )}
       {msg && <p className="afd-msg" style={{ color: msg.ok ? '#16a34a' : '#dc2626' }}>{msg.t}</p>}
 
@@ -89,6 +95,7 @@ export function AfdPanel({ doc, can }: { doc: EngDocRow; can: boolean }) {
                 <button type="button" className="im-btn im-btn-sm" onClick={() => void open(a.filePath)} aria-label={`باز کردن ${a.fileName}`}><ExternalLink size={12} /></button>
                 <span dir="auto" className="afd-name">{a.fileName}</span>
                 <small className="sub">Rev {a.rev || '—'} · {when(a.uploadedAt)}{a.note ? ` · ${a.note}` : ''}</small>
+                {a.stamps.length > 0 && <em className="afd-tag">{a.stamps.includes('op') ? 'مهر الکترونیکی + بهره‌بردار' : 'مهر الکترونیکی'}</em>}
                 {a.id === cur?.id && <em className="afd-tag">در حال اجرا</em>}
                 {a.voidedAt && <em className="afd-tag is-void">باطل: {a.voidReason}</em>}
                 {isAdmin && !a.voidedAt && <button type="button" className="im-btn im-btn-sm im-btn-danger" onClick={() => void voidIt(a.id)}><Ban size={12} /> ابطال</button>}

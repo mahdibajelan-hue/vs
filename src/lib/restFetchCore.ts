@@ -132,7 +132,9 @@ export function createRestFetch(base: FetchFn, opts: {
     }
   }
 
-  return async function restFetch(input: RequestInfo | URL, givenInit?: RequestInit): Promise<Response> {
+  /** a server function has written to the database: the answers kept until now are old */
+  const changed = () => { generation++; memory.clear(); inflight.clear(); clearedAt = now(); opts.persist?.clear(); opts.onWrite?.() }
+  return Object.assign(async function restFetch(input: RequestInfo | URL, givenInit?: RequestInit): Promise<Response> {
     const keepFor = headerOf(givenInit, KEEP_HEADER)
     const init = keepFor ? withoutHeader(givenInit, KEEP_HEADER) : givenInit
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
@@ -174,5 +176,5 @@ export function createRestFetch(base: FetchFn, opts: {
       }
     }
     return toResponse(await p)
-  }
+  }, { changed })
 }

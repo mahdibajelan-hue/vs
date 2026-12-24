@@ -17,6 +17,7 @@ import { roundSummary, similarPairs } from './assist'
 import { ChecklistPanel } from './LibraryParts'
 import { countOf, isOfficial, STATUS } from './reviewCore'
 import { T, W } from '../words'
+import { useStamps } from '../stamp/stampStore'
 
 /** one round of review: who looks at it, how far it is, and the employer's decision that sends the comments to the designer */
 export function RoundPanel({ projectId, doc, cycle, t, roots, replies, names, today, onPick, onIssue }: { projectId: string; doc: EngDocRow; cycle: EngCycleRow; t: BdTransmittal | undefined; roots: BdComment[]; replies: Map<string, BdComment[]>; names: Map<string, string>; today: string; onPick: (c: BdComment) => void; onIssue: (text: string) => void }) {
@@ -33,7 +34,7 @@ export function RoundPanel({ projectId, doc, cycle, t, roots, replies, names, to
   const decide = async () => {
     const l = RESULT_CHOICES.find((x) => x.k === result)?.label ?? ''
     if (!window.confirm(`${l}\n${drafts.length ? W`${fa(drafts.length)} کامنت شماره می‌گیرد و همراه این وضعیت برای مشاور ارسال می‌شود.` : 'کامنت تازه‌ای ارسال نمی‌شود.'}${waiting.length ? `\n${fa(waiting.length)} کارشناس هنوز پایان بررسی را اعلام نکرده‌اند.` : ''}\nپیشرفت و صورت‌وضعیت با این وضعیت حساب می‌شود. ثبت شود؟`)) return
-    if (await run('decide', () => step('ex_bd_review', { p_id: t!.id, p_items: [{ cycle_id: cycle.id, result, on: today, due: due || null }], p_final: true }))) setResult('')
+    if (await run('decide', () => step('ex_bd_review', { p_id: t!.id, p_items: [{ cycle_id: cycle.id, result, on: today, due: due || null }], p_final: true }))) { setResult(''); if (result === 'approved' && cycle.filePath?.toLowerCase().endsWith('.pdf')) useStamps.getState().show([doc.id]) }
   }
   return (
     <div className="rv-round">
@@ -76,6 +77,7 @@ export function RoundPanel({ projectId, doc, cycle, t, roots, replies, names, to
         {k.conflicts > 0 && <Warn>دو نظر متناقض هنوز تعیین تکلیف نشده‌اند.</Warn>}
         {waiting.length > 0 && <Warn>بررسی {fa(waiting.length)} کارشناس هنوز تمام نشده است: {waiting.map((r) => r.userName).join('، ')}</Warn>}
         <label>وضعیت مدرک<select value={result} onChange={(e) => setResult(e.target.value)}><option value="">انتخاب…</option>{RESULT_CHOICES.map((x) => <option key={x.k} value={x.k} disabled={x.k === 'approved' && k.mandatoryOpen > 0}>{x.label}</option>)}</select></label>
+        {result === 'approved' && cycle.filePath && <p className="rv-mute">{W('پس از ثبت، پنجرهٔ درج مهر AFD باز می‌شود.')}</p>}
         {drafts.length > 0 && <label>مهلت پاسخ (برای کامنت‌های بی‌مهلت)<JalaliDateInput value={due} onChange={(v) => setDue(v ?? '')} /></label>}
         <button type="button" className="im-btn rv-main" disabled={!result || !!busy} onClick={() => void decide()}>{busy === 'decide' && <Loader2 size={14} className="animate-spin" />}{drafts.length ? `ثبت وضعیت و ارسال ${fa(drafts.length)} کامنت` : 'ثبت وضعیت'}</button>
       </section>}

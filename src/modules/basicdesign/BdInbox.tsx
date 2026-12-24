@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ChevronLeft, FileStack, GitMerge, ListChecks, MessageCircleQuestion, Lock, MessagesSquare, ScanEye, Receipt, Send, ShieldAlert, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, FileStack, GitMerge, ListChecks, MessageCircleQuestion, Lock, MessagesSquare, ScanEye, Receipt, Send, ShieldAlert, Stamp, type LucideIcon } from 'lucide-react'
 import { fa } from '../execution/components/common'
 import { useEpcStore } from '../execution/store/useEpcStore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -13,6 +13,9 @@ import { useFreezeStore } from './freeze/useFreezeStore'
 import './basicdesign.css'
 import { W, curStream, streamDocs } from './words'
 import { useOpinions } from './opinions/useOpinions'
+import { afdTurn, needsAfd } from '../execution/epcTypes'
+import { afdBehind } from './validityCore'
+import { useStamps } from './stamp/stampStore'
 
 interface Item { key: string; icon: LucideIcon; title: string; sub: string; bad?: boolean; go?: () => void; /** one step for several documents: each opens its own */ docs?: { id: string; no: string; n: number; bad: boolean; go: () => void }[] }
 /** «کارهای من», above the documents: what waits for the viewer's side besides the documents themselves, a line each */
@@ -57,6 +60,9 @@ export function BdInbox({ projectId, lens, today, onGo, holding = 0 }: { project
   if (judge.length) items.push({ key: 'judge', icon: ShieldAlert, title: 'ارزیابی اثر تغییر مراجع', sub: `${fa(new Set(judge.map((r) => r.docId)).size)} مدرک تأییدشده`, bad: judge.some((r) => !!r.dueOn && r.dueOn < today), go: () => onGo('validity') })
   if (nod.length) items.push({ key: 'nod', icon: ShieldAlert, title: 'تأیید ارزیابی اعتبار فنی', sub: `${fa(nod.length)} مورد`, go: () => onGo('validity') })
   if (freeze) for (const x of stages(freeze, today, uid ?? null)) if (x.count > 0) items.push({ key: `fz-${x.no}`, icon: Lock, title: `تثبیت طراحی: ${x.title}`, sub: x.line, bad: x.tone === 'bad', go: () => onGo('freeze') })
+  const bare = docs.filter((d) => (needsAfd(d) || afdBehind(d)) && afdTurn(d) === 'reviewer'), lack = docs.filter((d) => needsAfd(d) && afdTurn(d) === 'maker')
+  if (bare.length && employer && routing.mayReceive) items.push({ key: 'stamp', icon: Stamp, title: W('درج مهر AFD روی مدارک تأییدشده'), sub: `${fa(bare.length)} مدرک آمادهٔ مهر الکترونیکی`, go: () => useStamps.getState().show(bare.map((d) => d.id)) })
+  if (lack.length && designer) items.push({ key: 'copy', icon: Stamp, title: W('بارگذاری نسخهٔ مهرشدهٔ AFD'), sub: `${fa(lack.length)} مدرک تأییدشده که فایل PDF آن در سامانه نیست`, go: () => onGo('register') })
   const said = opinions.mayAnswer && employer ? opinions.list.filter((o) => o.state === 'new') : []
   if (said.length) items.push({ key: 'opinion', icon: MessageCircleQuestion, title: 'نظر کارفرما برای رسیدگی', sub: `${fa(said.length)} نظر؛ گردش مدرک منتظر آن نمی‌ماند`, docs: [...new Set(said.map((o) => o.doc_id))].flatMap((id) => { const d = docs.find((x) => x.id === id), own = said.filter((o) => o.doc_id === id), c = d?.cycles.find((x) => x.id === own[0].cycle_id); return d ? [{ id, no: d.docNo, n: own.length, bad: false, go: () => (c?.filePath ? openReview({ cycleId: c.id }) : onGo('register')) }] : [] }) })
   if (holding > 0) items.push({ key: 'hold', icon: ShieldAlert, title: 'مدارک مانع شروع یا ادامهٔ کار کارگاه', sub: `${fa(holding)} مدرک، لازم تا سه هفتهٔ آینده`, bad: true, go: () => onGo('impact') })

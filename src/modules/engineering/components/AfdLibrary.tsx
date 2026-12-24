@@ -34,7 +34,7 @@ export function AfdLibrary({ projectId }: { projectId: string }) {
           <thead><tr><th>شماره</th><th>عنوان</th><th>رشته</th><th>Rev</th><th>تاریخ مهر</th><th>بارگذاری</th><th /></tr></thead>
           <tbody>{shown.map(({ d, a }) => (
             <tr key={d.id}>
-              <td className="fn-code" dir="ltr">{d.docNo}</td><td style={{ whiteSpace: 'normal' }}>{d.title}{warn.has(d.id) && <small className="ex-bad" style={{ display: 'block', fontWeight: 700 }}>⚠ {warn.get(d.id)}</small>}</td><td>{canonDiscipline(d.discipline, d.docNo) || '—'}</td>
+              <td className="fn-code" dir="ltr">{d.docNo}</td><td style={{ whiteSpace: 'normal' }}>{d.title}{a!.stamps.includes('op') && <em className="st-op">بهره‌بردار</em>}{warn.has(d.id) && <small className="ex-bad" style={{ display: 'block', fontWeight: 700 }}>⚠ {warn.get(d.id)}</small>}</td><td>{canonDiscipline(d.discipline, d.docNo) || '—'}</td>
               <td>{a!.rev || d.rev || '—'}</td><td>{a!.stampedOn ? jalaliText(a!.stampedOn) : '—'}</td><td>{jalaliText(a!.uploadedAt.slice(0, 10))}</td>
               <td><button type="button" className="im-btn im-btn-sm" onClick={() => void open(a!.filePath)}><ExternalLink size={12} /> باز کردن</button></td>
             </tr>))}</tbody>

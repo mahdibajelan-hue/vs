@@ -15,6 +15,7 @@
 //   report {code, check, file}     the official report of a check, for whatever the asker may see (also signed out)
 //   bd_hash {freezeId}             the SHA-256 of the files of a base design freeze being prepared, read from the storage here, a
 //                                  part of them at each call (answers how many are left)
+//   stamp {projectId, docs, place}  the AFD / AFC stamp of the approving side on approved PDFs, and the operator's stamp
 //   bd_verify {freezeId, from}     reads the files of a certificate again and compares them with what was signed
 //   seal_key                       the public key of the seal (also kept in esg_settings for the verification page)
 //   pk_register_options / pk_register_verify {response, label}
@@ -37,6 +38,7 @@ import { keyKind, onPhone, signedByPhone } from './phone.ts'
 import { checkMark, fromB64, keyStream, signMark, tagBits, tagMac, toHex } from './mark.ts'
 import { CHECK_PY, ed25519Pem, guide, pem } from './dossier.ts'
 import { GRAIN, RECORD } from './hidden.ts'
+import { keepTags } from './faText.ts'
 import { AUTH, clock, jalali, KIND, modelOf, reportModel } from './models.ts'
 import { zip } from './zip.ts'
 import type { SealKeys } from './pades.ts'
@@ -160,6 +162,45 @@ Deno.serve(async (req) => {
       // the record of a check is kept only when it was made from the beginning in one go
       if (check && i >= rows.length && from === 0) await db.rpc(own('ex_bd_hash_checked'), { p_freeze: id, p_bad: bad })
       return json({ done: i, total: rows.length, left: rows.length - i, bad })
+    }
+
+    if (body.action === 'stamp') {
+      const own = (n: string) => (body.stream === 'detail' ? n.replace('ex_bd_', 'ex_dd_') : n), mark = body.stream === 'detail' ? 'AFC' : 'AFD', side = body.stream === 'detail' ? 'مشاور نظارت' : 'کارفرما', began = Date.now()
+      const project = String(body.projectId ?? ''), ids = (Array.isArray(body.docs) ? body.docs : []).map(String).slice(0, 200)
+      // the caller's own token: the plan says what waits, and whether this person may put the approval stamp
+      const { data: plan, error } = await asUser.rpc(own('ex_bd_stamp_plan'), { p_project: project, p_docs: ids })
+      if (error) return json({ error: error.message }, 403)
+      const done: string[] = [], failed: { no: string; why: string }[] = [], { stampPdf } = await import('./stamp.ts'), n01 = (v: unknown, d: number) => (Number.isFinite(Number(v)) && v !== null ? Math.min(1, Math.max(0, Number(v))) : d)
+      let left = 0
+      for (const d of plan.docs as Input[]) {
+        if (!d.need || (d.need === 'afd' && !plan.may)) { if (d.need) failed.push({ no: d.no, why: 'اجازهٔ درج مهر ندارید' }); continue }
+        if (done.length + failed.length && Date.now() - began > 20_000) { left++; continue }
+        try {
+          if (!d.pdf) throw new Error('فایل PDF ندارد')
+          let src: Uint8Array
+          if (String(d.path).startsWith('demo/')) { // the sample files of the demo project are shipped with the application
+            const b = (body.files as Record<string, string> | undefined)?.[d.id]; if (!b) throw new Error('فایل نمونه نرسیده است'); src = fromB64(b)
+          } else {
+            const { data: u2 } = await db.storage.from(d.bucket).createSignedUrl(d.path, 600), res = u2 ? await fetch(u2.signedUrl) : null
+            if (!res?.ok) throw new Error('فایل در انبارهٔ فایل خوانده نشد')
+            if (Number(res.headers.get('content-length') ?? 0) > 60 * 1024 * 1024) { await res.body?.cancel(); throw new Error('حجم فایل بیش از ۶۰ مگابایت است؛ نسخهٔ مهرشده را دستی بارگذاری کنید') }
+            src = new Uint8Array(await res.arrayBuffer())
+          }
+          const first = ((d.stamps ?? []) as Input[])[0], p0 = (d.need === 'op' && first?.place ? first.place : body.place ?? {}) as Input, place = { x: n01(p0.x, 0), y: n01(p0.y, 0), pages: p0.pages === 'first' ? 'first' as const : 'all' as const }
+          const manual = d.bucket === 'eng-afd', marks = [...(manual ? [] : ['afd' as const]), ...(d.op ? ['op' as const] : [])]
+          const when = d.need === 'op' && first?.on ? String(first.on) : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' })
+          const out = await stampPdf(src, marks.map((k2) => k2 === 'afd'
+            ? { k: k2, mark, title: mark === 'AFC' ? 'Approved For Construction' : 'Approved For Design', lines: [`${d.no}  Rev ${d.rev}`, `تأیید ${side}${d.by ? `: ${d.by}` : ''}`, `${jalali(when)} · ${keepTags(d.tr ?? '')}`] }
+            : { k: k2, mark: 'OPR', title: 'تأیید بهره‌بردار', lines: [`${d.no}  Rev ${d.rev}`, `${d.op.who || 'بهره‌بردار'}${d.op.ref ? ` · نامهٔ ${keepTags(d.op.ref)}` : ''}`, `${jalali(d.op.on)} · ${keepTags(d.op.code)}`] }), place,
+            { title: d.no, reason: `مهر ${mark} مدرک ${d.no} Rev ${d.rev}`, org: 'Farin', when: new Date(), keys: pdfKeys })
+          const safe = `${d.no}_Rev${d.rev}_${mark}`.replace(/[^\w.-]+/g, '_').slice(-100), path = `${project}/${d.id}/${Date.now()}-${safe}.pdf`
+          const up = await db.storage.from('eng-afd').upload(path, out, { contentType: 'application/pdf', upsert: false }); if (up.error) throw new Error('فایل مهرشده ذخیره نشد')
+          const { error: se } = await db.rpc(own('ex_bd_stamp_store'), { p_doc: d.id, p_cycle: d.cycle, p_user: u.user.id, p_path: path, p_name: `${safe}.pdf`, p_size: out.length, p_sha: await sha256Hex(out), p_stamps: marks.map((k2) => ({ k: k2, on: k2 === 'afd' ? when : d.op.on, place })) })
+          if (se) { await db.storage.from('eng-afd').remove([path]); throw new Error(se.message) }
+          done.push(d.id)
+        } catch (e) { console.error('esign stamp', d.no, e instanceof Error ? e.message : e); failed.push({ no: d.no, why: e instanceof Error ? e.message : 'خطا' }) }
+      }
+      return json({ done, failed, left })
     }
 
     if (body.action === 'copy') {

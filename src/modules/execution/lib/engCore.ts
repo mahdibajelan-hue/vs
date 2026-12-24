@@ -10,7 +10,7 @@ type EngRow = ReturnType<typeof useEpcStore.getState>['engDocs'][number]
 const afdOnOf = (d: EngRow): string | null => d.afd?.filter((a) => !a.voidedAt).map((a) => new Date(a.uploadedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' })).sort()[0] ?? null
 export function engDocsOf(rows: EngRow[], projectId: string): Doc[] {
   return officialDocs(rows.filter((d) => d.projectId === projectId)).map((d) => ({ id: d.id, code: d.docNo, title: d.title, discipline: d.discipline, contract: d.contract, weight: d.weight, critical: d.critical, plannedPrepared: d.plannedPrepared, plannedApproved: d.plannedApproved, actualPrepared: d.actualPrepared, actualApproved: d.actualApproved, status: d.status, cycles: d.cycles?.length || d.stream === 'basic' ? (d.cycles ?? []).filter(isReceived).map((c) => ({ seq: c.seq, rev: c.rev, purpose: c.purpose, submittedOn: c.submittedOn, result: c.result, resultOn: c.resultOn })) : undefined,
-    ...(d.stream === 'basic' ? { afdRequired: true, afdOn: afdOnOf(d) } : {}) }))
+    ...(d.stream === 'basic' || d.cycles?.some((c) => c.result === 'approved' && c.transmittalId) /* detailed design: what was approved before the transmittals keeps its credit */ ? { afdRequired: true, afdOn: afdOnOf(d) } : {}) }))
 }
 
 /** basic design's own progress — the figure its dashboard shows and the lifecycle's «طراحی پایه» phase takes; null without documents */

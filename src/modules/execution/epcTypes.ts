@@ -33,12 +33,14 @@ export interface EngDocRow {
 }
 export type EngStream = 'detail' | 'basic'
 /** an electronic copy of an approved basic-design document stamped AFD (Approved For Design); never deleted, only voided by an admin */
-export interface AfdRow { id: string; docId: string; projectId: string; rev: string; filePath: string; fileName: string; sizeBytes: number; sha256: string; stampedOn: string | null; note: string; uploadedBy: string | null; uploadedAt: string; voidedAt: string | null; voidReason: string | null }
+export interface AfdRow { id: string; docId: string; projectId: string; rev: string; filePath: string; fileName: string; sizeBytes: number; sha256: string; stampedOn: string | null; note: string; uploadedBy: string | null; uploadedAt: string; voidedAt: string | null; voidReason: string | null; /** the stamps the server has put on it: the approval, the operator; empty for a file somebody uploaded */ stamps: string[] }
 /** the copy in force: the latest one that is not voided */
 export const currentAfd = (d: Pick<EngDocRow, 'afd'>): AfdRow | null => [...d.afd].reverse().find((a) => !a.voidedAt) ?? null
 /** an approved basic-design document that still needs its AFD copy */
 export const needsAfd = (d: Pick<EngDocRow, 'stream' | 'status' | 'afd'> & Partial<Pick<EngDocRow, 'cycles'>>): boolean => d.status === 'approved'
-  && (d.stream === 'basic' || !!d.cycles?.some((c) => c.result === 'approved' && c.transmittalId)) && !currentAfd(d) // detailed design: only what was approved through a transmittal asks for its AFC copy, and its progress does not wait for it
+  && (d.stream === 'basic' || !!d.cycles?.some((c) => c.result === 'approved' && c.transmittalId)) && !currentAfd(d) // detailed design: only what was approved through a transmittal asks for its AFC copy
+/** whose turn the missing copy is: the approving side stamps the approved PDF; without a PDF the maker uploads a stamped one */
+export const afdTurn = (d: Pick<EngDocRow, 'cycles'>): 'reviewer' | 'maker' => ([...d.cycles].filter((c) => c.result === 'approved').sort((a, b) => b.seq - a.seq)[0]?.filePath?.toLowerCase().endsWith('.pdf') ? 'reviewer' : 'maker')
 export type EngCycleResult = 'pending' | 'commented' | 'rejected' | 'approved_as_noted' | 'approved' | 'withdrawn'
 export type EngPurpose = 'IFI' | 'IFR' | 'IFA' | 'IFC'
 export interface EngCycleRow { id: string; seq: number; rev: string; purpose: EngPurpose; submittedOn: string; result: EngCycleResult; resultOn: string | null
