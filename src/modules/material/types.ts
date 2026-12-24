@@ -390,7 +390,15 @@ export const DISCREPANCY_KIND_LABEL_FA: Record<DiscrepancyKind, string> = {
 export type DiscrepancyStatus = 'open' | 'in_review' | 'resolved' | 'accepted' | 'rejected' | 'escalated' | 'cleared'
 export const DISCREPANCY_STATUS_LABEL_FA: Record<DiscrepancyStatus, string> = { open: 'باز', in_review: 'در بررسی', resolved: 'برطرف‌شده', accepted: 'پذیرفته‌شده', rejected: 'ردشده', escalated: 'ارجاع‌شده', cleared: 'خودکار برطرف‌شده' }
 /** what was decided, beside the status; null: only the status is known (older decisions, the inbox) */
-export type DiscrepancyDecision = 'review' | 'deduct' | 'extra' | 'keep' | 'employer_supply' | 'order' | 'fix_design' | 'reject' | 'fixed'
+export type DiscrepancyDecision = 'review' | 'deduct' | 'extra' | 'keep' | 'employer_supply' | 'order' | 'fix_design' | 'reject' | 'fixed' | 'quote'
+/** notice: the employer announces deductions, extra work and new purchases; price_request: asks a price for goods outside the contract; record: a letter or document written elsewhere */
+export type LetterKind = 'notice' | 'price_request' | 'record'
+export type RegisterType = 'deduct' | 'extra' | 'new'
+/** the goods as they are written in a letter; ref = c:<change> or d:<discrepancy> */
+export interface LetterItem { ref: string; type: RegisterType; byEmployer: boolean; itemUid: string; code: string; title: string; specs: string; unit: string; from: number; to: number; qty: number; price: number }
+export interface MtlLetter { id: string; masterProjectId: string; kind: LetterKind; status: 'draft' | 'issued'; letterNo: string; letterDate: string | null; recipient: string; cc: string; subject: string; body: string; terms: string; signerName: string; signerTitle: string; replyBy: string | null; withPrices: boolean; items: LetterItem[]; attachments: { path: string; name: string }[]; filePath: string | null; createdBy: string | null; createdAt: string; issuedAt: string | null }
+/** the contractor's price (rial) for goods outside the contract */
+export interface MtlQuote { id: string; masterProjectId: string; discrepancyId: string; materialId: string; qty: number; unitPrice: number; supplier: string; letterNo: string; note: string; filePath: string | null; fileName: string | null; status: 'submitted' | 'approved' | 'rejected'; submittedBy: string | null; submittedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string }
 export interface MtlDiscrepancy { id: string; masterProjectId: string; materialId: string | null; packageId: string | null; kind: DiscrepancyKind; source: 'auto' | 'manual'; fingerprint: string; diffQty: number | null; probableCause: string; usageLocation: string; impact: string; responsible: string | null; dueDate: string | null; status: DiscrepancyStatus; decision: DiscrepancyDecision | null; changeId: string | null; resolution: string; decidedBy: string | null; decidedAt: string | null; detectedAt: string }
 
 export interface MtlLink { id: string; masterProjectId: string; sourceType: 'material' | 'package' | 'discrepancy' | 'project' | 'risk'; sourceId: string | null; targetType: 'risk' | 'issue'; targetId: string; rel: 'raised' | 'attached' | 'realized'; label: string; createdAt: string }

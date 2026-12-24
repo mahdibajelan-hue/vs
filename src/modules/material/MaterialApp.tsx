@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
-import { ListChecks, Scale, Gauge, GitCompareArrows, Loader2, Package, PackageCheck, Settings2, ShieldAlert, ShoppingCart, Warehouse, Flame, FileBarChart2, TrendingUp } from 'lucide-react'
+import { ListChecks, Scale, Gauge, GitCompareArrows, Loader2, Package, PackageCheck, Settings2, ShoppingCart, Warehouse, Flame, FileBarChart2, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -21,14 +21,13 @@ import { NavScroller } from '../../components/common/NavScroller'
 
 export const MATERIAL_ACCENT = '#f59e0b'
 
-export type MatTab = 'dashboard' | 'myTasks' | 'bank' | 'mto' | 'discrepancy' | 'packages' | 'progress' | 'stock' | 'consumption' | 'balance' | 'reports' | 'settings'
+export type MatTab = 'dashboard' | 'myTasks' | 'bank' | 'mto' | 'packages' | 'progress' | 'stock' | 'consumption' | 'balance' | 'reports' | 'settings'
 type Sub = { id: string; label: string; term?: string }
 const NAV: { id: MatTab; label: string; icon: LucideIcon; color: string; subs?: Sub[] }[] = [
   { id: 'dashboard', label: 'داشبورد', icon: Gauge, color: '#f59e0b' },
   { id: 'myTasks', label: 'کارهای من', icon: ListChecks, color: '#38bdf8' },
-  { id: 'mto', label: 'کنترل MTO', icon: GitCompareArrows, color: '#6366f1', subs: [{ id: 'compare', label: 'پیمان در برابر طراحی' }, { id: 'match', label: 'تطبیق طراحی با پیمان' }, { id: 'changes', label: 'تغییرات مقدار و قیمت' }] },
+  { id: 'mto', label: 'کنترل MTO', icon: GitCompareArrows, color: '#6366f1', subs: [{ id: 'match', label: '۱. تطبیق طراحی با پیمان' }, { id: 'compare', label: '۲. پیمان در برابر طراحی' }, { id: 'discrepancy', label: '۳. مغایرت‌ها' }, { id: 'register', label: '۴. اضافه کار، کسر کار و خرید جدید' }] },
   { id: 'bank', label: 'بانک متریال', icon: Package, color: '#10b981' },
-  { id: 'discrepancy', label: 'مغایرت‌ها', icon: ShieldAlert, color: '#ef4444' },
   { id: 'packages', label: 'بسته‌های خرید', icon: ShoppingCart, color: '#0ea5e9', subs: [{ id: 'packages', label: 'بسته‌ها و مراحل' }, { id: 'orders', label: 'درخواست خرید و سفارش' }, { id: 'factory', label: 'ساخت و بازرسی' }, { id: 'shipping', label: 'حواله و حمل' }] },
   { id: 'progress', label: 'پیشرفت تأمین', icon: TrendingUp, color: '#14b8a6', subs: [{ id: 'overview', label: 'پیشرفت وزنی' }, { id: 'inbox', label: 'کارتابل تأیید' }, { id: 'late', label: 'مراحل عقب‌افتاده' }] },
   { id: 'stock', label: 'موجودی و انبار', icon: Warehouse, color: '#a855f7', subs: [{ id: 'stock', label: 'موجودی', term: 'stock_view' }, { id: 'receiving', label: 'رسید، بازرسی و MRS', term: 'receipt' }, { id: 'pipes', label: 'ورود لوله (شاخه‌به‌شاخه)' }, { id: 'allocation', label: 'تخصیص (رزرو) به جبهه', term: 'allocation' }, { id: 'vouchers', label: 'حواله انبار', term: 'requisition' }, { id: 'shortage', label: 'کسری', term: 'shortage' }] },
@@ -44,7 +43,6 @@ const MyTasks = L(() => import('./pages/control/MyTasksPage'), 'MyTasksPage')
 const Dashboard = L(() => import('./pages/control/DashboardPage'), 'DashboardPage')
 const Bank = L(() => import('./pages/control/BankPage'), 'BankPage')
 const Mto = L(() => import('./pages/control/MtoPage'), 'MtoPage')
-const Discrepancy = L(() => import('./pages/control/DiscrepancyPage'), 'DiscrepancyPage')
 const Packages = L(() => import('./pages/control/PackagesPage'), 'PackagesPage')
 const Progress = L(() => import('./pages/control/ProgressPage'), 'ProgressPage')
 const Stock = L(() => import('./pages/control/StockPage'), 'StockPage')
@@ -104,7 +102,7 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
   const myTasks = useMyTasks(model, projectId)
   useEffect(() => { if (!loading && projectId && model.packages.length === 0 && model.materials.length === 0 && shouldAutoGuide(projectId)) setGuide(true) }, [loading, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
   const goStr = (t: string, sub?: string) => go(t as MatTab, sub)
-  const badge = (id: MatTab): number => (id === 'myTasks' ? myTasks.length : id === 'discrepancy' ? model.discrepancies.filter((d) => d.status === 'open' || d.status === 'in_review').length : id === 'progress' ? model.stages.filter((s) => s.applicable && (s.status === 'submitted' || s.status === 'reviewed')).length : 0)
+  const badge = (id: MatTab): number => (id === 'myTasks' ? myTasks.length : id === 'mto' ? model.discrepancies.filter((d) => d.status === 'open' || d.status === 'in_review').length : id === 'progress' ? model.stages.filter((s) => s.applicable && (s.status === 'submitted' || s.status === 'reviewed')).length : 0)
 
   const body = (pid: string) => {
     const p: P = { projectId: pid, sub, onGo: go }
@@ -113,7 +111,6 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
       case 'myTasks': return <MyTasks {...p} />
       case 'bank': return <Bank {...p} />
       case 'mto': return <Mto {...p} />
-      case 'discrepancy': return <Discrepancy {...p} />
       case 'packages': return sub === 'orders' ? <Orders {...p} /> : sub === 'factory' ? <Factory {...p} /> : sub === 'shipping' ? <Shipping {...p} /> : <Packages {...p} />
       case 'progress': return <Progress {...p} />
       case 'stock': return sub === 'receiving' ? <Receiving {...p} /> : sub === 'pipes' ? <PipeReceipt {...p} /> : sub === 'allocation' ? <Allocation {...p} /> : sub === 'vouchers' ? <Requisitions {...p} /> : <Stock {...p} />
