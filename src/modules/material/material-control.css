@@ -285,3 +285,6 @@
 .mt-doc-head dt { font-size: 11px; color: #6b7280; } .mt-doc-head dd { margin: 0; font-size: 13px; font-weight: 700; color: #111827; }
 .mt-doc-tbl td small { display: block; margin-top: 1px; font-size: 10.5px; color: #6b7280; }
 .mt-doc-tbl td:nth-child(n+5), .mt-doc-tbl th:nth-child(n+5) { text-align: center; font-variant-numeric: tabular-nums; }
+.mt-place { border: 1px solid var(--im-line); border-radius: 13px; padding: 10px 12px; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 12px; }
+.mt-place legend { font-size: 13px; font-weight: 700; padding: 0 6px; }
+.mt-place label { display: grid; gap: 3px; font-size: 12px; margin: 0; }

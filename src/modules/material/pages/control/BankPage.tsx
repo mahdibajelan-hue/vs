@@ -5,6 +5,7 @@ import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { useMaterialModel } from '../../lib/control/useMaterialModel'
 import { writeXlsx } from '../../lib/control/xlsx'
 import { dataGaps } from '../../lib/control/quality'
+import { stationsOf } from '../../lib/control/places'
 import { Chip, DataTable, KpiCard, type Col } from '../../../finance/components/fn'
 import { DemoBadge, bn, fa } from '../../components/control/common'
 import { CommodityIcon } from '../../components/control/CommodityIcon'
@@ -13,6 +14,8 @@ import { MaterialForm } from '../../components/control/MaterialForm'
 import type { MatTab } from '../../MaterialApp'
 import type { Material } from '../../types'
 
+/** a long list of lines or tags is cut in the table; the file of the item shows all */
+const few = (t: string, n = 2) => { const v = t.split('، '); return v.length > n ? `${v.slice(0, n).join('، ')} و ${fa(v.length - n)} مورد دیگر` : t }
 type Flt = 'all' | 'noOrder' | 'under' | 'short' | 'disc' | 'excess' | 'outside' | 'done' | 'gaps'
 const FLT: [Flt, string][] = [['all', 'همه'], ['noOrder', 'بدون سفارش'], ['under', 'سفارش ناقص'], ['short', 'کسری'], ['disc', 'دارای مغایرت'], ['excess', 'مازاد'], ['outside', 'خارج از پیمان'], ['done', 'تحویل کامل'], ['gaps', 'داده ناقص']]
 
@@ -28,20 +31,20 @@ export function BankPage({ projectId, onGo }: { projectId: string; onGo: (t: Mat
   const [form, setForm] = useState<Material | 'new' | null>(null)
 
   const discByMat = useMemo(() => { const s = new Map<string, number>(); for (const d of m.detected) s.set(d.materialId, (s.get(d.materialId) ?? 0) + 1); return s }, [m.detected])
-  const stationsList = useMemo(() => [...new Set(m.materials.map((x) => x.facility).filter(Boolean))].sort(), [m.materials])
+  const stationsList = useMemo(() => [...new Set(m.materials.flatMap(stationsOf))].sort(), [m.materials])
   const flags = (x: Material) => {
     const p = m.positions.get(x.id)!
     return { noOrder: p.requiredQty > 0 && p.ordered === 0, under: p.ordered > 0 && p.ordered < p.requiredQty, short: p.uncoveredGap > 0, disc: (discByMat.get(x.id) ?? 0) > 0, excess: p.excess > 0, outside: !(x.contractQty && x.contractQty > 0) && !!x.detailQty, done: p.requiredQty > 0 && p.received >= p.requiredQty, gaps: dataGaps(x).length > 0 }
   }
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase()
-    return m.materials.filter((x) => (!station || x.facility === station) && (!group || x.groupId === group) && (!t || [x.itemUid, x.lineNo, x.materialCode, x.description, x.tagNumber, x.pipelineNo, x.isometricNo, x.pidNumber, x.usageLocation, x.spec].join(' ').toLowerCase().includes(t)) && (flt === 'all' || flags(x)[flt]))
+    return m.materials.filter((x) => (!station || stationsOf(x).includes(station)) && (!group || x.groupId === group) && (!t || [x.itemUid, x.lineNo, x.materialCode, x.description, x.tagNumber, x.pipelineNo, x.isometricNo, x.pidNumber, x.usageLocation, x.spec].join(' ').toLowerCase().includes(t)) && (flt === 'all' || flags(x)[flt]))
   }, [m.materials, m.positions, q, station, group, flt, discByMat]) // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => { const c: Record<Flt, number> = { all: m.materials.length, noOrder: 0, under: 0, short: 0, disc: 0, excess: 0, outside: 0, done: 0, gaps: 0 }; for (const x of m.materials) { const f = flags(x); for (const k of Object.keys(f) as (keyof typeof f)[]) if (f[k]) c[k]++ } return c }, [m.materials, m.positions, discByMat]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const cols: Col<Material>[] = [
     { key: 'n', label: 'قلم', render: (x) => <><span className="strong mt-name"><CommodityIcon code={m.groupById.get(x.groupId ?? '')?.code} />{x.description || x.materialCode} {x.isDemo && <DemoBadge />}</span><span className="sub fn-code">{x.itemUid} · ردیف {x.lineNo || '—'} · {x.materialCode}</span><span className="sub">{x.groupId ? m.groupById.get(x.groupId)?.title ?? '' : ''}</span></>, sort: (x) => x.description },
-    { key: 'l', label: 'محل مصرف', render: (x) => <>{x.facility || '—'}<span className="sub">{[x.pipelineNo, x.tagNumber, x.front].filter(Boolean).join(' · ')}</span></> },
+    { key: 'l', label: 'محل مصرف', render: (x) => <>{x.facility || '—'}<span className="sub">{few([x.pipelineNo, x.tagNumber, x.front].filter(Boolean).join('، '))}</span></> },
     { key: 'c', label: 'پیمان', num: true, render: (x) => <>{fa(m.positions.get(x.id)!.contractQty, 1)}<span className="sub">{x.unit}</span></>, sort: (x) => m.positions.get(x.id)!.contractQty },
     { key: 'd', label: 'طراحی', num: true, render: (x) => { const p = m.positions.get(x.id)!; return p.detailQty == null ? <span style={{ opacity: .4 }}>—</span> : <span style={{ color: p.diffQty ? 'var(--im-amber)' : undefined }}>{fa(p.detailQty, 1)}</span> } },
     { key: 'o', label: 'سفارش', num: true, render: (x) => fa(m.positions.get(x.id)!.ordered, 1), sort: (x) => m.positions.get(x.id)!.ordered },

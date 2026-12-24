@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Trash2 } from 'lucide-react'
+import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { useMaterialModel } from '../../lib/control/useMaterialModel'
 import { Chip, DataTable, KpiCard, Section, parseNum, type Col } from '../../../finance/components/fn'
@@ -7,7 +8,8 @@ import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { fa } from '../../components/control/common'
 import { compareRevisions, matchDesign, splitAcross, type Candidate, type RevisionDiff } from '../../lib/control/mto'
 import { unitFactor } from '../../lib/control/specs'
-import { REV_STATUS_FA, designPlace, fetchLines, partLabel, useDesign, type DesignLine } from '../../lib/control/useDesign'
+import { REV_STATUS_FA, fetchLines, partLabel, useDesign, type DesignLine } from '../../lib/control/useDesign'
+import { placeText } from '../../lib/control/places'
 import type { Material } from '../../types'
 
 type View = 'open' | 'linked' | 'outside' | 'diff'
@@ -20,6 +22,9 @@ const subOf = (x: { materialCode: string; size: string; rating: string; spec: st
 export function DesignMatchPage({ projectId, onCompare }: { projectId: string; onCompare: () => void }) {
   const m = useMaterialModel(projectId)
   const cs = useMaterialControlStore()
+  // matching reads the items as the contract wrote them, without the places that came from the design
+  const all = useMaterialStore((s) => s.materials)
+  const bank = useMemo(() => all.filter((x) => x.masterProjectId === projectId), [all, projectId])
   const [picked, setPicked] = useState<string | null>(null)
   const head = useDesign(projectId, null)
   // a draft waits for work: it comes first, otherwise the current revision
@@ -38,7 +43,7 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
   useEffect(() => { let on = true; if (view === 'diff' && prev && diff == null) void fetchLines([prev.id]).then((old) => { if (on) setDiff(compareRevisions(old, d.lines)) }, () => { if (on) setDiff([]) }); return () => { on = false } }, [view, prev, diff, d.lines])
 
   const groups = useMemo(() => {
-    const waiting = d.lines.filter((l) => l.state === 'open'), match = matchDesign(waiting, m.materials)
+    const waiting = d.lines.filter((l) => l.state === 'open'), match = matchDesign(waiting, bank)
     const out = new Map<string, Group>()
     for (const l of d.lines) {
       const c = match.get(l.id)?.candidates ?? []
@@ -49,7 +54,7 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
       g.lines.push(l); g.qty += l.qty; out.set(key, g)
     }
     return [...out.values()].sort((a, b) => (b.candidates[0]?.score ?? 0) - (a.candidates[0]?.score ?? 0))
-  }, [d.lines, m.materials])
+  }, [d.lines, bank])
   const count = (s: Group['state']) => d.lines.filter((l) => l.state === s).length
   const orphans = groups.filter((g) => g.state === 'open' && g.candidates.length === 0)
   const canEdit = cs.can(projectId, 'edit_items') && !!rev && rev.status !== 'superseded'
@@ -60,7 +65,7 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
   const cols: Col<Group>[] = [
     { key: 'n', label: 'کالا در طراحی', render: (g) => <><span className="strong">{titleOf(g.lines[0])}</span><span className="sub fn-code">{subOf(g.lines[0])}</span></>, sort: (g) => titleOf(g.lines[0]) },
     { key: 'q', label: 'جمع مقدار', num: true, render: (g) => <>{fa(g.qty, 2)}<span className="sub">{g.lines[0].unit || 'بدون واحد'}</span></>, sort: (g) => g.qty },
-    { key: 'l', label: 'محل مصرف', render: (g) => { const p = [...new Set(g.lines.map(designPlace).filter(Boolean))]; return <>{fa(g.lines.length)} ردیف<span className="sub">{p.slice(0, 2).join(' ، ')}{p.length > 2 ? ` و ${fa(p.length - 2)} محل دیگر` : ''}</span></> }, sort: (g) => g.lines.length },
+    { key: 'l', label: 'محل مصرف', render: (g) => { const p = [...new Set(g.lines.map(placeText).filter(Boolean))]; return <>{fa(g.lines.length)} ردیف<span className="sub">{p.slice(0, 2).join(' ، ')}{p.length > 2 ? ` و ${fa(p.length - 2)} محل دیگر` : ''}</span></> }, sort: (g) => g.lines.length },
     view === 'open'
       ? { key: 'c', label: 'نزدیک‌ترین قلم بانک', render: (g) => { const c = g.candidates[0]; return c ? <><span className="strong">{titleOf(byId.get(c.materialId)!)}</span><span className="sub">{c.notes.slice(0, 2).join(' · ')}</span></> : <Chip tone="warn">قلم مشابهی نیست</Chip> } }
       : { key: 'c', label: 'قلم بانک', render: (g) => { const ids = [...new Set(g.lines.flatMap((l) => l.links.map((k) => k.materialId)))]; return ids.length ? ids.map((id) => <span key={id} style={{ display: 'block' }}>{byId.get(id) ? titleOf(byId.get(id)!) : '—'} <span className="fn-code sub">{byId.get(id)?.itemUid}</span></span>) : 'پس از نهایی شدن ساخته می‌شود' } },
@@ -92,7 +97,7 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
           : <DataTable cols={cols} rows={groups.filter((g) => g.state === view)} rowKey={(g) => g.key} onRow={canEdit ? setOpen : undefined} empty={view === 'open' ? 'همهٔ ردیف‌ها تعیین تکلیف شده‌اند.' : 'ردیفی نیست.'} />}
         <p className="im-helper" style={{ margin: 0 }}>فقط کالایی خودکار وصل می‌شود که همهٔ مشخصاتش یکی باشد یا کد یکسان داشته باشد و مشخصاتش با هم تناقض نداشته باشد. سایز، کلاس یا ضخامت متفاوت هیچ‌وقت خودکار وصل نمی‌شود.</p>
       </>}
-      {open && revId && <Decide group={open} materials={m.materials} byId={byId} busy={busy} onClose={() => setOpen(null)} onOutside={() => void outside([open]).then((ok) => { if (ok) setOpen(null) })}
+      {open && revId && <Decide group={open} materials={bank} byId={byId} busy={busy} onClose={() => setOpen(null)} onOutside={() => void outside([open]).then((ok) => { if (ok) setOpen(null) })}
         onLink={(targets) => { const links = splitAcross(open.lines, targets); void run(() => cs.designDecide(revId, open.lines.map((l) => ({ line_id: l.id, state: 'linked' as const, links: links.get(l.id)!.map((k) => ({ material_id: k.materialId, qty: k.qty, factor: k.factor })) })))).then((ok) => { if (ok) setOpen(null) }) }} />}
     </div>
   )
@@ -120,7 +125,7 @@ function Decide({ group, materials, byId, busy, onClose, onLink, onOutside }: { 
         <div className="im-modal fn-form" style={{ maxWidth: 860 }} role="dialog" aria-modal="true" aria-label="تعیین تکلیف کالای طراحی">
           <div className="im-modal-head"><div><div className="im-modal-title">{titleOf(line)}</div><p className="im-helper" style={{ margin: 0 }}><span className="fn-code">{subOf(line)}</span></p></div><button className="im-modal-close" onClick={onClose} aria-label="بستن">✕</button></div>
           <p style={{ margin: '0 0 6px', fontSize: 13 }}>جمع طراحی: <b>{fa(group.qty, 2)} {line.unit || '(بدون واحد)'}</b> در {fa(group.lines.length)} ردیف</p>
-          <details style={{ marginBottom: 10 }}><summary style={{ cursor: 'pointer', fontSize: 12.5 }}>محل‌های مصرف</summary><div style={{ maxHeight: 160, overflowY: 'auto' }}><DataTable rows={group.lines} rowKey={(l) => l.id} cols={[{ key: 'r', label: 'ردیف فایل', render: (l) => fa(l.rowNo) }, { key: 'p', label: 'محل', render: (l) => designPlace(l) || '—' }, { key: 'q', label: 'مقدار', num: true, render: (l) => fa(l.qty, 2) }]} /></div></details>
+          <details style={{ marginBottom: 10 }}><summary style={{ cursor: 'pointer', fontSize: 12.5 }}>محل‌های مصرف</summary><div style={{ maxHeight: 160, overflowY: 'auto' }}><DataTable rows={group.lines} rowKey={(l) => l.id} cols={[{ key: 'r', label: 'ردیف فایل', render: (l) => fa(l.rowNo) }, { key: 'p', label: 'محل', render: (l) => placeText(l) || '—' }, { key: 'q', label: 'مقدار', num: true, render: (l) => fa(l.qty, 2) }]} /></div></details>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="جست‌وجو در همهٔ قلم‌های بانک…" aria-label="جست‌وجوی قلم" style={{ width: '100%', marginBottom: 8 }} />
           <div className="mt-pick-list">
             {shown.length === 0 && <div className="im-card im-empty">قلم مشابهی پیدا نشد. جست‌وجو کنید یا «خارج از پیمان» را بزنید.</div>}

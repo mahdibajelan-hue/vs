@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { stationsOf } from '../../lib/control/places'
 import { Download, Printer } from 'lucide-react'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
@@ -46,8 +47,8 @@ export function ReportsPage({ projectId }: { projectId: string }) {
   const [rid, setRid] = useState<RId>('pack_pm')
   const [station, setStation] = useState('')
   const [open, setOpen] = useState<string | null>(null)
-  const stations = useMemo(() => [...new Set(m.materials.map((x) => x.facility).filter(Boolean))].sort(), [m.materials])
-  const mats = useMemo(() => m.materials.filter((x) => !station || x.facility === station), [m.materials, station])
+  const stations = useMemo(() => [...new Set(m.materials.flatMap(stationsOf))].sort(), [m.materials])
+  const mats = useMemo(() => m.materials.filter((x) => !station || stationsOf(x).includes(station)), [m.materials, station])
   const P = (x: Material) => m.positions.get(x.id)!
   const price = (x: Material) => x.unitPrice * (x.fxRate || 1)
   const itemCell = (x: Material): ReactNode => <><span className="strong">{x.description || x.materialCode}</span><span className="sub fn-code">{x.materialCode}{x.facility ? ` · ${x.facility}` : ''}</span></>
@@ -61,7 +62,8 @@ export function ReportsPage({ projectId }: { projectId: string }) {
     switch (rid) {
       case 'readiness': return <FrontReadinessReport model={m} projectId={projectId} />
       case 'overview': {
-        const rows = stations.length ? stations : ['']
+        // goods of several stations are one row of their own, so nothing is counted twice
+        const rows = [...new Set(m.materials.map((x) => x.facility || ''))].sort()
         const acc = rows.map((st) => {
           const ms = m.materials.filter((x) => (x.facility || '') === st)
           const ids = new Set(ms.map((x) => x.id))
@@ -70,7 +72,7 @@ export function ReportsPage({ projectId }: { projectId: string }) {
           const risks = new Set<string>(); for (const id of ids) for (const l of m.linksByMaterial.get(id) ?? []) if (isOpenTarget(cs.linkTargets.get(l.targetId))) risks.add(l.targetId)
           return { st: st || 'بدون ایستگاه', n: ms.length, base, ordered, got, used, gap, prog: pg?.actual ?? 0, plan: pg?.planned ?? 0, disc: m.discrepancies.filter((d) => d.materialId && ids.has(d.materialId) && (d.status === 'open' || d.status === 'in_review')).length, risks: risks.size }
         })
-        return <Rep name="داشبورد-ایستگاه" rows={acc} rowKey={(r) => r.st} onRow={(r) => { setStation(r.st === 'بدون ایستگاه' ? '' : r.st); setRid('station') }} foot xlsx={(r) => ({ 'ایستگاه': r.st, 'قلم': r.n, 'ارزش پیمان': Math.round(r.base), 'سفارش': Math.round(r.ordered), 'تحویل': Math.round(r.got), 'مصرف': Math.round(r.used), 'کسری': Math.round(r.gap), 'پیشرفت وزنی': Math.round(r.prog * 1000) / 10 })} cols={[
+        return <Rep name="داشبورد-ایستگاه" rows={acc} rowKey={(r) => r.st} onRow={(r) => { setStation(stations.includes(r.st) ? r.st : ''); setRid('station') }} foot xlsx={(r) => ({ 'ایستگاه': r.st, 'قلم': r.n, 'ارزش پیمان': Math.round(r.base), 'سفارش': Math.round(r.ordered), 'تحویل': Math.round(r.got), 'مصرف': Math.round(r.used), 'کسری': Math.round(r.gap), 'پیشرفت وزنی': Math.round(r.prog * 1000) / 10 })} cols={[
           { key: 's', label: 'ایستگاه', render: (r) => <span className="strong">{r.st}</span> }, { key: 'n', label: 'قلم', num: true, render: (r) => fa(r.n) },
           { key: 'b', label: 'ارزش پیمان (میلیارد)', num: true, render: (r) => bn(r.base), sort: (r) => r.base, foot: <b>{bn(acc.reduce((a, r) => a + r.base, 0))}</b> }, { key: 'o', label: 'سفارش', num: true, render: (r) => bn(r.ordered), foot: <b>{bn(acc.reduce((a, r) => a + r.ordered, 0))}</b> },
           { key: 'g', label: 'تحویل', num: true, render: (r) => bn(r.got), foot: <b>{bn(acc.reduce((a, r) => a + r.got, 0))}</b> }, { key: 'u', label: 'مصرف', num: true, render: (r) => bn(r.used) }, { key: 'k', label: 'کسری', num: true, render: (r) => <b style={{ color: r.gap ? 'var(--im-coral)' : undefined }}>{bn(r.gap)}</b>, sort: (r) => r.gap },
