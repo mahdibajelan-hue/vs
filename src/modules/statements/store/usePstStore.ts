@@ -71,6 +71,10 @@ interface State {
   removeSeq: (id: string) => Promise<boolean>
 }
 
+/** goods the employer supplies pass through the same shipments and receipts, but nobody is paid for them (material/020; a database without it has no such goods) */
+const byContractor = (l: Row) => !l.employer_item_id
+async function withEmployer<T extends { error: unknown }>(q: (col: string) => PromiseLike<T>): Promise<T> { const r = await q(', employer_item_id'); return r.error ? q('') : r }
+
 export const usePstStore = create<State>()((set, get) => {
   const fail = (what: string, e: { message: string } | null) => { if (!e) return false; set({ flash: `${what}: ${msg(e)}` }); return true }
   const refresh = async () => { const p = get().projectId; if (p) await get().load(p) }
@@ -91,8 +95,8 @@ export const usePstStore = create<State>()((set, get) => {
       supabase.from('mtl_materials').select('id, material_code, description, unit, group_id, contract_qty, detail_qty, mto_quantity, unit_price, currency, fx_rate').eq('master_project_id', pid),
       supabase.from('mtl_groups').select('id, title'),
       supabase.from('mtl_purchase_orders').select('id, po_date, status, currency, mtl_po_lines(material_id, quantity_ordered, unit_price)').eq('master_project_id', pid),
-      supabase.from('mtl_shipments').select('id, shipment_date, mtl_shipment_lines(material_id, quantity_shipped)').eq('master_project_id', pid),
-      supabase.from('mtl_warehouse_receipts').select('id, receipt_date, mrs_date, mtl_warehouse_lines(material_id, quantity_received, condition, inspection_status)').eq('master_project_id', pid),
+      withEmployer((col) => supabase.from('mtl_shipments').select(`id, shipment_date, mtl_shipment_lines(material_id, quantity_shipped${col})`).eq('master_project_id', pid)),
+      withEmployer((col) => supabase.from('mtl_warehouse_receipts').select(`id, receipt_date, mrs_date, mtl_warehouse_lines(material_id, quantity_received, condition, inspection_status${col})`).eq('master_project_id', pid)),
       supabase.from('mtl_packages').select('id, mtl_package_items(id, material_id, qty, mtl_item_stages(stage_key, status, approved_at, approved_qty, done_qty))').eq('master_project_id', pid),
     ])
     if (recs.error && /mrs_date/.test(recs.error.message)) throw new Error('امضای MRS هنوز روی پایگاه داده نصب نشده است (supabase/material/014_mrs_signature.sql).')
@@ -104,8 +108,8 @@ export const usePstStore = create<State>()((set, get) => {
     const src = reachP({
       materials: ((mats.data ?? []) as Row[]).filter((m) => scope.has(m.id)).map((m) => ({ id: m.id, code: m.material_code ?? '', title: m.description ?? '', unit: m.unit ?? '', groupId: m.group_id, groupTitle: gTitle.get(m.group_id) ?? '', qty: n(m.contract_qty ?? (m.detail_qty != null ? 0 : m.mto_quantity)), unitPrice: n(m.unit_price), currency: m.currency ?? 'IRR', fxRate: n(m.fx_rate) })),
       orders: ((pos.data ?? []) as Row[]).map((o) => ({ status: o.status, date: o.po_date, currency: o.currency ?? 'IRR', lines: (o.mtl_po_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_ordered), unitPrice: n(l.unit_price) })) })),
-      shipments: ((ships.data ?? []) as Row[]).map((s) => ({ date: s.shipment_date, lines: (s.mtl_shipment_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_shipped) })) })),
-      receipts: ((recs.data ?? []) as Row[]).map((r) => ({ date: r.receipt_date, mrsDate: r.mrs_date, lines: (r.mtl_warehouse_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_received), condition: l.condition, inspection: l.inspection_status })) })),
+      shipments: ((ships.data ?? []) as Row[]).map((s) => ({ date: s.shipment_date, lines: (s.mtl_shipment_lines ?? []).filter(byContractor).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_shipped) })) })),
+      receipts: ((recs.data ?? []) as Row[]).map((r) => ({ date: r.receipt_date, mrsDate: r.mrs_date, lines: (r.mtl_warehouse_lines ?? []).filter(byContractor).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_received), condition: l.condition, inspection: l.inspection_status })) })),
       stages: pkgRows.flatMap((k) => (k.mtl_package_items ?? []).flatMap((i: Row) => (i.mtl_item_stages ?? []).map((s: Row) => ({ materialId: i.material_id, stage: s.stage_key, status: s.status, approvedAt: s.approved_at, qty: n(s.approved_qty ?? s.done_qty ?? i.qty) })))),
     }, p.to, c.currency)
     const built = buildP(src.items, src.qtyAt, get().seqs.filter((s) => s.contractId === c.id))

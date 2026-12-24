@@ -488,14 +488,15 @@ interface ShipmentLineRow {
   shipment_id: string
   material_id: string
   quantity_shipped: number
+  employer_item_id?: string | null
 }
 
 export function shipmentLineFromRow(r: ShipmentLineRow): ShipmentLine {
-  return { id: r.id, shipmentId: r.shipment_id, materialId: r.material_id, quantityShipped: Number(r.quantity_shipped) }
+  return { id: r.id, shipmentId: r.shipment_id, materialId: r.material_id, quantityShipped: Number(r.quantity_shipped), employerItemId: r.employer_item_id ?? null }
 }
 
-export function shipmentLineToRow(shipmentId: string, materialId: string, quantityShipped: number) {
-  return { shipment_id: shipmentId, material_id: materialId, quantity_shipped: quantityShipped }
+export function shipmentLineToRow(shipmentId: string, materialId: string, quantityShipped: number, employerItemId?: string | null) {
+  return { shipment_id: shipmentId, material_id: materialId, quantity_shipped: quantityShipped, ...(employerItemId ? { employer_item_id: employerItemId } : {}) }
 }
 
 interface WarehouseReceiptRow {
@@ -549,16 +550,17 @@ interface WarehouseLineRow {
   expires_on?: string | null
   inspect_note?: string
   inspect_report?: string
+  employer_item_id?: string | null
 }
 
 export function warehouseLineFromRow(r: WarehouseLineRow): WarehouseLine {
-  return { id: r.id, receiptId: r.receipt_id, materialId: r.material_id, quantityReceived: Number(r.quantity_received), condition: r.condition as WarehouseLineCondition, inspectionStatus: (r.inspection_status ?? 'accepted') as InspectionStatus, heatNo: r.heat_no ?? '', certNo: r.cert_no ?? '', expiresOn: r.expires_on ?? null, inspectNote: r.inspect_note ?? '', inspectReport: r.inspect_report ?? '' }
+  return { id: r.id, receiptId: r.receipt_id, materialId: r.material_id, quantityReceived: Number(r.quantity_received), condition: r.condition as WarehouseLineCondition, inspectionStatus: (r.inspection_status ?? 'accepted') as InspectionStatus, heatNo: r.heat_no ?? '', certNo: r.cert_no ?? '', expiresOn: r.expires_on ?? null, inspectNote: r.inspect_note ?? '', inspectReport: r.inspect_report ?? '', employerItemId: r.employer_item_id ?? null }
 }
 
 /** a line as it is recorded on arrival: the inspection comes later, from the inspector */
-export type NewWarehouseLine = Pick<WarehouseLine, 'materialId' | 'quantityReceived' | 'condition' | 'heatNo' | 'certNo' | 'expiresOn'>
+export type NewWarehouseLine = Pick<WarehouseLine, 'materialId' | 'quantityReceived' | 'condition' | 'heatNo' | 'certNo' | 'expiresOn' | 'employerItemId'>
 export function warehouseLineToRow(receiptId: string, l: NewWarehouseLine) {
-  return { receipt_id: receiptId, material_id: l.materialId, quantity_received: l.quantityReceived, condition: l.condition, inspection_status: 'pending', heat_no: l.heatNo ?? '', cert_no: l.certNo ?? '', expires_on: l.expiresOn || null }
+  return { receipt_id: receiptId, material_id: l.materialId, quantity_received: l.quantityReceived, condition: l.condition, inspection_status: 'pending', heat_no: l.heatNo ?? '', cert_no: l.certNo ?? '', expires_on: l.expiresOn || null, ...(l.employerItemId ? { employer_item_id: l.employerItemId } : {}) }
 }
 
 interface AllocationRow {

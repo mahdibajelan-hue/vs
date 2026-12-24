@@ -21,6 +21,6 @@ export async function readSheets(file: File): Promise<{ name: string; rows: unkn
 }
 
 /** An empty MTO sheet with the headers the importer understands. */
-export async function writeMtoTemplate(mode: 'contract' | 'detail'): Promise<void> {
-  await writeXlsx([{ ...(mode === 'contract' ? { 'شماره ردیف پیمان': '' } : {}), 'کد کالا': '', 'شرح': '', 'گروه کالا': '', 'مشخصات فنی': '', 'سایز': '', 'کلاس فشار': '', 'واحد': '', 'مقدار': '', ...(mode === 'contract' ? { 'قیمت واحد': '', 'ارز': '', 'ضریب تبدیل به ریال': '' } : {}), 'ایستگاه': '', 'بخش اجرایی': '', 'شماره خط': '', 'ایزومتریک': '', 'نقشه': '', 'تگ': '', 'جبهه کاری': '', 'محل مصرف': '', 'تاریخ نیاز': '' }], `MTO-${mode}-template.xlsx`, 'MTO')
+export async function writeMtoTemplate(mode: 'contract' | 'detail' | 'employer'): Promise<void> {
+  await writeXlsx([{ ...(mode === 'detail' ? {} : { 'شماره ردیف پیمان': '' }), 'کد کالا': '', 'شرح': '', 'گروه کالا': '', 'مشخصات فنی': '', 'سایز': '', 'کلاس فشار': '', 'واحد': '', 'مقدار': '', ...(mode === 'contract' ? { 'قیمت واحد': '', 'ارز': '', 'ضریب تبدیل به ریال': '' } : {}), 'ایستگاه': '', 'بخش اجرایی': '', 'شماره خط': '', 'ایزومتریک': '', 'نقشه': '', 'تگ': '', 'جبهه کاری': '', 'محل مصرف': '', 'تاریخ نیاز': '', ...(mode === 'employer' ? { 'روش تأمین (انبار یا خرید)': '', 'انبار یا محل کالا': '', 'تاریخ تحویل کارفرما': '', 'نیاز به تست یا اورهال': '' } : {}) }], `MTO-${mode}-template.xlsx`, 'MTO')
 }

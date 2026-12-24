@@ -1,4 +1,4 @@
-import type { LetterItem, LetterKind, Material, MtlChange, MtlDiscrepancy, MtlLetter, MtlQuote, RegisterType } from '../../types'
+import type { EmployerItem, LetterItem, LetterKind, Material, MtlChange, MtlDiscrepancy, MtlLetter, MtlQuote, RegisterType } from '../../types'
 
 export const TYPE_LABEL_FA: Record<RegisterType, string> = { deduct: 'کسر کار', extra: 'اضافه کار', new: 'خرید جدید' }
 export const LETTER_KIND_FA: Record<LetterKind, string> = { notice: 'ابلاغ به پیمانکار', price_request: 'درخواست قیمت', record: 'سابقه' }
@@ -30,7 +30,7 @@ export interface RegisterRow {
   quote: MtlQuote | null
   letters: MtlLetter[]
 }
-export interface RegisterInput { materials: Material[]; changes: MtlChange[]; discrepancies: MtlDiscrepancy[]; quotes: MtlQuote[]; letters: MtlLetter[] }
+export interface RegisterInput { materials: Material[]; changes: MtlChange[]; discrepancies: MtlDiscrepancy[]; quotes: MtlQuote[]; letters: MtlLetter[]; employerItems?: EmployerItem[] }
 
 /** the prices the employer still has to answer */
 export const waitingQuotes = (quotes: MtlQuote[], discrepancies: MtlDiscrepancy[]) => { const asked = new Set(discrepancies.filter((d) => d.decision === 'quote' && d.status === 'in_review').map((d) => d.id)); return quotes.filter((q) => q.status === 'submitted' && asked.has(q.discrepancyId)) }
@@ -55,7 +55,7 @@ export function buildRegister(a: RegisterInput): RegisterRow[] {
     const m = d.materialId ? mat.get(d.materialId) : undefined
     const quote = d.decision === 'quote' && d.status === 'in_review', employer = d.decision === 'employer_supply' && d.status === 'accepted'
     if (!m || (!quote && !employer)) continue
-    const ref = `d:${d.id}`, letters = lettersOf(ref), from = m.contractQty ?? 0, to = m.detailQty ?? 0, q = waiting.get(d.id) ?? null
+    const ref = `d:${d.id}`, letters = lettersOf(ref), from = m.contractQty ?? 0, given = (a.employerItems ?? []).filter((e) => e.discrepancyId === d.id).reduce((s, e) => s + e.qty, 0), to = employer && given > 0 ? from + given : m.detailQty ?? 0, q = waiting.get(d.id) ?? null
     if (to <= from) continue
     out.push({ ref, type: from > 0 ? 'extra' : 'new', stage: employer ? (announced(letters, 'notice') ? 'announced' : 'ready') : q ? 'quote_wait' : announced(letters, 'price_request') ? 'price_wait' : 'ask_price', settled: false, byEmployer: employer, material: m, from, to, qty: to - from, price: q?.unitPrice ?? (quote ? 0 : price(m)), reason: d.resolution, docRef: q?.letterNo ?? '', quote: q ?? a.quotes.find((x) => x.discrepancyId === d.id) ?? null, letters })
   }

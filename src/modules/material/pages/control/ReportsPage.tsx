@@ -6,7 +6,7 @@ import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { useMaterialModel, isOpenTarget, type MaterialModel } from '../../lib/control/useMaterialModel'
 import { balanceBy } from '../../lib/control/balance'
 import { weldNeeds } from '../../lib/control/weldPlan'
-import { expectedArrival } from '../../lib/control/discrepancies'
+import { arrivalDate } from '../../lib/control/discrepancies'
 import { itemProgress } from '../../lib/control/progress'
 import { writeXlsx } from '../../lib/control/xlsx'
 import { Chip, DataTable, KpiCard, fmtD, type Col } from '../../../finance/components/fn'
@@ -85,19 +85,19 @@ export function ReportsPage({ projectId }: { projectId: string }) {
           { key: 'n', label: 'قلم', render: itemCell, sort: (x) => x.description }, { key: 'u', label: 'واحد', render: (x) => x.unit }, { key: 'r', label: 'مورد نیاز', num: true, render: (x) => fa(P(x).requiredQty, 1), sort: (x) => P(x).requiredQty }, { key: 'o', label: 'سفارش', num: true, render: (x) => fa(P(x).ordered, 1) },
           { key: 'g', label: 'تحویل', num: true, render: (x) => fa(P(x).received, 1) }, { key: 'c', label: 'مصرف', num: true, render: (x) => fa(P(x).netConsumed, 1) }, { key: 'h', label: 'موجودی', num: true, render: (x) => fa(P(x).onHand, 1) }]} />
       case 'mto':
-        return <Rep name="مقایسه-MTO" rows={mats} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'پیمان': P(x).contractQty, 'طراحی': P(x).detailQty ?? '', 'اختلاف': P(x).diffQty ?? '' })} cols={[
-          { key: 'n', label: 'قلم', render: itemCell }, { key: 'c', label: 'پیمان', num: true, render: (x) => fa(P(x).contractQty, 2) }, { key: 'd', label: 'طراحی', num: true, render: (x) => (P(x).detailQty == null ? '—' : fa(P(x).detailQty!, 2)) },
+        return <Rep name="مقایسه-MTO" rows={mats} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'پیمان': P(x).contractQty, 'تعهد کارفرما': P(x).employerQty, 'طراحی': P(x).detailQty ?? '', 'اختلاف': P(x).diffQty ?? '' })} cols={[
+          { key: 'n', label: 'قلم', render: itemCell }, { key: 'c', label: 'پیمان', num: true, render: (x) => fa(P(x).contractQty, 2) }, { key: 'e', label: 'تعهد کارفرما', num: true, render: (x) => fa(P(x).employerQty, 2) }, { key: 'd', label: 'طراحی', num: true, render: (x) => (P(x).detailQty == null ? '—' : fa(P(x).detailQty!, 2)) },
           { key: 'f', label: 'اختلاف', num: true, render: (x) => (P(x).diffQty == null ? '—' : <span style={{ color: P(x).diffQty ? 'var(--im-amber)' : undefined }}>{P(x).diffQty! > 0 ? '+' : ''}{fa(P(x).diffQty!, 2)}</span>), sort: (x) => P(x).diffQty ?? 0 },
           { key: 'v', label: 'اثر ارزشی (میلیارد)', num: true, render: (x) => (P(x).diffQty ? bn(P(x).diffQty! * price(x), 2) : '—') }]} />
       case 'outside': {
-        const rows = mats.filter((x) => !(x.contractQty && x.contractQty > 0) && x.detailQty || (P(x).diffQty ?? 0) !== 0)
-        return <Rep name="خارج-از-پیمان" rows={rows} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'پیمان': P(x).contractQty, 'طراحی': P(x).detailQty ?? '', 'نوع': !(x.contractQty && x.contractQty > 0) ? 'خارج از پیمان' : 'اختلاف مقدار' })} cols={[
-          { key: 'n', label: 'قلم', render: itemCell }, { key: 't', label: 'نوع', render: (x) => <Chip tone="warn">{!(x.contractQty && x.contractQty > 0) ? 'خارج از MTO پیمان' : 'اختلاف مقدار'}</Chip> }, { key: 'c', label: 'پیمان', num: true, render: (x) => fa(P(x).contractQty, 2) }, { key: 'd', label: 'طراحی', num: true, render: (x) => fa(P(x).detailQty ?? 0, 2) },
+        const rows = mats.filter((x) => !(x.contractQty && x.contractQty > 0) && !P(x).employerQty && x.detailQty || (P(x).diffQty ?? 0) !== 0)
+        return <Rep name="خارج-از-پیمان" rows={rows} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'پیمان': P(x).contractQty, 'تعهد کارفرما': P(x).employerQty, 'طراحی': P(x).detailQty ?? '', 'نوع': !(x.contractQty && x.contractQty > 0) && !P(x).employerQty ? 'خارج از پیمان' : 'اختلاف مقدار' })} cols={[
+          { key: 'n', label: 'قلم', render: itemCell }, { key: 't', label: 'نوع', render: (x) => <Chip tone="warn">{!(x.contractQty && x.contractQty > 0) && !P(x).employerQty ? 'خارج از MTO پیمان' : 'اختلاف مقدار'}</Chip> }, { key: 'c', label: 'پیمان', num: true, render: (x) => fa(P(x).contractQty, 2) }, { key: 'e', label: 'تعهد کارفرما', num: true, render: (x) => fa(P(x).employerQty, 2) }, { key: 'd', label: 'طراحی', num: true, render: (x) => fa(P(x).detailQty ?? 0, 2) },
           { key: 'v', label: 'ارزش اختلاف (میلیارد)', num: true, render: (x) => bn((P(x).diffQty ?? 0) * price(x), 2) }]} empty="موردی نیست." />
       }
       case 'noorder': {
-        const rows = mats.filter((x) => P(x).requiredQty > 0 && P(x).ordered < P(x).requiredQty)
-        return <Rep name="بدون-سفارش" rows={rows} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'نیاز': P(x).requiredQty, 'سفارش': P(x).ordered, 'مانده سفارش': P(x).orderGap })} cols={[
+        const rows = mats.filter((x) => P(x).orderGap > 0)
+        return <Rep name="بدون-سفارش" rows={rows} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'نیاز': P(x).requiredQty, 'تعهد کارفرما': P(x).employerQty, 'سفارش': P(x).ordered, 'مانده سفارش': P(x).orderGap })} cols={[
           { key: 'n', label: 'قلم', render: itemCell }, { key: 's', label: 'وضعیت', render: (x) => <Chip tone={P(x).ordered === 0 ? 'bad' : 'warn'}>{P(x).ordered === 0 ? 'بدون سفارش' : 'سفارش ناقص'}</Chip> }, { key: 'r', label: 'نیاز', num: true, render: (x) => fa(P(x).requiredQty, 1) }, { key: 'o', label: 'سفارش', num: true, render: (x) => fa(P(x).ordered, 1) },
           { key: 'g', label: 'مانده سفارش', num: true, render: (x) => <b>{fa(P(x).orderGap, 1)} {x.unit}</b>, sort: (x) => P(x).orderGap }, { key: 'd', label: 'تاریخ نیاز', render: (x) => fmtD(x.needDate) }, { key: 'l', label: 'زمان تأمین', num: true, render: (x) => (x.leadTimeDays ? `${fa(x.leadTimeDays)} روز` : '—') }]} />
       }
@@ -120,7 +120,7 @@ export function ReportsPage({ projectId }: { projectId: string }) {
           { key: 'l', label: 'بسته', render: (r) => <span className="strong">{r.label}</span> }, { key: 'v', label: 'ارزش (میلیارد)', num: true, render: (r) => bn(r.value), foot: <b>{bn(m.progress.value)}</b> }, { key: 'a', label: 'واقعی', render: (r) => <div style={{ minWidth: 110 }}><ProgressBar actual={r.actual} planned={r.planned} /><small>{pct(r.actual, 1)}</small></div> },
           { key: 'p', label: 'برنامه‌ای', num: true, render: (r) => pct(r.planned, 1) }, { key: 'd', label: 'انحراف', num: true, render: (r) => <span style={{ color: r.deviation < -0.05 ? 'var(--im-coral)' : undefined }}>{r.deviation >= 0 ? '+' : ''}{fa(r.deviation * 100, 1)}٪</span> }, { key: 'e', label: 'ارزش کسب‌شده (میلیارد)', num: true, render: (r) => bn(r.value * r.actual, 2), foot: <b>{bn(m.progress.value * m.progress.actual, 2)}</b> }]} />
       case 'inbound': {
-        const rows = mats.filter((x) => P(x).inbound > 0).map((x) => { const eta = expectedArrival(x, m.data.poLines, m.data.purchaseOrders, P(x).received, P(x).ordered); const late = x.needDate && eta ? day(eta, x.needDate) : null; return { x, eta, late } }).sort((a, b) => (b.late ?? -1e9) - (a.late ?? -1e9))
+        const rows = mats.filter((x) => P(x).inbound > 0).map((x) => { const eta = arrivalDate(x, m.data, P(x)); const late = x.needDate && eta ? day(eta, x.needDate) : null; return { x, eta, late } }).sort((a, b) => (b.late ?? -1e9) - (a.late ?? -1e9))
         const lateStages = m.stages.filter((s) => s.applicable && s.status !== 'approved' && s.plannedDate && s.plannedDate < m.today && ['manufacturing', 'inspection', 'shipping', 'release', 'po_issue'].includes(s.stageKey)).length
         return <div style={{ display: 'grid', gap: 10 }}><div className="fn-kpis"><KpiCard i={0} label="اقلام در راه" value={fa(rows.length)} /><KpiCard i={1} label="دیرتر از نیاز" value={fa(rows.filter((r) => (r.late ?? 0) > 0).length)} tone="bad" /><KpiCard i={2} label="مراحل ساخت/بازرسی/حمل عقب‌افتاده" value={fa(lateStages)} tone={lateStages ? 'warn' : 'good'} /></div>
           <Rep name="در-راه" rows={rows} rowKey={(r) => r.x.id} onRow={(r) => open0(r.x)} xlsx={(r) => ({ 'کد': r.x.materialCode, 'شرح': r.x.description, 'در راه': P(r.x).inbound, 'در حال ساخت': P(r.x).inManufacturing, 'تحویل برنامه‌ای': r.eta ?? '', 'تاریخ نیاز': r.x.needDate ?? '', 'تأخیر نسبت به نیاز (روز)': r.late ?? '' })} cols={[

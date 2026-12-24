@@ -69,7 +69,7 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
             <>
               <div className="mt-kv">
                 {kv('گروه کالا', group?.title)}{kv('واحد', m.unit)}{kv('مشخصات فنی', m.spec)}{kv('سایز / کلاس', [m.size, m.rating].filter(Boolean).join(' / '))}
-                {kv('MTO پیمان', qtyText(p.contractQty, m.unit))}{kv('MTO طراحی تفصیلی', p.detailQty == null ? 'ثبت نشده' : qtyText(p.detailQty, m.unit))}
+                {kv('MTO پیمان', qtyText(p.contractQty, m.unit))}{p.employerQty > 0 && kv('تعهد کارفرما', <>{qtyText(p.employerQty, m.unit)}{p.employerWaiting > 0 && <span style={{ color: 'var(--im-coral)' }}> · {qtyText(p.employerWaiting, m.unit)} ارسال نشده</span>}</>)}{kv('MTO طراحی تفصیلی', p.detailQty == null ? 'ثبت نشده' : qtyText(p.detailQty, m.unit))}
                 {kv('اختلاف طراحی و پیمان', p.diffQty == null ? '—' : <span style={{ color: p.diffQty ? 'var(--im-amber)' : undefined }}>{p.diffQty > 0 ? '+' : ''}{qtyText(p.diffQty, m.unit)}</span>)}{kv('وضعیت طراحی', DETAIL_STATUS_LABEL_FA[m.detailStatus])}
                 {uses.length === 0 && <>{kv('ایستگاه', m.facility)}{kv('بخش اجرایی', m.area)}{kv('جبهه کاری', m.front)}{kv('شماره خط', m.pipelineNo)}{kv('ایزومتریک', m.isometricNo)}{kv('نقشه P&ID', [m.pidNumber, m.pidRevision].filter(Boolean).join(' Rev. '))}{kv('تگ', m.tagNumber)}{kv('محل مصرف', m.usageLocation)}</>}
                 {kv('تاریخ نیاز', fmtD(m.needDate))}{kv('بحرانی‌بودن', CRITICALITY_LABEL_FA[m.criticality])}{kv('زمان تأمین', m.leadTimeDays ? `${fa(m.leadTimeDays)} روز` : '—')}
