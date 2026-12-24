@@ -40,12 +40,14 @@ assert.ok(l.body.includes('۱۴۰۵/۱۰/۲۰') && l.terms.includes('مجوز خ
 
 // the steps: one next step at a time, and nothing after it counts as done
 const st = (a) => mtoSteps({ contractItems: 0, revisions: [], undecided: 0, pendingChanges: 0, register: [], ...a }).map((x) => x.state).join(' ')
-assert.equal(st({}), 'current todo todo todo todo todo todo')
-assert.equal(st({ contractItems: 5 }), 'done done current todo todo todo todo')
-assert.equal(st({ contractItems: 5, revisions: [{ status: 'draft' }] }), 'done done done current todo todo todo')
-assert.equal(st({ contractItems: 5, revisions: [{ status: 'current' }], undecided: 2 }), 'done done done done current todo todo')
-assert.equal(st({ contractItems: 5, revisions: [{ status: 'current' }], register: [{ stage: 'ready' }] }), 'done done done done done done current')
-assert.equal(st({ contractItems: 5, revisions: [{ status: 'current' }], register: [{ stage: 'announced' }] }), 'done done done done done done done')
+assert.equal(st({}), 'current todo todo todo todo todo todo todo')
+assert.equal(st({ contractItems: 5 }), 'done done current todo todo todo todo todo')
+assert.equal(st({ contractItems: 5, revisions: [{ status: 'draft' }] }), 'done done done current todo todo todo todo')
+assert.equal(st({ contractItems: 5, revisions: [{ status: 'current' }], undecided: 2 }), 'done done done done done current todo todo')
+assert.equal(st({ contractItems: 5, revisions: [{ status: 'current' }], undecided: 2, toAsk: 1 }), 'done done done done current todo todo todo')
+assert.equal(st({ contractItems: 5, revisions: [{ status: 'current' }], asked: 1 }), 'done done done done current todo todo todo')
+assert.equal(st({ contractItems: 5, revisions: [{ status: 'current' }], register: [{ stage: 'ready' }] }), 'done done done done done done done current')
+assert.equal(st({ contractItems: 5, revisions: [{ status: 'current' }], register: [{ stage: 'announced' }] }), 'done done done done done done done done')
 const det = [{ kind: 'qty_diff', fingerprint: 'a' }, { kind: 'not_in_contract', fingerprint: 'b' }, { kind: 'no_order', fingerprint: 'c' }]
 assert.equal(undecided(det, []), 2, 'found but not stored yet')
 assert.equal(undecided(det, [{ fingerprint: 'a', status: 'accepted', decision: 'deduct' }, { fingerprint: 'b', status: 'in_review', decision: 'quote' }]), 0)

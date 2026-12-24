@@ -60,7 +60,6 @@ export interface MaterialDemoSeedCounts {
   projectsCovered: number
   mtoRevisions: number
   materials: number
-  procurementRequests: number
   purchaseOrders: number
   manufacturing: number
   shipments: number
@@ -145,7 +144,6 @@ export async function seedMaterialDemoData(onProgress?: DemoSeedProgress): Promi
 
   let mtoRevisionCount = 0
   let materialCount = 0
-  let procurementRequestCount = 0
   let purchaseOrderCount = 0
   let manufacturingCount = 0
   let shipmentCount = 0
@@ -222,20 +220,10 @@ export async function seedMaterialDemoData(onProgress?: DemoSeedProgress): Promi
     const ordered = materialsWithLevel.filter((m) => m.level >= 1)
     if (ordered.length === 0) continue
 
-    const { data: reqRow, error: reqErr } = await supabase
-      .from('mtl_procurement_requests')
-      .insert({ master_project_id: project.id, mr_number: 'MR-001', mr_date: addDays(startDate, ri(5, 25)), status: 'awarded', supplier_org_id: project.contractor_org_id, notes: '' })
-      .select('id')
-      .single()
-    if (reqErr || !reqRow) throw new Error(reqErr?.message ?? 'خطا در ایجاد درخواست خرید')
-    procurementRequestCount++
-    await supabase.from('mtl_procurement_lines').insert(ordered.map((m) => ({ request_id: reqRow.id, material_id: m.id, quantity_requested: m.mto_quantity })))
-
     const { data: poRow, error: poErr } = await supabase
       .from('mtl_purchase_orders')
       .insert({
         master_project_id: project.id,
-        request_id: reqRow.id,
         po_number: 'PO-500',
         po_date: addDays(startDate, ri(30, 60)),
         supplier_org_id: project.contractor_org_id,
@@ -383,7 +371,6 @@ export async function seedMaterialDemoData(onProgress?: DemoSeedProgress): Promi
     projectsCovered: projectRows.length,
     mtoRevisions: mtoRevisionCount,
     materials: materialCount,
-    procurementRequests: procurementRequestCount,
     purchaseOrders: purchaseOrderCount,
     manufacturing: manufacturingCount,
     shipments: shipmentCount,

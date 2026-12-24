@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { DecInput } from '../../components/control/DecInput'
-import { Boxes, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Boxes, Pencil, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { useAuthStore } from '../../../../store/useAuthStore'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
@@ -12,6 +12,7 @@ import { LinkedRecords, ProgressBar, RaiseButton, bn, fa, pct, qtyText } from '.
 import { StageChain } from '../../components/control/StageChain'
 import { StageModal } from '../../components/control/StageModal'
 import { CommodityIcon } from '../../components/control/CommodityIcon'
+import { OrderForm } from '../../components/control/OrderForm'
 import { RemoveRecord } from '../../components/control/RemoveRecord'
 import { orderAllowance, ALLOW_LABEL_FA, type Allowance } from '../../lib/control/allowance'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
@@ -25,6 +26,7 @@ export function PackagesPage({ projectId }: { projectId: string }) {
   const [sel, setSel] = useState<string | null>(null)
   const [form, setForm] = useState<MtlPackage | 'new' | null>(null)
   const [adding, setAdding] = useState(false)
+  const [ordering, setOrdering] = useState(false)
   const [removing, setRemoving] = useState(false)
   const isAdmin = useAuthStore((st) => !!st.profile?.isAdmin)
   const [pick, setPick] = useState<{ stage: ItemStage; itemId: string } | null>(null)
@@ -48,7 +50,7 @@ export function PackagesPage({ projectId }: { projectId: string }) {
           <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>{pkg.code} · {pkg.title}</h2><Chip tone={pkg.status === 'active' ? 'good' : 'neutral'}>{PACKAGE_STATUS_LABEL_FA[pkg.status]}</Chip>
           <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
             {isAdmin && <button className="im-btn im-btn-sm im-btn-danger" onClick={() => setRemoving(true)}><Trash2 size={13} /> حذف بسته</button>}
-            {canEdit && <><button className="im-btn im-btn-sm" onClick={() => setForm(pkg)}><Pencil size={13} /> ویرایش بسته</button><button className="im-btn im-btn-primary im-btn-sm" onClick={() => setAdding(true)}><Plus size={13} /> افزودن اقلام</button></>}
+            {canEdit && <><button className="im-btn im-btn-sm" onClick={() => setForm(pkg)}><Pencil size={13} /> ویرایش بسته</button><button className="im-btn im-btn-primary im-btn-sm" onClick={() => setAdding(true)}><Plus size={13} /> افزودن اقلام</button>{items.length > 0 && <button className="im-btn im-btn-sm" onClick={() => setOrdering(true)}><ShoppingCart size={13} /> ثبت سفارش</button>}</>}
             <RaiseButton projectId={projectId} sources={[{ type: 'package', id: pkg.id }]} defaults={{ target: 'risk', title: `ریسک تأمین بستهٔ ${pkg.code}`, description: `${pkg.title}\nتأمین‌کننده: ${orgName(pkg.supplierOrgId)}\nپیشرفت وزنی ${pct(roll.actual)} در برابر برنامه ${pct(roll.planned)}`, severity: 'medium', extra: { category: 'proc_supplier', package: pkg.code } }} />
           </span>
         </div>
@@ -82,8 +84,9 @@ export function PackagesPage({ projectId }: { projectId: string }) {
         </Section>
         <Section title="ریسک و مسئلهٔ این بسته"><LinkedRecords projectId={projectId} sourceType="package" sourceIds={[pkg.id]} /></Section>
         {form && <PackageForm projectId={projectId} pkg={form === 'new' ? null : form} onClose={() => setForm(null)} onSaved={(id, isNew) => { setSel(id); if (isNew) setAdding(true) }} />}
+        {ordering && <OrderForm projectId={projectId} model={m} packageId={pkg.id} onClose={() => setOrdering(false)} />}
         {adding && <AddItems model={m} pkgId={pkg.id} initialGroup={pkg.groupId} onClose={() => setAdding(false)} />}
-        {removing && <RemoveRecord kind="package" id={pkg.id} label={`${pkg.code} · ${pkg.title}`} consequences={[`${fa(items.length)} قلم و مراحل تأمین آن‌ها حذف می‌شود`, 'درخواست خرید و سفارش‌های متصل می‌مانند ولی از بسته جدا می‌شوند', 'مدرک و تأییدهای مراحل از بین می‌رود؛ فقط در سابقهٔ تغییرات می‌ماند']} onClose={(done) => { setRemoving(false); if (done) setSel(null) }} />}
+        {removing && <RemoveRecord kind="package" id={pkg.id} label={`${pkg.code} · ${pkg.title}`} consequences={[`${fa(items.length)} قلم و مراحل تأمین آن‌ها حذف می‌شود`, 'سفارش‌های متصل می‌مانند ولی از بسته جدا می‌شوند', 'مدرک و تأییدهای مراحل از بین می‌رود؛ فقط در سابقهٔ تغییرات می‌ماند']} onClose={(done) => { setRemoving(false); if (done) setSel(null) }} />}
         {pick && pickItem && pickDef && <StageModal projectId={projectId} stage={pick.stage} def={pickDef} item={pickItem} material={byId.get(pickItem.materialId)} onClose={() => setPick(null)} />}
       </div>
     )

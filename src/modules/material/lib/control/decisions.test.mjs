@@ -7,6 +7,9 @@ assert.deepEqual(v({ kind: 'qty_diff', diffQty: -20 }, { contractQty: 100, detai
 assert.equal(v({ kind: 'qty_diff', diffQty: 5 }, { contractQty: 100, detailQty: 105 })[0], 'extra')
 assert.ok(!v({ kind: 'qty_diff', diffQty: 5 }, { contractQty: 100, detailQty: 105 }).includes('deduct'))
 assert.deepEqual(v({ kind: 'not_in_contract', diffQty: 6 }, { contractQty: null, detailQty: 6 }), ['quote', 'employer_supply', 'reject', 'review'])
+// the employer gives a part of goods outside the contract: a price can still be asked for the rest
+assert.equal(v({ kind: 'qty_diff', diffQty: 2 }, { contractQty: null, detailQty: 6 })[0], 'quote')
+assert.ok(!v({ kind: 'qty_diff', diffQty: 2 }, { contractQty: 4, detailQty: 6 }).includes('quote'))
 assert.ok(v({ kind: 'not_in_contract', diffQty: 6 }, { contractQty: null, detailQty: 6, unitPrice: 5 }).includes('extra'), 'a known price can be bought at')
 // no order: a deduction only helps when the design does not ask for the goods
 assert.ok(v({ kind: 'no_order', diffQty: 18 }, { contractQty: 18, detailQty: null }).includes('deduct'))
