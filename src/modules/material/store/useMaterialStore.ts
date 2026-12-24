@@ -5,7 +5,6 @@ import { addCoverage, covers, EMPTY_COVERAGE, mergePatch, onScopeChange, resolve
 import { supabase } from '../../../lib/supabaseClient'
 import { useSystemStore } from '../../../store/useSystemStore'
 import type {
-  InspectionStatus,
   Allocation,
   Manufacturing,
   Material,
@@ -19,7 +18,6 @@ import type {
   Shipment,
   ShipmentLine,
   WarehouseLine,
-  WarehouseLineCondition,
   WarehouseReceipt,
 } from '../types'
 import {
@@ -49,6 +47,7 @@ import {
   shipmentToRow,
   warehouseLineFromRow,
   warehouseLineToRow,
+  type NewWarehouseLine,
   warehouseReceiptFromRow,
   warehouseReceiptToRow,
 } from '../lib/materialData'
@@ -122,7 +121,7 @@ interface MaterialState {
 
   createWarehouseReceipt: (masterProjectId: string, data: Partial<WarehouseReceipt>) => Promise<string | null>
   deleteWarehouseReceipt: (id: string) => Promise<void>
-  addWarehouseLine: (receiptId: string, materialId: string, quantityReceived: number, condition: WarehouseLineCondition, inspectionStatus?: InspectionStatus) => Promise<void>
+  addWarehouseLines: (receiptId: string, lines: NewWarehouseLine[]) => Promise<boolean>
   deleteWarehouseLine: (id: string) => Promise<void>
 
   createAllocation: (masterProjectId: string, data: Partial<Allocation>) => Promise<void>
@@ -392,10 +391,11 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
     if (reportError('حذف رسید انبار', error)) return
     set((s) => ({ warehouseReceipts: s.warehouseReceipts.filter((r) => r.id !== id) }))
   },
-  addWarehouseLine: async (receiptId, materialId, quantityReceived, condition, inspectionStatus = 'pending') => {
-    const { error } = await supabase.from('mtl_warehouse_lines').insert(warehouseLineToRow(receiptId, materialId, quantityReceived, condition, inspectionStatus))
-    if (reportError('افزودن قلم رسید انبار', error)) return
+  addWarehouseLines: async (receiptId, lines) => {
+    const { error } = await supabase.from('mtl_warehouse_lines').insert(lines.map((l) => warehouseLineToRow(receiptId, l)))
+    if (reportError('افزودن اقلام رسید انبار', error)) return false
     await get().fetchAll()
+    return true
   },
   deleteWarehouseLine: async (id) => {
     const { error } = await supabase.from('mtl_warehouse_lines').delete().eq('id', id)

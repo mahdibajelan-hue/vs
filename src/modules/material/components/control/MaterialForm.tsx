@@ -25,7 +25,7 @@ export function MaterialForm({ projectId, material, onClose }: { projectId: stri
     { key: 'unit', label: 'واحد اندازه‌گیری', kind: 'select', required: true, options: units.map((u) => ({ value: u.code, label: `${u.label} (${u.code})` })) },
     { key: 'spec', label: 'مشخصات فنی', kind: 'text', span: 2 },
     { key: 'size', label: 'سایز', kind: 'text' }, { key: 'rating', label: 'کلاس / رتبه', kind: 'text' },
-    ...(isNew ? [{ key: 'contractQty', label: 'مقدار MTO پیمان', kind: 'num' as const }, { key: 'detailQty', label: 'مقدار طراحی تفصیلی', kind: 'num' as const }] : []),
+    ...(isNew ? [{ key: 'contractQty', label: 'مقدار MTO پیمان', kind: 'num' as const, hint: 'مقدار طراحی فقط از فایل MTO طراحی می‌آید' }] : []),
     { key: 'facility', label: 'ایستگاه / تأسیسات', kind: 'select', options: lk('facility', material?.facility), group: 'where', hint: 'از «تنظیمات ← فهرست‌های پایه»' }, { key: 'area', label: 'بخش اجرایی', kind: 'select', options: lk('area', material?.area), group: 'where' }, { key: 'front', label: 'جبهه کاری', kind: 'select', options: lk('front', material?.front), group: 'where' },
     { key: 'pipelineNo', label: 'شماره خط لوله', kind: 'select', options: lk('pipeline', material?.pipelineNo), group: 'where' }, { key: 'isometricNo', label: 'ایزومتریک', kind: 'text', group: 'where' }, { key: 'pidNumber', label: 'نقشه P&ID', kind: 'text', group: 'where' },
     { key: 'pidRevision', label: 'ویرایش نقشه', kind: 'text', group: 'where' }, { key: 'tagNumber', label: 'تگ تجهیز', kind: 'text', group: 'where' }, { key: 'usageLocation', label: 'محل مصرف', kind: 'select', options: lk('usage', material?.usageLocation), group: 'where' },
@@ -37,7 +37,7 @@ export function MaterialForm({ projectId, material, onClose }: { projectId: stri
     { key: 'unitWeightKg', label: 'وزن واحد (کیلوگرم)', kind: 'num', group: 'more' }, { key: 'specRef', label: 'مرجع مشخصات / دیتاشیت', kind: 'text', group: 'more' }, { key: 'notes', label: 'یادداشت', kind: 'text', group: 'more', span: 2 },
   ]
   const m = material
-  const initial: Vals = { materialCode: m?.materialCode ?? '', description: m?.description ?? '', groupId: m?.groupId ?? '', unit: m?.unit ?? 'EA', spec: m?.spec ?? '', size: m?.size ?? '', rating: m?.rating ?? '', contractQty: m?.contractQty ?? 0, detailQty: m?.detailQty ?? 0,
+  const initial: Vals = { materialCode: m?.materialCode ?? '', description: m?.description ?? '', groupId: m?.groupId ?? '', unit: m?.unit ?? 'EA', spec: m?.spec ?? '', size: m?.size ?? '', rating: m?.rating ?? '', contractQty: m?.contractQty ?? 0,
     facility: m?.facility ?? '', area: m?.area ?? '', front: m?.front ?? '', pipelineNo: m?.pipelineNo ?? '', isometricNo: m?.isometricNo ?? '', pidNumber: m?.pidNumber ?? '', pidRevision: m?.pidRevision ?? '', tagNumber: m?.tagNumber ?? '', usageLocation: m?.usageLocation ?? '', needDate: m?.needDate ?? null,
     unitPrice: m?.unitPrice ?? 0, currency: m?.currency ?? 'IRR', fxRate: m?.fxRate ?? 1, priceBasis: m?.priceBasis ?? '', priceDate: m?.priceDate ?? null, criticality: m?.criticality ?? 'B', leadTimeDays: m?.leadTimeDays ?? 0,
     commodityType: m?.commodityType ?? 'other', unitWeightKg: m?.unitWeightKg ?? 0, specRef: m?.specRef ?? '', lineNo: m?.lineNo ?? '', notes: m?.notes ?? '' }
@@ -49,7 +49,7 @@ export function MaterialForm({ projectId, material, onClose }: { projectId: stri
           facility: String(v.facility ?? ''), area: String(v.area ?? ''), front: String(v.front ?? ''), pipelineNo: String(v.pipelineNo ?? ''), isometricNo: String(v.isometricNo ?? ''), pidNumber: String(v.pidNumber ?? ''), pidRevision: String(v.pidRevision ?? ''), tagNumber: String(v.tagNumber ?? ''),
           usageLocation: String(v.usageLocation ?? ''), needDate: (v.needDate as string) || null, currency: String(v.currency || 'IRR'), fxRate: num(v.fxRate) || 1, priceBasis: String(v.priceBasis ?? ''), priceDate: (v.priceDate as string) || null,
           criticality: v.criticality as Criticality, leadTimeDays: nul(v.leadTimeDays) || g?.leadTimeDays || null, commodityType: v.commodityType as Material['commodityType'], unitWeightKg: num(v.unitWeightKg), specRef: String(v.specRef ?? ''), lineNo: String(v.lineNo ?? ''), notes: String(v.notes ?? '') }
-        if (isNew) await createMaterial(projectId, { ...data, contractQty: nul(v.contractQty) || null, detailQty: nul(v.detailQty) || null, detailStatus: nul(v.detailQty) ? 'draft' : 'none', unitPrice: num(v.unitPrice), mtoQuantity: num(v.contractQty) || num(v.detailQty) })
+        if (isNew) await createMaterial(projectId, { ...data, contractQty: nul(v.contractQty) || null, unitPrice: num(v.unitPrice), mtoQuantity: num(v.contractQty) })
         else await updateMaterial(m!.id, data)
       }} />
   )

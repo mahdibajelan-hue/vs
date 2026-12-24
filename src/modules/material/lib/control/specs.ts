@@ -29,7 +29,7 @@ const TYPES: [string, RegExp][] = [
   ['stud', /stud ?bolts?|studs?|استاد ?بولت|پیچ دو سر دنده/g],
   ['flange:blind', /blind flange|flange,? blind|(?:فلنج|فلانج) کور/g], ['flange:wn', /(?:weld(?:ing)? neck|w\.?n\.?) flange|flange,? ?(?:weld(?:ing)? neck|w\.?n\b\.?)|(?:فلنج|فلانج) (?:گلودار|گردن ?دار|گلو جوشی)/g], ['flange:so', /(?:slip on|s\.?o\.?) flange|flange,? ?(?:slip on|s\.?o\b\.?)|(?:فلنج|فلانج) اسلیپ ?ان/g],
   ['flange:sw', /(?:socket weld|sw) flange|flange,? ?(?:socket weld|sw\b)/g], ['flange:thd', /threaded flange|flange,? threaded|(?:فلنج|فلانج) (?:دنده ای|رزوه ای)/g],
-  ['gasket', /gaskets?|گسکت|واشر اب ?بندی/g], ['insulating', /insulat(?:ing|ion) (?:joint|kit|gasket)|اتصال عایقی|مفصل عایقی/g], ['flange', /flanges?|فلنج|فلانج/g],
+  ['sleeve', /(?:heat )?shrink(?:able)? ?sleeves?|(?:شیرینک|حرارتی) ?(?:اسلیو|غلاف)|(?:اسلیو|غلاف) ?(?:شیرینک|حرارتی)/g], ['gasket', /gaskets?|گسکت|واشر (?:اب ?بندی|فلنج)|واشر(?= +spw)/g], ['insulating', /insulat(?:ing|ion) (?:joint|kit|gasket)|اتصال عایقی|مفصل عایقی/g], ['flange', /flanges?|فلنج|فلانج/g],
   ['bolt', /(?:hex |machine )?bolts?|پیچ/g], ['nut', /(?:hex )?nuts?|مهره/g], ['washer', /washers?|واشر/g],
   ['elbow:45', /45 ?(?:deg(?:ree)?s?|°|درجه)?\.? ?(?:l\.?r\.? |s\.?r\.? )?(?:elbow|elb|زانو(?:یی)?)|(?:elbow|elb|زانو(?:یی)?),? ?45 ?(?:deg(?:ree)?s?|°|درجه)?/g], ['elbow:90', /90 ?(?:deg(?:ree)?s?|°|درجه)?\.? ?(?:l\.?r\.? |s\.?r\.? )?(?:elbow|elb|زانو(?:یی)?)|(?:elbow|elb|زانو(?:یی)?),? ?90 ?(?:deg(?:ree)?s?|°|درجه)?/g], ['elbow', /elbow|elb\b|زانو(?:یی)?/g],
   ['bend', /(?:hot |cold )?bends?|خم/g], ['tee', /(?:equal |reducing |red\.? |barred |straight )?tees?(?![a-z])(?:,? (?:equal|reducing|barred|straight))?|سه ?راه(?:ی)?(?: (?:مساوی|تبدیل(?:ی)?|نامساوی))?/g],
@@ -60,7 +60,13 @@ function readSizeCell(cell: string): { size: string | null; sure: boolean } {
   const ns = [m[1], m[2]].filter(Boolean).map(val), dn = ns.every((x) => NPS[x] != null) && ns.some((x) => x >= 50 && ![52, 56, 60].includes(x))
   return { size: sizeOf(dn ? ns.map((x) => NPS[x]) : ns), sure: dn || !ns.some((x) => [15, 20, 25, 32, 40].includes(x)) }
 }
-const STOP = new Set('x of for and with the type acc to as per from in from no size dia od nominal steel material end ends ansi asme astm api از با و برای نوع مطابق طبق در به جنس فولاد فولادی سایز قطر کلاس استاندارد صنعتی از'.split(' '))
+/** trade words that Persian and English lists write differently, brought to one word before anything else is read */
+const SAME: [RegExp, string][] = [
+  [/spiral ?-?wound|(?<![a-z])sp\.? ?w(?:d|ound)?(?![a-z])|اسپیرال(?: ?وند| ?وانده)?/g, ' spw '], [/graphite|گرافیت(?:ی)?/g, ' graphite '],
+  [/(?:w\/|with|c\/w|با) ?(?:2|two|دو) ?(?:heavy )?(?:hex )?(?:nuts?|مهره)/g, ' 2nut '], [/(?:پلی ?اتیلن ?)?(?:3|سه) ?لایه(?: ?پلی ?اتیلن)?|3 ?-?lpe|(?:3|three) ?-?layer(?: ?(?:pe|polyethylene))?/g, ' 3lpe '],
+  [/شعاع ?بلند/g, ' long radius '], [/شعاع ?کوتاه/g, ' short radius '],
+]
+const STOP = new Set('body بدنه x of for and with the type acc to as per from in from no size dia od nominal steel material end ends ansi asme astm api از با و برای نوع مطابق طبق در به جنس فولاد فولادی سایز قطر کلاس استاندارد صنعتی از'.split(' '))
 const GRADES: RegExp[] = [/(?<![a-z\d])(?:astm ?)?a ?-?(?:105n?|106|53|193|194|182|216|234|333|350|351|352|420|516|672|694|860)(?![\d])(?:[ -]*(?:gr(?:ade)?\.? ?)?(?:b7m?|b8m?|2hm?|wpl ?6|wphy ?-?\d+|wpb|wcb|wcc|lcb|lcc|lf ?2|lf ?3|f ?\d+l?|cf8m?|[abc6]|70|60)(?![a-z\d]))?/g,
   /(?<![a-z\d])(?:api ?)?5l ?-?(?:gr(?:ade)?\.? ?)?(?:x ?-?\d{2}|b(?![a-z]))m?(?:[ -]?psl ?-?[12])?/g, /(?<![a-z\d])(?:l\d{3}|x ?-?(?:42|46|52|56|60|65|70|80))(?!\d)m?(?:[ -]?psl ?-?[12])?/g, /(?<![a-z\d])(?:ss|aisi|tp|استیل) ?-?(?:304|316|321|347)l?/g, /(?<![a-z\d])(?:wphy ?-?\d+|wpb|wpl ?6|wcb|lcb|lcc|cf8m?|b7m?|2hm?|f\d\dl?)(?![a-z\d])/g]
 const canon = (g: string) => { const s = g.replace(/astm|api|aisi|grade|gr\.?|استیل|[ .-]/g, ''); const x = s.match(/x(\d{2})/); if (x) return `x${x[1]}${/psl2/.test(s) ? 'psl2' : /psl1/.test(s) ? 'psl1' : ''}`; return s.replace(/^(?:ss|tp)(?=3)/, 'ss') }
@@ -68,6 +74,7 @@ const canon = (g: string) => { const s = g.replace(/astm|api|aisi|grade|gr\.?|ا
 export function readSpecs(src: SpecSource): Specs {
   const text = keyText([src.description, src.size, src.rating, src.spec].filter(Boolean).join(' '))
   let t = ` ${plain([src.description, src.spec].filter(Boolean).join(' ; '))} `.replace(/(اینچ|") ?(?:در|به) ?(?=\d)/g, '$1 x ')
+  for (const [re, w] of SAME) t = t.replace(re, w)
   const take = (re: RegExp): string[] | null => { let hit: string[] | null = null; t = t.replace(re, (...m) => { if (hit) return m[0]; hit = m.slice(0, -2).map((x) => (typeof x === 'string' ? x : '')); return ' ' }); return hit }
   const drop = (re: RegExp) => { const had = t.search(re) >= 0; t = t.replace(re, ' '); return had }
   // grades first: «api 5l x65», «a182 f11» would otherwise read as sizes or classes
@@ -93,6 +100,9 @@ export function readSpecs(src: SpecSource): Specs {
   if (type?.startsWith('elbow')) drop(/(?<![a-z])[ls]\.?r\.?(?![a-z])|(?:long|short) radius/g)
   const face = take(/(?<![a-z])(rtj|rf|ff)(?![a-z])|(ring type joint)|(raised face)|(flat face)/g), conn = take(/(?<![a-z])(bw|sw|npt|thd)(?![a-z])|(butt ?-?weld(?:ed)?|لب به لب)|(socket ?-?weld(?:ed)?|ساکت ?ولد)|(threaded|screwed|دنده ای|رزوه ای)/g)
   const built = take(/(seamless|smls|بدون درز|مانیسمان)|((?<![a-z])[dlhs]?saw[lh]?(?![a-z]))|((?<![a-z])erw(?![a-z]))/g)
+  if (built) drop(/درز ?جوش|درز ?دار|(?<![a-z])welded(?![a-z])/g)
+  // bevelled ends are how line pipe comes; other ends stay a difference
+  if (type === 'pipe') drop(/(?<![a-z])be(?![a-z])|bevel(?:l?ed)?(?: ends?)?|(?:سر|لبه?) ?پخ/g)
   const cs = drop(/carbon steel|(?<![a-z])c\.?s\.?(?![a-z])|کربن استیل|(?:فولاد )?کربنی/g), ss = drop(/stainless(?: steel)?|(?<![a-z])s\.?s\.?(?![a-z])|استنلس(?: استیل)?|ضد زنگ/g)
   const g = [...grade], family = ss || g.some((x) => /^ss|^a182f3|^f3\d\d|cf8|^a351/.test(x)) ? 'ss' : g.some((x) => /^a3(?:33|50|52)|^a420|lcb|lcc|lf2|wpl/.test(x)) ? 'lt' : cs || g.length ? 'cs' : null
   // size: its own column wins; a different size in the text makes it unsure

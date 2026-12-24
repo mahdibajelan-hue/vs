@@ -94,8 +94,8 @@ interface State {
   postTxn: (a: { materialId: string; kind: TxnKind; qty: number; date: string; from?: string; to?: string; facility?: string; front?: string; allocationId?: string | null; op?: string; activityQty?: number | null; activityUnit?: string; contractorId?: string | null; doc?: string; notes?: string; sign?: 1 | -1 }) => Promise<boolean>
   decideTxn: (id: string, approve: boolean, note?: string) => Promise<boolean>
   voidTxn: (id: string, reason: string) => Promise<boolean>
-  inspect: (lineId: string, status: 'accepted' | 'quarantine' | 'rejected') => Promise<boolean>
-  inspectPart: (lineId: string, accepted: number) => Promise<boolean>
+  /** `accepted` below the line's quantity: the rest becomes a rejected line */
+  inspect: (lineId: string, a: { status: 'accepted' | 'quarantine' | 'rejected'; accepted?: number; note: string; report: string }) => Promise<boolean>
   mrsSign: (receiptId: string, role: MrsRole) => Promise<boolean>
   mrsReopen: (receiptId: string, reason: string) => Promise<boolean>
   saveNorm: (projectId: string, n: Partial<MtlNorm> & { qtyPerUnit: number }) => Promise<boolean>
@@ -387,15 +387,9 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     if (report('ابطال تراکنش', error)) return false
     await get().fetchAll(); return true
   },
-  inspect: async (lineId, status) => {
-    const uid = useAuthStore.getState().profile?.id ?? null
-    const { error } = await supabase.from('mtl_warehouse_lines').update({ inspection_status: status, inspected_by: uid, inspected_at: new Date().toISOString() }).eq('id', lineId)
-    if (report('ثبت بازرسی ورودی', error)) return false
-    return true
-  },
-  inspectPart: async (lineId, accepted) => {
-    const { error } = await supabase.rpc('mtl_inspect_part', { p_line: lineId, p_accepted: accepted })
-    return !report('پذیرش بخشی از کالا', error)
+  inspect: async (lineId, a) => {
+    const { error } = await supabase.rpc('mtl_inspect', { p_line: lineId, p_status: a.status, p_accepted: a.accepted ?? null, p_note: a.note, p_report: a.report })
+    return !report('ثبت بازرسی ورودی', error)
   },
   mrsSign: async (receiptId, role) => {
     const { error } = await supabase.rpc('mtl_mrs_sign', { p_receipt: receiptId, p_role: role })

@@ -508,6 +508,7 @@ interface WarehouseReceiptRow {
   notes: string
   created_at: string
   mrs_date?: string | null
+  po_id?: string | null
 }
 
 export function warehouseReceiptFromRow(r: WarehouseReceiptRow): WarehouseReceipt {
@@ -521,6 +522,7 @@ export function warehouseReceiptFromRow(r: WarehouseReceiptRow): WarehouseReceip
     notes: r.notes,
     createdAt: r.created_at,
     mrsDate: r.mrs_date ?? null,
+    poId: r.po_id ?? null,
   }
 }
 
@@ -529,6 +531,7 @@ export function warehouseReceiptToRow(masterProjectId: string, r: Partial<Wareho
   if (r.receiptNumber !== undefined) row.receipt_number = r.receiptNumber
   if (r.receiptDate !== undefined) row.receipt_date = r.receiptDate
   if (r.shipmentId !== undefined) row.shipment_id = r.shipmentId || null
+  if (r.poId !== undefined) row.po_id = r.poId || null
   if (r.warehouseLocation !== undefined) row.warehouse_location = r.warehouseLocation
   if (r.notes !== undefined) row.notes = r.notes
   return row
@@ -541,14 +544,21 @@ interface WarehouseLineRow {
   quantity_received: number
   condition: string
   inspection_status?: string
+  heat_no?: string
+  cert_no?: string
+  expires_on?: string | null
+  inspect_note?: string
+  inspect_report?: string
 }
 
 export function warehouseLineFromRow(r: WarehouseLineRow): WarehouseLine {
-  return { id: r.id, receiptId: r.receipt_id, materialId: r.material_id, quantityReceived: Number(r.quantity_received), condition: r.condition as WarehouseLineCondition, inspectionStatus: (r.inspection_status ?? 'accepted') as InspectionStatus }
+  return { id: r.id, receiptId: r.receipt_id, materialId: r.material_id, quantityReceived: Number(r.quantity_received), condition: r.condition as WarehouseLineCondition, inspectionStatus: (r.inspection_status ?? 'accepted') as InspectionStatus, heatNo: r.heat_no ?? '', certNo: r.cert_no ?? '', expiresOn: r.expires_on ?? null, inspectNote: r.inspect_note ?? '', inspectReport: r.inspect_report ?? '' }
 }
 
-export function warehouseLineToRow(receiptId: string, materialId: string, quantityReceived: number, condition: WarehouseLineCondition, inspectionStatus: InspectionStatus = 'pending') {
-  return { receipt_id: receiptId, material_id: materialId, quantity_received: quantityReceived, condition, inspection_status: inspectionStatus }
+/** a line as it is recorded on arrival: the inspection comes later, from the inspector */
+export type NewWarehouseLine = Pick<WarehouseLine, 'materialId' | 'quantityReceived' | 'condition' | 'heatNo' | 'certNo' | 'expiresOn'>
+export function warehouseLineToRow(receiptId: string, l: NewWarehouseLine) {
+  return { receipt_id: receiptId, material_id: l.materialId, quantity_received: l.quantityReceived, condition: l.condition, inspection_status: 'pending', heat_no: l.heatNo ?? '', cert_no: l.certNo ?? '', expires_on: l.expiresOn || null }
 }
 
 interface AllocationRow {

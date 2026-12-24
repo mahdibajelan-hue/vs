@@ -20,6 +20,11 @@ assert.equal(r('valve', { rating: '600' }).cls, '600')
 is('شیر کشویی ۶ اینچ کلاس ۶۰۰ RF A216 WCB', 'Gate Valve 6" 600# RF A216-WCB', 'same')
 is('Gate valve DN150 class 600 RF A216 WCB', 'Gate Valve 6" 600# RF A216-WCB', 'same')
 is('زانویی ۹۰ درجه ۴ اینچ SCH40 A234 WPB', 'Elbow 90° LR 4" SCH 40 A234-WPB', 'same')
+// the same goods in the words of a Persian contract and of an English design list
+is('واشر اسپیرال وند ۶ اینچ کلاس ۶۰۰ SS316', 'Gasket, spiral wound 6" 600# SS316', 'same'); is('استاد بولت با دو مهره 1" x 170 mm A193 B7', 'Stud bolt w/ 2 nuts 1" x 170 mm A193 B7', 'same')
+is('زانو ۹۰ درجه شعاع بلند BW ۶ اینچ رده ۴۰', 'Elbow 90 LR, BW 6" SCH 40', 'same'); is('زانو ۹۰ درجه شعاع کوتاه BW ۶ اینچ رده ۴۰', 'Elbow 90 LR, BW 6" SCH 40', 'maybe')
+is('شیرینک اسلیو پلی اتیلن سه لایه ۲۴ اینچ', 'Heat shrink sleeve, 3LPE 24"', 'same'); is('لوله درزجوش SAW ۲۴ اینچ X65', 'Pipe SAW BE 24" X65', 'same')
+is('واشر تخت ۱ اینچ', 'Gasket 1"', 'no'); is('Pipe 2" SCH80 PE', 'Pipe 2" SCH80', 'maybe')
 // what must never be joined
 is('Gate Valve 6" 600# RF', 'Gate Valve 8" 600# RF', 'no'); is('Gate Valve 6" 600# RF', 'Gate Valve 6" 300# RF', 'no'); is('Gate Valve 6" 600# RF', 'Ball Valve 6" 600# RF', 'no')
 is('Pipe 6" SCH40 A106 B', 'Pipe 6" SCH80 A106 B', 'no'); is('Elbow 45 deg 4" SCH40', 'Elbow 90 deg 4" SCH40', 'no'); is('Tee 6"x4" SCH40', 'Tee 6"x3" SCH40', 'no'); is('Stud bolt 3/4" x 110 mm', 'Stud bolt 3/4" x 120 mm', 'no')

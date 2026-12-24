@@ -35,7 +35,7 @@ const ST_FA = { in_stock: 'سالم', rejected: 'مردود', scrapped: 'اسق�
 const today = () => todayTehran()
 const num = (v: unknown): number | null => { const n = Number(String(v ?? '').replace('٫', '.').replace(',', '.').trim()); return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null }
 
-/** «ورود لوله به کارگاه»: every entry becomes an MRS (رسید انبار) with its pipes; the printed form «صورتجلسهٔ ورود لوله» is produced from it, and the Execution module reads the same pipes. */
+/** «ورود لوله به کارگاه»: every entry becomes a warehouse receipt with its pipes; the printed form «صورتجلسهٔ ورود لوله» is produced from it, and the Execution module reads the same pipes. */
 export function PipeReceiptPage({ projectId }: { projectId: string }) {
   const st = usePipeStore()
   const mats = useMaterialStore((s) => s.materials).filter((x) => x.masterProjectId === projectId)
@@ -67,10 +67,10 @@ export function PipeReceiptPage({ projectId }: { projectId: string }) {
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="fn-kpis">
         <KpiCard label="لوله‌های ورودی به کارگاه" value={fa(pipes.length)} sub={`${fa(Math.round(total))} متر`} />
-        <KpiCard i={1} label="رسیدهای ثبت‌شده (MRS)" value={fa(st.receipts.length)} />
+        <KpiCard i={1} label="رسیدهای ثبت‌شده" value={fa(st.receipts.length)} />
         <KpiCard i={2} label="مردود / اسقاط" value={fa(pipes.filter((p) => p.status !== 'in_stock').length)} tone={pipes.some((p) => p.status !== 'in_stock') ? 'warn' : 'good'} />
       </div>
-      <Section title="ثبت ورود لوله به کارگاه" hint="هر ثبت یک MRS (رسید انبار با شمارهٔ MRS-0001 …) می‌سازد؛ شمارهٔ لولهٔ تکراری رد می‌شود. همین لوله‌ها برای ریسه، خم‌کاری، فیت‌آپ و جوشکاری در ماژول مدیریت اجرا استفاده می‌شوند و مشخصاتشان آنجا دوباره تایپ نمی‌شود. اگر لوله به ردیف MTO وصل شود، قلم رسید انبار هم با وضعیت «در انتظار بازرسی» ساخته می‌شود.">
+      <Section title="ثبت ورود لوله به کارگاه" hint="هر ثبت یک رسید انبار می‌سازد که در «رسید، بازرسی و MRS» بازرسی و امضا می‌شود؛ شمارهٔ لولهٔ تکراری رد می‌شود. همین لوله‌ها برای ریسه، خم‌کاری، فیت‌آپ و جوشکاری در ماژول مدیریت اجرا استفاده می‌شوند و مشخصاتشان آنجا دوباره تایپ نمی‌شود. اگر لوله به ردیف MTO وصل شود، قلم رسید انبار هم با وضعیت «در انتظار بازرسی» ساخته می‌شود.">
         <div className="ex-sheet-grid">
           <label>تاریخ ورود *<JalaliDateInput value={date} onChange={setDate} /></label>
           <label>شمارهٔ لوله *<input dir="ltr" value={one.raw} onChange={(e) => setOne({ ...one, raw: e.target.value })} /></label>
@@ -81,21 +81,21 @@ export function PipeReceiptPage({ projectId }: { projectId: string }) {
           <label>گرید / استاندارد<input dir="ltr" value={one.grade} onChange={(e) => setOne({ ...one, grade: e.target.value })} /></label>
           <label>تأمین‌کننده<input dir="auto" value={one.supplier} onChange={(e) => setOne({ ...one, supplier: e.target.value })} /></label>
           <label>شمارهٔ بارنامه<input dir="ltr" value={one.wayBill} onChange={(e) => setOne({ ...one, wayBill: e.target.value })} /></label>
-          <label className="wide">ردیف MTO لوله (اختیاری)<input list="mtl-pipe-mat" dir="auto" value={one.material} onChange={(e) => setOne({ ...one, material: e.target.value })} placeholder="کد یا شرح ردیف MTO" /></label>
+          <label className="wide">ردیف MTO لوله (برای موجودی و MRS لازم است)<input list="mtl-pipe-mat" dir="auto" value={one.material} onChange={(e) => setOne({ ...one, material: e.target.value })} placeholder="کد یا شرح ردیف MTO" /></label>
           <label className="wide">توضیح رسید<input dir="auto" value={note} onChange={(e) => setNote(e.target.value)} /></label>
           <datalist id="mtl-pipe-mat">{mats.slice(0, 600).map((x) => <option key={x.id} value={x.materialCode}>{x.description}</option>)}</datalist>
         </div>
         <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className="im-btn im-btn-primary im-btn-sm" disabled={!one.raw.trim() || busy} onClick={() => void addOne()}>{busy ? 'در حال ثبت…' : 'ثبت لوله و صدور MRS'}</button>
+          <button className="im-btn im-btn-primary im-btn-sm" disabled={!one.raw.trim() || busy} onClick={() => void addOne()}>{busy ? 'در حال ثبت…' : 'ثبت لوله'}</button>
           {msg && <span className="im-helper" style={{ margin: 0 }}>{msg}</span>}
         </div>
-        <details style={{ marginTop: 10 }}><summary className="im-helper">ثبت گروهی (چسباندن از اکسل) — یک MRS برای همه</summary>
+        <details style={{ marginTop: 10 }}><summary className="im-helper">ثبت گروهی (چسباندن از اکسل) — یک رسید برای همه</summary>
           <p className="im-helper">ستون‌ها به‌ترتیب: شمارهٔ لوله، Heat، قطر، ضخامت، طول، گرید، تأمین‌کننده، بارنامه — تاریخ و توضیح همان بالاست.</p>
           <textarea rows={6} dir="ltr" value={paste} onChange={(e) => setPaste(e.target.value)} style={{ width: '100%' }} aria-label="چسباندن از اکسل" />
-          <button className="im-btn im-btn-sm" disabled={!paste.trim() || busy} onClick={() => void addPaste()}>ثبت گروهی و صدور MRS</button>
+          <button className="im-btn im-btn-sm" disabled={!paste.trim() || busy} onClick={() => void addPaste()}>ثبت گروهی</button>
         </details>
       </Section>
-      <Section title="صورتجلسهٔ ورود لوله (چاپ از MRS)" hint="تاریخ ورود را انتخاب کنید؛ فرم رسمی از همین رسید پر می‌شود و دوباره تایپ نمی‌شود.">
+      <Section title="صورتجلسهٔ ورود لوله (چاپ از رسید)" hint="تاریخ ورود را انتخاب کنید؛ فرم رسمی از همین رسید پر می‌شود و دوباره تایپ نمی‌شود.">
         <div className="no-print" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <select value={prev} onChange={(e) => setPrev(e.target.value)} aria-label="تاریخ ورود"><option value="">تاریخ ورود…</option>{dates.map((d) => <option key={d} value={d}>{fmtD(d)}</option>)}</select>
           {prev && <button className="im-btn im-btn-sm" onClick={() => window.print()}>چاپ</button>}
@@ -104,7 +104,7 @@ export function PipeReceiptPage({ projectId }: { projectId: string }) {
       </Section>
       <Section title="لوله‌های ورودی" action={<input placeholder="جست‌وجوی شماره، Heat، بارنامه…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} />}>
         {rows.length === 0 ? <div className="im-card im-empty" style={{ padding: 20 }}>لوله‌ای ثبت نشده است.</div> : (
-          <div className="fn-tbl-wrap" style={{ maxHeight: 520 }}><table className="ex-lines"><thead><tr><th>MRS</th><th>شمارهٔ لوله</th><th>تاریخ ورود</th><th>Heat</th><th className="num">قطر</th><th className="num">ضخامت</th><th className="num">طول (m)</th><th>تأمین‌کننده</th><th>بارنامه</th><th>ردیف MTO</th><th>وضعیت</th></tr></thead>
+          <div className="fn-tbl-wrap" style={{ maxHeight: 520 }}><table className="ex-lines"><thead><tr><th>رسید</th><th>شمارهٔ لوله</th><th>تاریخ ورود</th><th>Heat</th><th className="num">قطر</th><th className="num">ضخامت</th><th className="num">طول (m)</th><th>تأمین‌کننده</th><th>بارنامه</th><th>ردیف MTO</th><th>وضعیت</th></tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id}><td dir="ltr">{mrsOf(p.receiptId)?.number ?? <span className="sub">—</span>}</td><td dir="ltr"><b>{p.raw}</b></td><td>{fmtD(p.entryDate)}</td><td dir="ltr">{p.heatNo || '—'}</td><td className="num">{p.odIn ?? '—'}</td><td className="num">{p.wtIn ?? '—'}</td><td className="num">{p.lengthM ?? '—'}</td><td>{p.supplier || '—'}</td><td dir="ltr">{p.wayBill || '—'}</td>
                 <td dir="ltr">{p.materialId ? mats.find((x) => x.id === p.materialId)?.materialCode ?? '✓' : '—'}</td>
