@@ -71,7 +71,7 @@ export function BankPage({ projectId, onGo }: { projectId: string; onGo: (t: Mat
         <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="گروه کالا"><option value="">همهٔ گروه‌ها</option>{m.groups.filter((g) => g.active).map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</select>
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
           <button className="im-btn im-btn-sm" onClick={() => void exportRows()}><Download size={14} /> اکسل</button>
-          {can(projectId, 'edit_items') && <><button className="im-btn im-btn-sm" onClick={() => onGo('mto', 'compare')}><FileUp size={14} /> ورود فایل MTO</button><button className="im-btn im-btn-primary im-btn-sm" onClick={() => setForm('new')}><Plus size={14} /> قلم جدید</button></>}
+          {can(projectId, 'edit_items') && <><button className="im-btn im-btn-sm" onClick={() => onGo('mto', 'match')}><FileUp size={14} /> ورود فایل MTO</button><button className="im-btn im-btn-primary im-btn-sm" onClick={() => setForm('new')}><Plus size={14} /> قلم جدید</button></>}
         </span>
       </div>
       <div className="mt-pills no-print">{FLT.map(([k, l]) => <button key={k} className={`mt-pill${flt === k ? ' on' : ''}`} onClick={() => setFlt(k)}>{l}<em>{fa(counts[k])}</em></button>)}</div>
