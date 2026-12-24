@@ -40,7 +40,8 @@ export function Lab() {
       const paper = await openPaper(f)
       try {
         const first = await paper.page(1, 300), dpi = Math.max(first.width, first.height) / 11.69; await new Promise((r) => setTimeout(r, 30))
-        const found = readPage(first), em = paper.pdf ? await emblemOf(new Uint8Array(await f.arrayBuffer())) : null
+        let found = readPage(first); if (paper.pages > 1 && !found.weave) { const two = readPage(await paper.page(2, 300)); if (two.weave) found = { ...found, qr: found.qr ?? two.qr, weave: two.weave, grains: two.grains } } // a certificate: the mark stands on its annex
+        const em = paper.pdf ? await emblemOf(new Uint8Array(await f.arrayBuffer())) : null
         const code = found.dots[0]?.tag.code ?? found.qr?.mark?.code ?? /FD-[A-Z2-9]{10}/.exec(found.qr?.text ?? '')?.[0] ?? em?.record.code ?? null, version = found.dots[0]?.tag.version ?? found.qr?.mark?.version ?? em?.record.version ?? 1, copy = found.dots[0]?.tag.copy || em?.record.copy || 0
         const answer = code ? await lab(code, version, copy, em?.hex ?? null) : null
         const cmp = answer ? compare(found, { bits: answer.bits, grains: grains(Uint8Array.from(atob(answer.grains), (c) => c.charCodeAt(0))) }) : { weave: null, grains: null }

@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BadgeCheck, CircleAlert, FileSearch, FileText, KeyRound, Loader2, PackageCheck, Search, ShieldAlert, ShieldCheck, ShieldQuestion, Stamp, Upload } from 'lucide-react'
 import { formatJalaliFa } from '../../lib/jalali'
 import { tehranDateTime } from '../../lib/today'
-import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, checkFile, noteForged, sealedPdf, sha256Hex, shortHash, verify, verifyReport, type FileCheck, type VerifyResult } from '../../lib/esign'
+import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, checkFile, noteForged, sealedPdf, sha256Hex, shortHash, stampLook, verify, verifyReport, type FileCheck, type VerifyResult } from '../../lib/esign'
 import { checkMark, type Mark } from '../../../supabase/functions/esign/mark.ts'
 import { canonical } from '../../../supabase/functions/esign/seal.ts'
 import { VERDICT, verdictOf } from './verdict'
 import { ComparePages } from './lab/ComparePages'
+import { StampVerify } from './StampVerify'
 import './esign.css'
 
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
@@ -31,6 +32,10 @@ async function sealHolds(key: string, sig: string, text: string): Promise<boolea
  * hashed in this browser and not sent anywhere.
  */
 export function VerifyPage({ initialCode }: { initialCode: string }) {
+  const [stamp, setStamp] = useState<{ code: string; sha: string | null } | null>(/^\s*ST-/i.test(initialCode) ? { code: initialCode, sha: null } : null)
+  return stamp ? <StampVerify initial={stamp} onOther={(code) => { history.replaceState(null, '', `${location.pathname}?verify=${encodeURIComponent(code)}`); location.reload() }} /> : <DocVerify initialCode={initialCode} onStamp={setStamp} />
+}
+function DocVerify({ initialCode, onStamp }: { initialCode: string; onStamp: (s: { code: string; sha: string | null }) => void }) {
   const q0 = useRef(new URLSearchParams(location.search)), s0 = useRef(/^#s=([\w-]+)/.exec(location.hash)?.[1] ?? null)
   const [code, setCode] = useState(initialCode), [check, setCheck] = useState(q0.current.get('k') ?? '')
   const [r, setR] = useState<VerifyResult | null>(null)
@@ -47,6 +52,7 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
   const look = useCallback(async (c: string, k: string, keep = false) => {
     const v = c.trim().toUpperCase()
     if (!v) return
+    if (v.startsWith('ST-')) { onStamp({ code: v, sha: null }); return }
     setBusy(true); setErr(''); setPkg(null); if (!keep) { setFile(null); setChosen(null) }
     // the QR code speaks for itself first: this part needs no connection when the key has been seen before
     const payload = s0.current, known = keptKey()
@@ -66,6 +72,7 @@ export function VerifyPage({ initialCode }: { initialCode: string }) {
       const data = new Uint8Array(await f.arrayBuffer()), sha = await sha256Hex(data), text = new TextDecoder('latin1').decode(data)
       // a registered file says itself which document it is, whatever code stands in the field; an altered one still names it inside
       const own = await checkFile('', sha), typed = own.match ? '' : code.trim().toUpperCase()
+      if (!own.match) { const st = await stampLook('', sha).catch(() => null); if (st?.found) { onStamp({ code: st.code!, sha }); return } } // a stamped drawing
       const plain = /FD-[A-Z2-9]{10}/.exec(text)?.[0] ?? null, read = own.match || plain || !text.startsWith('%PDF-') ? null : await (await import('./lab/labFile')).codeInPdf(f), inside = plain ?? read
       const res = own.match ? own : typed || inside ? await checkFile(typed || inside!, sha) : own, ours = !!read || (!!plain && /Farin/.test(text)), c = typed || res.code || inside || ''
       setChosen(f); setFile({ name: f.name, sha, res: { ...res, ours } })

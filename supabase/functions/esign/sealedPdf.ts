@@ -10,6 +10,7 @@ import { BOLD, LOGO, REGULAR } from './assets.ts'
 import { cleanFa, dirOf, visualRuns, wrapText } from './faText.ts'
 import { DOT, EMBLEM, GRAIN, dotsOf, grains, hide, png, recordOf, weave, WEAVE } from './hidden.ts'
 import { fromB64, keyStream, type Mark, pageSeal, rosette, rosetteSeed, tagBits, tagMac } from './mark.ts'
+import { CERT, certPage } from './certPage.ts'
 import { AUTH, clock, fa, jalali, type Model, type Row, type Table } from './models.ts'
 import { type SealKeys, sealPdf } from './pades.ts'
 
@@ -51,6 +52,13 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
   const poly = (p: PDFPage, pts: [number, number][], color: ReturnType<typeof rgb>, w: number) => p.pushOperators(pushGraphicsState(), setStrokingColor(color), setLineWidth(w), ...pts.map(([a, b], i) => (i ? lineTo(a, b) : moveTo(a, b))), stroke(), popGraphicsState())
   const rule = (x1: number, y1: number, x2: number, y2: number, color = LINE, t = 0.5) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: t, color })
 
+  const picture = async (s: Sig) => { if (!s.image?.startsWith('data:image/')) return null; try { const raw = fromB64(s.image.slice(s.image.indexOf(',') + 1)); return s.image.startsWith('data:image/png') ? await doc.embedPng(raw) : await doc.embedJpg(raw) } catch { return null /* the picture is not what makes the signature */ } }
+  // ── a certificate has a page of its own before the paper; the paper follows as its annex
+  let cover: { page: PDFPage; at: Awaited<ReturnType<typeof certPage>> } | null = null
+  if (m.cover && !job.plain) {
+    page = doc.addPage([CERT.W, CERT.H]); pages.push({ page, words: [], rows: [] })
+    cover = { page, at: await certPage({ page, f, put, lines, logo, seed: await rosetteSeed(job.secret, job.code, job.version), image: picture, date: jalali, clock, auth: (a) => AUTH[a] ?? a }, m.cover, job.signatures) }
+  }
   // ── first page: letterhead, then the mark's place beside the facts
   next()
   const lh = 44, lw = (logo.width / logo.height) * lh
@@ -118,10 +126,8 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
         page.drawRectangle({ x: bx, y: y - bh, width: bw, height: bh, borderColor: LINE, borderWidth: 0.8 })
         for (const l of lines(s.role, bw - 12, f.b, 8).slice(0, 2)) { put(l, bx + 6, sy, bw - 12, 8, { font: f.b, color: NAVY, dir: 'rtl' }); sy -= 13 }
         put(s.name, bx + 6, sy - 1, bw - 12, 9, { font: f.b }); sy -= 8
-        if (s.image?.startsWith('data:image/')) try {
-          const raw = fromB64(s.image.slice(s.image.indexOf(',') + 1)), img = s.image.startsWith('data:image/png') ? await doc.embedPng(raw) : await doc.embedJpg(raw), z = Math.min((bw - 24) / img.width, 36 / img.height)
-          page.drawImage(img, { x: bx + (bw - img.width * z) / 2, y: sy - 3 - img.height * z, width: img.width * z, height: img.height * z })
-        } catch { /* the picture is not what makes the signature */ }
+        const img = await picture(s)
+        if (img) { const z = Math.min((bw - 24) / img.width, 36 / img.height); page.drawImage(img, { x: bx + (bw - img.width * z) / 2, y: sy - 3 - img.height * z, width: img.width * z, height: img.height * z }) }
         put(`امضا: ${jalali(s.at)} ساعت ${clock(s.at)}`, bx + 6, y - bh + 30, bw - 12, 7.5, { dir: 'rtl' }); put(`تأیید با ${AUTH[s.auth] ?? s.auth}`, bx + 6, y - bh + 18, bw - 12, 7.5, { dir: 'rtl', color: MUTED }); put(`${s.seal.slice(0, 10)}…${s.seal.slice(-10)}`, bx + 6, y - bh + 7, bw - 12, 6, { dir: 'ltr', color: MUTED, align: 'end' })
       }
       y -= bh + 12
@@ -133,11 +139,11 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
   const n = pages.length, qr = await job.qr({ pages: n })
   if (!job.plain) {
   const p1 = mark.page, q = qrcode(0, 'M'); q.addData(qr); q.make()
+  const squares = (cell: number) => { let path = ''; for (let r = 0; r < q.getModuleCount(); r++) for (let c = 0; c < q.getModuleCount(); c++) if (q.isDark(r, c)) { let e = c; while (e + 1 < q.getModuleCount() && q.isDark(r, e + 1)) e++; path += `M${(c * cell).toFixed(3)} ${(r * cell).toFixed(3)}H${((e + 1) * cell).toFixed(3)}V${((r + 1) * cell).toFixed(3)}H${(c * cell).toFixed(3)}Z`; c = e } return path }
+  if (cover) { const o = cover.at.qr; cover.page.drawSvgPath(squares(o.size / q.getModuleCount()), { x: o.x, y: o.y + o.size, color: cover.at.ink, borderWidth: 0 }) }
   p1.drawRectangle({ x: mark.x, y: mark.y, width: mw, height: mh, borderColor: VIO[2], borderWidth: 0.9, color: WHITE })
   const qs = 27 * MM, cell = qs / q.getModuleCount(), qx = mark.x + mw - qs - 2 * MM, qy = mark.y + mh - qs - 2 * MM
-  let path = ''
-  for (let r = 0; r < q.getModuleCount(); r++) for (let c = 0; c < q.getModuleCount(); c++) if (q.isDark(r, c)) { let e = c; while (e + 1 < q.getModuleCount() && q.isDark(r, e + 1)) e++; path += `M${(c * cell).toFixed(3)} ${(r * cell).toFixed(3)}H${((e + 1) * cell).toFixed(3)}V${((r + 1) * cell).toFixed(3)}H${(c * cell).toFixed(3)}Z`; c = e }
-  p1.drawSvgPath(path, { x: qx, y: qy + qs, color: INK, borderWidth: 0 })
+  p1.drawSvgPath(squares(cell), { x: qx, y: qy + qs, color: INK, borderWidth: 0 })
   const seed = await rosetteSeed(job.secret, job.code, job.version), R = 12.5 * MM
   for (const [col, pts] of rosette(seed, mark.x + R + 1.5 * MM, mark.y + mh - R - 3 * MM, R)) poly(p1, pts, VIO[col], 0.22)
   const tx = mark.x + 2 * R + 3 * MM, tw = qx - tx - 2 * MM, on = p1, k = { on, keep: false as const }
@@ -159,14 +165,16 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
     p1.drawImage(await paint(E, E, (i) => { const dx = (i % E) - E / 2 + 0.5, dy = Math.floor(i / E) - E / 2 + 0.5, a = Math.atan2(dy, dx), d = Math.hypot(dx, dy) / E; return d > 0.49 ? 1 : 0.55 + 0.4 * Math.sin(d * 46 + Math.sin(a * (5 + Math.floor(seedE[0] * 6))) * 2.4) }, [[38, 42, 96], [222, 217, 246]], (u) => hide(u, full)), { x: mark.x + mw - 2 * MM - 2 * GRAIN.mm * MM - 3 * MM, y: by, width: 10 * MM, height: 10 * MM })
   }
   // … and on every page the dots of the side margins, with a line only a PDF reader sees
-  const num = (v: number) => asPDFNumber(+v.toFixed(2)), dots = job.plain ? null : doc.context.register(doc.context.formXObject([pushGraphicsState(), setFillingColor(C('9a90cf')), ...dotsOf(tag, W, H).map(([a, b]) => PDFOperator.of(Op.AppendRectangle, [num(a - DOT.size / 2), num(H - b - DOT.size / 2), num(DOT.size), num(DOT.size)])), fill(), popGraphicsState()], { BBox: doc.context.obj([0, 0, W, H]) }))
+  const num = (v: number) => asPDFNumber(+v.toFixed(2)), dotted = (W: number, H: number, to = W) => doc.context.register(doc.context.formXObject([pushGraphicsState(), setFillingColor(C('9a90cf')), ...dotsOf(tag, W, H).filter(([a]) => a < to).map(([a, b]) => PDFOperator.of(Op.AppendRectangle, [num(a - DOT.size / 2), num(H - b - DOT.size / 2), num(DOT.size), num(DOT.size)])), fill(), popGraphicsState()], { BBox: doc.context.obj([0, 0, W, H]) })), dots = job.plain ? null : dotted(W, H), coverDots = cover ? dotted(CERT.W, CERT.H, CERT.X) : null
   // ── the strip of every page: its line is micro text, its seal covers the page's words
-  const pageSeals: string[] = [], tiny = 0.72, unit = `FARIN ${job.code} v${job.version} · `, reps = Math.ceil(inner / f.r.widthOfTextAtSize(unit, tiny))
+  const pageSeals: string[] = [], tiny = 0.72, unit = `FARIN ${job.code} v${job.version} · `, unitW = f.r.widthOfTextAtSize(unit, tiny)
   for (const [i, p] of pages.entries()) {
+    // the certificate's strip ends where its coloured band begins
+    const front = p.page === cover?.page, inner = front ? CERT.X - 2 * M : W - 2 * M, reps = Math.ceil(inner / unitW)
     const s = await pageSeal(job.secret, job.code, job.version, i + 1, p.words.join('\n')); pageSeals.push(s)
     const o = { on: p.page, keep: false as const, color: MUTED, dir: 'rtl' as const }
     if (dots) {
-      p.page.pushOperators(drawObject(p.page.node.newXObject('Dots', dots)))
+      p.page.pushOperators(drawObject(p.page.node.newXObject('Dots', front && coverDots ? coverDots : dots)))
       const key = p.page.node.newFontDictionary('Hid', f.r.ref); p.page.pushOperators(beginText(), setTextRenderingMode(TextRenderingMode.Invisible), setFontAndSize(key, 1), PDFOperator.of(Op.SetTextMatrix, [1, 0, 0, 1, M, M + 9].map(num)), showText(f.r.encodeText(`FARIN ${job.code} v${job.version} p${i + 1} c${tag.copy} ${s}`)), setTextRenderingMode(TextRenderingMode.Fill), endText())
     }
     p.page.drawText(unit.repeat(reps - 1), { x: M, y: M + 6, size: tiny, font: f.r, color: NAVY })
