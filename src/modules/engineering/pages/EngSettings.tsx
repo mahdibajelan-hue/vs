@@ -11,14 +11,17 @@ import { SignFlowCard } from '../../basicdesign/StatementSigns'
 import { RoutingCard } from '../../basicdesign/RoutingCard'
 import { DaysCard } from '../../basicdesign/DaysCard'
 import { BdModeCard } from '../../basicdesign/BdModeCard'
+import { TagCard } from '../../basicdesign/TagCard'
 
-const STEPS: { k: keyof EngCredits; label: string; hint: string }[] = [
+type Step = 'first' | 'later' | 'noted' | 'noAfd' | 'approved'
+const STEPS: { k: Step; label: string; hint: string }[] = [
   { k: 'first', label: 'ارسال اول (معمولاً Rev A)', hint: 'از تاریخ نخستین ارسالِ پذیرفته‌شدهٔ مدرک برای مشاور' },
   { k: 'later', label: 'ارسال‌های بعدی (Rev B و بعد)', hint: 'پس از رفع کامنت و ارسال دوباره' },
   { k: 'noted', label: 'تأیید با ملاحظات (Approved as Noted)', hint: 'تا ارسال ویرایش نهایی' },
-  { k: 'approved', label: 'تأیید نهایی (Approved)', hint: 'معمولاً ۱۰۰٪' },
+  { k: 'noAfd', label: 'تأیید نهایی، بدون نسخهٔ AFC', hint: 'تا وقتی مهر AFC روی مدرک درج نشده است' },
+  { k: 'approved', label: 'تأیید نهایی با نسخهٔ AFC', hint: 'معمولاً ۱۰۰٪' },
 ]
-const toPct = (c: EngCredits): Record<keyof EngCredits, number> => ({ first: Math.round(c.first * 100), later: Math.round(c.later * 100), noted: Math.round(c.noted * 100), approved: Math.round(c.approved * 100) })
+const toPct = (c: EngCredits): Record<Step, number> => ({ first: Math.round(c.first * 100), later: Math.round(c.later * 100), noted: Math.round(c.noted * 100), noAfd: Math.round((c.noAfd ?? c.noted) * 100), approved: Math.round(c.approved * 100) })
 
 /** تنظیمات پایش مهندسی — the progress weight of each step of a document's issue / review cycle, and the total engineering amount. */
 export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }) {
@@ -27,12 +30,13 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
   const can = ex.can(projectId, '*') || ex.can(projectId, 'configure')
   const settings = ex.settings(projectId)
   const saved = toPct(engRulesOf(settings).credits)
+  const unset = settings.engCredits?.noAfd == null // the share of the AFC copy is the administrator's decision: asked until it is given
   const [f, setF] = useState(saved)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const order = [f.first, f.later, f.noted, f.approved]
+  const order = [f.first, f.later, f.noted, f.noAfd, f.approved]
   const err = order.some((v) => !Number.isFinite(v) || v < 0 || v > 100) ? 'هر مقدار باید بین ۰ تا ۱۰۰ باشد.'
     : order.some((v, i) => i > 0 && v < order[i - 1]) ? 'هر مرحله باید دست‌کم به اندازهٔ مرحلهٔ پیش از خود وزن داشته باشد (ارسال اول ≤ ارسال‌های بعدی ≤ تأیید با ملاحظات ≤ تأیید نهایی).' : ''
-  const changed = (Object.keys(f) as (keyof EngCredits)[]).some((k) => f[k] !== saved[k])
+  const changed = unset || (Object.keys(f) as Step[]).some((k) => f[k] !== saved[k])
   // today's progress with the saved weights and with the values on screen
   const preview = useMemo(() => {
     const now = engProgress(m.engDocs, m.today, engRulesOf(settings))
@@ -49,6 +53,7 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
     <div style={{ display: 'grid', gap: 12, maxWidth: 900 }}>
       <BdModeCard projectId={projectId} can={can} />
       <DaysCard projectId={projectId} can={can} />
+      <TagCard projectId={projectId} can={can} />
       <RoutingCard projectId={projectId} />
       {basic && <SignFlowCard projectId={projectId} />}
       <LibraryCard projectId={projectId} />
@@ -66,6 +71,7 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
             </label>
           ))}
         </div>
+        {unset && <p className="bd-note is-bad" role="status">درصد «تأیید نهایی، بدون نسخهٔ AFC» هنوز تعیین نشده است. تا تعیین آن، برابر «تأیید با ملاحظات» ({fa(saved.noted)}٪) حساب می‌شود. مقدار را وارد و ذخیره کنید.</p>}
         {err && <p className="ex-bad" style={{ margin: 0, fontSize: 12.5 }}>{err}</p>}
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
           <span>پیشرفت واقعی امروز: <b>{pct(preview.now.actualScore, 1)}</b>{changed && preview.next && <> ← با مقادیر جدید <b>{pct(preview.next.actualScore, 1)}</b></>}</span>
@@ -74,7 +80,7 @@ export function EngSettings({ m, projectId }: { m: EpcModel; projectId: string }
         {can ? (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="im-btn im-btn-primary im-btn-sm" disabled={!!err || !changed} onClick={() => void save()}><Save size={13} /> ذخیرهٔ وزن مراحل</button>
-            <button className="im-btn im-btn-sm" onClick={() => setF(toPct(DEFAULT_ENG_CREDITS))}><RotateCcw size={13} /> پیش‌فرض ({fa(60)} / {fa(70)} / {fa(80)} / {fa(100)})</button>
+            <button className="im-btn im-btn-sm" onClick={() => setF(toPct(DEFAULT_ENG_CREDITS))}><RotateCcw size={13} /> پیش‌فرض ({fa(60)} / {fa(70)} / {fa(80)} / {fa(80)} / {fa(100)})</button>
           </div>
         ) : <p className="im-helper" style={{ margin: 0 }}>تغییر وزن مراحل با مدیر پروژه یا کسی است که اجازهٔ پیکربندی پروژه را دارد.</p>}
         {msg && <p className={msg.ok ? 'im-helper' : 'ex-bad'} style={{ margin: 0, color: msg.ok ? '#16a34a' : undefined }}>{msg.text}</p>}

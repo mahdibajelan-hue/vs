@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { FileCheck2, FileUp, GitCompareArrows, ListChecks, MessageSquare, Plus, ScanEye, Send, Upload, X } from 'lucide-react'
+import { FileCheck2, FileUp, GitCompareArrows, ListChecks, MessageSquare, Plus, ScanEye, Send, Stamp, Upload, X } from 'lucide-react'
 import { canonDiscipline } from '../engineering/lib/disciplines'
 import type { EngLens } from '../engineering/lib/roles'
 import { fa } from '../execution/components/common'
-import { needsAfd, PURPOSE_FA, RESULT_COLOR, type EngCycleResult, type EngDocRow } from '../execution/epcTypes'
+import { afdTurn, needsAfd, PURPOSE_FA, RESULT_COLOR, type EngCycleResult, type EngDocRow } from '../execution/epcTypes'
 import { jalaliText } from '../execution/lib/periods'
 import { issuable, type BdComment } from './bdFlow'
 import { typeFa, typeOf } from './review/library'
@@ -17,6 +17,8 @@ import { useBdStore } from './useBdStore'
 import { useTurnRule } from './useTurns'
 import './basicdesign.css'
 import { W, WT } from './words'
+import { OperatorMark } from './stamp/OperatorMark'
+import { useStamps } from './stamp/stampStore'
 
 type Row = Omit<WorkRow, 'list'> & { list: ListKey | 'afd' }
 type Pill = Row['list'] | 'all'
@@ -89,7 +91,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
             return (
               <tr key={`${r.list}${d.id}`} data-rec={d.id}>
                 {ticks && <td className="k">{can.has(d.id) && <input type="checkbox" checked={false} onChange={() => add([d.id])} aria-label={`افزودن ${d.docNo} به ترانسمیتال`} />}</td>}
-                <td className="code" dir="ltr" title={d.docNo}>{d.docNo}</td><td className="w" title={d.title}>{d.critical && <b className="crit" title="بحرانی">●</b>}{d.title}</td>
+                <td className="code" dir="ltr" title={d.docNo}>{d.docNo}</td><td className="w" title={d.title}>{d.critical && <b className="crit" title="بحرانی">●</b>}{d.title}<OperatorMark docId={d.id} /></td>
                 <td title={r.since ? `از ${jalaliText(r.since)}` : undefined}>{r.days == null ? '—' : <><b>{fa(r.days)}</b> روز</>}</td>
                 <td title={r.due ? `موعد ${jalaliText(r.due)}` : undefined}>{r.left == null ? <small>{r.list === 'afd' ? '—' : 'بی‌موعد'}</small> : <span className={`bd-left${r.left < 0 ? ' is-late' : r.left <= 3 ? ' is-near' : ''}`}>{r.left < 0 ? `${fa(-r.left)} روز دیرکرد` : r.left === 0 ? 'امروز' : `${fa(r.left)} روز مانده`}</span>}</td>
                 <td className="h">{typeFa(typeOf(d.docNo, d.title))}</td><td className="h">{discOf(d)}</td>
@@ -103,7 +105,8 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
                   {go && <button type="button" onClick={() => openReview({ cycleId: c!.id })} title="باز کردن مدرک و کامنت‌ها" aria-label={`باز کردن ${d.docNo}`}><ScanEye size={14} /></button>}
                   {!pick && r.list === 'employer' && c && !c.transmittalId && <button type="button" onClick={() => onGo?.('register')} title="ارسال پیش از راه‌اندازی ترانسمیتال؛ نتیجهٔ آن در فهرست مدارک ثبت می‌شود" aria-label={`ثبت نتیجهٔ ${d.docNo} در فهرست مدارک`}><ListChecks size={14} /></button>}
                   {!pick && r.list === 'employer' && c?.transmittalId && <button type="button" onClick={() => { openTransmittal(c.transmittalId!); onGo?.('transmittals') }} title="باز کردن ترانسمیتال" aria-label={`ترانسمیتال ${d.docNo}`}><Send size={14} /></button>}
-                  {r.list === 'afd' && <button type="button" onClick={() => onGo?.('register')} title={W('بارگذاری AFD در فهرست مدارک')} aria-label={W`بارگذاری AFD ${d.docNo}`}><Upload size={14} /></button>}
+                  {r.list === 'afd' && routing.mayReceive && afdTurn(d) === 'reviewer' && <button type="button" onClick={() => useStamps.getState().show([d.id])} title={W('درج الکترونیک مهر AFD')} aria-label={W`درج مهر AFD روی ${d.docNo}`}><Stamp size={14} /></button>}
+                  {r.list === 'afd' && afdTurn(d) === 'maker' && <button type="button" onClick={() => onGo?.('register')} title={W('بارگذاری AFD در فهرست مدارک')} aria-label={W`بارگذاری AFD ${d.docNo}`}><Upload size={14} /></button>}
                   {pick && <button type="button" onClick={() => add([d.id])} title="افزودن به ترانسمیتال" aria-label={`افزودن ${d.docNo}`}><Plus size={14} /></button>}
                 </td>
               </tr>) })}</tbody></table></div>)}

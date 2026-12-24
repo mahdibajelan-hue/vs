@@ -14,7 +14,7 @@ import { useEpcStore } from '../execution/store/useEpcStore'
 import { lensOf, say } from './lib/roles'
 import { useBdStore } from '../basicdesign/useBdStore'
 import { dayCounter, forLens, ruleOf, workRows } from '../basicdesign/turnCore'
-import { needsAfd, officialDocs } from '../execution/epcTypes'
+import { afdTurn, needsAfd, officialDocs } from '../execution/epcTypes'
 import { ErrorBoundary } from '../../components/common/ErrorBoundary'
 import { useAuthStore } from '../../store/useAuthStore'
 import { todayTehran } from '../../lib/today'
@@ -93,7 +93,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
     const mine = exRoles.filter((r) => r.projectId === projectId && r.userId === uid && r.active).map((r) => r.role)
     const lens = isAdmin ? 'manager' : lensOf(mine, stream), docs = engDocs.filter((d) => d.projectId === projectId)
     const { rule, lim } = ruleOf(exSettings), rows = workRows(officialDocs(docs), todayTehran(), dayCounter(rule), lim, () => null)
-    return forLens(rows, lens).length + (lens === 'contractor' || lens === 'manager' ? docs.filter(needsAfd).length : 0)
+    return forLens(rows, lens).length + docs.filter((d) => needsAfd(d) && (lens === 'manager' || lens === (afdTurn(d) === 'reviewer' ? 'consultant' : 'contractor'))).length
   }, [exRoles, uid, engDocs, projectId, isAdmin, stream, exSettings])
 
   return (

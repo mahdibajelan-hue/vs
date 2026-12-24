@@ -59,7 +59,7 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
   const okDocs = live.filter((x) => x.status === 'approved'), noAfd = okDocs.filter(needsAfd).length
   const money = contract?.amount ? contract.amount * pr.actualScore : 0, paid = statements.find((x) => x.status === 'approved')?.totals.cum ?? 0
   const bn = (v: number) => `${fa(v / 1e9, 2)} میلیارد ریال`
-  const afdKpi = <KpiCard key="c" i={2} label="منتظر بارگذاری AFD" value={fa(noAfd)} tone={noAfd ? 'bad' : 'good'} sub="تأیید نهایی شده، بدون نسخهٔ مهرشده" />
+  const afdKpi = <KpiCard key="c" i={2} label="منتظر مهر AFD" value={fa(noAfd)} tone={noAfd ? 'bad' : 'good'} sub="تأیید نهایی شده، بدون نسخهٔ مهرشده" />
   const moneyKpi = <KpiCard key="d" i={3} label="آمادهٔ صورت‌وضعیت بعدی" value={contract?.amount ? bn(money - paid) : '—'} sub={contract?.amount ? `تأییدشدهٔ قبلی ${bn(paid)}` : 'مبلغ قرارداد ثبت نشده'} />
   const kpiRole = (l: EngLens) => {
     if (l === 'contractor') return [
@@ -143,7 +143,7 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
         </Section>
       )}
       <div className="im-card" style={{ padding: 12, fontSize: 12.5, lineHeight: 1.9 }}>
-        <b>روش محاسبه:</b> هر مدرک با وزن خود (سهم W.F در فهرست MDL) در پیشرفت شرکت می‌کند و سهم آن به مرحلهٔ گردش مدرک بستگی دارد: ارسال اول {fa(Math.round(m.rules.credits.first * 100))}٪، ارسال‌های بعدی {fa(Math.round(m.rules.credits.later * 100))}٪، تأیید با ملاحظات {fa(Math.round(m.rules.credits.noted * 100))}٪ و تأیید نهایی {fa(Math.round(m.rules.credits.approved * 100))}٪ (قابل تغییر در «{basic ? 'قرارداد' : 'تنظیمات'}»). پاسخ «کامنت‌دار» مدرک را برای ارسال دوباره به {w('پیمانکار')} برمی‌گرداند و پاسخ «ردشده» سهم همان ارسال را حذف می‌کند. مدارک منسوخ و بدون وزن حذف می‌شوند. خط نقطه‌چین با نرخ ارسال مدارک در شش هفتهٔ اخیر و میانهٔ فاصلهٔ ارسال تا تأیید نهایی رسم می‌شود. «توپ دست کیست» از آخرین گردش مدرک برمی‌آید: شروع‌نشده، در حال تهیه یا تأییدشده با ملاحظات ← {w('پیمانکار')}؛ ارسال‌شده و منتظر پاسخ ← {w('مشاور')}.{basic ? ' پیشرفت از فهرست تأییدشدهٔ کارفرما و ارسال‌هایی که دریافتشان تأیید شده به دست می‌آید؛ همین عدد در ماژول «چرخهٔ عمر پروژه» می‌آید.' : ''}
+        <b>روش محاسبه:</b> هر مدرک با وزن خود (سهم W.F در فهرست MDL) در پیشرفت شرکت می‌کند و سهم آن به مرحلهٔ گردش مدرک بستگی دارد: ارسال اول {fa(Math.round(m.rules.credits.first * 100))}٪، ارسال‌های بعدی {fa(Math.round(m.rules.credits.later * 100))}٪، تأیید با ملاحظات {fa(Math.round(m.rules.credits.noted * 100))}٪ {basic ? '' : `، تأیید نهایی بدون نسخهٔ AFC ${fa(Math.round((m.rules.credits.noAfd ?? m.rules.credits.noted) * 100))}٪`} و تأیید نهایی {fa(Math.round(m.rules.credits.approved * 100))}٪ (قابل تغییر در «{basic ? 'قرارداد' : 'تنظیمات'}»). پاسخ «کامنت‌دار» مدرک را برای ارسال دوباره به {w('پیمانکار')} برمی‌گرداند و پاسخ «ردشده» سهم همان ارسال را حذف می‌کند. مدارک منسوخ و بدون وزن حذف می‌شوند. خط نقطه‌چین با نرخ ارسال مدارک در شش هفتهٔ اخیر و میانهٔ فاصلهٔ ارسال تا تأیید نهایی رسم می‌شود. «توپ دست کیست» از آخرین گردش مدرک برمی‌آید: شروع‌نشده، در حال تهیه یا تأییدشده با ملاحظات ← {w('پیمانکار')}؛ ارسال‌شده و منتظر پاسخ ← {w('مشاور')}.{basic ? ' پیشرفت از فهرست تأییدشدهٔ کارفرما و ارسال‌هایی که دریافتشان تأیید شده به دست می‌آید؛ همین عدد در ماژول «چرخهٔ عمر پروژه» می‌آید.' : ''}
       </div>
     </div>
   )

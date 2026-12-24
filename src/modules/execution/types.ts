@@ -107,7 +107,9 @@ export interface ExSettings {
   ddMode?: 'status' | 'comments'; ddReviewDays?: number; ddReplyDays?: number; ddExpertDays?: number; ddDayMode?: 'work' | 'calendar'; ddWeek?: number[]; ddHolidays?: string[]
   ddOpDays?: number; ddOpSilence?: 'meeting' | 'accept' | 'remind'; ddOpBasis?: string; ddOpRemind?: number
   /** progress credit (percent) of an engineering document by the step reached: first submission (Rev A), a later one (Rev B, …), Approved as Noted, Approved */
-  engCredits?: { first: number; later: number; noted: number; approved: number }
+  engCredits?: { first: number; later: number; noted: number; approved: number; /** detailed design: approved, the AFC copy not in yet */ noAfd?: number }
+  /** the project's short Latin name in the numbers of its transmittals and letters; made from the project's name when empty */
+  trPrefix?: string
   rolePerms?: Partial<Record<ExRole, string[]>>
   /** output forecast: climate of the site (a key of CLIMATE in lib/engine/outlook.ts) */
   climate?: string
