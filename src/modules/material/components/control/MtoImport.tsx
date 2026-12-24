@@ -3,6 +3,7 @@ import { Download, FileUp } from 'lucide-react'
 import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { MTO_FIELD_LABEL_FA, buildMemory, findHeaderRow, guessColumns, matchDesign, planContract, readMto, signature, type DesignRow, type MtoField } from '../../lib/control/mto'
+import { keepDrawings } from '../../lib/control/places'
 import { commodityOf, readSpecs } from '../../lib/control/specs'
 import { fetchLines, fetchRevisions } from '../../lib/control/useDesign'
 import { readSheets, writeMtoTemplate } from '../../lib/control/xlsx'
@@ -74,12 +75,16 @@ export function MtoImport({ projectId, mode, onClose, onMatch }: { projectId: st
     const rows: (DesignRow & { src: (typeof read.rows)[number] })[] = read.rows.map((r) => ({ id: crypto.randomUUID(), materialCode: r.materialCode, description: r.description ?? '', size: r.size ?? '', rating: r.rating ?? '', spec: r.spec ?? '', unit: r.unit ?? '', qty: r.qty, facility: r.facility ?? '', usageLocation: r.usageLocation ?? '', pipelineNo: r.pipelineNo ?? '', tagNumber: r.tagNumber ?? '', src: r }))
     // what people decided on earlier revisions of this project
     const revs = await fetchRevisions(projectId)
-    const old = (await fetchLines(revs.filter((r) => r.status !== 'draft').map((r) => r.id))).filter((l) => l.state === 'linked' && l.how !== 'auto')
+    const before = await fetchLines(revs.filter((r) => r.status !== 'draft').map((r) => r.id))
+    const old = before.filter((l) => l.state === 'linked' && l.how !== 'auto')
+    const current = new Set(revs.filter((r) => r.status === 'current').map((r) => r.id))
+    const at = rows.map((r) => ({ sig: signature(r), facility: r.facility, area: r.src.area ?? '', front: r.src.front ?? '', pipelineNo: r.pipelineNo, isometricNo: r.src.isometricNo ?? '', pidNumber: r.src.pidNumber ?? '', tagNumber: r.tagNumber, usageLocation: r.usageLocation }))
+    const kept = keepDrawings(at, before.filter((l) => current.has(l.revisionId)))
     const match = matchDesign(rows, materials, buildMemory(old))
-    const id = await cs.designImport(projectId, { part, rev, file: name, coversAll, rows: rows.map((r) => { const m = match.get(r.id)!; return { id: r.id, row_no: r.src.rowNo, sig: signature(r), material_code: r.materialCode, description: r.description, size: r.size, rating: r.rating, spec: r.spec, unit: r.unit, qty: r.qty, group_code: r.src.groupCode ?? '', facility: r.facility, area: r.src.area ?? '', pipeline_no: r.pipelineNo, isometric_no: r.src.isometricNo ?? '', pid_number: r.src.pidNumber ?? '', tag_number: r.tagNumber, front: r.src.front ?? '', usage_location: r.usageLocation, need_date: r.src.needDate ?? null, how: m.how, links: m.links.map((l) => ({ material_id: l.materialId, qty: l.qty, factor: l.factor })) } }) })
+    const id = await cs.designImport(projectId, { part, rev, file: name, coversAll, rows: rows.map((r, i) => { const m = match.get(r.id)!; return { id: r.id, row_no: r.src.rowNo, sig: signature(r), material_code: r.materialCode, description: r.description, size: r.size, rating: r.rating, spec: r.spec, unit: r.unit, qty: r.qty, group_code: r.src.groupCode ?? '', facility: r.facility, area: r.src.area ?? '', pipeline_no: r.pipelineNo, isometric_no: at[i].isometricNo, pid_number: at[i].pidNumber, tag_number: r.tagNumber, front: r.src.front ?? '', usage_location: r.usageLocation, need_date: r.src.needDate ?? null, how: m.how, links: m.links.map((l) => ({ material_id: l.materialId, qty: l.qty, factor: l.factor })) } }) })
     if (!id) return
     const joined = rows.filter((r) => match.get(r.id)!.links.length).length
-    setDone(`${fa(rows.length)} ردیف طراحی ذخیره شد؛ ${fa(joined)} ردیف خودکار به قلم‌های بانک وصل شد و ${fa(rows.length - joined)} ردیف نیازمند تصمیم است. تا نهایی کردن ویرایش، چیزی در بانک متریال تغییر نمی‌کند.`)
+    setDone(`${fa(rows.length)} ردیف طراحی ذخیره شد؛ ${fa(joined)} ردیف خودکار به قلم‌های بانک وصل شد و ${fa(rows.length - joined)} ردیف نیازمند تصمیم است.${kept ? ` نقشهٔ ${fa(kept)} ردیف که در فایل خالی بود از ویرایش قبلی آمد.` : ''} تا نهایی کردن ویرایش، چیزی در بانک متریال تغییر نمی‌کند.`)
     setSheets([])
   }
   const apply = async () => {

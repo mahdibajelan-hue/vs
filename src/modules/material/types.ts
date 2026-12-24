@@ -51,6 +51,8 @@ export interface Material {
   rating: string
   unit: string
   facility: string
+  /** Every station the current design uses it at (lib/control/places.ts); not stored on the item. */
+  stations?: string[]
   area: string
   systemName: string
   pidNumber: string
