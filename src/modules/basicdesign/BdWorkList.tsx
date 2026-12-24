@@ -4,6 +4,7 @@ import { canonDiscipline } from '../engineering/lib/disciplines'
 import type { EngLens } from '../engineering/lib/roles'
 import { fa } from '../execution/components/common'
 import { afdTurn, needsAfd, PURPOSE_FA, RESULT_COLOR, type EngCycleResult, type EngDocRow } from '../execution/epcTypes'
+import type { Block } from '../execution/lib/engine/packages'
 import { jalaliText } from '../execution/lib/periods'
 import { issuable, type BdComment } from './bdFlow'
 import { typeFa, typeOf } from './review/library'
@@ -31,7 +32,7 @@ export const discOf = (d: EngDocRow) => canonDiscipline(d.discipline, d.docNo) |
  * The documents that wait for one of the two parties, one line each, the least time left first. A document ticked for
  * the next transmittal leaves the list and stands in the basket. `pick`: inside a new transmittal, only what can be sent.
  */
-export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pick = false }: { projectId: string; today: string; docs: EngDocRow[]; lens?: EngLens; onGo?: (tab: string) => void; pick?: boolean }) {
+export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pick = false, blocks }: { projectId: string; today: string; docs: EngDocRow[]; lens?: EngLens; onGo?: (tab: string) => void; pick?: boolean; /** detailed design: documents that stop site work, and the work */ blocks?: Map<string, Block> }) {
   const { lists, comments, contract, basket, setBasket, canWrite, openTransmittal, openReview, routing, reviewers, rstep, validity } = useBdStore(), again = useMemo(() => reopened(validity), [validity]), uid = useAuthStore((s) => s.profile?.id ?? '')
   const { days, lim, unit } = useTurnRule(projectId)
   const listed = lists.some((l) => l.status === 'approved')
@@ -59,6 +60,8 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
   const discs = [...new Set(rows.map((r) => discOf(r.doc)))].sort(), types = [...new Set(rows.map((r) => typeOf(r.doc.docNo, r.doc.title)))].sort()
   const qn = q.trim().toLowerCase()
   const shown = here.filter((r) => (!disc || discOf(r.doc) === disc) && (!type || typeOf(r.doc.docNo, r.doc.title) === type) && (!late || (r.left ?? 0) < 0) && (!own || has(r)) && (!qn || `${r.doc.docNo} ${r.doc.title}`.toLowerCase().includes(qn)))
+  // what stops site work comes first, the nearest start on top
+  if (blocks?.size) shown.sort((a, b) => Number(blocks.has(b.doc.id)) - Number(blocks.has(a.doc.id)) || (blocks.get(a.doc.id)?.start ?? '').localeCompare(blocks.get(b.doc.id)?.start ?? ''))
   const tickable = shown.filter((r) => can.has(r.doc.id)), ticks = routing.mayIssue && (pick || on !== 'employer') && on !== 'afd'
   const add = (ids: string[]) => setBasket([...new Set([...basket.filter((id) => can.has(id)), ...ids])])
   const picked = docs.filter((d) => inBasket.has(d.id))
@@ -91,7 +94,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
             return (
               <tr key={`${r.list}${d.id}`} data-rec={d.id}>
                 {ticks && <td className="k">{can.has(d.id) && <input type="checkbox" checked={false} onChange={() => add([d.id])} aria-label={`افزودن ${d.docNo} به ترانسمیتال`} />}</td>}
-                <td className="code" dir="ltr" title={d.docNo}>{d.docNo}</td><td className="w" title={d.title}>{d.critical && <b className="crit" title="بحرانی">●</b>}{d.title}<OperatorMark docId={d.id} /></td>
+                <td className="code" dir="ltr" title={d.docNo}>{d.docNo}</td><td className="w" title={d.title}>{d.critical && <b className="crit" title="بحرانی">●</b>}{blocks?.has(d.id) && <button type="button" className={`bd-stop${blocks.get(d.id)!.red ? ' is-red' : ''}`} title={`این مدرک مانع «${blocks.get(d.id)!.title}» است؛ شروع ${jalaliText(blocks.get(d.id)!.start)}`} onClick={() => onGo?.('impact')}>مانع کار</button>}{d.title}<OperatorMark docId={d.id} /></td>
                 <td title={r.since ? `از ${jalaliText(r.since)}` : undefined}>{r.days == null ? '—' : <><b>{fa(r.days)}</b> روز</>}</td>
                 <td title={r.due ? `موعد ${jalaliText(r.due)}` : undefined}>{r.left == null ? <small>{r.list === 'afd' ? '—' : 'بی‌موعد'}</small> : <span className={`bd-left${r.left < 0 ? ' is-late' : r.left <= 3 ? ' is-near' : ''}`}>{r.left < 0 ? `${fa(-r.left)} روز دیرکرد` : r.left === 0 ? 'امروز' : `${fa(r.left)} روز مانده`}</span>}</td>
                 <td className="h">{typeFa(typeOf(d.docNo, d.title))}</td><td className="h">{discOf(d)}</td>

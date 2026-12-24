@@ -241,7 +241,9 @@ export function execReadiness(a: { docs: { impact: Impact; docCode: string; need
     open.push(o.title)
     if (o.state === 'blocked') { blocked = true; reasons.push(`پیش‌نیاز «${o.title}» مسدود است.`) } else { restricted = true; reasons.push(`پیش‌نیاز «${o.title}» هنوز کامل نیست.`) }
   }
-  return { state: blocked ? 'not_ready' : restricted ? 'ready_with_restrictions' : 'ready', reasons, open }
+  // a row of a work package can wait for twenty documents: name three and count the rest
+  const few = (x: string[], is: (t: string) => boolean, word: string) => { const d = x.filter(is); return d.length <= 3 ? x : [...d.slice(0, 3), `و ${(d.length - 3).toLocaleString('fa-IR')} ${word}`, ...x.filter((t) => !is(t))] }
+  return { state: blocked ? 'not_ready' : restricted ? 'ready_with_restrictions' : 'ready', reasons: few(reasons, (t) => t.startsWith('مدرک '), 'مدرک دیگر'), open: few(open, (t) => t.startsWith('مدرک '), 'مدرک دیگر') }
 }
 
 export interface CurveForecast {
