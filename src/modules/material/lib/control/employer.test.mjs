@@ -55,6 +55,8 @@ assert.equal(row(item({ testNeed: 'none', qty: 2 }), [], [], world({ warehouseLi
 assert.deepEqual(decisionOptions({ kind: 'qty_diff', diffQty: -2 }, { contractQty: 0, detailQty: 4 }, true).map((o) => o.value), ['keep', 'fix_design', 'review'])
 assert.deepEqual(decisionOptions({ kind: 'employer_open', diffQty: 2 }, undefined, true).map((o) => o.value), ['keep', 'review'])
 const reg = buildRegister({ materials: [mat()], changes: [], quotes: [], letters: [], discrepancies: [{ id: 'd', materialId: 'm', decision: 'employer_supply', status: 'accepted', resolution: '' }], employerItems: [item({ discrepancyId: 'd', qty: 2 })] })[0]
+// what the employer gives of new goods is not bought: the price is asked for the rest
+assert.equal(buildRegister({ materials: [mat({ contractQty: null, detailQty: 8 })], changes: [], quotes: [], letters: [], discrepancies: [{ id: 'd', materialId: 'm', decision: 'quote', status: 'in_review', resolution: '' }], employerItems: [{ materialId: 'm', qty: 5, discrepancyId: null }] })[0].qty, 3)
 assert.deepEqual([reg.from, reg.to, reg.qty, reg.byEmployer], [10, 12, 2, true])
 
 // the file

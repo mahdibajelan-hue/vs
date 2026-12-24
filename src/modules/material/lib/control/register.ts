@@ -55,7 +55,8 @@ export function buildRegister(a: RegisterInput): RegisterRow[] {
     const m = d.materialId ? mat.get(d.materialId) : undefined
     const quote = d.decision === 'quote' && d.status === 'in_review', employer = d.decision === 'employer_supply' && d.status === 'accepted'
     if (!m || (!quote && !employer)) continue
-    const ref = `d:${d.id}`, letters = lettersOf(ref), from = m.contractQty ?? 0, given = (a.employerItems ?? []).filter((e) => e.discrepancyId === d.id).reduce((s, e) => s + e.qty, 0), to = employer && given > 0 ? from + given : m.detailQty ?? 0, q = waiting.get(d.id) ?? null
+    const all = (a.employerItems ?? []).filter((e) => e.materialId === m.id && e.discrepancyId !== d.id).reduce((s, e) => s + e.qty, 0)
+    const ref = `d:${d.id}`, letters = lettersOf(ref), from = m.contractQty ?? 0, given = (a.employerItems ?? []).filter((e) => e.discrepancyId === d.id).reduce((s, e) => s + e.qty, 0), to = employer && given > 0 ? from + given : Math.round(((m.detailQty ?? 0) - all) * 1e6) / 1e6, q = waiting.get(d.id) ?? null
     if (to <= from) continue
     out.push({ ref, type: from > 0 ? 'extra' : 'new', stage: employer ? (announced(letters, 'notice') ? 'announced' : 'ready') : q ? 'quote_wait' : announced(letters, 'price_request') ? 'price_wait' : 'ask_price', settled: false, byEmployer: employer, material: m, from, to, qty: to - from, price: q?.unitPrice ?? (quote ? 0 : price(m)), reason: d.resolution, docRef: q?.letterNo ?? '', quote: q ?? a.quotes.find((x) => x.discrepancyId === d.id) ?? null, letters })
   }

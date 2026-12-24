@@ -9,12 +9,13 @@ import { LinkedRecords, RaiseButton, fa } from '../../components/control/common'
 import { ItemDrawer } from '../../components/control/ItemDrawer'
 import { ChangesPanel } from '../../components/control/ChangesPanel'
 import { DECISION_LABEL_FA, contractMove, decisionOptions, decisionState, movesContract, needsReason } from '../../lib/control/decisions'
+import { INQUIRY_STAGE_FA, type InquiryRow } from '../../lib/control/inquiry'
 import { DISCREPANCY_KIND_LABEL_FA, DISCREPANCY_STATUS_LABEL_FA, type DiscrepancyKind, type Material, type MtlDiscrepancy } from '../../types'
 
 const KIND_ORDER: DiscrepancyKind[] = ['not_in_contract', 'qty_diff', 'employer_open', 'no_order', 'under_ordered', 'delay_risk', 'unallocated', 'spec_mismatch', 'unit_mismatch', 'code_mismatch', 'location_mismatch', 'manual']
 
 /** Where the contract MTO, the goods of the employer, the detail design and the real supply disagree. The list is found from the data; deciding what to do about each item is for people. */
-export function DiscrepancyPage({ projectId }: { projectId: string }) {
+export function DiscrepancyPage({ projectId, inquiry }: { projectId: string; inquiry: InquiryRow[] }) {
   const m = useMaterialModel(projectId)
   const cs = useMaterialControlStore()
   const [kind, setKind] = useState<DiscrepancyKind | 'deduct' | 'extra' | ''>('')
@@ -42,6 +43,8 @@ export function DiscrepancyPage({ projectId }: { projectId: string }) {
     if (fresh || stale) void sync()
   }, [sig, canSync, cs.loaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the rows about goods to be bought beyond the contract say whether the employer's stores were asked first
+  const askedOf = (d: MtlDiscrepancy) => (d.kind === 'not_in_contract' || (d.kind === 'qty_diff' && (d.diffQty ?? 0) > 0) ? inquiry.find((r) => r.material.id === d.materialId) : undefined)
   const live = m.discrepancies.filter((d) => showClosed || d.status !== 'cleared')
   const counts = useMemo(() => { const c = new Map<DiscrepancyKind, number>(); for (const d of m.discrepancies) if (d.status === 'open' || d.status === 'in_review') c.set(d.kind, (c.get(d.kind) ?? 0) + 1); return c }, [m.discrepancies])
   const changeById = useMemo(() => new Map(cs.changes.map((c) => [c.id, c])), [cs.changes])
@@ -57,7 +60,7 @@ export function DiscrepancyPage({ projectId }: { projectId: string }) {
     { key: 'k', label: 'نوع', render: (d) => <b>{DISCREPANCY_KIND_LABEL_FA[d.kind]}</b>, sort: (d) => KIND_ORDER.indexOf(d.kind) },
     { key: 'm', label: 'قلم و محل مصرف', render: (d) => { const x = d.materialId ? byId.get(d.materialId) : undefined; return <><span className="strong">{x?.description ?? '—'}</span><span className="sub">{x?.materialCode} · {d.usageLocation || '—'}</span></> } },
     { key: 'q', label: 'مقدار اختلاف', num: true, render: (d) => (d.diffQty == null ? '—' : `${d.diffQty > 0 ? '' : ''}${fa(d.diffQty, 2)} ${(d.materialId && byId.get(d.materialId)?.unit) || ''}`) },
-    { key: 'c', label: 'علت احتمالی', render: (d) => <span style={{ fontSize: 12 }}>{d.probableCause || '—'}</span> },
+    { key: 'c', label: 'علت احتمالی', render: (d) => <><span style={{ fontSize: 12 }}>{d.probableCause || '—'}</span>{(d.status === 'open' || d.status === 'in_review') && (() => { const r = askedOf(d); return r && (r.stage === 'ask' || r.stage === 'wait' || r.stage === 'rest') ? <span className="sub">{r.stage === 'rest' ? 'از انبار کارفرما استعلام شد؛ تأمین نشد' : `انبار کارفرما: ${INQUIRY_STAGE_FA[r.stage].label}`}</span> : null })()}</> },
     { key: 'i', label: 'اثر بر اجرا', render: (d) => <span style={{ fontSize: 12 }}>{d.impact || '—'}</span> },
     { key: 'r', label: 'مسئول و مهلت', render: (d) => <>{d.responsible ? cs.people.get(d.responsible) ?? 'کاربر' : <span style={{ opacity: .5 }}>تعیین‌نشده</span>}<span className="sub" style={{ color: d.dueDate && d.dueDate < m.today && (d.status === 'open' || d.status === 'in_review') ? 'var(--im-coral)' : undefined }}>{fmtD(d.dueDate)}</span></> },
     { key: 's', label: 'وضعیت / تصمیم', render: (d) => { const x = stateOf(d); return <><Chip tone={x.tone}>{x.label}</Chip>{x.note && <span className="sub">{x.note}</span>}{d.resolution && <span className="sub">{d.status === 'open' ? 'تصمیم قبلی: ' : ''}{d.resolution}</span>}</> } },
@@ -112,14 +115,14 @@ export function DiscrepancyPage({ projectId }: { projectId: string }) {
         )}
       </Section>
 
-      {decide && <DecideForm key={decide.id} employerQty={decide.materialId ? m.positions.get(decide.materialId)?.employerQty ?? 0 : 0} d={decide} material={decide.materialId ? byId.get(decide.materialId) : undefined} canDecide={canDecide} onClose={() => setDecide(null)} />}
+      {decide && <DecideForm key={decide.id} asked={askedOf(decide)?.stage} employerQty={decide.materialId ? m.positions.get(decide.materialId)?.employerQty ?? 0 : 0} d={decide} material={decide.materialId ? byId.get(decide.materialId) : undefined} canDecide={canDecide} onClose={() => setDecide(null)} />}
       {open && <ItemDrawer model={m} materialId={open} onClose={() => setOpen(null)} />}
     </div>
   )
 }
 
 /** One question — what is to be done about it — with only the answers that fit this discrepancy, and what each of them leads to. */
-function DecideForm({ d, material, employerQty, canDecide, onClose }: { d: MtlDiscrepancy; employerQty: number; material?: Material; canDecide: boolean; onClose: () => void }) {
+function DecideForm({ d, material, employerQty, asked, canDecide, onClose }: { d: MtlDiscrepancy; asked?: InquiryRow['stage']; employerQty: number; material?: Material; canDecide: boolean; onClose: () => void }) {
   const cs = useMaterialControlStore()
   const options = decisionOptions(d, material, canDecide)
   const from = material?.contractQty ?? 0, unit = material?.unit ?? ''
@@ -140,7 +143,7 @@ function DecideForm({ d, material, employerQty, canDecide, onClose }: { d: MtlDi
         const o = options.find((x) => x.value === v.decision)
         if (!o) return <p className="im-helper" style={{ margin: 0 }}>یکی از تصمیم‌ها را انتخاب کنید تا اثر آن اینجا نوشته شود.</p>
         const move = movesContract(o.value) ? contractMove(o.value, from, Number(v.newQty ?? 0), unit) : null
-        return <div style={{ display: 'grid', gap: 4, fontSize: 13 }}><b>{DECISION_LABEL_FA[o.value]}</b><span>{o.help}</span>{move && <span className={move.ok ? 'strong' : 'im-err'} style={{ margin: 0 }}>{move.text}</span>}</div>
+        return <div style={{ display: 'grid', gap: 4, fontSize: 13 }}><b>{DECISION_LABEL_FA[o.value]}</b><span>{o.help}</span>{move && <span className={move.ok ? 'strong' : 'im-err'} style={{ margin: 0 }}>{move.text}</span>}{(o.value === 'extra' || o.value === 'quote') && (asked === 'ask' || asked === 'wait') && <span className="im-err" style={{ margin: 0 }}>{asked === 'ask' ? 'موجودی انبارهای کارفرما برای این قلم هنوز استعلام نشده است.' : 'نامهٔ استعلام این قلم هنوز منتظر پاسخ انبار کارفرماست.'}</span>}</div>
       }}
       onSubmit={(v) => {
         const decision = String(v.decision), moves = movesContract(decision)
