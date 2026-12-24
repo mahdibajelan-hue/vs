@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, FileUp, Trash2 } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { useMaterialModel } from '../../lib/control/useMaterialModel'
 import { Chip, DataTable, KpiCard, Section, parseNum, type Col } from '../../../finance/components/fn'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { fa } from '../../components/control/common'
-import { MtoImport } from '../../components/control/MtoImport'
 import { compareRevisions, matchDesign, splitAcross, type Candidate, type RevisionDiff } from '../../lib/control/mto'
 import { unitFactor } from '../../lib/control/specs'
 import { REV_STATUS_FA, designPlace, fetchLines, partLabel, useDesign, type DesignLine } from '../../lib/control/useDesign'
@@ -28,7 +27,6 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
   const d = useDesign(projectId, revId ?? '-')
   const rev = head.revisions.find((r) => r.id === revId)
   const [view, setView] = useState<View>('open')
-  const [imp, setImp] = useState(false)
   const [open, setOpen] = useState<Group | null>(null)
   const [busy, setBusy] = useState(false)
   const [diff, setDiff] = useState<RevisionDiff[] | null>(null)
@@ -75,11 +73,10 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
         {head.revisions.length > 0 && <label>ویرایش طراحی <select value={revId ?? ''} onChange={(e) => setPicked(e.target.value)}>{head.revisions.map((r) => <option key={r.id} value={r.id}>{partLabel(r.part)} · Rev {r.rev} · {REV_STATUS_FA[r.status]}</option>)}</select></label>}
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
           {canEdit && rev.status === 'draft' && <button className="im-btn im-btn-danger im-btn-sm" disabled={busy} onClick={() => { if (window.confirm(`پیش‌نویس ${partLabel(rev.part)} Rev ${rev.rev} و تصمیم‌های آن حذف شود؟`)) void run(() => cs.designDiscard(rev.id)) }}><Trash2 size={13} /> حذف پیش‌نویس</button>}
-          {cs.can(projectId, 'edit_items') && <button className="im-btn im-btn-sm" onClick={() => setImp(true)}><FileUp size={14} /> ورود MTO طراحی</button>}
           {canEdit && rev.status === 'draft' && <button className="im-btn im-btn-primary im-btn-sm" disabled={busy || d.loading || count('open') > 0} title={count('open') ? 'اول همهٔ ردیف‌ها را تعیین تکلیف کنید' : undefined} onClick={() => { if (window.confirm(`مقدارهای این ویرایش در بانک متریال بنشیند؟${prev ? ` ویرایش ${prev.rev} جایگزین می‌شود.` : ''}${overlap.length ? `\n\nتوجه: ویرایش جاری «${overlap.map((r) => partLabel(r.part)).join('، ')}» هم سر جایش می‌ماند و مقدارها با هم جمع می‌شوند؛ اگر کالای یکسان در هر دو هست، دو بار شمرده می‌شود.` : ''}`)) void run(() => cs.designActivate(rev.id)).then((ok) => { if (ok) onCompare() }) }}><Check size={14} /> نهایی کردن ویرایش</button>}
         </span>
       </div>
-      {!rev ? (head.loading ? <div className="im-skeleton" style={{ height: 160 }} /> : <div className="im-card im-empty">هنوز MTO طراحی وارد نشده است. اول MTO پیمان و بعد MTO طراحی را وارد کنید.</div>) : <>
+      {!rev ? (head.loading ? <div className="im-skeleton" style={{ height: 160 }} /> : <div className="im-card im-empty">هنوز MTO طراحی وارد نشده است. اول MTO پیمان و بعد MTO طراحی را در «پیمان در برابر طراحی» وارد کنید.</div>) : <>
         <div className="fn-kpis">
           <KpiCard i={0} label="ردیف‌های طراحی" value={fa(d.lines.length)} sub={rev.coversAll ? 'طراحی کامل پروژه' : partLabel(rev.part)} />
           <KpiCard i={1} label="وصل‌شده به بانک" value={fa(count('linked'))} tone="good" onClick={() => setView('linked')} />
@@ -95,7 +92,6 @@ export function DesignMatchPage({ projectId, onCompare }: { projectId: string; o
           : <DataTable cols={cols} rows={groups.filter((g) => g.state === view)} rowKey={(g) => g.key} onRow={canEdit ? setOpen : undefined} empty={view === 'open' ? 'همهٔ ردیف‌ها تعیین تکلیف شده‌اند.' : 'ردیفی نیست.'} />}
         <p className="im-helper" style={{ margin: 0 }}>فقط کالایی خودکار وصل می‌شود که همهٔ مشخصاتش یکی باشد یا کد یکسان داشته باشد و مشخصاتش با هم تناقض نداشته باشد. سایز، کلاس یا ضخامت متفاوت هیچ‌وقت خودکار وصل نمی‌شود.</p>
       </>}
-      {imp && <MtoImport projectId={projectId} mode="detail" onClose={() => { setImp(false); void refresh() }} onMatch={() => { setImp(false); setPicked(null); setView('open'); void refresh() }} />}
       {open && revId && <Decide group={open} materials={m.materials} byId={byId} busy={busy} onClose={() => setOpen(null)} onOutside={() => void outside([open]).then((ok) => { if (ok) setOpen(null) })}
         onLink={(targets) => { const links = splitAcross(open.lines, targets); void run(() => cs.designDecide(revId, open.lines.map((l) => ({ line_id: l.id, state: 'linked' as const, links: links.get(l.id)!.map((k) => ({ material_id: k.materialId, qty: k.qty, factor: k.factor })) })))).then((ok) => { if (ok) setOpen(null) }) }} />}
     </div>

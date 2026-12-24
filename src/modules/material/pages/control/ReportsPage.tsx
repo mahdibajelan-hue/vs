@@ -163,7 +163,7 @@ export function ReportsPage({ projectId }: { projectId: string }) {
         const ids = [...new Set(m.packages.map((p) => p.contractorOrgId))]
         const rows = ids.map((id) => {
           const pk = m.packages.filter((p) => p.contractorOrgId === id), pids = new Set(pk.map((p) => p.id)), its = m.items.filter((i) => pids.has(i.packageId)), iids = new Set(its.map((i) => i.id)), st = m.stages.filter((s) => iids.has(s.itemId) && s.applicable)
-          const rows2 = its.map((i) => itemProgress(i, m.stages, m.today, m.materials.find((x) => x.id === i.materialId)?.fxRate ?? 1)); const value = rows2.reduce((a, r) => a + r.value, 0)
+          const rows2 = its.map((i) => itemProgress(i, m.stages, m.today, m.materials.find((x) => x.id === i.materialId)?.fxRate ?? 1, m.positions.get(i.materialId))); const value = rows2.reduce((a, r) => a + r.value, 0)
           const act = value ? rows2.reduce((a, r) => a + r.value * r.actual, 0) / value : 0, plan = value ? rows2.reduce((a, r) => a + r.value * r.planned, 0) / value : 0
           return { id, name: orgName(id), pk: pk.length, value, act, plan, late: st.filter((s) => s.status !== 'approved' && s.plannedDate && s.plannedDate < m.today).length, rejected: st.filter((s) => s.status === 'rejected').length, waiting: st.filter((s) => s.status === 'submitted' || s.status === 'reviewed').length }
         })

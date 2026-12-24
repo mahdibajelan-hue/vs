@@ -3,10 +3,11 @@ import type { Position } from './model'
 
 /** Stages that only count when the real records back them: order lines for the PO / manufacturing / inspection / release / shipping stages, warehouse receipts for the site stages. */
 const ORDER_STAGES = new Set(['po_issue', 'manufacturing', 'inspection', 'release', 'shipping'])
-const RECEIPT_STAGES = new Set(['site_receipt', 'entry_inspection'])
-export function stageBackingLimit(stageKey: string, pos?: Pick<Position, 'ordered' | 'received'>): number | null {
+export type Backing = Pick<Position, 'ordered' | 'received' | 'shortReceived' | 'accepted'>
+export function stageBackingLimit(stageKey: string, pos?: Backing): number | null {
   if (!pos) return null
-  return ORDER_STAGES.has(stageKey) ? pos.ordered : RECEIPT_STAGES.has(stageKey) ? pos.received : null
+  // a shortage noted on arrival never came; the inspection stage is worth only what the inspection accepted (same as mtl_stage_limit)
+  return ORDER_STAGES.has(stageKey) ? pos.ordered : stageKey === 'site_receipt' ? pos.received - pos.shortReceived : stageKey === 'entry_inspection' ? pos.accepted : null
 }
 
 /** Value of one package item in the base currency: quantity × unit price × rate. The weight of an item in any total is this value. */
@@ -28,7 +29,7 @@ export interface ItemProgress {
  * A stage counts only once it is approved, in proportion to the quantity it was approved for (partial deliveries).
  * Stages marked not-applicable drop out of both sides, so the item still reaches 100 %.
  */
-export function itemProgress(item: PackageItem, stages: ItemStage[], asOf: string, fx = 1, pos?: Pick<Position, 'ordered' | 'received'>): ItemProgress {
+export function itemProgress(item: PackageItem, stages: ItemStage[], asOf: string, fx = 1, pos?: Backing): ItemProgress {
   const mine = stages.filter((s) => s.itemId === item.id)
   const app = mine.filter((s) => s.applicable)
   const total = app.reduce((a, s) => a + s.weight, 0)
@@ -36,8 +37,8 @@ export function itemProgress(item: PackageItem, stages: ItemStage[], asOf: strin
   for (const s of app) {
     const lim = stageBackingLimit(s.stageKey, pos)
     const frac = item.qty > 0 ? Math.min(1, s.approvedQty / item.qty, lim == null ? 1 : lim / item.qty) : 0
-    // approvals dated after the cut-off do not count yet
-    if (s.status === 'approved' && (s.approvedAt == null || s.approvedAt.slice(0, 10) <= asOf)) actual += s.weight * frac
+    // what was approved stays earned while a further quantity waits for its decision or is sent back; approvals dated after the cut-off do not count yet
+    if (s.approvedQty > 0 && (s.approvedAt == null || s.approvedAt.slice(0, 10) <= asOf)) actual += s.weight * frac
     if (s.plannedDate && s.plannedDate <= asOf) planned += s.weight
   }
   return { itemId: item.id, value: itemValue(item, fx), actual: total > 0 ? actual / total : 0, planned: total > 0 ? planned / total : 0, applicableWeight: total, naCount: mine.length - app.length }

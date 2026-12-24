@@ -290,6 +290,8 @@ export interface WarehouseReceipt {
   createdAt: string
   /** the day the last MRS signature was given; null = not signed, so not payable yet */
   mrsDate: string | null
+  /** the purchase order the goods came for, when there is one */
+  poId?: string | null
 }
 
 export type WarehouseLineCondition = 'ok' | 'damaged' | 'shortage'
@@ -307,6 +309,12 @@ export interface WarehouseLine {
   quantityReceived: number
   condition: WarehouseLineCondition
   inspectionStatus: InspectionStatus
+  heatNo?: string
+  certNo?: string
+  expiresOn?: string | null
+  /** reason or remark of the entry inspection, and its report file */
+  inspectNote?: string
+  inspectReport?: string
 }
 
 export type InspectionStatus = 'pending' | 'accepted' | 'quarantine' | 'rejected'
@@ -401,6 +409,8 @@ export const REQUISITION_STATUS_LABEL_FA: Record<RequisitionStatus, string> = { 
 export type SignerRole = 'requester' | 'site_supervisor' | 'supervision_supervisor' | 'storekeeper'
 export const SIGNER_ROLES: SignerRole[] = ['requester', 'site_supervisor', 'supervision_supervisor', 'storekeeper']
 export const SIGNER_ROLE_LABEL_FA: Record<SignerRole, string> = { requester: 'درخواست‌کننده', site_supervisor: 'سرپرست کارگاه', supervision_supervisor: 'سرپرست نظارت', storekeeper: 'انباردار' }
+/** Project roles that may sign a voucher for each position; the database checks the same list (mtl_req_signer_guard). */
+export const VOUCHER_SIGNER_ROLES: Record<Exclude<SignerRole, 'requester'>, MtlRole[]> = { site_supervisor: ['contractor', 'controller', 'manager'], supervision_supervisor: ['consultant', 'inspector', 'employer', 'manager'], storekeeper: ['storekeeper', 'controller', 'manager'] }
 export type VoucherOp = 'issue' | 'consume' | 'transfer' | 'return' | 'scrap' | 'adjust'
 export const VOUCHER_OPS: VoucherOp[] = ['issue', 'consume', 'transfer', 'return', 'scrap', 'adjust']
 export const VOUCHER_OP_LABEL_FA: Record<VoucherOp, string> = { issue: 'خروج از انبار', consume: 'مصرف', transfer: 'انتقال', return: 'برگشت به انبار', scrap: 'ضایعات', adjust: 'تعدیل موجودی' }
