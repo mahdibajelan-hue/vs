@@ -480,7 +480,7 @@ export function ThreeViewer({
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-6 text-center text-sm text-red-300">{error}</div>
+        <div className="absolute inset-0 flex items-center justify-center on-dark bg-black/60 p-6 text-center text-sm text-red-300">{error}</div>
       )}
       {modelReady && !error && (
         <div

@@ -38,7 +38,7 @@ export function MoneyField({ value, onChange, id, allowNegative, invalid }: { va
 /** One modal for every finance record: fields are data, validation and layout are shared. */
 export function FormModal({ title, subtitle, fields, groups = [], initial, submitLabel = 'ثبت', onSubmit, onClose, preview, extra }: {
   title: string; subtitle?: string; fields: FieldDef[]; groups?: GroupDef[]; initial: Vals; submitLabel?: string
-  /** return false when nothing was saved: the form stays open with what was typed */ onSubmit: (v: Vals) => Promise<void | false> | void | false; onClose: () => void; preview?: (v: Vals) => ReactNode; extra?: ReactNode
+  /** return false when nothing was saved: the form stays open with what was typed */ onSubmit: (v: Vals) => Promise<void | boolean> | void | boolean; onClose: () => void; preview?: (v: Vals) => ReactNode; extra?: ReactNode
 }) {
   const [v, setV] = useState<Vals>(initial)
   const [err, setErr] = useState<Record<string, string>>({})
