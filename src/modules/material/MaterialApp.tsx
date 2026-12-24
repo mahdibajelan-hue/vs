@@ -99,6 +99,8 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
   const go = (t: MatTab, s?: string) => { setTab(t); if (s) setSubs((x) => ({ ...x, [t]: s })) }
   const loading = !matLoaded || !mdLoaded || !csLoaded
   const model = useMaterialModel(projectId)
+  const loadDesign = useMaterialControlStore((s) => s.loadDesign)
+  useEffect(() => { if (projectId) void loadDesign(projectId) }, [projectId, loadDesign])
   const myTasks = useMyTasks(model, projectId)
   useEffect(() => { if (!loading && projectId && model.packages.length === 0 && model.materials.length === 0 && shouldAutoGuide(projectId)) setGuide(true) }, [loading, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
   const goStr = (t: string, sub?: string) => go(t as MatTab, sub)

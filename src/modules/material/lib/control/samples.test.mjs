@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { findHeaderRow, guessColumns, matchDesign, planContract, readMto } from './mto.ts'
+import { missingPlace } from './places.ts'
 
 // the two sample files people try the import with give exactly the result that docs/material-control/samples/README.md promises
 const XLSX = createRequire(import.meta.url)('xlsx')
@@ -24,4 +25,7 @@ assert.equal(bank.length, 25); assert.equal(design.length, 68)
 assert.deepEqual(diffs, [['1', 12000, 12320], ['3', 540, 472], ['6', 10, 8], ['7', 30, 35], ['12', 26, 24], ['13', 72, 84], ['18', 12, 10], ['20', 8, 9], ['22', 110, 126], ['24', 1050, 1020]])
 assert.deepEqual(Object.fromEntries(open), { 'PP-02-B80': '4', 'VP-04-300': null, 'E9-06': '17', 'WO-24-02': null }, 'only these wait for a person')
 assert.deepEqual(bank.filter((b) => !sum.has(b.id)).map((b) => b.id), ['4', '10', '17', '25'], '4 and 17 are among the open ones; 10 and 25 are missing from the design')
+// every row says where the goods go, so nothing waits for a place before it can be made final
+assert.deepEqual(missingPlace(design.map((d) => ({ isometricNo: '', pidNumber: '', ...d }))), [])
+assert.deepEqual(design.filter((d) => d.materialCode === 'WO-24-02').map((d) => [d.facility, d.pipelineNo, d.pidNumber, d.qty]), [['ایستگاه ورودی', '24"-PG-101', 'PID-100-01', 6], ['ایستگاه تقلیل فشار', '24"-PG-201', 'PID-200-01', 6]])
 console.log('material samples ok')

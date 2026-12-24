@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../../../lib/supabaseClient'
 import type { DesignRow, Link } from './mto'
+import type { Place } from './places'
 
 export interface DesignRevision { id: string; part: string; rev: string; fileName: string; coversAll: boolean; status: 'draft' | 'current' | 'superseded'; createdAt: string; activatedAt: string | null }
-export interface DesignLine extends DesignRow { revisionId: string; rowNo: number; sig: string; state: 'open' | 'linked' | 'outside'; how: 'auto' | 'memory' | 'manual' | null; area: string; isometricNo: string; pidNumber: string; front: string; links: Link[] }
+export interface DesignLine extends DesignRow, Place { revisionId: string; rowNo: number; sig: string; state: 'open' | 'linked' | 'outside'; how: 'auto' | 'memory' | 'manual' | null; links: Link[] }
 export const REV_STATUS_FA: Record<DesignRevision['status'], string> = { draft: 'پیش‌نویس', current: 'جاری', superseded: 'جایگزین‌شده' }
 export const partLabel = (part: string) => part || 'کل طراحی'
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -12,7 +13,6 @@ const lineOf = (l: R): DesignLine => {
   const links: Link[] = (l.mtl_design_links ?? []).map((k: R) => ({ materialId: k.material_id, qty: Number(k.qty), factor: Number(k.factor) }))
   return { id: l.id, revisionId: l.revision_id, rowNo: l.row_no, sig: l.sig, state: l.state === 'linked' && !links.length ? 'open' : l.state, how: l.how, materialCode: l.material_code, description: l.description, size: l.size, rating: l.rating, spec: l.spec, unit: l.unit, qty: Number(l.qty), facility: l.facility, area: l.area, pipelineNo: l.pipeline_no, isometricNo: l.isometric_no, pidNumber: l.pid_number, tagNumber: l.tag_number, front: l.front, usageLocation: l.usage_location, links }
 }
-export const designPlace = (l: Pick<DesignLine, 'facility' | 'area' | 'front' | 'pipelineNo' | 'tagNumber' | 'usageLocation'>) => [l.facility, l.area, l.front, l.pipelineNo, l.tagNumber, l.usageLocation].filter(Boolean).join(' · ')
 
 export async function fetchRevisions(projectId: string): Promise<DesignRevision[]> {
   const { data, error } = await supabase.from('mtl_design_revisions').select('id, part, rev, file_name, covers_all, status, created_at, activated_at').eq('master_project_id', projectId).order('created_at', { ascending: false })
@@ -26,13 +26,8 @@ export async function fetchLines(revisionIds: string[]): Promise<DesignLine[]> {
   return ((data ?? []) as R[]).map(lineOf)
 }
 
-export interface DesignUse { line: DesignLine; rev: string; /** in the unit of the item */ qty: number }
-/** the rows of the current design that are joined to one item */
-export async function fetchUses(materialId: string): Promise<DesignUse[]> {
-  const { data, error } = await supabase.from('mtl_design_links').select(`qty, factor, mtl_design_lines!inner(${LINE}, mtl_design_revisions!inner(rev, status))`).eq('material_id', materialId).eq('mtl_design_lines.mtl_design_revisions.status', 'current')
-  if (error) throw error
-  return ((data ?? []) as R[]).map((k) => ({ line: lineOf(k.mtl_design_lines), rev: k.mtl_design_lines.mtl_design_revisions.rev, qty: Number(k.qty) * Number(k.factor) }))
-}
+/** the rows of every current revision */
+export const fetchCurrentLines = async (projectId: string) => fetchLines((await fetchRevisions(projectId)).filter((r) => r.status === 'current').map((r) => r.id))
 
 /** The design rows of a project: the given revision, or (null) every current one. */
 export function useDesign(projectId: string, revisionId: string | null) {
