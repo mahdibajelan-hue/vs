@@ -7,8 +7,9 @@ import { effectiveBase } from '../../execution/lib/progress'
 import { buildStatement } from '../../execution/lib/statement'
 import {
   buildC, buildE, buildP, DEFAULT_ENG_SPLIT, DEFAULT_PAY_STEPS, totals,
-  type Built, type EngStep, type GenLine, type MatItem, type MatStage, type Part, type PaySeq, type PayStep, type Period, type Rates, type StStatus, type Totals,
+  type Built, type EngStep, type GenLine, type Part, type PaySeq, type PayStep, type Period, type Rates, type StStatus, type Totals,
 } from '../lib/stmtCore'
+import { reachP, scopeP } from '../lib/materialSource'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const n = (v: unknown) => (v == null || v === '' ? 0 : Number(v))
@@ -85,44 +86,30 @@ export const usePstStore = create<State>()((set, get) => {
     const docs = ((data ?? []) as Row[]).map((r) => ({ id: r.id, docNo: r.doc_no ?? '', title: r.title ?? '', discipline: r.discipline ?? '', status: r.status ?? '', price: n(r.price), actualPrepared: r.actual_prepared, actualApproved: r.actual_approved, contract: r.contract ?? '' }))
     return buildE(docs, cfg.engSplit, p.to, cfg.eDocContract || c.no)
   }
-  const sourceP = async (pid: string, cfg: Cfg, c: Contract, p: Period): Promise<Built> => {
+  const sourceP = async (pid: string, _cfg: Cfg, c: Contract, p: Period): Promise<Built> => {
     const [mats, grps, pos, ships, recs, pkgs] = await Promise.all([
-      supabase.from('mtl_materials').select('id, material_code, description, unit, group_id, contract_qty, mto_quantity, unit_price').eq('master_project_id', pid),
+      supabase.from('mtl_materials').select('id, material_code, description, unit, group_id, contract_qty, detail_qty, mto_quantity, unit_price, currency, fx_rate').eq('master_project_id', pid),
       supabase.from('mtl_groups').select('id, title'),
-      supabase.from('mtl_purchase_orders').select('id, po_date, status, mtl_po_lines(material_id, quantity_ordered, unit_price)').eq('master_project_id', pid),
+      supabase.from('mtl_purchase_orders').select('id, po_date, status, currency, mtl_po_lines(material_id, quantity_ordered, unit_price)').eq('master_project_id', pid),
       supabase.from('mtl_shipments').select('id, shipment_date, mtl_shipment_lines(material_id, quantity_shipped)').eq('master_project_id', pid),
-      supabase.from('mtl_warehouse_receipts').select('id, receipt_date, mtl_warehouse_lines(material_id, quantity_received, inspection_status, inspected_at)').eq('master_project_id', pid),
+      supabase.from('mtl_warehouse_receipts').select('id, receipt_date, mrs_date, mtl_warehouse_lines(material_id, quantity_received, condition, inspection_status)').eq('master_project_id', pid),
       supabase.from('mtl_packages').select('id, mtl_package_items(id, material_id, qty, mtl_item_stages(stage_key, status, approved_at, approved_qty, done_qty))').eq('master_project_id', pid),
     ])
+    if (recs.error && /mrs_date/.test(recs.error.message)) throw new Error('امضای MRS هنوز روی پایگاه داده نصب نشده است (supabase/material/014_mrs_signature.sql).')
     const err = mats.error ?? grps.error ?? pos.error ?? ships.error ?? recs.error ?? pkgs.error
     if (err) throw err
-    const scope = cfg.pPackages?.length ? new Set(((pkgs.data ?? []) as Row[]).filter((k) => cfg.pPackages!.includes(k.id)).flatMap((k) => (k.mtl_package_items ?? []).map((i: Row) => i.material_id))) : null
+    const pkgRows = (pkgs.data ?? []) as Row[]
+    const scope = scopeP(c.id, get().contracts.map((x) => ({ id: x.id, no: x.no, packages: get().cfgOf(x.id).pPackages })), pkgRows.map((k) => ({ id: k.id, materialIds: (k.mtl_package_items ?? []).map((i: Row) => i.material_id) })))
     const gTitle = new Map(((grps.data ?? []) as Row[]).map((g) => [g.id, g.title]))
-    const qty = new Map<string, Partial<Record<MatStage, number>>>()
-    const add = (m: string, s: MatStage, q: number) => { const x = qty.get(m) ?? {}; x[s] = (x[s] ?? 0) + q; qty.set(m, x) }
-    const poPrice = new Map<string, { q: number; v: number }>()
-    for (const o of (pos.data ?? []) as Row[]) for (const l of o.mtl_po_lines ?? []) {
-      const pp = poPrice.get(l.material_id) ?? { q: 0, v: 0 }; pp.q += n(l.quantity_ordered); pp.v += n(l.quantity_ordered) * n(l.unit_price); poPrice.set(l.material_id, pp)
-      if (o.po_date && o.po_date <= p.to) add(l.material_id, 'po_issue', n(l.quantity_ordered))
-    }
-    for (const s of (ships.data ?? []) as Row[]) if (s.shipment_date && s.shipment_date <= p.to) for (const l of s.mtl_shipment_lines ?? []) add(l.material_id, 'shipping', n(l.quantity_shipped))
-    for (const r of (recs.data ?? []) as Row[]) for (const l of r.mtl_warehouse_lines ?? []) {
-      if (r.receipt_date && r.receipt_date <= p.to) add(l.material_id, 'site_receipt', n(l.quantity_received))
-      if (l.inspection_status === 'accepted' && (l.inspected_at ?? r.receipt_date ?? '').slice(0, 10) <= p.to) add(l.material_id, 'entry_inspection', n(l.quantity_received))
-    }
-    // approved stage records of the material packages count too (the larger of record and transactions)
-    const staged = new Map<string, Partial<Record<MatStage, number>>>()
-    for (const k of (pkgs.data ?? []) as Row[]) for (const i of k.mtl_package_items ?? []) for (const s of i.mtl_item_stages ?? []) {
-      if (s.status !== 'approved' || !s.approved_at || s.approved_at.slice(0, 10) > p.to) continue
-      const x = staged.get(i.material_id) ?? {}; x[s.stage_key as MatStage] = (x[s.stage_key as MatStage] ?? 0) + n(s.approved_qty ?? s.done_qty ?? i.qty); staged.set(i.material_id, x)
-    }
-    for (const [m, st] of staged) { const x = qty.get(m) ?? {}; for (const [k, v] of Object.entries(st)) x[k as MatStage] = Math.max(x[k as MatStage] ?? 0, v ?? 0); qty.set(m, x) }
-    const items: MatItem[] = ((mats.data ?? []) as Row[]).filter((m) => !scope || scope.has(m.id)).map((m) => {
-      const pp = poPrice.get(m.id)
-      return { id: m.id, code: m.material_code ?? '', title: m.description ?? '', unit: m.unit ?? '', groupId: m.group_id, groupTitle: gTitle.get(m.group_id) ?? '', qty: n(m.contract_qty ?? m.mto_quantity), unitPrice: pp && pp.q > 0 ? pp.v / pp.q : n(m.unit_price) }
-    })
-    const seqs = get().seqs.filter((s) => s.contractId === c.id)
-    return buildP(items, qty, seqs)
+    const src = reachP({
+      materials: ((mats.data ?? []) as Row[]).filter((m) => scope.has(m.id)).map((m) => ({ id: m.id, code: m.material_code ?? '', title: m.description ?? '', unit: m.unit ?? '', groupId: m.group_id, groupTitle: gTitle.get(m.group_id) ?? '', qty: n(m.contract_qty ?? (m.detail_qty != null ? 0 : m.mto_quantity)), unitPrice: n(m.unit_price), currency: m.currency ?? 'IRR', fxRate: n(m.fx_rate) })),
+      orders: ((pos.data ?? []) as Row[]).map((o) => ({ status: o.status, date: o.po_date, currency: o.currency ?? 'IRR', lines: (o.mtl_po_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_ordered), unitPrice: n(l.unit_price) })) })),
+      shipments: ((ships.data ?? []) as Row[]).map((s) => ({ date: s.shipment_date, lines: (s.mtl_shipment_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_shipped) })) })),
+      receipts: ((recs.data ?? []) as Row[]).map((r) => ({ date: r.receipt_date, mrsDate: r.mrs_date, lines: (r.mtl_warehouse_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_received), condition: l.condition, inspection: l.inspection_status })) })),
+      stages: pkgRows.flatMap((k) => (k.mtl_package_items ?? []).flatMap((i: Row) => (i.mtl_item_stages ?? []).map((s: Row) => ({ materialId: i.material_id, stage: s.stage_key, status: s.status, approvedAt: s.approved_at, qty: n(s.approved_qty ?? s.done_qty ?? i.qty) })))),
+    }, p.to, c.currency)
+    const built = buildP(src.items, src.qtyAt, get().seqs.filter((s) => s.contractId === c.id))
+    return { lines: built.lines, warnings: [...scope.warnings, ...src.warnings, ...built.warnings] }
   }
   const sourceC = async (pid: string, cfg: Cfg, _c: Contract, p: Period): Promise<Built> => {
     const ex = useExecutionStore.getState(), epc = useEpcStore.getState()
