@@ -23,7 +23,7 @@ export function ChangeRequestModal({ material, field, onClose }: { material: Mat
       onSubmit={async (v) => {
         const f = v.field as ChangeField
         const value = NUMERIC.includes(f) ? String(v.num ?? '') : f === 'need_date' ? String(v.date ?? '') : String(v.text ?? '')
-        await request(material.id, f, value, String(v.reason), String(v.doc ?? ''))
+        return request(material.id, f, value, String(v.reason), String(v.doc ?? ''))
       }} />
   )
 }

@@ -306,7 +306,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {toast && (
         <div key={toast.id} className={`uc-toast is-${toast.tone}`} role={toast.tone === 'bad' ? 'alert' : 'status'}>
-          {toast.tone === 'ok' ? <Check size={15} style={{ color: 'var(--uc-ok)' }} /> : <AlertTriangle size={15} style={{ color: toast.tone === 'bad' ? 'var(--uc-bad)' : 'var(--uc-warn)' }} />}
+          {toast.tone === 'ok' ? <Check size={15} style={{ color: 'var(--uc-ok)' }} /> : <AlertTriangle size={15} style={{ color: toast.tone === 'bad' ? '#fff' : 'var(--uc-warn)' }} />}
           <span className="leading-6">{toast.text}</span>
         </div>
       )}
