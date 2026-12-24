@@ -26,12 +26,12 @@ type Sub = { id: string; label: string; term?: string }
 const NAV: { id: MatTab; label: string; icon: LucideIcon; color: string; subs?: Sub[] }[] = [
   { id: 'dashboard', label: 'داشبورد', icon: Gauge, color: '#f59e0b' },
   { id: 'myTasks', label: 'کارهای من', icon: ListChecks, color: '#38bdf8' },
-  { id: 'bank', label: 'بانک متریال', icon: Package, color: '#10b981' },
   { id: 'mto', label: 'کنترل MTO', icon: GitCompareArrows, color: '#6366f1', subs: [{ id: 'compare', label: 'پیمان در برابر طراحی' }, { id: 'match', label: 'تطبیق طراحی با پیمان' }, { id: 'changes', label: 'تغییرات مقدار و قیمت' }] },
-  { id: 'discrepancy', label: 'تطبیق و مغایرت‌ها', icon: ShieldAlert, color: '#ef4444' },
+  { id: 'bank', label: 'بانک متریال', icon: Package, color: '#10b981' },
+  { id: 'discrepancy', label: 'مغایرت‌ها', icon: ShieldAlert, color: '#ef4444' },
   { id: 'packages', label: 'بسته‌های خرید', icon: ShoppingCart, color: '#0ea5e9', subs: [{ id: 'packages', label: 'بسته‌ها و مراحل' }, { id: 'orders', label: 'درخواست خرید و سفارش' }, { id: 'factory', label: 'ساخت و بازرسی' }, { id: 'shipping', label: 'حواله و حمل' }] },
   { id: 'progress', label: 'پیشرفت تأمین', icon: TrendingUp, color: '#14b8a6', subs: [{ id: 'overview', label: 'پیشرفت وزنی' }, { id: 'inbox', label: 'کارتابل تأیید' }, { id: 'late', label: 'مراحل عقب‌افتاده' }] },
-  { id: 'stock', label: 'موجودی و انبار', icon: Warehouse, color: '#a855f7', subs: [{ id: 'stock', label: 'موجودی', term: 'stock_view' }, { id: 'locations', label: 'به‌تفکیک انبار' }, { id: 'shortage', label: 'کسری', term: 'shortage' }, { id: 'receiving', label: 'رسید و بازرسی ورودی', term: 'receipt' }, { id: 'pipes', label: 'ورود لوله به کارگاه (MRS)' }, { id: 'allocation', label: 'تخصیص (رزرو) به جبهه', term: 'allocation' }, { id: 'vouchers', label: 'حواله انبار', term: 'requisition' }] },
+  { id: 'stock', label: 'موجودی و انبار', icon: Warehouse, color: '#a855f7', subs: [{ id: 'stock', label: 'موجودی', term: 'stock_view' }, { id: 'receiving', label: 'رسید، بازرسی و MRS', term: 'receipt' }, { id: 'pipes', label: 'ورود لوله (شاخه‌به‌شاخه)' }, { id: 'allocation', label: 'تخصیص (رزرو) به جبهه', term: 'allocation' }, { id: 'vouchers', label: 'حواله انبار', term: 'requisition' }, { id: 'shortage', label: 'کسری', term: 'shortage' }] },
   { id: 'consumption', label: 'مصرف', icon: Flame, color: '#f97316', subs: [{ id: 'usage', label: 'مصرف واقعی در برابر نیاز', term: 'deviation' }, { id: 'weld', label: 'جداول مبنای محاسبه اقلام مصرفی', term: 'weld_table' }] },
   { id: 'balance', label: 'بالانس', icon: Scale, color: '#22c55e' },
   { id: 'reports', label: 'گزارش‌ها', icon: FileBarChart2, color: '#94a3b8' },
@@ -57,10 +57,11 @@ const Settings = L(() => import('./pages/control/SettingsPage'), 'SettingsPage')
 const Orders = L(() => import('./pages/control/SupplyChainPages'), 'OrdersPage')
 const Factory = L(() => import('./pages/control/SupplyChainPages'), 'FactoryPage')
 const Shipping = L(() => import('./pages/control/SupplyChainPages'), 'ShippingPage')
+const Receiving = L(() => import('./pages/control/ReceivingPage'), 'ReceivingPage')
 const Requisitions = L(() => import('./pages/control/VoucherPage'), 'VoucherPage')
 const Allocation = L(() => import('./pages/control/SupplyChainPages'), 'AllocationsPage')
 
-/** «کنترل و پایش متریال» — same shell and design system as the other project-management modules; eleven sections, each with its few sub-views. */
+/** «کنترل و پایش متریال» — same shell and design system as the other project-management modules; the sections follow the order of the work, each with its few sub-views. */
 export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
   const projects = useMasterDataStore((s) => s.projects)
   const mdLoaded = useMasterDataStore((s) => s.loaded)
@@ -92,7 +93,8 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
   useEffect(() => { resetModuleScroll(); revealTab('.im-nav-tab[aria-selected="true"]') }, [tab, subs])
 
   const cur = useMemo(() => NAV.find((n) => n.id === tab)!, [tab])
-  const sub = cur.subs ? (subs[tab] ?? cur.subs[0].id) : ''
+  // a remembered view that no longer exists opens the first one
+  const sub = cur.subs ? (cur.subs.find((x) => x.id === subs[tab]) ?? cur.subs[0]).id : ''
   useUrlBind('sub', sub, (v, loc) => setSubs((x) => { const t = (loc.tab || tab) as typeof tab, n = { ...x }; if (v) n[t] = v; else delete n[t]; return n }))
   const go = (t: MatTab, s?: string) => { setTab(t); if (s) setSubs((x) => ({ ...x, [t]: s })) }
   const loading = !matLoaded || !mdLoaded || !csLoaded
@@ -112,7 +114,7 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
       case 'discrepancy': return <Discrepancy {...p} />
       case 'packages': return sub === 'orders' ? <Orders {...p} /> : sub === 'factory' ? <Factory {...p} /> : sub === 'shipping' ? <Shipping {...p} /> : <Packages {...p} />
       case 'progress': return <Progress {...p} />
-      case 'stock': return sub === 'pipes' ? <PipeReceipt {...p} /> : sub === 'allocation' ? <Allocation {...p} /> : sub === 'vouchers' ? <Requisitions {...p} /> : <Stock {...p} />
+      case 'stock': return sub === 'receiving' ? <Receiving {...p} /> : sub === 'pipes' ? <PipeReceipt {...p} /> : sub === 'allocation' ? <Allocation {...p} /> : sub === 'vouchers' ? <Requisitions {...p} /> : <Stock {...p} />
       case 'consumption': return sub === 'weld' ? <Weld {...p} /> : <Consumption {...p} />
       case 'balance': return <Balance {...p} />
       case 'reports': return <Reports {...p} />

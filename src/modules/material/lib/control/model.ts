@@ -1,4 +1,5 @@
 import type { Allocation, Manufacturing, Material, MtlPackage, MtlTxn, PackageItem, PoLine, PurchaseOrder, ShipmentLine, WarehouseLine } from '../../types'
+import { reservations, reservedTotal } from './reserve.ts'
 
 /** Everything the quantity model reads. All of it comes from transactions — nothing here is a stored total. */
 export interface MatData {
@@ -32,7 +33,7 @@ export interface Position {
   inManufacturing: number
   readyToShip: number
   shipped: number
-  /** everything that physically arrived, and the part of it that is usable / waiting / rejected / short */
+  /** every quantity written on receipts, and the part of it that is usable / waiting / rejected / short */
   received: number
   accepted: number
   quarantine: number
@@ -106,7 +107,7 @@ export function buildPositions(d: MatData): Map<string, Position> {
     const adjusted = sum(T.filter((t) => t.kind === 'adjust'), (t) => t.qty * (t.adjustSign ?? 1))
     const netConsumed = Math.max(0, issued - returned)
     const onHand = Math.max(0, accepted - issued + returned - scrapped + adjusted)
-    const reserved = Math.min(onHand, Math.max(0, allocated - netConsumed))
+    const reserved = Math.min(onHand, reservedTotal(reservations(A, T)))
     const inbound = Math.max(0, ordered - received)
     const siteGap = Math.max(0, requiredQty - netConsumed - onHand)
     const uncoveredGap = Math.max(0, siteGap - inbound)

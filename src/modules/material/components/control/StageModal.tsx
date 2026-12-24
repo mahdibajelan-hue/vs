@@ -44,7 +44,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
           <Chip tone={stage.applicable ? TONE[stage.status] : 'neutral'}>{stage.applicable ? STAGE_STATUS_LABEL_FA[stage.status] : 'غیرقابل‌اعمال'}</Chip>
           {stage.plannedDate && <Chip>برنامه {fmtD(stage.plannedDate)}</Chip>}
           {stage.approvedAt && <Chip tone="good">تأیید {fmtD(stage.approvedAt)} · {who(stage.approvedBy)}</Chip>}
-          {stage.status === 'approved' && stage.approvedQty < item.qty && <Chip tone="warn">تأییدشده: {fa(stage.approvedQty, 2)} از {fa(item.qty, 2)}</Chip>}
+          {stage.approvedQty > 0 && stage.approvedQty < item.qty && <Chip tone="warn">تأییدشده: {fa(stage.approvedQty, 2)} از {fa(item.qty, 2)}</Chip>}
         </div>
         {stage.status === 'rejected' && <div className="im-card" style={{ padding: '8px 12px', marginBottom: 10, borderColor: 'var(--im-coral)' }}>رد شد: {stage.rejectReason}</div>}
         {(stage.evidenceUrl || stage.evidenceNote) && awaiting && <div className="im-card" style={{ padding: '8px 12px', marginBottom: 10 }}><b>مدرک ارسال‌شده:</b> {stage.evidenceNote || 'پیوست'} {stage.submittedBy && <small>· {who(stage.submittedBy)}</small>}</div>}
@@ -63,7 +63,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
 
         {limit != null && (stage.status !== 'approved' || stage.approvedQty < item.qty) && (
           <div className={`mt-allow ${unbacked ? 'locked' : ''}`} style={{ marginBottom: 10 }}>
-            {`${needsReceipt ? 'رسید انبار ثبت‌شده' : 'سفارش خرید ثبت‌شده'}: ${fa(limit, 2)} ${material?.unit ?? ''} از ${fa(item.qty, 2)} ${material?.unit ?? ''}.`}{unbacked ? (needsReceipt ? ' بدون رسید انبار، این مرحله پیشرفت نمی‌گیرد؛ ابتدا رسید را در «موجودی و انبار ← رسید و بازرسی ورودی» ثبت کنید.' : ' بدون سفارش خرید، این مرحله پیشرفت نمی‌گیرد؛ ابتدا سفارش را در «بسته‌های خرید ← درخواست خرید و سفارش» ثبت کنید.') : ''}
+            {`${stage.stageKey === 'entry_inspection' ? 'پذیرفته‌شده در بازرسی ورودی' : needsReceipt ? 'رسید انبار ثبت‌شده' : 'سفارش خرید ثبت‌شده'}: ${fa(limit, 2)} ${material?.unit ?? ''} از ${fa(item.qty, 2)} ${material?.unit ?? ''}.`}{unbacked ? (needsReceipt ? ' بدون رسید انبار، این مرحله پیشرفت نمی‌گیرد؛ ابتدا رسید را در «موجودی و انبار ← رسید و بازرسی ورودی» ثبت کنید.' : ' بدون سفارش خرید، این مرحله پیشرفت نمی‌گیرد؛ ابتدا سفارش را در «بسته‌های خرید ← درخواست خرید و سفارش» ثبت کنید.') : ''}
           </div>
         )}
 

@@ -153,4 +153,5 @@ supabase/execution/089_freeze_certificate_words.sql
 supabase/execution/090_stamped_release.sql
 supabase/material/014_mrs_signature.sql
 supabase/material/015_design_mto_matching.sql
+supabase/material/016_warehouse_controls.sql
 supabase/landacq/003_schedule_warning_to_scheduling.sql

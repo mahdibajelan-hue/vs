@@ -58,11 +58,11 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      {m.hasDemo && <div className="im-card" style={{ padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center' }}><DemoBadge /><span style={{ fontSize: 12.5 }}>بخشی از داده‌های این پروژه با مولد داده آزمایشی ساخته شده و واقعی نیست. داده‌های واقعی را از «بانک متریال ← ورود گروهی» وارد کنید.</span></div>}
+      {m.hasDemo && <div className="im-card" style={{ padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center' }}><DemoBadge /><span style={{ fontSize: 12.5 }}>بخشی از داده‌های این پروژه با مولد داده آزمایشی ساخته شده و واقعی نیست. داده‌های واقعی را از «کنترل MTO» وارد کنید.</span></div>}
       {empty ? (
         <div className="im-card im-empty" style={{ padding: 30 }}>
-          برای این پروژه هنوز قلمی ثبت نشده است. از «بانک متریال» اقلام MTO پیمان را وارد کنید؛ پس از آن مغایرت‌ها، کسری‌ها و پیشرفت تأمین خودکار محاسبه می‌شود.
-          <div style={{ marginTop: 12 }}><button className="im-btn im-btn-primary" onClick={() => onGo('bank')}>رفتن به بانک متریال</button></div>
+          برای این پروژه هنوز قلمی ثبت نشده است. فایل MTO پیمان را در «کنترل MTO» وارد کنید؛ پس از آن مغایرت‌ها، کسری‌ها و پیشرفت تأمین خودکار محاسبه می‌شود.
+          <div style={{ marginTop: 12 }}><button className="im-btn im-btn-primary" onClick={() => onGo('mto', 'compare')}>رفتن به کنترل MTO</button></div>
         </div>
       ) : (
         <>
@@ -146,7 +146,7 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
           <Section title="ریسک‌ها و مسائل تأمین" hint="رکوردها در مدیریت ریسک و مدیریت موانع و اقدامات نگهداری می‌شوند؛ وضعیت، مسئول و مهلت از همان‌جا خوانده می‌شود." flush>
             <div className="mt-two" style={{ padding: 12 }}>
               <div style={{ display: 'grid', gap: 6, alignContent: 'start' }}>
-                {openTargets.length === 0 ? <p className="im-helper" style={{ margin: 0 }}>ریسک یا مسئلهٔ بازی به اقلام متریال وصل نیست. پیشنهادها را در «تطبیق و مغایرت‌ها» ببینید{m.suggestions.length ? ` (${fa(m.suggestions.length)} پیشنهاد)` : ''}.</p> : openTargets.slice(0, 8).map((t) => (
+                {openTargets.length === 0 ? <p className="im-helper" style={{ margin: 0 }}>ریسک یا مسئلهٔ بازی به اقلام متریال وصل نیست. پیشنهادها را در «مغایرت‌ها» ببینید{m.suggestions.length ? ` (${fa(m.suggestions.length)} پیشنهاد)` : ''}.</p> : openTargets.slice(0, 8).map((t) => (
                   <div key={t.id} className="mt-link-row">
                     {t.kind === 'risk' ? <ShieldAlert size={16} /> : <AlertOctagon size={16} />}
                     <div style={{ flex: 1, minWidth: 0 }}><b>{t.code ? `${t.code} · ` : ''}{t.title}</b><div><small>{t.kind === 'risk' ? 'ریسک' : 'مسئله'}{t.ownerId && people.get(t.ownerId) ? ` · ${people.get(t.ownerId)}` : ''}{t.dueDate ? ` · ${fmtD(t.dueDate)}` : ''}</small></div></div>

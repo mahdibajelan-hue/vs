@@ -11,7 +11,6 @@ import { CommodityIcon } from '../../components/control/CommodityIcon'
 import { ItemDrawer } from '../../components/control/ItemDrawer'
 import { MaterialForm } from '../../components/control/MaterialForm'
 import type { MatTab } from '../../MaterialApp'
-import { MtoImport } from '../../components/control/MtoImport'
 import type { Material } from '../../types'
 
 type Flt = 'all' | 'noOrder' | 'under' | 'short' | 'disc' | 'excess' | 'outside' | 'done' | 'gaps'
@@ -27,7 +26,6 @@ export function BankPage({ projectId, onGo }: { projectId: string; onGo: (t: Mat
   const [flt, setFlt] = useState<Flt>('all')
   const [open, setOpen] = useState<string | null>(null)
   const [form, setForm] = useState<Material | 'new' | null>(null)
-  const [imp, setImp] = useState<'contract' | 'detail' | null>(null)
 
   const discByMat = useMemo(() => { const s = new Map<string, number>(); for (const d of m.detected) s.set(d.materialId, (s.get(d.materialId) ?? 0) + 1); return s }, [m.detected])
   const stationsList = useMemo(() => [...new Set(m.materials.map((x) => x.facility).filter(Boolean))].sort(), [m.materials])
@@ -70,15 +68,14 @@ export function BankPage({ projectId, onGo }: { projectId: string; onGo: (t: Mat
         <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="گروه کالا"><option value="">همهٔ گروه‌ها</option>{m.groups.filter((g) => g.active).map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</select>
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
           <button className="im-btn im-btn-sm" onClick={() => void exportRows()}><Download size={14} /> اکسل</button>
-          {can(projectId, 'edit_items') && <><button className="im-btn im-btn-sm" onClick={() => setImp('contract')}><FileUp size={14} /> ورود MTO پیمان</button><button className="im-btn im-btn-sm" onClick={() => setImp('detail')}><FileUp size={14} /> ورود MTO طراحی</button><button className="im-btn im-btn-primary im-btn-sm" onClick={() => setForm('new')}><Plus size={14} /> قلم جدید</button></>}
+          {can(projectId, 'edit_items') && <><button className="im-btn im-btn-sm" onClick={() => onGo('mto', 'compare')}><FileUp size={14} /> ورود فایل MTO</button><button className="im-btn im-btn-primary im-btn-sm" onClick={() => setForm('new')}><Plus size={14} /> قلم جدید</button></>}
         </span>
       </div>
       <div className="mt-pills no-print">{FLT.map(([k, l]) => <button key={k} className={`mt-pill${flt === k ? ' on' : ''}`} onClick={() => setFlt(k)}>{l}<em>{fa(counts[k])}</em></button>)}</div>
-      <DataTable cols={cols} rows={rows} rowKey={(x) => x.id} onRow={(x) => setOpen(x.id)} empty={m.materials.length ? 'قلمی با این فیلترها نیست.' : 'هنوز قلمی ثبت نشده است؛ MTO پیمان را وارد کنید.'} />
+      <DataTable cols={cols} rows={rows} rowKey={(x) => x.id} onRow={(x) => setOpen(x.id)} empty={m.materials.length ? 'قلمی با این فیلترها نیست.' : 'هنوز قلمی ثبت نشده است؛ MTO پیمان را در «کنترل MTO» وارد کنید.'} />
       <p className="im-helper no-print" style={{ margin: 0 }}>تاریخ نیاز، ارزش و مقدارها بر پایهٔ MTO پیمان و ثبت‌های تأییدشده است. {can(projectId, 'edit_items') && 'برای حذف قلم، آن را باز کنید و از ویرایش استفاده کنید.'}</p>
       {open && <ItemDrawer model={m} materialId={open} onClose={() => setOpen(null)} />}
       {form && <MaterialForm projectId={projectId} material={form === 'new' ? null : form} onClose={() => setForm(null)} />}
-      {imp && <MtoImport projectId={projectId} mode={imp} onClose={() => setImp(null)} onMatch={() => { setImp(null); onGo('mto', 'match') }} />}
     </div>
   )
 }

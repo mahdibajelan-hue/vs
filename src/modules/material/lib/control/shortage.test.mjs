@@ -41,7 +41,11 @@ const item = { id: 'i', packageId: 'p', materialId: 'm1', qty: 10, unitPrice: 10
 const stage = (key, w, approvedQty = 10) => ({ id: key, itemId: 'i', stageKey: key, applicable: true, weight: w, status: 'approved', approvedQty, approvedAt: '2026-01-01', plannedDate: null })
 const stages = [stage('pr_submit', 30), stage('po_issue', 70)]
 assert.equal(itemProgress(item, stages, '2026-06-01', 1).actual, 1)
-assert.equal(itemProgress(item, stages, '2026-06-01', 1, { ordered: 0, received: 0 }).actual, 0.3)
-assert.equal(itemProgress(item, stages, '2026-06-01', 1, { ordered: 5, received: 0 }).actual, 0.65)
-assert.equal(stageBackingLimit('rfq', { ordered: 0, received: 0 }), null)
-assert.equal(stageBackingLimit('site_receipt', { ordered: 9, received: 4 }), 4)
+assert.equal(itemProgress(item, stages, '2026-06-01', 1, { ordered: 0, received: 0, shortReceived: 0, accepted: 0 }).actual, 0.3)
+assert.equal(itemProgress(item, stages, '2026-06-01', 1, { ordered: 5, received: 0, shortReceived: 0, accepted: 0 }).actual, 0.65)
+assert.equal(stageBackingLimit('rfq', { ordered: 0, received: 0, shortReceived: 0, accepted: 0 }), null)
+assert.equal(stageBackingLimit('site_receipt', { ordered: 9, received: 4, shortReceived: 1, accepted: 2 }), 3, 'a shortage noted on arrival never came')
+assert.equal(stageBackingLimit('entry_inspection', { ordered: 9, received: 4, shortReceived: 1, accepted: 2 }), 2, 'the inspection stage is worth what was accepted')
+// what was approved stays earned while the next part waits or is sent back
+for (const status of ['submitted', 'reviewed', 'rejected']) assert.equal(itemProgress(item, [{ ...stage('pr_submit', 100, 4), status }], '2026-06-01', 1).actual, 0.4, status)
+assert.equal(itemProgress(item, [{ ...stage('pr_submit', 100, 0), status: 'submitted' }], '2026-06-01', 1).actual, 0)
