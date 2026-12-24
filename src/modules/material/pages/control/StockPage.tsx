@@ -6,7 +6,7 @@ import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { useMaterialModel, type MaterialModel } from '../../lib/control/useMaterialModel'
 import { writeXlsx } from '../../lib/control/xlsx'
 import { stockByLocation } from '../../lib/control/locations'
-import { Chip, DataTable, KpiCard, Section, fmtD, type Col } from '../../../finance/components/fn'
+import { Chip, DataTable, KpiCard, Section, fmtD, parseNum, type Col } from '../../../finance/components/fn'
 import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
 import { bn, fa } from '../../components/control/common'
 import { ItemDrawer } from '../../components/control/ItemDrawer'
@@ -14,6 +14,7 @@ import { INSPECTION_STATUS_LABEL_FA, type Material, type WarehouseLine } from '.
 import { Term } from '../../components/control/Term'
 import { useLookupOptions } from '../../lib/control/lookups'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
+import { MrsSection } from '../../components/control/MrsSection'
 import { todayTehran } from '../../../../lib/today'
 
 type Dim = 'item' | 'facility' | 'pipeline' | 'area' | 'front'
@@ -100,9 +101,14 @@ function Receiving({ model: m, byId, projectId }: { model: MaterialModel; byId: 
   const [form, setForm] = useState(false)
   const receipts = ms.warehouseReceipts.filter((r) => r.masterProjectId === projectId).sort((a, b) => (a.receiptDate < b.receiptDate ? 1 : -1))
   const lines = ms.warehouseLines.filter((l) => receipts.some((r) => r.id === l.receiptId))
-  const pending = lines.filter((l) => l.inspectionStatus === 'pending' || l.inspectionStatus === 'quarantine')
+  const pending = lines.filter((l) => l.condition === 'ok' && (l.inspectionStatus === 'pending' || l.inspectionStatus === 'quarantine'))
   const canPost = cs.can(projectId, 'post_txn'), canInspect = cs.can(projectId, 'inspect')
   const decide = async (l: WarehouseLine, st: 'accepted' | 'quarantine' | 'rejected') => { if (await cs.inspect(l.id, st)) await ms.fetchAll() }
+  /** only some of the line is sound: it is split, the rest becomes rejected */
+  const part = async (l: WarehouseLine) => {
+    const v = window.prompt(`از ${fa(l.quantityReceived, 2)} ${byId.get(l.materialId)?.unit ?? ''}، چه مقدار سالم است؟ باقی‌مانده «مردود» ثبت می‌شود.`)
+    if (v?.trim() && await cs.inspectPart(l.id, parseNum(v))) await ms.fetchAll()
+  }
   const receiptOf = (id: string) => receipts.find((r) => r.id === id)
   const cols: Col<WarehouseLine>[] = [
     { key: 'd', label: 'رسید', render: (l) => <>{receiptOf(l.receiptId)?.receiptNumber}<span className="sub">{fmtD(receiptOf(l.receiptId)?.receiptDate)} · {receiptOf(l.receiptId)?.warehouseLocation}</span></> },
@@ -110,13 +116,14 @@ function Receiving({ model: m, byId, projectId }: { model: MaterialModel; byId: 
     { key: 'q', label: 'مقدار', num: true, render: (l) => `${fa(l.quantityReceived, 2)} ${byId.get(l.materialId)?.unit ?? ''}` },
     { key: 'c', label: 'وضعیت کالا', render: (l) => (l.condition === 'ok' ? 'سالم' : l.condition === 'damaged' ? 'آسیب‌دیده' : 'کسری هنگام رسید') },
     { key: 'i', label: 'بازرسی ورودی', render: (l) => <Chip tone={l.inspectionStatus === 'accepted' ? 'good' : l.inspectionStatus === 'rejected' ? 'bad' : 'warn'}>{INSPECTION_STATUS_LABEL_FA[l.inspectionStatus]}</Chip> },
-    { key: 'a', label: '', render: (l) => canInspect && l.inspectionStatus !== 'accepted' && l.inspectionStatus !== 'rejected' ? <span style={{ display: 'inline-flex', gap: 4 }}><button className="im-btn im-btn-primary im-btn-sm" onClick={() => void decide(l, 'accepted')}><Check size={13} /> پذیرش</button><button className="im-btn im-btn-sm" onClick={() => void decide(l, 'quarantine')}>قرنطینه</button><button className="im-btn im-btn-sm" onClick={() => void decide(l, 'rejected')}><X size={13} /> مردود</button></span> : null },
+    { key: 'a', label: '', render: (l) => canInspect && l.condition === 'ok' && l.inspectionStatus !== 'accepted' && l.inspectionStatus !== 'rejected' ? <span style={{ display: 'inline-flex', gap: 4 }}><button className="im-btn im-btn-primary im-btn-sm" onClick={() => void decide(l, 'accepted')}><Check size={13} /> پذیرش</button><button className="im-btn im-btn-sm" onClick={() => void part(l)}>پذیرش بخشی</button><button className="im-btn im-btn-sm" onClick={() => void decide(l, 'quarantine')}>قرنطینه</button><button className="im-btn im-btn-sm" onClick={() => void decide(l, 'rejected')}><X size={13} /> مردود</button></span> : null },
   ]
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="fn-kpis"><KpiCard i={0} label="رسیدها" value={fa(receipts.length)} /><KpiCard i={1} label="در انتظار بازرسی یا قرنطینه" value={fa(pending.length)} tone={pending.length ? 'warn' : 'good'} /><KpiCard i={2} label="مردودی" value={fa(lines.filter((l) => l.inspectionStatus === 'rejected' || l.condition === 'damaged').length)} tone="bad" /></div>
-      <div className="mt-filters no-print"><p className="im-helper" style={{ margin: 0 }}>کالا پس از رسید و بازرسی ورودی «پذیرفته» می‌شود و آن‌گاه به موجودی قابل‌مصرف اضافه می‌شود.</p>{canPost && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm(true)}><Plus size={14} /> ثبت رسید کالا</button>}</div>
+      <div className="mt-filters no-print"><p className="im-helper" style={{ margin: 0 }}>کالا پس از رسید و بازرسی ورودی «پذیرفته» می‌شود و آن‌گاه به موجودی قابل‌مصرف اضافه می‌شود. قابلیت پرداخت فقط با امضای MRS ایجاد می‌شود.</p>{canPost && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm(true)}><Plus size={14} /> ثبت رسید کالا</button>}</div>
       <DataTable cols={cols} rows={[...pending, ...lines.filter((l) => !pending.includes(l))]} rowKey={(l) => l.id} empty="رسیدی ثبت نشده است." />
+      <MrsSection projectId={projectId} receipts={receipts} lines={lines} byId={byId} />
       {form && <ReceiptForm model={m} projectId={projectId} onClose={() => setForm(false)} />}
     </div>
   )

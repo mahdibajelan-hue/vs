@@ -288,6 +288,8 @@ export interface WarehouseReceipt {
   warehouseLocation: string
   notes: string
   createdAt: string
+  /** the day the last MRS signature was given; null = not signed, so not payable yet */
+  mrsDate: string | null
 }
 
 export type WarehouseLineCondition = 'ok' | 'damaged' | 'shortage'

@@ -27,7 +27,7 @@ const KEYS: Record<string, string[]> = {
   im_notif_prefs: ['user_id'], im_notif_rules: ['key'], im_notif_state: ['key'], im_project_members: ['project_id', 'user_id'],
   im_sla_policies: ['severity'], im_task_deps: ['task_id', 'depends_on_task_id'], im_templates: ['key'], im_workflow_stages: ['workflow_key', 'key'],
   im_workflow_transitions: ['workflow_key', 'from_stage', 'to_stage'], la_roles: ['master_project_id', 'user_id'], la_routes: ['master_project_id'],
-  la_stages: ['parcel_id', 'stage_key'], ms_roles: ['user_id', 'role'], mtl_pattern_weights: ['pattern_id', 'stage_key'], mtl_stage_defs: ['key'],
+  la_stages: ['parcel_id', 'stage_key'], ms_roles: ['user_id', 'role'], mtl_mrs_signatures: ['receipt_id', 'role'], mtl_pattern_weights: ['pattern_id', 'stage_key'], mtl_stage_defs: ['key'],
   mtl_units: ['code'], pdt_joints: ['master_project_id', 'joint_no'], pdt_settings: ['master_project_id'], personality_module_admins: ['user_id'],
   pf_project_scores: ['master_project_id'], plc_project_lifecycle: ['project_id'], plc_project_strategy: ['project_id'],
   project_members: ['project_id', 'user_id'], pst_contract_cfg: ['contract_id'], radar_epc_snapshots: ['master_project_id'],
@@ -61,7 +61,7 @@ export function onDatabaseWrite(fn: () => void) { writeListeners.add(fn); return
 // signing a document can ask for the second step first (Google Authenticator / SMS code, when the admin turned it on):
 // the app registers the gate (StepUpHost); a call to one of these functions waits for it, and a cancelled check answers
 // like a refused call instead of signing
-export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
+export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_sign', 'mtl_mrs_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
 const SEALED_RPCS = new Set(['ofc_mn_sign', 'ofc_mn_sign_for', 'ofc_mn_chair_decide', 'ex_doc_sign', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
 /** signatures that ask for a one-time code even where the general setting does not */
 export const ALWAYS_CODE = new Set(['ex_bd_freeze_sign', 'ex_dd_freeze_sign'])

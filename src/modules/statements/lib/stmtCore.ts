@@ -72,13 +72,13 @@ export function buildE(docs: EngDoc[], split: EngStep[], to: string, contractNo:
 // ── P: items × payment sequence × quantity that reached each stage ───────────────────────────────────────────────
 export type MatStage = 'po_issue' | 'manufacturing' | 'inspection' | 'release' | 'shipping' | 'site_receipt' | 'entry_inspection'
 export const MAT_STAGES: { key: MatStage; label: string; source: string }[] = [
-  { key: 'po_issue', label: 'صدور سفارش خرید', source: 'مقدار سفارش‌شده در PO تا پایان دوره' },
+  { key: 'po_issue', label: 'صدور سفارش خرید', source: 'مقدار سفارش‌های صادرشده (نه پیش‌نویس یا لغوشده) تا پایان دوره' },
   { key: 'manufacturing', label: 'ساخت و تولید', source: 'مرحلهٔ «ساخت و تولید» تأییدشده در بستهٔ کالا' },
   { key: 'inspection', label: 'بازرسی حین ساخت و نهایی', source: 'مرحلهٔ «بازرسی» تأییدشده در بستهٔ کالا' },
   { key: 'release', label: 'صدور مجوز حمل', source: 'مرحلهٔ «مجوز حمل» تأییدشده در بستهٔ کالا' },
   { key: 'shipping', label: 'حمل و ارسال', source: 'مقدار محموله‌های ارسال‌شده' },
-  { key: 'site_receipt', label: 'ورود به انبار کارگاه', source: 'مقدار رسید انبار' },
-  { key: 'entry_inspection', label: 'بازرسی ورودی و قبول', source: 'مقدار رسید انبار با بازرسی «قبول»' },
+  { key: 'site_receipt', label: 'ورود به انبار کارگاه', source: 'کالای سالم و پذیرفته‌شدهٔ MRS امضاشده' },
+  { key: 'entry_inspection', label: 'بازرسی ورودی و قبول', source: 'کالای سالم و پذیرفته‌شدهٔ MRS امضاشده' },
 ]
 export const MAT_STAGE_FA = Object.fromEntries(MAT_STAGES.map((s) => [s.key, s.label])) as Record<MatStage, string>
 export interface PayStep { stage: MatStage; pct: number }

@@ -4,6 +4,7 @@ import { addCoverage, covers, EMPTY_COVERAGE, mergePatch, onScopeChange, resolve
 import { supabase } from '../../../lib/supabaseClient'
 import type { WeldBasis, WeldLine, WeldSet } from '../lib/control/weldPlan'
 import { explainMaterialError } from '../lib/control/errors'
+import type { MrsRole } from '../lib/control/mrs'
 import { useSystemStore } from '../../../store/useSystemStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useMaterialStore } from './useMaterialStore'
@@ -88,6 +89,9 @@ interface State {
   decideTxn: (id: string, approve: boolean, note?: string) => Promise<boolean>
   voidTxn: (id: string, reason: string) => Promise<boolean>
   inspect: (lineId: string, status: 'accepted' | 'quarantine' | 'rejected') => Promise<boolean>
+  inspectPart: (lineId: string, accepted: number) => Promise<boolean>
+  mrsSign: (receiptId: string, role: MrsRole) => Promise<boolean>
+  mrsReopen: (receiptId: string, reason: string) => Promise<boolean>
   saveNorm: (projectId: string, n: Partial<MtlNorm> & { qtyPerUnit: number }) => Promise<boolean>
   removeNorm: (id: string) => Promise<boolean>
   // risks and issues (the records stay in their own modules)
@@ -354,6 +358,20 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     const { error } = await supabase.from('mtl_warehouse_lines').update({ inspection_status: status, inspected_by: uid, inspected_at: new Date().toISOString() }).eq('id', lineId)
     if (report('ثبت بازرسی ورودی', error)) return false
     return true
+  },
+  inspectPart: async (lineId, accepted) => {
+    const { error } = await supabase.rpc('mtl_inspect_part', { p_line: lineId, p_accepted: accepted })
+    return !report('پذیرش بخشی از کالا', error)
+  },
+  mrsSign: async (receiptId, role) => {
+    const { error } = await supabase.rpc('mtl_mrs_sign', { p_receipt: receiptId, p_role: role })
+    if (report('امضای MRS', error)) return false
+    await useMaterialStore.getState().fetchAll(); return true
+  },
+  mrsReopen: async (receiptId, reason) => {
+    const { error } = await supabase.rpc('mtl_mrs_reopen', { p_receipt: receiptId, p_reason: reason })
+    if (report('بازگشایی MRS', error)) return false
+    await useMaterialStore.getState().fetchAll(); return true
   },
   saveNorm: async (projectId, n) => {
     const row = { master_project_id: projectId, material_id: n.materialId ?? null, group_id: n.groupId ?? null, work_op: n.workOp ?? '', per_unit: n.perUnit ?? '', qty_per_unit: n.qtyPerUnit, notes: n.notes ?? '' }
