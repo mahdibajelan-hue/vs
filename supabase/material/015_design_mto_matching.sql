@@ -45,6 +45,13 @@ create table if not exists mtl_design_links (
 );
 create index if not exists mtl_design_links_material on mtl_design_links (material_id);
 
+-- the app already reads and writes these four, but no file of this repository creates them
+alter table mtl_materials
+  add column if not exists detail_spec text,
+  add column if not exists detail_unit text,
+  add column if not exists detail_code text,
+  add column if not exists detail_location text;
+
 -- reading: members of the project; writing: only the functions below
 alter table mtl_design_revisions enable row level security;
 alter table mtl_design_lines enable row level security;

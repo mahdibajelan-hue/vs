@@ -13,7 +13,7 @@ create function mtl_allows(p uuid, a text) returns boolean language sql stable s
 create function mtl_audit_trg() returns trigger language plpgsql as $$ begin return coalesce(new, old); end $$;
 create table mtl_groups (id uuid primary key default gen_random_uuid(), code text, title text, sort int);
 create table mtl_materials (id uuid primary key default gen_random_uuid(), master_project_id uuid references master_projects (id) on delete cascade, material_code text default '', description text default '', size text default '', rating text default '', spec text default '', unit text default 'EA', facility text default '', need_date date, group_id uuid,
-  mto_quantity numeric not null default 0, contract_qty numeric, detail_qty numeric check (detail_qty >= 0), detail_status text not null default 'none', detail_spec text, detail_unit text, detail_code text, detail_location text);
+  mto_quantity numeric not null default 0, contract_qty numeric, detail_qty numeric check (detail_qty >= 0), detail_status text not null default 'none');
 create function mtl_materials_base_trg() returns trigger language plpgsql as $$ begin new.mto_quantity := coalesce(new.contract_qty, new.detail_qty, new.mto_quantity, 0); return new; end $$;
 create trigger b before insert or update on mtl_materials for each row execute function mtl_materials_base_trg();
 grant select on mtl_materials to authenticated;
