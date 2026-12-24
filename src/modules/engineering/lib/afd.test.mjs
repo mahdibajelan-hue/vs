@@ -24,4 +24,11 @@ assert.equal(needsAfd({ ...row, stream: 'detail', cycles: [{ result: 'approved',
 assert.equal(needsAfd({ ...row, stream: 'detail', cycles: [{ result: 'approved', transmittalId: 't' }] }), true)
 assert.equal(buildEngTasks([row], 'contractor', '2026-03-01')[0].kind, 'afd')
 assert.equal(buildEngTasks([row], 'consultant', '2026-03-01').length, 0)
+// detailed design: the settings say what a final approval is worth before its AFC copy; `noted` until they do
+{
+  const { creditAt, engRulesOf } = await import('../../execution/lib/engine/engineering.ts'), { engDocsOf } = await import('../../execution/lib/engCore.ts')
+  const cyc = (transmittalId) => [{ id: 'c', seq: 1, rev: 'A', purpose: 'IFA', submittedOn: '2026-01-01', result: 'approved', resultOn: '2026-01-10', transmittalId, receivedOn: '2026-01-01' }]
+  const at = (o, engCredits) => creditAt(engDocsOf([{ ...row, stream: 'detail', cycles: cyc('t'), afd: [], ...o }], 'p')[0], '2026-12-01', engRulesOf({ engCredits }).credits)
+  assert.equal(at({}, { noAfd: 90 }), 0.9); assert.equal(at({}, {}), 0.8); assert.equal(at({ afd: [a('1')] }, { noAfd: 90 }), 1); assert.equal(at({ cycles: cyc(null) }, { noAfd: 90 }), 1)
+}
 console.log('basic design AFD: ok')

@@ -38,6 +38,8 @@ import { todayTehran } from '../../../lib/today'
 import { useEngStream, useRegisterDocs, useStreamDocs, useWords } from '../lib/stream'
 import { W } from '../../basicdesign/words'
 import { useOpinions } from '../../basicdesign/opinions/useOpinions'
+import { StampHost } from '../../basicdesign/stamp/StampDialog'
+import { useStamps } from '../../basicdesign/stamp/stampStore'
 
 const ReviewDesk = lazy(() => import('../../basicdesign/review/ReviewDesk').then((m) => ({ default: m.ReviewDesk })))
 const READY_FA = { ready: 'آماده', ready_with_restrictions: 'آماده با محدودیت', not_ready: 'غیرآماده' } as const
@@ -52,12 +54,12 @@ function Desk({ projectId, today }: { projectId: string; today: string }) {
   return r && <Suspense fallback={null}><ReviewDesk projectId={projectId} cycleId={r.cycleId} commentId={r.commentId} compare={r.compare} today={today} /></Suspense>
 }
 function Inner(p: { projectId: string; sub: string; onGo: (tab: string) => void }) {
-  return <><Pages {...p} /><Desk projectId={p.projectId} today={todayTehran()} /></>
+  return <><Pages {...p} /><Desk projectId={p.projectId} today={todayTehran()} /><StampHost projectId={p.projectId} /></>
 }
 function Pages({ projectId, sub, onGo }: { projectId: string; sub: string; onGo: (tab: string) => void }) {
   const stream = useEngStream()
   const bd = useBdStore()
-  useEffect(() => { void useBdStore.getState().load(projectId); if (stream === 'detail') void useOpinions.getState().load(projectId) }, [stream, projectId])
+  useEffect(() => { void useBdStore.getState().load(projectId); void useStamps.getState().load(projectId); if (stream === 'detail') void useOpinions.getState().load(projectId) }, [stream, projectId])
   const epcLoaded = useEpcStore((s) => s.loaded)
   // the amounts are read together with the register: never a contract over a half-loaded list
   const bdReady = bd.projectId === projectId && bd.stream === stream && bd.loaded && epcLoaded

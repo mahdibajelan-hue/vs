@@ -18,6 +18,7 @@ import { pressable } from '../../../lib/pressable'
 import { W } from '../../basicdesign/words'
 import { OpinionPanel } from '../../basicdesign/opinions/OpinionPanel'
 import { useBdStore } from '../../basicdesign/useBdStore'
+import { OperatorMark } from '../../basicdesign/stamp/OperatorMark'
 
 const d = (x: string | null) => (x ? jalaliText(x) : '—')
 const ST_UI: Record<EngStatus, { icon: LucideIcon; color: string }> = {
@@ -94,10 +95,10 @@ export function DocTable({ docs, all, m, can, lens, projectId, total, upd, locke
                     <div className="dt-r" style={x.status === 'approved' ? { opacity: 0.75 } : undefined}>
                       <span className="sub" style={{ fontSize: 10.5 }}>{fa(ri + 1)}</span>
                       <span className="dt-code" title={x.docNo} dir="ltr">{x.critical && <AlertTriangle size={11} color="#ef4444" style={{ marginInlineEnd: 3, verticalAlign: -1 }} />}{x.docNo}</span>
-                      <span style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><button type="button" className="dt-t" onClick={() => setOpen(isOpen ? '' : x.id)} aria-expanded={isOpen} title={x.title}>{x.title || x.docNo}</button>{fc?.overdue && <small className="ex-bad" style={{ whiteSpace: 'nowrap' }}>{fa(fc.overdueDays)}ر دیرکرد</small>}</span>
+                      <span style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}><button type="button" className="dt-t" onClick={() => setOpen(isOpen ? '' : x.id)} aria-expanded={isOpen} title={x.title}>{x.title || x.docNo}</button><OperatorMark docId={x.id} />{fc?.overdue && <small className="ex-bad" style={{ whiteSpace: 'nowrap' }}>{fa(fc.overdueDays)}ر دیرکرد</small>}</span>
                       <span className="dt-n">{fa(x.weight, 3)}</span><span className="dt-n dt-hide">{money(cost(x))}</span>
                       <span className="dt-pg dt-hide" title="سهم پیشرفت این مدرک بر پایهٔ مرحلهٔ گردش"><span className="dt-bar"><i style={{ width: `${credit(x) * 100}%`, background: ui.color }} /></span><b style={{ fontSize: 11 }}>{fa(Math.round(credit(x) * 100))}٪</b></span>
-                      <span style={{ display: 'grid', minWidth: 0 }}><span className="dt-st" style={{ color: ui.color }}><SI size={13} />{say(STATUS_SHORT[x.status])}</span>{x.status === 'approved' && (currentAfd(x) || needsAfd(x)) ? <span className="dt-cyc" style={{ color: currentAfd(x) ? '#16a34a' : '#dc2626', fontWeight: 700 }}>{currentAfd(x) ? W('AFD بارگذاری شده') : W('AFD بارگذاری نشده')}</span> : cycleLine(x) && <span className="dt-cyc" dir="auto" title={cycleLine(x) ?? ''}>{cycleLine(x)}</span>}{(x.stream === 'basic' || x.cycles.some((c) => c.transmittalId)) && <ValidityChip doc={x} />}</span>
+                      <span style={{ display: 'grid', minWidth: 0 }}><span className="dt-st" style={{ color: ui.color }}><SI size={13} />{say(STATUS_SHORT[x.status])}</span>{x.status === 'approved' && (currentAfd(x) || needsAfd(x)) ? <span className="dt-cyc" style={{ color: currentAfd(x) ? '#16a34a' : '#dc2626', fontWeight: 700 }}>{currentAfd(x) ? W('مهر AFD دارد') : W('بدون مهر AFD')}</span> : cycleLine(x) && <span className="dt-cyc" dir="auto" title={cycleLine(x) ?? ''}>{cycleLine(x)}</span>}{(x.stream === 'basic' || x.cycles.some((c) => c.transmittalId)) && <ValidityChip doc={x} />}</span>
                       <span className="dt-hide" style={{ color: c === 'done' ? undefined : COURT_COLOR[c], fontWeight: 600 }}>{c === 'done' ? '—' : say(COURT_LABEL_FA[c].replace(' / طراح', '').replace(' نظارت', ''))}</span>
                     </div>
                     {isOpen && <div className="dt-d"><Detail x={x} can={can} lens={lens} projectId={projectId} upd={upd} credit={credit(x)} locked={locked} /></div>}

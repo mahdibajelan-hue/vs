@@ -24,6 +24,9 @@ import { BdWorkList, discOf } from './BdWorkList'
 import { useBdStore } from './useBdStore'
 import './basicdesign.css'
 import { T, W, streamDocs, streamSettings } from './words'
+import { useStamps } from './stamp/stampStore'
+import { OperatorMark } from './stamp/OperatorMark'
+import { useNextCode } from './TagCard'
 
 const Chip = ({ s }: { s: TrState }) => <span className="bd-status" style={{ ['--c' as string]: TR_STATE_COLOR[s] }}>{TR_STATE_FA[s]}</span>
 const NO_SIGN = 'نمونه‌امضای شما ثبت نشده است؛ آن را در پروفایل خود بارگذاری کنید تا روی برگه بنشیند.'
@@ -60,6 +63,7 @@ export function BdTransmittalsPage({ projectId, today, onList }: { projectId: st
 type Pick = { change: string; rev: string; purpose: EngPurpose; file: File | null; native: File | null }
 function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRow[]; today: string }) {
   const { step, upload, openTransmittal, basket, setBasket, routing, comments, validity } = useBdStore(), [basisOf, setBasisOf] = useState<string | null>(null)
+  const next = useNextCode(projectId)
   const needFile = useExecutionStore((s) => streamSettings(s.settings(projectId)).bdMode) === 'comments'
   const picked = useMemo(() => { const by = new Map(issuable(docs, reopened(validity)).map((d) => [d.id, d])); return basket.flatMap((id) => by.get(id) ?? []) }, [docs, basket, validity])
   const byId = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]), undeclared = picked.filter((d) => !validity.basis.has(d.id)), stale = picked.filter((d) => staleLinks(d.id, byId, validity).length > 0)
@@ -92,7 +96,7 @@ function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRo
   return (
     <div className="bd-compose" style={{ display: 'grid', gap: 12 }}>
       <section className="im-card bd-form">
-        <div className="bd-head"><button type="button" className="im-btn im-btn-sm" onClick={() => openTransmittal(null)}><ArrowRight size={13} /> فهرست</button><div><h2>ترانسمیتال تازه</h2><p>شماره هنگام صدور خودکار داده می‌شود.</p></div></div>
+        <div className="bd-head"><button type="button" className="im-btn im-btn-sm" onClick={() => openTransmittal(null)}><ArrowRight size={13} /> فهرست</button><div><h2>ترانسمیتال تازه</h2><p>شمارهٔ خودکار: {next ? <b dir="ltr" style={{ unicodeBidi: 'isolate' }}>{next.code}</b> : 'هنگام صدور داده می‌شود'}</p></div></div>
         <div className="bd-row"><label className="ex-lab" style={{ flex: '2 1 260px' }}>موضوع<input value={subject} dir="auto" onChange={(e) => setSubject(e.target.value)} /></label><label className="ex-lab">تاریخ صدور<JalaliDateInput value={date} onChange={(v) => setDate(v && v <= today ? v : today)} /></label><label className="ex-lab" style={{ flex: '2 1 260px' }}>توضیح<input value={note} dir="auto" placeholder="اختیاری" onChange={(e) => setNote(e.target.value)} /></label></div>
       </section>
       <Section title={`مدارک این ترانسمیتال (${fa(picked.length)})`} hint={needFile ? 'PDF هر مدرک لازم است؛ کامنت‌ها روی همان PDF گذاشته می‌شوند. فایل Native (Word، Excel، DWG…) اختیاری است.' : 'پیوست فایل اختیاری است.'} flush>
@@ -158,7 +162,7 @@ function Detail({ t, docs, today, projectId }: { t: BdTransmittal; docs: EngDocR
   const review = (final: boolean) => {
     const list = final ? chosen : openRows.filter((r) => pick[r.cycle.id])
     if (final && !window.confirm(`وضعیت ${fa(list.length)} مدرک تأیید نهایی شود؟ پیشرفت و صورت‌وضعیت با آن حساب می‌شود.`)) return
-    void run('ex_bd_review', { p_id: t.id, p_items: list.map((r) => ({ cycle_id: r.cycle.id, result: choice(r).result || null, on: choice(r).on })), p_final: final })
+    void run('ex_bd_review', { p_id: t.id, p_items: list.map((r) => ({ cycle_id: r.cycle.id, result: choice(r).result || null, on: choice(r).on })), p_final: final }).then((ok) => { const ids = final && ok ? list.filter((r) => choice(r).result === 'approved' && r.cycle.filePath?.toLowerCase().endsWith('.pdf')).map((r) => r.doc.id) : []; if (ids.length) useStamps.getState().show(ids) })
   }
   return (
     <div style={{ display: 'grid', gap: 12 }}>
@@ -186,7 +190,7 @@ function Detail({ t, docs, today, projectId }: { t: BdTransmittal; docs: EngDocR
             const team = reviewers.filter((x) => x.cycleId === c.id)
             return (
                 <tr key={c.id}>
-                  <td dir="ltr" className="fn-code">{r.doc.docNo}</td><td className="t">{r.doc.title}</td><td dir="ltr"><b>{c.rev}</b></td><td title={PURPOSE_FA[c.purpose]}>{c.purpose}</td>
+                  <td dir="ltr" className="fn-code">{r.doc.docNo}</td><td className="t">{r.doc.title}<OperatorMark docId={r.doc.id} /></td><td dir="ltr"><b>{c.rev}</b></td><td title={PURPOSE_FA[c.purpose]}>{c.purpose}</td>
                   <td>{c.filePath ? <button type="button" className="im-btn im-btn-sm" title={c.fileName ?? ''} onClick={() => void openFile(c.filePath!)}><Paperclip size={12} /> دریافت</button> : '—'}{c.nativePath && <button type="button" className="im-btn im-btn-sm" title={c.nativeName ?? ''} onClick={() => void openFile(c.nativePath!)}>Native</button>}</td>
                   <td>{c.result === 'pending' && (mayFinal || mayEnter)
                     ? <><select value={ch.result} aria-label={`وضعیت ${r.doc.docNo}`} style={{ color: ch.result ? RESULT_COLOR[ch.result as keyof typeof RESULT_COLOR] : undefined, fontWeight: 700 }} onChange={(e) => set(c.id, { result: e.target.value }, r)}><option value="">تعیین نشده</option>{RESULT_CHOICES.map((x) => <option key={x.k} value={x.k}>{x.label}</option>)}</select>{c.proposedResult && <small className="sub">{mayFinal ? 'واردشده؛ منتظر تأیید شما' : W('منتظر تأیید کارفرما')}</small>}</>

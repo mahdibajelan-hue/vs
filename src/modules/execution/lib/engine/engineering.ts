@@ -10,7 +10,7 @@ export interface Doc {
   plannedPrepared: string | null; plannedApproved: string | null; actualPrepared: string | null; actualApproved: string | null; status: DocStatus
   /** the issue / review history; when present the progress credit comes from it */
   cycles?: Cycle[]
-  /** basic design: full (Approved) credit needs the electronic copy stamped AFD; until then the credit stays at `noted` */
+  /** full (Approved) credit needs the copy stamped AFD / AFC; until then the credit stays at `noAfd`, or at `noted` */
   afdRequired?: boolean
   /** the date the AFD copy in force was uploaded */
   afdOn?: string | null
@@ -33,7 +33,7 @@ export interface EngRules {
    *  (Rev B, …), Approved as Noted, Approved */
   credits: EngCredits
 }
-export interface EngCredits { first: number; later: number; noted: number; approved: number }
+export interface EngCredits { first: number; later: number; noted: number; approved: number; /** detailed design: a final approval whose AFC copy is not in yet; `noted` when it is not set */ noAfd?: number }
 export const DEFAULT_ENG_CREDITS: EngCredits = { first: 0.6, later: 0.7, noted: 0.8, approved: 1 }
 export const DEFAULT_ENG_RULES: EngRules = { prepWeight: 0.6, approveWeight: 0.4, restrictedCredit: 0.5, minSample: 3, windowDays: 42, credits: DEFAULT_ENG_CREDITS }
 
@@ -45,7 +45,7 @@ export const DEFAULT_ENG_RULES: EngRules = { prepWeight: 0.6, approveWeight: 0.4
  */
 export function creditAt(d: Doc, asOf: string, c: EngCredits = DEFAULT_ENG_CREDITS): number {
   const v = rawCreditAt(d, asOf, c)
-  return d.afdRequired && v >= c.approved && !(d.afdOn && d.afdOn <= asOf) ? Math.min(v, c.noted) : v
+  return d.afdRequired && v >= c.approved && !(d.afdOn && d.afdOn <= asOf) ? Math.min(v, c.noAfd ?? c.noted) : v
 }
 function rawCreditAt(d: Doc, asOf: string, c: EngCredits): number {
   // basic design has no older records: without a received submission there is no credit
@@ -67,8 +67,8 @@ function rawCreditAt(d: Doc, asOf: string, c: EngCredits): number {
 /** the project's credits (ex_settings.values_json.engCredits, in percent) as engine rules; missing or invalid values fall back to the defaults */
 export function engRulesOf(settings?: { engCredits?: Partial<EngCredits> | null } | null): EngRules {
   const s = settings?.engCredits ?? {}
-  const pick = (k: keyof EngCredits) => { const v = Number(s[k]); return Number.isFinite(v) && v >= 0 && v <= 100 ? v / 100 : DEFAULT_ENG_CREDITS[k] }
-  return { ...DEFAULT_ENG_RULES, credits: { first: pick('first'), later: pick('later'), noted: pick('noted'), approved: pick('approved') } }
+  const pick = (k: 'first' | 'later' | 'noted' | 'approved') => { const v = Number(s[k]); return Number.isFinite(v) && v >= 0 && v <= 100 ? v / 100 : DEFAULT_ENG_CREDITS[k] }
+  return { ...DEFAULT_ENG_RULES, credits: { first: pick('first'), later: pick('later'), noted: pick('noted'), approved: pick('approved'), ...(s.noAfd != null && Number.isFinite(Number(s.noAfd)) && Number(s.noAfd) >= 0 && Number(s.noAfd) <= 100 ? { noAfd: Number(s.noAfd) / 100 } : {}) } }
 }
 /** planned credit: `first` from the planned issue date, full from the planned approval date */
 export const plannedCreditAt = (d: Doc, asOf: string, c: EngCredits = DEFAULT_ENG_CREDITS): number => (d.plannedApproved && d.plannedApproved <= asOf ? c.approved : d.plannedPrepared && d.plannedPrepared <= asOf ? c.first : 0)

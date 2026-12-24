@@ -146,4 +146,5 @@ supabase/execution/082_review_routing_signatures.sql
 supabase/execution/083_technical_validity.sql
 supabase/execution/084_design_freeze.sql
 supabase/execution/085_detail_design_circulation.sql
+supabase/execution/086_electronic_stamp_numbering.sql
 supabase/finance/008_paid_status_vat.sql

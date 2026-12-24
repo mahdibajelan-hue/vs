@@ -52,7 +52,7 @@ const KEYS: Record<string, string[]> = {
 const READ_ONLY_RPC = new Set(['rasta_my_accessible_modules', 'wq_my_caps', 'inbox_my_items', 'inbox_my_delays', 'inbox_my_finance', 'inbox_my_project_work', 'inbox_my_stakeholder_work',
   'my_notifications', 'my_finance_notifications', 'my_land_notifications', 'cm_my_notifications', 'my_material_notifications', 'my_engineering_notifications',
   'my_execution_notifications', 'my_supervision_notifications', 'my_mission_notifications', 'my_office_notifications', 'ofc_role', 'ofc_missions', 'ofc_people', 'ofc_projects', 'ofc_busy', 'ofc_mn_access', 'ofc_mn_is_office', 'ofc_mn_is_boss', 'ofc_mn_can_create', 'ofc_mn_actions', 'ofc_mn_projects', 'ofc_mn_directory', 'ofc_mn_project_names', 'ofc_mn_source_of_task', 'ofc_mn_signatures', 'notification_projects', 'fin_land_summary', 'my_notifications_all', 'inbox_my_all', 'ex_bd_preview', 'ex_bd_rules', 'ex_bd_can_write', 'ex_bd_can_approve', 'ex_bd_can_waive', 'ex_bd_people', 'ex_bd_sign_flow', 'ex_bd_statement_signs', 'ex_bd_freeze_data', 'ex_bd_freeze_check', 'ex_bd_change_impact', 'ex_bd_review_choices', 'ex_bd_frozen_docs', 'ex_bd_operator_only', 'esg_mark_of',
-  'ex_dd_can_write', 'ex_dd_can_approve', 'ex_dd_can_waive', 'ex_dd_people', 'ex_dd_freeze_data', 'ex_dd_freeze_check', 'ex_dd_change_impact', 'ex_dd_review_choices', 'ex_dd_frozen_docs', 'ex_dd_operator_only', 'ex_dd_opinion_list'])
+  'ex_dd_can_write', 'ex_dd_can_approve', 'ex_dd_can_waive', 'ex_dd_people', 'ex_dd_freeze_data', 'ex_dd_freeze_check', 'ex_dd_change_impact', 'ex_dd_review_choices', 'ex_dd_frozen_docs', 'ex_dd_operator_only', 'ex_dd_opinion_list', 'ex_bd_next_code', 'ex_dd_next_code', 'ex_bd_op_ok', 'ex_dd_op_ok', 'ex_bd_stamp_plan', 'ex_dd_stamp_plan'])
 const harmless = (method: string, path: string) => (method === 'POST' && path.startsWith('rpc/') && READ_ONLY_RPC.has(path.slice(4))) || path === 'radar_project_visits'
 const writeListeners = new Set<() => void>()
 /** called on every database write (before it is sent and once it has answered) */
@@ -88,6 +88,9 @@ const restFetch = createRestFetch((input, init) => gatedFetch(input, init), {
   keys: KEYS, harmless, persist: browserAnswers, onWrite: () => writeListeners.forEach((f) => f()),
   onRevalidated: (table, store) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rasta:revalidated', { detail: { table, store } })) },
 })
+
+/** to be called after an edge function that writes to tables: the browser does not see such a write by itself */
+export const databaseChanged = () => restFetch.changed()
 
 export const supabase = createClient(url ?? 'https://placeholder.supabase.co', anonKey ?? 'placeholder-anon-key', { global: { fetch: restFetch } })
 
