@@ -147,7 +147,7 @@ button.la-kpi:active { transform: scale(0.98); }
 @keyframes la-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
 .la-rise { animation: la-rise 260ms var(--la-ease) both; }
 @keyframes la-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.la-toast { position: fixed; z-index: 90; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(92vw, 540px); padding: 11px 16px; border-radius: 12px; background: var(--la-surface); border: 1px solid color-mix(in srgb, var(--la-bad) 50%, transparent); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.6); font-size: 12.5px; animation: la-rise 220ms var(--la-ease) both; }
+.la-toast { position: fixed; z-index: 90; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(92vw, 540px); padding: 11px 16px; border-radius: 12px; background: #b91c1c; color: #fff; border: 2px solid #fff; box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.6); font-size: 12.5px; animation: la-rise 220ms var(--la-ease) both; }
 .la-skeleton { border-radius: 10px; background: linear-gradient(90deg, var(--la-surface-2), var(--la-surface-3), var(--la-surface-2)); background-size: 200% 100%; animation: la-shimmer 1.4s linear infinite; }
 @keyframes la-shimmer { to { background-position: -200% 0; } }
 .la-bar { display: flex; height: 12px; overflow: hidden; border-radius: 99px; background: var(--la-surface-3); }

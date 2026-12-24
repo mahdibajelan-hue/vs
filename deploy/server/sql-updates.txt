@@ -155,3 +155,4 @@ supabase/material/014_mrs_signature.sql
 supabase/material/015_design_mto_matching.sql
 supabase/material/016_warehouse_controls.sql
 supabase/material/017_design_places.sql
+supabase/material/018_discrepancy_decisions.sql

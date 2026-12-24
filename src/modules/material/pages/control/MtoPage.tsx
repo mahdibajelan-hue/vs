@@ -91,7 +91,7 @@ export function MtoPage({ projectId, sub, onGo }: { projectId: string; sub: stri
         <Section title="تغییرات مقدار، قیمت و مشخصات" hint="هر تغییر با علت، تاریخ، درخواست‌کننده و تصمیم‌گیرنده نگه داشته می‌شود؛ مقدار فقط با تأیید اعمال می‌شود. درخواست جدید از پروندهٔ هر قلم ثبت می‌شود." flush>
           <DataTable cols={changeCols} rows={[...pending, ...decided]} rowKey={(c) => c.id} empty="تغییری ثبت نشده است." />
         </Section>
-        {decide && <FormModal title={decide.approve ? 'تأیید تغییر' : 'رد تغییر'} subtitle={`${CHANGE_FIELD_LABEL_FA[decide.c.field]}: ${decide.c.oldValue || '—'} ← ${decide.c.newValue || '—'}`} fields={[{ key: 'note', label: decide.approve ? 'توضیح (اختیاری)' : 'علت رد', kind: 'area', required: !decide.approve, span: 2 }]} initial={{ note: '' }} submitLabel={decide.approve ? 'تأیید و اعمال' : 'رد درخواست'} onClose={() => setDecide(null)} onSubmit={async (v) => { await cs.decideChange(decide.c.id, decide.approve, String(v.note ?? '')) }} />}
+        {decide && <FormModal title={decide.approve ? 'تأیید تغییر' : 'رد تغییر'} subtitle={`${CHANGE_FIELD_LABEL_FA[decide.c.field]}: ${decide.c.oldValue || '—'} ← ${decide.c.newValue || '—'}`} fields={[{ key: 'note', label: decide.approve ? 'توضیح (اختیاری)' : 'علت رد', kind: 'area', required: !decide.approve, span: 2 }]} initial={{ note: '' }} submitLabel={decide.approve ? 'تأیید و اعمال' : 'رد درخواست'} onClose={() => setDecide(null)} onSubmit={(v) => cs.decideChange(decide.c.id, decide.approve, String(v.note ?? ''))} />}
       </div>
     )
   }

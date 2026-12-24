@@ -181,9 +181,9 @@ export function ErrorToast({ message, onClose }: { message: string; onClose: () 
   }, [message, onClose])
   return (
     <div className="la-toast" role="alert">
-      <AlertTriangle size={15} style={{ color: 'var(--la-bad)', flexShrink: 0 }} />
+      <AlertTriangle size={18} style={{ flexShrink: 0 }} />
       <span className="leading-6">{message}</span>
-      <button className="la-btn la-btn-ghost la-btn-icon" style={{ minWidth: 26, minHeight: 26 }} onClick={onClose} aria-label="بستن"><X size={13} /></button>
+      <button className="la-btn la-btn-ghost la-btn-icon" style={{ minWidth: 26, minHeight: 26, color: '#fff' }} onClick={onClose} aria-label="بستن"><X size={13} /></button>
     </div>
   )
 }

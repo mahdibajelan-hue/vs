@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <p className="text-[11px] leading-6 text-secondary">
           بقیه‌ی سامانه سالم است و می‌توانید از منوی کناری به بخش دیگری بروید. اگر خطا تکرار شد، متن زیر را برای پشتیبانی بفرستید.
         </p>
-        <pre dir="ltr" className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-black/40 p-3 text-left text-[10.5px] text-red-200">
+        <pre dir="ltr" className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl on-dark bg-black/40 p-3 text-left text-[10.5px] text-red-200">
           {error.message}
         </pre>
         <button
