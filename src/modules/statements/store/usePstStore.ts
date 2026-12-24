@@ -88,7 +88,7 @@ export const usePstStore = create<State>()((set, get) => {
   }
   const sourceP = async (pid: string, _cfg: Cfg, c: Contract, p: Period): Promise<Built> => {
     const [mats, grps, pos, ships, recs, pkgs] = await Promise.all([
-      supabase.from('mtl_materials').select('id, material_code, description, unit, group_id, contract_qty, mto_quantity, unit_price, currency, fx_rate').eq('master_project_id', pid),
+      supabase.from('mtl_materials').select('id, material_code, description, unit, group_id, contract_qty, detail_qty, mto_quantity, unit_price, currency, fx_rate').eq('master_project_id', pid),
       supabase.from('mtl_groups').select('id, title'),
       supabase.from('mtl_purchase_orders').select('id, po_date, status, currency, mtl_po_lines(material_id, quantity_ordered, unit_price)').eq('master_project_id', pid),
       supabase.from('mtl_shipments').select('id, shipment_date, mtl_shipment_lines(material_id, quantity_shipped)').eq('master_project_id', pid),
@@ -102,7 +102,7 @@ export const usePstStore = create<State>()((set, get) => {
     const scope = scopeP(c.id, get().contracts.map((x) => ({ id: x.id, no: x.no, packages: get().cfgOf(x.id).pPackages })), pkgRows.map((k) => ({ id: k.id, materialIds: (k.mtl_package_items ?? []).map((i: Row) => i.material_id) })))
     const gTitle = new Map(((grps.data ?? []) as Row[]).map((g) => [g.id, g.title]))
     const src = reachP({
-      materials: ((mats.data ?? []) as Row[]).filter((m) => scope.has(m.id)).map((m) => ({ id: m.id, code: m.material_code ?? '', title: m.description ?? '', unit: m.unit ?? '', groupId: m.group_id, groupTitle: gTitle.get(m.group_id) ?? '', qty: n(m.contract_qty ?? m.mto_quantity), unitPrice: n(m.unit_price), currency: m.currency ?? 'IRR', fxRate: n(m.fx_rate) })),
+      materials: ((mats.data ?? []) as Row[]).filter((m) => scope.has(m.id)).map((m) => ({ id: m.id, code: m.material_code ?? '', title: m.description ?? '', unit: m.unit ?? '', groupId: m.group_id, groupTitle: gTitle.get(m.group_id) ?? '', qty: n(m.contract_qty ?? (m.detail_qty != null ? 0 : m.mto_quantity)), unitPrice: n(m.unit_price), currency: m.currency ?? 'IRR', fxRate: n(m.fx_rate) })),
       orders: ((pos.data ?? []) as Row[]).map((o) => ({ status: o.status, date: o.po_date, currency: o.currency ?? 'IRR', lines: (o.mtl_po_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_ordered), unitPrice: n(l.unit_price) })) })),
       shipments: ((ships.data ?? []) as Row[]).map((s) => ({ date: s.shipment_date, lines: (s.mtl_shipment_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_shipped) })) })),
       receipts: ((recs.data ?? []) as Row[]).map((r) => ({ date: r.receipt_date, mrsDate: r.mrs_date, lines: (r.mtl_warehouse_lines ?? []).map((l: Row) => ({ materialId: l.material_id, qty: n(l.quantity_received), condition: l.condition, inspection: l.inspection_status })) })),

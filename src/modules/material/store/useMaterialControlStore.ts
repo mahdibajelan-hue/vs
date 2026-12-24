@@ -82,6 +82,12 @@ interface State {
   approveBaseline: (projectId: string, a: { note: string; method: string; currency: string; fx: number; baseDate: string }) => Promise<number | null>
   // MTO changes, discrepancies, ledger
   requestChange: (materialId: string, field: string, newValue: string, reason: string, doc?: string) => Promise<boolean>
+  /** many change requests at once (an import); returns how many were stored */
+  requestChanges: (items: { materialId: string; field: string; newValue: string }[], reason: string, doc?: string) => Promise<number>
+  designImport: (projectId: string, a: { part: string; rev: string; file: string; coversAll: boolean; rows: Record<string, unknown>[] }) => Promise<string | null>
+  designDecide: (revisionId: string, items: { line_id: string; state: 'open' | 'linked' | 'outside'; links?: { material_id: string; qty: number; factor: number }[] }[]) => Promise<boolean>
+  designActivate: (revisionId: string) => Promise<boolean>
+  designDiscard: (revisionId: string) => Promise<boolean>
   decideChange: (id: string, approve: boolean, note?: string) => Promise<boolean>
   syncDiscrepancies: (projectId: string, items: Record<string, unknown>[]) => Promise<{ upserted: number; cleared: number } | null>
   decideDiscrepancy: (id: string, a: { status: string; resolution?: string; responsible?: string | null; due?: string | null; impact?: string | null }) => Promise<boolean>
@@ -322,6 +328,34 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     const { error } = await supabase.rpc('mtl_request_change', { p_material: materialId, p_field: field, p_new: newValue, p_reason: reason, p_doc: doc })
     if (report('ثبت درخواست تغییر', error)) return false
     await get().fetchAll(); return true
+  },
+  requestChanges: async (items, reason, doc = '') => {
+    let ok = 0
+    for (let i = 0; i < items.length; i += 6) {
+      const res = await Promise.all(items.slice(i, i + 6).map((c) => supabase.rpc('mtl_request_change', { p_material: c.materialId, p_field: c.field, p_new: c.newValue, p_reason: reason, p_doc: doc })))
+      ok += res.filter((x) => !x.error).length
+      const bad = res.find((x) => x.error); if (bad) { report('ثبت درخواست تغییر', bad.error); break }
+    }
+    if (ok) await get().fetchAll()
+    return ok
+  },
+  designImport: async (projectId, a) => {
+    const { data, error } = await supabase.rpc('mtl_design_import', { p_project: projectId, p_part: a.part, p_rev: a.rev, p_file: a.file, p_covers_all: a.coversAll, p_rows: a.rows })
+    return report('ورود MTO طراحی', error) ? null : (data as string)
+  },
+  designDecide: async (revisionId, items) => {
+    const { error } = await supabase.rpc('mtl_design_decide', { p_revision: revisionId, p_items: items })
+    if (report('تطبیق ردیف طراحی', error)) return false
+    await useMaterialStore.getState().fetchAll(); return true
+  },
+  designActivate: async (revisionId) => {
+    const { error } = await supabase.rpc('mtl_design_activate', { p_revision: revisionId })
+    if (report('نهایی کردن ویرایش طراحی', error)) return false
+    await useMaterialStore.getState().fetchAll(); return true
+  },
+  designDiscard: async (revisionId) => {
+    const { error } = await supabase.rpc('mtl_design_discard', { p_revision: revisionId })
+    return !report('حذف پیش‌نویس طراحی', error)
   },
   decideChange: async (id, approve, note = '') => {
     const { error } = await supabase.rpc('mtl_decide_change', { p_id: id, p_approve: approve, p_note: note })

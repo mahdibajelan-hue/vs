@@ -7,6 +7,7 @@ import { itemProgress } from '../../lib/control/progress'
 import { Chip, DataTable, fmtD } from '../../../finance/components/fn'
 import { CHANGE_FIELD_LABEL_FA, CRITICALITY_LABEL_FA, DETAIL_STATUS_LABEL_FA, DISCREPANCY_KIND_LABEL_FA, INSPECTION_STATUS_LABEL_FA, TXN_KIND_LABEL_FA, type AuditRow, type ItemStage } from '../../types'
 import { DemoBadge, LinkedRecords, ProgressBar, RaiseButton, bn, fa, pct, qtyText } from './common'
+import { DesignUses } from './DesignUses'
 import { StageChain } from './StageChain'
 import { StageModal } from './StageModal'
 import { ChangeRequestModal } from './ChangeRequestModal'
@@ -69,6 +70,7 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
                 {kv('تاریخ نیاز', fmtD(m.needDate))}{kv('بحرانی‌بودن', CRITICALITY_LABEL_FA[m.criticality])}{kv('زمان تأمین', m.leadTimeDays ? `${fa(m.leadTimeDays)} روز` : '—')}
                 {kv('قیمت واحد', `${fa(m.unitPrice)} ${m.currency}`)}{kv('ضریب به ریال', m.fxRate !== 1 ? fa(m.fxRate, 4) : '—')}{kv('ارزش کل (میلیارد ریال)', bn(p.baseValue))}{kv('مبنای قیمت', [m.priceBasis, m.priceDate && fmtD(m.priceDate)].filter(Boolean).join(' · '))}
               </div>
+              <DesignUses materialId={m.id} unit={m.unit} />
               {discs.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{discs.filter((d) => d.status !== 'cleared').map((d) => <Chip key={d.id} tone={d.status === 'open' ? 'warn' : 'neutral'}>{DISCREPANCY_KIND_LABEL_FA[d.kind]}</Chip>)}</div>}
               {pr && <div className="im-card" style={{ padding: '10px 14px' }}><b>اولویت: {fa(pr.score)}</b><div className="im-helper" style={{ margin: '2px 0 0' }}>{pr.reasons.join(' · ') || 'بدون عامل فوریت'}</div></div>}
             </>
