@@ -10,8 +10,6 @@ import type {
   Material,
   MtoRevision,
   PoLine,
-  ProcurementLine,
-  ProcurementRequest,
   PurchaseOrder,
   ReleaseLine,
   ReleaseNote,
@@ -31,10 +29,6 @@ import {
   mtoRevisionToRow,
   poLineFromRow,
   poLineToRow,
-  procurementLineFromRow,
-  procurementLineToRow,
-  procurementRequestFromRow,
-  procurementRequestToRow,
   purchaseOrderFromRow,
   purchaseOrderToRow,
   releaseLineFromRow,
@@ -66,8 +60,6 @@ function reportError(action: string, error: { message: string } | null): boolean
 interface MaterialState {
   mtoRevisions: MtoRevision[]
   materials: Material[]
-  procurementRequests: ProcurementRequest[]
-  procurementLines: ProcurementLine[]
   purchaseOrders: PurchaseOrder[]
   poLines: PoLine[]
   manufacturing: Manufacturing[]
@@ -94,13 +86,9 @@ interface MaterialState {
   updateMaterial: (id: string, data: Partial<Material>) => Promise<void>
   deleteMaterial: (id: string) => Promise<void>
 
-  createProcurementRequest: (masterProjectId: string, data: Partial<ProcurementRequest>) => Promise<string | null>
-  updateProcurementRequest: (id: string, data: Partial<ProcurementRequest>) => Promise<void>
-  deleteProcurementRequest: (id: string) => Promise<void>
-  addProcurementLine: (requestId: string, materialId: string, quantityRequested: number) => Promise<void>
-  deleteProcurementLine: (id: string) => Promise<void>
-
   createPurchaseOrder: (masterProjectId: string, data: Partial<PurchaseOrder>) => Promise<string | null>
+  /** an order with its lines in one go; nothing is kept when the lines are refused */
+  placeOrder: (masterProjectId: string, data: Partial<PurchaseOrder>, lines: Partial<PoLine>[]) => Promise<string | null>
   updatePurchaseOrder: (id: string, data: Partial<PurchaseOrder>) => Promise<void>
   deletePurchaseOrder: (id: string) => Promise<void>
   addPoLine: (poId: string, data: Partial<PoLine>) => Promise<void>
@@ -132,8 +120,7 @@ interface MaterialState {
 
 /** how each table reaches its project (lib/projectScope); tables not listed are shared */
 const TABLES: Record<string, TableScope> = {
-  mtl_mto_revisions: { col: 'master_project_id' }, mtl_materials: { col: 'master_project_id' }, mtl_procurement_requests: { col: 'master_project_id' },
-  mtl_procurement_lines: { col: 'master_project_id', path: [['mtl_procurement_requests', 'mtl_procurement_lines_request_id_fkey']] },
+  mtl_mto_revisions: { col: 'master_project_id' }, mtl_materials: { col: 'master_project_id' },
   mtl_purchase_orders: { col: 'master_project_id' }, mtl_po_lines: { col: 'master_project_id', path: [['mtl_purchase_orders', 'mtl_po_lines_po_id_fkey']] },
   mtl_manufacturing: { col: 'master_project_id', path: [['mtl_po_lines', 'mtl_manufacturing_po_line_id_fkey'], ['mtl_purchase_orders', 'mtl_po_lines_po_id_fkey']] },
   mtl_release_notes: { col: 'master_project_id' }, mtl_release_lines: { col: 'master_project_id', path: [['mtl_release_notes', 'mtl_release_lines_release_id_fkey']] },
@@ -143,15 +130,13 @@ const TABLES: Record<string, TableScope> = {
 }
 /** store lists that belong to a project through a parent list: [field, parent list] */
 const CHILDREN: Record<string, [string, string]> = {
-  procurementLines: ['requestId', 'procurementRequests'], poLines: ['poId', 'purchaseOrders'], manufacturing: ['poLineId', 'poLines'],
+  poLines: ['poId', 'purchaseOrders'], manufacturing: ['poLineId', 'poLines'],
   releaseLines: ['releaseId', 'releaseNotes'], shipmentLines: ['shipmentId', 'shipments'], warehouseLines: ['receiptId', 'warehouseReceipts'],
 }
 
 export const useMaterialStore = create<MaterialState>()((set, get) => ({
   mtoRevisions: [],
   materials: [],
-  procurementRequests: [],
-  procurementLines: [],
   purchaseOrders: [],
   poLines: [],
   manufacturing: [],
@@ -175,8 +160,6 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
     const [
       { data: revisions, error: e1 },
       { data: materials, error: e2 },
-      { data: requests, error: e3 },
-      { data: reqLines, error: e4 },
       { data: pos, error: e5 },
       { data: poLines, error: e6 },
       { data: manufacturing, error: e7 },
@@ -190,8 +173,6 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
     ] = await Promise.all([
       S('mtl_mto_revisions').order('revision_date', { ascending: false }),
       S('mtl_materials').order('line_no'),
-      S('mtl_procurement_requests').order('mr_date', { ascending: false }),
-      S('mtl_procurement_lines'),
       S('mtl_purchase_orders').order('po_date', { ascending: false }),
       S('mtl_po_lines'),
       S('mtl_manufacturing'),
@@ -203,7 +184,7 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
       S('mtl_warehouse_lines'),
       S('mtl_allocations').order('allocation_date', { ascending: false }),
     ])
-    const firstError = e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e6 ?? e7 ?? e8 ?? e9 ?? e10 ?? e11 ?? e12 ?? e13 ?? e14
+    const firstError = e1 ?? e2 ?? e5 ?? e6 ?? e7 ?? e8 ?? e9 ?? e10 ?? e11 ?? e12 ?? e13 ?? e14
     if (reportError('بارگذاری داده‌های تامین کالا', firstError)) {
       set({ loading: false })
       return
@@ -211,8 +192,6 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
     set(mergePatch(get(), {
       mtoRevisions: (revisions ?? []).map(mtoRevisionFromRow),
       materials: (materials ?? []).map(materialFromRow),
-      procurementRequests: (requests ?? []).map(procurementRequestFromRow),
-      procurementLines: (reqLines ?? []).map(procurementLineFromRow),
       purchaseOrders: (pos ?? []).map(purchaseOrderFromRow),
       poLines: (poLines ?? []).map(poLineFromRow),
       manufacturing: (manufacturing ?? []).map(manufacturingFromRow),
@@ -268,38 +247,22 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
     set((s) => ({ materials: s.materials.filter((m) => m.id !== id) }))
   },
 
-  createProcurementRequest: async (masterProjectId, data) => {
-    const { data: row, error } = await supabase.from('mtl_procurement_requests').insert(procurementRequestToRow(masterProjectId, data)).select('id').single()
-    if (reportError('ایجاد درخواست خرید', error)) return null
-    await get().fetchAll()
-    return (row as { id: string } | null)?.id ?? null
-  },
-  updateProcurementRequest: async (id, data) => {
-    const { error } = await supabase.from('mtl_procurement_requests').update(procurementRequestToRow(null, data)).eq('id', id)
-    if (reportError('ویرایش درخواست خرید', error)) return
-    await get().fetchAll()
-  },
-  deleteProcurementRequest: async (id) => {
-    const { error } = await supabase.from('mtl_procurement_requests').delete().eq('id', id)
-    if (reportError('حذف درخواست خرید', error)) return
-    set((s) => ({ procurementRequests: s.procurementRequests.filter((r) => r.id !== id) }))
-  },
-  addProcurementLine: async (requestId, materialId, quantityRequested) => {
-    const { error } = await supabase.from('mtl_procurement_lines').insert(procurementLineToRow(requestId, materialId, quantityRequested))
-    if (reportError('افزودن قلم درخواست خرید', error)) return
-    await get().fetchAll()
-  },
-  deleteProcurementLine: async (id) => {
-    const { error } = await supabase.from('mtl_procurement_lines').delete().eq('id', id)
-    if (reportError('حذف قلم درخواست خرید', error)) return
-    set((s) => ({ procurementLines: s.procurementLines.filter((l) => l.id !== id) }))
-  },
-
   createPurchaseOrder: async (masterProjectId, data) => {
     const { data: row, error } = await supabase.from('mtl_purchase_orders').insert(purchaseOrderToRow(masterProjectId, data)).select('id').single()
     if (reportError('ایجاد سفارش خرید', error)) return null
     await get().fetchAll()
     return (row as { id: string } | null)?.id ?? null
+  },
+  placeOrder: async (masterProjectId, data, lines) => {
+    const { data: row, error } = await supabase.from('mtl_purchase_orders').insert(purchaseOrderToRow(masterProjectId, data)).select('id').single()
+    if (reportError('ثبت سفارش خرید', error) || !row) return null
+    const id = (row as { id: string }).id
+    if (lines.length) {
+      const { error: e } = await supabase.from('mtl_po_lines').insert(lines.map((l) => poLineToRow(id, l)))
+      if (reportError('ثبت اقلام سفارش', e)) { await supabase.from('mtl_purchase_orders').delete().eq('id', id); return null }
+    }
+    await get().fetchAll()
+    return id
   },
   updatePurchaseOrder: async (id, data) => {
     const { error } = await supabase.from('mtl_purchase_orders').update(purchaseOrderToRow(null, data)).eq('id', id)

@@ -16,6 +16,7 @@ export const DECISION_LABEL_FA: Record<DiscrepancyDecision, string> = {
 
 const review: DecisionOption = { value: 'review', label: 'هنوز تصمیمی گرفته نشده؛ فقط مسئول و مهلت', help: 'مغایرت باز می‌ماند و در «کارهای من» مسئول پیگیری دیده می‌شود.' }
 const fixDesign = (help: string): DecisionOption => ({ value: 'fix_design', label: 'طراحی اصلاح شود', help })
+const quote: DecisionOption = { value: 'quote', label: 'پیمانکار قیمت بگیرد و پس از تأیید کارفرما بخرد', help: 'با نامه از پیمانکار قیمت خواسته می‌شود. قیمت او در «اضافه کار، کسر کار و خرید جدید» ثبت می‌شود و فقط با تأیید کارفرما، قلم با همان قیمت به پیمان اضافه می‌شود.' }
 const DEDUCT = 'مقدار پیمان کم می‌شود. درخواست تغییر آن خودکار ثبت می‌شود و پس از تأیید شخص دیگر در همین صفحه اعمال و قابل ابلاغ به پیمانکار است.'
 const EXTRA = 'مقدار پیمان زیاد می‌شود. درخواست تغییر آن خودکار ثبت می‌شود و پس از تأیید شخص دیگر در همین صفحه اعمال و قابل ابلاغ به پیمانکار است.'
 
@@ -34,13 +35,14 @@ export function decisionOptions(d: { kind: DiscrepancyKind; diffQty: number | nu
     fixDesign('مقدار طراحی اشتباه است. با ورود ویرایش درست طراحی، مغایرت خودکار بسته می‌شود.'), review,
   ]
   if (d.kind === 'qty_diff') return [
+    ...(contract <= 0 ? [quote] : []),
     ...(contract > 0 || (x?.unitPrice ?? 0) > 0 ? [{ value: 'extra' as const, label: 'اضافه کار: پیمانکار مقدار اضافه را بخرد', help: EXTRA }] : []),
     { value: 'employer_supply', label: 'مقدار اضافه را کارفرما تأمین می‌کند', help: 'مقدار پیمان عوض نمی‌شود. این مقدار خودکار به فهرست «کالای کارفرما» اضافه و تا رسیدن به کارگاه پیگیری می‌شود.' },
     fixDesign('مقدار اضافه پذیرفته نیست. با ورود ویرایش درست طراحی، مغایرت خودکار بسته می‌شود.'),
     { value: 'keep', label: 'بدون تغییر: مقدار پیمان بماند', help: 'اختلاف پذیرفته است و مقدار پیمان عوض نمی‌شود.' }, review,
   ]
   if (d.kind === 'not_in_contract') return [
-    { value: 'quote', label: 'پیمانکار قیمت بگیرد و پس از تأیید کارفرما بخرد', help: 'با نامه از پیمانکار قیمت خواسته می‌شود. قیمت او در «اضافه کار، کسر کار و خرید جدید» ثبت می‌شود و فقط با تأیید کارفرما، قلم با همان قیمت به پیمان اضافه می‌شود.' },
+    quote,
     // without a price there is nothing to buy at: then the price has to be found first
     ...((x?.unitPrice ?? 0) > 0 ? [{ value: 'extra' as const, label: 'پیمانکار با قیمت ثبت‌شدهٔ قلم بخرد', help: EXTRA }] : []),
     { value: 'employer_supply', label: 'تأیید شد، کارفرما تأمین می‌کند', help: 'قلم به پیمان اضافه نمی‌شود. خودکار به فهرست «کالای کارفرما» می‌رود و تا رسیدن به کارگاه پیگیری می‌شود.' },

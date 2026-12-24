@@ -5,6 +5,7 @@ import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import type { MaterialModel } from '../../lib/control/useMaterialModel'
 import { EMPLOYER_STAGE_FA, SOURCE_FA, TEST_ACTION_FA, TEST_KIND_FA, TEST_NEED_FA, TEST_STATUS_FA, goodsText, waitReason, type EmployerRow, type EmployerStage } from '../../lib/control/employer'
+import { OUTSIDE_MTO } from '../../lib/control/inquiry'
 import { employerListHtml, testRequestHtml } from '../../lib/control/formPapers'
 import { nextNo } from '../../lib/control/thirdParty'
 import { writeXlsx } from '../../lib/control/xlsx'
@@ -45,7 +46,7 @@ export function EmployerPage({ projectId, model: m, onGo }: { projectId: string;
   const need = async (r: EmployerRow, test_need: string) => { await cs.employerSave(projectId, [{ id: r.item.id, qty: r.item.qty, test_need }]) }
   const cols: Col<EmployerRow>[] = [
     ...(canEdit ? [{ key: 'x', label: '', w: 34, render: (r: EmployerRow) => <input type="checkbox" style={{ width: 'auto' }} aria-label="انتخاب برای درخواست تست" disabled={r.testable <= 0} checked={picked.has(r.item.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(r.item.id); else n.delete(r.item.id); setPicked(n) }} /> } as Col<EmployerRow>] : []),
-    { key: 'n', label: 'کالا', render: (r) => { const x = byId.get(r.item.materialId); return <><span className="strong">{x?.description || x?.materialCode || '—'}</span><span className="sub">{[r.item.lineNo && `ردیف ${r.item.lineNo}`, goodsText(x), x?.facility].filter(Boolean).join(' · ')}</span></> }, sort: (r) => byId.get(r.item.materialId)?.description ?? '' },
+    { key: 'n', label: 'کالا', render: (r) => { const x = byId.get(r.item.materialId); return <><span className="strong">{x?.description || x?.materialCode || '—'}</span><span className="sub">{[r.item.lineNo && (r.item.lineNo === OUTSIDE_MTO ? `${OUTSIDE_MTO} (${r.item.note})` : `ردیف ${r.item.lineNo}`), goodsText(x), x?.facility].filter(Boolean).join(' · ')}</span></> }, sort: (r) => byId.get(r.item.materialId)?.description ?? '' },
     { key: 'q', label: 'مقدار', num: true, render: (r) => qtyText(r.item.qty, byId.get(r.item.materialId)?.unit ?? '') },
     { key: 's', label: 'از کجا', render: (r) => <>{SOURCE_FA[r.item.source]}{r.item.place && <span className="sub">{r.item.place}</span>}</> },
     { key: 'd', label: 'تحویل کارفرما', render: (r) => { const nd = byId.get(r.item.materialId)?.needDate; return <><span style={{ color: isLate(r) || (r.waiting > 0 && !r.item.deliveryDate) ? 'var(--im-coral)' : undefined }}>{r.item.deliveryDate ? fmtD(r.item.deliveryDate) : 'مشخص نیست'}</span>{nd && <span className="sub">نیاز {fmtD(nd)}</span>}</> }, sort: (r) => r.item.deliveryDate ?? '9' },

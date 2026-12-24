@@ -10,11 +10,12 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { useMaterialStore } from './useMaterialStore'
 import { roleAllows } from '../lib/control/perms'
 import {
-  DEFAULT_MTL_SETTINGS, type AuditRow, type Baseline, type EmployerItem, type EmployerTest, type EmployerTestLine, type Inspection, type ItemStage, type MtlChange, type MtlLetter, type MtlQuote, type MtlDiscrepancy, type MtlGroup, type MtlLink, type MtlNorm, type MtlPackage, type MtlPattern, type MtlRole,
+  DEFAULT_MTL_SETTINGS, type AuditRow, type Baseline, type EmployerItem, type EmployerTest, type EmployerTestLine, type Inquiry, type InquiryLine, type Inspection, type ItemStage, type MtlChange, type MtlLetter, type MtlQuote, type MtlDiscrepancy, type MtlGroup, type MtlLink, type MtlNorm, type MtlPackage, type MtlPattern, type MtlRole,
   type MtlSettings, type MtlTxn, type MtlUnit, type MtlLookup, type PackageItem, type PatternWeight, type ProjectRole, type Requisition, type RequisitionLine, type RequisitionSigner, type StageDef, type TxnKind, type VoucherOp,
 } from '../types'
 import { todayTehran } from '../../../lib/today'
-import { employerItemFromRow, employerTestFromRow, employerTestLineFromRow, inspectionFromRow } from '../lib/control/rows'
+import { employerItemFromRow, employerTestFromRow, employerTestLineFromRow, inspectionFromRow, inquiryFromRow, inquiryLineFromRow } from '../lib/control/rows'
+import type { AnswerLine } from '../lib/control/inquiry'
 import { fetchCurrentLines, type DesignLine } from '../lib/control/useDesign'
 import type { Place } from '../lib/control/places'
 
@@ -47,6 +48,9 @@ interface State {
   letters: MtlLetter[]
   quotes: MtlQuote[]
   employerItems: EmployerItem[]
+  /** letters to the employer's stores about goods beyond the contract, with their lines */
+  inquiries: Inquiry[]
+  inquiryLines: InquiryLine[]
   employerTests: EmployerTest[]
   employerTestLines: EmployerTestLine[]
   inspections: Inspection[]
@@ -112,6 +116,12 @@ interface State {
   removeLetter: (id: string) => Promise<boolean>
   submitQuote: (discrepancyId: string, q: { unitPrice: number; supplier: string; letterNo: string; note: string; filePath: string; fileName: string }) => Promise<boolean>
   decideQuote: (id: string, approve: boolean, note: string) => Promise<boolean>
+  /** the inquiry to the employer's stores: letter, answer, and handing the rest to the contractor (returns how many items) */
+  saveInquiry: (projectId: string, id: string | null, l: Pick<Inquiry, 'letterNo' | 'letterDate' | 'recipient' | 'cc' | 'subject' | 'body' | 'terms' | 'signerName' | 'signerTitle' | 'replyBy' | 'attachments'>, lines: { materialId: string; qty: number }[]) => Promise<string | null>
+  issueInquiry: (id: string, filePath: string) => Promise<boolean>
+  closeInquiry: (id: string, note: string) => Promise<boolean>
+  answerInquiry: (id: string, a: { replyNo: string; replyDate: string | null; note: string; files: { path: string; name: string }[] }, lines: AnswerLine[]) => Promise<boolean>
+  inquiryToContractor: (projectId: string, materials: string[], note: string) => Promise<number | null>
   uploadDoc: (projectId: string, file: File) => Promise<string | null>
   /** the goods the employer supplies, and their test, overhaul and repair */
   employerSave: (projectId: string, rows: Record<string, unknown>[], file?: string) => Promise<{ added: number; changed: number; goods: number } | null>
@@ -137,7 +147,7 @@ interface State {
   loadAudit: (projectId: string, limit?: number) => Promise<AuditRow[]>
   purgeDemo: (projectId: string) => Promise<boolean>
   // audited removal (administrator; requests and orders also by package editors)
-  adminRemove: (kind: 'package' | 'request' | 'po', id: string, reason: string) => Promise<boolean>
+  adminRemove: (kind: 'package' | 'po', id: string, reason: string) => Promise<boolean>
   // warehouse issue requisitions with sequential signatures
   reqCreate: (a: { projectId: string; operation: VoucherOp; fromLoc: string; toLoc: string; workOp: string; activityQty: number | null; activityUnit: string; contractorId: string | null; adjustSign: 1 | -1; reason: string; facility: string; front: string; purpose: string; neededBy: string | null; notes: string; lines: { materialId: string; qty: number; notes?: string }[]; signers: { site_supervisor: string; supervision_supervisor: string; storekeeper: string } }) => Promise<string | null>
   reqSign: (id: string, decision: 'approve' | 'reject', note?: string, issue?: { lineId: string; qty: number }[]) => Promise<string | null>
@@ -157,17 +167,18 @@ let lookupsPromise: Promise<void> | null = null
 /** the project whose design rows were asked for last: a slower answer for another project is dropped */
 let designWanted = ''
 const reloadDesign = async () => { if (designWanted) await useMaterialControlStore.getState().loadDesign(designWanted) }
-const initial = { loaded: false, loading: false, coverage: EMPTY_COVERAGE as Coverage, groups: [], units: [], stageDefs: [], patterns: [], patternWeights: [], packages: [], items: [], stages: [], baselines: [], changes: [], txns: [], norms: [], discrepancies: [], letters: [], quotes: [], employerItems: [], employerTests: [], employerTestLines: [], inspections: [], links: [], linkTargets: new Map<string, LinkTarget>(), roles: [], lookups: [], weldSets: [], weldLines: [], requisitions: [], reqLines: [], reqSigners: [], settings: DEFAULT_MTL_SETTINGS, settingsVersion: 0, people: new Map<string, string>(), design: null }
+const initial = { loaded: false, loading: false, coverage: EMPTY_COVERAGE as Coverage, groups: [], units: [], stageDefs: [], patterns: [], patternWeights: [], packages: [], items: [], stages: [], baselines: [], changes: [], txns: [], norms: [], discrepancies: [], letters: [], quotes: [], employerItems: [], employerTests: [], employerTestLines: [], inquiries: [], inquiryLines: [], inspections: [], links: [], linkTargets: new Map<string, LinkTarget>(), roles: [], lookups: [], weldSets: [], weldLines: [], requisitions: [], reqLines: [], reqSigners: [], settings: DEFAULT_MTL_SETTINGS, settingsVersion: 0, people: new Map<string, string>(), design: null }
 
 /** how each table reaches its project (lib/projectScope); tables not listed are shared lookups */
 const TABLES: Record<string, TableScope> = {
   mtl_packages: { col: 'master_project_id' }, mtl_baselines: { col: 'master_project_id' }, mtl_changes: { col: 'master_project_id' }, mtl_txns: { col: 'master_project_id' },
-  mtl_norms: { col: 'master_project_id' }, mtl_discrepancies: { col: 'master_project_id' }, mtl_letters: { col: 'master_project_id' }, mtl_quotes: { col: 'master_project_id' }, mtl_employer_items: { col: 'master_project_id' }, mtl_employer_tests: { col: 'master_project_id' }, mtl_inspections: { col: 'master_project_id' }, mtl_links: { col: 'master_project_id' }, mtl_lookups: { col: 'master_project_id' },
+  mtl_norms: { col: 'master_project_id' }, mtl_discrepancies: { col: 'master_project_id' }, mtl_letters: { col: 'master_project_id' }, mtl_quotes: { col: 'master_project_id' }, mtl_employer_items: { col: 'master_project_id' }, mtl_employer_tests: { col: 'master_project_id' }, mtl_inspections: { col: 'master_project_id' }, mtl_inquiries: { col: 'master_project_id' }, mtl_links: { col: 'master_project_id' }, mtl_lookups: { col: 'master_project_id' },
   mtl_weld_sets: { col: 'master_project_id' }, mtl_requisitions: { col: 'master_project_id' }, mtl_project_roles: { col: 'project_id' },
   mtl_package_items: { col: 'master_project_id', path: [['mtl_packages', 'mtl_package_items_package_id_fkey']] },
   mtl_item_stages: { col: 'master_project_id', path: [['mtl_package_items', 'mtl_item_stages_item_id_fkey'], ['mtl_packages', 'mtl_package_items_package_id_fkey']] },
   mtl_requisition_lines: { col: 'master_project_id', path: [['mtl_requisitions', 'mtl_requisition_lines_requisition_id_fkey']] },
   mtl_requisition_signers: { col: 'master_project_id', path: [['mtl_requisitions', 'mtl_requisition_signers_requisition_id_fkey']] },
+  mtl_inquiry_lines: { col: 'master_project_id', path: [['mtl_inquiries', 'mtl_inquiry_lines_inquiry_id_fkey']] },
   mtl_employer_test_lines: { col: 'master_project_id', path: [['mtl_employer_tests', 'mtl_employer_test_lines_test_id_fkey']] },
   mtl_weld_lines: { col: 'master_project_id', path: [['mtl_weld_sets', 'mtl_weld_lines_set_id_fkey']] },
 }
@@ -194,12 +205,12 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     const sc = resolveScope(opts?.scope)
     set({ loading: true })
     const t = (name: string) => { const r = scopedSelect('*', TABLES[name], sc); const q = db.from(name).select(r.select as '*'); return r.key ? q.eq(r.key, sc as string) : q }
-    const [groups, units, defs, pats, pw, pkgs, items, stages, bases, chg, txns, norms, disc, links, roles, sets, profs, reqs, reqLn, reqSg, lks, wsets, wlines, lets, quos, emps, tsts, tlns, insp] = await Promise.all([
+    const [groups, units, defs, pats, pw, pkgs, items, stages, bases, chg, txns, norms, disc, links, roles, sets, profs, reqs, reqLn, reqSg, lks, wsets, wlines, lets, quos, emps, tsts, tlns, insp, inqs, inqLn] = await Promise.all([
       t('mtl_groups').order('sort'), t('mtl_units'), t('mtl_stage_defs').order('sort'), t('mtl_patterns'), t('mtl_pattern_weights'), t('mtl_packages'), t('mtl_package_items'), t('mtl_item_stages'), t('mtl_baselines').order('version'),
       t('mtl_changes').order('requested_at', { ascending: false }), t('mtl_txns').order('txn_date', { ascending: false }), t('mtl_norms'), t('mtl_discrepancies'), t('mtl_links'), t('mtl_project_roles'),
       t('mtl_settings_versions').order('version'), db.from('profiles').select('id, full_name'),
       t('mtl_requisitions').order('created_at', { ascending: false }), t('mtl_requisition_lines'), t('mtl_requisition_signers').order('sort'), t('mtl_lookups').order('sort'), t('mtl_weld_sets').order('created_at'), t('mtl_weld_lines'), t('mtl_letters').order('created_at', { ascending: false }), t('mtl_quotes').order('submitted_at', { ascending: false }),
-      t('mtl_employer_items').order('created_at'), t('mtl_employer_tests').order('created_at', { ascending: false }), t('mtl_employer_test_lines'), t('mtl_inspections').order('requested_at', { ascending: false }),
+      t('mtl_employer_items').order('created_at'), t('mtl_employer_tests').order('created_at', { ascending: false }), t('mtl_employer_test_lines'), t('mtl_inspections').order('requested_at', { ascending: false }), t('mtl_inquiries').order('created_at', { ascending: false }), t('mtl_inquiry_lines'),
     ])
     // an un-migrated database leaves these empty rather than breaking the module
     const ok = <T,>(r: { data: T[] | null; error: unknown }): T[] => (r.error ? [] : r.data ?? [])
@@ -234,7 +245,7 @@ export const useMaterialControlStore = create<State>((set, get) => ({
       discrepancies: ok<Row>(disc).map((r): MtlDiscrepancy => ({ id: r.id, masterProjectId: r.master_project_id, materialId: r.material_id, packageId: r.package_id, kind: r.kind, source: r.source, fingerprint: r.fingerprint, diffQty: r.diff_qty == null ? null : n(r.diff_qty), probableCause: r.probable_cause ?? '', usageLocation: r.usage_location ?? '', impact: r.impact ?? '', responsible: r.responsible, dueDate: r.due_date, status: r.status, decision: r.decision ?? null, changeId: r.change_id ?? null, resolution: r.resolution ?? '', decidedBy: r.decided_by, decidedAt: r.decided_at, detectedAt: r.detected_at })),
       letters: ok<Row>(lets).map((r): MtlLetter => ({ id: r.id, masterProjectId: r.master_project_id, kind: r.kind, status: r.status, letterNo: r.letter_no ?? '', letterDate: r.letter_date, recipient: r.recipient ?? '', cc: r.cc ?? '', subject: r.subject ?? '', body: r.body ?? '', terms: r.terms ?? '', signerName: r.signer_name ?? '', signerTitle: r.signer_title ?? '', replyBy: r.reply_by, withPrices: r.with_prices !== false, items: r.items ?? [], attachments: r.attachments ?? [], filePath: r.file_path, createdBy: r.created_by, createdAt: r.created_at, issuedAt: r.issued_at })),
       quotes: ok<Row>(quos).map((r): MtlQuote => ({ id: r.id, masterProjectId: r.master_project_id, discrepancyId: r.discrepancy_id, materialId: r.material_id, qty: n(r.qty), unitPrice: n(r.unit_price), supplier: r.supplier ?? '', letterNo: r.letter_no ?? '', note: r.note ?? '', filePath: r.file_path, fileName: r.file_name, status: r.status, submittedBy: r.submitted_by, submittedAt: r.submitted_at, decidedBy: r.decided_by, decidedAt: r.decided_at, decisionNote: r.decision_note ?? '' })),
-      employerItems: ok<Row>(emps).map(employerItemFromRow), employerTests: ok<Row>(tsts).map(employerTestFromRow), employerTestLines: ok<Row>(tlns).map(employerTestLineFromRow), inspections: ok<Row>(insp).map(inspectionFromRow),
+      employerItems: ok<Row>(emps).map(employerItemFromRow), employerTests: ok<Row>(tsts).map(employerTestFromRow), employerTestLines: ok<Row>(tlns).map(employerTestLineFromRow), inspections: ok<Row>(insp).map(inspectionFromRow), inquiries: ok<Row>(inqs).map(inquiryFromRow), inquiryLines: ok<Row>(inqLn).map(inquiryLineFromRow),
       links: linkRows.map((r): MtlLink => ({ id: r.id, masterProjectId: r.master_project_id, sourceType: r.source_type, sourceId: r.source_id, targetType: r.target_type, targetId: r.target_id, rel: r.rel, label: r.label ?? '', createdAt: r.created_at })),
       roles: ok<Row>(roles).map((r): ProjectRole => ({ id: r.id, projectId: r.project_id, userId: r.user_id, role: r.role, organizationId: r.organization_id, active: !!r.active, source: r.source === 'team' ? 'team' : 'manual' })),
       weldSets: ok<Row>(wsets).map((r): WeldSet => ({ id: r.id, masterProjectId: r.master_project_id, title: r.title, jointSize: r.joint_size ?? '', thickness: r.thickness ?? '', process: r.process ?? '', jointCount: n(r.joint_count), pipeLengthM: n(r.pipe_length_m), notes: r.notes ?? '' })),
@@ -437,6 +448,31 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     if (report('حذف نامه', error)) return false
     await get().fetchAll(); return true
   },
+  saveInquiry: async (projectId, id, l, lines) => {
+    const { data, error } = await supabase.rpc('mtl_inquiry_save', { p_project: projectId, p_id: id, p: { letter_no: l.letterNo, letter_date: l.letterDate, recipient: l.recipient, cc: l.cc, subject: l.subject, body: l.body, terms: l.terms, signer_name: l.signerName, signer_title: l.signerTitle, reply_by: l.replyBy, attachments: l.attachments }, p_lines: lines.map((x) => ({ material_id: x.materialId, qty: x.qty })) })
+    if (report('ثبت نامهٔ استعلام', error)) return null
+    await get().fetchAll(); return data as string
+  },
+  issueInquiry: async (id, filePath) => {
+    const { error } = await supabase.rpc('mtl_inquiry_issue', { p_id: id, p_file: filePath })
+    if (report('صدور نامهٔ استعلام', error)) return false
+    await get().fetchAll(); return true
+  },
+  closeInquiry: async (id, note) => {
+    const { error } = await supabase.rpc('mtl_inquiry_close', { p_id: id, p_note: note })
+    if (report('بستن استعلام', error)) return false
+    await get().fetchAll(); return true
+  },
+  answerInquiry: async (id, a, lines) => {
+    const { error } = await supabase.rpc('mtl_inquiry_answer', { p_id: id, p: { reply_no: a.replyNo, reply_date: a.replyDate, note: a.note, files: a.files }, p_lines: lines.map((l) => ({ id: l.id, available: l.available, suitable: l.suitable, accepted: l.accepted, place: l.place.trim(), test_need: l.testNeed, note: l.note.trim() })) })
+    if (report('ثبت پاسخ استعلام', error)) return false
+    await get().fetchAll(); return true
+  },
+  inquiryToContractor: async (projectId, materials, note) => {
+    const { data, error } = await supabase.rpc('mtl_inquiry_to_contractor', { p_project: projectId, p_materials: materials, p_note: note })
+    if (report('سپردن خرید به پیمانکار', error)) return null
+    await get().fetchAll(); return Number(data)
+  },
   submitQuote: async (discrepancyId, q) => {
     const { error } = await supabase.rpc('mtl_quote_submit', { p_discrepancy: discrepancyId, p: { unit_price: q.unitPrice, supplier: q.supplier, letter_no: q.letterNo, note: q.note, file_path: q.filePath, file_name: q.fileName } })
     if (report('ثبت قیمت', error)) return false
@@ -568,7 +604,7 @@ export const useMaterialControlStore = create<State>((set, get) => ({
 
   adminRemove: async (kind, id, reason) => {
     const { error } = await supabase.rpc('mtl_admin_remove', { p_kind: kind, p_id: id, p_reason: reason })
-    if (report(kind === 'package' ? 'حذف بستهٔ خرید' : kind === 'request' ? 'حذف درخواست خرید' : 'حذف سفارش خرید', error)) return false
+    if (report(kind === 'package' ? 'حذف بستهٔ خرید' : 'حذف سفارش خرید', error)) return false
     await Promise.all([get().fetchAll(), useMaterialStore.getState().fetchAll()]); return true
   },
   reqCreate: async (a) => {

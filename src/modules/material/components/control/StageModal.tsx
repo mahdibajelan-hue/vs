@@ -63,7 +63,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
 
         {limit != null && (stage.status !== 'approved' || stage.approvedQty < item.qty) && (
           <div className={`mt-allow ${unbacked ? 'locked' : ''}`} style={{ marginBottom: 10 }}>
-            {`${stage.stageKey === 'entry_inspection' ? 'پذیرفته‌شده در بازرسی ورودی' : needsReceipt ? 'رسید انبار ثبت‌شده' : 'سفارش خرید ثبت‌شده'}: ${fa(limit, 2)} ${material?.unit ?? ''} از ${fa(item.qty, 2)} ${material?.unit ?? ''}.`}{unbacked ? (needsReceipt ? ' بدون رسید انبار، این مرحله پیشرفت نمی‌گیرد؛ ابتدا رسید را در «موجودی و انبار ← رسید و بازرسی ورودی» ثبت کنید.' : ' بدون سفارش خرید، این مرحله پیشرفت نمی‌گیرد؛ ابتدا سفارش را در «بسته‌های خرید ← درخواست خرید و سفارش» ثبت کنید.') : ''}
+            {`${stage.stageKey === 'entry_inspection' ? 'پذیرفته‌شده در بازرسی ورودی' : needsReceipt ? 'رسید انبار ثبت‌شده' : 'سفارش خرید ثبت‌شده'}: ${fa(limit, 2)} ${material?.unit ?? ''} از ${fa(item.qty, 2)} ${material?.unit ?? ''}.`}{unbacked ? (needsReceipt ? ' بدون رسید انبار، این مرحله پیشرفت نمی‌گیرد؛ ابتدا رسید را در «موجودی و انبار ← رسید و بازرسی ورودی» ثبت کنید.' : ' بدون سفارش خرید، این مرحله پیشرفت نمی‌گیرد؛ ابتدا سفارش را در «بسته‌های خرید ← سفارش‌های خرید» ثبت کنید.') : ''}
           </div>
         )}
 

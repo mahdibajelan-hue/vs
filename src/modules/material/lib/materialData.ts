@@ -12,9 +12,6 @@ import type {
   MtoRevisionStatus,
   PoLine,
   PoStatus,
-  ProcurementLine,
-  ProcurementRequest,
-  ProcurementRequestStatus,
   PurchaseOrder,
   ReleaseLine,
   ReleaseNote,
@@ -210,65 +207,9 @@ export function materialToRow(masterProjectId: string | null, m: Partial<Materia
   return row
 }
 
-interface ProcurementRequestRow {
-  id: string
-  master_project_id: string
-  mr_number: string
-  mr_date: string
-  status: string
-  supplier_org_id: string | null
-  notes: string
-  created_at: string
-  updated_at: string
-  package_id?: string | null
-}
-
-export function procurementRequestFromRow(r: ProcurementRequestRow): ProcurementRequest {
-  return {
-    id: r.id,
-    masterProjectId: r.master_project_id,
-    mrNumber: r.mr_number,
-    mrDate: r.mr_date,
-    status: r.status as ProcurementRequestStatus,
-    supplierOrgId: r.supplier_org_id,
-    notes: r.notes,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    packageId: r.package_id ?? null,
-  }
-}
-
-export function procurementRequestToRow(masterProjectId: string | null, r: Partial<ProcurementRequest>) {
-  const row: Record<string, unknown> = {}
-  if (masterProjectId) row.master_project_id = masterProjectId
-  if (r.mrNumber !== undefined) row.mr_number = r.mrNumber
-  if (r.mrDate !== undefined) row.mr_date = r.mrDate
-  if (r.status !== undefined) row.status = r.status
-  if (r.supplierOrgId !== undefined) row.supplier_org_id = r.supplierOrgId || null
-  if (r.notes !== undefined) row.notes = r.notes
-  if (r.packageId !== undefined) row.package_id = r.packageId || null
-  return row
-}
-
-interface ProcurementLineRow {
-  id: string
-  request_id: string
-  material_id: string
-  quantity_requested: number
-}
-
-export function procurementLineFromRow(r: ProcurementLineRow): ProcurementLine {
-  return { id: r.id, requestId: r.request_id, materialId: r.material_id, quantityRequested: Number(r.quantity_requested) }
-}
-
-export function procurementLineToRow(requestId: string, materialId: string, quantityRequested: number) {
-  return { request_id: requestId, material_id: materialId, quantity_requested: quantityRequested }
-}
-
 interface PurchaseOrderRow {
   id: string
   master_project_id: string
-  request_id: string | null
   po_number: string
   po_date: string
   supplier_org_id: string | null
@@ -285,7 +226,6 @@ export function purchaseOrderFromRow(r: PurchaseOrderRow): PurchaseOrder {
   return {
     id: r.id,
     masterProjectId: r.master_project_id,
-    requestId: r.request_id,
     poNumber: r.po_number,
     poDate: r.po_date,
     supplierOrgId: r.supplier_org_id,
@@ -302,7 +242,6 @@ export function purchaseOrderFromRow(r: PurchaseOrderRow): PurchaseOrder {
 export function purchaseOrderToRow(masterProjectId: string | null, p: Partial<PurchaseOrder>) {
   const row: Record<string, unknown> = {}
   if (masterProjectId) row.master_project_id = masterProjectId
-  if (p.requestId !== undefined) row.request_id = p.requestId || null
   if (p.poNumber !== undefined) row.po_number = p.poNumber
   if (p.poDate !== undefined) row.po_date = p.poDate
   if (p.supplierOrgId !== undefined) row.supplier_org_id = p.supplierOrgId || null

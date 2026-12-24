@@ -3,10 +3,10 @@ import { AlertTriangle } from 'lucide-react'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 
-const KIND_FA = { package: 'بستهٔ خرید', request: 'درخواست خرید (MR)', po: 'سفارش خرید (PO)' } as const
+const KIND_FA = { package: 'بستهٔ خرید', po: 'سفارش خرید' } as const
 
-/** Audited removal of a package, purchase request or purchase order: shows what goes with it and asks for a reason, which is written to the activity log. */
-export function RemoveRecord({ kind, id, label, consequences, onClose }: { kind: 'package' | 'request' | 'po'; id: string; label: string; consequences: string[]; onClose: (done: boolean) => void }) {
+/** Audited removal of a package or purchase order: shows what goes with it and asks for a reason, which is written to the activity log. */
+export function RemoveRecord({ kind, id, label, consequences, onClose }: { kind: 'package' | 'po'; id: string; label: string; consequences: string[]; onClose: (done: boolean) => void }) {
   const remove = useMaterialControlStore((s) => s.adminRemove)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)

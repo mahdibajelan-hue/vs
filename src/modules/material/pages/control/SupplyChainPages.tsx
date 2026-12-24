@@ -11,12 +11,13 @@ import { FormModal } from '../../../finance/components/FormModal'
 import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { bn, fa, qtyText } from '../../components/control/common'
+import { OrderForm } from '../../components/control/OrderForm'
 import { RemoveRecord } from '../../components/control/RemoveRecord'
 import { orderAllowance } from '../../lib/control/allowance'
 import { useLookupOptions } from '../../lib/control/lookups'
 import {
-  MANUFACTURING_STATUSES, MANUFACTURING_STATUS_LABEL_FA, PO_STATUSES, PO_STATUS_LABEL_FA, PROCUREMENT_REQUEST_STATUSES, PROCUREMENT_REQUEST_STATUS_LABEL_FA, SHIPMENT_STATUSES, SHIPMENT_STATUS_LABEL_FA,
-  type Allocation, type ManufacturingStatus, type Material, type PoLine, type PoStatus, type ProcurementRequest, type ProcurementRequestStatus, type PurchaseOrder, type Shipment, type ShipmentStatus,
+  MANUFACTURING_STATUSES, MANUFACTURING_STATUS_LABEL_FA, PO_STATUSES, PO_STATUS_LABEL_FA, SHIPMENT_STATUSES, SHIPMENT_STATUS_LABEL_FA,
+  type Allocation, type ManufacturingStatus, type Material, type PoLine, type PoStatus, type PurchaseOrder, type Shipment, type ShipmentStatus,
 } from '../../types'
 import { todayTehran } from '../../../../lib/today'
 
@@ -41,73 +42,43 @@ function useCtx(projectId: string) {
   return { m, ms, cs, byId, matOptions, orgOptions, orgName, pkgOptions, can: cs.can(projectId, 'edit_packages') }
 }
 
-/** Purchase requests (MR) and purchase orders (PO) with their lines. A package can have several of each. */
+/** The orders placed with suppliers and their lines. A package can be bought with several orders; what is ordered, on its way and late is read from here. */
 export function OrdersPage({ projectId }: { projectId: string }) {
   const c = useCtx(projectId)
   const { m, ms, byId } = c
-  const [mrForm, setMrForm] = useState<ProcurementRequest | 'new' | null>(null)
-  const [poForm, setPoForm] = useState<PurchaseOrder | 'new' | null>(null)
-  const [detail, setDetail] = useState<{ kind: 'mr' | 'po'; id: string } | null>(null)
-  const [rm, setRm] = useState<{ kind: 'request' | 'po'; id: string; label: string; conseq: string[] } | null>(null)
-  const mrs = ms.procurementRequests.filter((r) => r.masterProjectId === projectId)
+  const [form, setForm] = useState<PurchaseOrder | 'new' | null>(null)
+  const [detail, setDetail] = useState<string | null>(null)
+  const [rm, setRm] = useState<{ id: string; label: string; conseq: string[] } | null>(null)
   const pos = m.data.purchaseOrders
   const poValue = (id: string) => ms.poLines.filter((l) => l.poId === id).reduce((a, l) => a + l.quantityOrdered * l.unitPrice, 0)
   const pkgName = (id: string | null) => m.packages.find((p) => p.id === id)?.code ?? '—'
 
-  const mrCols: Col<ProcurementRequest>[] = [
-    { key: 'n', label: 'درخواست خرید', render: (r) => <><span className="strong">{r.mrNumber}</span><span className="sub">{fmtD(r.mrDate)}</span></> },
-    { key: 's', label: 'وضعیت', render: (r) => <Chip tone={r.status === 'awarded' ? 'good' : r.status === 'cancelled' ? 'neutral' : 'warn'}>{PROCUREMENT_REQUEST_STATUS_LABEL_FA[r.status]}</Chip> },
-    { key: 'p', label: 'بسته', render: (r) => pkgName(r.packageId) }, { key: 'o', label: 'تأمین‌کننده', render: (r) => c.orgName(r.supplierOrgId) },
-    { key: 'l', label: 'اقلام', num: true, render: (r) => fa(ms.procurementLines.filter((l) => l.requestId === r.id).length) },
-    { key: 'a', label: '', render: (r) => c.can ? <span className="fn-row-actions"><button aria-label="ویرایش" onClick={(e) => { e.stopPropagation(); setMrForm(r) }}><Pencil size={14} /></button><button className="danger" aria-label="حذف" onClick={(e) => { e.stopPropagation(); setRm({ kind: 'request', id: r.id, label: `${r.mrNumber} · ${PROCUREMENT_REQUEST_STATUS_LABEL_FA[r.status]}`, conseq: [`${fa(ms.procurementLines.filter((l) => l.requestId === r.id).length)} قلم درخواست حذف می‌شود`, 'سفارش‌های مرتبط می‌مانند ولی از این درخواست جدا می‌شوند'] }) }}><Trash2 size={14} /></button></span> : null },
-  ]
   const poCols: Col<PurchaseOrder>[] = [
     { key: 'n', label: 'سفارش خرید', render: (r) => <><span className="strong">{r.poNumber} {r.isDemo && <span className="mt-demo">آزمایشی</span>}</span><span className="sub">{fmtD(r.poDate)}</span></> },
     { key: 's', label: 'وضعیت', render: (r) => <Chip tone={r.status === 'completed' ? 'good' : r.status === 'cancelled' ? 'neutral' : r.status === 'draft' ? 'neutral' : 'warn'}>{PO_STATUS_LABEL_FA[r.status]}</Chip> },
     { key: 'p', label: 'بسته', render: (r) => pkgName(r.packageId) }, { key: 'o', label: 'تأمین‌کننده', render: (r) => c.orgName(r.supplierOrgId) },
     { key: 'l', label: 'اقلام', num: true, render: (r) => fa(ms.poLines.filter((l) => l.poId === r.id).length) },
     { key: 'v', label: 'ارزش (میلیارد)', num: true, render: (r) => bn(poValue(r.id)), sort: (r) => poValue(r.id) },
-    { key: 'a', label: '', render: (r) => c.can ? <span className="fn-row-actions"><button aria-label="ویرایش" onClick={(e) => { e.stopPropagation(); setPoForm(r) }}><Pencil size={14} /></button><button className="danger" aria-label="حذف" onClick={(e) => { e.stopPropagation(); setRm({ kind: 'po', id: r.id, label: `${r.poNumber} · ${c.orgName(r.supplierOrgId)}`, conseq: [`${fa(ms.poLines.filter((l) => l.poId === r.id).length)} قلم سفارش و وضعیت ساخت و بازرسی آن‌ها حذف می‌شود`, 'پس از حذف، مقدار «سفارش‌شده» این اقلام کم می‌شود و مرحله‌های وابسته به سفارش دیگر پشتوانه ندارند', 'رسیدهای انبار و حمل‌های ثبت‌شده حذف نمی‌شوند'] }) }}><Trash2 size={14} /></button></span> : null },
+    { key: 'a', label: '', render: (r) => c.can ? <span className="fn-row-actions"><button aria-label="ویرایش" onClick={(e) => { e.stopPropagation(); setForm(r) }}><Pencil size={14} /></button><button className="danger" aria-label="حذف" onClick={(e) => { e.stopPropagation(); setRm({ id: r.id, label: `${r.poNumber} · ${c.orgName(r.supplierOrgId)}`, conseq: [`${fa(ms.poLines.filter((l) => l.poId === r.id).length)} قلم سفارش و وضعیت ساخت و بازرسی آن‌ها حذف می‌شود`, 'پس از حذف، مقدار «سفارش‌شده» این اقلام کم می‌شود و مرحله‌های وابسته به سفارش دیگر پشتوانه ندارند', 'رسیدهای انبار و حمل‌های ثبت‌شده حذف نمی‌شوند'] }) }}><Trash2 size={14} /></button></span> : null },
   ]
-  const org = (id: string | null) => id ?? ''
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <div className="fn-kpis"><KpiCard i={0} label="درخواست خرید" value={fa(mrs.length)} sub={`${fa(mrs.filter((r) => r.status === 'awarded').length)} واگذارشده`} /><KpiCard i={1} label="سفارش‌های فعال" value={fa(pos.filter((p) => p.status === 'issued' || p.status === 'active').length)} /><KpiCard i={2} label="ارزش سفارش‌ها" value={bn(pos.filter((p) => p.status !== 'cancelled' && p.status !== 'draft').reduce((a, p) => a + poValue(p.id), 0))} unit="میلیارد ریال" /><KpiCard i={3} label="قلم بدون سفارش" value={fa(m.materials.filter((x) => (m.positions.get(x.id)?.contractorRequired ?? 0) > 0 && (m.positions.get(x.id)?.ordered ?? 0) === 0).length)} tone="warn" /></div>
-      <div className="mt-filters"><b>درخواست‌های خرید (MR)</b>{c.can && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setMrForm('new')}><Plus size={14} /> درخواست جدید</button>}</div>
-      <DataTable cols={mrCols} rows={mrs} rowKey={(r) => r.id} onRow={(r) => setDetail({ kind: 'mr', id: r.id })} empty="درخواست خریدی ثبت نشده است." />
-      <div className="mt-filters"><b>سفارش‌های خرید (PO)</b>{c.can && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setPoForm('new')}><Plus size={14} /> سفارش جدید</button>}</div>
-      <DataTable cols={poCols} rows={pos} rowKey={(r) => r.id} onRow={(r) => setDetail({ kind: 'po', id: r.id })} empty="سفارشی ثبت نشده است." />
+      <div className="fn-kpis"><KpiCard i={0} label="بستهٔ بدون سفارش" value={fa(m.packages.filter((p) => p.status === 'active' && !pos.some((o) => o.packageId === p.id && o.status !== 'cancelled')).length)} /><KpiCard i={1} label="سفارش‌های فعال" value={fa(pos.filter((p) => p.status === 'issued' || p.status === 'active').length)} /><KpiCard i={2} label="ارزش سفارش‌ها" value={bn(pos.filter((p) => p.status !== 'cancelled' && p.status !== 'draft').reduce((a, p) => a + poValue(p.id), 0))} unit="میلیارد ریال" /><KpiCard i={3} label="قلم بدون سفارش" value={fa(m.materials.filter((x) => (m.positions.get(x.id)?.contractorRequired ?? 0) > 0 && (m.positions.get(x.id)?.ordered ?? 0) === 0).length)} tone="warn" /></div>
+      <div className="mt-filters"><p className="im-helper" style={{ margin: 0 }}>بسته را انتخاب کنید تا اقلام، مقدار باقی‌مانده، قیمت و تأمین‌کننده خودکار بیاید؛ سفارش در همان یک فرم کامل ثبت می‌شود.</p>{c.can && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm('new')}><Plus size={14} /> سفارش جدید</button>}</div>
+      <DataTable cols={poCols} rows={pos} rowKey={(r) => r.id} onRow={(r) => setDetail(r.id)} empty="سفارشی ثبت نشده است." />
 
-      {mrForm && <FormModal title={mrForm === 'new' ? 'درخواست خرید جدید' : `ویرایش ${mrForm.mrNumber}`} submitLabel="ذخیره" onClose={() => setMrForm(null)}
-        fields={[{ key: 'n', label: 'شمارهٔ درخواست', kind: 'text', required: true }, { key: 'd', label: 'تاریخ', kind: 'date', required: true }, { key: 's', label: 'وضعیت', kind: 'select', required: true, options: PROCUREMENT_REQUEST_STATUSES.map((s) => ({ value: s, label: PROCUREMENT_REQUEST_STATUS_LABEL_FA[s] })) }, { key: 'o', label: 'تأمین‌کننده', kind: 'select', options: c.orgOptions }, { key: 'p', label: 'بستهٔ خرید', kind: 'select', options: c.pkgOptions }, { key: 'x', label: 'یادداشت', kind: 'text', span: 2 }]}
-        initial={{ n: mrForm === 'new' ? `MR-${String(mrs.length + 1).padStart(3, '0')}` : mrForm.mrNumber, d: mrForm === 'new' ? todayTehran() : mrForm.mrDate, s: mrForm === 'new' ? 'draft' : mrForm.status, o: mrForm === 'new' ? '' : org(mrForm.supplierOrgId), p: mrForm === 'new' ? '' : org(mrForm.packageId), x: mrForm === 'new' ? '' : mrForm.notes }}
-        onSubmit={async (v) => { const d = { mrNumber: String(v.n), mrDate: String(v.d), status: v.s as ProcurementRequestStatus, supplierOrgId: (v.o as string) || null, packageId: (v.p as string) || null, notes: String(v.x ?? '') }; if (mrForm === 'new') await ms.createProcurementRequest(projectId, d); else await ms.updateProcurementRequest(mrForm.id, d) }} />}
-      {poForm && <FormModal title={poForm === 'new' ? 'سفارش خرید جدید' : `ویرایش ${poForm.poNumber}`} submitLabel="ذخیره" onClose={() => setPoForm(null)}
-        fields={[{ key: 'n', label: 'شمارهٔ سفارش', kind: 'text', required: true }, { key: 'd', label: 'تاریخ', kind: 'date', required: true }, { key: 's', label: 'وضعیت', kind: 'select', required: true, options: PO_STATUSES.map((s) => ({ value: s, label: PO_STATUS_LABEL_FA[s] })) }, { key: 'o', label: 'تأمین‌کننده / سازنده', kind: 'select', options: c.orgOptions }, { key: 'p', label: 'بستهٔ خرید', kind: 'select', options: c.pkgOptions }, { key: 'r', label: 'درخواست خرید مرتبط', kind: 'select', options: mrs.map((r) => ({ value: r.id, label: r.mrNumber })) }, { key: 'c', label: 'ارز', kind: 'text' }, { key: 'x', label: 'یادداشت', kind: 'text', span: 2 }]}
-        initial={{ n: poForm === 'new' ? `PO-${String(pos.length + 1).padStart(3, '0')}` : poForm.poNumber, d: poForm === 'new' ? todayTehran() : poForm.poDate, s: poForm === 'new' ? 'draft' : poForm.status, o: poForm === 'new' ? '' : org(poForm.supplierOrgId), p: poForm === 'new' ? '' : org(poForm.packageId), r: poForm === 'new' ? '' : org(poForm.requestId), c: poForm === 'new' ? 'IRR' : poForm.currency, x: poForm === 'new' ? '' : poForm.notes }}
-        onSubmit={async (v) => { const d = { poNumber: String(v.n), poDate: String(v.d), status: v.s as PoStatus, supplierOrgId: (v.o as string) || null, packageId: (v.p as string) || null, requestId: (v.r as string) || null, currency: String(v.c || 'IRR'), notes: String(v.x ?? '') }; if (poForm === 'new') await ms.createPurchaseOrder(projectId, d); else await ms.updatePurchaseOrder(poForm.id, d) }} />}
-      {rm && <RemoveRecord kind={rm.kind} id={rm.id} label={rm.label} consequences={rm.conseq} onClose={() => setRm(null)} />}
-      {detail?.kind === 'mr' && <MrDetail id={detail.id} c={c} onClose={() => setDetail(null)} />}
-      {detail?.kind === 'po' && <PoDetail id={detail.id} c={c} byId={byId} onClose={() => setDetail(null)} />}
+      {form === 'new' && <OrderForm projectId={projectId} model={m} onClose={() => setForm(null)} />}
+      {form && form !== 'new' && <FormModal title={`ویرایش ${form.poNumber}`} submitLabel="ذخیره" onClose={() => setForm(null)}
+        fields={[{ key: 'n', label: 'شمارهٔ سفارش', kind: 'text', required: true }, { key: 'd', label: 'تاریخ', kind: 'date', required: true }, { key: 's', label: 'وضعیت', kind: 'select', required: true, options: PO_STATUSES.map((s) => ({ value: s, label: PO_STATUS_LABEL_FA[s] })) }, { key: 'o', label: 'تأمین‌کننده / سازنده', kind: 'select', options: c.orgOptions }, { key: 'p', label: 'بستهٔ خرید', kind: 'select', options: c.pkgOptions }, { key: 'c', label: 'ارز', kind: 'text' }, { key: 'x', label: 'یادداشت', kind: 'text', span: 2 }]}
+        initial={{ n: form.poNumber, d: form.poDate, s: form.status, o: form.supplierOrgId ?? '', p: form.packageId ?? '', c: form.currency, x: form.notes }}
+        onSubmit={async (v) => { await ms.updatePurchaseOrder(form.id, { poNumber: String(v.n), poDate: String(v.d), status: v.s as PoStatus, supplierOrgId: (v.o as string) || null, packageId: (v.p as string) || null, currency: String(v.c || 'IRR'), notes: String(v.x ?? '') }) }} />}
+      {rm && <RemoveRecord kind="po" id={rm.id} label={rm.label} consequences={rm.conseq} onClose={() => setRm(null)} />}
+      {detail && <PoDetail id={detail} c={c} byId={byId} onClose={() => setDetail(null)} />}
     </div>
   )
 }
 
 type Ctx = ReturnType<typeof useCtx>
-function MrDetail({ id, c, onClose }: { id: string; c: Ctx; onClose: () => void }) {
-  const ms = useMaterialStore()
-  const r = ms.procurementRequests.find((x) => x.id === id)
-  const lines = ms.procurementLines.filter((l) => l.requestId === id)
-  const [mat, setMat] = useState(''); const [qty, setQty] = useState(0)
-  if (!r) return null
-  return (
-    <Close title={`درخواست ${r.mrNumber}`} sub={PROCUREMENT_REQUEST_STATUS_LABEL_FA[r.status]} onClose={onClose}>
-      <DataTable rows={lines} rowKey={(l) => l.id} empty="هنوز قلمی در درخواست نیست." cols={[{ key: 'm', label: 'قلم', render: (l) => <span className="strong">{c.byId.get(l.materialId)?.description ?? '—'}</span> }, { key: 'q', label: 'مقدار', num: true, render: (l) => `${fa(l.quantityRequested, 2)} ${c.byId.get(l.materialId)?.unit ?? ''}` }, { key: 'x', label: '', render: (l) => c.can ? <button className="im-btn im-btn-sm" aria-label="حذف" onClick={() => void ms.deleteProcurementLine(l.id)}><Trash2 size={13} /></button> : null }]} />
-      {c.can && <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: 6, marginTop: 10 }}><select value={mat} onChange={(e) => setMat(e.target.value)} aria-label="قلم"><option value="">قلم…</option>{c.matOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select><DecInput placeholder="مقدار" value={qty} onValue={setQty} label="مقدار" /><button className="im-btn im-btn-primary im-btn-sm" disabled={!mat || qty <= 0} onClick={async () => { await ms.addProcurementLine(id, mat, qty); setMat(''); setQty(0) }}><Plus size={13} /> افزودن</button></div>}
-    </Close>
-  )
-}
-
 function PoDetail({ id, c, byId, onClose }: { id: string; c: Ctx; byId: Map<string, Material>; onClose: () => void }) {
   const ms = useMaterialStore()
   const po = ms.purchaseOrders.find((x) => x.id === id)

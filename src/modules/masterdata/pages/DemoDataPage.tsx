@@ -202,7 +202,6 @@ export function DemoDataPage() {
                 <span>{result2.material.projectsCovered} پروژه</span>
                 <span>{result2.material.mtoRevisions} ریویژن MTO</span>
                 <span>{result2.material.materials} کالا</span>
-                <span>{result2.material.procurementRequests} درخواست خرید</span>
                 <span>{result2.material.purchaseOrders} سفارش خرید</span>
                 <span>{result2.material.manufacturing} قلم ساخت</span>
                 <span>{result2.material.shipments} محموله</span>

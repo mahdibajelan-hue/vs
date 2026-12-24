@@ -16,6 +16,8 @@ import { mtoSteps, undecided } from '../../lib/control/mtoSteps'
 import { EmployerPage, EmployerTestsPage } from './EmployerPage'
 import { DesignMatchPage } from './DesignMatchPage'
 import { DiscrepancyPage } from './DiscrepancyPage'
+import { InquiryPage } from './InquiryPage'
+import { inquiryRows } from '../../lib/control/inquiry'
 import { RegisterPage } from './RegisterPage'
 import { DETAIL_STATUS_LABEL_FA, type Material } from '../../types'
 
@@ -77,13 +79,16 @@ export function MtoPage({ projectId, sub, onGo }: { projectId: string; sub: stri
   ]
   const pending = cs.changes.filter((c) => c.masterProjectId === projectId && c.status === 'requested').length
   const register = useMemo(() => buildRegister({ materials: m.materials, changes: cs.changes, discrepancies: m.discrepancies, quotes: cs.quotes, letters: cs.letters, employerItems: m.data.employerItems }), [m.materials, m.discrepancies, m.data.employerItems, cs.changes, cs.quotes, cs.letters])
-  const steps = useMemo(() => mtoSteps({ contractItems: m.materials.filter((x) => (x.contractQty ?? 0) > 0).length, employerItems: m.employer.length, employerOpen: m.employer.filter((r) => r.waiting > 0).length, revisions: design.revisions, undecided: undecided(m.detected, m.discrepancies), pendingChanges: pending, register }), [m.materials, m.employer, m.detected, m.discrepancies, design.revisions, pending, register])
+  const inquiries = useMemo(() => cs.inquiries.filter((i) => i.masterProjectId === projectId), [cs.inquiries, projectId])
+  const inquiry = useMemo(() => inquiryRows({ materials: m.materials, detected: m.detected, discrepancies: m.discrepancies, inquiries, lines: cs.inquiryLines, register }), [m.materials, m.detected, m.discrepancies, inquiries, cs.inquiryLines, register])
+  const steps = useMemo(() => mtoSteps({ toAsk: inquiry.filter((r) => r.stage === 'ask').length, asked: inquiry.filter((r) => r.stage === 'wait').length, contractItems: m.materials.filter((x) => (x.contractQty ?? 0) > 0).length, employerItems: m.employer.length, employerOpen: m.employer.filter((r) => r.waiting > 0).length, revisions: design.revisions, undecided: undecided(m.detected, m.discrepancies), pendingChanges: pending, register }), [m.materials, m.employer, m.detected, m.discrepancies, design.revisions, pending, inquiry, register])
   const page = (body: ReactNode) => <div style={{ display: 'grid', gap: 12 }}>{(!design.loading || design.revisions.length > 0) && <MtoStepBar steps={steps} onGo={(s) => onGo('mto', s)} />}{body}</div>
 
   if (sub === 'match') return page(<DesignMatchPage projectId={projectId} hasContract={steps[0].state === 'done'} onChanged={() => void design.reload()} onCompare={() => { void design.reload(); onGo('mto', 'compare') }} />)
   if (sub === 'employer') return page(<EmployerPage projectId={projectId} model={m} onGo={onGo} />)
   if (sub === 'tests') return page(<EmployerTestsPage projectId={projectId} model={m} />)
-  if (sub === 'discrepancy') return page(<DiscrepancyPage projectId={projectId} />)
+  if (sub === 'inquiry') return page(<InquiryPage projectId={projectId} model={m} rows={inquiry} inquiries={inquiries} draftDesign={!!draft} onGo={onGo} />)
+  if (sub === 'discrepancy') return page(<DiscrepancyPage projectId={projectId} inquiry={inquiry} />)
   if (sub === 'register') return page(<RegisterPage projectId={projectId} model={m} rows={register} />)
   return page(
     <>
