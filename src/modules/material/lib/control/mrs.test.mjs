@@ -7,7 +7,10 @@ assert.equal(mrsState([l('ok', 'accepted'), l('damaged', 'pending'), l('ok', 're
 assert.equal(mrsState([l('ok', 'rejected')], null, 0), 'nothing')
 assert.equal(mrsState([l('ok', 'accepted')], null, 2), 'signing')
 assert.equal(mrsState([l('ok', 'accepted')], '2026-10-01', 3), 'signed')
-assert.equal(mrsTurn([], 'u', ['contractor']), null)
-assert.equal(mrsTurn([{ role: 'storekeeper', userId: 'x' }], 'u', ['storekeeper', 'inspector']), 'inspector')
-assert.equal(mrsTurn([{ role: 'storekeeper', userId: 'u' }], 'u', ['inspector']), null, 'one signature per person')
+const people = [{ role: 'storekeeper', userId: 'u' }, { role: 'site_head', userId: 'u' }, { role: 'supervisor', userId: 'x' }]
+assert.equal(mrsTurn([], 'z', people), null)
+assert.equal(mrsTurn([], null, people), null)
+assert.equal(mrsTurn([], 'u', people), 'site_head')
+assert.equal(mrsTurn([{ role: 'site_head' }], 'u', people), 'storekeeper', 'the second position of the same person')
+assert.equal(mrsTurn([{ role: 'site_head' }, { role: 'storekeeper' }], 'u', people), null)
 console.log('material mrs: ok')

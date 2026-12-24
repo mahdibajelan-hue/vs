@@ -1,9 +1,10 @@
 import type { WarehouseLine } from '../../types'
 
-/** The three people who sign an MRS, each by their project role (same list as mtl_mrs_sign in the database). */
-export type MrsRole = 'storekeeper' | 'inspector' | 'consultant'
-export const MRS_ROLES: MrsRole[] = ['storekeeper', 'inspector', 'consultant']
-export const MRS_ROLE_LABEL_FA: Record<MrsRole, string> = { storekeeper: 'انباردار', inspector: 'بازرس ورودی', consultant: 'مشاور / نظارت' }
+/** The four signatures of an MRS; who may give each is answered by mtl_mrs_signers in the database (team position, or the storekeeper role). */
+export type MrsRole = 'site_head' | 'supervisor' | 'supervision_head' | 'storekeeper'
+export const MRS_ROLES: MrsRole[] = ['site_head', 'supervisor', 'supervision_head', 'storekeeper']
+export const MRS_ROLE_LABEL_FA: Record<MrsRole, string> = { site_head: 'سرپرست کارگاه', supervisor: 'ناظر تخصصی', supervision_head: 'سرپرست نظارت', storekeeper: 'انباردار' }
+export interface MrsSigner { role: MrsRole; userId: string; name: string }
 export interface MrsSignature { receiptId: string; role: MrsRole; userId: string; userName: string; signedAt: string; image: string | null }
 
 export type MrsState = 'inspecting' | 'nothing' | 'ready' | 'signing' | 'signed'
@@ -15,8 +16,8 @@ export function mrsState(lines: Pick<WarehouseLine, 'condition' | 'inspectionSta
   if (!lines.some(soundLine)) return 'nothing'
   return signatures > 0 ? 'signing' : 'ready'
 }
-/** the signature this person can give now: one of their roles that is still open, and only one per person */
-export function mrsTurn(signatures: Pick<MrsSignature, 'role' | 'userId'>[], uid: string | null, roles: string[]): MrsRole | null {
-  if (!uid || signatures.some((s) => s.userId === uid)) return null
-  return MRS_ROLES.find((r) => roles.includes(r) && !signatures.some((s) => s.role === r)) ?? null
+/** the signature this person can give now: the first of their positions still open (someone with two positions signs once for each) */
+export function mrsTurn(signatures: Pick<MrsSignature, 'role'>[], uid: string | null, signers: Pick<MrsSigner, 'role' | 'userId'>[]): MrsRole | null {
+  if (!uid) return null
+  return MRS_ROLES.find((r) => signers.some((p) => p.role === r && p.userId === uid) && !signatures.some((s) => s.role === r)) ?? null
 }

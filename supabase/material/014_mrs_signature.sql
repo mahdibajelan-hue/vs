@@ -1,20 +1,20 @@
 -- Material control: the MRS signature. Goods that reached the store are payable only after the entry inspection AND a signed MRS;
 -- the P part of the monthly statement reads mrs_date (src/modules/statements/lib/materialSource.ts).
--- An MRS is a warehouse receipt (mtl_warehouse_receipts). Three different people sign it — storekeeper, entry inspector, consultant (supervision) —
--- each by their project role; the last signature sets mrs_date. From the first signature the receipt and its lines are locked.
+-- An MRS is a warehouse receipt (mtl_warehouse_receipts). Four signatures, in any order: the contractor's site head, the specialist
+-- supervisor, the head of supervision (all by their position in the project team) and the storekeeper (by the material role). One person who holds
+-- two of them may give both; the last signature sets mrs_date. From the first signature the receipt and its lines are locked.
 -- Receipts that exist today stay unsigned: they become payable when they are signed. Undo: rollback/014_mrs_signature.sql.
 
 alter table mtl_warehouse_receipts add column if not exists mrs_date date;
 
 create table if not exists mtl_mrs_signatures (
   receipt_id uuid not null references mtl_warehouse_receipts (id) on delete cascade,
-  role text not null check (role in ('storekeeper','inspector','consultant')),
+  role text not null check (role in ('site_head','supervisor','supervision_head','storekeeper')),
   user_id uuid not null,
   user_name text not null default '',
   signed_at timestamptz not null default now(),
   signature_image text,
-  primary key (receipt_id, role),
-  unique (receipt_id, user_id)
+  primary key (receipt_id, role)
 );
 alter table mtl_mrs_signatures enable row level security;
 revoke insert, update, delete, truncate on mtl_mrs_signatures from anon, authenticated;
@@ -74,6 +74,17 @@ begin
   values (l.receipt_id, l.material_id, l.quantity_received - p_accepted, l.condition, 'rejected', auth.uid(), now());
 end $f$;
 
+-- ───────────── who may sign what in a project: the one place that says it (the app shows the same list)
+create or replace function mtl_mrs_signers(p_project uuid) returns table (role text, user_id uuid, user_name text) language sql stable security definer set search_path to 'public' as $f$
+  select distinct x.role, x.user_id, coalesce(p.full_name, '') from (
+    select case t.position_key when 'site_supervisor' then 'supervisor' when 'supervision_head' then 'supervision_head' else 'site_head' end as role, t.user_id
+      from master_project_team t where t.project_id = p_project and t.user_id is not null and t.position_key in ('contractor_rep','site_manager','site_supervisor','supervision_head')
+    union all
+    select 'storekeeper', r.user_id from mtl_project_roles r where r.project_id = p_project and r.role = 'storekeeper' and r.active
+  ) x left join profiles p on p.id = x.user_id
+  where is_admin_user() or rasta_user_can_access_master_project(p_project)
+$f$;
+
 -- ───────────── sign / reopen
 create or replace function mtl_mrs_sign(p_receipt uuid, p_role text) returns text language plpgsql security definer set search_path to 'public' as $f$
 declare r mtl_warehouse_receipts;
@@ -81,16 +92,15 @@ begin
   perform sec_require_step_up();
   select * into r from mtl_warehouse_receipts where id = p_receipt for update;
   if r.id is null then raise exception 'not_found'; end if;
-  if p_role is null or p_role not in ('storekeeper','inspector','consultant') then raise exception 'invalid_kind'; end if;
-  -- the role itself is needed: being an administrator does not make someone the inspector
-  if not exists (select 1 from mtl_project_roles x where x.project_id = r.master_project_id and x.user_id = auth.uid() and x.role = p_role and x.active) then raise exception 'not_allowed' using errcode = '42501'; end if;
+  if p_role is null or p_role not in ('site_head','supervisor','supervision_head','storekeeper') then raise exception 'invalid_kind'; end if;
+  -- the position itself is needed: being an administrator does not make someone the supervisor
+  if not exists (select 1 from mtl_mrs_signers(r.master_project_id) x where x.user_id = auth.uid() and x.role = p_role) then raise exception 'not_allowed' using errcode = '42501'; end if;
   if exists (select 1 from mtl_mrs_signatures where receipt_id = p_receipt and role = p_role) then raise exception 'mrs_already_signed'; end if;
-  if exists (select 1 from mtl_mrs_signatures where receipt_id = p_receipt and user_id = auth.uid()) then raise exception 'mrs_same_person'; end if;
   if exists (select 1 from mtl_warehouse_lines where receipt_id = p_receipt and condition = 'ok' and inspection_status in ('pending','quarantine')) then raise exception 'mrs_not_inspected'; end if;
   if not exists (select 1 from mtl_warehouse_lines where receipt_id = p_receipt and condition = 'ok' and inspection_status = 'accepted' and quantity_received > 0) then raise exception 'mrs_nothing_sound'; end if;
   insert into mtl_mrs_signatures (receipt_id, role, user_id, user_name, signature_image)
   values (p_receipt, p_role, auth.uid(), coalesce((select full_name from profiles where id = auth.uid()), ''), (select image from user_signatures where user_id = auth.uid()));
-  if (select count(*) from mtl_mrs_signatures where receipt_id = p_receipt) < 3 then return 'signed'; end if;
+  if (select count(*) from mtl_mrs_signatures where receipt_id = p_receipt) < 4 then return 'signed'; end if;
   perform set_config('mtl.mrs', '1', true);
   update mtl_warehouse_receipts set mrs_date = (now() at time zone 'Asia/Tehran')::date where id = p_receipt;
   perform set_config('mtl.mrs', '', true);
@@ -116,5 +126,5 @@ begin
   perform set_config('mtl.mrs', '', true);
 end $f$;
 
-revoke all on function mtl_inspect_part(uuid, numeric), mtl_mrs_sign(uuid, text), mtl_mrs_reopen(uuid, text) from public, anon;
-grant execute on function mtl_inspect_part(uuid, numeric), mtl_mrs_sign(uuid, text), mtl_mrs_reopen(uuid, text) to authenticated;
+revoke all on function mtl_mrs_signers(uuid), mtl_inspect_part(uuid, numeric), mtl_mrs_sign(uuid, text), mtl_mrs_reopen(uuid, text) from public, anon;
+grant execute on function mtl_mrs_signers(uuid), mtl_inspect_part(uuid, numeric), mtl_mrs_sign(uuid, text), mtl_mrs_reopen(uuid, text) to authenticated;
