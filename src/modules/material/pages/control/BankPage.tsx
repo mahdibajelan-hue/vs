@@ -10,6 +10,7 @@ import { DemoBadge, bn, fa } from '../../components/control/common'
 import { CommodityIcon } from '../../components/control/CommodityIcon'
 import { ItemDrawer } from '../../components/control/ItemDrawer'
 import { MaterialForm } from '../../components/control/MaterialForm'
+import type { MatTab } from '../../MaterialApp'
 import { MtoImport } from '../../components/control/MtoImport'
 import type { Material } from '../../types'
 
@@ -17,7 +18,7 @@ type Flt = 'all' | 'noOrder' | 'under' | 'short' | 'disc' | 'excess' | 'outside'
 const FLT: [Flt, string][] = [['all', 'همه'], ['noOrder', 'بدون سفارش'], ['under', 'سفارش ناقص'], ['short', 'کسری'], ['disc', 'دارای مغایرت'], ['excess', 'مازاد'], ['outside', 'خارج از پیمان'], ['done', 'تحویل کامل'], ['gaps', 'داده ناقص']]
 
 /** The material bank: every item with its place of use, the contract and design quantities, and where its supply stands. Click a row for the full file of the item. */
-export function BankPage({ projectId }: { projectId: string }) {
+export function BankPage({ projectId, onGo }: { projectId: string; onGo: (t: MatTab, sub?: string) => void }) {
   const m = useMaterialModel(projectId)
   const can = useMaterialControlStore((s) => s.can)
   const [q, setQ] = useState('')
@@ -77,7 +78,7 @@ export function BankPage({ projectId }: { projectId: string }) {
       <p className="im-helper no-print" style={{ margin: 0 }}>تاریخ نیاز، ارزش و مقدارها بر پایهٔ MTO پیمان و ثبت‌های تأییدشده است. {can(projectId, 'edit_items') && 'برای حذف قلم، آن را باز کنید و از ویرایش استفاده کنید.'}</p>
       {open && <ItemDrawer model={m} materialId={open} onClose={() => setOpen(null)} />}
       {form && <MaterialForm projectId={projectId} material={form === 'new' ? null : form} onClose={() => setForm(null)} />}
-      {imp && <MtoImport projectId={projectId} mode={imp} onClose={() => setImp(null)} />}
+      {imp && <MtoImport projectId={projectId} mode={imp} onClose={() => setImp(null)} onMatch={() => { setImp(null); onGo('mto', 'match') }} />}
     </div>
   )
 }

@@ -151,4 +151,6 @@ supabase/execution/087_work_packages.sql
 supabase/execution/088_stamp_library.sql
 supabase/execution/089_freeze_certificate_words.sql
 supabase/execution/090_stamped_release.sql
+supabase/material/014_mrs_signature.sql
+supabase/material/015_design_mto_matching.sql
 supabase/landacq/003_schedule_warning_to_scheduling.sql

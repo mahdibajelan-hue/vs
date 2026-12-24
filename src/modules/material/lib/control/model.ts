@@ -86,7 +86,8 @@ export function buildPositions(d: MatData): Map<string, Position> {
   const out = new Map<string, Position>()
   for (const m of d.materials) {
     const L = lines.get(m.id) ?? EMPTY, S = ship.get(m.id) ?? EMPTY, W = wh.get(m.id) ?? EMPTY, A = al.get(m.id) ?? EMPTY, T = tx.get(m.id) ?? EMPTY, P = pk.get(m.id) ?? EMPTY
-    const contractQty = m.contractQty ?? m.mtoQuantity ?? 0
+    // an item that only the design has (contract quantity empty) is worth nothing in the contract; mtoQuantity then carries the design quantity
+    const contractQty = m.contractQty ?? (m.detailQty != null ? 0 : m.mtoQuantity ?? 0)
     const detailQty = m.detailQty
     const requiredQty = detailQty ?? contractQty
     const ordered = sum(L, (l) => l.quantityOrdered)

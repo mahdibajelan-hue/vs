@@ -13,7 +13,14 @@ export async function readXlsx(file: File): Promise<Record<string, unknown>[]> {
   return XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' })
 }
 
+/** Every sheet as plain rows, so the person can point at the header row and name the columns. */
+export async function readSheets(file: File): Promise<{ name: string; rows: unknown[][] }[]> {
+  const XLSX = await import('xlsx')
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false })
+  return wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: '', blankrows: true }) })).filter((s) => s.rows.length > 0)
+}
+
 /** An empty MTO sheet with the headers the importer understands. */
-export async function writeMtoTemplate(): Promise<void> {
-  await writeXlsx([{ 'شماره ردیف پیمان': '', 'کد کالا': '', 'شرح': '', 'گروه کالا': '', 'مشخصات فنی': '', 'سایز': '', 'واحد': 'EA', 'مقدار': '', 'قیمت واحد': '', 'ایستگاه': '', 'بخش اجرایی': '', 'شماره خط': '', 'ایزومتریک': '', 'نقشه': '', 'تگ': '', 'جبهه کاری': '', 'محل مصرف': '', 'تاریخ نیاز': '' }], 'MTO-template.xlsx', 'MTO')
+export async function writeMtoTemplate(mode: 'contract' | 'detail'): Promise<void> {
+  await writeXlsx([{ ...(mode === 'contract' ? { 'شماره ردیف پیمان': '' } : {}), 'کد کالا': '', 'شرح': '', 'گروه کالا': '', 'مشخصات فنی': '', 'سایز': '', 'کلاس فشار': '', 'واحد': '', 'مقدار': '', ...(mode === 'contract' ? { 'قیمت واحد': '', 'ارز': '', 'ضریب تبدیل به ریال': '' } : {}), 'ایستگاه': '', 'بخش اجرایی': '', 'شماره خط': '', 'ایزومتریک': '', 'نقشه': '', 'تگ': '', 'جبهه کاری': '', 'محل مصرف': '', 'تاریخ نیاز': '' }], `MTO-${mode}-template.xlsx`, 'MTO')
 }
