@@ -55,7 +55,7 @@ export function reachP(src: PSource, to: string, contractCurrency: string): PRea
     if (r.mrsDate && r.mrsDate <= to) { for (const l of mine) if (payableLine(l)) { add(l.materialId, 'site_receipt', l.qty); add(l.materialId, 'entry_inspection', l.qty) } }
     else if (mine.length && r.date && r.date <= to) unsigned++
   }
-  if (unsigned) warnings.push(`${fa(unsigned)} رسید انبار تا پایان این دوره MRS امضاشده ندارد و کالای آن پرداخت نمی‌شود (کالا ← موجودی و انبار ← رسید و بازرسی ورودی).`)
+  if (unsigned) warnings.push(`${fa(unsigned)} رسید انبار تا پایان این دوره MRS امضاشده ندارد و کالای آن پرداخت نمی‌شود (کالا ← موجودی و انبار ← رسید، بازرسی و MRS).`)
 
   // approved package stages count for the steps that have no record of their own, up to the quantity still on a live order
   const staged = new Map<string, Map<MatStage, number>>()

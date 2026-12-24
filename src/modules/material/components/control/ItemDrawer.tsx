@@ -87,7 +87,7 @@ export function ItemDrawer({ model, materialId, onClose }: { model: MaterialMode
               {items.length === 0 ? <div className="im-card im-empty">این قلم هنوز در بستهٔ خرید نیامده است.</div> : items.map((it) => {
                 const pkg = model.packages.find((x) => x.id === it.packageId)
                 const mine = model.stages.filter((s) => s.itemId === it.id)
-                const ip = itemProgress(it, model.stages, model.today, m.fxRate)
+                const ip = itemProgress(it, model.stages, model.today, m.fxRate, p)
                 return (
                   <div key={it.id} className="im-card" style={{ padding: 12, display: 'grid', gap: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}><b>{pkg?.code} · {pkg?.title}</b><span className="im-helper" style={{ margin: 0 }}>{qtyText(it.qty, m.unit)} × {fa(it.unitPrice)} = {bn(ip.value)} میلیارد ریال · پیشرفت {pct(ip.actual)} (برنامه {pct(ip.planned)})</span></div>

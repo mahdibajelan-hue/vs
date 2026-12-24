@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
 import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
+import { reservations, reservedTotal } from '../../lib/control/reserve'
 import { useMaterialModel } from '../../lib/control/useMaterialModel'
 import { Chip, DataTable, KpiCard, fmtD, type Col } from '../../../finance/components/fn'
 import { FormModal } from '../../../finance/components/FormModal'
@@ -218,25 +219,33 @@ export function AllocationsPage({ projectId }: { projectId: string }) {
   const { m, ms, byId } = c
   const [form, setForm] = useState<Allocation | 'new' | null>(null)
   const allocs = m.data.allocations
+  const canPost = c.cs.can(projectId, 'post_txn')
+  const txnsOf = (id: string) => m.data.txns.filter((t) => t.materialId === id)
+  /** how much of the reservations of the item would have no goods behind them, with this allocation in place */
+  const beyond = (id: string, next: Pick<Allocation, 'facility' | 'front' | 'quantityAllocated'>) => {
+    const own = form && form !== 'new' ? form.id : ''
+    return reservedTotal(reservations([...allocs.filter((x) => x.materialId === id && x.id !== own), { ...next, status: 'allocated' as const }], txnsOf(id))) - (m.positions.get(id)?.onHand ?? 0)
+  }
+  const nextOf = (v: Record<string, unknown>) => ({ facility: String(v.f ?? ''), front: String(v.fr ?? ''), quantityAllocated: Number(v.q) || 0 })
   const cols: Col<Allocation>[] = [
     { key: 'm', label: 'قلم', render: (a) => <><span className="strong">{byId.get(a.materialId)?.description ?? '—'}</span><span className="sub fn-code">{byId.get(a.materialId)?.materialCode}</span></> },
     { key: 'w', label: 'برنامهٔ کاری / جبهه', render: (a) => <>{a.workPackageName || a.workPackageCode || '—'}<span className="sub">{[a.facility, a.front].filter(Boolean).join(' · ')}</span></> },
     { key: 'q', label: 'تخصیص', num: true, render: (a) => `${fa(a.quantityAllocated, 2)} ${byId.get(a.materialId)?.unit ?? ''}` },
-    { key: 'u', label: 'مصرف (از دفتر)', num: true, render: (a) => fa(m.data.txns.filter((t) => t.allocationId === a.id && t.status === 'posted').reduce((s, t) => s + (t.kind === 'issue' ? t.qty : t.kind === 'return' ? -t.qty : 0), 0), 2) },
+    { key: 'u', label: 'هنوز برداشت نشده', num: true, render: (a) => fa(a.status === 'returned' ? 0 : reservations([a], txnsOf(a.materialId))[0].open, 2) },
     { key: 'd', label: 'تاریخ', render: (a) => fmtD(a.allocationDate) }, { key: 's', label: 'وضعیت', render: (a) => <Chip tone={a.status === 'returned' ? 'neutral' : 'good'}>{a.status === 'allocated' ? 'تخصیص‌یافته' : a.status === 'consumed' ? 'مصرف‌شده' : 'برگشت‌شده'}</Chip> },
-    { key: 'a', label: '', render: (a) => c.can ? <span className="fn-row-actions"><button aria-label="ویرایش" onClick={() => setForm(a)}><Pencil size={14} /></button><button className="danger" aria-label="حذف" onClick={() => { if (window.confirm('تخصیص حذف شود؟')) void ms.deleteAllocation(a.id) }}><Trash2 size={14} /></button></span> : null },
+    { key: 'a', label: '', render: (a) => canPost ? <span className="fn-row-actions"><button aria-label="ویرایش" onClick={() => setForm(a)}><Pencil size={14} /></button><button className="danger" aria-label="حذف" onClick={() => { if (window.confirm('تخصیص حذف شود؟')) void ms.deleteAllocation(a.id) }}><Trash2 size={14} /></button></span> : null },
   ]
   const unalloc = m.materials.filter((x) => (m.positions.get(x.id)?.onHand ?? 0) > 0 && (m.positions.get(x.id)?.allocated ?? 0) === 0)
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="fn-kpis"><KpiCard i={0} label="تخصیص‌ها" value={fa(allocs.length)} /><KpiCard i={1} label="موجودی بدون تخصیص" value={fa(unalloc.length)} unit="قلم" tone={unalloc.length ? 'warn' : 'good'} hint="کالای پذیرفته‌شده که برای محل مصرفی تخصیص نیافته" /></div>
-      <div className="mt-filters"><p className="im-helper" style={{ margin: 0 }}>تخصیص یعنی رزرو کالای پذیرفته‌شده برای یک ایستگاه یا جبهه؛ مصرف با حواله در دفتر تراکنش ثبت می‌شود.</p>{c.can && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm('new')}><Plus size={14} /> تخصیص جدید</button>}</div>
+      <div className="mt-filters"><p className="im-helper" style={{ margin: 0 }}>تخصیص یعنی رزرو کالای پذیرفته‌شده برای یک ایستگاه یا جبهه؛ برداشت آن با حواله‌ای انجام می‌شود که همان ایستگاه و جبهه در آن نوشته شده باشد و حوالهٔ جبهه‌های دیگر به آن نمی‌رسد.</p>{canPost && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm('new')}><Plus size={14} /> تخصیص جدید</button>}</div>
       <DataTable cols={cols} rows={allocs} rowKey={(a) => a.id} empty="تخصیصی ثبت نشده است." />
       {form && <FormModal title={form === 'new' ? 'تخصیص جدید' : 'ویرایش تخصیص'} submitLabel="ذخیره" onClose={() => setForm(null)}
         fields={[{ key: 'm', label: 'قلم', kind: 'select', required: true, options: c.matOptions, span: 2, disabled: form !== 'new' }, { key: 'q', label: 'مقدار تخصیص', kind: 'num', required: true }, { key: 'd', label: 'تاریخ', kind: 'date', required: true }, { key: 'wc', label: 'کد برنامهٔ کاری', kind: 'text' }, { key: 'wn', label: 'نام برنامهٔ کاری', kind: 'text' }, { key: 'f', label: 'ایستگاه', kind: 'select', options: facOpts }, { key: 'fr', label: 'جبهه کاری', kind: 'select', options: frontOpts }]}
         initial={{ m: form === 'new' ? '' : form.materialId, q: form === 'new' ? 0 : form.quantityAllocated, d: form === 'new' ? todayTehran() : form.allocationDate, wc: form === 'new' ? '' : form.workPackageCode, wn: form === 'new' ? '' : form.workPackageName, f: form === 'new' ? '' : form.facility, fr: form === 'new' ? '' : form.front }}
-        preview={(v) => { const p = m.positions.get(String(v.m)); return p ? <span>موجودی آزاد (رزرونشده): <b>{fa(p.available, 2)} {p.unit}</b> · موجودی قابل‌مصرف {fa(p.onHand, 2)}</span> : null }}
-        onSubmit={async (v) => { const d = { materialId: String(v.m), quantityAllocated: Number(v.q) || 0, allocationDate: String(v.d), workPackageCode: String(v.wc ?? ''), workPackageName: String(v.wn ?? ''), facility: String(v.f ?? ''), front: String(v.fr ?? ''), status: 'allocated' as const }; if (form === 'new') await ms.createAllocation(projectId, d); else await ms.updateAllocation(form.id, { quantityAllocated: d.quantityAllocated, allocationDate: d.allocationDate, workPackageCode: d.workPackageCode, workPackageName: d.workPackageName, facility: d.facility, front: d.front }) }} />}
+        preview={(v) => { const p = m.positions.get(String(v.m)); const short = p ? beyond(String(v.m), nextOf(v)) : 0; return p ? <span>{short > 1e-6 && <b style={{ color: 'var(--im-coral)' }}>{fa(short, 2)} {p.unit} بیش از موجودی آزاد است و ثبت نمی‌شود. </b>}موجودی آزاد (رزرونشده): <b>{fa(p.available, 2)} {p.unit}</b> · موجودی قابل‌مصرف {fa(p.onHand, 2)}</span> : null }}
+        onSubmit={async (v) => { if (beyond(String(v.m), nextOf(v)) > 1e-6) return false; const d = { materialId: String(v.m), quantityAllocated: Number(v.q) || 0, allocationDate: String(v.d), workPackageCode: String(v.wc ?? ''), workPackageName: String(v.wn ?? ''), facility: String(v.f ?? ''), front: String(v.fr ?? ''), status: 'allocated' as const }; if (form === 'new') await ms.createAllocation(projectId, d); else await ms.updateAllocation(form.id, { quantityAllocated: d.quantityAllocated, allocationDate: d.allocationDate, workPackageCode: d.workPackageCode, workPackageName: d.workPackageName, facility: d.facility, front: d.front }) }} />}
     </div>
   )
 }

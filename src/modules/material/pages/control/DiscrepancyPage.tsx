@@ -28,13 +28,15 @@ export function DiscrepancyPage({ projectId }: { projectId: string }) {
   const canDecide = cs.can(projectId, 'decide_discrepancy')
 
   // bring the stored list in line with what the data shows (new findings appear, vanished ones are marked cleared)
-  const sig = useMemo(() => m.detected.map((d) => d.fingerprint).sort().join('|') + '#' + m.discrepancies.filter((d) => d.source === 'auto' && (d.status === 'open' || d.status === 'in_review')).map((d) => d.fingerprint).sort().join('|'), [m.detected, m.discrepancies])
+  const mark = (d: { fingerprint: string; diffQty: number | null; probableCause: string }) => `${d.fingerprint}=${d.diffQty == null ? '' : Math.round(d.diffQty * 1000)}~${d.probableCause}`
+  const sig = useMemo(() => m.detected.map(mark).sort().join('|') + '#' + m.discrepancies.filter((d) => d.source === 'auto' && d.status !== 'cleared').map(mark).sort().join('|'), [m.detected, m.discrepancies])
   const payload = useMemo(() => m.detected.map((d) => ({ fingerprint: d.fingerprint, kind: d.kind, material_id: d.materialId, diff_qty: d.diffQty, probable_cause: d.probableCause, usage_location: d.usageLocation, impact: d.impact, due_date: d.dueDate })), [m.detected])
   const sync = async () => { setBusy(true); await cs.syncDiscrepancies(projectId, payload); setBusy(false) }
   useEffect(() => {
     if (!canSync || !cs.loaded || synced.current === sig) return
-    const stored = new Set(m.discrepancies.map((d) => d.fingerprint))
-    const fresh = m.detected.some((d) => !stored.has(d.fingerprint))
+    // also when a known difference changed: a decided one opens again if it grew (the database decides that)
+    const stored = new Set(m.discrepancies.filter((d) => d.status !== 'cleared').map(mark))
+    const fresh = m.detected.some((d) => !stored.has(mark(d)))
     const stale = m.discrepancies.some((d) => d.source === 'auto' && (d.status === 'open' || d.status === 'in_review') && !m.detected.some((x) => x.fingerprint === d.fingerprint))
     synced.current = sig
     if (fresh || stale) void sync()
@@ -54,7 +56,7 @@ export function DiscrepancyPage({ projectId }: { projectId: string }) {
     { key: 'c', label: 'علت احتمالی', render: (d) => <span style={{ fontSize: 12 }}>{d.probableCause || '—'}</span> },
     { key: 'i', label: 'اثر بر اجرا', render: (d) => <span style={{ fontSize: 12 }}>{d.impact || '—'}</span> },
     { key: 'r', label: 'مسئول و مهلت', render: (d) => <>{d.responsible ? cs.people.get(d.responsible) ?? 'کاربر' : <span style={{ opacity: .5 }}>تعیین‌نشده</span>}<span className="sub" style={{ color: d.dueDate && d.dueDate < m.today && (d.status === 'open' || d.status === 'in_review') ? 'var(--im-coral)' : undefined }}>{fmtD(d.dueDate)}</span></> },
-    { key: 's', label: 'وضعیت', render: (d) => <><Chip tone={TONE[d.status]}>{DISCREPANCY_STATUS_LABEL_FA[d.status]}</Chip>{d.resolution && <span className="sub">{d.resolution}</span>}</> },
+    { key: 's', label: 'وضعیت', render: (d) => <><Chip tone={TONE[d.status]}>{DISCREPANCY_STATUS_LABEL_FA[d.status]}</Chip>{d.resolution && <span className="sub">{d.status === 'open' ? 'تصمیم قبلی: ' : ''}{d.resolution}</span>}</> },
     { key: 'a', label: 'اقدام', render: (d) => {
       const live = d.status === 'open' || d.status === 'in_review' || d.status === 'escalated'
       if (d.status === 'cleared') return null
