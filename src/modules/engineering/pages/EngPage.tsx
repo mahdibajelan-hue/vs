@@ -31,6 +31,8 @@ import { BdValidityPage } from '../../basicdesign/BdValidityPage'
 import { BdFreezePage } from '../../basicdesign/freeze/BdFreezePage'
 import { BdListBar } from '../../basicdesign/BdListBar'
 import { AfdLibrary } from '../components/AfdLibrary'
+import { PackagesPage } from '../packages/PackagesPage'
+import { SixWeeksPage } from '../packages/SixWeeksPage'
 import { LinkTemplates } from '../components/LinkTemplates'
 import { useLens } from '../components/LensBar'
 import { ENG_STATUS_LABEL_FA, type EngDocRow } from '../../execution/epcTypes'
@@ -76,8 +78,8 @@ function Pages({ projectId, sub, onGo }: { projectId: string; sub: string; onGo:
   if (sub === 'validity') return bd.error ? <Empty>{bd.error}</Empty> : <BdValidityPage projectId={projectId} today={m.today} />
   if (sub === 'freeze') return bd.error ? <Empty>{bd.error}</Empty> : <BdFreezePage projectId={projectId} today={m.today} onGo={onGo} />
   if (sub === 'register') return <Register m={m} projectId={projectId} can={stream === 'basic' ? bd.canWrite : can} />
-  if (sub === 'links') return <Links m={m} projectId={projectId} can={can} />
-  if (sub === 'impact') return <ImpactView m={m} projectId={projectId} />
+  if (sub === 'links') return <PackagesPage key={projectId} m={m} projectId={projectId} can={can} before={<Links m={m} projectId={projectId} can={can} />} />
+  if (sub === 'impact') return m.packs.length || !m.impacts.length ? <SixWeeksPage m={m} projectId={projectId} onGo={onGo} /> : <ImpactView m={m} projectId={projectId} />
   if (sub === 'my') return <EngMyTasks m={m} projectId={projectId} onGo={onGo} />
   if (sub === 'settings') return <EngSettings m={m} projectId={projectId} />
   if (sub === 'reports') return <EngReports m={m} projectId={projectId} />
@@ -230,7 +232,7 @@ function ImpactView({ m, projectId }: { m: EpcModel; projectId: string }) {
     const r = await epc.raiseDoc({ projectId, docId: doc.id, target, title: text, description: desc, severity: (im.projectSlipDays ?? 0) > 14 ? 'critical' : 'high', impactDays: im.projectSlipDays ?? im.startSlipDays, front: a?.front })
     if (r) setRaised((x) => new Map(x).set(`${doc.id}:${target}`, r.existing ? 'به‌روزرسانی شد' : 'ایجاد شد'))
   }
-  if (!acts.length) return <Empty>هنوز مدرکی به فعالیتی وصل نشده است یا فعالیت‌های وصل‌شده کار باقیمانده ندارند. از «ارتباط مدارک و فعالیت‌ها» شروع کنید.</Empty>
+  if (!acts.length) return <Empty>هنوز مدرکی به فعالیتی وصل نشده است یا فعالیت‌های وصل‌شده کار باقیمانده ندارند. از «بسته‌های کاری» شروع کنید.</Empty>
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <p className="im-helper" style={{ margin: 0 }}>آمادگی هر فعالیت از مدارک لازم <b>و</b> سایر پیش‌نیازها (مصالح، تجهیز، نیرو، مجوز، بازرسی) تعیین می‌شود؛ صدور یک نقشه به‌تنهایی فعالیت را آماده نمی‌کند. اثر تأخیر با تاریخ موردنیاز، شناوری و فعالیت جایگزین سنجیده می‌شود و در نبود داده کافی «نامشخص» می‌ماند. با تغییر وضعیت مدرک، نتایج خودکار دوباره محاسبه می‌شوند.</p>
