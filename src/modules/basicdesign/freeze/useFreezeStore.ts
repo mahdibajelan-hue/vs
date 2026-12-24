@@ -8,7 +8,7 @@ import type { EngStream } from '../../execution/epcTypes'
 import { curStream, T } from '../words'
 import { useStamps } from '../stamp/stampStore'
 
-type Fn = 'ex_bd_pack_send' | 'ex_bd_pack_act' | 'ex_bd_pack_answer' | 'ex_bd_review_plan' | 'ex_bd_review_link' | 'ex_bd_point_save' | 'ex_bd_point_act' | 'ex_bd_freeze_open' | 'ex_bd_freeze_send' | 'ex_bd_freeze_sign' | 'ex_bd_freeze_act' | 'ex_bd_change_open' | 'ex_bd_change_release' | 'ex_bd_change_unlink' | 'ex_bd_hash_put'
+type Fn = 'ex_bd_pack_send' | 'ex_bd_pack_act' | 'ex_bd_pack_answer' | 'ex_bd_review_plan' | 'ex_bd_review_link' | 'ex_bd_point_save' | 'ex_bd_point_act' | 'ex_bd_freeze_open' | 'ex_bd_freeze_send' | 'ex_bd_freeze_sign' | 'ex_bd_freeze_act' | 'ex_bd_change_open' | 'ex_bd_change_release' | 'ex_bd_change_unlink' | 'ex_bd_hash_put' | 'ex_bd_release_open' | 'ex_bd_release_void'
 const say = (m: string) => (/does not exist|schema cache|could not find/i.test(m) ? 'بخش تثبیت طراحی هنوز روی این سرور ساخته نشده است؛ به‌روزرسانی پایگاه داده را اجرا کنید.' : /row-level security|not_allowed/i.test(m) ? 'برای این کار دسترسی ندارید.' : explainEsign(m))
 /** what these also change in the register and the technical validity */
 const wide = (fn: Fn, a: Record<string, unknown>) => fn === 'ex_bd_change_release' || (fn === 'ex_bd_point_act' && (a.p as { outcome?: string } | undefined)?.outcome === 'apply')

@@ -1,7 +1,7 @@
 -- Flow and access test of execution/084 with a separate person in every place. Test database only: it ends with an exception
 -- on purpose («RESULT …»), so nothing it does stays. Every «BAD» in the result is a failure.
 do $t$
-declare u uuid[]; hd uuid; pm uuid; op uuid; ex uuid; pid uuid; a uuid; b uuid; c uuid; o text := ''; f text; n int; j jsonb; pk uuid; pk2 uuid; rv uuid; mn uuid; pt uuid; pt2 uuid; fz uuid; f2 uuid; cr uuid; tr uuid; cyc uuid; path text; ids uuid[]; who record; w jsonb;
+declare u uuid[]; hd uuid; pm uuid; op uuid; ex uuid; pid uuid; a uuid; b uuid; c uuid; o text := ''; f text; n int; j jsonb; pk uuid; pk2 uuid; rv uuid; mn uuid; pt uuid; pt2 uuid; fz uuid; f2 uuid; cr uuid; tr uuid; cyc uuid; path text; ids uuid[]; who record; w jsonb; rl uuid; rl2 uuid; k text;
   today date := (now() at time zone 'Asia/Tehran')::date; sha text := repeat('a', 64);
 begin
   perform set_config('request.jwt.claims', '', true);
@@ -118,6 +118,22 @@ begin
   begin delete from ex_eng_docs where id = a; o := o || 'BAD document deleted; '; exception when others then null; end;
   begin insert into ex_bd_revals (project_id, doc_id, to_seq, status, outcome) values (pid, a, 9, 'revise', 'revise'); o := o || 'BAD reopened without a request; '; exception when others then o := o || left(sqlerrm, 90) || ' | '; end;
   begin perform ex_bd_freeze_open(pid, j); o := o || 'BAD certificate without a change; '; exception when others then null; end;
+  -- the way out (090): only what is in the certificate and stamped, and only by the head
+  if exists (select 1 from ex_bd_freeze_docs x where x.freeze_id = fz and x.doc_id = a and ex_bd_copy_of(x.doc_id, x.cycle_id) is null) then
+    begin perform ex_bd_release_open(pid, jsonb_build_object('kind', 'contract', 'recipient', 'EPC contract', 'docs', to_jsonb(ids[1:2]))); o := o || 'BAD unstamped goes out; '; exception when others then o := o || left(sqlerrm, 60) || ' | '; end; end if;
+  insert into ex_eng_afd (doc_id, project_id, rev, file_path, file_name, size_bytes, sha256, stamped_on, cycle_id, stamps) select x.doc_id, pid, x.rev, pid || '/t/' || x.doc_id || '-t1.pdf', 't.pdf', 10, repeat('c', 64), today, x.cycle_id, '[{"k": "afd", "code": "ST-TESTTESTTT"}]' from ex_bd_freeze_docs x where x.freeze_id = fz and x.doc_id = any (ids[1:2]);
+  begin perform ex_bd_release_open(pid, jsonb_build_object('kind', 'contract', 'recipient', ' ', 'docs', to_jsonb(ids[1:2]))); o := o || 'BAD no receiver; '; exception when others then null; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated', 'session_id', 'spm')::text, true);
+  begin perform ex_bd_release_open(pid, jsonb_build_object('kind', 'contract', 'recipient', 'EPC contract', 'docs', to_jsonb(ids[1:2]))); o := o || 'BAD given out by the maker; '; exception when others then null; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', hd, 'role', 'authenticated', 'session_id', 'shd')::text, true);
+  rl := ex_bd_release_open(pid, jsonb_build_object('kind', 'contract', 'recipient', 'EPC contract', 'docs', to_jsonb(ids[1:2])));
+  w := ex_bd_release_files(rl); if jsonb_array_length(w->'docs') <> 2 or w->'docs'->0->>'path' is null then o := o || 'BAD files; '; end if;
+  if (select log->-1->>'act' from ex_bd_releases where id = rl) <> 'download' then o := o || 'BAD download not noted; '; end if;
+  k := w->>'check_code'; o := o || '[' || (select code from ex_bd_releases where id = rl) || ' ' || k || '] ';
+  if (select string_agg(q->>'state', ',') from jsonb_array_elements(ex_release_look(k)->'docs') q) <> 'ok,ok' then o := o || 'BAD states 1 ' || ex_release_look(k)::text; end if;
+  if (ex_release_look('RL-AAAAAAAAAA')->>'found')::boolean then o := o || 'BAD found a made-up code; '; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', op, 'role', 'authenticated', 'session_id', 'sop')::text, true);
+  begin perform ex_bd_release_files(rl); o := o || 'BAD operator takes the package; '; exception when others then null; end;
   -- a change
   perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated', 'session_id', 'spm')::text, true);
   cr := ex_bd_change_open(pid, jsonb_build_object('docs', to_jsonb(ids[1:1]), 'title', 'Design pressure', 'description', 'pressure from 75 to 85 bar', 'reason', 'new gas supply conditions', 'cost', 5, 'days', 10));
@@ -140,6 +156,7 @@ begin
   perform ex_bd_transmittal_act(tr, 'receive'); perform ex_bd_review(tr, jsonb_build_array(jsonb_build_object('cycle_id', cyc, 'result', 'approved')), true);
   perform ex_bd_reval_act(array(select id from ex_bd_revals where doc_id = b and status = 'open'), 'assess', '{"outcome":"none","reason":"no line of this document is touched"}');
   update ex_bd_revals set assessed_by = pm where doc_id = b and status = 'assessed'; perform ex_bd_reval_act(array(select id from ex_bd_revals where doc_id = b and status = 'assessed'), 'confirm');
+  o := o || '[package after the new revision: ' || (select string_agg(q->>'state', ',') from jsonb_array_elements(ex_release_look(k)->'docs') q) || '] ';
   j := jsonb_build_object('docs', to_jsonb(ids[1:1]), 'signers', j->'signers', 'waived', '{"operator":"the change came from the operator himself","afd":"stamped copies follow next week","file":"paper originals are in the archive"}'::jsonb);
   f2 := ex_bd_freeze_open(pid, j);
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true); perform ex_bd_hash_put(f2, (select coalesce(jsonb_agg(jsonb_build_object('doc', q->>'doc', 'kind', q->>'kind', 'sha', repeat('b', 64))), '[]') from jsonb_array_elements(ex_bd_hash_todo(f2)) q));
@@ -153,6 +170,12 @@ begin
   select string_agg(change || coalesce('<' || prev_rev, '') || coalesce(' ' || z.cr, ''), ', ' order by pos) into f from ex_bd_freeze_docs z where freeze_id = f2; o := o || '[' || f || '] ';
   if (select closed_by from ex_bd_changes where cr_id = cr) is distinct from f2 then o := o || 'BAD request left open; '; end if;
   begin insert into ex_bd_revals (project_id, doc_id, to_seq, status, outcome) values (pid, a, 9, 'revise', 'revise'); o := o || 'BAD an old request opens again; '; exception when others then null; end;
+  -- the new revision goes to the same receiver, and the old package is settled
+  insert into ex_eng_afd (doc_id, project_id, rev, file_path, file_name, size_bytes, sha256, stamped_on, cycle_id) select x.doc_id, pid, x.rev, pid || '/t/' || x.doc_id || '-t2.pdf', 't.pdf', 10, repeat('d', 64), today, x.cycle_id from ex_bd_freeze_docs x where x.freeze_id = f2 and x.doc_id = a;
+  perform set_config('request.jwt.claims', json_build_object('sub', hd, 'role', 'authenticated', 'session_id', 'shd')::text, true);
+  rl2 := ex_bd_release_open(pid, jsonb_build_object('kind', 'contract', 'recipient', 'EPC contract', 'docs', to_jsonb(ids[1:1]), 'replaces', rl));
+  select string_agg((r->>'no') || ':' || (select string_agg((q->>'state') || case when (q->>'sent')::boolean then '+' else '' end, ',') from jsonb_array_elements(r->'docs') q), ' ') into f from jsonb_array_elements(ex_bd_freeze_data(pid)->'releases') r; o := o || '[packages ' || f || ', next ' || (ex_release_look(k)->>'next') || '] ';
+  perform ex_bd_release_void(rl2, 'wrong receiver'); begin perform ex_bd_release_files(rl2); o := o || 'BAD a void package is given out; '; exception when others then null; end;
   if ex_bd_freeze_data(pid) is null then o := o || 'BAD no data; '; end if;
   raise exception 'RESULT %', o;
 end $t$;

@@ -142,3 +142,7 @@
 .esv-stamp { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 18px; align-items: center; } .esv-stamp > svg { width: 100%; background: #fff; border-radius: 50%; } .esv-stamp .esv-facts dd { font-size: 14.5px; overflow-wrap: anywhere; }
 .esv-page { margin: 0; display: grid; gap: 8px; } .esv-page figcaption { font-size: 13px; font-weight: 800; } .esv-page canvas { width: 100%; border: 1px solid var(--es-line); border-radius: 8px; background: #fff; }
 @media (max-width: 560px) { .esv-stamp { grid-template-columns: minmax(0, 1fr); justify-items: center; } .esv-stamp > svg { width: 132px; } .esv-stamp .esv-facts { width: 100%; } }
+/* a package of documents */
+.esv-rl { overflow: auto; max-height: 60vh; margin-top: 12px; } .esv-rl table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.9; } .esv-rl :is(th, td) { padding: 7px 8px; text-align: start; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); vertical-align: top; } .esv-rl td:first-child { white-space: nowrap; }
+.esv-rf { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 2; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .esv-rl :is(th, td):nth-child(2) { display: none; } }
