@@ -91,7 +91,7 @@ interface MaterialState {
   deleteMtoRevision: (id: string) => Promise<void>
 
   createMaterial: (masterProjectId: string, data: Partial<Material>) => Promise<string | null>
-  bulkCreateMaterials: (masterProjectId: string, rows: Partial<Material>[]) => Promise<void>
+  bulkCreateMaterials: (masterProjectId: string, rows: Partial<Material>[]) => Promise<boolean>
   updateMaterial: (id: string, data: Partial<Material>) => Promise<void>
   deleteMaterial: (id: string) => Promise<void>
 
@@ -254,8 +254,9 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
   },
   bulkCreateMaterials: async (masterProjectId, rows) => {
     const { error } = await supabase.from('mtl_materials').insert(rows.map((r) => materialToRow(masterProjectId, r)))
-    if (reportError('وارد کردن فهرست کالا', error)) return
+    if (reportError('وارد کردن فهرست کالا', error)) return false
     await get().fetchAll()
+    return true
   },
   updateMaterial: async (id, data) => {
     const { error } = await supabase.from('mtl_materials').update(materialToRow(null, data)).eq('id', id)

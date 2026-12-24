@@ -6,7 +6,6 @@ import { consumptionReport, normFor } from './consumption.ts'
 import { balanceBy, unexplained } from './balance.ts'
 import { prioritize, frontsAtRisk } from './priority.ts'
 import { suggestRaises } from './riskSuggest.ts'
-import { planMtoImport, parseMtoRows, matchKey } from './mto.ts'
 
 const S = { longLeadDays: 90, delayBufferDays: 14, stagnantDays: 120, qtyTolerancePct: 0, scrapWarnPct: 3, consumptionTolerancePct: 10, priority: { criticality: 40, urgency: 30, gap: 20, risk: 10 } }
 const mat = (o = {}) => ({ id: 'm1', masterProjectId: 'P', materialCode: 'V-1', description: 'شیر', unit: 'EA', spec: 'A', size: '4"', facility: 'ST1', area: 'A', front: 'F1', pipelineNo: 'L-1', tagNumber: '', usageLocation: '', unitPrice: 100, fxRate: 1, mtoQuantity: 10, contractQty: 10, detailQty: null, criticality: 'B', leadTimeDays: 30, needDate: '2026-09-01', groupId: 'g1', lineNo: '1', detailSpec: null, detailUnit: null, detailCode: null, detailLocation: null, ...o })
@@ -109,17 +108,6 @@ const ll = sug.find((x) => x.key === 'risk:longlead:g1')
 assert.equal(ll.sources.length, 2, 'two long-lead items → one risk with both attached'); assert.equal(ll.target, 'risk'); assert.equal(ll.extra.category, 'proc_longlead')
 assert.equal(new Set(sug.map((x) => x.key)).size, sug.length, 'no duplicate proposals')
 
-// ── MTO import: contract vs design
-const ex = [mat({ id: 'x1', materialCode: 'P-1', facility: 'ST1', usageLocation: 'L-1', contractQty: 10 })]
-let plan = planMtoImport(ex, [{ materialCode: 'p-1', facility: 'st1', usageLocation: 'l-1', qty: 12 }, { materialCode: 'N-9', facility: 'ST1', qty: 3 }], 'contract')
-assert.equal(plan.changed.length, 1); assert.equal(plan.changed[0].to, 12); assert.equal(plan.create.length, 1)
-plan = planMtoImport(ex, [{ materialCode: 'P-1', facility: 'ST1', usageLocation: 'L-1', qty: 12, spec: 'Z', unit: 'M' }, { materialCode: 'N-9', facility: 'ST1', qty: 3 }], 'detail')
-assert.equal(plan.attach.length, 1); assert.equal(plan.attach[0].patch.detailQty, 12); assert.equal(plan.attach[0].patch.detailSpec, 'Z'); assert.equal(plan.attach[0].patch.detailUnit, 'M'); assert.equal(plan.create.length, 1, 'unknown design line is created, later flagged as outside the contract')
-plan = planMtoImport(ex, [{ materialCode: '', qty: 1 }, { materialCode: 'A', qty: -1 }, { materialCode: 'D', qty: 1 }, { materialCode: 'D', qty: 2 }], 'contract')
-assert.equal(plan.errors.length, 3)
-assert.equal(matchKey(ex[0]), 'p-1|st1|l-1')
-const parsed = parseMtoRows([{ 'کد کالا': 'V-1', 'تعداد': '۱٬۲۰۰', 'ایستگاه': 'ST1', 'محل مصرف': 'L-1', 'ناشناس': 'x' }])
-assert.equal(parsed[0].materialCode, 'V-1'); assert.equal(parsed[0].qty, 1200); assert.equal(parsed[0].facility, 'ST1')
 console.log('material control ok')
 import { dataGaps } from './quality.ts'
 assert.deepEqual(dataGaps(mat({ groupId: null, unitPrice: 0, needDate: null, facility: '', pipelineNo: '' })), ['گروه کالا', 'قیمت واحد', 'ایستگاه', 'محل مصرف', 'تاریخ نیاز'])

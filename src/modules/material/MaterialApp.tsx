@@ -27,7 +27,7 @@ const NAV: { id: MatTab; label: string; icon: LucideIcon; color: string; subs?: 
   { id: 'dashboard', label: 'داشبورد', icon: Gauge, color: '#f59e0b' },
   { id: 'myTasks', label: 'کارهای من', icon: ListChecks, color: '#38bdf8' },
   { id: 'bank', label: 'بانک متریال', icon: Package, color: '#10b981' },
-  { id: 'mto', label: 'کنترل MTO', icon: GitCompareArrows, color: '#6366f1', subs: [{ id: 'compare', label: 'پیمان در برابر طراحی' }, { id: 'changes', label: 'تغییرات مقدار و قیمت' }] },
+  { id: 'mto', label: 'کنترل MTO', icon: GitCompareArrows, color: '#6366f1', subs: [{ id: 'compare', label: 'پیمان در برابر طراحی' }, { id: 'match', label: 'تطبیق طراحی با پیمان' }, { id: 'changes', label: 'تغییرات مقدار و قیمت' }] },
   { id: 'discrepancy', label: 'تطبیق و مغایرت‌ها', icon: ShieldAlert, color: '#ef4444' },
   { id: 'packages', label: 'بسته‌های خرید', icon: ShoppingCart, color: '#0ea5e9', subs: [{ id: 'packages', label: 'بسته‌ها و مراحل' }, { id: 'orders', label: 'درخواست خرید و سفارش' }, { id: 'factory', label: 'ساخت و بازرسی' }, { id: 'shipping', label: 'حواله و حمل' }] },
   { id: 'progress', label: 'پیشرفت تأمین', icon: TrendingUp, color: '#14b8a6', subs: [{ id: 'overview', label: 'پیشرفت وزنی' }, { id: 'inbox', label: 'کارتابل تأیید' }, { id: 'late', label: 'مراحل عقب‌افتاده' }] },

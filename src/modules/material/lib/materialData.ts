@@ -507,6 +507,7 @@ interface WarehouseReceiptRow {
   warehouse_location: string
   notes: string
   created_at: string
+  mrs_date?: string | null
 }
 
 export function warehouseReceiptFromRow(r: WarehouseReceiptRow): WarehouseReceipt {
@@ -519,6 +520,7 @@ export function warehouseReceiptFromRow(r: WarehouseReceiptRow): WarehouseReceip
     warehouseLocation: r.warehouse_location,
     notes: r.notes,
     createdAt: r.created_at,
+    mrsDate: r.mrs_date ?? null,
   }
 }
 
