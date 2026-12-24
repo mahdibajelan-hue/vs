@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
-import { AttachmentField } from '../../../finance/components/AttachmentField'
+import { DocFiles, DocLinks } from './DocFiles'
 import { Chip, fmtD, parseNum, faDigits } from '../../../finance/components/fn'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { STAGE_STATUS_LABEL_FA, type ItemStage, type Material, type PackageItem, type StageDef } from '../../types'
@@ -47,7 +47,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
           {stage.approvedQty > 0 && stage.approvedQty < item.qty && <Chip tone="warn">تأییدشده: {fa(stage.approvedQty, 2)} از {fa(item.qty, 2)}</Chip>}
         </div>
         {stage.status === 'rejected' && <div className="im-card" style={{ padding: '8px 12px', marginBottom: 10, borderColor: 'var(--im-coral)' }}>رد شد: {stage.rejectReason}</div>}
-        {(stage.evidenceUrl || stage.evidenceNote) && awaiting && <div className="im-card" style={{ padding: '8px 12px', marginBottom: 10 }}><b>مدرک ارسال‌شده:</b> {stage.evidenceNote || 'پیوست'} {stage.submittedBy && <small>· {who(stage.submittedBy)}</small>}</div>}
+        {(stage.evidenceUrl || stage.evidenceNote) && stage.status !== 'pending' && <div className="im-card" style={{ padding: '8px 12px', marginBottom: 10 }}><b>مدرک ارسال‌شده:</b> {stage.evidenceNote} {stage.evidenceUrl && <DocLinks files={[{ path: stage.evidenceUrl, name: 'باز کردن مدرک' }]} />} {stage.submittedBy && <small>· {who(stage.submittedBy)}</small>}</div>}
 
         {canPlan && stage.status === 'pending' && (
           <div className="fn-form-grid" style={{ marginBottom: 10 }}>
@@ -71,7 +71,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
           <div className="fn-form-grid" style={{ marginBottom: 10 }}>
             <div className="im-field"><label>تاریخ انجام</label><JalaliDateInput value={actual} onChange={setActual} /></div>
             <div className="im-field"><label>مقدار انجام‌شده ({material?.unit}){item.qty > 0 && ' — برای تحویل جزئی کمتر از کل'}</label><input dir="ltr" style={{ textAlign: 'right' }} defaultValue={faDigits(String(qty))} onBlur={(e) => setQty(parseNum(e.target.value))} /></div>
-            <div className="im-field" style={{ gridColumn: '1 / -1' }}><label>مدرک اثبات انجام کار *</label><AttachmentField folder="material-stages" value={evidence} onChange={setEvidence} /></div>
+            <div className="im-field" style={{ gridColumn: '1 / -1' }}><label>مدرک اثبات انجام کار *</label><DocFiles projectId={projectId} single files={evidence ? [{ path: evidence, name: 'مدرک پیوست‌شده' }] : []} onChange={(f) => setEvidence(f[0]?.path ?? '')} /></div>
             <div className="im-field" style={{ gridColumn: '1 / -1' }}><label>توضیح / شمارهٔ سند</label><input value={note} onChange={(e) => setNote(e.target.value)} /></div>
             <div style={{ gridColumn: '1 / -1' }}><button className="im-btn im-btn-primary" disabled={busy || unbacked || (!evidence && !note.trim())} onClick={() => void run(() => cs.stageSubmit(stage.id, { actual, doneQty: qty >= item.qty ? null : qty, evidence, note }))}>ارسال برای تأیید</button></div>
           </div>

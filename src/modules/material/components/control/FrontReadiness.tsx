@@ -1,8 +1,9 @@
+import { waitReason } from '../../lib/control/employer'
 import { useMemo, useState } from 'react'
 import { Download, Printer } from 'lucide-react'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import type { MaterialModel } from '../../lib/control/useMaterialModel'
-import { expectedArrival } from '../../lib/control/discrepancies'
+import { arrivalDate } from '../../lib/control/discrepancies'
 import { shortageByFront, FRONT_BY_LABEL_FA, LINE_STATUS_LABEL_FA, VERDICT_LABEL_FA, type FrontBy, type FrontReadiness, type ShortageLine } from '../../lib/control/shortage'
 import { writeXlsx } from '../../lib/control/xlsx'
 import { Chip, DataTable, KpiCard, fmtD, type Col } from '../../../finance/components/fn'
@@ -11,7 +12,7 @@ import { ItemDrawer } from './ItemDrawer'
 import { DISCREPANCY_KIND_LABEL_FA } from '../../types'
 
 const VTONE = { ready: 'good', in_transit: 'warn', blocked: 'bad' } as const
-const LTONE = { ready: 'good', inbound: 'warn', late: 'bad', partial: 'bad', not_ordered: 'bad' } as const
+const LTONE = { ready: 'good', inbound: 'warn', late: 'bad', partial: 'bad', employer: 'bad', not_ordered: 'bad' } as const
 
 /**
  * «Can this work front start?» For each station / executing section / front / place of use: are all its items in the store, on the way in time, or short — and what is the latest standing of every shortage
@@ -24,9 +25,9 @@ export function FrontReadinessReport({ model: m, projectId }: { model: MaterialM
   const [open, setOpen] = useState<string | null>(null)
   const poNo = useMemo(() => new Map(m.data.purchaseOrders.map((p) => [p.id, p.poNumber])), [m.data.purchaseOrders])
   const fronts = useMemo(() => {
-    const arrival = new Map(m.materials.map((x) => { const p = m.positions.get(x.id)!; return [x.id, expectedArrival(x, m.data.poLines, m.data.purchaseOrders, p.received, p.ordered)] as const }))
+    const arrival = new Map(m.materials.map((x) => { return [x.id, arrivalDate(x, m.data, m.positions.get(x.id)!)] as const }))
     return shortageByFront({ materials: m.materials, positions: m.positions, arrival, by })
-  }, [m.materials, m.positions, m.data.poLines, m.data.purchaseOrders, by])
+  }, [m.materials, m.positions, m.data, by])
   const cur: FrontReadiness | undefined = fronts.find((f) => f.key === sel) ?? fronts[0]
   const standing = (l: ShortageLine): string => {
     const ords = m.data.poLines.filter((x) => x.materialId === l.materialId).map((x) => poNo.get(x.poId)).filter(Boolean)
@@ -34,8 +35,9 @@ export function FrontReadinessReport({ model: m, projectId }: { model: MaterialM
     const risks = m.openLinkCount.get(l.materialId) ?? 0
     const parts: string[] = []
     if (l.status === 'not_ordered') parts.push('هنوز سفارشی ثبت نشده')
+    else if (l.status === 'employer') parts.push([...new Set(m.employer.filter((r) => r.item.materialId === l.materialId && r.waiting > 0).map((r) => waitReason(r, m.today)))].join(' '))
     else if (l.status === 'partial') parts.push(`سفارش ${[...new Set(ords)].join('، ')} کمتر از نیاز است (${qtyText(l.uncovered, l.unit)} بدون پوشش)`)
-    else if (l.status === 'inbound' || l.status === 'late') parts.push(`سفارش ${[...new Set(ords)].join('، ')}${l.eta ? `؛ تحویل برنامه‌ای ${fmtD(l.eta)}` : ''}`)
+    else if (l.status === 'inbound' || l.status === 'late') parts.push(`${ords.length ? `سفارش ${[...new Set(ords)].join('، ')}` : 'کالای کارفرما در راه'}${l.eta ? `؛ تحویل برنامه‌ای ${fmtD(l.eta)}` : ''}`)
     if (l.status === 'late' && l.needDate) parts.push(`دیرتر از نیاز (${fmtD(l.needDate)})`)
     if (d) parts.push(`مغایرت باز: ${DISCREPANCY_KIND_LABEL_FA[d.kind]}`)
     if (risks) parts.push(`${fa(risks)} ریسک/مسئلهٔ باز`)

@@ -35,7 +35,7 @@ export function DesignMatchPage({ projectId, hasContract, onChanged, onCompare }
   const [view, setView] = useState<View>('open')
   const [open, setOpen] = useState<Group | null>(null)
   const [busy, setBusy] = useState(false)
-  const [imp, setImp] = useState<'contract' | 'detail' | null>(null)
+  const [imp, setImp] = useState<'contract' | 'employer' | 'detail' | null>(null)
   const [diff, setDiff] = useState<RevisionDiff[] | null>(null)
   const byId = useMemo(() => new Map(m.materials.map((x) => [x.id, x])), [m.materials])
   const prev = rev ? head.revisions.find((r) => r.part === rev.part && r.id !== rev.id && (rev.status === 'draft' ? r.status === 'current' : r.status === 'superseded' && r.createdAt < rev.createdAt)) : undefined
@@ -59,6 +59,7 @@ export function DesignMatchPage({ projectId, hasContract, onChanged, onCompare }
   }, [d.lines, bank])
   const count = (s: Group['state']) => d.lines.filter((l) => l.state === s).length
   const orphans = groups.filter((g) => g.state === 'open' && g.candidates.length === 0)
+  const canEmployer = cs.can(projectId, 'decide_discrepancy') || cs.can(projectId, 'sync')
   const canEdit = cs.can(projectId, 'edit_items') && !!rev && rev.status !== 'superseded'
   const refresh = async () => { await Promise.all([head.reload(), d.reload()]); onChanged() }
   const run = async (f: () => Promise<boolean>) => { setBusy(true); try { const ok = await f(); if (ok) await refresh(); return ok } finally { setBusy(false) } }
@@ -80,7 +81,8 @@ export function DesignMatchPage({ projectId, hasContract, onChanged, onCompare }
         {head.revisions.length > 0 && <label>ویرایش طراحی <select value={revId ?? ''} onChange={(e) => setPicked(e.target.value)}>{head.revisions.map((r) => <option key={r.id} value={r.id}>{partLabel(r.part)} · Rev {r.rev} · {REV_STATUS_FA[r.status]}</option>)}</select></label>}
         {cs.can(projectId, 'edit_items') && <>
           <button className={`im-btn im-btn-sm${hasContract ? '' : ' im-btn-primary'}`} onClick={() => setImp('contract')}><FileUp size={14} /> ۱. بارگذاری MTO پیمان</button>
-          <button className={`im-btn im-btn-sm${hasContract && !head.revisions.length ? ' im-btn-primary' : ''}`} disabled={!hasContract} title={hasContract ? undefined : 'اول MTO پیمان را بارگذاری کنید'} onClick={() => setImp('detail')}><FileUp size={14} /> ۲. بارگذاری MTO طراحی تفصیلی</button>
+          {canEmployer && <button className="im-btn im-btn-sm" title="اگر پیمان کالایی را بر عهدهٔ کارفرما گذاشته است" onClick={() => setImp('employer')}><FileUp size={14} /> ۲. بارگذاری کالای کارفرما</button>}
+          <button className={`im-btn im-btn-sm${hasContract && !head.revisions.length ? ' im-btn-primary' : ''}`} disabled={!hasContract} title={hasContract ? undefined : 'اول MTO پیمان را بارگذاری کنید'} onClick={() => setImp('detail')}><FileUp size={14} /> ۳. بارگذاری MTO طراحی تفصیلی</button>
         </>}
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
           {canEdit && rev.status === 'draft' && <button className="im-btn im-btn-danger im-btn-sm" disabled={busy} onClick={() => { if (window.confirm(`پیش‌نویس ${partLabel(rev.part)} Rev ${rev.rev} و تصمیم‌های آن حذف شود؟`)) void run(() => cs.designDiscard(rev.id)) }}><Trash2 size={13} /> حذف پیش‌نویس</button>}

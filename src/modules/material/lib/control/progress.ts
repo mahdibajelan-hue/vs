@@ -3,11 +3,11 @@ import type { Position } from './model'
 
 /** Stages that only count when the real records back them: order lines for the PO / manufacturing / inspection / release / shipping stages, warehouse receipts for the site stages. */
 const ORDER_STAGES = new Set(['po_issue', 'manufacturing', 'inspection', 'release', 'shipping'])
-export type Backing = Pick<Position, 'ordered' | 'received' | 'shortReceived' | 'accepted'>
+export type Backing = Pick<Position, 'ordered' | 'received' | 'shortReceived' | 'accepted'> & Partial<Pick<Position, 'employerReceived' | 'employerAccepted'>>
 export function stageBackingLimit(stageKey: string, pos?: Backing): number | null {
   if (!pos) return null
-  // a shortage noted on arrival never came; the inspection stage is worth only what the inspection accepted (same as mtl_stage_limit)
-  return ORDER_STAGES.has(stageKey) ? pos.ordered : stageKey === 'site_receipt' ? pos.received - pos.shortReceived : stageKey === 'entry_inspection' ? pos.accepted : null
+  // a shortage noted on arrival never came; the inspection stage is worth only what the inspection accepted (same as mtl_stage_limit); goods of the employer earn the contractor nothing
+  return ORDER_STAGES.has(stageKey) ? pos.ordered : stageKey === 'site_receipt' ? pos.received - pos.shortReceived - (pos.employerReceived ?? 0) : stageKey === 'entry_inspection' ? pos.accepted - (pos.employerAccepted ?? 0) : null
 }
 
 /** Value of one package item in the base currency: quantity × unit price × rate. The weight of an item in any total is this value. */

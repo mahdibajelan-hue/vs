@@ -157,3 +157,5 @@ supabase/material/016_warehouse_controls.sql
 supabase/material/017_design_places.sql
 supabase/material/018_discrepancy_decisions.sql
 supabase/material/019_letters_and_quotes.sql
+supabase/material/020_employer_goods.sql
+supabase/material/021_third_party_inspection.sql

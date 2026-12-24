@@ -4,6 +4,10 @@ import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { openDoc } from '../../lib/control/docs'
 
 export type DocFile = { path: string; name: string }
+/** files that are only opened */
+export function DocLinks({ files }: { files: DocFile[] }) {
+  return <>{files.map((f) => <button key={f.path} type="button" className="mt-linkbtn" onClick={(e) => { e.stopPropagation(); void openDoc(f.path) }}><Paperclip size={11} /> {f.name}</button>)}</>
+}
 /** Files of a letter, a record or a price: attach, open, take away. */
 export function DocFiles({ projectId, files, onChange, single }: { projectId: string; files: DocFile[]; onChange: (f: DocFile[]) => void; single?: boolean }) {
   const upload = useMaterialControlStore((s) => s.uploadDoc)

@@ -2,11 +2,13 @@ import type { Material } from '../../types'
 import { jalaliToIso } from '../../../../lib/jalali'
 import { compareSpecs, contradict, keyText, plain, readSpecs, unitFactor, unitKey, type Specs } from './specs'
 
-export interface MtoRowIn { lineNo?: string; materialCode: string; description?: string; spec?: string; size?: string; rating?: string; unit?: string; qty: number; unitPrice?: number; currency?: string; fxRate?: number; facility?: string; area?: string; pipelineNo?: string; isometricNo?: string; pidNumber?: string; tagNumber?: string; front?: string; usageLocation?: string; needDate?: string | null; groupCode?: string }
+export interface MtoRowIn { lineNo?: string; materialCode: string; description?: string; spec?: string; size?: string; rating?: string; unit?: string; qty: number; unitPrice?: number; currency?: string; fxRate?: number; facility?: string; area?: string; pipelineNo?: string; isometricNo?: string; pidNumber?: string; tagNumber?: string; front?: string; usageLocation?: string; needDate?: string | null; groupCode?: string; /** only in the list of the employer */ supplySource?: string; supplyPlace?: string; deliveryDate?: string | null; needsTest?: string }
 export type MtoField = keyof MtoRowIn
 
 // ───────────── the sheet: which row holds the titles, which column is what
-export const MTO_FIELD_LABEL_FA: Record<MtoField, string> = { lineNo: 'شماره ردیف', materialCode: 'کد کالا', description: 'شرح', groupCode: 'گروه کالا', spec: 'مشخصات فنی', size: 'سایز', rating: 'کلاس فشار', unit: 'واحد', qty: 'مقدار', unitPrice: 'قیمت واحد', currency: 'ارز', fxRate: 'ضریب تبدیل به ریال', facility: 'ایستگاه', area: 'بخش اجرایی', pipelineNo: 'شماره خط', isometricNo: 'ایزومتریک', pidNumber: 'نقشه', tagNumber: 'تگ', front: 'جبهه کاری', usageLocation: 'محل مصرف', needDate: 'تاریخ نیاز' }
+export const MTO_FIELD_LABEL_FA: Record<MtoField, string> = { lineNo: 'شماره ردیف', materialCode: 'کد کالا', description: 'شرح', groupCode: 'گروه کالا', spec: 'مشخصات فنی', size: 'سایز', rating: 'کلاس فشار', unit: 'واحد', qty: 'مقدار', unitPrice: 'قیمت واحد', currency: 'ارز', fxRate: 'ضریب تبدیل به ریال', facility: 'ایستگاه', area: 'بخش اجرایی', pipelineNo: 'شماره خط', isometricNo: 'ایزومتریک', pidNumber: 'نقشه', tagNumber: 'تگ', front: 'جبهه کاری', usageLocation: 'محل مصرف', needDate: 'تاریخ نیاز', supplySource: 'روش تأمین (انبار یا خرید)', supplyPlace: 'انبار یا محل کالا', deliveryDate: 'تاریخ تحویل کارفرما', needsTest: 'نیاز به تست یا اورهال' }
+/** columns that only the list of the employer's goods has */
+export const EMPLOYER_ONLY: MtoField[] = ['supplySource', 'supplyPlace', 'deliveryDate', 'needsTest']
 const HEADERS: Record<MtoField, string[]> = {
   lineNo: ['ردیف', 'شماره ردیف', 'ردیف پیمان', 'شماره ردیف پیمان', 'شماره قلم', 'item no', 'item', 'row no', 'row', 'no', 'contract line', 'pos'],
   materialCode: ['کد', 'کد کالا', 'شماره کالا', 'کد متریال', 'code', 'material code', 'item code', 'mesc', 'mesc no', 'part no', 'ident code', 'commodity code'], description: ['شرح', 'شرح کالا', 'توضیح', 'نام کالا', 'description', 'desc', 'material description', 'item description'],
@@ -17,28 +19,31 @@ const HEADERS: Record<MtoField, string[]> = {
   facility: ['ایستگاه', 'تاسیسات', 'facility', 'station', 'unit area', 'سایت'], area: ['بخش', 'بخش اجرایی', 'area', 'ناحیه'], pipelineNo: ['خط', 'شماره خط', 'خط لوله', 'line', 'line no', 'line number', 'pipeline'], isometricNo: ['ایزومتریک', 'ایزو', 'شماره ایزومتریک', 'iso', 'isometric', 'iso no', 'isometric no'],
   pidNumber: ['نقشه', 'شماره نقشه', 'نقشه p&id', 'p&id', 'pid', 'p id', 'drawing', 'drawing no', 'dwg no'], tagNumber: ['تگ', 'شماره تگ', 'tag', 'tag no', 'tag number'], front: ['جبهه', 'جبهه کاری', 'front'], usageLocation: ['محل مصرف', 'محل نصب', 'موقعیت', 'location', 'usage'],
   needDate: ['تاریخ نیاز', 'need date', 'ros date'], groupCode: ['گروه', 'گروه کالا', 'group', 'category', 'دسته'],
+  supplySource: ['روش تامین', 'نحوه تامین', 'منبع تامین', 'منبع', 'تامین از', 'source', 'supply source'], supplyPlace: ['انبار', 'نام انبار', 'محل کالا', 'محل نگهداری', 'انبار کارفرما', 'warehouse', 'store', 'stock location'],
+  deliveryDate: ['تاریخ تحویل', 'تاریخ تحویل کارفرما', 'تاریخ ارسال', 'موعد تحویل', 'delivery date', 'delivery'], needsTest: ['نیاز به تست', 'تست', 'اورهال', 'نیاز به تست یا اورهال', 'تست و اورهال', 'نیاز به تست اورهال تعمیر', 'test', 'overhaul', 'test required'],
 }
 const head = (h: unknown) => plain(h).replace(/[^\p{L}\p{N}&]+/gu, ' ').trim()
 const LOOKUP = new Map((Object.entries(HEADERS) as [MtoField, string[]][]).flatMap(([k, syn]) => syn.map((s) => [head(s), k] as const)))
-const fieldOf = (h: unknown): MtoField | null => {
+const known = (k: MtoField | undefined, employer: boolean) => (k && (employer || !EMPLOYER_ONLY.includes(k)) ? k : null)
+const fieldOf = (h: unknown, employer = false): MtoField | null => {
   const x = head(h); if (!x) return null
-  const hit = LOOKUP.get(x); if (hit) return hit
+  const hit = known(LOOKUP.get(x), employer); if (hit) return hit
   if (/کل|total|amount|مبلغ/.test(x) && /قیمت|بها|price|مبلغ|amount/.test(x)) return null // a row total is never the unit price
   let best: MtoField | null = null, len = 2
-  for (const [s, k] of LOOKUP) if (s.length > len && (x.startsWith(`${s} `) || x.endsWith(` ${s}`))) { best = k; len = s.length }
+  for (const [s, k] of LOOKUP) if (s.length > len && known(k, employer) && (x.startsWith(`${s} `) || x.endsWith(` ${s}`))) { best = k; len = s.length }
   return best
 }
 export type Grid = unknown[][]
 /** the row that names the most columns, among the first rows of the sheet (titles and logos often stand above it) */
-export function findHeaderRow(g: Grid): number {
+export function findHeaderRow(g: Grid, employer = false): number {
   let best = 0, score = 0
-  for (let i = 0; i < Math.min(g.length, 30); i++) { const n = new Set((g[i] ?? []).map(fieldOf).filter(Boolean)).size; if (n > score) { score = n; best = i } }
+  for (let i = 0; i < Math.min(g.length, 30); i++) { const n = new Set((g[i] ?? []).map((h) => fieldOf(h, employer)).filter(Boolean)).size; if (n > score) { score = n; best = i } }
   return best
 }
 /** one field per column; only the specification may be spread over several columns */
-export function guessColumns(headers: unknown[]): (MtoField | null)[] {
+export function guessColumns(headers: unknown[], employer = false): (MtoField | null)[] {
   const used = new Set<MtoField>(); const out: (MtoField | null)[] = headers.map(() => null)
-  for (const exact of [true, false]) headers.forEach((h, i) => { const k = exact ? LOOKUP.get(head(h)) : fieldOf(h); if (out[i] || !k || (k !== 'spec' && used.has(k))) return; out[i] = k; used.add(k) })
+  for (const exact of [true, false]) headers.forEach((h, i) => { const k = exact ? known(LOOKUP.get(head(h)), employer) : fieldOf(h, employer); if (out[i] || !k || (k !== 'spec' && used.has(k))) return; out[i] = k; used.add(k) })
   return out
 }
 /** A number as people type it: Persian digits, 1,200 or 1٬200, decimals with . or ٫ or the hand-written 12/5. NaN when it is not one number. */
@@ -80,9 +85,11 @@ export function readMto(g: Grid, headerRow: number, cols: (MtoField | null)[]): 
     const price = cell.unitPrice == null ? undefined : readNumber(cell.unitPrice), fx = cell.fxRate == null ? undefined : readNumber(cell.fxRate)
     if (price !== undefined && !(price >= 0)) { out.errors.push({ row: i + 1, message: `قیمت «${s('unitPrice')}» عدد معتبر نیست` }); continue }
     if (fx !== undefined && !(fx > 0)) { out.errors.push({ row: i + 1, message: `ضریب تبدیل «${s('fxRate')}» عدد معتبر نیست` }); continue }
+    if (cell.deliveryDate != null && !readDate(cell.deliveryDate)) { out.errors.push({ row: i + 1, message: `تاریخ تحویل «${s('deliveryDate')}» خوانده نشد` }); continue }
     if (cell.needDate != null && !readDate(cell.needDate)) { out.errors.push({ row: i + 1, message: `تاریخ «${s('needDate')}» خوانده نشد` }); continue }
     if (!s('unit')) out.noUnit++
-    out.rows.push({ rowNo: i + 1, lineNo: s('lineNo'), materialCode: s('materialCode'), description: s('description'), spec: s('spec'), size: s('size'), rating: s('rating'), unit: s('unit'), qty, unitPrice: price, currency: s('currency') ? currencyOf(s('currency')) : undefined, fxRate: fx, facility: s('facility'), area: s('area'), pipelineNo: s('pipelineNo'), isometricNo: s('isometricNo'), pidNumber: s('pidNumber'), tagNumber: s('tagNumber'), front: s('front'), usageLocation: s('usageLocation'), needDate: cell.needDate == null ? null : readDate(cell.needDate), groupCode: s('groupCode') })
+    out.rows.push({ rowNo: i + 1, lineNo: s('lineNo'), materialCode: s('materialCode'), description: s('description'), spec: s('spec'), size: s('size'), rating: s('rating'), unit: s('unit'), qty, unitPrice: price, currency: s('currency') ? currencyOf(s('currency')) : undefined, fxRate: fx, facility: s('facility'), area: s('area'), pipelineNo: s('pipelineNo'), isometricNo: s('isometricNo'), pidNumber: s('pidNumber'), tagNumber: s('tagNumber'), front: s('front'), usageLocation: s('usageLocation'), needDate: cell.needDate == null ? null : readDate(cell.needDate), groupCode: s('groupCode'),
+      ...(cols.some((k) => k && EMPLOYER_ONLY.includes(k)) ? { supplySource: s('supplySource'), supplyPlace: s('supplyPlace'), deliveryDate: cell.deliveryDate == null ? null : readDate(cell.deliveryDate), needsTest: s('needsTest') } : {}) })
   }
   return out
 }
