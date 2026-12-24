@@ -9,6 +9,8 @@ import { cumulative } from './progress'
 import { productivity, resourceElasticity, type CrewLog, type ProductivityParams, type ProductivityResult } from './engine/productivity'
 import { forecastActivity, type ActivityForecast } from './engine/forecast'
 import { engProgress, engProgressBy, forecastDoc, forecastCompletion, docImpact, execReadiness, totalFloat, engRulesOf, type Doc, type DocLink, type DocForecast, type Impact, type ReadyOut } from './engine/engineering'
+import { packLinks, packViews, type PackAct } from './engine/packages'
+import { needsAfd } from '../epcTypes'
 import { activityReadiness, type ActivityReadiness, type EngDoc, type Prereq, type SupplyState } from './engine/readiness'
 import { reconcile, type Ledger } from './engine/reconcile'
 import { buildAlerts, type Alert } from './engine/alerts'
@@ -19,6 +21,7 @@ import { addDays, weekOf } from './periods'
 
 export interface ActivityInsight { activityId: string; remaining: number; cum: number; base: number; prod: ProductivityResult; forecast: ActivityForecast; readiness: ActivityReadiness; logs: CrewLog[]; exec: ReadyOut; impacts: Impact[]; /** reasons that stop the execution engine from proposing more capacity */ capBlockers: string[] }
 
+const lateDocs = (codes: string[]) => (codes.length <= 3 ? codes.map((c) => `مدرک ${c} هنوز آماده نیست`) : [`${codes.length.toLocaleString('fa-IR')} مدرک هنوز آماده نیست (${codes.slice(0, 3).join('، ')} و …)`])
 /** All derived EPC-control figures for one project: productivity, forecast, readiness, ledger, alerts, metric totals. Everything is computed from stored data; nothing is predicted by a language model. */
 export function useEpcModel(projectId: string | null, stream: 'detail' | 'basic' = 'detail', credits?: { first: number; later: number; noted: number; approved: number }) {
   const ex = useExecutionModel(projectId)
@@ -49,7 +52,12 @@ export function useEpcModel(projectId: string | null, stream: 'detail' | 'basic'
     const engDocs: Doc[] = engDocsOf(src, pid)
     const docById = new Map(engDocs.map((d) => [d.id, d]))
     const docFc = new Map<string, DocForecast>(engDocs.map((d) => [d.id, forecastDoc(d, engDocs, today, rules)]))
-    const dlinks: DocLink[] = epc.docLinks.filter((l) => l.projectId === pid).map((l) => ({ id: l.id, docId: l.docId, activityId: l.activityId, front: l.front, needKind: l.needKind, needDate: l.needDate, minStatus: l.minStatus, allowRestricted: l.allowRestricted, altActivityId: l.altActivityId }))
+    const typed: DocLink[] = epc.docLinks.filter((l) => l.projectId === pid).map((l) => ({ id: l.id, docId: l.docId, activityId: l.activityId, front: l.front, needKind: l.needKind, needDate: l.needDate, minStatus: l.minStatus, allowRestricted: l.allowRestricted, altActivityId: l.altActivityId }))
+    // work packages (detailed design): what they ask of their rows takes the place of links typed row by row
+    const rowById = new Map(src.map((d) => [d.id, d])), issueOf = (id: string) => rowById.get(id)?.targetIssue ?? ''
+    const packActs = new Map<string, PackAct>(ex.activities.filter((a) => a.active && a.approval === 'approved').map((a) => [a.id, { id: a.id, title: a.title, parentActivityId: a.parentActivityId, plannedStart: a.plannedStart, plannedEnd: a.plannedEnd, weight: a.weight, base: ex.baseOf(a), cum: cum.get(a.id) ?? 0 }]))
+    const packs = stream === 'basic' ? [] : packViews({ packs: epc.packages.filter((p) => p.projectId === pid), acts: epc.packageActs.filter((x) => x.projectId === pid), docs: epc.packageDocs.filter((x) => x.projectId === pid), act: packActs, doc: docById, fc: docFc, issueOf, noStamp: (id) => { const d = rowById.get(id); return !!d && needsAfd(d) }, today })
+    const dlinks = packLinks(packs, typed, issueOf)
     const floats = totalFloat(ex.activities.map((a) => ({ id: a.id, plannedStart: a.plannedStart, plannedEnd: a.plannedEnd })), epc.deps.filter((d) => d.projectId === pid).map((d) => ({ predId: d.predId, succId: d.succId, type: d.type, lag: d.lag })))
     const impacts: Impact[] = []
     for (const l of dlinks) { const d = docById.get(l.docId), a = ex.actById.get(l.activityId); if (!d || !a) continue; impacts.push(docImpact({ link: l, doc: d, forecast: docFc.get(d.id)!, activity: { id: a.id, title: a.title, plannedStart: a.plannedStart, plannedEnd: a.plannedEnd }, float: floats.get(a.id), today })) }
@@ -65,7 +73,7 @@ export function useEpcModel(projectId: string | null, stream: 'detail' | 'basic'
       const exec = execReadiness({ docs: myImp.map((x) => ({ impact: x, docCode: docById.get(x.docId)?.code ?? '—', needDate: x.needDate })), others, today })
       const hasAny = myImp.length > 0 || readiness.items.length > 0
       const merged: ActivityReadiness = hasAny ? { ...readiness, state: exec.state === 'not_ready' ? 'blocked' : exec.state === 'ready_with_restrictions' ? 'at_risk' : 'ready', blockers: exec.state === 'not_ready' ? exec.reasons : [] } : readiness
-      const capBlockers = [...merged.blockers, ...myImp.filter((x) => x.state !== 'ok' && x.state !== 'restricted' && (!x.needDate || x.needDate <= addDays(today, 14))).map((x) => `مدرک ${docById.get(x.docId)?.code ?? ''} هنوز آماده نیست`)]
+      const capBlockers = [...merged.blockers, ...lateDocs(myImp.filter((x) => x.state !== 'ok' && x.state !== 'restricted' && (!x.needDate || x.needDate <= addDays(today, 14))).map((x) => docById.get(x.docId)?.code ?? ''))]
       const forecast = forecastActivity({ activityId: a.id, remainingQty: remaining, plannedEnd: a.plannedEnd, prod, today, workDays: ex.settings.workDays, blockers: capBlockers })
       insights.set(a.id, { activityId: a.id, remaining, cum: c, base, prod, forecast, readiness: merged, logs, exec, impacts: myImp, capBlockers })
     }
@@ -114,7 +122,7 @@ export function useEpcModel(projectId: string | null, stream: 'detail' | 'basic'
       for (const k of Object.keys(composition)) { const e = resourceElasticity(i.logs, k, set.productivity.assumedElasticity); elas[k] = e.elasticity; if (e.basis === 'observed') observed++ }
       return { basis: observed > 0 && observed === Object.keys(composition).length ? 'observed' : 'assumed', state: { activityId, title: a.title, unit: a.unit, remainingQty: i.remaining, plannedEnd: a.plannedEnd, rate: i.prod.rates.perCrewDay, rateSd: i.prod.rates.sd, composition, elasticity: elas, constraints: o.constraints ?? [], blockers: i.capBlockers, frontsAvailable: o.frontsAvailable ?? 1 } }
     }
-    return { ex, set, today, rules, eng, engDocs, docById, docFc, dlinks, impacts, floats, insights, ledger, alerts, metrics, spi, ppcLast, scenarioParams, stateFor, docs, supply, prereqs, cum, tick: emp.length }
-  }, [ex, epc.crewLogs, epc.engDocs, epc.basicDocs, stream, credits, epc.docLinks, epc.deps, epc.prereqs, epc.lookahead, epc.measurements, mat.positions, projectId, emp.length])
+    return { ex, set, today, rules, eng, engDocs, docById, docFc, packs, dlinks, impacts, floats, insights, ledger, alerts, metrics, spi, ppcLast, scenarioParams, stateFor, docs, supply, prereqs, cum, tick: emp.length }
+  }, [ex, epc.crewLogs, epc.engDocs, epc.basicDocs, stream, credits, epc.docLinks, epc.packages, epc.packageActs, epc.packageDocs, epc.deps, epc.prereqs, epc.lookahead, epc.measurements, mat.positions, projectId, emp.length])
 }
 export type EpcModel = ReturnType<typeof useEpcModel>

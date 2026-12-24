@@ -37,8 +37,8 @@ const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: Eng
   { id: 'dash', label: 'داشبورد مهندسی', icon: Gauge, color: '#6366f1' },
   { id: 'my', label: 'کارهای من', icon: ListChecks, color: '#ec4899' },
   { id: 'register', label: 'فهرست مدارک', icon: FileStack, color: '#0ea5e9' },
-  { id: 'links', label: 'ارتباط مدارک و فعالیت‌ها', icon: Link2, color: '#14b8a6', only: 'detail' },
-  { id: 'impact', label: 'آمادگی و اثر تأخیر', icon: ShieldCheck, color: '#f97316', only: 'detail' },
+  { id: 'links', label: 'بسته‌های کاری', icon: Link2, color: '#14b8a6', only: 'detail' },
+  { id: 'impact', label: 'شش هفتهٔ آینده', icon: ShieldCheck, color: '#f97316', only: 'detail' },
   { id: 'transmittals', label: 'ترانسمیتال', icon: Send, color: '#8b5cf6' },
   { id: 'validity', label: 'اعتبار فنی', icon: ShieldAlert, color: '#eab308' },
   { id: 'freeze', label: 'تثبیت طراحی', icon: Lock, color: '#0d9488' },
@@ -50,8 +50,8 @@ const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: Eng
 const EngPage = lazy(() => import('./pages/EngPage').then((m) => ({ default: m.EngPage })))
 
 /**
- * «مدیریت مهندسی و طراحی تفصیلی» — the document register, weighted engineering progress, the links from documents to activities, execution
- * readiness and the schedule impact of late documents, with the circulation it shares with basic design: list approval, transmittals, comments,
+ * «مدیریت مهندسی و طراحی تفصیلی» — the document register, weighted engineering progress, the work packages and the documents each
+ * waits for, the six weeks ahead, with the circulation it shares with basic design: list approval, transmittals, comments,
  * technical validity and the design freeze. Here the contractor makes and the supervision consultant reviews; the employer gives opinions now and
  * then and never holds a document. The statements of engineering are made in the statements module, with those of procurement and construction.
  * Activities, baselines and productivity inputs are read from the execution module; the readiness result flows back into its engine.

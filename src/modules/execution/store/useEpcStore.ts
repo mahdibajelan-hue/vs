@@ -8,6 +8,7 @@ import { explainExecutionError } from '../lib/errors'
 import { FORM_BY_KEY } from '../lib/formCatalog'
 import { desiredSlots, diffSlots, disciplineOf, type SignRole } from '../lib/signRoles'
 import { DEFAULT_ACTIONS, STATION_ACTIONS, type ActionField, type ActionRule, type WorkAction } from '../lib/workActions'
+import type { PackageActRow, PackageDocRow, PackageRow } from '../lib/engine/packages'
 import { mapPipe } from '../lib/registers'
 import type { Welder, WelderQual, Pipe } from '../lib/registers'
 import { WELDER_COLS, QUAL_COLS, mapWelder, mapQual } from '../../competency/lib/personnel'
@@ -44,7 +45,7 @@ const crewRow = (r: Row): CrewLogRow => ({ id: r.id, reportId: r.report_id, acti
 interface State {
   /** false when migration 010 is not applied yet (the tables are missing) — the EPC pages then show an explanatory banner instead of failing */
   available: boolean; loaded: boolean
-  crewLogs: CrewLogRow[]; engDocs: EngDocRow[]; /** basic-design documents (stream 'basic'), kept apart so detailed progress never counts them */ basicDocs: EngDocRow[]; /** stage percents of the basic-design contracts by project (ex_bd_rules) */ bdCredits: Map<string, { first: number; later: number; noted: number; approved: number }>; docLinks: DocLinkRow[]; prereqs: PrereqRow[]; deps: DepRow[]; lookahead: LookaheadRow[]; measurements: MeasurementRow[]; versions: VersionRow[]; proposals: FormProposalRow[]; imports: ScheduleImportRow[]
+  crewLogs: CrewLogRow[]; engDocs: EngDocRow[]; /** basic-design documents (stream 'basic'), kept apart so detailed progress never counts them */ basicDocs: EngDocRow[]; /** stage percents of the basic-design contracts by project (ex_bd_rules) */ bdCredits: Map<string, { first: number; later: number; noted: number; approved: number }>; docLinks: DocLinkRow[]; /** work packages, their price-list rows and their documents (execution/087) */ packages: PackageRow[]; packageActs: PackageActRow[]; packageDocs: PackageDocRow[]; prereqs: PrereqRow[]; deps: DepRow[]; lookahead: LookaheadRow[]; measurements: MeasurementRow[]; versions: VersionRow[]; proposals: FormProposalRow[]; imports: ScheduleImportRow[]
   legalByProject: Map<string, LegalText>
   templates: FormTemplateRow[]; reportLinks: ReportLinkRow[]; findings: QcFindingRow[]; entries: FormEntryRow[]
   welds: WeldRow[]; lineWelds: LineWeldRow[]; weldConflicts: WeldConflictRow[]; weldSuspects: WeldSuspectRow[]; weldMerges: WeldMergeRow[]
@@ -124,6 +125,8 @@ interface State {
   undoDoc: (docId: string) => Promise<string | null>
   saveDocLink: (l: Partial<DocLinkRow> & { projectId: string; docId: string; activityId: string }) => Promise<boolean>
   removeDocLink: (id: string) => Promise<boolean>
+  /** the one way to write the work packages (ex_pkg_save); null = saved, else what went wrong */
+  savePackages: (projectId: string, input: Record<string, unknown>) => Promise<string | null>
   raiseDoc: (a: { projectId: string; docId: string; target: 'issue' | 'risk'; title: string; description: string; severity: string; impactDays?: number | null; front?: string }) => Promise<{ id: string; existing: boolean } | null>
   savePrereq: (p: Partial<PrereqRow> & { projectId: string; activityId: string; title: string }) => Promise<boolean>
   removePrereq: (id: string) => Promise<boolean>
@@ -197,7 +200,7 @@ export function forgetTemplates() { templatesReadAt = 0 }
 
 export const useEpcStore = create<State>((set, get) => ({
   available: true, loaded: false, coverage: EMPTY_COVERAGE,
-  welders: [], quals: [], pipes: [], crewLogs: [], engDocs: [], basicDocs: [], bdCredits: new Map(), docLinks: [], prereqs: [], deps: [], lookahead: [], measurements: [], versions: [], proposals: [], imports: [], legalByProject: new Map(), templates: [], weldHistory: [], archive: [], workActions: [], actionRules: [], statements: [], statementLines: [], signSlots: [], signatures: [], requiredForms: [], mappingApprovals: [], reportLinks: [], findings: [], entries: [], welds: [], lineWelds: [], weldConflicts: [], weldSuspects: [], weldMerges: [], ncrs: [], ncrEvents: [], ncrLinks: [],
+  welders: [], quals: [], pipes: [], crewLogs: [], engDocs: [], basicDocs: [], bdCredits: new Map(), docLinks: [], packages: [], packageActs: [], packageDocs: [], prereqs: [], deps: [], lookahead: [], measurements: [], versions: [], proposals: [], imports: [], legalByProject: new Map(), templates: [], weldHistory: [], archive: [], workActions: [], actionRules: [], statements: [], statementLines: [], signSlots: [], signatures: [], requiredForms: [], mappingApprovals: [], reportLinks: [], findings: [], entries: [], welds: [], lineWelds: [], weldConflicts: [], weldSuspects: [], weldMerges: [], ncrs: [], ncrEvents: [], ncrLinks: [],
 
   fetchAll: async (opts) => {
     const db = keepReads('epc') // kept in the browser for an instant repeat visit (lib/keepReads)
@@ -280,7 +283,7 @@ export const useEpcStore = create<State>((set, get) => ({
         if ((r.data ?? []).length < 1000) return { data: out, error: null }
       }
     }
-    const [crew, docs, dlinks, pre, deps, look, meas, props, imps, cyc] = await Promise.all([t('ex_crew_logs'), paged('ex_eng_docs', ['doc_no', 'id']), paged('ex_doc_links', ['id']), t('ex_prereqs'), t('ex_activity_deps'), t('ex_lookahead').order('week_start'), t('ex_measurements'), t('ex_form_proposals'), t('ex_schedule_imports').order('imported_at', { ascending: false }).limit(50), paged('ex_eng_doc_cycles', ['doc_id', 'seq']),
+    const [crew, docs, dlinks, pre, deps, look, meas, props, imps, cyc, pk, pka, pkd] = await Promise.all([t('ex_crew_logs'), paged('ex_eng_docs', ['doc_no', 'id']), paged('ex_doc_links', ['id']), t('ex_prereqs'), t('ex_activity_deps'), t('ex_lookahead').order('week_start'), t('ex_measurements'), t('ex_form_proposals'), t('ex_schedule_imports').order('imported_at', { ascending: false }).limit(50), paged('ex_eng_doc_cycles', ['doc_id', 'seq']), paged('ex_work_packages', ['id']), paged('ex_package_acts', ['activity_id']), paged('ex_package_docs', ['id']),
       supabase.rpc('ex_bd_rules').then((r) => { if (!r.error) set({ bdCredits: new Map(((r.data ?? []) as Row[]).map((x) => [x.project_id, x.credits])) }) })])
     // a missing table (migration not applied) is not an error the user can act on screen by screen: remember it once
     if (crew.error && /does not exist|schema cache|relation/i.test(crew.error.message)) { set({ available: false, loaded: true }); return }
@@ -296,6 +299,9 @@ export const useEpcStore = create<State>((set, get) => ({
       crewLogs: ok<Row>(crew).map(crewRow),
       ...splitStreams(ok<Row>(docs).map((r): EngDocRow => ({ id: r.id, projectId: r.project_id, docNo: r.doc_no, title: r.title ?? '', discipline: r.discipline ?? '', rev: r.rev ?? '', contract: r.contract ?? '', preparer: r.preparer ?? '', approver: r.approver ?? '', weight: n(r.weight ?? 1), critical: !!r.critical, status: r.status, restrictionNote: r.restriction_note ?? '', dueDate: r.due_date, issuedDate: r.issued_date, plannedPrepared: r.planned_prepared, plannedApproved: r.planned_approved, actualPrepared: r.actual_prepared, actualApproved: r.actual_approved, note: r.note ?? '', category: r.category ?? '', phase: r.phase ?? '', targetIssue: r.target_issue ?? '', price: n(r.price ?? 0), cycles: cyclesByDoc.get(r.id) ?? [], stream: r.stream === 'basic' ? 'basic' : 'detail', listWeight: nn(r.list_weight), afd: afdByDoc.get(r.id) ?? [] }))),
       docLinks: ok<Row>(dlinks).map((r): DocLinkRow => ({ id: r.id, projectId: r.project_id, docId: r.doc_id, activityId: r.activity_id, front: r.front ?? '', contract: r.contract ?? '', needKind: r.need_kind, needDate: r.need_date, minStatus: r.min_status, allowRestricted: !!r.allow_restricted, altActivityId: r.alt_activity_id, note: r.note ?? '' })),
+      packages: ok<Row>(pk).map((r): PackageRow => ({ id: r.id, projectId: r.project_id, key: r.key, title: r.title, sort: n(r.sort), lead: n(r.lead_days), startOn: r.start_on ?? null, active: !!r.active, reviewedAt: r.reviewed_at ?? null })),
+      packageActs: ok<Row>(pka).map((r): PackageActRow => ({ id: r.activity_id, projectId: r.project_id, packageId: r.package_id ?? null, byHand: !!r.by_hand })),
+      packageDocs: ok<Row>(pkd).map((r): PackageDocRow => ({ id: r.id, projectId: r.project_id, packageId: r.package_id, docId: r.doc_id, state: r.state, source: r.source })),
       prereqs: ok<Row>(pre).map((r): PrereqRow => ({ id: r.id, projectId: r.project_id, activityId: r.activity_id, kind: r.kind, title: r.title ?? '', refType: r.ref_type ?? '', refId: r.ref_id, status: r.status, neededDate: r.needed_date, readyDate: r.ready_date, note: r.note ?? '' })),
       deps: ok<Row>(deps).map((r): DepRow => ({ id: r.id, projectId: r.project_id, predId: r.pred_id, succId: r.succ_id, type: r.dep_type, lag: n(r.lag_days) })),
       lookahead: ok<Row>(look).map((r): LookaheadRow => ({ id: r.id, projectId: r.project_id, weekStart: r.week_start, activityId: r.activity_id, front: r.front ?? '', responsible: r.responsible ?? '', plannedQty: n(r.planned_qty), resources: r.resources ?? {}, committed: !!r.committed, achievedQty: nn(r.achieved_qty), deviationCause: r.deviation_cause ?? '', recoveryPlan: r.recovery_plan ?? '', note: r.note ?? '' })),
@@ -637,6 +643,11 @@ export const useEpcStore = create<State>((set, get) => ({
     const { error } = await supabase.from('ex_doc_links').delete().eq('id', id)
     if (fail('حذف ارتباط', error)) return false
     await get().fetchAll(); return true
+  },
+  savePackages: async (projectId, input) => {
+    const { error } = await supabase.rpc('ex_pkg_save', { p_project: projectId, p_in: input })
+    if (error) return /not_allowed/.test(error.message) ? 'ویرایش بسته‌ها با کسانی است که اجازهٔ ویرایش فعالیت‌های پروژه را دارند.' : /ex_pkg_save|schema cache/.test(error.message) ? 'بسته‌های کاری هنوز در پایگاه داده ساخته نشده است.' : explainEpcError(error.message)
+    await get().fetchAll(); return null
   },
   raiseDoc: async (a) => {
     const { data, error } = await supabase.rpc('ex_raise_doc', { p_project: a.projectId, p_doc: a.docId, p_target: a.target, p_title: a.title, p_description: a.description, p_severity: a.severity, p_extra: { impact_days: a.impactDays ?? null, front: a.front ?? '' } })

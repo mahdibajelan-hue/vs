@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { addDays, daysBetween, jalaliText } from '../../execution/lib/periods'
 import { engProgress, forecastEngCurve } from '../../execution/lib/engine/engineering'
+import { blockers } from '../../execution/lib/engine/packages'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { EngCurve, CURVE_COLORS, ENG_FC_CSS } from '../components/EngCurve'
 import type { EpcModel } from '../../execution/lib/useEpcModel'
@@ -26,7 +27,7 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId) ?? null)
   const fcRaw = useMemo(() => forecastEngCurve(m.engDocs, m.today, m.rules), [m.engDocs, m.today, m.rules])
   const live = rows.filter((x) => x.status !== 'superseded')
-  const blocking = useMemo(() => new Set(m.impacts.filter((i) => i.state !== 'ok' && i.state !== 'restricted' && (!i.needDate || i.needDate <= addDays(m.today, 21))).map((i) => i.docId)), [m.impacts, m.today])
+  const blocking = useMemo(() => (m.packs.length ? new Set(blockers(m.packs, m.today).keys()) : new Set(m.impacts.filter((i) => i.state !== 'ok' && i.state !== 'restricted' && (!i.needDate || i.needDate <= addDays(m.today, 21))).map((i) => i.docId))), [m.packs, m.impacts, m.today])
   if (!live.length) return <Empty><b style={{ display: 'block', marginBottom: 6 }}>{w('فهرست مدارک مهندسی خالی است')}</b>در «فهرست مدارک» فهرست MDL را وارد کنید (ورود از اکسل) یا مدارک را دستی ثبت کنید.</Empty>
 
   const pr = eng.progress, today = m.today
@@ -53,6 +54,7 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
   const dp = phaseP('DP1'), pp = phaseP('PP1')
   const disc = eng.byDiscipline.slice(0, 12).map((x, i) => ({ name: x.key || '—', value: x.p.actualScore * 100, color: x.p.actualScore + 0.03 >= x.p.plannedScore ? PB.green : x.p.actualScore + 0.15 >= x.p.plannedScore ? PB.yellow : PB.coral, i }))
   const typeBars = Object.entries(live.reduce<Record<string, { n: number; done: number }>>((a, x) => { const k = x.category || '—'; const e = a[k] ?? { n: 0, done: 0 }; e.n++; if (x.status === 'approved' || x.status === 'restricted') e.done++; a[k] = e; return a }, {})).sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([k, v]) => ({ name: `${k} (${fa(v.n)})`, value: v.n ? v.done / v.n * 100 : 0, color: PB.teal }))
+  const redPacks = m.packs.filter((v) => v.light === 'red' && v.start && v.start <= addDays(today, 42))
   const impacted = [...eng.notReady].sort((a, b) => b.remaining - a.remaining).slice(0, 8)
 
   // basic design has no execution readiness: the AFD copies and the consultant's payment take that place
@@ -83,7 +85,7 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
     return [
       <KpiCard key="a" i={0} label={w('پایان پیش‌بینی مهندسی')} value={fc ? jalaliText(fc.endDate) : '—'} tone={fc && (fc.slipDays ?? 0) > 0 ? 'bad' : 'neutral'} sub={fc ? (fc.slipDays == null ? 'تاریخ برنامه‌ای پایان ثبت نشده' : fc.slipDays > 0 ? `${fa(fc.slipDays)} روز دیرتر از برنامه` : fc.slipDays < 0 ? `${fa(-fc.slipDays)} روز زودتر از برنامه` : 'مطابق برنامه') : 'reason' in fcRaw ? fcRaw.reason : ''} />,
       <KpiCard key="b" i={1} label="مدارک بحرانی باز" value={fa(eng.criticalOpen.length)} tone={eng.criticalOpen.some((c) => c.fc.overdue) ? 'bad' : 'neutral'} sub={`${fa(eng.criticalOpen.filter((c) => c.fc.overdue).length)} عقب‌افتاده`} />,
-      basic ? afdKpi : <KpiCard key="c" i={2} label="فعالیت غیرآمادهٔ اجرا" value={fa(eng.notReady.length)} tone={eng.notReady.length ? 'bad' : 'good'} />,
+      basic ? afdKpi : m.packs.length ? <KpiCard key="c" i={2} label="بستهٔ کاری قرمز" value={fa(redPacks.length)} tone={redPacks.length ? 'bad' : 'good'} sub="در جریان یا تا شش هفتهٔ آینده" /> : <KpiCard key="c" i={2} label="فعالیت غیرآمادهٔ اجرا" value={fa(eng.notReady.length)} tone={eng.notReady.length ? 'bad' : 'good'} />,
       basic ? moneyKpi : <KpiCard key="d" i={3} label="بیشترین اثر بر تکمیل" value={eng.slipMax == null ? 'نامشخص' : `${fa(eng.slipMax)} روز`} tone={eng.slipMax ? 'bad' : 'neutral'} />,
     ]
   }
@@ -136,7 +138,9 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
       <Section title={lens === 'manager' ? 'مدارک معوق (همهٔ طرف‌ها)' : w(`مدارک معوق نزد ${lens === 'employer' ? 'مشاور' : COURT_LABEL_FA[lens]}`)} hint={basic ? 'بیشترین تأخیر در صدر' : 'مدارک مانع اجرا و بحرانی در صدر'} flush>
         <DataTable cols={lateCols} rows={top} rowKey={(x) => x.r.id} empty="مدرک معوقی نزد این نقش نیست." />
       </Section>
-      {!basic && impacted.length > 0 && (
+      {redPacks.length > 0 && <Section title="بسته‌های کاری که مدارکشان نمی‌رسد" hint="در جریان یا با شروع تا شش هفتهٔ آینده" flush>
+        <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}><table className="ex-lines"><thead><tr><th>بسته</th><th>شروع</th><th>دلیل</th></tr></thead><tbody>{redPacks.map((v) => <tr key={v.pack.id}><td>{v.pack.title}</td><td>{d(v.start)}</td><td className="sub" style={{ whiteSpace: 'normal' }}>{v.why}</td></tr>)}</tbody></table></div></Section>}
+      {!basic && !m.packs.length && impacted.length > 0 && (
         <Section title="فعالیت‌های غیرآمادهٔ اجرا به‌دلیل مدارک" hint="بیشترین مقدار باقی‌مانده" flush>
           <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}><table className="ex-lines"><thead><tr><th>فعالیت</th><th>دلیل</th></tr></thead>
             <tbody>{impacted.map((i) => <tr key={i.activityId}><td style={{ maxWidth: 360, whiteSpace: 'normal' }}>{m.ex.actById.get(i.activityId)?.title ?? '—'}</td><td className="sub" style={{ whiteSpace: 'normal' }}>{i.exec.reasons.join('؛ ')}</td></tr>)}</tbody></table></div>
