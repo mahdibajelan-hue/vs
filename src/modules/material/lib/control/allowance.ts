@@ -11,9 +11,10 @@ export interface Allowance { state: AllowState; remaining: number; reasonAuto: s
 
 export function orderAllowance(p: Position, kind: 'package' | 'order'): Allowance {
   const covered = kind === 'package' ? Math.max(p.packaged, p.ordered) : p.ordered
-  const remaining = Math.max(0, p.requiredQty - covered)
+  const remaining = Math.max(0, p.contractorRequired - covered)
   if (remaining > 0) return { state: 'open', remaining, reasonAuto: '' }
-  if (p.ordered > 0 && p.uncoveredGap > 0) return { state: 'shortage', remaining: p.uncoveredGap, reasonAuto: `کسری متریال: ${p.uncoveredGap.toLocaleString('fa-IR', { maximumFractionDigits: 2 })} ${p.unit} بدون پوشش` }
+  const short = Math.max(0, p.uncoveredGap - p.employerWaiting) // what the employer still has to send is not bought
+  if (p.ordered > 0 && short > 0) return { state: 'shortage', remaining: short, reasonAuto: `کسری متریال: ${short.toLocaleString('fa-IR', { maximumFractionDigits: 2 })} ${p.unit} بدون پوشش` }
   return { state: 'locked', remaining: 0, reasonAuto: '' }
 }
 

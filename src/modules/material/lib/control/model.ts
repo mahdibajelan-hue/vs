@@ -1,4 +1,4 @@
-import type { Allocation, Manufacturing, Material, MtlPackage, MtlTxn, PackageItem, PoLine, PurchaseOrder, ShipmentLine, WarehouseLine } from '../../types'
+import type { Allocation, EmployerItem, Manufacturing, Material, MtlPackage, MtlTxn, PackageItem, PoLine, PurchaseOrder, ShipmentLine, WarehouseLine } from '../../types'
 import { reservations, reservedTotal } from './reserve.ts'
 
 /** Everything the quantity model reads. All of it comes from transactions — nothing here is a stored total. */
@@ -13,6 +13,7 @@ export interface MatData {
   txns: MtlTxn[]
   packages?: MtlPackage[]
   packageItems?: PackageItem[]
+  employerItems?: EmployerItem[]
 }
 
 const ACTIVE_PO = new Set(['issued', 'active', 'completed'])
@@ -26,7 +27,20 @@ export interface Position {
   contractQty: number
   detailQty: number | null
   requiredQty: number
-  /** design minus contract; null when there is no design quantity */
+  /** on the list of the employer: beside the contract quantity, never bought by the contractor */
+  employerQty: number
+  /** of the employer's goods: what came to site (a noted shortage never came), the usable or not yet inspected part of it, the accepted part, and what is not at site and not on its way either */
+  employerReceived: number
+  employerArrived: number
+  employerAccepted: number
+  employerWaiting: number
+  /** what the contractor has to buy: the requirement less the goods of the employer */
+  contractorRequired: number
+  /** receipts of the contractor's own orders */
+  orderReceived: number
+  /** the part of them that came and was not rejected */
+  orderArrived: number
+  /** design minus contract minus employer; null when there is no design quantity */
   diffQty: number | null
   packaged: number
   ordered: number
@@ -49,14 +63,14 @@ export interface Position {
   onHand: number
   reserved: number
   available: number
-  /** ordered but not yet at site (never counted as stock) */
+  /** ordered, or sent by the employer, but not yet at site (never counted as stock) */
   inbound: number
   inTransit: number
   /** order still missing against the requirement */
   orderGap: number
   /** what the site still needs and does not have: needed − consumed − on hand */
   siteGap: number
-  /** part of the site gap that no inbound order covers */
+  /** part of the site gap that nothing on its way covers; goods the employer has not sent yet are in it */
   uncoveredGap: number
   excess: number
   /** values in the base currency (quantity × price × rate) */
@@ -84,16 +98,22 @@ export function buildPositions(d: MatData): Map<string, Position> {
   const al = group(d.allocations.filter((a) => a.status !== 'returned'), (a) => a.materialId)
   const tx = group(d.txns.filter((t) => t.status === 'posted'), (t) => t.materialId)
   const pk = group((d.packageItems ?? []).filter((i) => pkgActive.has(i.packageId)), (i) => i.materialId)
+  const em = group(d.employerItems ?? [], (e) => e.materialId)
   const out = new Map<string, Position>()
   for (const m of d.materials) {
     const L = lines.get(m.id) ?? EMPTY, S = ship.get(m.id) ?? EMPTY, W = wh.get(m.id) ?? EMPTY, A = al.get(m.id) ?? EMPTY, T = tx.get(m.id) ?? EMPTY, P = pk.get(m.id) ?? EMPTY
     // an item that only the design has (contract quantity empty) is worth nothing in the contract; mtoQuantity then carries the design quantity
     const contractQty = m.contractQty ?? (m.detailQty != null ? 0 : m.mtoQuantity ?? 0)
     const detailQty = m.detailQty
-    const requiredQty = detailQty ?? contractQty
+    const employerQty = sum(em.get(m.id) ?? EMPTY, (e) => e.qty), EW = W.filter((l) => l.employerItemId)
+    const requiredQty = detailQty ?? contractQty + employerQty, contractorRequired = Math.max(0, requiredQty - employerQty)
     const ordered = sum(L, (l) => l.quantityOrdered)
     const shipped = sum(S, (l) => l.quantityShipped)
     const received = sum(W, (l) => l.quantityReceived)
+    const fromEmployer = sum(EW, (l) => l.quantityReceived), employerShipped = sum(S.filter((l) => l.employerItemId), (l) => l.quantityShipped), orderReceived = received - fromEmployer, contractorShipped = shipped - employerShipped
+    const employerReceived = sum(EW.filter((l) => l.condition !== 'shortage'), (l) => l.quantityReceived)
+    const employerArrived = sum(EW.filter((l) => l.condition === 'ok' && l.inspectionStatus !== 'rejected'), (l) => l.quantityReceived), employerInbound = Math.max(0, employerShipped - fromEmployer)
+    const employerAccepted = sum(EW.filter((l) => l.condition === 'ok' && l.inspectionStatus === 'accepted'), (l) => l.quantityReceived)
     const accepted = sum(W.filter((l) => l.condition === 'ok' && l.inspectionStatus === 'accepted'), (l) => l.quantityReceived)
     const quarantine = sum(W.filter((l) => l.condition === 'ok' && (l.inspectionStatus === 'pending' || l.inspectionStatus === 'quarantine')), (l) => l.quantityReceived)
     const rejected = sum(W.filter((l) => l.condition === 'damaged' || l.inspectionStatus === 'rejected'), (l) => l.quantityReceived)
@@ -108,17 +128,18 @@ export function buildPositions(d: MatData): Map<string, Position> {
     const netConsumed = Math.max(0, issued - returned)
     const onHand = Math.max(0, accepted - issued + returned - scrapped + adjusted)
     const reserved = Math.min(onHand, reservedTotal(reservations(A, T)))
-    const inbound = Math.max(0, ordered - received)
+    const inbound = Math.max(0, ordered - orderReceived) + employerInbound
     const siteGap = Math.max(0, requiredQty - netConsumed - onHand)
     const uncoveredGap = Math.max(0, siteGap - inbound)
     const covered = netConsumed + onHand + inbound
     const price = m.unitPrice * (m.fxRate || 1)
     out.set(m.id, {
-      materialId: m.id, unit: m.unit, contractQty, detailQty, requiredQty, diffQty: detailQty == null ? null : detailQty - contractQty,
-      packaged: sum(P, (i) => i.qty), ordered, inManufacturing: Math.min(making, Math.max(0, ordered - shipped)), readyToShip: Math.min(ready, Math.max(0, ordered - shipped)), shipped,
+      materialId: m.id, unit: m.unit, contractQty, detailQty, requiredQty, diffQty: detailQty == null ? null : detailQty - contractQty - employerQty,
+      employerQty, employerReceived, employerArrived, employerAccepted, employerWaiting: Math.max(0, employerQty - employerArrived - employerInbound), contractorRequired, orderReceived, orderArrived: received - shortReceived - rejected - employerArrived,
+      packaged: sum(P, (i) => i.qty), ordered, inManufacturing: Math.min(making, Math.max(0, ordered - contractorShipped)), readyToShip: Math.min(ready, Math.max(0, ordered - contractorShipped)), shipped,
       received, accepted, quarantine, rejected, shortReceived, allocated, issued, returned, scrapped, adjusted, netConsumed, onHand, reserved, available: onHand - reserved,
-      inbound, inTransit: Math.max(0, shipped - received), orderGap: Math.max(0, requiredQty - ordered), siteGap, uncoveredGap, excess: requiredQty > 0 ? Math.max(0, covered - requiredQty) : 0,
-      baseValue: contractQty * price, orderedValue: ordered * price, receivedValue: received * price, consumedValue: netConsumed * price,
+      inbound, inTransit: Math.max(0, shipped - received), orderGap: Math.max(0, contractorRequired - ordered), siteGap, uncoveredGap, excess: requiredQty > 0 ? Math.max(0, covered - requiredQty) : 0,
+      baseValue: contractQty * price, orderedValue: ordered * price, receivedValue: orderReceived * price, consumedValue: netConsumed * price,
     })
   }
   return out

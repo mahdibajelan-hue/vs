@@ -7,13 +7,13 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86400
 
 export interface FunnelStage { key: string; label: string; value: number }
 
-/** Value of the requirement that has reached each step of supply, never more than the requirement itself (so an over-delivery cannot bend the funnel). */
+/** Value of the requirement that has reached each step of supply, never more than the requirement itself (so an over-delivery cannot bend the funnel). Goods of the employer need no package or order: they count there from the start. */
 export function supplyFunnel(materials: Material[], positions: Map<string, Position>): FunnelStage[] {
   const acc = { need: 0, packaged: 0, ordered: 0, received: 0, accepted: 0, consumed: 0 }
   for (const m of materials) {
     const p = positions.get(m.id); if (!p) continue
     const pr = price(m), cap = (q: number) => Math.min(q, p.requiredQty) * pr
-    acc.need += p.requiredQty * pr; acc.packaged += cap(p.packaged); acc.ordered += cap(p.ordered); acc.received += cap(p.received); acc.accepted += cap(p.accepted); acc.consumed += cap(p.netConsumed)
+    acc.need += p.requiredQty * pr; acc.packaged += cap(p.packaged + p.employerQty); acc.ordered += cap(p.ordered + p.employerQty); acc.received += cap(p.received); acc.accepted += cap(p.accepted); acc.consumed += cap(p.netConsumed)
   }
   return [
     { key: 'need', label: 'نیاز (طراحی/پیمان)', value: acc.need }, { key: 'packaged', label: 'در بستهٔ خرید', value: acc.packaged }, { key: 'ordered', label: 'سفارش‌شده', value: acc.ordered },

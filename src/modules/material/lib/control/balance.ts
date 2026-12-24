@@ -8,6 +8,7 @@ export interface BalanceRow {
   /** false when items with different units were added together — quantities are then left out and only values are meaningful */
   sameUnit: boolean
   contractQty: number
+  employerQty: number
   detailQty: number
   designVsContract: number
   ordered: number
@@ -34,7 +35,7 @@ export function unexplained(p: Position): string[] {
   const eps = 1e-6
   if (p.issued + p.scrapped - p.returned - p.adjusted > p.accepted + eps) out.push('مصرف و ضایعات بیش از کالای پذیرفته‌شده ثبت شده است')
   if (p.allocated > p.accepted + p.inbound + eps && p.allocated > 0) out.push('تخصیص بیش از مجموع پذیرفته‌شده و در راه است')
-  if (p.ordered > 0 && p.received > p.ordered + eps) out.push('کالای رسیده بیش از سفارش است')
+  if (p.ordered > 0 && p.orderReceived > p.ordered + eps) out.push('کالای رسیده بیش از سفارش است')
   if (p.requiredQty > 0 && p.netConsumed > p.requiredQty + eps) out.push('مصرف بیش از مقدار موردنیاز طراحی است')
   if (p.quarantine > 0) out.push('کالا در انتظار بازرسی یا قرنطینه است')
   return out
@@ -52,9 +53,9 @@ export function balanceBy(a: { materials: Material[]; positions: Map<string, Pos
       : a.by === 'station' ? [m.facility || '—', m.facility || 'بدون ایستگاه']
       : a.by === 'front' ? [m.front || '—', m.front || 'بدون جبهه'] : ['all', 'کل پروژه']
     const price = m.unitPrice * (m.fxRate || 1)
-    const r = rows.get(key) ?? { key, label, unit: m.unit, sameUnit: true, units: new Set<string>(), contractQty: 0, detailQty: 0, designVsContract: 0, ordered: 0, delivered: 0, accepted: 0, allocated: 0, consumed: 0, returned: 0, scrapped: 0, rejected: 0, onHand: 0, excess: 0, shortage: 0, contractValue: 0, shortageValue: 0, excessValue: 0, consumedValue: 0, unexplained: [] }
+    const r = rows.get(key) ?? { key, label, unit: m.unit, sameUnit: true, units: new Set<string>(), contractQty: 0, employerQty: 0, detailQty: 0, designVsContract: 0, ordered: 0, delivered: 0, accepted: 0, allocated: 0, consumed: 0, returned: 0, scrapped: 0, rejected: 0, onHand: 0, excess: 0, shortage: 0, contractValue: 0, shortageValue: 0, excessValue: 0, consumedValue: 0, unexplained: [] }
     r.units.add(m.unit)
-    r.contractQty += p.contractQty; r.detailQty += p.detailQty ?? p.contractQty; r.designVsContract += p.diffQty ?? 0
+    r.contractQty += p.contractQty; r.employerQty += p.employerQty; r.detailQty += p.requiredQty; r.designVsContract += p.diffQty ?? 0
     r.ordered += p.ordered; r.delivered += p.received; r.accepted += p.accepted; r.allocated += p.allocated; r.consumed += p.netConsumed; r.returned += p.returned; r.scrapped += p.scrapped; r.rejected += p.rejected
     r.onHand += p.onHand; r.excess += p.excess; r.shortage += p.siteGap
     r.contractValue += p.baseValue; r.shortageValue += p.siteGap * price; r.excessValue += p.excess * price; r.consumedValue += p.consumedValue
