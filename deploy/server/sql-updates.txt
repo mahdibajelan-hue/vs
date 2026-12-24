@@ -150,4 +150,5 @@ supabase/execution/086_electronic_stamp_numbering.sql
 supabase/execution/087_work_packages.sql
 supabase/execution/088_stamp_library.sql
 supabase/execution/089_freeze_certificate_words.sql
+supabase/execution/090_stamped_release.sql
 supabase/finance/008_paid_status_vat.sql
