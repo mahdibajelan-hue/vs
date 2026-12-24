@@ -148,3 +148,5 @@ supabase/execution/084_design_freeze.sql
 supabase/execution/085_detail_design_circulation.sql
 supabase/execution/086_electronic_stamp_numbering.sql
 supabase/execution/087_work_packages.sql
+supabase/execution/088_stamp_library.sql
+supabase/execution/089_freeze_certificate_words.sql

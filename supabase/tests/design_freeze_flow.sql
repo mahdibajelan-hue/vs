@@ -4,8 +4,9 @@ do $t$
 declare u uuid[]; hd uuid; pm uuid; op uuid; ex uuid; pid uuid; a uuid; b uuid; c uuid; o text := ''; f text; n int; j jsonb; pk uuid; pk2 uuid; rv uuid; mn uuid; pt uuid; pt2 uuid; fz uuid; f2 uuid; cr uuid; tr uuid; cyc uuid; path text; ids uuid[]; who record; w jsonb;
   today date := (now() at time zone 'Asia/Tehran')::date; sha text := repeat('a', 64);
 begin
+  perform set_config('request.jwt.claims', '', true);
   select project_id, array_agg(id order by doc_no) into pid, ids from ex_eng_docs x where stream = 'basic' and status = 'approved' and list_weight is not null and not exists (select 1 from ex_bd_comments k where k.doc_id = x.id and k.parent_id is null and k.status in ('open', 'reopened', 'answered')) and project_id not in (select project_id from ex_bd_freezes) group by project_id having count(*) >= 3 order by count(*) desc limit 1;
-  select array_agg(id) into u from (select p.id from profiles p where not coalesce(p.is_admin, false) and not exists (select 1 from ex_project_roles x where x.user_id = p.id and x.project_id = pid) and not rasta_has_permission(p.id, 'execution', 'configure') and not exists (select 1 from master_project_team t where t.user_id = p.id and t.project_id = pid) order by p.id limit 4) q;
+  select array_agg(id) into u from (select p.id from profiles p where not coalesce(p.is_admin, false) and coalesce(p.account_status, 'active') = 'active' and not exists (select 1 from ex_project_roles x where x.user_id = p.id and x.project_id = pid) and not rasta_has_permission(p.id, 'execution', 'configure') and not exists (select 1 from master_project_team t where t.user_id = p.id and t.project_id = pid) order by p.id limit 4) q;
   if pid is null or coalesce(array_length(u, 1), 0) < 4 then raise exception 'RESULT no data to test with'; end if;
   hd := u[1]; pm := u[2]; op := u[3]; ex := u[4]; a := ids[1]; b := ids[2]; c := ids[3];
   insert into rasta_user_module_access (user_id, module_key, has_access) select x, 'basicdesign', true from unnest(u) x on conflict (user_id, module_key) do update set has_access = true, expires_at = null;
@@ -63,7 +64,7 @@ begin
   perform ex_bd_pack_act(pk, 'lapse', jsonb_build_object('reason', 'decided in the meeting', 'review_id', rv));
   select note into f from ex_bd_pack_items where pack_id = pk and doc_id = b; o := o || '[lapsed: ' || f || '] ';
   -- 3. the gates
-  w := '{"operator":"short"}'; j := jsonb_build_object('docs', to_jsonb(ids[1:3]), 'signers', jsonb_build_array(jsonb_build_object('user_id', pm, 'title', 'Consultant'), jsonb_build_object('user_id', hd, 'title', 'Head'), jsonb_build_object('user_id', op, 'title', 'Operator')));
+  w := '{"operator":"short"}'; j := jsonb_build_object('docs', to_jsonb(ids[1:3]), 'signers', jsonb_build_array(jsonb_build_object('user_id', pm, 'title', 'Consultant'), jsonb_build_object('user_id', hd, 'title', 'Head'), jsonb_build_object('user_id', ex, 'title', 'Executive')));
   begin perform ex_bd_freeze_open(pid, j); o := o || 'BAD frozen over open points; '; exception when others then o := o || left(sqlerrm, 90) || ' | '; end;
   perform ex_bd_point_act(pt2, 'settle', '{"outcome":"reserved","text":"stays as a reservation of the operator"}');
   perform ex_bd_point_act(pt, 'settle', jsonb_build_object('outcome', 'apply', 'text', 'to be added in the next revision', 'review_id', rv));
@@ -83,7 +84,11 @@ begin
   update ex_bd_revals set assessed_by = pm where doc_id = b and status = 'assessed'; perform ex_bd_reval_act(array(select id from ex_bd_revals where doc_id = b and status = 'assessed'), 'confirm');
   begin perform ex_bd_freeze_open(pid, j || jsonb_build_object('waived', w)); o := o || 'BAD passed with a short reason; '; exception when others then o := o || left(sqlerrm, 70) || ' | '; end;
   w := '{"operator":"document C is outside the operator scope","afd":"stamped copies follow next week","file":"paper originals are in the archive"}'; j := j || jsonb_build_object('waived', w);
+  -- the head of the project signs last (089)
+  begin perform ex_bd_freeze_open(pid, j || jsonb_build_object('signers', jsonb_build_array(j->'signers'->2, j->'signers'->0, j->'signers'->1))); o := o || 'BAD the head of the project is not last; '; exception when others then o := o || left(sqlerrm, 40) || ' | '; end;
   fz := ex_bd_freeze_open(pid, j);
+  if (ex_bd_freeze_content(fz)->>'total')::int is distinct from (select count(*)::int from ex_eng_docs where project_id = pid and stream = 'basic' and status <> 'superseded') then o := o || 'BAD total; '; end if;
+  o := o || '[' || jsonb_array_length(ex_bd_freeze_content(fz)->'docs') || ' of ' || (ex_bd_freeze_content(fz)->>'total') || ', lead ' || coalesce(ex_bd_freeze_content(fz)->>'lead', 'BAD none') || '] ';
   if exists (select 1 from ex_bd_freeze_docs where freeze_id = fz and file_path is not null and file_path not like 'demo/%') then
     begin perform ex_bd_freeze_send(fz); o := o || 'BAD sent without fingerprints; '; exception when others then o := o || left(sqlerrm, 60) || ' | '; end;
     perform ex_bd_hash_put(fz, (select jsonb_agg(jsonb_build_object('doc', doc_id, 'kind', 'file', 'sha', sha)) from ex_bd_freeze_docs where freeze_id = fz));
@@ -96,7 +101,7 @@ begin
   perform ex_bd_freeze_send(fz);
   -- the signatures, in turn, each with a code
   begin perform ex_bd_freeze_sign(fz); o := o || 'BAD signed out of turn; '; exception when others then null; end;
-  for who in select * from (values (1, pm, 'spm'), (2, hd, 'shd'), (3, op, 'sop')) z(i, id, s) order by i loop
+  for who in select * from (values (1, pm, 'spm'), (2, hd, 'shd'), (3, ex, 'sex')) z(i, id, s) order by i loop
     perform set_config('request.jwt.claims', json_build_object('sub', who.id, 'role', 'authenticated', 'session_id', who.s)::text, true);
     begin perform ex_bd_freeze_sign(fz); o := o || 'BAD signed without a code; '; exception when others then if who.i = 1 then o := o || sqlerrm || ' | '; end if; end;
     insert into sec_verified (user_id, session_id, purpose, method) values (who.id, who.s, 'sign', 'totp') on conflict (user_id, session_id, purpose) do update set verified_at = now();
@@ -139,7 +144,7 @@ begin
   f2 := ex_bd_freeze_open(pid, j);
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true); perform ex_bd_hash_put(f2, (select coalesce(jsonb_agg(jsonb_build_object('doc', q->>'doc', 'kind', q->>'kind', 'sha', repeat('b', 64))), '[]') from jsonb_array_elements(ex_bd_hash_todo(f2)) q));
   perform set_config('request.jwt.claims', json_build_object('sub', hd, 'role', 'authenticated', 'session_id', 'shd')::text, true); perform ex_bd_freeze_send(f2);
-  for who in select * from (values (1, pm, 'spm'), (2, hd, 'shd'), (3, op, 'sop')) z(i, id, s) order by i loop
+  for who in select * from (values (1, pm, 'spm'), (2, hd, 'shd'), (3, ex, 'sex')) z(i, id, s) order by i loop
     perform set_config('request.jwt.claims', json_build_object('sub', who.id, 'role', 'authenticated', 'session_id', who.s)::text, true);
     perform esg_consent(ex_bd_freeze_version(f2)); f := ex_bd_freeze_sign(f2);
   end loop;

@@ -42,6 +42,8 @@ export function readPage(p: Pixels): Found {
   let hit: ReturnType<typeof jsQR> = null; for (const x of parts) { hit = jsQR(x.data, x.width, x.height, { inversionAttempts: 'dontInvert' }); if (hit) break }
   const dots = readDots(g, pageWidth(p))
   if (!hit) return { qr: null, dots, weave: null, grains: null, scale }
+  // a certificate's first page has its QR code in the coloured band on the right and none of the two layers beside it
+  if (hit.location.topLeftCorner.x > p.width / 2 && p.width > p.height) { const u = /#s=([\w-]+)/.exec(hit.data)?.[1] ?? null; return { qr: { text: hit.data, payload: u, mark: u ? unpack(u)?.mark ?? null : null }, dots, weave: null, grains: null, scale } }
   const l = hit.location, at = placer([l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner]), payload = /#s=([\w-]+)/.exec(hit.data)?.[1] ?? null, S = PLACE.strip
   return { qr: { text: hit.data, payload, mark: payload ? unpack(payload)?.mark ?? null : null }, dots, scale,
     weave: readWeave(field(g, at, PLACE.weave, S, WEAVE.w, WEAVE.h, 8)), grains: field(g, at, PLACE.grains, S, GRAIN.mm, GRAIN.mm, (GRAIN.n / GRAIN.mm) * 3) }

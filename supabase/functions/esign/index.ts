@@ -15,7 +15,8 @@
 //   report {code, check, file}     the official report of a check, for whatever the asker may see (also signed out)
 //   bd_hash {freezeId}             the SHA-256 of the files of a base design freeze being prepared, read from the storage here, a
 //                                  part of them at each call (answers how many are left)
-//   stamp {projectId, docs, place}  the AFD / AFC stamp of the approving side on approved PDFs, and the operator's stamp
+//   stamp {projectId, docs, place, styles}  the AFD / AFC stamp of the approving side on approved PDFs, and the operator's stamp, in
+//                                  the design chosen for each document (stampArt.ts); its QR code leads to ex_stamp_look
 //   bd_verify {freezeId, from}     reads the files of a certificate again and compares them with what was signed
 //   seal_key                       the public key of the seal (also kept in esg_settings for the verification page)
 //   pk_register_options / pk_register_verify {response, label}
@@ -35,11 +36,12 @@ import {
 } from 'npm:@simplewebauthn/server@13'
 import { isoBase64URL } from 'npm:@simplewebauthn/server@13/helpers'
 import { keyKind, onPhone, signedByPhone } from './phone.ts'
-import { checkMark, fromB64, keyStream, signMark, tagBits, tagMac, toHex } from './mark.ts'
+import { checkMark, fromB64, keyStream, rosetteSeed, signMark, tagBits, tagMac, toHex } from './mark.ts'
 import { CHECK_PY, ed25519Pem, guide, pem } from './dossier.ts'
 import { GRAIN, RECORD } from './hidden.ts'
 import { keepTags } from './faText.ts'
 import { AUTH, clock, jalali, KIND, modelOf, reportModel } from './models.ts'
+import { type Face, isStyle, type Style } from './stampArt.ts'
 import { zip } from './zip.ts'
 import type { SealKeys } from './pades.ts'
 import type { Sealed } from './sealedPdf.ts'
@@ -97,15 +99,17 @@ Deno.serve(async (req) => {
   const secretOf = async () => fromB64(await sha256Hex(`farin-mark|${env.ESIGN_SEAL_KEY}`)).slice(0, 32), keyId = Number(env.ESIGN_SEAL_KEY_NO ?? 1) || 1
   // deno-lint-ignore no-explicit-any
   type Input = Record<string, any>
+  /** the address on the paper: the site's own host; the page's address only where no host is set (test installations) */
+  const siteOf = (): string | null => {
+    const host = (env.SV_PASSKEY_HOSTS ?? '').split(',')[0]?.trim(); if (host) return `https://${host}/`
+    try { const b = new URL(String(body.site ?? req.headers.get('Origin') ?? '')); return PK_HOSTS.includes(b.hostname) ? `${b.origin}${b.pathname}` : null } catch { return null }
+  }
   /** the paper of a signed version; a numbered copy differs only in its number */
   const paper = async (x: Input, copy?: { no: number; name: string }): Promise<{ out: Sealed; facts: { k: string; v: string }[] } | Response> => {
     if (!x.strict || x.status !== 'signed') return json({ error: 'not_signed' }, 409)
     if (!x.intact) return json({ error: 'content_changed' }, 409)
     if (!k) return json({ error: 'seal_key_missing' }, 503)
-    // the address on the paper: the site's own host; the page's address only where no host is set (test installations)
-    const host = (env.SV_PASSKEY_HOSTS ?? '').split(',')[0]?.trim()
-    let site = host ? `https://${host}/` : ''
-    if (!site) { const b = new URL(String(body.site ?? req.headers.get('Origin') ?? '')); if (!PK_HOSTS.includes(b.hostname)) return json({ error: 'origin_not_allowed' }, 403); site = `${b.origin}${b.pathname}` }
+    const site = siteOf(); if (!site) return json({ error: 'origin_not_allowed' }, 403)
     const at = copy && x.sealed_at ? new Date(x.sealed_at) : new Date(), facts = (await db.rpc('esg_facts', { p_doc: x.document_id })).data ?? [], { makeSealed } = await import('./sealedPdf.ts')
     const out = await makeSealed({ model: modelOf(x.content, { names: x.names ?? {}, note: x.note }), code: x.code, version: x.version, check: x.check, hash: x.sha256, at, signatures: x.signatures, secret: await secretOf(), pdf: pdfKeys, copy,
       qr: async ({ pages }) => `${site}?verify=${x.code}&v=${x.version}&k=${x.check}#s=${await signMark({ key: keyId, at: Math.floor(at.getTime() / 1000), version: x.version, pages: Math.min(255, pages), code: x.code, check: x.check, hash: x.sha256, facts }, k!.key)}` })
@@ -172,6 +176,7 @@ Deno.serve(async (req) => {
       if (error) return json({ error: error.message }, 403)
       const done: string[] = [], failed: { no: string; why: string }[] = [], { stampPdf } = await import('./stamp.ts'), n01 = (v: unknown, d: number) => (Number.isFinite(Number(v)) && v !== null ? Math.min(1, Math.max(0, Number(v))) : d)
       let left = 0
+      const secret = k ? await secretOf() : null, site = siteOf()
       for (const d of plan.docs as Input[]) {
         if (!d.need || (d.need === 'afd' && !plan.may)) { if (d.need) failed.push({ no: d.no, why: 'اجازهٔ درج مهر ندارید' }); continue }
         if (done.length + failed.length && Date.now() - began > 20_000) { left++; continue }
@@ -189,13 +194,20 @@ Deno.serve(async (req) => {
           const first = ((d.stamps ?? []) as Input[])[0], p0 = (d.need === 'op' && first?.place ? first.place : body.place ?? {}) as Input, place = { x: n01(p0.x, 0), y: n01(p0.y, 0), pages: p0.pages === 'first' ? 'first' as const : 'all' as const }
           const manual = d.bucket === 'eng-afd', marks = [...(manual ? [] : ['afd' as const]), ...(d.op ? ['op' as const] : [])]
           const when = d.need === 'op' && first?.on ? String(first.on) : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' })
-          const out = await stampPdf(src, marks.map((k2) => k2 === 'afd'
-            ? { k: k2, mark, title: mark === 'AFC' ? 'Approved For Construction' : 'Approved For Design', lines: [`${d.no}  Rev ${d.rev}`, `تأیید ${side}${d.by ? `: ${d.by}` : ''}`, `${jalali(when)} · ${keepTags(d.tr ?? '')}`] }
-            : { k: k2, mark: 'OPR', title: 'تأیید بهره‌بردار', lines: [`${d.no}  Rev ${d.rev}`, `${d.op.who || 'بهره‌بردار'}${d.op.ref ? ` · نامهٔ ${keepTags(d.op.ref)}` : ''}`, `${jalali(d.op.on)} · ${keepTags(d.op.code)}`] }), place,
-            { title: d.no, reason: `مهر ${mark} مدرک ${d.no} Rev ${d.rev}`, org: 'Farin', when: new Date(), keys: pdfKeys })
+          const old = (d.stamps ?? []) as Input[], picked = (body.styles as Record<string, unknown> | undefined)?.[d.id], style: Style = d.need === 'op' && isStyle(first?.style) ? first.style : isStyle(picked) ? picked : 'flower'
+          const faces: Face[] = [], kept: Input[] = []
+          for (const k2 of marks) {
+            // the approval's stamp keeps its code when the operator's is added: papers printed before still lead to it
+            const was = d.need === 'op' ? old.find((x) => x.k === k2 && x.code) : null, code = was?.code ?? `ST-${Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('')}`
+            const seed: number[] = (was?.seed ?? (secret ? await rosetteSeed(secret, `stamp|${d.no}|${d.rev}|${k2}`, 1) : Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b / 255))).map((v: number) => Math.round(v * 1000) / 1000)
+            const on = k2 === 'afd' ? when : d.op.on, who = k2 === 'afd' ? (d.by ? `${d.by}، ${side}` : side) : d.op.who || 'نمایندهٔ بهره‌بردار', ref = k2 === 'afd' ? d.tr ?? '' : d.op.ref ? `نامهٔ ${d.op.ref}` : d.op.code
+            faces.push({ k: k2, mark: k2 === 'op' ? 'OPR' : mark, title: k2 === 'op' ? 'تأیید بهره‌بردار' : mark === 'AFC' ? 'تأییدشده برای اجرا' : 'تأییدشده برای طراحی', en: k2 === 'op' ? 'Accepted by operator' : mark === 'AFC' ? 'Approved for construction' : 'Approved for design', doc: `${d.no} Rev ${d.rev}`, who, on: jalali(on), ref, url: site ? `${site}?verify=${code}` : '', seed })
+            kept.push({ k: k2, on, place, style, code, seed, who, ref })
+          }
+          const out = await stampPdf(src, faces, style, place, { title: d.no, reason: `مهر ${mark} مدرک ${d.no} Rev ${d.rev}`, org: 'Farin', when: new Date(), keys: pdfKeys })
           const safe = `${d.no}_Rev${d.rev}_${mark}`.replace(/[^\w.-]+/g, '_').slice(-100), path = `${project}/${d.id}/${Date.now()}-${safe}.pdf`
           const up = await db.storage.from('eng-afd').upload(path, out, { contentType: 'application/pdf', upsert: false }); if (up.error) throw new Error('فایل مهرشده ذخیره نشد')
-          const { error: se } = await db.rpc(own('ex_bd_stamp_store'), { p_doc: d.id, p_cycle: d.cycle, p_user: u.user.id, p_path: path, p_name: `${safe}.pdf`, p_size: out.length, p_sha: await sha256Hex(out), p_stamps: marks.map((k2) => ({ k: k2, on: k2 === 'afd' ? when : d.op.on, place })) })
+          const { error: se } = await db.rpc(own('ex_bd_stamp_store'), { p_doc: d.id, p_cycle: d.cycle, p_user: u.user.id, p_path: path, p_name: `${safe}.pdf`, p_size: out.length, p_sha: await sha256Hex(out), p_stamps: kept })
           if (se) { await db.storage.from('eng-afd').remove([path]); throw new Error(se.message) }
           done.push(d.id)
         } catch (e) { console.error('esign stamp', d.no, e instanceof Error ? e.message : e); failed.push({ no: d.no, why: e instanceof Error ? e.message : 'خطا' }) }

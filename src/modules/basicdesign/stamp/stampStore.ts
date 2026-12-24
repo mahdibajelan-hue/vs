@@ -1,7 +1,10 @@
 import { create } from 'zustand'
+import { todayTehran } from '../../../lib/today'
 import { databaseChanged, supabase } from '../../../lib/supabaseClient'
 import { demoFileUrl, useEpcStore } from '../../execution/store/useEpcStore'
-import { curStream, T } from '../words'
+import { isStyle, type Face, type Style } from '../../../../supabase/functions/esign/stampArt.ts'
+import { jalaliText } from '../../execution/lib/periods'
+import { curStream, isDetail, T } from '../words'
 
 /** what waits for the approval stamp (AFD / AFC) or the operator's stamp, as the database plans it (execution/086) */
 export interface StampDoc {
@@ -16,19 +19,30 @@ const KEY = 'bd-stamp-place'
 export const lastPlace = (): Place => { try { const p = JSON.parse(localStorage.getItem(KEY) ?? '') as Place; if (Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: p.x, y: p.y, pages: p.pages === 'first' ? 'first' : 'all' } } catch { /* first time */ } return { x: 0, y: 0, pages: 'all' } }
 const keep = (p: Place) => { try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* this visit only */ } }
 
+const STYLE = 'bd-stamp-style'
+export const lastStyle = (): Style => { try { const s = localStorage.getItem(STYLE); return isStyle(s) ? s : 'flower' } catch { return 'flower' } }
+export const STYLE_FA: Record<Style, { name: string; why: string }> = { flower: { name: 'گل و رمزینه', why: 'برای همهٔ مدارک' }, medal: { name: 'مدال گرد', why: 'گزارش‌ها و مشخصات فنی' }, band: { name: 'نوار اسکناسی', why: 'کنار جدول عنوان نقشه' } }
+/** the stamp before it is made: the threads of the rosette and the code come from the server's key, at the moment of stamping */
+export function faceOf(d: StampDoc, k: 'afd' | 'op'): Face {
+  const detail = isDetail(), side = detail ? 'مشاور نظارت' : 'کارفرما', seed = Array.from({ length: 8 }, (_, i) => { let h = 7 + i * 131; for (const c of `${d.no}|${d.rev}|${k}`) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 997) / 996 }), url = `${location.origin}${import.meta.env.BASE_URL ?? '/'}?verify=ST-XXXXXXXXXX`
+  return k === 'op' ? { k, mark: 'OPR', title: 'تأیید بهره‌بردار', en: 'Accepted by operator', doc: `${d.no} Rev ${d.rev}`, who: d.op?.who || 'نمایندهٔ بهره‌بردار', on: d.op ? jalaliText(d.op.on) : '', ref: d.op?.ref ? `نامهٔ ${d.op.ref}` : d.op?.code ?? '', url, seed }
+    : { k, mark: detail ? 'AFC' : 'AFD', title: detail ? 'تأییدشده برای اجرا' : 'تأییدشده برای طراحی', en: detail ? 'Approved for construction' : 'Approved for design', doc: `${d.no} Rev ${d.rev}`, who: d.by ? `${d.by}، ${side}` : side, on: jalaliText(todayTehran()), ref: d.tr ?? '', url, seed }
+}
+
 export async function stampPlan(projectId: string, docs: string[] | null): Promise<StampPlan | string> {
   const { data, error } = await supabase.rpc(T('ex_bd_stamp_plan'), { p_project: projectId, p_docs: docs })
   return error ? (/does not exist|schema cache|could not find/i.test(error.message) ? 'درج الکترونیک مهر هنوز روی این سرور فعال نشده است؛ به‌روزرسانی پایگاه داده را اجرا کنید.' : /not_allowed/.test(error.message) ? 'برای این کار دسترسی ندارید.' : error.message) : data as StampPlan
 }
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s) }
 /** the server stamps the files, a few at a time; `tell` hears how many are done */
-export async function putStamps(projectId: string, docs: StampDoc[], place: Place | null, tell?: (done: number) => void): Promise<StampResult | string> {
+export async function putStamps(projectId: string, docs: StampDoc[], place: Place | null, tell?: (done: number) => void, styles?: Record<string, Style>): Promise<StampResult | string> {
   const out: StampResult = { done: [], failed: [] }; let rest = docs.map((d) => d.id)
   if (place) keep(place)
+  if (styles) { const s = Object.values(styles)[0]; try { if (s) localStorage.setItem(STYLE, s) } catch { /* this visit only */ } }
   const demo: Record<string, string> = {} // the sample files of the demo project are shipped with the application, the server does not have them
   for (const d of docs) if (d.path.startsWith('demo/')) { try { const r = await fetch(demoFileUrl(d.path)); if (r.ok) demo[d.id] = b64(new Uint8Array(await r.arrayBuffer())) } catch { /* said by the server */ } }
   while (rest.length) {
-    const now = rest.slice(0, 20), { data, error } = await supabase.functions.invoke('esign', { body: { action: 'stamp', stream: curStream(), projectId, docs: now, place, files: Object.fromEntries(now.filter((x) => demo[x]).map((x) => [x, demo[x]])) } })
+    const now = rest.slice(0, 20), { data, error } = await supabase.functions.invoke('esign', { body: { action: 'stamp', stream: curStream(), projectId, docs: now, place, styles, site: `${location.origin}${import.meta.env.BASE_URL ?? '/'}`, files: Object.fromEntries(now.filter((x) => demo[x]).map((x) => [x, demo[x]])) } })
     if (error) { let m = error.message; try { m = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error ?? m } catch { /* keep */ } return out.done.length ? { ...out, failed: [...out.failed, { no: '', why: m }] } : m }
     const r = data as StampResult & { left: number }; databaseChanged()
     out.done.push(...r.done); out.failed.push(...r.failed); tell?.(out.done.length)
