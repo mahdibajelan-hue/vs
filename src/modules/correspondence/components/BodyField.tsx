@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, CheckCheck, Loader2, Languages, Mic, Reply, Sparkles, SpellCheck, Square, Undo2, X } from 'lucide-react'
+import { Check, CheckCheck, Loader2, Languages, MessageSquareText, Mic, Reply, Sparkles, SpellCheck, Square, Undo2, X } from 'lucide-react'
+import { PHRASES } from '../lib/phrases'
 import { useSpeech } from '../../missions/components/useSpeech'
 import { useCorStore } from '../store/useCorStore'
-import { askEditor, services, TONES, type Tone } from '../lib/corAi'
-import { advice, apply, factGap, holds, insert, KIND_FA, rules, safeChanges, tidy, touched, type Around, type Change } from '../lib/proof'
+import { askEditor, learn, lessons, services, TONES, type Tone } from '../lib/corAi'
+import { advice, apply, factGap, holds, insert, KIND_FA, NO_LESSONS, rules, safeChanges, tidy, touched, type Around, type Change } from '../lib/proof'
 
 const fa = (n: number) => n.toLocaleString('fa-IR')
 interface Draft { kind: 'rewrite' | 'reply'; of: string; text: string; open: string[]; lost: string[]; added: string[] }
@@ -23,6 +24,9 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
   const [rev, setRev] = useState<Review | null>(null)
   const [draft, setDraft] = useState<Draft | 'loading' | 'failed' | null>(null), [tone, setTone] = useState<Tone>('polite'), last = useRef<'rewrite' | 'reply'>('rewrite')
   const [plan, setPlan] = useState<{ points: string; /** the text of the received letter; null: not read yet */ incoming: string | null } | null>(null)
+  const [known, setKnown] = useState(NO_LESSONS), [ready, setReady] = useState(false)
+  const forLetter = !!check
+  useEffect(() => { let on = true; if (forLetter) void lessons().then((x) => { if (on) setKnown(x) }); return () => { on = false } }, [forLetter])
   const terms = useCorStore((s) => s.terms) ?? [], openLetter = useCorStore((s) => s.open)
   useEffect(() => { alive.current = true; void services().then((s) => alive.current && setSvc(s)); return () => { alive.current = false } }, [])
 
@@ -48,7 +52,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
     if (!check) return
     const n = ++run.current, was = now.current, clean = tidy(was)
     write(clean); setDraft(null)
-    const own = rules(clean, terms), base = { auto: touched(was, clean), changes: own, tips: advice(clean, check.around) }
+    const own = rules(clean, terms, known), base = { auto: touched(was, clean), changes: own, tips: advice(clean, check.around) }
     setRev({ ...base, loading: ai, asked: 'no' })
     if (!ai) return
     const r = await askEditor<{ changes: unknown; advice: string[] }>('proof', check.projectId, { subject: check.subject, body: clean, terms })
@@ -77,7 +81,10 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
   }
   // what the person has changed by hand in the meantime is no longer proposed
   const open = useMemo(() => rev?.changes.filter((c) => holds(value, c)) ?? [], [rev, value])
-  const drop = (c: Change) => setRev((r) => r && { ...r, changes: r.changes.filter((x) => x !== c) })
+  const lesson = (list: Change[], ok: boolean) => learn(list.filter((c) => c.kind !== 'term').map((c) => ({ w: c.from, g: c.to, ok })))
+  /** a ready sentence, on a line of its own where the cursor stands */
+  const place = (t: string) => { const b = box.current, i = seen.current && b ? b.selectionStart : now.current.length, before = now.current.slice(0, i).replace(/[ \t]+$/, ''), after = now.current.slice(i).replace(/^[ \t]+/, ''), head = before + (before && !before.endsWith('\n') ? '\n' : '') + t; write(head + (after && !after.startsWith('\n') ? '\n' : '') + after); at.current = head.length }
+  const drop = (c: Change) => { lesson([c], false); setRev((r) => r && { ...r, changes: r.changes.filter((x) => x !== c) }) }
   const gap = draft && typeof draft === 'object' ? draft : null
   const busy = rev?.loading || draft === 'loading'
 
@@ -92,6 +99,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
             {listening ? <Square size={13} aria-hidden /> : mic.state === 'transcribing' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Mic size={14} aria-hidden />}{listening ? 'پایان گفتار' : mic.state === 'transcribing' ? 'در حال نوشتن…' : 'تایپ صوتی'}
           </button>
           {check && <button type="button" disabled={!value.trim() || busy || listening} onClick={() => void review()}>{rev?.loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <SpellCheck size={14} aria-hidden />}بررسی نگارش</button>}
+          {check && <button type="button" aria-expanded={ready} disabled={listening} onClick={() => setReady((x) => !x)}><MessageSquareText size={14} aria-hidden />جمله‌های آماده</button>}
           {ai && <button type="button" disabled={!value.trim() || busy || listening} onClick={() => void compose('rewrite', tone)}>{draft === 'loading' && last.current === 'rewrite' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />}بازنویسی رسمی</button>}
           {ai && answers && <button type="button" aria-expanded={!!plan} disabled={busy || listening} onClick={() => (plan ? setPlan(null) : void planReply())}><Reply size={14} aria-hidden />پیش‌نویس پاسخ</button>}
           {ai && <button type="button" disabled={!value.trim() || listening} onClick={check?.onEnglish}><Languages size={14} aria-hidden />نسخهٔ انگلیسی</button>}
@@ -101,11 +109,15 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
       </div>
       {help && <div className="cor-note cor-guide">
         <p>مکان‌نما را هر جای متن بگذارید و «تایپ صوتی» را بزنید؛ گفته‌ها همان‌جا نوشته می‌شود. برای نشانه‌ها بگویید: «ویرگول»، «نقطه» (در پایان جمله)، «نقطه سر خط»، «پاراگراف جدید»، «علامت سؤال»، «پرانتز باز»، «پرانتز بسته».</p>
-        <p>صدا را سرویس گفتارِ مرورگر (گوگل، اپل یا مایکروسافت) به متن تبدیل می‌کند.{check && svc.editor && ' «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس هوش مصنوعی سامانه می‌فرستند؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌کدام انجام نمی‌شود.</p>
+        <p>صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.{check && svc.editor && ' «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
       </div>}
-      {secret ? <span className="im-helper">نامه محرمانه است: صدا و متن آن بیرون فرستاده نمی‌شود{check && ' و بررسی نگارش فقط با قواعد داخلی سامانه است'}.</span> : !mic.supported && <span className="im-helper">{mic.unsupportedReason}</span>}
+      {secret ? <span className="im-helper">نامه محرمانه است: صدا و متن آن بیرون فرستاده نمی‌شود.</span> : !mic.supported && <span className="im-helper">{mic.unsupportedReason}</span>}
       {mic.error && <span className="im-err" role="alert">{mic.error}</span>}
       {children && <span className="im-helper">{children}</span>}
+
+      {ready && <section className="cor-rev" aria-label="جمله‌های آماده"><header><b>جمله‌های آماده</b><button type="button" className="cor-x" aria-label="بستن جمله‌های آماده" onClick={() => setReady(false)}><X size={15} aria-hidden /></button></header>
+        <p className="im-helper">جمله در جای مکان‌نما نوشته می‌شود؛ جای «…» را خودتان پر کنید.</p>
+        <div className="cor-ready">{known.phrases.length > 0 && <div><b>پرکاربرد در نامه‌های شما</b>{known.phrases.slice(0, 8).map((x) => <button key={x.text} type="button" onClick={() => place(x.text)}>{x.text}</button>)}</div>}{PHRASES.map(([k, list]) => <details key={k}><summary>{k}</summary><div>{list.map((t) => <button key={t} type="button" onClick={() => place(t)}>{t}</button>)}</div></details>)}</div></section>}
 
       {plan && answers && <section className="cor-rev" aria-label="پیش‌نویس پاسخ">
         <header><b>پاسخ به «{answers.subject}»</b><button type="button" className="cor-x" aria-label="بستن پیش‌نویس پاسخ" onClick={() => setPlan(null)}><X size={15} aria-hidden /></button></header>
@@ -116,19 +128,19 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
 
       {rev && <section className="cor-rev" aria-label="نتیجهٔ بررسی نگارش">
         <header><b>{rev.loading ? 'در حال خواندن جمله‌ها…' : open.length ? `${fa(open.length)} پیشنهاد` : 'پیشنهاد دیگری نیست'}</b>
-          {open.length > 1 && !rev.loading && <button type="button" className="im-btn" onClick={() => write(open.reduce((t, c) => (holds(t, c) ? apply(t, c) : t), now.current))}><CheckCheck size={14} aria-hidden /> پذیرش همه</button>}
+          {open.length > 1 && !rev.loading && <button type="button" className="im-btn" onClick={() => { lesson(open, true); write(open.reduce((t, c) => (holds(t, c) ? apply(t, c) : t), now.current)) }}><CheckCheck size={14} aria-hidden /> پذیرش همه</button>}
           <button type="button" className="cor-x" aria-label="بستن نتیجهٔ بررسی" onClick={() => { run.current++; setRev(null) }}><X size={15} aria-hidden /></button></header>
         {rev.auto > 0 && <p className="cor-auto"><Check size={13} aria-hidden /> فاصله‌ها، نیم‌فاصله‌ها و حروف در {fa(rev.auto)} جا خودکار مرتب شد.</p>}
         {open.length > 0 && <ul>{open.map((c) => <li key={c.from}>
           <div><del>{c.from}</del><ins>{c.to}</ins><small><em>{KIND_FA[c.kind]}</em>{c.why}</small></div>
-          <span><button type="button" className="cor-yes" onClick={() => write(apply(now.current, c))}><Check size={14} aria-hidden /> بپذیر</button><button type="button" onClick={() => drop(c)}>نه</button></span></li>)}</ul>}
+          <span><button type="button" className="cor-yes" onClick={() => { lesson([c], true); write(apply(now.current, c)) }}><Check size={14} aria-hidden /> بپذیر</button><button type="button" onClick={() => drop(c)}>نه</button></span></li>)}</ul>}
         {rev.tips.length > 0 && <div className="cor-tips"><b>پیش از امضا ببینید</b><ul>{rev.tips.map((t) => <li key={t}>{t}</li>)}</ul></div>}
-        {!rev.loading && rev.asked !== 'yes' && <p className="im-helper">{rev.asked === 'failed' ? 'ویراستار هوشمند پاسخ نداد؛ این نتیجه فقط از قواعد داخلی است. دوباره «بررسی نگارش» را بزنید.' : secret ? '' : 'ترتیب فعل و فاعل و روانی جمله را ویراستار هوشمند می‌سنجد که روی این سرور روشن نیست؛ این نتیجه از قواعد داخلی است.'}</p>}
+        {rev.asked === 'failed' && <p className="im-helper">بررسی جمله‌ها کامل نشد؛ دوباره «بررسی نگارش» را بزنید.</p>}
       </section>}
 
       {draft && <section className="cor-rev" aria-label="متن پیشنهادی نامه">
         <header><b>{draft === 'loading' ? 'در حال نوشتن…' : draft === 'failed' ? 'نوشتن انجام نشد' : 'متن پیشنهادی'}</b><button type="button" className="cor-x" aria-label="بستن متن پیشنهادی" onClick={() => { run.current++; setDraft(null) }}><X size={15} aria-hidden /></button></header>
-        {draft === 'failed' && <p className="im-helper">ویراستار هوشمند پاسخ نداد. کمی بعد دوباره امتحان کنید؛ متن شما دست نخورده است.</p>}
+        {draft === 'failed' && <p className="im-helper">کمی بعد دوباره امتحان کنید؛ متن شما دست نخورده است.</p>}
         {typeof draft === 'object' && gap && <>
           <Tones value={tone} onPick={(t) => void compose(draft.kind, t)} />
           <div className="cor-redo">{draft.text}</div>

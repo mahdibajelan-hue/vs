@@ -49,7 +49,7 @@ export const PRIORITY_META: Record<CompDevelopmentPriority, { label: string; col
 
 export const ACTION_SOURCE_LABEL_FA: Record<CompDevelopmentActionSource, string> = {
   GAP_ENGINE: 'پیشنهاد موتور شکاف',
-  AI: 'پیشنهاد هوش مصنوعی',
+  AI: 'پیشنهاد خودکار',
   MANUAL: 'افزوده دستی',
 }
 

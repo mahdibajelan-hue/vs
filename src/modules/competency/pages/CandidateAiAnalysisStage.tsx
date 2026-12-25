@@ -98,14 +98,14 @@ export function CandidateAiAnalysisStage({ assessment, nav, onExitToHub }: Candi
     <CompetencySidebarShell
       active="aiAnalysis"
       nav={nav}
-      title={`تحلیل جامع هوش مصنوعی — ${assessment.candidateName}`}
+      title={`تحلیل جامع خودکار — ${assessment.candidateName}`}
       stageStrip={stageStrip} assessment={assessment}
       onExitToHub={onExitToHub}
     >
       <div className="glass-panel rounded-2xl border border-indigo-400/20 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-bold">
-            <Brain size={16} className="text-indigo-300" /> تحلیل جامع هوش مصنوعی
+            <Brain size={16} className="text-indigo-300" /> تحلیل جامع خودکار
           </p>
           <button
             onClick={handleGenerate}

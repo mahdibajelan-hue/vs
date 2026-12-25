@@ -34,7 +34,7 @@ const NAV: { id: ExTab; label: string; icon: LucideIcon; color: string; subs?: S
   { id: 'progress', label: 'پیشرفت فیزیکی', icon: TrendingUp, color: '#14b8a6' },
   { id: 'outlook', label: 'پیش‌بینی اتمام پروژه', icon: Hourglass, color: '#a855f7', subs: [{ id: 'dash', label: 'داشبورد اتمام' }, { id: 'acts', label: 'فعالیت‌ها و کارکرد آتی' }, { id: 'crew', label: 'بهره‌وری اکیپ‌ها' }, { id: 'civil', label: 'ماشین‌آلات سیویل' }, { id: 'setup', label: 'تعاریف و تنظیمات' }, { id: 'guide', label: 'راهنما' }] },
   { id: 'plan', label: 'برنامهٔ کوتاه‌مدت و آمادگی', icon: CalendarRange, color: '#0ea5e9', subs: [{ id: 'lookahead', label: 'برنامهٔ سه‌هفته‌ای' }, { id: 'readiness', label: 'آمادگی فعالیت‌ها' }, { id: 'import', label: 'ورود برنامه از اکسل' }] },
-  { id: 'assistant', label: 'دستیار هوشمند', icon: Bot, color: '#ec4899' },
+  { id: 'assistant', label: 'دستیار', icon: Bot, color: '#ec4899' },
   { id: 'reports', label: 'گزارش‌های دوره‌ای', icon: FileBarChart2, color: '#94a3b8', subs: [{ id: 'builder', label: 'گزارش‌ساز و صدور رسمی' }, { id: 'mgmt', label: 'گزارش مدیریتی (هفتگی / ماهانه)' }, { id: 'contract', label: 'صورت‌وضعیت پیمان (۳ ستونی)' }, { id: 'statement', label: 'صورت‌وضعیت کارکرد' }, { id: 'ledger', label: 'مغایرت اجرایی و صورت‌وضعیت' }, { id: 'personnel', label: 'جوشکاران و عایق‌کاران' }, { id: 'mrs', label: 'لوله‌های ورودی (MRS)' }, { id: 'archive', label: 'بایگانی فرم‌های فنی' }, { id: 'delays', label: 'تأخیرات و کلیم' }] },
   { id: 'photos', label: 'عکس‌های کارگاه', icon: Camera, color: '#0891b2' },
   { id: 'gaps', label: 'کامل‌بودن و کسری', icon: AlertTriangle, color: '#ef4444' },

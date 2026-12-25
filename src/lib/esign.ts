@@ -105,6 +105,8 @@ export const docHolders = (id: string) => rpc<Holders>('esg_doc_holders', { p_do
 export const copyTold = (id: string) => rpc<void>('esg_copy_told', { p_copy: id })
 /** «پروندهٔ اختلاف»: a ZIP an outside expert can check without Farin */
 export const dossier = (documentId: string) => file({ action: 'dossier', documentId })
+/** «گواهی ابلاغ» of a letter: the record of its delivery as a sealed PDF */
+export const letterCertificate = (letterId: string) => file({ action: 'cor_receipt', letterId })
 export interface LabAnswer { found: boolean; title?: string; status?: DocStatus; current_version?: number; copy?: { no: number; name: string; org: string; at: string; purpose: string } | null; bits: number[]; grains: string; record_ok: boolean | null }
 export const lab = (code: string, version: number, copy: number, record: string | null) => call({ action: 'lab', code, version, copy, record }) as unknown as Promise<LabAnswer>
 export const noteForged = (code: string) => rpc<void>('esg_note_forged', { p_code: code })

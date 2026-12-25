@@ -225,7 +225,7 @@ export function ReportPaper({
       </section>
 
       <footer className="ms-paper-foot">
-        نسخه {faNum(report?.version ?? 1)} · امتیاز کیفیت گزارش: {mission.qualityScore != null ? faNum(Math.round(mission.qualityScore)) : '—'} از ۱۰۰ · تهیه‌شده با دستیار گزارش‌گیری ({c.generatedBy === 'rules' ? 'موتور قواعد' : 'هوش مصنوعی'}) و تأییدشده توسط بازدیدکننده · {mission.code}
+        نسخه {faNum(report?.version ?? 1)} · امتیاز کیفیت گزارش: {mission.qualityScore != null ? faNum(Math.round(mission.qualityScore)) : '—'} از ۱۰۰ · تهیه‌شده با دستیار گزارش‌گیری و تأییدشده توسط بازدیدکننده · {mission.code}
       </footer>
     </article>
   )

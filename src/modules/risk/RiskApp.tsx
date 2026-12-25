@@ -50,7 +50,7 @@ const NAV: { id: RiskTab; label: string; icon: LucideIcon; color: string; help: 
   { id: 'monitoring', label: 'پایش و اثربخشی', icon: Activity, color: '#8b5cf6', help: 'monitoring' },
   { id: 'dashboard', label: 'داشبورد', icon: Gauge, color: '#6366f1', help: 'dashboard' },
   { id: 'portfolio', label: 'هوش پورتفولیو', icon: Network, color: '#14b8a6', help: 'portfolio' },
-  { id: 'assistant', label: 'دستیار هوشمند', icon: Bot, color: '#a78bfa', help: 'assistant' },
+  { id: 'assistant', label: 'دستیار', icon: Bot, color: '#a78bfa', help: 'assistant' },
   { id: 'integration', label: 'یکپارچگی', icon: ArrowLeftRight, color: '#f43f5e', help: 'integration' },
   { id: 'kpi', label: 'شاخص‌ها', icon: Layers, color: '#eab308', help: 'kpi' },
   { id: 'reports', label: 'گزارش‌ها', icon: FileBarChart, color: '#0891b2', help: 'reports' },

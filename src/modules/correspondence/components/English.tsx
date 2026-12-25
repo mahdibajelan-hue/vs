@@ -29,7 +29,7 @@ export function English({ projectId, subject, to, body, layout, onAttach, onClos
   return (
     <section className="cor-rev" aria-label="نسخهٔ انگلیسی نامه">
       <header><b>{x === 'loading' ? 'در حال ترجمه…' : x === 'failed' ? 'ترجمه انجام نشد' : 'نسخهٔ انگلیسی'}</b>{x === 'loading' && <Loader2 size={15} className="animate-spin" aria-hidden />}{(x === 'failed' || (ready && old)) && <button type="button" className="im-btn im-btn-sm" onClick={() => setN(n + 1)}>{ready ? 'ترجمهٔ متن تازه' : 'تلاش دوباره'}</button>}<button type="button" className="cor-x" aria-label="بستن نسخهٔ انگلیسی" onClick={onClose}><X size={15} aria-hidden /></button></header>
-      {x === 'failed' && <p className="im-helper">سرویس هوش مصنوعی پاسخ نداد؛ کمی بعد دوباره امتحان کنید.</p>}
+      {x === 'failed' && <p className="im-helper">کمی بعد دوباره امتحان کنید.</p>}
       {ready && <>
         <div className="im-field"><label htmlFor="en-t">گیرنده</label><textarea id="en-t" dir="ltr" rows={2} value={ready.to} onChange={(e) => edit({ to: e.target.value })} /></div>
         <div className="im-field"><label htmlFor="en-s">موضوع</label><input id="en-s" dir="ltr" value={ready.subject} onChange={(e) => edit({ subject: e.target.value })} /></div>

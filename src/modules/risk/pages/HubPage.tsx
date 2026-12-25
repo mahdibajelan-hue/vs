@@ -53,7 +53,7 @@ export function HubPage({ onGo }: { onGo: (tab: RiskTab) => void }) {
     { tab: 'integration', en: 'Risk–Issue Integration', fa: 'یکپارچگی با مدیریت موانع و اقدامات', desc: 'ارتباط دوطرفه با Issue Management، مأموریت و سامانه‌های شرکت', icon: ArrowLeftRight, color: '#f43f5e', stat: { n: s.pending, label: 'پیشنهاد منتظر' } },
   ]
   const more: TileDef[] = [
-    { tab: 'assistant', en: 'AI Risk Assistant', fa: 'دستیار هوشمند', desc: 'پرسش، استخراج و پیشنهاد', icon: Bot, color: '#a78bfa' },
+    { tab: 'assistant', en: 'Risk Assistant', fa: 'دستیار', desc: 'پرسش، استخراج و پیشنهاد', icon: Bot, color: '#a78bfa' },
     { tab: 'dashboard', en: 'Control Tower', fa: 'داشبوردها', desc: 'مدیر پروژه، طرح، مدیریت ارشد', icon: Gauge, color: '#6366f1' },
     { tab: 'kpi', en: 'KPIs', fa: 'شاخص‌های عملکرد', desc: 'سیزده شاخص با فرمول', icon: Layers, color: '#eab308' },
     { tab: 'reports', en: 'Reports', fa: 'گزارش‌ها', desc: 'Excel، چاپ و Drill-down', icon: FileBarChart, color: '#0891b2' },

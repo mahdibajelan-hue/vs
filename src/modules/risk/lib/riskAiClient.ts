@@ -32,7 +32,7 @@ export async function askRisks(question: string, ctx: QueryCtx): Promise<AskResu
     const byCode = new Map(ctx.risks.map((r) => [r.code, r.id]))
     return { ids: ai.codes.map((c) => byCode.get(c)).filter(Boolean) as string[], explanation: local.explanation, understood: true, source: 'ai', answer: ai.answer, confidence: ai.confidence, limitations: ai.limitations }
   }
-  return { ...local, source: 'rules', limitations: local.understood ? [] : ['پرسش به‌صورت جستجوی متنی خوانده شد؛ برای پاسخ تحلیلی، سرویس هوش مصنوعی باید فعال باشد.'] }
+  return { ...local, source: 'rules', limitations: local.understood ? [] : ['پرسش به‌صورت جستجوی متنی خوانده شد؛ برای نتیجهٔ بهتر آن را کوتاه‌تر و مشخص‌تر بنویسید.'] }
 }
 
 export async function summarize(risks: RmRisk[], states: Map<string, RiskState>, actions: RmRiskAction[], title: string): Promise<ProjectSummary & { source: 'ai' | 'rules'; aiText?: string }> {

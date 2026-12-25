@@ -66,7 +66,7 @@ const SECTION_TITLE: Record<Stage, string> = {
   mcq: 'آزمون تستی آنلاین',
   questions: 'ارزیابی فنی تخصصی',
   results: 'نتیجه',
-  aiAnalysis: 'تحلیل جامع هوش مصنوعی',
+  aiAnalysis: 'تحلیل جامع خودکار',
   idp: 'برنامه توسعه فردی',
 }
 

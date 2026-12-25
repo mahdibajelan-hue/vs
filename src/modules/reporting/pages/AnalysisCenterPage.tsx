@@ -157,9 +157,6 @@ function Warnings({ list }: { list: ProjectFacts[] }) {
         <Panel title={WARNING_KIND_FA.statistical} sub={`${fa(group('statistical').length)} هشدار · از ادامهٔ روند ثبت‌شده`} help="برازش خطی کمترین مربعات روی نقاط ماهانهٔ ثبت‌شده. با کمتر از حداقل نقاط (تنظیمات) صادر نمی‌شود؛ با ۶ نقطه یا بیشتر اطمینان متوسط، کمتر از آن پایین. اطمینان بالا هرگز داده نمی‌شود.">
           <div className="rpx-items">{group('statistical').length ? group('statistical').map(card) : <p className="rpx-empty">روندی با دادهٔ کافی برای هشدار آماری نیست.</p>}</div>
         </Panel>
-        <Panel title="پیش‌بینی هوش مصنوعی" sub="غیرفعال">
-          <p className="rpx-note">پیش‌بینی مبتنی بر یادگیری ماشین فعال نیست: تاریخچهٔ پروژه‌های تکمیل‌شده برای آموزش و سنجش اعتبار چنین مدلی در سامانه وجود ندارد. تا آن زمان فقط هشدار قاعده‌محور و آماری با روش اعلام‌شده صادر می‌شود.</p>
-        </Panel>
       </div>
     </div>
   )

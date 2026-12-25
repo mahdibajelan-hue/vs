@@ -31,13 +31,13 @@ function Chat({ all, onOpen }: { all: ProjectFacts[]; onOpen: (view: View, proje
     const items = turns[i].a.lines.map((l) => ({ id: l.id, text: [l.text, ...l.evidence].join(' — ') }))
     const { data, error } = await supabase.functions.invoke('rp-narrate', { body: { items } })
     setBusy(null)
-    setTurns((x) => x.map((t, k) => (k !== i ? t : { ...t, ai: error || !data?.available ? { error: error ? 'سرویس در دسترس نیست' : 'سرویس هوش مصنوعی پیکربندی نشده است' } : { sentences: data.sentences ?? [], rejected: data.rejected ?? 0 } })))
+    setTurns((x) => x.map((t, k) => (k !== i ? t : { ...t, ai: error || !data?.available ? { error: error ? 'سرویس در دسترس نیست' : 'بازنویسی اکنون در دسترس نیست' } : { sentences: data.sentences ?? [], rejected: data.rejected ?? 0 } })))
   }
 
   return (
     <>
-      <Panel title={<><Bot size={15} /> دستیار هوشمند مدیریتی</>} sub="پرسش خود را به فارسی بنویسید. پاسخ از داده‌های پروژه‌هایی ساخته می‌شود که شما اجازهٔ دیدنشان را دارید."
-        help="دستیار منظور پرسش و محدودهٔ آن (نام پروژه، طرح، پورتفولیو، واژه‌های منطقه‌ای یا «همین پروژه‌ها») را تشخیص می‌دهد، عددها را با همان موتور «مرکز تحلیل» محاسبه می‌کند و برای هر سطر شواهد می‌آورد. مدل زبانی هیچ عددی تولید نمی‌کند؛ فقط اگر «بازنویسی روان» را بزنید، متن پاسخ را با کنترل عدد و ارجاع بازنویسی می‌کند."
+      <Panel title={<><Bot size={15} /> دستیار مدیریتی</>} sub="پرسش خود را به فارسی بنویسید. پاسخ از داده‌های پروژه‌هایی ساخته می‌شود که شما اجازهٔ دیدنشان را دارید."
+        help="دستیار منظور پرسش و محدودهٔ آن (نام پروژه، طرح، پورتفولیو، واژه‌های منطقه‌ای یا «همین پروژه‌ها») را تشخیص می‌دهد، عددها را با همان موتور «مرکز تحلیل» محاسبه می‌کند و برای هر سطر شواهد می‌آورد. «بازنویسی روان» فقط جمله‌بندی پاسخ را با کنترل عدد و ارجاع بهتر می‌کند و هیچ عددی تولید نمی‌کند."
         actions={<Freshness />}>
         <div className="rpx-bar">{EXAMPLES.map((e) => <button key={e} className="rpx-chip" onClick={() => ask(e)}>{e}</button>)}</div>
       </Panel>
@@ -68,7 +68,7 @@ function Chat({ all, onOpen }: { all: ProjectFacts[]; onOpen: (view: View, proje
               <div className="rpx-actions-row">
                 {t.a.links.map((l) => <button key={l.label} className="rpx-btn" onClick={() => onOpen(l.view, l.projectId)}>{l.label}</button>)}
                 {t.a.lines.length > 1 && !t.ai && <button className="rpx-btn" disabled={busy === i} onClick={() => rephrase(i)}>{busy === i ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} بازنویسی روان</button>}
-                <Help>«بازنویسی روان» فقط متن همین پاسخ را به سرویس هوش مصنوعی می‌فرستد (نه رکوردهای پروژه). جمله‌ای که عدد تازه یا ارجاع نامعتبر داشته باشد حذف می‌شود.</Help>
+                <Help>«بازنویسی روان» فقط متن همین پاسخ را به سرویس پردازش متن می‌فرستد (نه رکوردهای پروژه). جمله‌ای که عدد تازه یا ارجاع نامعتبر داشته باشد حذف می‌شود.</Help>
               </div>
             </div>
           </div>

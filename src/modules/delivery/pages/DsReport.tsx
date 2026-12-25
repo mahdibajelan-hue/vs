@@ -36,8 +36,8 @@ export function DsReport({ r, answers, meta, version, canNarrate, busy, onNarrat
           <section key={s.n}>
             <h3><span>{fa(s.n)}</span>{s.title}</h3>
             {s.n === 1 && narrative && narrative.sentences.length > 0 && (
-              <aside className="ds-ai" aria-label="متن دستیار هوشمند">
-                <h4><Sparkles size={13} aria-hidden />بازنویسی دستیار هوشمند</h4>
+              <aside className="ds-ai" aria-label="متن دستیار">
+                <h4><Sparkles size={13} aria-hidden />بازنویسی دستیار</h4>
                 <p className="ds-muted">فقط یافته‌های موتور را بازنویسی می‌کند؛ هر جمله به شناسهٔ یافته ارجاع دارد و جمله‌های بدون پشتوانه کنار گذاشته شده‌اند ({fa(narrative.rejected)}).</p>
                 {narrative.sentences.map((x, i) => <p key={i}>{x.text} <small>[{x.refs.join('، ')}]</small></p>)}
               </aside>
@@ -46,7 +46,7 @@ export function DsReport({ r, answers, meta, version, canNarrate, busy, onNarrat
           </section>
         ))}
       </article>
-      <p className="ds-muted">شناسه‌های یافته که دستیار هوشمند می‌تواند به آن‌ها ارجاع دهد: {narrativeItems(r).map((x) => x.id).join('، ')}.</p>
+      <p className="ds-muted">شناسه‌های یافته که دستیار می‌تواند به آن‌ها ارجاع دهد: {narrativeItems(r).map((x) => x.id).join('، ')}.</p>
     </div>
   )
 }

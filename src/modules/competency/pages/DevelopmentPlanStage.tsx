@@ -125,7 +125,7 @@ export function DevelopmentPlanStage({ assessment, nav, onExitToHub, canManage, 
     setSeedMessage(
       added === 0
         ? 'اقدام جدیدی لازم نبود — برای همه شکاف‌ها و شایستگی‌های فاقد شواهد از قبل اقدام ثبت شده است.'
-        : `${added.toLocaleString('fa-IR')} اقدام افزوده شد: ${result.gapActions.toLocaleString('fa-IR')} اقدام توسعه برای شکاف‌ها، ${result.evidenceActions.toLocaleString('fa-IR')} ارزیابی تکمیلی و ${result.aiActions.toLocaleString('fa-IR')} پیشنهاد هوش مصنوعی.`,
+        : `${added.toLocaleString('fa-IR')} اقدام افزوده شد: ${result.gapActions.toLocaleString('fa-IR')} اقدام توسعه برای شکاف‌ها، ${result.evidenceActions.toLocaleString('fa-IR')} ارزیابی تکمیلی و ${result.aiActions.toLocaleString('fa-IR')} پیشنهاد خودکار.`,
     )
   }
 

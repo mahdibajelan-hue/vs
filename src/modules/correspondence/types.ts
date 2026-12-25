@@ -17,10 +17,12 @@ export interface CorLetter {
   returnNote: string; voidReason: string; createdBy: string | null; createdAt: string; issuedAt: string | null
 }
 /** what only an opened letter needs */
-export interface LetterText { cc: string; body: string; attachNote: string; attachments: CorFile[]; templateId: string | null; code: string; checkCode: string; layout: Layout | null }
-export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'toName' | 'toTitle' | 'toOrg' | 'fromName' | 'fromTitle' | 'fromOrg' | 'subject' | 'signerId' | 'secret' | 'urgent' | 'replyBy' | 'replyTo' | 'follows' | 'theirNo' | 'theirDate' | 'filePath'> & Pick<LetterText, 'cc' | 'body' | 'attachNote' | 'attachments' | 'templateId'>
+export interface LetterText { cc: string; body: string; attachNote: string; attachments: CorFile[]; templateId: string | null; code: string; checkCode: string; layout: Layout | null; /** the addressees who have an account here */ toUsers?: string[] }
+export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'toName' | 'toTitle' | 'toOrg' | 'fromName' | 'fromTitle' | 'fromOrg' | 'subject' | 'signerId' | 'secret' | 'urgent' | 'replyBy' | 'replyTo' | 'follows' | 'theirNo' | 'theirDate' | 'filePath'> & Pick<LetterText, 'cc' | 'body' | 'attachNote' | 'attachments' | 'templateId' | 'toUsers'>
 
-export interface CorReferral { id: string; letterId: string; fromUser: string | null; toUser: string; purpose: RefPurpose; note: string; due: string | null; seenAt: string | null; doneAt: string | null; answer: string; createdAt: string }
+/** one entry of the record of a letter's delivery: written by the server, never changed */
+export interface Receipt { id: number; kind: 'issued' | 'registered' | 'delivered' | 'opened' | 'file' | 'ack' | 'proof'; userId: string | null; name: string; title: string; at: string; eventId: number; detail: { formal?: boolean; due?: string; method?: string; note?: string; name?: string; way?: string; to?: string; no?: string; on?: string; file?: string } }
+export interface CorReferral { formal?: boolean;  id: string; letterId: string; fromUser: string | null; toUser: string; purpose: RefPurpose; note: string; due: string | null; seenAt: string | null; doneAt: string | null; answer: string; createdAt: string }
 export interface CorEvent { id: number; at: string; byUser: string | null; step: string; note: string }
 export interface CorPerson { id: string; projectId: string | null; userId: string; canWrite: boolean; canSign: boolean; canManage: boolean; seesSecret: boolean; signTitle: string }
 export interface CorSettings { pattern: string; digits: number; outMark: string; inMark: string }

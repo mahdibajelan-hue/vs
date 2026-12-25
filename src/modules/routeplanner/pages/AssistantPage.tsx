@@ -15,7 +15,7 @@ const EXAMPLES = [
   'نقاط بحرانی مسیر اولیه کجاست؟',
 ]
 
-/** «دستیار هوشمند»: questions answered only from the project's computed analyses, with the data used and the gaps */
+/** «دستیار»: questions answered only from the project's computed analyses, with the data used and the gaps */
 export function AssistantPage({ project }: { project: RplProject | null }) {
   const { rows, settings } = useRouteRows(project)
   const [q, setQ] = useState('')

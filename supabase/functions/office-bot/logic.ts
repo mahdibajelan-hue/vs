@@ -412,6 +412,8 @@ export function minutesText(kind: string, p: Record<string, unknown>): string {
 export function outboxText(kind: string, p: Record<string, unknown>): string {
   if (kind.startsWith('invite')) return inviteText(kind, p)
   if (kind.startsWith('mn_')) return minutesText(kind, p)
+  // a letter put before somebody (correspondence/009): its number only, the letter itself is read in the system
+  if (kind === 'cor_letter') return [`${p.urgent ? '🔴 نامهٔ فوری' : '✉️ نامه'} ${p.formal ? 'به شما ابلاغ شد' : 'به شما ارجاع شد'}`, `شماره: ${faNum(String(p.no ?? ''))}`, ...(p.due ? [`مهلت: ${faDate(String(p.due))}`] : []), '', 'برای خواندن نامه وارد سامانهٔ فرین، بخش مکاتبات شوید.'].join('\n')
   // the trust center's evening anchor (esign/005): kept by its readers, outside the system
   if (kind === 'esg_anchor') return ['🔏 هش روزانهٔ سوابق اعتبار اسناد فرین', `روز: ${faDate(String(p.day))} · رویداد: ${String(p.last)}`, '', String(p.head), '', 'این پیام را پاک نکنید. اگر روزی دربارهٔ دست‌خوردن سوابق تردید شد، این هش در «مرکز اعتبار اسناد» با سوابق مقایسه می‌شود.'].join('\n')
   // the trust center (esign/007): a document was revoked or replaced · someone keeps failing to verify a code

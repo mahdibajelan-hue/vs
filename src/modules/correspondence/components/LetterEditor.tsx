@@ -14,7 +14,10 @@ import type { CorLetter, LetterDraft, LetterText } from '../types'
 import { BodyField } from './BodyField'
 import { English, ENGLISH_FILE } from './English'
 import { Files } from './Files'
+import { learn } from '../lib/corAi'
+import { swaps } from '../lib/phrases'
 import { LetterRef } from './LetterRef'
+import { PeoplePick, useProjectPeople } from './PeoplePick'
 
 /** Writing one letter, with its paper beside it. The number is given at the moment of signing; until then the paper says «پیش‌نویس». */
 export function LetterEditor({ projectId, project, letter, text, start, onClose }: { projectId: string; project: string; letter: CorLetter | null; text: LetterText | null; start?: Partial<LetterDraft>; onClose: (issued?: string) => void }) {
@@ -28,6 +31,9 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
   const [id, setId] = useState(letter?.id ?? null)
   const [busy, setBusy] = useState('')
   const [dirty, setDirty] = useState(false)
+  const team = useProjectPeople(projectId), served = l.toUsers ?? []
+  /** the addressee's account: his name and position come onto the letter where nothing was written */
+  const serve = (ids: string[]) => { const p = ids.length === 1 ? team.find((x) => x.id === ids[0]) : undefined; put({ toUsers: ids, ...(p && !l.toName.trim() ? { toName: p.name, ...(!l.toTitle.trim() ? { toTitle: p.title } : {}) } : {}) }) }
   const [english, setEnglish] = useState(false), [translated, setTranslated] = useState<string | null>(null)
   const put = (p: Partial<LetterDraft>) => { setDirty(true); setL((x) => ({ ...x, ...p })) }
   const layout = cs.templates.find((t) => t.id === l.templateId)?.layout ?? def?.layout ?? DEFAULT_LAYOUT
@@ -52,7 +58,7 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
     if (!g) return
     const pdf = await paperPdfBlob(corLetterHtml({ ...paper, status: 'issued', no: g.no, letterDate: g.letterDate, fromName: g.fromName, fromTitle: g.fromTitle || paper.fromTitle }, layout, { project, url: letterUrl(g.code, g.check), sign: mine, mode: 'pdf' }), { title: `${g.no} — ${l.subject}`, subject: l.subject })
     const path = await cs.upload(projectId, new File([pdf], 'letter.pdf', { type: 'application/pdf' }))
-    if (path && await cs.signFinish(x, path, await sha256Hex(await pdf.arrayBuffer()), layout)) onClose(x)
+    if (path && await cs.signFinish(x, path, await sha256Hex(await pdf.arrayBuffer()), layout)) { if (text && letter?.createdBy !== me?.id) learn(swaps(text.body, l.body).map((s) => ({ ...s, ok: true }))); onClose(x) }
   })
   const close = () => { if (!dirty || window.confirm('تغییرات ذخیره‌نشدهٔ نامه از بین می‌رود. بسته شود؟')) onClose() }
   const spin = (k: string, icon: React.ReactNode) => (busy === k ? <Loader2 size={13} className="animate-spin" /> : icon)
@@ -82,6 +88,9 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
                   <div className="im-field"><label htmlFor="ce-p">سمت</label><input id="ce-p" value={l.toTitle} placeholder="مثلاً مدیر محترم پروژه" onChange={(e) => put({ toTitle: e.target.value })} /></div>
                   <div className="im-field"><label htmlFor="ce-o">سازمان</label><input id="ce-o" value={l.toOrg} onChange={(e) => put({ toOrg: e.target.value })} /></div>
                 </div>
+                <details className="cor-serve" open={served.length > 0 || undefined}><summary>گیرنده در سامانه{served.length > 0 && `: ${served.map((id) => cs.names.get(id)?.name ?? '—').join('، ')}`}</summary>
+                  <p className="im-helper" style={{ marginTop: 0 }}>با امضای نامه، در کارتابل این اشخاص قرار می‌گیرد و زمان رسیدن، باز شدن و اعلام وصول آن ثبت می‌شود.</p>
+                  <PeoplePick list={team.filter((p) => p.id !== l.signerId)} value={served} onChange={serve} /></details>
               </fieldset>
               <div className="im-field"><label htmlFor="ce-j">موضوع</label><input id="ce-j" value={l.subject} onChange={(e) => put({ subject: e.target.value })} /></div>
               <BodyField id="ce-b" label="متن نامه" rows={10} value={l.body} secret={l.secret} onChange={(body) => put({ body })}

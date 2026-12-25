@@ -185,7 +185,7 @@ export function composeReport(cfg: ComposerConfig, all: ProjectFacts[], today: s
       case 'warnings': {
         const ws = list.flatMap(earlyWarnings)
         if (!ws.length) { empty = 'هشدار فعالی نیست.'; break }
-        blocks.push({ key: 'w', title: SECTION_FA.warnings, kind: 'list', note: [more(ws.length), 'پیش‌بینی هوش مصنوعی فعال نیست؛ هشدار آماری فقط ادامهٔ خطی روند ثبت‌شده است.'].filter(Boolean).join(' '), items: take(ws).map((w) => ({ text: `${multi ? `${w.project}: ` : ''}${w.title} — ${w.reason}`, sub: `${w.evidence.join(' · ')} · اقدام: ${w.suggestion}`, tone: (w.severity === 'high' ? 'bad' : 'warn') as Tone, tag: `${WARNING_KIND_FA[w.kind]} · اطمینان ${w.confidence === 'high' ? 'بالا' : w.confidence === 'medium' ? 'متوسط' : 'پایین'}` })) })
+        blocks.push({ key: 'w', title: SECTION_FA.warnings, kind: 'list', note: [more(ws.length), 'هشدار آماری فقط ادامهٔ خطی روند ثبت‌شده است.'].filter(Boolean).join(' '), items: take(ws).map((w) => ({ text: `${multi ? `${w.project}: ` : ''}${w.title} — ${w.reason}`, sub: `${w.evidence.join(' · ')} · اقدام: ${w.suggestion}`, tone: (w.severity === 'high' ? 'bad' : 'warn') as Tone, tag: `${WARNING_KIND_FA[w.kind]} · اطمینان ${w.confidence === 'high' ? 'بالا' : w.confidence === 'medium' ? 'متوسط' : 'پایین'}` })) })
         break
       }
       case 'causes': {

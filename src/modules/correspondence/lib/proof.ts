@@ -42,11 +42,15 @@ const WORDS: [string, string, string, ChangeKind][] = [
   ['می‌باشد', 'است', L, 'style'], ['میباشد', 'است', L, 'style'], ['نمی‌باشد', 'نیست', L, 'style'], ['نمیباشد', 'نیست', L, 'style'], ['می‌باشند', 'هستند', L, 'style'], ['میباشند', 'هستند', L, 'style'], ['لازم به ذکر است', 'گفتنی است', L, 'style'], ['در رابطه با', 'دربارهٔ', L, 'style'],
 ]
 const word = (w: string) => new RegExp(`(?<![${FA}${Z}\\u064b-\\u0652A-Za-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![${FA}${Z}\\u064b-\\u0652A-Za-z0-9])`, 'g')
-export function rules(text: string, terms: Term[] = []): Change[] {
+/** what the writers' own corrections have taught (supabase/correspondence/010) */
+export interface Lessons { learned: { wrong: string; good: string; n: number }[]; quiet: string[]; phrases: { text: string; n: number }[] }
+export const NO_LESSONS: Lessons = { learned: [], quiet: [], phrases: [] }
+export function rules(text: string, terms: Term[] = [], known: Lessons = NO_LESSONS): Change[] {
   // the words of the company come first; one that stands inside the right form already («ایستگاه تقویت» in «ایستگاه تقویت فشار») is not a mistake
   const own = terms.flatMap((t) => t.wrong.filter((w) => word(w).test(t.term.includes(w) ? text.split(t.term).join('\n') : text)).map((w): Change => ({ from: w, to: t.term, why: 'واژه‌نامهٔ شرکت', kind: 'term', word: true, keep: t.term.includes(w) ? t.term : undefined })))
   // «بدین» is colloquial only at the end of a sentence; «بدین ترتیب» is right
-  return [...own, ...WORDS.filter(([w]) => !own.some((c) => c.from === w)).filter(([w]) => (w === 'بدین' ? /(?<![آ-ی])بدین(?=\s*[.!؟\n]|\s*$)/.test(text) : word(w).test(text))).map(([from, to, why, kind]) => ({ from, to, why, kind, word: true as const }))]
+  const taught = known.learned.filter((x) => !own.some((c) => c.from === x.wrong) && !known.quiet.includes(x.wrong) && !terms.some((t) => t.term === x.wrong) && word(x.wrong).test(x.good.includes(x.wrong) ? text.split(x.good).join('\n') : text)).map((x): Change => ({ from: x.wrong, to: x.good, why: 'اصلاح پرکاربرد نویسندگان نامه‌ها', kind: 'style', word: true, keep: x.good.includes(x.wrong) ? x.good : undefined }))
+  return [...own, ...taught, ...WORDS.filter(([w]) => !own.some((c) => c.from === w) && !taught.some((c) => c.from === w) && !known.quiet.includes(w)).filter(([w]) => (w === 'بدین' ? /(?<![آ-ی])بدین(?=\s*[.!؟\n]|\s*$)/.test(text) : word(w).test(text))).map(([from, to, why, kind]) => ({ from, to, why, kind, word: true as const }))]
 }
 export const holds = (text: string, c: Change): boolean => (c.word ? word(c.from).test(c.keep ? text.split(c.keep).join('\n') : text) : text.includes(c.from))
 export const apply = (text: string, c: Change): string => (c.keep ? text.split(c.keep).map((x) => x.replace(word(c.from), () => c.to)).join(c.keep) : c.word ? text.replace(c.from === 'بدین' ? /(?<![آ-ی])بدین(?=\s*[.!؟\n]|\s*$)/g : word(c.from), () => c.to) : text.replace(c.from, () => c.to))

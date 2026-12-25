@@ -97,7 +97,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
     } catch (e) {
       const why = (e instanceof Error ? e.message : String(e)).slice(0, 240)
       if (/429|quota|RESOURCE_EXHAUSTED/i.test(why)) {
-        setError('سهمیه سرویس هوش مصنوعی (Gemini) تمام شده است. تا بازنشانی سهمیه یا فعال‌سازی صورتحساب، از دکمه میکروفون روی صفحه‌کلید گوشی (دیکته) در همین کادر پاسخ استفاده کنید.')
+        setError('تبدیل گفتار اکنون در دسترس نیست. از دکمه میکروفون روی صفحه‌کلید گوشی (دیکته) در همین کادر پاسخ استفاده کنید.')
         return
       }
       setError(

@@ -14,6 +14,7 @@ import { fileStepPaper, type StepModule } from '../lib/stepPaper'
 import { DEFAULT_LAYOUT, GENERAL, USE_FA, isStepLetter, isTransmittal, sourceFa, PURPOSE_FA, STATUS_FA, STEP_FA, answered, party, recipientLines, thread, waitsReply } from '../lib/model'
 import type { CorLetter, RefPurpose } from '../types'
 import { PeoplePick, useProjectPeople } from './PeoplePick'
+import { Receipts } from './Receipts'
 import { TransmittalSigns } from './TransmittalSigns'
 
 /** the public page that answers whether the letter is genuine, for whoever holds or sent it */
@@ -66,7 +67,7 @@ export function LetterView({ letter: l, unread, onClose, onEdit, onReply, onAnsw
           <dl className="cor-facts">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {noFile && !isTransmittal(l.sourceModule) && <p className="im-helper" style={{ margin: 0 }}>{canShow ? 'فایل امضاشدهٔ این نامه در سامانه نیست؛ «نمایش نامه» آن را از متن ثبت‌شده می‌سازد.' : 'برای این نامه فایلی ثبت نشده است.'}</p>}
           <div className="cor-acts">
-            {l.filePath && <button className="im-btn im-btn-primary" onClick={() => void cs.openFile(l.fileBucket, l.filePath!)}><FileText size={14} /> باز کردن نامه</button>}
+            {l.filePath && <button className="im-btn im-btn-primary" onClick={() => void cs.openFile(l.fileBucket, l.filePath!, l.id)}><FileText size={14} /> باز کردن نامه</button>}
             {canShow && o && <button className="im-btn im-btn-primary" onClick={show}><FileText size={14} /> {isTransmittal(l.sourceModule) ? 'نمایش ترانسمیتال' : 'نمایش نامه'}</button>}
             {!l.filePath && l.status === 'issued' && iSign && l.sourceId && isStepLetter(l.sourceModule) && <button className="im-btn im-btn-primary" disabled={busy} onClick={() => void makePaper()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ساخت فایل نامه</button>}
             {pending && !l.sourceModule && write && o && (l.status === 'draft' || iSign) && <button className="im-btn im-btn-primary" onClick={() => onEdit(l, o)}><PenLine size={14} /> {l.status === 'to_sign' ? 'بررسی و امضا' : 'ویرایش و ادامه'}</button>}
@@ -89,9 +90,10 @@ export function LetterView({ letter: l, unread, onClose, onEdit, onReply, onAnsw
             <div className="cor-row" style={{ justifyContent: 'flex-end' }}><button className="im-btn im-btn-ghost" onClick={() => setAsk(null)}>انصراف</button><button className="im-btn im-btn-primary" disabled={busy || (ask === 'refer' ? !who.length : !text.trim())} onClick={() => void submit()}>{busy && <Loader2 size={13} className="animate-spin" />} ثبت</button></div>
           </div>}
           {!o ? <div className="im-skeleton" style={{ height: 90, borderRadius: 12 }} /> : <>
+            {(live || l.status === 'void') && <Receipts letter={l} opened={o} onChange={reload} />}
             {isTransmittal(l.sourceModule) && <TransmittalSigns letter={l} />}
             {o.text.body.trim() && <section className="cor-sec"><h3>{l.dir === 'in' ? 'خلاصه' : 'متن'}</h3><p className="cor-body">{o.text.body}</p></section>}
-            {o.text.attachments.length > 0 && <section className="cor-sec"><h3>پیوست‌ها</h3><div className="cor-files">{o.text.attachments.map((f) => <span key={f.path} className="cor-file"><button type="button" onClick={() => void cs.openFile(l.fileBucket, f.path)}><Paperclip size={11} /> {f.name}</button></span>)}</div></section>}
+            {o.text.attachments.length > 0 && <section className="cor-sec"><h3>پیوست‌ها</h3><div className="cor-files">{o.text.attachments.map((f) => <span key={f.path} className="cor-file"><button type="button" onClick={() => void cs.openFile(l.fileBucket, f.path, l.id)}><Paperclip size={11} /> {f.name}</button></span>)}</div></section>}
             {o.text.cc.trim() && <section className="cor-sec"><h3>رونوشت</h3><p className="cor-body">{o.text.cc}</p></section>}
             {chain.length > 1 && <section className="cor-sec"><h3>رشتهٔ مکاتبه</h3><ol className="cor-chain">{chain.map((x) => <li key={x.id} className={x.id === l.id ? 'on' : ''}><button type="button" disabled={x.id === l.id} onClick={() => onOpen(x.id)}><span>{x.dir === 'in' ? 'وارده' : 'صادره'}</span><b><bdi>{faDigits(x.no || 'پیش‌نویس')}</bdi></b><span>{x.subject}</span><small>{party(x)} · {fmtD(x.letterDate)}</small></button></li>)}</ol></section>}
             {uses.length > 0 && <section className="cor-sec"><h3>مرتبط با</h3><ul className="cor-log">{uses.map((u, i) => <li key={i}><span>{USE_FA[u.kind] ?? u.kind}: {u.title}</span><small>{u.on_date && fmtD(u.on_date)}</small></li>)}</ul></section>}

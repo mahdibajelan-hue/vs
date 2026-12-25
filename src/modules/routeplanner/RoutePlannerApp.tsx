@@ -29,7 +29,7 @@ const NAV: { key: Tab; label: string; icon: typeof MapIcon }[] = [
   { key: 'alt', label: 'مسیرهای جایگزین', icon: Waypoints },
   { key: 'cost', label: 'برآورد هزینه', icon: Calculator },
   { key: 'compare', label: 'مقایسه و بهینه‌سازی', icon: GitCompare },
-  { key: 'ai', label: 'دستیار هوشمند', icon: Brain },
+  { key: 'ai', label: 'دستیار', icon: Brain },
   { key: 'report', label: 'گزارش توجیهی', icon: FileText },
 ]
 

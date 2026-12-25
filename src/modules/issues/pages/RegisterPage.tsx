@@ -117,7 +117,7 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
           <input style={{ paddingRight: 32 }} value={ask} onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runAsk()} placeholder="بپرسید: مسائل بحرانی تأخیردار پروژه خط لوله…" aria-label="پرسش به زبان طبیعی" />
         </div>
         <button className="im-btn im-btn-ghost im-btn-sm" disabled={asking || !ask.trim()} onClick={runAsk}>{asking ? '…' : 'اعمال روی فیلترها'}</button>
-        {askWhy && <span className="im-helper">{askWhy.src === 'ai' ? 'تفسیر هوش مصنوعی' : 'تفسیر سامانه'}: {askWhy.why.join(' · ')} — فیلترها را می‌توانید ویرایش کنید</span>}
+        {askWhy && <span className="im-helper">برداشت دستیار: {askWhy.why.join(' · ')} — فیلترها را می‌توانید ویرایش کنید</span>}
       </div>
       <div className="im-filters" role="search">
         <div style={{ position: 'relative', flex: '2 1 200px' }}>
@@ -325,7 +325,7 @@ function TextExtract({ projectId, setProjectId, projects, onDone }: { projectId:
     <div>
       <div className="im-field"><label>پروژه مقصد</label><select value={projectId} onChange={(e) => setProjectId(e.target.value)}>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       <div className="im-field"><label>متن صورت‌جلسه یا گزارش بازدید</label><textarea style={{ minHeight: 120 }} value={text} onChange={(e) => setText(e.target.value)} /></div>
-      <div className="im-actions" style={{ marginBottom: 10 }}><button className="im-btn im-btn-ghost im-btn-sm" disabled={busy || text.trim().length < 20} onClick={analyze}><Sparkles size={13} /> {busy ? 'در حال تحلیل…' : 'استخراج موارد'}</button>{src && <span className="im-helper">{src === 'ai' ? 'استخراج هوش مصنوعی' : 'استخراج قاعده‌محور'} — موارد را بررسی و ویرایش کنید؛ چیزی خودکار ثبت نمی‌شود</span>}</div>
+      <div className="im-actions" style={{ marginBottom: 10 }}><button className="im-btn im-btn-ghost im-btn-sm" disabled={busy || text.trim().length < 20} onClick={analyze}><Sparkles size={13} /> {busy ? 'در حال تحلیل…' : 'استخراج موارد'}</button>{src && <span className="im-helper">موارد را بررسی و ویرایش کنید؛ چیزی خودکار ثبت نمی‌شود</span>}</div>
       {items.map((it, k) => (
         <div key={k} className="im-task" style={{ marginBottom: 8 }}>
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', margin: 0 }}><input type="checkbox" checked={it.on} onChange={(e) => setItems(items.map((x, j) => (j === k ? { ...x, on: e.target.checked } : x)))} /><input value={it.title} onChange={(e) => setItems(items.map((x, j) => (j === k ? { ...x, title: e.target.value } : x)))} /></label>

@@ -54,7 +54,7 @@ function Inner({ projectId }: { projectId: string }) {
       welding,
     }
   }, [m, look, projectId, projectName])
-  if (!allowed) return <Empty>دسترسی به دستیار هوشمند برای مدیر طرح، مدیر اجرا، کارفرما، مشاور، نظارت و مدیر برنامه‌ریزی فعال است.</Empty>
+  if (!allowed) return <Empty>دسترسی به دستیار برای مدیر طرح، مدیر اجرا، کارفرما، مشاور، نظارت و مدیر برنامه‌ریزی فعال است.</Empty>
   const ask = async (text: string) => {
     const t = text.trim(); if (!t) return
     setBusy(true); setQ('')
@@ -76,7 +76,7 @@ function Inner({ projectId }: { projectId: string }) {
           <div key={i} className="im-card" style={{ padding: '10px 14px', display: 'grid', gap: 6 }}>
             <b>{t.q}</b>
             <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.9 }}>{t.a.text}</div>
-            <small style={{ color: 'var(--im-muted)' }}>{t.a.known ? `منبع: ${t.a.sources.join('، ')} · داده تا ${jalaliText(t.a.asOf)}${t.ai ? ' · بازنویسی‌شده با مدل زبانی (اعداد ثابت)' : ''}` : 'خارج از دادهٔ قابل‌پاسخ'}</small>
+            <small style={{ color: 'var(--im-muted)' }}>{t.a.known ? `منبع: ${t.a.sources.join('، ')} · داده تا ${jalaliText(t.a.asOf)}${t.ai ? ' · جمله‌بندی بازنویسی شد (اعداد ثابت)' : ''}` : 'خارج از دادهٔ قابل‌پاسخ'}</small>
             <div><button className="im-btn im-btn-sm" onClick={() => speak(t.a.text)} aria-label="خواندن پاسخ"><Volume2 size={13} /> خواندن</button></div>
           </div>))}
         <div ref={endRef} />
@@ -85,7 +85,7 @@ function Inner({ projectId }: { projectId: string }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="پرسش خود را بنویسید یا بگویید…" dir="auto" style={{ flex: 1, minWidth: 220 }} aria-label="پرسش" />
         {voice.supported && <button type="button" className="im-btn im-btn-sm" onClick={() => (voice.listening ? voice.stop() : voice.start())} aria-label="ورودی صوتی">{voice.listening ? <MicOff size={14} /> : <Mic size={14} />}</button>}
         <button className="im-btn im-btn-primary im-btn-sm" disabled={busy || !q.trim()}><Send size={13} /> بپرس</button>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }} title="فقط متن پاسخ محاسبه‌شده برای بازنویسی ارسال می‌شود، نه داده‌های پروژه"><input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} /> بازنویسی با هوش مصنوعی</label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }} title="فقط متن پاسخ برای بازنویسی به سرویس پردازش متن فرستاده می‌شود، نه داده‌های پروژه"><input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} /> بازنویسی روان</label>
       </form>
       {voice.error && <p className="ex-bad" style={{ margin: 0 }}>{voice.error}</p>}
     </div>

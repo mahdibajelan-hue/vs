@@ -103,7 +103,7 @@ interface ResultsStageProps {
   nav: Partial<Record<CompetencySection, () => void>>
   onExitToHub: () => void
   onNew?: () => void
-  /** Sends the viewer to the dedicated "تحلیل جامع هوش مصنوعی" stage — this page only ever shows a
+  /** Sends the viewer to the dedicated "تحلیل جامع خودکار" stage — this page only ever shows a
    * brief excerpt of that analysis, never the full generation UI. */
   onGoToAiAnalysis: () => void
   /** Sends the viewer to the «برنامه توسعه فردی» stage (Phase 5); omitted for viewers without it. */
@@ -848,7 +848,7 @@ export function ResultsStage({ assessment, nav, onExitToHub, onNew, onGoToAiAnal
 
         {/* ================= CATEGORY 5 — جمع‌بندی و تحلیل ================= */}
         <div id="r-summary" className="fx-category scroll-mt-20 space-y-3" style={tone('#6366f1')}>
-          <CategoryHeading icon={Sparkles} color="#6366f1" title="جمع‌بندی و تحلیل" subtitle="سطح بلوغ کلی، شکاف شایستگی، تحلیل هوش مصنوعی و برنامه توسعه فردی" />
+          <CategoryHeading icon={Sparkles} color="#6366f1" title="جمع‌بندی و تحلیل" subtitle="سطح بلوغ کلی، شکاف شایستگی، تحلیل خودکار و برنامه توسعه فردی" />
 
           <MaturityCard model={model} roleLabel={roleLabel} />
           <EvidenceMixCard mix={evidenceMix} />
@@ -859,7 +859,7 @@ export function ResultsStage({ assessment, nav, onExitToHub, onNew, onGoToAiAnal
           </div>
 
           <div id="r-ai" className="scroll-mt-20 space-y-3">
-            <SectionHeading icon={Sparkles} color="#6366f1" title="تحلیل جامع هوش مصنوعی" />
+            <SectionHeading icon={Sparkles} color="#6366f1" title="تحلیل جامع خودکار" />
             <div className="fx-card p-4" style={tone('#6366f1')}>
               <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
                 <button onClick={onGoToAiAnalysis} className="fx-tone-bg fx-tone-text flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11.5px] font-bold hover:brightness-110">

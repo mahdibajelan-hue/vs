@@ -158,7 +158,7 @@ export function OverviewTab({ issue, tasks, attachments, roles, onTab }: { issue
         {summary ? (
           <div style={{ fontSize: 13, lineHeight: 1.9 }}>{summary.text}
             {summary.actions.length > 0 && <ul style={{ margin: '6px 18px 0', listStyle: 'disc' }}>{summary.actions.map((a) => <li key={a}>{a}</li>)}</ul>}
-            <div className="im-helper">{summary.src === 'ai' ? 'پیشنهاد هوش مصنوعی — پیش از استفاده بررسی شود.' : 'خلاصهٔ قاعده‌محور از داده‌های ثبت‌شده (بدون مدل زبانی).'}</div></div>
+            <div className="im-helper">خلاصهٔ پیشنهادی؛ پیش از استفاده بررسی شود.</div></div>
         ) : <div className="im-helper">با یک کلیک، وضعیت فعلی، تأخیر، تمدیدها و اقدام‌های باز در چند جمله خلاصه می‌شود.</div>}
       </div>
 

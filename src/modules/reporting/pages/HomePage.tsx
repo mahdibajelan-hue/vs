@@ -116,7 +116,7 @@ function Home({ list, onOpen }: { list: ProjectFacts[]; onOpen: (section: Sectio
         <button className="rpx-door" onClick={() => onOpen('reports')}><b><CalendarRange size={15} /> گزارش‌های دوره‌ای</b><span>گزارش روزانهٔ کارگاه، هفتگی، ماهانه و خلاصهٔ مدیریتی؛ گرافیکی، با جزئیات هر بخش.</span></button>
         <button className="rpx-door" onClick={() => onOpen('builder')}><b><FileText size={15} /> گزارش‌ساز</b><span>گزارش ترکیبی برای مخاطب دلخواه، گزارش رسمی پروژه و قالب‌های ویجتی.</span></button>
         <button className="rpx-door" onClick={() => onOpen('analysis')}><b><Microscope size={15} /> مرکز تحلیل</b><span>انحرافات حوزه‌ای، علل ریشه‌ای، هشدارهای پیش‌نگر، مقایسهٔ پروژه‌ها و پیشنهاد اقدام.</span></button>
-        <button className="rpx-door" onClick={() => onOpen('assistant')}><b><Bot size={15} /> دستیار هوشمند</b><span>پرسش فارسی دربارهٔ پروژه‌ها، با پاسخ عددی، شواهد و ارجاع به صفحهٔ مرتبط.</span></button>
+        <button className="rpx-door" onClick={() => onOpen('assistant')}><b><Bot size={15} /> دستیار</b><span>پرسش فارسی دربارهٔ پروژه‌ها، با پاسخ عددی، شواهد و ارجاع به صفحهٔ مرتبط.</span></button>
       </div>
       {sm.asOf && <p className="rpx-note">آخرین ثبت شاخص پیشرفت در این محدوده: {jd(sm.asOf)}</p>}
 

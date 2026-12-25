@@ -15,7 +15,7 @@ export async function resolveAi(force = false): Promise<{ provider: AiProvider |
   if (cached && !force) return cached
   const ping = await pingGateway()
   cached = ping.available
-    ? { provider: gatewayProvider, status: { provider: ping.provider ?? 'gateway', label: `مدل هوش مصنوعی (${ping.provider ?? 'gateway'})`, enhanced: true } }
-    : { provider: null, status: { provider: 'rules', label: 'موتور قواعد داخلی (بدون AI)', enhanced: false } }
+    ? { provider: gatewayProvider, status: { provider: ping.provider ?? 'gateway', label: 'دستیار', enhanced: true } }
+    : { provider: null, status: { provider: 'rules', label: 'دستیار', enhanced: false } }
   return cached
 }

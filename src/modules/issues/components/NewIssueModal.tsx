@@ -194,7 +194,7 @@ export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaul
             </div>
             {prop && (
               <div className="im-notice info" style={{ marginBottom: 12 }}>
-                <b>پیشنهاد {prop.source === 'ai' ? 'هوش مصنوعی' : 'سامانه (قاعده‌محور)'}:</b> دستهٔ «{prop.category ? cfg.categories.find((c) => c.key === prop.category)?.labelFa ?? prop.category : 'نامشخص'}» · شدت «{IM_PRIORITY_LABEL_FA[prop.severity]}»
+                <b>پیشنهاد دستیار:</b> دستهٔ «{prop.category ? cfg.categories.find((c) => c.key === prop.category)?.labelFa ?? prop.category : 'نامشخص'}» · شدت «{IM_PRIORITY_LABEL_FA[prop.severity]}»
                 {prop.reasons.map((r) => <div key={r} className="im-helper">• {r}</div>)}
                 {prop.acceptance && <div className="im-helper">معیار پذیرش پیشنهادی: {prop.acceptance}</div>}
                 <div className="im-actions" style={{ marginTop: 6 }}><button type="button" className="im-btn im-btn-primary im-btn-sm" onClick={applyProposal}>اعمال پیشنهاد</button><button type="button" className="im-btn im-btn-ghost im-btn-sm" onClick={() => setProp(null)}>نادیده گرفتن</button></div>

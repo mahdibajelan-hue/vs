@@ -115,7 +115,7 @@ export const useMissionStore = create<MissionsState>()((set, get) => ({
   people: [],
   projects: [],
   sets: [DEFAULT_QUESTION_SET],
-  ai: { provider: 'rules', label: 'موتور قواعد داخلی (بدون AI)', enhanced: false },
+  ai: { provider: 'rules', label: 'دستیار', enhanced: false },
   aiProvider: null,
   portfolio: null,
   bundle: null,

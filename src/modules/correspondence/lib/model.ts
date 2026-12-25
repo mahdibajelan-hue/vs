@@ -16,7 +16,7 @@ export const sourceFa = (m: string | null): string => (!m ? '' : m.startsWith('m
 export const isStepLetter = (m: string | null): boolean => /^(bd|dd)_(pack|remind|release)$/.test(m ?? '')
 export const isTransmittal = (m: string | null): boolean => /^(bd|dd)_transmittal$/.test(m ?? '')
 export const USE_FA: Record<string, string> = { claim: 'ادعای مالی', delay: 'اخطار تأخیر', change: 'مدیریت تغییر', quote: 'قیمت خرید جدید', inquiry: 'پاسخ استعلام کالا' }
-export const STEP_FA: Record<string, string> = { create: 'ایجاد شد', send: 'برای امضا فرستاده شد', return: 'برای اصلاح برگشت', issue: 'امضا و صادر شد', register: 'ثبت شد', void: 'باطل شد', refer: 'ارجاع شد', done: 'ارجاع انجام شد', cover: 'نامهٔ پوششی ثبت شد', nofollow: 'پیگیری پاسخ بسته شد' }
+export const STEP_FA: Record<string, string> = { create: 'ایجاد شد', send: 'برای امضا فرستاده شد', return: 'برای اصلاح برگشت', issue: 'امضا و صادر شد', deliver: 'در سامانه ابلاغ شد', register: 'ثبت شد', void: 'باطل شد', refer: 'ارجاع شد', done: 'ارجاع انجام شد', cover: 'نامهٔ پوششی ثبت شد', nofollow: 'پیگیری پاسخ بسته شد' }
 
 export const DEFAULT_LAYOUT: Layout = {
   style: 'modern', company: 'شرکت مهندسی و توسعه گاز ایران', unit: '', address: 'تهران، خیابان طالقانی، چهارراه مفتح، ساختمان شهید صادق‌زاده، شماره ۲۰۰ • تلفن ۸۱۳۱۰ • nigceng.ir', logo: '',

@@ -21,7 +21,7 @@ export const ACTIONS: { key: string; label: string }[] = [
   { key: 'edit_activities', label: 'ثبت فعالیت‌ها و فهرست‌بها' }, { key: 'approve_activity', label: 'تأیید ردیف ستاره‌دار / خاص' }, { key: 'edit_baseline', label: 'ثبت نسخهٔ مبنا (مقدار و وزن)' }, { key: 'approve_baseline', label: 'تصویب نسخهٔ مبنا' },
   { key: 'manage_gaps', label: 'مدیریت کسری گزارش‌ها' }, { key: 'raise', label: 'ایجاد ریسک و مسئله' },
   { key: 'assess_delay', label: 'ارزیابی مسئولیت و بحرانی‌بودن تأخیر' }, { key: 'notice', label: 'ثبت اخطار کتبی تأخیر' },
-  { key: 'assistant', label: 'استفاده از دستیار هوشمند مدیریتی' },
+  { key: 'assistant', label: 'استفاده از دستیار مدیریتی' },
   { key: 'measure', label: 'ثبت حجم اندازه‌گیری‌شده / صورت‌وضعیت / پرداخت' },
 ]
 export function roleAllows(roles: ExRole[], action: string, settings?: Pick<ExSettings, 'rolePerms'>): boolean {

@@ -1,7 +1,7 @@
 import { supabase } from '../../../lib/supabaseClient'
 import { pingGateway } from '../../missions/ai/gatewayProvider'
 import { GENERAL } from './model'
-import type { Term } from './proof'
+import { NO_LESSONS, type Lessons, type Term } from './proof'
 
 export type Tone = 'polite' | 'firm' | 'notice'
 export const TONES: [Tone, string][] = [['polite', 'محترمانه'], ['firm', 'قاطع'], ['notice', 'اخطار قراردادی']]
@@ -12,6 +12,14 @@ export async function askEditor<T>(task: 'proof' | 'rewrite' | 'reply' | 'englis
     const { data, error } = await supabase.functions.invoke('cor-ai', { body: { task, project: projectId === GENERAL ? null : projectId, ...words, terms: (words.terms ?? []).map(({ term, wrong, en }) => ({ term, wrong, en })) } })
     return !error && data?.available ? data.result as T : null
   } catch { return null }
+}
+let known: Promise<Lessons> | null = null
+/** read once a visit; a server that does not keep them has none */
+export const lessons = () => (known ??= (async () => { const { data } = await supabase.rpc('cor_lessons'); const x = (data ?? {}) as Partial<Lessons>; return { learned: x.learned ?? [], quiet: x.quiet ?? [], phrases: x.phrases ?? [] } })().catch(() => NO_LESSONS))
+/** a correction accepted or refused; only short ones say something about words */
+export function learn(list: { w: string; g: string; ok: boolean }[]) {
+  const small = list.filter((x) => x.w.length <= 60 && x.g.length <= 60 && x.w.split(' ').length <= 4)
+  if (small.length) void supabase.rpc('cor_learn', { p: small }).then(() => undefined, () => undefined)
 }
 let ready: Promise<{ editor: boolean; voice: boolean }> | null = null
 /** what this server offers, asked once a visit: the editor, and turning speech into text where the browser cannot */

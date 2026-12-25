@@ -8,7 +8,6 @@ import { IM_STAGE_LABEL_FA } from '../lib/imModel'
 import { validateWorkflow } from '../lib/imWorkflow'
 import { supabase } from '../../../lib/supabaseClient'
 import { HelpButton } from '../components/Help'
-import { aiStatus } from '../lib/imAiClient'
 
 /** Read-mostly configuration. Admin-only edits (SLA, category rules) are written straight to the config tables; the workflow graph is shown with a live validity check. */
 /** most severe first (the table came in the database's order: critical, high, low, medium) */
@@ -22,8 +21,6 @@ export function SettingsPage() {
   const platformAdmin = !!useAuthStore((st) => st.profile?.isAdmin)
   const isAdmin = platformAdmin || projects.some((p) => (members[p.id] ?? []).some((m) => m.userId === me && m.role === 'admin'))
   const [msg, setMsg] = useState('')
-  const [ai, setAi] = useState<{ available: boolean; provider: string | null } | null>(null)
-  useEffect(() => { aiStatus(true).then(setAi) }, [])
   useEffect(() => { if (!cfg.loaded) cfg.fetch() }, [cfg])
   const errors = useMemo(() => validateWorkflow(cfg.stages.map((s) => ({ key: s.key, terminal: s.isTerminal, start: s.key === 'registered' })), cfg.transitions), [cfg.stages, cfg.transitions])
   const flash = (ok: boolean) => { setMsg(ok ? 'ذخیره شد' : 'ذخیره نشد — دسترسی مدیر لازم است'); setTimeout(() => setMsg(''), 2500) }
@@ -35,9 +32,6 @@ export function SettingsPage() {
         <div className="im-section-title">کاربران و پروژه‌ها <span className="im-helper">از سامانهٔ مرکزی</span></div>
         <div className="im-helper" style={{ marginBottom: 8 }}>کاربران از «مدیریت کاربران» و پروژه‌ها از «اطلاعات پایه» خوانده می‌شوند و دسترسی به هر پروژه با تخصیص پروژه به کاربر (دامنهٔ دسترسی/نقش پروژه) تعیین می‌شود. در این ماژول کاربر یا پروژهٔ جداگانه ساخته نمی‌شود.</div>
         {isAdmin && <button className="im-btn im-btn-ghost im-btn-sm" onClick={async () => { const r = await supabase.rpc('im_sync_master_projects'); flash(!r.error); if (!r.error) useIssuesStore.getState().fetchAll() }}>همگام‌سازی پروژه‌ها با اطلاعات پایه</button>}
-      </div>
-      <div className="im-notice" style={{ marginBottom: 14, ...(ai?.available ? {} : {}) }}>
-        <b>هوش مصنوعی:</b> {ai === null ? 'در حال بررسی…' : ai.available ? `فعال (${ai.provider}) — خروجی‌ها فقط پیشنهاد هستند و بدون تأیید شما اعمال نمی‌شوند.` : 'پیکربندی نشده — دستیار با قواعد داخلی (قاعده‌محور و قابل‌توضیح) کار می‌کند. برای فعال‌سازی روی سرور، مدیر سرور کلید یک سرویس سازگار با OpenAI را با اسکریپت function-secret.sh ثبت می‌کند (IM_AI_PROVIDER=openai و IM_AI_BASE_URL، IM_AI_API_KEY، IM_AI_MODEL). سرویس Gemini گوگل از سرور داخل ایران پاسخ نمی‌دهد.'}
       </div>
 
       <div className="im-card" style={{ marginBottom: 14 }}>

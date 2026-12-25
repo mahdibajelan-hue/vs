@@ -175,7 +175,7 @@ function blockHtml(b: Block): string {
   return `<table><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map((c, i) => `<td${t.num?.includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
 }
 export function reportHtml(sections: Section[], meta: ReportMeta, narrative: { sentences: { text: string; refs: string[] }[] } | null): string {
-  const ai = narrative?.sentences.length ? `<section class="ai"><h3>خلاصهٔ جمله‌بندی‌شده توسط دستیار هوشمند</h3><p class="note">این متن فقط یافته‌های موتور تصمیم را بازنویسی می‌کند و هر جمله به شناسهٔ یافته ارجاع دارد؛ مبنای اعداد، جدول‌های همین گزارش است.</p>${narrative.sentences.map((s) => `<p>${esc(s.text)} <small>[${s.refs.map(esc).join('، ')}]</small></p>`).join('')}</section>` : ''
+  const ai = narrative?.sentences.length ? `<section class="ai"><h3>خلاصهٔ جمله‌بندی‌شده توسط دستیار</h3><p class="note">این متن فقط یافته‌های موتور تصمیم را بازنویسی می‌کند و هر جمله به شناسهٔ یافته ارجاع دارد؛ مبنای اعداد، جدول‌های همین گزارش است.</p>${narrative.sentences.map((s) => `<p>${esc(s.text)} <small>[${s.refs.map(esc).join('، ')}]</small></p>`).join('')}</section>` : ''
   const body = `<header><div><small>${esc(meta.projectName)}</small><h1>گزارش توجیهی انتخاب روش و راهبرد اجرای پروژه</h1><b>PROJECT DELIVERY STRATEGY & EXECUTION METHOD SELECTION</b></div>
 <div class="id"><strong>نسخهٔ ${fa(meta.version)}</strong><span>${esc(meta.status)}</span><span>${esc(meta.date)}</span></div></header>
 <p class="meta">${esc(meta.studyTitle)} · تهیه‌کننده: ${esc(meta.createdName || '—')} · موتور تصمیم ${esc(meta.engine)}</p>

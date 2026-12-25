@@ -636,7 +636,7 @@ export function CompetencyPrintReport(props: CompetencyPrintReportProps) {
       </Section>
 
       {/* ================= CATEGORY — جمع‌بندی و تحلیل ================= */}
-      <CategoryBanner title="جمع‌بندی و تحلیل" subtitle="سطح بلوغ کلی، ترکیب شواهد، شکاف شایستگی، تحلیل هوش مصنوعی و برنامه توسعه فردی" color={ACCENT} />
+      <CategoryBanner title="جمع‌بندی و تحلیل" subtitle="سطح بلوغ کلی، ترکیب شواهد، شکاف شایستگی، تحلیل خودکار و برنامه توسعه فردی" color={ACCENT} />
 
       {/* 8. Maturity interpretation — the overall, whole-assessment verdict, reported once here
           rather than beside the technical scores (which only ever reflect one of the four methods
@@ -715,7 +715,7 @@ export function CompetencyPrintReport(props: CompetencyPrintReportProps) {
       </Section>
 
       {/* 11. AI analysis */}
-      <Section n={next()} title="خلاصه تحلیل جامع هوش مصنوعی">
+      <Section n={next()} title="خلاصه تحلیل جامع خودکار">
         {!ai ? (
           <Empty>تحلیل جامع هوشمند هنوز برای این متقاضی تولید نشده است.</Empty>
         ) : (

@@ -79,7 +79,7 @@ interface GatewayReply {
 
 export const gatewayProvider: AiProvider = {
   id: 'gateway',
-  label: 'مدل هوش مصنوعی (درگاه)',
+  label: 'دستیار',
   async analyzeAnswer(req) {
     const { data, error } = await supabase.functions.invoke('mission-ai', { body: { task: 'analyze_answer', payload: req } })
     const reply = data as GatewayReply | null
@@ -126,7 +126,7 @@ export async function transcribeViaGateway(wavBase64: string): Promise<string> {
     throw new Error(`gateway: ${detail}`)
   }
   const r = data as { available?: boolean; text?: string; error?: string; detail?: string } | null
-  if (!r?.available) throw new Error('gateway: هیچ سرویس هوش مصنوعی روی سرور فعال نیست (کلید یا ارائه‌دهنده تنظیم نشده).')
+  if (!r?.available) throw new Error('تبدیل گفتار روی این سامانه فعال نیست.')
   if (r.error) throw new Error(`model: ${r.detail ?? r.error}`)
   if (typeof r.text !== 'string') throw new Error('gateway: پاسخ نامعتبر')
   return r.text.trim()

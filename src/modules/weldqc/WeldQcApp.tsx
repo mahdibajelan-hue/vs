@@ -51,7 +51,7 @@ export type WqTab = QcTab
 type Area = { k: string; label: string; icon: LucideIcon; color: string; tabs: [QcTab, string][] }
 const AREAS: Area[] = [
   { k: 'home', label: 'میز کیفیت', icon: LayoutDashboard, color: '#22c55e', tabs: [['home', 'میز کیفیت']] },
-  { k: 'weld', label: 'جوش و رادیوگرافی', icon: Flame, color: '#f43f5e', tabs: [['dash', 'داشبورد جوش'], ['joints', 'شناسنامهٔ سرجوش‌ها'], ['log', 'دفتر جوش'], ['search', 'جست‌وجوی عیوب'], ['welders', 'عملکرد جوشکاران'], ['repairs', 'تحلیل تعمیرات'], ['wps', 'WPS / PQR و اکیپ'], ['filmuse', 'مصرف فیلم'], ['criteria', 'معیارهای پذیرش API 1104'], ['assistant', 'دستیار هوشمند و آموزش']] },
+  { k: 'weld', label: 'جوش و رادیوگرافی', icon: Flame, color: '#f43f5e', tabs: [['dash', 'داشبورد جوش'], ['joints', 'شناسنامهٔ سرجوش‌ها'], ['log', 'دفتر جوش'], ['search', 'جست‌وجوی عیوب'], ['welders', 'عملکرد جوشکاران'], ['repairs', 'تحلیل تعمیرات'], ['wps', 'WPS / PQR و اکیپ'], ['filmuse', 'مصرف فیلم'], ['criteria', 'معیارهای پذیرش API 1104'], ['assistant', 'دستیار و آموزش']] },
   { k: 'jcoat', label: 'پوشش سرجوش', icon: PaintRoller, color: '#a855f7', tabs: [['coating', 'پوشش‌کاران و بایگانی'], ['jointqc', 'بازرسی و تست پوشش سرجوش']] },
   { k: 'lcoat', label: 'تست پوشش خط', icon: ShieldCheck, color: '#0ea5e9', tabs: [['linecoat', 'آزمون‌ها و عیوب (هالیدی، DCVG، …)'], ['electrical', 'آزمون الکتریکی (I/S)'], ['coatcrit', 'معیارهای پذیرش پوشش']] },
   { k: 'pretest', label: 'پیش‌تست قطعات', icon: Gauge, color: '#14b8a6', tabs: [['pretest', 'پیش‌تست قطعات عبوری']] },

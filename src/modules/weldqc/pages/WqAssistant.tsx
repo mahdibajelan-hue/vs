@@ -12,7 +12,7 @@ import { codeOf, fa, weldLabel } from '../lib/useQc'
 const pc = (v: number | null) => (v == null ? '—' : `${fa(v * 100)}٪`)
 
 /**
- * دستیار هوشمند و آموزش — how the image assistant is doing (measured on the interpreters' own decisions), what it has
+ * دستیار و آموزش — how the image assistant is doing (measured on the interpreters' own decisions), what it has
  * learned so far, and the labelled set it leaves behind for training a detection network.
  */
 export function WqAssistant() {

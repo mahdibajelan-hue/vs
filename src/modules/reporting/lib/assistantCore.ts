@@ -235,7 +235,7 @@ export function answer(question: string, all: ProjectFacts[], ctx: AssistantCont
       const ws = list.flatMap(earlyWarnings).slice(0, n ?? 8)
       if (!ws.length) { line('none', 'هشدار فعالی در این محدوده نیست.'); break }
       ws.forEach((w, i) => line(`w-${w.projectId}-${w.key}`, `${fa(i + 1)}. ${w.project}: ${w.title} — ${w.reason} (${w.kind === 'rule' ? 'قاعده‌محور' : 'آماری'}، اطمینان ${w.confidence === 'high' ? 'بالا' : w.confidence === 'medium' ? 'متوسط' : 'پایین'})`, w.evidence))
-      caveats.push('پیش‌بینی هوش مصنوعی فعال نیست؛ هشدارهای آماری فقط ادامهٔ خطی روند ثبت‌شده‌اند و با داده‌ای کمتر از حد لازم صادر نمی‌شوند.')
+      caveats.push('هشدارهای آماری فقط ادامهٔ خطی روند ثبت‌شده‌اند و با داده‌ای کمتر از حد لازم صادر نمی‌شوند.')
       links.push({ label: 'هشدارهای پیش‌نگر', projectId: null, view: 'warnings' })
       break
     }

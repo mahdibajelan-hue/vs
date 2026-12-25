@@ -161,7 +161,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const geminiKey = Deno.env.get('GEMINI_API_KEY')
-    if (!geminiKey) return fail(500, 'GEMINI_API_KEY تنظیم نشده است. لطفاً آن را در Supabase Edge Function Secrets تنظیم کنید.')
+    if (!geminiKey) return fail(500, 'تحلیل خودکار روی این سامانه فعال نیست؛ به مدیر سامانه خبر دهید.')
 
     const { assessmentId } = await req.json()
     if (!assessmentId) return fail(400, 'assessmentId الزامی است.')
@@ -250,18 +250,17 @@ Deno.serve(async (req: Request) => {
         }),
       )
     } catch (geminiErr) {
-      const detail = geminiErr instanceof Error ? geminiErr.message : String(geminiErr)
-      return fail(502, `فراخوانی Gemini ناموفق بود: ${detail}`, geminiErr)
+      return fail(502, 'تحلیل اکنون انجام نشد؛ کمی بعد دوباره امتحان کنید.', geminiErr)
     }
 
     const text = response.text
-    if (!text) return fail(502, 'پاسخی از Gemini دریافت نشد.')
+    if (!text) return fail(502, 'تحلیل پاسخی نداد؛ دوباره امتحان کنید.')
 
     let analysis: unknown
     try {
       analysis = JSON.parse(text)
     } catch (parseErr) {
-      return fail(502, 'پاسخ Gemini قابل تجزیه به JSON نبود.', { parseErr, text })
+      return fail(502, 'پاسخ تحلیل خوانده نشد؛ دوباره امتحان کنید.', { parseErr, text })
     }
 
     const confidence = typeof (analysis as { confidence?: unknown }).confidence === 'number' ? (analysis as { confidence: number }).confidence : null

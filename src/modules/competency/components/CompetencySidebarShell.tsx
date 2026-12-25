@@ -46,7 +46,7 @@ const SECTION_META: Record<CompetencySection, { label: string; icon: typeof Layo
   mcq: { label: 'آزمون تستی آنلاین', icon: ListTree },
   questions: { label: 'ارزیابی فنی تخصصی', icon: ListChecks },
   results: { label: 'نتیجه', icon: Award },
-  aiAnalysis: { label: 'تحلیل جامع هوش مصنوعی', icon: Sparkles },
+  aiAnalysis: { label: 'تحلیل جامع خودکار', icon: Sparkles },
   idp: { label: 'برنامه توسعه فردی', icon: Sprout },
   questionBank: { label: 'بانک سؤالات', icon: BookOpen },
   reports: { label: 'گزارش‌ها', icon: FileBarChart2 },

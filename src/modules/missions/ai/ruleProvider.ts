@@ -4,7 +4,7 @@ import { analyzeAnswer } from '../lib/ruleAnalyzer'
 /** The always-available provider: the deterministic rule engine behind the same interface. */
 export const ruleProvider: AiProvider = {
   id: 'rules',
-  label: 'موتور قواعد داخلی',
+  label: 'دستیار',
   async analyzeAnswer(req) {
     return analyzeAnswer({
       topicKey: req.topic.key,
