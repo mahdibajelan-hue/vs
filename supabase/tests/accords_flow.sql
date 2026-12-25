@@ -52,5 +52,15 @@ begin
   update profiles set is_admin = true where id = boss; perform be(boss); if (esg_chain_check(0)->>'ok') is distinct from 'true' then raise exception 'chain'; end if;
   raise notice 'accords ok';
 end $t$;
+-- the look of one letter, and the slogans (correspondence/012)
+\ir ../correspondence/012_letter_look.sql
+\ir ../correspondence/012_letter_look.sql
+do $t$ declare p uuid := (select id from master_projects); boss uuid := (select user_id from cor_people); pm uuid := (select id from profiles where position_title = 'PM'); l uuid; j jsonb; begin
+  perform be(boss); j := jsonb_build_object('project_id', p, 'dir', 'out', 'subject', 'S', 'body', 'B', 'to_name', 'PM', 'signer_id', boss, 'to_users', jsonb_build_array(pm), 'look', '{"fontSize":12.5,"top":""}'::jsonb); l := cor_save(null, j);
+  if cor_open(l)->'look' <> '{"fontSize":12.5,"top":""}' or jsonb_array_length(cor_open(l)->'to_users') <> 1 then raise exception 'look %', cor_open(l); end if; perform cor_save(l, j - 'look'); if cor_open(l)->'look'->>'fontSize' <> '12.5' then raise exception 'look kept'; end if;
+  perform cor_slogan_save(null, 'هفتهٔ نمونه', cor_today(), cor_today() + 6); perform fails('select cor_slogan_save(null, ''x'', current_date, current_date)', 'slogan_invalid'); perform be(pm); perform fails('select cor_slogan_save(null, ''هفته'', current_date, current_date)', 'not_allowed');
+  set local role authenticated; if (select count(*) from cor_slogans) <> 1 then raise exception 'read'; end if; perform fails('delete from cor_slogans', 'permission denied'); perform fails(format('select look from cor_letters where id = %L', l), 'permission denied'); raise notice 'look ok'; end $t$;
+\ir ../correspondence/rollback/012_letter_look.sql
+do $$ begin if pg_get_functiondef('public.cor_save(uuid,jsonb)'::regprocedure) ~ 'look' or pg_get_functiondef('public.cor_open(uuid)'::regprocedure) ~ 'look' then raise exception 'look not undone'; end if; end $$;
 \ir ../correspondence/rollback/011_accords.sql
 do $$ begin if pg_get_functiondef('public.cor_my_work()'::regprocedure) ~ 'accord' or to_regclass('cor_accords') is not null then raise exception 'not undone'; end if; raise notice 'undone'; end $$;

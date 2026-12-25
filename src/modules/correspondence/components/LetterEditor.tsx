@@ -9,13 +9,15 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { downloadWord, paperPdfBlob } from '../../office/lib/paperShell'
 import { useCorStore } from '../store/useCorStore'
 import { corLetterHtml, letterUrl } from '../lib/letterPaper'
-import { DEFAULT_LAYOUT, HONORS, contacts, missing, recipientLines, signersOf } from '../lib/model'
+import { DEFAULT_LAYOUT, HONORS, contacts, dressed, missing, recipientLines, signersOf, slogansOn } from '../lib/model'
 import type { CorLetter, LetterDraft, LetterText } from '../types'
 import { BodyField } from './BodyField'
 import { English, ENGLISH_FILE } from './English'
 import { Files } from './Files'
 import { learn } from '../lib/corAi'
 import { swaps } from '../lib/phrases'
+import { LetterLook } from './LetterLook'
+import { todayTehran } from '../../../lib/today'
 import { LetterRef } from './LetterRef'
 import { PeoplePick, useProjectPeople } from './PeoplePick'
 
@@ -25,9 +27,11 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
   const me = useAuthStore((s) => s.profile)
   const signers = signersOf(cs.people, projectId)
   const def = cs.templates.find((t) => t.isDefault) ?? cs.templates[0]
+  // a new letter written in the days of an occasion carries its slogan, unless the writer takes it off
+  const occasion = slogansOn(cs.slogans ?? [], todayTehran())[0]?.text
   const [l, setL] = useState<LetterDraft>(() => letter && text ? { ...letter, ...text } : {
     dir: 'out', letterDate: null, toHonor: 'جناب آقای', toName: '', toTitle: '', toOrg: '', fromName: '', fromTitle: '', fromOrg: '', subject: def?.preset.subject ?? '', body: def?.preset.body ?? '', cc: def?.preset.cc ?? '', attachNote: '', attachments: [], templateId: def?.id ?? null,
-    signerId: signers.some((p) => p.userId === me?.id) ? me!.id : signers.length === 1 ? signers[0].userId : null, secret: false, urgent: false, replyBy: null, replyTo: null, follows: null, theirNo: '', theirDate: null, filePath: null, ...start })
+    signerId: signers.some((p) => p.userId === me?.id) ? me!.id : signers.length === 1 ? signers[0].userId : null, secret: false, urgent: false, replyBy: null, replyTo: null, follows: null, theirNo: '', theirDate: null, filePath: null, look: occasion ? { top: occasion } : {}, ...start })
   const [id, setId] = useState(letter?.id ?? null)
   const [busy, setBusy] = useState('')
   const [dirty, setDirty] = useState(false)
@@ -36,7 +40,7 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
   const serve = (ids: string[]) => { const p = ids.length === 1 ? team.find((x) => x.id === ids[0]) : undefined; put({ toUsers: ids, ...(p && !l.toName.trim() ? { toName: p.name, ...(!l.toTitle.trim() ? { toTitle: p.title } : {}) } : {}) }) }
   const [english, setEnglish] = useState(false), [translated, setTranslated] = useState<string | null>(null)
   const put = (p: Partial<LetterDraft>) => { setDirty(true); setL((x) => ({ ...x, ...p })) }
-  const layout = cs.templates.find((t) => t.id === l.templateId)?.layout ?? def?.layout ?? DEFAULT_LAYOUT
+  const base = cs.templates.find((t) => t.id === l.templateId)?.layout ?? def?.layout ?? DEFAULT_LAYOUT, layout = useMemo(() => dressed(base, l.look), [base, l.look])
   const signer = signers.find((p) => p.userId === l.signerId), signerName = l.signerId ? cs.names.get(l.signerId)?.name ?? '' : ''
   const noOf = (x: string | null) => cs.letters.find((y) => y.id === x)
   const refNo = (x: string | null) => { const y = noOf(x); return y ? y.dir === 'in' ? y.theirNo || y.no : y.no : undefined }
@@ -49,6 +53,8 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
   const save = async () => { if (id && !dirty) return id; const r = await cs.save(projectId, id, l); if (r) { setId(r); setDirty(false) } return r }
   const send = () => guard('send', async () => { const x = await save(); if (x && await cs.step(x, 'send')) onClose() })
   const sign = () => guard('sign', async () => {
+    const blank = /\[[^\]\n]{1,40}\]/.exec(l.body)?.[0]
+    if (blank && !window.confirm(`جای «${blank}» در متن هنوز پر نشده است. با همین وضع صادر شود؟`)) return
     if (!window.confirm('نامه با نام و امضای شما شماره بخورد و صادر شود؟ پس از صدور، متن آن قفل می‌شود.')) return
     const mine = await loadMySignature()
     if (!mine && !window.confirm('نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
@@ -92,9 +98,10 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
                   <p className="im-helper" style={{ marginTop: 0 }}>با امضای نامه، در کارتابل این اشخاص قرار می‌گیرد و زمان رسیدن، باز شدن و اعلام وصول آن ثبت می‌شود.</p>
                   <PeoplePick list={team.filter((p) => p.id !== l.signerId)} value={served} onChange={serve} /></details>
               </fieldset>
+              <LetterLook base={base} look={l.look ?? {}} slogans={slogansOn(cs.slogans ?? [], todayTehran())} onChange={(look) => put({ look })} />
               <div className="im-field"><label htmlFor="ce-j">موضوع</label><input id="ce-j" value={l.subject} onChange={(e) => put({ subject: e.target.value })} /></div>
               <BodyField id="ce-b" label="متن نامه" rows={10} value={l.body} secret={l.secret} onChange={(body) => put({ body })}
-                check={{ projectId, answers: l.replyTo ? noOf(l.replyTo) ?? null : null, onEnglish: () => setEnglish((x) => !x), subject: l.subject, around: { opening: layout.opening, closing: layout.closing, attached: l.attachments.length > 0 || !!l.attachNote.trim(), refers: !!(l.replyTo || l.follows), replyBy: !!l.replyBy } }}>
+                check={{ projectId, answers: l.replyTo ? noOf(l.replyTo) ?? null : null, onEnglish: () => setEnglish((x) => !x), onSubject: (subject) => put({ subject }), subject: l.subject, around: { opening: layout.opening, closing: layout.closing, attached: l.attachments.length > 0 || !!l.attachNote.trim(), refers: !!(l.replyTo || l.follows), replyBy: !!l.replyBy } }}>
                 هر سطر یک پاراگراف است. سطر با «- » یا «۱. » فهرست می‌شود. {layout.opening && `«${layout.opening}»`} {layout.closing && `و «${layout.closing}»`} خودکار می‌آید.
               </BodyField>
               {english && !l.secret && <English projectId={projectId} subject={l.subject} to={recipientLines(l).join('\n')} body={l.body} layout={layout} onClose={() => setEnglish(false)} onAttach={(f) => { setTranslated(l.body); put({ attachments: [...l.attachments.filter((a) => a.name !== ENGLISH_FILE), f] }) }} />}

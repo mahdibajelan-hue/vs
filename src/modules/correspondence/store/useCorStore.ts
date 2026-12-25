@@ -4,12 +4,13 @@ import { supabase } from '../../../lib/supabaseClient'
 import { friendlyErrorMessage } from '../../../lib/friendlyError'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useSystemStore } from '../../../store/useSystemStore'
-import { GENERAL, NO_PROJECT, toLayout } from '../lib/model'
+import { GENERAL, NO_PROJECT, toLayout, toLook } from '../lib/model'
 import type { Term } from '../lib/proof'
-import type { CorEvent, CorLetter, CorPerson, CorReferral, CorSettings, CorTemplate, Layout, LetterDraft, LetterText, Receipt, RefPurpose, WorkItem } from '../types'
+import type { CorEvent, CorLetter, CorPerson, CorReferral, CorSettings, CorTemplate, Layout, LetterDraft, LetterText, Receipt, RefPurpose, Slogan, WorkItem } from '../types'
 
 const MSG: Record<string, string> = {
   step_up_required: 'برای اعلام وصول، رمز یک‌بارمصرف لازم است؛ دوباره بزنید و رمز را وارد کنید.', proof_incomplete: 'روش، تحویل‌گیرنده و تاریخ تحویل را کامل کنید؛ تاریخ نمی‌تواند در آینده باشد.',
+  slogan_invalid: 'متن شعار (۲ تا ۱۲۰ نویسه) و تاریخ آغاز و پایان را کامل کنید؛ پایان نباید پیش از آغاز باشد.',
   term_invalid: 'واژه باید بین ۲ تا ۱۲۰ نویسه باشد و حداکثر ۱۲ شکل نادرست داشته باشد.', term_taken: 'این واژه یا یکی از شکل‌های آن قبلاً در واژه‌نامه ثبت شده است.',
   not_allowed: 'برای این کار در مکاتبات این پروژه مجوز ندارید.', signer_only: 'فقط امضاکنندهٔ مجاز همین نامه می‌تواند آن را امضا و صادر کند. امضاکنندگان در «مکاتبات ← تنظیمات» تعیین می‌شوند.', signer_not_allowed: 'این شخص برای این پروژه امضاکنندهٔ مجاز نیست.',
   letter_incomplete: 'نامه کامل نیست.', letter_locked: 'این نامه در وضعیت فعلی قابل تغییر نیست.', reason_required: 'نوشتن علت یا نتیجه لازم است.', already_registered: 'نامه‌ای با همین شماره از این فرستنده قبلاً ثبت شده است.',
@@ -64,6 +65,10 @@ interface State {
   terms: Term[] | null
   saveTerm: (x: Term) => Promise<boolean>
   removeTerm: (id: string) => Promise<boolean>
+  /** lines for a week or an occasion; null on a server that does not keep them yet */
+  slogans: Slogan[] | null
+  saveSlogan: (x: Slogan) => Promise<boolean>
+  removeSlogan: (id: string) => Promise<boolean>
   saveSettings: (x: CorSettings) => Promise<boolean>
   upload: (projectId: string, file: File) => Promise<string | null>
   deliver: (id: string, users: string[], due: string | null, note: string) => Promise<boolean>
@@ -85,7 +90,7 @@ export const useCorStore = create<State>()((set, get) => {
     return { ok: true, data }
   }
   return {
-    projectId: null, loaded: false, loading: false, error: null, letters: [], people: [], templates: [], settings: { pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, names: new Map(), work: [], member: false, workAt: 0, reads: null, terms: null,
+    projectId: null, loaded: false, loading: false, error: null, letters: [], people: [], templates: [], settings: { pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, names: new Map(), work: [], member: false, workAt: 0, reads: null, terms: null, slogans: null,
 
     load: async (projectId) => {
       const was = get(), other = was.projectId !== projectId
@@ -94,12 +99,12 @@ export const useCorStore = create<State>()((set, get) => {
       set({ projectId, loading: true, error: null, ...(here ? { letters: here } : other ? { letters: [], loaded: false } : {}) })
       const letters = async () => { const out: Row[] = []; for (let i = 0; ; i += PAGE) { const r = await (projectId === GENERAL ? supabase.from('cor_letters').select(LIGHT).is('project_id', null) : supabase.from('cor_letters').select(LIGHT).match(projectId === ALL ? {} : { project_id: projectId })).order('created_at', { ascending: false }).order('id').range(i, i + PAGE - 1); if (r.error) return r; out.push(...((r.data ?? []) as Row[])); if ((r.data ?? []).length < PAGE) return { data: out, error: null } } }
       const reads = async () => { const out = new Set<string>(); for (let i = 0; ; i += PAGE) { const r = await supabase.from('cor_reads').select('letter_id').order('letter_id').range(i, i + PAGE - 1); if (r.error) return null; for (const x of r.data ?? []) out.add(s(x.letter_id)); if ((r.data ?? []).length < PAGE) return out } }
-      const [l, p, t, c, u, seen, w] = await Promise.all([letters(), supabase.from('cor_people').select('*'), supabase.from('cor_templates').select('*').order('name'), supabase.from('cor_settings').select('*').maybeSingle(), get().names.size ? null : supabase.from('profiles').select('id,full_name,position_title'), reads(), supabase.from('cor_terms').select('id,term,wrong,en').order('term')])
+      const [l, p, t, c, u, seen, w, sl] = await Promise.all([letters(), supabase.from('cor_people').select('*'), supabase.from('cor_templates').select('*').order('name'), supabase.from('cor_settings').select('*').maybeSingle(), get().names.size ? null : supabase.from('profiles').select('id,full_name,position_title'), reads(), supabase.from('cor_terms').select('id,term,wrong,en').order('term'), supabase.from('cor_slogans').select('id,text,from_date,to_date').order('from_date', { ascending: false })])
       if (get().projectId !== projectId) return
       const e = l.error ?? p.error ?? t.error ?? c.error
       if (e) { set({ loading: false, loaded: true, error: explainCor(e.message) }); return }
       set({
-        loading: false, loaded: true, reads: seen, terms: w.error ? null : (w.data ?? []) as Term[], letters: ((l.data ?? []) as Row[]).map(letterOf),
+        loading: false, loaded: true, reads: seen, terms: w.error ? null : (w.data ?? []) as Term[], slogans: sl.error ? null : ((sl.data ?? []) as Row[]).map((r) => ({ id: s(r.id), text: s(r.text), from: s(r.from_date), to: s(r.to_date) })), letters: ((l.data ?? []) as Row[]).map(letterOf),
         people: ((p.data ?? []) as Row[]).map((r) => ({ id: s(r.id), projectId: n(r.project_id), userId: s(r.user_id), canWrite: r.can_write === true, canSign: r.can_sign === true, canManage: r.can_manage === true, seesSecret: r.sees_secret === true, signTitle: s(r.sign_title) })),
         templates: ((t.data ?? []) as Row[]).map((r) => { const x = (r.preset ?? {}) as Row; return { id: s(r.id), name: s(r.name), isDefault: r.is_default === true, layout: toLayout(r.layout), preset: { subject: s(x.subject), body: s(x.body), cc: s(x.cc) } } }),
         ...(c.data ? { settings: { pattern: s((c.data as Row).pattern), digits: Number((c.data as Row).digits) || 4, outMark: s((c.data as Row).out_mark), inMark: s((c.data as Row).in_mark) } } : {}),
@@ -132,7 +137,7 @@ export const useCorStore = create<State>()((set, get) => {
       if (!l.data) { fail('باز کردن نامه', { message: 'not_found' }); return null }
       const x = l.data as Row
       return {
-        text: { cc: s(x.cc), body: s(x.body), attachNote: s(x.attach_note), attachments: Array.isArray(x.attachments) ? (x.attachments as LetterText['attachments']) : [], templateId: n(x.template_id), code: s(x.code), checkCode: s(x.check_code), layout: x.layout ? toLayout(x.layout) : null, toUsers: Array.isArray(x.to_users) ? (x.to_users as string[]) : [] },
+        text: { cc: s(x.cc), body: s(x.body), attachNote: s(x.attach_note), attachments: Array.isArray(x.attachments) ? (x.attachments as LetterText['attachments']) : [], templateId: n(x.template_id), code: s(x.code), checkCode: s(x.check_code), layout: x.layout ? toLayout(x.layout) : null, toUsers: Array.isArray(x.to_users) ? (x.to_users as string[]) : [], look: toLook(x.look) },
         receipts: k && !k.error ? ((k.data ?? []) as Row[]).map((q) => ({ id: Number(q.id), kind: q.kind as Receipt['kind'], userId: n(q.user_id), name: s(q.name), title: s(q.title), at: s(q.at), eventId: Number(q.event_id), detail: (q.detail ?? {}) as Receipt['detail'] })) : null,
         referrals: ((r.data ?? []) as Row[]).map((q) => ({ id: s(q.id), letterId: s(q.letter_id), fromUser: n(q.from_user), toUser: s(q.to_user), purpose: q.purpose as RefPurpose, note: s(q.note), due: n(q.due), seenAt: n(q.seen_at), doneAt: n(q.done_at), answer: s(q.answer), formal: q.formal === true, createdAt: s(q.created_at) })),
         events: ((e.data ?? []) as Row[]).map((q) => ({ id: Number(q.id), at: s(q.at), byUser: n(q.by_user), step: s(q.step), note: s(q.note) })),
@@ -145,7 +150,7 @@ export const useCorStore = create<State>()((set, get) => {
       return get().people.some((p) => p.userId === me.id && (p.projectId === null || p.projectId === projectId) && (what === 'view' || (what === 'write' ? p.canWrite || p.canSign || p.canManage : what === 'sign' ? p.canSign : what === 'manage' ? p.canManage : p.seesSecret)))
     },
     save: async (projectId, id, l) => {
-      const r = await call('ذخیرهٔ نامه', 'cor_save', { p_id: id, p: { project_id: projectId === GENERAL ? null : projectId, dir: l.dir, letter_date: l.letterDate, to_honor: l.toHonor, to_name: l.toName, to_title: l.toTitle, to_org: l.toOrg, from_name: l.fromName, from_title: l.fromTitle, from_org: l.fromOrg, cc: l.cc, subject: l.subject, body: l.body, attach_note: l.attachNote, attachments: l.attachments, template_id: l.templateId, signer_id: l.signerId, secret: l.secret, urgent: l.urgent, reply_by: l.replyBy, reply_to: l.replyTo, follows: l.follows, to_users: l.toUsers ?? [], their_no: l.theirNo, their_date: l.theirDate, file_path: l.filePath } })
+      const r = await call('ذخیرهٔ نامه', 'cor_save', { p_id: id, p: { project_id: projectId === GENERAL ? null : projectId, dir: l.dir, letter_date: l.letterDate, to_honor: l.toHonor, to_name: l.toName, to_title: l.toTitle, to_org: l.toOrg, from_name: l.fromName, from_title: l.fromTitle, from_org: l.fromOrg, cc: l.cc, subject: l.subject, body: l.body, attach_note: l.attachNote, attachments: l.attachments, template_id: l.templateId, signer_id: l.signerId, secret: l.secret, urgent: l.urgent, reply_by: l.replyBy, reply_to: l.replyTo, follows: l.follows, to_users: l.toUsers ?? [], look: l.look ?? {}, their_no: l.theirNo, their_date: l.theirDate, file_path: l.filePath } })
       return r.ok ? String(r.data) : null
     },
     step: async (id, step, note = '') => (await call('نامه', 'cor_step', { p_id: id, p_step: step, p_note: note })).ok,
@@ -164,6 +169,8 @@ export const useCorStore = create<State>()((set, get) => {
     removeTemplate: async (id) => (await call('الگوی نامه', 'cor_template_remove', { p_id: id })).ok,
     saveTerm: async (x) => (await call('واژه‌نامه', 'cor_term_save', { p_id: x.id || null, p: { term: x.term, wrong: x.wrong, en: x.en } })).ok,
     removeTerm: async (id) => (await call('واژه‌نامه', 'cor_term_remove', { p_id: id })).ok,
+    saveSlogan: async (x) => (await call('شعار مناسبت', 'cor_slogan_save', { p_id: x.id || null, p_text: x.text, p_from: x.from, p_to: x.to })).ok,
+    removeSlogan: async (id) => (await call('شعار مناسبت', 'cor_slogan_remove', { p_id: id })).ok,
     saveSettings: async (x) => (await call('الگوی شماره', 'cor_settings_save', { p: { pattern: x.pattern, digits: x.digits, out_mark: x.outMark, in_mark: x.inMark } })).ok,
     upload: async (projectId, file) => {
       const me = useAuthStore.getState().profile?.id

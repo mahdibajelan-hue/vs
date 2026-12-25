@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { answered, contacts, inFolder, isShown, missing, recipientLines, isStepLetter, sampleNo, search, signersOf, sourceFa, thread, toLayout, waitsReply, unreadOf, foldersOf, dayHead, styleLook, isDrawn, DEFAULT_LAYOUT } from './model.ts'
+import { answered, contacts, inFolder, isShown, missing, recipientLines, isStepLetter, sampleNo, search, signersOf, sourceFa, thread, toLayout, waitsReply, unreadOf, foldersOf, dayHead, styleLook, isDrawn, dressed, slogansOn, toLook, DEFAULT_LAYOUT } from './model.ts'
 
 const L = (o) => ({ id: 'a', projectId: 'p', dir: 'out', status: 'issued', no: '1405/خ/0001', toHonor: '', toName: '', toTitle: '', toOrg: '', fromName: '', fromTitle: '', fromOrg: '', subject: '', theirNo: '', coverNo: '', replyBy: null, replyTo: null, follows: null, sourceModule: null, createdAt: '2026-01-01', issuedAt: null, ...o })
 
@@ -33,7 +33,7 @@ assert.deepEqual(missing({ dir: 'out', toName: '', toTitle: '', toOrg: 'x', subj
 
 // a damaged look falls back; nothing but a colour or an image gets into the paper's css and src
 const d = toLayout({ accent: 'red;}</style>', logo: 'https://x/y.png', fontSize: 99, style: 'zzz' })
-assert.equal(d.accent, '#262a60'); assert.equal(d.logo, ''); assert.equal(d.fontSize, 14); assert.equal(d.style, 'modern'); assert.equal(toLayout(null).qr, true)
+assert.equal(d.accent, '#262a60'); assert.equal(d.logo, ''); assert.equal(d.fontSize, 16); assert.equal(d.style, 'modern'); assert.equal(toLayout(null).qr, true)
 // where a letter came from, and which of them get their paper after the step
 assert.equal(sourceFa(null), ''); assert.equal(sourceFa('mtl_letter'), 'کنترل متریال'); assert.match(sourceFa('dd_pack'), /^طراحی تفصیلی، نظرخواهی/); assert.match(sourceFa('bd_letter'), /^طراحی پایه، بررسی/)
 assert.deepEqual(['bd_pack', 'dd_remind', 'bd_release', 'bd_letter', 'mtl_letter', null].map(isStepLetter), [true, true, true, false, false, false])
@@ -51,3 +51,8 @@ const fs = foldersOf(mail, ['e', 'p'], { mine: new Set(['2']), unread: new Set([
 assert.deepEqual(fs.map((f) => [f.id, f.total, f.unread, f.mine]), [['q', 1, 1, 0], ['p', 4, 0, 1], ['e', 0, 0, 0]])
 assert.deepEqual(['2026-01-10', '2026-01-09', '2026-01-04', '2025-12-15', '2025-01-01'].map((d) => dayHead(d, '2026-01-10')), ['امروز', 'دیروز', 'هفت روز گذشته', 'سی روز گذشته', 'قدیمی‌تر'])
 console.log('correspondence model ok')
+
+// one letter's own look over its template, and the slogan of the day: the shorter occasion first
+assert.deepEqual(toLook({ fontSize: 12.5, lead: 9, top: '', x: 1 }), { fontSize: 12.5, lead: 2.8, top: '' }); assert.deepEqual(toLook(null), {})
+assert.deepEqual((({ fontSize, lead, basmala }) => [fontSize, lead, basmala])(dressed(DEFAULT_LAYOUT, { fontSize: 9, top: '' })), [9, 2, '']); assert.equal(dressed(DEFAULT_LAYOUT, undefined).basmala, 'باسمه تعالی')
+assert.deepEqual(slogansOn([{ id: 'y', text: 'سال', from: '2026-03-21', to: '2027-03-20' }, { id: 'w', text: 'هفته', from: '2026-12-20', to: '2026-12-26' }, { id: 'z', text: 'بعد', from: '2027-01-01', to: '2027-01-02' }], '2026-12-26').map((x) => x.id), ['w', 'y'])

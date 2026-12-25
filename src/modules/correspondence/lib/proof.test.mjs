@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { advice, apply, factGap, facts, holds, insert, figureGap, rules, safeChanges, spoken, tidy, touched } from './proof.ts'
-import { ask, mask, shape, unmask } from '../../../../supabase/functions/cor-ai/clean.ts'
+import { ask, itemLines, mask, shape, unmask } from '../../../../supabase/functions/cor-ai/clean.ts'
 
 // spacing only: the meaning, figures and codes stay
 assert.equal(tidy('اين  گزارش می شود ، و نقشه های جدید( پیوست ) است .'), 'این گزارش می‌شود، و نقشه‌های جدید(پیوست) است.')
@@ -60,3 +60,14 @@ assert.deepEqual(figureGap('۲۰ روز', 'within 30 days'), { lost: ['20'], add
 // each task sends only what it needs
 assert.deepEqual(Object.keys(ask('proof', { subject: 's', body: 'b', points: 'p', to: 't', tone: 'firm' })), ['subject', 'body'])
 assert.equal(ask('rewrite', { tone: 'rude' }).tone, 'polite'); assert.deepEqual(ask('english', { terms: T, body: 'b' }).terms.map((t) => t.en), ['Statement', 'Compressor Station'])
+
+// a letter from its subject alone; only the words of the task and of its tone go out; a list run together is set on its own lines
+const { heat, system, TONE } = await import('../../../../supabase/functions/cor-ai/prompts.ts')
+assert.deepEqual(ask('write', { subject: 'S', points: 'p', body: 'x', size: 'huge', tone: 'firm' }), { subject: 'S', points: 'p', size: 'normal', tone: 'firm' })
+assert.deepEqual(shape('write', { subject: 'S', text: 'الف: ۱. ب. ۲. ج.', open: ['o'] }, []), { subject: 'S', text: 'الف:\n۱. ب.\n۲. ج.', open: ['o'] })
+assert.equal(itemLines('فشار ۱. ۵ بار است'), 'فشار ۱. ۵ بار است'); assert.equal(itemLines('۱. الف\n۲. ب'), '۱. الف\n۲. ب')
+for (const t of ['write', 'rewrite', 'reply']) for (const k of Object.keys(TONE)) { const w = system(t, { tone: k }); assert.ok(w.includes(TONE[k]) && Object.keys(TONE).every((o) => o === k || !w.includes(TONE[o])) && w.length < 4000, `${t} ${k} ${w.length}`) }
+assert.ok(heat('write') > heat('proof')); assert.match(system('english', {}), /business English/)
+const { factGap: gapOf, noMarks } = await import('./proof.ts'); assert.deepEqual(gapOf(noMarks('ظرف ۵ روز'), noMarks('۱. الف\n۲. ظرف ۵ روز')), { lost: [], added: [] })
+assert.equal(shape('rewrite', { text: ['الف', '۱. ب'] }, []).text, 'الف\n۱. ب')
+const { claims } = await import('./proof.ts'); assert.equal(claims('بررسی ذخیره', 'مطالعات تاکنون انجام نپذیرفته است.').length, 1); assert.deepEqual(claims('گزارش با تأخیر رسید', 'مطالعات تاکنون انجام نپذیرفته است.'), []); assert.deepEqual(claims('بررسی', 'مسئولیت تأخیر بر عهدهٔ آن شرکت است. تاکنون دو جلسه برگزار شده است.'), [])

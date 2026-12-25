@@ -183,3 +183,4 @@ supabase/correspondence/011_accords.sql
 supabase/security/011_ai_choice.sql
 supabase/security/012_ai_limits.sql
 supabase/security/013_ai_prices.sql
+supabase/correspondence/012_letter_look.sql

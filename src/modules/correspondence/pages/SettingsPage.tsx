@@ -8,6 +8,7 @@ import { DEFAULT_LAYOUT, STYLE_FA, sampleNo } from '../lib/model'
 import type { CorPerson, CorTemplate } from '../types'
 import { PeoplePick, useProjectPeople } from '../components/PeoplePick'
 import { TemplateEditor } from '../components/TemplateEditor'
+import { Slogans } from '../components/Slogans'
 import { Terms } from '../components/Terms'
 import { TransmittalIssuers } from '../components/TransmittalIssuers'
 
@@ -34,6 +35,7 @@ export function SettingsPage({ projectId }: { projectId: string }) {
           <span className="cor-row"><button className="im-btn im-btn-ghost im-btn-sm" aria-label="ویرایش" onClick={() => setTpl(t)}><Pencil size={13} /></button><button className="im-btn im-btn-ghost im-btn-sm" aria-label="حذف" onClick={() => { if (window.confirm(`الگوی «${t.name}» حذف شود؟`)) void cs.removeTemplate(t.id) }}><Trash2 size={13} /></button></span>
         </li>)}</ul>}
       </Section>
+      {cs.slogans && <Slogans />}
       {cs.terms && <Terms />}
       {admin && <NumberSettings />}
       {person && <PersonForm projectId={projectId} person={person === 'new' ? null : person} admin={admin} onClose={() => setPerson(null)} />}

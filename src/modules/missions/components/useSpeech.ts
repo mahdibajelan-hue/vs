@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { dictation, type SpeechRec } from '../lib/dictation'
 import { transcribeViaGateway } from '../ai/gatewayProvider'
 import { blobToWavBase64 } from '../lib/wav'
 
-/** Minimal typing for the (still vendor-prefixed) Web Speech API. */
-interface SpeechRec {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  start: () => void
-  stop: () => void
-  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null
-  onerror: ((e: { error: string }) => void) | null
-  onend: (() => void) | null
-}
 type SpeechCtor = new () => SpeechRec
 
 function nativeCtor(): SpeechCtor | null {
@@ -26,7 +16,6 @@ const canRecord = () => typeof navigator !== 'undefined' && !!navigator.mediaDev
 const MAX_SECONDS = 110
 /** a safety stop for a forgotten microphone: about half an hour of speech */
 const MAX_TOTAL_BYTES = 30_000_000
-const MAX_MINUTES = 30
 
 export type VoiceState = 'idle' | 'listening' | 'transcribing'
 
@@ -56,13 +45,11 @@ export interface VoiceInput {
 export function useSpeech(onText: (finalChunk: string, interim: string) => void, cloudAvailable: boolean): VoiceInput {
   const [state, setState] = useState<VoiceState>('idle')
   const [error, setError] = useState('')
-  const recRef = useRef<SpeechRec | null>(null)
+  const recRef = useRef<{ stop: () => void } | null>(null)
   const mediaRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: number } | null>(null)
   const nativeBroken = useRef(false)
-  /** the user has pressed the microphone and not yet stopped: the browser recogniser is restarted whenever it ends */
+  /** the user has pressed the microphone and not yet stopped: the recording goes on segment by segment */
   const wantRef = useRef(false)
-  const startedAt = useRef(0)
-  const gotNativeText = useRef(false)
   const cb = useRef(onText)
   cb.current = onText
 
@@ -152,70 +139,24 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
   const startNative = useCallback(() => {
     const C = nativeCtor()
     if (!C) return
-    setError('')
-    gotNativeText.current = false
-    const rec = new C()
-    rec.lang = 'fa-IR'
-    // Chrome on Android repeats earlier words in continuous mode; there each sentence is its own session, restarted below
-    rec.continuous = !ANDROID
-    rec.interimResults = true
-    rec.onresult = (e) => {
-      let finalChunk = ''
-      let interim = ''
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i]
-        if (r.isFinal) finalChunk += r[0].transcript
-        else interim += r[0].transcript
-      }
-      if (finalChunk || interim) gotNativeText.current = true
-      cb.current(finalChunk, interim)
-    }
-    rec.onerror = (e) => {
-      // a pause is not an error: the session simply ends and is restarted
-      if (e.error === 'no-speech' && wantRef.current && gotNativeText.current) return
-      wantRef.current = false
-      recRef.current = null
-      setState('idle')
-      if (e.error === 'not-allowed') {
-        setError('دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر اجازه میکروفون را فعال کنید.')
-        return
-      }
-      if (e.error === 'aborted') return
-      // Recogniser unusable here (network, service-not-allowed, language-not-supported, audio-capture…):
-      // fall back to recording + server transcription for this and later presses.
-      nativeBroken.current = true
-      if (cloud) {
-        setError('تشخیص گفتار مرورگر کار نکرد؛ در حال استفاده از سرویس تبدیل صدا…')
-        void startCloud()
-      } else setError(e.error === 'no-speech' ? 'صدایی شنیده نشد؛ دوباره تلاش کنید.' : 'تشخیص گفتار مرورگر کار نکرد. از دیکته صفحه‌کلید گوشی استفاده کنید.')
-    }
-    rec.onend = () => {
-      const heard = gotNativeText.current
-      // phones end the recogniser after a sentence or a short pause: carry on until the user presses stop
-      if (wantRef.current && recRef.current === rec && (heard || Date.now() - startedAt.current < 8000) && Date.now() - startedAt.current < MAX_MINUTES * 60_000) {
-        try { rec.start(); return } catch { /* a fresh session cannot start here: end normally */ }
-      }
-      wantRef.current = false
-      recRef.current = null
-      setState((s) => (s === 'listening' ? 'idle' : s))
-      // Some mobile browsers start and end instantly without delivering any text: use the cloud path next time.
-      if (!heard && cloud) {
+    setError(''); setState('listening')
+    recRef.current = dictation({
+      // Chrome on Android repeats earlier words in continuous mode; there each sentence is its own session
+      make: () => new C(), continuous: !ANDROID, onText: (settled, part) => cb.current(settled, part),
+      onEnd: (why, heard) => {
+        recRef.current = null
+        setState((s) => (s === 'listening' ? 'idle' : s))
+        if (!why) return
+        if (why === 'not-allowed') { setError('دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر اجازه میکروفون را فعال کنید.'); return }
+        if (heard) { setError('تایپ صوتی قطع شد؛ هرچه گفته بودید نوشته شده است. اینترنت را ببینید و دوباره روی میکروفون بزنید.'); return }
+        // the recogniser is of no use here (network, service-not-allowed, language-not-supported, audio-capture …):
+        // record and let the server write it down, for this and later presses
         nativeBroken.current = true
-        setError('متنی دریافت نشد. دوباره روی میکروفون بزنید؛ این بار از سرویس تبدیل صدا استفاده می‌شود.')
-      }
-    }
-    recRef.current = rec
-    wantRef.current = true
-    startedAt.current = Date.now()
-    try {
-      rec.start()
-      setState('listening')
-    } catch {
-      wantRef.current = false
-      nativeBroken.current = true
-      setState('idle')
-      if (cloud) void startCloud()
-    }
+        if (cloud) { setError('تشخیص گفتار مرورگر کار نکرد؛ در حال استفاده از سرویس تبدیل صدا…'); void startCloud() }
+        else setError(why === 'no-speech' ? 'صدایی شنیده نشد؛ دوباره تلاش کنید.' : 'تشخیص گفتار مرورگر کار نکرد. از دیکته صفحه‌کلید گوشی استفاده کنید.')
+        if (why === 'no-speech' && !cloud) nativeBroken.current = false
+      },
+    })
   }, [cloud, startCloud])
 
   const start = useCallback(() => {

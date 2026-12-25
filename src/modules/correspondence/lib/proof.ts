@@ -59,6 +59,14 @@ export const apply = (text: string, c: Change): string => (c.keep ? text.split(c
 export function facts(text: string): string[] {
   return (digits(text).match(/[A-Za-z0-9]+(?:[-/._][A-Za-z0-9]+)*/g) ?? []).map((x) => x.toUpperCase()).filter((x) => /\d/.test(x) || x.length > 1).sort()
 }
+/** the marks of a numbered list are not figures of the letter */
+export const noMarks = (t: string): string => t.replace(/^\s*[0-9۰-۹]{1,2}[.)-]\s+/gm, '')
+/** a failure or a breach that the text speaks of and the writer did not: in a notice that is a statement of fact, so he has to see it */
+export function claims(given: string, text: string): string[] {
+  const said = /تاکنون|تأخیر|تاخیر|انجام نش|انجام نداد|نفرستاد|نرسید|ارسال نش|تخلف|قصور|نقض|کوتاهی|عقب|دیر/.test(given)
+  if (said) return []
+  return [...text.matchAll(/(?:تاکنون[^.\n]{0,60}?(?:ن[آ-ی\u200c]+)|انجام نپذیرفته|انجام نشده|تحویل نگردیده|ارسال نشده|نقض (?:تعهد|قرارداد)[آ-ی\u200c]*|تخلف|قصور|کوتاهی آن شرکت|نقصان)/g)].map((m) => m[0].trim()).slice(0, 3)
+}
 export function factGap(a: string, b: string): { lost: string[]; added: string[] } {
   const left = facts(b), lost: string[] = []
   for (const f of facts(a)) { const i = left.indexOf(f); if (i < 0) lost.push(f); else left.splice(i, 1) }

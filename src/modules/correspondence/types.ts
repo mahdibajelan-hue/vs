@@ -17,8 +17,8 @@ export interface CorLetter {
   returnNote: string; voidReason: string; createdBy: string | null; createdAt: string; issuedAt: string | null
 }
 /** what only an opened letter needs */
-export interface LetterText { cc: string; body: string; attachNote: string; attachments: CorFile[]; templateId: string | null; code: string; checkCode: string; layout: Layout | null; /** the addressees who have an account here */ toUsers?: string[] }
-export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'toName' | 'toTitle' | 'toOrg' | 'fromName' | 'fromTitle' | 'fromOrg' | 'subject' | 'signerId' | 'secret' | 'urgent' | 'replyBy' | 'replyTo' | 'follows' | 'theirNo' | 'theirDate' | 'filePath'> & Pick<LetterText, 'cc' | 'body' | 'attachNote' | 'attachments' | 'templateId' | 'toUsers'>
+export interface LetterText { cc: string; body: string; attachNote: string; attachments: CorFile[]; templateId: string | null; code: string; checkCode: string; layout: Layout | null; /** the addressees who have an account here */ toUsers?: string[]; look?: Look }
+export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'toName' | 'toTitle' | 'toOrg' | 'fromName' | 'fromTitle' | 'fromOrg' | 'subject' | 'signerId' | 'secret' | 'urgent' | 'replyBy' | 'replyTo' | 'follows' | 'theirNo' | 'theirDate' | 'filePath'> & Pick<LetterText, 'cc' | 'body' | 'attachNote' | 'attachments' | 'templateId' | 'toUsers' | 'look'>
 
 /** one entry of the record of a letter's delivery: written by the server, never changed */
 export interface Receipt { id: number; kind: 'issued' | 'registered' | 'delivered' | 'opened' | 'file' | 'ack' | 'proof' | 'answer'; userId: string | null; name: string; title: string; at: string; eventId: number; detail: { formal?: boolean; due?: string; method?: string; note?: string; name?: string; way?: string; to?: string; no?: string; on?: string; file?: string; text?: string } }
@@ -33,8 +33,12 @@ export interface Layout {
   style: 'modern' | 'classic' | 'iran' | 'industrial'
   company: string; unit: string; address: string; logo: string
   accent: string; basmala: string; opening: string; closing: string
-  band: boolean; bandText: string; qr: boolean; fontSize: number
+  band: boolean; bandText: string; qr: boolean; fontSize: number; /** the height of a line, in sizes of the text */ lead: number
 }
+/** what the writer of one letter changed in the look of its template */
+export interface Look { fontSize?: number; lead?: number; /** the line at the top; empty: none */ top?: string }
+/** a line for a week or an occasion */
+export interface Slogan { id: string; text: string; from: string; to: string }
 export interface CorTemplate { id: string; name: string; isDefault: boolean; layout: Layout; preset: { subject: string; body: string; cc: string } }
 
 export interface WorkItem { kind: 'accord' | 'sign' | 'returned' | RefPurpose | 'overdue'; letterId: string; refId: string | null; due: string | null; since: string; note: string; by: string; no: string; subject: string; urgent: boolean; secret: boolean; dir: LetterDir; projectId: string; project: string; party: string }

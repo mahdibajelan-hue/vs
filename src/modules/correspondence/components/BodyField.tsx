@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, CheckCheck, Loader2, Languages, MessageSquareText, Mic, Reply, Sparkles, SpellCheck, Square, Undo2, X } from 'lucide-react'
+import { Check, CheckCheck, Loader2, FilePen, Languages, MessageSquareText, Mic, Reply, Sparkles, SpellCheck, Square, Undo2, X } from 'lucide-react'
 import { PHRASES } from '../lib/phrases'
 import { useSpeech } from '../../missions/components/useSpeech'
 import { useCorStore } from '../store/useCorStore'
-import { askEditor, learn, lessons, refusal, services, TONES, type Tone } from '../lib/corAi'
-import { advice, apply, factGap, holds, insert, KIND_FA, NO_LESSONS, rules, safeChanges, tidy, touched, type Around, type Change } from '../lib/proof'
+import { askEditor, learn, lessons, refusal, services, SIZES, TONES, type Size, type Tone } from '../lib/corAi'
+import { advice, apply, claims, factGap, holds, insert, KIND_FA, noMarks, NO_LESSONS, rules, safeChanges, tidy, touched, type Around, type Change } from '../lib/proof'
 
 const fa = (n: number) => n.toLocaleString('fa-IR')
-interface Draft { kind: 'rewrite' | 'reply'; of: string; text: string; open: string[]; lost: string[]; added: string[] }
-export interface Check { projectId: string; subject: string; around: Around; /** the received letter this one answers */ answers?: { id: string; subject: string } | null; onEnglish: () => void }
+type Kind = 'write' | 'rewrite' | 'reply'
+interface Draft { kind: Kind; of: string; /** a subject for a letter written from nothing */ subject: string; text: string; open: string[]; lost: string[]; added: string[]; /** a failure of the other party that the writer did not speak of */ claims: string[] }
+export interface Check { projectId: string; subject: string; around: Around; /** the received letter this one answers */ answers?: { id: string; subject: string } | null; onEnglish: () => void; onSubject: (s: string) => void }
 interface Review { auto: number; changes: Change[]; tips: string[]; loading: boolean; asked: 'yes' | 'no' | 'failed' }
 
 /** how the letter speaks; choosing another one writes the text again */
@@ -22,7 +23,9 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
   const [live, setLive] = useState(''), [help, setHelp] = useState(false)
   const [back, setBack] = useState<{ before: string; after: string } | null>(null)
   const [rev, setRev] = useState<Review | null>(null)
-  const [draft, setDraft] = useState<Draft | 'loading' | 'failed' | null>(null), [tone, setTone] = useState<Tone>('polite'), last = useRef<'rewrite' | 'reply'>('rewrite')
+  const [draft, setDraft] = useState<Draft | 'loading' | 'failed' | null>(null), [tone, setTone] = useState<Tone>('polite'), [size, setSize] = useState<Size>('normal'), last = useRef<Kind>('rewrite')
+  /** the panel of «نوشتن نامه»: what the writer wants to say, in his own words; null: closed */
+  const [brief, setBrief] = useState<string | null>(null)
   const [plan, setPlan] = useState<{ points: string; /** the text of the received letter; null: not read yet */ incoming: string | null } | null>(null)
   const [known, setKnown] = useState(NO_LESSONS), [ready, setReady] = useState(false)
   const forLetter = !!check
@@ -61,21 +64,21 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
     // a word of the built-in list that stands inside a sentence the editor already corrects is not shown twice
     setRev({ ...base, changes: [...found, ...own.filter((c) => !found.some((f) => holds(f.from, c)))], tips: [...new Set([...base.tips, ...(r?.advice ?? [])])], loading: false, asked: r ? 'yes' : 'failed' })
   }
-  const compose = async (kind: 'rewrite' | 'reply', t: Tone) => {
+  const compose = async (kind: Kind, t: Tone) => {
     if (!check || (kind === 'reply' && !plan)) return
-    const n = ++run.current, of = now.current, points = plan?.points ?? '', incoming = { subject: check.answers?.subject ?? '', body: plan?.incoming ?? '' }
+    const n = ++run.current, of = now.current, points = kind === 'write' ? brief ?? '' : plan?.points ?? '', incoming = { subject: check.answers?.subject ?? '', body: plan?.incoming ?? '' }
     last.current = kind; setTone(t); setRev(null); setDraft('loading')
-    const r = await askEditor<{ text: string; open: string[] }>(kind, check.projectId, { subject: check.subject, body: of, terms, tone: t, ...(kind === 'reply' ? { points, incoming } : {}) })
+    const r = await askEditor<{ text: string; open: string[]; subject?: string }>(kind, check.projectId, { subject: check.subject, body: of, terms, tone: t, ...(kind === 'reply' ? { points, incoming } : kind === 'write' ? { points, size } : {}) })
     if (!alive.current || n !== run.current) return
     if (!r?.text) { setDraft('failed'); return }
-    const text = tidy(r.text), mine = `${of}\n${points}`
+    const text = tidy(r.text), mine = noMarks(kind === 'write' ? points : `${of}\n${points}`), out = noMarks(text)
     // what the writer gave has to be there; a figure may come from him or from the letter that is answered
-    setDraft({ kind, of, text, open: r.open ?? [], lost: factGap(mine, text).lost, added: factGap(`${mine}\n${check.subject}\n${incoming.subject}\n${incoming.body}`, text).added })
+    setDraft({ kind, of, text, subject: r.subject?.trim() ?? '', open: r.open ?? [], lost: factGap(mine, out).lost, added: factGap(`${mine}\n${check.subject}\n${incoming.subject}\n${incoming.body}`, out).added, claims: claims(`${mine}\n${check.subject}\n${incoming.body}`, out) })
   }
   const answers = check?.answers ?? null
   const planReply = async () => {
     if (!answers) return
-    mic.stop(); setRev(null); setDraft(null); setPlan({ points: '', incoming: null })
+    mic.stop(); setRev(null); setDraft(null); setBrief(null); setPlan({ points: '', incoming: null })
     const o = await openLetter(answers.id)
     if (alive.current) setPlan((p) => p && { ...p, incoming: o?.text.body ?? '' })
   }
@@ -98,10 +101,11 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
           <button type="button" className={`cor-mic${listening ? ' is-on' : ''}`} aria-pressed={listening} disabled={secret || mic.state === 'transcribing' || (!mic.supported && !listening)} onClick={() => { if (listening) return mic.stop(); at.current = seen.current && box.current ? box.current.selectionStart : value.length; mic.start() }}>
             {listening ? <Square size={13} aria-hidden /> : mic.state === 'transcribing' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Mic size={14} aria-hidden />}{listening ? 'پایان گفتار' : mic.state === 'transcribing' ? 'در حال نوشتن…' : 'تایپ صوتی'}
           </button>
+          {ai && <button type="button" className="cor-main-tool" aria-expanded={brief !== null} disabled={busy || listening} onClick={() => { if (brief !== null) return setBrief(null); setRev(null); setDraft(null); setPlan(null); setBrief(value) }}>{draft === 'loading' && last.current === 'write' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FilePen size={14} aria-hidden />}نوشتن نامه</button>}
           {check && <button type="button" disabled={!value.trim() || busy || listening} onClick={() => void review()}>{rev?.loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <SpellCheck size={14} aria-hidden />}بررسی نگارش</button>}
           {check && <button type="button" aria-expanded={ready} disabled={listening} onClick={() => setReady((x) => !x)}><MessageSquareText size={14} aria-hidden />جمله‌های آماده</button>}
           {ai && <button type="button" disabled={!value.trim() || busy || listening} onClick={() => void compose('rewrite', tone)}>{draft === 'loading' && last.current === 'rewrite' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />}بازنویسی رسمی</button>}
-          {ai && answers && <button type="button" aria-expanded={!!plan} disabled={busy || listening} onClick={() => (plan ? setPlan(null) : void planReply())}><Reply size={14} aria-hidden />پیش‌نویس پاسخ</button>}
+          {ai && answers && <button type="button" aria-expanded={!!plan} disabled={busy || listening} onClick={() => { if (plan) setPlan(null); else void planReply() }}><Reply size={14} aria-hidden />پیش‌نویس پاسخ</button>}
           {ai && <button type="button" disabled={!value.trim() || listening} onClick={check?.onEnglish}><Languages size={14} aria-hidden />نسخهٔ انگلیسی</button>}
           {back?.after === value && !listening && <button type="button" onClick={() => { write(back.before, false); setBack(null); setRev(null) }}><Undo2 size={14} aria-hidden />برگرداندن</button>}
           <button type="button" className="cor-how" aria-expanded={help} onClick={() => setHelp((x) => !x)}>راهنما</button>
@@ -109,7 +113,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
       </div>
       {help && <div className="cor-note cor-guide">
         <p>مکان‌نما را هر جای متن بگذارید و «تایپ صوتی» را بزنید؛ گفته‌ها همان‌جا نوشته می‌شود. برای نشانه‌ها بگویید: «ویرگول»، «نقطه» (در پایان جمله)، «نقطه سر خط»، «پاراگراف جدید»، «علامت سؤال»، «پرانتز باز»، «پرانتز بسته».</p>
-        <p>صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.{check && svc.editor && ' «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
+        <p>صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.{check && svc.editor && ' «نوشتن نامه»، «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
       </div>}
       {secret ? <span className="im-helper">نامه محرمانه است: صدا و متن آن بیرون فرستاده نمی‌شود.</span> : !mic.supported && <span className="im-helper">{mic.unsupportedReason}</span>}
       {mic.error && <span className="im-err" role="alert">{mic.error}</span>}
@@ -118,6 +122,13 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
       {ready && <section className="cor-rev" aria-label="جمله‌های آماده"><header><b>جمله‌های آماده</b><button type="button" className="cor-x" aria-label="بستن جمله‌های آماده" onClick={() => setReady(false)}><X size={15} aria-hidden /></button></header>
         <p className="im-helper">جمله در جای مکان‌نما نوشته می‌شود؛ جای «…» را خودتان پر کنید.</p>
         <div className="cor-ready">{known.phrases.length > 0 && <div><b>پرکاربرد در نامه‌های شما</b>{known.phrases.slice(0, 8).map((x) => <button key={x.text} type="button" onClick={() => place(x.text)}>{x.text}</button>)}</div>}{PHRASES.map(([k, list]) => <details key={k}><summary>{k}</summary><div>{list.map((t) => <button key={t} type="button" onClick={() => place(t)}>{t}</button>)}</div></details>)}</div></section>}
+
+      {brief !== null && check && <section className="cor-rev" aria-label="نوشتن نامه">
+        <header><b>{check.subject.trim() ? `نامه با موضوع «${check.subject.trim()}»` : 'نوشتن نامه'}</b><button type="button" className="cor-x" aria-label="بستن نوشتن نامه" onClick={() => setBrief(null)}><X size={15} aria-hidden /></button></header>
+        <BodyField id={`${id}-brief`} label="چه می‌خواهید بگویید؟" rows={3} value={brief} secret={secret} onChange={setBrief}>{check.subject.trim() ? 'اختیاری؛ اگر خالی بماند، نامه از روی موضوع نوشته می‌شود. مهلت، عدد و خواسته را هر طور که راحتید بگویید.' : 'موضوع نامه خالی است؛ اینجا به زبان خودتان بگویید نامه دربارهٔ چیست.'}</BodyField>
+        <div className="cor-row"><Tones value={tone} onPick={setTone} /><div className="im-seg" role="group" aria-label="اندازهٔ نامه">{SIZES.map(([k, l]) => <button key={k} type="button" aria-pressed={size === k} className={size === k ? 'on' : ''} onClick={() => setSize(k)}>{l}</button>)}</div>
+          <button type="button" className="im-btn im-btn-primary" disabled={busy || (!brief.trim() && !check.subject.trim())} onClick={() => void compose('write', tone)}>{busy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} نامه را بنویس</button></div>
+      </section>}
 
       {plan && answers && <section className="cor-rev" aria-label="پیش‌نویس پاسخ">
         <header><b>پاسخ به «{answers.subject}»</b><button type="button" className="cor-x" aria-label="بستن پیش‌نویس پاسخ" onClick={() => setPlan(null)}><X size={15} aria-hidden /></button></header>
@@ -143,13 +154,15 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
         {draft === 'failed' && <p className="im-helper">{refusal || 'کمی بعد دوباره امتحان کنید؛ متن شما دست نخورده است.'}</p>}
         {typeof draft === 'object' && gap && <>
           <Tones value={tone} onPick={(t) => void compose(draft.kind, t)} />
+          {draft.kind === 'write' && draft.subject && draft.subject !== check?.subject.trim() && <p className="cor-note cor-row"><span>موضوع پیشنهادی: <b>{draft.subject}</b></span><button type="button" className="im-btn im-btn-sm" onClick={() => check?.onSubject(draft.subject)}>همین موضوع شود</button></p>}
           <div className="cor-redo">{draft.text}</div>
+          {draft.claims.length > 0 && <p className="cor-note is-warn"><b>بررسی کنید:</b> متن می‌گوید طرف مقابل کاری را انجام نداده یا تخلف کرده است («{draft.claims.join('»، «')}»)، ولی شما چنین چیزی نگفته بودید. اگر درست نیست، این جمله را بردارید.</p>}
           {gap.lost.length + gap.added.length > 0
             ? <p className="cor-note is-warn">{gap.lost.length > 0 && <>در متن تازه نیست: <bdi dir="ltr">{gap.lost.join(' , ')}</bdi>. </>}{gap.added.length > 0 && <>در متن شما نبود: <bdi dir="ltr">{gap.added.join(' , ')}</bdi>. </>}پیش از جایگزینی بررسی کنید.</p>
-            : <p className="cor-auto"><Check size={13} aria-hidden /> همهٔ عددها، تاریخ‌ها و شماره‌ها با متن شما یکی است. معنای جمله‌ها را خودتان هم بخوانید.</p>}
+            : <p className="cor-auto"><Check size={13} aria-hidden /> {draft.kind === 'write' ? 'عدد، تاریخ یا شماره‌ای از خود اضافه نکرده است. خواسته‌ها را پیشنهاد داده؛ پیش از امضا بخوانید و هر چه لازم نیست بردارید.' : 'همهٔ عددها، تاریخ‌ها و شماره‌ها با متن شما یکی است. معنای جمله‌ها را خودتان هم بخوانید.'}</p>}
           {draft.open.length > 0 && <div className="cor-tips"><b>هنوز در نامه نیست</b><ul>{draft.open.map((t) => <li key={t}>{t}</li>)}</ul></div>}
-          {draft.of !== value && <p className="im-helper">پس از این درخواست، متن خود را تغییر داده‌اید؛ آن تغییر در متن پیشنهادی نیست.</p>}
-          <div className="cor-row"><button type="button" className="im-btn im-btn-primary" onClick={() => { write(draft.text); setDraft(null); setPlan(null) }}>جایگزین متن من شود</button><button type="button" className="im-btn" onClick={() => setDraft(null)}>متن خودم بماند</button></div>
+          {draft.of !== value && draft.kind !== 'write' && <p className="im-helper">پس از این درخواست، متن خود را تغییر داده‌اید؛ آن تغییر در متن پیشنهادی نیست.</p>}
+          <div className="cor-row"><button type="button" className="im-btn im-btn-primary" onClick={() => { write(draft.text); if (draft.subject && !check?.subject.trim()) check?.onSubject(draft.subject); setDraft(null); setPlan(null); setBrief(null) }}>{value.trim() ? 'جایگزین متن من شود' : 'در نامه بگذار'}</button><button type="button" className="im-btn" onClick={() => setDraft(null)}>{value.trim() ? 'متن خودم بماند' : 'نه'}</button></div>
         </>}
       </section>}
     </div>

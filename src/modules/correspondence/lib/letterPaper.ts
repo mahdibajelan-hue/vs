@@ -34,7 +34,8 @@ const DRAWN_CSS = `
   .hd .lh-qr { position: absolute; gap: .6mm; } .hd .lh-qr div { width: 17mm; height: 17mm; background: #fff; border: 0; border-radius: 1.4mm; padding: 1.1mm; } .hd .lh-qr small { font-size: 6.6pt; color: var(--navy); }
   .hd .bsm { position: absolute; left: 0; right: 0; margin: 0; font-size: 10.5pt; line-height: 1.5; color: var(--navy); }
   .hd .tags { position: absolute; left: 22mm; display: flex; gap: 2mm; } .hd .tags b { font-size: 8.6pt; line-height: 1.5; font-weight: 700; color: #b91c1c; border: .3mm solid #b91c1c; border-radius: 1mm; padding: 0 2.4mm; background: #fff; }
-  .to { margin-top: 1.5mm; } .sj { margin-top: 2mm; } .sg { margin-block: 5mm 1mm; } .note { margin-top: 2mm; } .bd { line-height: 2; margin-top: 2mm; } .bd p + p { margin-top: 1.5mm; } .note { color: #44546f; } .draft { inset: 45% 0 auto 0; }
+ 
+  .to { margin-top: 1.5mm; } .sj { margin-top: 3mm; } .sg { margin-block: 5mm 1mm; } .note { margin-top: 2mm; } .bd { margin-top: 3mm; } .note { color: #44546f; } .draft { inset: 45% 0 auto 0; }
   .lh-foot { position: absolute; left: 0; right: 0; top: 2mm; padding: 0; } .lh-foot::before { display: none; } .lh-foot div { justify-content: center; font-size: 8pt; color: #44546f; }`
 
 /** A letter on the letterhead of its template: number, date and attachment beside the QR code, the recipient with their courtesy title, subject, text, signature and copies. */
@@ -61,7 +62,7 @@ export function corLetterHtml(l: PaperLetter, look: Layout, x: { project: string
     band: k.style === 'classic' || !k.band ? '' : k.bandText,
     body: `${(l.status === 'draft' || l.status === 'to_sign') && x.mode !== 'pdf' ? '<div class="draft">پیش‌نویس</div>' : ''}${l.status === 'void' ? '<div class="draft">باطل</div>' : ''}
       ${x.note ? `<div class="note keep">${esc(x.note)}</div>` : ''}<div class="to">${recipientLines(l).map((t) => `<div>${esc(t)}</div>`).join('') || '<div>………</div>'}</div>
-      <div class="sj"><b>موضوع:</b> ${esc(l.subject || '………')}</div>
+      <div class="sj"><span><b>موضوع:</b> ${esc(l.subject || '………')}</span></div>
       <div class="blk txt bd">${k.opening ? `<p>${esc(k.opening)}${refs ? '؛' : ''}</p>` : ''}${refs ? `<p>${esc(refs)}</p>` : ''}${bodyHtml(l.body)}</div>${l.docs?.length ? `<table class="dt"><thead><tr><th>ردیف</th><th>شمارهٔ مدرک</th><th>عنوان</th><th>ویرایش</th></tr></thead><tbody>${l.docs.map((d, i) => `<tr><td>${fa(i + 1)}</td><td><bdi dir="ltr">${esc(d.no)}</bdi></td><td class="w"><bdi>${esc(d.title)}</bdi></td><td><bdi dir="ltr">${esc(d.rev)}</bdi></td></tr>`).join('')}</tbody></table>` : ''}
       <div class="keep"><div class="sg">${k.closing ? `<span class="cl">${esc(k.closing)}</span>` : ''}<b>${esc(l.fromName || '………')}</b>${l.fromTitle ? `<span>${esc(l.fromTitle)}</span>` : ''}${x.sign?.startsWith('data:image/') ? `<img src="${esc(x.sign)}" alt="امضا" />` : '<i></i>'}</div></div>
       ${l.attachments.length ? `<div class="note keep"><b>پیوست‌ها:</b> ${l.attachments.map((a) => esc(a.name)).join('؛ ')}</div>` : ''}
@@ -73,9 +74,10 @@ export function corLetterHtml(l: PaperLetter, look: Layout, x: { project: string
   .lh-grid .v { white-space: nowrap; } .lh-qr em { display: grid; place-items: center; height: 100%; text-align: center; font-style: normal; font-size: 6.4pt; line-height: 1.5; color: var(--muted); }
   .cl-rule { margin-top: 3mm; height: 1.1mm; border-top: .5mm solid var(--navy); border-bottom: .2mm solid var(--navy); }
   ${k.style === 'classic' || !k.band ? '.lh-band { display: none; } .wrap { margin-right: 0; padding: 0 18mm; }' : ''}
-  .to { margin-top: 6mm; font-size: ${k.fontSize + 1}pt; font-weight: 700; line-height: 1.9; } .to div + div { font-weight: 600; font-size: ${k.fontSize}pt; }
-  .sj { margin-top: 3mm; font-size: ${k.fontSize}pt; font-weight: 600; line-height: 1.9; } .sj b { color: var(--navy); }
-  .bd { font-size: ${k.fontSize}pt; line-height: 2.15; margin-top: 5mm; } .li { display: flex; gap: 2.5mm; } .li span { flex: none; min-width: 5mm; color: var(--navy); font-weight: 600; }
+  /* one size and one distance for every line of the letter: the recipient, the greeting, the references and the text */
+  .to { margin-top: 6mm; font-size: ${k.fontSize}pt; font-weight: 700; line-height: ${k.lead}; } .to div + div { font-weight: 600; }
+  .sj { margin-top: 4mm; font-size: ${k.fontSize}pt; font-weight: 700; line-height: ${Math.min(k.lead, 1.8)}; text-align: center; } .sj span { display: inline-block; max-width: 94%; padding: 0 2mm .8mm; border-bottom: .35mm solid var(--navy); } .sj b { color: var(--navy); }
+  .blk.bd { gap: 0; } .bd { font-size: ${k.fontSize}pt; line-height: ${k.lead}; margin-top: 5mm; } .li { display: flex; gap: 2.5mm; } .li span { flex: none; min-width: 5mm; color: var(--navy); font-weight: 600; }
   .sg { margin-block: 9mm 4mm; margin-inline: auto 0; width: 66mm; text-align: center; display: grid; gap: .8mm; font-size: ${k.fontSize}pt; } .sg span { font-size: ${k.fontSize - 1}pt; color: #374151; } .sg .cl { margin-bottom: 2mm; } .sg img { height: 21mm; max-width: 58mm; object-fit: contain; margin: 0 auto; mix-blend-mode: multiply; } .sg i { height: 18mm; }
   .dt { width: 100%; border-collapse: collapse; margin-top: 4mm; font-size: ${k.fontSize - 2.2}pt; line-height: 1.7; } .dt th, .dt td { border: .2mm solid #c9cde0; padding: 1mm 2mm; text-align: center; } .dt th { background: #f1f2f8; color: var(--navy); font-weight: 600; } .dt td.w { text-align: start; } .dt tr { break-inside: avoid; }
   .cc > div { padding-inline-start: 4mm; }${drawn ? DRAWN_CSS + drawn.css : ''}`,

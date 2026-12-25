@@ -1,4 +1,4 @@
-import type { CorLetter, CorPerson, CorSettings, Layout, LetterDraft, LetterStatus, WorkItem } from '../types'
+import type { CorLetter, CorPerson, CorSettings, Layout, Look, LetterDraft, LetterStatus, WorkItem, Slogan } from '../types'
 
 export const STATUS_FA: Record<LetterStatus, { label: string; tone: 'neutral' | 'good' | 'warn' | 'bad' }> = {
   draft: { label: 'پیش‌نویس', tone: 'neutral' }, to_sign: { label: 'منتظر امضا', tone: 'warn' }, issued: { label: 'صادرشده', tone: 'good' }, registered: { label: 'ثبت‌شده', tone: 'good' }, void: { label: 'باطل', tone: 'bad' },
@@ -20,7 +20,7 @@ export const STEP_FA: Record<string, string> = { create: 'ایجاد شد', send
 
 export const DEFAULT_LAYOUT: Layout = {
   style: 'modern', company: 'شرکت مهندسی و توسعه گاز ایران', unit: '', address: 'تهران، خیابان طالقانی، چهارراه مفتح، ساختمان شهید صادق‌زاده، شماره ۲۰۰ • تلفن ۸۱۳۱۰ • nigceng.ir', logo: '',
-  accent: '#262a60', basmala: 'باسمه تعالی', opening: 'با سلام و احترام', closing: 'با تشکر و احترام', band: true, bandText: 'Iranian Gas Engineering & Development Co.', qr: true, fontSize: 11,
+  accent: '#262a60', basmala: 'باسمه تعالی', opening: 'با سلام و احترام', closing: 'با تشکر و احترام', band: true, bandText: 'Iranian Gas Engineering & Development Co.', qr: true, fontSize: 11, lead: 2,
 }
 export const STYLE_FA: Record<Layout['style'], string> = { modern: 'مدرن', classic: 'اداری کلاسیک (نشان در وسط)', iran: 'سربرگ اداری فرین (طرح تمام‌صفحه)', industrial: 'سربرگ مدرن و صنعتی فرین (طرح تمام‌صفحه)' }
 export const isDrawn = (s: Layout['style']): s is 'iran' | 'industrial' => s === 'iran' || s === 'industrial'
@@ -30,6 +30,8 @@ export const styleLook = (style: Layout['style'], k: Layout): Partial<Layout> =>
   if (isDrawn(style)) return { style, accent: style === 'iran' ? '#172b4d' : '#17365f', ...(was ? {} : { fontSize: 13, address: '' }) }
   return !was ? { style } : { style, accent: d.accent, fontSize: d.fontSize, address: k.address || d.address }
 }
+export const SIZE_RANGE: [number, number] = [8, 16], LEAD_RANGE: [number, number] = [1.4, 2.8]
+const within = (v: unknown, [a, b]: [number, number], or: number): number => { const n = Number(v); return n ? Math.min(b, Math.max(a, Math.round(n * 20) / 20)) : or }
 /** A stored look may be older than the fields the app knows, or damaged: everything unknown falls back. */
 export function toLayout(x: unknown): Layout {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, d = DEFAULT_LAYOUT
@@ -37,9 +39,17 @@ export function toLayout(x: unknown): Layout {
   return {
     style: Object.hasOwn(STYLE_FA, String(o.style)) ? (o.style as Layout['style']) : 'modern', company: s('company'), unit: s('unit'), address: s('address'), logo: /^data:image\/(png|jpeg|webp);base64,/.test(s('logo')) ? s('logo') : '',
     accent: /^#[0-9a-f]{6}$/i.test(s('accent')) ? s('accent') : d.accent, basmala: s('basmala'), opening: s('opening'), closing: s('closing'), band: b('band'), bandText: s('bandText'), qr: b('qr'),
-    fontSize: Math.min(14, Math.max(9, Number(o.fontSize) || d.fontSize)),
+    fontSize: within(o.fontSize, SIZE_RANGE, d.fontSize), lead: within(o.lead, LEAD_RANGE, d.lead),
   }
 }
+export const toLook = (x: unknown): Look => {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+  return { ...(Number(o.fontSize) ? { fontSize: within(o.fontSize, SIZE_RANGE, 11) } : {}), ...(Number(o.lead) ? { lead: within(o.lead, LEAD_RANGE, 2) } : {}), ...(typeof o.top === 'string' ? { top: o.top.slice(0, 120) } : {}) }
+}
+/** the template's look with what the writer of this letter changed */
+export const dressed = (k: Layout, x: Look | undefined): Layout => ({ ...k, ...(x?.fontSize ? { fontSize: x.fontSize } : {}), ...(x?.lead ? { lead: x.lead } : {}), ...(x?.top !== undefined ? { basmala: x.top } : {}) })
+/** the slogans whose days hold this one, the shortest occasion first */
+export const slogansOn = (list: Slogan[], day: string): Slogan[] => list.filter((x) => x.from <= day && day <= x.to).sort((a, b) => (Date.parse(a.to) - Date.parse(a.from)) - (Date.parse(b.to) - Date.parse(b.from)))
 
 /** «جناب آقای مهندس نام» and under it the position and the organisation */
 export function recipientLines(l: Pick<CorLetter, 'toHonor' | 'toName' | 'toTitle' | 'toOrg'>): string[] {
