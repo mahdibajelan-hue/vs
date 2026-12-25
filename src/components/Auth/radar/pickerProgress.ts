@@ -15,7 +15,7 @@ const s = (v: unknown) => (v == null ? '' : String(v))
  * project's Stage-Gate data changed after it was saved (anyone's phase item, gate decision, phase row, schedule item or
  * client report); the card updates as it lands and is saved for everyone.
  */
-export async function loadPickerProgress(projectIds: string[], onFirst?: (m: Map<string, PickerProgress>) => void): Promise<Map<string, PickerProgress>> {
+export async function loadPickerProgress(projectIds: string[], onFirst?: (m: Map<string, PickerProgress>) => void, /** false once the page is left: the other projects' data must not hold up the project just opened */ wanted: () => boolean = () => true): Promise<Map<string, PickerProgress>> {
   const [snaps, links] = await Promise.all([readEpcSnapshots(projectIds).catch(() => new Map<string, EpcSnapshot>()), readLinks(projectIds)])
   const out = new Map<string, PickerProgress>()
   for (const [id, sn] of snaps) if (sn.picker) out.set(id, sn.picker)
@@ -23,11 +23,13 @@ export async function loadPickerProgress(projectIds: string[], onFirst?: (m: Map
   const due = projectIds.filter((id) => { const sn = snaps.get(id); return !sn || sn.picker === undefined || Date.now() - sn.at > STALE_MS || changed.has(id) })
   onFirst?.(new Map(out))
   if (!due.length) return out
+  if (!wanted()) return out
   // Stage-Gate data of the due projects only, then each one's EPC figure from its own module data
   const src = await loadSgSource(links.filter((l) => due.includes(l.masterId))).catch(() => null)
   const base: PickerSource = src ?? { links: [], phases: [], steps: [], items: [], decisions: [], phaseRows: [] }
   const reportOf = new Map(base.links.map((l) => [l.masterId, base.engines?.clientReports.get(l.project)]))
   for (const id of due) {
+    if (!wanted()) break
     await ensureEpcStores(id, { only: true })
     const e = epcProgressOf(id, weightsFromReport(reportOf.get(id)))
     const card = pickerProgress({ ...base, links: base.links.filter((l) => l.masterId === id), epc: new Map([[id, e]]) }).get(id) ?? null

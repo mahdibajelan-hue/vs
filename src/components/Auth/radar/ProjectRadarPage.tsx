@@ -15,6 +15,7 @@ import { useInboxWork } from '../../../modules/inbox/store/useInboxWork'
 import { recordVisit } from './projectVisits'
 import './radarShell.css'
 import { RadarCockpit } from './RadarCockpit'
+import { LandCockpit } from './land/LandCockpit'
 import { useRadarPeek } from './radarPeek'
 
 const MENU_KEY = 'farin.workspace.sidebar'
@@ -111,10 +112,12 @@ export function ProjectRadarPage({ onBack }: { onBack: () => void }) {
     )
   }
 
+  // a computer gets the land of problems; a tablet keeps the cards
+  const Cockpit = onComputer ? LandCockpit : RadarCockpit
   return (
     <div className="relative min-h-screen w-screen overflow-x-clip" style={{ background: 'var(--bg-app)' }}>
       <div className="relative z-10 transition-[margin] duration-300" style={{ marginRight: isDesktop ? (pinned ? 'var(--pm-pinned, 320px)' : 'var(--pm-rail, 88px)') : 0 }}>
-        <RadarCockpit
+        <Cockpit
           data={data}
           projectName={selectedProject?.officialName ?? data.projectName}
           projectCode={selectedProject ? selectedProject.projectIdCode || selectedProject.projectCode : data.projectIdCode}

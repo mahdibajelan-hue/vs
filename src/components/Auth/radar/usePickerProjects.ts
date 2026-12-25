@@ -16,7 +16,7 @@ export function usePickerProjects() {
   const projectIds = useMemo(() => projects.map((p) => p.id), [projects])
   useEffect(() => {
     let alive = true
-    loadPickerProgress(projectIds, (m) => { if (alive) setProgress(m) }).then((m) => { if (alive) setProgress(m) }).catch(() => { if (alive) setProgress((m) => m ?? new Map()) })
+    loadPickerProgress(projectIds, (m) => { if (alive) setProgress(m) }, () => alive).then((m) => { if (alive) setProgress(m) }).catch(() => { if (alive) setProgress((m) => m ?? new Map()) })
     return () => { alive = false }
   }, [projectIds])
   const ordered = useMemo(() => orderProjects(projects, recentIds), [projects, recentIds])
