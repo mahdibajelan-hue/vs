@@ -6,6 +6,8 @@ import { useMasterDataStore } from '../../../modules/masterdata/store/useMasterD
 import { useProjectContextStore } from '../../../store/useProjectContextStore'
 import { useNotificationStore } from '../../../store/useNotificationStore'
 import { RadarProjectPicker } from './RadarProjectPicker'
+import { ProjectNetwork } from './network/ProjectNetwork'
+import { useDesktop } from '../launchpad/home/useDesktop'
 import { RadarSidebar } from './RadarSidebar'
 import { MobileRadar } from './MobileRadar'
 import { projectBadges, rememberProject, type ProjectNavItem } from './projectNav'
@@ -20,6 +22,7 @@ import { blankRadarData, buildRadarData } from './radarLiveData'
 import { DEFAULT_RADAR_DATA, buildMockRadarData, type RadarData } from './radarTypes'
 
 export function ProjectRadarPage({ onBack }: { onBack: () => void }) {
+  const onComputer = useDesktop()
   const accessibleModules = useModuleAccessStore((s) => s.accessibleModules)
 
   const mdLoaded = useMasterDataStore((s) => s.loaded)
@@ -99,7 +102,7 @@ export function ProjectRadarPage({ onBack }: { onBack: () => void }) {
   }
 
   if (!contextProjectId || (mdLoaded && !selectedProject)) {
-    return <RadarProjectPicker onPick={pickProject} onBack={onBack} />
+    return onComputer ? <ProjectNetwork onPick={pickProject} onBack={onBack} /> : <RadarProjectPicker onPick={pickProject} onBack={onBack} />
   }
 
   if (isPhone && selectedProject) {

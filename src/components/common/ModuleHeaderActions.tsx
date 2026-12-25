@@ -26,6 +26,8 @@ interface ModuleHeaderActionsProps {
   guideActive?: boolean
   /** which shared guide to open when the bar is shown outside a module (e.g. the radar) */
   guideKey?: GuideKey
+  /** a page that is dark in both themes (the radar's network): no theme switch */
+  scene?: boolean
 }
 
 /**
@@ -34,7 +36,7 @@ interface ModuleHeaderActionsProps {
  * The guide stands apart at the far (left) end of the row in its own filled style, so it is found at a glance.
  * My inbox = everything waiting for the user, plus the system alerts (the former bell). «صفحهٔ اول ماژول» restarts the current module at its first page.
  */
-export function ModuleHeaderActions({ onExitToHub, className = '', hideModuleHome, onGuide, guideActive, guideKey }: ModuleHeaderActionsProps) {
+export function ModuleHeaderActions({ onExitToHub, className = '', hideModuleHome, onGuide, guideActive, guideKey, scene }: ModuleHeaderActionsProps) {
   const goModuleHome = useModuleStore((s) => s.goModuleHome)
   // inside a project module with a project chosen (from the radar): one tap back to that project's radar
   const inProject = useModuleStore((s) => !!s.activeModule && PROJECT_SCOPED_MODULES.has(s.activeModule))
@@ -55,7 +57,7 @@ export function ModuleHeaderActions({ onExitToHub, className = '', hideModuleHom
       <UserChip />
       <InboxButton />
       <SearchButton />
-      <ThemeSwitch />
+      {!scene && <ThemeSwitch />}
       {!hideModuleHome && (
         <ToolbarButton label="صفحهٔ اول این ماژول" caption="صفحهٔ اول" accent={TOOLBAR_ACCENTS.module} onClick={goModuleHome}>
           <LayoutDashboard size={16} />

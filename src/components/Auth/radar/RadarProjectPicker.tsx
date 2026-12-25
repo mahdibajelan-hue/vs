@@ -3,10 +3,9 @@ import { ArrowLeft, CalendarCheck2, Layers, MapPin, Radar as RadarIcon, Search, 
 import { useMasterDataStore } from '../../../modules/masterdata/store/useMasterDataStore'
 import { PROJECT_STATUS_LABEL_FA, PROJECT_STATUS_TONE, type MasterProject } from '../../../modules/masterdata/types'
 import { formatJalali } from '../../../lib/jalali'
-import { orderProjects, projectEnd, recentProjects, timeElapsed } from './projectNav'
-import { loadPickerProgress } from './pickerProgress'
+import { projectEnd, timeElapsed } from './projectNav'
+import { usePickerProjects } from './usePickerProjects'
 import { ModuleHeaderActions } from '../../common/ModuleHeaderActions'
-import { syncRecentFromServer } from './projectVisits'
 import type { PickerProgress } from './pickerProgressCore'
 import { pressable } from '../../../lib/pressable'
 
@@ -20,27 +19,13 @@ const faDate = (iso: string) => formatJalali(iso).replace(/\d/g, (d) => '۰۱۲�
  * same projects: angle = position in the list, distance from the centre = share of the contract time used.
  */
 export function RadarProjectPicker({ onPick, onBack }: { onPick: (id: string) => void; onBack: () => void }) {
-  const loaded = useMasterDataStore((s) => s.loaded)
-  const projects = useMasterDataStore((s) => s.projects)
   const portfolios = useMasterDataStore((s) => s.portfolios)
   const programs = useMasterDataStore((s) => s.programs)
   const [q, setQ] = useState('')
   const [pf, setPf] = useState<string | null>(null)
   const [hot, setHot] = useState<string | null>(null)
-  // visit order: the local copy at once, then the server's (all devices) when it arrives
-  const [recentIds, setRecentIds] = useState<string[]>(() => recentProjects())
-  useEffect(() => { let alive = true; void syncRecentFromServer().then((ids) => { if (alive) setRecentIds(ids) }); return () => { alive = false } }, [])
+  const { loaded, projects, recentIds, progress, ordered } = usePickerProjects()
   const recent = useMemo(() => new Set(recentIds.slice(0, 3)), [recentIds])
-  // lifecycle progress per project (Stage-Gate); undefined while loading, a map (possibly empty) once known
-  const [progress, setProgress] = useState<Map<string, PickerProgress> | undefined>(undefined)
-  const projectIds = useMemo(() => projects.map((p) => p.id), [projects])
-  useEffect(() => {
-    let alive = true
-    loadPickerProgress(projectIds, (m) => { if (alive) setProgress(m) }).then((m) => { if (alive) setProgress(m) }).catch(() => { if (alive) setProgress((m) => m ?? new Map()) })
-    return () => { alive = false }
-  }, [projectIds])
-
-  const ordered = useMemo(() => orderProjects(projects, recentIds), [projects, recentIds])
   const usedPortfolios = portfolios.filter((p) => projects.some((x) => x.portfolioId === p.id))
   const needle = q.trim()
   const list = ordered.filter((p) => (!pf || p.portfolioId === pf) && (!needle || [p.officialName, p.shortName, p.projectCode, p.projectIdCode, p.location].some((v) => v?.includes(needle))))
