@@ -1,3 +1,5 @@
+import { openPrintDocument } from '../../../lib/printWindow'
+import { partySlot } from '../../../lib/partyHead'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { CheckCircle2, Clock, Pencil, Plus, Printer, Trash2, XCircle, Zap } from 'lucide-react'
 import { ShamsiDate } from '../../../components/common/ShamsiField'
@@ -68,7 +70,7 @@ export function JointQc() {
   return (
     <section className="ps-card"><style>{CSS}</style>
       <header className="ps-card-head"><b><CheckCircle2 size={15} /> بازرسی پوشش سرجوش (آماده‌سازی، شرایط محیط، ضخامت، هالیدی و چسبندگی)</b>
-        {list.length > 0 && <button type="button" className="ps-btn" onClick={() => printJoints(list, odIn, project?.officialName ?? '', st.settings.parties)}><Printer size={14} /> چاپ گزارش</button>}</header>
+        {list.length > 0 && <button type="button" className="ps-btn" onClick={() => printJoints(list, odIn, project?.officialName ?? '', project?.id ?? null, st.settings.parties)}><Printer size={14} /> چاپ گزارش</button>}</header>
       <div className="ps-grid">
         <label className="ps-field"><span>شمارهٔ سرجوش *</span><input value={edit.ref} onChange={(e) => setEdit({ ...edit, ref: e.target.value })} dir="ltr" /></label>
         <label className="ps-field"><span>کیلومتر</span><input type="number" step="0.001" value={edit.km} onChange={(e) => setEdit({ ...edit, km: e.target.value })} dir="ltr" /></label>
@@ -126,7 +128,7 @@ export function ElectricalTest() {
   return (
     <section className="ps-card"><style>{CSS}</style>
       <header className="ps-card-head"><b><Zap size={15} /> آزمون الکتریکی پوشش — دانسیتهٔ جریان I/S (فرم‌های ۶-۲ و ۶-۱-۶)</b>
-        {edit.id && <button type="button" className="ps-btn" onClick={() => { const t = st.ctTests.find((x) => x.id === edit.id); if (t) printElectrical(t, project?.officialName ?? '', st.settings.parties) }}><Printer size={14} /> چاپ صورتجلسه</button>}</header>
+        {edit.id && <button type="button" className="ps-btn" onClick={() => { const t = st.ctTests.find((x) => x.id === edit.id); if (t) printElectrical(t, project?.officialName ?? '', project?.id ?? null, st.settings.parties) }}><Printer size={14} /> چاپ صورتجلسه</button>}</header>
       <p className="ps-hint">پس از آزمون هیدرواستاتیک و خاک‌ریزی: پلاریزاسیون دست‌کم ۷۲ ساعت؛ طول آزمون چنان انتخاب شود که پتانسیل خاموش دورترین نقطه به −۰٫۸۵ ولت برسد. محل عیوب با DCVG یافته می‌شود.</p>
       <div className="ps-grid">
         <label className="ps-field"><span>از کیلومتر *</span><input type="number" step="0.001" value={edit.from} onChange={(e) => setEdit({ ...edit, from: e.target.value })} dir="ltr" /></label>
@@ -159,7 +161,7 @@ export function ElectricalTest() {
         <tbody>{list.map((t) => { const x = electricalTest({ ...(t.data as object), coating: (t.data.coating as MainCoating) ?? '3lpe', pipes: (t.data.pipes as []) ?? [], potentials: (t.data.potentials as []) ?? [] } as Parameters<typeof electricalTest>[0]); return <tr key={t.id}>
           <td className="ps-nowrap">{t.kmFrom != null ? fa(t.kmFrom, 3) : '—'} – {t.kmTo != null ? fa(t.kmTo, 3) : '—'}</td><td>{t.at ? formatJalali(t.at) : '—'}</td><td>{x.coating.label}</td><td>{x.isUa == null ? '—' : `${fa(x.isUa, 2)} µA/m² (حد ${fa(x.limitUa, 0)})`}</td><td><Badge r={x.result} /></td>
           <td className="ps-nowrap"><button type="button" className="ps-btn is-ghost" aria-label="ویرایش" onClick={() => setEdit({ id: t.id, from: String(t.kmFrom ?? ''), to: String(t.kmTo ?? ''), at: t.at ?? '', d: t.data })}><Pencil size={13} /></button>
-            <button type="button" className="ps-btn is-ghost" aria-label="چاپ" onClick={() => printElectrical(t, project?.officialName ?? '', st.settings.parties)}><Printer size={13} /></button></td></tr> })}</tbody></table></div>}
+            <button type="button" className="ps-btn is-ghost" aria-label="چاپ" onClick={() => printElectrical(t, project?.officialName ?? '', project?.id ?? null, st.settings.parties)}><Printer size={13} /></button></td></tr> })}</tbody></table></div>}
     </section>
   )
 }
@@ -192,23 +194,20 @@ const esc = (x: unknown) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&
 const nv = (x: unknown, d = 3) => { const n = Number(x); return x === '' || x == null || !Number.isFinite(n) ? '—' : fa(n, d) }
 const box = (b: boolean) => (b ? '☑' : '☐')
 function openPrint(title: string, body: string) {
-  const w = window.open('', '_blank', 'width=1000,height=1200'); if (!w) return
-  w.document.write(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap">
+  openPrintDocument(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap">
 <style>@page{size:A4;margin:11mm}body{font-family:Vazirmatn,Tahoma,sans-serif;color:#0f172a;font-size:10.5px;margin:0}section{page-break-after:always;border:1.6px solid #1e293b;border-radius:6px;padding:8px 10px}section:last-of-type{page-break-after:auto}
 h2{text-align:center;font-size:14px;margin:4px 0 6px}.org{text-align:center;font-weight:900;font-size:12px}h4{font-size:11.5px;margin:8px 0 3px}table{width:100%;border-collapse:collapse;margin:5px 0;font-variant-numeric:tabular-nums}th,td{border:1px solid #94a3b8;padding:3px 5px;text-align:right}th{background:#e2e8f0}
-.sg td{text-align:center;font-weight:700;background:#f8fafc;width:25%}.sg .sp td{height:46px;background:#fff}ol{line-height:1.9;margin:4px 0}p{line-height:1.9;margin:4px 0}.ok{color:#166534;font-weight:700}.bad{color:#991b1b;font-weight:700}${ESIGN_PRINT_CSS}</style></head><body>${body}
-<script>document.fonts&&document.fonts.ready.then(()=>setTimeout(()=>print(),250))</script></body></html>`)
-  w.document.close()
+.sg td{text-align:center;font-weight:700;background:#f8fafc;width:25%}.sg .sp td{height:46px;background:#fff}ol{line-height:1.9;margin:4px 0}p{line-height:1.9;margin:4px 0}.ok{color:#166534;font-weight:700}.bad{color:#991b1b;font-weight:700}${ESIGN_PRINT_CSS}</style></head><body>${body}</body></html>`, { print: true })
 }
 const fmtAt = (iso: string) => new Date(iso).toLocaleString('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
-function printElectrical(t: CtTest, projectName: string, p: Parties) {
+function printElectrical(t: CtTest, projectName: string, projectId: string | null, p: Parties) {
   const d = t.data
   const SIG_ELEC = signTableHtml(SIGN_ROLES.coating, t.data, t.result, fmtAt)
   const r = electricalTest({ ...(d as object), coating: (d.coating as MainCoating) ?? '3lpe', pipes: (d.pipes as []) ?? [], potentials: (d.potentials as []) ?? [] } as Parameters<typeof electricalTest>[0])
   const pipes = (d.pipes as { dIn: string; lengthM: string }[]) ?? []
   const pots = (d.potentials as PotentialRow[]) ?? []
   const kinds: [MainCoating[], string][] = [[['coal_tar'], 'ذغال‌سنگی'], [['bitumen'], 'قیر پایهٔ نفتی'], [['3lpe'], 'پلی‌اتیلن سه‌لایه'], [['mod_bitumen'], 'قیر پایهٔ نفتی اصلاح‌شده'], [['cold_tape'], 'نوار پلاستیکی'], [['fbe', 'epoxy_pu'], 'سایر']]
-  const top = `<div class="org">شرکت ملی گاز ایران — پروژه: خط انتقال گاز ${esc(projectName)}</div><table><tr><th>طرح</th><td>${esc(p.employer)}</td><th>تاریخ</th><td>${t.at ? formatJalali(t.at) : '—'}</td></tr><tr><th>پیمانکار</th><td>${esc(p.contractor)}</td><th>شمارهٔ پیمان</th><td>${esc(p.contractNo)}</td></tr><tr><th>دستگاه نظارت</th><td colspan="3">${esc(p.consultant)}</td></tr></table>`
+  const top = `${partySlot(projectId)}<div class="org">${esc(projectName)}</div><table><tr><th>طرح</th><td>${esc(p.employer)}</td><th>تاریخ</th><td>${t.at ? formatJalali(t.at) : '—'}</td></tr><tr><th>پیمانکار</th><td>${esc(p.contractor)}</td><th>شمارهٔ پیمان</th><td>${esc(p.contractNo)}</td></tr><tr><th>دستگاه نظارت</th><td colspan="3">${esc(p.consultant)}</td></tr></table>`
   const page1 = `<section>${top}<h2>صورتجلسهٔ آزمایش الکتریکی پوشش (فرم ۶-۲)</h2>
     <h4>الف — مشخصات پروژه</h4><ol><li>محدودهٔ خط لولهٔ مورد آزمایش: از کیلومتر ${nv(t.kmFrom)} تا کیلومتر ${nv(t.kmTo)}</li><li>طول خط لولهٔ مورد آزمایش: ${fa(r.lengthM, 0)} متر</li>
       <li>قطر خط لولهٔ مورد آزمایش: ${pipes.map((x) => `${nv(x.dIn, 0)}″ به طول ${nv(x.lengthM, 0)} متر`).join('؛ ')}</li><li>سطح جانبی خط لولهٔ مورد آزمایش: ${fa(r.areaM2, 1)} مترمربع</li>
@@ -226,9 +225,9 @@ function printElectrical(t: CtTest, projectName: string, p: Parties) {
     <p>معیار حفاظت: ${esc(r.crit.label)}${r.unprotected.length ? ` — <span class="bad">${fa(r.unprotected.length, 0)} نقطه بدون پتانسیل حفاظتی</span>` : ''}</p>${SIG_ELEC}</section>`
   openPrint(`Coating electrical test ${t.ref}`, page1 + page2)
 }
-function printJoints(list: CtTest[], odIn: number, projectName: string, p: Parties) {
+function printJoints(list: CtTest[], odIn: number, projectName: string, projectId: string | null, p: Parties) {
   const rows = list.map((t) => { const c = jointChecks({ ...(t.data as object), system: (t.data.system as JointSystem) ?? 'hss80', odIn } as Parameters<typeof jointChecks>[0]); return { t, c } })
-  const body = `<section><div class="org">شرکت ملی گاز ایران — پروژهٔ احداث خط انتقال گاز ${esc(projectName)}</div><h2>گزارش بازرسی پوشش سرجوش‌ها</h2>
+  const body = `<section>${partySlot(projectId)}<div class="org">${esc(projectName)}</div><h2>گزارش بازرسی پوشش سرجوش‌ها</h2>
     <table><tr><th>کارفرما</th><td>${esc(p.employer)}</td><th>پیمانکار</th><td>${esc(p.contractor)}</td><th>مشاور</th><td>${esc(p.consultant)}</td></tr></table>
     <table><tr><th>سرجوش</th><th>کیلومتر</th><th>تاریخ</th><th>سیستم</th><th>دمای لوله / شبنم / RH</th><th>تمیزی / زبری</th><th>ضخامت کمینه</th><th>هالیدی</th><th>چسبندگی</th><th>نتیجه</th><th>امضای الکترونیک</th></tr>
     ${rows.map(({ t, c }) => { const g = (k: string) => c.checks.find((x) => x.k === k); const d = t.data; return `<tr><td>${esc(t.ref)}</td><td>${nv(t.kmFrom)}</td><td>${t.at ? formatJalali(t.at) : '—'}</td><td>${esc(c.spec.label)}</td>

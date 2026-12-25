@@ -18,6 +18,7 @@ import { askAi, NO_AI } from './ai'
 import { dirOf, keepTags } from './faText'
 import { ATTACH, countsOf, suggestBody, suggestSubject, type AttachKind, type BdLetter, type LetterFacts } from './letterCore'
 import type { OutCtx } from './outputs'
+import { partiesOf } from '../../../lib/paperParties'
 import { byPlace, isOfficial, STATUS } from './reviewCore'
 import type { OutLang } from './sheet'
 import { W, isDetail } from '../words'
@@ -33,7 +34,7 @@ export function OutPanel({ ctx, projectId, roots, names }: { ctx: OutCtx; projec
   const [edit, setEdit] = useState<BdLetter | 'new' | null>(null)
   const mine = letters.filter((l) => l.cycleId === ctx.cycle.id), set = roots.filter((c) => isOfficial(c.status) && (drafts || c.status !== 'draft') && (!only || c.cycleId === ctx.cycle.id)), base = `${ctx.doc.docNo}_Rev${ctx.cycle.rev}`
   const run = async (key: string, f: () => Promise<unknown>) => { setBusy(key); setErr(''); try { await f() } catch (e) { setErr(e instanceof Error ? e.message : 'ساخت فایل ناموفق بود.') } setBusy('') }
-  const sheet = (kind: 'xlsx' | 'pdf') => run(kind, async () => { const o = await outs(), s = [{ doc: ctx.doc, roots: set, replies: ctx.replies }], q = { lang, project: ctx.project, today: ctx.today, sub: `${ctx.doc.docNo} · Rev ${ctx.cycle.rev}` }; if (kind === 'xlsx') o.saveFile(await o.sheetXlsx(s, q), `${base}_ReplySheet.xlsx`, o.XLSX); else o.saveFile(await o.sheetPdf(s, q) as BlobPart, `${base}_ReplySheet.pdf`, o.PDF) })
+  const sheet = (kind: 'xlsx' | 'pdf') => run(kind, async () => { const o = await outs(), s = [{ doc: ctx.doc, roots: set, replies: ctx.replies }], q = { lang, project: ctx.project, today: ctx.today, sub: `${ctx.doc.docNo} · Rev ${ctx.cycle.rev}`, parties: kind === 'pdf' ? await partiesOf(ctx.projectId) : undefined }; if (kind === 'xlsx') o.saveFile(await o.sheetXlsx(s, q), `${base}_ReplySheet.xlsx`, o.XLSX); else o.saveFile(await o.sheetPdf(s, q) as BlobPart, `${base}_ReplySheet.pdf`, o.PDF) })
   const act = (l: BdLetter, a: string, note = '') => run(a + l.id, async () => { const r = await cstep('ex_bd_letter_act', { p_id: l.id, p_act: a, p_note: note }); if ('error' in r) throw new Error(r.error) })
   const pack = (l: BdLetter) => run('zip' + l.id, async () => { const o = await outs(); o.saveFile(await o.letterPackage(l, ctx, roots.filter((c) => l.commentIds.includes(c.id))) as BlobPart, `${l.letterNo || 'letter'}_${base}.zip`, 'application/zip') })
   return (

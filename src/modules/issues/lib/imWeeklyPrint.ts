@@ -45,6 +45,7 @@ export function weeklyPrintHtml(r: WeekReport, user: (id: string | null | undefi
 .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:10mm;margin-top:10mm}.sign div{border-top:1px solid #8b90a5;padding-top:1.5mm;text-align:center;color:var(--muted)}`
   return reportPaperHtml({
     title: 'گزارش هفتگی موانع و اقدامات',
+    projectId: r.projects.length === 1 ? r.projects[0].id : undefined,
     project: r.projects.length === 1 ? r.projects[0].name : `${fa(r.projects.length)} پروژه`,
     meta: [['از', formatJalali(r.from)], ['تا', formatJalali(r.to)]],
     css,

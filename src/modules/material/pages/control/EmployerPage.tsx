@@ -1,3 +1,5 @@
+import { lightHtml } from '../../../../components/common/DocMark'
+import { usePaperParties } from '../../../../lib/paperParties'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Download, FileUp, Pencil, Plus, Printer, Trash2, Truck, Wrench } from 'lucide-react'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
@@ -23,12 +25,13 @@ import type { EmployerItem, EmployerTest, EmployerTestLine, Material, TestKind }
 
 const useProjectName = (projectId: string) => useMasterDataStore((s) => s.projects.find((p) => p.id === projectId)?.officialName ?? '')
 const STAGES = Object.keys(EMPLOYER_STAGE_FA) as EmployerStage[]
-const print = (html: string) => openPrintDocument(html, { print: true, delay: 700 })
+const print = (html: string, mark?: Promise<string>) => openPrintDocument(html, { print: true, delay: 700, mark })
 
 /** The goods the employer supplies: what they are, whether they need a test, and how far each has come on its way to the site. */
 export function EmployerPage({ projectId, model: m, onGo }: { projectId: string; model: MaterialModel; onGo: (t: MatTab, sub?: string) => void }) {
   const cs = useMaterialControlStore()
   const project = useProjectName(projectId)
+  const parties = usePaperParties(projectId)
   const [flt, setFlt] = useState<EmployerStage | 'late' | ''>('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [imp, setImp] = useState(false)
@@ -70,7 +73,7 @@ export function EmployerPage({ projectId, model: m, onGo }: { projectId: string;
           {canEdit && <button className={`im-btn im-btn-sm${m.employer.length ? '' : ' im-btn-primary'}`} onClick={() => setImp(true)}><FileUp size={13} /> ورود از اکسل</button>}
           {canEdit && <button className="im-btn im-btn-sm" onClick={() => setEdit('new')}><Plus size={13} /> ردیف تازه</button>}
           <button className="im-btn im-btn-sm" disabled={!rows.length} onClick={() => void toXlsx()}><Download size={13} /> اکسل</button>
-          <button className="im-btn im-btn-sm" disabled={!rows.length} onClick={() => print(employerListHtml(rows, byId, { project, date: m.today }))}><Printer size={13} /> چاپ فهرست</button>
+          <button className="im-btn im-btn-sm" disabled={!rows.length} onClick={() => print(employerListHtml(rows, byId, { project, parties, date: m.today }))}><Printer size={13} /> چاپ فهرست</button>
         </span>
       </div>
       <DataTable cols={cols} rows={rows} rowKey={(r) => r.item.id} onRow={(r) => setOpen(r.item.materialId)} empty={m.employer.length ? 'ردیفی با این فیلتر نیست.' : 'کالایی در تعهد کارفرما ثبت نشده است. اگر پیمان بخشی از کالا را بر عهدهٔ کارفرما گذاشته، فهرست آن را از اکسل وارد کنید.'} />
@@ -137,6 +140,7 @@ const DONE = new Set(['closed', 'cancelled'])
 export function EmployerTestsPage({ projectId, model: m }: { projectId: string; model: MaterialModel }) {
   const cs = useMaterialControlStore()
   const project = useProjectName(projectId)
+  const parties = usePaperParties(projectId)
   const [act, setAct] = useState<Act | null>(null)
   const [show, setShow] = useState<'open' | 'all'>('open')
   const byId = useMemo(() => new Map(m.materials.map((x) => [x.id, x])), [m.materials])
@@ -162,7 +166,7 @@ export function EmployerTestsPage({ projectId, model: m }: { projectId: string; 
       {t.status === 'taken' && canDo && <button className="im-btn im-btn-primary im-btn-sm" onClick={() => setAct({ t, step: 'report' })}>ثبت گزارش</button>}
       {t.status === 'reported' && canAsk && <><button className="im-btn im-btn-primary im-btn-sm" onClick={() => setAct({ t, step: 'decide' })}>تصمیم</button><button className="im-btn im-btn-sm" onClick={() => setAct({ t, step: 'return' })}>برگشت گزارش</button></>}
       {(t.status === 'requested' || t.status === 'taken') && canAsk && <button className="im-btn im-btn-sm" onClick={() => setAct({ t, step: 'cancel' })}>لغو</button>}
-      <button className="im-btn im-btn-sm" aria-label={`چاپ ${t.testNo}`} title="چاپ فرم درخواست" onClick={() => print(testRequestHtml(t, linesOf(t.id), rowOf, byId, { project }))}><Printer size={13} /></button></span> },
+      <button className="im-btn im-btn-sm" aria-label={`چاپ ${t.testNo}`} title="چاپ فرم درخواست" onClick={() => print(testRequestHtml(t, linesOf(t.id), rowOf, byId, { project, parties }), lightHtml('mtl_employer_tests', t.id))}><Printer size={13} /></button></span> },
   ]
   return (
     <>

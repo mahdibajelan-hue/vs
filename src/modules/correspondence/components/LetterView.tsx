@@ -1,5 +1,6 @@
+import { letterUrl } from '../lib/letterPaper'
 import { useCallback, useEffect, useState } from 'react'
-import { Ban, Check, FileText, Forward, Loader2, Paperclip, PenLine, Reply, Trash2, Undo2 } from 'lucide-react'
+import { Ban, Check, FileText, Forward, Link2, Loader2, Paperclip, PenLine, Reply, Trash2, Undo2 } from 'lucide-react'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { tehranDateTime } from '../../../lib/today'
@@ -12,6 +13,12 @@ import { fileStepPaper, type StepModule } from '../lib/stepPaper'
 import { USE_FA, isStepLetter, sourceFa, PURPOSE_FA, STATUS_FA, STEP_FA, answered, party, recipientLines, thread, waitsReply } from '../lib/model'
 import type { CorLetter, RefPurpose } from '../types'
 import { PeoplePick, useProjectPeople } from './PeoplePick'
+
+/** the public page that answers whether the letter is genuine, for whoever holds or sent it */
+function CopyLink({ url }: { url: string }) {
+  const [done, setDone] = useState(false)
+  return <button className="im-btn" title="پیوند صفحهٔ عمومی بررسی اصالت این نامه" onClick={() => void navigator.clipboard.writeText(url).then(() => { setDone(true); setTimeout(() => setDone(false), 2000) }, () => window.prompt('پیوند استعلام', url))}>{done ? <Check size={14} /> : <Link2 size={14} />} {done ? 'کپی شد' : 'پیوند استعلام'}</button>
+}
 
 type Ask = null | 'refer' | 'done' | 'return' | 'void' | 'cover'
 /** One opened letter: the paper, the exchange it belongs to, who it was given to and what became of it. */
@@ -56,6 +63,7 @@ export function LetterView({ letter: l, onClose, onEdit, onReply, onAnswer, onOp
             {!l.filePath && l.status === 'issued' && iSign && l.sourceId && isStepLetter(l.sourceModule) && <button className="im-btn im-btn-primary" disabled={busy} onClick={() => void makePaper()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ساخت فایل نامه</button>}
             {pending && !l.sourceModule && write && o && (l.status === 'draft' || iSign) && <button className="im-btn im-btn-primary" onClick={() => onEdit(l, o)}><PenLine size={14} /> {l.status === 'to_sign' ? 'بررسی و امضا' : 'ویرایش و ادامه'}</button>}
             {l.status === 'to_sign' && (iSign || l.createdBy === me || manage) && <button className="im-btn" onClick={() => start('return')}><Undo2 size={14} /> برگشت برای اصلاح</button>}
+            {o && live && <CopyLink url={letterUrl(o.text.code, o.text.checkCode)} />}
             {live && <button className="im-btn" onClick={() => start('refer')}><Forward size={14} /> ارجاع</button>}
             {live && write && (l.dir === 'in' ? <button className="im-btn" onClick={() => onReply(l)}><Reply size={14} /> نوشتن پاسخ</button> : <button className="im-btn" onClick={() => onAnswer(l)}><Reply size={14} /> ثبت پاسخ دریافتی</button>)}
             {l.status === 'issued' && write && <button className="im-btn" onClick={() => start('cover')}>نامهٔ پوششی</button>}
