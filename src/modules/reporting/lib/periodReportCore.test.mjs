@@ -47,7 +47,7 @@ const site = {
   ],
   materials: [{ date: '2026-10-27', kind: 'issue', kindLabel: 'حواله مصرف', qty: 5, material: 'لوله', unit: 'شاخه', status: 'posted' }],
   receipts: [], shipments: [{ number: 'S1', date: '2026-10-01', eta: '2026-10-20', ata: null, status: 'in_transit', origin: 'بندر' }], orders: [], discrepancies: [],
-  certificates: [{ number: 'C1', contract: 'EPC', date: '2026-10-25', gross: 100, certified: 90, paid: 0, status: 'certified' }],
+  certificates: [{ number: 'C1', contract: 'EPC', date: '2026-10-25', gross: 100, certified: 90, due: 80, paid: 0, status: 'certified' }],
   payments: [{ date: '2026-10-26', amount: 40, contract: 'EPC' }],
   facts: F,
 }

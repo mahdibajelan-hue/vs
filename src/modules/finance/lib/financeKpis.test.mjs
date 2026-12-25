@@ -17,6 +17,9 @@ assert.equal(k.committedContracts, 1100); assert.equal(k.landExposure, 250); ass
 assert.equal(k.vac, 650); assert.equal(k.remaining, 650); assert.equal(k.unallocated, 500)
 assert.equal(k.paid, 340 + 100); assert.equal(k.certified, 400 + 100)
 assert.equal(k.pendingChanges, 1); assert.equal(k.pendingChangesAmount, 200)
+// certified but unpaid, per certificate against the money due (payable 90, both paid 90 or more): nothing is left
+assert.equal(k.unpaidCertified, 0)
+assert.equal(projectKpis(base({ certificates: [cert({ paidAmount: 30 }), cert({ paidAmount: 250 }), cert({ certifiedAmount: null, paidAmount: 0, status: 'submitted' })] })).unpaidCertified, 60)
 // physical vs financial: certified on contracts 400/1100 = 36.4%; physical 30 -> paying ahead by 6.4 points
 assert.equal(k.financialPct, 36.4); assert.equal(k.gapPct, 6.4)
 // CPI = earned value (bac x 30% = 600) / certified on contracts (400)

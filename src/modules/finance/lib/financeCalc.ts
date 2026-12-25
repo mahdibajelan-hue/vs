@@ -44,7 +44,7 @@ export function certificateGrossTotal(cert: FinPaymentCertificate): number {
  * accepted owes its payable amount. When less was certified, never more than that. A certificate with a currency
  * part (settled apart), or one not certified yet, keeps its certified figure as before. Same rule: fin_certificate_owed (finance/007).
  */
-export function certificateOwed(c: FinPaymentCertificate): number {
+export function certificateOwed(c: Pick<FinPaymentCertificate, 'certifiedAmount' | 'payableAmount' | 'grossAmount' | 'retentionAmount'> & { grossFx?: { fcRialEquivalent: number } }): number {
   if (c.certifiedAmount == null) return c.payableAmount
   if (c.certifiedAmount <= 0 || (c.grossFx?.fcRialEquivalent ?? 0) > 0) return c.certifiedAmount
   return Math.abs(c.certifiedAmount - (c.grossAmount - c.retentionAmount)) <= 1 ? c.payableAmount : Math.min(c.certifiedAmount, c.payableAmount)

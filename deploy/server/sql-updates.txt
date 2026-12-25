@@ -166,3 +166,4 @@ supabase/correspondence/003_all_letters.sql
 supabase/material/023_order_track.sql
 supabase/material/024_store_care.sql
 supabase/correspondence/004_transmittals.sql
+supabase/finance/008_paid_status_vat.sql

@@ -2,6 +2,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
 import { FORM_BY_KEY, STOPPAGE_CATEGORY_FA } from '../../execution/lib/formCatalog'
 import { computeMetrics } from '../../execution/lib/forms'
+import { certificateOwed } from '../../finance/lib/financeCalc'
 import { TXN_KIND_LABEL_FA, type TxnKind } from '../../material/types'
 import type { ProjectFacts } from './analyticsCore'
 import type { SiteInput } from './periodReportCore'
@@ -37,7 +38,7 @@ export async function loadSiteInput(projectId: string, project: string, facts: P
   ])
   const cs = rows(contracts) ?? []
   const cName = new Map(cs.map((c) => [c.id as string, (c.contract_number || c.title || '—') as string]))
-  const certRes = cs.length ? await supabase.from('fin_payment_certificates').select('id, contract_id, certificate_number, certificate_date, gross_amount, certified_amount, paid_amount, status').in('contract_id', cs.map((c) => c.id)) : { data: [], error: null }
+  const certRes = cs.length ? await supabase.from('fin_payment_certificates').select('id, contract_id, certificate_number, certificate_date, gross_amount, gross_amount_fc_rial_equivalent, retention_amount, payable_amount, certified_amount, paid_amount, status').in('contract_id', cs.map((c) => c.id)) : { data: [], error: null }
   const certs = (rows(certRes) ?? []).filter((c) => c.status !== 'draft' && c.status !== 'rejected')
   const certContract = new Map(certs.map((c) => [c.id as string, cName.get(c.contract_id) ?? '—']))
   const payRes = certs.length ? await supabase.from('fin_payments').select('certificate_id, payment_date, amount').in('certificate_id', certs.map((c) => c.id)) : { data: [], error: null }
@@ -88,7 +89,7 @@ export async function loadSiteInput(projectId: string, project: string, facts: P
     shipments: rows(ships)?.map((x) => ({ number: x.shipment_number ?? '—', date: d10(x.shipment_date), eta: d10(x.eta), ata: d10(x.ata), status: x.status ?? '', origin: x.origin ?? '' })) ?? null,
     orders: rows(pos)?.map((x) => ({ number: x.po_number ?? '—', date: d10(x.po_date), status: x.status ?? '' })) ?? null,
     discrepancies: rows(disc)?.map((x) => ({ detectedAt: d10(x.detected_at) ?? '', status: x.status ?? '', kind: x.kind ?? '', cause: x.probable_cause ?? '' })) ?? null,
-    certificates: certs.map((c) => ({ number: c.certificate_number ?? '—', contract: certContract.get(c.id) ?? '—', date: d10(c.certificate_date), gross: n(c.gross_amount), certified: n(c.certified_amount), paid: n(c.paid_amount), status: c.status ?? '' })),
+    certificates: certs.map((c) => ({ number: c.certificate_number ?? '—', contract: certContract.get(c.id) ?? '—', date: d10(c.certificate_date), gross: n(c.gross_amount), certified: n(c.certified_amount), due: c.certified_amount == null ? 0 : certificateOwed({ certifiedAmount: n(c.certified_amount), payableAmount: n(c.payable_amount), grossAmount: n(c.gross_amount), retentionAmount: n(c.retention_amount), grossFx: { fcRialEquivalent: n(c.gross_amount_fc_rial_equivalent) } }), paid: n(c.paid_amount), status: c.status ?? '' })),
     payments: (rows(payRes) ?? []).map((p) => ({ date: d10(p.payment_date) ?? '', amount: n(p.amount), contract: certContract.get(p.certificate_id) ?? '—' })),
     facts,
   }
