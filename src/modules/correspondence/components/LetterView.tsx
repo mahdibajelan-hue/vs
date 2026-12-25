@@ -1,4 +1,5 @@
 import { letterUrl } from '../lib/letterPaper'
+import { viewPaper } from '../lib/viewPaper'
 import { useCallback, useEffect, useState } from 'react'
 import { Ban, Check, FileText, Forward, Link2, Loader2, Paperclip, PenLine, Reply, Trash2, Undo2 } from 'lucide-react'
 import { ModalPortal } from '../../../components/common/ModalPortal'
@@ -10,7 +11,7 @@ import { useCorStore, type Opened } from '../store/useCorStore'
 import { supabase } from '../../../lib/supabaseClient'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { fileStepPaper, type StepModule } from '../lib/stepPaper'
-import { USE_FA, isStepLetter, sourceFa, PURPOSE_FA, STATUS_FA, STEP_FA, answered, party, recipientLines, thread, waitsReply } from '../lib/model'
+import { DEFAULT_LAYOUT, GENERAL, USE_FA, isStepLetter, isTransmittal, sourceFa, PURPOSE_FA, STATUS_FA, STEP_FA, answered, party, recipientLines, thread, waitsReply } from '../lib/model'
 import type { CorLetter, RefPurpose } from '../types'
 import { PeoplePick, useProjectPeople } from './PeoplePick'
 
@@ -36,6 +37,9 @@ export function LetterView({ letter: l, onClose, onEdit, onReply, onAnswer, onOp
   useEffect(() => { let on = true; setUses([]); void supabase.rpc('cor_uses', { p_letter: l.id }).then(({ data }) => { if (on && Array.isArray(data)) setUses(data as typeof uses) }); return () => { on = false } }, [l.id])
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === l.projectId)?.officialName ?? '')
   const makePaper = async () => { setBusy(true); const e = await fileStepPaper(l.sourceModule as StepModule, l.sourceId!, project); if (e) window.alert(e); else if (cs.projectId) await cs.load(cs.projectId); setBusy(false) }
+  // no stored file: a letter of ours, or a transmittal, is still shown from the register; of a received letter only its file is the letter
+  const noFile = !l.filePath && l.status !== 'draft' && l.status !== 'to_sign', canShow = noFile && (l.dir === 'out' || isTransmittal(l.sourceModule))
+  const show = () => { if (o && !viewPaper(l, o.text, o.text.layout ?? (cs.templates.find((t) => t.isDefault) ?? cs.templates[0])?.layout ?? DEFAULT_LAYOUT, project, l.projectId === GENERAL ? undefined : l.projectId)) window.alert('مرورگر پنجره را بست؛ باز شدن پنجره (Pop-up) را برای این سایت مجاز کنید.') }
   const mine = o?.referrals.find((r) => r.toUser === me && !r.doneAt)
   // opening it is reading it: a letter only for information is done with that
   useEffect(() => { if (mine && !mine.seenAt) void referStep(mine.id, 'seen') }, [mine?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,8 +62,10 @@ export function LetterView({ letter: l, onClose, onEdit, onReply, onAnswer, onOp
           {mine && ask !== 'done' && <div className="cor-note is-warn cor-row"><span><b>{nameOf(mine.fromUser)}</b> این نامه را {PURPOSE_FA[mine.purpose]} به شما ارجاع داده است{mine.note ? `: ${mine.note}` : '.'}{mine.due && ` (مهلت ${fmtD(mine.due)})`}</span>{mine.purpose !== 'info' && <button className="im-btn im-btn-primary im-btn-sm" onClick={() => start('done')}><Check size={13} /> انجام شد</button>}</div>}
           {l.returnNote && pending && <p className="cor-note is-warn"><b>علت برگشت:</b> {l.returnNote}</p>}
           <dl className="cor-facts">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          {noFile && !isTransmittal(l.sourceModule) && <p className="im-helper" style={{ margin: 0 }}>{canShow ? 'فایل امضاشدهٔ این نامه در سامانه نیست؛ «نمایش نامه» آن را از متن ثبت‌شده می‌سازد.' : 'برای این نامه فایلی ثبت نشده است.'}</p>}
           <div className="cor-acts">
             {l.filePath && <button className="im-btn im-btn-primary" onClick={() => void cs.openFile(l.fileBucket, l.filePath!)}><FileText size={14} /> باز کردن نامه</button>}
+            {canShow && o && <button className="im-btn im-btn-primary" onClick={show}><FileText size={14} /> {isTransmittal(l.sourceModule) ? 'نمایش ترانسمیتال' : 'نمایش نامه'}</button>}
             {!l.filePath && l.status === 'issued' && iSign && l.sourceId && isStepLetter(l.sourceModule) && <button className="im-btn im-btn-primary" disabled={busy} onClick={() => void makePaper()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ساخت فایل نامه</button>}
             {pending && !l.sourceModule && write && o && (l.status === 'draft' || iSign) && <button className="im-btn im-btn-primary" onClick={() => onEdit(l, o)}><PenLine size={14} /> {l.status === 'to_sign' ? 'بررسی و امضا' : 'ویرایش و ادامه'}</button>}
             {l.status === 'to_sign' && (iSign || l.createdBy === me || manage) && <button className="im-btn" onClick={() => start('return')}><Undo2 size={14} /> برگشت برای اصلاح</button>}

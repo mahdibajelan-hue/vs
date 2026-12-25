@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { openOnClick } from '../../../lib/openOnClick'
 import { supabase } from '../../../lib/supabaseClient'
 import { friendlyErrorMessage } from '../../../lib/friendlyError'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -139,9 +140,10 @@ export const useCorStore = create<State>()((set, get) => {
       return fail('بارگذاری فایل', error) ? null : path
     },
     openFile: async (bucket, path) => {
+      const tab = openOnClick('در حال باز کردن فایل…')
       const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 600)
-      if (error || !data) { useSystemStore.getState().setStorageError('فایل باز نشد؛ شاید به این نامه دسترسی ندارید.'); return }
-      window.open(data.signedUrl, '_blank', 'noopener')
+      if (error || !data) { tab.cancel(); useSystemStore.getState().setStorageError(/not.?found/i.test(error?.message ?? '') ? 'فایل باز نشد؛ فایل پیدا نشد یا به آن دسترسی ندارید.' : `فایل باز نشد: ${error?.message ?? ''}`); return }
+      if (!tab.go(data.signedUrl)) useSystemStore.getState().setStorageError('مرورگر پنجرهٔ فایل را بست؛ باز شدن پنجره (Pop-up) را برای این سایت مجاز کنید.')
     },
   }
 })
