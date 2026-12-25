@@ -1,4 +1,4 @@
-import { LightCorner } from '../../../../components/common/DocMark'
+import { LightCorner, lightHtml } from '../../../../components/common/DocMark'
 import { useMemo, useState } from 'react'
 import { ArrowLeftRight, CheckCircle2, Circle, ClipboardSignature, Flame, PackageMinus, Plus, Printer, Recycle, Scale, Trash2, Undo2, XCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -8,6 +8,7 @@ import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { useMaterialStore } from '../../store/useMaterialStore'
+import { printPaper, voucherHtml } from '../../lib/control/storePapers'
 import { takeable } from '../../lib/control/available'
 import { useMaterialModel, type MaterialModel } from '../../lib/control/useMaterialModel'
 import { useLookupOptions } from '../../lib/control/lookups'
@@ -26,7 +27,7 @@ const OP_TERM: Record<VoucherOp, string> = { issue: 'requisition', consume: 'iss
 const OUTFLOW = new Set<VoucherOp>(['issue', 'consume', 'transfer', 'scrap'])
 const stamp = (iso: string | null) => (iso ? new Date(iso).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }) : '')
 const useTakeable = (m: MaterialModel) => { const receipts = useMaterialStore((s) => s.warehouseReceipts); return useMemo(() => takeable({ data: m.data, positions: m.positions, receipts }), [m.data, m.positions, receipts]) }
-export interface VoucherPreset { op: VoucherOp; sign?: 1 | -1; fromLoc?: string; reason?: string; lines?: { materialId: string; qty: number }[] }
+export interface VoucherPreset { op: VoucherOp; sign?: 1 | -1; fromLoc?: string; reason?: string; facility?: string; front?: string; lines?: { materialId: string; qty: number }[] }
 
 /** «حواله انبار»: one voucher for every warehouse operation — issue, consumption, transfer, return, scrap, stock adjustment. The fields follow the operation; four signatures in order (requester, site supervisor, supervision supervisor, storekeeper); the storekeeper's signature posts it to the ledger. A second view shows the ledger of everything posted. */
 export function VoucherPage({ projectId }: { projectId: string }) {
@@ -121,8 +122,8 @@ export function VoucherForm({ projectId, model: m, preset, onClose }: { projectI
   const cs = useMaterialControlStore()
   const orgs = useMasterDataStore((s) => s.organizations)
   const [op, setOp] = useState<VoucherOp>(preset.op)
-  const [facility, setFacility] = useState('')
-  const [front, setFront] = useState('')
+  const [facility, setFacility] = useState(preset.facility ?? '')
+  const [front, setFront] = useState(preset.front ?? '')
   const [fromLoc, setFromLoc] = useState(preset.fromLoc ?? '')
   const [toLoc, setToLoc] = useState('')
   const [purpose, setPurpose] = useState('')
@@ -140,8 +141,9 @@ export function VoucherForm({ projectId, model: m, preset, onClose }: { projectI
   const [signers, setSigners] = useState<Record<string, string>>({ site_supervisor: '', supervision_supervisor: '', storekeeper: '' })
   const [busy, setBusy] = useState(false)
   const facOpts = useLookupOptions(projectId, 'facility'), frontOpts = useLookupOptions(projectId, 'front'), whOpts = useLookupOptions(projectId, 'warehouse')
+  const uid = useAuthStore((s) => s.profile?.id)
   const members = useMemo(() => cs.roles.filter((r) => r.projectId === projectId && r.active), [cs.roles, projectId])
-  const candidates = (role: Exclude<SignerRole, 'requester'>) => { const other = role === 'site_supervisor' ? signers.supervision_supervisor : role === 'supervision_supervisor' ? signers.site_supervisor : ''; return [...new Set(members.filter((r) => VOUCHER_SIGNER_ROLES[role].includes(r.role)).map((r) => r.userId))].filter((id) => id !== other).map((id) => ({ id, name: cs.people.get(id) ?? 'کاربر' })) }
+  const candidates = (role: Exclude<SignerRole, 'requester'>) => { const other = role === 'site_supervisor' ? signers.supervision_supervisor : role === 'supervision_supervisor' ? signers.site_supervisor : ''; return [...new Set(members.filter((r) => VOUCHER_SIGNER_ROLES[role].includes(r.role)).map((r) => r.userId))].filter((id) => id !== other && (role === 'site_supervisor' || id !== uid)).map((id) => ({ id, name: cs.people.get(id) ?? 'کاربر' })) }
   const options = m.materials.filter((x) => (!group || x.groupId === group) && !lines.some((l) => l.materialId === x.id))
   const byId = useMemo(() => new Map(m.materials.map((x) => [x.id, x])), [m.materials])
   const stock = (id: string) => m.positions.get(id)?.onHand ?? 0
@@ -149,7 +151,7 @@ export function VoucherForm({ projectId, model: m, preset, onClose }: { projectI
   const out = OUTFLOW.has(op) || (op === 'adjust' && sign === -1)
   // an item kept in several stores: the voucher has to say which one it leaves
   const needsStore = !fromLoc && out && lines.some((l) => take.stores(l.materialId).length > 1)
-  const noOne = (['site_supervisor', 'supervision_supervisor', 'storekeeper'] as const).filter((r) => !members.some((x) => VOUCHER_SIGNER_ROLES[r].includes(x.role)))
+  const noOne = (['site_supervisor', 'supervision_supervisor', 'storekeeper'] as const).filter((r) => !members.some((x) => VOUCHER_SIGNER_ROLES[r].includes(x.role) && (r === 'site_supervisor' || x.userId !== uid)))
   const pastOps = useMemo(() => [...new Set(m.data.txns.map((t) => t.workOp).filter(Boolean))].sort(), [m.data.txns])
   const needsFacility = op === 'issue' || op === 'consume'
   const placesOk = op === 'transfer' ? !!fromLoc && !!toLoc && fromLoc !== toLoc : op === 'return' ? !!toLoc : true
@@ -212,7 +214,7 @@ export function VoucherForm({ projectId, model: m, preset, onClose }: { projectI
               </div>
             ))}
           </div>
-          {noOne.length > 0 && <p className="im-helper" style={{ color: 'var(--im-amber)' }}>برای {noOne.map((r) => SIGNER_ROLE_LABEL_FA[r]).join('، ')} کسی با نقش مناسب در این پروژه نیست. از «تنظیمات ← نقش‌ها و دسترسی» افراد را به پروژه اضافه کنید.</p>}
+          {noOne.length > 0 && <p className="im-helper" style={{ color: 'var(--im-amber)' }}>برای {noOne.map((r) => SIGNER_ROLE_LABEL_FA[r]).join('، ')} جز شما کسی با نقش مناسب در این پروژه نیست؛ درخواست‌کننده نمی‌تواند سرپرست نظارت یا انباردار همان حواله باشد. از «تنظیمات ← نقش‌ها و دسترسی» افراد را به پروژه اضافه کنید.</p>}
           <div className="fn-form-foot"><button className="im-btn im-btn-ghost" onClick={() => onClose()}>انصراف</button>
             <button className="im-btn im-btn-primary" disabled={!valid || busy} onClick={async () => { setBusy(true); const id = await cs.reqCreate({ projectId, operation: op, facility: facility.trim(), front: front.trim(), purpose: purpose.trim(), neededBy: needed || null, notes: notes.trim(), fromLoc, toLoc, workOp: workOp.trim(), activityQty: actQty || null, activityUnit: actUnit.trim(), contractorId: contractor || null, adjustSign: op === 'adjust' ? sign : 1, reason: reason.trim(), lines, signers: signers as { site_supervisor: string; supervision_supervisor: string; storekeeper: string } }); setBusy(false); if (id) onClose(id) }}>{busy ? 'در حال ثبت…' : 'ثبت و امضا'}</button></div>
         </div>
@@ -234,6 +236,8 @@ function VoucherSheet({ id, model: m, onClose }: { id: string; model: MaterialMo
   const next = signers.find((s) => s.decision !== 'approved')
   const mineNow = r?.status === 'awaiting_signatures' && !!next && next.userId === uid && next.decision === 'pending' ? next : null
   const [issue, setIssue] = useState<Record<string, number>>({})
+  const [heat, setHeat] = useState<Record<string, string>>({})
+  const [receiver, setReceiver] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const take = useTakeable(m)
@@ -241,15 +245,17 @@ function VoucherSheet({ id, model: m, onClose }: { id: string; model: MaterialMo
   const byId = new Map(m.materials.map((x) => [x.id, x]))
   const who = (u: string | null) => (u ? cs.people.get(u) ?? 'کاربر' : '—')
   const isStore = mineNow?.role === 'storekeeper'
+  const takes = r.operation === 'issue' || r.operation === 'consume'
+  const heatsOf = (id: string) => [...new Set(m.data.warehouseLines.filter((l) => l.materialId === id && l.condition === 'ok' && l.inspectionStatus === 'accepted' && l.heatNo).map((l) => l.heatNo!))]
   const outflow = OUTFLOW.has(r.operation) || (r.operation === 'adjust' && r.adjustSign === -1)
   const qtyFor = (l: (typeof lines)[number]) => issue[l.id] ?? (outflow ? Math.min(l.qtyRequested, take.qty(l.materialId, { op: r.operation, fromLoc: r.fromLoc, facility: r.facility, front: r.front })) : l.qtyRequested)
   const run = async (decision: 'approve' | 'reject') => {
     setBusy(true)
-    const res = await cs.reqSign(id, decision, note, isStore && decision === 'approve' ? lines.map((l) => ({ lineId: l.id, qty: qtyFor(l) })) : undefined)
+    const res = await cs.reqSign(id, decision, note, isStore && decision === 'approve' ? lines.map((l) => ({ lineId: l.id, qty: qtyFor(l), heat: heat[l.id] ?? (heatsOf(l.materialId).length === 1 ? heatsOf(l.materialId)[0] : '') })) : undefined, receiver.trim())
     setBusy(false)
     if (res) onClose()
   }
-  const print = () => { document.body.classList.add('mt-printing'); const off = () => { document.body.classList.remove('mt-printing'); window.removeEventListener('afterprint', off) }; window.addEventListener('afterprint', off); window.print() }
+  const print = () => printPaper(voucherHtml({ r, lines, signers, byId, people: cs.people, project: project?.officialName ?? '', contractor: orgs.find((o) => o.id === r.contractorOrgId)?.name ?? '' }), r.status === 'issued' ? lightHtml('mtl_requisitions', r.id) : undefined)
   const info: [string, string][] = ([
     ['نوع عملیات', VOUCHER_OP_LABEL_FA[r.operation]],
     ...(r.operation === 'transfer' ? [['از انبار / محل', r.fromLoc], ['به انبار / محل', r.toLoc]] : r.operation === 'return' ? [['برگشت از', r.facility], ['به انبار', r.toLoc]] : [['محل مصرف', r.facility], ['از انبار', r.fromLoc]]),
@@ -257,6 +263,7 @@ function VoucherSheet({ id, model: m, onClose }: { id: string; model: MaterialMo
     ...(r.operation === 'consume' ? [['نوع عملیات کار', r.workOp], ['حجم کار', r.activityQty ? `${fa(r.activityQty, 1)} ${r.activityUnit}` : ''], ['پیمانکار', orgs.find((o) => o.id === r.contractorOrgId)?.name ?? '']] : []),
     ...(r.operation === 'adjust' ? [['جهت تعدیل', r.adjustSign === 1 ? 'افزایش موجودی' : 'کاهش موجودی']] : []),
     ...(r.operation === 'scrap' || r.operation === 'adjust' ? [['علت', r.reason]] : [['هدف مصرف', r.purpose]]),
+    ...(r.receiver ? [['تحویل‌گیرنده', r.receiver]] : []),
     ...(r.neededBy ? [['نیاز تا تاریخ', fmtD(r.neededBy)]] : []),
   ] as [string, string][]).filter(([, v]) => v)
   return (
@@ -272,11 +279,12 @@ function VoucherSheet({ id, model: m, onClose }: { id: string; model: MaterialMo
             </header>
             <div className="mt-doc-info">{info.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
             <table className="mt-doc-tbl">
-              <thead><tr><th>ردیف</th><th>کد یکتا</th><th>شرح کالا</th><th>مشخصات</th><th>واحد</th><th>موجودی هنگام ثبت</th><th>مقدار درخواستی</th><th>{r.status === 'issued' ? 'مقدار اجراشده' : 'مقدار اجرا'}</th></tr></thead>
+              <thead><tr><th>ردیف</th><th>کد یکتا</th><th>شرح کالا</th><th>مشخصات</th><th>واحد</th><th>موجودی هنگام ثبت</th><th>مقدار درخواستی</th><th>{r.status === 'issued' ? 'مقدار اجراشده' : 'مقدار اجرا'}</th><th>ذوب / سریال</th></tr></thead>
               <tbody>{lines.map((l, i) => { const x = byId.get(l.materialId); return (
                 <tr key={l.id}><td>{fa(i + 1)}</td><td className="fn-code">{x?.itemUid}</td><td><b>{x?.description || x?.materialCode}</b><small>ردیف پیمان {x?.lineNo || '—'} · {x?.materialCode}</small></td><td>{[x?.spec, x?.size].filter(Boolean).join(' · ') || '—'}</td><td>{x?.unit}</td>
                   <td>{fa(r.status === 'awaiting_signatures' ? m.positions.get(l.materialId)?.onHand ?? 0 : l.stockAtRequest, 1)}</td><td>{fa(l.qtyRequested, 2)}</td>
-                  <td>{r.status === 'issued' ? <b>{fa(l.qtyIssued, 2)}</b> : isStore ? <DecInput className="fn-cell-input no-print" value={qtyFor(l)} onValue={(n) => setIssue((s) => ({ ...s, [l.id]: Math.max(0, n) }))} label={`مقدار اجرا ${x?.description}`} /> : '—'}</td></tr>) })}</tbody>
+                  <td>{r.status === 'issued' ? <b>{fa(l.qtyIssued, 2)}</b> : isStore ? <DecInput className="fn-cell-input no-print" value={qtyFor(l)} onValue={(n) => setIssue((s) => ({ ...s, [l.id]: Math.max(0, n) }))} label={`مقدار اجرا ${x?.description}`} /> : '—'}</td>
+                  <td dir="ltr">{isStore ? <><input className="fn-cell-input" list={`heat-${l.id}`} value={heat[l.id] ?? (heatsOf(l.materialId).length === 1 ? heatsOf(l.materialId)[0] : '')} onChange={(e) => setHeat((s) => ({ ...s, [l.id]: e.target.value }))} aria-label={`شمارهٔ ذوب یا سریال ${x?.description}`} /><datalist id={`heat-${l.id}`}>{heatsOf(l.materialId).map((h) => <option key={h} value={h} />)}</datalist></> : l.heatNo || '—'}</td></tr>) })}</tbody>
             </table>
             {r.notes && <p className="mt-doc-note"><b>توضیح:</b> {r.notes}</p>}
             <div className="mt-sign-row">{SIGNER_ROLES.map((role) => { const s = signers.find((x) => x.role === role); return <SigBox key={role} role={role} s={s} name={who(s?.userId ?? null)} /> })}</div>
@@ -284,8 +292,9 @@ function VoucherSheet({ id, model: m, onClose }: { id: string; model: MaterialMo
           </div>
           {mineNow && (
             <div className="mt-sign-act no-print">
+              {isStore && takes && <div className="im-field" style={{ margin: 0, flex: 1 }}><label htmlFor="rq-rcv">تحویل‌گیرنده *</label><input id="rq-rcv" value={receiver} onChange={(e) => setReceiver(e.target.value)} placeholder="نام، کد پرسنلی یا پلاک خودرو" /></div>}
               <div className="im-field" style={{ margin: 0, flex: 1 }}><label htmlFor="rq-note">{isStore ? 'توضیح (اختیاری)' : 'توضیح (برای رد لازم است)'}</label><input id="rq-note" value={note} onChange={(e) => setNote(e.target.value)} /></div>
-              <button className="im-btn im-btn-primary" disabled={busy} onClick={() => void run('approve')}>{isStore ? 'امضا و اجرای حواله' : 'امضا و تأیید'}</button>
+              <button className="im-btn im-btn-primary" disabled={busy || (isStore && takes && !receiver.trim())} onClick={() => void run('approve')}>{isStore ? 'امضا و اجرای حواله' : 'امضا و تأیید'}</button>
               <button className="im-btn im-btn-danger" disabled={busy || !note.trim()} onClick={() => void run('reject')}>رد حواله</button>
             </div>
           )}

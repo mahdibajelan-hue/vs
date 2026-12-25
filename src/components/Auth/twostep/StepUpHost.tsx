@@ -10,7 +10,7 @@ import './twostep.css'
 
 const SIGN_FA: Record<string, string> = {
   ex_report_sign: 'امضای گزارش روزانه', ex_doc_sign: 'امضای سند گزارش', ex_person_sign: 'امضای فرم پرسنلی', ms_sign_form: 'امضای فرم مأموریت',
-  ms_sign_step: 'امضای مرحلهٔ مأموریت', ofc_mn_sign: 'امضای صورتجلسه', mtl_req_sign: 'امضای حوالهٔ انبار', sv_sign: 'امضای گزارش ماهانهٔ نظارت',
+  ms_sign_step: 'امضای مرحلهٔ مأموریت', ofc_mn_sign: 'امضای صورتجلسه', mtl_req_create: 'ثبت و امضای حوالهٔ انبار', mtl_req_sign: 'امضای حوالهٔ انبار', mtl_mrs_sign: 'امضای MRS', mtl_count_sign: 'امضای انبارگردانی', sv_sign: 'امضای گزارش ماهانهٔ نظارت',
   wq_sign: 'امضای تفسیر جوش', wq_passport_sign: 'امضای شناسنامهٔ جوش', wq_capa_sign: 'امضای جلسهٔ اقدام اصلاحی', ex_bd_freeze_sign: 'امضای گواهی تثبیت طراحی پایه', ex_dd_freeze_sign: 'امضای گواهی تثبیت طراحی تفصیلی',
 }
 
@@ -25,6 +25,8 @@ export function StepUpHost() {
   const [setup, setSetup] = useState(false)
   const done = useRef<((ok: boolean) => void) | null>(null)
   const cache = useRef<{ at: number; policy: SecPolicy | null } | null>(null)
+  /** when the last code was accepted: papers that always ask for one ask again only after step_up_minutes, as the server does */
+  const passed = useRef(0)
 
   useEffect(() => {
     setSignGate(async (fn, financialId) => {
@@ -33,10 +35,10 @@ export function StepUpHost() {
       // the policy is read at most every 20 seconds while signing several things in a row
       if (!cache.current || Date.now() - cache.current.at > 20_000) cache.current = { at: Date.now(), policy: await myPolicy() }
       const policy = cache.current.policy
-      if (!policy || (policy.sign_2fa ? policy.sign_ok : !ALWAYS_CODE.has(fn))) return true
+      if (!policy || (policy.sign_2fa ? policy.sign_ok : !ALWAYS_CODE.has(fn) || Date.now() - passed.current < (policy.step_up_minutes - 1) * 60_000)) return true
       const f = await totpFactor().catch(() => null)
       return new Promise<boolean>((resolve) => {
-        done.current = (ok) => { cache.current = null; resolve(ok) }
+        done.current = (ok) => { cache.current = null; if (ok) passed.current = Date.now(); resolve(ok) }
         setSetup(false)
         setAsk({ fn, policy, factor: f?.verified ? f.id : null })
       })

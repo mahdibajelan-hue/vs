@@ -3,8 +3,11 @@ import { ClipboardSignature, Printer } from 'lucide-react'
 import { supabase } from '../../../../lib/supabaseClient'
 import { useAuthStore } from '../../../../store/useAuthStore'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
+import { LightCorner, lightHtml } from '../../../../components/common/DocMark'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
 import { Chip, DataTable, Section, fmtD } from '../../../finance/components/fn'
+import { mrsHtml, printPaper } from '../../lib/control/storePapers'
+import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { MRS_ROLES, MRS_ROLE_LABEL_FA, MRS_STATE_LABEL_FA, mrsState, mrsTurn, soundLine, type MrsRole, type MrsSignature, type MrsSigner, type MrsState } from '../../lib/control/mrs'
 import { INSPECTION_STATUS_LABEL_FA, type Material, type WarehouseLine, type WarehouseReceipt } from '../../types'
@@ -38,7 +41,7 @@ export function MrsSection({ projectId, receipts, lines, byId }: { projectId: st
   }).sort((a, b) => Number(!!b.turn) - Number(!!a.turn))
   const cur = rows.find((x) => x.r.id === open)
   return (
-    <Section title="MRS — تأیید ورود کالای سالم" hint="پس از پایان بازرسی ورودی، سرپرست کارگاه، ناظر تخصصی، سرپرست نظارت و انباردار MRS را امضا می‌کنند. فقط کالای سالم و پذیرفته‌شدهٔ MRS امضاشده در صورت‌وضعیت قابل پرداخت است." flush>
+    <Section title="MRS — تأیید ورود کالای سالم" hint="پس از پایان بازرسی ورودی، انباردار، سرپرست کارگاه، ناظر تخصصی و سرپرست نظارت به همین ترتیب MRS را امضا می‌کنند. فقط کالای سالم و پذیرفته‌شدهٔ MRS امضاشده در صورت‌وضعیت قابل پرداخت است." flush>
       {error && <p className="im-helper" role="alert" style={{ margin: 10, color: 'var(--im-coral)' }}>{error}</p>}
       {empty.length > 0 && <p className="im-helper" style={{ margin: 10, color: 'var(--im-amber)' }}>برای {empty.map((r) => MRS_ROLE_LABEL_FA[r]).join('، ')} کاربری در این پروژه تعیین نشده است و MRS کامل نمی‌شود. سمت‌ها در «ساختار و تیم» پروژه و نقش انباردار در تنظیمات همین ماژول تعیین می‌شود.</p>}
       <DataTable rows={rows} rowKey={(x) => x.r.id} onRow={(x) => setOpen(x.r.id)} empty="رسیدی ثبت نشده است." cols={[
@@ -58,7 +61,10 @@ function MrsSheet({ projectId, r, lines, signs, state, turn, people, byId, onCha
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId))
   const [busy, setBusy] = useState(false)
   const run = async (f: () => Promise<boolean>) => { setBusy(true); try { if (await f()) await onChanged() } finally { setBusy(false) } }
-  const print = () => { document.body.classList.add('mt-printing'); window.addEventListener('afterprint', () => document.body.classList.remove('mt-printing'), { once: true }); window.print() }
+  const ms = useMaterialStore()
+  const source = [r.poId && ms.purchaseOrders.find((p) => p.id === r.poId)?.poNumber, r.shipmentId && ms.shipments.find((x) => x.id === r.shipmentId)?.shipmentNumber].filter(Boolean).join(' / ')
+  const next = MRS_ROLES.find((x) => !signs.some((s) => s.role === x))
+  const print = () => printPaper(mrsHtml({ r, lines, signs, byId, project: project?.officialName ?? '', source }), r.mrsDate ? lightHtml('mtl_warehouse_receipts', r.id) : undefined)
   return (
     <ModalPortal>
       <div className="im-overlay">
@@ -68,12 +74,13 @@ function MrsSheet({ projectId, r, lines, signs, state, turn, people, byId, onCha
             <header className="mt-doc-head">
               <div><small>{project?.officialName ?? ''}</small><h2>رسید و تأیید ورود کالا (MRS)</h2></div>
               <dl><div><dt>شمارهٔ رسید</dt><dd className="fn-code">{r.receiptNumber}</dd></div><div><dt>تاریخ ورود</dt><dd>{fmtD(r.receiptDate)}</dd></div><div><dt>تاریخ تکمیل امضا</dt><dd>{fmtD(r.mrsDate)}</dd></div></dl>
+              {r.mrsDate && <LightCorner table="mtl_warehouse_receipts" id={r.id} />}
             </header>
-            <div className="mt-doc-info"><div><small>انبار / محوطه</small><b>{r.warehouseLocation || '—'}</b></div></div>
+            <div className="mt-doc-info">{source && <div><small>سفارش / محموله</small><b>{source}</b></div>}<div><small>انبار / محوطه</small><b>{r.warehouseLocation || '—'}</b></div></div>
             <table className="mt-doc-tbl">
-              <thead><tr><th>ردیف</th><th>کد</th><th>شرح کالا</th><th>واحد</th><th>مقدار</th><th>وضعیت کالا</th><th>بازرسی ورودی</th><th>قابل پرداخت</th></tr></thead>
+              <thead><tr><th>ردیف</th><th>کد</th><th>شرح کالا</th><th>واحد</th><th>مقدار</th><th>ذوب / گواهی</th><th>وضعیت کالا</th><th>بازرسی ورودی</th><th>قابل پرداخت</th></tr></thead>
               <tbody>{lines.map((l, i) => { const x = byId.get(l.materialId); return (
-                <tr key={l.id}><td>{fa(i + 1)}</td><td className="fn-code">{x?.materialCode || x?.itemUid}</td><td><b>{x?.description ?? '—'}</b></td><td>{x?.unit}</td><td>{fa(l.quantityReceived, 2)}</td><td>{COND_FA[l.condition]}</td><td>{l.condition === 'ok' ? INSPECTION_STATUS_LABEL_FA[l.inspectionStatus] : '—'}</td><td><b>{soundLine(l) ? fa(l.quantityReceived, 2) : '—'}</b></td></tr>) })}</tbody>
+                <tr key={l.id}><td>{fa(i + 1)}</td><td className="fn-code">{x?.materialCode || x?.itemUid}</td><td><b>{x?.description ?? '—'}</b></td><td>{x?.unit}</td><td>{fa(l.quantityReceived, 2)}</td><td dir="ltr">{[l.heatNo, l.certNo].filter(Boolean).join(' / ') || '—'}</td><td>{COND_FA[l.condition]}</td><td>{l.condition === 'ok' ? INSPECTION_STATUS_LABEL_FA[l.inspectionStatus] : '—'}</td><td><b>{soundLine(l) ? fa(l.quantityReceived, 2) : '—'}</b></td></tr>) })}</tbody>
             </table>
             {r.notes && <p className="mt-doc-note"><b>توضیح:</b> {r.notes}</p>}
             <div className="mt-sign-row">{MRS_ROLES.map((role) => { const s = signs.find((x) => x.role === role); return (
@@ -82,6 +89,7 @@ function MrsSheet({ projectId, r, lines, signs, state, turn, people, byId, onCha
                 <b>{s ? s.userName : people.filter((p) => p.role === role).map((p) => p.name).join(' یا ') || '—'}</b><em>{s ? new Date(s.signedAt).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' }) : '—'}</em></div>) })}</div>
           </div>
           {state === 'inspecting' && <p className="im-helper no-print">تا همهٔ ردیف‌های سالم «پذیرفته» یا «مردود» نشوند، MRS امضا نمی‌شود.</p>}
+          {!turn && next && (state === 'ready' || state === 'signing') && <p className="im-helper no-print">نوبت امضای {MRS_ROLE_LABEL_FA[next]} است.</p>}
           {turn && <p className="im-helper no-print">با امضا، مقدارهای ستون «قابل پرداخت» را تأیید می‌کنید و رسید قفل می‌شود.</p>}
           <div className="fn-form-foot no-print">
             {signs.length > 0 && cs.can(projectId, '*') && <button className="im-btn im-btn-danger" disabled={busy} onClick={() => { const why = window.prompt('علت بازگشایی MRS را بنویسید. همهٔ امضاها برداشته می‌شود و کالا تا امضای دوباره قابل پرداخت نیست.'); if (why?.trim()) void run(() => cs.mrsReopen(r.id, why.trim())) }}>بازگشایی برای اصلاح</button>}

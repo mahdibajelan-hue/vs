@@ -31,7 +31,7 @@ const NAV: { id: MatTab; label: string; icon: LucideIcon; color: string; subs?: 
   { id: 'bank', label: 'بانک متریال', icon: Package, color: '#10b981' },
   { id: 'packages', label: 'خرید', icon: ShoppingCart, color: '#0ea5e9', subs: [{ id: 'packages', label: 'بسته‌ها' }, { id: 'orders', label: 'سفارش‌های خرید (PO)' }] },
   { id: 'track', label: 'پیگیری سفارش‌ها', icon: Route, color: '#f97316', subs: [{ id: 'orders', label: 'پروندهٔ سفارش‌ها' }, { id: 'inspections', label: 'بازرسی‌های شخص ثالث' }, { id: 'shipments', label: 'محموله‌ها و گواهی‌ها' }, { id: 'receiving', label: 'رسید، بازرسی و MRS', term: 'receipt' }, { id: 'pipes', label: 'ورود لوله (شاخه‌به‌شاخه)' }] },
-  { id: 'stock', label: 'انبار و مصرف', icon: Warehouse, color: '#a855f7', subs: [{ id: 'stock', label: 'موجودی', term: 'stock_view' }, { id: 'allocation', label: 'تخصیص (رزرو) به جبهه', term: 'allocation' }, { id: 'vouchers', label: 'حواله انبار', term: 'requisition' }, { id: 'usage', label: 'مصرف واقعی در برابر نیاز', term: 'deviation' }, { id: 'weld', label: 'مبنای محاسبهٔ مصرف', term: 'weld_table' }] },
+  { id: 'stock', label: 'انبار و مصرف', icon: Warehouse, color: '#a855f7', subs: [{ id: 'stock', label: 'موجودی', term: 'stock_view' }, { id: 'storage', label: 'انبارش و برچسب' }, { id: 'count', label: 'انبارگردانی' }, { id: 'allocation', label: 'تخصیص (رزرو) به جبهه', term: 'allocation' }, { id: 'vouchers', label: 'حواله انبار', term: 'requisition' }, { id: 'usage', label: 'مصرف واقعی در برابر نیاز', term: 'deviation' }, { id: 'weld', label: 'مبنای محاسبهٔ مصرف', term: 'weld_table' }] },
   { id: 'progress', label: 'پیشرفت و کسری', icon: TrendingUp, color: '#14b8a6', subs: [{ id: 'shortage', label: 'ایستگاه‌ها و جبهه‌ها', term: 'shortage' }, { id: 'overview', label: 'پیشرفت وزنی' }, { id: 'late', label: 'مراحل عقب‌افتاده' }, { id: 'balance', label: 'بالانس' }] },
   { id: 'reports', label: 'گزارش‌ها', icon: FileBarChart2, color: '#94a3b8' },
   { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#64748b', subs: [{ id: 'roles', label: 'نقش‌ها و دسترسی' }, { id: 'lists', label: 'فهرست‌های پایه' }, { id: 'catalog', label: 'گروه‌ها و واحدها' }, { id: 'stages', label: 'مراحل و وزن‌ها' }, { id: 'rules', label: 'آستانه‌ها و اولویت' }, { id: 'audit', label: 'سابقه' }] },
@@ -46,6 +46,8 @@ const Mto = L(() => import('./pages/control/MtoPage'), 'MtoPage')
 const Packages = L(() => import('./pages/control/PackagesPage'), 'PackagesPage')
 const Progress = L(() => import('./pages/control/ProgressPage'), 'ProgressPage')
 const Stock = L(() => import('./pages/control/StockPage'), 'StockPage')
+const Storage = L(() => import('./pages/control/StoragePage'), 'StoragePage')
+const Count = L(() => import('./pages/control/CountPage'), 'CountPage')
 const Consumption = L(() => import('./pages/control/ConsumptionPage'), 'ConsumptionPage')
 const PipeReceipt = L(() => import('./pages/control/PipeReceiptPage'), 'PipeReceiptPage')
 const Weld = L(() => import('./pages/control/WeldTablesPage'), 'WeldTablesPage')
@@ -118,7 +120,7 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
       case 'mto': return <Mto {...p} />
       case 'packages': return sub === 'orders' ? <Orders {...p} /> : <Packages {...p} />
       case 'track': return sub === 'inspections' ? <Inspection {...p} /> : sub === 'shipments' ? <Shipping {...p} /> : sub === 'receiving' ? <Receiving {...p} /> : sub === 'pipes' ? <PipeReceipt {...p} /> : <Track {...p} />
-      case 'stock': return sub === 'allocation' ? <Allocation {...p} /> : sub === 'vouchers' ? <Requisitions {...p} /> : sub === 'usage' ? <Consumption {...p} /> : sub === 'weld' ? <Weld {...p} /> : <Stock {...p} />
+      case 'stock': return sub === 'storage' ? <Storage {...p} /> : sub === 'count' ? <Count {...p} /> : sub === 'allocation' ? <Allocation {...p} /> : sub === 'vouchers' ? <Requisitions {...p} /> : sub === 'usage' ? <Consumption {...p} /> : sub === 'weld' ? <Weld {...p} /> : <Stock {...p} />
       case 'progress': return sub === 'shortage' ? <Stock {...p} /> : sub === 'balance' ? <Balance {...p} /> : <Progress {...p} />
       case 'reports': return <Reports {...p} />
       case 'settings': return <Settings {...p} />

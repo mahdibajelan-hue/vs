@@ -6,9 +6,9 @@ import { ItemDrawer } from '../../components/control/ItemDrawer'
 import type { Material } from '../../types'
 import { Term } from '../../components/control/Term'
 import { FrontReadinessReport } from '../../components/control/FrontReadiness'
-import { StockByStore, StockCount } from './StoreStock'
+import { StockByStore } from './StoreStock'
 
-/** What is in the stores (whole project, per store, counting a store) and what is short. Receiving, allocation and vouchers are their own pages. */
+/** What is in the stores (whole project, per store) and what is short. Receiving, allocation and vouchers are their own pages. */
 export function StockPage({ projectId, sub }: { projectId: string; sub: string }) {
   const m = useMaterialModel(projectId)
   const byId = useMemo(() => new Map(m.materials.map((x) => [x.id, x])), [m.materials])
@@ -16,14 +16,14 @@ export function StockPage({ projectId, sub }: { projectId: string; sub: string }
   return <StockViews model={m} byId={byId} projectId={projectId} />
 }
 
-type View = 'all' | 'store' | 'count'
-const VIEWS: [View, string][] = [['all', 'کل پروژه'], ['store', 'به‌تفکیک انبار'], ['count', 'شمارش انبار']]
+type View = 'all' | 'store'
+const VIEWS: [View, string][] = [['all', 'کل پروژه'], ['store', 'به‌تفکیک انبار']]
 function StockViews({ model, byId, projectId }: { model: MaterialModel; byId: Map<string, Material>; projectId: string }) {
   const [view, setView] = useState<View>('all')
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="mt-pills no-print" role="tablist" aria-label="نمای موجودی">{VIEWS.map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={`mt-pill${view === k ? ' on' : ''}`} onClick={() => setView(k)}>{l}</button>)}</div>
-      {view === 'store' ? <StockByStore model={model} byId={byId} projectId={projectId} /> : view === 'count' ? <StockCount model={model} byId={byId} projectId={projectId} /> : <StockTable model={model} byId={byId} />}
+      {view === 'store' ? <StockByStore model={model} byId={byId} projectId={projectId} /> : <StockTable model={model} byId={byId} />}
     </div>
   )
 }
