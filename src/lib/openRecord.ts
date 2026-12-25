@@ -33,7 +33,7 @@ export function deepLink(link: DeepLink) {
 
 let watch: { timer: number } | null = null
 /**
- * Wait (up to ~10 s each, while the page loads its data) for the row of a record, then scroll it into view, mark it for
+ * Wait (up to ~20 s each, while the page loads its data) for the row of a record, then scroll it into view, mark it for
  * a moment and open it when the row is the record's opener (`data-rec-open`). Several ids are followed in turn: the
  * contract's row opens the contract, then the certificate's row inside it is marked.
  */
@@ -53,7 +53,7 @@ export function focusRow(ids: string | null | (string | null)[]) {
       const opener = el.matches('[data-rec-open]') ? el : el.querySelector<HTMLElement>('[data-rec-open]')
       if (opener) opener.click()
     }
-    if (!queue.length || Date.now() - started > 10000) { clearInterval(t); watch = null }
+    if (!queue.length || Date.now() - started > 20000) { clearInterval(t); watch = null }
   }, 250)
   watch = { timer: t }
 }

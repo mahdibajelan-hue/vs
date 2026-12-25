@@ -105,7 +105,7 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
     setTab(t); if (s) setSubs((x) => ({ ...x, [t]: s })) }
   // something outside the module (the inbox) asked to show a report: switch to the page that shows it
   const focusTab = useExecutionStore((x) => (x.focusReportId ? x.focusTab : null))
-  useEffect(() => { if (!focusTab) return; if (focusTab === 'delays') { setTab('reports'); setSubs((x) => ({ ...x, reports: 'delays' })); useExecutionStore.getState().setFocus(null) } else { setTab(focusTab); if (focusTab === 'daily') setSubs((x) => (x.daily === 'line' ? { ...x, daily: 'forms' } : x)) } }, [focusTab])
+  useEffect(() => { if (!focusTab) return; if (focusTab === 'delays') { setTab('reports'); setSubs((x) => ({ ...x, reports: 'delays' })); useExecutionStore.getState().setFocus(null) } else { setTab(focusTab); if (focusTab === 'daily') setSubs((x) => ({ ...x, daily: 'forms' })) } }, [focusTab])
   const loading = !mdLoaded || !exLoaded
   const model = useExecutionModel(projectId)
   const badge = (id: ExTab): number => id === 'review' ? model.reports.filter((r) => r.status === 'submitted' || r.status === 'partially_approved').length : id === 'gaps' ? model.detected.filter((g) => g.kind !== 'form_missing').length : id === 'daily' ? model.reports.filter((r) => r.status === 'returned' || r.status === 'incomplete').length : 0

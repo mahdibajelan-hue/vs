@@ -40,7 +40,7 @@ export function BdStatementsPage({ projectId, today, onContract }: { projectId: 
       <Section title="صورت‌وضعیت‌های مشاور طراحی پایه" hint="هر صورت‌وضعیت تجمعی است: کارکرد تا تاریخ مبنا، منهای کارکرد تأییدشدهٔ قبلی." flush>
         {!bd.statements.length ? <div className="im-empty" style={{ padding: 24 }}>هنوز صورت‌وضعیتی ساخته نشده است.</div> : (
           <div className="fn-tbl-wrap"><table className="ex-lines bd-table"><thead><tr><th>شماره</th><th>تاریخ مبنا</th><th>وضعیت</th><th className="n">تجمعی (ریال)</th><th className="n">این صورت‌وضعیت (ریال)</th><th className="n">خالص قابل پرداخت (ریال)</th></tr></thead>
-            <tbody>{bd.statements.map((s) => <tr key={s.id} className="click" {...pressable(() => setOpen(s.id), { row: true })}><td><b>{fa(s.no)}</b></td><td>{jalaliText(s.cutoff)}</td><td><Chip s={s.status} /></td><td className="n">{rial(s.totals.cum)}</td><td className="n">{rial(s.totals.this)}</td><td className="n"><b>{rial(s.totals.payable)}</b></td></tr>)}</tbody></table></div>)}
+            <tbody>{bd.statements.map((s) => <tr key={s.id} data-rec={s.id} data-rec-open="" className="click" {...pressable(() => setOpen(s.id), { row: true })}><td><b>{fa(s.no)}</b></td><td>{jalaliText(s.cutoff)}</td><td><Chip s={s.status} /></td><td className="n">{rial(s.totals.cum)}</td><td className="n">{rial(s.totals.this)}</td><td className="n"><b>{rial(s.totals.payable)}</b></td></tr>)}</tbody></table></div>)}
       </Section>
     </div>
   )

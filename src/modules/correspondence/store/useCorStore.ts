@@ -20,11 +20,11 @@ const fail = (what: string, e: { message: string } | null): boolean => { if (!e)
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => (typeof v === 'string' ? v : ''), n = (v: unknown) => (typeof v === 'string' && v ? v : null)
-const LIGHT = 'id,project_id,dir,status,no,letter_date,to_honor,to_name,to_title,to_org,from_name,from_title,from_org,subject,signer_id,secret,urgent,reply_by,reply_to,follows,their_no,their_date,cover_no,cover_date,file_bucket,file_path,source_module,source_id,return_note,void_reason,created_by,created_at,issued_at'
+const LIGHT = 'id,project_id,dir,status,no,letter_date,to_honor,to_name,to_title,to_org,from_name,from_title,from_org,subject,signer_id,secret,urgent,reply_by,reply_to,follows,their_no,their_date,cover_no,cover_date,file_bucket,file_path,source_module,source_id,about,return_note,void_reason,created_by,created_at,issued_at'
 const letterOf = (r: Row): CorLetter => ({
   id: s(r.id), projectId: s(r.project_id) || GENERAL, dir: r.dir as CorLetter['dir'], status: r.status as CorLetter['status'], no: s(r.no), letterDate: n(r.letter_date), toHonor: s(r.to_honor), toName: s(r.to_name), toTitle: s(r.to_title), toOrg: s(r.to_org),
   fromName: s(r.from_name), fromTitle: s(r.from_title), fromOrg: s(r.from_org), subject: s(r.subject), signerId: n(r.signer_id), secret: r.secret === true, urgent: r.urgent === true, replyBy: n(r.reply_by), replyTo: n(r.reply_to), follows: n(r.follows),
-  theirNo: s(r.their_no), theirDate: n(r.their_date), coverNo: s(r.cover_no), coverDate: n(r.cover_date), fileBucket: s(r.file_bucket) || 'cor-docs', filePath: n(r.file_path), sourceModule: n(r.source_module), sourceId: n(r.source_id), returnNote: s(r.return_note), voidReason: s(r.void_reason), createdBy: n(r.created_by), createdAt: s(r.created_at), issuedAt: n(r.issued_at),
+  theirNo: s(r.their_no), theirDate: n(r.their_date), coverNo: s(r.cover_no), coverDate: n(r.cover_date), fileBucket: s(r.file_bucket) || 'cor-docs', filePath: n(r.file_path), sourceModule: n(r.source_module), sourceId: n(r.source_id), about: n(r.about), returnNote: s(r.return_note), voidReason: s(r.void_reason), createdBy: n(r.created_by), createdAt: s(r.created_at), issuedAt: n(r.issued_at),
 })
 export interface Opened { text: LetterText; referrals: CorReferral[]; events: CorEvent[] }
 export interface Numbered { no: string; letterDate: string; code: string; check: string; fromName: string; fromTitle: string }

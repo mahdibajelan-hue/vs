@@ -90,12 +90,13 @@ export function urlInit(kind: UrlKind): string | null | undefined {
 }
 
 /* ── bindings: in-module state that is part of the address ─────────────────────────────────────── */
-type Bind = { kind: UrlKind; value: string; apply: (v: string | null, loc: Loc) => void }
+/** `module`: whose screen it is. The screen of the module being left stays mounted until the next one has loaded, and must not write its tab into the new address */
+type Bind = { module: string; kind: UrlKind; value: string; apply: (v: string | null, loc: Loc) => void }
 const binds = new Map<number, Bind>()
 let seq = 0
 export function bindValue(kind: UrlKind): string {
   let v = ''
-  for (const b of binds.values()) if (b.kind === kind && b.value) v = b.value // the innermost (last mounted) wins
+  for (const b of binds.values()) if (b.kind === kind && b.value && b.module === currentModule) v = b.value // the innermost (last mounted) wins
   return v
 }
 
@@ -104,14 +105,14 @@ export function bindValue(kind: UrlKind): string {
  * back when the user goes back / forward to an address with a different value (null = the address has none).
  */
 export function useUrlBind(kind: UrlKind | null, value: string | null | undefined, apply: (v: string | null, loc: Loc) => void) {
-  const [id] = useState(() => ++seq)
+  const [[id, module]] = useState(() => [++seq, currentModule] as const)
   const ref = useRef(apply)
   useEffect(() => { ref.current = apply })
   const v = value ?? ''
-  useEffect(() => { if (!kind) return; binds.set(id, { kind, value: v, apply: (x, l) => ref.current(x, l) }); schedule() }, [id, kind, v])
+  useEffect(() => { if (!kind) return; binds.set(id, { module, kind, value: v, apply: (x, l) => ref.current(x, l) }); schedule() }, [id, module, kind, v])
   useEffect(() => () => { if (binds.delete(id)) schedule() }, [id])
 }
-const bound = (kind: UrlKind) => { for (const b of binds.values()) if (b.kind === kind) return true; return false }
+const bound = (kind: UrlKind) => { for (const b of binds.values()) if (b.kind === kind && b.module === currentModule) return true; return false }
 
 /* ── leaving a screen with unsaved work ─────────────────────────────────────────────────────── */
 const guards = new Map<number, string>()
@@ -166,7 +167,7 @@ function onPop() {
   applying = true
   try {
     shell!.apply(x)
-    if (x.module && x.module === shell!.read().module) for (const b of binds.values()) {
+    if (x.module && x.module === shell!.read().module) for (const b of binds.values()) if (b.module === currentModule) {
       const v = x[b.kind] || null
       if (v !== (b.value || null) && (v !== null || b.kind === 'r' || b.kind === 'sub')) b.apply(v, x)
     }

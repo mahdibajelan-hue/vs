@@ -12,6 +12,8 @@ export interface CorLetter {
   replyBy: string | null; replyTo: string | null; follows: string | null
   theirNo: string; theirDate: string | null; coverNo: string; coverDate: string | null
   fileBucket: string; filePath: string | null; sourceModule: string | null; sourceId: string | null
+  /** what a letter written here is about (the invitation of a meeting: «ofc_meeting») */
+  about: string | null
   returnNote: string; voidReason: string; createdBy: string | null; createdAt: string; issuedAt: string | null
 }
 /** what only an opened letter needs */

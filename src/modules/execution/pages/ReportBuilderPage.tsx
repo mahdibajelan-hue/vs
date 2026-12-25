@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { navStorage } from '../../../lib/navMemory'
 import { useCsStore } from '../store/useCsStore'
 import { CheckCircle2, Download, FileCheck2, Printer, Save, ShieldCheck, Trash2 } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
@@ -38,6 +39,8 @@ export function ReportBuilderPage({ projectId, initialType }: { projectId: strin
   const [sections, setSections] = useState<SectionKey[]>(type.sections)
   const [tplId, setTplId] = useState('')
   const [tpls, setTpls] = useState<Tpl[]>([]), [docs, setDocs] = useState<Doc[]>([])
+  // opened for one issued report (from the correspondence): the page turns to its type, and its row is marked
+  useEffect(() => { const id = navStorage.get('execution:issued'), d = id && docs.find((x) => x.id === id); if (d) { navStorage.set('execution:issued', null); setTypeKey(d.reportType) } }, [docs])
   const [pay, setPay] = useState<PayRow[] | undefined>(undefined)
   const [busy, setBusy] = useState(''), [flash, setFlash] = useState('')
   const canIssue = ex.can(projectId, 'record') || ex.can(projectId, 'review') || ex.can(projectId, 'configure') || ex.can(projectId, '*')
@@ -181,7 +184,7 @@ export function ReportBuilderPage({ projectId, initialType }: { projectId: strin
           <div className="fn-tbl-wrap" style={{ marginTop: 8 }}><table className="ex-lines">
             <thead><tr><th>شمارهٔ مدرک</th><th>بازنگری</th><th>عنوان</th><th>وضعیت</th><th>تهیه</th><th>بررسی</th><th>تأیید</th><th /></tr></thead>
             <tbody>{myDocs.map((d) => { const t = tpls.find((x) => x.id === d.templateId) ?? null; return (
-              <tr key={d.id} style={d.status === 'superseded' ? { opacity: 0.6 } : undefined}>
+              <tr key={d.id} data-rec={d.id} style={d.status === 'superseded' ? { opacity: 0.6 } : undefined}>
                 <td dir="ltr" style={{ textAlign: 'right' }}>{d.docNo}</td><td>{d.revision}{d.reason && <small className="sub" style={{ display: 'block' }}>{d.reason}</small>}</td><td>{d.title}</td>
                 <td>{DOC_STATUS_FA[d.status] ?? d.status}</td><td>{name(d.preparedBy)}<small className="sub" style={{ display: 'block' }}>{dt(d.preparedAt)}</small></td>
                 <td>{name(d.checkedBy)}<small className="sub" style={{ display: 'block' }}>{dt(d.checkedAt)}</small></td><td>{name(d.approvedBy)}<small className="sub" style={{ display: 'block' }}>{dt(d.approvedAt)}</small></td>

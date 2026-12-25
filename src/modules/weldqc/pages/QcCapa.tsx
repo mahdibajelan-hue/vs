@@ -98,7 +98,7 @@ export function QcCapa({ onOpenWeld }: { onOpenWeld: (id: string) => void }) {
           const step = STEPS.findIndex((s) => s.key === c.status), people = attendees.filter((a) => a.round === c.round && a.present)
           return (
             <li key={c.id} className="wq-rise" style={{ '--i': Math.min(i, 8), '--c': STATUS_COLOR[c.status] } as CSSProperties}>
-              <button type="button" onClick={() => setOpen(c.id)} className={late.late ? 'is-late' : ''}>
+              <button type="button" data-rec={c.id} data-rec-open="" onClick={() => setOpen(c.id)} className={late.late ? 'is-late' : ''}>
                 <span className="cp-code"><b className="ps-code" dir="ltr">{c.code}</b>{c.mandatory && <em>الزامی</em>}</span>
                 <span className="cp-main"><b>{c.title}</b><small>{RULE_FA[c.rule] ?? c.rule} · {c.ownerName || 'بدون مسئول'} · باز شده {faDate(c.openedAt)}{c.round > 1 ? ` · دور ${fa(c.round)}` : ''}</small></span>
                 <span className="wq-state" style={{ '--c': SEV_COLOR[c.severity] } as CSSProperties}>{SEV_FA[c.severity]}</span>
