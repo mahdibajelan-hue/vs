@@ -95,6 +95,7 @@ Deno.serve(async (req) => {
     console.error('bale-bot: user not recognised', ue?.message ?? '')
     return json({ error: `unauthorized: ${ue?.message ?? 'session'}` }, 401)
   }
+  if ((await userDb.rpc('sec_session_ok')).data !== true) return json({ error: 'second_step_required' }, 403)
   const me = u.user.id
   const linkOf = async (id: string) => (await db.from('ms_bale_links').select('chat_id, bale_name').eq('user_id', id).maybeSingle()).data as { chat_id: number; bale_name: string } | null
 

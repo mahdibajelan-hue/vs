@@ -9,6 +9,7 @@ function deps(over = {}) {
   return {
     calls,
     verifyToken: async (jwt) => (jwt === 'admin-jwt' ? ADMIN : jwt === 'user-jwt' ? OTHER : null),
+    sessionOk: async () => true,
     isActiveAdmin: async (id) => id === ADMIN,
     createUser: async (a) => (calls.push(['createUser', a]), { data: { user: { id: 'new-id' } }, error: null }),
     inviteUserByEmail: async (e, d) => (calls.push(['invite', e, d]), { data: { user: { id: 'inv-id' } }, error: null }),
@@ -24,6 +25,8 @@ const req = (body, token = 'admin-jwt', method = 'POST') =>
 const run = async (r, d = deps()) => { const res = await handle(r, d); return { status: res.status, body: res.status === 204 ? null : await res.json(), d } }
 
 // auth
+// an admin's password alone is not enough while the second step waits
+for (const sessionOk of [async () => false, async () => { throw new Error('x') }]) { const z = await run(req({ action: 'set_password', user_id: OTHER, password: 'abcdefgh1' }), deps({ sessionOk })); assert.equal(z.status, 403); assert.equal(z.d.calls.length, 0) }
 assert.equal((await run(req({}, null))).status, 401)
 assert.equal((await run(req({}, 'bad'))).status, 401)
 assert.equal((await run(req({ action: 'set_password' }, 'user-jwt'))).status, 403)

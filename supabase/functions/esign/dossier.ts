@@ -7,8 +7,10 @@ export const ed25519Pem = (raw: string) => { const head = [0x30, 0x2a, 0x30, 0x0
 
 export const CHECK_PY = `#!/usr/bin/env python3
 """Checks this dossier without Farin. Needs Python 3 and: pip install cryptography
-   python3 check.py        (run it in the folder where the dossier was opened)"""
-import base64, hashlib, json, pathlib
+   python3 check.py [KEY]        (run it in the folder where the dossier was opened)
+   KEY is the public key shown on Farin's own verification page. Without it the dossier is only compared with itself:
+   someone who rewrote the whole dossier could have put in a key of their own."""
+import base64, hashlib, json, pathlib, sys
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 here = pathlib.Path(__file__).parent
 pack = json.loads((here / 'evidence.json').read_text(encoding='utf-8'))
@@ -26,6 +28,11 @@ def signed(sig, data):
         key.verify(base64.b64decode(sig), data); return True
     except Exception:
         return False
+own = m.get('seal_public_key') or ''
+trusted = sys.argv[1].strip() if len(sys.argv) > 1 else ''
+say(bool(seal and key), 'the dossier carries a seal and a key')
+if trusted:
+    say(own == trusted, 'the key of the dossier is the key you gave')
 if seal and key:
     say(seal['public_key'] == m['seal_public_key'], 'the seal of evidence.json belongs to the key of the dossier')
     say(signed(seal['signature'], canonical(m).encode('utf-8')), 'evidence.json has not changed since it was issued')
@@ -42,7 +49,10 @@ for e in m['document']['events']:
     if e['id'] - 1 in prev:
         say(e['prev_hash'] == prev[e['id'] - 1], f"event {e['id']} follows event {e['id'] - 1}")
     prev[e['id']] = e['hash']
-print('\\nRESULT:', 'everything agrees' if not bad else f'{bad} item(s) do not agree')
+print('\\nKEY of this dossier: ' + (own or 'none'))
+if not trusted:
+    print('!!   The key was not checked. Compare the KEY above with the one on the verification page of Farin (or run: python3 check.py KEY).')
+print('RESULT:', f'{bad} item(s) do not agree' if bad else 'everything agrees' if trusted else 'the dossier agrees with itself; its key is still to be compared')
 `
 export function guide(x: { code: string; title: string; type: string; at: string; files: { name: string; sha256: string; what: string }[]; anchors: { at: string; last_event_id: number; head_hash: string }[]; tsa: boolean; signatures: { signer_name: string; signer_role: string; signed: string; auth: string; keyed: boolean }[]; chainOk: boolean }): string {
   const e = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
@@ -54,7 +64,7 @@ export function guide(x: { code: string; title: string; type: string; at: string
 <tr><td><code>evidence.json</code></td><td>سند، نسخه‌ها، امضاها و سوابق، با مهر سامانه</td><td>—</td></tr><tr><td><code>seal-public-key.pem</code></td><td>کلید عمومی مهر سامانه (Ed25519)</td><td>—</td></tr><tr><td><code>pdf-certificate.pem</code></td><td>گواهی مهر دیجیتال PDFها</td><td>—</td></tr></table>
 <h2>۲. امضاکنندگان</h2><table><tr><th>نام</th><th>نقش</th><th>زمان</th><th>روش تأیید</th><th>مهر جداگانه</th></tr>${x.signatures.map((s) => `<tr><td>${e(s.signer_name)}</td><td>${e(s.signer_role)}</td><td>${e(s.signed)}</td><td>${e(s.auth)}</td><td>${s.keyed ? 'دارد' : 'ندارد'}</td></tr>`).join('')}</table>
 <h2>۳. بررسی خودکار</h2><p>با Python 3، هش فایل‌ها، مهر پرونده، مهر تک‌تک امضاها و پیوستگی سوابق بررسی می‌شود:</p><pre>pip install cryptography
-python3 check.py</pre>
+python3 check.py KEY</pre><p>به‌جای <code>KEY</code> «کلید عمومی مهر» را از صفحهٔ راستی‌آزمایی خود فرین (نه از این پرونده) بردارید. بدون آن، برنامه فقط سازگاری پرونده با خودش را نشان می‌دهد؛ کسی که همهٔ پرونده را از نو ساخته باشد می‌تواند کلید خودش را در آن گذاشته باشد.</p>
 <h2>۴. بررسی مهر PDF</h2><p>PDF را در Adobe Acrobat باز کنید؛ پنل امضاها باید بگوید سند پس از مهر تغییر نکرده است. اگر صادرکننده «ناشناس» است، اثر انگشت گواهی آن را با <code>pdf-certificate.pem</code> مقایسه کنید. در لینوکس:</p><pre>pdfsig ${e(x.files.find((f) => f.name.endsWith('.pdf'))?.name ?? 'document.pdf')}
 openssl x509 -in pdf-certificate.pem -noout -fingerprint -sha256</pre>${x.tsa ? '<p>این PDF مهر زمانی یک مرجع مستقل (RFC 3161) هم دارد و Adobe زمان آن را نشان می‌دهد.</p>' : ''}
 <h2>۵. سوابق و هش روزانه</h2><p>هر رویداد، هش رویداد پیش از خود را دارد. وضعیت کل زنجیره در زمان صدور پرونده: <b>${x.chainOk ? 'سالم' : 'ناسالم'}</b>. هش‌های زیر در همان روزها برای افراد مستقل فرستاده شده‌اند؛ از آنان بخواهید پیام خود را نشان دهند و مقایسه کنید.</p>

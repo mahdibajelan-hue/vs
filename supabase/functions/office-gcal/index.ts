@@ -77,6 +77,7 @@ Deno.serve(async (req) => {
     const userDb = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { global: { headers: { Authorization: `Bearer ${jwt}` } } })
     const { data: u } = await userDb.auth.getUser(jwt)
     if (!u?.user) return json({ error: 'unauthorized' }, 401)
+    if ((await userDb.rpc('sec_session_ok')).data !== true) return json({ error: 'second_step_required' }, 403)
     uid = u.user.id
     role = ((await userDb.rpc('ofc_role')).data as string | null) ?? null
     if (!role) return json({ error: 'not_office_member' }, 403)

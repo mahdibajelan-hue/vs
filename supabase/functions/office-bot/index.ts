@@ -354,6 +354,8 @@ Deno.serve(async (req) => {
   const userDb = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { global: { headers: { Authorization: `Bearer ${jwt}` } } })
   const { data: u } = await userDb.auth.getUser(jwt)
   if (!u?.user) return json({ error: 'unauthorized' }, 401)
+  // the service role below passes by the database's gate: a session that owes the second step stops here
+  if ((await userDb.rpc('sec_session_ok')).data !== true) return json({ error: 'second_step_required' }, 403)
   const { data: role } = await userDb.rpc('ofc_role')
   // the bot's name (for invitation links) and sending one's own meetings' invitations: everyone who sets up meetings
   const { data: owns } = role ? { data: true } : await userDb.rpc('ofc_can_own_meetings')

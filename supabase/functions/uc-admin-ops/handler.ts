@@ -17,6 +17,8 @@ export interface AuthResult<T> {
 export interface Deps {
   /** Verifies the caller's JWT and returns their user id (null when invalid). */
   verifyToken(jwt: string): Promise<string | null>
+  /** True while the caller's session is open and passed the second step that is asked of him (sec_session_ok). */
+  sessionOk(jwt: string): Promise<boolean>
   /** True only for a profile that is an admin AND currently active. */
   isActiveAdmin(userId: string): Promise<boolean>
   createUser(args: { email: string; password: string; email_confirm: boolean; user_metadata: Record<string, unknown> }): Promise<AuthResult<{ user: { id: string } | null }>>
@@ -56,6 +58,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (!bearer) return json(401, { ok: false, error: 'نشست معتبر نیست' })
   const callerId = await deps.verifyToken(bearer[1]).catch(() => null)
   if (!callerId) return json(401, { ok: false, error: 'نشست معتبر نیست' })
+  if (!(await deps.sessionOk(bearer[1]).catch(() => false))) return json(403, { ok: false, error: 'مرحلهٔ دوم ورود انجام نشده است؛ دوباره وارد شوید' })
   if (!(await deps.isActiveAdmin(callerId).catch(() => false))) return json(403, { ok: false, error: 'فقط مدیر سیستم مجاز به این عملیات است' })
 
   let body: Record<string, unknown>

@@ -10,6 +10,10 @@ Deno.serve((req: Request) => {
       const { data, error } = await admin.auth.getUser(jwt)
       return error || !data.user ? null : data.user.id
     },
+    sessionOk: async (jwt) => {
+      const { data } = await createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } }).rpc('sec_session_ok')
+      return data === true
+    },
     isActiveAdmin: async (id) => {
       const { data } = await admin.from('profiles').select('is_admin, account_status').eq('id', id).maybeSingle()
       return !!data && data.is_admin === true && data.account_status === 'active'

@@ -54,8 +54,13 @@ export function SecondStepForm({ purpose, policy, methods: given, factorId, onDo
           <button type="button" role="tab" aria-selected={method === 'sms'} onClick={() => { setMethod('sms'); setCode(''); setErr(null) }}><MessageSquareText size={14} aria-hidden /> پیامک</button>
         </div>
       )}
-      {method === 'totp' ? (
-        <p className="ts-note">برنامهٔ <b>Google Authenticator</b> را روی گوشی باز کنید و کد شش‌رقمی «فرین» را وارد کنید.</p>
+      {purpose === 'sign' && (method === 'totp' || sentTo) ? (
+        <div className="ts-lead">
+          <b>{method === 'totp' ? <>رمز یک‌بارمصرف <bdi>Google Authenticator</bdi> خود را وارد کنید</> : 'رمز پیامک‌شده را وارد کنید'}</b>
+          <span>{method === 'totp' ? 'برنامه را روی گوشی باز کنید و رمز شش‌رقمی ردیف «Farin» را در کادر زیر بنویسید؛' : <>رمز شش‌رقمی به شمارهٔ <bdi dir="ltr">{sentTo}</bdi> فرستاده شد؛ آن را در کادر زیر بنویسید؛</>} سپس دکمهٔ «{submit}» را بزنید تا امضای شما نهایی شود.</span>
+        </div>
+      ) : method === 'totp' ? (
+        <p className="ts-note">برنامهٔ <b>Google Authenticator</b> را روی گوشی باز کنید و کد شش‌رقمی ردیف «Farin» را وارد کنید.</p>
       ) : sentTo ? (
         <p className="ts-note">کد به شمارهٔ <b dir="ltr">{sentTo}</b> فرستاده شد و تا ۵ دقیقه معتبر است.</p>
       ) : (

@@ -104,11 +104,12 @@ export const useAuthStore = create<AuthState>()((_set, get) => ({
 
   signIn: async (email, password) => {
     useAuthStore.setState({ authNotice: null })
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) return { ok: false, error: translateAuthError(error.message) }
     // Tell a disabled / blocked user why right here, instead of flashing "success" and signing them out again.
-    const { data: row } = await supabase.from('profiles').select('account_status').eq('id', data.user.id).maybeSingle()
-    const status = (row as { account_status?: 'active' | 'disabled' | 'blocked' } | null)?.account_status
+    // The policy function answers before the second step too; the profile itself opens only after it.
+    const { data: pol } = await supabase.rpc('sec_my_policy')
+    const status = (pol as { account_status?: 'active' | 'disabled' | 'blocked' } | null)?.account_status
     if (status && status !== 'active') {
       await supabase.auth.signOut()
       return { ok: false, error: INACTIVE_NOTICE[status] }
@@ -143,7 +144,7 @@ function translateAuthError(message: string): string {
   if (/banned|user is banned/i.test(message)) return INACTIVE_NOTICE.blocked
   if (message.includes('Invalid login credentials')) return 'ایمیل یا رمز عبور اشتباه است'
   if (message.includes('User already registered')) return 'این ایمیل قبلاً ثبت‌نام کرده است'
-  if (message.includes('Password should be at least')) return 'رمز عبور باید حداقل ۶ کاراکتر باشد'
+  if (message.includes('Password should be at least')) return 'رمز عبور باید حداقل ۸ کاراکتر باشد'
   if (message.includes('Unable to validate email')) return 'ایمیل وارد شده معتبر نیست'
   if (/failed to fetch|networkerror|network request failed|load failed/i.test(message)) {
     return 'ارتباط با سرور برقرار نشد — اتصال اینترنت خود را بررسی و دوباره تلاش کنید'

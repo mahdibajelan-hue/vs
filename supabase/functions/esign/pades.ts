@@ -29,11 +29,16 @@ const SHA256 = seq(oid('2.16.840.1.101.3.4.2.1'), NUL), DATA = '1.2.840.113549.1
 const sha = async (u: Uint8Array) => new Uint8Array(await crypto.subtle.digest('SHA-256', u as BufferSource))
 
 async function timestamp(url: string, sig: Uint8Array): Promise<Uint8Array | null> {
-  const q = seq(int(1), seq(SHA256, octet(await sha(sig))), tlv(2, Uint8Array.of(1, ...crypto.getRandomValues(new Uint8Array(7)))), tlv(1, Uint8Array.of(255)))
+  const digest = await sha(sig), nonce = Uint8Array.of(1, ...crypto.getRandomValues(new Uint8Array(7)))
+  const q = seq(int(1), seq(SHA256, octet(digest)), tlv(2, nonce), tlv(1, Uint8Array.of(255)))
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/timestamp-query' }, body: q as BodyInit, signal: AbortSignal.timeout(12_000) })
   if (!r.ok) throw new Error(`tsa ${r.status}`)
   const [status, token] = children(new Uint8Array(await r.arrayBuffer())), s = children(status)[0]
-  return s[s.length - 1] <= 1 && token ? token : null
+  if (s[s.length - 1] > 1 || !token) return null
+  // the answer must be about this very signature and this very question, not an old or another one's token
+  const hex = toHex(token)
+  if (!hex.includes(toHex(octet(digest))) || !hex.includes(toHex(tlv(2, nonce)))) throw new Error('tsa answered something else')
+  return token
 }
 export interface SealKeys { key: string; cert: string; tsa?: string }
 async function cms(content: Uint8Array, k: SealKeys): Promise<{ der: Uint8Array; tsa: boolean }> {
@@ -51,6 +56,22 @@ async function cms(content: Uint8Array, k: SealKeys): Promise<{ der: Uint8Array;
   const info = seq(int(1), seq(issuer, serial), SHA256, tlv(0xa0, ...attrs), seq(oid('1.2.840.113549.1.1.1'), NUL), octet(sig), ...(token ? [tlv(0xa1, seq(oid('1.2.840.113549.1.9.16.2.14'), set(token)))] : []))
   return { der: seq(oid('1.2.840.113549.1.7.2'), tlv(0xa0, seq(int(1), set(SHA256), seq(oid(DATA)), tlv(0xa0, cert), set(info)))), tsa: !!token }
 }
+/** where the object starts, taken from the file's own cross-reference table (offsets, so no text in the document can imitate it) */
+function lastObject(u: Uint8Array, head: string): number {
+  const text = (a: number, b: number) => String.fromCharCode(...u.subarray(Math.max(0, a), b))
+  const at = Number(text(u.length - 64, u.length).match(/startxref\s+(\d+)/)?.[1] ?? -1), no = Number(head.split(' ')[0])
+  if (at < 0) return -1
+  // «xref», then sections «first count» with lines of 20 bytes
+  let i = at + 4
+  while (i < u.length) {
+    while (u[i] === 10 || u[i] === 13 || u[i] === 32) i++
+    const m = text(i, i + 32).match(/^(\d+) (\d+)\s*?\r?\n/); if (!m) return -1
+    i += m[0].length
+    if (no >= +m[1] && no < +m[1] + +m[2]) { const o = Number(text(i + 20 * (no - +m[1]), i + 20 * (no - +m[1]) + 10)); return text(o, o + head.length) === head ? o : -1 }
+    i += 20 * +m[2]
+  }
+  return -1
+}
 /** saves the document with the seal in it */
 export async function sealPdf(doc: PDFDocument, k: SealKeys, o: { name: string; reason: string; at: Date }): Promise<{ bytes: Uint8Array; tsa: boolean }> {
   const c = doc.context, page = doc.getPages()[0], SIZE = 16384, far = 9999999999
@@ -60,8 +81,10 @@ export async function sealPdf(doc: PDFDocument, k: SealKeys, o: { name: string; 
   page.node.addAnnot(field)
   doc.catalog.set(PDFName.of('AcroForm'), c.obj({ SigFlags: 3, Fields: [field] })); doc.catalog.set(PDFName.of('Perms'), c.obj({ DocMDP: value }))
   const u = await doc.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false })
-  const find = (t: string, from = 0) => { const b = new TextEncoder().encode(t); outer: for (let i = from; i <= u.length - b.length; i++) { for (let j = 0; j < b.length; j++) if (u[i + j] !== b[j]) continue outer; return i } return -1 }
-  const range = `[ 0 ${far} ${far} ${far} ]`, rAt = find(range), start = find(`<${'0'.repeat(64)}`), end = start + SIZE * 2 + 2
+  // the places of the seal are inside its own object: a document's text that looks like them must not be taken for them
+  const find = (t: string, from: number, to: number) => { const b = new TextEncoder().encode(t); outer: for (let i = from; i <= to - b.length; i++) { for (let j = 0; j < b.length; j++) if (u[i + j] !== b[j]) continue outer; return i } return -1 }
+  const obj = lastObject(u, `${value.objectNumber} ${value.generationNumber} obj`), objEnd = obj + SIZE * 2 + 4096
+  const range = `[ 0 ${far} ${far} ${far} ]`, rAt = obj < 0 ? -1 : find(range, obj, Math.min(u.length, objEnd)), start = obj < 0 ? -1 : find(`<${'0'.repeat(SIZE * 2)}>`, obj, Math.min(u.length, objEnd)), end = start + SIZE * 2 + 2
   if (rAt < 0 || start < 0) throw new Error('seal place not found')
   u.set(new TextEncoder().encode(`[ 0 ${start} ${end} ${u.length - end} ]`.padEnd(range.length)), rAt)
   const { der, tsa } = await cms(cat(u.slice(0, start), u.slice(end)), k)

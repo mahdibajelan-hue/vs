@@ -21,7 +21,7 @@ export function MyAccountCard() {
     loadMySignature().then((s) => { setSignature(s); setLoaded(true) })
   }, [])
 
-  const pwError = pw && pw.length < 6 ? 'رمز عبور باید حداقل ۶ کاراکتر باشد' : pw2 && pw !== pw2 ? 'رمز عبور و تکرار آن یکسان نیستند' : ''
+  const pwError = pw && pw.length < 8 ? 'رمز عبور باید حداقل ۸ کاراکتر باشد' : pw2 && pw !== pw2 ? 'رمز عبور و تکرار آن یکسان نیستند' : ''
   const submitPw = async () => {
     setBusyPw(true)
     const res = await updatePassword(pw)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2, PenLine, X } from 'lucide-react'
 import { ALWAYS_CODE, setSignGate } from '../../../lib/supabaseClient'
@@ -12,6 +12,29 @@ const SIGN_FA: Record<string, string> = {
   ex_report_sign: 'امضای گزارش روزانه', ex_doc_sign: 'امضای سند گزارش', ex_person_sign: 'امضای فرم پرسنلی', ms_sign_form: 'امضای فرم مأموریت',
   ms_sign_step: 'امضای مرحلهٔ مأموریت', ofc_mn_sign: 'امضای صورتجلسه', mtl_req_create: 'ثبت و امضای حوالهٔ انبار', mtl_req_sign: 'امضای حوالهٔ انبار', mtl_mrs_sign: 'امضای MRS', mtl_count_sign: 'امضای انبارگردانی', sv_sign: 'امضای گزارش ماهانهٔ نظارت',
   wq_sign: 'امضای تفسیر جوش', wq_passport_sign: 'امضای شناسنامهٔ جوش', wq_capa_sign: 'امضای جلسهٔ اقدام اصلاحی', ex_bd_freeze_sign: 'امضای گواهی تثبیت طراحی پایه', ex_dd_freeze_sign: 'امضای گواهی تثبیت طراحی تفصیلی',
+}
+
+/**
+ * The browser's own modal dialog: it lives in the top layer, above every form and window of every module whatever their
+ * z-index is, and the page behind it cannot be clicked or reached by Tab. Escape gives up the signature only, not the
+ * form behind it.
+ */
+function TopDialog({ label, wide, onClose, children }: { label: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (!d || d.open) return
+    d.showModal()
+    // showModal puts the focus on the first button (the close one): the code box is what the person needs
+    d.querySelector<HTMLElement>('.ts-code')?.focus()
+    return () => d.close()
+  }, [])
+  return createPortal(
+    <dialog ref={ref} className="ts-modal-back" aria-label={label} dir="rtl" onCancel={(e) => { e.preventDefault(); onClose() }} onKeyDown={(e) => e.stopPropagation()}>
+      <div className={`ts-modal ${wide ? 'is-fin' : ''}`}>{children}</div>
+    </dialog>,
+    document.body,
+  )
 }
 
 /**
@@ -47,26 +70,23 @@ export function StepUpHost() {
   }, [])
 
   const close = (ok: boolean) => { done.current?.(ok); done.current = null; setAsk(null); setFin(null) }
-  if (fin) return createPortal(<FinancialAsk fn={fin.fn} id={fin.id} onClose={close} />, document.body)
+  if (fin) return <FinancialAsk fn={fin.fn} id={fin.id} onClose={close} />
   if (!ask) return null
   const canSms = ask.policy.sms_sign && !!ask.policy.phone_masked
   const nothing = !ask.factor && !canSms
-  return createPortal(
-    <div className="ts-modal-back" onClick={() => close(false)}>
-      <div className="ts-modal" role="dialog" aria-modal="true" aria-label="تأیید دومرحله‌ای امضا" dir="rtl" onClick={(e) => e.stopPropagation()}>
+  return (
+    <TopDialog label="تأیید دومرحله‌ای امضا" onClose={() => close(false)}>
         <header><span><PenLine size={17} aria-hidden /></span><div><b>تأیید امضا</b><small>{SIGN_FA[ask.fn] ?? 'امضای مدرک'}</small></div>
           <button type="button" className="ts-x" onClick={() => close(false)} aria-label="انصراف"><X size={16} /></button></header>
-        <p className="ts-note">پیش از ثبت امضا، هویت خود را با کد شش‌رقمی تأیید کنید. تا {ask.policy.step_up_minutes.toLocaleString('fa-IR')} دقیقه، امضاهای بعدی بدون پرسش دوباره انجام می‌شود.</p>
         {nothing && !setup && <>
           <p className="ts-note is-bad">هنوز روشی برای تأیید ندارید.</p>
           {ask.policy.sign_methods.includes('totp') && <button type="button" className="ts-btn" onClick={() => setSetup(true)}>راه‌اندازی Google Authenticator</button>}
         </>}
         {setup
           ? <TotpSetup purpose="sign" onDone={() => close(true)} onCancel={() => setSetup(false)} />
-          : !nothing && <SecondStepForm purpose="sign" policy={ask.policy} factorId={ask.factor} onDone={() => close(true)} compact />}
-      </div>
-    </div>,
-    document.body,
+          : !nothing && <SecondStepForm purpose="sign" policy={ask.policy} factorId={ask.factor} onDone={() => close(true)} submit="تأیید و ثبت امضا" compact />}
+        {!nothing && !setup && <p className="ts-foot">پس از تأیید، تا {ask.policy.step_up_minutes.toLocaleString('fa-IR')} دقیقه برای امضاهای بعدی دوباره رمز خواسته نمی‌شود.</p>}
+    </TopDialog>
   )
 }
 
@@ -93,8 +113,7 @@ function FinancialAsk({ fn, id, onClose }: { fn: string; id: string; onClose: (o
     try { await finConfirm(a!.id, method); onClose(true) } catch (e) { setErr((e as Error).message); setRound((r) => r + 1) }
   }
   return (
-    <div className="ts-modal-back">
-      <div className="ts-modal is-fin" role="dialog" aria-modal="true" aria-label="امضای سند مالی" dir="rtl">
+    <TopDialog label="امضای سند مالی" wide onClose={() => onClose(false)}>
         <header><span><PenLine size={17} aria-hidden /></span><div><b>امضای سند مالی</b><small>{a?.title ?? 'در حال آماده‌سازی…'}</small></div>
           <button type="button" className="ts-x" onClick={() => onClose(false)} aria-label="انصراف"><X size={16} /></button></header>
         {err && <p className="ts-note is-bad" role="alert">{err}</p>}
@@ -105,7 +124,6 @@ function FinancialAsk({ fn, id, onClose }: { fn: string; id: string; onClose: (o
           <label className="ts-agree"><input type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setErr(null) }} /> متن بالا را خواندم و مسئولیت این امضا را می‌پذیرم.</label>
           {agree && <SecondStepForm key={a.id} purpose="sign" methods={{ totp: a.totp, sms: a.sms }} factorId={factor} onProof={confirm} submit="تأیید و امضا" compact />}
         </>}
-      </div>
-    </div>
+    </TopDialog>
   )
 }

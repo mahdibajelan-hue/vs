@@ -79,11 +79,10 @@ Deno.serve(async (req) => {
   }
   /** one code: at most one a minute and five an hour per person */
   const issue = async (uid: string, purpose: 'verify' | 'reset', ch: Channel, t: { to: string; chat?: number }) => {
-    const { data: last } = await db.from('sec_otp').select('created_at').eq('user_id', uid).in('purpose', ['verify', 'reset']).order('created_at', { ascending: false }).limit(5)
-    if (last?.[0] && Date.now() - Date.parse(last[0].created_at) < 60_000) return { error: 'wait', retryIn: 60 - Math.floor((Date.now() - Date.parse(last[0].created_at)) / 1000) }
-    if ((last ?? []).filter((r) => Date.now() - Date.parse(r.created_at) < 3600_000).length >= 5) return { error: 'too_many' }
     const code = code6()
-    await db.from('sec_otp').insert({ user_id: uid, purpose, channel: ch, code_hash: await sha(`${uid}:${purpose}:${ch}:${code}`), phone: t.to, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() })
+    const { data: n, error: ne } = await db.rpc('sec_otp_new', { p_user: uid, p_purpose: purpose, p_channel: ch, p_hash: await sha(`${uid}:${purpose}:${ch}:${code}`), p_to: t.to, p_minutes: 10 })
+    if (ne) throw new Error('send_failed')
+    if (n?.error) return n as { error: string }
     const what = purpose === 'reset' ? 'بازیابی رمز عبور' : 'تأیید'
     const text = `کد ${what} سامانهٔ فرین: ${code}\nاین کد تا ۱۰ دقیقه معتبر است. آن را به هیچ‌کس ندهید.${purpose === 'reset' ? '\nاگر شما درخواست نداده‌اید، این پیام را نادیده بگیرید.' : ''}`
     if (ch === 'bale') await viaBale(t.chat!, text)
@@ -95,7 +94,8 @@ Deno.serve(async (req) => {
     const code = digits(raw).replace(/\D/g, '')
     const { data: row } = await db.from('sec_otp').select('*').eq('user_id', uid).eq('purpose', purpose).eq('channel', ch).is('used_at', null)
       .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle()
-    if (!row) return 'expired'
+    // the code proves the address it was sent to, not one written in the meantime
+    if (!row || row.phone !== (await targetOf(uid, ch, purpose === 'reset'))?.to) return 'expired'
     if (row.attempts >= 5) return 'too_many_tries'
     // the try is counted before the code is compared, and only once per count: guesses sent all together do not get past the five
     const { data: mine } = await db.from('sec_otp').update({ attempts: row.attempts + 1 }).eq('id', row.id).eq('attempts', row.attempts).is('used_at', null).select('id')
@@ -110,18 +110,15 @@ Deno.serve(async (req) => {
     // ── forgotten password (no session)
     if (body.action === 'reset_send' || body.action === 'reset_verify') {
       const ip = (req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip') ?? 'unknown').split(',')[0].trim()
-      const since = new Date(Date.now() - 3600_000).toISOString()
-      const hits = (await db.from('sec_hits').select('id', { count: 'exact', head: true }).eq('key', `ip:${ip}`).gte('at', since)).count ?? 0
-      if (hits >= 30) return json({ error: 'too_many' }, 429)
-      await db.from('sec_hits').insert({ key: `ip:${ip}` })
-      await db.from('sec_hits').delete().lt('at', new Date(Date.now() - 2 * 86400_000).toISOString())
+      const { data: room } = await db.rpc('sec_hit', { p_key: `ip:${ip}`, p_max: 30 })
+      if (room !== true) return json({ error: 'too_many' }, 429)
       const id = digits(body.id).trim().toLowerCase()
       if (!channel || !on[channel]) return json({ error: 'channel_off' }, 400)
       // the accounts this email or mobile number belongs to. A number can sit on more than one account (an old or test
       // one): those whose chosen channel is proven are kept (at most three), each gets its own code.
       let uids: string[] = []
-      if (id.includes('@')) {
-        const { data: p } = await db.from('profiles').select('id, account_status, deleted_at').ilike('email', id).limit(1).maybeSingle()
+      if (/^[^\s@,()"]+@[^\s@,()"]+$/.test(id)) {
+        const { data: p } = await db.from('profiles').select('id, account_status, deleted_at').ilike('email', id.replace(/[\\%_]/g, '\\$&')).limit(1).maybeSingle()
         if (p && (p.account_status ?? 'active') === 'active' && !p.deleted_at) uids = [p.id as string]
       } else if (normPhone(id)) {
         const { data: rows, error: le } = await db.rpc('sec_users_by_phone', { p_phone: id })
@@ -148,16 +145,16 @@ Deno.serve(async (req) => {
         for (const uid of uids) {
           const t = await targetOf(uid, channel, true)
           if (!t) continue
-          const r = await issue(uid, 'reset', channel, t)
-          if ('error' in r && uids.length === 1) return json(r, 429)
+          const r = await issue(uid, 'reset', channel, t).catch((e) => ({ error: String(e instanceof Error ? e.message : e) }))
+          if ('error' in r) console.log('account reset', r.error)
         }
         return json({ ok: true })
       }
       const pw = String(body.password ?? '')
       if (pw.length < 8) return json({ error: 'weak_password' }, 400)
-      let uid: string | null = null, bad: string | null = 'wrong_code'
-      for (const u of uids) { bad = await check(u, 'reset', channel, body.code); if (!bad) { uid = u; break } }
-      if (!uid) return json({ error: bad ?? 'wrong_code' }, 400)
+      let uid: string | null = null
+      for (const u of uids) if (!await check(u, 'reset', channel, body.code)) { uid = u; break }
+      if (!uid) return json({ error: 'wrong_code' }, 400) // one answer for every reason: it must not tell whether the account or the identity is right
       const { error } = await db.auth.admin.updateUserById(uid, { password: pw, user_metadata: { must_change_password: false } })
       if (error) return json({ error: 'reset_failed' }, 500)
       // whoever was in with the old password is out
@@ -173,6 +170,9 @@ Deno.serve(async (req) => {
     if (!u?.user) return json({ error: 'unauthorized' }, 401)
     const uid = u.user.id
     if (body.action === 'status') return json({ channels: on, botName: bot ? await botName() : '' })
+    // the same rule as every request to the database: an open session of an active account that passed its second step
+    const { data: open } = await createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } }).rpc('sec_session_ok')
+    if (open !== true) return json({ error: 'unauthorized' }, 403)
     if (!channel) return json({ error: 'bad_channel' }, 400)
     if (!on[channel]) return json({ error: 'channel_off' }, 400)
     if (body.action === 'send') {

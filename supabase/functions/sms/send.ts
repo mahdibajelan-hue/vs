@@ -61,6 +61,12 @@ export function templateParams(kind: string, p: { code?: string; title?: string;
 /** send by the template for this kind when one is set (SMS.ir), otherwise as plain text */
 // deno-lint-ignore no-explicit-any
 export async function dispatch(s: any, key: string, phone: string, kind: string, text: string, p: Parameters<typeof templateParams>[1]): Promise<SendResult> {
+  // some panels take the key in the address, and a failed connection names the address: the key must not reach the log
+  try { return await dispatchRaw(s, key, phone, kind, text, p) } catch (e) { throw new Error(hideKey(e instanceof Error ? e.message : String(e), key)) }
+}
+export const hideKey = (m: string, key: string) => (key ? m.replaceAll(key, '***').replaceAll(encodeURIComponent(key), '***') : m)
+// deno-lint-ignore no-explicit-any
+async function dispatchRaw(s: any, key: string, phone: string, kind: string, text: string, p: Parameters<typeof templateParams>[1]): Promise<SendResult> {
   const tplKind = kind === 'test' ? 'otp' : kind
   const tpl = Number(s.sms_templates?.[tplKind] ?? 0)
   if (s.sms_provider === 'smsir' && tpl > 0) return await sendSmsirTemplate(key, phone, tpl, templateParams(kind, p))

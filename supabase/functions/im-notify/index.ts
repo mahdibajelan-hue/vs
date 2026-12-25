@@ -69,6 +69,7 @@ Deno.serve(async (req) => {
     const userClient = createClient(url, env.SUPABASE_ANON_KEY!, { global: { headers: { Authorization: `Bearer ${jwt}` } } })
     const { data: u } = await userClient.auth.getUser(jwt)
     if (!u?.user) return json({ error: 'unauthorized' }, 401)
+    if ((await userClient.rpc('sec_session_ok')).data !== true) return json({ error: 'second_step_required' }, 403)
     me = u.user.id
     if (!action.startsWith('bale_') && action !== 'sms_test') {
       const { data: isAdmin } = await userClient.rpc('is_admin_user')

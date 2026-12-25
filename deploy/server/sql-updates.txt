@@ -171,3 +171,4 @@ supabase/landacq/003_schedule_warning_to_scheduling.sql
 supabase/execution/091_security_hardening.sql
 supabase/correspondence/005_drawn_letterheads.sql
 supabase/execution/092_pentest_round_two.sql
+supabase/execution/093_second_step_everywhere.sql

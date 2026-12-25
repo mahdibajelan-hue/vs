@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { Loader2, LogOut } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
+import { useModuleAccessStore } from '../../../store/useModuleAccessStore'
 import { myPolicy, totpFactor, type SecPolicy } from '../../../lib/twoStep'
 import { Shell } from '../AuthGate'
 import { SecondStepForm, TotpSetup } from './TwoStep'
@@ -45,6 +46,15 @@ export function SecondStepGate() {
 }
 
 function Pass({ id }: { id: string | null }) {
-  useEffect(() => { useTwoStepPass.getState().set(id) }, [id])
+  useEffect(() => {
+    // before the second step the server gave neither the profile nor the modules: they are read now, then the app opens
+    void (async () => {
+      if (id && !useAuthStore.getState().profile) {
+        await Promise.all([useAuthStore.getState().refreshProfile(), useModuleAccessStore.getState().fetchAccess()])
+        await useAuthStore.getState().refreshAccount()
+      }
+      useTwoStepPass.getState().set(id)
+    })()
+  }, [id])
   return <div className="flex h-screen w-screen items-center justify-center"><Loader2 size={26} className="animate-spin text-brand-400" /></div>
 }

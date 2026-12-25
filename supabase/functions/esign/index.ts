@@ -19,23 +19,8 @@
 //                                  the design chosen for each document (stampArt.ts); its QR code leads to ex_stamp_look
 //   bd_verify {freezeId, from}     reads the files of a certificate again and compares them with what was signed
 //   seal_key                       the public key of the seal (also kept in esg_settings for the verification page)
-//   pk_register_options / pk_register_verify {response, label}
-//                                  the person's own device key (fingerprint / Face ID / screen lock, WebAuthn): stored
-//                                  «pending»; the administrative affairs of the project activate it in person
-//                                  (esg_verify_identity), which binds the key to the person they have seen
-//                                  only a key kept in a phone or tablet is accepted (phone.ts); from a computer the browser
-//                                  shows a QR code and the phone answers over Bluetooth (WebAuthn hybrid)
-//   pk_sign_options / pk_sign_verify {response}
-//                                  the second step of a financial signature: the active device signs a fresh challenge,
-//                                  and this session is marked verified for signing with method «passkey» (sec_verified)
-// The device key is bound to the page's host (Origin), limited to SV_PASSKEY_HOSTS plus localhost.
 // (writing a long PDF takes seconds of processor time: the limits are in deploy/server/supabase-docker/volumes/functions/main/index.ts)
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import {
-  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
-} from 'npm:@simplewebauthn/server@13'
-import { isoBase64URL } from 'npm:@simplewebauthn/server@13/helpers'
-import { keyKind, onPhone, signedByPhone } from './phone.ts'
 import { checkMark, fromB64, keyStream, rosetteSeed, signMark, tagBits, tagMac, toHex } from './mark.ts'
 import { CHECK_PY, ed25519Pem, guide, pem } from './dossier.ts'
 import { GRAIN, RECORD } from './hidden.ts'
@@ -49,10 +34,6 @@ import { createHash } from 'node:crypto'
 import { canonical, seal, sealKey, sha256Hex } from './seal.ts'
 
 const PK_HOSTS = ['mahdibajelan-hue.github.io', 'localhost']
-/** the session id inside the caller's token (the second step is kept per session) */
-const sessionOf = (jwt: string): string => {
-  try { return String(JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).session_id ?? '') } catch { return '' }
-}
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -76,12 +57,14 @@ Deno.serve(async (req) => {
     const verdict = qr?.ok === false || (qr && r.found && qr.mark.code !== r.code) ? 'QR ساختگی است' : !r.found ? 'شناسه در فرین ثبت نشده است' : r.status === 'revoked' ? 'ابطال‌شده' : has && !f?.match ? 'فایل با نسخهٔ ثبت‌شده یکی نیست' : r.wrong_check ? 'کد کنترل نادرست است' : r.status === 'signing' ? 'هنوز امضا نشده است' : r.status === 'superseded' || (r.held_version && r.held_version < r.current_version) ? 'اصل است، ولی نسخهٔ تازه دارد' : r.status === 'signed' || r.status === 'legacy' ? 'معتبر' : 'بی‌اعتبار'
     const at = new Date(), { makeSealed } = await import('./sealedPdf.ts')
     const { data: me } = u?.user ? await db.from('profiles').select('full_name').eq('id', u.user.id).maybeSingle() : { data: null }
-    const out = await makeSealed({ model: reportModel(r, verdict, has ? { name: String((body.file as { name?: string }).name ?? '').slice(0, 120), sha256: sha, match: !!f?.match } : null, at, me?.full_name || 'بازدیدکنندهٔ صفحهٔ عمومی'), code: String(r.code ?? '—'), version: 1, check: '', hash: sha, at, signatures: [], secret: new Uint8Array(32).fill(1), pdf: pdfKeys, plain: `گزارش راستی‌آزمایی ${r.code ?? ''}`, qr: () => Promise.resolve('') })
+    const out = await makeSealed({ model: reportModel(r, verdict, has ? { name: u?.user ? String((body.file as { name?: string }).name ?? '').replace(/[^\p{L}\p{N} ._()-]+/gu, ' ').trim().slice(0, 80) || 'فایل ارسالی' : 'فایل ارسالی بازدیدکننده', sha256: sha, match: !!f?.match } : null, at, me?.full_name || 'بازدیدکنندهٔ صفحهٔ عمومی'), code: String(r.code ?? '—'), version: 1, check: '', hash: sha, at, signatures: [], secret: new Uint8Array(32).fill(1), pdf: pdfKeys, plain: `گزارش راستی‌آزمایی ${r.code ?? ''}`, qr: () => Promise.resolve('') })
     return new Response(out.bytes as BodyInit, { headers: { ...CORS, 'Content-Type': 'application/pdf' } })
   } catch (e) { console.error('esign report', e); return json({ error: 'report_failed' }, 500) }
   if (!u?.user) return json({ error: 'unauthorized' }, 401)
   // the caller's own rights are checked by the database with their own token
   const asUser = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } })
+  // this function works with the service role, which passes by the database's own gate: a session that owes the second step stops here
+  if ((await asUser.rpc('sec_session_ok')).data !== true) return json({ error: 'second_step_required' }, 403)
   let k: Awaited<ReturnType<typeof sealKey>> = null
   try { k = await sealKey(env.ESIGN_SEAL_KEY) } catch (e) { console.error('esign seal key', e instanceof Error ? e.message : e) }
   if (k) {
@@ -152,7 +135,7 @@ Deno.serve(async (req) => {
       const { data: list, error } = await db.rpc(own('ex_bd_hash_todo'), { p_freeze: id, p_all: check })
       if (error) return json({ error: error.message }, 500)
       const rows = ((list ?? []) as { doc: string; kind: string; path: string; sha: string | null; no: string }[]).filter((r) => !r.path.startsWith('demo/') && (!check || r.sha)), from = check ? Math.max(0, Number(body.from) || 0) : 0
-      const out: { doc: string; kind: string; sha: string }[] = [], bad: { no: string; kind: string; why: string }[] = Array.isArray(body.bad) && check ? (body.bad as typeof bad).slice(0, 200) : []
+      const out: { doc: string; kind: string; sha: string }[] = [], bad: { no: string; kind: string; why: string }[] = Array.isArray(body.bad) && check && from > 0 ? (body.bad as typeof bad).slice(0, 200) : []
       let i = from
       // read as a stream, one after another: a drawing may weigh a hundred megabytes
       for (; i < rows.length && (i === from || Date.now() - began < 25_000); i++) {
@@ -191,10 +174,10 @@ Deno.serve(async (req) => {
             if (Number(res.headers.get('content-length') ?? 0) > 60 * 1024 * 1024) { await res.body?.cancel(); throw new Error('حجم فایل بیش از ۶۰ مگابایت است؛ نسخهٔ مهرشده را دستی بارگذاری کنید') }
             src = new Uint8Array(await res.arrayBuffer())
           }
-          const first = ((d.stamps ?? []) as Input[])[0], p0 = (d.need === 'op' && first?.place ? first.place : body.place ?? {}) as Input, place = { x: n01(p0.x, 0), y: n01(p0.y, 0), pages: p0.pages === 'first' ? 'first' as const : 'all' as const }
+          const first = ((d.stamps ?? []) as Input[])[0], p0 = (d.need === 'op' && first?.place ? first.place : plan.may ? body.place ?? {} : {}) as Input, place = { x: n01(p0.x, 0), y: n01(p0.y, 0), pages: p0.pages === 'first' ? 'first' as const : 'all' as const }
           const manual = d.bucket === 'eng-afd', marks = [...(manual ? [] : ['afd' as const]), ...(d.op ? ['op' as const] : [])]
           const when = d.need === 'op' && first?.on ? String(first.on) : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tehran' })
-          const old = (d.stamps ?? []) as Input[], picked = (body.styles as Record<string, unknown> | undefined)?.[d.id], style: Style = d.need === 'op' && isStyle(first?.style) ? first.style : isStyle(picked) ? picked : 'flower'
+          const old = (d.stamps ?? []) as Input[], picked = plan.may ? (body.styles as Record<string, unknown> | undefined)?.[d.id] : null, style: Style = d.need === 'op' && isStyle(first?.style) ? first.style : isStyle(picked) ? picked : 'flower'
           const faces: Face[] = [], kept: Input[] = []
           for (const k2 of marks) {
             // the approval's stamp keeps its code when the operator's is added: papers printed before still lead to it
@@ -278,93 +261,6 @@ Deno.serve(async (req) => {
       return new Response(out as BodyInit, { headers: { ...CORS, 'Content-Type': 'application/octet-stream' } })
     }
 
-    if (String(body.action ?? '').startsWith('pk_')) {
-      const origin = req.headers.get('Origin') ?? ''
-      let rpID = ''
-      try { rpID = new URL(origin).hostname } catch { /* no origin */ }
-      const hosts = new Set([...PK_HOSTS, ...(env.SV_PASSKEY_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)])
-      if (!rpID || !hosts.has(rpID)) return json({ error: 'origin_not_allowed' }, 403)
-      const uid = u.user.id
-      const ua = req.headers.get('user-agent') ?? '', tablet = body.tablet === true, phone = onPhone(ua, tablet)
-      const attachment = String((body.response as { authenticatorAttachment?: string } | undefined)?.authenticatorAttachment ?? '')
-      const save = (kind: 'register' | 'sign', challenge: string) =>
-        db.from('esg_passkey_challenges').insert({ user_id: uid, kind, challenge, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() })
-      const take = async (kind: 'register' | 'sign') => {
-        const { data } = await db.from('esg_passkey_challenges').select('id, challenge').eq('user_id', uid).eq('kind', kind).is('used_at', null)
-          .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle()
-        if (data) await db.from('esg_passkey_challenges').update({ used_at: new Date().toISOString() }).eq('id', data.id)
-        return data?.challenge as string | undefined
-      }
-      const { data: devs } = await db.from('esg_devices').select('id, credential_id, public_key, sign_count, transports, status, kind').eq('user_id', uid).neq('status', 'revoked')
-      const mine = devs ?? []
-
-      if (body.action === 'pk_register_options') {
-        if (mine.filter((d) => d.kind === 'phone').length >= 3) return json({ error: 'too_many_devices' }, 409)
-        const { data: p } = await db.from('profiles').select('full_name, email').eq('id', uid).maybeSingle()
-        const options = await generateRegistrationOptions({
-          rpName: 'فرین — امضای اسناد', rpID,
-          userID: new TextEncoder().encode(uid), userName: p?.email ?? uid, userDisplayName: p?.full_name || p?.email || uid,
-          attestationType: 'none',
-          // an old computer key may have been synced to the phone; it must not stop the phone from registering
-          excludeCredentials: mine.filter((d) => d.kind === 'phone').map((d) => ({ id: d.credential_id as string, transports: (d.transports ?? []) as never })),
-          authenticatorSelection: { authenticatorAttachment: phone ? 'platform' : 'cross-platform', residentKey: 'preferred', userVerification: 'required' },
-          timeout: 120_000,
-        })
-        await save('register', options.challenge)
-        return json({ ...options, hints: [phone ? 'client-device' : 'hybrid'] })
-      }
-      if (body.action === 'pk_register_verify') {
-        const expectedChallenge = await take('register')
-        if (!expectedChallenge) return json({ error: 'challenge_expired' }, 400)
-        let v
-        try { v = await verifyRegistrationResponse({ response: body.response as never, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true }) }
-        catch (e) { return json({ error: 'verify_failed', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 400) }
-        if (!v.verified || !v.registrationInfo) return json({ error: 'verify_failed' }, 400)
-        const c = v.registrationInfo.credential
-        if (keyKind({ ua, tablet, attachment, transports: c.transports as string[] | undefined, aaguid: v.registrationInfo.aaguid }) !== 'phone') return json({ error: 'phone_required' }, 403)
-        const { data: dev, error } = await db.from('esg_devices').insert({
-          user_id: uid, credential_id: c.id, public_key: isoBase64URL.fromBuffer(c.publicKey), sign_count: c.counter, transports: c.transports ?? [],
-          label: String(body.label ?? '').slice(0, 80), user_agent: ua.slice(0, 300), status: 'pending', kind: 'phone',
-        }).select('id, status').single()
-        if (error) return json({ error: /duplicate/i.test(error.message) ? 'already_registered' : 'save_failed' }, 409)
-        return json({ id: dev.id, status: dev.status })
-      }
-      const active = mine.filter((d) => d.status === 'active' && d.kind === 'phone')
-      if (body.action === 'pk_sign_options') {
-        if (!active.length) return json({ error: mine.some((d) => d.status === 'active') ? 'phone_not_registered' : 'no_active_device' }, 409)
-        const options = await generateAuthenticationOptions({
-          rpID, userVerification: 'required', timeout: 90_000,
-          allowCredentials: active.map((d) => ({ id: d.credential_id as string, transports: (phone ? ['internal', 'hybrid'] : ['hybrid']) as never })),
-        })
-        await save('sign', options.challenge)
-        // a computer offers only «use a phone or tablet» (the QR code), not its own PIN
-        return json({ ...options, hints: [phone ? 'client-device' : 'hybrid'] })
-      }
-      if (body.action === 'pk_sign_verify') {
-        const expectedChallenge = await take('sign')
-        if (!expectedChallenge) return json({ error: 'challenge_expired' }, 400)
-        const credId = String((body.response as { id?: string })?.id ?? '')
-        const dev = active.find((d) => d.credential_id === credId)
-        if (!dev) return json({ error: 'device_not_active' }, 403)
-        if (!signedByPhone({ ua, tablet, attachment })) return json({ error: 'phone_required' }, 403)
-        let v
-        try {
-          v = await verifyAuthenticationResponse({
-            response: body.response as never, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
-            credential: { id: dev.credential_id as string, publicKey: isoBase64URL.toBuffer(dev.public_key as string), counter: Number(dev.sign_count ?? 0), transports: (dev.transports ?? []) as never },
-          })
-        } catch (e) { return json({ error: 'verify_failed', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 400) }
-        if (!v.verified) return json({ error: 'verify_failed' }, 400)
-        await db.from('esg_devices').update({ sign_count: v.authenticationInfo.newCounter, last_used_at: new Date().toISOString() }).eq('id', dev.id)
-        const sid = sessionOf(jwt)
-        if (!sid) return json({ error: 'no_session' }, 400)
-        const { error } = await db.from('sec_verified').upsert({ user_id: uid, session_id: sid, purpose: 'sign', method: 'passkey', verified_at: new Date().toISOString() }, { onConflict: 'user_id,session_id,purpose' })
-        if (error) return json({ error: 'save_failed' }, 500)
-        return json({ ok: true })
-      }
-      return json({ error: 'unknown_action' }, 400)
-    }
-
     if (body.action === 'register_minutes_pdf') {
       const mid = String(body.minutesId ?? '')
       const { data: can } = await asUser.rpc('ofc_mn_can_see', { p_minutes: mid })
@@ -373,6 +269,9 @@ Deno.serve(async (req) => {
       if (!m?.final_pdf_path) return json({ registered: false, reason: 'no_pdf' })
       const { data: vid } = await db.rpc('esg_mn_version_for_pdf', { p_minutes: mid })
       if (!vid) return json({ registered: false, reason: 'no_signed_version' })
+      // minutes signed in the system get their paper from the server itself (sealed_pdf); a file from a browser is bound only to an old paper version
+      const { data: ver } = await db.from('esg_versions').select('status').eq('id', vid).maybeSingle()
+      if (ver?.status !== 'legacy') return json({ registered: false, reason: 'server_makes_the_pdf' })
       const { data: file, error: fe } = await db.storage.from('office-minutes').download(m.final_pdf_path)
       if (fe || !file) return json({ error: 'file_unreadable' }, 502)
       const sha = await sha256Hex(new Uint8Array(await file.arrayBuffer()))

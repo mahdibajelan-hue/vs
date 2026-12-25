@@ -139,8 +139,8 @@ export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSave
   const submitPassword = async () => {
     setPassError('')
     setPassInfo('')
-    if (newPassword.length < 6) {
-      setPassError('رمز عبور باید حداقل ۶ کاراکتر باشد')
+    if (newPassword.length < 8) {
+      setPassError('رمز عبور باید حداقل ۸ کاراکتر باشد')
       return
     }
     if (newPassword !== confirmPassword) {

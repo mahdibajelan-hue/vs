@@ -36,6 +36,7 @@ Deno.serve(async (req) => {
   const { data: u } = await userClient.auth.getUser()
   const user = u?.user
   if (!user) return fail('unauthorized', 401)
+  if ((await userClient.rpc('sec_session_ok')).data !== true) return fail('unauthorized', 403) // closed, or waiting for its second step
 
   // which site is asking: the passkey is bound to that host
   const origin = req.headers.get('Origin') ?? ''
@@ -84,7 +85,8 @@ Deno.serve(async (req) => {
     const expectedChallenge = await takeChallenge('register')
     if (!expectedChallenge) return fail('challenge_expired')
     // one phone, one person: a browser already holding another person's phone is refused
-    if (installId) {
+    if (!/^[\w-]{8,64}$/.test(installId)) return fail('install_id_missing')
+    {
       const { data: other } = await db.from('sv_devices').select('id').eq('install_id', installId).neq('person_id', person.id).neq('status', 'revoked').limit(1)
       if (other?.length) return fail('device_in_use', 409)
     }

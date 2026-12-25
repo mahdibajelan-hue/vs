@@ -164,9 +164,10 @@ export function RootApp() {
   const fetchMasterData = useMasterDataStore((s) => s.fetchAll)
   const masterLoaded = useMasterDataStore((s) => s.loaded)
   useEffect(() => {
-    if (!isAuthed) return
+    // before the second step of sign-in the server refuses every table: the list is read once it is passed
+    if (!isAuthed || twoStepPassed !== session?.user.id) return
     if (!masterLoaded) void fetchMasterData()
-  }, [isAuthed]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isAuthed, twoStepPassed]) // eslint-disable-line react-hooks/exhaustive-deps
   // warm the other modules' code only once we know which ones this user can open
   const accessFetched = useModuleAccessStore((s) => s.fetched)
   useEffect(() => {
