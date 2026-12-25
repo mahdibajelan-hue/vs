@@ -1,11 +1,10 @@
 /** Makes the files of a package in the browser: a .zip with the very files the server stamped, or one PDF to bind to a contract. */
-import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, rgb, type PDFRef } from 'pdf-lib'
+import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, type PDFRef } from 'pdf-lib'
 import { markOf, sealedPdf, sha256Hex, verifyUrl } from '../../../lib/esign'
 import { COMPANY_FA } from '../../../lib/reportPaper'
 import { supabase } from '../../../lib/supabaseClient'
 import { jalaliText } from '../../execution/lib/periods'
 import { demoFileUrl } from '../../execution/store/useEpcStore'
-import { qrSvg } from '../../office/lib/letterhead'
 import { drawLine, Paper, saveFile } from '../review/paper'
 import { T, W } from '../words'
 import { KIND_FA, namesOf, partsOf, sizeFa, tehranDay, type Release, type ReleaseFile } from './releaseCore'
@@ -38,9 +37,8 @@ async function listPdf(r: Release, p: Pack, pages?: number[]): Promise<Uint8Arra
   const all = p.docs.length >= p.freeze.docs, o = await Paper.create({ dir: 'rtl', title: '', company: COMPANY_FA, meta: [['شماره', r.code], ['تاریخ', jalaliText(tehranDay(r.created_at))], ...(r.letter_no ? [['نامه', r.letter_no] as [string, string]] : [])], foot: `${r.code} · ${p.check_code}`, digits: fa, pageWord: (n, t) => `صفحهٔ ${n} از ${t}` })
   o.text(W('فهرست مدارک مهرشدهٔ طراحی پایه'), { size: 14, bold: true, color: '#1e2a5a', align: 'center', lead: 22 }); o.text(p.project, { size: 9.5, color: '#5b6074', align: 'center', lead: 16, after: 8 })
   // the QR code of the package, at the side of the facts
-  const url = verifyUrl(p.check_code), svg = qrSvg(url), n = Number(/viewBox="0 0 (\d+)/.exec(svg)?.[1] ?? 1), size = 74, top = o.y, c = size / n
-  // the dark runs of each row; the first path of the picture is its white ground
-  for (const m of (svg.split(' d="').pop() ?? '').matchAll(/M(\d+)[ ,](\d+) ?h(\d+)v1/g)) o.page.drawRectangle({ x: o.M + Number(m[1]) * c, y: top - (Number(m[2]) + 1) * c, width: Number(m[3]) * c, height: c * 1.02, color: rgb(0.07, 0.09, 0.15) })
+  const size = 74, top = o.y
+  o.qr(verifyUrl(p.check_code), o.M, top, size)
   drawLine(o.page, p.check_code, { x: o.M - 8, y: top - size - 10, width: size + 16, size: 7.5, font: o.f.b, dir: 'ltr', align: 'center' })
   const line = (k: string, v: string) => { if (!v) return; drawLine(o.page, `${k}: ${v}`, { x: o.M + size + 16, y: o.y - 10, width: o.inner - size - 16, size: 9.5, font: o.f.r, dir: 'rtl' }); o.y -= 17 }
   line('گیرنده', r.recipient); line('بابت', `${KIND_FA[r.kind].name}${r.subject ? `، ${r.subject}` : ''}`); line('گواهی تثبیت', `${p.freeze.code}${p.freeze.frozen_on ? ` مورخ ${jalaliText(p.freeze.frozen_on)}` : ''}`)

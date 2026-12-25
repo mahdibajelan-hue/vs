@@ -11,6 +11,7 @@ import '../issues/issues.css'
 import '../finance/finance-dashboard.css'
 import './correspondence.css'
 import { ALL, useCorStore } from './store/useCorStore'
+import { GENERAL, GENERAL_FA } from './lib/model'
 import { LettersPage } from './pages/LettersPage'
 import { SettingsPage } from './pages/SettingsPage'
 
@@ -27,7 +28,7 @@ export function CorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void
   const pending = useDeepLinkStore((s) => s.pending)
   useEffect(() => { if (!mdLoaded) fetchMd() }, [mdLoaded, fetchMd])
   useEffect(() => { if (pending?.module !== 'correspondence') return; setTab('letters'); setOpenId(pending.recordId); useDeepLinkStore.getState().clear() }, [pending, setTab])
-  const projectId = context ?? (chosen && projects.some((p) => p.id === chosen) ? chosen : ALL)
+  const projectId = context ?? (chosen && (projects.some((p) => p.id === chosen) || (chosen === GENERAL && can(GENERAL, 'view'))) ? chosen : ALL)
   useEffect(() => { void load(projectId); void refreshWork(true) }, [projectId, load, refreshWork])
   const manage = projectId === ALL ? projects.some((p) => can(p.id, 'manage')) : can(projectId, 'manage')
   const cur = tab === 'settings' && manage ? 'settings' : 'letters', name = projects.find((p) => p.id === projectId)?.officialName ?? ''
@@ -41,7 +42,7 @@ export function CorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void
           </div>
           <div className="im-actions" style={{ minWidth: 0 }}>
             {context ? <span className="im-select-pill" style={{ pointerEvents: 'none' }}>{name}</span>
-              : <select className="im-select-pill" value={projectId} onChange={(e) => setChosen(e.target.value === ALL ? null : e.target.value)} aria-label="پروژه"><option value={ALL}>همهٔ پروژه‌ها</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.officialName}</option>)}</select>}
+              : <select className="im-select-pill" value={projectId} onChange={(e) => setChosen(e.target.value === ALL ? null : e.target.value)} aria-label="پروژه"><option value={ALL}>همهٔ پروژه‌ها</option>{can(GENERAL, 'view') && <option value={GENERAL}>{GENERAL_FA}</option>}{projects.map((p) => <option key={p.id} value={p.id}>{p.officialName}</option>)}</select>}
             <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />
           </div>
         </div>
@@ -53,7 +54,7 @@ export function CorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void
       <main className="im-main" id="im-main"><div className="im-page" key={`${cur}:${projectId}`}>
         {error ? <div className="im-card im-empty" role="alert">{error} <button className="im-btn im-btn-sm" onClick={() => void load(projectId)}>تلاش دوباره</button></div>
           : !loaded || !mdLoaded ? <div className="im-skeleton" style={{ height: 260, borderRadius: 18 }} />
-            : cur === 'settings' ? <SettingsPage projectId={projectId} /> : <LettersPage projectId={projectId} openId={openId} setOpenId={setOpenId} />}
+            : cur === 'settings' ? <SettingsPage projectId={projectId === GENERAL ? ALL : projectId} /> : <LettersPage projectId={projectId} openId={openId} setOpenId={setOpenId} />}
       </div></main>
     </div>
   )

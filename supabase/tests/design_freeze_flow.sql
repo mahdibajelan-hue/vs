@@ -4,6 +4,8 @@ do $t$
 declare u uuid[]; hd uuid; pm uuid; op uuid; ex uuid; pid uuid; a uuid; b uuid; c uuid; o text := ''; f text; n int; j jsonb; pk uuid; pk2 uuid; rv uuid; mn uuid; pt uuid; pt2 uuid; fz uuid; f2 uuid; cr uuid; tr uuid; cyc uuid; path text; ids uuid[]; who record; w jsonb; rl uuid; rl2 uuid; k text;
   today date := (now() at time zone 'Asia/Tehran')::date; sha text := repeat('a', 64);
 begin
+  -- the number and the signer of a letter (correspondence/003) have their own test: supabase/tests/correspondence_flow.sql
+  if to_regprocedure('cor_design_pack_trg()') is not null then alter table ex_bd_packs disable trigger trg_cor_pack; end if;
   perform set_config('request.jwt.claims', '', true);
   select project_id, array_agg(id order by doc_no) into pid, ids from ex_eng_docs x where stream = 'basic' and status = 'approved' and list_weight is not null and not exists (select 1 from ex_bd_comments k where k.doc_id = x.id and k.parent_id is null and k.status in ('open', 'reopened', 'answered')) and project_id not in (select project_id from ex_bd_freezes) group by project_id having count(*) >= 3 order by count(*) desc limit 1;
   select array_agg(id) into u from (select p.id from profiles p where not coalesce(p.is_admin, false) and coalesce(p.account_status, 'active') = 'active' and not exists (select 1 from ex_project_roles x where x.user_id = p.id and x.project_id = pid) and not rasta_has_permission(p.id, 'execution', 'configure') and not exists (select 1 from master_project_team t where t.user_id = p.id and t.project_id = pid) order by p.id limit 4) q;

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Ban, BookMarked, FileArchive, Loader2, PackageCheck, PackagePlus, RefreshCw, ShieldCheck, Stamp } from 'lucide-react'
-import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
+import { LetterField, LetterNo } from '../../correspondence/components/LetterField'
+import { fileStepPaper } from '../../correspondence/lib/stepPaper'
+import { useKnownLetters } from '../../correspondence/lib/useKnownLetters'
+import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { verifyUrl } from '../../../lib/esign'
 import { tehranDateTime } from '../../../lib/today'
 import { fa } from '../../execution/components/common'
@@ -12,6 +15,7 @@ import { Dlg, DocPick, Dot, refuse } from './bits'
 import { currentFreeze, type FreezeData } from './freezeCore'
 import { COPY_COLOR, COPY_FA, KIND_FA, sizeFa, staleOf, tehranDay, type Release, type ReleaseKind } from './releaseCore'
 import { useFreezeStore } from './useFreezeStore'
+import { isDetail } from '../words'
 
 type P = { projectId: string; data: FreezeData; docs: EngDocRow[]; byId: Map<string, EngDocRow> }
 /** the way out: the stamped copies of the certificate, in numbered packages, and who holds what */
@@ -43,7 +47,7 @@ function Row({ r, all, head, copies, onNext }: { r: Release; all: Release[]; hea
   }
   const btn = (k: 'zip' | 'pdf', label: string, I: typeof FileArchive, title: string) => <button type="button" title={title} className={`im-btn im-btn-sm${k === 'zip' ? ' im-btn-primary' : ''}`} disabled={!!busy} onClick={() => void take(k)}>{busy?.k === k ? <Loader2 size={13} className="animate-spin" /> : <I size={13} />} {busy?.k === k ? `${fa(busy.n)} از ${fa(busy.all)}` : label}</button>
   return (
-    <article className="fz-ch"><header><div><h3>{r.recipient}</h3><p><bdi dir="ltr">{r.code}</bdi> · {KIND_FA[r.kind].name}{r.subject && `، ${r.subject}`} · {fa(r.docs.length)} مدرک، {sizeFa(Number(r.size))} · {jalaliText(tehranDay(r.created_at))}{r.created_name && ` · ${r.created_name}`}{r.letter_no && <> · نامهٔ <bdi>{r.letter_no}</bdi>{r.letter_date && ` مورخ ${jalaliText(r.letter_date)}`}</>}</p></div>
+    <article className="fz-ch"><header><div><h3>{r.recipient}</h3><p><bdi dir="ltr">{r.code}</bdi> · {KIND_FA[r.kind].name}{r.subject && `، ${r.subject}`} · {fa(r.docs.length)} مدرک، {sizeFa(Number(r.size))} · {jalaliText(tehranDay(r.created_at))}{r.created_name && ` · ${r.created_name}`}{r.letter_no && <> · نامهٔ <LetterNo projectId={useFreezeStore.getState().projectId} no={r.letter_no} />{r.letter_date && ` مورخ ${jalaliText(r.letter_date)}`}</>}</p></div>
       <Dot c={!live ? '#94a3b8' : stale.length ? '#dc2626' : coming ? '#d97706' : '#16a34a'}>{!live ? 'باطل‌شده' : stale.length ? `${fa(stale.length)} مدرک قدیمی نزد گیرنده` : coming ? `${fa(coming)} مدرک در حال بازنگری` : 'به‌روز'}</Dot></header>
       {!live && <p className="fz-src">دلیل ابطال: {r.reason}</p>}
       {live && stale.length > 0 && <div className="bd-note is-bad"><p style={{ margin: 0 }}><AlertTriangle size={13} aria-hidden style={{ display: 'inline', verticalAlign: -2 }} /> گیرنده باید این مدارک را کنار بگذارد: {stale.slice(0, 6).map((d, i) => <span key={d.doc}>{i > 0 && '، '}<bdi dir="ltr">{d.no} Rev {d.rev}</bdi></span>)}{stale.length > 6 && ` و ${fa(stale.length - 6)} مدرک دیگر`}</p>{head && <button type="button" className="im-btn im-btn-sm" style={{ marginTop: 8 }} disabled={!can} title={can ? undefined : 'ویرایش تازه هنوز در گواهی تثبیت یا مهرشده نیست'} onClick={onNext}><RefreshCw size={13} /> بستهٔ جایگزین برای همین گیرنده</button>}</div>}
@@ -63,15 +67,21 @@ function Void({ r, go, onClose }: { r: Release; go: (t: string) => Promise<strin
 }
 function NewRelease({ projectId, data, docs, held, from, onClose }: P & { held: Set<string>; from: Release | null; onClose: () => void }) {
   const now = currentFreeze(data.freezes)!, copies = useMemo(() => new Map((data.copies ?? []).map((c) => [c.doc, c])), [data.copies]), revs = useMemo(() => new Map(now.docs.map((d) => [d.doc_id, d.rev])), [now]), open = docs.filter((d) => held.has(d.id)), run = useFreezeStore((s) => s.run)
-  const [kind, setKind] = useState<ReleaseKind>(from?.kind ?? 'contract'), [who, setWho] = useState(from?.recipient ?? ''), [subject, setSubject] = useState(from?.subject ?? ''), [no, setNo] = useState(''), [on, setOn] = useState(''), [note, setNote] = useState('')
+  const [kind, setKind] = useState<ReleaseKind>(from?.kind ?? 'contract'), [who, setWho] = useState(from?.recipient ?? ''), [subject, setSubject] = useState(from?.subject ?? ''), [no, setNo] = useState(''), [mode, setMode] = useState<'none' | 'auto' | 'old'>('none'), { sign } = useKnownLetters(projectId), [note, setNote] = useState('')
   const [sel, setSel] = useState<Set<string>>(() => new Set(from ? staleOf(from).filter((d) => held.has(d.doc)).map((d) => d.doc) : open.map((d) => d.id))), size = [...sel].reduce((s, i) => s + Number(copies.get(i)?.size ?? 0), 0), moving = [...sel].filter((i) => copies.get(i)?.cr).length
   return (
-    <Dlg wide title={from ? 'بستهٔ جایگزین' : 'بستهٔ تازهٔ مدارک مهرشده'} sub={from ? <>ویرایش‌های تازه برای گیرندهٔ بستهٔ <bdi dir="ltr">{from.code}</bdi></> : `از گواهی ${now.code}`} action={<><PackageCheck size={13} /> ثبت بسته</>} note={`${fa(sel.size)} مدرک، ${sizeFa(size)}. پس از ثبت، فایل را دریافت می‌کنید.`} disabled={who.trim().length < 2 || !sel.size} onClose={onClose}
-      onSubmit={async () => refuse(await run('ex_bd_release_open', { p_project: projectId, p: { kind, recipient: who, subject, letter_no: no, letter_date: on, note, docs: [...sel], replaces: from?.id ?? '' } }))}>
+    <Dlg wide title={from ? 'بستهٔ جایگزین' : 'بستهٔ تازهٔ مدارک مهرشده'} sub={from ? <>ویرایش‌های تازه برای گیرندهٔ بستهٔ <bdi dir="ltr">{from.code}</bdi></> : `از گواهی ${now.code}`} action={<><PackageCheck size={13} /> ثبت بسته</>} note={`${fa(sel.size)} مدرک، ${sizeFa(size)}. پس از ثبت، فایل را دریافت می‌کنید.`} disabled={who.trim().length < 2 || !sel.size || (mode === 'old' && !no.trim())} onClose={onClose}
+      onSubmit={async () => {
+        const r = await run('ex_bd_release_open', { p_project: projectId, p: { kind, recipient: who, subject, letter_no: mode === 'auto' ? 'auto' : mode === 'old' ? no.trim() : '', letter_date: '', note, docs: [...sel], replaces: from?.id ?? '' } })
+        if ('error' in r) return r.error
+        // a missing paper can be made again from the letter itself, in the correspondence
+        if (mode === 'auto') await fileStepPaper(`${isDetail() ? 'dd' : 'bd'}_release`, String(r.data), useMasterDataStore.getState().projects.find((x) => x.id === projectId)?.officialName ?? '')
+        return null
+      }}>
       <div className="bd-row"><label className="ex-lab" style={{ flex: '0 1 170px' }}>بابت<select value={kind} onChange={(e) => setKind(e.target.value as ReleaseKind)}>{(Object.keys(KIND_FA) as ReleaseKind[]).map((k) => <option key={k} value={k}>{KIND_FA[k].name}</option>)}</select></label>
         <label className="ex-lab" style={{ flex: '1 1 240px' }}>گیرنده<input dir="auto" autoFocus={!from} value={who} placeholder={KIND_FA[kind].ask} onChange={(e) => setWho(e.target.value)} /></label>
         <label className="ex-lab" style={{ flex: '1 1 200px' }}>موضوع یا شمارهٔ قرارداد (اختیاری)<input dir="auto" value={subject} onChange={(e) => setSubject(e.target.value)} /></label></div>
-      <div className="bd-row"><label className="ex-lab" style={{ flex: '1 1 160px' }}>شمارهٔ نامهٔ ارسال (اختیاری)<input dir="auto" value={no} onChange={(e) => setNo(e.target.value)} /></label><label className="ex-lab">تاریخ نامه<JalaliDateInput value={on} onChange={setOn} /></label><label className="ex-lab" style={{ flex: '2 1 240px' }}>توضیح روی فهرست (اختیاری)<input dir="auto" value={note} onChange={(e) => setNote(e.target.value)} /></label></div>
+      <div className="bd-row"><label className="ex-lab" style={{ flex: '1 1 200px' }}>نامهٔ ارسال<select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}><option value="none">بدون نامه</option>{sign && <option value="auto">نامهٔ تازه با شماره و امضای من</option>}<option value="old">نامه‌ای که در مکاتبات صادر شده</option></select></label>{mode === 'old' && <label className="ex-lab" style={{ flex: '1 1 160px' }}>شمارهٔ نامه<LetterField projectId={projectId} dir="out" value={no} onChange={setNo} /></label>}<label className="ex-lab" style={{ flex: '2 1 240px' }}>توضیح روی فهرست (اختیاری)<input dir="auto" value={note} onChange={(e) => setNote(e.target.value)} /></label></div>
       <DocPick docs={open} sel={sel} setSel={setSel} tag={(d) => { const c = copies.get(d.id); return c?.cr ? <Dot c="#d97706">در حال بازنگری</Dot> : <>Rev {revs.get(d.id)}</> }} />
       {moving > 0 && <p className="bd-note" role="note">{fa(moving)} مدرک انتخاب‌شده با درخواست تغییر در حال بازنگری است. نسخهٔ جاری آن خارج می‌شود و پس از تأیید ویرایش تازه باید جایگزین شود.</p>}
     </Dlg>)

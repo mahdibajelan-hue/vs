@@ -1,3 +1,4 @@
+import { LetterField } from '../../../correspondence/components/LetterField'
 import { useEffect, useRef, useState } from 'react'
 import { CheckCheck, FileUp, Loader2 } from 'lucide-react'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
@@ -59,7 +60,7 @@ export function InquiryAnswer({ projectId, model: m, inquiry, onClose }: { proje
         <div className="im-modal fn-form" style={{ maxWidth: 1180 }} role="dialog" aria-modal="true" aria-label="پاسخ انبار کارفرما">
           <div className="im-modal-head"><div><div className="im-modal-title">پاسخ انبار کارفرما به نامهٔ {inquiry.letterNo}</div><p className="im-helper" style={{ margin: 0 }}>برای هر قلم موجودی را بنویسید و مشخص کنید برای این پروژه مناسب است یا نه. مقدار پذیرفته‌شده به فهرست «کالای کارفرما» می‌رود و بقیه برای ابلاغ به پیمانکار می‌ماند.</p></div><button className="im-modal-close" onClick={close} aria-label="بستن">✕</button></div>
           <div className="fn-form-grid">
-            <div className="im-field"><label htmlFor="ia-no">شمارهٔ نامهٔ پاسخ</label><input id="ia-no" value={no} onChange={(e) => { setDirty(true); setNo(e.target.value) }} /></div>
+            <div className="im-field"><label htmlFor="ia-no">شمارهٔ نامهٔ پاسخ</label><LetterField id="ia-no" projectId={projectId} dir="in" value={no} onChange={(x, d) => { setDirty(true); setNo(x); if (d) setDate(d) }} /></div>
             <div className="im-field"><label>تاریخ پاسخ</label><JalaliDateInput value={date} onChange={(v) => { setDirty(true); setDate(v) }} />{tried && !date && <span className="im-err">لازم است</span>}</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '10px 0 8px' }}>

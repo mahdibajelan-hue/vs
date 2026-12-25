@@ -12,7 +12,7 @@ const lines = (s: string) => s.split(/\n/).filter((l) => l.trim())
 /** the address behind the letter's QR code */
 export const letterUrl = (code: string, check: string) => `${siteUrl()}?verify=${encodeURIComponent(code)}&k=${encodeURIComponent(check)}`
 
-export interface PaperLetter { status: LetterStatus; no: string; letterDate: string | null; toHonor: string; toName: string; toTitle: string; toOrg: string; fromName: string; fromTitle: string; subject: string; body: string; cc: string; attachNote: string; attachments: CorFile[]; urgent: boolean; secret: boolean; followNo?: string; replyNo?: string }
+export interface PaperLetter { status: LetterStatus; no: string; letterDate: string | null; toHonor: string; toName: string; toTitle: string; toOrg: string; fromName: string; fromTitle: string; subject: string; body: string; cc: string; attachNote: string; attachments: CorFile[]; urgent: boolean; secret: boolean; followNo?: string; replyNo?: string; docs?: { no: string; title: string; rev: string }[] }
 
 /** The text of a letter: a line is a paragraph; «- » begins a bullet and «1. » a numbered line, both hung on their mark. */
 function bodyHtml(text: string): string {
@@ -41,7 +41,7 @@ export function corLetterHtml(l: PaperLetter, k: Layout, x: { project: string; u
     body: `${(l.status === 'draft' || l.status === 'to_sign') && x.mode !== 'pdf' ? '<div class="draft">پیش‌نویس</div>' : ''}${l.status === 'void' ? '<div class="draft">باطل</div>' : ''}
       <div class="to">${recipientLines(l).map((t) => `<div>${esc(t)}</div>`).join('') || '<div>………</div>'}</div>
       <div class="sj"><b>موضوع:</b> ${esc(l.subject || '………')}</div>
-      <div class="blk txt bd">${k.opening ? `<p>${esc(k.opening)}${refs ? '؛' : ''}</p>` : ''}${refs ? `<p>${esc(refs)}</p>` : ''}${bodyHtml(l.body)}</div>
+      <div class="blk txt bd">${k.opening ? `<p>${esc(k.opening)}${refs ? '؛' : ''}</p>` : ''}${refs ? `<p>${esc(refs)}</p>` : ''}${bodyHtml(l.body)}</div>${l.docs?.length ? `<table class="dt"><thead><tr><th>ردیف</th><th>شمارهٔ مدرک</th><th>عنوان</th><th>ویرایش</th></tr></thead><tbody>${l.docs.map((d, i) => `<tr><td>${fa(i + 1)}</td><td><bdi dir="ltr">${esc(d.no)}</bdi></td><td class="w"><bdi>${esc(d.title)}</bdi></td><td><bdi dir="ltr">${esc(d.rev)}</bdi></td></tr>`).join('')}</tbody></table>` : ''}
       <div class="keep"><div class="sg">${k.closing ? `<span class="cl">${esc(k.closing)}</span>` : ''}<b>${esc(l.fromName || '………')}</b>${l.fromTitle ? `<span>${esc(l.fromTitle)}</span>` : ''}${x.sign?.startsWith('data:image/') ? `<img src="${esc(x.sign)}" alt="امضا" />` : '<i></i>'}</div></div>
       ${l.attachments.length ? `<div class="note keep"><b>پیوست‌ها:</b> ${l.attachments.map((a) => esc(a.name)).join('؛ ')}</div>` : ''}
       ${l.cc.trim() ? `<div class="note keep cc"><b>رونوشت:</b>${lines(l.cc).map((t) => `<div>- ${esc(t.replace(/^\s*[-•]\s*/, ''))}</div>`).join('')}</div>` : ''}`,
@@ -56,6 +56,7 @@ export function corLetterHtml(l: PaperLetter, k: Layout, x: { project: string; u
   .sj { margin-top: 3mm; font-size: ${k.fontSize}pt; font-weight: 600; line-height: 1.9; } .sj b { color: var(--navy); }
   .bd { font-size: ${k.fontSize}pt; line-height: 2.15; margin-top: 5mm; } .li { display: flex; gap: 2.5mm; } .li span { flex: none; min-width: 5mm; color: var(--navy); font-weight: 600; }
   .sg { margin-block: 9mm 4mm; margin-inline: auto 0; width: 66mm; text-align: center; display: grid; gap: .8mm; font-size: ${k.fontSize}pt; } .sg span { font-size: ${k.fontSize - 1}pt; color: #374151; } .sg .cl { margin-bottom: 2mm; } .sg img { height: 21mm; max-width: 58mm; object-fit: contain; margin: 0 auto; mix-blend-mode: multiply; } .sg i { height: 18mm; }
+  .dt { width: 100%; border-collapse: collapse; margin-top: 4mm; font-size: ${k.fontSize - 2.2}pt; line-height: 1.7; } .dt th, .dt td { border: .2mm solid #c9cde0; padding: 1mm 2mm; text-align: center; } .dt th { background: #f1f2f8; color: var(--navy); font-weight: 600; } .dt td.w { text-align: start; } .dt tr { break-inside: avoid; }
   .cc > div { padding-inline-start: 4mm; }`,
   })
 }

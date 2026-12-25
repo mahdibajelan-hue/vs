@@ -1,3 +1,4 @@
+import { LetterNo } from '../../../correspondence/components/LetterField'
 import { useMemo, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useFinanceStore } from '../../store/useFinanceStore'
@@ -104,12 +105,12 @@ export function ClaimsManage({ masterProjectId }: { masterProjectId: string }) {
     { key: 'submittedDate', label: 'تاریخ ارائه', kind: 'date', required: true }, { key: 'amountClaimed', label: 'مبلغ ادعا (ریال)', kind: 'money' },
     { key: 'status', label: 'وضعیت', kind: 'select', required: true, options: FIN_CLAIM_STATUSES.map((t) => ({ value: t, label: FIN_CLAIM_STATUS_LABEL_FA[t] })) },
     { key: 'amountApproved', label: 'مبلغ تأییدشده (ریال)', kind: 'money', show: (v) => v.status === 'approved' || v.status === 'partially_approved' }, { key: 'resolutionDate', label: 'تاریخ نتیجه', kind: 'date', show: (v) => ['approved', 'partially_approved', 'rejected'].includes(String(v.status)) },
-    { key: 'correspondenceRef', label: 'شمارهٔ نامه / مکاتبه', kind: 'text' }, { key: 'attachmentUrl', label: 'پیوست', kind: 'file', folder: 'claims' }, { key: 'notes', label: 'یادداشت', kind: 'text', span: 2 },
+    { key: 'correspondenceRef', label: 'شمارهٔ نامه / مکاتبه', kind: 'letter', letters: { project: (v) => scope.contracts.find((c) => c.id === v.contractId)?.masterProjectId } }, { key: 'attachmentUrl', label: 'پیوست', kind: 'file', folder: 'claims' }, { key: 'notes', label: 'یادداشت', kind: 'text', span: 2 },
   ]
   const cur = edit === 'new' ? null : edit
   const initial: Vals = { contractId: cur?.contractId ?? (scope.contractId || scope.contracts[0]?.id || ''), claimNumber: cur?.claimNumber ?? '', claimType: cur?.claimType ?? 'cost', title: cur?.title ?? '', description: cur?.description ?? '', submittedDate: cur?.submittedDate ?? today, amountClaimed: cur?.amountClaimed ?? 0, status: cur?.status ?? 'submitted', amountApproved: cur?.amountApproved ?? 0, resolutionDate: cur?.resolutionDate ?? null, correspondenceRef: cur?.correspondenceRef ?? '', attachmentUrl: cur?.attachmentUrl ?? '', notes: cur?.notes ?? '' }
   const cols: Col<FinClaim>[] = [
-    { key: 'n', label: 'ادعا', render: (c) => <><span className="strong">{c.title}</span><span className="sub">{c.claimNumber} · {scope.nameOf(c.contractId)} · {FIN_CLAIM_TYPE_LABEL_FA[c.claimType]}</span></>, sort: (c) => c.claimNumber },
+    { key: 'n', label: 'ادعا', render: (c) => <><span className="strong">{c.title}</span><span className="sub">{c.claimNumber} · {scope.nameOf(c.contractId)} · {FIN_CLAIM_TYPE_LABEL_FA[c.claimType]}{c.correspondenceRef && <> · نامهٔ <LetterNo projectId={scope.contracts.find((x) => x.id === c.contractId)?.masterProjectId} no={c.correspondenceRef} /></>}</span></>, sort: (c) => c.claimNumber },
     { key: 's', label: 'وضعیت', render: (c) => <Chip tone={C_TONE[c.status]}>{FIN_CLAIM_STATUS_LABEL_FA[c.status]}</Chip> },
     { key: 'd', label: 'ارائه', render: (c) => <>{fmtD(c.submittedDate)}{aging(c) != null && <span className="sub" style={{ color: (aging(c) ?? 0) > 30 ? 'var(--im-bad,#e5484d)' : undefined }}>{(aging(c) ?? 0).toLocaleString('fa-IR')} روز بی‌نتیجه</span>}</>, sort: (c) => c.submittedDate },
     { key: 'a', label: 'ادعا (میلیارد)', num: true, render: (c) => fmtBn(c.amountClaimed), sort: (c) => c.amountClaimed },

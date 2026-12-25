@@ -1,4 +1,4 @@
--- «مکاتبات» (correspondence/001 and 002) on an EMPTY local database: stand-ins, the files twice, the checks, the rollback. Never on the real database.
+-- «مکاتبات» (correspondence/001 to 003) on an EMPTY local database: stand-ins, the files twice, the checks, the rollback. Never on the real database.
 --   createdb cor_test && psql -d cor_test -v ON_ERROR_STOP=1 -f supabase/tests/correspondence_flow.sql
 create schema auth;
 do $$ begin create role anon; exception when duplicate_object then null; end $$;
@@ -42,13 +42,46 @@ create unique index on mtl_discrepancies (master_project_id, fingerprint);
 \ir ../material/022_store_inquiry.sql
 \ir ../material/022_store_inquiry.sql
 
+-- design and the office, as far as 003 touches them; «boss» decides on the documents of both, «con» makes them
+create table t_design (user_id uuid, what text);
+create function ex_can_view(p uuid) returns boolean language sql stable security definer as $$ select exists (select 1 from t_scope where user_id = auth.uid() and project_id = p) $$;
+create function ex_afd_path_project(p text) returns uuid language sql immutable as $$ select case when split_part(p, '/', 1) ~ '^[0-9a-f-]{36}$' then split_part(p, '/', 1)::uuid end $$;
+create function ex_bd_file_ok(p uuid, f text) returns boolean language sql stable as $$ select ex_afd_path_project(f) = p $$;
+create function ex_bd_add_workdays(p uuid, d date, n int) returns date language sql stable as $$ select d + n $$;
+create table ex_eng_docs (id uuid primary key, doc_no text, title text); create table ex_bd_pack_items (pack_id uuid, doc_id uuid, rev text, answer text default 'none'); create table ex_dd_pack_items (like ex_bd_pack_items including defaults);
+create table fin_contracts (id uuid primary key, master_project_id uuid); create table fin_claims (contract_id uuid, claim_number text, title text, submitted_date date, correspondence_ref text);
+create table ex_reports (id uuid primary key, project_id uuid, report_no text); create table ex_report_stoppages (report_id uuid, description text, notice_ref text, notice_date date);
+create table chg_change_requests (id uuid primary key, master_project_id uuid, cr_number text, title text); create table cm_request_steps (request_id uuid, reference_no text, reference_date date); create table cm_exceptions (request_id uuid, evidence_ref text);
+create table ofc_meetings (id uuid primary key default gen_random_uuid(), scope text default 'office', confidential boolean default false, created_by uuid, chair_id uuid, secretary_id uuid, status text default 'scheduled');
+create function ofc_role() returns text language sql stable security definer as $$ select 'manager' where exists (select 1 from t_design where user_id = auth.uid() and what = 'office') $$;
+do $$ declare s text; begin
+  foreach s in array array['bd', 'dd'] loop
+    execute format('create function ex_%1$s_can_approve(p uuid) returns boolean language sql stable security definer as $q$ select exists (select 1 from t_design where user_id = auth.uid() and what = ''approve'') $q$', s);
+    execute format('create function ex_%1$s_can_write(p uuid) returns boolean language sql stable security definer as $q$ select exists (select 1 from t_design where user_id = auth.uid() and what = ''write'') $q$', s);
+    execute format('create function ex_%1$s_is_reviewer(p uuid) returns boolean language sql stable security definer as $q$ select false $q$', s);
+    execute format('create table ex_%1$s_letters (id uuid primary key default gen_random_uuid(), project_id uuid not null, cycle_id uuid, letter_no text not null default '''', letter_date date, recipient text not null default '''', subject text not null default '''', body text not null default '''', signer_name text not null default '''', signer_title text not null default '''', attachments jsonb not null default ''[]'',
+      status text not null default ''draft'', file_path text, created_by uuid default auth.uid(), created_at timestamptz not null default now(), issued_by uuid, issued_at timestamptz, log jsonb not null default ''[]'')', s);
+    execute format('alter table ex_%1$s_letters enable row level security; grant select on ex_%1$s_letters to authenticated; create unique index on ex_%1$s_letters (project_id, letter_no) where status = ''issued''', s);
+    execute format('create table ex_%1$s_packs (id uuid primary key default gen_random_uuid(), project_id uuid not null, code text default ''OR-1'', subject text not null, body text not null default '''', recipient text not null, letter_no text not null, letter_date date not null, file_path text, file_name text, days int not null, due_on date not null, rule jsonb not null default ''{"remind":5}'', remind_no text not null default '''',
+      status text not null default ''sent'', sent_by uuid default auth.uid(), sent_name text not null default '''', sent_at timestamptz not null default now(), log jsonb not null default ''[]'')', s);
+    execute format('create table ex_%1$s_releases (id uuid primary key default gen_random_uuid(), project_id uuid not null, code text default ''REL-1'', recipient text not null, subject text not null default '''', letter_no text not null default '''', letter_date date, docs jsonb not null default ''[{"no":"D1","title":"t","rev":"0"},{"no":"D2","title":"t","rev":"1"}]'', replaces uuid, status text not null default ''issued'', reason text not null default '''',
+      created_by uuid default auth.uid(), created_name text not null default '''', created_at timestamptz not null default now(), log jsonb not null default ''[]'')', s);
+  end loop;
+end $$;
+
 
 insert into master_projects values ('00000000-0000-0000-0000-0000000000a1', 'پروژهٔ نمونه');
 insert into mtl_letters (master_project_id, kind, status, letter_no, letter_date, recipient, subject, body, file_path) values ('00000000-0000-0000-0000-0000000000a1', 'notice', 'issued', 'OLD-7', '2026-01-01', E'شرکت محترم نمونه\nخط دوم', 'old', 'b', '00000000-0000-0000-0000-0000000000a1/old.pdf');
+insert into master_projects values ('00000000-0000-0000-0000-0000000000a2', 'پیشین');
+insert into ex_bd_letters (project_id, status, letter_no, letter_date, recipient, subject, body, file_path) values ('00000000-0000-0000-0000-0000000000a2', 'issued', 'D-1', '2026-01-01', 'مشاور', 'oldbd', 'b', '00000000-0000-0000-0000-0000000000a2/bd/old.pdf');
+insert into ex_dd_packs (project_id, subject, recipient, letter_no, letter_date, days, due_on) values ('00000000-0000-0000-0000-0000000000a2', 'oldpack', 'op', 'D-2', '2026-01-01', 5, '2026-01-06');
+insert into ex_bd_releases (project_id, recipient, letter_no, letter_date) values ('00000000-0000-0000-0000-0000000000a2', 'x', 'D-2', '2026-01-01');
 \ir ../correspondence/001_core.sql
 \ir ../correspondence/001_core.sql
 \ir ../correspondence/002_material_letters.sql
 \ir ../correspondence/002_material_letters.sql
+\ir ../correspondence/003_all_letters.sql
+\ir ../correspondence/003_all_letters.sql
 grant usage on schema auth, storage, public to authenticated, anon; grant select on storage.objects to authenticated;
 
 create function fails(q text, want text) returns void language plpgsql as $$ begin
@@ -150,6 +183,84 @@ begin
   set local role anon; perform cor_look('LT-X'); reset role;
   raise notice 'correspondence ok';
 end $t$;
+do $t$
+declare p uuid := '00000000-0000-0000-0000-0000000000a1'; adm uuid := gen_random_uuid(); boss uuid := gen_random_uuid(); con uuid := gen_random_uuid(); weld uuid := gen_random_uuid(); sec uuid := gen_random_uuid(); wri uuid := gen_random_uuid(); s text; m text; a uuid; b uuid; c uuid; k uuid; j jsonb; j2 jsonb; r record; sha text := repeat('b', 64); zero text := '00000000-0000-0000-0000-000000000000';
+begin
+  if (select string_agg(source_module || ':' || no, ',' order by no) from cor_letters where source_module ~ '^(bd|dd)_') <> 'bd_letter:D-1,bd_release:D-2' then raise exception 'letters of before'; end if;
+  insert into profiles values (adm, 'adm2', true), (boss, 'boss2', false), (con, 'con2', false), (weld, 'weld2', false), (sec, 'sec2', false), (wri, 'wri2', false);
+  insert into t_scope select u, p from unnest(array[boss, con, weld, wri]) u;
+  insert into t_design values (boss, 'approve'), (wri, 'approve'), (con, 'write'), (sec, 'office');
+  perform be(adm); perform cor_person_save(p, wri, '{"can_write":true}');
+  foreach s in array array['bd', 'dd'] loop
+    m := s || '_letter'; perform be(adm); delete from cor_people where user_id = boss;
+    -- the letter of a review round
+    perform be(boss); execute format('insert into ex_%s_letters (project_id, recipient, subject, body) values ($1, ''r'', $2, ''b'') returning id', s) into a using p, 'L' || s;
+    perform fails(format('select cor_source_number(%L, %L)', m, a), 'signer_only');
+    perform be(adm); perform cor_person_save(p, boss, '{"can_sign":true,"sign_title":"مجری"}');
+    perform be(con); perform fails(format('select cor_source_number(%L, %L)', m, a), 'not_allowed');
+    perform be(boss); perform fails(format('update ex_%s_letters set status = ''issued'', letter_no = ''typed'' where id = %L', s, a), 'number_first');
+    j := cor_source_number(m, a); if j <> cor_source_number(m, a) or j->>'from_title' <> 'مجری' then raise exception 'number %', j; end if;
+    perform be(wri); perform fails(format('update ex_%s_letters set status = ''issued'' where id = %L', s, a), 'number_first');
+    perform be(boss); execute format('update ex_%s_letters set status = ''issued'', file_path = $1, issued_by = auth.uid(), issued_at = now() where id = $2', s) using p || '/' || s || '/l.pdf', a;
+    if (select status || no || file_bucket || (file_path is not null) from cor_letters where source_id = a) <> 'issued' || (j->>'no') || 'bd-filestrue' then raise exception 'not filed'; end if;
+    insert into storage.objects values ('bd-files', p || '/' || s || '/l.pdf'), ('bd-files', p || '/' || s || '/drawing.pdf');
+    perform be(weld); set local role authenticated; execute format('select count(*) n from ex_%s_letters', s) into r; if r.n <> 0 then raise exception 'a member without a part reads the letter'; end if;
+    select count(*) n into r from storage.objects where name like p || '/' || s || '/%'; if r.n <> 1 then raise exception 'weld files %', r.n; end if; reset role;
+    perform be(con); set local role authenticated; execute format('select count(*) n from ex_%s_letters where status = ''issued''', s) into r; reset role; if r.n < 1 then raise exception 'the consultant does not read the letter'; end if;
+    perform be(boss); execute format('update ex_%s_letters set status = ''void'', log = ''[{"act":"void","note":"why"}]'' where id = $1', s) using a;
+    if (select status || void_reason from cor_letters where source_id = a) <> 'voidwhy' then raise exception 'void'; end if;
+    -- a package to the operator and its reminders
+    perform be(wri); perform fails(format('insert into ex_%s_packs (project_id, subject, recipient, letter_no, letter_date, days, due_on) values (%L, ''P'', ''op'', ''auto'', ''2026-01-01'', 5, ''2026-01-06'')', s, p), 'signer_only');
+    perform fails(format('insert into ex_%s_packs (project_id, subject, recipient, letter_no, letter_date, days, due_on) values (%L, ''P'', ''op'', ''none'', ''2026-01-01'', 5, ''2026-01-06'')', s, p), 'letter_unknown');
+    perform be(boss); execute format('insert into ex_%s_packs (project_id, subject, body, recipient, letter_no, letter_date, days, due_on, log) values ($1, ''P'', ''body'', ''op'', ''auto'', ''2026-01-01'', 5, ''2026-01-06'', ''[{"act":"send","note":"auto"}]'') returning id', s) into k using p;
+    execute format('select * from ex_%s_packs where id = $1', s) into r using k;
+    if r.letter_date <> cor_today() or r.due_on <> cor_today() + 5 or r.letter_no = 'auto' or r.log->0->>'note' <> r.letter_no then raise exception 'pack %', r; end if;
+    b := gen_random_uuid(); insert into ex_eng_docs values (b, 'DOC-1', 'one'); execute format('insert into ex_%s_pack_items values ($1, $2, ''A'')', s) using k, b;
+    j := cor_source_paper(s || '_pack', k); if j->'docs' <> '[{"no":"DOC-1","title":"one","rev":"A"}]' or j->>'no' <> r.letter_no or j->>'body' <> 'body' then raise exception 'paper %', j; end if;
+    perform fails(format('select cor_source_file(%L, %L, %L, %L)', s || '_pack', k, gen_random_uuid() || '/x.pdf', sha), 'file_invalid');
+    perform fails(format('select cor_source_file(%L, %L, %L, %L)', s || '_pack', k, p || '/' || s || '/l.pdf', sha), 'file_invalid');
+    perform be(wri); perform fails(format('select cor_source_file(%L, %L, %L, %L)', s || '_pack', k, p || '/x.pdf', sha), 'not_allowed');
+    perform be(boss); perform cor_source_file(s || '_pack', k, p || '/' || s || '/p.pdf', sha); if cor_source_paper(s || '_pack', k) is not null then raise exception 'paper twice'; end if;
+    execute format('select file_path from ex_%s_packs where id = $1', s) into r using k; if r.file_path is null then raise exception 'file of the pack'; end if;
+    execute format('update ex_%s_packs set remind_no = ''auto'', log = log || ''[{"act":"remind","note":"auto"}]'' where id = $1', s) using k;
+    j := cor_source_paper(s || '_remind', k); execute format('select * from ex_%s_packs where id = $1', s) into r using k; if j->>'no' <> r.remind_no or j->>'follow_no' <> r.letter_no then raise exception 'reminder % %', j, r; end if;
+    execute format('update ex_%s_packs set remind_no = ''auto'' where id = $1', s) using k; if (select count(*) from cor_letters where subject = 'یادآوری: P' and status = 'issued' and to_name = 'op' and follows = (select id from cor_letters where source_module = s || '_pack' and source_id = k)) <> 2 then raise exception 'second reminder'; end if;
+    execute format('update ex_%s_packs set status = ''void'', log = log || ''[{"act":"void","note":"gone"}]'' where id = $1', s) using k;
+    if (select string_agg(status || void_reason, ',') from cor_letters where source_id = k) <> 'voidgone,voidgone' then raise exception 'void pack'; end if;
+    -- a package of stamped documents: with its letter, with none, with one written before
+    execute format('insert into ex_%s_releases (project_id, recipient, letter_no) values ($1, ''cn'', ''auto'') returning id, letter_no, letter_date', s) into r using p; if r.letter_no = 'auto' or r.letter_date is null or cor_source_paper(s || '_release', r.id)->>'body' !~ '۲ مدرک' then raise exception 'release %', r; end if;
+    b := r.id; m := r.letter_no; execute format('insert into ex_%s_releases (project_id, recipient) values ($1, ''cn'') returning id, letter_no', s) into r using p; if r.letter_no <> '' then raise exception 'letter not asked'; end if;
+    execute format('insert into ex_%s_releases (project_id, recipient, letter_no) values ($1, ''cn'', $2) returning id, letter_no', s) into r using p, m; if r.letter_no <> m or exists (select 1 from cor_letters where source_id = r.id) then raise exception 'letter of before'; end if;
+    execute format('update ex_%s_releases set status = ''void'', reason = ''no more'' where id = $1', s) using b; if (select status from cor_letters where source_id = b) <> 'void' then raise exception 'void release'; end if;
+    execute format('delete from ex_%s_letters where id = $1', s) using a;
+  end loop;
+
+  -- the invitation: written by the office, signed by a signer of every project
+  insert into ofc_meetings (created_by) values (sec) returning id into k;
+  perform be(weld); if cor_invite_look(k) is not null then raise exception 'look'; end if; perform fails(format('select cor_invite_save(%L, %L, %L)', k, boss, '{}'), 'not_allowed');
+  perform be(sec); j := jsonb_build_object('to', 'مدعوین', 'subject', 'INV', 'body', 'b');
+  perform fails(format('select cor_invite_save(%L, %L, %L)', k, boss, j), 'signer_not_allowed');
+  perform be(adm); perform cor_person_save(null, boss, '{"can_sign":true,"sign_title":"مدیرعامل"}');
+  perform be(sec); if not (cor_invite_look(k)->'signers') @> jsonb_build_array(jsonb_build_object('id', boss)) then raise exception 'signers'; end if;
+  c := cor_invite_save(k, boss, j); if c <> cor_invite_save(k, boss, j) then raise exception 'two invitations'; end if;
+  if seen(weld) ~ 'INV' or seen(wri) ~ 'INV' or seen(boss) !~ 'INV' then raise exception 'who sees the invitation'; end if;
+  perform be(boss); if not (cor_my_work()->'items') @> jsonb_build_array(jsonb_build_object('letter_id', c, 'kind', 'sign')) then raise exception 'sign work'; end if;
+  perform cor_step(c, 'return', 'fix'); perform be(sec); if cor_invite_look(k)->'letter'->>'note' <> 'fix' then raise exception 'returned'; end if; perform cor_invite_save(k, boss, j);
+  perform be(boss); j := cor_sign_begin(c); perform fails(format('select cor_sign_finish(%L, %L, %L, %L)', c, p || '/' || boss || '/i.pdf', sha, '{}'), 'letter_incomplete'); perform cor_sign_finish(c, zero || '/' || boss || '/i.pdf', sha, '{}');
+  perform be(sec); j2 := cor_invite_look(k)->'letter'; if j2->>'status' <> 'issued' or j2->>'no' <> j->>'no' then raise exception 'issued %', j2; end if;
+  -- another letter of no project, and its people
+  perform be(wri); perform fails(format('select cor_save(null, %L)', '{"dir":"out","subject":"G"}'), 'not_allowed');
+  perform be(boss); c := cor_save(null, jsonb_build_object('dir', 'out', 'subject', 'G', 'body', 'b', 'to_org', 'o', 'signer_id', boss, 'attachments', jsonb_build_array(jsonb_build_object('path', zero || '/' || boss || '/f')))); perform cor_save(c, jsonb_build_object('subject', 'G2', 'body', 'b', 'to_org', 'o', 'signer_id', boss, 'reply_to', (select id from cor_letters where subject = 'INV')));
+  perform cor_step(c, 'send'); perform cor_sign_begin(c); perform cor_sign_finish(c, zero || '/' || boss || '/g.pdf', sha, '{}'); perform cor_refer(c, array[weld], 'info', '', null);
+  if seen(weld) !~ 'G2' or seen(wri) ~ 'G2' then raise exception 'general letter'; end if;
+
+  -- where a number was written down
+  perform be(boss); select id into a from cor_letters where subject = 'A'; insert into fin_contracts values (a, p); insert into fin_claims select a, 'C-1', 'claim', '2026-01-01', no from cor_letters where id = a; insert into fin_claims values (a, 'C-2', 'other', null, '');
+  if (select string_agg(kind || title, ',') from cor_uses(a)) <> 'claimC-1 · claim' then raise exception 'uses'; end if;
+  if (select count(*) from cor_uses(c)) <> 0 then raise exception 'uses of a general letter'; end if;
+  raise notice 'all letters ok';
+end $t$;
+\ir ../correspondence/rollback/003_all_letters.sql
 \ir ../correspondence/rollback/002_material_letters.sql
 \ir ../correspondence/rollback/001_core.sql
 do $$ begin if exists (select 1 from pg_proc where proname like 'cor\_%') or exists (select 1 from pg_class where relname like 'cor\_%') then raise exception 'rollback leaves something'; end if; end $$;

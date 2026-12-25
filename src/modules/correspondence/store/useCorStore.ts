@@ -3,7 +3,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { friendlyErrorMessage } from '../../../lib/friendlyError'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useSystemStore } from '../../../store/useSystemStore'
-import { toLayout } from '../lib/model'
+import { GENERAL, NO_PROJECT, toLayout } from '../lib/model'
 import type { CorEvent, CorLetter, CorPerson, CorReferral, CorSettings, CorTemplate, Layout, LetterDraft, LetterText, RefPurpose, WorkItem } from '../types'
 
 const MSG: Record<string, string> = {
@@ -11,18 +11,19 @@ const MSG: Record<string, string> = {
   letter_incomplete: 'نامه کامل نیست.', letter_locked: 'این نامه در وضعیت فعلی قابل تغییر نیست.', reason_required: 'نوشتن علت یا نتیجه لازم است.', already_registered: 'نامه‌ای با همین شماره از این فرستنده قبلاً ثبت شده است.',
   person_not_in_project: 'این شخص به این پروژه دسترسی ندارد.', admin_only: 'تعیین امضاکننده، مدیر مکاتبات، دسترسی محرمانه و «همهٔ پروژه‌ها» فقط با مدیر سامانه است.', pattern_invalid: 'الگوی شماره باید {year} و {dir} و {seq} داشته باشد و نشان صادره و وارده یکی نباشد.',
   file_invalid: 'فایل پیوست معتبر نیست؛ آن را دوباره بارگذاری کنید.',
-  thread_invalid: 'نامهٔ مرتبط باید از همین پروژه و صادر یا ثبت‌شده باشد.', number_first: 'شمارهٔ نامه از مکاتبات گرفته نشد؛ صفحه را تازه کنید و دوباره صادر کنید.', letter_issued: 'این نامه قبلاً صادر شده است.', not_found: 'نامه پیدا نشد یا به آن دسترسی ندارید.',
+  letter_unknown: 'نامهٔ صادرشده‌ای با این شماره در مکاتبات این پروژه پیدا نشد.', thread_invalid: 'نامهٔ مرتبط باید از همین پروژه و صادر یا ثبت‌شده باشد.', number_first: 'شمارهٔ نامه از مکاتبات گرفته نشد؛ صفحه را تازه کنید و دوباره صادر کنید.', letter_issued: 'این نامه قبلاً صادر شده است.', not_found: 'نامه پیدا نشد یا به آن دسترسی ندارید.',
 }
+export const isCorError = (m: string): boolean => /\b(signer_only|letter_unknown|number_first|letter_issued|letter_locked|file_invalid)\b/.test(m)
 export const explainCor = (m: string): string => { const k = Object.keys(MSG).find((x) => new RegExp(`\\b${x}\\b`).test(m)); return k ? MSG[k] : friendlyErrorMessage({ message: m } as never) }
 const fail = (what: string, e: { message: string } | null): boolean => { if (!e) return false; useSystemStore.getState().setStorageError(`${what}: ${explainCor(e.message)}`); return true }
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => (typeof v === 'string' ? v : ''), n = (v: unknown) => (typeof v === 'string' && v ? v : null)
-const LIGHT = 'id,project_id,dir,status,no,letter_date,to_honor,to_name,to_title,to_org,from_name,from_title,from_org,subject,signer_id,secret,urgent,reply_by,reply_to,follows,their_no,their_date,cover_no,cover_date,file_bucket,file_path,source_module,return_note,void_reason,created_by,created_at,issued_at'
+const LIGHT = 'id,project_id,dir,status,no,letter_date,to_honor,to_name,to_title,to_org,from_name,from_title,from_org,subject,signer_id,secret,urgent,reply_by,reply_to,follows,their_no,their_date,cover_no,cover_date,file_bucket,file_path,source_module,source_id,return_note,void_reason,created_by,created_at,issued_at'
 const letterOf = (r: Row): CorLetter => ({
-  id: s(r.id), projectId: s(r.project_id), dir: r.dir as CorLetter['dir'], status: r.status as CorLetter['status'], no: s(r.no), letterDate: n(r.letter_date), toHonor: s(r.to_honor), toName: s(r.to_name), toTitle: s(r.to_title), toOrg: s(r.to_org),
+  id: s(r.id), projectId: s(r.project_id) || GENERAL, dir: r.dir as CorLetter['dir'], status: r.status as CorLetter['status'], no: s(r.no), letterDate: n(r.letter_date), toHonor: s(r.to_honor), toName: s(r.to_name), toTitle: s(r.to_title), toOrg: s(r.to_org),
   fromName: s(r.from_name), fromTitle: s(r.from_title), fromOrg: s(r.from_org), subject: s(r.subject), signerId: n(r.signer_id), secret: r.secret === true, urgent: r.urgent === true, replyBy: n(r.reply_by), replyTo: n(r.reply_to), follows: n(r.follows),
-  theirNo: s(r.their_no), theirDate: n(r.their_date), coverNo: s(r.cover_no), coverDate: n(r.cover_date), fileBucket: s(r.file_bucket) || 'cor-docs', filePath: n(r.file_path), sourceModule: n(r.source_module), returnNote: s(r.return_note), voidReason: s(r.void_reason), createdBy: n(r.created_by), createdAt: s(r.created_at), issuedAt: n(r.issued_at),
+  theirNo: s(r.their_no), theirDate: n(r.their_date), coverNo: s(r.cover_no), coverDate: n(r.cover_date), fileBucket: s(r.file_bucket) || 'cor-docs', filePath: n(r.file_path), sourceModule: n(r.source_module), sourceId: n(r.source_id), returnNote: s(r.return_note), voidReason: s(r.void_reason), createdBy: n(r.created_by), createdAt: s(r.created_at), issuedAt: n(r.issued_at),
 })
 export interface Opened { text: LetterText; referrals: CorReferral[]; events: CorEvent[] }
 export interface Numbered { no: string; letterDate: string; code: string; check: string; fromName: string; fromTitle: string }
@@ -44,7 +45,7 @@ interface State {
   signBegin: (id: string) => Promise<Numbered | null>
   signFinish: (id: string, path: string, sha: string, layout: Layout) => Promise<boolean>
   /** the number of a letter that another module writes and issues */
-  sourceNumber: (module: 'mtl_letter' | 'mtl_inquiry', id: string) => Promise<Numbered | null>
+  sourceNumber: (module: 'mtl_letter' | 'mtl_inquiry' | 'bd_letter' | 'dd_letter', id: string) => Promise<Numbered | null>
   setCover: (id: string, no: string, date: string | null) => Promise<boolean>
   refer: (id: string, users: string[], purpose: RefPurpose, note: string, due: string | null) => Promise<boolean>
   referStep: (refId: string, step: 'seen' | 'done', answer?: string) => Promise<boolean>
@@ -75,7 +76,7 @@ export const useCorStore = create<State>()((set, get) => {
     load: async (projectId) => {
       const other = get().projectId !== projectId
       set({ projectId, loading: true, error: null, ...(other ? { letters: [], loaded: false } : {}) })
-      const letters = async () => { const out: Row[] = []; for (let i = 0; ; i += PAGE) { const r = await supabase.from('cor_letters').select(LIGHT).match(projectId === ALL ? {} : { project_id: projectId }).order('created_at', { ascending: false }).order('id').range(i, i + PAGE - 1); if (r.error) return r; out.push(...((r.data ?? []) as Row[])); if ((r.data ?? []).length < PAGE) return { data: out, error: null } } }
+      const letters = async () => { const out: Row[] = []; for (let i = 0; ; i += PAGE) { const r = await (projectId === GENERAL ? supabase.from('cor_letters').select(LIGHT).is('project_id', null) : supabase.from('cor_letters').select(LIGHT).match(projectId === ALL ? {} : { project_id: projectId })).order('created_at', { ascending: false }).order('id').range(i, i + PAGE - 1); if (r.error) return r; out.push(...((r.data ?? []) as Row[])); if ((r.data ?? []).length < PAGE) return { data: out, error: null } } }
       const [l, p, t, c, u] = await Promise.all([letters(), supabase.from('cor_people').select('*'), supabase.from('cor_templates').select('*').order('name'), supabase.from('cor_settings').select('*').maybeSingle(), get().names.size ? null : supabase.from('profiles').select('id,full_name,position_title')])
       if (get().projectId !== projectId) return
       const e = l.error ?? p.error ?? t.error ?? c.error
@@ -95,7 +96,7 @@ export const useCorStore = create<State>()((set, get) => {
       // a server that has no letters yet simply has none waiting
       if (error || !data) return
       const d = data as { member?: boolean; items?: Row[] }
-      set({ member: d.member === true, work: (d.items ?? []).map((r) => ({ kind: r.kind as WorkItem['kind'], letterId: s(r.letter_id), refId: n(r.ref_id), due: n(r.due), since: s(r.since), note: s(r.note), by: s(r.by), no: s(r.no), subject: s(r.subject), urgent: r.urgent === true, secret: r.secret === true, dir: r.dir as WorkItem['dir'], projectId: s(r.project_id), project: s(r.project), party: s(r.party) })) })
+      set({ member: d.member === true, work: (d.items ?? []).map((r) => ({ kind: r.kind as WorkItem['kind'], letterId: s(r.letter_id), refId: n(r.ref_id), due: n(r.due), since: s(r.since), note: s(r.note), by: s(r.by), no: s(r.no), subject: s(r.subject), urgent: r.urgent === true, secret: r.secret === true, dir: r.dir as WorkItem['dir'], projectId: s(r.project_id) || GENERAL, project: s(r.project) || 'دفتر / عمومی', party: s(r.party) })) })
     },
     open: async (id) => {
       const [l, r, e] = await Promise.all([supabase.from('cor_letters').select('cc,body,attach_note,attachments,template_id,code,check_code,layout').eq('id', id).maybeSingle(), supabase.from('cor_referrals').select('*').eq('letter_id', id).order('created_at'), supabase.from('cor_events').select('*').eq('letter_id', id).order('id')])
@@ -115,7 +116,7 @@ export const useCorStore = create<State>()((set, get) => {
       return get().people.some((p) => p.userId === me.id && (p.projectId === null || p.projectId === projectId) && (what === 'view' || (what === 'write' ? p.canWrite || p.canSign || p.canManage : what === 'sign' ? p.canSign : what === 'manage' ? p.canManage : p.seesSecret)))
     },
     save: async (projectId, id, l) => {
-      const r = await call('ذخیرهٔ نامه', 'cor_save', { p_id: id, p: { project_id: projectId, dir: l.dir, letter_date: l.letterDate, to_honor: l.toHonor, to_name: l.toName, to_title: l.toTitle, to_org: l.toOrg, from_name: l.fromName, from_title: l.fromTitle, from_org: l.fromOrg, cc: l.cc, subject: l.subject, body: l.body, attach_note: l.attachNote, attachments: l.attachments, template_id: l.templateId, signer_id: l.signerId, secret: l.secret, urgent: l.urgent, reply_by: l.replyBy, reply_to: l.replyTo, follows: l.follows, their_no: l.theirNo, their_date: l.theirDate, file_path: l.filePath } })
+      const r = await call('ذخیرهٔ نامه', 'cor_save', { p_id: id, p: { project_id: projectId === GENERAL ? null : projectId, dir: l.dir, letter_date: l.letterDate, to_honor: l.toHonor, to_name: l.toName, to_title: l.toTitle, to_org: l.toOrg, from_name: l.fromName, from_title: l.fromTitle, from_org: l.fromOrg, cc: l.cc, subject: l.subject, body: l.body, attach_note: l.attachNote, attachments: l.attachments, template_id: l.templateId, signer_id: l.signerId, secret: l.secret, urgent: l.urgent, reply_by: l.replyBy, reply_to: l.replyTo, follows: l.follows, their_no: l.theirNo, their_date: l.theirDate, file_path: l.filePath } })
       return r.ok ? String(r.data) : null
     },
     step: async (id, step, note = '') => (await call('نامه', 'cor_step', { p_id: id, p_step: step, p_note: note })).ok,
@@ -133,7 +134,7 @@ export const useCorStore = create<State>()((set, get) => {
     upload: async (projectId, file) => {
       const me = useAuthStore.getState().profile?.id
       if (file.size > 25 * 1024 * 1024) { fail('بارگذاری فایل', { message: 'حجم فایل بیش از ۲۵ مگابایت است.' }); return null }
-      const path = `${projectId}/${me}/${crypto.randomUUID()}.${(/\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1] ?? 'bin').toLowerCase()}`
+      const path = `${projectId === GENERAL ? NO_PROJECT : projectId}/${me}/${crypto.randomUUID()}.${(/\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1] ?? 'bin').toLowerCase()}`
       const { error } = await supabase.storage.from('cor-docs').upload(path, file, { contentType: file.type || 'application/octet-stream' })
       return fail('بارگذاری فایل', error) ? null : path
     },

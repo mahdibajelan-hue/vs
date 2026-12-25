@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, FileSpreadsheet, FileText, Loader2, Mail, Package, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
+import { letterUrl } from '../../correspondence/lib/letterPaper'
+import { useKnownLetters } from '../../correspondence/lib/useKnownLetters'
+import { useCorStore } from '../../correspondence/store/useCorStore'
+import { LetterNo } from '../../correspondence/components/LetterField'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { fa } from '../../execution/components/common'
@@ -16,7 +20,7 @@ import { ATTACH, countsOf, suggestBody, suggestSubject, type AttachKind, type Bd
 import type { OutCtx } from './outputs'
 import { byPlace, isOfficial, STATUS } from './reviewCore'
 import type { OutLang } from './sheet'
-import { W } from '../words'
+import { W, isDetail } from '../words'
 
 const LANGS: [OutLang, string][] = [['fa', 'فارسی'], ['en', 'انگلیسی'], ['both', 'دوزبانه']]
 export const LangSeg = ({ v, on }: { v: OutLang; on: (l: OutLang) => void }) => <div className="rv-seg" role="radiogroup" aria-label="زبان خروجی">{LANGS.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={v === k} onClick={() => on(k)}>{l}</button>)}</div>
@@ -47,7 +51,7 @@ export function OutPanel({ ctx, projectId, roots, names }: { ctx: OutCtx; projec
         {!mine.length && <p className="rv-mute">{canApprove ? 'برای این ارسال نامه‌ای تهیه نشده است.' : 'نامه‌ای صادر نشده است.'}</p>}
         {mine.map((l) => (
           <div key={l.id} className="rv-letter">
-            <div><Mail size={15} aria-hidden /><span><b>{l.letterNo ? <bdi>{l.letterNo}</bdi> : 'پیش‌نویس بدون شماره'}</b><small>{l.letterDate ? jalaliText(l.letterDate) : 'بدون تاریخ'} · {fa(l.commentIds.length)} کامنت · {LANGS.find((x) => x[0] === l.lang)?.[1]}</small></span><em className={`is-${l.status}`}>{l.status === 'draft' ? 'پیش‌نویس' : l.status === 'issued' ? 'صادرشده' : 'باطل'}</em></div>
+            <div><Mail size={15} aria-hidden /><span><b>{l.letterNo ? <LetterNo projectId={projectId} no={l.letterNo} /> : 'پیش‌نویس بدون شماره'}</b><small>{l.letterDate ? jalaliText(l.letterDate) : 'بدون تاریخ'} · {fa(l.commentIds.length)} کامنت · {LANGS.find((x) => x[0] === l.lang)?.[1]}</small></span><em className={`is-${l.status}`}>{l.status === 'draft' ? 'پیش‌نویس' : l.status === 'issued' ? 'صادرشده' : 'باطل'}</em></div>
             <div className="rv-line">
               {l.status === 'draft' && canApprove && <button type="button" className="im-btn im-btn-sm rv-main" onClick={() => setEdit(l)}>ویرایش و صدور</button>}
               {l.filePath && <button type="button" className="im-btn im-btn-sm im-btn-ghost" onClick={() => void openFile(l.filePath!)}><FileText size={13} aria-hidden /> نامه</button>}
@@ -65,13 +69,13 @@ export function OutPanel({ ctx, projectId, roots, names }: { ctx: OutCtx; projec
 }
 
 function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: OutCtx; projectId: string; roots: BdComment[]; names: Map<string, string>; letter: BdLetter | null; onClose: () => void }) {
-  const { cstep, upload, contract, routing } = useBdStore(), me = useAuthStore((s) => s.profile?.fullName ?? '')
+  const { cstep, upload, contract, routing } = useBdStore(), me = useAuthStore((s) => s.profile?.fullName ?? ''), { sign: maySign, at: known } = useKnownLetters(projectId)
   const pool = useMemo(() => roots.filter((c) => c.cycleId === ctx.cycle.id && isOfficial(c.status)).sort(byPlace), [roots, ctx.cycle.id])
   const factsFor = (ids: string[], replyBy: string | null): LetterFacts & { trDateEn: string; replyByEn: string } => ({ docNo: ctx.doc.docNo, title: ctx.doc.title, rev: ctx.cycle.rev, tr: ctx.tr?.code ?? '—', trDate: ctx.tr ? jalaliText(ctx.tr.issuedOn) : '—', trDateEn: ctx.tr?.issuedOn ?? '—', result: ctx.cycle.result === 'withdrawn' ? 'pending' : ctx.cycle.result, ...countsOf(pool.filter((c) => ids.includes(c.id))), replyBy: replyBy ? jalaliText(replyBy) : '', replyByEn: replyBy ?? '' })
   const [l, setL] = useState<BdLetter>(() => {
     if (letter) return letter
     const ids = pool.map((c) => c.id), f = factsFor(ids, null)
-    return { id: '', cycleId: ctx.cycle.id, docId: ctx.doc.id, lang: 'fa', letterNo: '', letterDate: ctx.today, recipient: contract?.consultant ? `شرکت محترم ${contract.consultant}` : W('مشاور محترم طراح'), subject: suggestSubject('fa', f), body: suggestBody('fa', f), signerName: me, signerTitle: routing.myTitle, replyBy: null, commentIds: ids, attachments: [{ kind: 'marked' }, { kind: 'sheet' }], status: 'draft', filePath: null, fileName: null, createdAt: '', issuedAt: null, log: [] }
+    return { id: '', cycleId: ctx.cycle.id, docId: ctx.doc.id, lang: 'fa', letterNo: '', letterDate: null, recipient: contract?.consultant ? `شرکت محترم ${contract.consultant}` : W('مشاور محترم طراح'), subject: suggestSubject('fa', f), body: suggestBody('fa', f), signerName: me, signerTitle: routing.myTitle, replyBy: null, commentIds: ids, attachments: [{ kind: 'marked' }, { kind: 'sheet' }], status: 'draft', filePath: null, fileName: null, createdAt: '', issuedAt: null, log: [] }
   })
   // the text follows the choices until someone writes in it
   const [own, setOwn] = useState(!!letter), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [id, setId] = useState(letter?.id ?? ''), [offer, setOffer] = useState('')
@@ -83,16 +87,20 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
   const save = async () => { const r = await cstep('ex_bd_letter_save', { p_cycle: ctx.cycle.id, p_id: id || null, p: { lang: l.lang, letter_no: l.letterNo, letter_date: l.letterDate || null, recipient: l.recipient, subject: l.subject, body: l.body, signer_name: l.signerName, signer_title: l.signerTitle, reply_by: l.replyBy || null, comment_ids: l.commentIds, attachments: l.attachments } }); if ('error' in r) throw new Error(r.error); setId(r.data as string); return r.data as string }
   const model = async () => { const o = await outs(); return { o, m: o.letterModel(l, ctx, chosen) } }
   const issue = () => guard('issue', async () => {
-    if (!window.confirm(W`نامهٔ ${l.letterNo} صادر شود؟ پس از صدور، متن آن قفل می‌شود و مشاور طراح آن را می‌بیند.`)) return
-    const mine = l.signerName.trim() === me ? await loadMySignature() : null
-    if (!mine && !window.confirm(l.signerName.trim() === me ? 'نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟' : 'امضاکننده شخص دیگری است؛ امضای تصویری فقط با صدور توسط خود او درج می‌شود و جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
-    const lid = await save(), { o, m } = await model(); m.sign = mine
-    const name = `${l.letterNo.replace(/[^\w.-]+/g, '-') || 'letter'}.pdf`
+    if (!window.confirm(W('نامه با نام و امضای شما شماره بخورد و صادر شود؟ پس از صدور، متن آن قفل می‌شود و مشاور طراح آن را می‌بیند.'))) return
+    const mine = await loadMySignature()
+    if (!mine && !window.confirm('نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
+    const lid = await save(), g = await useCorStore.getState().sourceNumber(isDetail() ? 'dd_letter' : 'bd_letter', lid)
+    if (!g) throw new Error('شمارهٔ نامه از مکاتبات گرفته نشد.')
+    const out = { letterNo: g.no, letterDate: g.letterDate, signerName: g.fromName, signerTitle: g.fromTitle || l.signerTitle }
+    setL((x) => ({ ...x, ...out }))
+    const o = await outs(), m = o.letterModel({ ...l, ...out }, ctx, chosen); m.sign = mine; m.url = letterUrl(g.code, g.check)
+    const name = `${g.no.replace(/[^\w.-]+/g, '-') || 'letter'}.pdf`
     const u = await upload(projectId, new File([await o.letterPdf(m) as BlobPart], name, { type: 'application/pdf' })); if ('error' in u) throw new Error(u.error)
     const r = await cstep('ex_bd_letter_act', { p_id: lid, p_act: 'issue', p_note: '', p_file_path: u.path, p_file_name: name }); if ('error' in r) throw new Error(r.error)
     onClose()
   })
-  const missing = [!l.letterNo.trim() && 'شماره', !l.letterDate && 'تاریخ', !l.recipient.trim() && 'گیرنده', !l.subject.trim() && 'موضوع', !l.body.trim() && 'متن', !l.signerName.trim() && 'امضاکننده'].filter(Boolean) as string[]
+  const missing = [!l.recipient.trim() && 'گیرنده', !l.subject.trim() && 'موضوع', !l.body.trim() && 'متن'].filter(Boolean) as string[]
   const rtl = l.lang !== 'en'
   return createPortal(
     <div className="im-root rv-root rv-modal" style={{ ['--im-accent' as string]: '#0d9488' }} dir="rtl" role="dialog" aria-modal="true" aria-label="نامهٔ رسمی" onKeyDown={(e) => { if (e.key === 'Escape') e.stopPropagation() }}>
@@ -100,11 +108,11 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
       <div className="rv-lbody">
         <form className="rv-lform rv-round" onSubmit={(e) => e.preventDefault()}>
           <section><h3>مشخصات نامه</h3><div className="rv-grid">
-            <label>شماره<input dir="auto" value={l.letterNo} onChange={(e) => put({ letterNo: e.target.value })} /></label><label>تاریخ<JalaliDateInput value={l.letterDate ?? ''} onChange={(v) => put({ letterDate: v || null })} /></label>
+            <p className="rv-mute" style={{ gridColumn: '1 / -1' }}>{l.letterNo ? <>شمارهٔ <bdi>{l.letterNo}</bdi> برای این نامه رزرو شده است.</> : 'شماره و تاریخ هنگام صدور از «مکاتبات» داده می‌شود.'}</p>
             <label style={{ gridColumn: '1 / -1' }}>گیرنده<input dir="auto" value={l.recipient} onChange={(e) => put({ recipient: e.target.value })} /></label>
             <label style={{ gridColumn: '1 / -1' }}>موضوع<input dir="auto" value={l.subject} onChange={(e) => { setOwn(true); put({ subject: e.target.value }) }} /></label>
-            <label>امضاکننده<input dir="auto" value={l.signerName} onChange={(e) => put({ signerName: e.target.value })} /></label><label>سمت<input dir="auto" value={l.signerTitle} onChange={(e) => put({ signerTitle: e.target.value })} /></label>
-            <p className="rv-mute" style={{ gridColumn: '1 / -1' }}>{l.signerName.trim() === me ? 'هنگام صدور، امضای شما از پروفایلتان در نامه درج می‌شود.' : 'امضا فقط وقتی درج می‌شود که خود امضاکننده نامه را صادر کند.'}</p><label>مهلت پاسخ یا ارسال مجدد<JalaliDateInput value={l.replyBy ?? ''} onChange={(v) => put({ replyBy: v || null }, true)} /></label></div></section>
+            <label>مهلت پاسخ یا ارسال مجدد<JalaliDateInput value={l.replyBy ?? ''} onChange={(v) => put({ replyBy: v || null }, true)} /></label></div></section>
+          {known > 0 && !maySign && <Warn>شما امضاکنندهٔ مجاز مکاتبات این پروژه نیستید. نامه را بنویسید و ذخیره کنید تا امضاکنندهٔ مجاز آن را صادر کند.</Warn>}
           <section><h3>کامنت‌های نامه ({fa(chosen.length)} از {fa(pool.length)})</h3>
             {pending && <Warn>وضعیت مدرک هنوز ثبت نشده است؛ نامه را می‌توان نوشت، اما پس از ثبت وضعیت صادر می‌شود.</Warn>}
             <div className="rv-choose">{pool.map((c) => <label key={c.id} className="rv-check"><input type="checkbox" checked={l.commentIds.includes(c.id)} onChange={(e) => put({ commentIds: e.target.checked ? [...l.commentIds, c.id] : l.commentIds.filter((x) => x !== c.id) }, true)} /><b style={{ color: STATUS[c.status].color }}>{names.get(c.id)}</b><span dir={dirOf(c.body)}>{keepTags(c.body)}</span></label>)}{!pool.length && <p className="rv-mute">در این ارسال کامنتی نیست.</p>}</div></section>
@@ -125,6 +133,6 @@ function LetterEditor({ ctx, projectId, roots, names, letter, onClose }: { ctx: 
         <button type="button" className="im-btn im-btn-sm im-btn-ghost" disabled={!!busy} onClick={() => void guard('docx', async () => { const { o, m } = await model(); o.saveFile(await o.letterDocx(m) as BlobPart, `${l.letterNo || ctx.doc.docNo}_letter.docx`, o.DOCX) })}>{busy === 'docx' ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} aria-hidden />} Word</button>
         <button type="button" className="im-btn im-btn-sm im-btn-ghost" disabled={!!busy} onClick={() => void guard('pdf', async () => { const { o, m } = await model(); o.saveFile(await o.letterPdf(m) as BlobPart, `${l.letterNo || ctx.doc.docNo}_letter.pdf`, o.PDF) })}>{busy === 'pdf' ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} aria-hidden />} PDF</button>
         <button type="button" className="im-btn im-btn-sm im-btn-ghost" disabled={!!busy} onClick={() => void guard('save', async () => { await save(); onClose() })}>{busy === 'save' && <Loader2 size={13} className="animate-spin" />} ذخیرهٔ پیش‌نویس</button>
-        <button type="button" className="im-btn im-btn-sm rv-main" disabled={!!busy || pending || missing.length > 0} onClick={() => void issue()}>{busy === 'issue' && <Loader2 size={13} className="animate-spin" />} صدور نامه</button></div>
+        <button type="button" className="im-btn im-btn-sm rv-main" disabled={!!busy || pending || !maySign || missing.length > 0} onClick={() => void issue()}>{busy === 'issue' && <Loader2 size={13} className="animate-spin" />} امضا و صدور</button></div>
     </div>, document.body)
 }
