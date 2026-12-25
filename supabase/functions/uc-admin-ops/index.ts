@@ -16,7 +16,12 @@ Deno.serve((req: Request) => {
     },
     createUser: (args) => admin.auth.admin.createUser(args) as never,
     inviteUserByEmail: (email, data) => admin.auth.admin.inviteUserByEmail(email, { data }) as never,
-    updateUserById: (id, attrs) => admin.auth.admin.updateUserById(id, attrs) as never,
+    updateUserById: (async (id: string, attrs: { password?: string; ban_duration?: string }) => {
+      const r = await admin.auth.admin.updateUserById(id, attrs)
+      // a new password, or a closed account: the sessions opened before it end now
+      if (!r.error && (attrs.password || (attrs.ban_duration && attrs.ban_duration !== 'none'))) { const { error } = await admin.rpc('sec_end_sessions', { p_user: id }); if (error) console.error('sec_end_sessions', error.message) }
+      return r
+    }) as never,
     generateLink: ({ type, email, data, redirectTo }) =>
       (type === 'invite'
         ? admin.auth.admin.generateLink({ type: 'invite', email, options: { data, redirectTo } })

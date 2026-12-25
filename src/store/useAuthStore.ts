@@ -125,6 +125,7 @@ export const useAuthStore = create<AuthState>()((_set, get) => ({
   updatePassword: async (newPassword) => {
     const { error } = await supabase.auth.updateUser({ password: newPassword })
     if (error) return { ok: false, error: translateAuthError(error.message) }
+    await supabase.auth.signOut({ scope: 'others' }) // whoever was in with the old password is out
     return { ok: true }
   },
 

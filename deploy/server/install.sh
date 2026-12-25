@@ -237,6 +237,7 @@ CADDY
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || die "The Caddy settings are not valid: caddy validate --config /etc/caddy/Caddyfile"
 systemctl enable -q caddy && systemctl restart caddy
 ok "Caddy restarted"
+SUPA_DIR="$SUPA_DIR" bash "$SRC_DIR/deploy/server/harden.sh" || printf '\033[1;33m    ! security settings: run deploy/server/harden.sh by hand\033[0m\n'
 
 say "Automatic updates from GitHub (every 5 minutes; deploy/server/auto-update.sh)"
 bash "$SRC_DIR/deploy/server/auto-update.sh" --install >/dev/null 2>&1 && ok "on — status: bash $SRC_DIR/deploy/server/auto-update.sh --status" \

@@ -24,6 +24,7 @@ export function SetOwnPassword() {
     if (pw.length < 8 || pw !== pw2) { setError(err || 'رمز عبور را وارد کنید'); return }
     setBusy(true); setError('')
     const { error: e } = await supabase.auth.updateUser({ password: pw, data: { must_change_password: false } })
+    if (!e) await supabase.auth.signOut({ scope: 'others' })
     setBusy(false)
     if (e) setError(/same|different from the old/i.test(e.message) ? 'رمز تازه باید با رمز قبلی متفاوت باشد' : /weak|short/i.test(e.message) ? 'این رمز ساده است؛ رمز قوی‌تری انتخاب کنید' : 'ثبت رمز انجام نشد — دوباره تلاش کنید')
   }
