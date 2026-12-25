@@ -4,8 +4,8 @@ import { ModalPortal } from '../../../components/common/ModalPortal'
 import { todayTehran } from '../../../lib/today'
 import { useCorStore } from '../store/useCorStore'
 import { corLetterHtml, letterUrl } from '../lib/letterPaper'
-import { DEFAULT_LAYOUT, LEAD_RANGE, SIZE_RANGE, STYLE_FA, isDrawn, sampleNo, styleLook } from '../lib/model'
-import { Stepper } from './LetterLook'
+import { DEFAULT_LAYOUT, STYLE_FA, isDrawn, sampleNo, styleLook } from '../lib/model'
+import { Sizes } from './LetterLook'
 import type { CorTemplate, Layout } from '../types'
 
 const COLORS = ['#262a60', '#0f4c5c', '#14532d', '#7c2d12', '#6b1d3a', '#1f2937']
@@ -38,7 +38,7 @@ export function TemplateEditor({ template, onClose }: { template: CorTemplate; o
           </div>
           <fieldset className="cor-set"><legend>سربرگ و پایین نامه</legend>
             <div className="fn-form-grid">{!drawn && text('company', 'نام شرکت')}{!drawn && text('unit', 'واحد یا خط دوم', 'نام پروژه')}{text('basmala', 'بالای نامه', 'خالی: چیزی چاپ نمی‌شود')}</div>
-            <div className="cor-look"><Stepper label="اندازهٔ قلم" value={k.fontSize} range={SIZE_RANGE} step={0.5} onChange={(fontSize) => put({ fontSize })} /><Stepper label="فاصلهٔ خط‌ها" value={k.lead} range={LEAD_RANGE} step={0.1} onChange={(lead) => put({ lead })} /></div>
+            <div className="cor-look"><Sizes value={k} onChange={put} /></div>
             {text('address', 'نشانی پایین نامه', drawn ? 'اختیاری؛ زیر شعار پایین صفحه' : undefined)}
             {drawn && <p className="im-helper" style={{ margin: 0 }}>نام شرکت، نشان و شعار در خود طرح است. خروجی Word طرح تمام‌صفحه را نمی‌پذیرد و با سربرگ مدرن ساخته می‌شود.</p>}
             <div className="im-field"><label>رنگ</label><div className="cor-colors">{COLORS.map((c) => <button key={c} type="button" aria-label={`رنگ ${c}`} aria-pressed={k.accent === c} style={{ background: c }} onClick={() => put({ accent: c })} />)}<input type="color" value={k.accent} aria-label="رنگ دلخواه" onChange={(e) => put({ accent: e.target.value })} /></div></div>

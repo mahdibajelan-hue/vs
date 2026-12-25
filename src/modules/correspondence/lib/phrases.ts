@@ -9,6 +9,14 @@ export const PHRASES: [string, string[]][] = [
   ['دعوت', ['خواهشمند است نمایندهٔ تام‌الاختیار آن شرکت در جلسهٔ … در تاریخ … حضور یابد.']],
   ['قدردانی', ['بدین‌وسیله از همکاری و تلاش آن شرکت در … قدردانی می‌شود.']],
 ]
+/** An older letter as the start of a new one: its words stay, its facts do not. Every date, code and figure becomes a blank, and a letter with a blank left asks before it is signed. */
+export function blanks(text: string): string {
+  const d = '0-9۰-۹'
+  return text.split('\n').map((l) => {
+    const [, mark, rest] = new RegExp(`^(\\s*[${d}]{1,2}[.)-]\\s+)?([\\s\\S]*)$`).exec(l)!
+    return (mark ?? '') + rest.replace(new RegExp(`[${d}]{2,4}[/.-][${d}]{1,2}[/.-][${d}]{1,4}`, 'g'), '[تاریخ]').replace(new RegExp(`(?<![A-Za-z${d}])(?=[A-Za-z${d}/_-]*[${d}])[A-Za-z${d}]+(?:[/_-][A-Za-z${d}]+)+`, 'g'), '[شماره]').replace(new RegExp(`[${d}]+(?:[.,٫٬][${d}]+)*`, 'g'), '[عدد]')
+  }).join('\n')
+}
 /** pairs of words changed one for one in the same sentence: what a careful editor's hand teaches */
 export function swaps(before: string, after: string): { w: string; g: string }[] {
   const cut = (t: string) => t.split(/(?<=[.؟!])\s+|\n+/).map((s) => s.trim().split(/\s+/).map((w) => w.replace(/^[«(]+|[.،؛:؟!»)]+$/g, ''))), a = cut(before), b = cut(after), out: { w: string; g: string }[] = []

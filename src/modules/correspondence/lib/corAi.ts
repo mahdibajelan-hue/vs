@@ -20,6 +20,12 @@ export async function askEditor<T>(task: 'write' | 'proof' | 'rewrite' | 'reply'
     return !error && data?.available ? data.result as T : null
   } catch { return null }
 }
+export interface Alike { id: string; date: string | null; subject: string; body: string }
+/** the company's own issued letters with a subject like this one; no outside service is asked */
+export async function alike(projectId: string, subject: string): Promise<Alike[] | null> {
+  const { data, error } = await supabase.rpc('cor_alike', { p_project: projectId === GENERAL ? null : projectId, p_subject: subject })
+  return error ? null : (data ?? []) as Alike[]
+}
 let known: Promise<Lessons> | null = null
 /** read once a visit; a server that does not keep them has none */
 export const lessons = () => (known ??= (async () => { const { data } = await supabase.rpc('cor_lessons'); const x = (data ?? {}) as Partial<Lessons>; return { learned: x.learned ?? [], quiet: x.quiet ?? [], phrases: x.phrases ?? [] } })().catch(() => NO_LESSONS))

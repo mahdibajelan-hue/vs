@@ -20,34 +20,37 @@ export const STEP_FA: Record<string, string> = { create: 'ایجاد شد', send
 
 export const DEFAULT_LAYOUT: Layout = {
   style: 'modern', company: 'شرکت مهندسی و توسعه گاز ایران', unit: '', address: 'تهران، خیابان طالقانی، چهارراه مفتح، ساختمان شهید صادق‌زاده، شماره ۲۰۰ • تلفن ۸۱۳۱۰ • nigceng.ir', logo: '',
-  accent: '#262a60', basmala: 'باسمه تعالی', opening: 'با سلام و احترام', closing: 'با تشکر و احترام', band: true, bandText: 'Iranian Gas Engineering & Development Co.', qr: true, fontSize: 11, lead: 2,
+  accent: '#262a60', basmala: 'باسمه تعالی', opening: 'با سلام و احترام', closing: 'با تشکر و احترام', band: true, bandText: 'Iranian Gas Engineering & Development Co.', qr: true, fontSize: 11, toSize: 12, subjectSize: 12, projectSize: 12, lead: 2,
 }
 export const STYLE_FA: Record<Layout['style'], string> = { modern: 'مدرن', classic: 'اداری کلاسیک (نشان در وسط)', iran: 'سربرگ اداری فرین (طرح تمام‌صفحه)', industrial: 'سربرگ مدرن و صنعتی فرین (طرح تمام‌صفحه)' }
 export const isDrawn = (s: Layout['style']): s is 'iran' | 'industrial' => s === 'iran' || s === 'industrial'
 /** what changes with the letterhead: a drawn one has its own colour, larger text and no address */
 export const styleLook = (style: Layout['style'], k: Layout): Partial<Layout> => {
   const d = DEFAULT_LAYOUT, was = isDrawn(k.style)
-  if (isDrawn(style)) return { style, accent: style === 'iran' ? '#172b4d' : '#17365f', ...(was ? {} : { fontSize: 13, address: '' }) }
-  return !was ? { style } : { style, accent: d.accent, fontSize: d.fontSize, address: k.address || d.address }
+  if (isDrawn(style)) return { style, accent: style === 'iran' ? '#172b4d' : '#17365f', ...(was ? {} : { fontSize: 12, toSize: 13, subjectSize: 13, projectSize: 13, address: '' }) }
+  return !was ? { style } : { style, accent: d.accent, fontSize: d.fontSize, toSize: d.toSize, subjectSize: d.subjectSize, projectSize: d.projectSize, address: k.address || d.address }
 }
-export const SIZE_RANGE: [number, number] = [8, 16], LEAD_RANGE: [number, number] = [1.4, 2.8]
+/** the parts of a letter whose size is set one by one: the text, and the three titles, which are a little larger unless somebody chose otherwise */
+export const SIZES = [['fontSize', 'متن نامه'], ['toSize', 'گیرنده'], ['subjectSize', 'موضوع'], ['projectSize', 'نام پروژه']] as const
+export const SIZE_RANGE: [number, number] = [8, 18], LEAD_RANGE: [number, number] = [1.4, 2.8]
 const within = (v: unknown, [a, b]: [number, number], or: number): number => { const n = Number(v); return n ? Math.min(b, Math.max(a, Math.round(n * 20) / 20)) : or }
 /** A stored look may be older than the fields the app knows, or damaged: everything unknown falls back. */
 export function toLayout(x: unknown): Layout {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, d = DEFAULT_LAYOUT
   const s = (k: keyof Layout) => (typeof o[k] === 'string' ? (o[k] as string) : (d[k] as string)), b = (k: keyof Layout) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (d[k] as boolean))
+  const text = within(o.fontSize, SIZE_RANGE, d.fontSize), title = (k: 'toSize' | 'subjectSize' | 'projectSize') => within(o[k], SIZE_RANGE, Math.min(SIZE_RANGE[1], text + 1))
   return {
     style: Object.hasOwn(STYLE_FA, String(o.style)) ? (o.style as Layout['style']) : 'modern', company: s('company'), unit: s('unit'), address: s('address'), logo: /^data:image\/(png|jpeg|webp);base64,/.test(s('logo')) ? s('logo') : '',
     accent: /^#[0-9a-f]{6}$/i.test(s('accent')) ? s('accent') : d.accent, basmala: s('basmala'), opening: s('opening'), closing: s('closing'), band: b('band'), bandText: s('bandText'), qr: b('qr'),
-    fontSize: within(o.fontSize, SIZE_RANGE, d.fontSize), lead: within(o.lead, LEAD_RANGE, d.lead),
+    fontSize: text, toSize: title('toSize'), subjectSize: title('subjectSize'), projectSize: title('projectSize'), lead: within(o.lead, LEAD_RANGE, d.lead),
   }
 }
 export const toLook = (x: unknown): Look => {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
-  return { ...(Number(o.fontSize) ? { fontSize: within(o.fontSize, SIZE_RANGE, 11) } : {}), ...(Number(o.lead) ? { lead: within(o.lead, LEAD_RANGE, 2) } : {}), ...(typeof o.top === 'string' ? { top: o.top.slice(0, 120) } : {}) }
+  return { ...Object.fromEntries(SIZES.filter(([k]) => Number(o[k])).map(([k]) => [k, within(o[k], SIZE_RANGE, 11)])), ...(Number(o.lead) ? { lead: within(o.lead, LEAD_RANGE, 2) } : {}), ...(typeof o.top === 'string' ? { top: o.top.slice(0, 120) } : {}) }
 }
 /** the template's look with what the writer of this letter changed */
-export const dressed = (k: Layout, x: Look | undefined): Layout => ({ ...k, ...(x?.fontSize ? { fontSize: x.fontSize } : {}), ...(x?.lead ? { lead: x.lead } : {}), ...(x?.top !== undefined ? { basmala: x.top } : {}) })
+export const dressed = (k: Layout, x: Look | undefined): Layout => ({ ...k, ...Object.fromEntries(SIZES.filter(([z]) => x?.[z]).map(([z]) => [z, x![z]!])), ...(x?.lead ? { lead: x.lead } : {}), ...(x?.top !== undefined ? { basmala: x.top } : {}) })
 /** the slogans whose days hold this one, the shortest occasion first */
 export const slogansOn = (list: Slogan[], day: string): Slogan[] => list.filter((x) => x.from <= day && day <= x.to).sort((a, b) => (Date.parse(a.to) - Date.parse(a.from)) - (Date.parse(b.to) - Date.parse(b.from)))
 

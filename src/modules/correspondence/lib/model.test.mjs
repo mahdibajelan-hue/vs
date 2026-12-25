@@ -33,14 +33,14 @@ assert.deepEqual(missing({ dir: 'out', toName: '', toTitle: '', toOrg: 'x', subj
 
 // a damaged look falls back; nothing but a colour or an image gets into the paper's css and src
 const d = toLayout({ accent: 'red;}</style>', logo: 'https://x/y.png', fontSize: 99, style: 'zzz' })
-assert.equal(d.accent, '#262a60'); assert.equal(d.logo, ''); assert.equal(d.fontSize, 16); assert.equal(d.style, 'modern'); assert.equal(toLayout(null).qr, true)
+assert.equal(d.accent, '#262a60'); assert.equal(d.logo, ''); assert.deepEqual([d.fontSize, d.toSize], [18, 18]); assert.equal(d.style, 'modern'); assert.equal(toLayout(null).qr, true)
 // where a letter came from, and which of them get their paper after the step
 assert.equal(sourceFa(null), ''); assert.equal(sourceFa('mtl_letter'), 'کنترل متریال'); assert.match(sourceFa('dd_pack'), /^طراحی تفصیلی، نظرخواهی/); assert.match(sourceFa('bd_letter'), /^طراحی پایه، بررسی/)
 assert.deepEqual(['bd_pack', 'dd_remind', 'bd_release', 'bd_letter', 'mtl_letter', null].map(isStepLetter), [true, true, true, false, false, false])
 // the company's drawn letterheads: their own colour and text size, back again with the plain ones; a second drawn one keeps what was set
 const iran = { ...DEFAULT_LAYOUT, ...styleLook('iran', DEFAULT_LAYOUT) }
-assert.equal(toLayout(iran).style, 'iran'); assert.equal(toLayout({ style: 'toString' }).style, 'modern'); assert.deepEqual([iran.fontSize, iran.address, isDrawn('classic')], [13, '', false])
-assert.equal({ ...iran, fontSize: 12, ...styleLook('industrial', { ...iran, fontSize: 12 }) }.fontSize, 12)
+assert.equal(toLayout(iran).style, 'iran'); assert.equal(toLayout({ style: 'toString' }).style, 'modern'); assert.deepEqual([iran.fontSize, iran.address, isDrawn('classic')], [12, '', false])
+assert.equal({ ...iran, fontSize: 10, ...styleLook('industrial', { ...iran, fontSize: 10 }) }.fontSize, 10)
 assert.deepEqual({ ...iran, ...styleLook('modern', iran) }, DEFAULT_LAYOUT); assert.deepEqual(styleLook('classic', DEFAULT_LAYOUT), { style: 'classic' })
 // unread: issued or registered, by somebody else, not opened; a server that keeps no reads has none
 const mail = [L({ id: '1', createdBy: 'x', issuedAt: '2026-01-02' }), L({ id: '2', createdBy: 'me' }), L({ id: '3', createdBy: 'x', signerId: 'me' }), L({ id: '4', createdBy: 'x', status: 'draft' }), L({ id: '5', createdBy: 'x', dir: 'in', status: 'registered', projectId: 'q', sourceModule: 'bd_transmittal', issuedAt: '2026-01-03' })]
@@ -56,3 +56,9 @@ console.log('correspondence model ok')
 assert.deepEqual(toLook({ fontSize: 12.5, lead: 9, top: '', x: 1 }), { fontSize: 12.5, lead: 2.8, top: '' }); assert.deepEqual(toLook(null), {})
 assert.deepEqual((({ fontSize, lead, basmala }) => [fontSize, lead, basmala])(dressed(DEFAULT_LAYOUT, { fontSize: 9, top: '' })), [9, 2, '']); assert.equal(dressed(DEFAULT_LAYOUT, undefined).basmala, 'باسمه تعالی')
 assert.deepEqual(slogansOn([{ id: 'y', text: 'سال', from: '2026-03-21', to: '2027-03-20' }, { id: 'w', text: 'هفته', from: '2026-12-20', to: '2026-12-26' }, { id: 'z', text: 'بعد', from: '2027-01-01', to: '2027-01-02' }], '2026-12-26').map((x) => x.id), ['w', 'y'])
+// each part of a letter has a size of its own; an older template, which knows only the size of the text, gets titles one point larger
+const sizes = (k) => [k.fontSize, k.toSize, k.subjectSize, k.projectSize]
+assert.deepEqual(sizes(toLayout({ fontSize: 10 })), [10, 11, 11, 11]); assert.deepEqual(sizes(toLayout({ fontSize: 10, subjectSize: 14 })), [10, 11, 14, 11]); assert.deepEqual(sizes(dressed(DEFAULT_LAYOUT, toLook({ fontSize: 10, subjectSize: 15 }))), [10, 12, 15, 12])
+// an older letter as the start of a new one: no date, code or figure of it stays, a list keeps its marks
+import { blanks } from './phrases.ts'
+assert.equal(blanks('۱. تا تاریخ 1405/10/7 تعداد ۱۲ اکیپ\n2) نامهٔ DEMO-42-BD-TR-0011 و ۱۴۰۵/خ/۰۰۲۲، 1,200 تومان'), '۱. تا تاریخ [تاریخ] تعداد [عدد] اکیپ\n2) نامهٔ [شماره] و [عدد]/خ/[عدد]، [عدد] تومان')

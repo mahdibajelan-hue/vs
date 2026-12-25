@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, CheckCheck, Loader2, FilePen, Languages, MessageSquareText, Mic, Reply, Sparkles, SpellCheck, Square, Undo2, X } from 'lucide-react'
-import { PHRASES } from '../lib/phrases'
+import { Check, CheckCheck, Files, Loader2, FilePen, Languages, MessageSquareText, Mic, Reply, Sparkles, SpellCheck, Square, Undo2, X } from 'lucide-react'
+import { blanks, PHRASES } from '../lib/phrases'
 import { useSpeech } from '../../missions/components/useSpeech'
 import { useCorStore } from '../store/useCorStore'
-import { askEditor, learn, lessons, refusal, services, SIZES, TONES, type Size, type Tone } from '../lib/corAi'
+import { jalaliText } from '../../execution/lib/periods'
+import { alike, askEditor, learn, lessons, refusal, services, SIZES, TONES, type Alike, type Size, type Tone } from '../lib/corAi'
 import { advice, apply, claims, factGap, holds, insert, KIND_FA, noMarks, NO_LESSONS, rules, safeChanges, tidy, touched, type Around, type Change } from '../lib/proof'
 
 const fa = (n: number) => n.toLocaleString('fa-IR')
@@ -27,6 +28,8 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
   /** the panel of «نوشتن نامه»: what the writer wants to say, in his own words; null: closed */
   const [brief, setBrief] = useState<string | null>(null)
   const [plan, setPlan] = useState<{ points: string; /** the text of the received letter; null: not read yet */ incoming: string | null } | null>(null)
+  /** letters of the company like this one; null: closed */
+  const [kin, setKin] = useState<Alike[] | 'loading' | 'failed' | null>(null)
   const [known, setKnown] = useState(NO_LESSONS), [ready, setReady] = useState(false)
   const forLetter = !!check
   useEffect(() => { let on = true; if (forLetter) void lessons().then((x) => { if (on) setKnown(x) }); return () => { on = false } }, [forLetter])
@@ -75,6 +78,12 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
     // what the writer gave has to be there; a figure may come from him or from the letter that is answered
     setDraft({ kind, of, text, subject: r.subject?.trim() ?? '', open: r.open ?? [], lost: factGap(mine, out).lost, added: factGap(`${mine}\n${check.subject}\n${incoming.subject}\n${incoming.body}`, out).added, claims: claims(`${mine}\n${check.subject}\n${incoming.body}`, out) })
   }
+  const findKin = async () => {
+    if (!check) return
+    setBrief(null); setPlan(null); setRev(null); setDraft(null); setKin('loading')
+    const list = await alike(check.projectId, check.subject)
+    if (alive.current) setKin((k) => (k === 'loading' ? list ?? 'failed' : k))
+  }
   const answers = check?.answers ?? null
   const planReply = async () => {
     if (!answers) return
@@ -101,8 +110,9 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
           <button type="button" className={`cor-mic${listening ? ' is-on' : ''}`} aria-pressed={listening} disabled={secret || mic.state === 'transcribing' || (!mic.supported && !listening)} onClick={() => { if (listening) return mic.stop(); at.current = seen.current && box.current ? box.current.selectionStart : value.length; mic.start() }}>
             {listening ? <Square size={13} aria-hidden /> : mic.state === 'transcribing' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Mic size={14} aria-hidden />}{listening ? 'پایان گفتار' : mic.state === 'transcribing' ? 'در حال نوشتن…' : 'تایپ صوتی'}
           </button>
-          {ai && <button type="button" className="cor-main-tool" aria-expanded={brief !== null} disabled={busy || listening} onClick={() => { if (brief !== null) return setBrief(null); setRev(null); setDraft(null); setPlan(null); setBrief(value) }}>{draft === 'loading' && last.current === 'write' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FilePen size={14} aria-hidden />}نوشتن نامه</button>}
+          {ai && <button type="button" className="cor-main-tool" aria-expanded={brief !== null} disabled={busy || listening} onClick={() => { if (brief !== null) return setBrief(null); setRev(null); setDraft(null); setPlan(null); setKin(null); setBrief(value) }}>{draft === 'loading' && last.current === 'write' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FilePen size={14} aria-hidden />}نوشتن نامه</button>}
           {check && <button type="button" disabled={!value.trim() || busy || listening} onClick={() => void review()}>{rev?.loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <SpellCheck size={14} aria-hidden />}بررسی نگارش</button>}
+          {check && <button type="button" aria-expanded={kin !== null} disabled={!check.subject.trim() || kin === 'loading' || busy || listening} title={check.subject.trim() ? undefined : 'اول موضوع نامه را بنویسید'} onClick={() => { if (kin) setKin(null); else void findKin() }}>{kin === 'loading' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Files size={14} aria-hidden />}نامه‌های مشابه</button>}
           {check && <button type="button" aria-expanded={ready} disabled={listening} onClick={() => setReady((x) => !x)}><MessageSquareText size={14} aria-hidden />جمله‌های آماده</button>}
           {ai && <button type="button" disabled={!value.trim() || busy || listening} onClick={() => void compose('rewrite', tone)}>{draft === 'loading' && last.current === 'rewrite' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />}بازنویسی رسمی</button>}
           {ai && answers && <button type="button" aria-expanded={!!plan} disabled={busy || listening} onClick={() => { if (plan) setPlan(null); else void planReply() }}><Reply size={14} aria-hidden />پیش‌نویس پاسخ</button>}
@@ -122,6 +132,10 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
       {ready && <section className="cor-rev" aria-label="جمله‌های آماده"><header><b>جمله‌های آماده</b><button type="button" className="cor-x" aria-label="بستن جمله‌های آماده" onClick={() => setReady(false)}><X size={15} aria-hidden /></button></header>
         <p className="im-helper">جمله در جای مکان‌نما نوشته می‌شود؛ جای «…» را خودتان پر کنید.</p>
         <div className="cor-ready">{known.phrases.length > 0 && <div><b>پرکاربرد در نامه‌های شما</b>{known.phrases.slice(0, 8).map((x) => <button key={x.text} type="button" onClick={() => place(x.text)}>{x.text}</button>)}</div>}{PHRASES.map(([k, list]) => <details key={k}><summary>{k}</summary><div>{list.map((t) => <button key={t} type="button" onClick={() => place(t)}>{t}</button>)}</div></details>)}</div></section>}
+
+      {kin && kin !== 'loading' && <section className="cor-rev" aria-label="نامه‌های مشابه"><header><b>{kin === 'failed' ? 'جست‌وجو انجام نشد' : kin.length ? 'نامه‌های مشابه خودتان' : 'نامهٔ مشابهی نیست'}</b><button type="button" className="cor-x" aria-label="بستن نامه‌های مشابه" onClick={() => setKin(null)}><X size={15} aria-hidden /></button></header>
+        <p className="im-helper">{kin === 'failed' ? 'کمی بعد دوباره امتحان کنید.' : kin.length ? 'از نامه‌های صادرشدهٔ شرکت و بدون هوش مصنوعی. به جای هر تاریخ، شماره و عدد، جای خالی مثل [تاریخ] می‌آید؛ نام‌ها را هم خودتان بررسی کنید.' : 'هنوز نامهٔ صادرشده‌ای با موضوع نزدیک به این ندارید. با هر نامه‌ای که صادر می‌شود، این فهرست کامل‌تر می‌شود.'}</p>
+        {kin !== 'failed' && kin.length > 0 && <ul className="cor-kin">{kin.map((k) => <li key={k.id}><div><b>{k.subject}</b>{k.date && <small>{jalaliText(k.date)}</small>}<p>{k.body}</p></div><button type="button" className="im-btn im-btn-sm" onClick={() => { write(blanks(k.body)); setKin(null) }}>{value.trim() ? 'جایگزین متن من شود' : 'با این متن شروع کن'}</button></li>)}</ul>}</section>}
 
       {brief !== null && check && <section className="cor-rev" aria-label="نوشتن نامه">
         <header><b>{check.subject.trim() ? `نامه با موضوع «${check.subject.trim()}»` : 'نوشتن نامه'}</b><button type="button" className="cor-x" aria-label="بستن نوشتن نامه" onClick={() => setBrief(null)}><X size={15} aria-hidden /></button></header>

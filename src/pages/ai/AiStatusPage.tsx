@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BrainCircuit, Loader2, PlugZap } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { AiAccess } from './AiAccess'
 import { AiLimits } from './AiLimits'
 import '../security/security.css'
 import './ai.css'
@@ -74,6 +75,7 @@ export function AiStatusPage() {
               <span className={!t ? '' : t.verdict === 'ok' ? 'ok' : 'bad'}>{r.use && (models.length > 0 || r.use === 'off' || r.ready) && <select aria-label={`مدل بخش ${PART[r.id]?.[0]}`} value={r.use} onChange={(e) => void choose(r.id, e.target.value as Choice)}>{USE.filter(([u]) => models.length > 0 || u === 'auto' || u === 'off' || u === r.use).map(([u, k]) => <option key={u} value={u}>{k}</option>)}</select>}{!r.ready || own ? '' : !t ? <small>آزمایش نشده</small> : <>{SAY[t.verdict]}{t.verdict !== 'ok' && <small dir="ltr">{t.status || ''} {t.detail}</small>}</>}</span></li>) })}</ul>
           <p className="sec-hint">«خاموش» یعنی متن آن بخش به هیچ سرویسی بیرون از سرور فرستاده نمی‌شود. نامهٔ محرمانه در هیچ حالتی فرستاده نمی‌شود. آزمایش، یک پرسش یک‌کلمه‌ای به هر سرویس می‌فرستد. ماندهٔ اعتبار را خود سرویس نشان می‌دهد (پنل آروان یا Google AI Studio)؛ اینجا فقط کار کردن یا تمام شدن آن معلوم می‌شود.</p>
         </section>
+        <AiAccess parts={x.routes.map((r) => [r.id, PART[r.id]?.[0] ?? r.id])} />
         <AiLimits models={models.map((m) => m.model)} />
         <section className="sec-card">
           <div className="sec-loghead"><h3>مصرف</h3><select aria-label="بازهٔ مصرف" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1, 7, 30, 90].map((n) => <option key={n} value={n}>{n === 1 ? 'امروز' : `${fa(n)} روز گذشته`}</option>)}</select></div>

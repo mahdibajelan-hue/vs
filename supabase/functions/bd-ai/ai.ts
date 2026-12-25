@@ -75,17 +75,19 @@ async function call(fn: string, body: Record<string, unknown>): Promise<unknown>
   if (!r.ok) { await r.body?.cancel(); if (r.status === 404) return null; throw new Error('limit_unread') }
   return r.status === 204 ? null : await r.json().catch(() => null)
 }
+/** is this part open to this person (supabase/security/014_ai_access.sql)? If it cannot be read, nothing is sent out. */
+const may = async (part: string, person: string | null): Promise<boolean> => { if (!person) return true; try { return await call('ai_may', { p_part: part, p_user: person }) !== false } catch { return false } }
 export interface Ai {
-  /** off: chosen so by the admin · own: the slots above are used · none: the function's earlier settings are used */ state: 'off' | 'own' | 'none'
+  /** off: chosen so by the admin, or this person has no access · own: the slots above are used · none: the function's earlier settings are used */ state: 'off' | 'own' | 'none'
   text: (need: Need, system: string, user: string, o?: { json?: boolean; temperature?: number; ms?: number; think?: boolean }) => Promise<{ text: string; model: string }>
   json: (need: Need, system: string, user: string, temperature?: number) => Promise<Record<string, unknown>>
   hear: (s: Slot, prompt: string, audio: string, mime: string, lang: string) => Promise<string>
 }
 /** `person`: who asks (the limits are his); null for the system itself */
 export async function aiFor(part: string, person: string | null): Promise<Ai> {
-  const env: Env = (n) => Deno.env.get(n), use = await choice(part), state = use === 'off' ? 'off' as const : slot(env, 'light') || slot(env, 'strong') ? 'own' as const : 'none' as const
+  const env: Env = (n) => Deno.env.get(n), [chosen, open] = await Promise.all([choice(part), may(part, person)]), use: Use = open ? chosen : 'off', state = use === 'off' ? 'off' as const : slot(env, 'light') || slot(env, 'strong') ? 'own' as const : 'none' as const
   const take = async () => { const no = await call('ai_take', { p_user: person }); if (typeof no === 'string') throw new Error(no) }
-  const used: Used = (model, tin, tout) => call('ai_spend', { p_user: person, p_model: model, p_in: tin, p_out: tout }).then(() => undefined, () => console.error('ai_spend', part))
+  const used: Used = (model, tin, tout) => call('ai_spend', { p_user: person, p_model: model, p_in: tin, p_out: tout, p_part: part }).then(() => undefined, () => console.error('ai_spend', part))
   const each = async <T>(need: Need, f: (s: Slot) => Promise<T>): Promise<T> => {
     await take()
     let last: unknown = new Error('not_configured')

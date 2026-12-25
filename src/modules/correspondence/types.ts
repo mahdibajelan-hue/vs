@@ -33,10 +33,10 @@ export interface Layout {
   style: 'modern' | 'classic' | 'iran' | 'industrial'
   company: string; unit: string; address: string; logo: string
   accent: string; basmala: string; opening: string; closing: string
-  band: boolean; bandText: string; qr: boolean; fontSize: number; /** the height of a line, in sizes of the text */ lead: number
+  band: boolean; bandText: string; qr: boolean; fontSize: number; /** the sizes of the recipient, the subject and the project's name under it */ toSize: number; subjectSize: number; projectSize: number; /** the height of a line, in sizes of the text */ lead: number
 }
 /** what the writer of one letter changed in the look of its template */
-export interface Look { fontSize?: number; lead?: number; /** the line at the top; empty: none */ top?: string }
+export interface Look { fontSize?: number; toSize?: number; subjectSize?: number; projectSize?: number; lead?: number; /** the line at the top; empty: none */ top?: string }
 /** a line for a week or an occasion */
 export interface Slogan { id: string; text: string; from: string; to: string }
 export interface CorTemplate { id: string; name: string; isDefault: boolean; layout: Layout; preset: { subject: string; body: string; cc: string } }

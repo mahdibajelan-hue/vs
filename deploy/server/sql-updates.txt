@@ -185,3 +185,5 @@ supabase/security/012_ai_limits.sql
 supabase/security/013_ai_prices.sql
 supabase/correspondence/012_letter_look.sql
 supabase/correspondence/013_accord_gate.sql
+supabase/correspondence/014_house_letters.sql
+supabase/security/014_ai_access.sql
