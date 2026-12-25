@@ -14,4 +14,9 @@ do $t$ declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); j jsonb
   j := ai_limits_look(); if j->>'spent_rial' <> '10261' or jsonb_array_length(j->'people') <> 3 or jsonb_array_length(j->'prices') <> 3 or j->'people'->0->>'name' <> 'B' then raise exception 'look %', j; end if;
   update ai_people set day = day - 30; if ai_take(b) is not null then raise exception 'old money'; end if; perform ai_person_limit_save(b, 0); if ai_take(b) <> 'limit_person' then raise exception 'closed'; end if;
   perform ai_price_save('Gemini 2.5 Flash', 1000, 9000); if (select count(*) from ai_prices) <> 3 then raise exception 'price'; end if; raise notice 'limits ok'; end $t$;
+\ir ../security/013_ai_prices.sql
+\ir ../security/013_ai_prices.sql
+do $t$ begin perform ai_spend(null, 'Gemini-2.5-Flash-lite', 1000, 1000); if (select string_agg(model, ',' order by model) from ai_prices) <> 'gemini25flashlite,gemini25pro' or (select rial from ai_people where user_id = '00000000-0000-0000-0000-000000000000' and day = ai_today()) <> 1706 then raise exception 'prices'; end if;
+  perform ai_price_remove('gemini25pro'); perform set_config('request.jwt.claims', '{}', false); begin perform ai_price_remove('gemini25flashlite'); raise exception 'open'; exception when insufficient_privilege then null; end; raise notice 'prices ok'; end $t$;
+\ir ../security/rollback/013_ai_prices.sql
 \ir ../security/rollback/012_ai_limits.sql

@@ -32,8 +32,8 @@ export function loose(t: string): Record<string, unknown> {
 /** why a request was not sent: the person's requests of today, or the money of everybody (supabase/security/012_ai_limits.sql) */
 export const LIMITS: Record<string, string> = { limit_person: 'سهم امروز شما از دستیار تمام شده است؛ فردا دوباره در دسترس است.', limit_total: 'سقف مصرف دستیار در سامانه پر شده است؛ به مدیر سامانه خبر دهید.' }
 export const limitOf = (e: unknown): string | null => (e instanceof Error && Object.hasOwn(LIMITS, e.message) ? e.message : null)
-/** 2.5 Flash thinks aloud unless told not to, and that is paid for as output */
-export const quiet = (model: string, think?: boolean): Record<string, unknown> => (!think && /gemini-2\.5-flash/i.test(model) ? { reasoning_effort: 'none' } : {})
+/** the Flash models think aloud unless told not to, and that is paid for as output; the Lite ones do not */
+export const quiet = (model: string, think?: boolean): Record<string, unknown> => (think || !/gemini-(2\.5|3[\d.]*)-flash(?!-lite)/i.test(model) ? {} : { reasoning_effort: /gemini-2/i.test(model) ? 'none' : 'low' })
 
 type Used = (model: string, tin: number, tout: number) => Promise<void>
 /** the tokens of an answer; what a model thought is output as well */
@@ -43,12 +43,13 @@ export function tokens(d: unknown): [number, number] {
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export async function talk(s: Slot, messages: unknown[], o: { json: boolean; temperature: number; ms: number; think?: boolean }, used?: Used): Promise<string> {
-  let plain = false
+  let hush = quiet(s.model, o.think), plain = false
   for (let i = 1; ; i++) {
-    const res = await fetch(`${s.base}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(o.ms), headers: headers(s), body: JSON.stringify({ model: s.model, messages, ...(plain ? {} : { temperature: o.temperature, ...(o.json ? { response_format: { type: 'json_object' } } : {}), ...quiet(s.model, o.think) }) }) })
+    const res = await fetch(`${s.base}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(o.ms), headers: headers(s), body: JSON.stringify({ model: s.model, messages, ...(plain ? {} : { temperature: o.temperature, ...(o.json ? { response_format: { type: 'json_object' } } : {}), ...hush }) }) })
     if (res.ok) { const d = await res.json(), t = said(d); await used?.(s.model, ...tokens(d)); if (!t) throw new Error('empty_answer'); return t }
     await res.body?.cancel()
-    // some models refuse a temperature or the JSON switch: once more without them
+    // some models refuse the word about thinking, a temperature or the JSON switch: once more without it
+    if (Object.keys(hush).length && (res.status === 400 || res.status === 422)) { hush = {}; continue }
     if (!plain && (res.status === 400 || res.status === 422)) { plain = true; continue }
     if (i < 3 && (res.status === 429 || res.status === 503)) { await wait(700 * i); continue }
     throw new Error(`provider ${res.status}`)

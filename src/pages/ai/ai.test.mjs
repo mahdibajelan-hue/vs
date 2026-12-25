@@ -37,13 +37,14 @@ globalThis.fetch = async (u, i) => { seen.push([u, i]); const [c, t] = answers.s
 const l = slot((n) => L[n], 'light'), o = { json: true, temperature: 0.2, ms: 1000 }
 answers = [[400, ''], [200, '<think>a {b}</think>```json\n{"x":1}\n```']]; assert.deepEqual(loose(await talk(l, [], o)), { x: 1 }); assert.ok(seen[0][1].body.includes('response_format') && !seen[1][1].body.includes('response_format') && seen[1][0] === 'https://a.ir/g/L/x/v1/chat/completions')
 answers = [[429, ''], [200, 'x']]; assert.equal(await talk(l, [], o), 'x'); answers = [[402, '']]; await assert.rejects(talk(l, [], o), /402/)
+const s2 = { ...l, model: 'Gemini-3.8-Flash' }; answers = [[400, ''], [200, '{}']]; await talk(s2, [], o); assert.ok(seen.at(-2)[1].body.includes('reasoning_effort') && !seen.at(-1)[1].body.includes('reasoning_effort') && seen.at(-1)[1].body.includes('response_format'))
 answers = [[200, 'سلام']]; assert.equal(await hear(l, 'p', 'AAAA', 'audio/wav', 'fa'), 'سلام'); assert.ok(seen.at(-1)[1].body.includes('"format":"wav"')); globalThis.fetch = real
 assert.deepEqual(loose('Here: {"a":2} ok'), { a: 2 })
 // the tokens a model thought with are paid as output; 2.5 Flash is told not to; the reason of a refusal reaches the person
 import { limitOf, quiet, tokens } from '../../../supabase/functions/cor-ai/ai.ts'
 import { modelKey, readNumber, toman } from './aiCost.ts'
 assert.deepEqual([tokens({ usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 40 } }), tokens({ usage: { prompt_tokens: 10, completion_tokens: 5 } }), tokens(null)], [[10, 30], [10, 5], [0, 0]])
-assert.deepEqual([quiet('Gemini-2.5-Flash'), quiet('Gemini-2.5-Flash', true), quiet('Gemini-2.0-Flash')], [{ reasoning_effort: 'none' }, {}, {}]); assert.deepEqual([limitOf(new Error('limit_person')), limitOf(new Error('x')), limitOf('limit_person')], ['limit_person', null, null])
+assert.deepEqual([quiet('Gemini-2.5-Flash'), quiet('Gemini-2.5-Flash', true), quiet('Gemini-2.5-Flash-lite'), quiet('Gemini-3.8-Flash')], [{ reasoning_effort: 'none' }, {}, {}, { reasoning_effort: 'low' }]); assert.deepEqual([limitOf(new Error('limit_person')), limitOf(new Error('x')), limitOf('limit_person')], ['limit_person', null, null])
 assert.deepEqual(['google/gemini-2.5-flash', 'Gemini-2.5-Flash', 'Google: Gemini 2.5 Flash'].map(modelKey), Array(3).fill('gemini25flash')); assert.deepEqual([readNumber('۵۰۰٬۰۰۰'), readNumber('1,365'), readNumber('الف'), readNumber('')], [500000, 1365, null, null]); assert.equal(toman(5000000), '۵۰۰٬۰۰۰')
 // one and the same counter beside every function that calls a model
 const f = (n) => readFileSync(new URL(`../../../supabase/functions/${n}`, import.meta.url), 'utf8'), one = f('cor-ai/usage.ts')
