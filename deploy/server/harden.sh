@@ -9,6 +9,7 @@
 #   2. sign-in tries are limited per address, and a password has at least 8 characters
 #   3. browser protections on every page (no framing by other sites, no guessing of file types, HTTPS only), and a file
 #      uploaded by a user is never run as a page of Farin: it is on the same address as the app
+#   4. the clock, when no time server answers
 # Messages are in English: the Windows console that runs ssh cannot show Persian text.
 set -euo pipefail
 SUPA_DIR=${SUPA_DIR:-/opt/supabase}
@@ -64,6 +65,15 @@ if [ -n "$changed" ]; then
   fi
 fi
 rm -f .env.before-harden "$YML.before-harden"
+
+# ── 4: the clock. The time servers Ubuntu comes with do not answer from Iran; a clock that drifts refuses the codes of the
+# authenticator app and writes wrong times on signatures. Only where the clock is not set by anybody yet
+NTP=${NTP_CONF:-/etc/chrony/conf.d/farin.conf}
+if [ -d "$(dirname "$NTP")" ] && [ ! -f "$NTP" ] && ! timedatectl 2>/dev/null | grep -q 'synchronized: yes'; then
+  # «ignore»: the silent servers with signed time must not keep the others from being used
+  printf '%s\n' 'authselectmode ignore' 'server ir.pool.ntp.org iburst' 'server pool.ntp.org iburst' 'server time.cloudflare.com iburst' 'server ntp.day.ir iburst' > "$NTP"
+  systemctl restart chrony >/dev/null 2>&1 && say "time servers set (chronyc sources shows them)" || { rm -f "$NTP"; say "the clock could not be set"; }
+fi
 
 # ── 3: Caddy
 [ -f "$CADDYFILE" ] && command -v caddy >/dev/null || exit 0
