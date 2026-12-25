@@ -432,14 +432,14 @@ export const VOUCHER_OP_LABEL_FA: Record<VoucherOp, string> = { issue: 'خروج
 export const VOUCHER_OP_TITLE_FA: Record<VoucherOp, string> = { issue: 'حواله خروج از انبار', consume: 'حواله مصرف کالا', transfer: 'حواله انتقال بین انبارها', return: 'حواله برگشت به انبار', scrap: 'حواله ضایعات', adjust: 'حواله تعدیل موجودی' }
 export const VOUCHER_OP_HINT_FA: Record<VoucherOp, string> = {
   issue: 'تحویل کالا به جبهه یا پیمانکار؛ موجودی انبار کم می‌شود.',
-  consume: 'کالایی که در کار مصرف شد (مثلاً الکترود برای جوشکاری)؛ نوع عملیات و حجم کار را بنویسید تا با جدول مبنا مقایسه شود.',
+  consume: 'کالایی که مستقیم از انبار در کار مصرف شد (مثلاً الکترود برای جوشکاری) و موجودی را کم می‌کند؛ کالایی را که با حوالهٔ خروج تحویل شده دوباره اینجا ثبت نکنید. نوع عملیات و حجم کار را بنویسید تا با جدول مبنا مقایسه شود.',
   transfer: 'جابه‌جایی بین دو انبار یا محل؛ مجموع موجودی تغییر نمی‌کند.',
   return: 'بازگشت کالای مصرف‌نشده به انبار؛ موجودی زیاد می‌شود.',
   scrap: 'کالای تلف یا غیرقابل‌استفاده؛ علت لازم است و از موجودی کم می‌شود.',
   adjust: 'اصلاح اختلاف شمارش فیزیکی با دفتر؛ جهت و علت (شمارهٔ برگ شمارش) لازم است.',
 }
-export interface Requisition { id: string; masterProjectId: string; number: string; requesterId: string | null; requestDate: string; operation: VoucherOp; facility: string; front: string; purpose: string; neededBy: string | null; notes: string; status: RequisitionStatus; rejectReason: string; issuedAt: string | null; createdAt: string; fromLoc: string; toLoc: string; workOp: string; activityQty: number | null; activityUnit: string; contractorOrgId: string | null; adjustSign: 1 | -1; reason: string }
-export interface RequisitionLine { id: string; requisitionId: string; materialId: string; qtyRequested: number; stockAtRequest: number; qtyIssued: number; notes: string }
+export interface Requisition { id: string; masterProjectId: string; number: string; requesterId: string | null; requestDate: string; operation: VoucherOp; facility: string; front: string; purpose: string; neededBy: string | null; notes: string; status: RequisitionStatus; rejectReason: string; issuedAt: string | null; createdAt: string; fromLoc: string; toLoc: string; workOp: string; activityQty: number | null; activityUnit: string; contractorOrgId: string | null; adjustSign: 1 | -1; reason: string; /** who took the goods */ receiver: string }
+export interface RequisitionLine { id: string; requisitionId: string; materialId: string; qtyRequested: number; stockAtRequest: number; qtyIssued: number; notes: string; /** heat or serial number of what left the store */ heatNo: string }
 export interface RequisitionSigner { id: string; requisitionId: string; role: SignerRole; sort: number; userId: string | null; decision: 'pending' | 'approved' | 'rejected'; signedAt: string | null; note: string; signatureImage: string | null }
 
 /** Lists the project defines once (Settings → فهرست‌های پایه); every form picks from them so one place is never spelled two ways. */

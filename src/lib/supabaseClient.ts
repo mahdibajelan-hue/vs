@@ -61,10 +61,10 @@ export function onDatabaseWrite(fn: () => void) { writeListeners.add(fn); return
 // signing a document can ask for the second step first (Google Authenticator / SMS code, when the admin turned it on):
 // the app registers the gate (StepUpHost); a call to one of these functions waits for it, and a cancelled check answers
 // like a refused call instead of signing
-export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_sign', 'mtl_mrs_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
+export const SIGN_RPCS = new Set(['ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_create', 'mtl_req_sign', 'mtl_mrs_sign', 'mtl_count_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
 const SEALED_RPCS = new Set(['ofc_mn_sign', 'ofc_mn_sign_for', 'ofc_mn_chair_decide', 'ex_doc_sign', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
 /** signatures that ask for a one-time code even where the general setting does not */
-export const ALWAYS_CODE = new Set(['ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
+export const ALWAYS_CODE = new Set(['ex_bd_freeze_sign', 'ex_dd_freeze_sign', 'mtl_req_create', 'mtl_req_sign', 'mtl_mrs_sign', 'mtl_count_sign'])
 /** financial signatures: the id of the document whose commitment and one-time code are asked, every time; '' for others */
 export function financialSignId(fn: string, body: unknown): string {
   if ((fn !== 'ex_bd_statement_sign' && fn !== 'pst_set_status') || typeof body !== 'string') return ''

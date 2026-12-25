@@ -10,7 +10,9 @@ export function openPrintDocument(html: string, opts: { print?: boolean; delay?:
   if (opts.print) {
     const go = () => { try { win.focus(); win.print() } catch { /* the window was closed */ } }
     const mark = opts.mark?.then((h) => { if (h) (win.document.querySelector('footer') ?? win.document.body).insertAdjacentHTML(win.document.querySelector('footer') ? 'beforebegin' : 'beforeend', h) }).catch(() => undefined)
-    void Promise.all([win.document.fonts?.ready, mark]).then(() => setTimeout(go, opts.delay ?? 400))
+    // a font that never finishes loading must not keep the print dialog away
+    const fonts = Promise.race([win.document.fonts?.ready, new Promise((r) => setTimeout(r, 4000))])
+    void Promise.all([fonts, mark]).then(() => setTimeout(go, opts.delay ?? 400))
   }
   return true
 }

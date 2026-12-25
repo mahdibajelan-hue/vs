@@ -6,8 +6,8 @@ import { EMPLOYER_STAGE_FA, SOURCE_FA, TEST_KIND_FA, TEST_NEED_FA, goodsText, ty
 import { INSPECTION_POINT_FA, INSPECTION_RESULT_FA, VERDICT_FA } from './thirdParty'
 
 const COMPANY = 'شرکت مهندسی و توسعه گاز ایران'
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
-const fa = (n: number, d = 2) => n.toLocaleString('fa-IR', { maximumFractionDigits: d })
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+export const fa = (n: number, d = 2) => n.toLocaleString('fa-IR', { maximumFractionDigits: d })
 const day = (d: string | null | undefined) => (d ? jalaliText(d) : '………')
 const text = (s: string) => s.split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${esc(l)}</p>`).join('')
 type Mode = PaperParts['mode']
@@ -18,14 +18,14 @@ const CSS = `
   .box { border: .7px solid var(--line); border-radius: 4px; display: inline-block; width: 3.4mm; height: 3.4mm; vertical-align: -0.6mm; margin-inline: 3mm 1.2mm; }
   .signs { display: flex; gap: 4mm; margin-top: 5mm; } .signs > div { flex: 1; border: .7px solid var(--line); border-radius: 6px; padding: 2mm 3mm; min-height: 24mm; font-size: 8.6pt; } .signs b { display: block; color: var(--navy); font-weight: 600; } .signs span { color: var(--muted); display: block; }
   .verdict { display: inline-block; border: 1px solid var(--navy); color: var(--navy); border-radius: 6px; padding: .8mm 4mm; font-weight: 700; font-size: 10pt; }`
-const paper = (x: { title: string; no: string; date: string | null; project: string; attach?: boolean; body: string; mode?: Mode; css?: string }) => paperShell({
+export const paper = (x: { title: string; no: string; date: string | null; project: string; attach?: boolean; body: string; mode?: Mode; css?: string }) => paperShell({
   title: `${x.title} ${x.no}`, mode: x.mode, css: CSS + (x.css ?? ''),
   header: headHtml({ logo: new URL(LOGO_URL, location.href).href, company: COMPANY, project: x.project, meta: [['شماره', x.no || '………'], ['تاریخ', day(x.date)], ['پیوست', x.attach ? 'دارد' : 'ندارد']] }),
   footer: footHtml(LH_ADDRESS, `${x.title} ${x.no}`), body: `<div class="title-row"><div class="ttl">${esc(x.title)}</div></div>${x.body}`,
 })
 /** pairs of title and value, two in a row */
-const facts = (rows: [string, string | null | undefined][]) => { const c = rows.map(([k, v]) => `<td class="k">${esc(k)}</td><td>${v ? esc(v) : '………'}</td>`); const out: string[] = []; for (let i = 0; i < c.length; i += 2) out.push(`<tr>${c[i]}${c[i + 1] ?? '<td class="k"></td><td></td>'}</tr>`); return `<table class="kv"><tbody>${out.join('')}</tbody></table>` }
-const block = (title: string, body: string) => `<div class="blk"><div class="sec">${esc(title)}</div>${body}</div>`
+export const facts = (rows: [string, string | null | undefined][]) => { const c = rows.map(([k, v]) => `<td class="k">${esc(k)}</td><td>${v ? esc(v) : '………'}</td>`); const out: string[] = []; for (let i = 0; i < c.length; i += 2) out.push(`<tr>${c[i]}${c[i + 1] ?? '<td class="k"></td><td></td>'}</tr>`); return `<table class="kv"><tbody>${out.join('')}</tbody></table>` }
+export const block = (title: string, body: string) => `<div class="blk"><div class="sec">${esc(title)}</div>${body}</div>`
 const signs = (xs: [string, string?][]) => `<div class="signs keep">${xs.map(([t, n]) => `<div><b>${esc(t)}</b><span>${n ? esc(n) : 'نام، تاریخ و امضا'}</span></div>`).join('')}</div>`
 const goods = (i: Inspection, extra: string[] = []) => `<table class="mt"><thead><tr><th class="c" style="width:8mm">ردیف</th><th>شرح و مشخصات کالا</th><th class="c">مقدار</th><th class="c">واحد</th>${extra.map((e) => `<th class="c">${esc(e)}</th>`).join('')}</tr></thead><tbody>${i.items.map((g, n) => `<tr><td class="c">${fa(n + 1)}</td><td><b>${esc(g.title)}</b>${g.specs ? `<div class="muted spec" dir="ltr">${esc(g.specs)}</div>` : ''}</td><td class="c">${fa(g.qty)}</td><td class="c">${esc(g.unit)}</td>${extra.map(() => '<td></td>').join('')}</tr>`).join('')}</tbody></table>`
 
