@@ -74,12 +74,12 @@ header {
 	X-Content-Type-Options nosniff
 	X-Frame-Options SAMEORIGIN
 	Referrer-Policy strict-origin-when-cross-origin
-	Permissions-Policy "payment=(), usb=(), serial=(), bluetooth=()"
+	Permissions-Policy "payment=(), usb=(), serial=()"
 	Strict-Transport-Security "max-age=31536000"
 	-Server
 }
 @farin_page not path /rest/v1/* /auth/v1/* /storage/v1/* /functions/v1/* /realtime/v1/* /graphql/v1/*
-header @farin_page Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
+header @farin_page Content-Security-Policy "script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
 # a page, drawing or script that a user uploaded opens without any right: no scripts, no access to the signed-in Farin
 @farin_files path /storage/v1/*
 handle @farin_files {

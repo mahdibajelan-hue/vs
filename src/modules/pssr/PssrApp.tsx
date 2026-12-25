@@ -17,6 +17,7 @@ import { todayTehran } from '../../lib/today'
 import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
 import { faRaw as fa } from '../../lib/faNum'
+import { openPrintDocument } from '../../lib/printWindow'
 
 const jd = (d: string | null | undefined) => (d ? formatJalali(d.slice(0, 10)) : '—')
 const today = () => todayTehran()
@@ -537,11 +538,9 @@ function SignForm({ systemId, seq, label, manual, persons }: { systemId: string;
 }
 
 function printRfsu(sys: PssrSystem, status: SystemStatus, projectName: string) {
-  const w = window.open('', '_blank', 'width=900,height=1100')
-  if (!w) return
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const rows = status.chain.flatMap((c) => c.persons.filter((p) => p.state === 'signed').map((p) => `<tr><td>${fa(c.seq)}</td><td>${esc(c.label)}</td><td>${esc(c.manual ? `${p.manualSigner} (امضای دستی ${jd(p.manualSignedOn)}) — تأیید: ${p.label}` : p.label)}</td><td>${esc(p.by ?? '')}</td><td>${esc(jd(p.at))}</td></tr>`)).join('')
-  w.document.write(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>RFSU ${esc(sys.code)}</title>
+  openPrintDocument(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>RFSU ${esc(sys.code)}</title>
   <style>body{font-family:Vazirmatn,Tahoma,sans-serif;margin:32px;color:#0f172a}h1{font-size:20px;margin:0}h2{font-size:14px;color:#475569;margin:4px 0 20px}
   table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td,th{border:1px solid #cbd5e1;padding:8px;text-align:right}th{background:#f1f5f9}
   .box{border:2px solid #0f172a;padding:20px;border-radius:8px}.ok{color:#047857;font-weight:800}</style></head><body><div class="box">
@@ -552,8 +551,7 @@ function printRfsu(sys: PssrSystem, status: SystemStatus, projectName: string) {
   <tr><th>تاریخ صدور</th><td class="ok">${esc(jd(status.rfsuAt))}</td></tr></table>
   <p style="font-size:13px;line-height:2;margin-top:16px">بدین‌وسیله گواهی می‌شود سیستم فوق بازبینی ایمنی پیش از راه‌اندازی (PSSR) را با موفقیت پشت سر گذاشته، همهٔ یافته‌های دستهٔ A بسته و تأیید شده و برای ورود به مرحلهٔ تزریق گاز آماده است. یافته‌های دستهٔ B و C طبق برنامه پیگیری می‌شوند.</p>
   <table><tr><th>مرحله</th><th>طرف</th><th>سمت / امضاکننده</th><th>کاربر سامانه</th><th>تاریخ</th></tr>${rows}</table>
-  </div><script>window.onload=()=>window.print()</script></body></html>`)
-  w.document.close()
+  </div></body></html>`, { print: true })
 }
 
 // ── gas-in: permit (day-of checklist + approval) and the operation log ───────
@@ -676,13 +674,11 @@ function LogForm({ permitId }: { permitId: string }) {
 }
 
 function printGasin(sys: PssrSystem, permit: GasinPermit, logs: GasinLog[], projectName: string) {
-  const w = window.open('', '_blank', 'width=900,height=1100')
-  if (!w) return
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const tm = (d: string | null) => (d ? `${jd(d)} ${new Date(d).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}` : '—')
   const checks = GASIN_CHECKS.map((g) => { const c = permit.checks[g.key]; return `<tr><td>${c?.ok ? '✔' : '✘'}</td><td>${esc(g.label)}${c?.value ? ` — ${esc(c.value)}` : ''}</td><td>${esc(c?.by ?? '')}</td></tr>` }).join('')
   const rows = logs.map((l) => `<tr><td>${esc(tm(l.at))}</td><td>${esc(GASIN_LOG_FA[l.kind])}</td><td>${l.pressure != null ? fa(l.pressure) : '—'}</td><td>${esc(l.location || '—')}</td><td>${esc(l.note)}</td><td>${esc(l.by)}</td></tr>`).join('')
-  w.document.write(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>Gas-in ${esc(sys.code)}</title>
+  openPrintDocument(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>Gas-in ${esc(sys.code)}</title>
   <style>body{font-family:Vazirmatn,Tahoma,sans-serif;margin:28px;color:#0f172a}h1{font-size:19px;margin:0}h2{font-size:13px;color:#475569;margin:4px 0 16px}h3{font-size:14px;margin:18px 0 6px}
   table{width:100%;border-collapse:collapse;font-size:12px}td,th{border:1px solid #cbd5e1;padding:6px;text-align:right}th{background:#f1f5f9}</style></head><body>
   <h1>مجوز و گزارش عملیات تزریق گاز</h1><h2>${esc(projectName)} — ${esc(sys.code)} ${esc(sys.name)}</h2>
@@ -690,9 +686,7 @@ function printGasin(sys: PssrSystem, permit: GasinPermit, logs: GasinLog[], proj
   <tr><th>صادرکننده</th><td>${esc(permit.approvedBy ?? '—')} · ${esc(tm(permit.approvedAt))}</td><th>فشار نهایی</th><td>${permit.finalPressure != null ? fa(permit.finalPressure) + ' bar' : '—'}</td></tr>
   <tr><th>شروع</th><td>${esc(tm(permit.startedAt))}</td><th>پایان</th><td>${esc(tm(permit.completedAt))}</td></tr></table>
   <h3>چک‌لیست روز تزریق</h3><table><tr><th></th><th>بند</th><th>تأییدکننده</th></tr>${checks}</table>
-  <h3>رویدادها</h3><table><tr><th>زمان</th><th>رویداد</th><th>فشار (bar)</th><th>محل</th><th>شرح</th><th>ثبت‌کننده</th></tr>${rows}</table>
-  <script>window.onload=()=>window.print()</script></body></html>`)
-  w.document.close()
+  <h3>رویدادها</h3><table><tr><th>زمان</th><th>رویداد</th><th>فشار (bar)</th><th>محل</th><th>شرح</th><th>ثبت‌کننده</th></tr>${rows}</table></body></html>`, { print: true })
 }
 
 // ── advisories from other modules ────────────────────────────────────────────

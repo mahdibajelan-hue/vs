@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Anchor, BadgeCheck, Ban, BookOpen, ExternalLink, FileArchive, FileSignature, Fingerprint, FolderArchive, Link2, Loader2, PackageCheck, RefreshCw, Scale, ScanSearch, ScrollText, Search, ShieldAlert, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { openPrintDocument } from '../../lib/printWindow'
 import { formatJalaliFa } from '../../lib/jalali'
 import { alertSet, dossier, proxyClaim, proxyState, sealedPdf, AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, EVENT_FA, anchor, anchorCheck, anchorSet, doubts, chainCheck, document as loadDoc, evidence, list, revoke, setAuthority, setEnrollment, shortHash, verifyUrl,
   type DocDetail, type DocStatus, type ListRow } from '../../lib/esign'
@@ -332,8 +333,6 @@ ${d.events.map((e) => rows([e.id, when(e.at), EVENT_FA[e.kind] ?? e.kind, e.acto
 <h2>تمامیت کل زنجیرهٔ سوابق</h2><div class="${chain?.ok ? 'ok' : 'bad'}">${chain?.ok ? `سالم — ${esc(chain?.checked)} رویداد` : 'ناسالم'}</div><div class="m">head ${esc(chain?.head ?? '')}</div>
 <h2>مُهر سامانه</h2>${seal ? `<table><tr><th>الگوریتم</th><td>${esc(seal.alg)}</td></tr><tr><th>کلید عمومی</th><td class="m">${esc(seal.public_key)}</td></tr><tr><th>امضای بسته</th><td class="m">${esc(seal.signature)}</td></tr></table>
 <p class="note">فایل JSON همین بسته در صفحهٔ راستی‌آزمایی (بخش «بررسی بستهٔ اثبات امضا») یا با هر ابزار Ed25519 روی JSON کانونی (کلیدهای مرتب، بی‌فاصله) قابل بررسی است.</p>` : '<p class="note">کلید مُهر سامانه (ESIGN_SEAL_KEY) روی سرور تنظیم نشده است؛ بسته بدون مُهر صادر شد.</p>'}
-<p class="note">این گزارش آنچه سامانهٔ فرین ثبت کرده است را نشان می‌دهد: هر امضا پس از رضایت صریح امضاکننده به هش همان نسخه، با مرحلهٔ دوم احراز هویت (در صورت فعال بودن) و به ترتیب گردش کار ثبت شده و سوابق به‌صورت زنجیرهٔ هش، بدون امکان ویرایش یا حذف از راه سامانه، نگهداری می‌شوند. این گزارش جایگزین گواهی «امضای الکترونیکی مطمئن» صادرشده توسط مراکز صدور گواهی مجاز نیست.</p>
-<script>window.onload=()=>setTimeout(()=>print(),300)</script></body></html>`
-  const w = window.open('', '_blank')
-  if (w) { w.document.write(html); w.document.close() }
+<p class="note">این گزارش آنچه سامانهٔ فرین ثبت کرده است را نشان می‌دهد: هر امضا پس از رضایت صریح امضاکننده به هش همان نسخه، با مرحلهٔ دوم احراز هویت (در صورت فعال بودن) و به ترتیب گردش کار ثبت شده و سوابق به‌صورت زنجیرهٔ هش، بدون امکان ویرایش یا حذف از راه سامانه، نگهداری می‌شوند. این گزارش جایگزین گواهی «امضای الکترونیکی مطمئن» صادرشده توسط مراکز صدور گواهی مجاز نیست.</p></body></html>`
+  openPrintDocument(html, { print: true })
 }

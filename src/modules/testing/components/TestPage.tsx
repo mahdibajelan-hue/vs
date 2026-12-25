@@ -13,6 +13,7 @@ import { LOC_UI, PvChart, SectionHydraulic, TimeChart } from './HtCharts'
 import { elevAt } from '../lib/htCore'
 import { PSI_PER_BAR } from '../lib/igs'
 import { fa } from '../../../lib/faNum'
+import { openPrintDocument } from '../../../lib/printWindow'
 
 const jd = (d: string | null | undefined) => (d ? formatJalali(d.slice(0, 10)) : '—')
 const tm = (d: string) => new Date(d).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })
@@ -170,8 +171,6 @@ function Hold({ label, need, h, allowed }: { label: string; need: number; h: Ret
 }
 
 function printCert(kind: TargetKind, t: HtSection | HtPack, readings: HtReading[], s: { strengthHoldH: number; leakHoldH: number; allowedDropBar: number }, projectName: string) {
-  const w = window.open('', '_blank', 'width=900,height=1100')
-  if (!w) return
   const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const sec = kind === 'section' ? (t as HtSection) : null, pack = kind === 'pack' ? (t as HtPack) : null
   const st = evaluateHold(readings, 'strength', s.strengthHoldH, s.allowedDropBar), lk = evaluateHold(readings, 'leak', s.leakHoldH, s.allowedDropBar)
@@ -181,7 +180,7 @@ function printCert(kind: TargetKind, t: HtSection | HtPack, readings: HtReading[
        <tr><th>فشار آزمون نقطهٔ بالا / پایین</th><td>${sec.pHigh.toFixed(1)} / ${sec.pLow.toFixed(1)} bar (${sec.hoopLowPct.toFixed(1)}% SMYS)</td></tr>
        <tr><th>فشار روی سر آزمون</th><td>${sec.pHead.toFixed(1)} bar در کیلومتر ${sec.headKm.toFixed(3)}</td></tr>`
     : `<tr><th>${pack!.category === 'pretest' ? 'پیش‌تست قطعهٔ عبوری' : 'بستهٔ آزمون'}</th><td>${esc(pack!.code)} — ${esc(pack!.title)} (${esc(pack!.category === 'pretest' ? (CROSSING_FA[pack!.crossing] ?? '') + (pack!.km != null ? ' · km ' + pack!.km : '') : pack!.station)})</td></tr><tr><th>فشار طراحی / آزمون</th><td>${pack!.designPressureBar} / ${pack!.testPressureBar} bar</td></tr>`
-  w.document.write(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>Hydrotest ${esc(sec?.code ?? pack!.code)}</title>
+  openPrintDocument(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>Hydrotest ${esc(sec?.code ?? pack!.code)}</title>
   <style>body{font-family:Vazirmatn,Tahoma,sans-serif;margin:32px;color:#0f172a}h1{font-size:19px;margin:0}h2{font-size:13px;color:#475569;margin:4px 0 16px}table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}td,th{border:1px solid #cbd5e1;padding:7px;text-align:right}th{background:#f1f5f9;width:34%}.box{border:2px solid #0f172a;padding:20px;border-radius:8px}</style></head><body><div class="box">
   <h1>گواهی آزمون هیدرواستاتیک</h1><h2>${esc(projectName)}</h2><table>${rows}
   <tr><th>آزمون مقاومت</th><td>${st.hours.toFixed(1)} ساعت · افت ${st.drop.toFixed(2)} bar</td></tr>
@@ -189,6 +188,5 @@ function printCert(kind: TargetKind, t: HtSection | HtPack, readings: HtReading[
   <tr><th>تعداد قرائت</th><td>${readings.length}</td></tr></table>
   <p style="font-size:13px;line-height:2">آزمون فوق طبق مشخصات پروژه انجام و پذیرفته شد.</p>
   <table><tr><th>پیمانکار</th><td></td></tr><tr><th>مشاور / ناظر</th><td></td></tr><tr><th>کارفرما</th><td></td></tr></table>
-  </div><script>window.onload=()=>window.print()</script></body></html>`)
-  w.document.close()
+  </div></body></html>`, { print: true })
 }
