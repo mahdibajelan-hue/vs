@@ -1,7 +1,8 @@
+import { PARTY_CSS, partyHeadHtml, partyWordHtml, type PaperParty } from '../../../lib/partyHead'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { openPrintDocument } from '../../../lib/printWindow'
 import { MODE, MTYPE, P_ROLE, R_STATUS, SIGN, effStatus } from './labels'
-import { LH_ADDRESS, LOGO_URL, footHtml, headHtml } from '../lib/letterhead'
+import { LH_ADDRESS, LOGO_URL, footHtml, headHtml, qrSvg } from '../lib/letterhead'
 import { downloadWord, paperPdfBlob, paperShell } from '../lib/paperShell'
 import type { DirPerson, MPerson, MRes, MTopic, Minutes, MnSettings, PaperText, Proj } from './useMinutesStore'
 import { verifyUrl, type MarkOf } from '../../../lib/esign'
@@ -21,6 +22,8 @@ export interface PaperInput {
   signatures?: Record<string, string>
   /** the document's code in the trust center: the QR code then opens its public verification */
   verifyCode?: MarkOf | null
+  /** a meeting about one project is signed by all its parties: their logos stand at the top in place of the company's letterhead */
+  parties?: PaperParty[]
 }
 /** `manual`: a copy for signing by hand — no electronic signatures, empty signature cells for everyone */
 export interface PaperOpts { word?: boolean; manual?: boolean; /** flat parts (letterhead, body, footer, band) that paperPdfBlob lays out page by page */ pdf?: boolean }
@@ -64,11 +67,11 @@ export function minutesHtml(x: PaperInput, opts: PaperOpts = {}): string {
   const time = m.starts_at ? `${t5(m.starts_at)}${m.ends_at ? ` تا ${t5(m.ends_at)}` : ''}` : ''
 
   // the letterhead of «فرم صورتجلسه»: logo and names, number / date / attachment with the tracking code, the hairline
-  const header = headHtml({
-    logo, company: P.company_fa, project: P.project_fa, qr: opts.word ? undefined : x.verifyCode ? verifyUrl(x.verifyCode.code, x.verifyCode) : `${location.origin}/meetings?code=${m.code}`,
-    meta: [['شماره', `${fa(m.code)}${m.version > 1 ? ` (نسخهٔ ${fa(m.version)})` : ''}`], ['تاریخ', formatJalaliFa(m.held_on)], ['پیوست', hasAttach ? 'دارد' : 'ندارد'], ...(x.verifyCode && !opts.word ? [['اعتبار', x.verifyCode.code], ['کد کنترل', x.verifyCode.check]] as [string, string][] : [])],
-  })
-  const footer = footHtml(P.address || LH_ADDRESS, `صورتجلسهٔ ${fa(m.code)}`)
+  const shared = !!x.parties?.length
+  const qr = opts.word ? undefined : x.verifyCode ? verifyUrl(x.verifyCode.code, x.verifyCode) : `${location.origin}/meetings?code=${m.code}`
+  const meta: [string, string][] = [['شماره', `${fa(m.code)}${m.version > 1 ? ` (نسخهٔ ${fa(m.version)})` : ''}`], ['تاریخ', formatJalaliFa(m.held_on)], ['پیوست', hasAttach ? 'دارد' : 'ندارد'], ...(x.verifyCode && !opts.word ? [['اعتبار', x.verifyCode.code], ['کد کنترل', x.verifyCode.check]] as [string, string][] : [])]
+  const header = shared && opts.word ? partyWordHtml({ parties: x.parties!, project: x.projects[0]?.name ?? P.project_fa, meta }) : shared ? partyHeadHtml({ parties: x.parties!, project: x.projects[0]?.name ?? P.project_fa, meta, qr: qr && qrSvg(qr) }) : headHtml({ logo, company: P.company_fa, project: P.project_fa, qr, meta })
+  const footer = footHtml(shared ? 'تهیه‌شده در سامانهٔ فرین' : P.address || LH_ADDRESS, `صورتجلسهٔ ${fa(m.code)}`)
   const body = `
     ${final || opts.manual ? '' : '<div class="draft">پیش‌نویس</div>'}
     <div class="title-row">
@@ -115,7 +118,7 @@ export function minutesHtml(x: PaperInput, opts: PaperOpts = {}): string {
 
   return paperShell({
     title: opts.word || opts.pdf ? m.code : `${m.code} — ${m.title}`, header, body, footer, mode: opts.word ? 'word' : opts.pdf ? 'pdf' : 'print',
-    css: opts.manual ? '\n  .mt.sign td { height: 15mm; }' : '',
+    css: (shared && !opts.word ? `${PARTY_CSS} .title-row { justify-content: space-between; }` : '') + (opts.manual ? '\n  .mt.sign td { height: 15mm; }' : ''),
   })
 }
 

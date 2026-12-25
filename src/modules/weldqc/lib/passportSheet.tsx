@@ -1,3 +1,4 @@
+import { partySlot } from '../../../lib/partyHead'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QRCodeSVG } from 'qrcode.react'
 import type { Defect, Evaluation, Film, Repair, Vt, Wps } from '../repo'
@@ -17,7 +18,7 @@ const dash = (v: unknown) => (v == null || v === '' ? '—' : esc(v))
 export const passportCode = (projectCode: string, w: { sec: string; weld: string }) => `RASTA|WJ|${projectCode}|${w.sec}|${w.weld}`
 
 export interface SheetInput {
-  row: WeldQc; projectName: string; projectCode: string; ends: Ends | undefined; wps: Wps | undefined
+  row: WeldQc; projectName: string; projectId: string | null; projectCode: string; ends: Ends | undefined; wps: Wps | undefined
   films: Film[]; defects: Defect[]; evals: Evaluation[]; repairs: Repair[]; vts: Vt[]; nameOf: (k: string) => string; hydro: string
 }
 
@@ -35,7 +36,7 @@ export function passportHtml(x: SheetInput): string {
   const coat = r.coatings.filter((c) => !c.removed)
   const status = j?.closed ? vfa(j.finalStatus) : 'پرونده باز است'
   const body = `
-<header class="top">
+${partySlot(x.projectId)}<header class="top">
   <div class="qr">${qr}<small>${esc(passportCode(x.projectCode, w))}</small></div>
   <div class="ttl"><small>${esc(x.projectName)}</small><h1>شناسنامهٔ سرجوش</h1><b>WELD PASSPORT</b></div>
   <div class="id"><span>مقطع / سرجوش</span><strong dir="ltr">${esc(weldLabel(w))}</strong><em class="${j?.closed ? (j.finalStatus === 'cut_out' ? 'bad' : 'ok') : ''}">${status}</em></div>

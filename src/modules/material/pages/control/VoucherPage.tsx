@@ -1,3 +1,4 @@
+import { usePaperParties } from '../../../../lib/paperParties'
 import { LightCorner, lightHtml } from '../../../../components/common/DocMark'
 import { useMemo, useState } from 'react'
 import { ArrowLeftRight, CheckCircle2, Circle, ClipboardSignature, Flame, PackageMinus, Plus, Printer, Recycle, Scale, Trash2, Undo2, XCircle } from 'lucide-react'
@@ -241,6 +242,7 @@ function VoucherSheet({ id, model: m, onClose }: { id: string; model: MaterialMo
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const take = useTakeable(m)
+  const parties = usePaperParties(r?.masterProjectId ?? '')
   if (!r) return null
   const byId = new Map(m.materials.map((x) => [x.id, x]))
   const who = (u: string | null) => (u ? cs.people.get(u) ?? 'کاربر' : '—')
@@ -255,7 +257,7 @@ function VoucherSheet({ id, model: m, onClose }: { id: string; model: MaterialMo
     setBusy(false)
     if (res) onClose()
   }
-  const print = () => printPaper(voucherHtml({ r, lines, signers, byId, people: cs.people, project: project?.officialName ?? '', contractor: orgs.find((o) => o.id === r.contractorOrgId)?.name ?? '' }), r.status === 'issued' ? lightHtml('mtl_requisitions', r.id) : undefined)
+  const print = () => printPaper(voucherHtml({ r, lines, signers, byId, people: cs.people, project: project?.officialName ?? '', parties, contractor: orgs.find((o) => o.id === r.contractorOrgId)?.name ?? '' }), r.status === 'issued' ? lightHtml('mtl_requisitions', r.id) : undefined)
   const info: [string, string][] = ([
     ['نوع عملیات', VOUCHER_OP_LABEL_FA[r.operation]],
     ...(r.operation === 'transfer' ? [['از انبار / محل', r.fromLoc], ['به انبار / محل', r.toLoc]] : r.operation === 'return' ? [['برگشت از', r.facility], ['به انبار', r.toLoc]] : [['محل مصرف', r.facility], ['از انبار', r.fromLoc]]),

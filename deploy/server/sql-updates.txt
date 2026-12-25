@@ -165,3 +165,4 @@ supabase/correspondence/002_material_letters.sql
 supabase/correspondence/003_all_letters.sql
 supabase/material/023_order_track.sql
 supabase/material/024_store_care.sql
+supabase/correspondence/004_transmittals.sql

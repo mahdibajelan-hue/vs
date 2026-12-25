@@ -1,3 +1,4 @@
+import { minutesParties } from './minutesParties'
 import { useEffect, useMemo, useState } from 'react'
 import { Archive, BarChart3, Check, ClipboardCheck, Copy, Eye, FileLock2, FilePlus2, FileText, Filter, Gavel, Hourglass, LayoutDashboard, ListChecks, Loader2, Printer, Search, Settings2, Trash2, Users } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
@@ -149,7 +150,7 @@ function MinutesList({ rows, onOpen, onEdit, empty }: { rows: Minutes[]; onOpen:
   const paperOf = async (m: Minutes) => {
     const [d, sg] = await Promise.all([st.loadDetail(m.id), supabase.rpc('ofc_mn_signatures', { p_minutes: m.id })])
     const signatures = Object.fromEntries(((sg.data ?? []) as { user_id: string; image: string }[]).map((x) => [x.user_id, x.image]))
-    return { m, projects: st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => st.projectNames[x.project_id]).filter(Boolean), people: st.people.filter((p) => p.minutes_id === m.id), topics: d.topics, res: st.res.filter((r) => r.minutes_id === m.id), dir: st.directory, settings: st.settings, logoUrl: null, signatures }
+    return { m, projects: st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => st.projectNames[x.project_id]).filter(Boolean), people: st.people.filter((p) => p.minutes_id === m.id), topics: d.topics, res: st.res.filter((r) => r.minutes_id === m.id), dir: st.directory, settings: st.settings, logoUrl: null, signatures, parties: await minutesParties(st.mProjects, m.id) }
   }
   const draftOf = async (m: Minutes): Promise<Draft> => {
     const d = await st.loadDetail(m.id)

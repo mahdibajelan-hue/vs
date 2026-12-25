@@ -1,3 +1,4 @@
+import { PartyStrip } from '../../../components/common/PartyStrip'
 import { Fragment, useMemo, useState } from 'react'
 import { jalaliFileDate } from '../../../lib/jalali'
 import { ChevronLeft, ChevronRight, Download, Printer } from 'lucide-react'
@@ -55,7 +56,7 @@ export function StatementPage({ projectId }: { projectId: string }) {
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6 }}><button className="im-btn im-btn-sm" onClick={() => void excel()}><Download size={13} /> اکسل</button><button className="im-btn im-btn-sm" onClick={() => window.print()}><Printer size={13} /> چاپ</button></span>
       </div>
       <div className="mt-printable" style={{ display: 'grid', gap: 12 }}>
-        <div className="mt-print-head"><div><h2>صورت‌وضعیت کارکرد (پیش‌نویس از گزارش‌های روزانه)</h2><p>{project?.officialName} — {period.label}</p></div><p>تاریخ تهیه: {jalaliText(m.today)}</p></div>
+        <PartyStrip projectId={projectId} /><div className="mt-print-head"><div><h2>صورت‌وضعیت کارکرد (پیش‌نویس از گزارش‌های روزانه)</h2><p>{project?.officialName} — {period.label}</p></div><p>تاریخ تهیه: {jalaliText(m.today)}</p></div>
         <div className="fn-kpis">
           <KpiCard i={0} label="مبلغ کارکرد تأییدشدهٔ دوره" value={money(st.grand.periodAmt)} sub="ریال" tone="good" />
           <KpiCard i={1} label="مبلغ تجمعی تا پایان دوره" value={money(st.grand.cumAmt)} sub={contractAll > 0 ? `${pct(st.grand.cumAmt / contractAll, 1)} از ارزش پیمان` : 'ریال'} />

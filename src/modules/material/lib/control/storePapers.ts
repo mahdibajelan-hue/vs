@@ -7,10 +7,11 @@ import { code128Widths } from '../../../missions/lib/barcode'
 import { block, esc, fa, facts, paper } from './formPapers'
 import { MRS_ROLES, MRS_ROLE_LABEL_FA, soundLine, type MrsSignature } from './mrs'
 import { COUNT_PARTY_FA, COUNT_SCOPE_FA, COUNT_STATUS_FA, diffOf, type CountLine, type StoreCount } from './counts'
+import type { PaperParty } from '../../../../lib/partyHead'
 import { labelCode, type KitRow } from './storage'
 import { INSPECTION_STATUS_LABEL_FA, REQUISITION_STATUS_LABEL_FA, SIGNER_ROLES, SIGNER_ROLE_LABEL_FA, VOUCHER_OP_TITLE_FA, WAREHOUSE_LINE_CONDITION_LABEL_FA, type Material, type Requisition, type RequisitionLine, type RequisitionSigner, type WarehouseLine, type WarehouseReceipt } from '../../types'
 
-/** The papers of the store on the company letterhead: receipt and MRS, vouchers, the gathering list, the count, and the labels of the goods. */
+/** The papers of the store with the three parties at the top (partyHead.ts); working sheets carry only the project: receipt and MRS, vouchers, the gathering list, the count, and the labels of the goods. */
 type Mats = Map<string, Material>
 const stamp = (iso: string | null | undefined) => (iso ? tehranDateTime(iso) : '')
 const fmt = (iso: string) => stamp(iso).split('،')[0]
@@ -30,7 +31,7 @@ const draft = (on: boolean, t: string) => (on ? `<div class="draft">${esc(t)}</d
 /** the mark arrives a moment after the paper opens */
 export const printPaper = (html: string, mark?: Promise<string>) => openPrintDocument(html, { print: true, delay: 700, mark })
 
-export function voucherHtml(a: { r: Requisition; lines: RequisitionLine[]; signers: RequisitionSigner[]; byId: Mats; people: Map<string, string>; project: string; contractor: string }): string {
+export function voucherHtml(a: { r: Requisition; lines: RequisitionLine[]; signers: RequisitionSigner[]; byId: Mats; people: Map<string, string>; project: string; parties: PaperParty[]; contractor: string }): string {
   const { r } = a, issued = r.status === 'issued', takes = r.operation === 'issue' || r.operation === 'consume'
   const info: [string, string][] = ([
     ...(r.operation === 'transfer' ? [['از انبار', r.fromLoc], ['به انبار', r.toLoc]] : r.operation === 'return' ? [['برگشت از', r.facility], ['به انبار', r.toLoc]] : [['از انبار', r.fromLoc], ['محل مصرف', r.facility]]),
@@ -38,7 +39,7 @@ export function voucherHtml(a: { r: Requisition; lines: RequisitionLine[]; signe
     ...(r.operation === 'adjust' ? [['جهت تعدیل', r.adjustSign === 1 ? 'افزایش موجودی' : 'کاهش موجودی']] : []), ['علت', r.reason], ['هدف مصرف', r.purpose], ['وضعیت', REQUISITION_STATUS_LABEL_FA[r.status]], ['توضیح', r.notes],
   ] as [string, string][]).filter(([, v]) => v)
   return paper({
-    title: VOUCHER_OP_TITLE_FA[r.operation], no: r.number, date: r.requestDate, project: a.project, css: CSS,
+    title: VOUCHER_OP_TITLE_FA[r.operation], no: r.number, date: r.requestDate, project: a.project, parties: a.parties, css: CSS,
     body: `${draft(!issued, r.status === 'awaiting_signatures' ? 'پیش از اجرا' : 'باطل')}<div class="blk">${facts(info)}</div>
       ${block('کالاها', table(['واحد', 'درخواست', issued ? 'اجراشده' : 'مقدار اجرا', 'شمارهٔ ذوب / سریال'], a.lines.map((l) => `${goods(a.byId.get(l.materialId))}<td class="c">${esc(a.byId.get(l.materialId)?.unit)}</td><td class="c">${fa(l.qtyRequested)}</td><td class="c">${issued ? `<b>${fa(l.qtyIssued)}</b>` : ''}</td><td class="c" dir="ltr">${esc(l.heatNo)}</td>`)))}
       ${signs([...SIGNER_ROLES.map((role): Sig => { const s = a.signers.find((x) => x.role === role); return { title: SIGNER_ROLE_LABEL_FA[role], name: s?.userId ? a.people.get(s.userId) : '', at: s?.signedAt, image: s?.signatureImage, rejected: s?.decision === 'rejected' } }), ...(takes ? [{ title: 'تحویل‌گیرنده', name: r.receiver, hand: true }] : [])])}
@@ -46,10 +47,10 @@ export function voucherHtml(a: { r: Requisition; lines: RequisitionLine[]; signe
   })
 }
 
-export function mrsHtml(a: { r: WarehouseReceipt; lines: WarehouseLine[]; signs: MrsSignature[]; byId: Mats; project: string; source: string }): string {
+export function mrsHtml(a: { r: WarehouseReceipt; lines: WarehouseLine[]; signs: MrsSignature[]; byId: Mats; project: string; parties: PaperParty[]; source: string }): string {
   const { r } = a
   return paper({
-    title: 'رسید و تأیید ورود کالا (MRS)', no: r.receiptNumber, date: r.receiptDate, project: a.project, css: CSS,
+    title: 'رسید و تأیید ورود کالا (MRS)', no: r.receiptNumber, date: r.receiptDate, project: a.project, parties: a.parties, css: CSS,
     body: `${draft(!r.mrsDate, 'امضا نشده')}<div class="blk">${facts([['انبار / محوطه', r.warehouseLocation], ['سفارش / محموله', a.source || '—'], ['تکمیل امضا', r.mrsDate ? fmt(r.mrsDate) : '—'], ['توضیح', r.notes || '—']])}</div>
       ${block('کالاها', table(['واحد', 'مقدار', 'ذوب / سریال', 'گواهی', 'وضعیت', 'بازرسی ورودی', 'سالم و پذیرفته'], a.lines.map((l) => { const x = a.byId.get(l.materialId); return `${goods(x, l.employerItemId ? '<span class="sub">کالای کارفرما؛ مشمول پرداخت به پیمانکار نیست</span>' : '')}<td class="c">${esc(x?.unit)}</td><td class="c">${fa(l.quantityReceived)}</td><td class="c" dir="ltr">${esc(l.heatNo)}</td><td class="c" dir="ltr">${esc(l.certNo)}</td><td class="c">${WAREHOUSE_LINE_CONDITION_LABEL_FA[l.condition]}</td><td class="c">${l.condition === 'ok' ? INSPECTION_STATUS_LABEL_FA[l.inspectionStatus] : '—'}</td><td class="c"><b>${soundLine(l) ? fa(l.quantityReceived) : '—'}</b></td>` })))}
       ${signs(MRS_ROLES.map((role) => { const s = a.signs.find((x) => x.role === role); return { title: MRS_ROLE_LABEL_FA[role], name: s?.userName, at: s?.signedAt, image: s?.image } }))}`,
@@ -65,11 +66,11 @@ export function kitHtml(a: { rows: KitRow[]; place: string; byId: Mats; project:
 }
 
 /** `blank`: the sheet taken to the shelves, without the book's quantities */
-export function countHtml(a: { c: StoreCount; lines: CountLine[]; byId: Mats; address: (materialId: string) => string; project: string; blank?: boolean }): string {
+export function countHtml(a: { c: StoreCount; lines: CountLine[]; byId: Mats; address: (materialId: string) => string; project: string; parties: PaperParty[]; blank?: boolean }): string {
   const { c } = a, closed = c.status === 'closed', off = a.lines.filter((l) => diffOf(l))
   const value = (l: CountLine) => { const x = a.byId.get(l.materialId); return diffOf(l) * (x?.unitPrice ?? 0) * (x?.fxRate || 1) }
   return paper({
-    title: a.blank ? 'برگهٔ شمارش انبار' : 'صورت‌جلسهٔ انبارگردانی', no: c.number, date: c.createdAt.slice(0, 10), project: a.project, css: CSS,
+    title: a.blank ? 'برگهٔ شمارش انبار' : 'صورت‌جلسهٔ انبارگردانی', no: c.number, date: c.createdAt.slice(0, 10), project: a.project, parties: a.blank ? undefined : a.parties, css: CSS,
     body: `${draft(!closed && !a.blank, COUNT_STATUS_FA[c.status])}<div class="blk">${facts([['انبار', c.store], ['شمارنده', COUNT_PARTY_FA[c.party]], ['دامنه', COUNT_SCOPE_FA[c.scope]], ['توضیح', c.note || '—']])}</div>
       ${a.blank ? block('اقلام', table(['نشانی', 'واحد', 'شمارش اول', 'شمارش دوم', 'توضیح'], a.lines.map((l) => `${goods(a.byId.get(l.materialId))}<td class="c" dir="ltr">${esc(a.address(l.materialId))}</td><td class="c">${esc(a.byId.get(l.materialId)?.unit)}</td><td></td><td></td><td></td>`))) + signs([{ title: 'شمارش‌کننده', hand: true }, { title: 'انباردار', hand: true }])
         : `${block('نتیجه', `<div class="txt">${fa(a.lines.length)} قلم شمرده شد؛ ${fa(a.lines.length - off.length)} قلم مطابق دفتر و ${fa(off.length)} قلم دارای اختلاف است. ارزش کسری ${fa(-off.reduce((s, l) => s + Math.min(0, value(l)), 0) / 1e6, 1)} و ارزش اضافه ${fa(off.reduce((s, l) => s + Math.max(0, value(l)), 0) / 1e6, 1)} میلیون ریال.</div>`)}
