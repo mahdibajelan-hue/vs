@@ -40,7 +40,7 @@ key=${key#Bearer }; key=${key#apikey }
 
 body=$(mktemp); trap 'rm -f "$body"' EXIT
 # the key goes in through standard input, so it does not show in the list of running programs
-try() { curl -s -m 60 -o "$body" -w '%{http_code}' -K - <<C || true
+try() { curl -s -m 60 -o "$body" -w '%{http_code}' -K - <<C || echo "$?" > "$body"
 url = "$1/chat/completions"
 header = "Authorization: $2 $key"
 header = "Content-Type: application/json"
@@ -59,7 +59,11 @@ else
 fi
 if [ -z "$found" ]; then
   case "$code" in
-    000) why="the server cannot reach this address" ;; 401|403) why="the key was not accepted" ;; 402) why="no credit - charge the service" ;; 404) why="the address or the model name is not right" ;; 429) why="too many requests or no credit" ;; *) why="the service gave an error" ;;
+    000) h=$(printf '%s' "$base" | cut -d/ -f3 | cut -d: -f1)
+         case "$(head -c 3 "$body")" in
+           6) why="the name $h has no address yet (DNS record missing or not spread)" ;; 7) why="$h refused the connection" ;; 28) why="$h did not answer in time" ;;
+           35|51|58|60) why="the security certificate (HTTPS) of $h is not ready or not right" ;; *) why="the server cannot reach $h (curl error $(head -c 3 "$body"))" ;;
+         esac; : > "$body" ;; 401|403) why="the key was not accepted" ;; 402) why="no credit - charge the service" ;; 404) why="the address or the model name is not right" ;; 429) why="too many requests or no credit" ;; *) why="the service gave an error" ;;
   esac
   printf '%s\n' "$(head -c 400 "$body" | tr -d '\n' | sed "s/$(printf '%s' "$key" | sed 's/[][\.*^$/]/\\&/g')/…/g")"
   die "It did not answer ($code): $why. Nothing was changed."
