@@ -4,6 +4,7 @@ import { KIND_META as M, type ActionDef, type InboxItem, type InboxKind, type Ki
 import { todayTehran } from '../../../lib/today'
 
 const CODES: Record<string, string> = {
+  quantities_in_voucher: 'مقدار تحویل و نام تحویل‌گیرنده را باید خود انباردار بنویسد: کنترل متریال ← انبار و مصرف ← حواله انبار',
   not_allowed: 'نقش شما اجازهٔ این کار را ندارد', not_authorized_for_step: 'این مرحله برای نقش شما نیست', self_approval_forbidden: 'ثبت‌کنندهٔ درخواست نمی‌تواند خودش آن را تأیید کند', separation_of_duties: 'ثبت‌کننده نمی‌تواند خودش تأیید کند',
   note_required: 'برای رد یا بازگرداندن، ثبت علت لازم است', reason_required: 'برای رد یا بازگرداندن، ثبت علت لازم است', resolution_required: 'برای این تصمیم، شرح تعیین تکلیف لازم است', reference_required: 'شمارهٔ نامه یا مرجع تأیید لازم است',
   not_pending: 'این مورد دیگر در انتظار تصمیم نیست (شخص دیگری تصمیم گرفته است)', step_not_active: 'این مرحله دیگر فعال نیست', step_outdated: 'این مرحله قدیمی شده است', bad_state: 'وضعیت فعلی اجازهٔ این کار را نمی‌دهد',
