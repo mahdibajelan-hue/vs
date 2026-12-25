@@ -22,7 +22,7 @@ export interface ModuleGuide {
 
 export type GuideKey =
   | 'pipepulse' | 'engineering' | 'basicdesign' | 'finance' | 'lifecycle' | 'supervision' | 'missions' | 'competency' | 'admin'
-  | 'projectdashboard' | 'healthcenter' | 'stakeholders' | 'landacq' | 'estimator' | 'material' | 'radar' | 'scheduling'
+  | 'projectdashboard' | 'healthcenter' | 'stakeholders' | 'landacq' | 'estimator' | 'material' | 'correspondence' | 'radar' | 'scheduling'
 
 export const MODULE_GUIDES: Record<GuideKey, ModuleGuide> = {
   // the scheduling module's guide and the glossary behind its «؟» buttons, from the module's own text
@@ -649,6 +649,33 @@ export const MODULE_GUIDES: Record<GuideKey, ModuleGuide> = {
       {
         title: 'نکته',
         items: ['هر نسخهٔ ذخیره‌شده ثابت می‌ماند و می‌توان آن را با نسخه‌های بعدی مقایسه کرد.'],
+      },
+    ],
+  },
+
+  correspondence: {
+    title: 'مکاتبات',
+    summary: 'نامه‌های صادره و وارده همهٔ بخش‌های پروژه در این ماژول شماره می‌خورند، امضا، ارجاع و بایگانی می‌شوند. هر کس فقط نامه‌هایی را می‌بیند که به او مربوط است.',
+    sections: [
+      {
+        title: 'شروع کار',
+        steps: true,
+        items: [
+          'مدیر سامانه در «تنظیمات ← افراد مجاز» مشخص می‌کند چه کسانی نامه‌های پروژه را ببینند، بنویسند یا امضا کنند. تا امضاکننده تعیین نشود، هیچ نامه‌ای صادر نمی‌شود.',
+          'در «تنظیمات ← الگوها» سربرگ، رنگ، متن آغاز و پایان و رونوشت ثابت را تنظیم کنید.',
+          'با «نامهٔ جدید» نامه را بنویسید و برای امضا بفرستید. شماره و تاریخ هنگام امضا خودکار درج می‌شود.',
+          'اسکن نامهٔ دریافتی را با «ثبت وارده» ثبت و سپس ارجاع کنید.',
+        ],
+      },
+      {
+        title: 'نکته‌ها',
+        items: [
+          'نامه‌هایی که منتظر اقدام شما هستند در زبانهٔ «نامه‌ها»ی کارتابل، جدا از اعلان‌ها، می‌آیند.',
+          'نامهٔ صادرشده ویرایش یا حذف نمی‌شود؛ در صورت اشتباه، با ذکر علت باطل می‌شود.',
+          'با اسکن کد QR نامه، هر گیرنده‌ای اصالت آن را بررسی می‌کند.',
+          'اگر نامه با نامهٔ پوششی در پرگار ابلاغ شد، شماره و تاریخ آن را با دکمهٔ «نامهٔ پوششی» ثبت کنید.',
+          'نامه‌های کنترل متریال هم شمارهٔ خود را از همین‌جا می‌گیرند و خودکار بایگانی می‌شوند.',
+        ],
       },
     ],
   },

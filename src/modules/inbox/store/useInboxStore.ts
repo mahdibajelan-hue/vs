@@ -21,15 +21,16 @@ const jal = (t: string) => t
   .replace(/(?<![\w\-/.])(\d{5,})(?![\w\-/.])(?:\s(IRR|USD|EUR)\b)?/g, (_m, n: string, cur?: string) => `${Number(n).toLocaleString('fa-IR')}${cur ? ' ' + CUR_FA[cur] : ''}`)
 const fromRow = (r: Row): InboxItem => ({ key: String(r.key), source: r.source as InboxItem['source'], kind: r.kind as InboxItem['kind'], projectId: (r.project_id as string) ?? null, projectName: String(r.project_name ?? ''), title: jal(String(r.title ?? '')), sub: jal(String(r.sub ?? '')), due: (r.due as string) ?? null, since: String(r.since ?? ''), urgent: !!r.urgent, refId: String(r.ref_id), extra: (r.extra as Record<string, unknown>) ?? {} })
 
+export type InboxTab = 'inbox' | 'letters' | 'notes'
 interface InboxState {
   items: InboxItem[]
   loading: boolean
   loadedOnce: boolean
   error: string | null
   open: boolean
-  /** which part of the overlay is shown: the work list or the system notifications */
-  tab: 'inbox' | 'notes'
-  setTab: (t: 'inbox' | 'notes') => void
+  /** which part of the overlay is shown: the work list, the letters or the system notifications */
+  tab: InboxTab
+  setTab: (t: InboxTab) => void
   selected: string | null
   filter: InboxFilter
   /** key → epoch ms until which the item is hidden («بعداً یادآوری کن») */
@@ -38,7 +39,7 @@ interface InboxState {
   /** refresh unless the list is younger than a minute: every module header asks on mount, so moving between modules does not re-read it */
   refreshIfStale: () => Promise<void>
   lastAt: number
-  setOpen: (open: boolean, select?: string | null, tab?: 'inbox' | 'notes') => void
+  setOpen: (open: boolean, select?: string | null, tab?: InboxTab) => void
   select: (key: string | null) => void
   setFilter: (p: Partial<InboxFilter>) => void
   snooze: (key: string, hours: number) => void

@@ -24,6 +24,7 @@ export const MODULE_CATALOG: { key: ModuleKey | 'radar'; fa: string; en: string;
   { key: 'risk', fa: 'مدیریت ریسک', en: 'Risk Management', words: 'ریسک خطر کنترل KRI' },
   { key: 'change', fa: 'مدیریت تغییرات', en: 'Change Management', words: 'تغییر درخواست تغییر CR' },
   { key: 'finance', fa: 'کنترل قراردادها و مالی', en: 'Finance Control', words: 'مالی قرارداد صورت‌وضعیت پرداخت ضمانت‌نامه بودجه' },
+  { key: 'correspondence', fa: 'مکاتبات', en: 'Correspondence', words: 'نامه مکاتبه مکاتبات صادره وارده ارجاع شماره نامه بایگانی دبیرخانه اتوماسیون پرگار سربرگ' },
   { key: 'material', fa: 'کنترل و تأمین کالا', en: 'Material Control', words: 'متریال کالا انبار حواله MTO سفارش بسته' },
   { key: 'execution', fa: 'مدیریت اجرا', en: 'Execution', words: 'اجرا گزارش روزانه کارکرد فهرست بها نیروی انسانی ماشین‌آلات' },
   { key: 'basicdesign', fa: 'مدیریت طراحی پایه', en: 'Basic Design Management', words: 'طراحی پایه بیسیک AFD مهر تأیید مدرک فهرست مدارک پیشرفت وزن صورت وضعیت' },

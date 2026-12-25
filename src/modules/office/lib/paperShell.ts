@@ -5,7 +5,7 @@ import { LH_CSS, bandHtml } from './letterhead'
  * continue with their header and rows are never split. The same paper is printed, saved for Word, or made into a PDF
  * file. Used by the minutes and by the letters of material control.
  */
-export interface PaperParts { title: string; header: string; body: string; footer: string; /** rules of this paper only */ css?: string; /** «pdf»: flat parts that paperPdfBlob lays out page by page */ mode?: 'print' | 'word' | 'pdf' }
+export interface PaperParts { title: string; header: string; body: string; footer: string; /** rules of this paper only */ css?: string; /** the words down the edge band, when not the company's own */ band?: string; /** «pdf»: flat parts that paperPdfBlob lays out page by page */ mode?: 'print' | 'word' | 'pdf' }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
@@ -57,10 +57,10 @@ export function paperShell(p: PaperParts): string {
   body { background: #fff !important; width: 794px; } .draft { display: none; }
   #pg-hd { padding-top: 11mm; } #pg-ft { padding-bottom: 8mm; } #pg-bd { padding-top: .5mm; padding-bottom: 1mm; }
   #pg-band { position: relative; width: 794px; height: 1123px; } #pg-band .lh-band { position: absolute; }</style></head>
-<body><div id="pg-hd" class="wrap">${p.header}</div><div id="pg-bd" class="wrap">${p.body}</div><div id="pg-ft" class="wrap">${p.footer}</div><div id="pg-band">${bandHtml()}</div></body></html>`
+<body><div id="pg-hd" class="wrap">${p.header}</div><div id="pg-bd" class="wrap">${p.body}</div><div id="pg-ft" class="wrap">${p.footer}</div><div id="pg-band">${bandHtml(p.band)}</div></body></html>`
   }
   return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${esc(p.title)}</title><style>${css}</style></head>
-<body>${bandHtml()}<table class="page"><thead><tr><td><div class="wrap hd">${p.header}</div></td></tr></thead><tfoot><tr><td><div class="wrap ft">${p.footer}</div></td></tr></tfoot><tbody><tr><td><div class="wrap">${p.body}</div></td></tr></tbody></table></body></html>`
+<body>${bandHtml(p.band)}<table class="page"><thead><tr><td><div class="wrap hd">${p.header}</div></td></tr></thead><tfoot><tr><td><div class="wrap ft">${p.footer}</div></td></tr></tfoot><tbody><tr><td><div class="wrap">${p.body}</div></td></tr></tbody></table></body></html>`
 }
 
 /** a .doc file that Word opens with the same layout */

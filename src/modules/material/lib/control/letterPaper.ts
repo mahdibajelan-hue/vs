@@ -8,6 +8,7 @@ export type LetterDraft = Pick<MtlLetter, 'kind' | 'status' | 'letterNo' | 'lett
 const COMPANY = 'شرکت مهندسی و توسعه گاز ایران'
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const fa = (n: number, d = 2) => n.toLocaleString('fa-IR', { maximumFractionDigits: d })
+const faNo = (s: string) => s.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const paras = (s: string) => s.split(/\n+/).filter((l) => l.trim())
 
 /** the goods of a letter in the tables it is printed with */
@@ -20,7 +21,7 @@ export function letterGroups(l: Pick<LetterDraft, 'kind' | 'items'>): { title: s
 }
 
 /** A letter to the contractor on the company letterhead: opening, the goods in tables, the conditions, the signature and the copy to the consultant. */
-export function letterHtml(l: LetterDraft, x: { project: string; sign?: string | null; mode?: PaperParts['mode'] }): string {
+export function letterHtml(l: LetterDraft, x: { project: string; sign?: string | null; /** the address of its QR code, once numbered */ url?: string; mode?: PaperParts['mode'] }): string {
   const table = (g: ReturnType<typeof letterGroups>[number]) => {
     const change = g.type === 'deduct' || g.type === 'extra', money = l.withPrices && (change || g.type === 'new')
     const sum = g.items.reduce((s, i) => s + i.qty * i.price, 0)
@@ -33,12 +34,12 @@ export function letterHtml(l: LetterDraft, x: { project: string; sign?: string |
 
 export type SheetLetter = Omit<LetterDraft, 'kind' | 'withPrices' | 'items' | 'status'> & { status: string }
 /** Any letter of the module on the letterhead, around the tables it carries. */
-export function letterSheet(l: SheetLetter, x: { project: string; sign?: string | null; mode?: PaperParts['mode'] }, tables: string): string {
+export function letterSheet(l: SheetLetter, x: { project: string; sign?: string | null; /** the address of its QR code, once numbered */ url?: string; mode?: PaperParts['mode'] }, tables: string): string {
   const terms = paras(l.terms), term = (t: string, i: number) => `<div class="term"><span>${fa(i + 1)}.</span><div>${esc(t)}</div></div>`
   return paperShell({
     title: l.letterNo || 'پیش‌نویس نامه', mode: x.mode,
-    header: headHtml({ logo: new URL(LOGO_URL, location.href).href, company: COMPANY, project: x.project, meta: [['شماره', l.letterNo || '………'], ['تاریخ', l.letterDate ? jalaliText(l.letterDate) : '………'], ['پیوست', l.attachments.length ? 'دارد' : 'ندارد']] }),
-    footer: footHtml(LH_ADDRESS, l.letterNo ? `نامهٔ ${l.letterNo}` : ''),
+    header: headHtml({ logo: new URL(LOGO_URL, location.href).href, company: COMPANY, project: x.project, meta: [['شماره', faNo(l.letterNo) || '………'], ['تاریخ', l.letterDate ? jalaliText(l.letterDate) : '………'], ['پیوست', l.attachments.length ? 'دارد' : 'ندارد']], ...(x.url ? { qr: x.url } : {}) }),
+    footer: footHtml(LH_ADDRESS, l.letterNo ? `نامهٔ ${faNo(l.letterNo)}` : ''),
     body: `${l.status === 'draft' && x.mode !== 'pdf' ? '<div class="draft">پیش‌نویس</div>' : ''}
       <div class="to">${paras(l.recipient).map((t) => `<div>${esc(t)}</div>`).join('')}</div>
       <div class="subj"><div class="s1">موضوع: ${esc(l.subject)}</div></div>
@@ -59,7 +60,7 @@ export function letterSheet(l: SheetLetter, x: { project: string; sign?: string 
 }
 
 /** The inquiry to the employer's stores: the goods with empty columns the store can fill in on the paper itself. */
-export function inquiryHtml(l: SheetLetter, goods: { title: string; code: string; specs: string; unit: string; qty: number }[], x: { project: string; sign?: string | null; mode?: PaperParts['mode'] }): string {
+export function inquiryHtml(l: SheetLetter, goods: { title: string; code: string; specs: string; unit: string; qty: number }[], x: { project: string; sign?: string | null; /** the address of its QR code, once numbered */ url?: string; mode?: PaperParts['mode'] }): string {
   return letterSheet(l, x, `<div class="blk"><div class="sec">اقلام مورد استعلام</div><table class="mt"><thead><tr><th class="c" style="width:8mm">ردیف</th><th style="width:52mm">شرح و مشخصات کالا</th><th class="c">واحد</th><th class="c">مقدار مورد نیاز</th><th class="c">موجودی قابل واگذاری</th><th class="c" style="width:26mm">انبار</th><th class="c" style="width:30mm">وضعیت و توضیح</th></tr></thead><tbody>
     ${goods.map((i, n) => `<tr><td class="c">${fa(n + 1)}</td><td><b>${esc(i.title)}</b><div class="muted spec" dir="ltr">${[i.code, i.specs].filter(Boolean).map(esc).join(' | ')}</div></td><td class="c">${esc(i.unit)}</td><td class="c"><b>${fa(i.qty)}</b></td><td></td><td></td><td></td></tr>`).join('')}</tbody></table></div>`)
 }

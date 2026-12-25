@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { ArrowLeft, Bell, Inbox } from 'lucide-react'
+import { ArrowLeft, Bell, Inbox, Mail } from 'lucide-react'
+import { useCorStore } from '../../correspondence/store/useCorStore'
 import { useNotificationStore } from '../../../store/useNotificationStore'
 import { SOURCE_COLOR, SOURCE_ICON } from '../lib/look'
 import { BUCKETS, BUCKET_LABEL_FA, computeStats, mood } from '../lib/stats'
@@ -17,6 +18,7 @@ export function InboxHubCard({ locked }: { locked?: boolean }) {
   const setOpen = useInboxStore((s) => s.setOpen)
   const setFilter = useInboxStore((s) => s.setFilter)
   const notes = useNotificationStore((s) => s.items.length)
+  const letters = useCorStore((s) => s.work.length)
   const notesLoaded = useNotificationStore((s) => s.loadedOnce)
   // Until the first load lands, a count shows a dash, not a zero that looks like an empty inbox.
   const n = (v: number, ready = loaded) => (ready ? fa(v) : '–')
@@ -46,6 +48,7 @@ export function InboxHubCard({ locked }: { locked?: boolean }) {
             <span><em>{n(st.total)}</em>کار باز</span>
             <span className={st.urgent ? 'hot' : ''}><em>{n(st.urgent)}</em>فوری</span>
             <span><em>{n(st.byGroup.decide)}</em>تصمیم و تأیید</span>
+            {letters > 0 && <span className="hot"><Mail size={12} /><em>{n(letters, true)}</em>نامه</span>}
             <span className={notes ? 'note' : ''}><Bell size={12} /><em>{n(notes, notesLoaded)}</em>اعلان</span>
           </span>
         </span>
