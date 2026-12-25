@@ -1,3 +1,4 @@
+import { partySlot } from '../../../lib/partyHead'
 import type { CapaAction, CapaAttendee, CapaCase } from '../repo'
 import type { ActionKind, CapaStatus, CauseCat, Party, Rule, Severity } from './capa'
 import { faDate } from './useQc'
@@ -20,13 +21,13 @@ const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&
 const para = (v: string) => esc(v).replace(/\n/g, '<br>') || '—'
 
 /** the minutes of the root-cause meeting as one printable A4 sheet, with the signature boxes of everyone present */
-export function minutesHtml(c: CapaCase, att: CapaAttendee[], act: CapaAction[], projectName: string): string {
+export function minutesHtml(c: CapaCase, att: CapaAttendee[], act: CapaAction[], projectName: string, projectId: string | null): string {
   const people = att.filter((a) => a.round === c.round && a.present), actions = act.filter((a) => a.round === c.round)
   const rows = (k: ActionKind) => actions.filter((a) => a.kind === k).map((a, i) => `<tr><td class="n">${(i + 1).toLocaleString('fa-IR')}</td><td>${esc(a.title)}</td><td>${esc(a.ownerName)}</td><td>${faDate(a.dueDate)}</td><td>${a.status === 'done' ? `انجام شد · ${faDate(a.doneAt)}` : '—'}</td></tr>`).join('')
   const tbl = (k: ActionKind) => (rows(k) ? `<table><thead><tr><th class="n">#</th><th>اقدام ${KIND_FA[k]}</th><th>مسئول</th><th>مهلت</th><th>وضعیت</th></tr></thead><tbody>${rows(k)}</tbody></table>` : `<p class="none">اقدام ${KIND_FA[k]} ثبت نشده است.</p>`)
   const whys = c.whys.filter((w) => w.trim())
   const body = `
-<header><div><small>${esc(projectName)}</small><h1>صورتجلسهٔ تحلیل علت ریشه‌ای و اقدام اصلاحی / پیشگیرانه</h1><b>RCA MEETING MINUTES — CAPA</b></div>
+${partySlot(projectId)}<header><div><small>${esc(projectName)}</small><h1>صورتجلسهٔ تحلیل علت ریشه‌ای و اقدام اصلاحی / پیشگیرانه</h1><b>RCA MEETING MINUTES — CAPA</b></div>
 <div class="id"><strong dir="ltr">${esc(c.code)}</strong><span>${c.mandatory ? 'الزامی' : 'داوطلبانه'} · ${SEV_FA[c.severity]}${c.round > 1 ? ` · دور ${c.round.toLocaleString('fa-IR')}` : ''}</span><span>${STATUS_FA[c.status]}</span></div></header>
 <table class="kv"><tr><th>موضوع</th><td colspan="3">${esc(c.title)}</td></tr>
 <tr><th>زمان جلسه</th><td>${faTime(c.meetingAt)}</td><th>محل</th><td>${esc(c.meetingPlace) || '—'}</td></tr>
@@ -59,6 +60,6 @@ table{width:100%;border-collapse:collapse;margin-top:3px}th,td{border:1px solid 
 footer{margin-top:10px;font-size:8.5px;color:#64748b;text-align:center}
 </style></head><body>${body}</body></html>`
 }
-export function openMinutes(c: CapaCase, att: CapaAttendee[], act: CapaAction[], projectName: string) {
-  return openPrintDocument(minutesHtml(c, att, act, projectName), { print: true, mark: c.agreedAt ? lightHtml('wq_capa', c.id) : undefined })
+export function openMinutes(c: CapaCase, att: CapaAttendee[], act: CapaAction[], projectName: string, projectId: string | null) {
+  return openPrintDocument(minutesHtml(c, att, act, projectName, projectId), { print: true, mark: c.agreedAt ? lightHtml('wq_capa', c.id) : undefined })
 }

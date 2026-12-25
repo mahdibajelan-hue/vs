@@ -11,7 +11,7 @@ export const GENERAL = 'general'
 export const GENERAL_FA = 'دفتر / عمومی'
 export const NO_PROJECT = '00000000-0000-0000-0000-000000000000'
 /** where a letter was made, when it was not written here */
-export const sourceFa = (m: string | null): string => (!m ? '' : m.startsWith('mtl_') ? 'کنترل متریال' : `${m.startsWith('bd_') ? 'طراحی پایه' : 'طراحی تفصیلی'}، ${{ letter: 'بررسی مدارک', pack: 'نظرخواهی از بهره‌بردار', remind: 'یادآوری به بهره‌بردار', release: 'ارسال مدارک مهرشده' }[m.slice(3)] ?? ''}`)
+export const sourceFa = (m: string | null): string => (!m ? '' : m.startsWith('mtl_') ? 'کنترل متریال' : `${m.startsWith('bd_') ? 'طراحی پایه' : 'طراحی تفصیلی'}، ${{ letter: 'بررسی مدارک', pack: 'نظرخواهی از بهره‌بردار', remind: 'یادآوری به بهره‌بردار', release: 'ارسال مدارک مهرشده', transmittal: 'ترانسمیتال' }[m.slice(3)] ?? ''}`)
 /** the letters that go out with a step of design: their paper is made right after, by the signer */
 export const isStepLetter = (m: string | null): boolean => /^(bd|dd)_(pack|remind|release)$/.test(m ?? '')
 export const USE_FA: Record<string, string> = { claim: 'ادعای مالی', delay: 'اخطار تأخیر', change: 'مدیریت تغییر', quote: 'قیمت خرید جدید', inquiry: 'پاسخ استعلام کالا' }

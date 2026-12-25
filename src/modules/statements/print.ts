@@ -1,3 +1,5 @@
+import { openPrintDocument } from '../../lib/printWindow'
+import { partySlot } from '../../lib/partyHead'
 import { groupLines, PART_META, STATUS_FA, periodOf } from './lib/stmtCore'
 import type { Cfg, Contract, Line, Statement } from './store/usePstStore'
 import { fa, jd, rial } from './ui'
@@ -5,9 +7,7 @@ import { fa, jd, rial } from './ui'
 const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!))
 
 /** the paper statement: header, summary of amounts and deductions, then the lines by group with group subtotals, and signature boxes */
-export function printStatement(s: Statement, c: Contract, lines: Line[], cfg: Cfg) {
-  const w = window.open('', '_blank', 'width=1100,height=1200')
-  if (!w) return
+export function printStatement(s: Statement, c: Contract, lines: Line[], cfg: Cfg, projectId: string | null) {
   const p = periodOf(s.periodKey), m = PART_META[s.part]
   // the cumulative lines against the contract list; the previous statement enters the summary above as one number
   const body = groupLines(lines).map((g) => {
@@ -16,12 +16,12 @@ export function printStatement(s: Statement, c: Contract, lines: Line[], cfg: Cf
       g.lines.map((l, i) => `<tr><td>${fa(i + 1)}</td><td dir="ltr">${esc(l.code)}</td><td class="t">${esc(l.title)}${l.edited ? ' *' : ''}</td><td>${esc(l.unit)}</td><td>${fa(l.baseQty, 2)}</td><td>${s.part === 'E' ? '—' : rial(l.unitPrice)}</td><td>${rial(l.baseAmount)}</td><td>${s.part === 'E' ? `${fa(l.sysCumQty)}٪` : fa(l.sysCumQty, 2)}</td><td><b>${rial(l.cumAmount)}</b></td></tr>`).join('')
   }).join('')
   const d = s.deductions
-  w.document.write(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>صورت‌وضعیت ${s.part}-${s.no} ${esc(c.no)}</title>
+  openPrintDocument(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>صورت‌وضعیت ${s.part}-${s.no} ${esc(c.no)}</title>
   <style>body{font-family:Vazirmatn,Tahoma,sans-serif;margin:22px;color:#0f172a;font-size:11.5px}h1{font-size:16px;text-align:center;margin:0 0 4px}h2{font-size:12px;text-align:center;margin:0 0 12px;color:#475569;font-weight:600}
   table{width:100%;border-collapse:collapse;margin:6px 0 12px}td,th{border:1px solid #64748b;padding:4px 5px;text-align:center}th{background:#e2e8f0}td.t{text-align:right}tr.g td{background:#f1f5f9;font-weight:800}
   .h td{text-align:right}.sum td:last-child{font-weight:800}.sig{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}.sig div{border:1px solid #64748b;height:70px;padding:6px;font-size:11px}
-  .bar{height:8px;background:${m.color}}@media print{tr{page-break-inside:avoid}}</style></head><body>
-  <div class="bar"></div>
+  .pt-slot{margin-top:3mm}.bar{height:8px;background:${m.color}}@media print{tr{page-break-inside:avoid}}</style></head><body>
+  <div class="bar"></div>${partySlot(projectId)}
   <h1>صورت‌وضعیت شمارهٔ ${fa(s.no)} — ${esc(m.long)} (${s.part})</h1>
   <h2>دورهٔ ${esc(p.label)} (${jd(s.from)} تا ${jd(s.to)}) — وضعیت: ${STATUS_FA[s.status]}</h2>
   <table class="h"><tr><td><b>قرارداد:</b> ${esc(c.no)} — ${esc(c.title)}</td><td><b>مبلغ قرارداد با الحاقیه‌ها:</b> ${rial(c.cap)} ریال</td></tr>
@@ -37,7 +37,5 @@ export function printStatement(s: Statement, c: Contract, lines: Line[], cfg: Cf
   <tr><td class="t"><b>خالص قابل پرداخت</b></td><td></td><td><b>${rial(s.payable)}</b></td></tr></table>
   <table><tr><th>ردیف</th><th>کد</th><th>شرح</th><th>واحد</th><th>مقدار پیمان</th><th>بهای واحد</th><th>مبلغ پیمان</th><th>${s.part === 'E' ? 'پیشرفت تجمعی' : 'مقدار تجمعی'}</th><th>مبلغ تجمعی تا پایان ماه</th></tr>${body}</table>
   <small>نسخهٔ کاری؛ نسخهٔ قابل استناد، «PDF رسمی مهرشده» است.</small> <small>* ردیف‌های ستاره‌دار در بررسی اصلاح شده‌اند.</small>
-  <div class="sig"><div>تهیه‌کننده (پیمانکار)</div><div>بررسی‌کننده (مشاور)</div><div>تأییدکننده (کارفرما)</div><div>امور مالی</div></div>
-  <script>window.onload=()=>window.print()</script></body></html>`)
-  w.document.close()
+  <div class="sig"><div>تهیه‌کننده (پیمانکار)</div><div>بررسی‌کننده (مشاور)</div><div>تأییدکننده (کارفرما)</div><div>امور مالی</div></div></body></html>`, { print: true })
 }

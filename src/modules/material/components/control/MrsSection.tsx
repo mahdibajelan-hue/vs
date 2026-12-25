@@ -1,3 +1,4 @@
+import { usePaperParties } from '../../../../lib/paperParties'
 import { useCallback, useEffect, useState } from 'react'
 import { ClipboardSignature, Printer } from 'lucide-react'
 import { supabase } from '../../../../lib/supabaseClient'
@@ -64,7 +65,8 @@ function MrsSheet({ projectId, r, lines, signs, state, turn, people, byId, onCha
   const ms = useMaterialStore()
   const source = [r.poId && ms.purchaseOrders.find((p) => p.id === r.poId)?.poNumber, r.shipmentId && ms.shipments.find((x) => x.id === r.shipmentId)?.shipmentNumber].filter(Boolean).join(' / ')
   const next = MRS_ROLES.find((x) => !signs.some((s) => s.role === x))
-  const print = () => printPaper(mrsHtml({ r, lines, signs, byId, project: project?.officialName ?? '', source }), r.mrsDate ? lightHtml('mtl_warehouse_receipts', r.id) : undefined)
+  const parties = usePaperParties(r.masterProjectId)
+  const print = () => printPaper(mrsHtml({ r, lines, signs, byId, project: project?.officialName ?? '', parties, source }), r.mrsDate ? lightHtml('mtl_warehouse_receipts', r.id) : undefined)
   return (
     <ModalPortal>
       <div className="im-overlay">

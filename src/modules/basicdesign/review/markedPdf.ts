@@ -1,4 +1,5 @@
 /** The document with its comments on it: the original pages untouched underneath (vector, searchable), the markings and numbered pins over them, a pop-up note on every pin for any PDF reader, and the table of the comments at the end. */
+import type { PaperParty } from '../../../lib/partyHead'
 import { degrees, LineCapStyle, lineTo, moveTo, PDFDocument, PDFHexString, PDFName, popGraphicsState, pushGraphicsState, setLineCap, setLineJoin, setLineWidth, setStrokingColor, stroke, LineJoinStyle, type PDFPage } from 'pdf-lib'
 import { COMPANY_EN, COMPANY_FA } from '../../../lib/reportPaper'
 import type { BdComment } from '../bdFlow'
@@ -23,7 +24,7 @@ export function strokesOf(shape: Shape, geom: Geom, w: number, h: number): Pt[][
   out.push(out[0])
   return [out]
 }
-export interface MarkedOpts { lang: OutLang; roots: BdComment[]; lines: SheetLine[]; /** where a comment stands in this file */ placeOf: (c: BdComment) => { page: number; shape: Shape; geom: Geom } | null; docNo: string; title: string; rev: string; date: string; digits: (t: string) => string; withTable: boolean }
+export interface MarkedOpts { lang: OutLang; roots: BdComment[]; lines: SheetLine[]; /** where a comment stands in this file */ placeOf: (c: BdComment) => { page: number; shape: Shape; geom: Geom } | null; docNo: string; title: string; rev: string; date: string; digits: (t: string) => string; withTable: boolean; parties?: PaperParty[] }
 export async function markedPdf(source: ArrayBuffer, o: MarkedOpts): Promise<Uint8Array> {
   const doc = await PDFDocument.load(source, { ignoreEncryption: true, updateMetadata: false })
   if (doc.isEncrypted) throw new Error('این PDF قفل شده است و نشانه‌گذاری روی آن نوشته نمی‌شود؛ نسخهٔ بدون رمز آن لازم است.')
@@ -63,7 +64,7 @@ export async function markedPdf(source: ArrayBuffer, o: MarkedOpts): Promise<Uin
 async function commentTable(doc: PDFDocument, f: Awaited<ReturnType<typeof facesFor>>, o: MarkedOpts) {
   const en = o.lang === 'en', H = (k: keyof typeof HEAD) => say(o.lang, HEAD[k], '\n')
   const p = await Paper.create({ dir: en ? 'ltr' : 'rtl', landscape: true, title: say(o.lang, { fa: 'فهرست کامنت‌ها', en: 'Comment list' }), sub: `${o.docNo} · Rev ${o.rev}`, company: en ? COMPANY_EN : COMPANY_FA, meta: [[en ? 'Date' : 'تاریخ', o.date], [en ? 'Comments' : 'تعداد', o.digits(String(o.lines.length))]],
-    foot: o.title, digits: (n) => o.digits(String(n)), pageWord: (n, all) => (en ? `Page ${n} of ${all}` : `صفحهٔ ${n} از ${all}`) }, doc, f)
+    foot: o.title, parties: o.parties, digits: (n) => o.digits(String(n)), pageWord: (n, all) => (en ? `Page ${n} of ${all}` : `صفحهٔ ${n} از ${all}`) }, doc, f)
   p.table([{ title: H('no'), w: 5.4, align: 'center' }, { title: H('page'), w: 6.6, align: 'center' }, { title: H('disc'), w: 10 }, { title: H('kind'), w: 13 }, { title: H('level'), w: 9 }, { title: H('body'), w: 34 }, { title: H('answer'), w: 27 }, { title: H('state'), w: 11 }],
     o.lines.map((l) => [{ t: l.no, bold: true }, l.page, l.disc, l.kind, { t: l.level, bold: l.mandatory }, l.body, l.answer, { t: l.state, color: l.color, bold: true }]), 8.5)
   p.finish()

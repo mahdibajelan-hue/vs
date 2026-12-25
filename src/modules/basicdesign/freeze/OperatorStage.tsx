@@ -95,7 +95,7 @@ function PackCard({ k, projectId, data, byId, today }: P & { k: Pack }) {
       <div className="fz-legend">{BAR.map((a) => c[a] > 0 && <Dot key={a} c={ANSWER_COLOR[a]}>{ANSWER_FA[a]} {fa(c[a])}</Dot>)}<span className="fz-acts">
         {k.file_path && <button type="button" className="im-btn im-btn-sm" onClick={() => void show(k.file_path!)}><FileText size={13} /> نامه</button>}
         {!k.file_path && data.head && k.status === 'sent' && sign && <button type="button" className="im-btn im-btn-sm" disabled={making} onClick={() => { setMaking(true); void paper('pack', k.id, projectId).finally(() => setMaking(false)) }}><FileText size={13} /> ساخت فایل نامه</button>}
-        <button type="button" className="im-btn im-btn-sm" onClick={() => void printPack(k, byId, project)}><Printer size={13} /> چاپ بسته</button>
+        <button type="button" className="im-btn im-btn-sm" onClick={() => void printPack(k, byId, project, projectId)}><Printer size={13} /> چاپ بسته</button>
         {step === 'remind' && <button type="button" className="im-btn im-btn-sm im-btn-primary" onClick={() => setDlg('remind')}><BellRing size={13} /> صدور نامهٔ یادآوری</button>}
         {step === 'lapse' && <button type="button" className="im-btn im-btn-sm im-btn-primary" onClick={() => setDlg('lapse')}><Gavel size={13} /> تعیین تکلیف بی‌پاسخ‌ها</button>}
         {step && <button type="button" className="im-btn im-btn-sm" onClick={() => setDlg('extend')}><CalendarPlus size={13} /> تمدید مهلت</button>}

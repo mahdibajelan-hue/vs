@@ -1,4 +1,4 @@
--- «مکاتبات» (correspondence/001 to 003) on an EMPTY local database: stand-ins, the files twice, the checks, the rollback. Never on the real database.
+-- «مکاتبات» (correspondence/001 to 004) on an EMPTY local database: stand-ins, the files twice, the checks, the rollback. Never on the real database.
 --   createdb cor_test && psql -d cor_test -v ON_ERROR_STOP=1 -f supabase/tests/correspondence_flow.sql
 create schema auth;
 do $$ begin create role anon; exception when duplicate_object then null; end $$;
@@ -82,6 +82,26 @@ insert into ex_bd_releases (project_id, recipient, letter_no, letter_date) value
 \ir ../correspondence/002_material_letters.sql
 \ir ../correspondence/003_all_letters.sql
 \ir ../correspondence/003_all_letters.sql
+-- 004: transmittals, and the light mark of the two requests
+create table organizations (id uuid primary key default gen_random_uuid(), name text);
+alter table master_projects add column consultant_org_id uuid, add column contractor_org_id uuid;
+do $$ declare s text; begin foreach s in array array['bd', 'dd'] loop
+  execute format('create table ex_%s_transmittals (id uuid primary key default gen_random_uuid(), project_id uuid not null references master_projects (id) on delete cascade, no int not null, code text not null, subject text not null default '''', note text not null default '''', status text not null default ''issued'', issued_on date not null default current_date, issued_by uuid default auth.uid(), issued_at timestamptz not null default now(), reason text not null default '''')', s);
+end loop; end $$;
+insert into ex_bd_transmittals (project_id, no, code) values ('00000000-0000-0000-0000-0000000000a2', 1, 'T-OLD');
+insert into ex_bd_transmittals (project_id, no, code, status) values ('00000000-0000-0000-0000-0000000000a2', 2, 'T-GONE', 'withdrawn');
+\ir ../material/021_third_party_inspection.sql
+create function esg_sha256(t text) returns text language sql immutable as $$ select md5(t) $$;
+create function esg_light_now(p_table text, p_id uuid) returns jsonb language plpgsql stable security definer as $f$
+declare o jsonb;
+begin
+  if p_table = 'none' then
+    return null;
+  end if;
+  return o;
+end $f$;
+\ir ../correspondence/004_transmittals.sql
+\ir ../correspondence/004_transmittals.sql
 grant usage on schema auth, storage, public to authenticated, anon; grant select on storage.objects to authenticated;
 
 create function fails(q text, want text) returns void language plpgsql as $$ begin
@@ -141,7 +161,7 @@ begin
   x := jsonb_build_object('project_id', p, 'dir', 'in', 'subject', 'B', 'from_org', 'peer', 'their_no', '77', 'reply_to', a);
   b := cor_save(null, x); perform fails(format('select cor_step(%L, %L)', b, 'register'), 'letter_incomplete');
   b := cor_save(b, x || jsonb_build_object('file_path', p || '/' || wri || '/b.pdf')); perform cor_step(b, 'register');
-  if (select no from cor_letters where id = b) !~ '/و/0001$' then raise exception 'in no'; end if;
+  if (select no from cor_letters where id = b) !~ '/و/0002$' then raise exception 'in no'; end if;
   if jsonb_array_length(cor_my_work()->'items') <> 0 then raise exception 'answered letter still waits'; end if;
   perform fails(format('select cor_save(null, %L)', x || jsonb_build_object('attachments', jsonb_build_array(jsonb_build_object('path', p || '/' || boss || '/a.pdf')))), 'file_invalid');
   c := cor_save(null, x || jsonb_build_object('file_path', p || '/' || wri || '/f')); perform fails(format('select cor_step(%L, %L)', c, 'register'), 'already_registered'); perform cor_step(c, 'delete');
@@ -186,7 +206,7 @@ end $t$;
 do $t$
 declare p uuid := '00000000-0000-0000-0000-0000000000a1'; adm uuid := gen_random_uuid(); boss uuid := gen_random_uuid(); con uuid := gen_random_uuid(); weld uuid := gen_random_uuid(); sec uuid := gen_random_uuid(); wri uuid := gen_random_uuid(); s text; m text; a uuid; b uuid; c uuid; k uuid; j jsonb; j2 jsonb; r record; sha text := repeat('b', 64); zero text := '00000000-0000-0000-0000-000000000000';
 begin
-  if (select string_agg(source_module || ':' || no, ',' order by no) from cor_letters where source_module ~ '^(bd|dd)_') <> 'bd_letter:D-1,bd_release:D-2' then raise exception 'letters of before'; end if;
+  if (select string_agg(source_module || ':' || no, ',' order by no) from cor_letters where source_module ~ '^(bd|dd)_' and source_module !~ 'transmittal') <> 'bd_letter:D-1,bd_release:D-2' then raise exception 'letters of before'; end if;
   insert into profiles values (adm, 'adm2', true), (boss, 'boss2', false), (con, 'con2', false), (weld, 'weld2', false), (sec, 'sec2', false), (wri, 'wri2', false);
   insert into t_scope select u, p from unnest(array[boss, con, weld, wri]) u;
   insert into t_design values (boss, 'approve'), (wri, 'approve'), (con, 'write'), (sec, 'office');
@@ -260,6 +280,36 @@ begin
   if (select count(*) from cor_uses(c)) <> 0 then raise exception 'uses of a general letter'; end if;
   raise notice 'all letters ok';
 end $t$;
+do $t$
+declare p uuid := '00000000-0000-0000-0000-0000000000a1'; t uuid; l cor_letters; j jsonb; s text; con uuid := gen_random_uuid(); out_ uuid := gen_random_uuid(); i uuid;
+begin
+  if (select string_agg(their_no || status || (no is not null), ',') from cor_letters where source_module like '%\_transmittal') <> 'T-OLDregisteredtrue' then raise exception 'transmittals of before'; end if;
+  insert into profiles (id, full_name) values (con, 'صادرکننده'), (out_, 'بیگانه'); insert into t_scope values (con, p);
+  insert into organizations (name) values ('مشاور الف'); update master_projects set consultant_org_id = (select id from organizations) where id = p;
+  foreach s in array array['bd', 'dd'] loop
+    -- issued by somebody with no role in the correspondence
+    perform be(con); execute format('insert into ex_%s_transmittals (project_id, no, code, subject) values ($1, 1, $2, ''S'') returning id', s) into t using p, s || '-TR-1';
+    select * into l from cor_letters where source_id = t;
+    if l.dir <> 'in' or l.status <> 'registered' or l.no is null or l.their_no <> s || '-TR-1' or l.from_org <> (case s when 'bd' then 'مشاور الف' else 'پیمانکار' end) or l.from_name <> 'صادرکننده' then raise exception 'transmittal %', to_jsonb(l); end if;
+    execute format('update ex_%s_transmittals set status = ''received'' where id = $1', s) using t; if (select count(*) from cor_letters where source_id = t and status = 'registered') <> 1 then raise exception 'received'; end if;
+    if cor_mark(s || '_transmittal', t)->>'no' <> l.no then raise exception 'mark'; end if;
+    perform be(out_); if cor_mark(s || '_transmittal', t) is not null then raise exception 'mark for an outsider'; end if;
+    j := cor_look(l.code); if not (j->>'found')::boolean or j->>'status' <> 'issued' or j ? 'subject' then raise exception 'look %', j; end if;
+    if cor_look(l.code, l.check_code)->>'their_no' <> l.their_no then raise exception 'look with the paper'; end if;
+    execute format('update ex_%s_transmittals set status = ''withdrawn'', reason = ''R'' where id = $1', s) using t;
+    if (select status || void_reason from cor_letters where source_id = t) <> 'voidR' or cor_look(l.code)->>'status' <> 'void' then raise exception 'withdrawn'; end if;
+  end loop;
+  -- a received letter that has no number yet is nobody's business
+  insert into cor_letters (project_id, dir) values (p, 'in') returning * into l; if (cor_look(l.code)->>'found')::boolean then raise exception 'draft shown'; end if; delete from cor_letters where id = l.id;
+  insert into mtl_inspections (master_project_id, req_no, items, wanted_on, requested_by) values (p, 'TPI-1', '[]', current_date, con) returning id into i;
+  j := esg_light_now('mtl_inspections', i); if j->>'title' !~ 'TPI-1' or j->'signed'->0->>'name' <> 'صادرکننده' then raise exception 'light %', j; end if;
+  update mtl_inspections set status = 'assigned', agency = 'x' where id = i; if esg_light_now('mtl_inspections', i)->>'sha256' <> j->>'sha256' then raise exception 'mark changed with the next step'; end if;
+  update mtl_inspections set status = 'cancelled' where id = i; if esg_light_now('mtl_inspections', i) is not null then raise exception 'cancelled request'; end if;
+  insert into mtl_employer_tests (master_project_id, test_no) values (p, 'ET-1') returning id into i; if esg_light_now('mtl_employer_tests', i)->>'title' !~ 'ET-1' then raise exception 'test request'; end if;
+  raise notice 'transmittals ok';
+end $t$;
+\ir ../correspondence/rollback/004_transmittals.sql
+do $$ begin if pg_get_functiondef('public.esg_light_now(text,uuid)'::regprocedure) ~ 'mtl_' then raise exception 'light mark not undone'; end if; end $$;
 \ir ../correspondence/rollback/003_all_letters.sql
 \ir ../correspondence/rollback/002_material_letters.sql
 \ir ../correspondence/rollback/001_core.sql

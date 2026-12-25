@@ -1,3 +1,5 @@
+import { openPrintDocument } from '../../../lib/printWindow'
+import { partySlot } from '../../../lib/partyHead'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { CheckCircle2, ClipboardSignature, Download, FileText, Plus, Printer, Trash2, XCircle, Clock, RotateCw } from 'lucide-react'
 import { ShamsiDate, ShamsiDateTime } from '../../../components/common/ShamsiField'
@@ -62,7 +64,7 @@ export function HtMinutes({ sec }: { sec: HtSection }) {
   const [kind, setKind] = useState<FormKind>(() => FORM_ORDER.find((k) => forms.find((f) => f.kind === k)?.result !== 'pass') ?? 'permit')
   if (!fig) return <p className="ps-hint is-warn">مشخصات لوله یا گرید آن (SMYS) در دسترس نیست؛ تنظیمات دوقلوی دیجیتال یا «SMYS دستی» را کامل کنید.</p>
   const ctx: Ctx = { igs: fig.igs, mix: fig.mix, pr: fig.pr, odIn: fig.odIn, readings }
-  const print = (only?: FormKind | 'profile') => printSection({ sec, fig, ctx, forms, settings: st.settings, projectName: project?.officialName ?? '', profile: st.profile, only })
+  const print = (only?: FormKind | 'profile') => printSection({ sec, fig, ctx, forms, settings: st.settings, projectName: project?.officialName ?? '', projectId: project?.id ?? null, profile: st.profile, only })
   return (
     <div className="mn"><style>{CSS}</style>
       <SectionSpec sec={sec} fig={fig} onPrint={() => print('profile')} />
@@ -252,9 +254,8 @@ function FormEditor({ kind, ctx, fig, form, onSave, onPrint }: { kind: FormKind;
 }
 
 // ── print: the forms of appendix 5, each on its own page with its own signature block ──────────────
-interface PrintArgs { sec: HtSection; fig: Fig; ctx: Ctx; forms: HtForm[]; settings: ReturnType<typeof useTestingStore.getState>['settings']; projectName: string; profile: { km: number; elev: number }[]; only?: FormKind | 'profile' }
-function printSection({ sec, fig, ctx, forms, settings, projectName, profile, only }: PrintArgs) {
-  const w = window.open('', '_blank', 'width=1000,height=1200'); if (!w) return
+interface PrintArgs { sec: HtSection; fig: Fig; ctx: Ctx; forms: HtForm[]; settings: ReturnType<typeof useTestingStore.getState>['settings']; projectName: string; projectId: string | null; profile: { km: number; elev: number }[]; only?: FormKind | 'profile' }
+function printSection({ sec, fig, ctx, forms, settings, projectName, projectId, profile, only }: PrintArgs) {
   const e = (x: unknown) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const p = settings.parties, { mix, pr, igs, plate } = fig
   const today = todayTehran()
@@ -270,7 +271,7 @@ function printSection({ sec, fig, ctx, forms, settings, projectName, profile, on
   /** the signature block of a stored minute: its electronic signatures under the form's own role labels */
   const esig = (k: FormKind, labels: string[]) => { const f = forms.find((x) => x.kind === k); const keys = k === 'permit' ? SIGN_ROLES.permit : SIGN_ROLES.hydro
     const roles: SignRole[] = keys.map((r, i) => ({ k: r.k, label: labels[i] ?? r.label })); return f ? signTableHtml(roles, f.data, computeForm(k, f.data, ctx).result, fmtAt) : sign(labels) }
-  const head = (no: string, title: string, at: string | null) => `<div class="fh"><div class="org">شرکت ملی گاز ایران — پروژهٔ احداث خط انتقال گاز ${e(projectName)}</div><h2>${no ? `<small>${no}</small> ` : ''}${title}</h2>
+  const head = (no: string, title: string, at: string | null) => `<div class="fh">${partySlot(projectId)}<div class="org">${e(projectName)}</div><h2>${no ? `<small>${no}</small> ` : ''}${title}</h2>
     <table class="hd"><tr><th>شمارهٔ قرارداد</th><td>${e(p.contractNo)}</td><th>کارفرما</th><td>${e(p.employer)}</td></tr><tr><th>تاریخ</th><td>${formatJalali(at ?? today)}</td><th>مشاور</th><td>${e(p.consultant)}</td></tr><tr><th>پیمانکار</th><td colspan="3">${e(p.contractor)}</td></tr></table></div>`
   const secRow = `<table><tr><th>شمارهٔ قطعه</th><td>${e(sec.code)}</td><th>از کیلومتر</th><td>${fa(sec.kmFrom, 3)}</td><th>تا کیلومتر</th><td>${fa(sec.kmTo, 3)}</td></tr>
     <tr><th>قطر و جنس لوله</th><td>${fa(fig.odIn, 0)}″ — ${e(fig.material)}</td><th>ضخامت (اینچ)</th><td>${mix.parts.map((x) => fa(x.wtIn, 3)).join(' / ')}</td><th>طول قطعه (m)</th><td>${fa(mix.lengthM, 2)}</td></tr></table>`
@@ -357,7 +358,7 @@ function printSection({ sec, fig, ctx, forms, settings, projectName, profile, on
   }
   const expired = settings.equipment.filter((x) => x.calibExpiry && x.calibExpiry < today)
   const eq = !only && settings.equipment.length ? `<section><h2>تجهیزات و کالیبراسیون</h2><table><tr><th>دستگاه</th><th>دامنه</th><th>دقت</th><th>سریال</th><th>انقضای کالیبراسیون</th></tr>${settings.equipment.map((x) => `<tr><td>${e(x.name)}</td><td>${e(x.range)}</td><td>${e(x.accuracy)}</td><td>${e(x.serial)}</td><td>${x.calibExpiry ? formatJalali(x.calibExpiry) : '—'}${x.calibExpiry && x.calibExpiry < today ? ' (منقضی)' : ''}</td></tr>`).join('')}</table>${expired.length ? `<p class="warn">هشدار: کالیبراسیون ${expired.map((x) => e(x.name + ' ' + x.serial)).join('، ')} منقضی شده است.</p>` : ''}</section>` : ''
-  w.document.write(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>Hydrotest ${e(sec.code)}</title>
+  openPrintDocument(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>Hydrotest ${e(sec.code)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap">
 <style>@page{size:A4;margin:11mm}body{font-family:Vazirmatn,Tahoma,sans-serif;color:#0f172a;font-size:10.5px;margin:0}
 section{page-break-after:always;border:1.6px solid #1e293b;border-radius:6px;padding:8px 10px}section:last-of-type{page-break-after:auto}
@@ -365,7 +366,5 @@ section{page-break-after:always;border:1.6px solid #1e293b;border-radius:6px;pad
 h2{font-size:13px}h4{font-size:11.5px;margin:8px 0 3px}table{width:100%;border-collapse:collapse;margin:5px 0;font-variant-numeric:tabular-nums}th,td{border:1px solid #94a3b8;padding:3px 5px;text-align:right}th{background:#e2e8f0;font-weight:700}
 .hd th{width:16%}.sg{margin-top:10px}.sg td{text-align:center;font-weight:700;background:#f8fafc}.sg td small{font-weight:400;color:#64748b}.sg .sp td{height:46px;background:#fff}
 .v{padding:4px 8px;border-radius:4px;border:1px solid}.v-pass{border-color:#16a34a;color:#166534}.v-fail{border-color:#dc2626;color:#991b1b}.v-pending{border-color:#94a3b8;color:#334155}.warn{color:#b91c1c;font-weight:700}p{line-height:1.9;margin:4px 0}${ESIGN_PRINT_CSS}</style></head><body>
-${pages.join('') || '<p>صورتجلسه‌ای ثبت نشده است.</p>'}${eq}
-<script>document.fonts&&document.fonts.ready.then(()=>setTimeout(()=>print(),250))</script></body></html>`)
-  w.document.close()
+${pages.join('') || '<p>صورتجلسه‌ای ثبت نشده است.</p>'}${eq}</body></html>`, { print: true })
 }

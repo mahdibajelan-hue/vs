@@ -1,3 +1,5 @@
+import { lightHtml } from '../../../../components/common/DocMark'
+import { usePaperParties } from '../../../../lib/paperParties'
 import { useMemo, useState } from 'react'
 import { free, left } from '../../lib/control/orderTrack'
 import { Download, FileText, Plus, Printer, X } from 'lucide-react'
@@ -21,7 +23,7 @@ import { writeXlsx } from '../../lib/control/xlsx'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import type { Inspection, InspectionItem } from '../../types'
 
-const print = (html: string) => openPrintDocument(html, { print: true, delay: 700 })
+const print = (html: string, mark?: Promise<string>) => openPrintDocument(html, { print: true, delay: 700, mark })
 const options = (x: Record<string, string>) => Object.entries(x).map(([value, label]) => ({ value, label }))
 const labels = (x: Record<string, { label: string }>) => Object.entries(x).map(([value, { label }]) => ({ value, label }))
 const MOVE_FA: Record<InspectionMove, string> = { edit: 'اصلاح درخواست', assign: 'هماهنگی با شرکت بازرسی', return: 'برگشت به پیمانکار', report: 'ثبت گزارش بازرس', analyse: 'گزارش تحلیلی', decide: 'تصمیم کارفرما', back: 'برگشت به مشاور', cost: 'هزینه', cancel: 'لغو' }
@@ -35,6 +37,7 @@ export function InspectionPage({ projectId }: { projectId: string }) {
   const m = useMaterialModel(projectId), cs = useMaterialControlStore()
   const me = useAuthStore((s) => s.profile)
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId)?.officialName ?? '')
+  const parties = usePaperParties(projectId)
   const [flt, setFlt] = useState<Flt>('open')
   const [ask, setAsk] = useState<Ask | null>(null)
   const [act, setAct] = useState<{ i: Inspection; move: Exclude<InspectionMove, 'edit'> } | null>(null)
@@ -42,7 +45,7 @@ export function InspectionPage({ projectId }: { projectId: string }) {
   const all = cs.inspections.filter((i) => i.masterProjectId === projectId)
   const byId = new Map(all.map((i) => [i.id, i]))
   const poNo = (i: Inspection) => m.data.purchaseOrders.find((p) => p.id === i.poId)?.poNumber
-  const ctx = (i: Inspection) => ({ project, poNo: poNo(i), parentNo: byId.get(i.parentId ?? '')?.reqNo })
+  const ctx = (i: Inspection) => ({ project, parties, poNo: poNo(i), parentNo: byId.get(i.parentId ?? '')?.reqNo })
   const moves = (i: Inspection) => inspectionMoves(i, (a) => cs.can(projectId, a), me?.id ?? null, !!me?.isAdmin)
   const start = (i: Inspection, move: InspectionMove) => (move === 'edit' ? setAsk({ edit: i }) : setAct({ i, move }))
   const canAsk = cs.can(projectId, 'submit_stage') || cs.can(projectId, 'edit_packages')
@@ -86,7 +89,7 @@ export function InspectionPage({ projectId }: { projectId: string }) {
       <DataTable cols={cols} rows={rows} rowKey={(i) => i.id} onRow={(i) => setOpenId(i.id)} empty={all.length ? 'موردی در این فهرست نیست.' : 'هنوز درخواستی ثبت نشده است. پیمانکار پس از اعلام آمادگی سازنده، درخواست بازرسی را طبق ITP ثبت می‌کند.'} />
       {totals.length > 0 && <Section title="بازرسی‌ها و هزینه به تفکیک پرداخت‌کننده" hint="هر بازرسی پس از ثبت گزارش شمرده می‌شود"><DataTable cols={totalCols} rows={totals} rowKey={(t) => t.payer} /></Section>}
       {opened && <Details i={opened} poNo={poNo(opened)} moves={moves(opened)} onMove={(k) => { setOpenId(null); start(opened, k) }} onAgain={canAsk && (opened.result === 'not_done' || opened.decision === 'reinspect' || opened.decision === 'hold') && opened.status === 'closed' && !all.some((x) => x.parentId === opened.id && x.status !== 'cancelled') ? () => { setOpenId(null); setAsk({ parent: opened }) } : undefined}
-        onPrint={() => print(inspectionRequestHtml(opened, ctx(opened)))} onForm={() => print(inspectionReportFormHtml(opened, ctx(opened)))} onClose={() => setOpenId(null)} />}
+        onPrint={() => print(inspectionRequestHtml(opened, ctx(opened)), lightHtml('mtl_inspections', opened.id))} onForm={() => print(inspectionReportFormHtml(opened, ctx(opened)))} onClose={() => setOpenId(null)} />}
       {ask && <RequestForm {...ask} projectId={projectId} model={m} used={all.map((i) => i.reqNo)} onClose={() => setAsk(null)} />}
       {act?.move === 'analyse' && <AnalysisEditor projectId={projectId} i={act.i} ctx={ctx(act.i)} no={act.i.analysisNo || nextNo('IAR', all.map((x) => x.analysisNo))} onClose={() => setAct(null)} />}
       {act && act.move !== 'analyse' && <MoveForm key={act.i.id + act.move} projectId={projectId} i={act.i} move={act.move} onClose={() => setAct(null)} />}

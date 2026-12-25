@@ -26,7 +26,7 @@ export function AnalysisEditor({ projectId, i, ctx, no, onClose }: { projectId: 
   const [err, setErr] = useState('')
   const put = (p: Partial<InspectionAnalysis>) => { setErr(''); setDirty(true); setA((x) => ({ ...x, ...p })) }
   const draft = useDeferredValue(useMemo<Inspection>(() => ({ ...i, analysis: a, analysisNo: num, analysisOn: on }), [i, a, num, on]))
-  const html = useMemo(() => analysisHtml(draft, ctx), [draft, ctx.project]) // eslint-disable-line react-hooks/exhaustive-deps
+  const html = useMemo(() => analysisHtml(draft, ctx), [draft, ctx.project, ctx.parties]) // eslint-disable-line react-hooks/exhaustive-deps
   const over = PARTS.filter(([k]) => a[k].length > ANALYSIS_LIMIT[k])
   const missing = [!num.trim() && 'شماره', !a.summary.trim() && 'خلاصه', !a.advice.trim() && 'پیشنهاد', !a.verdict && 'نتیجهٔ پیشنهادی', !a.signer.trim() && 'تهیه‌کننده'].filter(Boolean)
   const send = async () => {

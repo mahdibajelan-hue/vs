@@ -26,6 +26,7 @@ export function issuesPrintHtml(list: ImIssue[], ctx: PrintCtx): string {
   const overdue = list.filter((i) => stageOf(i) !== 'closed' && dayDiff(effectiveDue(i), ctx.today) > 0).length
   return reportPaperHtml({
     title: ctx.title ?? 'گزارش مسائل و موانع',
+    projectId: one ? projects[0] : undefined,
     project: one ? ctx.project(projects[0]) : projects.length ? `${fa(projects.length)} پروژه` : undefined,
     meta: [['تاریخ تهیه', formatJalali(ctx.today)], ['تعداد', `${fa(list.length)} مسئله`]],
     facts: [`${fa(open)} باز`, `${fa(list.length - open)} بسته`, ...(overdue ? [`!${fa(overdue)} با تأخیر`] : []), ...ctx.filterSummary.filter((x) => !(one && x.startsWith('پروژه:')))],
