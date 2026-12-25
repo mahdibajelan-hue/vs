@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlarmClock, ArrowUpLeft, Bell, ChevronDown, ChevronUp, Clock, ExternalLink, Inbox, RefreshCw, Search, X } from 'lucide-react'
+import { AlarmClock, ArrowUpLeft, Bell, ChevronDown, ChevronUp, Clock, ExternalLink, Inbox, Mail, RefreshCw, Search, X } from 'lucide-react'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
+import { useCorStore } from '../../correspondence/store/useCorStore'
 import { useNotificationStore } from '../../../store/useNotificationStore'
 import { DecInput } from '../../material/components/control/DecInput'
 import { KINDS } from '../lib/catalog'
@@ -13,6 +14,7 @@ import { selectVisible, useInboxStore } from '../store/useInboxStore'
 import { GROUP_LABEL_FA, SOURCE_LABEL_FA, type ActionDef, type InboxGroup, type InboxItem, type InboxSource } from '../types'
 import { Columns, Donut, Gauge, StackBar, Widget } from './InboxCharts'
 import { ExLinesPanel } from './ExLinesPanel'
+import { LettersPane } from './LettersPane'
 import { NotificationsPane } from './NotificationsPane'
 import '../inbox.css'
 
@@ -51,6 +53,7 @@ export function InboxOverlay() {
   const setTab = useInboxStore((s) => s.setTab)
   const notes = useNotificationStore((s) => s.items)
   const refreshNotes = useNotificationStore((s) => s.refresh)
+  const letters = useCorStore((s) => s.work), refreshLetters = useCorStore((s) => s.refreshWork)
   const [charts, setCharts] = useState(() => typeof window === 'undefined' || (window.innerHeight >= 800 && window.innerWidth >= 900))
 
   const visible = useMemo(() => selectVisible({ items: all, snoozed }), [all, snoozed])
@@ -80,7 +83,7 @@ export function InboxOverlay() {
     return () => document.removeEventListener('keydown', onKey)
   }, [open, list, selected, cur, select, setOpen, tab])
   useEffect(() => { listRef.current?.querySelector('.ib-row.on')?.scrollIntoView({ block: 'nearest' }) }, [selected])
-  useEffect(() => { if (open) void refreshNotes() }, [open, refreshNotes])
+  useEffect(() => { if (open) { void refreshNotes(); void refreshLetters(true) } }, [open, refreshNotes, refreshLetters])
 
   if (!open) return null
   const pick = <K extends 'source' | 'group' | 'bucket'>(k: K, v: string) => setFilter({ [k]: filter[k] === v ? 'all' : v } as never)
@@ -95,16 +98,19 @@ export function InboxOverlay() {
             </span>
             <nav className="ib-tabs" role="tablist" aria-label="بخش‌های کارتابل">
               <button role="tab" aria-selected={tab === 'inbox'} className={tab === 'inbox' ? 'on' : ''} onClick={() => setTab('inbox')}><Inbox size={14} /> کارهای من<em>{fa(st.total)}</em></button>
+              <button role="tab" aria-selected={tab === 'letters'} className={tab === 'letters' ? 'on' : ''} onClick={() => setTab('letters')}><Mail size={14} /> نامه‌ها<em className={letters.length ? 'hot' : ''}>{fa(letters.length)}</em></button>
               <button role="tab" aria-selected={tab === 'notes'} className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}><Bell size={14} /> اعلان‌ها<em className={notes.length ? 'hot' : ''}>{fa(notes.length)}</em></button>
             </nav>
             <span className="ib-head-actions">
               {tab === 'inbox' && <button className="ib-icon" onClick={() => setCharts((v) => !v)} aria-label={charts ? 'بستن نمودارها' : 'نمایش نمودارها'} title={charts ? 'بستن نمودارها' : 'نمایش نمودارها'}>{charts ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>}
-              <button className="ib-icon" onClick={() => { void refresh(); void refreshNotes() }} aria-label="تازه‌سازی" title="تازه‌سازی"><RefreshCw size={15} className={loading ? 'ib-spin' : undefined} /></button>
+              <button className="ib-icon" onClick={() => { void refresh(); void refreshNotes(); void refreshLetters(true) }} aria-label="تازه‌سازی" title="تازه‌سازی"><RefreshCw size={15} className={loading ? 'ib-spin' : undefined} /></button>
               <button className="ib-icon" onClick={() => setOpen(false)} aria-label="بستن"><X size={16} /></button>
             </span>
           </header>
 
-          {tab === 'notes' ? (
+          {tab === 'letters' ? (
+            <div className="ib-notes-pane"><LettersPane onLeave={() => setOpen(false)} /></div>
+          ) : tab === 'notes' ? (
             <div className="ib-notes-pane"><NotificationsPane /></div>
           ) : (
             <>

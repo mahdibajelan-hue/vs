@@ -1,6 +1,6 @@
 import {
   IcContract, IcEngineering, IcDetailDesign, IcDashboard, IcConstruction, IcStrategy, IcRisk, IcLifecycle, IcPeople, IcHydrotest, IcPiping, IcQuality, IcPipePulse, IcGoods,
-  IcHealth, IcRadar, IcChange, IcLand, IcStartup, IcSchedule, IcBarrier, IcStatement, IcTwin, type NavIcon,
+  IcHealth, IcRadar, IcChange, IcLand, IcStartup, IcSchedule, IcBarrier, IcStatement, IcTwin, IcLetter, type NavIcon,
 } from './industryIcons'
 import { PROJECT_SCOPED_MODULES, type ModuleKey } from '../../../store/useModuleStore'
 import type { MasterProject } from '../../../modules/masterdata/types'
@@ -50,6 +50,7 @@ export const PROJECT_NAV: ProjectNavGroup[] = [
     { id: 'delivery', module: 'delivery', label: 'راهبرد و روش اجرا', icon: IcStrategy, accent: '#2dd4bf' },
     { id: 'finance', module: 'finance', label: 'قراردادها و مالی', icon: IcContract, accent: '#10b981' },
     { id: 'statements', module: 'statements', label: 'تولید صورت‌وضعیت (E·P·C)', icon: IcStatement, accent: '#14b8a6' },
+    { id: 'correspondence', module: 'correspondence', label: 'مکاتبات', icon: IcLetter, accent: '#6366f1' },
     { id: 'change', module: 'change', label: 'مدیریت تغییرات', icon: IcChange, accent: '#eab308' },
   ] },
   { id: 'risk', label: 'ریسک و مسائل', items: [
