@@ -12,6 +12,8 @@ import type { ProjectMetrics, Slice } from './projectMetricsCore'
 import type { ProjectSnapshot } from './projectMetricsLoader'
 import { HealthGuideButton, HEALTH_STATUS_FA, healthColor } from './HealthGuide'
 import { HEALTH_DIMENSION_LABEL_FA } from '../lifecycle/types'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
+import { ClimbDashboard, type Detail } from './climb/ClimbDashboard'
 import './projectDashboard.css'
 
 const fa = (v: number, d = 0) => v.toLocaleString('fa-IR', { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -50,6 +52,9 @@ export function ProjectDashboardApp({ onExitToHub }: { onExitToHub: () => void; 
     return () => { alive = false }
   }, [projectId])
 
+  const desktop = useDesktop()
+  if (desktop) return <ClimbDashboard m={projectId ? m : null} projectName={project?.officialName ?? '—'} onExitToHub={onExitToHub} detail={(k) => m && <Details m={m} k={k} />}
+    message={!projectId ? 'ابتدا از رادار پروژه یک پروژه را انتخاب کنید.' : m === null ? (err ? `داده‌ها خوانده نشد: ${err}` : 'چرخهٔ عمر این پروژه خوانده نشد.') : null} />
   return (
     <div className="pdb" dir="rtl">
       <header className="pdb-top">
@@ -71,6 +76,22 @@ export function ProjectDashboardApp({ onExitToHub }: { onExitToHub: () => void; 
         : <Body m={m} />}
     </div>
   )
+}
+
+/** the page's own panels, opened one by one from the desktop's climb */
+function Details({ m, k }: { m: ProjectSnapshot; k: Detail }) {
+  if (k === 'all') return <Body m={m} />
+  if (k === 'phases') return <Phases m={m} />
+  if (k === 'gap') return <EpcBreakdown m={m} />
+  if (k === 'weeks') return <><Weekly m={m} /><Panel title="علل اصلی تأخیر" sub="ساعات توقف ثبت‌شده در گزارش‌های روزانه" icon={<Clock3 size={15} />}><Reasons data={m.delays} /></Panel></>
+  return <><MoneyCards m={m} /><IndexMeterRow m={m} /><Panel title="تفکیک هزینهٔ واقعی" sub="کارکرد تأییدشده به تفکیک نوع قرارداد" icon={<Coins size={15} />}><Donut data={m.costBreakdown} unit="bn" empty="هنوز کارکردی تأیید نشده است." /></Panel></>
+}
+function IndexMeterRow({ m }: { m: ProjectSnapshot }) {
+  const e = m.evm
+  return <Panel title="کارایی هزینه" sub="CPI: ارزش کار به هزینه · TCPI: کارایی لازم برای ماندن در بودجه" icon={<Gauge size={15} />}>
+    <IndexMeter v={e.cpi} better="high" note={e.cpi == null ? 'هزینهٔ واقعی ثبت نشده' : `CPI: هر ریال هزینه ${idx(e.cpi)} ریال ارزش کسب کرده`} />
+    <IndexMeter v={e.tcpi} better="low" note={e.tcpi == null ? 'TCPI: بودجه مصرف شده یا ثبت نشده' : e.tcpi <= 1 ? 'TCPI: با کارایی فعلی در بودجه تمام می‌شود' : `TCPI: کارایی باید ${idx(e.tcpi)} شود${e.tcpi > 1.5 ? '؛ عملاً دست‌نیافتنی' : ''}`} />
+  </Panel>
 }
 
 function Body({ m }: { m: ProjectSnapshot }) {
@@ -129,14 +150,7 @@ function Body({ m }: { m: ProjectSnapshot }) {
         </Panel>
       </section>
 
-      <section className="pdb-money" aria-label="ارزش کسب‌شدهٔ پیمان EPC (میلیارد ریال)">
-        <Money label="بودجهٔ تکمیل" en="BAC" value={bn(e.bac)} icon={<Wallet size={18} />} sub={e.bacSource === 'epc_contracts' ? 'ارزش جاری قرارداد EPC' : e.bacSource === 'module_values' ? 'ارزش ماژول‌های EPC' : 'ثبت نشده'} />
-        <Money label="برآورد هزینهٔ تمام‌شده" en="EAC" value={bn(e.eac)} icon={<Calculator size={18} />} sub="BAC ÷ CPI" />
-        <Money label="انحراف هزینه" en="CV" value={bn(e.cv)} signed={e.cv} sub="EV − AC" />
-        <Money label="انحراف زمان" en="SV" value={bn(e.sv)} signed={e.sv} sub="EV − PV" />
-        <Money label="هزینهٔ باقی‌مانده" en="ETC" value={bn(e.etc)} icon={<Clock3 size={18} />} sub="EAC − AC" />
-        <Money label="انحراف در پایان" en="VAC" value={bn(e.vac)} signed={e.vac} sub="BAC − EAC" />
-      </section>
+      <MoneyCards m={m} />
 
       <section className="pdb-row pdb-row-4">
         <Panel title="تفکیک هزینهٔ واقعی" sub="کارکرد تأییدشده به تفکیک نوع قرارداد" icon={<Coins size={15} />}>
@@ -168,6 +182,20 @@ function Body({ m }: { m: ProjectSnapshot }) {
         </ul>
       </details>
     </main>
+  )
+}
+
+function MoneyCards({ m }: { m: ProjectMetrics }) {
+  const e = m.evm
+  return (
+      <section className="pdb-money" aria-label="ارزش کسب‌شدهٔ پیمان EPC (میلیارد ریال)">
+        <Money label="بودجهٔ تکمیل" en="BAC" value={bn(e.bac)} icon={<Wallet size={18} />} sub={e.bacSource === 'epc_contracts' ? 'ارزش جاری قرارداد EPC' : e.bacSource === 'module_values' ? 'ارزش ماژول‌های EPC' : 'ثبت نشده'} />
+        <Money label="برآورد هزینهٔ تمام‌شده" en="EAC" value={bn(e.eac)} icon={<Calculator size={18} />} sub="BAC ÷ CPI" />
+        <Money label="انحراف هزینه" en="CV" value={bn(e.cv)} signed={e.cv} sub="EV − AC" />
+        <Money label="انحراف زمان" en="SV" value={bn(e.sv)} signed={e.sv} sub="EV − PV" />
+        <Money label="هزینهٔ باقی‌مانده" en="ETC" value={bn(e.etc)} icon={<Clock3 size={18} />} sub="EAC − AC" />
+        <Money label="انحراف در پایان" en="VAC" value={bn(e.vac)} signed={e.vac} sub="BAC − EAC" />
+      </section>
   )
 }
 
@@ -363,7 +391,8 @@ function Reasons({ data }: { data: Slice[] }) {
 const PHASE_STATE: Record<'done' | 'current' | 'upcoming', { label: string; color: string }> = { done: { label: 'گیت عبور کرده', color: '#22c55e' }, current: { label: 'فاز جاری', color: '#3b82f6' }, upcoming: { label: 'پیش رو', color: '#94a3b8' } }
 function Phases({ m }: { m: ProjectMetrics }) {
   const open = (k: ModuleKey) => useModuleStore.getState().enterModule(k, 'project')
-  const totDev = m.earned - m.planned
+  // the weighted mean of every phase, not the EPC contract's own progress
+  const totDev = m.lifecycle.actual - m.lifecycle.planned
   return (
     <div className="pdb-ph">
       <p className="pdb-ph-legend"><span><i className="pdb-ph-key is-act" /> پیشرفت واقعی</span><span><i className="pdb-ph-key is-plan" /> برنامه‌ای امروز</span><span>نوار از راست به چپ پر می‌شود</span></p>
@@ -403,8 +432,8 @@ function Phases({ m }: { m: ProjectMetrics }) {
       </ol>
       <div className="pdb-ph-total">
         <span>کل پروژه (میانگین وزنی)</span>
-        <span>برنامه‌ای <b>{pct(m.planned)}</b></span>
-        <span>واقعی <b>{pct(m.earned)}</b></span>
+        <span>برنامه‌ای <b>{pct(m.lifecycle.planned)}</b></span>
+        <span>واقعی <b>{pct(m.lifecycle.actual)}</b></span>
         <span className={`pdb-ph-dev ${totDev < -0.5 ? 'is-bad' : 'is-good'}`}>{totDev > 0 ? '+' : ''}{pct(totDev)}</span>
       </div>
     </div>

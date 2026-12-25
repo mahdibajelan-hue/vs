@@ -1,0 +1,2 @@
+@font-face { font-family: 'Relief Title'; src: url('./reliefTitle.woff2') format('woff2'); font-display: block; }
+.relief-title { display: block; height: auto; overflow: visible; } .relief-title text { font: 860 51px 'Relief Title', 'Arial Black', sans-serif; font-stretch: expanded; } .relief-line { fill: none; stroke: rgb(255 255 255 / .34); stroke-width: .9; }

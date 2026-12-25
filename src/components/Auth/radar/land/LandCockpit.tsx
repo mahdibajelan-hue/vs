@@ -6,6 +6,7 @@ import { todayTehran } from '../../../../lib/today'
 import { HEALTH_VERDICT_FA, HealthGuideButton } from '../../../../modules/projectMetrics/HealthGuide'
 import { HEALTH_DIMENSION_LABEL_FA } from '../../../../modules/lifecycle/types'
 import { ModuleHeaderActions } from '../../../common/ModuleHeaderActions'
+import { ReliefTitle } from '../../../common/ReliefTitle'
 import { useAppTheme } from '../../../common/useAppTheme'
 import { MetricProvenance } from '../MetricProvenance'
 import { daysOverdue, isOverdue } from '../radarBrief'
@@ -14,7 +15,6 @@ import type { RadarCockpitProps } from '../RadarCockpit'
 import { SEVERITY_LABEL_FA, SIGNAL_CATEGORY_LABEL_FA, type RadarData, type RadarSignal, type SignalCategory } from '../radarTypes'
 import { decisions, measured, oldestSource, verdictOf } from './landModel'
 import { LandMap } from './LandMap'
-import { LandTitle } from './LandTitle'
 import { Road } from './Road'
 import '../radarCockpit.css'
 import './land.css'
@@ -57,7 +57,7 @@ export function LandCockpit({ data, projectName, projectCode, sidebarOpen, onOpe
             <button type="button" className="lp-old" onClick={() => setOpen({ k: 'watch' })}>{old ? <>دادهٔ «{old.source}» <em>{fa(old.days)} روز پیش</em> ثبت شده است</> : data.availability === 'partial' ? <em>بخشی از منابع خوانده نشد</em> : 'منابع و تاریخ داده‌ها'}</button>
           </section>
           <div className="lp-center">
-            <LandTitle />
+            <ReliefTitle id="lp-letters" text="LAND OF PROBLEMS" label="Land of Problems، سرزمین مشکلات" width={640} />
             <LandMap signals={data.signals} numbers={numbers} chosen={chosen} hot={hot} dark={dark} onChoose={(k) => setDomain((v) => (v === k ? null : (k as SignalCategory)))} onOpen={(s) => setOpen({ k: 'signal', s })} />
             {!ranked.length && !refreshing && <p className="lp-calm">{unknown || data.availability === 'partial' ? 'وضعیت مشکلات قابل تأیید نیست.' : measured(data) ? 'دشت هموار است؛ مشکل بازی ثبت نشده.' : 'هنوز ریسک، مسئله یا تأخیری ثبت نشده است.'}</p>}
           </div>
