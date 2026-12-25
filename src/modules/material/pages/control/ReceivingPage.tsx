@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { STEP_FA, skips, type TrackStep } from '../../lib/control/orderTrack'
 import { ClipboardCheck, Plus } from 'lucide-react'
 import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
@@ -58,8 +59,8 @@ export function ReceivingPage({ projectId }: { projectId: string }) {
   )
 }
 
-function InspectForm({ projectId, line: l, material: x, onClose }: { projectId: string; line: WarehouseLine; material?: Material; onClose: () => void }) {
-  const inspect = useMaterialControlStore((s) => s.inspect), reload = useMaterialStore((s) => s.fetchAll)
+export function InspectForm({ projectId, line: l, material: x, onClose }: { projectId: string; line: WarehouseLine; material?: Material; onClose: () => void }) {
+  const inspect = useMaterialControlStore((s) => s.inspect)
   const [files, setFiles] = useState<DocFile[]>([])
   const needsWhy = (v: Record<string, unknown>) => v.status !== 'accepted' || Number(v.qty) < l.quantityReceived
   return (
@@ -75,7 +76,6 @@ function InspectForm({ projectId, line: l, material: x, onClose }: { projectId: 
       onSubmit={async (v) => {
         const status = v.status as 'accepted' | 'quarantine' | 'rejected', qty = Number(v.qty)
         if (!await inspect(l.id, { status, accepted: status === 'accepted' && qty !== l.quantityReceived ? qty : undefined, note: String((needsWhy(v) ? v.why : v.note) ?? ''), report: files[0]?.path ?? '' })) return false
-        await reload()
       }} />
   )
 }
@@ -83,7 +83,7 @@ function InspectForm({ projectId, line: l, material: x, onClose }: { projectId: 
 interface FormLine { id: string; /** row of the employer's list; empty: bought by the contractor */ emp: string; qty: number; cond: WarehouseLineCondition; heat: string; cert: string; exp: string }
 const blank = (id = '', qty = 0, emp = ''): FormLine => ({ id, emp, qty, cond: 'ok', heat: '', cert: '', exp: '' })
 
-function ReceiptForm({ model: m, byId, projectId, onClose }: { model: MaterialModel; byId: Map<string, Material>; projectId: string; onClose: () => void }) {
+export function ReceiptForm({ model: m, byId, projectId, source, onClose }: { model: MaterialModel; byId: Map<string, Material>; projectId: string; /** `po:id` or `ship:id` */ source?: string; onClose: () => void }) {
   const ms = useMaterialStore()
   const [lines, setLines] = useState<FormLine[]>([blank()])
   const [num, setNum] = useState(`R-${String(ms.warehouseReceipts.filter((r) => r.masterProjectId === projectId).length + 1).padStart(3, '0')}`)
@@ -113,15 +113,20 @@ function ReceiptForm({ model: m, byId, projectId, onClose }: { model: MaterialMo
     }
     setLines(rows.length ? rows : [blank()])
   }
+  useEffect(() => { if (source) pickSource(source) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const good = lines.filter((l) => l.id && l.qty > 0)
   const over = overReceipt(good.filter((l) => !l.emp).map((l) => ({ materialId: l.id, qty: l.qty, condition: l.cond })), m.positions)
-  const valid = good.length > 0 && num.trim() && loc.trim() && (!over.length || notes.trim())
+  // straight from the order, ahead of its shipment: allowed, with a reason
+  const order = src.startsWith('po:') ? m.track.byPo.get(src.slice(3)) : undefined, sums = new Map<string, number>()
+  for (const l of good) if (!l.emp && l.cond !== 'shortage') sums.set(l.id, (sums.get(l.id) ?? 0) + l.qty)
+  const jumped = order ? [...new Set([...sums].map(([id, q]) => skips(order.lines.find((x) => x.materialId === id), 'site_receipt', q)).filter((x): x is TrackStep => !!x))] : []
+  const valid = good.length > 0 && num.trim() && loc.trim() && ((!over.length && !jumped.length) || notes.trim())
   const set = (i: number, p: Partial<FormLine>) => setLines(lines.map((x, j) => (j === i ? { ...x, ...p } : x)))
   const save = async () => {
     setBusy(true)
     try {
       const [kind, id] = src.split(':')
-      const rid = await ms.createWarehouseReceipt(projectId, { receiptNumber: num.trim(), receiptDate: date, warehouseLocation: loc, shipmentId: kind === 'ship' ? id : null, poId: kind === 'po' ? id : null, notes: notes.trim() })
+      const rid = await ms.createWarehouseReceipt(projectId, { receiptNumber: num.trim(), receiptDate: date, warehouseLocation: loc, shipmentId: kind === 'ship' ? id : null, poId: kind === 'po' ? id : null, notes: notes.trim(), skipReason: jumped.length ? notes.trim() : '' })
       if (!rid) return
       if (await ms.addWarehouseLines(rid, good.map((l) => ({ materialId: l.id, quantityReceived: l.qty, condition: l.cond, heatNo: l.heat.trim(), certNo: l.cert.trim(), expiresOn: l.exp || null, employerItemId: l.emp || null })))) onClose()
       // no receipt without its goods
@@ -157,7 +162,8 @@ function ReceiptForm({ model: m, byId, projectId, onClose }: { model: MaterialMo
         </div>
         <button className="im-btn im-btn-sm" style={{ marginTop: 6 }} onClick={() => setLines([...lines, blank()])}><Plus size={13} /> ردیف</button>
         {over.length > 0 && <div className="mt-warn" role="alert" style={{ marginTop: 10 }}><div>{over.map((o) => <div key={o.materialId}>{byId.get(o.materialId)?.description}: {o.ordered > 0 ? `با این رسید ${fa(o.over, 2)} ${byId.get(o.materialId)?.unit ?? ''} بیش از سفارش می‌رسد` : 'سفارش خرید ندارد'}</div>)}علت را در توضیح رسید بنویسید.</div></div>}
-        <div className="im-field" style={{ marginTop: 10 }}><label htmlFor="rf-note">توضیح رسید{over.length ? ' *' : ''}</label><input id="rf-note" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+        {jumped.length > 0 && <div className="mt-warn" role="alert" style={{ marginTop: 10 }}><div>«{jumped.map((s) => STEP_FA[s]).join('، ')}» برای این مقدار ثبت نشده است. می‌توانید رسید را ثبت کنید، ولی علت را در توضیح رسید بنویسید.</div></div>}
+        <div className="im-field" style={{ marginTop: 10 }}><label htmlFor="rf-note">توضیح رسید{over.length || jumped.length ? ' *' : ''}</label><input id="rf-note" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
         <div className="fn-form-foot"><button className="im-btn im-btn-ghost" onClick={onClose}>انصراف</button><button className="im-btn im-btn-primary" disabled={!valid || busy} onClick={() => void save()}>{busy ? 'در حال ثبت…' : 'ثبت رسید (در انتظار بازرسی)'}</button></div>
       </div></div>
     </ModalPortal>

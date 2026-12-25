@@ -9,7 +9,7 @@ import { deepLink, focusRow, goPlace, goRow, uuidIn } from '../../lib/openRecord
 type Place = [tab: string, sub?: string]
 
 /** a notification's id starts with what it is about (see the my_*_notifications() functions); its record id follows */
-const MATERIAL: Record<string, Place> = { 'mt-sd-': ['progress', 'inbox'], 'mt-sf-': ['packages', 'packages'], 'mt-sl-': ['progress', 'late'], 'mt-rq-': ['stock', 'vouchers'], 'mt-dc-': ['mto', 'discrepancy'], 'mt-ch-': ['mto', 'discrepancy'], 'mt-tx-': ['stock', 'vouchers'] }
+const MATERIAL: Record<string, Place> = { 'mt-sd-': ['myTasks', 'inbox'], 'mt-sf-': ['packages', 'packages'], 'mt-sl-': ['progress', 'late'], 'mt-rq-': ['stock', 'vouchers'], 'mt-dc-': ['mto', 'discrepancy'], 'mt-ch-': ['mto', 'discrepancy'], 'mt-tx-': ['stock', 'vouchers'] }
 const FINANCE: Record<string, Place> = { 'fg-': ['contracts', 'guarantees'], 'fc-': ['contracts', 'list'], 'fl-': ['contracts', 'claims'], 'fr-': ['contracts', 'claims'] }
 const LAND: Record<string, TabKey> = { 'laa-': 'parcels', 'lap-': 'parcels', 'la-': 'parcels', 'lc-': 'crossings' }
 const pick = <T,>(id: string, table: Record<string, T>): T | null => { for (const k of Object.keys(table).sort((a, b) => b.length - a.length)) if (id.startsWith(k)) return table[k]; return null }
@@ -49,7 +49,7 @@ export function openNotification(n: Pick<AppNotification, 'id' | 'module' | 'tit
 export function openWork(w: InboxItem) {
   const id = w.refId || null
   if (w.source === 'material') {
-    const p: Place = w.kind === 'sign' || w.kind === 'txn' ? ['stock', 'vouchers'] : w.kind === 'discrepancy' || w.kind === 'change' ? ['mto', 'discrepancy'] : w.kind === 'stage' ? ['progress', 'inbox'] : ['packages', 'packages']
+    const p: Place = w.kind === 'sign' || w.kind === 'txn' ? ['stock', 'vouchers'] : w.kind === 'discrepancy' || w.kind === 'change' ? ['mto', 'discrepancy'] : w.kind === 'stage' ? ['myTasks', 'inbox'] : ['packages', 'packages']
     return goRow('material', p[0], p[1], id, w.projectId)
   }
   if (w.source === 'finance') {

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
-import { ListChecks, Scale, Gauge, GitCompareArrows, Loader2, Package, PackageCheck, Settings2, ShoppingCart, Warehouse, Flame, FileBarChart2, TrendingUp } from 'lucide-react'
+import { ListChecks, Gauge, GitCompareArrows, Loader2, Package, PackageCheck, Route, Settings2, ShoppingCart, Warehouse, FileBarChart2, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -15,24 +15,24 @@ import { Term } from './components/control/Term'
 import { useMyTasks } from './lib/control/useMyTasks'
 import { GuideWizard, HelpBox, shouldAutoGuide } from './components/control/GuideKit'
 import { resetModuleScroll, revealTab } from '../../lib/revealTab'
-import { urlSubs, useRemembered } from '../../lib/navMemory'
-import { useUrlBind } from '../../lib/urlState'
+import { useRemembered } from '../../lib/navMemory'
+import { urlInit, useUrlBind } from '../../lib/urlState'
+import { resolvePlace } from './lib/control/nav'
 import { NavScroller } from '../../components/common/NavScroller'
 
 export const MATERIAL_ACCENT = '#f59e0b'
 
-export type MatTab = 'dashboard' | 'myTasks' | 'bank' | 'mto' | 'packages' | 'progress' | 'stock' | 'consumption' | 'balance' | 'reports' | 'settings'
+export type MatTab = 'dashboard' | 'myTasks' | 'bank' | 'mto' | 'packages' | 'track' | 'stock' | 'progress' | 'reports' | 'settings'
 type Sub = { id: string; label: string; term?: string }
 const NAV: { id: MatTab; label: string; icon: LucideIcon; color: string; subs?: Sub[] }[] = [
   { id: 'dashboard', label: 'داشبورد', icon: Gauge, color: '#f59e0b' },
-  { id: 'myTasks', label: 'کارهای من', icon: ListChecks, color: '#38bdf8' },
+  { id: 'myTasks', label: 'کارهای من', icon: ListChecks, color: '#38bdf8', subs: [{ id: 'mine', label: 'کارهای من' }, { id: 'inbox', label: 'همهٔ تأییدهای منتظر' }] },
   { id: 'mto', label: 'کنترل MTO', icon: GitCompareArrows, color: '#6366f1', subs: [{ id: 'match', label: '۱. تطبیق طراحی با پیمان' }, { id: 'compare', label: '۲. مقایسهٔ سه فهرست' }, { id: 'inquiry', label: '۳. استعلام از انبارهای کارفرما' }, { id: 'discrepancy', label: '۴. مغایرت‌ها' }, { id: 'register', label: '۵. اضافه کار، کسر کار و خرید جدید' }, { id: 'employer', label: '۶. کالای کارفرما' }, { id: 'tests', label: '۷. تست، اورهال و تعمیر' }] },
   { id: 'bank', label: 'بانک متریال', icon: Package, color: '#10b981' },
-  { id: 'packages', label: 'بسته‌های خرید', icon: ShoppingCart, color: '#0ea5e9', subs: [{ id: 'packages', label: 'بسته‌ها و مراحل' }, { id: 'orders', label: 'سفارش‌های خرید' }, { id: 'factory', label: 'ساخت و بازرسی' }, { id: 'inspection', label: 'بازرسی شخص ثالث' }, { id: 'shipping', label: 'حواله و حمل' }] },
-  { id: 'progress', label: 'پیشرفت تأمین', icon: TrendingUp, color: '#14b8a6', subs: [{ id: 'overview', label: 'پیشرفت وزنی' }, { id: 'inbox', label: 'کارتابل تأیید' }, { id: 'late', label: 'مراحل عقب‌افتاده' }] },
-  { id: 'stock', label: 'موجودی و انبار', icon: Warehouse, color: '#a855f7', subs: [{ id: 'stock', label: 'موجودی', term: 'stock_view' }, { id: 'receiving', label: 'رسید، بازرسی و MRS', term: 'receipt' }, { id: 'pipes', label: 'ورود لوله (شاخه‌به‌شاخه)' }, { id: 'allocation', label: 'تخصیص (رزرو) به جبهه', term: 'allocation' }, { id: 'vouchers', label: 'حواله انبار', term: 'requisition' }, { id: 'shortage', label: 'کسری', term: 'shortage' }] },
-  { id: 'consumption', label: 'مصرف', icon: Flame, color: '#f97316', subs: [{ id: 'usage', label: 'مصرف واقعی در برابر نیاز', term: 'deviation' }, { id: 'weld', label: 'جداول مبنای محاسبه اقلام مصرفی', term: 'weld_table' }] },
-  { id: 'balance', label: 'بالانس', icon: Scale, color: '#22c55e' },
+  { id: 'packages', label: 'خرید', icon: ShoppingCart, color: '#0ea5e9', subs: [{ id: 'packages', label: 'بسته‌ها' }, { id: 'orders', label: 'سفارش‌های خرید (PO)' }] },
+  { id: 'track', label: 'پیگیری سفارش‌ها', icon: Route, color: '#f97316', subs: [{ id: 'orders', label: 'پروندهٔ سفارش‌ها' }, { id: 'inspections', label: 'بازرسی‌های شخص ثالث' }, { id: 'shipments', label: 'محموله‌ها و گواهی‌ها' }, { id: 'receiving', label: 'رسید، بازرسی و MRS', term: 'receipt' }, { id: 'pipes', label: 'ورود لوله (شاخه‌به‌شاخه)' }] },
+  { id: 'stock', label: 'انبار و مصرف', icon: Warehouse, color: '#a855f7', subs: [{ id: 'stock', label: 'موجودی', term: 'stock_view' }, { id: 'allocation', label: 'تخصیص (رزرو) به جبهه', term: 'allocation' }, { id: 'vouchers', label: 'حواله انبار', term: 'requisition' }, { id: 'usage', label: 'مصرف واقعی در برابر نیاز', term: 'deviation' }, { id: 'weld', label: 'مبنای محاسبهٔ مصرف', term: 'weld_table' }] },
+  { id: 'progress', label: 'پیشرفت و کسری', icon: TrendingUp, color: '#14b8a6', subs: [{ id: 'shortage', label: 'ایستگاه‌ها و جبهه‌ها', term: 'shortage' }, { id: 'overview', label: 'پیشرفت وزنی' }, { id: 'late', label: 'مراحل عقب‌افتاده' }, { id: 'balance', label: 'بالانس' }] },
   { id: 'reports', label: 'گزارش‌ها', icon: FileBarChart2, color: '#94a3b8' },
   { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#64748b', subs: [{ id: 'roles', label: 'نقش‌ها و دسترسی' }, { id: 'lists', label: 'فهرست‌های پایه' }, { id: 'catalog', label: 'گروه‌ها و واحدها' }, { id: 'stages', label: 'مراحل و وزن‌ها' }, { id: 'rules', label: 'آستانه‌ها و اولویت' }, { id: 'audit', label: 'سابقه' }] },
 ]
@@ -53,7 +53,7 @@ const Balance = L(() => import('./pages/control/BalancePage'), 'BalancePage')
 const Reports = L(() => import('./pages/control/ReportsPage'), 'ReportsPage')
 const Settings = L(() => import('./pages/control/SettingsPage'), 'SettingsPage')
 const Orders = L(() => import('./pages/control/SupplyChainPages'), 'OrdersPage')
-const Factory = L(() => import('./pages/control/SupplyChainPages'), 'FactoryPage')
+const Track = L(() => import('./pages/control/TrackPage'), 'TrackPage')
 const Inspection = L(() => import('./pages/control/InspectionPage'), 'InspectionPage')
 const Shipping = L(() => import('./pages/control/SupplyChainPages'), 'ShippingPage')
 const Receiving = L(() => import('./pages/control/ReceivingPage'), 'ReceivingPage')
@@ -70,8 +70,8 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
   const csLoaded = useMaterialControlStore((s) => s.loaded)
   const fetchControl = useMaterialControlStore((s) => s.fetchAll)
   const contextProjectId = useProjectContextStore((s) => s.projectId)
-  const [tab, setTab] = useRemembered<MatTab>('tab', 'dashboard', (v) => typeof v === 'string' && NAV.some((x) => x.id === v), 'tab')
-  const [subs, setSubs] = useRemembered<Partial<Record<MatTab, string>>>('subs', {}, (v) => !!v && typeof v === 'object', undefined, urlSubs)
+  const [tab, setTab] = useRemembered<MatTab>('tab', 'dashboard', (v) => typeof v === 'string' && NAV.some((x) => x.id === resolvePlace(v).tab), 'tab', (v) => resolvePlace(v, urlInit('sub')).tab as MatTab)
+  const [subs, setSubs] = useRemembered<Partial<Record<MatTab, string>>>('subs', {}, (v) => !!v && typeof v === 'object', undefined, (v) => { const t = urlInit('tab'), to = t ? resolvePlace(t, urlInit('sub')) : null; return to?.sub ? { ...v, [to.tab]: to.sub } : v })
   const [projectId, setProjectId] = useRemembered<string | null>('projectId', null, (v) => v === null || typeof v === 'string', 'p')
   const [locked, setLocked] = useState(false)
   const [guide, setGuide] = useState(false)
@@ -91,11 +91,15 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
   }, [projects, projectId, contextProjectId])
   useEffect(() => { resetModuleScroll(); revealTab('.im-nav-tab[aria-selected="true"]') }, [tab, subs])
 
-  const cur = useMemo(() => NAV.find((n) => n.id === tab)!, [tab])
+  const cur = useMemo(() => NAV.find((n) => n.id === tab) ?? NAV[0], [tab])
   // a remembered view that no longer exists opens the first one
   const sub = cur.subs ? (cur.subs.find((x) => x.id === subs[tab]) ?? cur.subs[0]).id : ''
-  useUrlBind('sub', sub, (v, loc) => setSubs((x) => { const t = (loc.tab || tab) as typeof tab, n = { ...x }; if (v) n[t] = v; else delete n[t]; return n }))
-  const go = (t: MatTab, s?: string) => { setTab(t); if (s) setSubs((x) => ({ ...x, [t]: s })) }
+  useUrlBind('sub', sub, (v, loc) => {
+    const to = resolvePlace(loc.tab || tab, v) // the address may name a place that moved
+    setTab(to.tab as MatTab)
+    setSubs((x) => { const n = { ...x }; if (to.sub) n[to.tab as MatTab] = to.sub; else delete n[to.tab as MatTab]; return n })
+  })
+  const go = (t: MatTab, s?: string) => { const to = resolvePlace(t, s); setTab(to.tab as MatTab); if (to.sub) setSubs((x) => ({ ...x, [to.tab]: to.sub })) }
   const loading = !matLoaded || !mdLoaded || !csLoaded
   const model = useMaterialModel(projectId)
   const loadDesign = useMaterialControlStore((s) => s.loadDesign)
@@ -103,20 +107,19 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
   const myTasks = useMyTasks(model, projectId)
   useEffect(() => { if (!loading && projectId && model.packages.length === 0 && model.materials.length === 0 && shouldAutoGuide(projectId)) setGuide(true) }, [loading, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
   const goStr = (t: string, sub?: string) => go(t as MatTab, sub)
-  const badge = (id: MatTab): number => (id === 'myTasks' ? myTasks.length : id === 'mto' ? model.discrepancies.filter((d) => d.status === 'open' || d.status === 'in_review').length : id === 'progress' ? model.stages.filter((s) => s.applicable && (s.status === 'submitted' || s.status === 'reviewed')).length : 0)
+  const badge = (id: MatTab): number => (id === 'myTasks' ? myTasks.length : id === 'mto' ? model.discrepancies.filter((d) => d.status === 'open' || d.status === 'in_review').length : id === 'track' ? model.track.orders.filter((o) => o.late > 0).length : 0)
 
   const body = (pid: string) => {
     const p: P = { projectId: pid, sub, onGo: go }
-    switch (tab) {
+    switch (cur.id) {
       case 'dashboard': return <Dashboard {...p} />
-      case 'myTasks': return <MyTasks {...p} />
+      case 'myTasks': return sub === 'inbox' ? <Progress {...p} /> : <MyTasks {...p} />
       case 'bank': return <Bank {...p} />
       case 'mto': return <Mto {...p} />
-      case 'packages': return sub === 'orders' ? <Orders {...p} /> : sub === 'factory' ? <Factory {...p} /> : sub === 'inspection' ? <Inspection {...p} /> : sub === 'shipping' ? <Shipping {...p} /> : <Packages {...p} />
-      case 'progress': return <Progress {...p} />
-      case 'stock': return sub === 'receiving' ? <Receiving {...p} /> : sub === 'pipes' ? <PipeReceipt {...p} /> : sub === 'allocation' ? <Allocation {...p} /> : sub === 'vouchers' ? <Requisitions {...p} /> : <Stock {...p} />
-      case 'consumption': return sub === 'weld' ? <Weld {...p} /> : <Consumption {...p} />
-      case 'balance': return <Balance {...p} />
+      case 'packages': return sub === 'orders' ? <Orders {...p} /> : <Packages {...p} />
+      case 'track': return sub === 'inspections' ? <Inspection {...p} /> : sub === 'shipments' ? <Shipping {...p} /> : sub === 'receiving' ? <Receiving {...p} /> : sub === 'pipes' ? <PipeReceipt {...p} /> : <Track {...p} />
+      case 'stock': return sub === 'allocation' ? <Allocation {...p} /> : sub === 'vouchers' ? <Requisitions {...p} /> : sub === 'usage' ? <Consumption {...p} /> : sub === 'weld' ? <Weld {...p} /> : <Stock {...p} />
+      case 'progress': return sub === 'shortage' ? <Stock {...p} /> : sub === 'balance' ? <Balance {...p} /> : <Progress {...p} />
       case 'reports': return <Reports {...p} />
       case 'settings': return <Settings {...p} />
     }
@@ -168,7 +171,7 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
                 </div>
               </div>
             )}
-            <HelpBox tab={tab} sub={sub} onGo={goStr} />
+            <HelpBox tab={cur.id} sub={sub} onGo={goStr} />
             <Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}>{body(projectId)}</Suspense>
           </div>
         )}
