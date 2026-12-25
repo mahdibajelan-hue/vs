@@ -151,3 +151,4 @@ supabase/execution/087_work_packages.sql
 supabase/execution/088_stamp_library.sql
 supabase/execution/089_freeze_certificate_words.sql
 supabase/execution/090_stamped_release.sql
+supabase/execution/091_security_hardening.sql

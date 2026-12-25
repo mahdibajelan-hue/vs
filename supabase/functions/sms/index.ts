@@ -101,7 +101,9 @@ Deno.serve(async (req) => {
       const { data: row } = await db.from('sec_otp').select('*').eq('user_id', uid).eq('purpose', purpose).is('used_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (!row) return json({ error: 'expired' }, 400)
       if (row.attempts >= 5) return json({ error: 'too_many_tries' }, 400)
-      await db.from('sec_otp').update({ attempts: row.attempts + 1 }).eq('id', row.id)
+      // the try is counted before the code is compared, and only once per count: guesses sent all together do not get past the five
+      const { data: mine } = await db.from('sec_otp').update({ attempts: row.attempts + 1 }).eq('id', row.id).eq('attempts', row.attempts).is('used_at', null).select('id')
+      if (!mine?.length) return json({ error: 'too_many_tries' }, 400)
       if (row.code_hash !== await sha(`${uid}:${purpose}:${code}`)) return json({ error: 'wrong_code', left: 4 - row.attempts }, 400)
       await db.from('sec_otp').update({ used_at: new Date().toISOString() }).eq('id', row.id)
       const sid = String(claims(jwt).session_id ?? '')

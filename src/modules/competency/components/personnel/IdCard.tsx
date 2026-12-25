@@ -38,7 +38,7 @@ export function IdCard({ kind, data, photo, cardNo, projectName, payload, sigA, 
   const exportName = `${cardNo}-${KIND_FA[kind]}`
   const printBoth = () => {
     const win = window.open('', '_blank', 'width=900,height=700'); if (!win || !front.current || !back.current) return
-    win.document.write(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>${exportName}</title><style>@page{size:A5 landscape;margin:8mm}body{margin:0;display:grid;gap:10mm;justify-content:center;padding:6mm;font-family:${FONT}}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${front.current.outerHTML}${back.current.outerHTML}</body></html>`)
+    win.document.write(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>${exportName.replace(/[&<>]/g, '')}</title><style>@page{size:A5 landscape;margin:8mm}body{margin:0;display:grid;gap:10mm;justify-content:center;padding:6mm;font-family:${FONT}}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${front.current.outerHTML}${back.current.outerHTML}</body></html>`)
     win.document.close(); win.focus(); setTimeout(() => win.print(), 300)
   }
   const save = async (as: 'png' | 'pdf') => {

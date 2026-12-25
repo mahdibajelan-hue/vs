@@ -205,6 +205,13 @@
       "source": "Leonxlnx/taste-skill",
       "sourceType": "github"
     },
+    "supabase": {
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "computedHash": "2fbff32fd63b7d31585cacf0ed43e5bf8d05dd20d6c0c751d256cb967a00eec1",
+      "skillPath": "skills/supabase/SKILL.md",
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
+    },
     "supabase-postgres-best-practices": {
       "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
       "computedHash": "3eb972c2d7c818e544e35cc33ea8d7147d4d78ae08142ef40037b0fbac7a2505",
@@ -238,6 +245,20 @@
       "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
       "skillPath": "skills/react-best-practices/SKILL.md",
       "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vibe-security": {
+      "commit": "850938f20f6915e7c3688d85c0a838f7909c87bb",
+      "computedHash": "5b97d82695be9f7b16f58c2b1956742d52735e541c00baef3e159a44c445da48",
+      "skillPath": "vibe-security/SKILL.md",
+      "source": "raroque/vibe-security-skill",
+      "sourceType": "github"
+    },
+    "web-app-penetration-testing": {
+      "commit": "1435efc26a73d0fcf7f8f2e572c610980716d71d",
+      "computedHash": "12d42989bda70f680c0c7b60aa8882f635d59aa7bc24e76eb78cbdf63085cba7",
+      "skillPath": "skills/web-app-penetration-testing/SKILL.md",
+      "source": "usestrix/strix",
       "sourceType": "github"
     },
     "web-design-guidelines": {

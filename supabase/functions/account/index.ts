@@ -97,7 +97,9 @@ Deno.serve(async (req) => {
       .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle()
     if (!row) return 'expired'
     if (row.attempts >= 5) return 'too_many_tries'
-    await db.from('sec_otp').update({ attempts: row.attempts + 1 }).eq('id', row.id)
+    // the try is counted before the code is compared, and only once per count: guesses sent all together do not get past the five
+    const { data: mine } = await db.from('sec_otp').update({ attempts: row.attempts + 1 }).eq('id', row.id).eq('attempts', row.attempts).is('used_at', null).select('id')
+    if (!mine?.length) return 'too_many_tries'
     if (row.code_hash !== await sha(`${uid}:${purpose}:${ch}:${code}`)) return 'wrong_code'
     await db.from('sec_otp').update({ used_at: new Date().toISOString() }).eq('id', row.id)
     return null
@@ -158,6 +160,8 @@ Deno.serve(async (req) => {
       if (!uid) return json({ error: bad ?? 'wrong_code' }, 400)
       const { error } = await db.auth.admin.updateUserById(uid, { password: pw, user_metadata: { must_change_password: false } })
       if (error) return json({ error: 'reset_failed' }, 500)
+      // whoever was in with the old password is out
+      const { error: se } = await db.rpc('sec_end_sessions', { p_user: uid }); if (se) console.error('account reset sessions', se.message)
       // the code reached him by this channel: it is proven too
       await db.from('profiles').update({ [FIELD[channel]]: new Date().toISOString() }).eq('id', uid)
       return json({ ok: true })
