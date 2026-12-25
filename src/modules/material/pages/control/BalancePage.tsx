@@ -39,7 +39,7 @@ export function BalancePage({ projectId }: { projectId: string }) {
     { key: 'sc', label: 'ضایعات', num: true, render: (r) => q(r, r.scrapped) },
     { key: 'rj', label: 'مردودی', num: true, render: (r) => q(r, r.rejected) },
     { key: 'h', label: 'موجودی', num: true, render: (r) => q(r, r.onHand) },
-    { key: 'e', label: 'مازاد', num: true, render: (r) => q(r, r.excess) },
+    { key: 'ex', label: 'مازاد', num: true, render: (r) => q(r, r.excess) },
     { key: 's', label: 'کسری', num: true, render: (r) => (r.sameUnit ? (r.shortage ? <b style={{ color: 'var(--im-coral)' }}>{fa(r.shortage, 1)}</b> : <span style={{ opacity: .3 }}>—</span>) : '×') },
     { key: 'sv', label: 'کسری (میلیارد)', num: true, render: (r) => bn(r.shortageValue, 2), sort: (r) => r.shortageValue },
     { key: 'ev', label: 'مازاد (میلیارد)', num: true, render: (r) => bn(r.excessValue, 2), sort: (r) => r.excessValue },

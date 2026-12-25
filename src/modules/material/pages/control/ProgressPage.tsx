@@ -45,7 +45,7 @@ export function ProgressPage({ projectId, sub }: { projectId: string; sub: strin
     return (
       <div style={{ display: 'grid', gap: 12 }}>
         <div className="fn-kpis"><KpiCard i={0} label="در انتظار تصمیم" value={fa(waiting.length)} tone={waiting.length ? 'warn' : 'good'} /><KpiCard i={1} label="نوبت نقش شما" value={fa(mine.length)} tone={mine.length ? 'warn' : 'neutral'} /><KpiCard i={2} label="بیش از ۷ روز معطل" value={fa(waiting.filter((r) => r.s.submittedAt && day(m.today, r.s.submittedAt.slice(0, 10)) > 7).length)} tone="bad" /></div>
-        <Section title="کارتابل تأیید مراحل تأمین" hint="پیشرفت یک مرحله فقط پس از تأیید نقش مجاز و بر پایهٔ مدرک ثبت‌شده منظور می‌شود." flush>
+        <Section title="مراحل تأمینِ منتظر تأیید" hint="پیشرفت یک مرحله فقط پس از تأیید نقش مجاز و بر پایهٔ مدرک ثبت‌شده منظور می‌شود." flush>
           <DataTable cols={stageCols(true)} rows={[...mine, ...waiting.filter((r) => !mine.includes(r))]} rowKey={(r) => r.s.id} onRow={(r) => setPick(r.s)} empty="مرحله‌ای در انتظار تصمیم نیست." />
         </Section>
         {modal}
@@ -103,7 +103,7 @@ export function ProgressPage({ projectId, sub }: { projectId: string; sub: strin
         fields={[{ key: 'method', label: 'روش قیمت‌گذاری مبنا', kind: 'text', required: true, span: 2, hint: 'مثلاً فهرست بهای پیمان، قیمت سفارش‌های صادرشده' }, { key: 'currency', label: 'ارز', kind: 'text', required: true }, { key: 'fx', label: 'ضریب تبدیل به ریال', kind: 'num' }, { key: 'date', label: 'تاریخ مبنا', kind: 'date', required: true }, { key: 'note', label: 'توضیح', kind: 'text', span: 2 }]}
         initial={{ method: cs.baselines.filter((b) => b.masterProjectId === projectId).at(-1)?.priceMethod ?? '', currency: 'IRR', fx: 1, date: todayTehran(), note: '' }}
         onSubmit={async (v) => (await cs.approveBaseline(projectId, { note: String(v.note ?? ''), method: String(v.method), currency: String(v.currency || 'IRR'), fx: Number(v.fx) || 1, baseDate: String(v.date) })) != null} />}
-      <p className="im-helper" style={{ margin: 0 }}>پیشرفت وزنی با «پیشرفت فیزیکی تحویل» یکی نیست: رسیدن کالا به کارگاه فقط مرحلهٔ ورود را کامل می‌کند، نه همهٔ مراحل را. مقدار تحویل‌شده در «موجودی و انبار» دیده می‌شود.</p>
+      <p className="im-helper" style={{ margin: 0 }}>پیشرفت وزنی با «پیشرفت فیزیکی تحویل» یکی نیست: رسیدن کالا به کارگاه فقط مرحلهٔ ورود را کامل می‌کند، نه همهٔ مراحل را. مقدار تحویل‌شده در «پیشرفت و کسری ← ایستگاه‌ها و جبهه‌ها» به‌تفکیک هر محل دیده می‌شود.</p>
     </div>
   )
 }

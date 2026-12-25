@@ -5,6 +5,7 @@ import { arrivalDate, detectDiscrepancies } from './discrepancies.ts'
 import { orderAllowance } from './allowance.ts'
 import { overReceipt } from './receiving.ts'
 import { shortageByFront } from './shortage.ts'
+import { supplyByPlace } from './placeSupply.ts'
 import { unexplained } from './balance.ts'
 import { stageBackingLimit } from './progress.ts'
 import { decisionOptions } from './decisions.ts'
@@ -32,7 +33,7 @@ assert.equal(orderAllowance(x.p, 'order').state, 'locked', 'what the employer ow
 x = find(world({ materials: [mat({ contractQty: null, detailQty: 6, mtoQuantity: 6 })], poLines: [] }))
 assert.deepEqual(x.disc.map((d) => d.kind), ['employer_open'])
 assert.deepEqual([x.p.baseValue, x.p.requiredQty], [0, 6])
-const front = (y, d) => shortageByFront({ materials: d.materials, positions: y.positions, arrival: new Map([['m', arrivalDate(d.materials[0], d, y.p)]]), by: 'facility' })[0].lines[0].status
+const front = (y, d) => shortageByFront({ materials: d.materials, positions: y.positions, cells: supplyByPlace({ materials: d.materials, positions: y.positions, allocations: d.allocations ?? [], txns: d.txns ?? [] }), arrival: new Map([['m', arrivalDate(d.materials[0], d, y.p)]]), by: 'facility' })[0].lines[0].status
 assert.equal(front(x, world()), 'employer')
 
 // 4 sent, 3 came (1 rejected there): stock grows, the contractor earns nothing with it

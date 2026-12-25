@@ -57,7 +57,7 @@ export function buildMyTasks(a: TaskInput): MyTask[] {
     const l = a.stageLabel(s)
     if ((s.status === 'submitted' || s.status === 'reviewed') && myTurn(s, d)) {
       const w = s.submittedAt ? day(a.today, s.submittedAt.slice(0, 10)) : 0
-      out.push({ id: `sd:${s.id}`, kind: 'stage_decide', title: `${d?.title ?? 'مرحله'} — ${l.item}`, sub: `بسته ${l.pkg} · در انتظار تصمیم شما${w > 0 ? ` از ${faNum(w, 0)} روز پیش` : ''}`, go: { tab: 'progress', sub: 'inbox' }, late: Math.max(0, w - 7), urgent: w > 7 })
+      out.push({ id: `sd:${s.id}`, kind: 'stage_decide', title: `${d?.title ?? 'مرحله'} — ${l.item}`, sub: `بسته ${l.pkg} · در انتظار تصمیم شما${w > 0 ? ` از ${faNum(w, 0)} روز پیش` : ''}`, go: { tab: 'myTasks', sub: 'inbox' }, late: Math.max(0, w - 7), urgent: w > 7 })
     } else if (s.status === 'rejected' && (s.submittedBy === a.uid || s.responsible === a.uid)) {
       out.push({ id: `sf:${s.id}`, kind: 'stage_fix', title: `${d?.title ?? 'مرحله'} — ${l.item}`, sub: `ردشده: ${s.rejectReason || 'بدون توضیح'} · اصلاح و ارسال مجدد`, go: { tab: 'packages', sub: 'packages' }, late: 0, urgent: true })
     } else if (s.responsible === a.uid && (s.status === 'pending')) {
@@ -95,7 +95,7 @@ export function buildMyTasks(a: TaskInput): MyTask[] {
     if (!next || mine[i.status] !== next) continue
     const at = i.status === 'assigned' ? i.agreedOn : null, late = at && at < a.today ? day(a.today, at) : 0
     if (i.status === 'assigned' && !late) continue
-    out.push({ id: `tp:${i.id}`, kind: 'inspection', title: `بازرسی ${i.reqNo} — ${i.manufacturer}`, sub: INSPECTION_STAGE_FA[i.status].label + (late ? ` · گزارش ${faNum(late, 0)} روز پس از بازرسی نرسیده` : ''), go: { tab: 'packages', sub: 'inspection' }, late, urgent: late > 0 })
+    out.push({ id: `tp:${i.id}`, kind: 'inspection', title: `بازرسی ${i.reqNo} — ${i.manufacturer}`, sub: INSPECTION_STAGE_FA[i.status].label + (late ? ` · گزارش ${faNum(late, 0)} روز پس از بازرسی نرسیده` : ''), go: { tab: 'track', sub: 'inspections' }, late, urgent: late > 0 })
   }
   for (const r of a.records) out.push({ id: `rc:${r.id}`, kind: 'record', title: r.title, sub: `${r.type === 'risk' ? 'ریسک' : 'مسئله'} مرتبط با متریال · شما مسئول آن هستید${r.due ? ` · مهلت ${faDate(r.due)}` : ''}`, go: { tab: 'dashboard', record: { type: r.type, id: r.id } }, late: r.due && r.due < a.today ? day(a.today, r.due) : 0, urgent: !!r.due && r.due < a.today })
   return out.sort((x, y) => Number(y.urgent) - Number(x.urgent) || y.late - x.late || x.title.localeCompare(y.title, 'fa'))
