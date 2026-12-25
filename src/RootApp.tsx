@@ -9,6 +9,8 @@ import { useMasterDataStore } from './modules/masterdata/store/useMasterDataStor
 import { ArrowRight, Loader2 } from 'lucide-react'
 import { useAppThemeSync } from './components/common/useAppTheme'
 import { PROJECT_SCOPED_MODULES, useModuleStore } from './store/useModuleStore'
+import { ReturnBar } from './components/common/ReturnBar'
+import { useReturnStore } from './store/useReturnStore'
 import { PortfolioReturn } from './modules/executive/PortfolioReturn'
 import { useAuthStore } from './store/useAuthStore'
 import { hasModuleAccess, useModuleAccessStore } from './store/useModuleAccessStore'
@@ -351,10 +353,11 @@ export function RootApp() {
 
 /** the news line of the active module above it; the module is laid out in the height that is left (--app-h) */
 function TickerFrame({ module, children }: { module: ModuleKey; children: ReactNode }) {
-  const t = useTicker(module)
+  const t = useTicker(module), back = useReturnStore((s) => s.back?.to === module)
   useEffect(() => { void useInboxStore.getState().refreshIfStale(); void useNotificationStore.getState().refreshIfStale() }, [module])
   return (
-    <div className={t.shown ? 'has-ticker' : undefined}>
+    <div className={[t.shown && 'has-ticker', back && 'has-return'].filter(Boolean).join(' ') || undefined}>
+      {back && <ReturnBar />}
       {t.shown && <ModuleTicker heads={t.heads} onFold={() => t.fold(true)} />}
       {!t.shown && t.heads.length > 0 && t.hidden && <TickerTab count={t.heads.length} onOpen={() => t.fold(false)} />}
       {children}

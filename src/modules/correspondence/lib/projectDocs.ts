@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { createContext, useEffect, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
 import { deepLink, goPlace, goRow } from '../../../lib/openRecord'
 import { navStorage } from '../../../lib/navMemory'
+import { openWithReturn } from '../../../store/useReturnStore'
 import { JALALI_MONTHS } from '../../../lib/jalali'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
 import { FORMS } from '../../execution/lib/formCatalog'
@@ -48,8 +49,20 @@ export function useDocSearch(projectId: string | null, q: string): ProjectDoc[] 
   return found
 }
 
-/** the original, in its own module */
-export function openDoc(d: ProjectDoc, projectId: string): void {
+/** where the person was in the letters when he opened a document: he comes back to the same place, on the same row */
+export interface LastPlace { p: string; shelf: string | null; pane: 'letters' | 'docs'; q: string; id: string; kind: string; on: string | null }
+const LAST = 'correspondence:last'
+export function lastPlace(projectId: string): LastPlace | null {
+  try { const x = JSON.parse(navStorage.get(LAST) ?? 'null') as LastPlace | null; return x?.p === projectId ? x : null } catch { return null }
+}
+export const forgetPlace = () => navStorage.set(LAST, null)
+export const BackCtx = createContext<{ keep: (d: ProjectDoc) => LastPlace | null; last: LastPlace | null }>({ keep: () => null, last: null })
+
+/** the original, in its own module, with a way back */
+export function openDoc(d: ProjectDoc, projectId: string, at: LastPlace | null): void {
+  openWithReturn('بازگشت به مکاتبات', { 'correspondence:projectId': JSON.stringify(projectId), ...(at && { [LAST]: JSON.stringify(at) }) }, () => enter(d, projectId))
+}
+function enter(d: ProjectDoc, projectId: string): void {
   const pid = projectId === GENERAL ? null : projectId
   switch (d.kind) {
     case 'minutes': return deepLink({ module: 'office', recordId: d.id })

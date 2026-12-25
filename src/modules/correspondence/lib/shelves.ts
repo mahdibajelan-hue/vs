@@ -3,6 +3,9 @@ import type { CorLetter } from '../types'
 /** the subfolders of a project: a letter, or a document a module has issued, stands in the one of the module it came from */
 export type Shelf = 'office' | 'basic' | 'detail' | 'goods' | 'site' | 'money' | 'meet'
 export const SHELVES: [Shelf, string][] = [['office', 'نامه‌های اداری'], ['basic', 'طراحی پایه'], ['detail', 'طراحی تفصیلی'], ['goods', 'کالا و انبار'], ['site', 'اجرا و نظارت'], ['money', 'مالی و قرارداد'], ['meet', 'جلسات']]
+/** the colours of folders */
+export const TINTS = ['#6366f1', '#0ea5e9', '#a855f7', '#eab308', '#ea580c', '#16a34a', '#e11d48']
+export const shelfTint = (k: Shelf): string => TINTS[SHELVES.findIndex(([x]) => x === k)]
 export const shelfName = (k: Shelf): string => SHELVES.find(([x]) => x === k)![1]
 export const shelfOf = (l: Pick<CorLetter, 'sourceModule' | 'about'>): Shelf => {
   const m = l.sourceModule ?? ''

@@ -14,8 +14,9 @@ import { LetterRow } from '../components/LetterRow'
 import { Folders } from '../components/Folders'
 import { FolderGrid } from '../components/FolderGrid'
 import { DocRows, ShelfDocs } from '../components/Docs'
-import { shelfName, shelfOf, shelvesOf, type Shelf } from '../lib/shelves'
-import { useDocSearch, useProjectDocs } from '../lib/projectDocs'
+import { focusRow } from '../../../lib/openRecord'
+import { shelfName, shelfOf, shelfTint, shelvesOf, type Shelf } from '../lib/shelves'
+import { BackCtx, forgetPlace, lastPlace, useDocSearch, useProjectDocs } from '../lib/projectDocs'
 
 const BOXES = [['all', 'همه', Inbox], ['unread', 'خوانده‌نشده', Mail], ['mine', 'منتظر من', Hourglass], ['in', 'دریافتی', ArrowDownLeft], ['out', 'ارسالی', ArrowUpRight], ['transmittal', 'ترانسمیتال', Files], ['waiting', 'منتظر پاسخ', Clock], ['draft', 'پیش‌نویس و امضا', PenLine]] as const
 const EMPTY: Partial<Record<Folder, string>> = { mine: 'نامه‌ای منتظر شما نیست.', unread: 'همهٔ نامه‌ها را خوانده‌اید.', transmittal: 'ترانسمیتالی ثبت نشده است.', waiting: 'نامه‌ای منتظر پاسخ نیست.' }
@@ -24,10 +25,13 @@ const STEP = 60, fa = (n: number) => n.toLocaleString('fa-IR')
 /** The letters: from the home page first the folders of the projects; inside a folder, or inside a project, its boxes and their letters. */
 export function LettersPage({ projectId, inProject, onProject, openId, setOpenId }: { projectId: string; /** opened from inside a project: there is no way out to the folders */ inProject: boolean; onProject: (id: string | null) => void; openId: string | null; setOpenId: (id: string | null) => void }) {
   const cs = useCorStore(), projects = useMasterDataStore((s) => s.projects), me = useAuthStore((s) => s.profile?.id)
-  const [folder, setFolder] = useState<Folder>('all'), [q, setQ] = useState(''), [form, setForm] = useState<Form>(null), [shown, setShown] = useState(STEP)
+  // back from a document that was opened here
+  const [last] = useState(() => lastPlace(projectId))
+  useEffect(() => { if (last) { forgetPlace(); focusRow(last.id) } }, [last])
+  const [folder, setFolder] = useState<Folder>('all'), [q, setQ] = useState(last?.q ?? ''), [form, setForm] = useState<Form>(null), [shown, setShown] = useState(STEP)
   const [flat, setFlat] = useRemembered<boolean>('corFlat', false, (v) => typeof v === 'boolean')
   // a project's folder: its subfolders, and one of them opened on its letters or on the documents
-  const [shelf, setShelf] = useState<Shelf | null>(null), [pane, setPane] = useState<'letters' | 'docs'>('letters')
+  const [shelf, setShelf] = useState<Shelf | null>((last?.shelf as Shelf | null) ?? null), [pane, setPane] = useState<'letters' | 'docs'>(last?.pane ?? 'letters')
   const inside = projectId === ALL ? null : projectId, issued = useProjectDocs(inside), found = useDocSearch(inside, q)
   const letters = useMemo(() => cs.letters.filter(isShown), [cs.letters])
   const x: Marks = useMemo(() => ({ mine: new Set(cs.work.map((w) => w.letterId)), unread: unreadOf(letters, cs.reads, me), done: answered(letters) }), [cs.work, cs.reads, letters, me])
@@ -50,9 +54,10 @@ export function LettersPage({ projectId, inProject, onProject, openId, setOpenId
   const row = (l: CorLetter) => <LetterRow key={l.id} l={l} unread={x.unread.has(l.id)} mine={x.mine.has(l.id)} late={waitsReply(l, x.done) && l.replyBy! < today} project={projectId === ALL ? nameOf(l.projectId) : undefined} onOpen={setOpenId} />
   // under the head of its day; the letters come newest first, so a head changes only downwards
   const groups = useMemo(() => { const out: { head: string; items: CorLetter[] }[] = []; for (const l of list.slice(0, shown)) { const head = dayHead(todayTehran(new Date(stampOf(l))), today); if (out.at(-1)?.head !== head) out.push({ head, items: [] }); out.at(-1)!.items.push(l) } return out }, [list, shown, today])
+  const back = useMemo(() => ({ last, keep: (d: { id: string; kind: string; on: string | null }) => ({ p: projectId, shelf, pane, q, id: d.id, kind: d.kind, on: d.on }) }), [last, projectId, shelf, pane, q])
   const waiting = home ? letters.filter((l) => x.mine.has(l.id)).slice(0, 5) : []
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <BackCtx.Provider value={back}><div style={{ display: 'grid', gap: 16 }}>
       <div className="cor-bar">
         {shelf ? <button type="button" className="im-btn cor-back" onClick={() => { setQ(''); openShelf(null) }}><ArrowRight size={14} /> زیرپوشه‌ها</button>
           : projectId !== ALL && !inProject && <button type="button" className="im-btn cor-back" onClick={() => { setFolder('all'); setQ(''); onProject(null) }}><ArrowRight size={14} /> پوشه‌ها</button>}
@@ -67,7 +72,7 @@ export function LettersPage({ projectId, inProject, onProject, openId, setOpenId
           : <div className="im-card im-empty"><Inbox size={26} aria-hidden /><p>هنوز پوشه‌ای برای شما نیست. نامه‌ای که به شما ارجاع شود همین‌جا دیده می‌شود.</p></div>}
       </> : <>
       {inside && !q.trim() && (!inProject || shelf) && <h2 className="cor-h cor-path">{!inProject && <span>{nameOf(projectId)}</span>}{shelf && <b>{shelfName(shelf)}</b>}</h2>}
-      {inside && !shelf && !q.trim() && (!issued.ready ? <div className="im-skeleton" style={{ height: 132, borderRadius: 14 }} /> : shelves.length > 0 && <FolderGrid small onOpen={(id) => openShelf(id as Shelf)} list={shelves.map((s) => ({ id: s.id, name: shelfName(s.id), meta: [s.letters && `${fa(s.letters)} نامه`, s.docs && `${fa(s.docs)} سند`].filter(Boolean).join(' · '), unread: s.unread, mine: s.mine }))} />)}
+      {inside && !shelf && !q.trim() && (!issued.ready ? <div className="im-skeleton" style={{ height: 132, borderRadius: 14 }} /> : shelves.length > 0 && <FolderGrid small onOpen={(id) => openShelf(id as Shelf)} list={shelves.map((s) => ({ id: s.id, tint: shelfTint(s.id), name: shelfName(s.id), meta: [s.letters && `${fa(s.letters)} نامه`, s.docs && `${fa(s.docs)} سند`].filter(Boolean).join(' · '), unread: s.unread, mine: s.mine }))} />)}
       {sum && !q.trim() && sum.letters > 0 && sum.docs > 0 && <div className="im-seg" style={{ justifySelf: 'start' }} role="tablist" aria-label="محتوای زیرپوشه">{([['letters', 'نامه‌ها', sum.letters], ['docs', 'اسناد صادرشده', sum.docs]] as const).map(([k, label, n]) => <button key={k} role="tab" aria-selected={pane === k} className={pane === k ? 'on' : ''} onClick={() => setPane(k)}>{label} <em>{fa(n)}</em></button>)}</div>}
       {shelf && pane === 'docs' && !q.trim() ? <div className="cor-in" key={shelf}><ShelfDocs shelf={shelf} projectId={projectId} docs={issued.docs} days={issued.days} /></div> : <div className="cor-desk cor-in" key={shelf ?? ''}>
         <nav className="cor-boxes" role="tablist" aria-label="صندوق‌های نامه">{BOXES.filter(([f]) => f !== 'unread' || cs.reads).map(([f, label, Icon]) => { const n = here.filter((l) => inFolder(l, f, x)).length; return (
@@ -84,6 +89,6 @@ export function LettersPage({ projectId, inProject, onProject, openId, setOpenId
       {cur && !form && <LetterView letter={cur} unread={x.unread.has(cur.id)} onClose={() => setOpenId(null)} onEdit={edit} onReply={reply} onAnswer={(l) => { setOpenId(null); setForm({ kind: 'in', projectId: l.projectId, letter: null, text: null, answers: l }) }} onOpen={setOpenId} />}
       {form?.kind === 'out' && <LetterEditor projectId={form.projectId} project={nameOf(form.projectId)} letter={form.letter} text={form.text} start={form.start} onClose={close} />}
       {form?.kind === 'in' && <IncomingForm projectId={form.projectId} letter={form.letter} text={form.text} replyTo={form.answers} onClose={close} />}
-    </div>
+    </div></BackCtx.Provider>
   )
 }

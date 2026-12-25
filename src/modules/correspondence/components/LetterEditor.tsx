@@ -11,6 +11,7 @@ import { useCorStore } from '../store/useCorStore'
 import { corLetterHtml, letterUrl } from '../lib/letterPaper'
 import { DEFAULT_LAYOUT, HONORS, contacts, missing, recipientLines, signersOf } from '../lib/model'
 import type { CorLetter, LetterDraft, LetterText } from '../types'
+import { BodyField } from './BodyField'
 import { Files } from './Files'
 import { LetterRef } from './LetterRef'
 
@@ -81,7 +82,10 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
                 </div>
               </fieldset>
               <div className="im-field"><label htmlFor="ce-j">موضوع</label><input id="ce-j" value={l.subject} onChange={(e) => put({ subject: e.target.value })} /></div>
-              <div className="im-field"><label htmlFor="ce-b">متن نامه</label><textarea id="ce-b" rows={10} value={l.body} onChange={(e) => put({ body: e.target.value })} /><span className="im-helper">هر سطر یک پاراگراف است. سطر با «- » یا «۱. » فهرست می‌شود. {layout.opening && `«${layout.opening}»`} {layout.closing && `و «${layout.closing}»`} خودکار می‌آید.</span></div>
+              <BodyField id="ce-b" label="متن نامه" rows={10} value={l.body} secret={l.secret} onChange={(body) => put({ body })}
+                check={{ projectId, subject: l.subject, around: { opening: layout.opening, closing: layout.closing, attached: l.attachments.length > 0 || !!l.attachNote.trim(), refers: !!(l.replyTo || l.follows), replyBy: !!l.replyBy } }}>
+                هر سطر یک پاراگراف است. سطر با «- » یا «۱. » فهرست می‌شود. {layout.opening && `«${layout.opening}»`} {layout.closing && `و «${layout.closing}»`} خودکار می‌آید.
+              </BodyField>
               <div className="im-field"><label htmlFor="ce-c">رونوشت (هر سطر یک گیرنده)</label><textarea id="ce-c" rows={3} value={l.cc} placeholder="جناب آقای … مدیر محترم … جهت اطلاع" onChange={(e) => put({ cc: e.target.value })} /></div>
               <div className="fn-form-grid">
                 <LetterRef label="در پاسخ به" projectId={projectId} value={l.replyTo} onChange={(replyTo) => put({ replyTo })} dir="in" />

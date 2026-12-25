@@ -1,0 +1,11 @@
+.ret-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 46px; padding-inline: 10px; box-sizing: border-box; position: relative; z-index: 41; font-family: 'Vazirmatn', sans-serif;
+  background: color-mix(in srgb, #6366f1 14%, var(--bg-panel-solid)); border-bottom: 1px solid color-mix(in srgb, #6366f1 35%, var(--border-soft)); }
+.ret-go { display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #4f46e5; color: #fff; font: 700 13px/1 'Vazirmatn', sans-serif; white-space: nowrap; cursor: pointer; transition: transform 120ms cubic-bezier(.23, 1, .32, 1); }
+.ret-go:active { transform: scale(.97); } .ret-bar button:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.ret-x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 9px; background: none; color: var(--text-muted); cursor: pointer; }
+/* as the news line: every module is laid out in the height that is left */
+.has-return { --app-h: calc(100dvh - 46px); } .has-return.has-ticker { --app-h: calc(100dvh - 80px); }
+.has-return .h-screen { height: var(--app-h) !important; } .has-return .min-h-screen { min-height: var(--app-h) !important; }
+/* a record that opens over the whole screen starts under the bar, so the way back is never covered */
+body:has(.ret-bar) :is(.im-overlay, .im-drawer-ov, .im-root.rv-root, .im-root.bd-dlg, .ofc-sheet-back, .mn-pdf-back, .xp-viewer, .mt-drawer-bg, .mt-drawer, .ofc-sheet, .wq-viewer) { top: 46px; }
+@media print { .ret-bar { display: none !important; } }

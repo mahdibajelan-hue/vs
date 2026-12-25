@@ -6,6 +6,7 @@ import { todayTehran } from '../../../lib/today'
 import { useCorStore } from '../store/useCorStore'
 import { missing } from '../lib/model'
 import type { CorLetter, LetterDraft, LetterText } from '../types'
+import { BodyField } from './BodyField'
 import { Files } from './Files'
 import { LetterRef } from './LetterRef'
 
@@ -42,7 +43,7 @@ export function IncomingForm({ projectId, letter, text, replyTo, theirNo = '', o
               <LetterRef label="پاسخ به نامهٔ ما" projectId={projectId} dir="out" value={l.replyTo} onChange={(x) => put({ replyTo: x })} />
             </div>
             <div className="im-field"><label htmlFor="ci-s">موضوع</label><input id="ci-s" value={l.subject} onChange={(e) => put({ subject: e.target.value })} /></div>
-            <div className="im-field"><label htmlFor="ci-b">خلاصه</label><textarea id="ci-b" rows={3} value={l.body} onChange={(e) => put({ body: e.target.value })} /></div>
+            <BodyField id="ci-b" label="خلاصه" rows={3} value={l.body} secret={l.secret} onChange={(body) => put({ body })} />
             <Files projectId={projectId} files={l.attachments} onChange={(attachments) => put({ attachments })} />
             <div className="cor-checks"><label><input type="checkbox" checked={l.urgent} onChange={(e) => put({ urgent: e.target.checked })} /> فوری</label><label><input type="checkbox" checked={l.secret} onChange={(e) => put({ secret: e.target.checked })} /> محرمانه</label></div>
           </div>
