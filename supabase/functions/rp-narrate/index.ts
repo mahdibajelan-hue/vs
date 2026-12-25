@@ -8,6 +8,9 @@
 // No provider configured, or any failure → { available:false } and the page keeps the engine's own text only.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { meter } from './usage.ts'
+
+meter('rp-narrate')
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })

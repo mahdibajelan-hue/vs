@@ -1,11 +1,15 @@
 import { supabase } from '../../../lib/supabaseClient'
 import { pingGateway } from '../../missions/ai/gatewayProvider'
 import { GENERAL } from './model'
+import type { Term } from './proof'
 
+export type Tone = 'polite' | 'firm' | 'notice'
+export const TONES: [Tone, string][] = [['polite', 'محترمانه'], ['firm', 'قاطع'], ['notice', 'اخطار قراردادی']]
+export interface Words { subject: string; body: string; terms?: Term[]; tone?: Tone; points?: string; incoming?: { subject: string; body: string }; to?: string }
 /** The editor service of letters (edge function cor-ai). null = not set up on this server, or it did not answer: the built-in rules go on. */
-export async function askEditor<T>(task: 'proof' | 'rewrite', projectId: string, subject: string, body: string): Promise<T | null> {
+export async function askEditor<T>(task: 'proof' | 'rewrite' | 'reply' | 'english', projectId: string, words: Words): Promise<T | null> {
   try {
-    const { data, error } = await supabase.functions.invoke('cor-ai', { body: { task, project: projectId === GENERAL ? null : projectId, subject, body } })
+    const { data, error } = await supabase.functions.invoke('cor-ai', { body: { task, project: projectId === GENERAL ? null : projectId, ...words, terms: (words.terms ?? []).map(({ term, wrong, en }) => ({ term, wrong, en })) } })
     return !error && data?.available ? data.result as T : null
   } catch { return null }
 }

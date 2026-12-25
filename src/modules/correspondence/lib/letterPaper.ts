@@ -81,3 +81,20 @@ export function corLetterHtml(l: PaperLetter, look: Layout, x: { project: string
   .cc > div { padding-inline-start: 4mm; }${drawn ? DRAWN_CSS + drawn.css : ''}`,
   })
 }
+
+/** The English translation of a letter, to go with it: the sheet reads from left to right and says that the Persian letter is the valid one. */
+export function englishHtml(l: { subject: string; to: string; text: string }, look: Layout, mode?: PaperParts['mode']): string {
+  const logo = `<img src="${esc(look.logo || (mode === 'word' ? new URL(LOGO_URL, location.href).href : LOGO_INLINE))}" alt="" />`
+  const body = lines(l.text).map((t) => { const m = /^\s*(?:([-•])|(\d{1,2})[.)])\s+(.*)$/.exec(t); return m ? `<div class="li"><span>${m[1] ? '•' : `${m[2]}.`}</span><div>${esc(m[3])}</div></div>` : `<p>${esc(t)}</p>` }).join('')
+  return paperShell({
+    title: 'English translation', mode, band: '',
+    header: `<div class="en"><div class="en-head">${logo}<div><b>${esc(look.bandText || DEFAULT_LAYOUT.bandText)}</b><span>English translation of the letter</span></div></div><div class="en-rule"></div></div>`,
+    footer: '<div class="en en-foot">This translation is provided for convenience. The signed Persian letter prevails.</div>',
+    body: `<div class="en"><div class="to">${lines(l.to).map((t) => `<div>${esc(t)}</div>`).join('')}</div><div class="sj"><b>Subject:</b> ${esc(l.subject)}</div><div class="bd">${body}</div></div>`,
+    css: `
+  :root { --navy: ${look.accent}; } .lh-band { display: none; } .wrap { margin-right: 0; padding: 0 18mm; } .en { direction: ltr; text-align: left; }
+  .en-head { display: flex; align-items: center; gap: 4mm; } .en-head img { height: 17mm; } .en-head div { display: grid; } .en-head b { font-size: 12pt; color: var(--navy); } .en-head span { font-size: 9pt; color: #55586e; } .en-rule { margin-top: 3mm; border-top: .5mm solid var(--navy); }
+  .to { margin-top: 7mm; font-weight: 600; font-size: ${look.fontSize}pt; line-height: 1.7; } .sj { margin-top: 4mm; font-size: ${look.fontSize}pt; font-weight: 600; } .sj b { color: var(--navy); }
+  .bd { margin-top: 5mm; font-size: ${look.fontSize}pt; line-height: 1.8; } .bd p + p, .bd .li { margin-top: 2mm; } .li { display: flex; gap: 2.5mm; } .li span { flex: none; min-width: 5mm; } .en-foot { font-size: 8pt; color: #55586e; border-top: .2mm solid #c9cde0; padding-top: 2mm; }`,
+  })
+}

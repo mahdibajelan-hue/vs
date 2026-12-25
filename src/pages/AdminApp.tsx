@@ -1,6 +1,7 @@
-import { Database, FileCheck2, Gift, Scale, ShieldCheck, UserCheck, Users } from 'lucide-react'
+import { BrainCircuit, Database, FileCheck2, Gift, Scale, ShieldCheck, UserCheck, Users } from 'lucide-react'
 import { RolesPage } from '../modules/usercenter/pages/RolesPage'
 import { SecurityAdminPage } from './security/SecurityAdminPage'
+import { AiStatusPage } from './ai/AiStatusPage'
 import { GreetingsPage } from './greetings/GreetingsPage'
 import { EsignCenter } from './esign/EsignCenter'
 import { IdentityDesk } from '../components/Auth/account/IdentityDesk'
@@ -11,7 +12,7 @@ import { MasterDataApp } from '../modules/masterdata/MasterDataApp'
 import { ModuleHeaderActions } from '../components/common/ModuleHeaderActions'
 import { useRemembered } from '../lib/navMemory'
 
-type Tab = 'users' | 'roles' | 'masterdata' | 'security' | 'greetings' | 'esign' | 'levels'
+type Tab = 'users' | 'roles' | 'masterdata' | 'security' | 'greetings' | 'ai' | 'esign' | 'levels'
 
 /**
  * Shell for the admin-gated 'admin' hub module — two tabs sharing one header/back-button:
@@ -23,7 +24,7 @@ type Tab = 'users' | 'roles' | 'masterdata' | 'security' | 'greetings' | 'esign'
 export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
   const isAdmin = useAuthStore((s) => s.profile?.isAdmin ?? false)
   // «تغییر ناظران» in the supervision module lands straight on master data → that project's team
-  const [tab, setTab] = useRemembered<Tab>('tab', () => (useDeepLinkStore.getState().pending?.module === 'admin' ? 'masterdata' : 'users'), (v) => v === 'users' || v === 'roles' || v === 'masterdata' || v === 'security' || v === 'greetings' || v === 'esign' || v === 'levels', 'tab')
+  const [tab, setTab] = useRemembered<Tab>('tab', () => (useDeepLinkStore.getState().pending?.module === 'admin' ? 'masterdata' : 'users'), (v) => v === 'users' || v === 'roles' || v === 'masterdata' || v === 'security' || v === 'greetings' || v === 'ai' || v === 'esign' || v === 'levels', 'tab')
 
   if (!isAdmin) {
     return (
@@ -46,12 +47,13 @@ export function AdminApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => vo
           <TabButton active={tab === 'security'} icon={ShieldCheck} label="امنیت و پیامک" onClick={() => setTab('security')} />
           <TabButton active={tab === 'esign' || tab === 'levels'} icon={FileCheck2} label="امضا و احراز هویت" onClick={() => setTab(tab === 'levels' ? 'levels' : 'esign')} />
           <TabButton active={tab === 'greetings'} icon={Gift} label="تبریک‌ها" onClick={() => setTab('greetings')} />
+          <TabButton active={tab === 'ai'} icon={BrainCircuit} label="هوش مصنوعی" onClick={() => setTab('ai')} />
           </span>
         </div>
         <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />
       </header>
 
-      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'roles' ? <RolesPage /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : tab === 'greetings' ? <div className="min-h-0 flex-1 overflow-y-auto"><GreetingsPage /></div> : tab === 'esign' || tab === 'levels' ? <TrustTab sub={tab} onSub={setTab} /> : <MasterDataApp />}</div>
+      <div className="min-h-0 flex-1 flex flex-col">{tab === 'users' ? <UserCenterApp /> : tab === 'roles' ? <RolesPage /> : tab === 'security' ? <div className="min-h-0 flex-1 overflow-y-auto"><SecurityAdminPage /></div> : tab === 'greetings' ? <div className="min-h-0 flex-1 overflow-y-auto"><GreetingsPage /></div> : tab === 'ai' ? <div className="min-h-0 flex-1 overflow-y-auto"><AiStatusPage /></div> : tab === 'esign' || tab === 'levels' ? <TrustTab sub={tab} onSub={setTab} /> : <MasterDataApp />}</div>
     </div>
   )
 }

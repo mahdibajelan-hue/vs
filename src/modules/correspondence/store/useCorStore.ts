@@ -5,9 +5,11 @@ import { friendlyErrorMessage } from '../../../lib/friendlyError'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useSystemStore } from '../../../store/useSystemStore'
 import { GENERAL, NO_PROJECT, toLayout } from '../lib/model'
+import type { Term } from '../lib/proof'
 import type { CorEvent, CorLetter, CorPerson, CorReferral, CorSettings, CorTemplate, Layout, LetterDraft, LetterText, RefPurpose, WorkItem } from '../types'
 
 const MSG: Record<string, string> = {
+  term_invalid: 'واژه باید بین ۲ تا ۱۲۰ نویسه باشد و حداکثر ۱۲ شکل نادرست داشته باشد.', term_taken: 'این واژه یا یکی از شکل‌های آن قبلاً در واژه‌نامه ثبت شده است.',
   not_allowed: 'برای این کار در مکاتبات این پروژه مجوز ندارید.', signer_only: 'فقط امضاکنندهٔ مجاز همین نامه می‌تواند آن را امضا و صادر کند. امضاکنندگان در «مکاتبات ← تنظیمات» تعیین می‌شوند.', signer_not_allowed: 'این شخص برای این پروژه امضاکنندهٔ مجاز نیست.',
   letter_incomplete: 'نامه کامل نیست.', letter_locked: 'این نامه در وضعیت فعلی قابل تغییر نیست.', reason_required: 'نوشتن علت یا نتیجه لازم است.', already_registered: 'نامه‌ای با همین شماره از این فرستنده قبلاً ثبت شده است.',
   person_not_in_project: 'این شخص به این پروژه دسترسی ندارد.', admin_only: 'تعیین امضاکننده، مدیر مکاتبات، دسترسی محرمانه و «همهٔ پروژه‌ها» فقط با مدیر سامانه است.', pattern_invalid: 'الگوی شماره باید {year} و {dir} و {seq} داشته باشد و نشان صادره و وارده یکی نباشد.',
@@ -57,6 +59,10 @@ interface State {
   removePerson: (id: string) => Promise<boolean>
   saveTemplate: (t: Omit<CorTemplate, 'id'> & { id: string | null }) => Promise<string | null>
   removeTemplate: (id: string) => Promise<boolean>
+  /** the company's own words; null on a server that does not keep them yet */
+  terms: Term[] | null
+  saveTerm: (x: Term) => Promise<boolean>
+  removeTerm: (id: string) => Promise<boolean>
   saveSettings: (x: CorSettings) => Promise<boolean>
   upload: (projectId: string, file: File) => Promise<string | null>
   openFile: (bucket: string, path: string) => Promise<void>
@@ -75,7 +81,7 @@ export const useCorStore = create<State>()((set, get) => {
     return { ok: true, data }
   }
   return {
-    projectId: null, loaded: false, loading: false, error: null, letters: [], people: [], templates: [], settings: { pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, names: new Map(), work: [], member: false, workAt: 0, reads: null,
+    projectId: null, loaded: false, loading: false, error: null, letters: [], people: [], templates: [], settings: { pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, names: new Map(), work: [], member: false, workAt: 0, reads: null, terms: null,
 
     load: async (projectId) => {
       const was = get(), other = was.projectId !== projectId
@@ -84,12 +90,12 @@ export const useCorStore = create<State>()((set, get) => {
       set({ projectId, loading: true, error: null, ...(here ? { letters: here } : other ? { letters: [], loaded: false } : {}) })
       const letters = async () => { const out: Row[] = []; for (let i = 0; ; i += PAGE) { const r = await (projectId === GENERAL ? supabase.from('cor_letters').select(LIGHT).is('project_id', null) : supabase.from('cor_letters').select(LIGHT).match(projectId === ALL ? {} : { project_id: projectId })).order('created_at', { ascending: false }).order('id').range(i, i + PAGE - 1); if (r.error) return r; out.push(...((r.data ?? []) as Row[])); if ((r.data ?? []).length < PAGE) return { data: out, error: null } } }
       const reads = async () => { const out = new Set<string>(); for (let i = 0; ; i += PAGE) { const r = await supabase.from('cor_reads').select('letter_id').order('letter_id').range(i, i + PAGE - 1); if (r.error) return null; for (const x of r.data ?? []) out.add(s(x.letter_id)); if ((r.data ?? []).length < PAGE) return out } }
-      const [l, p, t, c, u, seen] = await Promise.all([letters(), supabase.from('cor_people').select('*'), supabase.from('cor_templates').select('*').order('name'), supabase.from('cor_settings').select('*').maybeSingle(), get().names.size ? null : supabase.from('profiles').select('id,full_name,position_title'), reads()])
+      const [l, p, t, c, u, seen, w] = await Promise.all([letters(), supabase.from('cor_people').select('*'), supabase.from('cor_templates').select('*').order('name'), supabase.from('cor_settings').select('*').maybeSingle(), get().names.size ? null : supabase.from('profiles').select('id,full_name,position_title'), reads(), supabase.from('cor_terms').select('id,term,wrong,en').order('term')])
       if (get().projectId !== projectId) return
       const e = l.error ?? p.error ?? t.error ?? c.error
       if (e) { set({ loading: false, loaded: true, error: explainCor(e.message) }); return }
       set({
-        loading: false, loaded: true, reads: seen, letters: ((l.data ?? []) as Row[]).map(letterOf),
+        loading: false, loaded: true, reads: seen, terms: w.error ? null : (w.data ?? []) as Term[], letters: ((l.data ?? []) as Row[]).map(letterOf),
         people: ((p.data ?? []) as Row[]).map((r) => ({ id: s(r.id), projectId: n(r.project_id), userId: s(r.user_id), canWrite: r.can_write === true, canSign: r.can_sign === true, canManage: r.can_manage === true, seesSecret: r.sees_secret === true, signTitle: s(r.sign_title) })),
         templates: ((t.data ?? []) as Row[]).map((r) => { const x = (r.preset ?? {}) as Row; return { id: s(r.id), name: s(r.name), isDefault: r.is_default === true, layout: toLayout(r.layout), preset: { subject: s(x.subject), body: s(x.body), cc: s(x.cc) } } }),
         ...(c.data ? { settings: { pattern: s((c.data as Row).pattern), digits: Number((c.data as Row).digits) || 4, outMark: s((c.data as Row).out_mark), inMark: s((c.data as Row).in_mark) } } : {}),
@@ -145,6 +151,8 @@ export const useCorStore = create<State>()((set, get) => {
     removePerson: async (id) => (await call('دسترسی مکاتبات', 'cor_person_remove', { p_id: id })).ok,
     saveTemplate: async (t) => { const r = await call('الگوی نامه', 'cor_template_save', { p_id: t.id, p: { name: t.name, is_default: t.isDefault, layout: t.layout, preset: t.preset } }); return r.ok ? String(r.data) : null },
     removeTemplate: async (id) => (await call('الگوی نامه', 'cor_template_remove', { p_id: id })).ok,
+    saveTerm: async (x) => (await call('واژه‌نامه', 'cor_term_save', { p_id: x.id || null, p: { term: x.term, wrong: x.wrong, en: x.en } })).ok,
+    removeTerm: async (id) => (await call('واژه‌نامه', 'cor_term_remove', { p_id: id })).ok,
     saveSettings: async (x) => (await call('الگوی شماره', 'cor_settings_save', { p: { pattern: x.pattern, digits: x.digits, out_mark: x.outMark, in_mark: x.inMark } })).ok,
     upload: async (projectId, file) => {
       const me = useAuthStore.getState().profile?.id

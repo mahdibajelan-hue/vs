@@ -11,6 +11,9 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { GoogleGenAI } from 'npm:@google/genai@1'
+import { meter } from './usage.ts'
+
+meter('personality-gemini-analysis')
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

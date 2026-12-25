@@ -13,6 +13,9 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { CATEGORIES, RISK_CATEGORIES, SEVERITIES, redact, sanitizeCandidates, sanitizeFilter, sanitizeRiskAnswer, sanitizeRiskCandidates, sanitizeRiskSummary, sanitizeSuggestion, sanitizeSummary } from './validate.ts'
+import { meter } from './usage.ts'
+
+meter('im-ai')
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })

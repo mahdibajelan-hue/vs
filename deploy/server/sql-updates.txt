@@ -175,3 +175,5 @@ supabase/execution/093_second_step_everywhere.sql
 supabase/execution/094_transmittal_issuers.sql
 supabase/correspondence/006_reading.sql
 supabase/correspondence/007_project_docs.sql
+supabase/correspondence/008_terms.sql
+supabase/security/010_ai_usage.sql

@@ -19,6 +19,9 @@
 // auth.getUser) and no service-role key is used.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { meter } from './usage.ts'
+
+meter('mission-ai')
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',

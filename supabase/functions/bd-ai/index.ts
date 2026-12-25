@@ -5,6 +5,9 @@
 // Tasks: ping · polish · check_reply · similar · summary · letter
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { cleanCheck, cleanPolish, cleanSimilar, cleanText, KINDS, redact } from './clean.ts'
+import { meter } from './usage.ts'
+
+meter('bd-ai')
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })

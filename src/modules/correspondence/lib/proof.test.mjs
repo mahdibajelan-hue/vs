@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { advice, apply, factGap, facts, holds, insert, rules, safeChanges, spoken, tidy, touched } from './proof.ts'
-import { mask, shape, unmask } from '../../../../supabase/functions/cor-ai/clean.ts'
+import { advice, apply, factGap, facts, holds, insert, figureGap, rules, safeChanges, spoken, tidy, touched } from './proof.ts'
+import { ask, mask, shape, unmask } from '../../../../supabase/functions/cor-ai/clean.ts'
 
 // spacing only: the meaning, figures and codes stay
 assert.equal(tidy('اين  گزارش می شود ، و نقشه های جدید( پیوست ) است .'), 'این گزارش می‌شود، و نقشه‌های جدید(پیوست) است.')
@@ -46,4 +46,17 @@ assert.deepEqual(insert('', 0, 'الف'), { text: 'الف', at: 3 })
 const src = 'تماس: 09121234567 یا ۰۹۱۲۱۲۳۴۵۶۷ و a.b@c.ir، شمارهٔ KS42-0008', m = mask(src)
 assert.ok(!/0912|۰۹۱۲|@/.test(m.text) && m.text.includes('KS42-0008')); assert.equal(unmask(m.text, m.kept), src)
 assert.deepEqual(shape('proof', { changes: [{ from: 'a [[1]]', to: 'b [[1]]', why: 'x', kind: 'zzz' }, { from: 1 }], advice: ['y', 3] }, ['K']), { changes: [{ from: 'a K', to: 'b K', why: 'x', kind: 'zzz' }], advice: ['y'] })
-assert.deepEqual(shape('rewrite', { text: 'الف [[1]]' }, ['K']), { text: 'الف K' })
+assert.deepEqual(shape('rewrite', { text: 'الف [[1]]' }, ['K']), { text: 'الف K', open: [] })
+
+// the words of the company: the wrong form is corrected, the right one that holds it inside is left alone
+const T = [{ id: '1', term: 'صورت‌وضعیت', wrong: ['صورت وضعیت'], en: 'Statement' }, { id: '2', term: 'ایستگاه تقویت فشار', wrong: ['ایستگاه تقویت'], en: 'Compressor Station' }, { id: '3', term: 'IGEDC', wrong: ['NIGC-ED'], en: '' }]
+const tx = 'صورت وضعیت ایستگاه تقویت فشار و ایستگاه تقویت دوم به NIGC-ED رسید.', tc = rules(tx, T)
+assert.equal(tc.length, 3); assert.ok(tc.every((c) => c.kind === 'term'))
+assert.equal(tc.reduce(apply, tx), 'صورت‌وضعیت ایستگاه تقویت فشار و ایستگاه تقویت فشار دوم به IGEDC رسید.')
+assert.deepEqual(rules('ایستگاه تقویت فشار', T), []); assert.equal(holds('ایستگاه تقویت فشار', tc.find((c) => c.keep)), false)
+assert.deepEqual(figureGap('تا ۱۵ مهر ۱۴۰۵، KS42-0012', 'by 15 Mehr 1405, drawing KS42-0012'), { lost: [], added: [] })
+assert.deepEqual(figureGap('شیر ۴۲ اینچ، ۱۲۵٬۰۰۰ یورو و ۲٫۵ درصد', '42-inch valve, 125,000 Euros and 2.5 percent'), { lost: [], added: [] })
+assert.deepEqual(figureGap('۲۰ روز', 'within 30 days'), { lost: ['20'], added: ['30'] })
+// each task sends only what it needs
+assert.deepEqual(Object.keys(ask('proof', { subject: 's', body: 'b', points: 'p', to: 't', tone: 'firm' })), ['subject', 'body'])
+assert.equal(ask('rewrite', { tone: 'rude' }).tone, 'polite'); assert.deepEqual(ask('english', { terms: T, body: 'b' }).terms.map((t) => t.en), ['Statement', 'Compressor Station'])
