@@ -34,6 +34,9 @@ import { verdictOf, VERDICT } from './verdict.ts'
   const ver = (o = {}) => ({ version: 1, status: 'signed', closed_at: null, intact: true, content_sha256: 'ab'.repeat(32), ...o }), rec = (o = {}) => ({ found: true, status: 'signed', level: 1, current_version: 1, versions: [ver()], ...o })
   const is = (k, v) => { assert.equal(verdictOf(k), v); assert.ok(VERDICT[v].fa) }
   is({ r: { found: false } }, 'unknown'); is({ r: rec() }, 'registered'); is({ r: rec({ held_version: 1, level: 2 }) }, 'paper'); is({ r: rec({ wrong_check: true }) }, 'wrong')
+  // a scan alone never says «genuine»: only the holder's comparison or the file does
+  assert.equal(VERDICT.paper.tone, 'wait'); is({ r: rec({ held_version: 1, level: 2 }), said: true }, 'matched'); is({ r: rec({ held_version: 1, level: 2 }), said: false }, 'mismatch'); is({ r: rec({ status: 'revoked', held_version: 1 }), said: true }, 'revoked')
+  is({ r: rec(), said: true }, 'registered'); is({ r: rec({ held_version: 1 }), said: true, file: { found: true, match: false, ours: true } }, 'altered')
   is({ r: rec({ held_version: 1, current_version: 2, versions: [ver({ version: 2 }), ver()] }) }, 'outdated'); is({ r: rec({ status: 'revoked', held_version: 1 }) }, 'revoked'); is({ r: rec({ status: 'signing' }) }, 'unsigned')
   is({ r: rec(), file: { found: true, match: true, version: 1, ours: true } }, 'genuine'); is({ r: rec(), file: { found: true, match: false, ours: true } }, 'altered'); is({ r: rec(), file: { found: true, match: false, ours: false } }, 'copy')
   is({ r: rec({ status: 'revoked' }), file: { found: true, match: true, version: 1, ours: true } }, 'revoked')

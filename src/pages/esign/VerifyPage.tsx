@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BadgeCheck, CircleAlert, FileSearch, FileText, KeyRound, Loader2, PackageCheck, Search, ShieldAlert, ShieldCheck, ShieldQuestion, Stamp, Upload } from 'lucide-react'
 import { formatJalaliFa } from '../../lib/jalali'
 import { tehranDateTime } from '../../lib/today'
-import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, checkFile, noteForged, sealedPdf, sha256Hex, shortHash, stampLook, verify, verifyReport, type FileCheck, type VerifyResult } from '../../lib/esign'
+import { AUTH_FA, DOC_CLASS, DOC_STATUS, DOC_TYPE, checkFile, figures, noteForged, sealedPdf, sha256Hex, shortHash, stampLook, verify, verifyReport, type FileCheck, type VerifyResult } from '../../lib/esign'
 import { checkMark, type Mark } from '../../../supabase/functions/esign/mark.ts'
 import { canonical } from '../../../supabase/functions/esign/seal.ts'
 import { VERDICT, verdictOf } from './verdict'
+import { CompareFigures, type FigureRow } from './CompareFigures'
 import { ComparePages } from './lab/ComparePages'
 import { ReleaseVerify } from './ReleaseVerify'
 import { LetterVerify } from './LetterVerify'
@@ -49,6 +50,7 @@ function DocVerify({ initialCode, onStamp }: { initialCode: string; onStamp: (s:
   const [qr, setQr] = useState<{ ok: boolean | null; mark: Mark } | null>(null)
   const [pkg, setPkg] = useState<{ ok: boolean; why: string } | null>(null)
   const [chosen, setChosen] = useState<File | null>(null), [seals, setSeals] = useState<Record<string, boolean | null>>({}), told = useRef('')
+  const [said, setSaid] = useState<boolean | null>(null), [sheet, setSheet] = useState<{ code: string; rows: FigureRow[]; words?: string | null } | null>(null), [missing, setMissing] = useState<string[]>([])
   const [pageNo, setPageNo] = useState(''), [pageSeal, setPageSeal] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const pkgRef = useRef<HTMLInputElement>(null)
@@ -58,13 +60,15 @@ function DocVerify({ initialCode, onStamp }: { initialCode: string; onStamp: (s:
     if (!v) return
     if (v.startsWith('RL-') || v.startsWith('LT-')) { location.assign(`${location.pathname}?verify=${encodeURIComponent(v)}`); return }
     if (v.startsWith('ST-')) { onStamp({ code: v, sha: null }); return }
-    setBusy(true); setErr(''); setPkg(null); if (!keep) { setFile(null); setChosen(null) }
+    setBusy(true); setErr(''); setPkg(null); setSaid(null); setMissing([]); if (!keep) { setFile(null); setChosen(null) }
     // the QR code speaks for itself first: this part needs no connection when the key has been seen before
     const payload = s0.current, known = keptKey()
     if (payload && known) setQr(await checkMark(payload, known))
     try {
       const x = await verify(v, k || null); setR(x)
       if (x.seal_public_key) { try { localStorage.setItem(KEY, x.seal_public_key) } catch { /* private window */ } if (payload) setQr(await checkMark(payload, x.seal_public_key)) }
+      // every figure of the summary, not only the two inside the QR code; without them those two are still there
+      setSheet(null); if (x.found && !x.light && (x.level ?? 1) > 1) void figures(x.code ?? v, k || null).then((g) => setSheet({ code: x.code ?? v, rows: g.figures, words: g.words })).catch(() => undefined)
       const u = new URL(location.href); u.searchParams.set('verify', v); if (k && k.length < 20) u.searchParams.set('k', k); else u.searchParams.delete('k'); history.replaceState(null, '', u)
     } catch (e) { setErr(navigator.onLine === false ? 'اتصال اینترنت نیست؛ فقط امضای درون QR بررسی شد و ابطال یا نسخهٔ تازه معلوم نیست.' : e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }, [])
@@ -114,11 +118,19 @@ function DocVerify({ initialCode, onStamp }: { initialCode: string; onStamp: (s:
 
   const open = async (fn: () => Promise<string>) => { const w = window.open('', '_blank'); setBusy(true); setErr(''); try { const u = await fn(); if (w) w.location.href = u } catch (e) { w?.close(); setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) } }
   const report = () => open(async () => URL.createObjectURL(await verifyReport(r?.code ?? code, check || null, file ? { name: file.name, sha256: file.sha } : null, qr ? s0.current : null)))
-  const v = r ? verdictOf({ r, file: file?.res, qr: qr && { ok: qr.ok, version: qr.mark.version, hash: qr.mark.hash } }) : file && !file.res.found ? 'copy' : null, V = v ? VERDICT[v] : null
+  const v = r ? verdictOf({ r, file: file?.res, qr: qr && { ok: qr.ok, version: qr.mark.version, hash: qr.mark.hash }, said }) : file && !file.res.found ? 'copy' : null, V = v ? VERDICT[v] : null
   const held = r?.versions?.find((x) => x.version === (r.held_version ?? r.current_version))
   // the figures of the signed QR code first: they are what was printed; the record's own when there is no QR
   const facts = qr?.ok && qr.mark.facts.length ? qr.mark.facts : r?.facts ?? []
   const differs = qr?.ok && r?.facts && qr.mark.version === r.current_version ? qr.mark.facts.filter((f) => { const x = r.facts!.find((y) => y.k === f.k); return x && x.v !== f.v }) : []
+  const full = sheet?.rows.length && sheet.code === r?.code ? sheet : null, sums = ['this', 'payable', 'amount', 'days']
+  const rows: FigureRow[] = [...facts.filter((f) => f.v && !(full && sums.includes(f.k))).map((f) => ({ label: FACT_FA[f.k] ?? f.k, value: factText(f.k, f.v), key: f.k === 'payable' })), ...(full?.rows ?? [])]
+  // a file that was changed: which of the registered figures it no longer holds
+  useEffect(() => {
+    if (!chosen || !full || v !== 'altered') { setMissing([]); return }
+    let on = true; void import('./lab/labFile').then((m) => m.figuresMissing(chosen, full.rows.map((x) => x.value))).then((x) => { if (on) setMissing(full.rows.filter((y) => x.includes(y.value)).map((y) => y.label)) }).catch(() => undefined)
+    return () => { on = false }
+  }, [chosen, full, v])
   const sealAt = held?.page_seals?.[Number(pageNo.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))) - 1], sealOk = sealAt ? sealAt.replace('-', '') === pageSeal.toUpperCase().replace(/[^A-Z0-9]/g, '') : null
   return (
     <main className="esv" dir="rtl">
@@ -148,14 +160,8 @@ function DocVerify({ initialCode, onStamp }: { initialCode: string; onStamp: (s:
         {r?.found && <code dir="ltr" className="esv-code">{r.code}</code>}
       </section>}
 
-      {facts.length > 0 && (
-        <section className="esv-card">
-          <h2>با برگهٔ خود مقایسه کنید</h2>
-          <p>{qr?.ok ? 'این ارقام از درون QR امضاشدهٔ برگه خوانده شد.' : 'این ارقام از محتوای امضاشدهٔ سند خوانده شد.'} اگر رقمی روی برگه فرق دارد، برگه دستکاری شده است.</p>
-          <dl className="esv-facts">{facts.map((f) => <div key={f.k}><dt>{FACT_FA[f.k] ?? f.k}</dt><dd><bdi>{factText(f.k, f.v)}</bdi></dd></div>)}</dl>
-          {differs.length > 0 && <p className="esv-err" role="alert">ارقام QR با سابقهٔ سامانه یکی نیست: {differs.map((x) => FACT_FA[x.k] ?? x.k).join('، ')}</p>}
-        </section>
-      )}
+      {rows.length > 0 && <CompareFigures rows={rows} words={full?.words} signed={qr?.ok === true} said={said} ask={!file && (v === 'paper' || v === 'matched' || v === 'mismatch')} onSaid={setSaid} onFile={() => fileRef.current?.click()} missing={missing} />}
+      {differs.length > 0 && <p className="esv-err" role="alert">ارقام QR با سابقهٔ سامانه یکی نیست: {differs.map((x) => FACT_FA[x.k] ?? x.k).join('، ')}</p>}
 
       {held?.page_seals && held.page_seals.length > 0 && <section className="esv-card">
         <h2>بررسی یک صفحه</h2><p>مهر صفحه، پایین هر صفحه چاپ شده است و به محتوای همان صفحه بستگی دارد. دامنهٔ ردیف‌ها و جمع صفحه را هم با برگه مقایسه کنید.</p>

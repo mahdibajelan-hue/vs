@@ -6,7 +6,7 @@ export interface Row { cells: string[]; group?: boolean; id?: string; amount?: n
 export interface Table { title: string; cols: Col[]; rows: Row[]; /** more header rows under the first */ heads?: string[][] }
 export interface Model {
   title: string; project: string; landscape: boolean; meta: [string, string][]; facts: string[]
-  summary: [string, string, string, ('sum' | 'key')?][]; blocks?: [string, string][]
+  summary: [string, string, string, ('sum' | 'key')?][]; /** the sum to be paid, in words */ words?: string; blocks?: [string, string][]
   table?: Table; reason: string
   /** longer papers: texts [heading, body] and tables in their order */ parts?: ([string, string] | Table)[]
   /** texts and tables that come after the signatures */ after?: ([string, string] | Table)[]
@@ -17,6 +17,18 @@ type J = Record<string, any> // deno-lint-ignore-line no-explicit-any
 export const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const num = (v: unknown, d = 0) => fa((Math.round(Number(v ?? 0) * 10 ** d) / 10 ** d).toLocaleString('en-US', { maximumFractionDigits: d }))
 const rial = (v: unknown) => (Number(v) < 0 ? `(${num(-Number(v))})` : num(v))
+const ONES = ' یک دو سه چهار پنج شش هفت هشت نه ده یازده دوازده سیزده چهارده پانزده شانزده هفده هجده نوزده'.split(' '), TENS = '  بیست سی چهل پنجاه شصت هفتاد هشتاد نود'.split(' '), HUNDREDS = ' صد دویست سیصد چهارصد پانصد ششصد هفتصد هشتصد نهصد'.split(' '), SCALE = ['', ' هزار', ' میلیون', ' میلیارد', ' تریلیون', ' کوادریلیون']
+/** a whole number in Persian words: changing one digit on the paper then needs other words too */
+export function inWords(v: unknown): string {
+  let n = Math.round(Math.abs(Number(v ?? 0))); if (!Number.isSafeInteger(n)) return ''
+  if (!n) return 'صفر'
+  const parts: string[] = []
+  for (let i = 0; n; i++, n = Math.floor(n / 1000)) { const t = n % 1000, r = t % 100; if (t) parts.unshift([HUNDREDS[Math.floor(t / 100)], r < 20 ? ONES[r] : TENS[Math.floor(r / 10)], r < 20 ? '' : ONES[r % 10]].filter(Boolean).join(' و ') + SCALE[i]) }
+  return (Number(v) < 0 ? 'منفی ' : '') + parts.join(' و ')
+}
+const payWords = (t: J) => (t?.payable == null ? undefined : `خالص قابل پرداخت به حروف: ${inWords(t.payable)} ریال`)
+/** the figures of the summary, for whoever compares a paper with the record (words and names stay out) */
+export const figuresOf = (m: Model): { label: string; value: string; key: boolean }[] => m.summary.filter(([, , v]) => /^[\d۰-۹(),.٬٫٪%\s-]+$/.test(v)).map(([label, , value, kind]) => ({ label, value, key: kind === 'key' }))
 const cal = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' })
 export function jalali(iso: unknown): string {
   if (!iso) return '—'
@@ -119,14 +131,14 @@ export function modelOf(c: J, more: { names?: Record<string, string>; note?: str
   if (c.kind === 'basic_design_statement') return {
     title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — خدمات طراحی پایه`, project, landscape: true, pledge: PLEDGE, reason: 'مهر اصالت صورت‌وضعیت امضاشده',
     meta: [['تاریخ مبنا', jalali(c.cutoff)], ['شمارهٔ قرارداد', k.contract_no || '—']],
-    facts: [`مشاور: ${k.consultant || '—'}`, `مبلغ قرارداد: ${rial(k.amount)} ریال`, c.prev_cutoff ? `صورت‌وضعیت قبلی تا ${jalali(c.prev_cutoff)}` : 'نخستین صورت‌وضعیت'], summary: deductions(c.totals ?? {}, k),
+    facts: [`مشاور: ${k.consultant || '—'}`, `مبلغ قرارداد: ${rial(k.amount)} ریال`, c.prev_cutoff ? `صورت‌وضعیت قبلی تا ${jalali(c.prev_cutoff)}` : 'نخستین صورت‌وضعیت'], summary: deductions(c.totals ?? {}, k), words: payWords(c.totals),
     table: { title: `ریز مدارک تا پایان ${jalali(c.cutoff)}`, cols: [{ t: 'ردیف', w: 4 }, { t: 'شماره مدرک', w: 15, ltr: true }, { t: 'عنوان', w: 25 }, { t: 'سهم', w: 5, num: true }, { t: 'مبلغ مدرک', w: 11, num: true }, { t: 'مرحله', w: 11 }, { t: 'پیشرفت', w: 6, num: true }, { t: 'تجمعی', w: 11, num: true }, { t: 'قبلی', w: 11, num: true }, { t: 'این دوره', w: 11, num: true }],
       rows: grouped(c.lines ?? [], (l) => l.discipline, (l, i) => ({ id: l.doc_no, amount: Number(l.cum_amount) - Number(l.prev_amount), cells: [fa(i + 1), l.doc_no, l.title, `${num(l.share, 2)}٪`, rial(l.amount), STEP[l.step] ?? '', `${num(l.pct, 1)}٪`, rial(l.cum_amount), rial(l.prev_amount), rial(Number(l.cum_amount) - Number(l.prev_amount))] }),
         (g, ls) => ['', '', g, '', rial(add(ls, 'amount')), '', '', rial(add(ls, 'cum_amount')), rial(add(ls, 'prev_amount')), rial(add(ls, 'cum_amount') - add(ls, 'prev_amount'))]) } }
   if (c.kind === 'payment_statement') return {
     title: `صورت‌وضعیت شمارهٔ ${fa(c.no)} — ${PART[c.part] ?? c.part} (${c.part})`, project, landscape: true, pledge: PLEDGE, reason: 'مهر اصالت صورت‌وضعیت تأییدشده',
     meta: [['دوره', `${jalali(c.period_from)} تا ${jalali(c.period_to)}`], ['شمارهٔ قرارداد', k.contract_no || '—']],
-    facts: [`قرارداد: ${k.title || '—'}`, c.prepared?.name ? `ارسال‌کننده: ${c.prepared.name}` : '', c.note ? `توضیح: ${c.note}` : ''].filter(Boolean), summary: deductions(c.totals ?? {}, k),
+    facts: [`قرارداد: ${k.title || '—'}`, c.prepared?.name ? `ارسال‌کننده: ${c.prepared.name}` : '', c.note ? `توضیح: ${c.note}` : ''].filter(Boolean), summary: deductions(c.totals ?? {}, k), words: payWords(c.totals),
     table: { title: 'ریز کارکرد', cols: [{ t: 'ردیف', w: 4 }, { t: 'کد', w: 14, ltr: true }, { t: 'شرح', w: 28 }, { t: 'واحد', w: 6 }, { t: 'مقدار پیمان', w: 9, num: true }, { t: 'بهای واحد', w: 11, num: true }, { t: 'مبلغ پیمان', w: 12, num: true }, { t: 'مقدار تجمعی', w: 9, num: true }, { t: 'مبلغ تجمعی', w: 12, num: true }],
       rows: grouped(c.lines ?? [], (l) => l.group, (l, i) => ({ id: l.code, amount: Number(l.cum ?? 0), cells: [fa(i + 1), l.code, `${l.title}${l.edited ? ' *' : ''}`, l.unit ?? '', num(l.qty, 2), rial(l.price), rial(l.amount), num(l.cum_qty, 3), rial(l.cum)] }), (g, ls) => ['', '', g, '', '', '', rial(add(ls, 'amount')), '', rial(add(ls, 'cum'))]) } }
   if (c.kind === 'change_request') return {

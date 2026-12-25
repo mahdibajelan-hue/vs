@@ -28,6 +28,15 @@ export async function emblemOf(bytes: Uint8Array): Promise<{ hex: string; record
   }
   return null
 }
+/** which of these figures a PDF's text does not hold (a figure drawn as a picture is not judged: the text may still say the old one) */
+export async function figuresMissing(f: Blob, values: string[]): Promise<string[]> {
+  const digits = (t: string) => t.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[,٬\s]/g, '')
+  const url = URL.createObjectURL(f), { ready, close } = openPdf(url)
+  try {
+    const pdf = await ready; let all = ''; for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) all += `|${digits((await pageText(pdf, n)).text)}`
+    return all.length < 40 ? [] : values.filter((v) => { const d = digits(v).replace(/\D/g, ''); return d.length > 4 && !all.includes(d) })
+  } catch { return [] } finally { close(); URL.revokeObjectURL(url) }
+}
 /** the document a PDF says it is, read from its first page (a file saved again by another program hides it from a plain search) */
 export async function codeInPdf(f: Blob): Promise<string | null> {
   const url = URL.createObjectURL(f), { ready, close } = openPdf(url)

@@ -1,11 +1,13 @@
 /** What the verification page says at the top, from everything it knows: the record, the file chosen, the QR code's own signature. */
 import type { FileCheck, VerifyResult } from '../../lib/esign'
 
-export type Verdict = 'unknown' | 'forged' | 'revoked' | 'genuine' | 'outdated' | 'altered' | 'copy' | 'paper' | 'wrong' | 'unsigned' | 'rejected' | 'registered' | 'damaged' | 'original'
-export interface Known { r: VerifyResult; /** the chosen file: `ours` = it carries the marks of a file Farin wrote */ file?: (FileCheck & { ours: boolean }) | null; /** the signature inside the QR code; null = could not be checked here */ qr?: { ok: boolean | null; version: number; hash: string } | null }
+export type Verdict = 'unknown' | 'forged' | 'revoked' | 'genuine' | 'outdated' | 'altered' | 'copy' | 'paper' | 'matched' | 'mismatch' | 'wrong' | 'unsigned' | 'rejected' | 'registered' | 'damaged' | 'original'
+export interface Known { r: VerifyResult; /** the chosen file: `ours` = it carries the marks of a file Farin wrote */ file?: (FileCheck & { ours: boolean }) | null; /** the signature inside the QR code; null = could not be checked here */ qr?: { ok: boolean | null; version: number; hash: string } | null; /** what the paper's holder answered: are the figures on it the same? */ said?: boolean | null }
 export const VERDICT: Record<Verdict, { fa: string; tone: 'ok' | 'wait' | 'bad'; why: string }> = {
   genuine: { fa: 'اصل و معتبر', tone: 'ok', why: 'این فایل، بیت‌به‌بیت همان فایلی است که سامانه ثبت کرده و نسخهٔ جاری سند است.' },
-  paper: { fa: 'سند معتبر است؛ برگه را مقایسه کنید', tone: 'ok', why: 'QR یا کد کنترل درست است. برگه وقتی معتبر است که ارقام زیر با ارقام روی آن یکی باشد.' },
+  paper: { fa: 'شناسه درست است؛ خود برگه هنوز بررسی نشده', tone: 'wait', why: 'سندی با این شناسه در فرین ثبت است. اسکن، دستکاری متن یا ارقام برگه را نشان نمی‌دهد؛ ارقام را مقایسه کنید یا فایل PDF را بسنجید.' },
+  matched: { fa: 'ارقام اصلی با سند ثبت‌شده یکی است', tone: 'ok', why: 'به گفتهٔ شما ارقام برگه با سابقهٔ سامانه یکی است. ردیف‌های جدول و متن سند جداگانه بررسی نشده‌اند؛ نتیجهٔ قطعی فقط با بررسی فایل PDF به دست می‌آید.' },
+  mismatch: { fa: 'برگه با سند ثبت‌شده یکی نیست', tone: 'bad', why: 'QR اصل است، ولی ارقام برگه عوض شده‌اند. این برگه معتبر نیست؛ ارقام درست را پایین می‌بینید. موضوع را به صادرکنندهٔ سند خبر دهید.' },
   original: { fa: 'فایل اصلی و دست‌نخورده', tone: 'ok', why: 'این فایل، بیت‌به‌بیت همان فایلی است که در شناسنامهٔ اصالت ثبت شده است.' },
   outdated: { fa: 'اصل است، ولی نسخهٔ تازه دارد', tone: 'wait', why: 'این نسخه در زمان خود معتبر بوده و نسخهٔ دیگری جای آن را گرفته است.' },
   revoked: { fa: 'ابطال‌شده', tone: 'bad', why: 'این سند در فرین صادر شده، ولی دیگر اعتبار ندارد.' },
@@ -19,7 +21,7 @@ export const VERDICT: Record<Verdict, { fa: string; tone: 'ok' | 'wait' | 'bad';
   registered: { fa: 'شناسه معتبر است', tone: 'wait', why: 'برای بررسی برگه، کد کنترل روی آن را وارد کنید یا QR را بخوانید. برای بررسی فایل، آن را انتخاب کنید.' },
   damaged: { fa: 'سابقهٔ سند ناسازگار است', tone: 'bad', why: 'محتوای ثبت‌شدهٔ این سند با هش خود یکی نیست. به مدیر سامانه خبر دهید.' },
 }
-export function verdictOf({ r, file, qr }: Known): Verdict {
+export function verdictOf({ r, file, qr, said }: Known): Verdict {
   if (qr?.ok === false) return 'forged'
   if (!r.found) return 'unknown'
   const cur = r.versions?.find((v) => v.version === r.current_version)
@@ -33,5 +35,5 @@ export function verdictOf({ r, file, qr }: Known): Verdict {
   if (r.status === 'rejected') return 'rejected'
   // the QR's signature speaks of a content other than the registered one
   if (qr?.ok && cur?.content_sha256 && !cur.content_sha256.startsWith(qr.hash)) return 'forged'
-  return r.held_version || qr?.ok || (r.light && (r.level ?? 1) > 1) ? 'paper' : 'registered'
+  return r.held_version || qr?.ok || (r.light && (r.level ?? 1) > 1) ? (said === true ? 'matched' : said === false ? 'mismatch' : 'paper') : 'registered'
 }

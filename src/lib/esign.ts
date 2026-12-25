@@ -147,6 +147,8 @@ export interface VerifyResult {
     signers?: { seq: number; role: string; state: string; name: string | null }[]
     signatures?: { name: string | null; role: string; position: string; decision: 'approve' | 'reject'; signed_at: string; auth: string; legacy: boolean; hash_ok: boolean; seal: string; /** the signature's own Ed25519 seal, and for level 3 the words it covers */ keyed?: string | null; text?: string | null }[] }[]
 }
+/** the summary's figures of a signed paper, for its holder; empty when there are none */
+export const figures = (code: string, check: string | null) => call({ action: 'figures', code, check }) as unknown as Promise<{ version?: number; figures: { label: string; value: string; key: boolean }[]; words?: string | null }>
 export const verify = (code: string, check?: string | null) => rpc<VerifyResult>('esg_verify', { p_code: code, p_check: check ?? null })
 /** a stamp on a drawing, by its own code or by the fingerprint of the stamped file (execution/088) */
 export interface StampLook { found: boolean; code?: string; kind?: 'afd' | 'op'; mark?: string; style?: string | null; seed?: number[] | null; on?: string; who?: string; ref?: string; no?: string; title?: string; rev?: string; state?: 'ok' | 'review' | 'old' | 'void'; newer?: string | null; file?: boolean | null; can_see?: boolean; project?: string | null; path?: string | null }

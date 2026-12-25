@@ -15,6 +15,8 @@
 //   cor_accord {accordId}          the agreement of electronic delivery with both signatures (correspondence/011) as a sealed PDF
 //   tick                           seals the signatures that have no seal of their own yet
 //   report {code, check, file}     the official report of a check, for whatever the asker may see (also signed out)
+//   figures {code, check}          the summary's figures of the current signed version, to compare with a paper: only for its holder
+//                                  (check code, or the right to see the document); also signed out
 //   bd_hash {freezeId}             the SHA-256 of the files of a base design freeze being prepared, read from the storage here, a
 //                                  part of them at each call (answers how many are left)
 //   stamp {projectId, docs, place, styles}  the AFD / AFC stamp of the approving side on approved PDFs, and the operator's stamp, in
@@ -27,7 +29,7 @@ import { checkMark, fromB64, keyStream, rosetteSeed, signMark, tagBits, tagMac, 
 import { CHECK_PY, ed25519Pem, guide, pem } from './dossier.ts'
 import { GRAIN, RECORD } from './hidden.ts'
 import { keepTags } from './faText.ts'
-import { accordModel, AUTH, clock, jalali, KIND, modelOf, receiptModel, reportModel } from './models.ts'
+import { accordModel, AUTH, clock, figuresOf, jalali, KIND, modelOf, receiptModel, reportModel } from './models.ts'
 import { type Face, isStyle, type Style } from './stampArt.ts'
 import { zip } from './zip.ts'
 import type { SealKeys } from './pades.ts'
@@ -48,6 +50,17 @@ Deno.serve(async (req) => {
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')
   const { data: u } = jwt ? await db.auth.getUser(jwt).catch(() => ({ data: null })) : { data: null }
   const pdfKeys: SealKeys | undefined = env.ESIGN_PDF_KEY && env.ESIGN_PDF_CERT ? { key: env.ESIGN_PDF_KEY, cert: env.ESIGN_PDF_CERT, tsa: env.ESIGN_TSA_URL || undefined } : undefined
+  if (body.action === 'figures') try {
+    // the database decides what this caller holds, and counts the tries
+    const caller = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { auth: { persistSession: false }, ...(u?.user ? { global: { headers: { Authorization: `Bearer ${jwt}` } } } : {}) })
+    const { data: r, error } = await caller.rpc('esg_verify', { p_code: String(body.code ?? ''), p_check: body.check ? String(body.check) : null })
+    if (error) return json({ error: error.message }, 429)
+    if (!r?.found || r.light || (r.level ?? 1) < 2 || (r.held_version && r.held_version !== r.current_version)) return json({ figures: [] })
+    const { data: d } = await db.from('esg_documents').select('id').eq('code', r.code).maybeSingle(), { data: x } = d ? await db.rpc('esg_seal_input', { p_document: d.id }) : { data: null }
+    if (!x?.strict || !x.intact || x.status !== 'signed') return json({ figures: [] })
+    const m = modelOf(x.content, { names: x.names ?? {} })
+    return json({ version: x.version, figures: figuresOf(m), words: m.words ?? null })
+  } catch (e) { console.error('esign figures', e); return json({ error: 'figures_failed' }, 500) }
   if (body.action === 'report') try {
     const caller = createClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, { auth: { persistSession: false }, ...(u?.user ? { global: { headers: { Authorization: `Bearer ${jwt}` } } } : {}) })
     const sha = String((body.file as { sha256?: string } | undefined)?.sha256 ?? '').toLowerCase(), has = /^[0-9a-f]{64}$/.test(sha)
@@ -56,7 +69,7 @@ Deno.serve(async (req) => {
     if (error) return json({ error: error.message }, 429)
     // the QR code of the paper, when it was read: its own signature is checked here too
     const { data: st } = await db.from('esg_settings').select('seal_public_key').eq('id', 1).maybeSingle(), qr = typeof body.qr === 'string' && st?.seal_public_key ? await checkMark(body.qr.slice(0, 2000), st.seal_public_key) : null
-    const verdict = qr?.ok === false || (qr && r.found && qr.mark.code !== r.code) ? 'QR ساختگی است' : !r.found ? 'شناسه در فرین ثبت نشده است' : r.status === 'revoked' ? 'ابطال‌شده' : has && !f?.match ? 'فایل با نسخهٔ ثبت‌شده یکی نیست' : r.wrong_check ? 'کد کنترل نادرست است' : r.status === 'signing' ? 'هنوز امضا نشده است' : r.status === 'superseded' || (r.held_version && r.held_version < r.current_version) ? 'اصل است، ولی نسخهٔ تازه دارد' : r.status === 'signed' || r.status === 'legacy' ? 'معتبر' : 'بی‌اعتبار'
+    const verdict = qr?.ok === false || (qr && r.found && qr.mark.code !== r.code) ? 'QR ساختگی است' : !r.found ? 'شناسه در فرین ثبت نشده است' : r.status === 'revoked' ? 'ابطال‌شده' : has && !f?.match ? 'فایل با نسخهٔ ثبت‌شده یکی نیست' : r.wrong_check ? 'کد کنترل نادرست است' : r.status === 'signing' ? 'هنوز امضا نشده است' : r.status === 'superseded' || (r.held_version && r.held_version < r.current_version) ? 'اصل است، ولی نسخهٔ تازه دارد' : r.status === 'signed' || r.status === 'legacy' ? (f?.match ? 'معتبر' : 'شناسه معتبر؛ فایل بررسی نشد') : 'بی‌اعتبار'
     const at = new Date(), { makeSealed } = await import('./sealedPdf.ts')
     const { data: me } = u?.user ? await db.from('profiles').select('full_name').eq('id', u.user.id).maybeSingle() : { data: null }
     const out = await makeSealed({ model: reportModel(r, verdict, has ? { name: u?.user ? String((body.file as { name?: string }).name ?? '').replace(/[^\p{L}\p{N} ._()-]+/gu, ' ').trim().slice(0, 80) || 'فایل ارسالی' : 'فایل ارسالی بازدیدکننده', sha256: sha, match: !!f?.match } : null, at, me?.full_name || 'بازدیدکنندهٔ صفحهٔ عمومی'), code: String(r.code ?? '—'), version: 1, check: '', hash: sha, at, signatures: [], secret: new Uint8Array(32).fill(1), pdf: pdfKeys, plain: `گزارش راستی‌آزمایی ${r.code ?? ''}`, qr: () => Promise.resolve('') })

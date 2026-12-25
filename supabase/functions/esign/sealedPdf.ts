@@ -2,8 +2,10 @@
 // authenticity mark (signed QR code, rosette, codes) stands at the top of the first page; every page has the strip with its
 // own seal and a line of micro text. Under the words of every page lies a very pale watermark (the company's logo and the
 // document's code); nothing is printed over the words or figures.
+// The words themselves are shapes, not text: a PDF editor finds nothing it can type over. A copy that nobody sees lies in the
+// same place, so searching, copying and reading aloud still work. (Whoever draws a new paper over it breaks the digital seal.)
 import './proto.ts'
-import { PDFDocument, type PDFFont, PDFName, type PDFPage, PDFString, PDFOperator, PDFOperatorNames as Op, TextRenderingMode, asPDFNumber, beginText, drawObject, endText, fill, lineTo, moveTo, popGraphicsState, pushGraphicsState, rgb, setFillingColor, setFontAndSize, setLineWidth, setStrokingColor, setTextRenderingMode, showText, stroke } from 'npm:pdf-lib@1.17.1'
+import { PDFDocument, type PDFFont, PDFName, type PDFPage, type PDFRef, PDFString, PDFOperator, PDFOperatorNames as Op, TextRenderingMode, asPDFNumber, beginText, drawObject, endText, fill, lineTo, moveTo, popGraphicsState, pushGraphicsState, rgb, setFillingColor, setFontAndSize, setLineWidth, setStrokingColor, setTextRenderingMode, showText, stroke } from 'npm:pdf-lib@1.17.1'
 import fontkit from 'npm:@pdf-lib/fontkit@1.1.1'
 import qrcode from 'npm:qrcode-generator@1.4.4'
 import { BOLD, LOGO, REGULAR } from './assets.ts'
@@ -41,12 +43,53 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
   const wordW = (font: PDFFont, t: string) => { const k = cache.get(font)!; let w = k.get(t); if (w === undefined) { w = visualRuns(t, dirOf(t)).reduce((s, r) => s + font.widthOfTextAtSize(r.text, 1), 0); k.set(t, w) } return w }
   const width = (font: PDFFont, t: string) => { const p = t.split(' '); return p.reduce((s, x) => s + wordW(font, x), 0) + wordW(font, 'n') * 0.5 * (p.length - 1) }
   const lines = (t: string, w: number, font: PDFFont, size: number) => wrapText(cleanFa(t), w / size, (s) => width(font, s))
+  // ── words as shapes: every letter once as a small drawing, placed wherever it stands; written onto the pages at the end
+  type Glyph = { id: number; advanceWidth: number; path: { commands: { command: string; args: number[] }[] } }
+  type Face = { unitsPerEm: number; layout: (t: string, f?: unknown) => { glyphs: Glyph[] } }
+  const faceOf = (font: PDFFont) => (font as unknown as { embedder: { font: Face; fontFeatures?: unknown } }).embedder, tidy = (v: number, d = 2) => asPDFNumber(+v.toFixed(d))
+  const letters = new Map<string, PDFRef>(), laid = new Map<PDFFont, Map<string, Glyph[]>>([[f.r, new Map()], [f.b, new Map()]])
+  const drawn = new Map<PDFPage, { seen: PDFOperator[]; unseen: PDFOperator[]; used: Map<string, [PDFFont, Glyph]>; color: string; fonts: Map<PDFFont, PDFName> }>()
+  // (drawn only at the very end: reading the shape of «ز» makes the font forget which letter its part «ر» is, and searching would miss it)
+  const letter = (key: string, font: PDFFont, g: Glyph): PDFRef => {
+    let ref = letters.get(key)
+    if (ref === undefined) {
+      const ops: PDFOperator[] = [], n = (...v: number[]) => v.map((q) => tidy(q, 0)); let cx = 0, cy = 0
+      for (const { command: c, args: a } of g.path.commands) {
+        if (c === 'moveTo') ops.push(PDFOperator.of(Op.MoveTo, n(...a))); else if (c === 'lineTo') ops.push(PDFOperator.of(Op.LineTo, n(...a)))
+        else if (c === 'quadraticCurveTo') ops.push(PDFOperator.of(Op.AppendBezierCurve, n(cx + (a[0] - cx) * 2 / 3, cy + (a[1] - cy) * 2 / 3, a[2] + (a[0] - a[2]) * 2 / 3, a[3] + (a[1] - a[3]) * 2 / 3, a[2], a[3])))
+        else if (c === 'bezierCurveTo') ops.push(PDFOperator.of(Op.AppendBezierCurve, n(...a))); else ops.push(PDFOperator.of(Op.ClosePath))
+        if (a.length) [cx, cy] = a.slice(-2)
+      }
+      const em = faceOf(font).font.unitsPerEm
+      ref = doc.context.register(doc.context.formXObject(ops.length ? [...ops, fill()] : [], { BBox: doc.context.obj([-em, -em, 3 * em, 2 * em]) })); letters.set(key, ref)
+    }
+    return ref
+  }
+  const shape = (on: PDFPage, t: string, x: number, at: number, size: number, font: PDFFont, color: ReturnType<typeof rgb>) => {
+    let d = drawn.get(on); if (!d) drawn.set(on, d = { seen: [], unseen: [], used: new Map(), color: '', fonts: new Map() })
+    const { font: face, fontFeatures } = faceOf(font), known = laid.get(font)!, z = size / face.unitsPerEm; let gs = known.get(t); if (!gs) known.set(t, gs = face.layout(t, fontFeatures).glyphs)
+    if (!d.fonts.has(font)) d.fonts.set(font, on.node.newFontDictionary('Find', font.ref))
+    d.unseen.push(setFontAndSize(d.fonts.get(font)!, +size.toFixed(2)), PDFOperator.of(Op.SetTextMatrix, [1, 0, 0, 1, x, at].map((v) => tidy(v))), showText(font.encodeText(t)))
+    const c = JSON.stringify(color); if (d.color !== c) { d.seen.push(setFillingColor(color)); d.color = c }
+    for (const g of gs) {
+      const key = `${font === f.b ? 'B' : 'R'}${g.id}`
+      if (t !== ' ') { d.used.set(key, [font, g]); d.seen.push(pushGraphicsState(), PDFOperator.of(Op.ConcatTransformationMatrix, [tidy(z, 6), tidy(0), tidy(0), tidy(z, 6), tidy(x), tidy(at)]), drawObject(key), popGraphicsState()) }
+      x += g.advanceWidth * z
+    }
+  }
+  /** all words of a page go into one drawing, so an editor meets a single object and not lines or figures */
+  const writeShapes = () => { for (const [on, d] of drawn) {
+    const { width, height } = on.getSize(), form = doc.context.register(doc.context.formXObject(d.seen, { BBox: doc.context.obj([0, 0, width, height]), Resources: doc.context.obj({ XObject: Object.fromEntries([...d.used].map(([key, [font, g]]) => [key, letter(key, font, g)])) }) }))
+    on.pushOperators(pushGraphicsState(), beginText(), setTextRenderingMode(TextRenderingMode.Invisible), ...d.unseen, endText(), popGraphicsState(), pushGraphicsState(), drawObject(on.node.newXObject('Words', form)), popGraphicsState())
+  } }
+  /** the fine net under a figure, as on a cheque: a patch laid over the figure to write another one hides it and shows */
+  const net = (x: number, top: number, w: number, h: number, color: ReturnType<typeof rgb>) => { for (let l = 0; l < 6; l++) { const pts: [number, number][] = []; for (let a = 0; a <= w; a += 2.5) pts.push([x + a, top - h / 2 + (h / 2 - 1.2) * Math.sin((a / w) * 26 + (l * Math.PI) / 6) * Math.cos((a / w) * 5 + l)]); poly(page, pts, color, 0.22) } }
   /** one line inside [x, x + w]; `keep` false leaves it out of the words the page's seal covers (the strip itself) */
   const put = (t: string, x: number, at: number, w: number, size: number, o: { font?: PDFFont; color?: ReturnType<typeof rgb>; align?: 'start' | 'center' | 'end'; dir?: 'rtl' | 'ltr'; on?: PDFPage; keep?: boolean } = {}) => {
     const s = cleanFa(t); if (!s) return
     const font = o.font ?? f.r, dir = o.dir ?? dirOf(s), runs = visualRuns(s, dir), ws = runs.map((r) => font.widthOfTextAtSize(r.text, size)), sum = ws.reduce((a, b) => a + b, 0)
     let px = o.align === 'center' ? x + (w - sum) / 2 : (o.align === 'end') === (dir === 'rtl') ? x : x + w - sum
-    runs.forEach((r, i) => { (o.on ?? page).drawText(r.text, { x: px, y: at, size, font, color: o.color ?? INK }); px += ws[i] })
+    runs.forEach((r, i) => { shape(o.on ?? page, r.text, px, at, size, font, o.color ?? INK); px += ws[i] })
     if (o.keep !== false && !o.on) pages[pages.length - 1].words.push(s)
   }
   const poly = (p: PDFPage, pts: [number, number][], color: ReturnType<typeof rgb>, w: number) => p.pushOperators(pushGraphicsState(), setStrokingColor(color), setLineWidth(w), ...pts.map(([a, b], i) => (i ? lineTo(a, b) : moveTo(a, b))), stroke(), popGraphicsState())
@@ -84,8 +127,10 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
       if (kind) page.drawRectangle({ x: M, y: y - 19, width: inner, height: 19, color: kind === 'key' ? NAVY : C('e8eaf6') })
       const o = { font: kind ? f.b : f.r, color: kind === 'key' ? WHITE : INK, dir: 'rtl' as const }
       put(label, M + inner * 0.45, y - 13, inner * 0.55 - 8, 9.5, o); put(rate, M + inner * 0.3, y - 13, inner * 0.14, 9.5, { ...o, align: 'center' }); put(value, M + 8, y - 13, inner * 0.28, 9.5, { ...o, align: 'end' })
+      if (!job.plain) net(M + 3, y, inner * 0.28 + 8, 19, kind === 'key' ? C('6a70b4') : C('c3bde6'))
       y -= 19; if (!kind) rule(M, y, W - M, y)
     }
+    if (m.words) for (const l of lines(m.words, inner - 16, f.b, 9)) { room(18); put(l, M + 8, y - 14, inner - 16, 9, { font: f.b, color: NAVY, dir: 'rtl' }); y -= 18 }
     y -= 14
   }
   const table = ({ cols, rows, title, heads = [] }: Table) => {
@@ -182,6 +227,7 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
     p.page.drawText(unit.repeat(reps - 1), { x: M, y: M + 6, size: tiny, font: f.r, color: NAVY })
     put(job.plain ?? `فرین · ${job.code} · نسخهٔ ${fa(job.version)}${job.copy ? ` · رونوشت ${fa(job.copy.no)}، ${job.copy.name}` : ''}`, M, M - 5, inner, 7, { ...o, font: f.b, color: NAVY }); put(`صفحهٔ ${fa(i + 1)} از ${fa(n)}`, M, M - 5, inner, 7, { ...o, align: 'center' }); if (!job.plain) put(`مهر صفحه: ${s}`, M, M - 5, inner, 7, { ...o, align: 'end' })
   }
+  writeShapes()
   doc.setTitle(job.plain ?? `${job.code} v${job.version}`); doc.setProducer('Farin'); doc.setCreator('Farin — Document Authenticity'); doc.setSubject(`${job.code} | v${job.version} | sha256:${job.hash}`); doc.setCreationDate(job.at); doc.setModificationDate(job.at)
   // in plain letters inside the file: an altered copy still tells which document it was made from
   if (!job.plain) doc.catalog.set(PDFName.of('FarinDocument'), PDFString.of(`Farin ${job.code} v${job.version}`))
