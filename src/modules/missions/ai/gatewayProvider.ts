@@ -101,20 +101,20 @@ export const gatewayProvider: AiProvider = {
 }
 
 /** Ask the gateway whether a model is configured (cheap; no model call). */
-export async function pingGateway(): Promise<{ available: boolean; provider: string | null }> {
+export async function pingGateway(place?: string): Promise<{ available: boolean; provider: string | null; /** whether it can write down speech */ voice: boolean }> {
   try {
-    const { data, error } = await supabase.functions.invoke('mission-ai', { body: { task: 'ping' } })
-    const r = data as { available?: boolean; provider?: string | null } | null
-    if (error || !r) return { available: false, provider: null }
-    return { available: !!r.available, provider: r.provider ?? null }
+    const { data, error } = await supabase.functions.invoke('mission-ai', { body: { task: 'ping', payload: { place } } })
+    const r = data as { available?: boolean; provider?: string | null; voice?: boolean } | null
+    if (error || !r) return { available: false, provider: null, voice: false }
+    return { available: !!r.available, provider: r.provider ?? null, voice: r.voice ?? !!r.available }
   } catch {
-    return { available: false, provider: null }
+    return { available: false, provider: null, voice: false }
   }
 }
 
 /** Speech-to-text through the gateway (Gemini audio understanding, or an OpenAI-compatible /audio/transcriptions). */
-export async function transcribeViaGateway(wavBase64: string): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('mission-ai', { body: { task: 'transcribe', payload: { audio: wavBase64, mime: 'audio/wav', lang: 'fa' } } })
+export async function transcribeViaGateway(wavBase64: string, about: { /** names that may be said, and the words just before */ hint?: string; /** which part of the app asks */ place?: string } = {}): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('mission-ai', { body: { task: 'transcribe', payload: { audio: wavBase64, mime: 'audio/wav', lang: 'fa', ...about } } })
   if (error) {
     let detail = error.message
     try {

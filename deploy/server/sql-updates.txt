@@ -187,3 +187,4 @@ supabase/correspondence/012_letter_look.sql
 supabase/correspondence/013_accord_gate.sql
 supabase/correspondence/014_house_letters.sql
 supabase/security/014_ai_access.sql
+supabase/security/015_ai_voice.sql

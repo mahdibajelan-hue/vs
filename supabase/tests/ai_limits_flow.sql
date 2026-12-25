@@ -31,6 +31,14 @@ do $t$ declare a uuid := (select id from profiles where is_admin); b uuid := (se
   perform ai_spend(b, 'gemini-2.5-flash-lite', 1000, 1000, 'letters'); perform ai_spend(b, 'unknown', 5, 5, 'letters');
   j := ai_access_look(); if j->'parts' <> '["letters"]' or j->'listed' <> jsonb_build_array(b) or not exists (select 1 from jsonb_array_elements(j->'everyone') e where e->>'id' = b::text and (e->>'pm')::boolean) or (j->'spent'->0->>'calls')::int <> 2 or (j->'spent'->0->>'tokens')::int <> 2010 then raise exception 'look %', j; end if;
   perform ai_access_people(array[b], false); if ai_may('letters', b) then raise exception 'taken off'; end if; raise notice 'access ok'; end $t$;
+\ir ../security/015_ai_voice.sql
+\ir ../security/015_ai_voice.sql
+do $t$ declare b uuid := (select id from profiles where not is_admin); begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', (select id from profiles where is_admin))::text, false); perform ai_limits_save(2, 100000000); perform ai_person_limit_save(b, null);
+  if ai_take_voice(b) is not null or ai_take_voice(null) is not null then raise exception 'voice open'; end if;
+  for i in 1..40 loop perform ai_spend(b, 'unknown', 1, 1, 'voice'); end loop; if ai_take_voice(b) <> 'limit_person' or ai_take_voice(null) is not null then raise exception 'voice limit'; end if;
+  perform ai_person_limit_save(b, 0); if ai_take_voice(b) <> 'limit_person' then raise exception 'voice closed'; end if; perform ai_limits_save(2, 1); if ai_take_voice(null) <> 'limit_total' then raise exception 'voice money'; end if; raise notice 'voice ok'; end $t$;
+\ir ../security/rollback/015_ai_voice.sql
 \ir ../security/rollback/014_ai_access.sql
 do $t$ begin perform ai_spend(null, 'gemini25flashlite', 1, 1); raise notice 'access undone'; end $t$;
 \ir ../security/rollback/013_ai_prices.sql

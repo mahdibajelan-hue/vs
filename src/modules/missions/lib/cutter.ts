@@ -1,0 +1,26 @@
+/** Where a long talk may be cut while it is being recorded: in a pause, never in the middle of a word if it can be helped. Fed with the loudness of the
+ * microphone some fifteen times a second. A stretch in which nobody spoke is dropped: it would cost money, and models invent words for silence. */
+export interface Cutter { /** level: 0…1; null when the browser cannot tell */ feed: (level: number | null, at: number) => '' | 'cut' | 'drop'; voiced: () => boolean; begin: (at: number) => void }
+const FIRST = 3000, LEAST = 6000, PAUSE = 650, LONG = 24000, HARD = 32000, EMPTY = 12000
+export function cutter(start: number): Cutter {
+  let began = start, floor = 0.01, loudAt = start, spoke = 0, blind = false, first = true
+  const voiced = () => blind || spoke >= 3
+  return {
+    voiced,
+    begin: (at) => { began = at; loudAt = at; spoke = 0; first = false },
+    feed: (level, at) => {
+      if (level === null) blind = true
+      else {
+        blind = false
+        // the noise of the room: follows a quieter moment at once, a louder one slowly
+        floor = level < floor ? Math.max(level, 0.0005) : Math.min(0.02, floor * 1.001)
+        if (level > Math.max(floor * 2.8, 0.006)) { spoke++; loudAt = at }
+      }
+      const age = at - began, still = at - loudAt
+      if (!voiced()) return age >= EMPTY ? 'drop' : ''
+      if (age >= HARD) return 'cut'
+      if (blind) return age >= LONG ? 'cut' : ''
+      return (age >= LONG && still >= 200) || (age >= (first ? FIRST : LEAST) && still >= PAUSE) ? 'cut' : ''
+    },
+  }
+}

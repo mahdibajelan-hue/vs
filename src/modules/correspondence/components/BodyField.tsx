@@ -33,7 +33,6 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
   const [known, setKnown] = useState(NO_LESSONS), [ready, setReady] = useState(false)
   const forLetter = !!check
   useEffect(() => { let on = true; if (forLetter) void lessons().then((x) => { if (on) setKnown(x) }); return () => { on = false } }, [forLetter])
-  const terms = useCorStore((s) => s.terms) ?? [], openLetter = useCorStore((s) => s.open)
   useEffect(() => { alive.current = true; void services().then((s) => alive.current && setSvc(s)); return () => { alive.current = false } }, [])
 
   /** a change made by the program: it can be taken back until the person types again */
@@ -42,13 +41,14 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
     if (keep) setBack({ before: now.current, after })
     now.current = after; onChange(after)
   }
+  const terms = useCorStore((s) => s.terms) ?? [], openLetter = useCorStore((s) => s.open)
   const mic = useSpeech((said, part) => {
     setLive(part)
     if (!said) return
     const r = insert(now.current, Math.min(at.current, now.current.length), said)
     write(r.text, false); at.current = r.at
     requestAnimationFrame(() => { const b = box.current; if (b) { b.setSelectionRange(r.at, r.at); if (r.at === b.value.length) b.scrollTop = b.scrollHeight } })
-  }, svc.voice)
+  }, svc.voice, { place: 'letters', hint: () => [check?.subject && `موضوع: ${check.subject}`, terms.length > 0 && `نام‌ها: ${terms.slice(0, 40).map((t) => t.term).join('، ')}`, now.current.trim() && `پیش از این: ${now.current.trim().slice(-250)}`].filter(Boolean).join('\n') })
   const { listening, stop } = mic
   useEffect(() => { if (secret && listening) stop() }, [secret, listening, stop])
   useEffect(() => { if (!listening) setLive('') }, [listening])
@@ -105,7 +105,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
       <label htmlFor={id}>{label}</label>
       <div className={`cor-write${listening ? ' is-live' : ''}`}>
         <textarea ref={box} id={id} rows={rows} value={value} onFocus={() => { seen.current = true }} onChange={(e) => { at.current = e.target.selectionStart; onChange(e.target.value) }} onSelect={(e) => { if (document.activeElement === e.currentTarget) at.current = e.currentTarget.selectionStart }} />
-        {listening && <p className="cor-hear" aria-live="polite"><i aria-hidden />{live || 'می‌شنوم؛ بفرمایید…'}</p>}
+        {listening && <p className="cor-hear" aria-live="polite"><i aria-hidden />{live || (mic.pending ? 'می‌شنوم؛ گفتهٔ قبلی در حال نوشته شدن است…' : svc.voice ? 'می‌شنوم؛ با هر مکث کوتاه، متن نوشته می‌شود…' : 'می‌شنوم؛ بفرمایید…')}</p>}
         <div className="cor-tools">
           <button type="button" className={`cor-mic${listening ? ' is-on' : ''}`} aria-pressed={listening} disabled={secret || mic.state === 'transcribing' || (!mic.supported && !listening)} onClick={() => { if (listening) return mic.stop(); at.current = seen.current && box.current ? box.current.selectionStart : value.length; mic.start() }}>
             {listening ? <Square size={13} aria-hidden /> : mic.state === 'transcribing' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Mic size={14} aria-hidden />}{listening ? 'پایان گفتار' : mic.state === 'transcribing' ? 'در حال نوشتن…' : 'تایپ صوتی'}
@@ -123,10 +123,10 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
       </div>
       {help && <div className="cor-note cor-guide">
         <p>مکان‌نما را هر جای متن بگذارید و «تایپ صوتی» را بزنید؛ گفته‌ها همان‌جا نوشته می‌شود. برای نشانه‌ها بگویید: «ویرگول»، «نقطه» (در پایان جمله)، «نقطه سر خط»، «پاراگراف جدید»، «علامت سؤال»، «پرانتز باز»، «پرانتز بسته».</p>
-        <p>صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.{check && svc.editor && ' «نوشتن نامه»، «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
+        <p>{svc.voice ? 'صدا در هر مکث به مدل هوش مصنوعیِ وصل به سرور فرستاده و نوشته می‌شود؛ خود صدا نگه داشته نمی‌شود.' : 'صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.'}{check && svc.editor && ' «نوشتن نامه»، «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
       </div>}
       {secret ? <span className="im-helper">نامه محرمانه است: صدا و متن آن بیرون فرستاده نمی‌شود.</span> : !mic.supported && <span className="im-helper">{mic.unsupportedReason}</span>}
-      {mic.error && <span className="im-err" role="alert">{mic.error}</span>}
+      {mic.error && <span className="im-err" role="alert">{mic.error}{mic.again && <button type="button" className="im-btn im-btn-sm cor-again" onClick={mic.again}>دوباره بنویس</button>}</span>}
       {children && <span className="im-helper">{children}</span>}
 
       {ready && <section className="cor-rev" aria-label="جمله‌های آماده"><header><b>جمله‌های آماده</b><button type="button" className="cor-x" aria-label="بستن جمله‌های آماده" onClick={() => setReady(false)}><X size={15} aria-hidden /></button></header>

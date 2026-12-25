@@ -3,8 +3,8 @@ import { Loader2 } from 'lucide-react'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { todayTehran } from '../../../lib/today'
 import { useCorStore } from '../store/useCorStore'
-import { corLetterHtml, letterUrl } from '../lib/letterPaper'
-import { DEFAULT_LAYOUT, STYLE_FA, isDrawn, sampleNo, styleLook } from '../lib/model'
+import { corLetterHtml, letterUrl, NAMES } from '../lib/letterPaper'
+import { DEFAULT_LAYOUT, NAME_FA, STYLE_FA, isDrawn, sampleNo, styleLook } from '../lib/model'
 import { Sizes } from './LetterLook'
 import type { CorTemplate, Layout } from '../types'
 
@@ -37,6 +37,7 @@ export function TemplateEditor({ template, onClose }: { template: CorTemplate; o
             <div className="im-field"><label htmlFor="te-s">سبک سربرگ</label><select id="te-s" value={k.style} onChange={(e) => put(styleLook(e.target.value as Layout['style'], k))}>{Object.entries(STYLE_FA).map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>
           </div>
           <fieldset className="cor-set"><legend>سربرگ و پایین نامه</legend>
+            {drawn && <div className="im-field"><label>خط نام شرکت</label><div className="cor-names" role="group" aria-label="خط نام شرکت">{(Object.keys(NAME_FA) as Layout['nameFont'][]).map((f) => <button key={f} type="button" aria-pressed={k.nameFont === f} onClick={() => put({ nameFont: f })}><img src={NAMES[f]} alt="" /><span>{NAME_FA[f]}</span></button>)}</div></div>}
             <div className="fn-form-grid">{!drawn && text('company', 'نام شرکت')}{!drawn && text('unit', 'واحد یا خط دوم', 'نام پروژه')}{text('basmala', 'بالای نامه', 'خالی: چیزی چاپ نمی‌شود')}</div>
             <div className="cor-look"><Sizes value={k} onChange={put} /></div>
             {text('address', 'نشانی پایین نامه', drawn ? 'اختیاری؛ زیر شعار پایین صفحه' : undefined)}

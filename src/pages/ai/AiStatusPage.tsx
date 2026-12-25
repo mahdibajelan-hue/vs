@@ -28,13 +28,13 @@ export const serviceName = (host: string): string => (/googleapis\.com$/.test(ho
 
 /** «هوش مصنوعی» (system admin): which service each part of the app is connected to, a live try, and what was used. */
 export function AiStatusPage() {
-  const [x, setX] = useState<Look | null>(null), [tests, setTests] = useState<Record<string, Test> | null>(null), [use, setUse] = useState<Use[] | null>(null)
+  const [x, setX] = useState<Look | null>(null), [tests, setTests] = useState<Record<string, Test> | null>(null), [heard, setHeard] = useState<Test | null | undefined>(undefined), [use, setUse] = useState<Use[] | null>(null)
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [days, setDays] = useState(30)
   const ask = useCallback(async (task: 'look' | 'test') => {
     setErr(''); if (task === 'test') setBusy(true)
     const { data, error } = await supabase.functions.invoke('ai-status', { body: { task } })
     if (error || !data?.routes) setErr('وضعیت سرویس‌ها خوانده نشد. اگر سامانه تازه به‌روز شده است چند دقیقه بعد دوباره امتحان کنید.')
-    else { setX(data as Look); if (data.tests) setTests(data.tests as Record<string, Test>) }
+    else { setX(data as Look); if (data.tests) { setTests(data.tests as Record<string, Test>); setHeard((data.heard as Test | null | undefined) ?? null) } }
     setBusy(false)
   }, [])
   const choose = async (part: string, use: Choice) => {
@@ -57,6 +57,7 @@ export function AiStatusPage() {
           <h3>مدل‌های وصل‌شده</h3>
           <ul className="ai-hosts">{(['light', 'strong', 'voice'] as const).map((id) => { const m = models.find((k) => k.id === id), t = tests?.[id]; return (
             <li key={id} className={m ? '' : 'is-empty'}><b>{MODEL[id][0]}</b>{m ? <><bdi dir="ltr">{m.model}</bdi><span>{serviceName(m.host)}</span></> : <span>وصل نیست{id === 'strong' && models.some((k) => k.id === 'light') ? '؛ مدل سبک کار آن را انجام می‌دهد' : ''}</span>}<small>{MODEL[id][1]}</small>{m && t && <small className={t.verdict === 'ok' ? 'ok' : 'bad'}>{SAY[t.verdict]}{t.verdict !== 'ok' && <bdi dir="ltr"> {t.status || ''} {t.detail}</bdi>}</small>}</li>) })}</ul>
+          {heard !== undefined && <p className={`sec-msg ${heard?.verdict === 'ok' ? 'is-ok' : 'is-bad'}`} role="status"><b>تایپ صوتی: </b>{heard?.verdict === 'ok' ? 'مدل صدا را می‌پذیرد؛ گفتار با مدل سرور نوشته می‌شود.' : heard ? <>مدل <bdi dir="ltr">{heard.detail}</bdi> صدا را نپذیرفت (<bdi dir="ltr">{heard.status || 'بی‌پاسخ'}</bdi>)؛ تایپ صوتی با تشخیص گفتار مرورگر کار می‌کند. برای کیفیت بهتر یک مدل صدا وصل کنید.</> : 'مدلی که صدا بپذیرد وصل نیست؛ تایپ صوتی با تشخیص گفتار مرورگر کار می‌کند.'}</p>}
           <p className="sec-hint">برای وصل کردن یا عوض کردن هر مدل، این دستور را روی سرور اجرا کنید. سه مقدار پنل آروان (نشانی، نام مدل، کلید) را می‌پرسد و پیش از ذخیره آن‌ها را می‌آزماید:</p>
           <code className="ai-cmd" dir="ltr">bash /opt/farin-src/deploy/server/ai-setup.sh light</code>
           <p className="sec-hint">برای مدل قوی به جای <bdi dir="ltr">light</bdi> بنویسید <bdi dir="ltr">strong</bdi> و برای صدا <bdi dir="ltr">voice</bdi>.</p>

@@ -31,6 +31,7 @@ export interface CorSettings { pattern: string; digits: number; outMark: string;
 export interface Layout {
   /** «iran» and «industrial»: the company's own drawn letterheads over the whole sheet; the name, the logo and the labels are in the picture */
   style: 'modern' | 'classic' | 'iran' | 'industrial'
+  /** the letters the company's name is written with on a drawn letterhead */ nameFont: 'titr' | 'sahel' | 'vazir' | 'kufi'
   company: string; unit: string; address: string; logo: string
   accent: string; basmala: string; opening: string; closing: string
   band: boolean; bandText: string; qr: boolean; fontSize: number; /** the sizes of the recipient, the subject and the project's name under it */ toSize: number; subjectSize: number; projectSize: number; /** the height of a line, in sizes of the text */ lead: number

@@ -19,10 +19,11 @@ export const USE_FA: Record<string, string> = { claim: 'ادعای مالی', de
 export const STEP_FA: Record<string, string> = { create: 'ایجاد شد', send: 'برای امضا فرستاده شد', return: 'برای اصلاح برگشت', issue: 'امضا و صادر شد', deliver: 'در سامانه ابلاغ شد', register: 'ثبت شد', void: 'باطل شد', refer: 'ارجاع شد', done: 'ارجاع انجام شد', cover: 'نامهٔ پوششی ثبت شد', nofollow: 'پیگیری پاسخ بسته شد' }
 
 export const DEFAULT_LAYOUT: Layout = {
-  style: 'modern', company: 'شرکت مهندسی و توسعه گاز ایران', unit: '', address: 'تهران، خیابان طالقانی، چهارراه مفتح، ساختمان شهید صادق‌زاده، شماره ۲۰۰ • تلفن ۸۱۳۱۰ • nigceng.ir', logo: '',
+  style: 'modern', nameFont: 'titr', company: 'شرکت مهندسی و توسعه گاز ایران', unit: '', address: 'تهران، خیابان طالقانی، چهارراه مفتح، ساختمان شهید صادق‌زاده، شماره ۲۰۰ • تلفن ۸۱۳۱۰ • nigceng.ir', logo: '',
   accent: '#262a60', basmala: 'باسمه تعالی', opening: 'با سلام و احترام', closing: 'با تشکر و احترام', band: true, bandText: 'Iranian Gas Engineering & Development Co.', qr: true, fontSize: 11, toSize: 12, subjectSize: 12, projectSize: 12, lead: 2,
 }
 export const STYLE_FA: Record<Layout['style'], string> = { modern: 'مدرن', classic: 'اداری کلاسیک (نشان در وسط)', iran: 'سربرگ اداری فرین (طرح تمام‌صفحه)', industrial: 'سربرگ مدرن و صنعتی فرین (طرح تمام‌صفحه)' }
+export const NAME_FA: Record<Layout['nameFont'], string> = { titr: 'تیتر', sahel: 'ساحل ضخیم', vazir: 'وزیرمتن ضخیم', kufi: 'کوفی' }
 export const isDrawn = (s: Layout['style']): s is 'iran' | 'industrial' => s === 'iran' || s === 'industrial'
 /** what changes with the letterhead: a drawn one has its own colour, larger text and no address */
 export const styleLook = (style: Layout['style'], k: Layout): Partial<Layout> => {
@@ -40,7 +41,7 @@ export function toLayout(x: unknown): Layout {
   const s = (k: keyof Layout) => (typeof o[k] === 'string' ? (o[k] as string) : (d[k] as string)), b = (k: keyof Layout) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (d[k] as boolean))
   const text = within(o.fontSize, SIZE_RANGE, d.fontSize), title = (k: 'toSize' | 'subjectSize' | 'projectSize') => within(o[k], SIZE_RANGE, Math.min(SIZE_RANGE[1], text + 1))
   return {
-    style: Object.hasOwn(STYLE_FA, String(o.style)) ? (o.style as Layout['style']) : 'modern', company: s('company'), unit: s('unit'), address: s('address'), logo: /^data:image\/(png|jpeg|webp);base64,/.test(s('logo')) ? s('logo') : '',
+    style: Object.hasOwn(STYLE_FA, String(o.style)) ? (o.style as Layout['style']) : 'modern', nameFont: Object.hasOwn(NAME_FA, String(o.nameFont)) ? (o.nameFont as Layout['nameFont']) : 'titr', company: s('company'), unit: s('unit'), address: s('address'), logo: /^data:image\/(png|jpeg|webp);base64,/.test(s('logo')) ? s('logo') : '',
     accent: /^#[0-9a-f]{6}$/i.test(s('accent')) ? s('accent') : d.accent, basmala: s('basmala'), opening: s('opening'), closing: s('closing'), band: b('band'), bandText: s('bandText'), qr: b('qr'),
     fontSize: text, toSize: title('toSize'), subjectSize: title('subjectSize'), projectSize: title('projectSize'), lead: within(o.lead, LEAD_RANGE, d.lead),
   }

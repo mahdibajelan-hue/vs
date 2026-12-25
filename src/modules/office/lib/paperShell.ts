@@ -115,6 +115,10 @@ export async function paperPdfBlob(html: string, about: { title: string; subject
     const bodyTop = hdH + (art ? 0 : 1.5), bodyBottom = ph - ftH - (art ? 0 : 2)
     const availBase = (bodyBottom - bodyTop) / mm // body pixels a page can hold
 
+    // a paper that runs over its first page by a line or two is drawn a little closer, down to 88%, so that it stays on one page (only papers whose rules use --fit)
+    if (bd.offsetHeight > availBase && bd.offsetHeight < availBase * 1.16) {
+      for (const f of ['0.96', '0.92', '0.88', '']) { doc.documentElement.style.setProperty('--fit', f); if (bd.offsetHeight <= availBase) break }
+    }
     // where the body may be cut, and where it may not
     const base = bd.getBoundingClientRect().top
     const total = bd.offsetHeight

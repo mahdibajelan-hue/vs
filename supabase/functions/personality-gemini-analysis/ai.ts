@@ -86,8 +86,8 @@ export interface Ai {
 /** `person`: who asks (the limits are his); null for the system itself */
 export async function aiFor(part: string, person: string | null): Promise<Ai> {
   const env: Env = (n) => Deno.env.get(n), [chosen, open] = await Promise.all([choice(part), may(part, person)]), use: Use = open ? chosen : 'off', state = use === 'off' ? 'off' as const : slot(env, 'light') || slot(env, 'strong') ? 'own' as const : 'none' as const
-  const take = async () => { const no = await call('ai_take', { p_user: person }); if (typeof no === 'string') throw new Error(no) }
-  const used: Used = (model, tin, tout) => call('ai_spend', { p_user: person, p_model: model, p_in: tin, p_out: tout, p_part: part }).then(() => undefined, () => console.error('ai_spend', part))
+  const take = async (voice = false) => { const no = await call(voice ? 'ai_take_voice' : 'ai_take', { p_user: person }); if (typeof no === 'string') throw new Error(no) }
+  const count = (p: string): Used => (model, tin, tout) => call('ai_spend', { p_user: person, p_model: model, p_in: tin, p_out: tout, p_part: p }).then(() => undefined, () => console.error('ai_spend', p)), used = count(part)
   const each = async <T>(need: Need, f: (s: Slot) => Promise<T>): Promise<T> => {
     await take()
     let last: unknown = new Error('not_configured')
@@ -99,7 +99,7 @@ export async function aiFor(part: string, person: string | null): Promise<Ai> {
     state,
     text: (need, system, user, o = {}) => each(need, async (s) => ({ text: await ask(s, system, user, o), model: s.model })),
     json: (need, system, user, temperature) => each(need, async (s) => loose(await ask(s, system, user, { temperature }))),
-    hear: async (s, ...x) => { await take(); return await hear(s, ...x, used) },
+    hear: async (s, ...x) => { await take(true); return await hear(s, ...x, count('voice')) },
   }
 }
 

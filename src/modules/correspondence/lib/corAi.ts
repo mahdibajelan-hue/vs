@@ -37,7 +37,7 @@ export function learn(list: { w: string; g: string; ok: boolean }[]) {
 let ready: Promise<{ editor: boolean; voice: boolean }> | null = null
 /** what this server offers, asked once a visit: the editor, and turning speech into text where the browser cannot */
 export const services = () => (ready ??= (async () => {
-  const [e, v] = await Promise.all([supabase.functions.invoke('cor-ai', { body: { task: 'ping' } }).then(({ data }) => !!data?.available, () => false), pingGateway()])
+  const [e, v] = await Promise.all([supabase.functions.invoke('cor-ai', { body: { task: 'ping' } }).then(({ data }) => !!data?.available, () => false), pingGateway('letters')])
   if (!e && !v.available) ready = null
-  return { editor: e, voice: v.available }
+  return { editor: e, voice: v.voice }
 })())
