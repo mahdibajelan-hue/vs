@@ -29,12 +29,24 @@ export function loose(t: string): Record<string, unknown> {
   try { return JSON.parse(s) } catch { const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b <= a) throw new Error('not_json'); return JSON.parse(s.slice(a, b + 1)) }
 }
 
+/** why a request was not sent: the person's requests of today, or the money of everybody (supabase/security/012_ai_limits.sql) */
+export const LIMITS: Record<string, string> = { limit_person: 'سهم امروز شما از دستیار تمام شده است؛ فردا دوباره در دسترس است.', limit_total: 'سقف مصرف دستیار در سامانه پر شده است؛ به مدیر سامانه خبر دهید.' }
+export const limitOf = (e: unknown): string | null => (e instanceof Error && Object.hasOwn(LIMITS, e.message) ? e.message : null)
+/** 2.5 Flash thinks aloud unless told not to, and that is paid for as output */
+export const quiet = (model: string, think?: boolean): Record<string, unknown> => (!think && /gemini-2\.5-flash/i.test(model) ? { reasoning_effort: 'none' } : {})
+
+type Used = (model: string, tin: number, tout: number) => Promise<void>
+/** the tokens of an answer; what a model thought is output as well */
+export function tokens(d: unknown): [number, number] {
+  const u = (d as { usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } })?.usage, i = Number(u?.prompt_tokens) || 0
+  return [i, Math.max(Number(u?.completion_tokens) || 0, (Number(u?.total_tokens) || 0) - i)]
+}
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-export async function talk(s: Slot, messages: unknown[], o: { json: boolean; temperature: number; ms: number }): Promise<string> {
+export async function talk(s: Slot, messages: unknown[], o: { json: boolean; temperature: number; ms: number; think?: boolean }, used?: Used): Promise<string> {
   let plain = false
   for (let i = 1; ; i++) {
-    const res = await fetch(`${s.base}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(o.ms), headers: headers(s), body: JSON.stringify({ model: s.model, messages, ...(plain ? {} : { temperature: o.temperature, ...(o.json ? { response_format: { type: 'json_object' } } : {}) }) }) })
-    if (res.ok) { const t = said(await res.json()); if (!t) throw new Error('empty_answer'); return t }
+    const res = await fetch(`${s.base}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(o.ms), headers: headers(s), body: JSON.stringify({ model: s.model, messages, ...(plain ? {} : { temperature: o.temperature, ...(o.json ? { response_format: { type: 'json_object' } } : {}), ...quiet(s.model, o.think) }) }) })
+    if (res.ok) { const d = await res.json(), t = said(d); await used?.(s.model, ...tokens(d)); if (!t) throw new Error('empty_answer'); return t }
     await res.body?.cancel()
     // some models refuse a temperature or the JSON switch: once more without them
     if (!plain && (res.status === 400 || res.status === 422)) { plain = true; continue }
@@ -55,34 +67,47 @@ async function choice(part: string): Promise<Use> {
   } catch { return 'off' }
   return kept!.all[part] ?? 'auto'
 }
+async function call(fn: string, body: Record<string, unknown>): Promise<unknown> {
+  const base = Deno.env.get('SUPABASE_URL'), key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'); if (!base || !key) return null
+  const r = await fetch(`${base}/rest/v1/rpc/${fn}`, { method: 'POST', signal: AbortSignal.timeout(4000), headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` }, body: JSON.stringify(body) })
+  // an older server keeps no limits; any other failure stops the request, for it could cost money that nobody counts
+  if (!r.ok) { await r.body?.cancel(); if (r.status === 404) return null; throw new Error('limit_unread') }
+  return r.status === 204 ? null : await r.json().catch(() => null)
+}
 export interface Ai {
   /** off: chosen so by the admin · own: the slots above are used · none: the function's earlier settings are used */ state: 'off' | 'own' | 'none'
-  text: (need: Need, system: string, user: string, o?: { json?: boolean; temperature?: number; ms?: number }) => Promise<{ text: string; model: string }>
+  text: (need: Need, system: string, user: string, o?: { json?: boolean; temperature?: number; ms?: number; think?: boolean }) => Promise<{ text: string; model: string }>
   json: (need: Need, system: string, user: string, temperature?: number) => Promise<Record<string, unknown>>
+  hear: (s: Slot, prompt: string, audio: string, mime: string, lang: string) => Promise<string>
 }
-export async function aiFor(part: string): Promise<Ai> {
+/** `person`: who asks (the limits are his); null for the system itself */
+export async function aiFor(part: string, person: string | null): Promise<Ai> {
   const env: Env = (n) => Deno.env.get(n), use = await choice(part), state = use === 'off' ? 'off' as const : slot(env, 'light') || slot(env, 'strong') ? 'own' as const : 'none' as const
+  const take = async () => { const no = await call('ai_take', { p_user: person }); if (typeof no === 'string') throw new Error(no) }
+  const used: Used = (model, tin, tout) => call('ai_spend', { p_user: person, p_model: model, p_in: tin, p_out: tout }).then(() => undefined, () => console.error('ai_spend', part))
   const each = async <T>(need: Need, f: (s: Slot) => Promise<T>): Promise<T> => {
+    await take()
     let last: unknown = new Error('not_configured')
     for (const s of order(env, need, use)) try { return await f(s) } catch (e) { last = e; console.error('ai', part, s.id, e instanceof Error ? e.message.slice(0, 80) : 'error') }
     throw last
   }
-  const ask = (s: Slot, system: string, user: string, o: { json?: boolean; temperature?: number; ms?: number }) => talk(s, [{ role: 'system', content: o.json === false ? system : `${system}\nReturn ONLY a JSON object.` }, { role: 'user', content: user }], { json: o.json !== false, temperature: o.temperature ?? 0.2, ms: o.ms ?? 50_000 })
+  const ask = (s: Slot, system: string, user: string, o: { json?: boolean; temperature?: number; ms?: number; think?: boolean }) => talk(s, [{ role: 'system', content: o.json === false ? system : `${system}\nReturn ONLY a JSON object.` }, { role: 'user', content: user }], { json: o.json !== false, temperature: o.temperature ?? 0.2, ms: o.ms ?? 50_000, think: o.think }, used)
   return {
     state,
     text: (need, system, user, o = {}) => each(need, async (s) => ({ text: await ask(s, system, user, o), model: s.model })),
     json: (need, system, user, temperature) => each(need, async (s) => loose(await ask(s, system, user, { temperature }))),
+    hear: async (s, ...x) => { await take(); return await hear(s, ...x, used) },
   }
 }
 
 /** the model that hears: its own slot, or a light one that takes sound */
 export const ears = (env: Env): Slot | null => slot(env, 'voice') ?? (() => { const l = slot(env, 'light'); return l && /gemini|audio|omni/i.test(l.model) ? l : null })()
-export async function hear(s: Slot, prompt: string, audio: string, mime: string, lang: string): Promise<string> {
+export async function hear(s: Slot, prompt: string, audio: string, mime: string, lang: string, used?: Used): Promise<string> {
   if (/whisper|transcribe/i.test(s.model)) {
     const form = new FormData(); form.append('file', new Blob([Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))], { type: mime }), 'voice.wav'); form.append('model', s.model); form.append('language', lang); form.append('response_format', 'json')
     const { 'Content-Type': _, ...h } = headers(s), res = await fetch(`${s.base}/audio/transcriptions`, { method: 'POST', signal: AbortSignal.timeout(60_000), headers: h, body: form })
     if (!res.ok) { await res.body?.cancel(); throw new Error(`provider ${res.status}`) }
     return String((await res.json())?.text ?? '').trim()
   }
-  return await talk(s, [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'input_audio', input_audio: { data: audio, format: /mp3|mpeg/.test(mime) ? 'mp3' : 'wav' } }] }], { json: false, temperature: 0, ms: 60_000 }).catch((e) => { if (e instanceof Error && e.message === 'empty_answer') return ''; throw e })
+  return await talk(s, [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'input_audio', input_audio: { data: audio, format: /mp3|mpeg/.test(mime) ? 'mp3' : 'wav' } }] }], { json: false, temperature: 0, ms: 60_000 }, used).catch((e) => { if (e instanceof Error && e.message === 'empty_answer') return ''; throw e })
 }

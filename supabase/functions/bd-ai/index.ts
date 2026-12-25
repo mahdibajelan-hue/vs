@@ -5,7 +5,7 @@
 // Tasks: ping · polish · check_reply · similar · summary · letter
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { cleanCheck, cleanPolish, cleanSimilar, cleanText, KINDS, redact } from './clean.ts'
-import { aiFor } from './ai.ts'
+import { aiFor, limitOf } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('bd-ai')
@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
     const { data: u, error } = await sb.auth.getUser(); if (error || !u.user) return json({ error: 'unauthorized' }, 401)
     const { task, payload, stream } = (await req.json()) as { task?: string; payload?: J; stream?: string }
-    const ai = await aiFor('review'), ready = ai.state === 'own' || (ai.state === 'none' && configured())
+    const ai = await aiFor('review', u.user.id), ready = ai.state === 'own' || (ai.state === 'none' && configured())
     if (task === 'ping') return json({ available: ready })
     if (!task || !SYS[task]) return json({ error: 'unknown_task' }, 400)
     const { data: open } = await sb.rpc('app_module_open', { p_module: stream === 'detail' ? 'engineering' : 'basicdesign' }); if (!open) return json({ error: 'not_allowed' }, 403)
@@ -54,5 +54,5 @@ Deno.serve(async (req) => {
     const p = payload ?? {}, text = redact(JSON.stringify(p), 24000), r = ai.state === 'own' ? await ai.json(task === 'check_reply' ? 'strong' : 'light', SYS[task], text) : await ask(SYS[task], text)
     const result = task === 'polish' ? cleanPolish(r, `${p.body ?? ''} ${p.quote ?? ''}`, Array.isArray(p.standards) ? p.standards.map(String) : []) : task === 'check_reply' ? cleanCheck(r) : task === 'similar' ? cleanSimilar(r, (Array.isArray(p.comments) ? p.comments as J[] : []).map((c) => String(c.id))) : cleanText(r)
     return json({ available: true, result })
-  } catch (e) { console.error('bd-ai', e); return json({ available: false, error: 'provider_error' }) }
+  } catch (e) { console.error('bd-ai', e); return json({ available: false, error: limitOf(e) ?? 'provider_error' }) }
 })

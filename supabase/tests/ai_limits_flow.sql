@@ -1,0 +1,17 @@
+-- Limits of the AI models (security/012) on an EMPTY local database. createdb t && psql -d t -v ON_ERROR_STOP=1 -f supabase/tests/ai_limits_flow.sql
+\ir ../esign/tests/stubs.sql
+\ir ../security/012_ai_limits.sql
+\ir ../security/012_ai_limits.sql
+do $t$ declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); j jsonb; begin
+  insert into profiles (id, full_name, is_admin) values (a, 'A', true), (b, 'B', false);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', b)::text, false); begin perform ai_limits_look(); raise exception 'open'; exception when insufficient_privilege then null; end; begin perform ai_limits_save(1, 1); raise exception 'open'; exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', a)::text, false); perform ai_limits_save(2, 10000); perform ai_person_limit_save(a, 3);
+  if ai_take(b) is not null or ai_take(b) is not null or ai_take(b) <> 'limit_person' or (select calls from ai_people where user_id = b) <> 2 then raise exception 'person'; end if;
+  perform ai_take(a); perform ai_take(a); if ai_take(a) is not null or ai_take(a) <> 'limit_person' then raise exception 'own number'; end if; if ai_take(null) is not null then raise exception 'system'; end if;
+  -- 2000 in and 1000 out of 2.5 Flash: 9920 rials, whatever way the name is written; an unknown model costs nothing
+  perform ai_spend(b, 'google/gemini-2.5-flash', 2000, 1000); perform ai_spend(b, 'unknown', 9, 9); if (select rial from ai_people where user_id = b) <> 9920 then raise exception 'money'; end if;
+  perform ai_spend(a, 'Gemini-2.0-Flash', 1000, 0); if ai_take(null) <> 'limit_total' then raise exception 'total'; end if;
+  j := ai_limits_look(); if j->>'spent_rial' <> '10261' or jsonb_array_length(j->'people') <> 3 or jsonb_array_length(j->'prices') <> 3 or j->'people'->0->>'name' <> 'B' then raise exception 'look %', j; end if;
+  update ai_people set day = day - 30; if ai_take(b) is not null then raise exception 'old money'; end if; perform ai_person_limit_save(b, 0); if ai_take(b) <> 'limit_person' then raise exception 'closed'; end if;
+  perform ai_price_save('Gemini 2.5 Flash', 1000, 9000); if (select count(*) from ai_prices) <> 3 then raise exception 'price'; end if; raise notice 'limits ok'; end $t$;
+\ir ../security/rollback/012_ai_limits.sql

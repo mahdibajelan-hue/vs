@@ -20,7 +20,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { GoogleGenAI } from 'npm:@google/genai@1'
-import { aiFor, loose } from './ai.ts'
+import { aiFor, LIMITS, limitOf, loose } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('comp-gemini-analysis')
@@ -161,9 +161,6 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS })
 
   try {
-    const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '', ai = await aiFor('competency')
-    if (ai.state === 'off' || (ai.state === 'none' && !geminiKey)) return fail(500, 'تحلیل خودکار روی این سامانه فعال نیست؛ به مدیر سامانه خبر دهید.')
-
     const { assessmentId } = await req.json()
     if (!assessmentId) return fail(400, 'assessmentId الزامی است.')
 
@@ -173,6 +170,12 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
       global: { headers: { Authorization: authHeader } },
     })
+
+    // the limits of the models are counted for the person who asks
+    const { data: who } = await supabase.auth.getUser()
+    if (!who.user) return fail(401, 'احراز هویت لازم است.')
+    const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '', ai = await aiFor('competency', who.user.id)
+    if (ai.state === 'off' || (ai.state === 'none' && !geminiKey)) return fail(500, 'تحلیل خودکار روی این سامانه فعال نیست؛ به مدیر سامانه خبر دهید.')
 
     const { data: assessment, error: assessmentError } = await supabase.from('comp_assessments').select('*').eq('id', assessmentId).single()
     if (assessmentError || !assessment) return fail(404, 'ارزیابی یافت نشد یا دسترسی مجاز نیست.', assessmentError)
@@ -239,7 +242,7 @@ Deno.serve(async (req: Request) => {
     const prompt = `داده‌های زیر مربوط به یک ارزیابی شایستگی واقعی است. طبق قوانین ارائه‌شده، آن را تحلیل کن:\n\n${JSON.stringify(promptPayload, null, 2)}`
     try {
       if (ai.state === 'own') {
-        const r = await ai.text('strong', `${SYSTEM_INSTRUCTION}\n\nThe JSON object must follow this schema exactly:\n${JSON.stringify(RESPONSE_SCHEMA)}`, prompt, { ms: 140_000 })
+        const r = await ai.text('strong', `${SYSTEM_INSTRUCTION}\n\nThe JSON object must follow this schema exactly:\n${JSON.stringify(RESPONSE_SCHEMA)}`, prompt, { ms: 140_000, think: true })
         model = r.model; response = { text: JSON.stringify(loose(r.text)) }
       } else {
       const google = new GoogleGenAI({ apiKey: geminiKey, ...(Deno.env.get('GEMINI_BASE_URL') ? { httpOptions: { baseUrl: Deno.env.get('GEMINI_BASE_URL') } } : {}) })
@@ -256,7 +259,7 @@ Deno.serve(async (req: Request) => {
       )
       }
     } catch (geminiErr) {
-      return fail(502, 'تحلیل اکنون انجام نشد؛ کمی بعد دوباره امتحان کنید.', geminiErr)
+      return fail(502, LIMITS[limitOf(geminiErr) ?? ''] ?? 'تحلیل اکنون انجام نشد؛ کمی بعد دوباره امتحان کنید.', geminiErr)
     }
 
     const text = response.text

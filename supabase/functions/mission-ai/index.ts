@@ -19,7 +19,7 @@
 // auth.getUser) and no service-role key is used.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { aiFor, ears, hear } from './ai.ts'
+import { aiFor, ears, LIMITS, limitOf } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('mission-ai')
@@ -220,18 +220,20 @@ Deno.serve(async (req) => {
     // the Bale bot transcribes a traveller's voice message with the server's own key (no user session there)
     const cronKey = Deno.env.get('IM_CRON_SECRET')
     const internal = !!cronKey && req.headers.get('x-cron-secret') === cronKey
+    let person: string | null = null
     if (!internal) {
       const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authHeader } } })
       const { data: userData, error: userErr } = await supabase.auth.getUser()
       if (userErr || !userData.user) return json({ error: 'unauthorized' }, 401)
+      person = userData.user.id
     }
 
     const body = (await req.json()) as { task?: string; payload?: Json }
     if (internal && body.task !== 'transcribe' && body.task !== 'ping') return json({ error: 'unauthorized' }, 401)
-    const ai = await aiFor('missions'), older = ai.state === 'off' ? null : activeProvider()
+    const ai = await aiFor('missions', person), older = ai.state === 'off' ? null : activeProvider()
     const provider: Provider | null = ai.state !== 'own' ? older : {
       id: 'own', configured: () => true, generateJson: (system, user, hint) => ai.json(body.task === 'compose_report' ? 'strong' : 'light', `${system}\n\n${hint}`, user),
-      transcribe: async (audio, mime, lang) => { const e = ears((n) => Deno.env.get(n)); if (e) return await hear(e, TRANSCRIBE_PROMPT(lang), audio, mime, lang); if (older) return await older.transcribe(audio, mime, lang); throw new Error('no model for speech is connected') },
+      transcribe: async (audio, mime, lang) => { const e = ears((n) => Deno.env.get(n)); if (e) return await ai.hear(e, TRANSCRIBE_PROMPT(lang), audio, mime, lang); if (older) return await older.transcribe(audio, mime, lang); throw new Error('no model for speech is connected') },
     }
     if (body.task === 'ping') return json({ available: !!provider, provider: provider?.id ?? null })
     if (!provider) return json({ available: false })
@@ -250,7 +252,7 @@ Deno.serve(async (req) => {
       } catch (err) {
         console.error('mission-ai transcribe', err)
         // Unlike the analysis tasks, a failed transcription has no rule-based fallback, so say why (no secrets in these messages).
-        return json({ available: true, provider: provider.id, error: 'transcribe_failed', detail: (err instanceof Error ? err.message : String(err)).slice(0, 1200) })
+        return json({ available: true, provider: provider.id, error: 'transcribe_failed', detail: LIMITS[limitOf(err) ?? ''] ?? (err instanceof Error ? err.message : String(err)).slice(0, 1200) })
       }
     }
     if (body.task === 'compose_report') {

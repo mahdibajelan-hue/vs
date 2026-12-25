@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
     const { data: u, error } = await sb.auth.getUser()
     if (error || !u.user) return json({ error: 'unauthorized' }, 401)
     const body = (await req.json()) as { task?: string; payload?: Json }
-    const ai = await aiFor('issues'), older = ai.state === 'none' ? active() : null
+    const ai = await aiFor('issues', u.user.id), older = ai.state === 'none' ? active() : null
     const provider: Provider | null = ai.state === 'own' ? { id: 'own', configured: () => true, generateJson: (system, user) => ai.json(body.task === 'risk_extract' ? 'strong' : 'light', system, user) } : older
     if (body.task === 'ping') return json({ available: !!provider, provider: provider?.id ?? null })
     if (!provider) return json({ available: false })

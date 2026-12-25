@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   let body: { task?: string; question?: string; answer?: string }
   try { body = await req.json() } catch { return json({ error: 'bad_request' }, 400) }
   const base = env('EX_AI_BASE_URL', 'MISSION_AI_BASE_URL'), key = env('EX_AI_API_KEY', 'MISSION_AI_API_KEY'), model = env('EX_AI_MODEL', 'MISSION_AI_MODEL')
-  const ai = await aiFor('execution')
+  const ai = await aiFor('execution', u.user.id)
   if (ai.state === 'off' || (ai.state === 'none' && (!base || !key || !model))) return json({ available: false })
   if (body.task === 'ping') return json({ available: true })
   const question = String(body.question ?? '').slice(0, 500), answer = String(body.answer ?? '').slice(0, 3000)

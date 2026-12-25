@@ -3,7 +3,7 @@ import { Check, CheckCheck, Loader2, Languages, MessageSquareText, Mic, Reply, S
 import { PHRASES } from '../lib/phrases'
 import { useSpeech } from '../../missions/components/useSpeech'
 import { useCorStore } from '../store/useCorStore'
-import { askEditor, learn, lessons, services, TONES, type Tone } from '../lib/corAi'
+import { askEditor, learn, lessons, refusal, services, TONES, type Tone } from '../lib/corAi'
 import { advice, apply, factGap, holds, insert, KIND_FA, NO_LESSONS, rules, safeChanges, tidy, touched, type Around, type Change } from '../lib/proof'
 
 const fa = (n: number) => n.toLocaleString('fa-IR')
@@ -135,12 +135,12 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
           <div><del>{c.from}</del><ins>{c.to}</ins><small><em>{KIND_FA[c.kind]}</em>{c.why}</small></div>
           <span><button type="button" className="cor-yes" onClick={() => { lesson([c], true); write(apply(now.current, c)) }}><Check size={14} aria-hidden /> بپذیر</button><button type="button" onClick={() => drop(c)}>نه</button></span></li>)}</ul>}
         {rev.tips.length > 0 && <div className="cor-tips"><b>پیش از امضا ببینید</b><ul>{rev.tips.map((t) => <li key={t}>{t}</li>)}</ul></div>}
-        {rev.asked === 'failed' && <p className="im-helper">بررسی جمله‌ها کامل نشد؛ دوباره «بررسی نگارش» را بزنید.</p>}
+        {rev.asked === 'failed' && <p className="im-helper">{refusal || 'بررسی جمله‌ها کامل نشد؛ دوباره «بررسی نگارش» را بزنید.'}</p>}
       </section>}
 
       {draft && <section className="cor-rev" aria-label="متن پیشنهادی نامه">
         <header><b>{draft === 'loading' ? 'در حال نوشتن…' : draft === 'failed' ? 'نوشتن انجام نشد' : 'متن پیشنهادی'}</b><button type="button" className="cor-x" aria-label="بستن متن پیشنهادی" onClick={() => { run.current++; setDraft(null) }}><X size={15} aria-hidden /></button></header>
-        {draft === 'failed' && <p className="im-helper">کمی بعد دوباره امتحان کنید؛ متن شما دست نخورده است.</p>}
+        {draft === 'failed' && <p className="im-helper">{refusal || 'کمی بعد دوباره امتحان کنید؛ متن شما دست نخورده است.'}</p>}
         {typeof draft === 'object' && gap && <>
           <Tones value={tone} onPick={(t) => void compose(draft.kind, t)} />
           <div className="cor-redo">{draft.text}</div>

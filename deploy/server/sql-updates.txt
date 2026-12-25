@@ -181,3 +181,4 @@ supabase/correspondence/009_receipts.sql
 supabase/correspondence/010_lessons.sql
 supabase/correspondence/011_accords.sql
 supabase/security/011_ai_choice.sql
+supabase/security/012_ai_limits.sql

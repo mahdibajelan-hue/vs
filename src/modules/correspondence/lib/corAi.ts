@@ -6,10 +6,15 @@ import { NO_LESSONS, type Lessons, type Term } from './proof'
 export type Tone = 'polite' | 'firm' | 'notice'
 export const TONES: [Tone, string][] = [['polite', 'محترمانه'], ['firm', 'قاطع'], ['notice', 'اخطار قراردادی']]
 export interface Words { subject: string; body: string; terms?: Term[]; tone?: Tone; points?: string; incoming?: { subject: string; body: string }; to?: string }
+/** why the last request was not answered, when a limit was reached (supabase/security/012_ai_limits.sql); else empty */
+export let refusal = ''
+const LIMIT: Record<string, string> = { limit_person: 'سهم امروز شما از دستیار تمام شده است؛ فردا دوباره در دسترس است. بررسی داخلی همچنان کار می‌کند.', limit_total: 'سقف مصرف دستیار در سامانه پر شده است؛ به مدیر سامانه خبر دهید. بررسی داخلی همچنان کار می‌کند.' }
 /** The editor service of letters (edge function cor-ai). null = not set up on this server, or it did not answer: the built-in rules go on. */
 export async function askEditor<T>(task: 'proof' | 'rewrite' | 'reply' | 'english', projectId: string, words: Words): Promise<T | null> {
+  refusal = ''
   try {
     const { data, error } = await supabase.functions.invoke('cor-ai', { body: { task, project: projectId === GENERAL ? null : projectId, ...words, terms: (words.terms ?? []).map(({ term, wrong, en }) => ({ term, wrong, en })) } })
+    refusal = LIMIT[String(data?.error ?? '')] ?? ''
     return !error && data?.available ? data.result as T : null
   } catch { return null }
 }
