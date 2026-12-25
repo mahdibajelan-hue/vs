@@ -4,6 +4,8 @@ import { addCoverage, covers, EMPTY_COVERAGE, mergePatch, onScopeChange, resolve
 import { supabase } from '../../../lib/supabaseClient'
 import type { WeldBasis, WeldLine, WeldSet } from '../lib/control/weldPlan'
 import { explainMaterialError } from '../lib/control/errors'
+import type { Bin } from '../lib/control/storage'
+import type { CountLine, CountParty, CountScope, StoreCount } from '../lib/control/counts'
 import type { MrsRole } from '../lib/control/mrs'
 import { useSystemStore } from '../../../store/useSystemStore'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -11,7 +13,7 @@ import { useMaterialStore } from './useMaterialStore'
 import { roleAllows } from '../lib/control/perms'
 import {
   DEFAULT_MTL_SETTINGS, type AuditRow, type Baseline, type EmployerItem, type EmployerTest, type EmployerTestLine, type Inquiry, type InquiryLine, type Inspection, type ItemStage, type MtlChange, type MtlLetter, type MtlQuote, type MtlDiscrepancy, type MtlGroup, type MtlLink, type MtlNorm, type MtlPackage, type MtlPattern, type MtlRole,
-  type MtlSettings, type MtlTxn, type MtlUnit, type MtlLookup, type PackageItem, type PatternWeight, type ProjectRole, type Requisition, type RequisitionLine, type RequisitionSigner, type StageDef, type TxnKind, type VoucherOp,
+  type MtlSettings, type MtlTxn, type MtlUnit, type MtlLookup, type PackageItem, type PatternWeight, type ProjectRole, type Requisition, type RequisitionLine, type RequisitionSigner, type StageDef, type VoucherOp,
 } from '../types'
 import { todayTehran } from '../../../lib/today'
 import { employerItemFromRow, employerTestFromRow, employerTestLineFromRow, inspectionFromRow, inquiryFromRow, inquiryLineFromRow } from '../lib/control/rows'
@@ -64,6 +66,10 @@ interface State {
   weldLines: WeldLine[]
   requisitions: Requisition[]
   reqLines: RequisitionLine[]
+  /** where in a store an item lies */
+  bins: (Bin & { masterProjectId: string })[]
+  counts: StoreCount[]
+  countLines: CountLine[]
   reqSigners: RequisitionSigner[]
   settings: MtlSettings
   settingsVersion: number
@@ -131,9 +137,7 @@ interface State {
   /** third-party inspection */
   inspectionSave: (projectId: string, id: string | null, p: Record<string, unknown>) => Promise<string | null>
   inspectionStep: (id: string, step: 'assign' | 'return' | 'report' | 'analyse' | 'back' | 'decide' | 'cost' | 'cancel', p: Record<string, unknown>) => Promise<boolean>
-  postTxn: (a: { materialId: string; kind: TxnKind; qty: number; date: string; from?: string; to?: string; facility?: string; front?: string; allocationId?: string | null; op?: string; activityQty?: number | null; activityUnit?: string; contractorId?: string | null; doc?: string; notes?: string; sign?: 1 | -1 }) => Promise<boolean>
   decideTxn: (id: string, approve: boolean, note?: string) => Promise<boolean>
-  voidTxn: (id: string, reason: string) => Promise<boolean>
   /** `accepted` below the line's quantity: the rest becomes a rejected line */
   inspect: (lineId: string, a: { status: 'accepted' | 'quarantine' | 'rejected'; accepted?: number; note: string; report: string }) => Promise<boolean>
   mrsSign: (receiptId: string, role: MrsRole) => Promise<boolean>
@@ -150,7 +154,12 @@ interface State {
   adminRemove: (kind: 'package' | 'po', id: string, reason: string) => Promise<boolean>
   // warehouse issue requisitions with sequential signatures
   reqCreate: (a: { projectId: string; operation: VoucherOp; fromLoc: string; toLoc: string; workOp: string; activityQty: number | null; activityUnit: string; contractorId: string | null; adjustSign: 1 | -1; reason: string; facility: string; front: string; purpose: string; neededBy: string | null; notes: string; lines: { materialId: string; qty: number; notes?: string }[]; signers: { site_supervisor: string; supervision_supervisor: string; storekeeper: string } }) => Promise<string | null>
-  reqSign: (id: string, decision: 'approve' | 'reject', note?: string, issue?: { lineId: string; qty: number }[]) => Promise<string | null>
+  reqSign: (id: string, decision: 'approve' | 'reject', note?: string, issue?: { lineId: string; qty: number; heat?: string }[], receiver?: string) => Promise<string | null>
+  setBin: (materialId: string, store: string, address: string) => Promise<boolean>
+  countOpen: (projectId: string, a: { party: CountParty; store: string; scope: CountScope; note: string; materialIds: string[] }) => Promise<string | null>
+  /** ok | again | differs */
+  countPut: (countId: string, materialId: string, qty: number | null, reason?: string) => Promise<string | null>
+  countStep: (countId: string, step: { do: 'submit' } | { do: 'sign' } | { do: 'return' | 'cancel'; reason: string }) => Promise<boolean>
   reqCancel: (id: string, reason: string) => Promise<boolean>
   saveWeldSet: (projectId: string, s: Partial<WeldSet> & { title: string }) => Promise<string | null>
   removeWeldSet: (id: string) => Promise<boolean>
@@ -167,12 +176,13 @@ let lookupsPromise: Promise<void> | null = null
 /** the project whose design rows were asked for last: a slower answer for another project is dropped */
 let designWanted = ''
 const reloadDesign = async () => { if (designWanted) await useMaterialControlStore.getState().loadDesign(designWanted) }
-const initial = { loaded: false, loading: false, coverage: EMPTY_COVERAGE as Coverage, groups: [], units: [], stageDefs: [], patterns: [], patternWeights: [], packages: [], items: [], stages: [], baselines: [], changes: [], txns: [], norms: [], discrepancies: [], letters: [], quotes: [], employerItems: [], employerTests: [], employerTestLines: [], inquiries: [], inquiryLines: [], inspections: [], links: [], linkTargets: new Map<string, LinkTarget>(), roles: [], lookups: [], weldSets: [], weldLines: [], requisitions: [], reqLines: [], reqSigners: [], settings: DEFAULT_MTL_SETTINGS, settingsVersion: 0, people: new Map<string, string>(), design: null }
+const initial = { loaded: false, loading: false, coverage: EMPTY_COVERAGE as Coverage, groups: [], units: [], stageDefs: [], patterns: [], patternWeights: [], packages: [], items: [], stages: [], baselines: [], changes: [], txns: [], norms: [], discrepancies: [], letters: [], quotes: [], employerItems: [], employerTests: [], employerTestLines: [], inquiries: [], inquiryLines: [], inspections: [], links: [], linkTargets: new Map<string, LinkTarget>(), roles: [], lookups: [], weldSets: [], weldLines: [], requisitions: [], reqLines: [], reqSigners: [], bins: [], counts: [], countLines: [], settings: DEFAULT_MTL_SETTINGS, settingsVersion: 0, people: new Map<string, string>(), design: null }
 
 /** how each table reaches its project (lib/projectScope); tables not listed are shared lookups */
 const TABLES: Record<string, TableScope> = {
   mtl_packages: { col: 'master_project_id' }, mtl_baselines: { col: 'master_project_id' }, mtl_changes: { col: 'master_project_id' }, mtl_txns: { col: 'master_project_id' },
   mtl_norms: { col: 'master_project_id' }, mtl_discrepancies: { col: 'master_project_id' }, mtl_letters: { col: 'master_project_id' }, mtl_quotes: { col: 'master_project_id' }, mtl_employer_items: { col: 'master_project_id' }, mtl_employer_tests: { col: 'master_project_id' }, mtl_inspections: { col: 'master_project_id' }, mtl_inquiries: { col: 'master_project_id' }, mtl_links: { col: 'master_project_id' }, mtl_lookups: { col: 'master_project_id' },
+  mtl_bins: { col: 'master_project_id' }, mtl_counts: { col: 'master_project_id' }, mtl_count_lines: { col: 'master_project_id', path: [['mtl_counts', 'mtl_count_lines_count_id_fkey']] },
   mtl_weld_sets: { col: 'master_project_id' }, mtl_requisitions: { col: 'master_project_id' }, mtl_project_roles: { col: 'project_id' },
   mtl_package_items: { col: 'master_project_id', path: [['mtl_packages', 'mtl_package_items_package_id_fkey']] },
   mtl_item_stages: { col: 'master_project_id', path: [['mtl_package_items', 'mtl_item_stages_item_id_fkey'], ['mtl_packages', 'mtl_package_items_package_id_fkey']] },
@@ -184,7 +194,7 @@ const TABLES: Record<string, TableScope> = {
 }
 /** store lists that belong to a project through a parent list: [field, parent list] */
 const CHILDREN: Record<string, [string, string]> = {
-  items: ['packageId', 'packages'], stages: ['itemId', 'items'], reqLines: ['requisitionId', 'requisitions'], reqSigners: ['requisitionId', 'requisitions'], weldLines: ['setId', 'weldSets'], employerTestLines: ['testId', 'employerTests'],
+  items: ['packageId', 'packages'], stages: ['itemId', 'items'], reqLines: ['requisitionId', 'requisitions'], reqSigners: ['requisitionId', 'requisitions'], countLines: ['countId', 'counts'], weldLines: ['setId', 'weldSets'], employerTestLines: ['testId', 'employerTests'],
 }
 
 export const useMaterialControlStore = create<State>((set, get) => ({
@@ -205,12 +215,13 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     const sc = resolveScope(opts?.scope)
     set({ loading: true })
     const t = (name: string) => { const r = scopedSelect('*', TABLES[name], sc); const q = db.from(name).select(r.select as '*'); return r.key ? q.eq(r.key, sc as string) : q }
-    const [groups, units, defs, pats, pw, pkgs, items, stages, bases, chg, txns, norms, disc, links, roles, sets, profs, reqs, reqLn, reqSg, lks, wsets, wlines, lets, quos, emps, tsts, tlns, insp, inqs, inqLn] = await Promise.all([
+    const [groups, units, defs, pats, pw, pkgs, items, stages, bases, chg, txns, norms, disc, links, roles, sets, profs, reqs, reqLn, reqSg, lks, wsets, wlines, lets, quos, emps, tsts, tlns, insp, inqs, inqLn, bns, cnts, cntLn] = await Promise.all([
       t('mtl_groups').order('sort'), t('mtl_units'), t('mtl_stage_defs').order('sort'), t('mtl_patterns'), t('mtl_pattern_weights'), t('mtl_packages'), t('mtl_package_items').order('created_at').order('id'), t('mtl_item_stages'), t('mtl_baselines').order('version'),
       t('mtl_changes').order('requested_at', { ascending: false }), t('mtl_txns').order('txn_date', { ascending: false }), t('mtl_norms'), t('mtl_discrepancies'), t('mtl_links'), t('mtl_project_roles'),
       t('mtl_settings_versions').order('version'), db.from('profiles').select('id, full_name'),
       t('mtl_requisitions').order('created_at', { ascending: false }), t('mtl_requisition_lines'), t('mtl_requisition_signers').order('sort'), t('mtl_lookups').order('sort'), t('mtl_weld_sets').order('created_at'), t('mtl_weld_lines'), t('mtl_letters').order('created_at', { ascending: false }), t('mtl_quotes').order('submitted_at', { ascending: false }),
       t('mtl_employer_items').order('created_at'), t('mtl_employer_tests').order('created_at', { ascending: false }), t('mtl_employer_test_lines'), t('mtl_inspections').order('requested_at', { ascending: false }), t('mtl_inquiries').order('created_at', { ascending: false }), t('mtl_inquiry_lines'),
+      t('mtl_bins'), t('mtl_counts').order('created_at', { ascending: false }), t('mtl_count_lines').order('id'),
     ])
     // an un-migrated database leaves these empty rather than breaking the module
     const ok = <T,>(r: { data: T[] | null; error: unknown }): T[] => (r.error ? [] : r.data ?? [])
@@ -251,8 +262,11 @@ export const useMaterialControlStore = create<State>((set, get) => ({
       weldSets: ok<Row>(wsets).map((r): WeldSet => ({ id: r.id, masterProjectId: r.master_project_id, title: r.title, jointSize: r.joint_size ?? '', thickness: r.thickness ?? '', process: r.process ?? '', jointCount: n(r.joint_count), pipeLengthM: n(r.pipe_length_m), notes: r.notes ?? '' })),
       weldLines: ok<Row>(wlines).map((r): WeldLine => ({ id: r.id, setId: r.set_id, materialId: r.material_id, qtyPerJoint: n(r.qty_per_joint), basis: r.basis === 'meter' ? 'meter' : 'joint', notes: r.notes ?? '' })),
       lookups: ok<Row>(lks).map((r): MtlLookup => ({ id: r.id, masterProjectId: r.master_project_id, kind: r.kind, label: r.label, active: !!r.active, sort: r.sort ?? 0 })),
-      requisitions: ok<Row>(reqs).map((r): Requisition => ({ id: r.id, masterProjectId: r.master_project_id, number: r.number, requesterId: r.requester_id, requestDate: r.request_date, operation: r.operation ?? 'issue', fromLoc: r.from_loc ?? '', toLoc: r.to_loc ?? '', workOp: r.work_op ?? '', activityQty: r.activity_qty == null ? null : n(r.activity_qty), activityUnit: r.activity_unit ?? '', contractorOrgId: r.contractor_org_id ?? null, adjustSign: (r.adjust_sign ?? 1) as 1 | -1, reason: r.reason ?? '', facility: r.facility ?? '', front: r.front ?? '', purpose: r.purpose ?? '', neededBy: r.needed_by, notes: r.notes ?? '', status: r.status, rejectReason: r.reject_reason ?? '', issuedAt: r.issued_at, createdAt: r.created_at })),
-      reqLines: ok<Row>(reqLn).map((r): RequisitionLine => ({ id: r.id, requisitionId: r.requisition_id, materialId: r.material_id, qtyRequested: n(r.qty_requested), stockAtRequest: n(r.stock_at_request), qtyIssued: n(r.qty_issued), notes: r.notes ?? '' })),
+      requisitions: ok<Row>(reqs).map((r): Requisition => ({ id: r.id, masterProjectId: r.master_project_id, number: r.number, requesterId: r.requester_id, requestDate: r.request_date, operation: r.operation ?? 'issue', fromLoc: r.from_loc ?? '', toLoc: r.to_loc ?? '', workOp: r.work_op ?? '', activityQty: r.activity_qty == null ? null : n(r.activity_qty), activityUnit: r.activity_unit ?? '', contractorOrgId: r.contractor_org_id ?? null, adjustSign: (r.adjust_sign ?? 1) as 1 | -1, reason: r.reason ?? '', receiver: r.receiver ?? '', facility: r.facility ?? '', front: r.front ?? '', purpose: r.purpose ?? '', neededBy: r.needed_by, notes: r.notes ?? '', status: r.status, rejectReason: r.reject_reason ?? '', issuedAt: r.issued_at, createdAt: r.created_at })),
+      reqLines: ok<Row>(reqLn).map((r): RequisitionLine => ({ id: r.id, requisitionId: r.requisition_id, materialId: r.material_id, qtyRequested: n(r.qty_requested), stockAtRequest: n(r.stock_at_request), qtyIssued: n(r.qty_issued), notes: r.notes ?? '', heatNo: r.heat_no ?? '' })),
+      bins: ok<Row>(bns).map((r) => ({ masterProjectId: r.master_project_id, materialId: r.material_id, store: r.store, address: r.address })),
+      counts: ok<Row>(cnts).map((r): StoreCount => ({ id: r.id, masterProjectId: r.master_project_id, number: r.number, party: r.party, store: r.store, scope: r.scope, status: r.status, note: r.note ?? '', returnNote: r.return_note ?? '', keeperId: r.keeper_id, keeperName: r.keeper_name ?? '', keeperAt: r.keeper_at, keeperImage: r.keeper_image, reviewId: r.review_id, reviewName: r.review_name ?? '', reviewAt: r.review_at, reviewImage: r.review_image, createdBy: r.created_by, createdAt: r.created_at, closedAt: r.closed_at })),
+      countLines: ok<Row>(cntLn).map((r): CountLine => ({ id: r.id, countId: r.count_id, materialId: r.material_id, bookQty: r.book_qty == null ? null : n(r.book_qty), firstQty: r.first_qty == null ? null : n(r.first_qty), countedQty: r.counted_qty == null ? null : n(r.counted_qty), tries: n(r.tries), reason: r.reason ?? '' })),
       reqSigners: ok<Row>(reqSg).map((r): RequisitionSigner => ({ id: r.id, requisitionId: r.requisition_id, role: r.role, sort: r.sort, userId: r.user_id, decision: r.decision, signedAt: r.signed_at, note: r.note ?? '', signatureImage: r.signature_image })),
       settings, settingsVersion: inForce?.version ?? 0,
       people: new Map([...(sc ? get().people : []), ...ok<Row>(profs).map((p) => [p.id as string, (p.full_name as string) || 'کاربر'] as [string, string])]),
@@ -520,19 +534,9 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     if (report('ثبت مرحلهٔ بازرسی', error)) return false
     await get().fetchAll(); return true
   },
-  postTxn: async (a) => {
-    const { error } = await supabase.rpc('mtl_post_txn', { p_material: a.materialId, p_kind: a.kind, p_qty: a.qty, p_date: a.date, p_from: a.from ?? '', p_to: a.to ?? '', p_facility: a.facility ?? '', p_front: a.front ?? '', p_allocation: a.allocationId ?? null, p_op: a.op ?? '', p_activity_qty: a.activityQty ?? null, p_activity_unit: a.activityUnit ?? '', p_contractor: a.contractorId ?? null, p_doc: a.doc ?? '', p_notes: a.notes ?? '', p_sign: a.sign ?? null })
-    if (report('ثبت تراکنش', error)) return false
-    await get().fetchAll(); return true
-  },
   decideTxn: async (id, approve, note = '') => {
     const { error } = await supabase.rpc('mtl_decide_txn', { p_id: id, p_approve: approve, p_note: note })
     if (report('تصمیم دربارهٔ تراکنش', error)) return false
-    await get().fetchAll(); return true
-  },
-  voidTxn: async (id, reason) => {
-    const { error } = await supabase.rpc('mtl_void_txn', { p_id: id, p_reason: reason })
-    if (report('ابطال تراکنش', error)) return false
     await get().fetchAll(); return true
   },
   inspect: async (lineId, a) => {
@@ -613,10 +617,30 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     if (report('ثبت درخواست خروج کالا', error)) return null
     await get().fetchAll(); return data as string
   },
-  reqSign: async (id, decision, note = '', issue) => {
-    const { data, error } = await supabase.rpc('mtl_req_sign', { p_req: id, p_decision: decision, p_note: note, p_issue: issue ? issue.map((i) => ({ line_id: i.lineId, qty: i.qty })) : null })
+  reqSign: async (id, decision, note = '', issue, receiver = '') => {
+    const { data, error } = await supabase.rpc('mtl_req_sign', { p_req: id, p_decision: decision, p_note: note, p_issue: issue ? issue.map((i) => ({ line_id: i.lineId, qty: i.qty, heat: i.heat ?? '' })) : null, p_receiver: receiver })
     if (report(decision === 'approve' ? 'ثبت امضا' : 'رد درخواست', error)) return null
     await Promise.all([get().fetchAll(), useMaterialStore.getState().fetchAll()]); return data as string
+  },
+  setBin: async (materialId, store, address) => {
+    const { error } = await supabase.rpc('mtl_bin_set', { p_material: materialId, p_store: store, p_address: address })
+    if (report('ثبت نشانی کالا', error)) return false
+    await get().fetchAll(); return true
+  },
+  countOpen: async (projectId, a) => {
+    const { data, error } = await supabase.rpc('mtl_count_open', { p_project: projectId, p_party: a.party, p_store: a.store, p_scope: a.scope, p_note: a.note, p_materials: a.materialIds })
+    if (report('شروع انبارگردانی', error)) return null
+    await get().fetchAll(); return data as string
+  },
+  countPut: async (countId, materialId, qty, reason) => {
+    const { data, error } = await supabase.rpc('mtl_count_put', { p_count: countId, p_material: materialId, p_qty: qty, p_reason: reason ?? null })
+    if (report('ثبت شمارش', error)) return null
+    await get().fetchAll(); return data as string
+  },
+  countStep: async (countId, step) => {
+    const { error } = step.do === 'submit' ? await supabase.rpc('mtl_count_submit', { p_count: countId }) : step.do === 'cancel' ? await supabase.rpc('mtl_count_cancel', { p_count: countId, p_reason: step.reason }) : await supabase.rpc('mtl_count_sign', { p_count: countId, p_ok: step.do === 'sign', p_note: step.do === 'return' ? step.reason : '' })
+    if (report('انبارگردانی', error)) return false
+    await get().fetchAll(); return true
   },
   reqCancel: async (id, reason) => {
     const { error } = await supabase.rpc('mtl_req_cancel', { p_req: id, p_reason: reason })
