@@ -50,7 +50,11 @@ Deno.serve(async (req) => {
     const given = task === 'reply' ? rest.points : task === 'write' ? `${rest.subject ?? ''}\n${rest.points ?? ''}` : rest.body
     if (typeof given !== 'string' || !given.trim() || given.length > 12000) return json({ error: 'bad_text' }, 400)
     if (!ready) return json({ available: false })
-    const asked = build(task, rest), m = mask(JSON.stringify(asked)), rules = system(task, asked)
-    return json({ available: true, result: shape(task, ai.state === 'own' ? await ai.json(task === 'proof' ? 'light' : 'strong', rules, m.text, heat(task)) : await ask(rules, m.text), m.kept) })
+    const asked = build(task, rest), m = mask(JSON.stringify(asked)), rules = system(task, asked, m.kept.length > 0)
+    /** a foreign word slipped into a Persian letter: asked once more, only then */
+    const strays = (t: unknown) => task !== 'english' && task !== 'proof' && (JSON.stringify(t ?? '').match(/[A-Za-z]{4,}/g) ?? []).some((w) => !m.text.toLowerCase().includes(w.toLowerCase()))
+    const write = () => (ai.state === 'own' ? ai.json(task === 'proof' ? 'light' : 'strong', rules, m.text, heat(task, asked.tone)) : ask(rules, m.text))
+    let answer = await write(); if (strays(answer.text)) answer = await write().catch(() => answer)
+    return json({ available: true, result: shape(task, answer, m.kept) })
   } catch (e) { console.error('cor-ai', e instanceof Error ? e.message : 'error'); return json({ available: false, error: limitOf(e) ?? 'provider_error' }) }
 })

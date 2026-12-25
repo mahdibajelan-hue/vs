@@ -66,8 +66,10 @@ const { heat, system, TONE } = await import('../../../../supabase/functions/cor-
 assert.deepEqual(ask('write', { subject: 'S', points: 'p', body: 'x', size: 'huge', tone: 'firm' }), { subject: 'S', points: 'p', size: 'normal', tone: 'firm' })
 assert.deepEqual(shape('write', { subject: 'S', text: 'الف: ۱. ب. ۲. ج.', open: ['o'] }, []), { subject: 'S', text: 'الف:\n۱. ب.\n۲. ج.', open: ['o'] })
 assert.equal(itemLines('فشار ۱. ۵ بار است'), 'فشار ۱. ۵ بار است'); assert.equal(itemLines('۱. الف\n۲. ب'), '۱. الف\n۲. ب')
-for (const t of ['write', 'rewrite', 'reply']) for (const k of Object.keys(TONE)) { const w = system(t, { tone: k }); assert.ok(w.includes(TONE[k]) && Object.keys(TONE).every((o) => o === k || !w.includes(TONE[o])) && w.length < 4000, `${t} ${k} ${w.length}`) }
+for (const t of ['write', 'rewrite', 'reply']) for (const k of Object.keys(TONE)) { const w = system(t, { tone: k }); assert.ok(w.includes(TONE[k]) && Object.keys(TONE).every((o) => o === k || !w.includes(TONE[o])) && w.length < 6500, `${t} ${k} ${w.length}`) }
 assert.ok(heat('write') > heat('proof')); assert.match(system('english', {}), /business English/)
 const { factGap: gapOf, noMarks } = await import('./proof.ts'); assert.deepEqual(gapOf(noMarks('ظرف ۵ روز'), noMarks('۱. الف\n۲. ظرف ۵ روز')), { lost: [], added: [] })
 assert.equal(shape('rewrite', { text: ['الف', '۱. ب'] }, []).text, 'الف\n۱. ب')
 const { claims } = await import('./proof.ts'); assert.equal(claims('بررسی ذخیره', 'مطالعات تاکنون انجام نپذیرفته است.').length, 1); assert.deepEqual(claims('گزارش با تأخیر رسید', 'مطالعات تاکنون انجام نپذیرفته است.'), []); assert.deepEqual(claims('بررسی', 'مسئولیت تأخیر بر عهدهٔ آن شرکت است. تاکنون دو جلسه برگزار شده است.'), [])
+assert.ok(!system('write', {}).includes('[[1]]') && system('write', {}, true).includes('[[1]]')); assert.ok(heat('write', 'firm') < heat('write', 'polite'))
+assert.equal(ask('write', { subject: 'S', to: 'مدیر پروژه، شرکت نمونه' }).to, 'مدیر پروژه، شرکت نمونه'); assert.equal(tidy('تا تاریخ 1405/10/12به این'), 'تا تاریخ 1405/10/12 به این')

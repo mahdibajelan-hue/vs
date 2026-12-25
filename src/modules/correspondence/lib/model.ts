@@ -1,4 +1,4 @@
-import type { CorLetter, CorPerson, CorSettings, Layout, Look, LetterDraft, LetterStatus, WorkItem, Slogan } from '../types'
+import type { CcRow, CorLetter, CorPerson, CorSettings, Layout, Look, LetterDraft, LetterStatus, WorkItem, Slogan } from '../types'
 
 export const STATUS_FA: Record<LetterStatus, { label: string; tone: 'neutral' | 'good' | 'warn' | 'bad' }> = {
   draft: { label: 'پیش‌نویس', tone: 'neutral' }, to_sign: { label: 'منتظر امضا', tone: 'warn' }, issued: { label: 'صادرشده', tone: 'good' }, registered: { label: 'ثبت‌شده', tone: 'good' }, void: { label: 'باطل', tone: 'bad' },
@@ -61,6 +61,11 @@ export function recipientLines(l: Pick<CorLetter, 'toHonor' | 'toName' | 'toTitl
   // «مدیریت محترم» without a name reads on into the position
   return l.toName.trim() ? [first, l.toTitle, l.toOrg].filter((x) => x.trim()) : [[l.toHonor, l.toTitle || l.toOrg].filter((x) => x.trim()).join(' '), l.toTitle ? l.toOrg : ''].filter((x) => x.trim())
 }
+/** a copy as it stands on the paper: «جناب آقای مهندس نام، سمت، جهت اطلاع» */
+export const ccText = (rows: CcRow[]): string => rows.map((r) => [[r.honor, r.name].map((x) => x.trim()).filter(Boolean).join(' '), r.title.trim(), r.note.trim()].filter(Boolean).join('، ')).filter(Boolean).join('\n')
+/** the copies of a letter written before there were rows, or of a template: each line is a name as it stands */
+export const ccRows = (l: { cc: string; ccList?: CcRow[] }): CcRow[] => (l.ccList?.length && ccText(l.ccList) === l.cc ? l.ccList : l.cc.split('\n').map((t) => t.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean).map((name) => ({ user: null, honor: '', name, title: '', note: '' })))
+export const toCcRows = (x: unknown): CcRow[] => (Array.isArray(x) ? x as Record<string, unknown>[] : []).map((r) => { const s = (k: string) => (typeof r?.[k] === 'string' ? r[k] as string : ''); return { user: s('user') || null, honor: s('honor'), name: s('name'), title: s('title'), note: s('note') } })
 export const party = (l: CorLetter): string => (l.dir === 'in' ? [l.fromOrg, l.fromName] : [l.toOrg, l.toName || l.toTitle]).filter(Boolean).join(' · ') || '—'
 
 export function missing(l: LetterDraft): string[] {

@@ -39,14 +39,14 @@ function bodyHtml(text: string, flat: boolean): string[] {
 export const NAMES = { titr, sahel, vazir, kufi } as const
 /** The company's drawn letterheads, by their own measures (mm): the height their head and foot take, the baselines and the place of the three dotted lines, the QR code beside the gold rule, the opening line and what may be written under the slogan. */
 const ART = {
-  iran: { src: iranUrl, head: 74, foot: 35, split: 128, lines: [25, 32.2, 39.3], css: '.hd .nm { right: 41mm; top: 10mm; width: 76mm; } .hd .dv { left: 12.4mm; width: 34mm; } .hd .lh-qr { left: 65.5mm; top: 26mm; } .hd .bsm { top: 67.4mm; } .hd .tags { top: 66.7mm; }' },
-  industrial: { src: industrialUrl, head: 57, foot: 37, split: 86, lines: [21.1, 29, 36.9], css: '.hd .nm { right: 45mm; top: 16mm; width: 74mm; } .hd .dv { left: 16mm; width: 29.5mm; } .hd .lh-qr { left: 68.5mm; top: 22.6mm; } .hd .bsm, .hd .tags { top: 49.4mm; } .art-note { left: 3mm; right: auto; width: 106mm; }' },
+  iran: { src: iranUrl, head: 74, foot: 35, split: 128, lines: [25, 32.2, 39.3], css: '.hd .nm { right: 41mm; top: 9.5mm; height: 27mm; width: 84mm; } .hd .dv { left: 12.4mm; width: 34mm; } .hd .lh-qr { left: 65.5mm; top: 26mm; } .hd .bsm { top: 67.4mm; } .hd .tags { top: 66.7mm; }' },
+  industrial: { src: industrialUrl, head: 57, foot: 37, split: 86, lines: [21.1, 29, 36.9], css: '.hd .nm { right: 45mm; top: 13mm; height: 27mm; width: 74mm; } .hd .dv { left: 16mm; width: 29.5mm; } .hd .lh-qr { left: 68.5mm; top: 22.6mm; } .hd .bsm, .hd .tags { top: 49.4mm; } .art-note { left: 3mm; right: auto; width: 106mm; }' },
 } as const
 const DRAWN_CSS = `
   body { color: var(--navy); } .hd .dv { position: absolute; height: 5.4mm; line-height: 5.4mm; text-align: center; font-size: 9.6pt; font-weight: 600; white-space: nowrap; overflow: hidden; }
   .hd .lh-qr { position: absolute; gap: .6mm; } .hd .lh-qr div { width: 17mm; height: 17mm; background: #fff; border: 0; border-radius: 1.4mm; padding: 1.1mm; } .hd .lh-qr small { font-size: 6.6pt; color: var(--navy); }
   .hd .bsm { position: absolute; left: 0; right: 0; margin: 0; font-size: 10.5pt; line-height: 1.5; color: var(--navy); }
-  .hd .nm { position: absolute; height: auto; }
+  /* beside the logo, in the middle of the gold line's height */ .hd .nm { position: absolute; display: flex; align-items: center; } .hd .nm img { width: 100%; height: auto; }
   .hd .tags { position: absolute; left: 20mm; display: flex; gap: 2.5mm; } .hd .tags b { font-size: 13pt; line-height: 1.25; font-weight: 800; color: #b91c1c; border: .6mm solid #b91c1c; border-radius: 1.4mm; padding: 0 4.5mm; background: #fff; }
  
   .to { margin-top: 1.5mm; } .sj { margin-top: 3mm; } .sg { margin-block: 4mm 1mm; } .note { margin-top: 2mm; } .bd { margin-top: 3mm; } .note { color: #44546f; } .draft { inset: 45% 0 auto 0; }
@@ -64,7 +64,7 @@ export function corLetterHtml(l: PaperLetter, look: Layout, x: { project: string
   const brand = `<div><div class="t1">${esc(k.company)}</div><div class="t2">${esc(k.unit || x.project)}</div></div>`
   const tags = [l.urgent && 'فوری', l.secret && 'محرمانه'].filter(Boolean).map((t) => `<b>${t}</b>`).join('')
   const header = drawn
-    ? `<img class="nm" src="${new URL(NAMES[k.nameFont], location.href).href}" alt="${esc(k.company)}" />${meta.map(([, v], i) => `<div class="dv" style="top:${drawn.lines[i]}mm${v.length > 20 ? ';font-size:7pt' : ''}"><bdi>${esc(fa(v))}</bdi></div>`).join('')}${qr}${k.basmala ? `<div class="bsm">${esc(k.basmala)}</div>` : ''}${tags && `<div class="tags">${tags}</div>`}`
+    ? `<div class="nm"><img src="${new URL(NAMES[k.nameFont], location.href).href}" alt="${esc(k.company)}" /></div>${meta.map(([, v], i) => `<div class="dv" style="top:${drawn.lines[i]}mm${v.length > 20 ? ';font-size:7pt' : ''}"><bdi>${esc(fa(v))}</bdi></div>`).join('')}${qr}${k.basmala ? `<div class="bsm">${esc(k.basmala)}</div>` : ''}${tags && `<div class="tags">${tags}</div>`}`
     : k.style === 'classic'
     ? `<div class="cl-head"><div class="cl-side">${qr}</div><div class="cl-mid">${k.basmala ? `<div class="bsm">${esc(k.basmala)}</div>` : ''}<div class="lh-brand is-col">${logo}${brand}</div></div><div class="cl-side is-meta">${grid}</div></div><div class="cl-rule"></div>`
     : `${k.basmala ? `<div class="bsm">${esc(k.basmala)}</div>` : ''}<div class="lh-head"><div class="lh-brand">${logo}${brand}</div><div class="lh-meta">${grid}${qr}</div></div><div class="lh-rule"></div>`

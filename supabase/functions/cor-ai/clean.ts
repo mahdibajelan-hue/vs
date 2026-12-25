@@ -29,5 +29,5 @@ export function ask(task: string, b: J): J {
   return { subject: str(b.subject, 400), ...(task === 'write' ? { points: str(b.points, 6000), size: SIZES.includes(String(b.size)) ? b.size : 'normal' } : { body: str(b.body, 12000) }), ...(terms.length ? { terms } : {}),
     ...(task === 'write' || task === 'rewrite' || task === 'reply' ? { tone: TONES.includes(String(b.tone)) ? b.tone : 'polite' } : {}),
     ...(task === 'reply' ? { incoming: { subject: str(inc.subject, 400), body: str(inc.body, 12000) }, points: str(b.points, 4000) } : {}),
-    ...(task === 'english' ? { to: str(b.to, 600) } : {}) }
+    ...(task !== 'proof' && str(b.to, 600) ? { to: str(b.to, task === 'english' ? 600 : 200) } : {}) }
 }

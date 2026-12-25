@@ -18,6 +18,8 @@ export function tidy(text: string): string {
     .replace(/ +(?=[،؛؟])/g, '').replace(new RegExp(`([${FA})»]) +([.:!])(?=\\s|$)`, 'g'), '$1$2')
     .replace(new RegExp(`([،؛؟])(?=[${FA}A-Za-z(«])`, 'g'), '$1 ')
     .replace(new RegExp(`([${FA}]{2}[.])(?=[${FA}]{2})`, 'g'), '$1 ')
+    // a date run into the next word: «1405/10/12به»
+    .replace(new RegExp(`([0-9۰-۹]{2,4}/[0-9۰-۹]{1,2}/[0-9۰-۹]{1,4})(?=[${FA}])`, 'g'), '$1 ')
     .replace(/([(«]) +/g, '$1').replace(/ +([)»])/g, '$1')
     .replace(new RegExp(`(^|[^${FA}${Z}])(ن?می) (?=[${FA}]{2})`, 'g'), `$1$2${Z}`)
     .replace(new RegExp(`(?<=[${FA}]) (ها|های|هایی|هایشان|ترین)(?![${FA}${Z}])`, 'g'), `${Z}$1`)

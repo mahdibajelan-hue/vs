@@ -62,3 +62,8 @@ assert.deepEqual(sizes(toLayout({ fontSize: 10 })), [10, 11, 11, 11]); assert.de
 // an older letter as the start of a new one: no date, code or figure of it stays, a list keeps its marks
 import { blanks } from './phrases.ts'
 assert.equal(blanks('۱. تا تاریخ 1405/10/7 تعداد ۱۲ اکیپ\n2) نامهٔ DEMO-42-BD-TR-0011 و ۱۴۰۵/خ/۰۰۲۲، 1,200 تومان'), '۱. تا تاریخ [تاریخ] تعداد [عدد] اکیپ\n2) نامهٔ [شماره] و [عدد]/خ/[عدد]، [عدد] تومان')
+// copies: the rows make the printed words; a letter from before the rows, or one whose words were changed elsewhere, is read line by line
+import { ccRows, ccText, toCcRows } from './model.ts'
+const rows = toCcRows([{ user: 'u', honor: 'جناب آقای مهندس', name: 'الف', title: 'مدیر نظارت', note: 'جهت اطلاع' }, { name: 'دبیرخانه', user: 5 }, null])
+assert.equal(ccText(rows), 'جناب آقای مهندس الف، مدیر نظارت، جهت اطلاع\nدبیرخانه'); assert.equal(rows[1].user, null)
+assert.equal(ccRows({ cc: ccText(rows), ccList: rows }), rows); assert.deepEqual(ccRows({ cc: '- واحد مالی، جهت اطلاع\n\n', ccList: rows }).map((r) => r.name), ['واحد مالی، جهت اطلاع'])

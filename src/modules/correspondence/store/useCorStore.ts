@@ -4,7 +4,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { friendlyErrorMessage } from '../../../lib/friendlyError'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useSystemStore } from '../../../store/useSystemStore'
-import { GENERAL, NO_PROJECT, toLayout, toLook } from '../lib/model'
+import { toCcRows, GENERAL, NO_PROJECT, toLayout, toLook } from '../lib/model'
 import type { Due } from '../lib/accord'
 import type { Term } from '../lib/proof'
 import type { CorEvent, CorLetter, CorPerson, CorReferral, CorSettings, CorTemplate, Layout, LetterDraft, LetterText, Receipt, RefPurpose, Slogan, WorkItem } from '../types'
@@ -15,13 +15,13 @@ const MSG: Record<string, string> = {
   term_invalid: 'واژه باید بین ۲ تا ۱۲۰ نویسه باشد و حداکثر ۱۲ شکل نادرست داشته باشد.', term_taken: 'این واژه یا یکی از شکل‌های آن قبلاً در واژه‌نامه ثبت شده است.',
   not_allowed: 'برای این کار در مکاتبات این پروژه مجوز ندارید.', signer_only: 'فقط امضاکنندهٔ مجاز همین نامه می‌تواند آن را امضا و صادر کند. امضاکنندگان در «مکاتبات ← تنظیمات» تعیین می‌شوند.', signer_not_allowed: 'این شخص برای این پروژه امضاکنندهٔ مجاز نیست.',
   letter_incomplete: 'نامه کامل نیست.', letter_locked: 'این نامه در وضعیت فعلی قابل تغییر نیست.', reason_required: 'نوشتن علت یا نتیجه لازم است.', already_registered: 'نامه‌ای با همین شماره از این فرستنده قبلاً ثبت شده است.',
-  person_not_in_project: 'این شخص به این پروژه دسترسی ندارد.', admin_only: 'تعیین امضاکننده، مدیر مکاتبات، دسترسی محرمانه و «همهٔ پروژه‌ها» فقط با مدیر سامانه است.', pattern_invalid: 'الگوی شماره باید {year} و {dir} و {seq} داشته باشد و نشان صادره و وارده یکی نباشد.',
+  person_not_in_project: 'این شخص عضو این پروژه نیست. او را در «داده‌های پایه» به تیم پروژه اضافه کنید یا از فهرست بردارید.', admin_only: 'تعیین امضاکننده، مدیر مکاتبات، دسترسی محرمانه و «همهٔ پروژه‌ها» فقط با مدیر سامانه است.', pattern_invalid: 'الگوی شماره باید {year} و {dir} و {seq} داشته باشد و نشان صادره و وارده یکی نباشد.',
   file_invalid: 'فایل پیوست معتبر نیست؛ آن را دوباره بارگذاری کنید.',
   letter_unknown: 'نامهٔ صادرشده‌ای با این شماره در مکاتبات این پروژه پیدا نشد.', thread_invalid: 'نامهٔ مرتبط باید از همین پروژه و صادر یا ثبت‌شده باشد.', number_first: 'شمارهٔ نامه از مکاتبات گرفته نشد؛ صفحه را تازه کنید و دوباره صادر کنید.', letter_issued: 'این نامه قبلاً صادر شده است.', not_found: 'نامه پیدا نشد یا به آن دسترسی ندارید.',
 }
 export const isCorError = (m: string): boolean => /\b(signer_only|letter_unknown|number_first|letter_issued|letter_locked|file_invalid)\b/.test(m)
 export const explainCor = (m: string): string => { const k = Object.keys(MSG).find((x) => new RegExp(`\\b${x}\\b`).test(m)); return k ? MSG[k] : friendlyErrorMessage({ message: m } as never) }
-const fail = (what: string, e: { message: string } | null): boolean => { if (!e) return false; useSystemStore.getState().setStorageError(`${what}: ${explainCor(e.message)}`); return true }
+const fail = (what: string, e: { message: string; details?: string | null } | null): boolean => { if (!e) return false; useSystemStore.getState().setStorageError(`${what}: ${/person_not_in_project/.test(e.message) && e.details ? `«${e.details}» عضو این پروژه نیست. از «گیرنده در سامانه» بردارید یا در «داده‌های پایه» به تیم پروژه اضافه کنید.` : explainCor(e.message)}`); return true }
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => (typeof v === 'string' ? v : ''), n = (v: unknown) => (typeof v === 'string' && v ? v : null)
@@ -142,7 +142,7 @@ export const useCorStore = create<State>()((set, get) => {
       if (!l.data) { fail('باز کردن نامه', { message: 'not_found' }); return null }
       const x = l.data as Row
       return {
-        text: { cc: s(x.cc), body: s(x.body), attachNote: s(x.attach_note), attachments: Array.isArray(x.attachments) ? (x.attachments as LetterText['attachments']) : [], templateId: n(x.template_id), code: s(x.code), checkCode: s(x.check_code), layout: x.layout ? toLayout(x.layout) : null, toUsers: Array.isArray(x.to_users) ? (x.to_users as string[]) : [], look: toLook(x.look) },
+        text: { cc: s(x.cc), ccList: toCcRows(x.cc_list), body: s(x.body), attachNote: s(x.attach_note), attachments: Array.isArray(x.attachments) ? (x.attachments as LetterText['attachments']) : [], templateId: n(x.template_id), code: s(x.code), checkCode: s(x.check_code), layout: x.layout ? toLayout(x.layout) : null, toUsers: Array.isArray(x.to_users) ? (x.to_users as string[]) : [], look: toLook(x.look) },
         receipts: k && !k.error ? ((k.data ?? []) as Row[]).map((q) => ({ id: Number(q.id), kind: q.kind as Receipt['kind'], userId: n(q.user_id), name: s(q.name), title: s(q.title), at: s(q.at), eventId: Number(q.event_id), detail: (q.detail ?? {}) as Receipt['detail'] })) : null,
         referrals: ((r.data ?? []) as Row[]).map((q) => ({ id: s(q.id), letterId: s(q.letter_id), fromUser: n(q.from_user), toUser: s(q.to_user), purpose: q.purpose as RefPurpose, note: s(q.note), due: n(q.due), seenAt: n(q.seen_at), doneAt: n(q.done_at), answer: s(q.answer), formal: q.formal === true, createdAt: s(q.created_at) })),
         events: ((e.data ?? []) as Row[]).map((q) => ({ id: Number(q.id), at: s(q.at), byUser: n(q.by_user), step: s(q.step), note: s(q.note) })),
@@ -156,7 +156,7 @@ export const useCorStore = create<State>()((set, get) => {
       return get().people.some((p) => p.userId === me.id && (p.projectId === null || p.projectId === projectId) && (what === 'view' || (what === 'write' ? p.canWrite || p.canSign || p.canManage : what === 'sign' ? p.canSign : what === 'manage' ? p.canManage : p.seesSecret)))
     },
     save: async (projectId, id, l) => {
-      const r = await call('ذخیرهٔ نامه', 'cor_save', { p_id: id, p: { project_id: projectId === GENERAL ? null : projectId, dir: l.dir, letter_date: l.letterDate, to_honor: l.toHonor, to_name: l.toName, to_title: l.toTitle, to_org: l.toOrg, from_name: l.fromName, from_title: l.fromTitle, from_org: l.fromOrg, cc: l.cc, subject: l.subject, body: l.body, attach_note: l.attachNote, attachments: l.attachments, template_id: l.templateId, signer_id: l.signerId, secret: l.secret, urgent: l.urgent, reply_by: l.replyBy, reply_to: l.replyTo, follows: l.follows, to_users: l.toUsers ?? [], look: l.look ?? {}, their_no: l.theirNo, their_date: l.theirDate, file_path: l.filePath } })
+      const r = await call('ذخیرهٔ نامه', 'cor_save', { p_id: id, p: { project_id: projectId === GENERAL ? null : projectId, dir: l.dir, letter_date: l.letterDate, to_honor: l.toHonor, to_name: l.toName, to_title: l.toTitle, to_org: l.toOrg, from_name: l.fromName, from_title: l.fromTitle, from_org: l.fromOrg, cc: l.cc, cc_list: l.ccList ?? [], subject: l.subject, body: l.body, attach_note: l.attachNote, attachments: l.attachments, template_id: l.templateId, signer_id: l.signerId, secret: l.secret, urgent: l.urgent, reply_by: l.replyBy, reply_to: l.replyTo, follows: l.follows, to_users: l.toUsers ?? [], look: l.look ?? {}, their_no: l.theirNo, their_date: l.theirDate, file_path: l.filePath } })
       return r.ok ? String(r.data) : null
     },
     step: async (id, step, note = '') => (await call('نامه', 'cor_step', { p_id: id, p_step: step, p_note: note })).ok,

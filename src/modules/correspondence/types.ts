@@ -17,8 +17,10 @@ export interface CorLetter {
   returnNote: string; voidReason: string; createdBy: string | null; createdAt: string; issuedAt: string | null
 }
 /** what only an opened letter needs */
-export interface LetterText { cc: string; body: string; attachNote: string; attachments: CorFile[]; templateId: string | null; code: string; checkCode: string; layout: Layout | null; /** the addressees who have an account here */ toUsers?: string[]; look?: Look }
-export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'toName' | 'toTitle' | 'toOrg' | 'fromName' | 'fromTitle' | 'fromOrg' | 'subject' | 'signerId' | 'secret' | 'urgent' | 'replyBy' | 'replyTo' | 'follows' | 'theirNo' | 'theirDate' | 'filePath'> & Pick<LetterText, 'cc' | 'body' | 'attachNote' | 'attachments' | 'templateId' | 'toUsers' | 'look'>
+/** one copy of a letter; `user`: he has an account here and gets it in his inbox, null: only on the paper */
+export interface CcRow { user: string | null; honor: string; name: string; title: string; note: string }
+export interface LetterText { /** the copies as they are printed, a line for each */ cc: string; ccList?: CcRow[]; body: string; attachNote: string; attachments: CorFile[]; templateId: string | null; code: string; checkCode: string; layout: Layout | null; /** the addressees who have an account here */ toUsers?: string[]; look?: Look }
+export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'toName' | 'toTitle' | 'toOrg' | 'fromName' | 'fromTitle' | 'fromOrg' | 'subject' | 'signerId' | 'secret' | 'urgent' | 'replyBy' | 'replyTo' | 'follows' | 'theirNo' | 'theirDate' | 'filePath'> & Pick<LetterText, 'cc' | 'ccList' | 'body' | 'attachNote' | 'attachments' | 'templateId' | 'toUsers' | 'look'>
 
 /** one entry of the record of a letter's delivery: written by the server, never changed */
 export interface Receipt { id: number; kind: 'issued' | 'registered' | 'delivered' | 'opened' | 'file' | 'ack' | 'proof' | 'answer'; userId: string | null; name: string; title: string; at: string; eventId: number; detail: { formal?: boolean; due?: string; method?: string; note?: string; name?: string; way?: string; to?: string; no?: string; on?: string; file?: string; text?: string } }

@@ -9,7 +9,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { downloadWord, paperPdfBlob } from '../../office/lib/paperShell'
 import { useCorStore } from '../store/useCorStore'
 import { corLetterHtml, letterUrl } from '../lib/letterPaper'
-import { DEFAULT_LAYOUT, HONORS, contacts, dressed, missing, recipientLines, signersOf, slogansOn } from '../lib/model'
+import { ccRows, ccText, DEFAULT_LAYOUT, HONORS, contacts, dressed, missing, recipientLines, signersOf, slogansOn } from '../lib/model'
 import type { CorLetter, LetterDraft, LetterText } from '../types'
 import { BodyField } from './BodyField'
 import { English, ENGLISH_FILE } from './English'
@@ -18,6 +18,7 @@ import { learn } from '../lib/corAi'
 import { swaps } from '../lib/phrases'
 import { LetterLook } from './LetterLook'
 import { todayTehran } from '../../../lib/today'
+import { Copies } from './Copies'
 import { LetterRef } from './LetterRef'
 import { PeoplePick, useProjectPeople } from './PeoplePick'
 
@@ -101,12 +102,12 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
               <LetterLook base={base} look={l.look ?? {}} slogans={slogansOn(cs.slogans ?? [], todayTehran())} onChange={(look) => put({ look })} />
               <div className="im-field"><label htmlFor="ce-j">موضوع</label><input id="ce-j" value={l.subject} onChange={(e) => put({ subject: e.target.value })} /></div>
               <BodyField id="ce-b" label="متن نامه" rows={10} value={l.body} secret={l.secret} onChange={(body) => put({ body })}
-                check={{ projectId, answers: l.replyTo ? noOf(l.replyTo) ?? null : null, onEnglish: () => setEnglish((x) => !x), onSubject: (subject) => put({ subject }), subject: l.subject, around: { opening: layout.opening, closing: layout.closing, attached: l.attachments.length > 0 || !!l.attachNote.trim(), refers: !!(l.replyTo || l.follows), replyBy: !!l.replyBy } }}>
+                check={{ projectId, to: [l.toTitle, l.toOrg].filter((x) => x.trim()).join('، '), answers: l.replyTo ? noOf(l.replyTo) ?? null : null, onEnglish: () => setEnglish((x) => !x), onSubject: (subject) => put({ subject }), subject: l.subject, around: { opening: layout.opening, closing: layout.closing, attached: l.attachments.length > 0 || !!l.attachNote.trim(), refers: !!(l.replyTo || l.follows), replyBy: !!l.replyBy } }}>
                 هر سطر یک پاراگراف است. سطر با «- » یا «۱. » فهرست می‌شود. {layout.opening && `«${layout.opening}»`} {layout.closing && `و «${layout.closing}»`} خودکار می‌آید.
               </BodyField>
               {english && !l.secret && <English projectId={projectId} subject={l.subject} to={recipientLines(l).join('\n')} body={l.body} layout={layout} onClose={() => setEnglish(false)} onAttach={(f) => { setTranslated(l.body); put({ attachments: [...l.attachments.filter((a) => a.name !== ENGLISH_FILE), f] }) }} />}
               {translated !== null && translated !== l.body && l.attachments.some((a) => a.name === ENGLISH_FILE) && <p className="cor-note is-warn">متن فارسی پس از پیوست کردن نسخهٔ انگلیسی تغییر کرده است؛ آن را دوباره بسازید.</p>}
-              <div className="im-field"><label htmlFor="ce-c">رونوشت (هر سطر یک گیرنده)</label><textarea id="ce-c" rows={3} value={l.cc} placeholder="جناب آقای … مدیر محترم … جهت اطلاع" onChange={(e) => put({ cc: e.target.value })} /></div>
+              <Copies rows={ccRows(l)} people={team} addressees={served} onChange={(rows) => put({ ccList: rows, cc: ccText(rows) })} />
               <div className="fn-form-grid">
                 <LetterRef label="در پاسخ به" projectId={projectId} value={l.replyTo} onChange={(replyTo) => put({ replyTo })} dir="in" />
                 <LetterRef label="پیرو" projectId={projectId} value={l.follows} onChange={(follows) => put({ follows })} />

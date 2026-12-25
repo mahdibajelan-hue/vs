@@ -10,7 +10,7 @@ import { advice, apply, claims, factGap, holds, insert, KIND_FA, noMarks, NO_LES
 const fa = (n: number) => n.toLocaleString('fa-IR')
 type Kind = 'write' | 'rewrite' | 'reply'
 interface Draft { kind: Kind; of: string; /** a subject for a letter written from nothing */ subject: string; text: string; open: string[]; lost: string[]; added: string[]; /** a failure of the other party that the writer did not speak of */ claims: string[] }
-export interface Check { projectId: string; subject: string; around: Around; /** the received letter this one answers */ answers?: { id: string; subject: string } | null; onEnglish: () => void; onSubject: (s: string) => void }
+export interface Check { projectId: string; subject: string; /** the position and the company of the recipient, without his name */ to?: string; around: Around; /** the received letter this one answers */ answers?: { id: string; subject: string } | null; onEnglish: () => void; onSubject: (s: string) => void }
 interface Review { auto: number; changes: Change[]; tips: string[]; loading: boolean; asked: 'yes' | 'no' | 'failed' }
 
 /** how the letter speaks; choosing another one writes the text again */
@@ -71,7 +71,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
     if (!check || (kind === 'reply' && !plan)) return
     const n = ++run.current, of = now.current, points = kind === 'write' ? brief ?? '' : plan?.points ?? '', incoming = { subject: check.answers?.subject ?? '', body: plan?.incoming ?? '' }
     last.current = kind; setTone(t); setRev(null); setDraft('loading')
-    const r = await askEditor<{ text: string; open: string[]; subject?: string }>(kind, check.projectId, { subject: check.subject, body: of, terms, tone: t, ...(kind === 'reply' ? { points, incoming } : kind === 'write' ? { points, size } : {}) })
+    const r = await askEditor<{ text: string; open: string[]; subject?: string }>(kind, check.projectId, { subject: check.subject, body: of, terms, tone: t, to: check.to, ...(kind === 'reply' ? { points, incoming } : kind === 'write' ? { points, size } : {}) })
     if (!alive.current || n !== run.current) return
     if (!r?.text) { setDraft('failed'); return }
     const text = tidy(r.text), mine = noMarks(kind === 'write' ? points : `${of}\n${points}`), out = noMarks(text)
@@ -123,7 +123,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
       </div>
       {help && <div className="cor-note cor-guide">
         <p>مکان‌نما را هر جای متن بگذارید و «تایپ صوتی» را بزنید؛ گفته‌ها همان‌جا نوشته می‌شود. برای نشانه‌ها بگویید: «ویرگول»، «نقطه» (در پایان جمله)، «نقطه سر خط»، «پاراگراف جدید»، «علامت سؤال»، «پرانتز باز»، «پرانتز بسته».</p>
-        <p>{svc.voice ? 'صدا در هر مکث به مدل هوش مصنوعیِ وصل به سرور فرستاده و نوشته می‌شود؛ خود صدا نگه داشته نمی‌شود.' : 'صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.'}{check && svc.editor && ' «نوشتن نامه»، «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
+        <p>{svc.voice ? 'صدا در هر مکث به مدل هوش مصنوعیِ وصل به سرور فرستاده و نوشته می‌شود؛ خود صدا نگه داشته نمی‌شود.' : 'صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.'}{check && svc.editor && ' «نوشتن نامه»، «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ سمت و سازمان گیرنده هم فرستاده می‌شود؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
       </div>}
       {secret ? <span className="im-helper">نامه محرمانه است: صدا و متن آن بیرون فرستاده نمی‌شود.</span> : !mic.supported && <span className="im-helper">{mic.unsupportedReason}</span>}
       {mic.error && <span className="im-err" role="alert">{mic.error}{mic.again && <button type="button" className="im-btn im-btn-sm cor-again" onClick={mic.again}>دوباره بنویس</button>}</span>}
