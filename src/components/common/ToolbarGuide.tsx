@@ -18,8 +18,8 @@ export const TOOLBAR_ACCENTS = { user: '#22d3ee', inbox: '#fb7185', search: '#a7
 const ROWS = [
   { icon: UserCircle2, c: TOOLBAR_ACCENTS.user, t: 'حساب من', d: 'مشخصات، عکس و امضای شما؛ خروج از حساب. راهنمای همین نوار هم این‌جاست.' },
   { icon: Inbox, c: TOOLBAR_ACCENTS.inbox, t: 'کارتابل', d: 'همهٔ کارهایی که منتظر شماست و هشدارهای سامانه؛ عدد قرمز تعداد آن‌هاست.' },
-  { icon: Search, c: TOOLBAR_ACCENTS.search, t: 'جستجو', d: 'پیدا کردن ماژول، پروژه یا کار؛ میانبر Ctrl+K.' },
-  { icon: Sun, c: TOOLBAR_ACCENTS.theme, t: 'تم', d: 'جابه‌جایی بین حالت روشن و تیره.' },
+  { icon: Search, c: TOOLBAR_ACCENTS.search, t: 'جستجو', d: 'پیدا کردن ماژول، پروژه یا کار؛ میانبر Ctrl+K.', bar: true },
+  { icon: Sun, c: TOOLBAR_ACCENTS.theme, t: 'تم', d: 'جابه‌جایی بین حالت روشن و تیره.', bar: true },
   { icon: LayoutDashboard, c: TOOLBAR_ACCENTS.module, t: 'صفحهٔ اول', d: 'بازگشت به صفحهٔ اول همین ماژول.', moduleOnly: true },
     { icon: Radar, c: TOOLBAR_ACCENTS.radar, t: 'رادار', d: 'در ماژول‌های یک پروژه: بازگشت به رادار همان پروژه.', moduleOnly: true },
   { icon: Home, c: TOOLBAR_ACCENTS.home, t: 'خانه', d: 'بازگشت به صفحهٔ اصلی سامانه و فهرست همهٔ ماژول‌ها.', moduleOnly: true },
@@ -27,7 +27,7 @@ const ROWS = [
 ]
 
 /** «میانبرهای بالای صفحه» — a small card under the bar that names each shortcut once. */
-export function ToolbarGuide({ inModule = true }: { inModule?: boolean }) {
+export function ToolbarGuide({ inModule = true, scene }: { inModule?: boolean; /** the desktop's home page: no search and theme buttons in its bar */ scene?: boolean }) {
   const open = useToolbarGuide((s) => s.open)
   const show = useToolbarGuide((s) => s.show)
   const close = useToolbarGuide((s) => s.close)
@@ -61,7 +61,7 @@ export function ToolbarGuide({ inModule = true }: { inModule?: boolean }) {
         <button className="tb-guide-x" onClick={close} aria-label="بستن"><X size={15} /></button>
       </div>
       <ul>
-        {ROWS.filter((r) => inModule || !r.moduleOnly).map((r) => (
+        {ROWS.filter((r) => (inModule || !r.moduleOnly) && !(scene && r.bar)).map((r) => (
           <li key={r.t} style={{ ['--acc' as string]: r.c }}>
             <span className="tb-ico" aria-hidden><r.icon size={16} /></span>
             <span><b>{r.t}</b><small>{r.d}</small></span>

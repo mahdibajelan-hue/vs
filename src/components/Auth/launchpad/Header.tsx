@@ -13,7 +13,8 @@ import { FARIN_NAME_FA, FARIN_TAGLINE_FA, FarinMark } from '../../common/Logo'
 
 /** Sign-in itself lives on the page as LoginCard, not here — the header just switches between a
  * quiet "signed out" state (brand only) and the full authed toolbar once isAuthed flips. */
-export function Header() {
+/** `scene`: on the desktop's home page, which is always dark and has its own search bar */
+export function Header({ scene }: { scene?: boolean } = {}) {
   const online = useOnline()
   const netColor = online ? 'var(--radar-green)' : 'var(--radar-amber)'
   const isAuthed = useAuthStore((s) => s.isAuthed)
@@ -55,8 +56,7 @@ export function Header() {
           </span>
 
           <InboxButton />
-          <SearchButton />
-          <ThemeSwitch />
+          {!scene && <><SearchButton /><ThemeSwitch /></>}
 
           <div className="relative">
             <button
@@ -105,7 +105,7 @@ export function Header() {
               </>
             )}
           </div>
-          <ToolbarGuide inModule={false} />
+          <ToolbarGuide inModule={false} scene={scene} />
         </div>
       )}
       {profileModal && <ProfileModal onClose={() => setProfileModal(false)} />}

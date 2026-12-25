@@ -1,0 +1,33 @@
+/* The desktop's home scene. The picture covers the page and keeps its horizon at 40% of the height; whatever stands in the scene
+   (flames, the radar's sign) is placed inside `.dh-scene`, so it stays on its spot at every size. */
+.dh { --h: max(100dvh, 600px); --w: max(100vw, calc(var(--h) * 16 / 9)); --sh: calc(var(--w) * 9 / 16); --st: calc((var(--h) - var(--sh)) * .4); --mid: clamp(82px, 12.4dvh, 134px);
+  --ink: #f4f7fb; --dim: #c3cfdf; --glass: rgb(13 25 46 / .8); --solid: #12213a; --line: rgb(255 255 255 / .16); --amber: #ffc454; --out: cubic-bezier(.23, 1, .32, 1); --bg-panel-solid: #12213a;
+  position: relative; height: var(--h); overflow: hidden; color: var(--ink); background: linear-gradient(#0a1630, #2b4169 28%, #8f6a72 36%, #2b3150 44%, #20263f); font-family: Vazirmatn, 'Segoe UI', sans-serif; }
+.dh-scene { position: absolute; left: 50%; top: var(--st); width: var(--w); height: var(--sh); transform: translateX(-50%); } .dh-scene > img { width: 100%; height: 100%; display: block; max-width: none; }
+.dh-scene > * { opacity: 0; transition: opacity 400ms ease; } .dh-scene[data-shown] > *, .dh-scene > .dh-sign { opacity: 1; }
+.dh-flame { position: absolute; aspect-ratio: 176 / 208; transform: translate(-33%, -98%); pointer-events: none; } .dh-flame canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dh-flame i { position: absolute; left: 40%; top: 62%; width: 320%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(closest-side, rgb(255 150 60 / .42), rgb(255 120 40 / .14) 42%, transparent); mix-blend-mode: screen; opacity: var(--burn, .8); }
+.dh-press { transition: transform 160ms var(--out), background-color 150ms ease; } .dh-press:active { transform: scale(.97); } .dh button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+
+.dh .launchpad-header { position: absolute; inset: 0 0 auto; border: 0; z-index: 30; padding-block: 16px; animation: none; opacity: 1; }
+.dh-main { position: absolute; top: var(--mid); left: 0; right: 0; padding: 0 40px; display: grid; justify-items: center; z-index: 4; }
+.dh-main h1 { margin: 0; font-size: 44px; line-height: 1.5; font-weight: 900; letter-spacing: -.6px; text-align: center; text-shadow: 0 2px 18px rgb(8 16 34 / .45); } .dh-main h1 em { font-style: normal; color: #ff9484; }
+.dh-cmd { margin-top: 16px; width: min(760px, 100%); height: 72px; padding: 0 10px; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: var(--glass); border: 1px solid var(--line); }
+.dh-find { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-radius: 16px; color: var(--dim); font-size: 17px; text-align: start; cursor: text; } .dh-find span { flex: 1; } .dh-find kbd { font: 600 12.5px 'JetBrains Mono Variable', 'JetBrains Mono', monospace; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--line); }
+.dh-go { height: 50px; padding: 0 20px; border-radius: 14px; display: flex; align-items: center; gap: 10px; background: var(--amber); color: #1b1405; font-size: 15px; font-weight: 800; white-space: nowrap; }
+.dh-work { margin-top: 14px; min-height: 44px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } .dh-work button { height: 44px; padding: 0 18px; border-radius: 99px; display: inline-flex; align-items: center; gap: 7px; background: var(--glass); font-size: 14px; font-weight: 600; white-space: nowrap; animation: dh-in 200ms var(--out) both; } .dh-work b { font-weight: 900; }
+@keyframes dh-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* the sign stands on the trunk line; its post is as long as the room under the work buttons allows */
+.dh-sign { position: absolute; left: 50.5%; top: 63.6%; width: 0; height: 0; --post: max(44px, calc(var(--st) + var(--sh) * .636 - var(--mid) - 328px)); } .dh-sign::before { content: ''; position: absolute; left: -1.5px; bottom: 0; width: 3px; height: var(--post); background: var(--amber); }
+.dh-sign button { position: absolute; left: 0; bottom: calc(var(--post) - 2px); translate: -50%; display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 18px; border-radius: 18px; border: 2px solid var(--amber); background: #0b3a2b; color: #eafff6; white-space: nowrap; text-align: start; }
+.dh-sign button > svg:first-child { color: #5df0b6; } .dh-sign b { display: block; font-size: 18px; font-weight: 900; line-height: 1.5; } .dh-sign small { font-size: 13px; color: #b5e6d2; }
+
+.dh-dock { position: absolute; left: 50%; bottom: 26px; translate: -50%; display: flex; padding: 14px; border-radius: 28px; background: color-mix(in srgb, var(--solid) 96%, transparent); border: 1px solid var(--line); z-index: 5; } .dh-dock > div { display: flex; padding: 0 8px; } .dh-dock > div + div { border-inline-start: 1px solid var(--line); }
+.dh-dock button { position: relative; width: 106px; height: 84px; border-radius: 18px; display: grid; justify-items: center; align-content: center; gap: 8px; } .dh-dock span { font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.dh-dock i { position: absolute; top: 4px; right: calc(50% + 6px); min-width: 22px; height: 22px; padding: 0 5px; display: grid; place-items: center; border-radius: 99px; background: #c8321f; color: #fff; font-style: normal; font-size: 13px; font-weight: 800; animation: dh-in 200ms var(--out) both; }
+.dh-dock small { position: absolute; bottom: calc(100% + 20px); padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--solid); font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 125ms ease; } .dh-dock button:focus-visible small { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .dh-dock button:hover { background: rgb(255 255 255 / .1); } .dh-dock button:hover small { opacity: 1; } .dh-work button:hover { background: var(--solid); } .dh-go:hover { background: #ffd27a; } .dh-sign button:hover { background: #0f4a37; } }
+@media (max-width: 1200px) { .dh-dock { padding: 12px 6px; } .dh-dock > div { padding: 0 4px; } .dh-dock button { width: auto; min-width: 78px; padding: 0 5px; } }
+@media (max-height: 760px) { .dh { --mid: 84px; } .dh-main h1 { font-size: 34px; } .dh-cmd { height: 60px; margin-top: 10px; } .dh-go { height: 42px; } .dh-work { margin-top: 10px; } .dh-dock { bottom: 14px; padding: 6px 14px; } .dh-sign { --post: max(36px, calc(var(--st) + var(--sh) * .636 - var(--mid) - 266px)); } }
+@media (prefers-reduced-motion: reduce) { .dh-press:active { transform: none; } .dh-work button, .dh-dock i { animation: none; } }

@@ -8,6 +8,8 @@ import { ModuleLaunchpad } from './ModuleLaunchpad'
 import { AboutNote } from './AboutNote'
 import { Footer } from './Footer'
 import { LoginCard } from './LoginCard'
+import { DesktopHome } from './home/DesktopHome'
+import { useDesktop } from './home/useDesktop'
 import { ProjectHeroArt } from './ProjectHeroArt'
 import { FARIN_NAME_FA, FARIN_TAGLINE_FA, PmisMark } from '../../common/Logo'
 
@@ -68,6 +70,7 @@ export function ProjectControlCenter({ onEnterModule }: { onEnterModule: (key: M
   const openRadar = useModuleStore((s) => s.openRadar)
   const exitToHub = useModuleStore((s) => s.exitToHub)
   const isAuthed = useAuthStore((s) => s.isAuthed)
+  const desktop = useDesktop()
   useEffect(() => {
     if (!isAuthed) return
     const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback
@@ -90,6 +93,8 @@ export function ProjectControlCenter({ onEnterModule }: { onEnterModule: (key: M
     }
     onEnterModule(key)
   }
+
+  if (isAuthed && desktop) return <DesktopHome onSelect={handleSelect} />
 
   return (
     <div className="launchpad-shell relative flex min-h-screen w-screen flex-col overflow-x-clip bg-black">
