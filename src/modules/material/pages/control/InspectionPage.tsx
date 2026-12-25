@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { free, left } from '../../lib/control/orderTrack'
 import { Download, FileText, Plus, Printer, X } from 'lucide-react'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { openPrintDocument } from '../../../../lib/printWindow'
@@ -122,17 +123,19 @@ function Details({ i, poNo, moves, onMove, onAgain, onPrint, onForm, onClose }: 
 }
 
 /** The contractor's request, after the maker has said the goods are ready. */
-function RequestForm({ edit, parent, projectId, model: m, used, onClose }: Ask & { projectId: string; model: MaterialModel; used: string[]; onClose: () => void }) {
+export function RequestForm({ edit, parent, po: fromPo, projectId, model: m, used, onClose }: Ask & { po?: string; projectId: string; model: MaterialModel; used: string[]; onClose: () => void }) {
   const save = useMaterialControlStore((s) => s.inspectionSave)
   const from = edit ?? parent
-  const [items, setItems] = useState<InspectionItem[]>(from?.items ?? [])
   const [files, setFiles] = useState<DocFile[]>(edit?.attachments ?? [])
-  const [po, setPo] = useState(from?.poId ?? '')
+  const [po, setPo] = useState(from?.poId ?? fromPo ?? '')
   const [err, setErr] = useState('')
   const byId = useMemo(() => new Map(m.materials.map((x) => [x.id, x])), [m.materials])
   const pos = m.data.purchaseOrders.filter((p) => p.status !== 'cancelled')
   const make = (id: string, qty: number): InspectionItem => { const x = byId.get(id); return { materialId: id, title: x?.description || x?.materialCode || '', specs: [x?.materialCode, goodsText(x)].filter(Boolean).join(' · '), qty, unit: x?.unit ?? '' } }
-  const pickPo = (id: string) => { setPo(id); setErr(''); if (id) setItems(m.data.poLines.filter((l) => l.poId === id).map((l) => make(l.materialId, l.quantityOrdered))) }
+  // what is ready at the maker and not inspected yet; before anything is ready, the whole order
+  const itemsOf = (id: string) => { const ls = m.track.byPo.get(id)?.lines ?? [], due = ls.filter((l) => free(l, 'inspection') > 0); return due.length ? due.map((l) => make(l.materialId, free(l, 'inspection'))) : ls.map((l) => make(l.materialId, left(l, 'inspection') || l.ordered)) }
+  const [items, setItems] = useState<InspectionItem[]>(() => from?.items ?? (fromPo ? itemsOf(fromPo) : []))
+  const pickPo = (id: string) => { setPo(id); setErr(''); if (id) setItems(itemsOf(id)) }
   const set = (n: number, p: Partial<InspectionItem>) => setItems(items.map((x, k) => (k === n ? { ...x, ...p } : x)))
   const need = (key: string, label: string, x: Partial<FieldDef> = {}): FieldDef => ({ key, label, kind: 'text', required: true, ...x })
   return (

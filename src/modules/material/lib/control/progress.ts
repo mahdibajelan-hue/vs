@@ -57,7 +57,7 @@ export function rollup(rows: ItemProgress[], extra?: { orderedValue?: number }):
 export interface ProgressGroupRow extends Rollup { key: string; label: string }
 
 /** Roll up by any dimension: package, station (facility), material group, project. */
-export function progressBy(a: { items: PackageItem[]; stages: ItemStage[]; packages: MtlPackage[]; materials: Material[]; positions?: Map<string, Position>; asOf: string; by: 'package' | 'station' | 'group' | 'project'; groupTitle?: (id: string | null) => string }): ProgressGroupRow[] {
+export function progressBy(a: { items: PackageItem[]; stages: ItemStage[]; packages: MtlPackage[]; materials: Material[]; positions?: Map<string, Position>; asOf: string; /** the stations of an item with their share of its need: its value is split over them */ shares?: Map<string, { key: string; share: number }[]>; by: 'package' | 'station' | 'group' | 'project'; groupTitle?: (id: string | null) => string }): ProgressGroupRow[] {
   const pkgById = new Map(a.packages.map((p) => [p.id, p]))
   const matById = new Map(a.materials.map((m) => [m.id, m]))
   const buckets = new Map<string, { label: string; rows: ItemProgress[] }>()
@@ -65,11 +65,15 @@ export function progressBy(a: { items: PackageItem[]; stages: ItemStage[]; packa
     const pkg = pkgById.get(it.packageId)
     if (!pkg || pkg.status === 'cancelled') continue
     const m = matById.get(it.materialId)
+    const row = itemProgress(it, a.stages, a.asOf, m?.fxRate ?? 1, a.positions?.get(it.materialId))
+    if (a.by === 'station') {
+      for (const s of a.shares?.get(it.materialId) ?? [{ key: m?.facility ?? '', share: 1 }]) { const b = buckets.get(s.key || '—') ?? { label: s.key || 'بدون ایستگاه', rows: [] }; b.rows.push({ ...row, value: row.value * s.share }); buckets.set(s.key || '—', b) }
+      continue
+    }
     const [key, label] = a.by === 'package' ? [pkg.id, `${pkg.code} · ${pkg.title}`]
-      : a.by === 'station' ? [m?.facility || '—', m?.facility || 'بدون ایستگاه']
       : a.by === 'group' ? [m?.groupId ?? '—', a.groupTitle?.(m?.groupId ?? null) ?? 'بدون گروه'] : ['all', 'کل پروژه']
     const b = buckets.get(key) ?? { label, rows: [] }
-    b.rows.push(itemProgress(it, a.stages, a.asOf, m?.fxRate ?? 1, a.positions?.get(it.materialId)))
+    b.rows.push(row)
     buckets.set(key, b)
   }
   return [...buckets.entries()].map(([key, b]) => ({ key, label: b.label, ...rollup(b.rows) })).sort((x, y) => y.value - x.value)

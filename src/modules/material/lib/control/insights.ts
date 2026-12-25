@@ -1,5 +1,6 @@
 import type { Material, MtlGroup } from '../../types'
 import type { Position } from './model'
+import type { Cell } from './placeSupply'
 
 const price = (m: Material) => m.unitPrice * (m.fxRate || 1)
 const day = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)
@@ -13,7 +14,7 @@ export function supplyFunnel(materials: Material[], positions: Map<string, Posit
   for (const m of materials) {
     const p = positions.get(m.id); if (!p) continue
     const pr = price(m), cap = (q: number) => Math.min(q, p.requiredQty) * pr
-    acc.need += p.requiredQty * pr; acc.packaged += cap(p.packaged + p.employerQty); acc.ordered += cap(p.ordered + p.employerQty); acc.received += cap(p.received); acc.accepted += cap(p.accepted); acc.consumed += cap(p.netConsumed)
+    acc.need += p.requiredQty * pr; acc.packaged += cap(p.packaged + p.employerQty); acc.ordered += cap(p.ordered + p.employerQty); acc.received += cap(p.received - p.shortReceived); acc.accepted += cap(p.accepted); acc.consumed += cap(p.netConsumed)
   }
   return [
     { key: 'need', label: 'نیاز (طراحی/پیمان)', value: acc.need }, { key: 'packaged', label: 'در بستهٔ خرید', value: acc.packaged }, { key: 'ordered', label: 'سفارش‌شده', value: acc.ordered },
@@ -55,18 +56,18 @@ export function orderDeadlines(materials: Material[], positions: Map<string, Pos
 export interface HeatCell { value: number; covered: number }
 export interface Heat { stations: string[]; groups: { id: string; title: string }[]; cells: Map<string, HeatCell> }
 
-/** Share of each station × material-group requirement that has physically arrived (by value). Empty combinations stay out of the map. */
-export function stationGroupHeat(materials: Material[], positions: Map<string, Position>, groups: MtlGroup[]): Heat {
+/** Share of each station × material-group requirement that has physically arrived and was not rejected (by value). Empty combinations stay out of the map. */
+export function stationGroupHeat(materials: Material[], cells: Cell[], groups: MtlGroup[]): Heat {
   const title = new Map(groups.map((g) => [g.id, g.title]))
-  const cells = new Map<string, HeatCell>(); const st = new Set<string>(); const gs = new Map<string, string>()
-  for (const m of materials) {
-    const p = positions.get(m.id); if (!p || p.requiredQty <= 0) continue
-    const s = m.facility || 'بدون ایستگاه', g = m.groupId ?? '—'
+  const mat = new Map(materials.map((m) => [m.id, m])), out = new Map<string, HeatCell>(); const st = new Set<string>(); const gs = new Map<string, string>()
+  for (const x of cells) {
+    const m = mat.get(x.materialId); if (!m) continue
+    const s = x.facility || 'بدون ایستگاه', g = m.groupId ?? '—'
     st.add(s); gs.set(g, title.get(g) ?? 'بدون گروه')
-    const k = `${s}|${g}`, c = cells.get(k) ?? { value: 0, covered: 0 }, pr = price(m)
-    c.value += p.requiredQty * pr; c.covered += Math.min(p.received, p.requiredQty) * pr; cells.set(k, c)
+    const k = `${s}|${g}`, c = out.get(k) ?? { value: 0, covered: 0 }, pr = price(m)
+    c.value += x.need * pr; c.covered += (x.consumed + x.ready + x.checking) * pr; out.set(k, c)
   }
-  return { stations: [...st].sort(), groups: [...gs].map(([id, t]) => ({ id, title: t })), cells }
+  return { stations: [...st].sort(), groups: [...gs].map(([id, t]) => ({ id, title: t })), cells: out }
 }
 
 export interface LeadRow { materialId: string; leadDays: number; slackDays: number | null; gapValue: number }

@@ -30,6 +30,8 @@ export function materialCore(ms: MatState, cs: CtlState, projectId: string | nul
     allocations: ms.allocations.filter((a) => a.masterProjectId === projectId), txns: cs.txns.filter((t) => t.masterProjectId === projectId), packages, packageItems: items, employerItems: cs.employerItems.filter((e) => e.masterProjectId === projectId),
   }
   const positions = buildPositions(data)
-  const progressRows = items.map((i) => itemProgress(i, stages, today, materials.find((m) => m.id === i.materialId)?.fxRate ?? 1, positions.get(i.materialId)))
+  // a cancelled package is no longer part of the supply
+  const live = new Set(packages.filter((p) => p.status !== 'cancelled').map((p) => p.id))
+  const progressRows = items.filter((i) => live.has(i.packageId)).map((i) => itemProgress(i, stages, today, materials.find((m) => m.id === i.materialId)?.fxRate ?? 1, positions.get(i.materialId)))
   return { today, materials, pos, poLines, packages, items, stages, data, positions, progressRows, progress: rollup(progressRows) }
 }

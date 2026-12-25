@@ -34,7 +34,7 @@ export function WeldTablesPage({ projectId }: { projectId: string }) {
         <KpiCard i={3} label="بر پایهٔ هر متر" value={fa(lines.filter((l) => l.basis === 'meter').length)} />
       </div>
       <div className="mt-filters no-print">
-        <p className="im-helper" style={{ margin: 0 }}><Term k="weld_table">جدول مبنا</Term>: فقط بنویسید به‌ازای <b>یک سرجوش</b> (الکترود، فیلم، ظهور و ثبوت…) یا <b>یک متر طول</b> (پوشش لوله و اتصالات) چقدر از هر کالا مصرف می‌شود؛ مقدار می‌تواند اعشاری باشد. تعداد کل سرجوش و طول لوله را در «بالانس ← برآورد اقلام مصرفی» وارد می‌کنید و مصرف از روی آن حساب می‌شود.</p>
+        <p className="im-helper" style={{ margin: 0 }}><Term k="weld_table">جدول مبنا</Term>: فقط بنویسید به‌ازای <b>یک سرجوش</b> (الکترود، فیلم، ظهور و ثبوت…) یا <b>یک متر طول</b> (پوشش لوله و اتصالات) چقدر از هر کالا مصرف می‌شود؛ مقدار می‌تواند اعشاری باشد. تعداد کل سرجوش و طول لوله را در «پیشرفت و کسری ← بالانس ← برآورد اقلام مصرفی» وارد می‌کنید و مصرف از روی آن حساب می‌شود.</p>
         {canEdit && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm('new')}><Plus size={14} /> جدول جدید</button>}
       </div>
       {sets.length === 0 ? <div className="im-card im-empty" style={{ padding: 28 }}>هنوز جدولی ساخته نشده است. «جدول جدید» را بزنید؛ مثلاً «سرجوش ۳۰ اینچ — ضخامت ۱۴ میلی‌متر»، سپس الکترودها (E6010 نمرهٔ ۲٫۵: ۰٫۸ کیلوگرم)، فیلم رادیوگرافی و پوشش (به‌ازای هر متر) را اضافه کنید.</div> : sets.map((s) => (
