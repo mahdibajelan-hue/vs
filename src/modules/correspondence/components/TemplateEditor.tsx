@@ -4,7 +4,7 @@ import { ModalPortal } from '../../../components/common/ModalPortal'
 import { todayTehran } from '../../../lib/today'
 import { useCorStore } from '../store/useCorStore'
 import { corLetterHtml, letterUrl } from '../lib/letterPaper'
-import { DEFAULT_LAYOUT, sampleNo } from '../lib/model'
+import { DEFAULT_LAYOUT, STYLE_FA, isDrawn, sampleNo, styleLook } from '../lib/model'
 import type { CorTemplate, Layout } from '../types'
 
 const COLORS = ['#262a60', '#0f4c5c', '#14532d', '#7c2d12', '#6b1d3a', '#1f2937']
@@ -18,7 +18,7 @@ async function logoOf(file: File): Promise<string> {
 export function TemplateEditor({ template, onClose }: { template: CorTemplate; onClose: () => void }) {
   const cs = useCorStore()
   const [t, setT] = useState(template), [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  const k = t.layout, put = (p: Partial<Layout>) => setT((x) => ({ ...x, layout: { ...x.layout, ...p } })), word = (p: Partial<CorTemplate['preset']>) => setT((x) => ({ ...x, preset: { ...x.preset, ...p } }))
+  const k = t.layout, drawn = isDrawn(k.style), put = (p: Partial<Layout>) => setT((x) => ({ ...x, layout: { ...x.layout, ...p } })), word = (p: Partial<CorTemplate['preset']>) => setT((x) => ({ ...x, preset: { ...x.preset, ...p } }))
   const shown = useDeferredValue(t)
   const html = useMemo(() => corLetterHtml({
     status: 'issued', no: sampleNo(cs.settings, 'out'), letterDate: todayTehran(), toHonor: 'جناب آقای مهندس', toName: 'نام گیرنده', toTitle: 'مدیر محترم پروژه', toOrg: 'شرکت نمونه', fromName: 'نام امضاکننده', fromTitle: 'سمت امضاکننده',
@@ -33,14 +33,15 @@ export function TemplateEditor({ template, onClose }: { template: CorTemplate; o
         <div className="cor-form">
           <div className="fn-form-grid">
             <div className="im-field"><label htmlFor="te-n">نام الگو</label><input id="te-n" value={t.name} placeholder="مثلاً نامه به پیمانکار" onChange={(e) => setT({ ...t, name: e.target.value })} /></div>
-            <div className="im-field"><label htmlFor="te-s">سبک سربرگ</label><select id="te-s" value={k.style} onChange={(e) => put({ style: e.target.value as Layout['style'] })}><option value="modern">مدرن</option><option value="classic">اداری کلاسیک (نشان در وسط)</option></select></div>
+            <div className="im-field"><label htmlFor="te-s">سبک سربرگ</label><select id="te-s" value={k.style} onChange={(e) => put(styleLook(e.target.value as Layout['style'], k))}>{Object.entries(STYLE_FA).map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>
           </div>
           <fieldset className="cor-set"><legend>سربرگ و پایین نامه</legend>
-            <div className="fn-form-grid">{text('company', 'نام شرکت')}{text('unit', 'واحد یا خط دوم', 'نام پروژه')}{text('basmala', 'بالای نامه')}
+            <div className="fn-form-grid">{!drawn && text('company', 'نام شرکت')}{!drawn && text('unit', 'واحد یا خط دوم', 'نام پروژه')}{text('basmala', 'بالای نامه')}
               <div className="im-field"><label htmlFor="te-f">اندازهٔ متن</label><select id="te-f" value={k.fontSize} onChange={(e) => put({ fontSize: Number(e.target.value) })}>{[10, 11, 12, 13].map((n) => <option key={n} value={n}>{n.toLocaleString('fa-IR')}</option>)}</select></div></div>
-            {text('address', 'نشانی پایین نامه')}
+            {text('address', 'نشانی پایین نامه', drawn ? 'اختیاری؛ زیر شعار پایین صفحه' : undefined)}
+            {drawn && <p className="im-helper" style={{ margin: 0 }}>نام شرکت، نشان و شعار در خود طرح است. خروجی Word طرح تمام‌صفحه را نمی‌پذیرد و با سربرگ مدرن ساخته می‌شود.</p>}
             <div className="im-field"><label>رنگ</label><div className="cor-colors">{COLORS.map((c) => <button key={c} type="button" aria-label={`رنگ ${c}`} aria-pressed={k.accent === c} style={{ background: c }} onClick={() => put({ accent: c })} />)}<input type="color" value={k.accent} aria-label="رنگ دلخواه" onChange={(e) => put({ accent: e.target.value })} /></div></div>
-            <div className="im-field"><label>نشان شرکت</label><div className="cor-row"><label className="im-btn im-btn-sm">انتخاب تصویر<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) logoOf(f).then((logo) => { setErr(''); put({ logo }) }, () => setErr('این تصویر خوانده نشد.')) }} /></label>{k.logo && <button type="button" className="im-btn im-btn-ghost im-btn-sm" onClick={() => put({ logo: DEFAULT_LAYOUT.logo })}>نشان پیش‌فرض</button>}{err && <span className="im-err">{err}</span>}</div></div>
+            {!drawn && <div className="im-field"><label>نشان شرکت</label><div className="cor-row"><label className="im-btn im-btn-sm">انتخاب تصویر<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) logoOf(f).then((logo) => { setErr(''); put({ logo }) }, () => setErr('این تصویر خوانده نشد.')) }} /></label>{k.logo && <button type="button" className="im-btn im-btn-ghost im-btn-sm" onClick={() => put({ logo: DEFAULT_LAYOUT.logo })}>نشان پیش‌فرض</button>}{err && <span className="im-err">{err}</span>}</div></div>}
             <div className="cor-checks"><label><input type="checkbox" checked={k.qr} onChange={(e) => put({ qr: e.target.checked })} /> کد QR</label>{k.style === 'modern' && <label><input type="checkbox" checked={k.band} onChange={(e) => put({ band: e.target.checked })} /> نوار کناری</label>}</div>
             {k.style === 'modern' && k.band && text('bandText', 'متن نوار کناری')}
           </fieldset>

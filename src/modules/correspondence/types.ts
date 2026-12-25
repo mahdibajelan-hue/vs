@@ -25,7 +25,8 @@ export interface CorSettings { pattern: string; digits: number; outMark: string;
 
 /** the look of a letter's paper */
 export interface Layout {
-  style: 'modern' | 'classic'
+  /** «iran» and «industrial»: the company's own drawn letterheads over the whole sheet; the name, the logo and the labels are in the picture */
+  style: 'modern' | 'classic' | 'iran' | 'industrial'
   company: string; unit: string; address: string; logo: string
   accent: string; basmala: string; opening: string; closing: string
   band: boolean; bandText: string; qr: boolean; fontSize: number

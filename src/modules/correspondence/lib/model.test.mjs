@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { answered, contacts, inFolder, isShown, missing, recipientLines, isStepLetter, sampleNo, search, signersOf, sourceFa, thread, toLayout, waitsReply } from './model.ts'
+import { answered, contacts, inFolder, isShown, missing, recipientLines, isStepLetter, sampleNo, search, signersOf, sourceFa, thread, toLayout, waitsReply, styleLook, isDrawn, DEFAULT_LAYOUT } from './model.ts'
 
 const L = (o) => ({ id: 'a', projectId: 'p', dir: 'out', status: 'issued', no: '1405/خ/0001', toHonor: '', toName: '', toTitle: '', toOrg: '', fromName: '', fromTitle: '', fromOrg: '', subject: '', theirNo: '', coverNo: '', replyBy: null, replyTo: null, follows: null, sourceModule: null, createdAt: '2026-01-01', issuedAt: null, ...o })
 
@@ -37,4 +37,9 @@ assert.equal(d.accent, '#262a60'); assert.equal(d.logo, ''); assert.equal(d.font
 // where a letter came from, and which of them get their paper after the step
 assert.equal(sourceFa(null), ''); assert.equal(sourceFa('mtl_letter'), 'کنترل متریال'); assert.match(sourceFa('dd_pack'), /^طراحی تفصیلی، نظرخواهی/); assert.match(sourceFa('bd_letter'), /^طراحی پایه، بررسی/)
 assert.deepEqual(['bd_pack', 'dd_remind', 'bd_release', 'bd_letter', 'mtl_letter', null].map(isStepLetter), [true, true, true, false, false, false])
+// the company's drawn letterheads: their own colour and text size, back again with the plain ones; a second drawn one keeps what was set
+const iran = { ...DEFAULT_LAYOUT, ...styleLook('iran', DEFAULT_LAYOUT) }
+assert.equal(toLayout(iran).style, 'iran'); assert.equal(toLayout({ style: 'toString' }).style, 'modern'); assert.deepEqual([iran.fontSize, iran.address, isDrawn('classic')], [13, '', false])
+assert.equal({ ...iran, fontSize: 12, ...styleLook('industrial', { ...iran, fontSize: 12 }) }.fontSize, 12)
+assert.deepEqual({ ...iran, ...styleLook('modern', iran) }, DEFAULT_LAYOUT); assert.deepEqual(styleLook('classic', DEFAULT_LAYOUT), { style: 'classic' })
 console.log('correspondence model ok')

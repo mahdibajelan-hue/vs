@@ -22,12 +22,20 @@ export const DEFAULT_LAYOUT: Layout = {
   style: 'modern', company: 'شرکت مهندسی و توسعه گاز ایران', unit: '', address: 'تهران، خیابان طالقانی، چهارراه مفتح، ساختمان شهید صادق‌زاده، شماره ۲۰۰ • تلفن ۸۱۳۱۰ • nigceng.ir', logo: '',
   accent: '#262a60', basmala: 'باسمه تعالی', opening: 'با سلام و احترام', closing: 'با تشکر و احترام', band: true, bandText: 'Iranian Gas Engineering & Development Co.', qr: true, fontSize: 11,
 }
+export const STYLE_FA: Record<Layout['style'], string> = { modern: 'مدرن', classic: 'اداری کلاسیک (نشان در وسط)', iran: 'سربرگ اداری فرین (طرح تمام‌صفحه)', industrial: 'سربرگ مدرن و صنعتی فرین (طرح تمام‌صفحه)' }
+export const isDrawn = (s: Layout['style']): s is 'iran' | 'industrial' => s === 'iran' || s === 'industrial'
+/** what changes with the letterhead: a drawn one has its own colour, larger text and no address */
+export const styleLook = (style: Layout['style'], k: Layout): Partial<Layout> => {
+  const d = DEFAULT_LAYOUT, was = isDrawn(k.style)
+  if (isDrawn(style)) return { style, accent: style === 'iran' ? '#172b4d' : '#17365f', ...(was ? {} : { fontSize: 13, address: '' }) }
+  return !was ? { style } : { style, accent: d.accent, fontSize: d.fontSize, address: k.address || d.address }
+}
 /** A stored look may be older than the fields the app knows, or damaged: everything unknown falls back. */
 export function toLayout(x: unknown): Layout {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, d = DEFAULT_LAYOUT
   const s = (k: keyof Layout) => (typeof o[k] === 'string' ? (o[k] as string) : (d[k] as string)), b = (k: keyof Layout) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (d[k] as boolean))
   return {
-    style: o.style === 'classic' ? 'classic' : 'modern', company: s('company'), unit: s('unit'), address: s('address'), logo: /^data:image\/(png|jpeg|webp);base64,/.test(s('logo')) ? s('logo') : '',
+    style: Object.hasOwn(STYLE_FA, String(o.style)) ? (o.style as Layout['style']) : 'modern', company: s('company'), unit: s('unit'), address: s('address'), logo: /^data:image\/(png|jpeg|webp);base64,/.test(s('logo')) ? s('logo') : '',
     accent: /^#[0-9a-f]{6}$/i.test(s('accent')) ? s('accent') : d.accent, basmala: s('basmala'), opening: s('opening'), closing: s('closing'), band: b('band'), bandText: s('bandText'), qr: b('qr'),
     fontSize: Math.min(14, Math.max(9, Number(o.fontSize) || d.fontSize)),
   }

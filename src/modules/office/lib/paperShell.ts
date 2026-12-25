@@ -5,7 +5,7 @@ import { LH_CSS, bandHtml } from './letterhead'
  * continue with their header and rows are never split. The same paper is printed, saved for Word, or made into a PDF
  * file. Used by the minutes and by the letters of material control.
  */
-export interface PaperParts { title: string; header: string; body: string; footer: string; /** rules of this paper only */ css?: string; /** the words down the edge band, when not the company's own */ band?: string; /** «pdf»: flat parts that paperPdfBlob lays out page by page */ mode?: 'print' | 'word' | 'pdf' }
+export interface PaperParts { title: string; header: string; body: string; footer: string; /** rules of this paper only */ css?: string; /** the words down the edge band, when not the company's own */ band?: string; /** a letterhead drawn over the whole sheet, repeated on every page: the address of its A4 image, the height its head and foot take (mm) and what is written over it at the foot */ art?: { src: string; head: number; foot: number; /** where the screen may part it, above any mark in its middle */ split: number; note?: string }; /** «pdf»: flat parts that paperPdfBlob lays out page by page */ mode?: 'print' | 'word' | 'pdf' }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const fa = (s: unknown) => String(s ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
@@ -43,8 +43,17 @@ const PAPER_CSS = `
   .draft { position: fixed; inset: 42% 13mm auto 0; text-align: center; font-size: 64pt; color: rgba(220, 38, 38, .07); transform: rotate(-24deg); font-weight: 900; pointer-events: none; }
   @media screen { body { background: #e9ebf3; } table.page { max-width: 210mm; margin: 6mm auto; background: #fff; box-shadow: 0 8px 30px rgba(20, 24, 60, .18); } .lh-band { position: absolute; } body { position: relative; } }`
 
+/** Rules of a paper on a full-sheet art. In print the art is one fixed picture that every page repeats; on the screen, where a long letter is one long sheet, its head stands at the top and its foot at the bottom. */
+const artCss = (a: NonNullable<PaperParts['art']>) => `
+  .lh-band { display: none; } .wrap { margin-right: 0; padding: 0 22mm; } .hd, .ft { position: relative; padding: 0 !important; } .hd { height: ${a.head}mm; } .ft { height: ${a.foot}mm; }
+  .art-full, .art-top, .art-bot { position: absolute; left: 0; width: 210mm; z-index: -1; } .art-full { position: fixed; top: 0; height: 297mm; display: block; }
+  .art-top { top: 0; height: ${a.split}mm; background: url("${a.src}") top / 210mm 297mm no-repeat; } .art-bot { bottom: 0; height: ${297 - a.split}mm; background: url("${a.src}") bottom / 210mm 297mm no-repeat; }
+  .art-note { position: absolute; bottom: 1.6mm; left: 14mm; right: 14mm; text-align: center; font-size: 6.8pt; line-height: 1.5; color: #fff; }
+  @media print { .art-top, .art-bot, .ft .art-note { display: none; } .art-fixed { position: fixed; } }
+  @media screen { .art-full, .art-fixed { display: none; } body { background: #e9edf2; } table.page { position: relative; z-index: 0; width: 210mm; max-width: none; height: 297mm; } table.page > tbody > tr > td { vertical-align: top; } ${[800, 740, 680, 620, 560, 500, 440, 380, 340].map((w) => `@media (max-width: ${w + 20}px) { body { zoom: ${((w - 40) / 794).toFixed(2)}; } }`).join(' ')} }`
+
 export function paperShell(p: PaperParts): string {
-  const css = `${LH_CSS}${PAPER_CSS}${p.css ?? ''}`
+  const css = `${LH_CSS}${PAPER_CSS}${p.art ? artCss(p.art) : ''}${p.css ?? ''}`, note = p.art?.note ? `<div class="art-note">${esc(p.art.note)}</div>` : ''
   if (p.mode === 'word') {
     // Word has no repeating header/footer or fixed band for HTML: the letterhead at the top, the footer at the end
     return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${esc(p.title)}</title>
@@ -56,11 +65,12 @@ export function paperShell(p: PaperParts): string {
     return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${esc(p.title)}</title><style>${css}
   body { background: #fff !important; width: 794px; } .draft { display: none; }
   #pg-hd { padding-top: 11mm; } #pg-ft { padding-bottom: 8mm; } #pg-bd { padding-top: .5mm; padding-bottom: 1mm; }
+  ${p.art ? '#pg-hd, #pg-ft { padding-top: 0; padding-bottom: 0; } body { zoom: 1 !important; }' : ''}
   #pg-band { position: relative; width: 794px; height: 1123px; } #pg-band .lh-band { position: absolute; }</style></head>
-<body><div id="pg-hd" class="wrap">${p.header}</div><div id="pg-bd" class="wrap">${p.body}</div><div id="pg-ft" class="wrap">${p.footer}</div><div id="pg-band">${bandHtml(p.band)}</div></body></html>`
+<body><div id="pg-hd" class="wrap${p.art ? ' hd' : ''}">${p.header}</div><div id="pg-bd" class="wrap">${p.body}</div><div id="pg-ft" class="wrap${p.art ? ' ft' : ''}">${p.footer}${note}</div>${p.art ? `<img id="pg-art" src="${esc(p.art.src)}" alt="" style="display:none">` : `<div id="pg-band">${bandHtml(p.band)}</div>`}</body></html>`
   }
   return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${esc(p.title)}</title><style>${css}</style></head>
-<body>${bandHtml(p.band)}<table class="page"><thead><tr><td><div class="wrap hd">${p.header}</div></td></tr></thead><tfoot><tr><td><div class="wrap ft">${p.footer}</div></td></tr></tfoot><tbody><tr><td><div class="wrap">${p.body}</div></td></tr></tbody></table></body></html>`
+<body>${p.art ? `<img class="art-full" src="${esc(p.art.src)}" alt="">${note.replace('art-note', 'art-note art-fixed')}` : bandHtml(p.band)}<table class="page"><thead><tr><td><div class="wrap hd">${p.art ? '<div class="art-top"></div>' : ''}${p.header}</div></td></tr></thead><tfoot><tr><td><div class="wrap ft">${p.art ? '<div class="art-bot"></div>' : ''}${p.footer}${note}</div></td></tr></tfoot><tbody><tr><td><div class="wrap">${p.body}</div></td></tr></tbody></table></body></html>`
 }
 
 /** a .doc file that Word opens with the same layout */
@@ -94,12 +104,15 @@ export async function paperPdfBlob(html: string, about: { title: string; subject
     await Promise.all(Array.from(doc.images).map((im) => (im.complete ? null : new Promise((r) => { im.onload = r; im.onerror = r }))))
     frame.style.height = `${Math.max(1123, doc.body.scrollHeight)}px`
     await new Promise((r) => setTimeout(r, 150))
-    const hd = doc.getElementById('pg-hd')!, bd = doc.getElementById('pg-bd')!, ft = doc.getElementById('pg-ft')!, band = doc.getElementById('pg-band')!
+    const hd = doc.getElementById('pg-hd')!, bd = doc.getElementById('pg-bd')!, ft = doc.getElementById('pg-ft')!, band = doc.getElementById('pg-band'), art = doc.getElementById('pg-art') as HTMLImageElement | null
+    // a full-sheet art lies under everything, as one picture the file keeps once: what is written over it is drawn on nothing, not on white
+    if (art && !art.naturalWidth) throw new Error('تصویر سربرگ بارگذاری نشد؛ دوباره تلاش کنید.')
+    const over = art ? null : '#ffffff', form = art ? 'PNG' : 'JPEG', draw = (c: HTMLCanvasElement) => (art ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.92))
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
     const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight()
     const mm = pw / 794 // millimetres per CSS pixel of the 794px-wide frame
     const hdH = hd.offsetHeight * mm, ftH = ft.offsetHeight * mm
-    const bodyTop = hdH + 1.5, bodyBottom = ph - ftH - 2
+    const bodyTop = hdH + (art ? 0 : 1.5), bodyBottom = ph - ftH - (art ? 0 : 2)
     const availBase = (bodyBottom - bodyTop) / mm // body pixels a page can hold
 
     // where the body may be cut, and where it may not
@@ -141,31 +154,32 @@ export async function paperPdfBlob(html: string, about: { title: string; subject
     }
 
     const shot = (el: HTMLElement, bg: string | null) => html2canvas(el, { scale: 2, backgroundColor: bg, useCORS: true, windowWidth: 794 })
-    const [hdC, bdC, bandC] = await Promise.all([shot(hd, '#ffffff'), shot(bd, '#ffffff'), shot(band, null)])
+    const [hdC, bdC, bandC] = await Promise.all([shot(hd, over), shot(bd, over), band ? shot(band, null) : null])
     const k = bdC.width / bd.offsetWidth
     const slice = (y0: number, y1: number) => {
       const c = document.createElement('canvas')
       c.width = bdC.width; c.height = Math.max(1, Math.round((y1 - y0) * k))
       const g = c.getContext('2d')!
-      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
+      if (!art) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height) }
       g.drawImage(bdC, 0, Math.round(y0 * k), c.width, c.height, 0, 0, c.width, c.height)
-      return c.toDataURL('image/jpeg', 0.92)
+      return draw(c)
     }
-    const hdImg = hdC.toDataURL('image/jpeg', 0.92), bandImg = bandC.toDataURL('image/png')
+    const hdImg = draw(hdC), bandImg = bandC?.toDataURL('image/png')
     const note = ft.querySelector<HTMLElement>('.lh-foot div > span:last-child')
     const noteText = note?.textContent ?? ''
     const bw = bd.offsetWidth * mm
     for (let i = 0; i < pages.length; i++) {
       const p = pages[i]
       if (i) pdf.addPage()
-      pdf.addImage(hdImg, 'JPEG', 0, 0, hd.offsetWidth * mm, hdH)
+      if (art) pdf.addImage(art, 'JPEG', 0, 0, pw, ph, 'letterhead')
+      pdf.addImage(hdImg, form, 0, 0, hd.offsetWidth * mm, hdH)
       let y = bodyTop
-      if (p.head) { const h = (p.head.hb - p.head.ht) * mm; pdf.addImage(slice(p.head.ht, p.head.hb), 'JPEG', 0, y, bw, h); y += h }
-      pdf.addImage(slice(p.y0, p.y1), 'JPEG', 0, y, bw, (p.y1 - p.y0) * mm)
-      if (note) note.textContent = `${noteText}${pages.length > 1 ? ` • صفحهٔ ${fa(i + 1)} از ${fa(pages.length)}` : ''}`
-      const ftC = await shot(ft, '#ffffff')
-      pdf.addImage(ftC.toDataURL('image/jpeg', 0.92), 'JPEG', 0, ph - ftH, ft.offsetWidth * mm, ftH)
-      pdf.addImage(bandImg, 'PNG', 0, 0, pw, ph)
+      if (p.head) { const h = (p.head.hb - p.head.ht) * mm; pdf.addImage(slice(p.head.ht, p.head.hb), form, 0, y, bw, h); y += h }
+      pdf.addImage(slice(p.y0, p.y1), form, 0, y, bw, (p.y1 - p.y0) * mm)
+      if (note) note.textContent = [noteText, pages.length > 1 ? `صفحهٔ ${fa(i + 1)} از ${fa(pages.length)}` : ''].filter(Boolean).join(' • ')
+      const ftC = await shot(ft, over)
+      pdf.addImage(draw(ftC), form, 0, ph - ftH, ft.offsetWidth * mm, ftH)
+      if (bandImg) pdf.addImage(bandImg, 'PNG', 0, 0, pw, ph)
     }
     pdf.setProperties({ ...about, creator: 'Farin' })
     return pdf.output('blob')

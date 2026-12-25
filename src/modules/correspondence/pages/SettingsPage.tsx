@@ -4,7 +4,7 @@ import { ModalPortal } from '../../../components/common/ModalPortal'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { Chip, Section, faDigits } from '../../finance/components/fn'
 import { ALL, useCorStore } from '../store/useCorStore'
-import { DEFAULT_LAYOUT, sampleNo } from '../lib/model'
+import { DEFAULT_LAYOUT, STYLE_FA, sampleNo } from '../lib/model'
 import type { CorPerson, CorTemplate } from '../types'
 import { PeoplePick, useProjectPeople } from '../components/PeoplePick'
 import { TemplateEditor } from '../components/TemplateEditor'
@@ -26,7 +26,7 @@ export function SettingsPage({ projectId }: { projectId: string }) {
       </Section>}
       <Section title="الگوهای نامه" hint="سربرگ، رنگ، متن آغاز و پایان و رونوشت ثابت. نامه‌های صادرشده با تغییر الگو عوض نمی‌شوند." action={<button className="im-btn im-btn-primary im-btn-sm" onClick={() => setTpl('new')}><Plus size={13} /> الگوی جدید</button>}>
         {!cs.templates.length ? <p className="im-helper">الگویی ساخته نشده است؛ نامه‌ها با سربرگ پیش‌فرض شرکت صادر می‌شوند.</p> : <ul className="cor-people">{cs.templates.map((t) => <li key={t.id}>
-          <span className="cor-row"><i className="cor-dot" style={{ background: t.layout.accent }} /><span><b>{t.name}</b><small>{t.layout.style === 'classic' ? 'اداری کلاسیک' : 'مدرن'}</small></span></span>
+          <span className="cor-row"><i className="cor-dot" style={{ background: t.layout.accent }} /><span><b>{t.name}</b><small>{STYLE_FA[t.layout.style]}</small></span></span>
           <span className="cor-chips">{t.isDefault && <Chip tone="good">پیش‌فرض</Chip>}</span>
           <span className="cor-row"><button className="im-btn im-btn-ghost im-btn-sm" aria-label="ویرایش" onClick={() => setTpl(t)}><Pencil size={13} /></button><button className="im-btn im-btn-ghost im-btn-sm" aria-label="حذف" onClick={() => { if (window.confirm(`الگوی «${t.name}» حذف شود؟`)) void cs.removeTemplate(t.id) }}><Trash2 size={13} /></button></span>
         </li>)}</ul>}
