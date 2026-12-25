@@ -4,7 +4,7 @@ import { Chip, faDigits, fmtD } from '../../finance/components/fn'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { todayTehran } from '../../../lib/today'
 import { ALL, useCorStore, type Opened } from '../store/useCorStore'
-import { STATUS_FA, answered, inFolder, isShown, party, search, waitsReply, type Folder } from '../lib/model'
+import { GENERAL, GENERAL_FA, STATUS_FA, answered, inFolder, isShown, party, search, waitsReply, type Folder } from '../lib/model'
 import type { CorLetter, LetterDraft, LetterText } from '../types'
 import { LetterEditor } from '../components/LetterEditor'
 import { IncomingForm } from '../components/IncomingForm'
@@ -20,7 +20,7 @@ export function LettersPage({ projectId, openId, setOpenId }: { projectId: strin
   const x = useMemo(() => ({ mine: new Set(cs.work.map((w) => w.letterId)), done: answered(letters) }), [cs.work, letters])
   const list = useMemo(() => search(letters.filter((l) => inFolder(l, folder, x)), q), [letters, folder, x, q])
   const count = (f: Folder) => letters.filter((l) => inFolder(l, f, x)).length
-  const nameOf = (id: string) => projects.find((p) => p.id === id)?.officialName ?? ''
+  const nameOf = (id: string) => id === GENERAL ? GENERAL_FA : projects.find((p) => p.id === id)?.officialName ?? ''
   const cur = cs.letters.find((l) => l.id === openId) ?? null, today = todayTehran(), write = projectId !== ALL && cs.can(projectId, 'write')
   useEffect(() => setShown(STEP), [folder, q])
   useEffect(() => { if (openId && !cur && !form) setOpenId(null) }, [openId, cur, form, setOpenId])
@@ -35,8 +35,8 @@ export function LettersPage({ projectId, openId, setOpenId }: { projectId: strin
         <label className="cor-search"><Search size={15} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="شماره، موضوع، گیرنده یا فرستنده" aria-label="جست‌وجوی نامه" /></label>
         {write && <span className="cor-row"><button className="im-btn" onClick={() => setForm({ kind: 'in', projectId, letter: null, text: null })}><ArrowDownLeft size={14} /> ثبت وارده</button><button className="im-btn im-btn-primary" onClick={() => setForm({ kind: 'out', projectId, letter: null, text: null })}><PenLine size={14} /> نامهٔ جدید</button></span>}
       </div>
-      {!signers && cs.can(projectId, 'write') && <p className="cor-note is-warn">برای این پروژه هنوز امضاکنندهٔ مجاز تعیین نشده است و نامه‌ای صادر نمی‌شود. مدیر سامانه در «تنظیمات ← افراد مجاز» امضاکننده را مشخص کند.</p>}
-      {projectId === ALL && letters.length > 0 && projects.some((p) => cs.can(p.id, 'write')) && <p className="im-helper" style={{ margin: 0 }}>برای نوشتن یا ثبت نامه، پروژه را از بالای صفحه انتخاب کنید.</p>}
+      {!signers && cs.can(projectId, 'write') && <p className="cor-note is-warn">{projectId === GENERAL ? 'برای نامه‌های دفتر' : 'برای این پروژه'} هنوز امضاکنندهٔ مجاز تعیین نشده است و نامه‌ای صادر نمی‌شود. مدیر سامانه در «تنظیمات ← افراد مجاز» امضاکننده را مشخص کند.</p>}
+      {projectId === ALL && letters.length > 0 && projects.some((p) => cs.can(p.id, 'write')) && <p className="im-helper" style={{ margin: 0 }}>برای نوشتن یا ثبت نامه، پروژه{cs.can(GENERAL, 'write') && ` یا «${GENERAL_FA}»`} را از بالای صفحه انتخاب کنید.</p>}
       {list.length === 0 ? <div className="im-card im-empty"><Inbox size={26} aria-hidden /><p>{q ? 'نامه‌ای با این مشخصات پیدا نشد.' : folder === 'mine' ? 'نامه‌ای منتظر شما نیست.' : 'هنوز نامه‌ای اینجا نیست.'}</p></div>
         : <ul className="cor-list im-card">{list.slice(0, shown).map((l) => { const late = waitsReply(l, x.done) && l.replyBy! < today; return (
           <li key={l.id}><button type="button" onClick={() => setOpenId(l.id)} className={l.status === 'void' ? 'is-void' : ''}>

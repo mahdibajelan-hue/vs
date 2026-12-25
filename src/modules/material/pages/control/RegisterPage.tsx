@@ -1,3 +1,4 @@
+import { LetterNo } from '../../../correspondence/components/LetterField'
 import { useMemo, useState } from 'react'
 import { Download, FilePlus2, Mail, Trash2 } from 'lucide-react'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
@@ -58,7 +59,7 @@ export function RegisterPage({ projectId, model: m, rows }: { projectId: string;
   ]
   const letterCols: Col<MtlLetter>[] = [
     { key: 'k', label: 'نوع', render: (l) => LETTER_KIND_FA[l.kind], sort: (l) => l.kind },
-    { key: 'n', label: 'شماره', render: (l) => <b>{l.letterNo || '—'}</b>, sort: (l) => l.letterNo },
+    { key: 'n', label: 'شماره', render: (l) => <b>{l.letterNo ? <LetterNo projectId={projectId} no={l.letterNo} /> : '—'}</b>, sort: (l) => l.letterNo },
     { key: 'd', label: 'تاریخ', render: (l) => fmtD(l.letterDate), sort: (l) => l.letterDate ?? '' },
     { key: 's', label: 'موضوع', render: (l) => <>{l.subject}<span className="sub">{[l.items.length ? `${fa(l.items.length)} قلم` : '', l.recipient].filter(Boolean).join(' · ')}</span></> },
     { key: 'f', label: 'فایل‌ها', render: (l) => <span style={{ display: 'grid', gap: 2, justifyItems: 'start' }}>{l.filePath && <button className="mt-linkbtn" onClick={() => void openDoc(l.filePath!)}>نامهٔ صادرشده (PDF)</button>}{l.attachments.map((f) => <button key={f.path} className="mt-linkbtn" onClick={() => void openDoc(f.path)}>{f.name}</button>)}</span> },
@@ -107,7 +108,7 @@ function PriceForm({ projectId, row, onClose }: { projectId: string; row: Regist
   const submit = useMaterialControlStore((s) => s.submitQuote)
   const [files, setFiles] = useState<DocFile[]>([])
   return <FormModal title="قیمت پیمانکار برای خرید جدید" subtitle={`${row.material.description} · ${fa(row.qty, 2)} ${row.material.unit}`} submitLabel="ثبت و ارسال برای کارفرما" onClose={onClose}
-    fields={[{ key: 'price', label: `قیمت واحد (ریال برای هر ${row.material.unit || 'واحد'})`, kind: 'money', required: true }, { key: 'supplier', label: 'فروشنده', kind: 'text' }, { key: 'letter', label: 'شمارهٔ نامهٔ پیمانکار', kind: 'text' }, { key: 'note', label: 'توضیح (زمان تحویل، اعتبار قیمت، …)', kind: 'area', span: 2 }]}
+    fields={[{ key: 'price', label: `قیمت واحد (ریال برای هر ${row.material.unit || 'واحد'})`, kind: 'money', required: true }, { key: 'supplier', label: 'فروشنده', kind: 'text' }, { key: 'letter', label: 'شمارهٔ نامهٔ پیمانکار', kind: 'letter', letters: { project: projectId, dir: 'in' } }, { key: 'note', label: 'توضیح (زمان تحویل، اعتبار قیمت، …)', kind: 'area', span: 2 }]}
     initial={{ price: 0, supplier: '', letter: '', note: '' }}
     preview={(v) => <span>مبلغ کل: <b>{fa(row.qty * Number(v.price || 0))} ریال</b></span>}
     extra={<div className="im-field"><label>استعلام یا پیش‌فاکتور</label><DocFiles projectId={projectId} files={files} onChange={setFiles} single /></div>}
@@ -119,7 +120,7 @@ function RecordForm({ projectId, row, today, onClose }: { projectId: string; row
   const save = useMaterialControlStore((s) => s.saveLetter)
   const [files, setFiles] = useState<DocFile[]>([])
   return <FormModal title="ثبت نامه یا سند" subtitle={row ? `دربارهٔ ${row.material.description}` : 'نامهٔ دریافتی، صورت‌جلسه، استعلام یا هر سند دیگر'} onClose={onClose}
-    fields={[{ key: 'no', label: 'شمارهٔ نامه یا سند', kind: 'text', required: true }, { key: 'date', label: 'تاریخ', kind: 'date' }, { key: 'subject', label: 'موضوع', kind: 'text', required: true, span: 2 }, { key: 'party', label: 'فرستنده یا گیرنده', kind: 'text', span: 2 }]}
+    fields={[{ key: 'no', label: 'شمارهٔ نامه یا سند', kind: 'letter', letters: { project: projectId, date: 'date' }, required: true }, { key: 'date', label: 'تاریخ', kind: 'date' }, { key: 'subject', label: 'موضوع', kind: 'text', required: true, span: 2 }, { key: 'party', label: 'فرستنده یا گیرنده', kind: 'text', span: 2 }]}
     initial={{ no: '', date: today, subject: '', party: '' }}
     extra={<div className="im-field"><label>فایل‌ها</label><DocFiles projectId={projectId} files={files} onChange={setFiles} /></div>}
     onSubmit={async (v) => !!(await save(projectId, null, { kind: 'record', letterNo: String(v.no), letterDate: (v.date as string) || null, recipient: String(v.party ?? ''), cc: '', subject: String(v.subject), body: '', terms: '', signerName: '', signerTitle: '', replyBy: null, withPrices: true, items: row ? [letterItem(row)] : [], attachments: files }))} />

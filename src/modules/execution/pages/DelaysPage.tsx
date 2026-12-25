@@ -1,3 +1,4 @@
+import { LetterField, LetterNo } from '../../correspondence/components/LetterField'
 import { useMemo, useState } from 'react'
 import { jalaliFileDate } from '../../../lib/jalali'
 import { Download } from 'lucide-react'
@@ -59,7 +60,7 @@ export function DelaysPage({ projectId }: { projectId: string }) {
         <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}>
           <table className="ex-lines"><thead><tr><th>تاریخ</th><th>گزارش / جبهه</th><th>عامل و شرح</th><th className="num">ساعت</th><th>مسئولیت</th><th>اخطار کتبی</th><th /></tr></thead>
             <tbody>{shown.length === 0 ? <tr><td colSpan={7} className="fn-empty">موردی نیست.</td></tr> : shown.map((r) => (
-              <DelayLine key={r.id} r={r} concurrent={d.concurrentDates.includes(r.date)} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} canAssess={canAssess} canNotice={canNotice} />
+              <DelayLine key={r.id} projectId={projectId} r={r} concurrent={d.concurrentDates.includes(r.date)} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} canAssess={canAssess} canNotice={canNotice} />
             ))}</tbody></table>
         </div>
       </Section>
@@ -68,7 +69,7 @@ export function DelaysPage({ projectId }: { projectId: string }) {
   )
 }
 
-function DelayLine({ r, concurrent, open, onToggle, canAssess, canNotice }: { r: DelayRow; concurrent: boolean; open: boolean; onToggle: () => void; canAssess: boolean; canNotice: boolean }) {
+function DelayLine({ projectId, r, concurrent, open, onToggle, canAssess, canNotice }: { projectId: string; r: DelayRow; concurrent: boolean; open: boolean; onToggle: () => void; canAssess: boolean; canNotice: boolean }) {
   const ex = useExecutionStore()
   const [resp, setResp] = useState<Exclude<Responsibility, ''>>((r.responsibility || 'employer') as Exclude<Responsibility, ''>)
   const [crit, setCrit] = useState(r.critical)
@@ -85,7 +86,7 @@ function DelayLine({ r, concurrent, open, onToggle, canAssess, canNotice }: { r:
         <td><b>{STOPPAGE_CATEGORY_FA[r.category]}</b><span className="sub" style={{ display: 'block' }}>{r.stoppage.description}</span></td>
         <td className="num">{fa(r.hours, 1)}</td>
         <td><Chip tone={RESP_TONE[r.responsibility]}>{RESPONSIBILITY_FA[r.responsibility]}</Chip>{r.critical && <Chip tone="bad">مسیر بحرانی</Chip>}{concurrent && r.critical && <Chip tone="warn">همزمان</Chip>}{r.stoppage.assessNote && <span className="sub" style={{ display: 'block' }}>{r.stoppage.assessNote}</span>}</td>
-        <td><Chip tone={nc.tone}>{nc.label}</Chip>{r.noticeDate ? <span className="sub" style={{ display: 'block' }}>{fmtD(r.noticeDate)}{r.stoppage.noticeRef ? ` · ${r.stoppage.noticeRef}` : ''}</span> : r.noticeDaysLeft != null && <span className="sub" style={{ display: 'block' }}>{r.noticeDaysLeft >= 0 ? `${fa(r.noticeDaysLeft)} روز تا پایان مهلت` : `${fa(-r.noticeDaysLeft)} روز از مهلت گذشته`}</span>}</td>
+        <td><Chip tone={nc.tone}>{nc.label}</Chip>{r.noticeDate ? <span className="sub" style={{ display: 'block' }}>{fmtD(r.noticeDate)}{r.stoppage.noticeRef && <> · <LetterNo projectId={projectId} no={r.stoppage.noticeRef} /></>}</span> : r.noticeDaysLeft != null && <span className="sub" style={{ display: 'block' }}>{r.noticeDaysLeft >= 0 ? `${fa(r.noticeDaysLeft)} روز تا پایان مهلت` : `${fa(-r.noticeDaysLeft)} روز از مهلت گذشته`}</span>}</td>
         <td>{(canAssess || canNotice) && <button className="im-btn im-btn-sm" onClick={onToggle}>{open ? 'بستن' : 'ثبت'}</button>}</td>
       </tr>
       {open && (
@@ -99,7 +100,7 @@ function DelayLine({ r, concurrent, open, onToggle, canAssess, canNotice }: { r:
             </>}
             {canNotice && <>
               <label>تاریخ اخطار<JalaliDateInput value={nd} onChange={setNd} /></label>
-              <label>شمارهٔ نامه<input value={ref} onChange={(e) => setRef(e.target.value)} dir="auto" /></label>
+              <label>شمارهٔ نامه<LetterField projectId={projectId} value={ref} onChange={(no, date) => { setRef(no); if (date) setNd(date) }} /></label>
               <span><button className="im-btn im-btn-sm" disabled={busy || !nd} onClick={async () => { setBusy(true); await ex.noticeStoppage(r.id, nd, ref); setBusy(false) }}>ثبت اخطار</button></span>
             </>}
           </div>

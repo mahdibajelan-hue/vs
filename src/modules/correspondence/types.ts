@@ -11,7 +11,7 @@ export interface CorLetter {
   subject: string; signerId: string | null; secret: boolean; urgent: boolean
   replyBy: string | null; replyTo: string | null; follows: string | null
   theirNo: string; theirDate: string | null; coverNo: string; coverDate: string | null
-  fileBucket: string; filePath: string | null; sourceModule: string | null
+  fileBucket: string; filePath: string | null; sourceModule: string | null; sourceId: string | null
   returnNote: string; voidReason: string; createdBy: string | null; createdAt: string; issuedAt: string | null
 }
 /** what only an opened letter needs */
