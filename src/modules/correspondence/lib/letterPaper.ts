@@ -23,7 +23,7 @@ function bodyHtml(text: string): string {
 }
 
 /** A letter on the letterhead of its template: number, date and attachment beside the QR code, the recipient with their courtesy title, subject, text, signature and copies. */
-export function corLetterHtml(l: PaperLetter, k: Layout, x: { project: string; url?: string; sign?: string | null; mode?: PaperParts['mode'] }): string {
+export function corLetterHtml(l: PaperLetter, k: Layout, x: { project: string; url?: string; sign?: string | null; mode?: PaperParts['mode']; /** a remark above the text, e.g. that this is not the signed file */ note?: string }): string {
   const attach = l.attachNote || (l.attachments.length ? 'دارد' : 'ندارد')
   const meta = [['شماره', l.no || '………'], ['تاریخ', l.letterDate ? jalaliText(l.letterDate) : '………'], ['پیوست', attach]]
   const grid = `<div class="lh-grid">${meta.map(([a, b]) => `<span class="k">${a}</span><span class="v">${a === 'شماره' ? `<bdi>${esc(fa(b))}</bdi>` : esc(b)}</span>`).join('')}${l.urgent ? '<span class="k">فوریت</span><span class="tag">فوری</span>' : ''}${l.secret ? '<span class="k">طبقه</span><span class="tag">محرمانه</span>' : ''}</div>`
@@ -39,7 +39,7 @@ export function corLetterHtml(l: PaperLetter, k: Layout, x: { project: string; u
     footer: `<div class="lh-foot"><div><span>${esc(k.address)}</span><span><bdi>${esc(fa(l.no))}</bdi></span></div></div>`,
     band: k.style === 'classic' || !k.band ? '' : k.bandText,
     body: `${(l.status === 'draft' || l.status === 'to_sign') && x.mode !== 'pdf' ? '<div class="draft">پیش‌نویس</div>' : ''}${l.status === 'void' ? '<div class="draft">باطل</div>' : ''}
-      <div class="to">${recipientLines(l).map((t) => `<div>${esc(t)}</div>`).join('') || '<div>………</div>'}</div>
+      ${x.note ? `<div class="note keep">${esc(x.note)}</div>` : ''}<div class="to">${recipientLines(l).map((t) => `<div>${esc(t)}</div>`).join('') || '<div>………</div>'}</div>
       <div class="sj"><b>موضوع:</b> ${esc(l.subject || '………')}</div>
       <div class="blk txt bd">${k.opening ? `<p>${esc(k.opening)}${refs ? '؛' : ''}</p>` : ''}${refs ? `<p>${esc(refs)}</p>` : ''}${bodyHtml(l.body)}</div>${l.docs?.length ? `<table class="dt"><thead><tr><th>ردیف</th><th>شمارهٔ مدرک</th><th>عنوان</th><th>ویرایش</th></tr></thead><tbody>${l.docs.map((d, i) => `<tr><td>${fa(i + 1)}</td><td><bdi dir="ltr">${esc(d.no)}</bdi></td><td class="w"><bdi>${esc(d.title)}</bdi></td><td><bdi dir="ltr">${esc(d.rev)}</bdi></td></tr>`).join('')}</tbody></table>` : ''}
       <div class="keep"><div class="sg">${k.closing ? `<span class="cl">${esc(k.closing)}</span>` : ''}<b>${esc(l.fromName || '………')}</b>${l.fromTitle ? `<span>${esc(l.fromTitle)}</span>` : ''}${x.sign?.startsWith('data:image/') ? `<img src="${esc(x.sign)}" alt="امضا" />` : '<i></i>'}</div></div>
