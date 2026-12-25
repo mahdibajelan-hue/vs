@@ -162,3 +162,4 @@ supabase/material/021_third_party_inspection.sql
 supabase/material/022_store_inquiry.sql
 supabase/correspondence/001_core.sql
 supabase/correspondence/002_material_letters.sql
+supabase/correspondence/003_all_letters.sql

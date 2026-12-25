@@ -10,9 +10,9 @@ import { Files } from './Files'
 import { LetterRef } from './LetterRef'
 
 /** A received letter: its scan, who sent it, and the letter of ours it answers. */
-export function IncomingForm({ projectId, letter, text, replyTo, onClose }: { projectId: string; letter: CorLetter | null; text: LetterText | null; replyTo?: CorLetter | null; onClose: (registered?: string) => void }) {
+export function IncomingForm({ projectId, letter, text, replyTo, theirNo = '', onClose }: { projectId: string; letter: CorLetter | null; text: LetterText | null; replyTo?: CorLetter | null; theirNo?: string; onClose: (registered?: string) => void }) {
   const cs = useCorStore()
-  const [l, setL] = useState<LetterDraft>(() => letter && text ? { ...letter, ...text } : { dir: 'in', letterDate: todayTehran(), toHonor: '', toName: '', toTitle: '', toOrg: '', fromName: replyTo?.toName ?? '', fromTitle: replyTo?.toTitle ?? '', fromOrg: replyTo?.toOrg ?? '', subject: replyTo ? `پاسخ: ${replyTo.subject}` : '', body: '', cc: '', attachNote: '', attachments: [], templateId: null, signerId: null, secret: false, urgent: false, replyBy: null, replyTo: replyTo?.id ?? null, follows: null, theirNo: '', theirDate: null, filePath: null })
+  const [l, setL] = useState<LetterDraft>(() => letter && text ? { ...letter, ...text } : { dir: 'in', letterDate: todayTehran(), toHonor: '', toName: '', toTitle: '', toOrg: '', fromName: replyTo?.toName ?? '', fromTitle: replyTo?.toTitle ?? '', fromOrg: replyTo?.toOrg ?? '', subject: replyTo ? `پاسخ: ${replyTo.subject}` : '', body: '', cc: '', attachNote: '', attachments: [], templateId: null, signerId: null, secret: false, urgent: false, replyBy: null, replyTo: replyTo?.id ?? null, follows: null, theirNo, theirDate: null, filePath: null })
   const [name, setName] = useState('نامه')
   const [id, setId] = useState(letter?.id ?? null)
   const [busy, setBusy] = useState(''), [dirty, setDirty] = useState(false)

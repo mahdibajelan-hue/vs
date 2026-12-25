@@ -3,6 +3,8 @@
 do $t$
 declare u uuid[]; hd uuid; pm uuid; pid uuid := '6b25ebd9-e2f7-4385-90e7-c954a0880232'; did uuid; cyc uuid; pk uuid; it uuid; o text := ''; j jsonb; k record; c jsonb := '{"first":60,"later":70,"noted":80,"noAfd":92,"approved":100}'; v text;
 begin
+  -- the number and the signer of a letter (correspondence/003) have their own test: supabase/tests/correspondence_flow.sql
+  if to_regprocedure('cor_design_pack_trg()') is not null then alter table ex_dd_packs disable trigger trg_cor_pack; end if;
   if ex_tag_of_name('خط لوله انتقال گاز ۴۲ اینچ سیریک/ کوه مبارک') <> 'SIRIK-KUHMOBARAK-42' then o := o || 'BAD tag; '; end if;
   if ex_tag_of_name('') <> 'PRJ' then o := o || 'BAD empty tag; '; end if;
   select array_agg(id) into u from (select p.id from profiles p where not coalesce(p.is_admin, false) and not exists (select 1 from ex_project_roles x where x.user_id = p.id and x.project_id = pid)

@@ -1,3 +1,4 @@
+import { LetterField, LetterNo } from '../../../correspondence/components/LetterField'
 import { useRef, useState } from 'react'
 import { FileText, Link2, Paperclip, Trash2, Upload } from 'lucide-react'
 import { formatJalali } from '../../../../lib/jalali'
@@ -55,7 +56,7 @@ export function LinksTab({ issue, links, attachments, roles }: { issue: ImIssue;
           {links.length === 0 && <div className="im-helper">پیوندی ثبت نشده است.</div>}
           {links.map((l) => (
             <div key={l.id} className="im-check" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <span><Paperclip size={12} style={{ display: 'inline', marginLeft: 6 }} />{l.targetLabel || l.targetId} <span className="im-helper">({TYPES.find((t) => t[0] === l.targetType)?.[1] ?? l.targetType} · {REL.find((r) => r[0] === l.relation)?.[1] ?? l.relation})</span></span>
+              <span><Paperclip size={12} style={{ display: 'inline', marginLeft: 6 }} />{l.targetType === 'document' ? <LetterNo projectId={issue.projectId} no={l.targetLabel || l.targetId} /> : l.targetLabel || l.targetId} <span className="im-helper">({TYPES.find((t) => t[0] === l.targetType)?.[1] ?? l.targetType} · {REL.find((r) => r[0] === l.relation)?.[1] ?? l.relation})</span></span>
               {canEdit && <button aria-label="حذف پیوند" onClick={() => w.removeLink(issue.id, l.id)}><Trash2 size={13} /></button>}
             </div>
           ))}
@@ -67,7 +68,7 @@ export function LinksTab({ issue, links, attachments, roles }: { issue: ImIssue;
               <div className="im-field"><label>رابطه</label><select value={f.relation} onChange={(e) => setF({ ...f, relation: e.target.value })}>{REL.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
             </div>
             <div className="im-row">
-              <div className="im-field"><label>عنوان / شماره</label><input value={f.targetLabel} onChange={(e) => setF({ ...f, targetLabel: e.target.value })} /></div>
+              <div className="im-field"><label>عنوان / شماره</label>{f.targetType === 'document' ? <LetterField projectId={issue.projectId} value={f.targetLabel} onChange={(no) => setF({ ...f, targetLabel: no })} /> : <input value={f.targetLabel} onChange={(e) => setF({ ...f, targetLabel: e.target.value })} />}</div>
               <div className="im-field"><label>شناسه (اختیاری)</label><input value={f.targetId} onChange={(e) => setF({ ...f, targetId: e.target.value })} /></div>
             </div>
             <button className="im-btn im-btn-ghost im-btn-sm" disabled={!f.targetLabel.trim()} onClick={async () => { const r = await w.addLink(issue.id, { ...f, targetLabel: f.targetLabel.trim(), targetId: f.targetId.trim() || f.targetLabel.trim() }); if (r.ok) setF({ ...f, targetLabel: '', targetId: '' }) }}>افزودن پیوند</button>

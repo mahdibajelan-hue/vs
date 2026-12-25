@@ -6,7 +6,10 @@ import { tehranDateTime } from '../../../lib/today'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { Chip, faDigits, fmtD } from '../../finance/components/fn'
 import { useCorStore, type Opened } from '../store/useCorStore'
-import { PURPOSE_FA, STATUS_FA, STEP_FA, answered, party, recipientLines, thread, waitsReply } from '../lib/model'
+import { supabase } from '../../../lib/supabaseClient'
+import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
+import { fileStepPaper, type StepModule } from '../lib/stepPaper'
+import { USE_FA, isStepLetter, sourceFa, PURPOSE_FA, STATUS_FA, STEP_FA, answered, party, recipientLines, thread, waitsReply } from '../lib/model'
 import type { CorLetter, RefPurpose } from '../types'
 import { PeoplePick, useProjectPeople } from './PeoplePick'
 
@@ -22,6 +25,10 @@ export function LetterView({ letter: l, onClose, onEdit, onReply, onAnswer, onOp
   const people = useProjectPeople(l.projectId)
   const reload = useCallback(async () => setO(await open(l.id)), [open, l.id])
   useEffect(() => { let on = true; setO(null); setAsk(null); void open(l.id).then((x) => { if (on) setO(x) }); return () => { on = false } }, [open, l.id, l.status])
+  const [uses, setUses] = useState<{ kind: string; title: string; on_date: string | null }[]>([])
+  useEffect(() => { let on = true; setUses([]); void supabase.rpc('cor_uses', { p_letter: l.id }).then(({ data }) => { if (on && Array.isArray(data)) setUses(data as typeof uses) }); return () => { on = false } }, [l.id])
+  const project = useMasterDataStore((s) => s.projects.find((p) => p.id === l.projectId)?.officialName ?? '')
+  const makePaper = async () => { setBusy(true); const e = await fileStepPaper(l.sourceModule as StepModule, l.sourceId!, project); if (e) window.alert(e); else if (cs.projectId) await cs.load(cs.projectId); setBusy(false) }
   const mine = o?.referrals.find((r) => r.toUser === me && !r.doneAt)
   // opening it is reading it: a letter only for information is done with that
   useEffect(() => { if (mine && !mine.seenAt) void referStep(mine.id, 'seen') }, [mine?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,6 +53,7 @@ export function LetterView({ letter: l, onClose, onEdit, onReply, onAnswer, onOp
           <dl className="cor-facts">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           <div className="cor-acts">
             {l.filePath && <button className="im-btn im-btn-primary" onClick={() => void cs.openFile(l.fileBucket, l.filePath!)}><FileText size={14} /> باز کردن نامه</button>}
+            {!l.filePath && l.status === 'issued' && iSign && l.sourceId && isStepLetter(l.sourceModule) && <button className="im-btn im-btn-primary" disabled={busy} onClick={() => void makePaper()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ساخت فایل نامه</button>}
             {pending && !l.sourceModule && write && o && (l.status === 'draft' || iSign) && <button className="im-btn im-btn-primary" onClick={() => onEdit(l, o)}><PenLine size={14} /> {l.status === 'to_sign' ? 'بررسی و امضا' : 'ویرایش و ادامه'}</button>}
             {l.status === 'to_sign' && (iSign || l.createdBy === me || manage) && <button className="im-btn" onClick={() => start('return')}><Undo2 size={14} /> برگشت برای اصلاح</button>}
             {live && <button className="im-btn" onClick={() => start('refer')}><Forward size={14} /> ارجاع</button>}
@@ -68,8 +76,9 @@ export function LetterView({ letter: l, onClose, onEdit, onReply, onAnswer, onOp
             {o.text.attachments.length > 0 && <section className="cor-sec"><h3>پیوست‌ها</h3><div className="cor-files">{o.text.attachments.map((f) => <span key={f.path} className="cor-file"><button type="button" onClick={() => void cs.openFile(l.fileBucket, f.path)}><Paperclip size={11} /> {f.name}</button></span>)}</div></section>}
             {o.text.cc.trim() && <section className="cor-sec"><h3>رونوشت</h3><p className="cor-body">{o.text.cc}</p></section>}
             {chain.length > 1 && <section className="cor-sec"><h3>رشتهٔ مکاتبه</h3><ol className="cor-chain">{chain.map((x) => <li key={x.id} className={x.id === l.id ? 'on' : ''}><button type="button" disabled={x.id === l.id} onClick={() => onOpen(x.id)}><span>{x.dir === 'in' ? 'وارده' : 'صادره'}</span><b><bdi>{faDigits(x.no || 'پیش‌نویس')}</bdi></b><span>{x.subject}</span><small>{party(x)} · {fmtD(x.letterDate)}</small></button></li>)}</ol></section>}
+            {uses.length > 0 && <section className="cor-sec"><h3>مرتبط با</h3><ul className="cor-log">{uses.map((u, i) => <li key={i}><span>{USE_FA[u.kind] ?? u.kind}: {u.title}</span><small>{u.on_date && fmtD(u.on_date)}</small></li>)}</ul></section>}
             {o.referrals.length > 0 && <section className="cor-sec"><h3>ارجاع‌ها</h3><ul className="cor-refs">{o.referrals.map((r) => <li key={r.id}><span><b>{nameOf(r.fromUser)}</b> ← <b>{nameOf(r.toUser)}</b> · {PURPOSE_FA[r.purpose]}{r.due && ` · مهلت ${fmtD(r.due)}`}{r.note && <small>{r.note}</small>}{r.answer && <small className="ok">نتیجه: {r.answer}</small>}</span><Chip tone={r.doneAt ? 'good' : r.seenAt ? 'warn' : 'neutral'}>{r.doneAt ? (r.purpose === 'info' ? 'دیده شد' : 'انجام شد') : r.seenAt ? 'دیده شد' : 'دیده نشده'}</Chip></li>)}</ul></section>}
-            <details className="cor-sec"><summary>گردش نامه</summary><ul className="cor-log">{o.events.map((e) => <li key={e.id}><span>{STEP_FA[e.step] ?? e.step}{e.note && `: ${e.note}`}</span><small>{nameOf(e.byUser)} · {tehranDateTime(e.at)}</small></li>)}{!o.events.length && <li><span>این نامه در کنترل متریال ساخته شده است.</span></li>}</ul></details>
+            <details className="cor-sec"><summary>گردش نامه</summary><ul className="cor-log">{o.events.map((e) => <li key={e.id}><span>{STEP_FA[e.step] ?? e.step}{e.note && `: ${e.note}`}</span><small>{nameOf(e.byUser)} · {tehranDateTime(e.at)}</small></li>)}{l.sourceModule && <li><span>محل تهیه: {sourceFa(l.sourceModule)}</span></li>}</ul></details>
           </>}
         </div>
       </div>

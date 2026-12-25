@@ -1,3 +1,4 @@
+import { LetterField } from '../../correspondence/components/LetterField'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlarmClock, ArrowUpLeft, Bell, ChevronDown, ChevronUp, Clock, ExternalLink, Inbox, Mail, RefreshCw, Search, X } from 'lucide-react'
 import { ModalPortal } from '../../../components/common/ModalPortal'
@@ -234,7 +235,7 @@ function Detail({ item }: { item: InboxItem }) {
         <div className="ib-act">
           {needsNote && <label className="ib-note">نظر / توضیح شما<textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="نظر خود را بنویسید (برای رد یا برگشت الزامی است)…" dir="auto" /></label>}
           {field === 'progress' && <label className="ib-note">درصد پیشرفت<DecInput value={progress} onValue={(n) => setProgress(n)} label="درصد پیشرفت" /></label>}
-          {field === 'ref' && <div className="ib-ref"><label className="ib-note">شمارهٔ نامه / مرجع{item.extra.requiresReference ? ' *' : ''}<input value={refNo} onChange={(e) => setRefNo(e.target.value)} dir="auto" /></label><label className="ib-note">تاریخ مرجع<JalaliDateInput value={refDate} onChange={setRefDate} /></label></div>}
+          {field === 'ref' && <div className="ib-ref"><label className="ib-note">شمارهٔ نامه / مرجع{item.extra.requiresReference ? ' *' : ''}<LetterField projectId={item.projectId} value={refNo} onChange={(no, date) => { setRefNo(no); if (date) setRefDate(date) }} /></label><label className="ib-note">تاریخ مرجع<JalaliDateInput value={refDate} onChange={setRefDate} /></label></div>}
           <div className="ib-btns">{actions.map((a) => <button key={a.key} className={`ib-btn ${a.tone}`} disabled={busy !== null} onClick={() => void go(a)}>{busy === a.key ? 'در حال ثبت…' : a.label}</button>)}</div>
         </div>
       )}

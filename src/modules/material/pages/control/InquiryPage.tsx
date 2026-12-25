@@ -1,3 +1,4 @@
+import { LetterNo } from '../../../correspondence/components/LetterField'
 import { useMemo, useState } from 'react'
 import { Download, FileSpreadsheet, Mail, Trash2, UserCheck } from 'lucide-react'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
@@ -49,9 +50,9 @@ export function InquiryPage({ projectId, model: m, rows, inquiries, draftDesign,
     ...(canDecide && rest.length ? [{ key: 'b', label: '', render: (r: InquiryRow) => (r.stage === 'rest' ? <button className="im-btn im-btn-sm no-print" onClick={(e) => { e.stopPropagation(); setHand([r]) }}>سپردن به پیمانکار</button> : null) } as Col<InquiryRow>] : []),
   ]
   const letterCols: Col<Inquiry>[] = [
-    { key: 'n', label: 'شماره', render: (i) => <><b>{i.letterNo || '—'}</b><span className="sub">{fmtD(i.letterDate)}</span></>, sort: (i) => i.letterDate ?? '' },
+    { key: 'n', label: 'شماره', render: (i) => <><b>{i.letterNo ? <LetterNo projectId={projectId} no={i.letterNo} /> : '—'}</b><span className="sub">{fmtD(i.letterDate)}</span></>, sort: (i) => i.letterDate ?? '' },
     { key: 's', label: 'موضوع', render: (i) => <>{i.subject}<span className="sub">{fa(linesOf(i).length)} قلم · {i.recipient}</span></> },
-    { key: 'r', label: 'پاسخ', render: (i) => (i.status === 'answered' ? <>{i.replyNo || 'بدون شماره'}<span className="sub">{fmtD(i.replyDate)} · {fa(linesOf(i).filter((l) => l.accepted > 0).length)} قلم تأمین شد</span></> : i.status === 'cancelled' ? <span className="sub">{i.replyNote}</span> : i.replyBy ? <span style={{ color: i.status === 'sent' && i.replyBy < m.today ? 'var(--im-coral)' : undefined }}>مهلت {fmtD(i.replyBy)}</span> : '—') },
+    { key: 'r', label: 'پاسخ', render: (i) => (i.status === 'answered' ? <>{i.replyNo ? <LetterNo projectId={projectId} no={i.replyNo} /> : 'بدون شماره'}<span className="sub">{fmtD(i.replyDate)} · {fa(linesOf(i).filter((l) => l.accepted > 0).length)} قلم تأمین شد</span></> : i.status === 'cancelled' ? <span className="sub">{i.replyNote}</span> : i.replyBy ? <span style={{ color: i.status === 'sent' && i.replyBy < m.today ? 'var(--im-coral)' : undefined }}>مهلت {fmtD(i.replyBy)}</span> : '—') },
     { key: 'f', label: 'فایل‌ها', render: (i) => <span style={{ display: 'grid', gap: 2, justifyItems: 'start' }}>{i.filePath && <button className="mt-linkbtn" onClick={() => void openDoc(i.filePath!)}>نامهٔ صادرشده (PDF)</button>}<DocLinks files={[...i.attachments, ...i.replyFiles]} /></span> },
     { key: 'x', label: 'وضعیت', render: (i) => <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><Chip tone={INQUIRY_STATUS_FA[i.status].tone}>{INQUIRY_STATUS_FA[i.status].label}</Chip>
       {i.status === 'sent' && <button className="im-btn im-btn-sm no-print" title="فایلی که انبار پر می‌کند و هنگام ثبت پاسخ خوانده می‌شود" onClick={() => void replyForm(i)}><FileSpreadsheet size={13} /> فرم پاسخ اکسل</button>}

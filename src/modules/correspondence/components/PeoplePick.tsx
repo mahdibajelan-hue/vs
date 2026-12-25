@@ -2,16 +2,19 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useCorStore } from '../store/useCorStore'
+import { GENERAL } from '../lib/model'
 
 /** the people of a project: its team, and those on its letters' list */
 export function useProjectPeople(projectId: string) {
   const names = useCorStore((s) => s.names), people = useCorStore((s) => s.people)
   const [team, setTeam] = useState<{ user_id: string; position_title: string }[]>([])
-  useEffect(() => { let on = true; void supabase.from('master_project_team').select('user_id,position_title').eq('project_id', projectId).not('user_id', 'is', null).then(({ data }) => { if (on) setTeam((data ?? []) as typeof team) }); return () => { on = false } }, [projectId])
+  useEffect(() => { if (projectId === GENERAL) return; let on = true; void supabase.from('master_project_team').select('user_id,position_title').eq('project_id', projectId).not('user_id', 'is', null).then(({ data }) => { if (on) setTeam((data ?? []) as typeof team) }); return () => { on = false } }, [projectId])
   return useMemo(() => {
     const out = new Map<string, { id: string; name: string; title: string }>()
     for (const t of team) out.set(t.user_id, { id: t.user_id, name: names.get(t.user_id)?.name ?? 'بدون نام', title: t.position_title || names.get(t.user_id)?.title || '' })
     for (const p of people) if ((p.projectId === null || p.projectId === projectId) && !out.has(p.userId)) out.set(p.userId, { id: p.userId, name: names.get(p.userId)?.name ?? 'بدون نام', title: p.signTitle || names.get(p.userId)?.title || '' })
+    // a letter of no project may be referred to anyone
+    if (projectId === GENERAL) for (const [id, x] of names) if (!out.has(id)) out.set(id, { id, name: x.name, title: x.title })
     return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'fa'))
   }, [team, names, people, projectId])
 }

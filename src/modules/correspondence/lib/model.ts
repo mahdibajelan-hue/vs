@@ -6,6 +6,15 @@ export const STATUS_FA: Record<LetterStatus, { label: string; tone: 'neutral' | 
 export const PURPOSE_FA = { action: 'جهت اقدام', reply: 'جهت تهیهٔ پاسخ', info: 'جهت اطلاع' } as const
 export const WORK_FA: Record<WorkItem['kind'], string> = { sign: 'منتظر امضای شما', returned: 'برای اصلاح برگشته', action: 'ارجاع: اقدام', reply: 'ارجاع: تهیهٔ پاسخ', info: 'ارجاع: اطلاع', overdue: 'مهلت پاسخ گذشته' }
 export const HONORS = ['جناب آقای', 'سرکار خانم', 'جناب آقای مهندس', 'سرکار خانم مهندس', 'جناب آقای دکتر', 'سرکار خانم دکتر', 'مدیریت محترم', 'ریاست محترم', 'شرکت محترم', '']
+/** the letters of no project (the office, general): people of «همهٔ پروژه‌ها» only. In the database their project is empty and their files stand under the zero id. */
+export const GENERAL = 'general'
+export const GENERAL_FA = 'دفتر / عمومی'
+export const NO_PROJECT = '00000000-0000-0000-0000-000000000000'
+/** where a letter was made, when it was not written here */
+export const sourceFa = (m: string | null): string => (!m ? '' : m.startsWith('mtl_') ? 'کنترل متریال' : `${m.startsWith('bd_') ? 'طراحی پایه' : 'طراحی تفصیلی'}، ${{ letter: 'بررسی مدارک', pack: 'نظرخواهی از بهره‌بردار', remind: 'یادآوری به بهره‌بردار', release: 'ارسال مدارک مهرشده' }[m.slice(3)] ?? ''}`)
+/** the letters that go out with a step of design: their paper is made right after, by the signer */
+export const isStepLetter = (m: string | null): boolean => /^(bd|dd)_(pack|remind|release)$/.test(m ?? '')
+export const USE_FA: Record<string, string> = { claim: 'ادعای مالی', delay: 'اخطار تأخیر', change: 'مدیریت تغییر', quote: 'قیمت خرید جدید', inquiry: 'پاسخ استعلام کالا' }
 export const STEP_FA: Record<string, string> = { create: 'ایجاد شد', send: 'برای امضا فرستاده شد', return: 'برای اصلاح برگشت', issue: 'امضا و صادر شد', register: 'ثبت شد', void: 'باطل شد', refer: 'ارجاع شد', done: 'ارجاع انجام شد', cover: 'نامهٔ پوششی ثبت شد', nofollow: 'پیگیری پاسخ بسته شد' }
 
 export const DEFAULT_LAYOUT: Layout = {

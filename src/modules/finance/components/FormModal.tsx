@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { LetterField } from '../../correspondence/components/LetterField'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { AttachmentField } from './AttachmentField'
 import { faDigits, parseNum } from './fn'
@@ -8,7 +9,9 @@ export type Vals = Record<string, string | number | null>
 export interface FieldDef {
   key: string
   label: string
-  kind: 'text' | 'money' | 'num' | 'pct' | 'date' | 'select' | 'area' | 'file'
+  kind: 'text' | 'money' | 'num' | 'pct' | 'date' | 'select' | 'area' | 'file' | 'letter'
+  /** kind 'letter': the project whose letters are offered, and the field that takes the letter's date */
+  letters?: { project: string | ((v: Vals) => string | undefined); date?: string; dir?: 'out' | 'in' }
   options?: { value: string; label: string }[]
   required?: boolean
   hint?: string
@@ -67,6 +70,7 @@ export function FormModal({ title, subtitle, fields, groups = [], initial, submi
     let input: ReactNode
     switch (f.kind) {
       case 'text': input = <input id={id} value={String(val ?? '')} onChange={(e) => set(f.key, e.target.value)} aria-invalid={bad || undefined} disabled={f.disabled} />; break
+      case 'letter': { const p = f.letters?.project; input = <LetterField id={id} projectId={typeof p === 'function' ? p(v) : p} dir={f.letters?.dir} value={String(val ?? '')} onChange={(no, date) => { set(f.key, no); if (date && f.letters?.date) set(f.letters.date, date) }} />; break }
       case 'area': input = <textarea id={id} rows={3} value={String(val ?? '')} onChange={(e) => set(f.key, e.target.value)} />; break
       case 'money': input = <MoneyField id={id} value={Number(val) || 0} onChange={(n) => set(f.key, n)} allowNegative={f.allowNegative} invalid={bad} />; break
       case 'num': case 'pct': input = <input id={id} key={String(val)} inputMode="decimal" dir="ltr" style={{ textAlign: 'right' }} defaultValue={val ? faDigits(String(val)) : ''} onBlur={(e) => set(f.key, parseNum(e.target.value))} />; break
