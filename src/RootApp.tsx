@@ -26,6 +26,7 @@ const moduleLoaders = {
   ReportingApp: () => import('./modules/reporting/ReportingApp').then((m) => ({ default: m.ReportingApp })),
   ExecutiveApp: () => import('./modules/executive/ExecutiveApp').then((m) => ({ default: m.ExecutiveApp })),
   FinanceApp: () => import('./modules/finance/FinanceApp').then((m) => ({ default: m.FinanceApp })),
+  CorApp: () => import('./modules/correspondence/CorApp').then((m) => ({ default: m.CorApp })),
   MaterialApp: () => import('./modules/material/MaterialApp').then((m) => ({ default: m.MaterialApp })),
   ExecutionApp: () => import('./modules/execution/ExecutionApp').then((m) => ({ default: m.ExecutionApp })),
   EngineeringApp: () => import('./modules/engineering/EngineeringApp').then((m) => ({ default: m.EngineeringApp })),
@@ -74,6 +75,7 @@ const ReportingApp = lazy(moduleLoaders.ReportingApp)
 const ExecutiveApp = lazy(moduleLoaders.ExecutiveApp)
 const FinanceApp = lazy(moduleLoaders.FinanceApp)
 const MaterialApp = lazy(moduleLoaders.MaterialApp)
+const CorApp = lazy(moduleLoaders.CorApp)
 const ExecutionApp = lazy(moduleLoaders.ExecutionApp)
 const EngineeringApp = lazy(moduleLoaders.EngineeringApp)
 const BasicDesignApp = lazy(moduleLoaders.BasicDesignApp)
@@ -100,7 +102,7 @@ const AdminApp = lazy(moduleLoaders.AdminApp)
 /** which module each loader serves, so only modules the user can open are warmed */
 const LOADER_MODULE: Record<keyof typeof moduleLoaders, ModuleKey[]> = {
   RiskApp: ['risk'], ChangeApp: ['change'], IssuesApp: ['issues', 'taskissue'], ReportingApp: ['reporting'], ExecutiveApp: ['executive'], FinanceApp: ['finance'],
-  MaterialApp: ['material'], ExecutionApp: ['execution'], EngineeringApp: ['engineering'], BasicDesignApp: ['basicdesign'], SchedulingApp: ['scheduling'], CompetencyApp: ['competency'],
+  MaterialApp: ['material'], CorApp: ['correspondence'], ExecutionApp: ['execution'], EngineeringApp: ['engineering'], BasicDesignApp: ['basicdesign'], SchedulingApp: ['scheduling'], CompetencyApp: ['competency'],
   EstimatorApp: ['estimator'], RoutePlannerApp: ['routeplanner'], OfficeApp: ['office'], LifecycleApp: ['lifecycle'], MissionsApp: ['missions'], LandAcqApp: ['landacq'],
   StageGateApp: ['stagegate'], PssrApp: ['pssr'], TestingApp: ['testing'], WeldQcApp: ['weldqc'], DeliveryApp: ['delivery'], StationPipingApp: ['stationpiping'],
   StatementsApp: ['statements'], ProjectDashboardApp: ['projectdashboard'], HealthCenterApp: ['healthcenter'], StakeholdersApp: ['stakeholders'],
@@ -267,6 +269,8 @@ export function RootApp() {
     <ExecutiveApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
   ) : activeModule === 'finance' ? (
     <FinanceApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
+  ) : activeModule === 'correspondence' ? (
+    <CorApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
   ) : activeModule === 'material' ? (
     <MaterialApp onExitToHub={exitToHub} onBackToRadar={backToRadar} />
   ) : activeModule === 'engineering' ? (

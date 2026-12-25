@@ -14,6 +14,7 @@ import { OfficeCard } from './cards/OfficeCard'
 import { useOfficeMembership } from '../../../store/useOfficeMembership'
 import { UserManagementCard } from './cards/UserManagementCard'
 import { MissionDebriefCard } from './cards/MissionDebriefCard'
+import { CorrespondenceCard } from './cards/CorrespondenceCard'
 import { SupervisionAttendanceCard } from './cards/SupervisionAttendanceCard'
 import { InboxHubCard } from '../../../modules/inbox/components/InboxHubCard'
 import { useProjectContextStore } from '../../../store/useProjectContextStore'
@@ -34,6 +35,7 @@ const REGULAR_MODULES: { key: ModuleKey; Card: CardComponent }[] = [
   { key: 'estimator', Card: ProjectEstimationCard },
   { key: 'routeplanner', Card: RoutePlannerCard },
   { key: 'office', Card: OfficeCard },
+  { key: 'correspondence', Card: CorrespondenceCard },
   { key: 'missions', Card: MissionDebriefCard },
   { key: 'supervision', Card: SupervisionAttendanceCard },
   { key: 'competency', Card: TechnicalCompetencyCard },

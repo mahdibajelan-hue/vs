@@ -6,7 +6,7 @@ import { create } from 'zustand'
  * consumes it once it has loaded — so no module has to know another module's internal routing.
  */
 export interface DeepLink {
-  module: 'issues' | 'risk' | 'reporting' | 'missions' | 'change' | 'admin' | 'office'
+  module: 'issues' | 'risk' | 'reporting' | 'missions' | 'change' | 'admin' | 'office' | 'correspondence'
   /** The Issue / Risk / Action id — or, for module 'missions', the mission id; for 'office', a request / meeting / item id; for 'admin', the master-data project whose team opens. */
   recordId: string
   masterProjectId?: string

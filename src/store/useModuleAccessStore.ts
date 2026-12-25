@@ -22,7 +22,8 @@ export const useModuleAccessStore = create<ModuleAccessState>()((set) => ({
 
   fetchAccess: async () => {
     set({ loading: true })
-    const { data, error } = await supabase.rpc('rasta_my_accessible_modules')
+    // «مکاتبات» has its own list of people (cor_people) and whoever a letter was referred to; the matrix does not know it
+    const [{ data, error }, letters] = await Promise.all([supabase.rpc('rasta_my_accessible_modules'), supabase.rpc('cor_member')])
     // a failed re-check keeps the list already loaded (an admin's change shows on the next successful one)
     if ((error || !data) && useModuleAccessStore.getState().accessibleModules) { set({ loading: false }); return }
     if (error || !data) {
@@ -34,6 +35,8 @@ export const useModuleAccessStore = create<ModuleAccessState>()((set) => ({
     // one module, two doors: the project radar opens «موانع و اقدامات» as 'taskissue', the catalogue keeps it as 'issues'
     // (usermgmt/013), so whoever may open the one may open the other
     if (keys.has('issues')) keys.add('taskissue')
+    if (letters.data === true) keys.add('correspondence')
+    else if (letters.error && useModuleAccessStore.getState().accessibleModules?.has('correspondence')) keys.add('correspondence')
     set({ accessibleModules: keys, loading: false, fetched: true })
   },
 

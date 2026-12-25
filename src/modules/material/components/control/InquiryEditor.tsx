@@ -1,9 +1,11 @@
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { FileText, Loader2, Printer } from 'lucide-react'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
 import { openPrintDocument } from '../../../../lib/printWindow'
 import { loadMySignature } from '../../../../lib/userSignature'
+import { letterUrl } from '../../../correspondence/lib/letterPaper'
+import { useCorStore } from '../../../correspondence/store/useCorStore'
 import { useAuthStore } from '../../../../store/useAuthStore'
 import { downloadWord, paperPdfBlob } from '../../../office/lib/paperShell'
 import { fmtD } from '../../../finance/components/fn'
@@ -21,7 +23,10 @@ type Draft = Pick<Inquiry, 'letterNo' | 'letterDate' | 'recipient' | 'cc' | 'sub
 export function InquiryEditor({ projectId, project, today, inquiry, rows, picked, onClose }: { projectId: string; project: string; today: string; inquiry: Inquiry | null; rows: InquiryRow[]; /** the goods ticked in the list; nothing = all that were not asked yet */ picked: string[]; onClose: () => void }) {
   const cs = useMaterialControlStore()
   const me = useAuthStore((s) => s.profile?.fullName ?? '')
-  const canIssue = cs.can(projectId, 'approve_change')
+  const loadCor = useCorStore((s) => s.load), sourceNumber = useCorStore((s) => s.sourceNumber), corLoaded = useCorStore((s) => s.loaded && s.projectId === projectId)
+  useCorStore((s) => s.people)   // the signers, once read
+  useEffect(() => { void loadCor(projectId) }, [loadCor, projectId])
+  const signs = useCorStore.getState().can(projectId, 'sign'), mayIssue = cs.can(projectId, 'approve_change'), canIssue = mayIssue && signs
   const pool = useMemo(() => rows.filter((r) => r.need > 0 && r.stage !== 'wait'), [rows])
   // a draft keeps its quantities, but never asks for more than is still needed
   const [qty, setQty] = useState<Map<string, number>>(() => {
@@ -42,17 +47,21 @@ export function InquiryEditor({ projectId, project, today, inquiry, rows, picked
   const full = { l, goods }, shown = useDeferredValue(full)
   const preview = useMemo(() => inquiryHtml({ ...shown.l, status: 'draft' }, shown.goods, { project }), [shown, project])
   const badQty = lines.some((x) => !(x.qty > 0) || x.qty > x.r.need + 1e-9)
-  const missing = [!l.letterNo.trim() && 'شماره', !l.letterDate && 'تاریخ', !l.recipient.trim() && 'گیرنده', !l.subject.trim() && 'موضوع', !l.body.trim() && 'متن', !l.signerName.trim() && 'امضاکننده', !lines.length && 'انتخاب قلم'].filter(Boolean) as string[]
+  const missing = [!l.recipient.trim() && 'گیرنده', !l.subject.trim() && 'موضوع', !l.body.trim() && 'متن', !lines.length && 'انتخاب قلم'].filter(Boolean) as string[]
   const guard = async (k: string, f: () => Promise<void>) => { setBusy(k); try { await f() } finally { setBusy('') } }
   const save = async () => { const r = await cs.saveInquiry(projectId, id, l, lines.map((x) => ({ materialId: x.r.material.id, qty: x.qty }))); if (r) { setId(r); setDirty(false) } return r }
   const issue = () => guard('issue', async () => {
-    if (!window.confirm(`نامهٔ ${l.letterNo} صادر شود؟ پس از صدور، متن و اقلام آن قفل می‌شود.`)) return
-    const mine = l.signerName.trim() === me ? await loadMySignature() : null
-    if (!mine && !window.confirm(l.signerName.trim() === me ? 'نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟' : 'امضای تصویری فقط وقتی درج می‌شود که خود امضاکننده نامه را صادر کند؛ جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
+    if (!window.confirm(`نامه با نام و امضای شما شماره بخورد و صادر شود؟ پس از صدور، متن و اقلام آن قفل می‌شود.`)) return
+    const mine = await loadMySignature()
+    if (!mine && !window.confirm('نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
     const lid = await save()
     if (!lid) return
-    const pdf = await paperPdfBlob(inquiryHtml({ ...l, status: 'issued' }, goods, { project, sign: mine, mode: 'pdf' }), { title: `${l.letterNo} — ${l.subject}`, subject: 'استعلام از انبارهای کارفرما' })
-    const path = await cs.uploadDoc(projectId, new File([pdf], `inquiry-${l.letterNo.replace(/[^\w.-]+/g, '-')}.pdf`, { type: 'application/pdf' }))
+    const g = await sourceNumber('mtl_inquiry', lid)
+    if (!g) return
+    const out = { letterNo: g.no, letterDate: g.letterDate, signerName: g.fromName, signerTitle: g.fromTitle || l.signerTitle }
+    put(out)
+    const pdf = await paperPdfBlob(inquiryHtml({ ...l, ...out, status: 'issued' }, goods, { project, url: letterUrl(g.code, g.check), sign: mine, mode: 'pdf' }), { title: `${g.no} — ${l.subject}`, subject: 'استعلام از انبارهای کارفرما' })
+    const path = await cs.uploadDoc(projectId, new File([pdf], `inquiry-${g.code}.pdf`, { type: 'application/pdf' }))
     if (path && await cs.issueInquiry(lid, path)) onClose()
   })
   const close = () => { if (!dirty || window.confirm('تغییرات ذخیره‌نشدهٔ نامه از بین می‌رود. بسته شود؟')) onClose() }
@@ -65,8 +74,7 @@ export function InquiryEditor({ projectId, project, today, inquiry, rows, picked
           <div className="mt-letter">
             <div style={{ display: 'grid', gap: 12 }}>
               <div className="fn-form-grid">
-                <div className="im-field"><label htmlFor="iq-no">شمارهٔ نامه</label><input id="iq-no" value={l.letterNo} onChange={(e) => put({ letterNo: e.target.value })} /></div>
-                <div className="im-field"><label>تاریخ</label><JalaliDateInput value={l.letterDate ?? ''} onChange={(v) => put({ letterDate: v || null })} /></div>
+                <p className="im-helper" style={{ gridColumn: '1 / -1', margin: 0 }}>{l.letterNo ? `شمارهٔ ${l.letterNo} برای این نامه رزرو شده است.` : 'شماره و تاریخ هنگام صدور خودکار از «مکاتبات» داده می‌شود.'}</p>
                 <div className="im-field"><label htmlFor="iq-to">گیرنده</label><textarea id="iq-to" rows={2} value={l.recipient} onChange={(e) => put({ recipient: e.target.value })} /></div>
                 <div className="im-field"><label htmlFor="iq-cc">رونوشت</label><textarea id="iq-cc" rows={2} value={l.cc} onChange={(e) => put({ cc: e.target.value })} /></div>
                 <div className="im-field"><label>مهلت پاسخ</label><JalaliDateInput value={l.replyBy ?? ''} onChange={(v) => put({ replyBy: v || null, ...(own ? {} : textOf(v || null)) })} /></div>
@@ -78,7 +86,7 @@ export function InquiryEditor({ projectId, project, today, inquiry, rows, picked
               <div className="im-field"><label htmlFor="iq-body">متن آغاز نامه</label><textarea id="iq-body" rows={5} value={l.body} onChange={(e) => write({ body: e.target.value })} /></div>
               <div className="im-field"><label htmlFor="iq-terms">آنچه در پاسخ لازم است (هر سطر یک بند)</label><textarea id="iq-terms" rows={6} value={l.terms} onChange={(e) => write({ terms: e.target.value })} /></div>
               <div className="fn-form-grid">
-                <div className="im-field"><label htmlFor="iq-sn">امضاکننده</label><input id="iq-sn" value={l.signerName} onChange={(e) => put({ signerName: e.target.value })} /></div>
+                <div className="im-field"><label>امضاکننده</label><span>{signs ? me : 'با کسی است که نامه را صادر می‌کند'}</span></div>
                 <div className="im-field"><label htmlFor="iq-st">سمت</label><input id="iq-st" value={l.signerTitle} onChange={(e) => put({ signerTitle: e.target.value })} /></div>
               </div>
               <div className="im-field"><label>پیوست‌ها</label><DocFiles projectId={projectId} files={l.attachments} onChange={(attachments) => put({ attachments })} /></div>
@@ -86,6 +94,7 @@ export function InquiryEditor({ projectId, project, today, inquiry, rows, picked
             <iframe title="پیش‌نمایش نامه" srcDoc={preview} sandbox="allow-same-origin" />
           </div>
           <div className="fn-form-foot">
+            {mayIssue && corLoaded && !signs && <span className="im-err" style={{ marginInlineEnd: 'auto' }}>صدور فقط با امضاکنندهٔ مجاز پروژه است (مکاتبات ← تنظیمات).</span>}
             {missing.length > 0 && <span className="im-helper" style={{ margin: 0, marginInlineEnd: 'auto' }}>برای صدور لازم است: {missing.join('، ')}</span>}
             <button className="im-btn im-btn-ghost" onClick={() => openPrintDocument(preview, { print: true, delay: 700 })}><Printer size={13} /> چاپ</button>
             <button className="im-btn im-btn-ghost" onClick={() => downloadWord(inquiryHtml({ ...l, status: 'draft' }, goods, { project, mode: 'word' }), l.letterNo || 'inquiry')}><FileText size={13} /> Word</button>

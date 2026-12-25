@@ -1,9 +1,11 @@
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { FileText, Loader2, Printer, RefreshCw } from 'lucide-react'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
 import { openPrintDocument } from '../../../../lib/printWindow'
 import { loadMySignature } from '../../../../lib/userSignature'
+import { letterUrl } from '../../../correspondence/lib/letterPaper'
+import { useCorStore } from '../../../correspondence/store/useCorStore'
 import { useAuthStore } from '../../../../store/useAuthStore'
 import { downloadWord, paperPdfBlob } from '../../../office/lib/paperShell'
 import { Chip, fmtD } from '../../../finance/components/fn'
@@ -20,7 +22,10 @@ type Draft = LetterDraft & { replyBy: string | null }
 export function LetterEditor({ projectId, project, contractor, consultant, today, kind, letter, rows, onClose }: { projectId: string; project: string; contractor: string; consultant: string; today: string; kind: Exclude<LetterKind, 'record'>; letter: MtlLetter | null; rows: RegisterRow[]; onClose: () => void }) {
   const cs = useMaterialControlStore()
   const me = useAuthStore((s) => s.profile?.fullName ?? '')
-  const canIssue = cs.can(projectId, 'approve_change')
+  const loadCor = useCorStore((s) => s.load), sourceNumber = useCorStore((s) => s.sourceNumber), corLoaded = useCorStore((s) => s.loaded && s.projectId === projectId)
+  useCorStore((s) => s.people)   // the signers, once read
+  useEffect(() => { void loadCor(projectId) }, [loadCor, projectId])
+  const signs = useCorStore.getState().can(projectId, 'sign'), mayIssue = cs.can(projectId, 'approve_change'), canIssue = mayIssue && signs
   const pool = useMemo(() => rows.filter((r) => fitsLetter(r, kind)), [rows, kind])
   const textOf = (refs: string[], replyBy: string | null) => suggestLetter(kind, pool.filter((r) => refs.includes(r.ref)).map(letterItem), { project, replyBy: replyBy ? fmtD(replyBy) : '' })
   const [refs, setRefs] = useState<string[]>(() => letter ? letter.items.map((i) => i.ref).filter((x) => pool.some((r) => r.ref === x)) : pool.filter((r) => waitsForLetter(r, kind)).map((r) => r.ref))
@@ -39,17 +44,21 @@ export function LetterEditor({ projectId, project, contractor, consultant, today
   const full = useMemo<Draft>(() => ({ ...l, items: pool.filter((r) => refs.includes(r.ref)).map(letterItem) }), [l, pool, refs])
   const shown = useDeferredValue(full)
   const preview = useMemo(() => letterHtml(shown, { project }), [shown, project])
-  const missing = [!l.letterNo.trim() && 'شماره', !l.letterDate && 'تاریخ', !l.recipient.trim() && 'گیرنده', !l.subject.trim() && 'موضوع', !l.body.trim() && 'متن', !l.signerName.trim() && 'امضاکننده', !full.items.length && 'انتخاب قلم'].filter(Boolean) as string[]
+  const missing = [!l.recipient.trim() && 'گیرنده', !l.subject.trim() && 'موضوع', !l.body.trim() && 'متن', !full.items.length && 'انتخاب قلم'].filter(Boolean) as string[]
   const guard = async (k: string, f: () => Promise<void>) => { setBusy(k); try { await f() } finally { setBusy('') } }
   const save = async () => { const r = await cs.saveLetter(projectId, id, { ...full, kind }); if (r) { setId(r); setDirty(false) } return r }
   const issue = () => guard('issue', async () => {
-    if (!window.confirm(`نامهٔ ${l.letterNo} صادر شود؟ پس از صدور، متن آن قفل می‌شود و پیمانکار و مشاور آن را در همین بخش می‌بینند.`)) return
-    const mine = l.signerName.trim() === me ? await loadMySignature() : null
-    if (!mine && !window.confirm(l.signerName.trim() === me ? 'نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟' : 'امضای تصویری فقط وقتی درج می‌شود که خود امضاکننده نامه را صادر کند؛ جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
+    if (!window.confirm(`نامه با نام و امضای شما شماره بخورد و صادر شود؟ پس از صدور، متن آن قفل می‌شود و پیمانکار و مشاور آن را در همین بخش می‌بینند.`)) return
+    const mine = await loadMySignature()
+    if (!mine && !window.confirm('نمونه‌امضای شما در پروفایل ثبت نشده است و جای امضا خالی می‌ماند. ادامه می‌دهید؟')) return
     const lid = await save()
     if (!lid) return
-    const pdf = await paperPdfBlob(letterHtml({ ...full, status: 'issued' }, { project, sign: mine, mode: 'pdf' }), { title: `${l.letterNo} — ${l.subject}`, subject: LETTER_KIND_FA[kind] })
-    const path = await cs.uploadDoc(projectId, new File([pdf], `letter-${l.letterNo.replace(/[^\w.-]+/g, '-')}.pdf`, { type: 'application/pdf' }))
+    const g = await sourceNumber('mtl_letter', lid)
+    if (!g) return
+    const out = { letterNo: g.no, letterDate: g.letterDate, signerName: g.fromName, signerTitle: g.fromTitle || l.signerTitle }
+    put(out)
+    const pdf = await paperPdfBlob(letterHtml({ ...full, ...out, status: 'issued' }, { project, url: letterUrl(g.code, g.check), sign: mine, mode: 'pdf' }), { title: `${g.no} — ${l.subject}`, subject: LETTER_KIND_FA[kind] })
+    const path = await cs.uploadDoc(projectId, new File([pdf], `letter-${g.code}.pdf`, { type: 'application/pdf' }))
     if (path && await cs.issueLetter(lid, path)) onClose()
   })
   const close = () => { if (!dirty || window.confirm('تغییرات ذخیره‌نشدهٔ نامه از بین می‌رود. بسته شود؟')) onClose() }
@@ -63,8 +72,7 @@ export function LetterEditor({ projectId, project, contractor, consultant, today
           <div className="mt-letter">
             <div style={{ display: 'grid', gap: 12 }}>
               <div className="fn-form-grid">
-                <div className="im-field"><label htmlFor="lt-no">شمارهٔ نامه</label><input id="lt-no" value={l.letterNo} onChange={(e) => put({ letterNo: e.target.value })} /></div>
-                <div className="im-field"><label>تاریخ</label><JalaliDateInput value={l.letterDate ?? ''} onChange={(v) => put({ letterDate: v || null })} /></div>
+                <p className="im-helper" style={{ gridColumn: '1 / -1', margin: 0 }}>{l.letterNo ? `شمارهٔ ${l.letterNo} برای این نامه رزرو شده است.` : 'شماره و تاریخ هنگام صدور خودکار از «مکاتبات» داده می‌شود.'}</p>
                 <div className="im-field"><label htmlFor="lt-to">گیرنده</label><textarea id="lt-to" rows={2} value={l.recipient} onChange={(e) => put({ recipient: e.target.value })} /></div>
                 <div className="im-field"><label htmlFor="lt-cc">رونوشت</label><textarea id="lt-cc" rows={2} value={l.cc} onChange={(e) => put({ cc: e.target.value })} /></div>
                 {kind === 'price_request' && <div className="im-field"><label>مهلت اعلام قیمت</label><JalaliDateInput value={l.replyBy ?? ''} onChange={(v) => choose(refs, v || null)} /></div>}
@@ -76,7 +84,7 @@ export function LetterEditor({ projectId, project, contractor, consultant, today
               <div className="im-field"><label htmlFor="lt-terms">شرایط قراردادی و نحوهٔ خرید (هر سطر یک بند)</label><textarea id="lt-terms" rows={8} value={l.terms} onChange={(e) => write({ terms: e.target.value })} />
                 {own && <button type="button" className="im-btn im-btn-sm" style={{ marginTop: 6 }} onClick={() => { setOwn(false); put(textOf(refs, l.replyBy)) }}><RefreshCw size={12} /> بازنویسی با متن پیشنهادی</button>}</div>
               <div className="fn-form-grid">
-                <div className="im-field"><label htmlFor="lt-sn">امضاکننده</label><input id="lt-sn" value={l.signerName} onChange={(e) => put({ signerName: e.target.value })} /></div>
+                <div className="im-field"><label>امضاکننده</label><span>{signs ? me : 'با کسی است که نامه را صادر می‌کند'}</span></div>
                 <div className="im-field"><label htmlFor="lt-st">سمت</label><input id="lt-st" value={l.signerTitle} onChange={(e) => put({ signerTitle: e.target.value })} /></div>
               </div>
               {kind === 'notice' && <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={l.withPrices} onChange={(e) => put({ withPrices: e.target.checked })} style={{ width: 'auto' }} /> قیمت و مبلغ در نامه بیاید</label>}
@@ -85,6 +93,7 @@ export function LetterEditor({ projectId, project, contractor, consultant, today
             <iframe title="پیش‌نمایش نامه" srcDoc={preview} sandbox="allow-same-origin" />
           </div>
           <div className="fn-form-foot">
+            {mayIssue && corLoaded && !signs && <span className="im-err" style={{ marginInlineEnd: 'auto' }}>صدور فقط با امضاکنندهٔ مجاز پروژه است (مکاتبات ← تنظیمات).</span>}
             {missing.length > 0 && <span className="im-helper" style={{ margin: 0, marginInlineEnd: 'auto' }}>برای صدور لازم است: {missing.join('، ')}</span>}
             <button className="im-btn im-btn-ghost" onClick={() => openPrintDocument(preview, { print: true, delay: 700 })}><Printer size={13} /> چاپ</button>
             <button className="im-btn im-btn-ghost" onClick={() => downloadWord(letterHtml(full, { project, mode: 'word' }), l.letterNo || 'letter')}><FileText size={13} /> Word</button>

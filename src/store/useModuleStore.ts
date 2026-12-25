@@ -5,11 +5,11 @@ import { invalidateUrl } from '../lib/urlState'
 import { useProjectContextStore } from './useProjectContextStore'
 
 /** every module, as a runtime list too: an address names one, and anything else in the address is ignored */
-export const MODULE_KEYS = ['pipepulse', 'risk', 'change', 'issues', 'admin', 'reporting', 'executive', 'finance', 'material', 'execution', 'engineering', 'basicdesign', 'scheduling', 'pipelinedigitaltwin', 'competency', 'estimator', 'lifecycle', 'missions', 'landacq', 'stagegate', 'taskissue', 'supervision', 'projectdashboard', 'healthcenter', 'stakeholders', 'pssr', 'testing', 'statements', 'stationpiping', 'weldqc', 'delivery', 'routeplanner', 'office'] as const
+export const MODULE_KEYS = ['pipepulse', 'risk', 'change', 'issues', 'admin', 'reporting', 'executive', 'finance', 'material', 'correspondence', 'execution', 'engineering', 'basicdesign', 'scheduling', 'pipelinedigitaltwin', 'competency', 'estimator', 'lifecycle', 'missions', 'landacq', 'stagegate', 'taskissue', 'supervision', 'projectdashboard', 'healthcenter', 'stakeholders', 'pssr', 'testing', 'statements', 'stationpiping', 'weldqc', 'delivery', 'routeplanner', 'office'] as const
 export type ModuleKey = typeof MODULE_KEYS[number]
 
 /** Modules that belong to one project — reached through the radar (see radar/projectNav.ts for their menu). */
-export const PROJECT_SCOPED_MODULES = new Set<ModuleKey>(['projectdashboard', 'delivery', 'healthcenter', 'stakeholders', 'pssr', 'testing', 'weldqc', 'stationpiping', 'statements', 'lifecycle', 'stagegate', 'scheduling', 'engineering', 'basicdesign', 'material', 'execution', 'finance', 'change', 'risk', 'taskissue', 'issues', 'landacq', 'pipepulse', 'pipelinedigitaltwin'])
+export const PROJECT_SCOPED_MODULES = new Set<ModuleKey>(['projectdashboard', 'delivery', 'healthcenter', 'stakeholders', 'pssr', 'testing', 'weldqc', 'stationpiping', 'statements', 'lifecycle', 'stagegate', 'scheduling', 'engineering', 'basicdesign', 'material', 'correspondence', 'execution', 'finance', 'change', 'risk', 'taskissue', 'issues', 'landacq', 'pipepulse', 'pipelinedigitaltwin'])
 
 /**
  * How a project module was opened: `project` = from the radar, inside the project's command room (sidebar, project fixed);
