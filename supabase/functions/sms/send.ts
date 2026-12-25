@@ -51,8 +51,10 @@ export async function sendSmsirTemplate(key: string, phone: string, templateId: 
 }
 
 /** the template's parameter values for each kind (names the admin uses in the SMS.ir template) */
-export function templateParams(kind: string, p: { code?: string; title?: string; starts_at?: string; location?: string | null }): Record<string, string> {
+export function templateParams(kind: string, p: { code?: string; no?: string; token?: string; title?: string; starts_at?: string; location?: string | null }): Record<string, string> {
   if (kind === 'otp' || kind === 'test') return { CODE: p.code ?? '123456' }
+  // a letter for somebody outside: the address of the site stands in the template itself, «…/?letter=#TOKEN#»
+  if (kind === 'letter') return { NUMBER: p.no ?? '', TOKEN: p.token ?? '' }
   const at = p.starts_at ?? new Date().toISOString()
   const base = { TITLE: short(p.title ?? 'جلسه', 30), TIME: fmt(at, { hour: '2-digit', minute: '2-digit', hour12: false }) }
   return kind === 'meeting_reminder' ? { ...base, PLACE: short(p.location || 'دفتر مجری طرح', 24) } : { ...base, DATE: fmt(at, { weekday: 'long', day: 'numeric', month: 'long' }) }

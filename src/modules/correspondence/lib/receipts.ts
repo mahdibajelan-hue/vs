@@ -4,6 +4,8 @@ export const WAYS: [string, string][] = [['secretariat', 'مهر دبیرخان�
 export const receiptText = (r: Receipt): string => ({
   issued: 'نامه را امضا و صادر کرد', registered: 'نامه را ثبت کرد', delivered: r.detail.formal ? 'نامه در کارتابل او قرار گرفت' : 'نامه به او ارجاع شد', opened: 'نامه را باز کرد', file: `فایل «${r.detail.name ?? ''}» را باز کرد`,
   ack: `وصول نامه را با رمز یک‌بارمصرف اعلام کرد${r.detail.note ? `: ${r.detail.note}` : ''}`, proof: `تحویل بیرونی را ثبت کرد: ${WAYS.find(([k]) => k === r.detail.way)?.[1] ?? ''}، ${r.detail.to ?? ''}${r.detail.no ? `، شمارهٔ ${r.detail.no}` : ''}`, answer: `به نامه پاسخ داد: ${r.detail.text ?? ''}`,
+  out_sent: r.detail.way === 'link' ? 'لینک امن نامه برای او ساخته شد' : `لینک امن نامه با ${r.detail.way === 'sms' ? 'پیامک' : 'ایمیل'} برای او فرستاده شد${r.detail.at_address ? ` (${r.detail.at_address})` : ''}`,
+  out_open: 'نامه را از لینک امن باز کرد', out_ack: `وصول نامه را از لینک امن اعلام کرد${r.detail.by_name ? `، به نام «${r.detail.by_name}»` : ''}`,
 })[r.kind]
 export interface Holder { id: string; name: string; title: string; formal: boolean; delivered: string | null; opened: string | null; times: number; ack: string | null; done: string | null }
 /** where the letter stands with each person it was put before: the formal addressees first */

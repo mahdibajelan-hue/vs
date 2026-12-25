@@ -12,6 +12,7 @@ import { Chip } from '../../finance/components/fn'
 import { useCorStore, type Opened } from '../store/useCorStore'
 import { holders, receiptText, WAYS } from '../lib/receipts'
 import type { CorLetter } from '../types'
+import { Outside } from './Outside'
 import { PeoplePick, useProjectPeople } from './PeoplePick'
 
 const fa = (n: number) => n.toLocaleString('fa-IR')
@@ -48,7 +49,7 @@ export function Receipts({ letter: l, opened: o, onChange }: { letter: CorLetter
         : <div className="cor-note cor-row"><span>دریافت این نامه را با رمز یک‌بارمصرف خود اعلام کنید. این کار به معنی پذیرش مفاد نامه نیست.</span><button className="im-btn im-btn-primary im-btn-sm" onClick={() => setAsk('ack')}><BadgeCheck size={14} aria-hidden /> اعلام وصول</button></div>)}
       {list.length > 0 ? <ul className="cor-hold">{list.map((h) => <li key={h.id}><span><b>{h.name}</b><small>{h.formal ? 'گیرندهٔ نامه' : 'ارجاع'}{h.title && ` · ${h.title}`}</small></span>
         <ol>{([['در کارتابل', h.delivered], [h.times > 1 ? `باز کردن (${fa(h.times)} بار)` : 'باز کردن', h.opened], ['اعلام وصول', h.ack], ['اقدام', h.done]] as [string, string | null][]).map(([t, at]) => <li key={t} className={at ? 'on' : ''}><i aria-hidden>{at && <Check size={11} />}</i><span>{t}</span><small>{at ? tehranDateTime(at) : 'هنوز نه'}</small></li>)}</ol></li>)}</ul>
-        : <p className="im-helper" style={{ margin: 0 }}>این نامه در سامانه به کسی ابلاغ نشده است.</p>}
+        : <p className="im-helper" style={{ margin: 0 }}>این نامه در کارتابل کسی قرار نگرفته است.</p>}
       {shut.length > 0 && <p className="cor-note is-warn"><b>{shut.join('، ')}</b> هنوز توافق‌نامه را امضا نکرده است و تا امضا نکند این نامه را نمی‌بیند. اگر نامه فوری است، آن را از راه دیگر هم بفرستید.</p>}
       {accords.map((a) => <p key={a.code} className="cor-note"><Chip tone="good">توافق‌نامه</Chip> {a.name} در {tehranDateTime(a.at)} پذیرفته است که ابلاغ در این سامانه رسمی است (<bdi dir="ltr">{a.code}</bdi>).</p>)}
       {o.receipts.filter((r) => r.kind === 'proof').map((r) => <p key={r.id} className="cor-note cor-row"><span><Chip tone="good">تحویل بیرونی</Chip> {WAYS.find(([k]) => k === r.detail.way)?.[1]} · {r.detail.to}{r.detail.no && ` · شمارهٔ ${r.detail.no}`}</span>{r.detail.file && <button className="im-btn im-btn-sm" onClick={() => void cs.openFile('cor-docs', r.detail.file!)}>رسید</button>}</p>)}
@@ -58,6 +59,7 @@ export function Receipts({ letter: l, opened: o, onChange }: { letter: CorLetter
         {may && o.receipts.length > 0 && <button className="im-btn" disabled={!!busy} onClick={() => void certificate()}>{spin('cert', <FileCheck2 size={14} aria-hidden />)} {l.dir === 'in' ? 'گواهی دریافت' : 'گواهی ابلاغ'}</button>}
       </div>
       {err && <p className="im-err" role="alert">{err}</p>}
+      {out && <Outside letter={l} onChange={onChange} />}
       {ask === 'deliver' && <div className="cor-ask"><b>نامه در کارتابل چه کسی قرار بگیرد؟</b><PeoplePick list={people.filter((x) => x.id !== me && !list.some((h) => h.id === x.id && h.formal && h.delivered))} value={who} onChange={setWho} /><div className="im-field"><label>مهلت پاسخ</label><JalaliDateInput value={due || l.replyBy || ''} onChange={setDue} /></div><div className="cor-row" style={{ justifyContent: 'flex-end' }}><button className="im-btn im-btn-primary" disabled={!who.length || !!busy} onClick={() => void run('deliver', () => cs.deliver(l.id, who, due || null, ''))}>{spin('deliver', <MailCheck size={14} />)} ابلاغ</button></div></div>}
       {ask === 'proof' && <div className="cor-ask"><b>تحویل نامه بیرون از سامانه</b><div className="fn-form-grid">
         <div className="im-field"><label htmlFor="rc-w">روش</label><select id="rc-w" value={p.way} onChange={(e) => setP({ ...p, way: e.target.value })}>{WAYS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>

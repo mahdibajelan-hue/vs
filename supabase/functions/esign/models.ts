@@ -154,10 +154,18 @@ export function reportModel(r: J, verdict: string, file: { name: string; sha256:
 const WAY: Record<string, string> = { secretariat: 'مهر دبیرخانهٔ گیرنده', courier: 'پیک', post: 'پست', email: 'رایانامه', fax: 'دورنگار', hand: 'تحویل حضوری', other: 'روش دیگر' }
 /** the browser and the system of a device, in short */
 export const device = (ua: unknown): string => { const u = String(ua ?? ''); return [/iPhone|iPad/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac OS/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : '', /Edg\//.test(u) ? 'Edge' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : ''].filter(Boolean).join(' ') }
+const BY: Record<string, string> = { email: 'ایمیل', sms: 'پیامک' }
 /** «گواهی ابلاغ نامه»: what the system recorded of one letter's delivery, and what it did not (correspondence/009, cor_receipt_facts) */
 export function receiptModel(x: J, chain: J, at: Date, who: string): Model {
   const l = x.letter, rs = (x.receipts ?? []) as J[], when = (s: string) => `${jalali(s)} ${clock(s)}`, inn = l.dir === 'in'
-  const act: Record<string, (r: J) => string> = { issued: () => 'امضا و صدور نامه', registered: () => 'ثبت نامهٔ وارده', delivered: (r) => (r.detail?.formal ? 'قرار گرفتن در کارتابل گیرنده' : 'ارجاع به کارتابل'), opened: () => 'باز کردن نامه', file: (r) => `باز کردن فایل: ${r.detail?.name ?? ''}`, answer: () => 'ثبت پاسخ گیرنده', ack: (r) => `اعلام وصول با ${AUTH[r.detail?.method] ?? 'رمز یک‌بارمصرف'}`, proof: (r) => `تحویل بیرونی (${WAY[r.detail?.way] ?? ''})` }
+  const act: Record<string, (r: J) => string> = { issued: () => 'امضا و صدور نامه', registered: () => 'ثبت نامهٔ وارده', delivered: (r) => (r.detail?.formal ? 'قرار گرفتن در کارتابل گیرنده' : 'ارجاع به کارتابل'), opened: () => 'باز کردن نامه', file: (r) => `باز کردن فایل: ${r.detail?.name ?? ''}`, answer: () => 'ثبت پاسخ گیرنده', ack: (r) => `اعلام وصول با ${AUTH[r.detail?.method] ?? 'رمز یک‌بارمصرف'}`, proof: (r) => `تحویل بیرونی (${WAY[r.detail?.way] ?? ''})`, out_sent: (r) => (r.detail?.way === 'link' ? 'ساختن لینک امن برای گیرندهٔ بیرونی' : `ارسال لینک امن با ${BY[r.detail?.way] ?? ''}`), out_open: () => 'باز کردن نامه از لینک امن', out_ack: () => 'اعلام وصول از لینک امن' }
+  // somebody without an account: a link of his own, opened with a code
+  const outs = [...new Set(rs.filter((r) => /^out_/.test(r.kind)).map((r) => r.detail.send))].map((id): [string, string] => {
+    const mine = rs.filter((r) => /^out_/.test(r.kind) && r.detail.send === id), of = (k: string) => mine.filter((r) => r.kind === k), sent = of('out_sent'), seen = of('out_open'), got = of('out_ack')[0]
+    return ['گیرندهٔ بیرون از سامانه', [`${mine[0].detail.to}`, ...sent.map((r) => (r.detail.way === 'link' ? `لینک امن در ${when(r.at)} ساخته و به دست فرستنده سپرده شد؛ راه رساندن آن در سامانه ثبت نیست.` : `ارسال با ${BY[r.detail.way] ?? ''} به ${keepTags(r.detail.at_address ?? '')} در ${when(r.at)}`)),
+      seen.length ? `نخستین باز شدن: ${when(seen[0].at)}، ${seen[0].detail.method === 'pin' ? 'با رمزی که فرستنده به او داده بود' : `با کد یک‌بارمصرف فرستاده‌شده به ${keepTags(seen[0].detail.at_address ?? '')}`}${seen.length > 1 ? ` (${fa(seen.length)} بار)` : ''}` : 'هنوز باز نشده است.',
+      got ? `اعلام وصول: ${when(got.at)}، به نام «${got.detail.by_name}»\n«${got.detail.statement}»` : 'اعلام وصول ثبت نشده است.'].join('\n')]
+  })
   // for each person: served, opened, acknowledged, answered
   const people = [...new Set(rs.filter((r) => r.kind === 'delivered').map((r) => r.name))].map((name) => {
     const of = (k: string) => rs.filter((r) => r.kind === k && r.name === name), first = (k: string) => { const r = of(k)[0]; return r ? when(r.at) : '—' }, n = of('opened').length
@@ -174,12 +182,12 @@ export function receiptModel(x: J, chain: J, at: Date, who: string): Model {
     parts: [
       ...(people.length ? [{ title: 'خلاصه به تفکیک شخص', cols: [{ t: 'شخص', w: 28 }, { t: 'در کارتابل', w: 18 }, { t: 'نخستین باز شدن', w: 22 }, { t: 'اعلام وصول', w: 16 }, { t: 'نتیجهٔ اقدام', w: 16 }], rows: people }] : []),
       ...(accords.length ? [['توافق پیشین دربارهٔ ابلاغ الکترونیکی', accords.map((a) => `${a.name}${a.org ? `، ${a.org}` : ''} در ${when(a.at)} با رمز یک‌بارمصرف خود پذیرفته است که قرار گرفتن نامه در کارتابل او در سامانهٔ فرین، ابلاغ رسمی است. شناسهٔ توافق‌نامه: ${keepTags(a.code)}`).join('\n')] as [string, string]] : []),
-      ...proofs, ...answers,
+      ...outs, ...proofs, ...answers,
       ...(ack?.detail?.statement ? [['متن اعلام وصول', String(ack.detail.statement) + (ack.detail.note ? `\nتوضیح گیرنده: ${ack.detail.note}` : '')] as [string, string]] : []),
-      { title: 'رویدادها به ترتیب زمان', cols: [{ t: 'رویداد', w: 28 }, { t: 'شخص', w: 20 }, { t: 'زمان', w: 17 }, { t: 'نشانی و دستگاه', w: 21, ltr: true }, { t: 'شمارهٔ رویداد', w: 14 }], rows: rs.map((r) => ({ cells: [(act[r.kind]?.(r) ?? r.kind) + (r.intact ? '' : ' (دستکاری‌شده)'), r.name || '—', when(r.at), r.kind === 'delivered' ? '' : [r.ip, device(r.ua)].filter(Boolean).join(' '), fa(r.event)] })) },
+      { title: 'رویدادها به ترتیب زمان', cols: [{ t: 'رویداد', w: 28 }, { t: 'شخص', w: 20 }, { t: 'زمان', w: 17 }, { t: 'نشانی و دستگاه', w: 21, ltr: true }, { t: 'شمارهٔ رویداد', w: 14 }], rows: rs.map((r) => ({ cells: [(act[r.kind]?.(r) ?? r.kind) + (r.intact ? '' : ' (دستکاری‌شده)'), r.name || '—', when(r.at), r.kind === 'delivered' ? '' : [r.detail?.ip ?? r.ip, device(r.detail?.ua ?? r.ua)].filter(Boolean).join(' '), fa(r.event)] })) },
       ...((x.told ?? []).length ? [['خبر در پیام‌رسان بله', x.told.map((t: J) => `${t.name}: ${when(t.at)}`).join('\n')] as [string, string]] : []),
       ['اعتبار این سابقه', `${bad || chain?.ok === false ? 'هشدار: زنجیرهٔ رویدادها سالم نیست؛ به این سابقه استناد نکنید.' : 'زنجیرهٔ رویدادها از این نامه تا امروز بررسی شد و سالم است: هیچ رویدادی حذف، جابه‌جا یا بازنویسی نشده است.'}\n${x.anchor ? `اثر انگشت زنجیره در ${when(x.anchor.at)} بیرون از سامانه نیز نگهداری شده است: ${x.anchor.head}` : 'اثر انگشت بیرونی زنجیره شب همان روز ثبت می‌شود؛ گواهی فردا آن را نیز نشان می‌دهد.'}${moved ? '\nمشخصات یا فایل نامه پس از برخی از این رویدادها در سامانه تغییر کرده است.' : ''}\nاثر انگشت نامه: ${l.print}${l.file_sha ? `\nاثر انگشت فایل نامه: ${l.file_sha}` : ''}`],
-      ['حدود این گواهی', 'این گواهی آنچه را سامانهٔ فرین با ساعت سرور ثبت کرده است نشان می‌دهد: قرار گرفتن نامه در کارتابل شخص، باز شدن آن با حساب کاربری او و اعلام وصول با رمز یک‌بارمصرف خود او. باز شدن نامه یا اعلام وصول به معنی پذیرش مفاد آن نیست.'],
+      ['حدود این گواهی', 'این گواهی آنچه را سامانهٔ فرین با ساعت سرور ثبت کرده است نشان می‌دهد: قرار گرفتن نامه در کارتابل شخص، باز شدن آن با حساب کاربری او و اعلام وصول با رمز یک‌بارمصرف خود او. دربارهٔ گیرندهٔ بیرون از سامانه، ارسال یعنی سرویس ایمیل یا پیامک پیام را پذیرفته است، و نام اعلام‌کنندهٔ وصول را خود او نوشته است. باز شدن نامه یا اعلام وصول به معنی پذیرش مفاد آن نیست.'],
     ] }
 }
 

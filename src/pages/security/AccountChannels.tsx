@@ -9,7 +9,7 @@ export function AccountChannels() {
   useEffect(() => { account<{ channels: Record<Channel, boolean> }>({ action: 'status' }).then((r) => setOn(r.channels)).catch((e) => setErr(e instanceof Error ? e.message : String(e))) }, [])
   if (err) return <p className="sec-hint">وضعیت راه‌ها از سرور گرفته نشد ({err}).</p>
   if (!on) return null
-  const need: Record<Channel, string> = { bale: 'BALE_BOT_TOKEN', sms: 'SMS_API_KEY و روشن بودن پنل پیامک', email: 'SMTP_HOST، SMTP_PORT، SMTP_USER، SMTP_PASS و SMTP_FROM' }
+  const need: Record<Channel, string> = { bale: 'BALE_BOT_TOKEN', sms: 'SMS_API_KEY و روشن بودن پنل پیامک', email: 'bash /opt/farin-src/deploy/server/mail-setup.sh' }
   return (
     <ul className="sec-ready">
       {(['bale', 'sms', 'email'] as Channel[]).map((c) => (

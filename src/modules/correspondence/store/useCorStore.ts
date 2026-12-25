@@ -10,6 +10,7 @@ import type { Term } from '../lib/proof'
 import type { CorEvent, CorLetter, CorPerson, CorReferral, CorSettings, CorTemplate, Layout, LetterDraft, LetterText, Receipt, RefPurpose, Slogan, WorkItem } from '../types'
 
 const MSG: Record<string, string> = {
+  outside_name: 'نام شخص یا سازمان گیرنده را بنویسید.', outside_email: 'نشانی ایمیل درست نیست.', outside_phone: 'شمارهٔ همراه باید ۱۱ رقم باشد و با ۰۹ آغاز شود.', outside_way: 'راه رسیدن کد به گیرنده کامل نیست.', outside_limit: 'مهلت لینک باید میان ۱ تا ۱۸۰ روز باشد و برای هر نامه حداکثر ۶۰ گیرنده می‌توان داشت.',
   step_up_required: 'برای اعلام وصول، رمز یک‌بارمصرف لازم است؛ دوباره بزنید و رمز را وارد کنید.', proof_incomplete: 'روش، تحویل‌گیرنده و تاریخ تحویل را کامل کنید؛ تاریخ نمی‌تواند در آینده باشد.',
   slogan_invalid: 'متن شعار (۲ تا ۱۲۰ نویسه) و تاریخ آغاز و پایان را کامل کنید؛ پایان نباید پیش از آغاز باشد.',
   term_invalid: 'واژه باید بین ۲ تا ۱۲۰ نویسه باشد و حداکثر ۱۲ شکل نادرست داشته باشد.', term_taken: 'این واژه یا یکی از شکل‌های آن قبلاً در واژه‌نامه ثبت شده است.',
