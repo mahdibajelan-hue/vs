@@ -190,3 +190,4 @@ supabase/security/014_ai_access.sql
 supabase/security/015_ai_voice.sql
 supabase/correspondence/015_copies.sql
 supabase/correspondence/016_outside.sql
+supabase/correspondence/017_quiet_copies.sql

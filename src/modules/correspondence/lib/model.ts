@@ -62,10 +62,15 @@ export function recipientLines(l: Pick<CorLetter, 'toHonor' | 'toName' | 'toTitl
   return l.toName.trim() ? [first, l.toTitle, l.toOrg].filter((x) => x.trim()) : [[l.toHonor, l.toTitle || l.toOrg].filter((x) => x.trim()).join(' '), l.toTitle ? l.toOrg : ''].filter((x) => x.trim())
 }
 /** a copy as it stands on the paper: «جناب آقای مهندس نام، سمت، جهت اطلاع» */
-export const ccText = (rows: CcRow[]): string => rows.map((r) => [[r.honor, r.name].map((x) => x.trim()).filter(Boolean).join(' '), r.title.trim(), r.note.trim()].filter(Boolean).join('، ')).filter(Boolean).join('\n')
+export const ccText = (rows: CcRow[]): string => rows.filter((r) => r.shown || !r.user).map((r) => [[r.honor, r.name].map((x) => x.trim()).filter(Boolean).join(' '), r.title.trim(), r.note.trim()].filter(Boolean).join('، ')).filter(Boolean).join('\n')
 /** the copies of a letter written before there were rows, or of a template: each line is a name as it stands */
-export const ccRows = (l: { cc: string; ccList?: CcRow[] }): CcRow[] => (l.ccList?.length && ccText(l.ccList) === l.cc ? l.ccList : l.cc.split('\n').map((t) => t.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean).map((name) => ({ user: null, honor: '', name, title: '', note: '' })))
-export const toCcRows = (x: unknown): CcRow[] => (Array.isArray(x) ? x as Record<string, unknown>[] : []).map((r) => { const s = (k: string) => (typeof r?.[k] === 'string' ? r[k] as string : ''); return { user: s('user') || null, honor: s('honor'), name: s('name'), title: s('title'), note: s('note') } })
+export const ccRows = (l: { cc: string; ccList?: CcRow[] }): CcRow[] => (l.ccList?.length && ccText(l.ccList) === l.cc ? l.ccList : l.cc.split('\n').map((t) => t.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean).map((name) => ({ user: null, honor: '', name, title: '', note: '', shown: true })))
+export const toCcRows = (x: unknown): CcRow[] => (Array.isArray(x) ? x as Record<string, unknown>[] : []).map((r) => { const s = (k: string) => (typeof r?.[k] === 'string' ? r[k] as string : ''); return { user: s('user') || null, honor: s('honor'), name: s('name'), title: s('title'), note: s('note'), shown: r?.shown !== false } })
+/** the letters worth offering for what was typed: the newest first, a number that begins or ends so before the others */
+export function offers(list: CorLetter[], q: string, max = 12): CorLetter[] {
+  const n = norm(q).replace(/ /g, ''), near = (l: CorLetter) => (n && [l.no, l.theirNo].some((x) => { const t = norm(x).replace(/ /g, ''); return t === n || t.endsWith(`/${n}`) || t.replace(/^.*[/-]0*/, '') === n }) ? 0 : 1)
+  return search(list, q).sort((a, b) => near(a) - near(b) || (b.letterDate ?? '').localeCompare(a.letterDate ?? '') || (b.issuedAt ?? '').localeCompare(a.issuedAt ?? '')).slice(0, max)
+}
 export const party = (l: CorLetter): string => (l.dir === 'in' ? [l.fromOrg, l.fromName] : [l.toOrg, l.toName || l.toTitle]).filter(Boolean).join(' · ') || '—'
 
 export function missing(l: LetterDraft): string[] {

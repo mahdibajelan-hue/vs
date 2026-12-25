@@ -18,7 +18,7 @@ export interface CorLetter {
 }
 /** what only an opened letter needs */
 /** one copy of a letter; `user`: he has an account here and gets it in his inbox, null: only on the paper */
-export interface CcRow { user: string | null; honor: string; name: string; title: string; note: string }
+export interface CcRow { user: string | null; honor: string; name: string; title: string; note: string; /** whether his name is printed under the letter; only somebody with an account can be left off it */ shown: boolean }
 export interface LetterText { /** the copies as they are printed, a line for each */ cc: string; ccList?: CcRow[]; body: string; attachNote: string; attachments: CorFile[]; templateId: string | null; code: string; checkCode: string; layout: Layout | null; /** the addressees who have an account here */ toUsers?: string[]; look?: Look }
 export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'toName' | 'toTitle' | 'toOrg' | 'fromName' | 'fromTitle' | 'fromOrg' | 'subject' | 'signerId' | 'secret' | 'urgent' | 'replyBy' | 'replyTo' | 'follows' | 'theirNo' | 'theirDate' | 'filePath'> & Pick<LetterText, 'cc' | 'ccList' | 'body' | 'attachNote' | 'attachments' | 'templateId' | 'toUsers' | 'look'>
 

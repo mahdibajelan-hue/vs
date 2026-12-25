@@ -67,3 +67,10 @@ import { ccRows, ccText, toCcRows } from './model.ts'
 const rows = toCcRows([{ user: 'u', honor: 'جناب آقای مهندس', name: 'الف', title: 'مدیر نظارت', note: 'جهت اطلاع' }, { name: 'دبیرخانه', user: 5 }, null])
 assert.equal(ccText(rows), 'جناب آقای مهندس الف، مدیر نظارت، جهت اطلاع\nدبیرخانه'); assert.equal(rows[1].user, null)
 assert.equal(ccRows({ cc: ccText(rows), ccList: rows }), rows); assert.deepEqual(ccRows({ cc: '- واحد مالی، جهت اطلاع\n\n', ccList: rows }).map((r) => r.name), ['واحد مالی، جهت اطلاع'])
+// a copy without his name on the paper stays in the rows, and the rows still belong to the printed words; a name written by hand is always printed
+const quiet = [{ ...rows[0], shown: false }, { ...rows[1], shown: false }]
+assert.equal(ccText(quiet), 'دبیرخانه'); assert.equal(ccRows({ cc: 'دبیرخانه', ccList: quiet }), quiet); const only = [quiet[0]]; assert.equal(ccRows({ cc: '', ccList: only }), only)
+// an earlier letter by the end of its number, by words, the newest first
+import { offers } from './model.ts'
+const many = Array.from({ length: 40 }, (_, i) => L({ id: `${i}`, no: `1405/خ/${String(i).padStart(4, '0')}`, subject: i % 2 ? 'ارسال نقشه' : 'صورت‌وضعیت', letterDate: `2026-01-${String(1 + (i % 28)).padStart(2, '0')}` }))
+assert.equal(offers(many, '۱۲')[0].id, '12'); assert.equal(offers(many, '1405/خ/0003')[0].id, '3'); assert.equal(offers(many, '').length, 12); assert.equal(offers(many, '')[0].letterDate, '2026-01-28'); assert.ok(offers(many, 'نقشه').every((l) => l.subject === 'ارسال نقشه')); assert.equal(offers(many, 'کولر').length, 0)
