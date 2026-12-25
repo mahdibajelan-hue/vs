@@ -37,9 +37,9 @@ const readDesk = (p: string) => Promise.all([supabase.from(T('ex_bd_reviewers'))
 const reviewerOf = (r: Row): BdReviewer => ({ id: r.id, cycleId: r.cycle_id, userId: r.user_id, userName: r.user_name ?? '', discipline: r.discipline ?? '', dueOn: r.due_on, doneAt: r.done_at, note: r.note ?? '', lead: !!r.lead, advice: r.advice ?? null })
 const readRouting = async (p: string): Promise<Routing> => {
   const { data } = await supabase.rpc(T('ex_bd_routing'), { p_project: p }), r = data as Row | null
-  if (!r) return { ...NO_ROUTING, mayIssue: true, mayReceive: true } // a server without 082: as before
+  if (!r) return { ...NO_ROUTING, mayIssue: true, mayTransmit: true, mayReceive: true } // a server without 082: as before
   return { experts: (r.experts as Row[]).map((e) => ({ side: e.side, discipline: e.discipline, userId: e.user_id, name: e.name, lead: !!e.lead, ok: !!e.ok })), routes: r.routes, owners: new Map((r.owners as Row[]).map((o) => [o.doc_id, { userId: o.user_id, name: o.name }])),
-    ready: new Map((r.ready as Row[]).map((y) => [y.doc_id, { docId: y.doc_id, rev: y.rev, purpose: y.purpose, filePath: y.file_path, fileName: y.file_name, nativePath: y.native_path, nativeName: y.native_name, note: y.note, byName: y.by_name, at: y.at }])), people: r.people, mayIssue: !!r.may_issue, mayReceive: !!r.may_receive, hasSign: !!r.has_sign, myTitle: r.my_title ?? '' }
+    ready: new Map((r.ready as Row[]).map((y) => [y.doc_id, { docId: y.doc_id, rev: y.rev, purpose: y.purpose, filePath: y.file_path, fileName: y.file_name, nativePath: y.native_path, nativeName: y.native_name, note: y.note, byName: y.by_name, at: y.at }])), people: r.people, mayIssue: !!r.may_issue, mayTransmit: !!(r.may_transmit ?? r.may_issue), issuers: r.issuers ?? [], mayReceive: !!r.may_receive, hasSign: !!r.has_sign, myTitle: r.my_title ?? '' }
 }
 /** every comment of the project: the server hands out at most a thousand rows at a time */
 async function readComments(projectId: string): Promise<{ data: Row[]; error: { message: string } | null }> {

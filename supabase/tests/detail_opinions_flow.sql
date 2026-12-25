@@ -12,13 +12,14 @@ begin
   insert into rasta_user_module_access (user_id, module_key, has_access) select x, 'engineering', true from unnest(u) x on conflict (user_id, module_key) do update set has_access = true, expires_at = null;
   insert into master_project_team (project_id, user_id, person_name, position_key) values (pid, hd, 'hd', 'consultant_pm'), (pid, pm, 'pm', 'contractor_pm'), (pid, em, 'em', 'engineering_head');
   insert into ex_project_roles (project_id, user_id, role, active) values (pid, hd, 'consultant', true), (pid, pm, 'contractor', true), (pid, em, 'employer', true) on conflict (project_id, user_id, role) do update set active = true;
+  insert into sec_verified (user_id, session_id, purpose, method, verified_at) values (pm, 'flow', 'sign', 'totp', now()); -- execution/094: a transmittal asks for a one-time code
   insert into user_signatures (user_id, image) values (pm, 'data:image/png;base64,PM'), (hd, 'data:image/png;base64,HD') on conflict (user_id) do update set image = excluded.image;
   select id into did from ex_eng_docs d where project_id = pid and stream = 'detail' and status <> 'superseded' and not exists (select 1 from ex_eng_doc_cycles c where c.doc_id = d.id) order by doc_no limit 1;
   if did is null then raise exception 'RESULT no detail document without a submission'; end if;
 
   update ex_settings set values_json = values_json - 'ddMode' where project_id = pid; delete from ex_dd_lists where project_id = pid; update ex_eng_docs set list_weight = null where project_id = pid and stream = 'detail';
   -- the list: made by the contractor, approved by the consultant, never by the employer
-  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'session_id', 'flow', 'role', 'authenticated')::text, true);
   if ex_dd_can_approve(pid) then o := o || 'BAD contractor approves; '; end if;
   begin perform ex_dd_transmittal_issue(pid, '', '', null, jsonb_build_array(jsonb_build_object('doc_id', did, 'rev', 'A', 'purpose', 'IFA'))); o := o || 'BAD sent before the list was approved; '; exception when others then null; end;
   begin perform ex_doc_submit(did, 'A', 'IFA', current_date); o := o || 'BAD submitted without a transmittal; '; exception when others then null; end;
@@ -30,7 +31,7 @@ begin
   perform ex_dd_list_act(pid, 'approve', '');
 
   -- the transmittal
-  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'session_id', 'flow', 'role', 'authenticated')::text, true);
   perform ex_dd_basis_set(did, '[]'::jsonb);
   perform ex_dd_transmittal_issue(pid, 's', '', null, jsonb_build_array(jsonb_build_object('doc_id', did, 'rev', 'A', 'purpose', 'IFA')));
   select c.id, c.transmittal_id into cyc, tr from ex_eng_doc_cycles c where c.doc_id = did order by seq desc limit 1;
@@ -43,7 +44,7 @@ begin
   begin perform ex_dd_transmittal_act(tr, 'receive', ''); o := o || 'BAD employer receives; '; exception when others then null; end;
   op := ex_dd_opinion_add(cyc, 'دسترسی تعمیرات بررسی شود.'); op2 := ex_dd_opinion_add(cyc, 'عنوان نقشه کامل نیست.');
   begin perform ex_dd_opinion_act(op, 'answer', 'خودم پاسخ می‌دهم'); o := o || 'BAD employer answers himself; '; exception when others then null; end;
-  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'session_id', 'flow', 'role', 'authenticated')::text, true);
   if jsonb_array_length(ex_dd_opinion_list(pid)->'list') > 0 then o := o || 'BAD contractor sees opinions; '; end if;
   if ex_dd_notices()::text like '%dd-op-%' then o := o || 'BAD contractor is told of opinions; '; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', hd, 'role', 'authenticated')::text, true);

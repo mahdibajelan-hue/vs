@@ -54,7 +54,7 @@ export function CorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void
       <main className="im-main" id="im-main"><div className="im-page" key={`${cur}:${projectId}`}>
         {error ? <div className="im-card im-empty" role="alert">{error} <button className="im-btn im-btn-sm" onClick={() => void load(projectId)}>تلاش دوباره</button></div>
           : !loaded || !mdLoaded ? <div className="im-skeleton" style={{ height: 260, borderRadius: 18 }} />
-            : cur === 'settings' ? <SettingsPage projectId={projectId === GENERAL ? ALL : projectId} /> : <LettersPage projectId={projectId} openId={openId} setOpenId={setOpenId} />}
+            : cur === 'settings' ? <SettingsPage projectId={projectId === GENERAL ? ALL : projectId} /> : <LettersPage projectId={projectId} inProject={!!context} onProject={setChosen} openId={openId} setOpenId={setOpenId} />}
       </div></main>
     </div>
   )

@@ -172,3 +172,5 @@ supabase/execution/091_security_hardening.sql
 supabase/correspondence/005_drawn_letterheads.sql
 supabase/execution/092_pentest_round_two.sql
 supabase/execution/093_second_step_everywhere.sql
+supabase/execution/094_transmittal_issuers.sql
+supabase/correspondence/006_reading.sql

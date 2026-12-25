@@ -1,4 +1,4 @@
--- «مکاتبات» (correspondence/001 to 004) on an EMPTY local database: stand-ins, the files twice, the checks, the rollback. Never on the real database.
+-- «مکاتبات» (correspondence/001 to 006, without the drawn letterheads) on an EMPTY local database: stand-ins, the files twice, the checks, the rollback. Never on the real database.
 --   createdb cor_test && psql -d cor_test -v ON_ERROR_STOP=1 -f supabase/tests/correspondence_flow.sql
 create schema auth;
 do $$ begin create role anon; exception when duplicate_object then null; end $$;
@@ -102,6 +102,9 @@ begin
 end $f$;
 \ir ../correspondence/004_transmittals.sql
 \ir ../correspondence/004_transmittals.sql
+create table ex_bd_signs (kind text, ref_id uuid, user_id uuid, name text, title text, image text, at timestamptz default now(), method text); create table ex_dd_signs (like ex_bd_signs including defaults);
+\ir ../correspondence/006_reading.sql
+\ir ../correspondence/006_reading.sql
 grant usage on schema auth, storage, public to authenticated, anon; grant select on storage.objects to authenticated;
 
 create function fails(q text, want text) returns void language plpgsql as $$ begin
@@ -306,8 +309,18 @@ begin
   update mtl_inspections set status = 'assigned', agency = 'x' where id = i; if esg_light_now('mtl_inspections', i)->>'sha256' <> j->>'sha256' then raise exception 'mark changed with the next step'; end if;
   update mtl_inspections set status = 'cancelled' where id = i; if esg_light_now('mtl_inspections', i) is not null then raise exception 'cancelled request'; end if;
   insert into mtl_employer_tests (master_project_id, test_no) values (p, 'ET-1') returning id into i; if esg_light_now('mtl_employer_tests', i)->>'title' !~ 'ET-1' then raise exception 'test request'; end if;
+  -- read and unread: each person's own; only a letter he may open; the signatures of a transmittal
+  perform be((select id from profiles where full_name = 'rea')); select x.id into l from cor_letters x where subject = 'A';
+  perform cor_read_set(array[l.id, (select id from cor_letters where subject = 'S')]); perform cor_read_set(array[l.id]);
+  if (select count(*) from cor_reads where user_id = auth.uid()) <> 1 then raise exception 'read'; end if;
+  perform be((select id from profiles where full_name = 'mgr')); set local role authenticated; select count(*) n into j from cor_reads; reset role; if j::text <> '0' then raise exception 'reads of another person'; end if;
+  perform be((select id from profiles where full_name = 'rea')); perform cor_read_set(array[l.id], false); if exists (select 1 from cor_reads) then raise exception 'unread'; end if;
+  select * into l from cor_letters where source_module = 'bd_transmittal' and their_no = 'bd-TR-1'; insert into ex_bd_signs (kind, ref_id, user_id, name, image, method) values ('tr_issue', l.source_id, con, 'صادرکننده', 'data:image/png;base64,x', 'totp');
+  if cor_letter_signs(l.id)->0->>'name' <> 'صادرکننده' or cor_letter_signs(l.id)->0->>'method' <> 'totp' then raise exception 'signs'; end if;
+  perform be(out_); if cor_letter_signs(l.id) <> '[]' then raise exception 'signs for an outsider'; end if;
   raise notice 'transmittals ok';
 end $t$;
+\ir ../correspondence/rollback/006_reading.sql
 \ir ../correspondence/rollback/004_transmittals.sql
 do $$ begin if pg_get_functiondef('public.esg_light_now(text,uuid)'::regprocedure) ~ 'mtl_' then raise exception 'light mark not undone'; end if; end $$;
 \ir ../correspondence/rollback/003_all_letters.sql

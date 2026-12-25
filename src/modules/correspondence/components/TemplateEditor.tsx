@@ -27,7 +27,7 @@ export function TemplateEditor({ template, onClose }: { template: CorTemplate; o
   const save = async () => { setBusy(true); const id = await cs.saveTemplate({ ...t, id: t.id || null }); setBusy(false); if (id) onClose() }
   const text = (key: 'company' | 'unit' | 'address' | 'basmala' | 'opening' | 'closing' | 'bandText', label: string, hint?: string) => <div className="im-field"><label htmlFor={`te-${key}`}>{label}</label><input id={`te-${key}`} value={k[key]} placeholder={hint} onChange={(e) => put({ [key]: e.target.value })} /></div>
   return (
-    <ModalPortal><div className="im-overlay"><div className="im-modal fn-form cor-wide" role="dialog" aria-modal="true" aria-label="الگوی نامه">
+    <ModalPortal className="cor-root"><div className="im-overlay"><div className="im-modal fn-form cor-wide" role="dialog" aria-modal="true" aria-label="الگوی نامه">
       <div className="im-modal-head"><div className="im-modal-title">الگوی نامه</div><button className="im-modal-close" onClick={() => { if (t === template || window.confirm('تغییرات الگو ذخیره نشده است. بسته شود؟')) onClose() }} aria-label="بستن">✕</button></div>
       <div className="cor-split">
         <div className="cor-form">

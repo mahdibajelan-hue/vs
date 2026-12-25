@@ -38,7 +38,7 @@ const PURPOSES = Object.keys(PURPOSE_FA) as EngPurpose[]
  * employer confirms its receipt and sets each document's status (and, in the full mode, comments on it).
  */
 export function BdTransmittalsPage({ projectId, today, onList }: { projectId: string; today: string; onList: () => void }) {
-  const { transmittals, lists, routing, shown, openTransmittal, validity } = useBdStore(), canWrite = routing.mayIssue
+  const { transmittals, lists, routing, shown, openTransmittal, validity } = useBdStore(), canWrite = routing.mayTransmit
   const all = useEpcStore(streamDocs)
   const docs = useMemo(() => all.filter((d) => d.projectId === projectId), [all, projectId])
   const listed = lists.some((l) => l.status === 'approved')
@@ -50,6 +50,7 @@ export function BdTransmittalsPage({ projectId, today, onList }: { projectId: st
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       {canWrite && <div className="im-card bd-new"><div><b>ترانسمیتال تازه</b><span>{ready ? `${fa(ready)} مدرک از فهرست تأییدشده آمادهٔ ارسال است.` : W('همهٔ مدارک نزد کارفرما هستند یا تأیید نهایی شده‌اند.')}</span></div><button type="button" className="im-btn im-btn-primary im-btn-sm" disabled={!ready || !listed} onClick={() => openTransmittal('new')}><FilePlus2 size={14} /> انتخاب مدارک و صدور</button></div>}
+      {!canWrite && routing.mayIssue && <p className="im-helper" style={{ margin: 0 }}>{routing.issuers.length ? `صدور ترانسمیتال این پروژه با این اشخاص است: ${routing.issuers.join('، ')}.` : 'هنوز صادرکنندهٔ مجاز ترانسمیتال برای این پروژه تعیین نشده است. مدیر سامانه او را در «مکاتبات ← تنظیمات ← صادرکنندگان ترانسمیتال» مشخص می‌کند.'}</p>}
       <Section title="ترانسمیتال‌ها" hint={W('وزن ارسال هر مدرک پس از تأیید دریافت کارفرما و از تاریخ صدور ترانسمیتال می‌نشیند.')} flush>
         {!transmittals.length ? <div className="im-empty" style={{ padding: 24 }}>هنوز ترانسمیتالی صادر نشده است.</div> : (
           <div className="fn-tbl-wrap"><table className="ex-lines bd-table"><thead><tr><th>شماره</th><th>موضوع</th><th>صدور</th><th>دریافت</th><th className="n">مدارک</th><th className="n">تعیین وضعیت</th><th>وضعیت</th></tr></thead>
@@ -77,7 +78,7 @@ function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRo
   const [busy, setBusy] = useState(''), [err, setErr] = useState('')
   const noFile = picked.filter((d) => !of(d).file && !routing.ready.has(d.id)).length
   const silent = picked.filter((d) => approvedCycle(d) && !of(d).change.trim())
-  const missing = held.length ? `ابتدا به کامنت‌های باز پاسخ دهید: ${held.map((d) => d.docNo).join('، ')}` : undeclared.length ? `مراجع ${fa(undeclared.length)} مدرک اعلام نشده است.` : stale.length ? `مبنای این مدارک قدیمی است: ${stale.map((d) => d.docNo).join('، ')}` : silent.length ? `بنویسید چه چیزی تغییر کرده است: ${silent.map((d) => d.docNo).join('، ')}` : picked.some((d) => !of(d).rev.trim()) ? 'ویرایش (Rev) همهٔ مدارک را وارد کنید.' : needFile && picked.some((d) => { const f = of(d).file; return f && !/\.pdf$/i.test(f.name) }) ? 'فایل بررسی باید PDF باشد؛ فایل اصلی را در ستون Native بگذارید.' : needFile && noFile ? `فایل ${fa(noFile)} مدرک انتخاب نشده است.` : ''
+  const missing = !routing.hasSign ? NO_SIGN : held.length ? `ابتدا به کامنت‌های باز پاسخ دهید: ${held.map((d) => d.docNo).join('، ')}` : undeclared.length ? `مراجع ${fa(undeclared.length)} مدرک اعلام نشده است.` : stale.length ? `مبنای این مدارک قدیمی است: ${stale.map((d) => d.docNo).join('، ')}` : silent.length ? `بنویسید چه چیزی تغییر کرده است: ${silent.map((d) => d.docNo).join('، ')}` : picked.some((d) => !of(d).rev.trim()) ? 'ویرایش (Rev) همهٔ مدارک را وارد کنید.' : needFile && picked.some((d) => { const f = of(d).file; return f && !/\.pdf$/i.test(f.name) }) ? 'فایل بررسی باید PDF باشد؛ فایل اصلی را در ستون Native بگذارید.' : needFile && noFile ? `فایل ${fa(noFile)} مدرک انتخاب نشده است.` : ''
   const issue = async () => {
     if (!window.confirm(W`ترانسمیتال با ${fa(picked.length)} مدرک برای کارفرما صادر شود؟`)) return
     setErr('')
@@ -114,9 +115,9 @@ function Compose({ projectId, docs, today }: { projectId: string; docs: EngDocRo
               <td className="a"><button type="button" title="برگرداندن به فهرست" aria-label={`برگرداندن ${d.docNo} به فهرست`} onClick={() => setBasket(basket.filter((x) => x !== d.id))}><X size={14} /></button></td>
             </tr>) })}</tbody></table></div>}
         <div className="bd-bar">
-          <b>{fa(picked.length)} مدرک</b><small className="sub">{routing.hasSign ? 'با صدور، امضای شما روی برگهٔ ترانسمیتال می‌نشیند.' : NO_SIGN}</small>
+          <b>{fa(picked.length)} مدرک</b><small className="sub">{routing.hasSign ? 'برای صدور، رمز یک‌بارمصرف Google Authenticator شما خواسته می‌شود و امضای شما روی برگه می‌نشیند.' : ''}</small>
           {(err || (picked.length > 0 && missing)) && <span className="ex-bad" role="alert">{err || missing}</span>}
-          <button type="button" className="im-btn im-btn-primary" disabled={!picked.length || !!missing || !!busy} onClick={() => void issue()}>{busy ? <><Loader2 size={14} className="animate-spin" /> {busy}</> : <><Send size={14} /> صدور ترانسمیتال (Issue)</>}</button>
+          <button type="button" className="im-btn im-btn-primary" disabled={!picked.length || !!missing || !!busy} onClick={() => void issue()}>{busy ? <><Loader2 size={14} className="animate-spin" /> {busy}</> : <><Send size={14} /> امضا و صدور ترانسمیتال</>}</button>
         </div>
       </Section>
       {basisOf && byId.has(basisOf) && <BasisDialog doc={byId.get(basisOf)!} docs={docs} {...(approvedCycle(byId.get(basisOf)!) ? { change: of(byId.get(basisOf)!).change, onChange: (t: string) => put(basisOf, { change: t }) } : {})} onClose={() => setBasisOf(null)} />}

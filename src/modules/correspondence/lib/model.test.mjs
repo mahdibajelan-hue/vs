@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { answered, contacts, inFolder, isShown, missing, recipientLines, isStepLetter, sampleNo, search, signersOf, sourceFa, thread, toLayout, waitsReply, styleLook, isDrawn, DEFAULT_LAYOUT } from './model.ts'
+import { answered, contacts, inFolder, isShown, missing, recipientLines, isStepLetter, sampleNo, search, signersOf, sourceFa, thread, toLayout, waitsReply, unreadOf, foldersOf, dayHead, styleLook, isDrawn, DEFAULT_LAYOUT } from './model.ts'
 
 const L = (o) => ({ id: 'a', projectId: 'p', dir: 'out', status: 'issued', no: '1405/خ/0001', toHonor: '', toName: '', toTitle: '', toOrg: '', fromName: '', fromTitle: '', fromOrg: '', subject: '', theirNo: '', coverNo: '', replyBy: null, replyTo: null, follows: null, sourceModule: null, createdAt: '2026-01-01', issuedAt: null, ...o })
 
@@ -13,7 +13,7 @@ const out = L({ replyBy: '2026-01-05' })
 assert.equal(waitsReply(out, answered([out, L({ id: 'b', dir: 'in', status: 'draft', replyTo: 'a' })])), true)
 assert.equal(waitsReply(out, answered([out, L({ id: 'b', dir: 'in', status: 'registered', replyTo: 'a' })])), false)
 
-const none = { mine: new Set(['z']), done: new Set() }
+const none = { mine: new Set(['z']), unread: new Set(['n']), done: new Set() }
 assert.equal(inFolder(L({ status: 'to_sign' }), 'all', none), false); assert.equal(inFolder(L({ status: 'to_sign' }), 'draft', none), true)
 assert.equal(inFolder(L({ status: 'void' }), 'out', none), true); assert.equal(inFolder(L({ id: 'z', status: 'to_sign' }), 'mine', none), true)
 // a number another module holds for a letter it has not issued is not a letter yet
@@ -42,4 +42,12 @@ const iran = { ...DEFAULT_LAYOUT, ...styleLook('iran', DEFAULT_LAYOUT) }
 assert.equal(toLayout(iran).style, 'iran'); assert.equal(toLayout({ style: 'toString' }).style, 'modern'); assert.deepEqual([iran.fontSize, iran.address, isDrawn('classic')], [13, '', false])
 assert.equal({ ...iran, fontSize: 12, ...styleLook('industrial', { ...iran, fontSize: 12 }) }.fontSize, 12)
 assert.deepEqual({ ...iran, ...styleLook('modern', iran) }, DEFAULT_LAYOUT); assert.deepEqual(styleLook('classic', DEFAULT_LAYOUT), { style: 'classic' })
+// unread: issued or registered, by somebody else, not opened; a server that keeps no reads has none
+const mail = [L({ id: '1', createdBy: 'x', issuedAt: '2026-01-02' }), L({ id: '2', createdBy: 'me' }), L({ id: '3', createdBy: 'x', signerId: 'me' }), L({ id: '4', createdBy: 'x', status: 'draft' }), L({ id: '5', createdBy: 'x', dir: 'in', status: 'registered', projectId: 'q', sourceModule: 'bd_transmittal', issuedAt: '2026-01-03' })]
+assert.deepEqual([...unreadOf(mail, new Set(), 'me')], ['1', '5']); assert.deepEqual([...unreadOf(mail, new Set(['1']), 'me')], ['5']); assert.equal(unreadOf(mail, null, 'me').size, 0)
+assert.equal(inFolder(mail[4], 'transmittal', none), true); assert.equal(inFolder(mail[4], 'in', none), false); assert.equal(inFolder(L({ id: 'n' }), 'unread', none), true)
+// the folders: what is new comes first, the empty ones last, and a project that is not in the list still has its letters
+const fs = foldersOf(mail, ['e', 'p'], { mine: new Set(['2']), unread: new Set(['5']), done: new Set() })
+assert.deepEqual(fs.map((f) => [f.id, f.total, f.unread, f.mine]), [['q', 1, 1, 0], ['p', 4, 0, 1], ['e', 0, 0, 0]])
+assert.deepEqual(['2026-01-10', '2026-01-09', '2026-01-04', '2025-12-15', '2025-01-01'].map((d) => dayHead(d, '2026-01-10')), ['امروز', 'دیروز', 'هفت روز گذشته', 'سی روز گذشته', 'قدیمی‌تر'])
 console.log('correspondence model ok')

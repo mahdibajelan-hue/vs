@@ -44,7 +44,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
     if (!pick) for (const d of docs) if (needsAfd(d) || afdBehind(d)) { const n = d.actualApproved && d.actualApproved <= today ? days(d.actualApproved, today) : null; out.push({ doc: d, list: 'afd', cycle: [...d.cycles].filter((c) => c.result !== 'withdrawn').sort((a, b) => b.seq - a.seq)[0] ?? null, since: d.actualApproved, days: n, due: null, left: null }) }
     return out
   }, [docs, today, days, lim, lists, contract?.startOn, pick, again])
-  const can = useMemo(() => new Set(routing.mayIssue && listed ? issuable(docs, again).map((d) => d.id) : []), [docs, again, routing.mayIssue, listed])
+  const can = useMemo(() => new Set(routing.mayTransmit && listed ? issuable(docs, again).map((d) => d.id) : []), [docs, again, routing.mayTransmit, listed])
   const inBasket = useMemo(() => new Set(basket.filter((id) => can.has(id))), [basket, can])
   const roots = useMemo(() => { const m = new Map<string, BdComment[]>(); for (const c of comments) if (!c.parentId) { const g = m.get(c.docId); if (g) g.push(c); else m.set(c.docId, [c]) } return m }, [comments])
 
@@ -62,7 +62,7 @@ export function BdWorkList({ projectId, today, docs, lens = 'manager', onGo, pic
   const shown = here.filter((r) => (!disc || discOf(r.doc) === disc) && (!type || typeOf(r.doc.docNo, r.doc.title) === type) && (!late || (r.left ?? 0) < 0) && (!own || has(r)) && (!qn || `${r.doc.docNo} ${r.doc.title}`.toLowerCase().includes(qn)))
   // what stops site work comes first, the nearest start on top
   if (blocks?.size) shown.sort((a, b) => Number(blocks.has(b.doc.id)) - Number(blocks.has(a.doc.id)) || (blocks.get(a.doc.id)?.start ?? '').localeCompare(blocks.get(b.doc.id)?.start ?? ''))
-  const tickable = shown.filter((r) => can.has(r.doc.id)), ticks = routing.mayIssue && (pick || on !== 'employer') && on !== 'afd'
+  const tickable = shown.filter((r) => can.has(r.doc.id)), ticks = routing.mayTransmit && (pick || on !== 'employer') && on !== 'afd'
   const add = (ids: string[]) => setBasket([...new Set([...basket.filter((id) => can.has(id)), ...ids])])
   const picked = docs.filter((d) => inBasket.has(d.id))
   const mode = (r: Row) => !!r.cycle?.filePath

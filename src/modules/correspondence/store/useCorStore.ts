@@ -37,6 +37,9 @@ interface State {
   names: Map<string, { name: string; title: string }>
   /** what waits for the signed-in person, whatever project it is in */
   work: WorkItem[]; member: boolean; workAt: number
+  /** the letters this person has opened; null when the server does not keep it */
+  reads: Set<string> | null
+  markRead: (ids: string[], read: boolean) => Promise<void>
   load: (projectId: string) => Promise<void>
   refreshWork: (force?: boolean) => Promise<void>
   open: (id: string) => Promise<Opened | null>
@@ -72,23 +75,34 @@ export const useCorStore = create<State>()((set, get) => {
     return { ok: true, data }
   }
   return {
-    projectId: null, loaded: false, loading: false, error: null, letters: [], people: [], templates: [], settings: { pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, names: new Map(), work: [], member: false, workAt: 0,
+    projectId: null, loaded: false, loading: false, error: null, letters: [], people: [], templates: [], settings: { pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, names: new Map(), work: [], member: false, workAt: 0, reads: null,
 
     load: async (projectId) => {
-      const other = get().projectId !== projectId
-      set({ projectId, loading: true, error: null, ...(other ? { letters: [], loaded: false } : {}) })
+      const was = get(), other = was.projectId !== projectId
+      // from the folders into one of them: its letters are already here, so the page does not go blank while they are read again
+      const here = other && was.projectId === ALL && was.loaded ? was.letters.filter((l) => l.projectId === projectId) : null
+      set({ projectId, loading: true, error: null, ...(here ? { letters: here } : other ? { letters: [], loaded: false } : {}) })
       const letters = async () => { const out: Row[] = []; for (let i = 0; ; i += PAGE) { const r = await (projectId === GENERAL ? supabase.from('cor_letters').select(LIGHT).is('project_id', null) : supabase.from('cor_letters').select(LIGHT).match(projectId === ALL ? {} : { project_id: projectId })).order('created_at', { ascending: false }).order('id').range(i, i + PAGE - 1); if (r.error) return r; out.push(...((r.data ?? []) as Row[])); if ((r.data ?? []).length < PAGE) return { data: out, error: null } } }
-      const [l, p, t, c, u] = await Promise.all([letters(), supabase.from('cor_people').select('*'), supabase.from('cor_templates').select('*').order('name'), supabase.from('cor_settings').select('*').maybeSingle(), get().names.size ? null : supabase.from('profiles').select('id,full_name,position_title')])
+      const reads = async () => { const out = new Set<string>(); for (let i = 0; ; i += PAGE) { const r = await supabase.from('cor_reads').select('letter_id').order('letter_id').range(i, i + PAGE - 1); if (r.error) return null; for (const x of r.data ?? []) out.add(s(x.letter_id)); if ((r.data ?? []).length < PAGE) return out } }
+      const [l, p, t, c, u, seen] = await Promise.all([letters(), supabase.from('cor_people').select('*'), supabase.from('cor_templates').select('*').order('name'), supabase.from('cor_settings').select('*').maybeSingle(), get().names.size ? null : supabase.from('profiles').select('id,full_name,position_title'), reads()])
       if (get().projectId !== projectId) return
       const e = l.error ?? p.error ?? t.error ?? c.error
       if (e) { set({ loading: false, loaded: true, error: explainCor(e.message) }); return }
       set({
-        loading: false, loaded: true, letters: ((l.data ?? []) as Row[]).map(letterOf),
+        loading: false, loaded: true, reads: seen, letters: ((l.data ?? []) as Row[]).map(letterOf),
         people: ((p.data ?? []) as Row[]).map((r) => ({ id: s(r.id), projectId: n(r.project_id), userId: s(r.user_id), canWrite: r.can_write === true, canSign: r.can_sign === true, canManage: r.can_manage === true, seesSecret: r.sees_secret === true, signTitle: s(r.sign_title) })),
         templates: ((t.data ?? []) as Row[]).map((r) => { const x = (r.preset ?? {}) as Row; return { id: s(r.id), name: s(r.name), isDefault: r.is_default === true, layout: toLayout(r.layout), preset: { subject: s(x.subject), body: s(x.body), cc: s(x.cc) } } }),
         ...(c.data ? { settings: { pattern: s((c.data as Row).pattern), digits: Number((c.data as Row).digits) || 4, outMark: s((c.data as Row).out_mark), inMark: s((c.data as Row).in_mark) } } : {}),
         ...(u?.data ? { names: new Map((u.data as Row[]).map((r) => [s(r.id), { name: s(r.full_name) || 'بدون نام', title: s(r.position_title) }])) } : {}),
       })
+    },
+    markRead: async (all, read) => {
+      const was = get().reads, ids = all.filter((id) => was?.has(id) !== read)
+      if (!was || !ids.length) return
+      const next = new Set(was); for (const id of ids) if (read) next.add(id); else next.delete(id)
+      set({ reads: next })
+      const { error } = await supabase.rpc('cor_read_set', { p_ids: ids, p_read: read })
+      if (error) set({ reads: was })
     },
     refreshWork: async (force) => {
       if (!force && Date.now() - get().workAt < 60_000) return

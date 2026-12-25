@@ -15,6 +15,7 @@ begin
   delete from master_project_team where project_id = pid and position_key in ('engineering_head', 'design_consultant_pm', 'operator_rep');
   insert into master_project_team (project_id, user_id, person_name, position_key) values (pid, hd, 'hd', 'engineering_head'), (pid, pm, 'pm', 'design_consultant_pm'), (pid, op, 'op', 'operator_rep'), (pid, ex, 'ex', 'executive');
   insert into ex_project_roles (project_id, user_id, role, active) values (pid, hd, 'employer', true), (pid, pm, 'designer', true) on conflict do nothing;
+  insert into sec_verified (user_id, session_id, purpose, method, verified_at) values (pm, 'spm', 'sign', 'totp', now()); -- execution/094: a transmittal asks for a one-time code
   perform set_config('esg.rpc', 'on', true);
   for n in 1..4 loop
     update profiles set phone_verified_at = now() where id = u[n];

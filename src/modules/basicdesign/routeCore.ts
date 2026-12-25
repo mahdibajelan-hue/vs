@@ -12,9 +12,9 @@ export interface Routing {
   experts: Expert[]; /** the disciplines asked for each kind of document, besides its own */ routes: Record<string, string[]>
   owners: Map<string, { userId: string; name: string }>; ready: Map<string, Ready>
   people: Record<RouteSide, { id: string; name: string }[]>
-  mayIssue: boolean; mayReceive: boolean; /** has a sample signature in the profile */ hasSign: boolean; myTitle: string
+  mayIssue: boolean; /** one of the named persons who issue transmittals */ mayTransmit: boolean; issuers: string[]; mayReceive: boolean; /** has a sample signature in the profile */ hasSign: boolean; myTitle: string
 }
-export const NO_ROUTING: Routing = { experts: [], routes: {}, owners: new Map(), ready: new Map(), people: { employer: [], designer: [] }, mayIssue: false, mayReceive: false, hasSign: true, myTitle: '' }
+export const NO_ROUTING: Routing = { experts: [], routes: {}, owners: new Map(), ready: new Map(), people: { employer: [], designer: [] }, mayIssue: false, mayTransmit: false, issuers: [], mayReceive: false, hasSign: true, myTitle: '' }
 export const RESULT_ADVICE: Partial<Record<EngCycleResult, string>> = { commented: 'کامنت‌دار', rejected: 'ردشده', approved_as_noted: 'تأیید با ملاحظات', approved: 'تأیید' }
 
 type Doc = Pick<EngDocRow, 'id' | 'docNo' | 'title' | 'discipline'>

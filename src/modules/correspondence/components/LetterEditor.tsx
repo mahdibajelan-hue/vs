@@ -60,7 +60,7 @@ export function LetterEditor({ projectId, project, letter, text, start, onClose 
     put({ templateId: tid || null, ...fill('subject'), ...fill('body'), ...fill('cc') })
   }
   return (
-    <ModalPortal>
+    <ModalPortal className="cor-root">
       <div className="im-overlay">
         <div className="im-modal fn-form cor-wide" role="dialog" aria-modal="true" aria-label="نامهٔ صادره">
           <div className="im-modal-head"><div><div className="im-modal-title">{waiting ? 'نامهٔ منتظر امضا' : letter ? 'ادامهٔ نامه' : 'نامهٔ جدید'}</div><p className="im-helper" style={{ margin: 0 }}>{letter?.no ? `شمارهٔ ${letter.no} برای این نامه رزرو شده است.` : 'شماره و تاریخ هنگام امضا خودکار درج می‌شود.'}</p></div><button className="im-modal-close" onClick={close} aria-label="بستن">✕</button></div>

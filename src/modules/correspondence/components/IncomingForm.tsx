@@ -27,7 +27,7 @@ export function IncomingForm({ projectId, letter, text, replyTo, theirNo = '', o
   }
   const close = () => { if (!dirty || window.confirm('نامهٔ ثبت‌نشده از بین می‌رود. بسته شود؟')) onClose() }
   return (
-    <ModalPortal>
+    <ModalPortal className="cor-root">
       <div className="im-overlay">
         <div className="im-modal fn-form" style={{ maxWidth: 780 }} role="dialog" aria-modal="true" aria-label="نامهٔ وارده">
           <div className="im-modal-head"><div><div className="im-modal-title">ثبت نامهٔ وارده</div><p className="im-helper" style={{ margin: 0 }}>شمارهٔ ثبت خودکار داده می‌شود. پس از ثبت می‌توانید نامه را ارجاع دهید.</p></div><button className="im-modal-close" onClick={close} aria-label="بستن">✕</button></div>

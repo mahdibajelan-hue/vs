@@ -12,6 +12,7 @@ begin
   insert into rasta_user_module_access (user_id, module_key, has_access) select x, 'basicdesign', true from unnest(u) x on conflict (user_id, module_key) do update set has_access = true, expires_at = null;
   insert into master_project_team (project_id, user_id, person_name, position_key) values (pid, hd, 'hd', 'engineering_head'), (pid, pm, 'pm', 'design_consultant_pm');
   insert into ex_project_roles (project_id, user_id, role, active) values (pid, hd, 'employer', true), (pid, pm, 'designer', true), (pid, dx, 'designer', true), (pid, ld, 'viewer', true), (pid, e2, 'viewer', true), (pid, e3, 'viewer', true) on conflict do nothing;
+  insert into sec_verified (user_id, session_id, purpose, method, verified_at) values (pm, 'flow', 'sign', 'totp', now()); -- execution/094: a transmittal asks for a one-time code
   insert into user_signatures (user_id, image) values (pm, 'data:image/png;base64,PM'), (hd, 'data:image/png;base64,HD') on conflict (user_id) do update set image = excluded.image;
   select name into path from storage.objects where bucket_id = 'bd-files' and ex_afd_path_project(name) = pid and lower(name) like '%.pdf' limit 1;
   -- the head sets up his side; the consultant's manager his own
@@ -20,7 +21,7 @@ begin
   begin perform ex_bd_experts_save(pid, 'designer', '[]'); o := o || 'BAD head edits the consultant; '; exception when others then null; end;
   begin perform ex_bd_experts_save(pid, 'employer', jsonb_build_array(jsonb_build_object('discipline', main, 'user_id', dx))); o := o || 'BAD designer reviews; '; exception when others then null; end;
   perform ex_bd_route_save(pid, dt, array['Welding']);
-  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'session_id', 'flow', 'role', 'authenticated')::text, true);
   perform ex_bd_experts_save(pid, 'designer', jsonb_build_array(jsonb_build_object('discipline', main, 'user_id', dx, 'lead', true)));
   begin perform ex_bd_experts_save(pid, 'employer', '[]'); o := o || 'BAD consultant edits the employer; '; exception when others then null; end;
   if exists (select 1 from jsonb_array_elements(ex_bd_routing(pid)->'experts') x where x->>'side' = 'employer') then o := o || 'BAD consultant sees the reviewers; '; end if;
@@ -33,7 +34,7 @@ begin
   if not exists (select 1 from jsonb_array_elements(ex_bd_review_notices()) x where x->>'id' like 'bd-up-' || did || '%') then o := o || 'BAD expert is not told to upload; '; end if;
   if path is not null then perform ex_bd_ready_set(did, j->0); else o := o || 'no stored pdf; '; end if;
   begin perform ex_bd_transmittal_issue(pid, '', '', null, j); o := o || 'BAD expert issues; '; exception when others then o := o || sqlerrm || ' | '; end;
-  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'session_id', 'flow', 'role', 'authenticated')::text, true);
   if path is not null and not exists (select 1 from jsonb_array_elements(ex_bd_review_notices()) x where x->>'id' like 'bd-rd-%') then o := o || 'BAD manager is not told of the ready file; '; end if;
   if path is null then j := j #- '{0,file_path}'; end if;
   perform ex_bd_basis_set(did, '[]'); -- execution/083: the sources are declared before sending
@@ -68,7 +69,7 @@ begin
   if not exists (select 1 from jsonb_array_elements(ex_bd_review_notices()) x where x->>'id' = 'bd-dn-' || cyc) then o := o || 'BAD head is not told to decide; '; end if;
   perform ex_bd_review(tr, jsonb_build_array(jsonb_build_object('cycle_id', cyc, 'result', 'commented')), true);
   select string_agg(status, ' ' order by status) into f from ex_bd_comments where cycle_id = cyc and parent_id is null; o := o || '[sent: ' || f || '] ';
-  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'session_id', 'flow', 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from ex_bd_reviewers where cycle_id = cyc; if n > 0 then o := o || 'BAD consultant reads the reviewers; '; end if;
   begin perform 1 from ex_bd_signs; o := o || 'BAD signatures read directly; '; exception when others then null; end;

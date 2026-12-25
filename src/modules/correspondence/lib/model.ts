@@ -57,14 +57,19 @@ export function missing(l: LetterDraft): string[] {
 }
 
 const norm = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\s]+/g, ' ').toLowerCase().trim()
-export type Folder = 'all' | 'out' | 'in' | 'draft' | 'mine' | 'waiting'
+export type Folder = 'all' | 'unread' | 'out' | 'in' | 'transmittal' | 'draft' | 'mine' | 'waiting'
 export const answered = (all: CorLetter[]) => new Set(all.filter((l) => l.status === 'registered' && l.replyTo).map((l) => l.replyTo!))
 export const waitsReply = (l: CorLetter, done: Set<string>) => l.status === 'issued' && !!l.replyBy && !done.has(l.id)
-export function inFolder(l: CorLetter, f: Folder, x: { mine: Set<string>; done: Set<string> }): boolean {
+/** what is particular to the signed-in person about the letters: waiting for him, not opened by him yet; and the letters already answered */
+export interface Marks { mine: Set<string>; unread: Set<string>; done: Set<string> }
+export function inFolder(l: CorLetter, f: Folder, x: Marks): boolean {
   if (f === 'mine') return x.mine.has(l.id)
+  if (f === 'unread') return x.unread.has(l.id)
+  if (f === 'transmittal') return isTransmittal(l.sourceModule)
   if (f === 'draft') return l.status === 'draft' || l.status === 'to_sign'
   if (f === 'waiting') return waitsReply(l, x.done)
-  return l.status !== 'draft' && l.status !== 'to_sign' && (f === 'all' || l.dir === f)
+  // a transmittal has its own box; «received» is for letters
+  return l.status !== 'draft' && l.status !== 'to_sign' && (f === 'all' || (l.dir === f && !isTransmittal(l.sourceModule)))
 }
 /** every word has to be somewhere in the letter's number, subject or parties */
 export function search(list: CorLetter[], q: string): CorLetter[] {
@@ -91,3 +96,26 @@ export const signersOf = (people: CorPerson[], projectId: string) => people.filt
 export const sampleNo = (s: CorSettings, dir: 'out' | 'in', year = 1405, n = 123) => s.pattern.replace('{year}', String(year)).replace('{dir}', dir === 'out' ? s.outMark : s.inMark).replace('{seq}', String(n).padStart(s.digits, '0'))
 /** a draft that carries another module's number is not a letter yet */
 export const isShown = (l: CorLetter) => !(l.sourceModule && l.status === 'draft')
+
+/** when the letter came into the register: the order of the list and its day heads */
+export const stampOf = (l: CorLetter): string => l.issuedAt ?? l.createdAt
+/** letters this person has not opened: what is issued or registered, by somebody else. `reads` is null on a server that does not keep it */
+export const unreadOf = (all: CorLetter[], reads: Set<string> | null, me: string | undefined): Set<string> =>
+  new Set(!reads ? [] : all.filter((l) => (l.status === 'issued' || l.status === 'registered') && !reads.has(l.id) && l.createdBy !== me && l.signerId !== me).map((l) => l.id))
+export interface FolderSum { id: string; total: number; unread: number; mine: number; last: CorLetter | null }
+/** one folder for each project: unread first, then the one with the latest letter, the empty ones at the end by the order given */
+export function foldersOf(all: CorLetter[], ids: string[], x: Marks): FolderSum[] {
+  const by = new Map(ids.map((id) => [id, { id, total: 0, unread: 0, mine: 0, last: null } as FolderSum]))
+  for (const l of all) {
+    const f = by.get(l.projectId) ?? { id: l.projectId, total: 0, unread: 0, mine: 0, last: null }
+    by.set(l.projectId, f); f.total++; if (x.unread.has(l.id)) f.unread++; if (x.mine.has(l.id)) f.mine++
+    if (!f.last || stampOf(l) > stampOf(f.last)) f.last = l
+  }
+  const rank = (f: FolderSum) => (f.unread || f.mine ? 0 : f.total ? 1 : 2)
+  return [...by.values()].sort((a, b) => rank(a) - rank(b) || (b.last ? stampOf(b.last) : '').localeCompare(a.last ? stampOf(a.last) : ''))
+}
+/** the head of a day in the list; `day` and `today` are Tehran dates */
+export function dayHead(day: string, today: string): 'امروز' | 'دیروز' | 'هفت روز گذشته' | 'سی روز گذشته' | 'قدیمی‌تر' {
+  const n = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
+  return n <= 0 ? 'امروز' : n === 1 ? 'دیروز' : n <= 7 ? 'هفت روز گذشته' : n <= 30 ? 'سی روز گذشته' : 'قدیمی‌تر'
+}

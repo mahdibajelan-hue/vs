@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
  * viewport — never against an ancestor that has a transform / backdrop-filter / clipped height — and still sees the module's CSS variables.
  * Every `.im-modal` inside can be dragged by its header (`.im-modal-head`) so it can be moved away from what it covers.
  */
-export function ModalPortal({ children }: { children: ReactNode }) {
+export function ModalPortal({ children, className = '' }: { children: ReactNode; /** the module's own root class, for its colours */ className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const root = ref.current
@@ -35,5 +35,5 @@ export function ModalPortal({ children }: { children: ReactNode }) {
     return () => { root.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) }
   }, [])
   if (typeof document === 'undefined') return null
-  return createPortal(<div ref={ref} className="im-root im-portal" dir="rtl">{children}</div>, document.body)
+  return createPortal(<div ref={ref} className={`im-root im-portal ${className}`} dir="rtl">{children}</div>, document.body)
 }

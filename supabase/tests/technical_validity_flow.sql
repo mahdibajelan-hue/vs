@@ -12,6 +12,8 @@ begin
   insert into rasta_user_module_access (user_id, module_key, has_access) select x, 'basicdesign', true from unnest(u) x on conflict (user_id, module_key) do update set has_access = true, expires_at = null;
   insert into master_project_team (project_id, user_id, person_name, position_key) values (pid, hd, 'hd', 'engineering_head'), (pid, pm, 'pm', 'design_consultant_pm');
   insert into ex_project_roles (project_id, user_id, role, active) values (pid, hd, 'employer', true), (pid, pm, 'designer', true), (pid, dx, 'designer', true), (pid, ld, 'viewer', true) on conflict do nothing;
+  insert into sec_verified (user_id, session_id, purpose, method, verified_at) values (pm, 'flow', 'sign', 'totp', now()); -- execution/094: a transmittal asks for a one-time code
+  insert into user_signatures (user_id, image) values (pm, 'data:image/png;base64,PM') on conflict (user_id) do nothing;
   insert into ex_bd_experts (project_id, side, discipline, user_id, lead) select distinct pid, 'employer', ex_bd_disc(discipline, doc_no), ld, true from ex_eng_docs where id in (s, d, e) on conflict do nothing;
   insert into ex_bd_experts (project_id, side, discipline, user_id, lead) select distinct pid, 'designer', ex_bd_disc(discipline, doc_no), dx, true from ex_eng_docs where id in (s, d, e) on conflict do nothing;
   delete from ex_bd_basis where doc_id in (s, d, e); delete from ex_bd_links where doc_id in (s, d, e);
@@ -20,7 +22,7 @@ begin
   select name into path from storage.objects where bucket_id = 'bd-files' and ex_afd_path_project(name) = pid and lower(name) like '%.pdf' limit 1;
   j := jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('doc_id', s, 'rev', 'Z', 'purpose', 'IFA', 'file_path', path, 'file_name', 'x.pdf')));
   -- letter → S → D → E
-  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'session_id', 'flow', 'role', 'authenticated')::text, true);
   begin perform ex_bd_transmittal_issue(pid, '', '', null, j); o := o || 'BAD approved document sent again without a case; '; exception when others then null; end;
   ext := ex_bd_source_save(pid, null, 'Design letter', 'letter', '1', '');
   perform ex_bd_basis_set(s, jsonb_build_array(jsonb_build_object('source_id', ext, 'topic', 'design pressure')));
@@ -47,7 +49,7 @@ begin
   if not exists (select 1 from jsonb_array_elements(my_engineering_notifications()) x where x->>'id' like 'bd-vc-%') then o := o || 'BAD head is not told; '; end if;
   perform ex_bd_reval_act(array[k], 'confirm');
   -- the next revision of S
-  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pm, 'session_id', 'flow', 'role', 'authenticated')::text, true);
   begin perform ex_bd_transmittal_issue(pid, '', '', null, j); o := o || 'BAD sent on an old basis; '; exception when others then o := o || sqlerrm || ' | '; end;
   perform ex_bd_basis_set(s, jsonb_build_array(jsonb_build_object('source_id', ext, 'topic', 'design pressure')));
   begin perform ex_bd_transmittal_issue(pid, '', '', null, j); o := o || 'BAD sent without saying what changed; '; exception when others then o := o || sqlerrm || ' | '; end;
