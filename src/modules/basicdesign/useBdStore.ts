@@ -1,3 +1,4 @@
+import { explainCor, isCorError } from '../correspondence/store/useCorStore'
 import { create } from 'zustand'
 import { supabase } from '../../lib/supabaseClient'
 import { explainEsign } from '../../lib/esign'
@@ -50,7 +51,7 @@ async function readComments(projectId: string): Promise<{ data: Row[]; error: { 
     if ((data as Row[]).length < 1000) return { data: out, error: null }
   }
 }
-const why = (e: { message: string }) => (/does not exist|schema cache|could not find/i.test(e.message) ? W('جدول‌های طراحی پایه هنوز روی این سرور ساخته نشده است؛ به‌روزرسانی پایگاه داده را اجرا کنید.') : /row-level security|not_allowed/i.test(e.message) ? 'برای این کار دسترسی ندارید.' : explainEsign(e.message))
+const why = (e: { message: string }) => (isCorError(e.message) ? explainCor(e.message) : /does not exist|schema cache|could not find/i.test(e.message) ? W('جدول‌های طراحی پایه هنوز روی این سرور ساخته نشده است؛ به‌روزرسانی پایگاه داده را اجرا کنید.') : /row-level security|not_allowed/i.test(e.message) ? 'برای این کار دسترسی ندارید.' : explainEsign(e.message))
 
 const readBasket = (p: string): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(`${T('bd-basket')}:${p}`) ?? '[]'); return Array.isArray(x) ? x.filter((i): i is string => typeof i === 'string') : [] } catch { return [] } }
 

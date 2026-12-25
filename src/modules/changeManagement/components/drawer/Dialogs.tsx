@@ -1,3 +1,4 @@
+import { LetterField } from '../../../correspondence/components/LetterField'
 import { useState, type ReactNode } from 'react'
 import { JalaliDateField } from '../../../issues/components/JalaliDateField'
 import { useChangeStore } from '../../store/useChangeStore'
@@ -49,7 +50,7 @@ export function DecideDialog({ step, request, isLast, onClose, onDone }: { step:
         {step.kind !== 'opinion' && <button type="button" className={decision === 'reject' ? 'on' : ''} onClick={() => setDecision('reject')}>رد</button>}
       </div>
       <Field label={decision === 'approve' ? 'نظر / توضیح (اختیاری)' : 'دلیل (الزامی)'} htmlFor="cm-op"><textarea id="cm-op" rows={3} value={opinion} onChange={(e) => setOpinion(e.target.value)} /></Field>
-      {decision === 'approve' && step.requiresReference && <div className="im-row"><Field label="شمارهٔ مصوبه (الزامی)" htmlFor="cm-ref"><input id="cm-ref" dir="ltr" value={ref} onChange={(e) => setRef(e.target.value)} /></Field><Field label="تاریخ مصوبه"><JalaliDateField value={refDate} onChange={setRefDate} /></Field></div>}
+      {decision === 'approve' && step.requiresReference && <div className="im-row"><Field label="شمارهٔ مصوبه (الزامی)" htmlFor="cm-ref"><LetterField id="cm-ref" projectId={request.masterProjectId} value={ref} onChange={(no, date) => { setRef(no); if (date) setRefDate(date) }} /></Field><Field label="تاریخ مصوبه"><JalaliDateField value={refDate} onChange={setRefDate} /></Field></div>}
       {decision === 'approve' && lastApproval && (
         <div className="cm-note"><div>این آخرین تأیید است؛ مبلغ و مدت مصوب را در صورت نیاز کمتر از درخواست تعیین کنید (بیشتر مجاز نیست).
           <div className="im-row" style={{ marginTop: 6 }}><Field label={`مبلغ مصوب (درخواست: ${nf(request.proposedCost)})`}><MoneyInput value={amount} onChange={setAmount} /></Field><Field label={`مدت مصوب (درخواست: ${request.proposedDays})`}><input type="number" dir="ltr" value={days || ''} onChange={(e) => setDays(Number(e.target.value) || 0)} /></Field></div></div></div>
@@ -110,7 +111,7 @@ export function ExceptionDialog({ request, onClose, onDone }: { request: ChangeR
     <Dialog title="درخواست مجوز استثنا برای اجرای زودتر" confirm="ثبت درخواست استثنا" onClose={onClose} onConfirm={async () => { const r = await rpc('cm_request_exception', { p_request: request.id, p_justification: just, p_evidence: ev }, request.id); if (!r.ok) return r.error ?? 'ثبت نشد'; onDone(); return null }}>
       <div className="cm-note"><div>اجرای تغییری که هنوز تصویب نشده فقط در شرایط اضطراری و با مجوز جداگانهٔ مدیرعامل یا مجری طرح ممکن است. تصویب نهایی طبق مسیر همچنان لازم است و اجرا با علامت «تحت استثنا» ثبت می‌شود.</div></div>
       <Field label="توجیه ضرورت اضطراری (دست‌کم ۱۰ نویسه)" htmlFor="cm-ex1"><textarea id="cm-ex1" rows={3} value={just} onChange={(e) => setJust(e.target.value)} /></Field>
-      <Field label="مستند / ارجاع (شمارهٔ نامه، گزارش HSE و …)" htmlFor="cm-ex2"><input id="cm-ex2" value={ev} onChange={(e) => setEv(e.target.value)} /></Field>
+      <Field label="مستند / ارجاع (شمارهٔ نامه، گزارش HSE و …)" htmlFor="cm-ex2"><LetterField id="cm-ex2" projectId={request.masterProjectId} dir="in" value={ev} onChange={setEv} /></Field>
     </Dialog>
   )
 }

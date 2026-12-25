@@ -81,7 +81,8 @@ export async function letterPdf(m: LetterModel): Promise<Uint8Array> {
   for (const x of m.body) p.text(x.t, { size: 10.8, dir: x.rtl ? 'rtl' : 'ltr', after: 4 })
   p.gap(6); p.table([{ title: '', w: 28 }, { title: '', w: 72 }], m.facts.map(([k, v]) => [{ t: k, bold: true, dir }, { t: v, dir }]), 9.2, false)
   if (m.attachments.length) { p.text(m.attachTitle, { size: 9.8, bold: true, dir }); m.attachments.forEach((a, i) => p.text(`${d(i + 1)}. ${a}`, { size: 9.8, dir, lead: 17 })) }
-  p.room(110); if (m.sign) await p.picture(m.sign, 62); else p.gap(34); p.text(m.signer, { size: 11, bold: true, dir, align: 'end' }); if (m.signerTitle) p.text(m.signerTitle, { size: 10, dir, align: 'end' })
+  p.room(110); if (m.url) p.qr(m.url, m.rtl ? p.W - p.M - 62 : p.M, p.y - 14, 62)
+  if (m.sign) await p.picture(m.sign, 62); else p.gap(34); p.text(m.signer, { size: 11, bold: true, dir, align: 'end' }); if (m.signerTitle) p.text(m.signerTitle, { size: 10, dir, align: 'end' })
   p.finish()
   return p.doc.save()
 }

@@ -8,6 +8,7 @@ import fontkit from '@pdf-lib/fontkit'
 import regular from 'vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf?url'
 import bold from 'vazirmatn/fonts/ttf/Vazirmatn-Bold.ttf?url'
 import logoUrl from '../../office/assets/nigc-logo.png?url'
+import { qrSvg } from '../../office/lib/letterhead'
 import { cleanFa, dirOf, visualRuns, wrapText, type Dir } from './faText'
 
 export interface Faces { r: PDFFont; b: PDFFont }
@@ -59,6 +60,12 @@ export class Paper {
   next() { this.page = this.doc.addPage([this.W, this.H]); this.mine.push(this.page); this.y = this.H - this.M }
   room(h: number) { if (this.y - h < this.M + 18) this.next() }
   gap(h: number) { this.y -= h }
+  /** a QR code; returns nothing and moves nothing: the caller leaves the room */
+  qr(url: string, x: number, top: number, size: number) {
+    const svg = qrSvg(url), n = Number(/viewBox="0 0 (\d+)/.exec(svg)?.[1] ?? 1), c = size / n
+    // the dark runs of each row; the first path of the picture is its white ground
+    for (const m of (svg.split(' d="').pop() ?? '').matchAll(/M(\d+)[ ,](\d+) ?h(\d+)v1/g)) this.page.drawRectangle({ x: x + Number(m[1]) * c, y: top - (Number(m[2]) + 1) * c, width: Number(m[3]) * c, height: c * 1.02, color: rgb(0.07, 0.09, 0.15) })
+  }
   /** a signature, on the side a letter is signed */
   async picture(url: string, h: number) {
     const raw = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)), im = await (/^data:image\/jpe?g/.test(url) ? this.doc.embedJpg(raw) : this.doc.embedPng(raw)), k = Math.min(h / im.height, 170 / im.width), w = im.width * k

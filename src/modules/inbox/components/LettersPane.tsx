@@ -3,7 +3,7 @@ import { faDigits, fmtD } from '../../finance/components/fn'
 import { useDeepLinkStore } from '../../../store/useDeepLinkStore'
 import { useModuleStore } from '../../../store/useModuleStore'
 import { useProjectContextStore } from '../../../store/useProjectContextStore'
-import { WORK_FA } from '../../correspondence/lib/model'
+import { GENERAL, WORK_FA } from '../../correspondence/lib/model'
 import { useCorStore } from '../../correspondence/store/useCorStore'
 import type { WorkItem } from '../../correspondence/types'
 import { faRaw as fa } from '../../../lib/faNum'
@@ -14,8 +14,8 @@ export function LettersPane({ onLeave }: { onLeave: () => void }) {
   const work = useCorStore((s) => s.work)
   const open = (w: WorkItem) => {
     onLeave()
-    useDeepLinkStore.getState().request({ module: 'correspondence', recordId: w.letterId, masterProjectId: w.projectId })
-    useProjectContextStore.getState().setProject(w.projectId)
+    useDeepLinkStore.getState().request({ module: 'correspondence', recordId: w.letterId, masterProjectId: w.projectId === GENERAL ? undefined : w.projectId })
+    useProjectContextStore.getState().setProject(w.projectId === GENERAL ? null : w.projectId)
     useModuleStore.getState().enterModule('correspondence')
   }
   if (!work.length) return <div className="ib-empty tall"><Mail size={34} aria-hidden /><b>نامه‌ای منتظر شما نیست</b><span>نامه‌های منتظر امضا، ارجاع‌ها و پاسخ‌های عقب‌افتاده اینجا می‌آید.</span></div>

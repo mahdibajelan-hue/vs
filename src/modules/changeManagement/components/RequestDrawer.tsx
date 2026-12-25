@@ -1,3 +1,4 @@
+import { LetterNo } from '../../correspondence/components/LetterField'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, FileText, GitPullRequestArrow, History, Link2, ListChecks, Pencil, Printer, ShieldCheck, X } from 'lucide-react'
 import { useChangeStore } from '../store/useChangeStore'
@@ -96,12 +97,12 @@ export function RequestDrawer({ requestId, initialTab = 'flow', onClose }: { req
               {(r.status === 'rejected' || r.status === 'returned' || r.status === 'cancelled') && <div className="cm-warn"><div><b>{STATUS_FA[r.status]}:</b> {r.status === 'cancelled' ? r.cancelReason : r.decisionNote}</div></div>}
               {steps.some((s) => s.opinion || s.referenceNo) && (
                 <div><div className="im-section-title">نظرات و تصمیم‌ها</div>
-                  <div className="im-grid" style={{ gap: 6 }}>{steps.filter((s) => s.opinion || s.referenceNo).map((s) => <div key={s.id} className="im-card-flat"><b style={{ fontSize: 12.5 }}>{s.label || s.roleName}</b> <span className="im-helper">— {s.decidedByName} · {jd(s.decidedAt)}</span><div style={{ fontSize: 12.5, lineHeight: 1.8 }}>{s.opinion}{s.referenceNo ? ` · شمارهٔ مصوبه ${s.referenceNo}` : ''}</div></div>)}</div>
+                  <div className="im-grid" style={{ gap: 6 }}>{steps.filter((s) => s.opinion || s.referenceNo).map((s) => <div key={s.id} className="im-card-flat"><b style={{ fontSize: 12.5 }}>{s.label || s.roleName}</b> <span className="im-helper">— {s.decidedByName} · {jd(s.decidedAt)}</span><div style={{ fontSize: 12.5, lineHeight: 1.8 }}>{s.opinion}{s.referenceNo && <> · شمارهٔ مصوبه <LetterNo projectId={r.masterProjectId} no={s.referenceNo} /></>}</div></div>)}</div>
                 </div>
               )}
               {detail.exceptions.length > 0 && (
                 <div><div className="im-section-title">مجوز استثنا (اجرای پیش از تصویب)</div>
-                  {detail.exceptions.map((x) => <div key={x.id} className="im-card-flat" style={{ marginBottom: 6 }}><b style={{ fontSize: 12.5 }}>{x.status === 'authorised' ? 'مجاز شد' : x.status === 'refused' ? 'رد شد' : 'در انتظار تصمیم'}</b> <span className="im-helper">· {ctx.userName(x.requestedBy)} · {jd(x.requestedAt)}</span><div style={{ fontSize: 12.5, lineHeight: 1.8 }}>{x.justification} <span className="im-helper">({x.evidenceRef})</span></div>{x.decisionNote && <div className="im-helper">تصمیم: {x.decisionNote}</div>}
+                  {detail.exceptions.map((x) => <div key={x.id} className="im-card-flat" style={{ marginBottom: 6 }}><b style={{ fontSize: 12.5 }}>{x.status === 'authorised' ? 'مجاز شد' : x.status === 'refused' ? 'رد شد' : 'در انتظار تصمیم'}</b> <span className="im-helper">· {ctx.userName(x.requestedBy)} · {jd(x.requestedAt)}</span><div style={{ fontSize: 12.5, lineHeight: 1.8 }}>{x.justification} <span className="im-helper">(<LetterNo projectId={r.masterProjectId} no={x.evidenceRef} />)</span></div>{x.decisionNote && <div className="im-helper">تصمیم: {x.decisionNote}</div>}
                     {x.status === 'requested' && canDecideException(perms) && x.requestedBy !== perms.userId && <button className="im-btn" style={{ marginTop: 6 }} onClick={() => setDlg({ kind: 'excDecide', id: x.id })}>تصمیم دربارهٔ استثنا</button>}</div>)}
                 </div>
               )}

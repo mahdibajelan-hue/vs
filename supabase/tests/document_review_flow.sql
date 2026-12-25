@@ -3,6 +3,8 @@
 do $t$
 declare u uuid[]; em uuid; dg uuid; rv uuid; ap uuid; pid uuid; cyc uuid; did uuid; tr uuid; a uuid; b uuid; c2 uuid; o text := ''; n int; f text;
 begin
+  -- the number and the signer of a letter (correspondence/003) have their own test: supabase/tests/correspondence_flow.sql
+  if to_regprocedure('cor_design_pack_trg()') is not null then alter table ex_bd_letters disable trigger trg_cor_guard; end if;
   select t.project_id, c.id, c.doc_id, c.transmittal_id into pid, cyc, did, tr from ex_eng_doc_cycles c join ex_bd_transmittals t on t.id = c.transmittal_id
     where c.result = 'pending' and t.status in ('issued', 'received') limit 1;
   select array_agg(id) into u from (select p.id from profiles p where not coalesce(p.is_admin, false) and not exists (select 1 from ex_project_roles x where x.user_id = p.id and x.project_id = pid) order by p.id limit 4) q;
