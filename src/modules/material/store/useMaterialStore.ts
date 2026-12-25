@@ -38,6 +38,7 @@ import {
   shipmentFromRow,
   shipmentLineFromRow,
   shipmentLineToRow,
+  type NewShipmentLine,
   shipmentToRow,
   warehouseLineFromRow,
   warehouseLineToRow,
@@ -51,6 +52,9 @@ function reportError(action: string, error: { message: string } | null): boolean
   useSystemStore.getState().setStorageError(`خطا در ${action}: ${explainMaterialError(error)}`)
   return true
 }
+
+/** the database submits the weighted stages from these records (material/023): read them again */
+const stagesFollow = async () => { await (await import('./useMaterialControlStore')).useMaterialControlStore.getState().fetchAll() }
 
 /**
  * Fetch-all-then-filter, same pattern as Master Data/Finance — the whole material chain for
@@ -98,13 +102,16 @@ interface MaterialState {
 
   createReleaseNote: (masterProjectId: string, data: Partial<ReleaseNote>) => Promise<string | null>
   deleteReleaseNote: (id: string) => Promise<void>
-  addReleaseLine: (releaseId: string, materialId: string, quantityReleased: number) => Promise<void>
-  deleteReleaseLine: (id: string) => Promise<void>
+  addReleaseLines: (releaseId: string, lines: { materialId: string; qty: number }[]) => Promise<boolean>
 
   createShipment: (masterProjectId: string, data: Partial<Shipment>) => Promise<string | null>
   updateShipment: (id: string, data: Partial<Shipment>) => Promise<void>
   deleteShipment: (id: string) => Promise<void>
-  addShipmentLine: (shipmentId: string, materialId: string, quantityShipped: number, employerItemId?: string | null) => Promise<void>
+  addShipmentLines: (shipmentId: string, lines: NewShipmentLine[]) => Promise<boolean>
+  /** the order a line belongs to, when it was written without one */
+  linkShipmentLine: (id: string, poId: string) => Promise<void>
+  /** the order of a receipt that was written without one (pipes, goods entered by hand) */
+  linkReceipt: (id: string, poId: string) => Promise<void>
   deleteShipmentLine: (id: string) => Promise<void>
 
   createWarehouseReceipt: (masterProjectId: string, data: Partial<WarehouseReceipt>) => Promise<string | null>
@@ -261,28 +268,30 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
       const { error: e } = await supabase.from('mtl_po_lines').insert(lines.map((l) => poLineToRow(id, l)))
       if (reportError('ثبت اقلام سفارش', e)) { await supabase.from('mtl_purchase_orders').delete().eq('id', id); return null }
     }
-    await get().fetchAll()
+    await Promise.all([get().fetchAll(), stagesFollow()])
     return id
   },
   updatePurchaseOrder: async (id, data) => {
     const { error } = await supabase.from('mtl_purchase_orders').update(purchaseOrderToRow(null, data)).eq('id', id)
     if (reportError('ویرایش سفارش خرید', error)) return
-    await get().fetchAll()
+    await Promise.all([get().fetchAll(), stagesFollow()])
   },
   deletePurchaseOrder: async (id) => {
     const { error } = await supabase.from('mtl_purchase_orders').delete().eq('id', id)
     if (reportError('حذف سفارش خرید', error)) return
     set((s) => ({ purchaseOrders: s.purchaseOrders.filter((p) => p.id !== id) }))
+    await stagesFollow()
   },
   addPoLine: async (poId, data) => {
     const { error } = await supabase.from('mtl_po_lines').insert(poLineToRow(poId, data))
     if (reportError('افزودن قلم سفارش خرید', error)) return
-    await get().fetchAll()
+    await Promise.all([get().fetchAll(), stagesFollow()])
   },
   deletePoLine: async (id) => {
     const { error } = await supabase.from('mtl_po_lines').delete().eq('id', id)
     if (reportError('حذف قلم سفارش خرید', error)) return
     set((s) => ({ poLines: s.poLines.filter((l) => l.id !== id) }))
+    await stagesFollow()
   },
 
   upsertManufacturing: async (poLineId, data) => {
@@ -291,29 +300,26 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
       ? await supabase.from('mtl_manufacturing').update(manufacturingToRow(null, data)).eq('id', existing.id)
       : await supabase.from('mtl_manufacturing').insert(manufacturingToRow(poLineId, data))
     if (reportError('ثبت وضعیت ساخت', error)) return
-    await get().fetchAll()
+    await Promise.all([get().fetchAll(), stagesFollow()])
   },
 
   createReleaseNote: async (masterProjectId, data) => {
     const { data: row, error } = await supabase.from('mtl_release_notes').insert(releaseNoteToRow(masterProjectId, data)).select('id').single()
-    if (reportError('ایجاد حواله ارسال', error)) return null
+    if (reportError('ایجاد گواهی ترخیص', error)) return null
     await get().fetchAll()
     return (row as { id: string } | null)?.id ?? null
   },
   deleteReleaseNote: async (id) => {
     const { error } = await supabase.from('mtl_release_notes').delete().eq('id', id)
-    if (reportError('حذف حواله ارسال', error)) return
+    if (reportError('حذف گواهی ترخیص', error)) return
     set((s) => ({ releaseNotes: s.releaseNotes.filter((r) => r.id !== id) }))
+    await stagesFollow()
   },
-  addReleaseLine: async (releaseId, materialId, quantityReleased) => {
-    const { error } = await supabase.from('mtl_release_lines').insert(releaseLineToRow(releaseId, materialId, quantityReleased))
-    if (reportError('افزودن قلم حواله', error)) return
-    await get().fetchAll()
-  },
-  deleteReleaseLine: async (id) => {
-    const { error } = await supabase.from('mtl_release_lines').delete().eq('id', id)
-    if (reportError('حذف قلم حواله', error)) return
-    set((s) => ({ releaseLines: s.releaseLines.filter((l) => l.id !== id) }))
+  addReleaseLines: async (releaseId, lines) => {
+    const { error } = await supabase.from('mtl_release_lines').insert(lines.map((l) => releaseLineToRow(releaseId, l.materialId, l.qty)))
+    if (reportError('ثبت اقلام گواهی ترخیص', error)) return false
+    await Promise.all([get().fetchAll(), stagesFollow()])
+    return true
   },
 
   createShipment: async (masterProjectId, data) => {
@@ -325,22 +331,35 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
   updateShipment: async (id, data) => {
     const { error } = await supabase.from('mtl_shipments').update(shipmentToRow(null, data)).eq('id', id)
     if (reportError('ویرایش محموله', error)) return
-    await get().fetchAll()
+    await Promise.all([get().fetchAll(), stagesFollow()])
   },
   deleteShipment: async (id) => {
     const { error } = await supabase.from('mtl_shipments').delete().eq('id', id)
     if (reportError('حذف محموله', error)) return
     set((s) => ({ shipments: s.shipments.filter((sh) => sh.id !== id) }))
+    await stagesFollow()
   },
-  addShipmentLine: async (shipmentId, materialId, quantityShipped, employerItemId) => {
-    const { error } = await supabase.from('mtl_shipment_lines').insert(shipmentLineToRow(shipmentId, materialId, quantityShipped, employerItemId))
-    if (reportError('افزودن قلم محموله', error)) return
-    await get().fetchAll()
+  addShipmentLines: async (shipmentId, lines) => {
+    const { error } = await supabase.from('mtl_shipment_lines').insert(lines.map((l) => shipmentLineToRow(shipmentId, l)))
+    if (reportError('ثبت اقلام محموله', error)) return false
+    await Promise.all([get().fetchAll(), stagesFollow()])
+    return true
+  },
+  linkReceipt: async (id, poId) => {
+    const { error } = await supabase.from('mtl_warehouse_receipts').update({ po_id: poId }).eq('id', id)
+    if (reportError('اتصال به سفارش', error)) return
+    await Promise.all([get().fetchAll(), stagesFollow()])
+  },
+  linkShipmentLine: async (id, poId) => {
+    const { error } = await supabase.from('mtl_shipment_lines').update({ po_id: poId }).eq('id', id)
+    if (reportError('اتصال به سفارش', error)) return
+    await Promise.all([get().fetchAll(), stagesFollow()])
   },
   deleteShipmentLine: async (id) => {
     const { error } = await supabase.from('mtl_shipment_lines').delete().eq('id', id)
     if (reportError('حذف قلم محموله', error)) return
     set((s) => ({ shipmentLines: s.shipmentLines.filter((l) => l.id !== id) }))
+    await stagesFollow()
   },
 
   createWarehouseReceipt: async (masterProjectId, data) => {
@@ -353,17 +372,19 @@ export const useMaterialStore = create<MaterialState>()((set, get) => ({
     const { error } = await supabase.from('mtl_warehouse_receipts').delete().eq('id', id)
     if (reportError('حذف رسید انبار', error)) return
     set((s) => ({ warehouseReceipts: s.warehouseReceipts.filter((r) => r.id !== id) }))
+    await stagesFollow()
   },
   addWarehouseLines: async (receiptId, lines) => {
     const { error } = await supabase.from('mtl_warehouse_lines').insert(lines.map((l) => warehouseLineToRow(receiptId, l)))
     if (reportError('افزودن اقلام رسید انبار', error)) return false
-    await get().fetchAll()
+    await Promise.all([get().fetchAll(), stagesFollow()])
     return true
   },
   deleteWarehouseLine: async (id) => {
     const { error } = await supabase.from('mtl_warehouse_lines').delete().eq('id', id)
     if (reportError('حذف قلم رسید انبار', error)) return
     set((s) => ({ warehouseLines: s.warehouseLines.filter((l) => l.id !== id) }))
+    await stagesFollow()
   },
 
   createAllocation: async (masterProjectId, data) => {

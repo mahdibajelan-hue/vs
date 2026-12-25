@@ -70,7 +70,7 @@ export interface Position {
   orderGap: number
   /** what the site still needs and does not have: needed − consumed − on hand */
   siteGap: number
-  /** part of the site gap that nothing on its way covers; goods the employer has not sent yet are in it */
+  /** part of the site gap that nothing covers: neither on its way nor at site awaiting inspection; goods the employer has not sent yet are in it */
   uncoveredGap: number
   excess: number
   /** values in the base currency (quantity × price × rate) */
@@ -130,7 +130,7 @@ export function buildPositions(d: MatData): Map<string, Position> {
     const reserved = Math.min(onHand, reservedTotal(reservations(A, T)))
     const inbound = Math.max(0, ordered - orderReceived) + employerInbound
     const siteGap = Math.max(0, requiredQty - netConsumed - onHand)
-    const uncoveredGap = Math.max(0, siteGap - inbound)
+    const uncoveredGap = Math.max(0, siteGap - quarantine - inbound)
     const covered = netConsumed + onHand + inbound
     const price = m.unitPrice * (m.fxRate || 1)
     out.set(m.id, {
@@ -139,7 +139,7 @@ export function buildPositions(d: MatData): Map<string, Position> {
       packaged: sum(P, (i) => i.qty), ordered, inManufacturing: Math.min(making, Math.max(0, ordered - contractorShipped)), readyToShip: Math.min(ready, Math.max(0, ordered - contractorShipped)), shipped,
       received, accepted, quarantine, rejected, shortReceived, allocated, issued, returned, scrapped, adjusted, netConsumed, onHand, reserved, available: onHand - reserved,
       inbound, inTransit: Math.max(0, shipped - received), orderGap: Math.max(0, contractorRequired - ordered), siteGap, uncoveredGap, excess: requiredQty > 0 ? Math.max(0, covered - requiredQty) : 0,
-      baseValue: contractQty * price, orderedValue: ordered * price, receivedValue: orderReceived * price, consumedValue: netConsumed * price,
+      baseValue: contractQty * price, orderedValue: ordered * price, receivedValue: Math.max(0, received - shortReceived - employerReceived) * price, consumedValue: netConsumed * price,
     })
   }
   return out

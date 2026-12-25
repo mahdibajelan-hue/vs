@@ -174,6 +174,10 @@ export interface Manufacturing {
   plannedReadyDate: string | null
   actualReadyDate: string | null
   fatDate: string | null
+  /** how much of the line is made and tested; empty with a passed FAT = all of it */
+  readyQty: number | null
+  /** FAT report or certificate */
+  doc: string
   notes: string
   createdAt: string
   updatedAt: string
@@ -186,6 +190,9 @@ export interface ReleaseNote {
   releaseDate: string
   poId: string | null
   notes: string
+  doc: string
+  /** why it was given before the step ahead of it was done */
+  skipReason: string
   createdAt: string
 }
 
@@ -227,6 +234,9 @@ export interface Shipment {
   eta: string | null
   ata: string | null
   notes: string
+  /** waybill or packing list */
+  doc: string
+  skipReason: string
   createdAt: string
   updatedAt: string
 }
@@ -238,6 +248,8 @@ export interface ShipmentLine {
   quantityShipped: number
   /** goods the employer supplies: the row of its list */
   employerItemId?: string | null
+  /** the purchase order the goods belong to; neither = a line still to be linked */
+  poId?: string | null
 }
 
 export interface WarehouseReceipt {
@@ -253,6 +265,7 @@ export interface WarehouseReceipt {
   mrsDate: string | null
   /** the purchase order the goods came for, when there is one */
   poId?: string | null
+  skipReason?: string
 }
 
 export type WarehouseLineCondition = 'ok' | 'damaged' | 'shortage'

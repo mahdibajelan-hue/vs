@@ -6,7 +6,6 @@ import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { STAGE_STATUS_LABEL_FA, type ItemStage, type Material, type PackageItem, type StageDef } from '../../types'
 import { fa } from './common'
 import { useMaterialModel } from '../../lib/control/useMaterialModel'
-import { stageBackingLimit } from '../../lib/control/progress'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { todayTehran } from '../../../../lib/today'
 
@@ -20,7 +19,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
   const [planned, setPlanned] = useState(stage.plannedDate ?? '')
   const [resp, setResp] = useState(stage.responsible ?? '')
   const [actual, setActual] = useState(stage.actualDate ?? todayTehran())
-  const [qty, setQty] = useState<number>(stage.doneQty ?? item.qty)
+  const [qty, setQty] = useState<number>(stage.doneQty ?? Math.min(item.qty, model.track.stageReal(item, stage.stageKey) ?? item.qty))
   const [evidence, setEvidence] = useState(stage.evidenceUrl)
   const [note, setNote] = useState(stage.evidenceNote)
   const [reason, setReason] = useState('')
@@ -28,11 +27,11 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
   const canPlan = cs.can(projectId, 'edit_packages')
   const canSubmit = cs.can(projectId, 'submit_stage')
   const canDecide = cs.can(projectId, 'review_stage') || cs.can(projectId, 'approve_stage')
+  // the steps of an order are recorded once, in its file; the stage is submitted from there with the recorded quantity
+  const limit = model.track.stageReal(item, stage.stageKey)
   const awaiting = stage.status === 'submitted' || stage.status === 'reviewed'
-  const canSend = stage.applicable && (stage.status === 'pending' || stage.status === 'rejected' || (stage.status === 'approved' && stage.approvedQty < item.qty))
+  const canSend = stage.applicable && (limit != null ? stage.status !== 'approved' && !awaiting && limit > 0 : stage.status === 'pending' || stage.status === 'rejected' || (stage.status === 'approved' && stage.approvedQty < item.qty))
   const run = async (f: () => Promise<boolean>) => { setBusy(true); const ok = await f(); setBusy(false); if (ok) onClose() }
-  const limit = stageBackingLimit(stage.stageKey, model.positions.get(item.materialId))
-  const needsReceipt = stage.stageKey === 'site_receipt' || stage.stageKey === 'entry_inspection'
   const unbacked = limit != null && (qty > limit + 1e-9 || limit <= 0)
   const who = (id: string | null) => (id ? people.get(id) ?? 'کاربر' : '—')
   return (
@@ -63,7 +62,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
 
         {limit != null && (stage.status !== 'approved' || stage.approvedQty < item.qty) && (
           <div className={`mt-allow ${unbacked ? 'locked' : ''}`} style={{ marginBottom: 10 }}>
-            {`${stage.stageKey === 'entry_inspection' ? 'پذیرفته‌شده در بازرسی ورودی' : needsReceipt ? 'رسید انبار ثبت‌شده' : 'سفارش خرید ثبت‌شده'}: ${fa(limit, 2)} ${material?.unit ?? ''} از ${fa(item.qty, 2)} ${material?.unit ?? ''}.`}{unbacked ? (needsReceipt ? ' بدون رسید انبار، این مرحله پیشرفت نمی‌گیرد؛ ابتدا رسید را در «موجودی و انبار ← رسید و بازرسی ورودی» ثبت کنید.' : ' بدون سفارش خرید، این مرحله پیشرفت نمی‌گیرد؛ ابتدا سفارش را در «بسته‌های خرید ← سفارش‌های خرید» ثبت کنید.') : ''}
+            از پروندهٔ سفارش خوانده می‌شود: {fa(limit, 2)} از {fa(item.qty, 2)} {material?.unit}.{limit <= 0 ? ' این مرحله را در «پیگیری سفارش‌ها» ثبت کنید؛ با همان ثبت، خودکار برای تأیید ارسال می‌شود.' : ' با ثبت تازه در پروندهٔ سفارش، مقدار جدید خودکار برای تأیید ارسال می‌شود.'}
           </div>
         )}
 

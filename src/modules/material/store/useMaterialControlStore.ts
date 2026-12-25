@@ -206,7 +206,7 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     set({ loading: true })
     const t = (name: string) => { const r = scopedSelect('*', TABLES[name], sc); const q = db.from(name).select(r.select as '*'); return r.key ? q.eq(r.key, sc as string) : q }
     const [groups, units, defs, pats, pw, pkgs, items, stages, bases, chg, txns, norms, disc, links, roles, sets, profs, reqs, reqLn, reqSg, lks, wsets, wlines, lets, quos, emps, tsts, tlns, insp, inqs, inqLn] = await Promise.all([
-      t('mtl_groups').order('sort'), t('mtl_units'), t('mtl_stage_defs').order('sort'), t('mtl_patterns'), t('mtl_pattern_weights'), t('mtl_packages'), t('mtl_package_items'), t('mtl_item_stages'), t('mtl_baselines').order('version'),
+      t('mtl_groups').order('sort'), t('mtl_units'), t('mtl_stage_defs').order('sort'), t('mtl_patterns'), t('mtl_pattern_weights'), t('mtl_packages'), t('mtl_package_items').order('created_at').order('id'), t('mtl_item_stages'), t('mtl_baselines').order('version'),
       t('mtl_changes').order('requested_at', { ascending: false }), t('mtl_txns').order('txn_date', { ascending: false }), t('mtl_norms'), t('mtl_discrepancies'), t('mtl_links'), t('mtl_project_roles'),
       t('mtl_settings_versions').order('version'), db.from('profiles').select('id, full_name'),
       t('mtl_requisitions').order('created_at', { ascending: false }), t('mtl_requisition_lines'), t('mtl_requisition_signers').order('sort'), t('mtl_lookups').order('sort'), t('mtl_weld_sets').order('created_at'), t('mtl_weld_lines'), t('mtl_letters').order('created_at', { ascending: false }), t('mtl_quotes').order('submitted_at', { ascending: false }),
@@ -537,7 +537,8 @@ export const useMaterialControlStore = create<State>((set, get) => ({
   },
   inspect: async (lineId, a) => {
     const { error } = await supabase.rpc('mtl_inspect', { p_line: lineId, p_status: a.status, p_accepted: a.accepted ?? null, p_note: a.note, p_report: a.report })
-    return !report('ثبت بازرسی ورودی', error)
+    if (report('ثبت بازرسی ورودی', error)) return false
+    await Promise.all([get().fetchAll(), useMaterialStore.getState().fetchAll()]); return true
   },
   mrsSign: async (receiptId, role) => {
     const { error } = await supabase.rpc('mtl_mrs_sign', { p_receipt: receiptId, p_role: role })

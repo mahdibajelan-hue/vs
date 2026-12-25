@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Download, FileUp, Pencil, Plus, Printer, Trash2, Truck, Wrench } from 'lucide-react'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
-import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import type { MaterialModel } from '../../lib/control/useMaterialModel'
 import { EMPLOYER_STAGE_FA, SOURCE_FA, TEST_ACTION_FA, TEST_KIND_FA, TEST_NEED_FA, TEST_STATUS_FA, goodsText, waitReason, type EmployerRow, type EmployerStage } from '../../lib/control/employer'
@@ -16,6 +15,7 @@ import { FormModal } from '../../../finance/components/FormModal'
 import { DocFiles, DocLinks, type DocFile } from '../../components/control/DocFiles'
 import { DecInput } from '../../components/control/DecInput'
 import { ItemDrawer } from '../../components/control/ItemDrawer'
+import { ShipForm } from '../../components/control/TrackForms'
 import { MtoImport } from '../../components/control/MtoImport'
 import { fa, qtyText } from '../../components/control/common'
 import type { MatTab } from '../../MaterialApp'
@@ -74,10 +74,10 @@ export function EmployerPage({ projectId, model: m, onGo }: { projectId: string;
         </span>
       </div>
       <DataTable cols={cols} rows={rows} rowKey={(r) => r.item.id} onRow={(r) => setOpen(r.item.materialId)} empty={m.employer.length ? 'ردیفی با این فیلتر نیست.' : 'کالایی در تعهد کارفرما ثبت نشده است. اگر پیمان بخشی از کالا را بر عهدهٔ کارفرما گذاشته، فهرست آن را از اکسل وارد کنید.'} />
-      <p className="im-helper" style={{ margin: 0 }}>این کالا پس از ارسال، در «رسید، بازرسی و MRS» مثل بقیه بازرسی و امضا می‌شود و به موجودی می‌آید، ولی در صورت‌وضعیت پیمانکار حساب نمی‌شود. <button className="mt-linkbtn" onClick={() => onGo('stock', 'receiving')}>رفتن به رسید انبار</button></p>
+      <p className="im-helper" style={{ margin: 0 }}>این کالا پس از ارسال، در «رسید، بازرسی و MRS» مثل بقیه بازرسی و امضا می‌شود و به موجودی می‌آید، ولی در صورت‌وضعیت پیمانکار حساب نمی‌شود. <button className="mt-linkbtn" onClick={() => onGo('track', 'receiving')}>رفتن به رسید انبار</button></p>
       {imp && <MtoImport projectId={projectId} mode="employer" onClose={() => setImp(false)} />}
       {edit && <ItemForm projectId={projectId} row={edit === 'new' ? null : edit} materials={m.materials} onClose={() => setEdit(null)} />}
-      {ship && <ShipForm projectId={projectId} row={ship} material={byId.get(ship.item.materialId)} onClose={() => setShip(null)} />}
+      {ship && <ShipForm projectId={projectId} model={m} employerItem={ship.item.id} onClose={() => setShip(null)} />}
       {ask && <TestForm projectId={projectId} rows={ask} byId={byId} onClose={(sent) => { setAsk(null); if (sent) { setPicked(new Set()); onGo('mto', 'tests') } }} />}
       {open && <ItemDrawer model={m} materialId={open} onClose={() => setOpen(null)} />}
     </>
@@ -98,30 +98,6 @@ function ItemForm({ projectId, row, materials, onClose }: { projectId: string; r
       ]}
       initial={{ mat: '', qty: e?.qty ?? 0, line: e?.lineNo ?? '', source: e?.source ?? 'store', place: e?.place ?? '', date: e?.deliveryDate ?? null, need: e?.testNeed ?? 'unknown', why: e?.testNote ?? '', note: e?.note ?? '' }}
       onSubmit={async (v) => !!(await save(projectId, [{ ...(e ? { id: e.id } : { material_id: v.mat }), qty: Number(v.qty), line_no: String(v.line ?? ''), source: v.source, place: String(v.place ?? ''), delivery_date: v.date || null, test_need: v.need, test_note: String(v.why ?? ''), note: String(v.note ?? '') }]))} />
-  )
-}
-
-/** Goods leaving the employer's store for the site: on a new shipment or one that is being filled. */
-function ShipForm({ projectId, row: r, material: x, onClose }: { projectId: string; row: EmployerRow; material?: Material; onClose: () => void }) {
-  const ms = useMaterialStore()
-  const ships = ms.shipments.filter((s) => s.masterProjectId === projectId && s.status !== 'delivered')
-  const all = ms.shipments.filter((s) => s.masterProjectId === projectId)
-  return (
-    <FormModal title="ارسال کالای کارفرما به کارگاه" subtitle={`${x?.description ?? ''} · آمادهٔ ارسال ${qtyText(r.shippable, x?.unit ?? '')}`} submitLabel="ثبت ارسال" onClose={onClose}
-      fields={[
-        { key: 'ship', label: 'محموله', kind: 'select', required: true, span: 2, options: [{ value: 'new', label: 'محمولهٔ جدید' }, ...ships.map((s) => ({ value: s.id, label: s.shipmentNumber }))] },
-        { key: 'qty', label: `مقدار (${x?.unit ?? ''})`, kind: 'num', required: true, hint: 'اگر از این بیشتر بفرستید، کالایی می‌رود که تست‌شده یا در تعهد نیست' },
-        { key: 'no', label: 'شمارهٔ محموله', kind: 'text', required: true, show: (v) => v.ship === 'new' }, { key: 'date', label: 'تاریخ ارسال', kind: 'date', required: true, show: (v) => v.ship === 'new' },
-        { key: 'carrier', label: 'حمل‌کننده', kind: 'text', show: (v) => v.ship === 'new' }, { key: 'eta', label: 'ورود برنامه‌ای', kind: 'date', show: (v) => v.ship === 'new' },
-      ]}
-      initial={{ ship: 'new', qty: r.shippable, no: nextNo('SH', all.map((s) => s.shipmentNumber)), date: todayTehran(), carrier: '', eta: null }}
-      onSubmit={async (v) => {
-        const qty = Number(v.qty)
-        if (!(qty > 0) || qty > r.shippable + 1e-9) { document.getElementById('ff-qty')?.focus(); return false }
-        const id = v.ship === 'new' ? await ms.createShipment(projectId, { shipmentNumber: String(v.no), shipmentDate: String(v.date), carrier: String(v.carrier ?? ''), trackingRef: '', origin: r.item.place || SOURCE_FA[r.item.source], destination: x?.facility || 'کارگاه', status: 'in_transit', eta: (v.eta as string) || null, ata: null }) : String(v.ship)
-        if (!id) return false
-        await ms.addShipmentLine(id, r.item.materialId, qty, r.item.id)
-      }} />
   )
 }
 
