@@ -160,4 +160,6 @@ supabase/material/019_letters_and_quotes.sql
 supabase/material/020_employer_goods.sql
 supabase/material/021_third_party_inspection.sql
 supabase/material/022_store_inquiry.sql
+supabase/correspondence/001_core.sql
+supabase/correspondence/002_material_letters.sql
 supabase/finance/008_paid_status_vat.sql

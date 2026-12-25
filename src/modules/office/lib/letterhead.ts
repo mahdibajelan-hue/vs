@@ -80,4 +80,4 @@ export function headHtml(h: HeadInput): string {
 }
 
 export const footHtml = (address: string, note = '') => `<div class="lh-foot"><div><span>${esc(address)}</span><span>${esc(note)}</span></div></div>`
-export const bandHtml = () => `<div class="lh-band" aria-hidden="true"><span>${esc(LH_BAND)}</span></div>`
+export const bandHtml = (text = LH_BAND) => `<div class="lh-band" aria-hidden="true"><span>${esc(text)}</span></div>`

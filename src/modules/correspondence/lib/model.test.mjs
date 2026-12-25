@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict'
+import { answered, contacts, inFolder, isShown, missing, recipientLines, sampleNo, search, signersOf, thread, toLayout, waitsReply } from './model.ts'
+
+const L = (o) => ({ id: 'a', projectId: 'p', dir: 'out', status: 'issued', no: '1405/خ/0001', toHonor: '', toName: '', toTitle: '', toOrg: '', fromName: '', fromTitle: '', fromOrg: '', subject: '', theirNo: '', coverNo: '', replyBy: null, replyTo: null, follows: null, sourceModule: null, createdAt: '2026-01-01', issuedAt: null, ...o })
+
+// the recipient: with a name three lines, without one the courtesy reads on into the position
+assert.deepEqual(recipientLines({ toHonor: 'جناب آقای مهندس', toName: 'الف', toTitle: 'مدیر', toOrg: 'شرکت' }), ['جناب آقای مهندس الف', 'مدیر', 'شرکت'])
+assert.deepEqual(recipientLines({ toHonor: 'مدیریت محترم', toName: '', toTitle: 'تدارکات', toOrg: 'شرکت' }), ['مدیریت محترم تدارکات', 'شرکت'])
+assert.deepEqual(recipientLines({ toHonor: 'شرکت محترم', toName: ' ', toTitle: '', toOrg: 'نمونه' }), ['شرکت محترم نمونه'])
+
+// an answer closes the waiting only when it is registered
+const out = L({ replyBy: '2026-01-05' })
+assert.equal(waitsReply(out, answered([out, L({ id: 'b', dir: 'in', status: 'draft', replyTo: 'a' })])), true)
+assert.equal(waitsReply(out, answered([out, L({ id: 'b', dir: 'in', status: 'registered', replyTo: 'a' })])), false)
+
+const none = { mine: new Set(['z']), done: new Set() }
+assert.equal(inFolder(L({ status: 'to_sign' }), 'all', none), false); assert.equal(inFolder(L({ status: 'to_sign' }), 'draft', none), true)
+assert.equal(inFolder(L({ status: 'void' }), 'out', none), true); assert.equal(inFolder(L({ id: 'z', status: 'to_sign' }), 'mine', none), true)
+// a number another module holds for a letter it has not issued is not a letter yet
+assert.equal(isShown(L({ sourceModule: 'mtl_letter', status: 'draft' })), false); assert.equal(isShown(L({ sourceModule: 'mtl_letter' })), true)
+
+assert.equal(search([L({}), L({ id: 'b', no: '1405/خ/0022', subject: 'خريد  شیر' })], '۰۰۲۲ خرید').length, 1)
+
+// the thread is found from any of its letters, and a circle does not hang it
+const t = [L({ id: '1', issuedAt: '1' }), L({ id: '2', issuedAt: '2', replyTo: '1' }), L({ id: '3', issuedAt: '3', follows: '2' }), L({ id: '4', issuedAt: '4' })]
+for (const id of ['1', '2', '3']) assert.deepEqual(thread(t, id).map((l) => l.id), ['1', '2', '3'])
+assert.equal(thread([L({ id: '1', replyTo: '2' }), L({ id: '2', replyTo: '1' })], '1').length, 2)
+
+assert.equal(contacts([L({ toOrg: 'x' }), L({ id: 'b', toOrg: 'x' }), L({ id: 'c', dir: 'in', toOrg: 'y' })]).length, 1)
+assert.equal(signersOf([{ canSign: true, projectId: null }, { canSign: true, projectId: 'q' }, { canSign: false, projectId: 'p' }], 'p').length, 1)
+assert.equal(sampleNo({ pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, 'in'), '1405/و/0123')
+assert.deepEqual(missing({ dir: 'out', toName: '', toTitle: '', toOrg: 'x', subject: 's', body: ' ', signerId: null }), ['متن', 'امضاکننده'])
+
+// a damaged look falls back; nothing but a colour or an image gets into the paper's css and src
+const d = toLayout({ accent: 'red;}</style>', logo: 'https://x/y.png', fontSize: 99, style: 'zzz' })
+assert.equal(d.accent, '#262a60'); assert.equal(d.logo, ''); assert.equal(d.fontSize, 14); assert.equal(d.style, 'modern'); assert.equal(toLayout(null).qr, true)
+console.log('correspondence model ok')

@@ -29,7 +29,7 @@ const GROUPS: { title: string; keys: string[] }[] = [
   { title: 'دیجیتال و مسیر', keys: ['pipelinedigitaltwin', 'routeplanner'] },
   { title: 'سازمانی', keys: ['executive', 'stakeholders', 'missions', 'supervision', 'competency'] },
 ]
-const OUTSIDE = new Set(['admin', 'office'])
+const OUTSIDE = new Set(['admin', 'office', 'correspondence'])
 const SIDES: (Side | 'none')[] = ['employer', 'consultant', 'contractor', 'none']
 const sideLabel = (s: Side | 'none') => (s === 'none' ? 'سایر' : SIDE[s].label)
 const sideColor = (s: Side | 'none') => (s === 'none' ? 'var(--uc-line-2)' : SIDE[s].color)
