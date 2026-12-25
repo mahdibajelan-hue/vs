@@ -463,7 +463,7 @@ function Rfsu({ sys, status }: { sys: PssrSystem; status: SystemStatus }) {
   return (
     <div className="ps-stack">
       {official && <SummaryBox sys={sys} locked={issued || status.chain.some((c) => c.state === 'signed')} />}
-      {official && <div><button type="button" className="ps-btn" onClick={() => printOfficialForm(sys, status, checks, st.punches.filter((p) => p.systemId === sys.id), project?.officialName ?? '')}><Printer size={14} /> چاپ فرم کامل PSSR</button></div>}
+      {official && <div><button type="button" className="ps-btn" onClick={() => printOfficialForm(sys, status, checks, st.punches.filter((p) => p.systemId === sys.id), project?.officialName ?? '', project?.id ?? null)}><Printer size={14} /> چاپ فرم کامل PSSR</button></div>}
       <ol className="ps-chain">
         {status.chain.map((c) => (
           <li key={c.seq} className={`is-${c.state}`}>

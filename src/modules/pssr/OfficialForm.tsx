@@ -1,3 +1,5 @@
+import { openPrintDocument } from '../../lib/printWindow'
+import { partySlot } from '../../lib/partyHead'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { AlertTriangle, ChevronDown, FileDown, Loader2, Paperclip, Search } from 'lucide-react'
 import { ShamsiDate } from '../../components/common/ShamsiField'
@@ -132,9 +134,7 @@ export function SummaryBox({ sys, locked }: { sys: PssrSystem; locked: boolean }
 }
 
 /** the official form on paper: header, recommendations (the punches), summary, signatories, then the checklist with its three answer columns */
-export function printOfficialForm(sys: PssrSystem, status: SystemStatus, checks: PssrCheck[], punches: PssrPunch[], projectName: string) {
-  const w = window.open('', '_blank', 'width=1000,height=1200')
-  if (!w) return
+export function printOfficialForm(sys: PssrSystem, status: SystemStatus, checks: PssrCheck[], punches: PssrPunch[], projectName: string, projectId: string | null) {
   const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!))
   const mark = (c: PssrCheck, k: CheckStatus) => (c.status === k ? '✓' : '')
   const sorted = checks.slice().sort((a, b) => (a.refNo ?? 999) - (b.refNo ?? 999))
@@ -147,19 +147,17 @@ export function printOfficialForm(sys: PssrSystem, status: SystemStatus, checks:
   }
   const recs = punches.map((p, i) => `<tr><td>${fa(i + 1)}</td><td class="t">${esc(p.title)}</td><td>${esc(jd(p.closedAt ?? p.dueDate))}</td><td>${esc(PUNCH_STATUS_FA[p.status])} (${p.category})</td></tr>`).join('') || '<tr><td colspan="4">—</td></tr>'
   const signs = status.chain.flatMap((c) => c.persons.map((p) => `<tr><td>${fa(c.seq)}</td><td>${esc(c.manual && p.manualSigner ? `${p.manualSigner} — ${c.label}` : `${p.label} — ${c.label}`)}</td><td>${p.state === 'signed' ? esc(p.by ?? '✓') : ''}</td><td>${p.state === 'signed' ? esc(jd(c.manual ? p.manualSignedOn : p.at)) : ''}</td></tr>`)).join('')
-  w.document.write(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>PSSR ${esc(sys.code)}</title>
+  openPrintDocument(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>PSSR ${esc(sys.code)}</title>
   <style>body{font-family:Vazirmatn,Tahoma,sans-serif;margin:24px;color:#0f172a;font-size:12px}h1{font-size:17px;text-align:center;margin:0 0 10px}
   table{width:100%;border-collapse:collapse;margin:8px 0 14px}td,th{border:1px solid #64748b;padding:5px 6px;text-align:center;vertical-align:top}th{background:#e2e8f0}td.t{text-align:right}
   tr.g td{background:#f1f5f9;font-weight:800;text-align:right}.h td{text-align:right}h3{font-size:13px;margin:12px 0 4px}@media print{tr{page-break-inside:avoid}}</style></head><body>
-  <h1>فرم کامل چک‌لیست‌های PSSR برای خطوط لوله و تأسیسات وابسته</h1>
+  ${partySlot(projectId)}<h1>فرم کامل چک‌لیست‌های PSSR برای خطوط لوله و تأسیسات وابسته</h1>
   <table class="h"><tr><td><b>نوع راه‌اندازی:</b> ${esc(sys.startupType || '—')}</td><td><b>عنوان پروژه:</b> ${esc(sys.code)} — ${esc(sys.name)} (${esc(KIND_FA[sys.kind])})</td><td><b>عنوان طرح:</b> ${esc(projectName)}</td></tr>
   <tr><td><b>تاریخ:</b> ${esc(jd(sys.reviewDate))}</td><td colspan="2"><b>رهبر تیم PSSR:</b> ${esc(sys.teamLead || '—')}</td></tr></table>
   <h3>پیشنهادات</h3><table><tr><th>شماره</th><th>شرح</th><th>تاریخ اتمام کار</th><th>نتیجه</th></tr>${recs}</table>
   <h3>جمع‌بندی: موارد زیر بررسی شده‌اند و امضاکنندگان تأیید می‌کنند تأسیسات / خطوط لولهٔ مورد بررسی برای راه‌اندازی آماده‌اند.</h3>
   <table>${SUMMARY_ITEMS.map((x, i) => `<tr><td style="width:30px">${sys.summary[x.key] ? '✓' : ''}</td><td class="t">${fa(i + 1)}- ${esc(x.label)}</td></tr>`).join('')}</table>
   <h3>امضاکنندگان</h3><table><tr><th>ردیف</th><th>نام و نام خانوادگی / سمت</th><th>امضا</th><th>تاریخ</th></tr>${signs}</table>
-  <table><tr><th>ردیف</th><th>شرح</th><th>اولویت</th><th>بلی</th><th>خیر</th><th>بدون کاربرد</th><th>توضیحات</th></tr>${groups.join('')}</table>
-  <script>window.onload=()=>window.print()</script></body></html>`)
-  w.document.close()
+  <table><tr><th>ردیف</th><th>شرح</th><th>اولویت</th><th>بلی</th><th>خیر</th><th>بدون کاربرد</th><th>توضیحات</th></tr>${groups.join('')}</table></body></html>`, { print: true })
 }
 

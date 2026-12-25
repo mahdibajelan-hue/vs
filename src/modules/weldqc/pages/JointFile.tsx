@@ -88,7 +88,7 @@ export function JointFile({ weld, onBack }: { weld: repo.QcWeld; onBack: () => v
   const wps = st.wps.find((x) => x.id === joint?.wpsId)
   const steps = useMemo(() => timeline({ weld, vts, films, evals, repairs, coatings: row.coatings, closedAt: joint?.closedAt ?? null, finalFa: VERDICT_FA[joint?.finalStatus ?? 'accept'], nameOf: q.nameOf }), [weld, vts, films, evals, repairs, row.coatings, joint, q.nameOf]) // eslint-disable-line react-hooks/exhaustive-deps
   const hydro = htSec ? `قطعهٔ ${htSec.code}: ${htSec.failed ? 'مردود' : htSec.stage === 'accepted' ? 'پذیرفته' : 'در جریان'}` : ''
-  const printSheet = () => { if (!openPassport({ row, projectName: project?.officialName ?? '', projectCode: project?.projectCode ?? '', ends, wps, films, defects, evals, repairs, vts, nameOf: q.nameOf, hydro })) st.run('', async () => { throw new Error('مرورگر پنجرهٔ چاپ را باز نکرد؛ اجازهٔ پنجرهٔ بازشو را بدهید.') }) }
+  const printSheet = () => { if (!openPassport({ row, projectName: project?.officialName ?? '', projectId: project?.id ?? null, projectCode: project?.projectCode ?? '', ends, wps, films, defects, evals, repairs, vts, nameOf: q.nameOf, hydro })) st.run('', async () => { throw new Error('مرورگر پنجرهٔ چاپ را باز نکرد؛ اجازهٔ پنجرهٔ بازشو را بدهید.') }) }
   const [sec, setSec] = useState<Sec>('overview')
   const pick = (id: string) => setSec((id === 'coatinsp' ? 'coating' : id === 'closed' ? 'final' : id) as Sec)
   const h = row.health

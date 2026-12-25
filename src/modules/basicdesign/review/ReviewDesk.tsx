@@ -227,7 +227,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, compare, today }: { 
     const win = print ? window.open('', '_blank') : null
     try {
       const { markedOf, saveFile } = await import('./outputs'), mine = shown.filter((c) => c.cycleId === cycleId || placeOf(c))
-      const data = await markedOf({ doc, cycle, replies, project, today, tr: t, placeOf, fileUrl }, mine, 'fa', withTable)
+      const data = await markedOf({ projectId, doc, cycle, replies, project, today, tr: t, placeOf, fileUrl }, mine, 'fa', withTable)
       if (win) win.location.href = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/pdf' }))
       else saveFile(data as BlobPart, `${doc.docNo}_Rev${cycle.rev}_comments.pdf`, 'application/pdf')
     } catch (e) { win?.close(); setNote(e instanceof Error ? e.message : 'ساخت فایل ناموفق بود.') }
@@ -235,7 +235,7 @@ export function ReviewDesk({ projectId, cycleId, commentId, compare, today }: { 
   }
 
   const marksOf = useCallback((n: number, oldCycle: string, oldPage: number) => roots.flatMap((c) => { const now = placeOf(c); return now ? (now.page === n ? [boundsOf(now.geom)] : []) : c.cycleId === oldCycle && c.page === oldPage && c.geom ? [boundsOf(c.geom)] : [] }), [roots, placeOf])
-  const ctx: OutCtx | null = doc && cycle ? { doc, cycle, replies, project, today, tr: t, placeOf, fileUrl } : null
+  const ctx: OutCtx | null = doc && cycle ? { projectId, doc, cycle, replies, project, today, tr: t, placeOf, fileUrl } : null
   if (!doc || !cycle || !ctx) return createPortal(<div className="im-root rv-root" style={ACCENT} dir="rtl"><div className="rv-msg"><p>این ارسال پیدا نشد؛ شاید فهرست تغییر کرده باشد.</p><button type="button" className="im-btn im-btn-ghost" onClick={() => openReview(null)}>بازگشت</button></div></div>, document.body)
   const n = countOf(roots, today), pages = pdf?.numPages ?? 0
   const Tb = ({ i: I, l, on, a, dis, k }: { i: LucideIcon; l: string; on?: boolean; a: () => void; dis?: boolean; k?: string }) => <button type="button" className={`rv-tb${on ? ' on' : ''}`} title={k ? `${l} (${k})` : l} aria-label={l} aria-pressed={on} disabled={dis} onClick={a}><I size={17} aria-hidden /></button>

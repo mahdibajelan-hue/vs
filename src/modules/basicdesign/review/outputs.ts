@@ -1,4 +1,6 @@
 /** Everything a review round gives out: the reply sheet (Excel, PDF), the marked-up PDF, the cover letter (Word, PDF) and the package of a letter with its attachments. */
+import type { PaperParty } from '../../../lib/partyHead'
+import { partiesOf } from '../../../lib/paperParties'
 import { COMPANY_EN, COMPANY_FA } from '../../../lib/reportPaper'
 import type { EngCycleRow, EngDocRow } from '../../execution/epcTypes'
 import { jalaliText } from '../../execution/lib/periods'
@@ -13,7 +15,7 @@ import { Paper, saveFile } from './paper'
 import type { Geom, Shape } from './reviewCore'
 import { HEAD, say, sheetLines, type OutLang, type SheetLine } from './sheet'
 
-export interface OutCtx { doc: EngDocRow; cycle: EngCycleRow; replies: Map<string, BdComment[]>; project: string; today: string; tr: { code: string; issuedOn: string } | undefined; placeOf: (c: BdComment) => { page: number; shape: Shape; geom: Geom } | null; fileUrl: (path: string) => Promise<string | null> }
+export interface OutCtx { projectId: string; doc: EngDocRow; cycle: EngCycleRow; replies: Map<string, BdComment[]>; project: string; today: string; tr: { code: string; issuedOn: string } | undefined; placeOf: (c: BdComment) => { page: number; shape: Shape; geom: Geom } | null; fileUrl: (path: string) => Promise<string | null> }
 export const dateIn = (l: OutLang, iso: string) => (l === 'en' ? iso : jalaliText(iso))
 const digitsIn = (l: OutLang) => (t: string) => (l === 'en' ? t : faDigits(t))
 const linesFor = (x: { doc: EngDocRow; replies: Map<string, BdComment[]> }, roots: BdComment[], l: OutLang) => sheetLines(roots, x.replies, x.doc, l, (d) => dateIn(l, d), digitsIn(l))
@@ -24,7 +26,7 @@ export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml
 export async function markedOf(x: OutCtx, roots: BdComment[], lang: OutLang, withTable = true): Promise<Uint8Array> {
   const url = x.cycle.filePath ? await x.fileUrl(x.cycle.filePath) : null; if (!url) throw new Error('فایل PDF این ارسال در دسترس نیست.')
   const src = await get(url)
-  return markedPdf(src.buffer as ArrayBuffer, { lang, roots, lines: linesFor(x, roots, lang), placeOf: x.placeOf, docNo: x.doc.docNo, title: `${x.doc.title} — ${x.project}`, rev: x.cycle.rev, date: dateIn(lang, x.today), digits: digitsIn(lang), withTable })
+  return markedPdf(src.buffer as ArrayBuffer, { lang, roots, lines: linesFor(x, roots, lang), placeOf: x.placeOf, docNo: x.doc.docNo, title: `${x.doc.title} — ${x.project}`, rev: x.cycle.rev, date: dateIn(lang, x.today), digits: digitsIn(lang), withTable, parties: withTable ? await partiesOf(x.projectId) : undefined })
 }
 
 // ── the reply sheet
@@ -40,7 +42,7 @@ export async function sheetXlsx(sets: SheetSet[], o: { lang: OutLang; project: s
       fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '4:4', margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.2, footer: 0.2 } }, headerFooter: { oddFooter: '&C&P / &N' } })
   ws.columns = COLS.map((c) => ({ width: c.xl }))
   const last = ws.getColumn(COLS.length).letter
-  for (const [i, t] of [`${rtl ? COMPANY_FA : COMPANY_EN}`, say(o.lang, TITLE), `${o.project} · ${dateIn(o.lang, o.today)}`].entries()) { ws.mergeCells(`A${i + 1}:${last}${i + 1}`); const c = ws.getCell(`A${i + 1}`); c.value = t; c.font = { name: 'Tahoma', size: i === 1 ? 14 : 10, bold: i < 2, color: { argb: 'FF1E2A5A' } }; c.alignment = { horizontal: 'center', vertical: 'middle', readingOrder: rtl ? 'rtl' : 'ltr' } }
+  for (const [i, t] of [o.project, say(o.lang, TITLE), dateIn(o.lang, o.today)].entries()) { ws.mergeCells(`A${i + 1}:${last}${i + 1}`); const c = ws.getCell(`A${i + 1}`); c.value = t; c.font = { name: 'Tahoma', size: i === 1 ? 14 : 10, bold: i < 2, color: { argb: 'FF1E2A5A' } }; c.alignment = { horizontal: 'center', vertical: 'middle', readingOrder: rtl ? 'rtl' : 'ltr' } }
   ws.getRow(2).height = 26
   const h = ws.getRow(4); h.values = COLS.map((c) => say(o.lang, HEAD[c.k], '\n')); h.height = o.lang === 'both' ? 32 : 22
   h.eachCell((c) => { c.font = { name: 'Tahoma', size: 9, bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E2A5A' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true } })
@@ -53,11 +55,11 @@ export async function sheetXlsx(sets: SheetSet[], o: { lang: OutLang; project: s
   ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + lines.length, column: COLS.length } }
   return await wb.xlsx.writeBuffer() as ArrayBuffer
 }
-export async function sheetPdf(sets: SheetSet[], o: { lang: OutLang; project: string; today: string; sub: string }): Promise<Uint8Array> {
+export async function sheetPdf(sets: SheetSet[], o: { lang: OutLang; project: string; today: string; sub: string; parties?: PaperParty[] }): Promise<Uint8Array> {
   const en = o.lang === 'en', d = digitsIn(o.lang), lines = sets.flatMap((s) => linesFor(s, s.roots, o.lang)), one = sets.length === 1
   // the document's number and title stand once in the heading when the sheet is about a single document
   const cols = COLS.filter((c) => !(one && (c.k === 'docNo' || c.k === 'title')))
-  const p = await Paper.create({ dir: en ? 'ltr' : 'rtl', landscape: true, title: say(o.lang, TITLE), sub: o.sub, company: en ? COMPANY_EN : COMPANY_FA, meta: [[en ? 'Date' : 'تاریخ', dateIn(o.lang, o.today)], [en ? 'Comments' : 'تعداد کامنت', d(String(lines.length))]], foot: `${one ? `${sets[0].doc.title} — ` : ''}${o.project}`, digits: (n) => d(String(n)), pageWord: (n, all) => (en ? `Page ${n} of ${all}` : `صفحهٔ ${n} از ${all}`) })
+  const p = await Paper.create({ dir: en ? 'ltr' : 'rtl', landscape: true, title: say(o.lang, TITLE), sub: o.sub, parties: o.parties, company: en ? COMPANY_EN : COMPANY_FA, meta: [[en ? 'Date' : 'تاریخ', dateIn(o.lang, o.today)], [en ? 'Comments' : 'تعداد کامنت', d(String(lines.length))]], foot: `${one ? `${sets[0].doc.title} — ` : ''}${o.project}`, digits: (n) => d(String(n)), pageWord: (n, all) => (en ? `Page ${n} of ${all}` : `صفحهٔ ${n} از ${all}`) })
   p.table(cols.map((c) => ({ title: say(o.lang, HEAD[c.k], '\n'), w: c.w, align: c.mid ? 'center' as const : undefined })), lines.map((l) => cols.map((c) => (c.f === 'state' ? { t: l.state, color: l.color, bold: true } : c.f === 'no' ? { t: l.no, bold: true } : c.f === 'level' ? { t: l.level, bold: l.mandatory } : String(l[c.f])))), 7.8)
   p.finish()
   return p.doc.save()
@@ -116,7 +118,7 @@ export async function letterPackage(l: BdLetter, x: OutCtx, comments: BdComment[
     else if (a.kind === 'clean' && x.cycle.filePath) put(`${base}.pdf`, await from(x.cycle.filePath))
     else if (a.kind === 'native' && x.cycle.nativePath) put(x.cycle.nativeName ?? `${base}_native`, await from(x.cycle.nativePath))
     else if (a.kind === 'file' && a.path) put(a.name ?? 'attachment', await from(a.path))
-    else if (a.kind === 'sheet') { const s = [{ doc: x.doc, roots: comments, replies: x.replies }], o = { lang: l.lang, project: x.project, today: x.today, sub: `${x.doc.docNo} · Rev ${x.cycle.rev}` }; put(`${base}_ReplySheet.xlsx`, await sheetXlsx(s, o)); put(`${base}_ReplySheet.pdf`, await sheetPdf(s, o)) }
+    else if (a.kind === 'sheet') { const s = [{ doc: x.doc, roots: comments, replies: x.replies }], o = { lang: l.lang, project: x.project, today: x.today, sub: `${x.doc.docNo} · Rev ${x.cycle.rev}`, parties: await partiesOf(x.projectId) }; put(`${base}_ReplySheet.xlsx`, await sheetXlsx(s, o)); put(`${base}_ReplySheet.pdf`, await sheetPdf(s, o)) }
   }
   return z.generateAsync({ type: 'uint8array' })
 }

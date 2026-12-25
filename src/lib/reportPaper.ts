@@ -1,10 +1,10 @@
 // the app's own Persian font, served with the app (fonts.googleapis.com is often unreachable from Iran)
 import vazirArabic from '@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url'
 import vazirLatin from '@fontsource-variable/vazirmatn/files/vazirmatn-latin-wght-normal.woff2?url'
-import logoInline from '../modules/office/assets/nigc-logo.png?inline'
+import { partySlot } from './partyHead'
 
 /**
- * The printed report of a table or a dashboard: the company's logo and name, the report's title and its project in a
+ * The printed report of a table or a dashboard: the logos of the project's three parties when it is about one project, the report's title and its project in a
  * header band, the facts line (date, counts, filters), then the body, then a footer — set in the app's own Vazirmatn
  * (the print window loads it from the app, so the printout no longer falls back to Tahoma). Every printed page repeats
  * the table header; tiles, charts and sections do not split across pages.
@@ -26,11 +26,9 @@ export const PAPER_CSS = `${paperFontFaces()}
 :root{--navy:#1e2a5a;--ink:#16182a;--muted:#5b6074;--line:#d9dceb;--soft:#f4f5fb;--accent:#4f46e5;--bad:#c2261d;--good:#047857}
 html{direction:rtl}body{margin:0;font-family:Vazirmatn,Tahoma,sans-serif;color:var(--ink);background:#fff;font-size:11.5px;line-height:1.75;font-feature-settings:'tnum'}
 .rp{padding:4mm 12mm 4mm}
-.rp-head{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6mm;padding-bottom:4mm;border-bottom:2px solid var(--navy);position:relative}
+.rp-head{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6mm;padding-bottom:4mm;border-bottom:2px solid var(--navy);position:relative}
 .rp-head::after{content:'';position:absolute;inset-inline:0;bottom:-5px;height:1px;background:linear-gradient(90deg,transparent,#9184d9 30%,#9184d9 70%,transparent)}
-.rp-brand{display:flex;align-items:center;gap:3mm}.rp-brand img{height:15mm;width:auto;mix-blend-mode:multiply}
-.rp-brand b{display:block;font-size:11pt;font-weight:800;color:var(--navy);white-space:nowrap}.rp-brand small{display:block;font-size:7.4pt;color:var(--muted);direction:ltr;text-align:right;letter-spacing:.02em}
-.rp-title{text-align:center}.rp-title h1{margin:0;font-size:16pt;font-weight:900;color:var(--navy);letter-spacing:-.01em}
+.rp-title h1{margin:0;font-size:16pt;font-weight:900;color:var(--navy);letter-spacing:-.01em}
 .rp-title p{margin:1mm 0 0;font-size:10.5pt;font-weight:700;color:var(--accent)}
 .rp-meta{display:grid;grid-template-columns:auto auto;gap:1mm 3mm;font-size:8.6pt;align-items:baseline}.rp-meta span{color:var(--muted)}.rp-meta b{font-weight:700}
 .rp-facts{display:flex;flex-wrap:wrap;gap:2mm;margin:5mm 0 3mm}.rp-facts span{background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:.6mm 3.2mm;font-size:8.8pt}
@@ -53,6 +51,8 @@ export interface PaperOpts {
   title: string
   /** the project (or projects) the report is about: shown under the title */
   project?: string
+  /** the one project of the report: the logos of its parties stand at the top */
+  projectId?: string
   /** small facts on the left of the header: label → value */
   meta?: [string, string][]
   /** chips under the header (counts, filters); a leading «!» marks one as bad */
@@ -67,14 +67,13 @@ export function reportPaperHtml(o: PaperOpts): string {
   return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>${esc(o.title)}${o.project ? ` — ${esc(o.project)}` : ''}</title>
 <style>${PAPER_CSS}${o.landscape ? '@page{size:A4 landscape}@media screen{.rp{max-width:297mm}}' : ''}${o.css ?? ''}</style></head><body>
 <div class="rp">
-  <header class="rp-head">
-    <div class="rp-brand"><img src="${logoInline}" alt=""><div><b>${COMPANY_FA}</b><small>${COMPANY_EN}</small></div></div>
+  ${partySlot(o.projectId)}<header class="rp-head">
     <div class="rp-title"><h1>${esc(o.title)}</h1>${o.project ? `<p>${esc(o.project)}</p>` : ''}</div>
     <div class="rp-meta">${(o.meta ?? []).map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>
   </header>
   ${facts ? `<div class="rp-facts">${facts}</div>` : ''}
   ${o.body}
 </div>
-<footer class="rp-foot"><span>${COMPANY_FA} · سامانهٔ فرین</span><span>${esc(o.title)}</span></footer>
+<footer class="rp-foot"><span>تهیه‌شده در سامانهٔ فرین</span><span>${esc(o.title)}</span></footer>
 </body></html>`
 }

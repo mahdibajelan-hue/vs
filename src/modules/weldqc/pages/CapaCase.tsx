@@ -135,7 +135,7 @@ export function CapaCase({ item, onBack, onOpenWeld }: { item: Item; onBack: () 
           <small>{RULE_FA[c.rule] ?? c.rule} · باز شده توسط {c.openedName || '—'} در {faDate(c.openedAt)}</small>
         </div>
         <div className="cp-case-tools">
-          <button type="button" className="ps-btn" onClick={() => { if (!openMinutes(c, item.attendees, actions, project?.officialName ?? '')) useWqStore.setState({ flash: { tone: 'bad', text: 'مرورگر پنجرهٔ چاپ را مسدود کرد' } }) }}><Printer size={14} aria-hidden /> چاپ صورتجلسه</button>
+          <button type="button" className="ps-btn" onClick={() => { if (!openMinutes(c, item.attendees, actions, project?.officialName ?? '', project?.id ?? null)) useWqStore.setState({ flash: { tone: 'bad', text: 'مرورگر پنجرهٔ چاپ را مسدود کرد' } }) }}><Printer size={14} aria-hidden /> چاپ صورتجلسه</button>
           {st.caps.configure && c.status !== 'closed' && c.status !== 'void' && voiding == null && <button type="button" className="ps-btn is-ghost" onClick={() => setVoiding('')}><Ban size={14} aria-hidden /> ابطال</button>}
         </div>
       </header>

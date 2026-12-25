@@ -1,3 +1,4 @@
+import { usePaperParties } from '../../../../lib/paperParties'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check, ClipboardCheck, Download, Plus, Printer } from 'lucide-react'
 import { useAuthStore } from '../../../../store/useAuthStore'
@@ -89,6 +90,7 @@ function StartCount({ projectId, parties, first, stock, byId, onClose }: { proje
 function CountSheet({ c, lines, m, byId, projectId, onClose }: { c: StoreCount; lines: CountLine[]; m: MaterialModel; byId: Map<string, Material>; projectId: string; onClose: () => void }) {
   const cs = useMaterialControlStore(), profile = useAuthStore((s) => s.profile)
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId))?.officialName ?? ''
+  const parties = usePaperParties(projectId)
   const turn = countTurn(c, cs.myRoles(projectId), profile?.id ?? null)
   const bins = useMemo(() => binMap(cs.bins.filter((b) => b.masterProjectId === projectId)), [cs.bins, projectId]), address = (id: string) => bins.get(binKey(c.store, id)) ?? ''
   const [qty, setQty] = useState<Record<string, number>>({}), [extra, setExtra] = useState<string | null>(null), [only, setOnly] = useState(false), [busy, setBusy] = useState(false), [ask, setAsk] = useState<'return' | 'cancel' | null>(null), [why, setWhy] = useState('')
@@ -107,7 +109,7 @@ function CountSheet({ c, lines, m, byId, projectId, onClose }: { c: StoreCount; 
     .filter((l) => byId.has(l.materialId) && (!only || !['ok', 'explained'].includes(lineState(l)))).sort((a, b) => Number(b.id === 'new') - Number(a.id === 'new') || address(a.materialId).localeCompare(address(b.materialId), 'fa', { numeric: true }) || byId.get(a.materialId)!.description.localeCompare(byId.get(b.materialId)!.description))
   // counted goods that are missing: the places that were counting on them
   const lost = counting ? [] : lines.filter((l) => diffOf(l) < 0).map((l) => ({ x: byId.get(l.materialId)!, d: -diffOf(l) })).filter((r) => r.x && stationsOf(r.x).length)
-  const print = (blank: boolean) => printPaper(countHtml({ c, lines, byId, address, project, blank }), c.status === 'closed' ? lightHtml('mtl_counts', c.id) : undefined)
+  const print = (blank: boolean) => printPaper(countHtml({ c, lines, byId, address, project, parties, blank }), c.status === 'closed' ? lightHtml('mtl_counts', c.id) : undefined)
   const excel = () => writeXlsx(lines.map((l) => { const x = byId.get(l.materialId); return { 'کد یکتا': x?.itemUid ?? '', 'کالا': x?.description ?? '', 'نشانی': address(l.materialId), 'واحد': x?.unit ?? '', 'دفتر': l.bookQty ?? '', 'شمارش': l.countedQty ?? '', 'اختلاف': diffOf(l), 'علت': l.reason } }), `${c.number}.xlsx`, 'انبارگردانی')
   return (
     <div style={{ display: 'grid', gap: 12 }}>

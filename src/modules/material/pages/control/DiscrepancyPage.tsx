@@ -133,7 +133,7 @@ function DecideForm({ d, material, employerQty, asked, canDecide, onClose }: { d
       fields={[
         { key: 'decision', label: 'چه باید بشود؟', kind: 'select', required: true, span: 2, options },
         { key: 'newQty', label: `مقدار جدید پیمان${unit ? ` (${unit})` : ''}`, kind: 'num', show: (v) => movesContract(String(v.decision)), hint: `مقدار فعلی پیمان: ${fa(from, 2)}${employerQty > 0 ? `؛ ${fa(employerQty, 2)} هم در تعهد کارفرماست` : ''}؛ خالی یعنی صفر` },
-        { key: 'doc', label: 'شمارهٔ نامه یا صورت‌جلسه', kind: 'text', show: (v) => movesContract(String(v.decision)) },
+        { key: 'doc', label: 'شمارهٔ نامه یا صورت‌جلسه', kind: 'letter', letters: { project: d.masterProjectId }, show: (v) => movesContract(String(v.decision)) },
         { key: 'note', label: 'دلیل تصمیم', kind: 'area', required: true, span: 2, show: (v) => needsReason(String(v.decision ?? '')) },
         { key: 'responsible', label: 'مسئول پیگیری', kind: 'select', options: people },
         { key: 'due', label: 'مهلت اقدام', kind: 'date' },
