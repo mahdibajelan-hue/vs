@@ -1,3 +1,4 @@
+import { forgetParties } from '../../../lib/paperParties'
 import { projectParties } from '../lib/projectParties'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { useEffect, useState } from 'react'
@@ -58,7 +59,7 @@ function Parties({ projectId, parties, can, onSave }: { projectId: string; parti
   const [msg, setMsg] = useState('')
   const project = useMasterDataStore((x) => x.projects.find((p) => p.id === projectId)), orgs = useMasterDataStore((x) => x.organizations)
   const base = projectParties(project, orgs)
-  const set = async (who: keyof Parties, patch: Partial<Parties[keyof Parties]>) => { await onSave({ ...parties, [who]: { ...parties[who], ...patch } }) }
+  const set = async (who: keyof Parties, patch: Partial<Parties[keyof Parties]>) => { await onSave({ ...parties, [who]: { ...parties[who], ...patch } }); forgetParties(projectId) }
   const pick = async (who: keyof Parties, f: File) => {
     setMsg('')
     if (!LOGO_TYPES.includes(f.type)) { setMsg('نوع فایل مجاز نیست (PNG، JPEG، WebP یا SVG).'); return }
@@ -70,7 +71,7 @@ function Parties({ projectId, parties, can, onSave }: { projectId: string; parti
   }
   const L: [keyof Parties, string][] = [['employer', 'کارفرما'], ['consultant', 'مشاور'], ['contractor', 'پیمانکار']]
   return (
-    <Section title="سربرگ و لوگوی طرف‌های پیمان" hint="در چاپ و PDF گزارش‌ها دیده می‌شود. گزارش‌های ارسال‌شده سربرگ زمان ارسال را نگه می‌دارند و با تغییر بعدی عوض نمی‌شوند.">
+    <Section title="سربرگ و لوگوی طرف‌های پیمان" hint="در چاپ و PDF گزارش‌ها، صورت‌جلسه‌ها و فرم‌های مشترک همهٔ ماژول‌ها دیده می‌شود. گزارش‌های ارسال‌شده سربرگ زمان ارسال را نگه می‌دارند و با تغییر بعدی عوض نمی‌شوند.">
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
         {L.map(([k, label]) => (
           <div key={k} className="im-card" style={{ padding: 12, display: 'grid', gap: 8 }}>

@@ -52,7 +52,7 @@ export function SettingsPage({ contractId, onContract }: { contractId: string; o
         <header className="ps-card-head"><b>محدودهٔ منبع C و P (اختیاری)</b></header>
         <div className="ps-grid">
           <div className="ps-field"><span style={{ color: PART_META.C.color }}>C — فهرست‌بهای این قرارداد</span><Multi options={st.lookups.books.map((b) => ({ id: b.id, label: b.title }))} value={f.cBooks ?? []} onChange={(v) => setF({ ...f, cBooks: v })} empty="همهٔ ردیف‌های پیمان پروژه" /></div>
-          <div className="ps-field"><span style={{ color: PART_META.P.color }}>P — بسته‌های کالای این قرارداد</span><Multi options={st.lookups.packages.map((k) => ({ id: k.id, label: `${k.code} — ${k.title}` }))} value={f.pPackages ?? []} onChange={(v) => setF({ ...f, pPackages: v })} empty="همهٔ اقلام کالای پروژه" /></div>
+          <div className="ps-field"><span style={{ color: PART_META.P.color }}>P — بسته‌های کالای این قرارداد</span><Multi options={st.lookups.packages.map((k) => ({ id: k.id, label: `${k.code} — ${k.title}` }))} value={f.pPackages ?? []} onChange={(v) => setF({ ...f, pPackages: v })} empty="همهٔ اقلام پروژه، جز بسته‌های قراردادهای دیگر" /></div>
         </div>
       </section>
 
@@ -60,7 +60,7 @@ export function SettingsPage({ contractId, onContract }: { contractId: string; o
 
       <section className="ps-card" style={{ '--pc': PART_META.P.color } as CSSProperties}>
         <header className="ps-card-head"><b style={{ color: PART_META.P.color }}>P — توالی پرداخت مرحله‌ای کالا</b></header>
-        <p className="ps-hint" style={{ lineHeight: 2 }}>هر توالی می‌گوید چند درصد از ارزش هر قلم در کدام مرحله پرداخت می‌شود؛ مبلغ = درصد مرحله × مقداری از قلم که به آن مرحله رسیده × قیمت واحد (میانگین قیمت سفارش‌های خرید، یا قیمت قلم). اولویت: توالی خود قلم ← توالی گروه کالا ← توالی پیش‌فرض قرارداد.</p>
+        <p className="ps-hint" style={{ lineHeight: 2 }}>هر توالی می‌گوید چند درصد از ارزش هر قلم در کدام مرحله پرداخت می‌شود؛ مبلغ = درصد مرحله × مقداری از قلم که به آن مرحله رسیده × قیمت واحد (میانگین قیمت سفارش‌های خرید صادرشده، یا قیمت قلم؛ قیمت ارزی با ضریب تبدیل همان قلم به ریال تبدیل می‌شود). اولویت: توالی خود قلم ← توالی گروه کالا ← توالی پیش‌فرض قرارداد.</p>
         {seqs.map((s) => <SeqEditor key={s.id} contractId={c.id} seq={s} />)}
         <SeqEditor contractId={c.id} />
       </section>

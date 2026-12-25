@@ -1,3 +1,4 @@
+import { minutesParties } from './minutesParties'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, BellRing, Check, CheckCircle2, ClipboardList, Copy, Edit3, ExternalLink, FileDown, FilePlus2, History, Loader2, PenLine, Printer, RotateCcw, Send, ShieldCheck, Trash2, X, XCircle } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
@@ -86,7 +87,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
     // the saved signatures of those who approved (people without one show «تأیید الکترونیکی» alone)
     const { data: sg } = await supabase.rpc('ofc_mn_signatures', { p_minutes: m.id })
     const signatures = Object.fromEntries(((sg ?? []) as { user_id: string; image: string }[]).map((x) => [x.user_id, x.image]))
-    return { m, projects, people, topics: d.topics, res, dir: st.directory, settings: st.settings, logoUrl, signatures }
+    return { m, projects, people, topics: d.topics, res, dir: st.directory, settings: st.settings, logoUrl, signatures, parties: await minutesParties(st.mProjects, m.id) }
   }
   const openIssue = (issueId: string) => { useDeepLinkStore.getState().request({ module: 'issues', recordId: issueId }); useModuleStore.getState().enterModule('issues') }
   const actOf = (r: MRes) => st.actions.find((a) => a.resolution_id === r.id)

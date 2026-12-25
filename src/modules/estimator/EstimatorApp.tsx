@@ -1,3 +1,4 @@
+import { StorageErrorBanner } from '../../components/Layout/StorageErrorBanner'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BookMarked, Calculator, Compass, FileSliders, FileStack, FileText, FunctionSquare, Gauge, Home, Layers3, ListChecks, Loader2, SlidersHorizontal, TrendingUp, Workflow } from 'lucide-react'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
@@ -174,6 +175,7 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
   return (
     <div className="est-app est-font" dir="rtl" lang="fa">
       <style>{EST_GLOBAL_STYLE}{SHELL_STYLE}</style>
+      <StorageErrorBanner />
 
       {/* side rail (desktop) */}
       <aside className="est-rail no-print" aria-label="ناوبری ماژول">

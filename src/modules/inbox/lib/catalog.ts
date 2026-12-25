@@ -4,6 +4,7 @@ import { KIND_META as M, type ActionDef, type InboxItem, type InboxKind, type Ki
 import { todayTehran } from '../../../lib/today'
 
 const CODES: Record<string, string> = {
+  quantities_in_voucher: 'مقدار تحویل و نام تحویل‌گیرنده را باید خود انباردار بنویسد: کنترل متریال ← انبار و مصرف ← حواله انبار',
   not_allowed: 'نقش شما اجازهٔ این کار را ندارد', not_authorized_for_step: 'این مرحله برای نقش شما نیست', self_approval_forbidden: 'ثبت‌کنندهٔ درخواست نمی‌تواند خودش آن را تأیید کند', separation_of_duties: 'ثبت‌کننده نمی‌تواند خودش تأیید کند',
   note_required: 'برای رد یا بازگرداندن، ثبت علت لازم است', reason_required: 'برای رد یا بازگرداندن، ثبت علت لازم است', resolution_required: 'برای این تصمیم، شرح تعیین تکلیف لازم است', reference_required: 'شمارهٔ نامه یا مرجع تأیید لازم است',
   not_pending: 'این مورد دیگر در انتظار تصمیم نیست (شخص دیگری تصمیم گرفته است)', step_not_active: 'این مرحله دیگر فعال نیست', step_outdated: 'این مرحله قدیمی شده است', bad_state: 'وضعیت فعلی اجازهٔ این کار را نمی‌دهد',
@@ -58,11 +59,9 @@ export const KINDS: Record<InboxKind, KindDef> = {
     A('approve', 'امضا و تأیید', 'good', 'opt', (i, x) => rpc('mtl_req_sign', { p_req: i.refId, p_decision: 'approve', p_note: x.note, p_issue: null })),
     A('reject', 'رد درخواست', 'bad', 'req', (i, x) => rpc('mtl_req_sign', { p_req: i.refId, p_decision: 'reject', p_note: x.note, p_issue: null })),
   ] },
-  discrepancy: { ...M.discrepancy, ask: 'مسئول تعیین تکلیف این مغایرت شمایید؛ تصمیم و شرح آن را ثبت کنید.', actions: () => [
-    A('accepted', 'پذیرفتن مغایرت', 'warn', 'req', (i, x) => rpc('mtl_decide_discrepancy', { p_id: i.refId, p_status: 'accepted', p_resolution: x.note })),
-    A('resolved', 'رفع شد', 'good', 'req', (i, x) => rpc('mtl_decide_discrepancy', { p_id: i.refId, p_status: 'resolved', p_resolution: x.note })),
-    A('escalated', 'ارجاع به بالاتر', 'plain', 'req', (i, x) => rpc('mtl_decide_discrepancy', { p_id: i.refId, p_status: 'escalated', p_resolution: x.note })),
-    A('rejected', 'رد مغایرت', 'bad', 'req', (i, x) => rpc('mtl_decide_discrepancy', { p_id: i.refId, p_status: 'rejected', p_resolution: x.note })),
+  discrepancy: { ...M.discrepancy, ask: 'مسئول تعیین تکلیف این مغایرت شمایید. «کسر کار» و «اضافه کار» را در کنترل متریال ← کنترل MTO ← مغایرت‌ها ← تعیین تکلیف ثبت کنید؛ اینجا فقط تصمیم‌هایی است که مقدار پیمان را عوض نمی‌کنند.', actions: () => [
+    A('resolved', 'برطرف شد', 'good', 'req', (i, x) => rpc('mtl_decide_discrepancy', { p_id: i.refId, p_status: 'resolved', p_resolution: x.note })),
+    A('accepted', 'بدون تغییر، پذیرفته است', 'warn', 'req', (i, x) => rpc('mtl_decide_discrepancy', { p_id: i.refId, p_status: 'accepted', p_resolution: x.note })),
   ] },
   change: { ...M.change, ask: 'تغییر مقدار یا مشخصهٔ کالا درخواست شده است.', actions: () => yesNo('mtl_decide_change', 'p_id', 'p_approve') },
   txn: { ...M.txn, ask: 'یک تراکنش انبار منتظر تأیید شماست.', actions: () => yesNo('mtl_decide_txn', 'p_id', 'p_approve') },

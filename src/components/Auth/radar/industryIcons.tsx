@@ -191,3 +191,9 @@ export const IcHome = make('IcHome', <>
   <path d="M5 10.500V20h14v-9.500L12 4z" {...tone} />
   <path d="m3 11.5 9-8 9 8" /><path d="M5 10v10h14V10" /><path d="M10 20v-5.500h4V20" />
 </>)
+
+/** مکاتبات — a sealed letter */
+export const IcLetter = make('IcLetter', <>
+  <path d="M3 7h18v11H3z" {...tone} />
+  <path d="M3 6.500h18v12H3z" /><path d="m3 7 9 6.500L21 7" /><path d="m3 18 6.500-6M21 18l-6.500-6" />
+</>)

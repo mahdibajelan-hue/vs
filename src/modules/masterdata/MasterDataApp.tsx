@@ -1,3 +1,4 @@
+import { StorageErrorBanner } from '../../components/Layout/StorageErrorBanner'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDeepLinkStore } from '../../store/useDeepLinkStore'
 import { Loader2 } from 'lucide-react'
@@ -65,6 +66,7 @@ export function MasterDataApp() {
 
   return (
     <div className="md-root flex h-full min-h-0 flex-col" dir="rtl">
+      <StorageErrorBanner />
       <NavScroller label="داده‌های پایه"><div ref={nav} className="md-nav shrink-0 px-3 sm:px-6" role="tablist" aria-label="داده‌های پایه">
         {TABS.map((t) => <button key={t.id} role="tab" className="md-nav-item" style={{ '--c': NAV_COLOR[t.id] } as React.CSSProperties} aria-selected={!openProject && tab === t.id || (openProject !== null && t.id === 'projects')} onClick={() => go(t.id)}>{t.label}</button>)}
         <span className="md-nav-sep" aria-hidden />

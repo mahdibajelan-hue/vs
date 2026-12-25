@@ -56,7 +56,7 @@ export const INDICATORS: IndicatorDef[] = [
   { id: 'cpi', label: 'شاخص عملکرد هزینه (CPI)', medical: 'فشار خون', group: 'vital', domain: 'finance', unit: 'نسبت', source: 'موتور شاخص پروژه (EVM) + مالی', fields: 'evm.cpi', formula: 'ارزش کسب‌شده ÷ هزینهٔ تأییدشده', frequency: 'با هر صورت‌وضعیت', capAt: 0.8, cap: 59, digits: 2 },
   { id: 'vac_pct', label: 'کفایت پشتیبانی مالی', medical: 'Albumin', group: 'lab', domain: 'finance', unit: 'درصد بودجه', source: 'موتور شاخص پروژه (EVM)', fields: 'evm.vac، evm.bac', formula: 'انحراف در پایان ÷ بودجه × ۱۰۰ (منفی = کسری)', frequency: 'ماهانه', digits: 1 },
   { id: 'cash_flow', label: 'جریان نقدینگی', medical: 'Glucose', group: 'lab', domain: 'finance', unit: 'درصد', source: 'مالی (صورت‌وضعیت و پرداخت)', fields: 'fin_payments.amount، fin_payment_certificates.certified_amount', formula: 'پرداخت ۹۰ روز اخیر ÷ مبلغ تأییدشدهٔ ۹۰ روز اخیر × ۱۰۰', frequency: 'روزانه' },
-  { id: 'payables', label: 'تعهدات پرداخت معوق', medical: 'Creatinine', group: 'lab', domain: 'finance', unit: 'درصد', source: 'مالی (صورت‌وضعیت)', fields: 'certified_amount، paid_amount، certificate_date', formula: 'ماندهٔ پرداخت‌نشدهٔ صورت‌وضعیت‌های بیش از ۳۰ روز ÷ کل مبلغ تأییدشده × ۱۰۰', frequency: 'روزانه', digits: 1 },
+  { id: 'payables', label: 'تعهدات پرداخت معوق', medical: 'Creatinine', group: 'lab', domain: 'finance', unit: 'درصد', source: 'مالی (صورت‌وضعیت)', fields: 'certified_amount، payable_amount، paid_amount، certificate_date', formula: 'ماندهٔ پرداخت‌نشدهٔ صورت‌وضعیت‌های بیش از ۳۰ روز ÷ کل مبلغ تأییدشده × ۱۰۰', frequency: 'روزانه', digits: 1 },
   { id: 'changes_pct', label: 'تغییرات تصویب‌شده', group: 'core', domain: 'finance', unit: 'درصد قرارداد', source: 'مدیریت تغییرات + داده پایه', fields: 'approved_change_amount، contract_value', formula: 'جمع مبلغ تغییرات تصویب‌شده ÷ مبلغ قرارداد × ۱۰۰', frequency: 'با هر تصمیم تغییر', digits: 1 },
   // execution
   { id: 'manpower_util', label: 'بهره‌وری نیروی انسانی', medical: 'Hemoglobin', group: 'lab', domain: 'execution', unit: 'درصد', source: 'گزارش روزانهٔ اجرا (منابع)', fields: 'ex_report_resources.active_qty، total_qty', formula: 'نفرات فعال ÷ کل نفرات در کارگاه، ۷ روز گزارش اخیر', frequency: 'روزانه' },
@@ -252,7 +252,7 @@ export function computeHealth(inp: HealthInput, settings: HealthSettings = DEFAU
     const paid90 = sum((pays ?? []).filter((p) => inP(p.date, from90, today)).map((p) => p.amount))
     set('cash_flow', cert90 > 0 ? (paid90 / cert90) * 100 : null, { note: cert90 > 0 ? '' : 'در ۹۰ روز اخیر صورت‌وضعیت تأییدشده‌ای نیست' })
     const total = sum(certs.map((c) => c.certified))
-    const overdue = sum(certs.filter((c) => c.date && c.date <= addDays(today, -30)).map((c) => Math.max(0, c.certified - c.paid)))
+    const overdue = sum(certs.filter((c) => c.date && c.date <= addDays(today, -30)).map((c) => Math.max(0, c.due - c.paid)))
     set('payables', total > 0 ? (overdue / total) * 100 : null)
   } else { set('cash_flow', null); set('payables', null) }
   const approvedChange = (f.changes ?? []).filter((c) => c.approvedCost != null).reduce((n, c) => n + (c.approvedCost ?? 0), 0)

@@ -1,3 +1,4 @@
+import { PartyStrip } from '../../../components/common/PartyStrip'
 import { useMemo, useState } from 'react'
 import { jalaliFileDate } from '../../../lib/jalali'
 import { Download, Printer, Search } from 'lucide-react'
@@ -145,7 +146,7 @@ function Monthly({ projectId }: { projectId: string }) {
           <Chip tone={locked ? 'good' : 'warn'}>{locked ? 'نهایی‌شده' : 'پیش‌نویس'}</Chip>
         </div>
         <div className="mt-printable">
-          <div className="mt-print-head"><div><h2>صورت‌وضعیت پیمان شمارهٔ {fa(st.no)}</h2><p>{project?.officialName} — {period.label} ({jalaliText(period.from)} تا {jalaliText(period.to)})</p></div></div>
+          <PartyStrip projectId={projectId} /><div className="mt-print-head"><div><h2>صورت‌وضعیت پیمان شمارهٔ {fa(st.no)}</h2><p>{project?.officialName} — {period.label} ({jalaliText(period.from)} تا {jalaliText(period.to)})</p></div></div>
           <div className="fn-tbl-wrap" style={{ maxHeight: 640 }}><table className="ex-lines">
             <thead><tr><th rowSpan={2}>ردیف</th><th rowSpan={2}>واحد</th><th rowSpan={2} className="num">فهرست‌بها</th><th colSpan={3}>مقدار تجمعی تا پایان دوره</th><th rowSpan={2} className="num">قبلی (مشاور)</th><th colSpan={3}>کارکرد ماه</th><th rowSpan={2} className="num">مبلغ ماه (مشاور)</th></tr>
               <tr><th className="num">سیستمی</th><th className="num">درخواست پیمانکار</th><th className="num">نظر مشاور</th><th className="num">سیستمی</th><th className="num">درخواست</th><th className="num">مشاور</th></tr></thead>

@@ -1,3 +1,4 @@
+import { minutesParties } from './minutesParties'
 import { useEffect, useState } from 'react'
 import { Download, ExternalLink, FileLock2, Loader2, Printer, Trash2, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
@@ -17,7 +18,7 @@ export async function paperInputOf(m: Minutes): Promise<PaperInput> {
   return {
     m, projects: st.mProjects.filter((x) => x.minutes_id === m.id).map((x) => st.projectNames[x.project_id]).filter(Boolean),
     people: st.people.filter((p) => p.minutes_id === m.id), topics: d.topics, res: st.res.filter((r) => r.minutes_id === m.id),
-    dir: st.directory, settings: st.settings, logoUrl: null, signatures, verifyCode: code,
+    dir: st.directory, settings: st.settings, logoUrl: null, signatures, parties: await minutesParties(st.mProjects, m.id), verifyCode: code,
   }
 }
 

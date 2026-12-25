@@ -29,9 +29,11 @@ export function qrSvg(text: string): string {
   return renderToStaticMarkup(createElement(QRCodeSVG, { value: text, size: 120, level: 'M', marginSize: 0, bgColor: '#ffffff', fgColor: '#1b1c2c' }))
 }
 
-export const LH_CSS = `
+/** for papers that are not on the letterhead (labels) */
+export const FONT_CSS = `
   @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; src: url(${abs(vazirArabic)}) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
-  @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; src: url(${abs(vazirLatin)}) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+  @font-face { font-family: 'Vazirmatn'; font-weight: 100 900; src: url(${abs(vazirLatin)}) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }`
+export const LH_CSS = `${FONT_CSS}
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html { direction: rtl; }
   body { margin: 0; font-family: Vazirmatn, Tahoma, sans-serif; color: #1b1c2c; background: #fff; }
@@ -80,4 +82,4 @@ export function headHtml(h: HeadInput): string {
 }
 
 export const footHtml = (address: string, note = '') => `<div class="lh-foot"><div><span>${esc(address)}</span><span>${esc(note)}</span></div></div>`
-export const bandHtml = () => `<div class="lh-band" aria-hidden="true"><span>${esc(LH_BAND)}</span></div>`
+export const bandHtml = (text = LH_BAND) => `<div class="lh-band" aria-hidden="true"><span>${esc(text)}</span></div>`

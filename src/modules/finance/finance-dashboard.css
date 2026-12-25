@@ -254,7 +254,7 @@
 .fn-root { font-size: 13.5px; line-height: 1.8; --fn-mono: 'FnCode', 'Vazirmatn', 'Segoe UI', sans-serif; }
 .fn-root h1, .fn-root h2, .fn-root h3 { letter-spacing: -0.005em; }
 .fn-root .fn-code, .fn-root .fn-mono { font-family: var(--fn-mono); font-size: 12px; letter-spacing: 0; direction: ltr; unicode-bidi: embed; color: var(--im-muted); }
-.fn-root .t-good { --c: var(--im-mint); } .fn-root .t-warn { --c: var(--im-amber); } .fn-root .t-bad { --c: var(--im-coral); } .fn-root .t-neutral { --c: var(--im-muted); }
+:is(.fn-root, .fn-form) .t-good { --c: var(--im-mint); } :is(.fn-root, .fn-form) .t-warn { --c: var(--im-amber); } :is(.fn-root, .fn-form) .t-bad { --c: var(--im-coral); } :is(.fn-root, .fn-form) .t-neutral { --c: var(--im-muted); }
 
 .fn-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .fn-kpis:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { buildPositions } from './model.ts'
+import { supplyByPlace } from './placeSupply.ts'
 import { supplyFunnel, needAging, orderDeadlines, stationGroupHeat, leadTimeExposure } from './insights.ts'
 
 const mat = (o = {}) => ({ id: 'm1', unit: 'EA', facility: 'ST1', front: 'F1', unitPrice: 100, fxRate: 1, mtoQuantity: 10, contractQty: 10, detailQty: null, leadTimeDays: 30, needDate: '2026-09-01', groupId: 'g1', ...o })
@@ -17,6 +18,6 @@ const a3 = needAging([mat({ needDate: null })], buildPositions(base({ materials:
 const dl = orderDeadlines(d2.materials, p2, '2026-07-01'); assert.equal(dl.length, 1); assert.equal(dl[0].orderBy, '2026-07-19', '2026-09-01 − 30 − 14 days'); assert.equal(dl[0].daysLeft, 18)
 assert.equal(orderDeadlines(d.materials, pos, '2026-07-01').length, 1, 'ordered 6 of 10: still short of an order')
 
-const h = stationGroupHeat(d.materials, pos, [{ id: 'g1', title: 'لوله' }]); assert.equal(h.cells.get('ST1|g1').covered / h.cells.get('ST1|g1').value, 1)
+const h = stationGroupHeat(d.materials, supplyByPlace({ materials: d.materials, positions: pos, allocations: d.allocations ?? [], txns: d.txns ?? [] }), [{ id: 'g1', title: 'لوله' }]); assert.equal(h.cells.get('ST1|g1').covered / h.cells.get('ST1|g1').value, 1)
 const le = leadTimeExposure(d2.materials, p2, '2026-08-15'); assert.equal(le[0].slackDays, 17 - 30)
 console.log('insights ok')

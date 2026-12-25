@@ -36,7 +36,7 @@ export function MrsReport({ projectId }: { projectId: string }) {
         <KpiCard i={1} label="رسیدهای MRS" value={fa(mrs.length)} />
         <KpiCard i={2} label="در مصرف (ریسه تا جوش)" value={fa(used)} sub={`${fa(pipes.length - used)} هنوز در انبار`} />
       </div>
-      <Section title="رسیدهای ورود لوله (MRS)" hint="ثبت در «کالا ← موجودی و انبار ← ورود لوله به کارگاه (MRS)» انجام می‌شود و اینجا فقط خوانده می‌شود. مرحلهٔ هر لوله از فرم‌های ریسه، خم‌کاری، فیت‌آپ و جوشکاری مشتق می‌شود.">
+      <Section title="رسیدهای ورود لوله" hint="ثبت در «کالا ← پیگیری سفارش‌ها ← ورود لوله» انجام می‌شود و اینجا فقط خوانده می‌شود. مرحلهٔ هر لوله از فرم‌های ریسه، خم‌کاری، فیت‌آپ و جوشکاری مشتق می‌شود.">
         {mrs.length === 0 && loose.length === 0 ? <Empty>هنوز ورود لوله‌ای ثبت نشده است.</Empty> : (
           <div className="fn-tbl-wrap" style={{ maxHeight: 620 }}><table className="ex-lines"><thead><tr><th>MRS</th><th>تاریخ</th><th className="num">تعداد لوله</th><th className="num">طول کل (m)</th><th>مصرف‌شده</th><th /></tr></thead>
             <tbody>{mrs.map((r) => { const ps = pipes.filter((p) => p.receiptId === r.id), len = ps.reduce((s, p) => s + (p.lengthM ?? 0), 0), u = ps.filter((p) => stageOf(p.key) !== 'received').length

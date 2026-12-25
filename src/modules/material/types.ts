@@ -51,6 +51,8 @@ export interface Material {
   rating: string
   unit: string
   facility: string
+  /** Every station the current design uses it at (lib/control/places.ts); not stored on the item. */
+  stations?: string[]
   area: string
   systemName: string
   pidNumber: string
@@ -97,48 +99,6 @@ export const DETAIL_STATUS_LABEL_FA: Record<DetailStatus, string> = { none: 'ب�
 export type Criticality = 'A' | 'B' | 'C'
 export const CRITICALITY_LABEL_FA: Record<Criticality, string> = { A: 'بحرانی (A)', B: 'مهم (B)', C: 'عادی (C)' }
 
-export type ProcurementRequestStatus = 'draft' | 'mr_issued' | 'rfq_sent' | 'under_evaluation' | 'awarded' | 'cancelled'
-
-export const PROCUREMENT_REQUEST_STATUSES: ProcurementRequestStatus[] = ['draft', 'mr_issued', 'rfq_sent', 'under_evaluation', 'awarded', 'cancelled']
-
-export const PROCUREMENT_REQUEST_STATUS_LABEL_FA: Record<ProcurementRequestStatus, string> = {
-  draft: 'پیش‌نویس',
-  mr_issued: 'درخواست خرید صادرشده (MR)',
-  rfq_sent: 'استعلام ارسال‌شده (RFQ)',
-  under_evaluation: 'در حال ارزیابی',
-  awarded: 'واگذارشده',
-  cancelled: 'لغوشده',
-}
-
-export const PROCUREMENT_REQUEST_STATUS_COLOR: Record<ProcurementRequestStatus, string> = {
-  draft: '#64748b',
-  mr_issued: '#38bdf8',
-  rfq_sent: '#a78bfa',
-  under_evaluation: '#f59e0b',
-  awarded: '#2ecc71',
-  cancelled: '#e74c3c',
-}
-
-export interface ProcurementRequest {
-  id: string
-  masterProjectId: string
-  mrNumber: string
-  mrDate: string
-  status: ProcurementRequestStatus
-  supplierOrgId: string | null
-  notes: string
-  createdAt: string
-  updatedAt: string
-  packageId: string | null
-}
-
-export interface ProcurementLine {
-  id: string
-  requestId: string
-  materialId: string
-  quantityRequested: number
-}
-
 export type PoStatus = 'draft' | 'issued' | 'active' | 'completed' | 'cancelled'
 
 export const PO_STATUSES: PoStatus[] = ['draft', 'issued', 'active', 'completed', 'cancelled']
@@ -162,7 +122,6 @@ export const PO_STATUS_COLOR: Record<PoStatus, string> = {
 export interface PurchaseOrder {
   id: string
   masterProjectId: string
-  requestId: string | null
   poNumber: string
   poDate: string
   supplierOrgId: string | null
@@ -215,6 +174,10 @@ export interface Manufacturing {
   plannedReadyDate: string | null
   actualReadyDate: string | null
   fatDate: string | null
+  /** how much of the line is made and tested; empty with a passed FAT = all of it */
+  readyQty: number | null
+  /** FAT report or certificate */
+  doc: string
   notes: string
   createdAt: string
   updatedAt: string
@@ -227,6 +190,9 @@ export interface ReleaseNote {
   releaseDate: string
   poId: string | null
   notes: string
+  doc: string
+  /** why it was given before the step ahead of it was done */
+  skipReason: string
   createdAt: string
 }
 
@@ -268,6 +234,9 @@ export interface Shipment {
   eta: string | null
   ata: string | null
   notes: string
+  /** waybill or packing list */
+  doc: string
+  skipReason: string
   createdAt: string
   updatedAt: string
 }
@@ -277,6 +246,10 @@ export interface ShipmentLine {
   shipmentId: string
   materialId: string
   quantityShipped: number
+  /** goods the employer supplies: the row of its list */
+  employerItemId?: string | null
+  /** the purchase order the goods belong to; neither = a line still to be linked */
+  poId?: string | null
 }
 
 export interface WarehouseReceipt {
@@ -288,6 +261,11 @@ export interface WarehouseReceipt {
   warehouseLocation: string
   notes: string
   createdAt: string
+  /** the day the last MRS signature was given; null = not signed, so not payable yet */
+  mrsDate: string | null
+  /** the purchase order the goods came for, when there is one */
+  poId?: string | null
+  skipReason?: string
 }
 
 export type WarehouseLineCondition = 'ok' | 'damaged' | 'shortage'
@@ -305,6 +283,14 @@ export interface WarehouseLine {
   quantityReceived: number
   condition: WarehouseLineCondition
   inspectionStatus: InspectionStatus
+  heatNo?: string
+  certNo?: string
+  expiresOn?: string | null
+  /** reason or remark of the entry inspection, and its report file */
+  inspectNote?: string
+  inspectReport?: string
+  /** goods the employer supplies: the row of its list. Never payable to the contractor. */
+  employerItemId?: string | null
 }
 
 export type InspectionStatus = 'pending' | 'accepted' | 'quarantine' | 'rejected'
@@ -370,14 +356,53 @@ export const TXN_KIND_LABEL_FA: Record<TxnKind, string> = { transfer: 'انتق�
 export interface MtlTxn { id: string; masterProjectId: string; materialId: string; kind: TxnKind; qty: number; adjustSign: 1 | -1 | null; txnDate: string; fromLoc: string; toLoc: string; facility: string; front: string; allocationId: string | null; workOp: string; activityQty: number | null; activityUnit: string; contractorOrgId: string | null; docRef: string; status: 'pending' | 'posted' | 'voided'; voidReason: string; notes: string; isDemo: boolean; createdBy: string | null; createdAt: string; approvedBy: string | null }
 export interface MtlNorm { id: string; masterProjectId: string; materialId: string | null; groupId: string | null; workOp: string; perUnit: string; qtyPerUnit: number; notes: string }
 
-export type DiscrepancyKind = 'not_in_contract' | 'qty_diff' | 'no_order' | 'under_ordered' | 'delay_risk' | 'unallocated' | 'spec_mismatch' | 'unit_mismatch' | 'code_mismatch' | 'location_mismatch' | 'manual'
+export type DiscrepancyKind = 'not_in_contract' | 'qty_diff' | 'no_order' | 'under_ordered' | 'delay_risk' | 'unallocated' | 'spec_mismatch' | 'unit_mismatch' | 'code_mismatch' | 'location_mismatch' | 'manual' | 'employer_open'
 export const DISCREPANCY_KIND_LABEL_FA: Record<DiscrepancyKind, string> = {
   not_in_contract: 'خارج از MTO پیمان', qty_diff: 'اختلاف مقدار پیمان و طراحی', no_order: 'فاقد سفارش خرید', under_ordered: 'سفارش کمتر از نیاز', delay_risk: 'احتمال تأخیر تأمین',
-  unallocated: 'تأمین‌شده بدون تخصیص', spec_mismatch: 'مغایرت مشخصات فنی', unit_mismatch: 'مغایرت واحد', code_mismatch: 'مغایرت کد کالا', location_mismatch: 'مغایرت محل مصرف', manual: 'ثبت دستی',
+  unallocated: 'تأمین‌شده بدون تخصیص', spec_mismatch: 'مغایرت مشخصات فنی', unit_mismatch: 'مغایرت واحد', code_mismatch: 'مغایرت کد کالا', location_mismatch: 'مغایرت محل مصرف', manual: 'ثبت دستی', employer_open: 'کالای کارفرما به کارگاه نرسیده',
 }
 export type DiscrepancyStatus = 'open' | 'in_review' | 'resolved' | 'accepted' | 'rejected' | 'escalated' | 'cleared'
 export const DISCREPANCY_STATUS_LABEL_FA: Record<DiscrepancyStatus, string> = { open: 'باز', in_review: 'در بررسی', resolved: 'برطرف‌شده', accepted: 'پذیرفته‌شده', rejected: 'ردشده', escalated: 'ارجاع‌شده', cleared: 'خودکار برطرف‌شده' }
-export interface MtlDiscrepancy { id: string; masterProjectId: string; materialId: string | null; packageId: string | null; kind: DiscrepancyKind; source: 'auto' | 'manual'; fingerprint: string; diffQty: number | null; probableCause: string; usageLocation: string; impact: string; responsible: string | null; dueDate: string | null; status: DiscrepancyStatus; resolution: string; decidedBy: string | null; decidedAt: string | null; detectedAt: string }
+/** what was decided, beside the status; null: only the status is known (older decisions, the inbox) */
+export type DiscrepancyDecision = 'review' | 'deduct' | 'extra' | 'keep' | 'employer_supply' | 'order' | 'fix_design' | 'reject' | 'fixed' | 'quote'
+/** notice: the employer announces deductions, extra work and new purchases; price_request: asks a price for goods outside the contract; record: a letter or document written elsewhere */
+export type LetterKind = 'notice' | 'price_request' | 'record'
+export type RegisterType = 'deduct' | 'extra' | 'new'
+/** the goods as they are written in a letter; ref = c:<change> or d:<discrepancy> */
+export interface LetterItem { ref: string; type: RegisterType; byEmployer: boolean; itemUid: string; code: string; title: string; specs: string; unit: string; from: number; to: number; qty: number; price: number }
+export interface MtlLetter { id: string; masterProjectId: string; kind: LetterKind; status: 'draft' | 'issued'; letterNo: string; letterDate: string | null; recipient: string; cc: string; subject: string; body: string; terms: string; signerName: string; signerTitle: string; replyBy: string | null; withPrices: boolean; items: LetterItem[]; attachments: { path: string; name: string }[]; filePath: string | null; createdBy: string | null; createdAt: string; issuedAt: string | null }
+/** the contractor's price (rial) for goods outside the contract */
+export interface MtlQuote { id: string; masterProjectId: string; discrepancyId: string; materialId: string; qty: number; unitPrice: number; supplier: string; letterNo: string; note: string; filePath: string | null; fileName: string | null; status: 'submitted' | 'approved' | 'rejected'; submittedBy: string | null; submittedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string }
+export interface MtlDiscrepancy { id: string; masterProjectId: string; materialId: string | null; packageId: string | null; kind: DiscrepancyKind; source: 'auto' | 'manual'; fingerprint: string; diffQty: number | null; probableCause: string; usageLocation: string; impact: string; responsible: string | null; dueDate: string | null; status: DiscrepancyStatus; decision: DiscrepancyDecision | null; changeId: string | null; resolution: string; decidedBy: string | null; decidedAt: string | null; detectedAt: string }
+
+type MtlFile = { path: string; name: string }
+/** goods the employer supplies, from its stores or by buying them; they are added to the contractor's quantity */
+export interface EmployerItem { id: string; masterProjectId: string; materialId: string; lineNo: string; qty: number; source: 'store' | 'purchase'; place: string; deliveryDate: string | null; testNeed: 'unknown' | 'none' | 'required'; testNote: string; clearedQty: number; note: string; fileName: string; discrepancyId: string | null; createdAt: string }
+/** a letter to the employer's goods department asking what its stores have of the goods needed beyond the contract, and the answer */
+export interface Inquiry { id: string; masterProjectId: string; status: 'draft' | 'sent' | 'answered' | 'cancelled'; letterNo: string; letterDate: string | null; recipient: string; cc: string; subject: string; body: string; terms: string; signerName: string; signerTitle: string; replyBy: string | null; attachments: MtlFile[]; filePath: string | null; replyNo: string; replyDate: string | null; replyNote: string; replyFiles: MtlFile[]; createdBy: string | null; createdAt: string; issuedAt: string | null }
+export interface InquiryLine { id: string; inquiryId: string; materialId: string; qty: number; available: number | null; suitable: boolean | null; accepted: number; place: string; note: string; employerItemId: string | null }
+export type TestKind = 'test' | 'overhaul' | 'repair'
+export type EmployerTestStatus = 'requested' | 'taken' | 'reported' | 'closed' | 'cancelled'
+export interface EmployerTest { id: string; masterProjectId: string; testNo: string; status: EmployerTestStatus; kinds: TestKind[]; requestedOn: string; dueOn: string | null; scope: string; attachments: MtlFile[]; workshop: string; takenOn: string | null; expectedOn: string | null; planNote: string; reportNo: string; reportOn: string | null; reportNote: string; reportFiles: MtlFile[]; /** rial */ cost: number | null; decisionNote: string; parentId: string | null; requestedBy: string | null; reportedBy: string | null; reportedAt: string | null; decidedBy: string | null; decidedAt: string | null }
+export interface EmployerTestLine { id: string; testId: string; employerItemId: string; qty: number; passed: number | null; resultNote: string; action: 'repair' | 'replace' | 'accept' | null; released: number }
+
+export type InspectionStage = 'requested' | 'returned' | 'assigned' | 'reported' | 'analysed' | 'closed' | 'cancelled'
+export type InspectionPoint = 'hold' | 'witness' | 'review' | 'surveillance' | 'final'
+export type InspectionVerdict = 'release' | 'conditional' | 'hold' | 'reinspect'
+export type InspectionPayer = 'contractor' | 'consultant' | 'employer'
+export interface InspectionItem { materialId: string | null; title: string; specs: string; qty: number; unit: string }
+export interface InspectionAnalysis { summary: string; findings: string; risks: string; advice: string; verdict: InspectionVerdict | ''; signer: string; signerTitle: string }
+/** one visit of the third-party inspector, from the request to the decision of the employer */
+export interface Inspection {
+  id: string; masterProjectId: string; reqNo: string; status: InspectionStage; parentId: string | null; poId: string | null
+  items: InspectionItem[]; itpRef: string; itpClause: string; point: InspectionPoint; scope: string; manufacturer: string; place: string; contact: string; wantedOn: string | null; wantedTime: string; wantedDays: number; standards: string; readyNote: string; attachments: MtlFile[]; requestedBy: string | null; requestedAt: string
+  agency: string; agreedOn: string | null; inspector: string; callNote: string; payer: InspectionPayer
+  reportNo: string; visitedOn: string | null; reportOn: string | null; result: 'accepted' | 'conditional' | 'rejected' | 'not_done' | null; reportNote: string; reportFiles: MtlFile[]
+  analysis: InspectionAnalysis; analysisNo: string; analysisOn: string | null; analysisFile: string | null; analysedBy: string | null
+  decision: InspectionVerdict | null; decisionNote: string; decidedBy: string | null; decidedAt: string | null
+  manDays: number | null; dayRate: number | null; expenses: number | null; invoiceNo: string; paidOn: string | null
+  log: { at: string; by: string | null; step: string; note: string }[]
+}
 
 export interface MtlLink { id: string; masterProjectId: string; sourceType: 'material' | 'package' | 'discrepancy' | 'project' | 'risk'; sourceId: string | null; targetType: 'risk' | 'issue'; targetId: string; rel: 'raised' | 'attached' | 'realized'; label: string; createdAt: string }
 export type MtlRole = 'contractor' | 'consultant' | 'employer' | 'storekeeper' | 'controller' | 'inspector' | 'manager'
@@ -399,20 +424,22 @@ export const REQUISITION_STATUS_LABEL_FA: Record<RequisitionStatus, string> = { 
 export type SignerRole = 'requester' | 'site_supervisor' | 'supervision_supervisor' | 'storekeeper'
 export const SIGNER_ROLES: SignerRole[] = ['requester', 'site_supervisor', 'supervision_supervisor', 'storekeeper']
 export const SIGNER_ROLE_LABEL_FA: Record<SignerRole, string> = { requester: 'درخواست‌کننده', site_supervisor: 'سرپرست کارگاه', supervision_supervisor: 'سرپرست نظارت', storekeeper: 'انباردار' }
+/** Project roles that may sign a voucher for each position; the database checks the same list (mtl_req_signer_guard). */
+export const VOUCHER_SIGNER_ROLES: Record<Exclude<SignerRole, 'requester'>, MtlRole[]> = { site_supervisor: ['contractor', 'controller', 'manager'], supervision_supervisor: ['consultant', 'inspector', 'employer', 'manager'], storekeeper: ['storekeeper', 'controller', 'manager'] }
 export type VoucherOp = 'issue' | 'consume' | 'transfer' | 'return' | 'scrap' | 'adjust'
 export const VOUCHER_OPS: VoucherOp[] = ['issue', 'consume', 'transfer', 'return', 'scrap', 'adjust']
 export const VOUCHER_OP_LABEL_FA: Record<VoucherOp, string> = { issue: 'خروج از انبار', consume: 'مصرف', transfer: 'انتقال', return: 'برگشت به انبار', scrap: 'ضایعات', adjust: 'تعدیل موجودی' }
 export const VOUCHER_OP_TITLE_FA: Record<VoucherOp, string> = { issue: 'حواله خروج از انبار', consume: 'حواله مصرف کالا', transfer: 'حواله انتقال بین انبارها', return: 'حواله برگشت به انبار', scrap: 'حواله ضایعات', adjust: 'حواله تعدیل موجودی' }
 export const VOUCHER_OP_HINT_FA: Record<VoucherOp, string> = {
   issue: 'تحویل کالا به جبهه یا پیمانکار؛ موجودی انبار کم می‌شود.',
-  consume: 'کالایی که در کار مصرف شد (مثلاً الکترود برای جوشکاری)؛ نوع عملیات و حجم کار را بنویسید تا با جدول مبنا مقایسه شود.',
+  consume: 'کالایی که مستقیم از انبار در کار مصرف شد (مثلاً الکترود برای جوشکاری) و موجودی را کم می‌کند؛ کالایی را که با حوالهٔ خروج تحویل شده دوباره اینجا ثبت نکنید. نوع عملیات و حجم کار را بنویسید تا با جدول مبنا مقایسه شود.',
   transfer: 'جابه‌جایی بین دو انبار یا محل؛ مجموع موجودی تغییر نمی‌کند.',
   return: 'بازگشت کالای مصرف‌نشده به انبار؛ موجودی زیاد می‌شود.',
   scrap: 'کالای تلف یا غیرقابل‌استفاده؛ علت لازم است و از موجودی کم می‌شود.',
   adjust: 'اصلاح اختلاف شمارش فیزیکی با دفتر؛ جهت و علت (شمارهٔ برگ شمارش) لازم است.',
 }
-export interface Requisition { id: string; masterProjectId: string; number: string; requesterId: string | null; requestDate: string; operation: VoucherOp; facility: string; front: string; purpose: string; neededBy: string | null; notes: string; status: RequisitionStatus; rejectReason: string; issuedAt: string | null; createdAt: string; fromLoc: string; toLoc: string; workOp: string; activityQty: number | null; activityUnit: string; contractorOrgId: string | null; adjustSign: 1 | -1; reason: string }
-export interface RequisitionLine { id: string; requisitionId: string; materialId: string; qtyRequested: number; stockAtRequest: number; qtyIssued: number; notes: string }
+export interface Requisition { id: string; masterProjectId: string; number: string; requesterId: string | null; requestDate: string; operation: VoucherOp; facility: string; front: string; purpose: string; neededBy: string | null; notes: string; status: RequisitionStatus; rejectReason: string; issuedAt: string | null; createdAt: string; fromLoc: string; toLoc: string; workOp: string; activityQty: number | null; activityUnit: string; contractorOrgId: string | null; adjustSign: 1 | -1; reason: string; /** who took the goods */ receiver: string }
+export interface RequisitionLine { id: string; requisitionId: string; materialId: string; qtyRequested: number; stockAtRequest: number; qtyIssued: number; notes: string; /** heat or serial number of what left the store */ heatNo: string }
 export interface RequisitionSigner { id: string; requisitionId: string; role: SignerRole; sort: number; userId: string | null; decision: 'pending' | 'approved' | 'rejected'; signedAt: string | null; note: string; signatureImage: string | null }
 
 /** Lists the project defines once (Settings → فهرست‌های پایه); every form picks from them so one place is never spelled two ways. */

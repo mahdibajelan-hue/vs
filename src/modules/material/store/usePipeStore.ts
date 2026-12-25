@@ -32,7 +32,7 @@ export const usePipeStore = create<State>((set, get) => ({
   receive: async (date, rows, note) => {
     const pid = get().projectId; if (!pid) return null
     const { data, error } = await supabase.rpc('mtl_pipe_receive', { p_project: pid, p_date: date, p_rows: rows, p_note: note })
-    if (fail('ثبت ورود لوله (MRS)', error)) return null
+    if (fail('ثبت ورود لوله', error)) return null
     await get().load(pid)
     const d = data as { added: number; skipped: string[]; receipt_number?: string }
     return { added: d.added, skipped: d.skipped ?? [], number: d.receipt_number }

@@ -20,10 +20,10 @@ tr.g td{font-weight:800;background:#e8eaf6!important}td.num{direction:ltr}h2{fon
 const DEFAULT_TITLES = ['تهیه‌کننده', 'بررسی‌کنندهٔ اول', 'بررسی‌کنندهٔ دوم', 'بررسی‌کنندهٔ سوم']
 const box = (g: SignerRow) => `<div><h3>${esc(g.title)}</h3><b>${esc(g.name)}</b><div class="pic">${g.state === 'signed' && g.image?.startsWith('data:image/') ? `<img src="${esc(g.image)}" alt="">` : ''}</div>${
   g.state === 'signed' ? `<span class="ok">امضای الکترونیک شد</span><span>${g.at ? tehranDateTime(g.at) : ''}</span>${g.auth ? `<span>${esc(AUTH_FA[g.auth] ?? g.auth)}</span>` : ''}${g.seal ? `<span>مهر: <bdi>${esc(shortHash(g.seal))}</bdi></span>` : ''}` : g.state === 'rejected' ? '<span>برگشت داده شد</span>' : '<span>امضا نشده</span>'}</div>`
-/** the bar under the letterhead: the QR code of the public verification page, the code and the hash of what is signed */
+/** the bar under the head: the QR code of the public verification page, the code and the hash of what is signed */
 const idBar = (g: BdSigns) => { const url = verifyUrl(g.code, g.check ? g : null); return `<div class="st-id">${qrSvg(url)}<p><b>بررسی اصالت این صورت‌وضعیت</b><br>کد سند: <bdi>${esc(g.code)}</bdi>، نسخهٔ ${fa(g.version)}${g.check ? `، کد کنترل <bdi>${esc(g.check)}</bdi>` : ''} — QR را با دوربین گوشی بخوانید و شماره، قرارداد، تاریخ و مبالغ برگه را با صفحهٔ بازشده مقایسه کنید.<br><bdi>${esc(url)}</bdi><br><span class="h"><bdi>SHA-256: ${esc(g.sha256)}</bdi></span></p></div>` }
 
-/** the paper statement: letterhead, the summary with deductions, the documents by discipline, and the signatures */
+/** the paper statement: the three parties, the summary with deductions, the documents by discipline, and the signatures */
 export function printBdStatement(s: BdStatement, lines: BdLine[], project: string, signs: BdSigns | null): boolean {
   const c = s.terms
   const summary = totalRows(s.totals, c).map((r) => `<tr class="${r.kind ?? ''}"><td>${esc(r.label)}</td><td class="num">${r.rate != null ? `${fa(r.rate, 2)}٪` : ''}</td><td class="num">${rial(r.value)}</td></tr>`).join('')
@@ -33,7 +33,7 @@ export function printBdStatement(s: BdStatement, lines: BdLine[], project: strin
       ls.map((l, i) => `<tr><td class="num">${fa(i + 1)}</td><td class="code">${esc(l.docNo)}</td><td>${esc(l.title)}</td><td class="num">${fa(l.share, 2)}٪</td><td class="num">${rial(l.amount)}</td><td>${STEP_FA[l.step]}</td><td class="num">${fa(l.pct, 1)}٪</td><td class="num">${rial(l.cumAmount)}</td><td class="num">${rial(l.prevAmount)}</td><td class="num"><b>${rial(l.cumAmount - l.prevAmount)}</b></td></tr>`).join('')
   }).join('')
   const html = reportPaperHtml({
-    title: `صورت‌وضعیت شمارهٔ ${fa(s.no)} — خدمات طراحی پایه`, project, landscape: true, css: CSS,
+    title: `صورت‌وضعیت شمارهٔ ${fa(s.no)} — خدمات طراحی پایه`, project, projectId: s.projectId, landscape: true, css: CSS,
     meta: [['تاریخ مبنا', jalaliText(s.cutoff)], ['شمارهٔ قرارداد', c.contractNo || '—'], ['وضعیت', BD_STATUS_FA[s.status]]],
     facts: [`مشاور: ${c.consultant || '—'}`, `مبلغ قرارداد: ${rial(c.amount)} ریال`, `پیشرفت تجمعی: ${c.amount ? fa((s.totals.cum / c.amount) * 100, 2) : '—'}٪`, s.prevCutoff ? `صورت‌وضعیت قبلی تا ${jalaliText(s.prevCutoff)}` : 'نخستین صورت‌وضعیت'],
     body: `${signs ? idBar(signs) : ''}${fullySigned(signs) || (s.status === 'approved' && !signs) ? '' : `<p class="st-draft">${s.status === 'submitted' ? 'در گردش امضا؛ تا ثبت آخرین امضا معتبر نیست.' : s.status === 'rejected' ? 'برگشت‌شده برای اصلاح؛ معتبر نیست.' : 'پیش‌نویس بدون امضا؛ معتبر نیست.'}</p>`}<h2>خلاصهٔ مبالغ (ریال)</h2><table class="st-sum"><thead><tr><th>شرح</th><th class="num">نرخ</th><th class="num">مبلغ</th></tr></thead><tbody>${summary}</tbody></table>

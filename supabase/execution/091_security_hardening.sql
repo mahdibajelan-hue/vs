@@ -10,7 +10,7 @@
 -- Idempotent. Rollback: rollback/execution_091_rollback.sql
 
 -- ── 1, 2: functions
-do $$ declare f record; a boolean; s boolean;
+do $$ declare f record; a boolean; s boolean; needed text[];
   inner_only constant text[] := array['app_can', 'cm_activate_next', 'cm_basis', 'cm_build_steps', 'cm_can_evaluate', 'cm_can_submit', 'cm_has_role', 'cm_log', 'cm_resolve', 'cm_roles_in',
     'cm_t2', 'cm_t3', 'comp_decision_note_count', 'comp_doc_object_size', 'comp_doc_validate', 'comp_increment_question_usage',
     'comp_mcq_candidate_answer', 'comp_mcq_score_test_core', 'comp_public_extra_scores_get', 'comp_public_results_get_v1_unused',
@@ -23,7 +23,7 @@ do $$ declare f record; a boolean; s boolean;
     'ex_report_status_of', 'ex_statement_prev', 'ex_weld_conflict_scan', 'fin_can_configure', 'fin_contract_project', 'fin_save_cashflow_plan',
     'fin_sync_change', 'im_bale_new_code', 'im_bale_unlink', 'im_central_access', 'im_enqueue', 'im_ingest_issue', 'im_notif_mark_read',
     'im_project_role', 'im_resolve_recipients', 'im_team_manager', 'inbox_my_items_base', 'la_can_delete', 'ms_bale_attach', 'ms_bale_dismiss',
-    'ms_transition_v1_unused', 'mtl_is_member', 'mtl_item_project', 'mtl_onhand', 'mtl_stage_limit', 'mtl_stage_project', 'ofc_bale_new_code',
+    'ms_transition_v1_unused', 'mtl_is_member', 'mtl_item_project', 'mtl_onhand', 'mtl_stage_project', 'ofc_bale_new_code',
     'ofc_bale_unlink', 'ofc_is_unit_head', 'ofc_mn_bell', 'ofc_mn_problems', 'ofc_office_bell_core', 'personality_increment_question_usage',
     'personality_public_results_get', 'personality_score_assessment_core', 'personality_test_has_progress', 'pst_can_write',
     'rasta_direct_project_access', 'rasta_project_scope_ok', 'rm_central_access', 'rm_enqueue', 'rm_resolve_recipients', 'sec_require_step_up',
@@ -42,8 +42,11 @@ do $$ declare f record; a boolean; s boolean;
     'sch_can_edit', 'sh_can_access', 'sv_can_read', 'sv_can_write', 'sv_day_locked', 'sv_entry_ok', 'sv_is_head', 'um_position_access_on',
     'um_position_level'];
 begin
+  -- a helper that a row rule or a function running with the caller's own rights has come to use stays open
+  select coalesce(array_agg(n), '{}') into needed from unnest(inner_only) n where exists (select 1 from pg_policies y where strpos(coalesce(y.qual, '') || coalesce(y.with_check, ''), n || '(') > 0)
+    or exists (select 1 from pg_proc i where i.pronamespace = 'public'::regnamespace and not i.prosecdef and i.proname <> n and i.prosrc ~ ('\m' || n || '\s*\('));
   for f in select p.oid, p.oid::regprocedure sig, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.proname = any (inner_only || no_visitor) loop
-    a := has_function_privilege('authenticated', f.oid, 'execute') and not f.proname = any (inner_only); s := has_function_privilege('service_role', f.oid, 'execute');
+    a := has_function_privilege('authenticated', f.oid, 'execute') and (not f.proname = any (inner_only) or f.proname = any (needed)); s := has_function_privilege('service_role', f.oid, 'execute');
     execute format('revoke all on function %s from public, anon, authenticated', f.sig); execute format('grant execute on function %s to postgres', f.sig);
     if a then execute format('grant execute on function %s to authenticated', f.sig); end if;
     if s then execute format('grant execute on function %s to service_role', f.sig); end if;

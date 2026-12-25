@@ -27,8 +27,9 @@ export function BalancePage({ projectId }: { projectId: string }) {
     { key: 'l', label: by === 'item' ? 'قلم' : BY.find((b) => b[0] === by)![1], render: (r) => <span className="strong">{r.label}</span> },
     { key: 'un', label: 'واحد', render: (r) => (r.sameUnit ? r.unit : 'مختلط') },
     { key: 'c', label: 'MTO پیمان', num: true, render: (r) => q(r, r.contractQty) },
+    { key: 'e', label: 'تعهد کارفرما', num: true, render: (r) => q(r, r.employerQty) },
     { key: 'd', label: 'نهایی طراحی', num: true, render: (r) => q(r, r.detailQty) },
-    { key: 'f', label: 'طراحی − پیمان', num: true, render: (r) => (r.sameUnit ? <span style={{ color: r.designVsContract ? 'var(--im-amber)' : undefined }}>{r.designVsContract > 0 ? '+' : ''}{fa(r.designVsContract, 1)}</span> : '—') },
+    { key: 'f', label: 'طراحی − (پیمان + کارفرما)', num: true, render: (r) => (r.sameUnit ? <span style={{ color: r.designVsContract ? 'var(--im-amber)' : undefined }}>{r.designVsContract > 0 ? '+' : ''}{fa(r.designVsContract, 1)}</span> : '—') },
     { key: 'o', label: 'سفارش', num: true, render: (r) => q(r, r.ordered) },
     { key: 'r', label: 'تحویل', num: true, render: (r) => q(r, r.delivered) },
     { key: 'a', label: 'پذیرفته', num: true, render: (r) => q(r, r.accepted) },
@@ -38,7 +39,7 @@ export function BalancePage({ projectId }: { projectId: string }) {
     { key: 'sc', label: 'ضایعات', num: true, render: (r) => q(r, r.scrapped) },
     { key: 'rj', label: 'مردودی', num: true, render: (r) => q(r, r.rejected) },
     { key: 'h', label: 'موجودی', num: true, render: (r) => q(r, r.onHand) },
-    { key: 'e', label: 'مازاد', num: true, render: (r) => q(r, r.excess) },
+    { key: 'ex', label: 'مازاد', num: true, render: (r) => q(r, r.excess) },
     { key: 's', label: 'کسری', num: true, render: (r) => (r.sameUnit ? (r.shortage ? <b style={{ color: 'var(--im-coral)' }}>{fa(r.shortage, 1)}</b> : <span style={{ opacity: .3 }}>—</span>) : '×') },
     { key: 'sv', label: 'کسری (میلیارد)', num: true, render: (r) => bn(r.shortageValue, 2), sort: (r) => r.shortageValue },
     { key: 'ev', label: 'مازاد (میلیارد)', num: true, render: (r) => bn(r.excessValue, 2), sort: (r) => r.excessValue },
@@ -62,7 +63,7 @@ export function BalancePage({ projectId }: { projectId: string }) {
         <div className="mt-pills">{BY.map(([k, l]) => <button key={k} className={`mt-pill${by === k ? ' on' : ''}`} onClick={() => setBy(k)}>{l}</button>)}</div>
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
           <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12 }}><input type="checkbox" checked={onlyOdd} onChange={(e) => setOnlyOdd(e.target.checked)} style={{ width: 'auto' }} /> فقط توضیح‌داده‌نشده</label>
-          <button className="im-btn im-btn-sm" onClick={() => void writeXlsx(shown.map((r) => ({ [BY.find((b) => b[0] === by)![1]]: r.label, 'واحد': r.unit, 'MTO پیمان': r.sameUnit ? r.contractQty : '', 'نهایی طراحی': r.sameUnit ? r.detailQty : '', 'سفارش': r.sameUnit ? r.ordered : '', 'تحویل': r.sameUnit ? r.delivered : '', 'پذیرفته': r.sameUnit ? r.accepted : '', 'تخصیص': r.sameUnit ? r.allocated : '', 'مصرف': r.sameUnit ? r.consumed : '', 'برگشت': r.sameUnit ? r.returned : '', 'ضایعات': r.sameUnit ? r.scrapped : '', 'مردودی': r.sameUnit ? r.rejected : '', 'موجودی': r.sameUnit ? r.onHand : '', 'مازاد': r.sameUnit ? r.excess : '', 'کسری': r.sameUnit ? r.shortage : '', 'کسری ارزشی': Math.round(r.shortageValue), 'مازاد ارزشی': Math.round(r.excessValue), 'توضیح‌داده‌نشده': r.unexplained.join(' | ') })), 'بالانس-متریال.xlsx', 'بالانس')}><Download size={13} /> اکسل</button>
+          <button className="im-btn im-btn-sm" onClick={() => void writeXlsx(shown.map((r) => ({ [BY.find((b) => b[0] === by)![1]]: r.label, 'واحد': r.unit, 'MTO پیمان': r.sameUnit ? r.contractQty : '', 'تعهد کارفرما': r.sameUnit ? r.employerQty : '', 'نهایی طراحی': r.sameUnit ? r.detailQty : '', 'سفارش': r.sameUnit ? r.ordered : '', 'تحویل': r.sameUnit ? r.delivered : '', 'پذیرفته': r.sameUnit ? r.accepted : '', 'تخصیص': r.sameUnit ? r.allocated : '', 'مصرف': r.sameUnit ? r.consumed : '', 'برگشت': r.sameUnit ? r.returned : '', 'ضایعات': r.sameUnit ? r.scrapped : '', 'مردودی': r.sameUnit ? r.rejected : '', 'موجودی': r.sameUnit ? r.onHand : '', 'مازاد': r.sameUnit ? r.excess : '', 'کسری': r.sameUnit ? r.shortage : '', 'کسری ارزشی': Math.round(r.shortageValue), 'مازاد ارزشی': Math.round(r.excessValue), 'توضیح‌داده‌نشده': r.unexplained.join(' | ') })), 'بالانس-متریال.xlsx', 'بالانس')}><Download size={13} /> اکسل</button>
         </span>
       </div>
       <DataTable cols={cols} rows={shown} rowKey={(r) => r.key} onRow={by === 'item' ? (r) => setOpen(r.key) : undefined} empty="داده‌ای برای بالانس نیست." />

@@ -52,7 +52,7 @@ function Roles({ projectId }: { projectId: string }) {
           {ACTIONS.map((a) => <tr key={a.key}><td>{a.label}</td>{MTL_ROLES.map((r) => <td key={r} className="num"><input type="checkbox" style={{ width: 'auto' }} checked={perms[r].includes('*') || perms[r].includes(a.key)} disabled={r === 'manager'} onChange={() => void toggle(r, a.key)} aria-label={`${MTL_ROLE_LABEL_FA[r]} — ${a.label}`} /></td>)}</tr>)}
         </tbody></table></div>
       </Section>
-      {add && <FormModal title="افزودن نقش" submitLabel="ثبت" onClose={() => setAdd(false)} fields={[{ key: 'user', label: 'کاربر', kind: 'select', required: true, options: [...cs.people].map(([id, n]) => ({ value: id, label: n })) }, { key: 'role', label: 'نقش', kind: 'select', required: true, options: MTL_ROLES.map((r) => ({ value: r, label: MTL_ROLE_LABEL_FA[r] })) }]} initial={{ user: '', role: 'contractor' }} onSubmit={async (v) => { await cs.setRole(projectId, String(v.user), v.role as MtlRole, true) }} />}
+      {add && <FormModal title="افزودن نقش" submitLabel="ثبت" onClose={() => setAdd(false)} fields={[{ key: 'user', label: 'کاربر', kind: 'select', required: true, options: [...cs.people].map(([id, n]) => ({ value: id, label: n })) }, { key: 'role', label: 'نقش', kind: 'select', required: true, options: MTL_ROLES.map((r) => ({ value: r, label: MTL_ROLE_LABEL_FA[r] })) }]} initial={{ user: '', role: 'contractor' }} onSubmit={(v) => cs.setRole(projectId, String(v.user), v.role as MtlRole, true)} />}
     </div>
   )
 }
@@ -79,7 +79,7 @@ function Catalog() {
           { key: 'leadTimeDays', label: 'زمان تأمین (روز)', kind: 'num' }, { key: 'criticality', label: 'بحرانی‌بودن', kind: 'select', options: (['A', 'B', 'C'] as Criticality[]).map((c) => ({ value: c, label: CRITICALITY_LABEL_FA[c] })) },
           { key: 'isConsumable', label: 'نوع', kind: 'select', options: [{ value: '0', label: 'کالای اصلی' }, { value: '1', label: 'مصرفی' }] }, { key: 'active', label: 'وضعیت', kind: 'select', options: [{ value: '1', label: 'فعال' }, { value: '0', label: 'غیرفعال' }] }]}
         initial={{ code: g === 'new' ? '' : g.code, title: g === 'new' ? '' : g.title, measureKind: g === 'new' ? 'count' : g.measureKind, defaultUnit: g === 'new' ? 'EA' : g.defaultUnit ?? '', patternId: g === 'new' ? '' : g.patternId ?? '', leadTimeDays: g === 'new' ? 60 : g.leadTimeDays, criticality: g === 'new' ? 'B' : g.criticality, isConsumable: g !== 'new' && g.isConsumable ? '1' : '0', active: g === 'new' || g.active ? '1' : '0' }}
-        onSubmit={async (v) => { await cs.saveGroup({ id: g === 'new' ? undefined : g.id, code: String(v.code), title: String(v.title), measureKind: v.measureKind as MeasureKind, defaultUnit: (v.defaultUnit as string) || null, patternId: (v.patternId as string) || null, leadTimeDays: Number(v.leadTimeDays) || 0, criticality: v.criticality as Criticality, isConsumable: v.isConsumable === '1' || v.measureKind === 'consumable', active: v.active === '1', sort: g === 'new' ? cs.groups.length * 10 + 10 : g.sort }) }} />}
+        onSubmit={(v) => cs.saveGroup({ id: g === 'new' ? undefined : g.id, code: String(v.code), title: String(v.title), measureKind: v.measureKind as MeasureKind, defaultUnit: (v.defaultUnit as string) || null, patternId: (v.patternId as string) || null, leadTimeDays: Number(v.leadTimeDays) || 0, criticality: v.criticality as Criticality, isConsumable: v.isConsumable === '1' || v.measureKind === 'consumable', active: v.active === '1', sort: g === 'new' ? cs.groups.length * 10 + 10 : g.sort })} />}
     </div>
   )
 }
@@ -107,7 +107,7 @@ function Stages() {
         fields={[{ key: 'key', label: 'شناسه (انگلیسی)', kind: 'text', required: true, disabled: edit !== 'new' }, { key: 'title', label: 'عنوان', kind: 'text', required: true, span: 2 }, { key: 'sort', label: 'ترتیب', kind: 'num' },
           { key: 'level', label: 'تأییدکننده', kind: 'select', required: true, options: Object.entries(REVIEW).map(([value, label]) => ({ value, label })) }, { key: 'ev', label: 'مدرک', kind: 'select', options: [{ value: '1', label: 'لازم' }, { value: '0', label: 'اختیاری' }] }, { key: 'act', label: 'وضعیت', kind: 'select', options: [{ value: '1', label: 'فعال' }, { value: '0', label: 'غیرفعال' }] }]}
         initial={{ key: edit === 'new' ? '' : edit.key, title: edit === 'new' ? '' : edit.title, sort: edit === 'new' ? (cs.stageDefs.at(-1)?.sort ?? 0) + 10 : edit.sort, level: edit === 'new' ? 'consultant' : edit.reviewLevel, ev: edit === 'new' || edit.needsEvidence ? '1' : '0', act: edit === 'new' || edit.active ? '1' : '0' }}
-        onSubmit={async (v) => { await cs.saveStageDef({ key: String(v.key), title: String(v.title), sort: Number(v.sort) || 0, reviewLevel: v.level as StageDef['reviewLevel'], needsEvidence: v.ev === '1', active: v.act === '1' }) }} />}
+        onSubmit={(v) => cs.saveStageDef({ key: String(v.key), title: String(v.title), sort: Number(v.sort) || 0, reviewLevel: v.level as StageDef['reviewLevel'], needsEvidence: v.ev === '1', active: v.act === '1' })} />}
     </div>
   )
 }
@@ -153,7 +153,7 @@ function Audit({ projectId }: { projectId: string }) {
   const [rows, setRows] = useState<AuditRow[] | null>(null)
   const [tbl, setTbl] = useState('')
   useEffect(() => { void cs.loadAudit(projectId, 300).then(setRows) }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const names: Record<string, string> = { mtl_materials: 'اقلام', mtl_packages: 'بسته‌ها', mtl_package_items: 'اقلام بسته', mtl_item_stages: 'مراحل تأمین', mtl_changes: 'تغییرات', mtl_txns: 'تراکنش‌ها', mtl_discrepancies: 'مغایرت‌ها', mtl_baselines: 'مبنا', mtl_links: 'اتصال ریسک/مسئله', mtl_project_roles: 'نقش‌ها', mtl_warehouse_lines: 'رسید انبار', mtl_purchase_orders: 'سفارش‌ها' }
+  const names: Record<string, string> = { mtl_materials: 'اقلام', mtl_packages: 'بسته‌ها', mtl_package_items: 'اقلام بسته', mtl_item_stages: 'مراحل تأمین', mtl_changes: 'تغییرات', mtl_txns: 'تراکنش‌ها', mtl_letters: 'نامه‌ها و سوابق', mtl_quotes: 'قیمت خرید جدید', mtl_discrepancies: 'مغایرت‌ها', mtl_baselines: 'مبنا', mtl_links: 'اتصال ریسک/مسئله', mtl_project_roles: 'نقش‌ها', mtl_warehouse_lines: 'رسید انبار', mtl_purchase_orders: 'سفارش‌ها' }
   const shown = (rows ?? []).filter((r) => !tbl || r.tableName === tbl)
   return (
     <Section title="سابقهٔ فعالیت" hint="هر ثبت، ویرایش، تأیید، رد و ارجاع با زمان و کاربر نگه داشته می‌شود." flush action={<select value={tbl} onChange={(e) => setTbl(e.target.value)} aria-label="نوع رکورد" style={{ width: 'auto' }}><option value="">همه</option>{Object.entries(names).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}>

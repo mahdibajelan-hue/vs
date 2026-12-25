@@ -54,7 +54,7 @@ export function StatementPage({ id, onBack, onPay }: { id: string; onBack: () =>
           {s.status === 'approved' && <button type="button" className="ps-btn is-primary" disabled={!!busy} onClick={() => { if (window.confirm('تأیید نهایی ثبت شود؟')) void act('post', () => st.post(s)) }}>{busy === 'post' ? <Loader2 size={14} className="animate-spin" /> : <Landmark size={14} />} ثبت تأیید نهایی</button>}
           <span className="sp" />
           {s.status === 'posted' && <SealedButton table="pst_statements" id={s.id} when={s.status} className="ps-btn is-primary" />}
-          <button type="button" className="ps-btn" onClick={() => c && printStatement(s, c, lines, cfg)}><Printer size={14} /> چاپ</button>
+          <button type="button" className="ps-btn" onClick={() => c && printStatement(s, c, lines, cfg, usePstStore.getState().projectId)}><Printer size={14} /> چاپ</button>
           {(s.status === 'draft' || s.status === 'rejected' || s.status === 'submitted') && <button type="button" className="ps-btn is-ghost" disabled={!!busy} onClick={() => { if (window.confirm('این صورت‌وضعیت باطل شود؟ ماه و شمارهٔ آن آزاد می‌شود و سابقه‌اش می‌ماند.')) void act('void', async () => { if (await st.voidStmt(s)) onBack() }) }}><Ban size={14} /> باطل کردن</button>}
         </div>
       </section>

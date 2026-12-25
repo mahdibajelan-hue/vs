@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Loader2, Mail, Printer, Send } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Download, Loader2, Mail, PenLine, Printer, Send } from 'lucide-react'
 import vazirArabic from '@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url'
 import vazirLatin from '@fontsource-variable/vazirmatn/files/vazirmatn-latin-wght-normal.woff2?url'
 import { supabase } from '../../../lib/supabaseClient'
 import { JALALI_MONTHS, toJalali } from '../../../lib/jalali'
+import { letterUrl } from '../../correspondence/lib/letterPaper'
+import { explainCor } from '../../correspondence/store/useCorStore'
 import { openPrintDocument } from '../../../lib/printWindow'
 import { useOfficeStore, type OfcInvite, type OfcMeeting } from '../store/useOfficeStore'
 import { LH_ADDRESS, LH_CSS, LOGO_INLINE, LOGO_URL, bandHtml, footHtml, headHtml } from '../lib/letterhead'
@@ -183,22 +185,33 @@ export async function drawCard(cv: HTMLCanvasElement, f: InviteFacts, p: Paper, 
 }
 
 // ── the formal letter, one page per invitee
+/** the letter as «مکاتبات» issued it: without it the paper is only a draft */
+interface Official { no: string; date: string; url: string; title: string }
+interface Look { signers: { id: string; name: string; title: string }[]; letter: { id: string; status: 'draft' | 'to_sign' | 'issued'; no: string; letter_date: string; code: string; check: string; signer_id: string; signer: string; from_name: string; from_title: string; note: string; body: string } | null }
+/** what the signer reads and signs: one text for the meeting, with the names it goes to */
+function officialText(m: OfcMeeting, names: Recipient[], briefHours: number): string {
+  const f = factsOf(m, null)
+  return [`بدین‌وسیله از شما دعوت می‌شود در جلسهٔ «${m.title}» که در روز ${f.date}${m.all_day ? '' : ` از ساعت ${f.time}`} در ${f.place} به ریاست ${f.chair} برگزار می‌گردد، حضور به هم رسانید.`,
+    ...(f.agenda.length ? ['دستور جلسه:', ...f.agenda.map((a, i) => `${fa(i + 1)}. ${a}`)] : []),
+    `خواهشمند است خلاصهٔ موضوعات، گزارش‌ها و مستندات مرتبط حداکثر ${fa(briefHours)} ساعت پیش از برگزاری جلسه به دفتر مجری طرح ارسال گردد.`,
+    'مدعوین:', ...names.map((r) => `- ${[addressee(r), roleLine(r)].filter(Boolean).join('، ')}`)].join('\n')
+}
 /**
  * The formal invitation on the company letterhead («سربرگ نهایی»): one A4 page per invitee — logo and names, number /
  * date / attachment / classification with the tracking QR code, the addressee with his position, the subject box, the
  * text with the agenda, the signer, the copies, the footer with the address, and the navy band down the page edge.
  */
-export function letterHtml(m: OfcMeeting, names: (Recipient | null)[], p: Paper, logo: string, signer: string, briefHours: number): string {
+export function letterHtml(m: OfcMeeting, names: (Recipient | null)[], p: Paper, logo: string, signer: string, briefHours: number, official: Official | null = null): string {
   const f = factsOf(m, null)
-  const today = (() => { const d = new Date(), j = toJalali(d.getFullYear(), d.getMonth() + 1, d.getDate()); return `${fa(j.jy)}/${fa(String(j.jm).padStart(2, '0'))}/${fa(String(j.jd).padStart(2, '0'))}` })()
+  const issued = (() => { if (!official) return '………'; const d = new Date(`${official.date}T12:00:00`), j = toJalali(d.getFullYear(), d.getMonth() + 1, d.getDate()); return `${fa(j.jy)}/${fa(String(j.jm).padStart(2, '0'))}/${fa(String(j.jd).padStart(2, '0'))}` })()
   const head = headHtml({
-    logo, company: p.company_fa, project: p.project_fa, column: true, qr: `${location.origin}/office?meeting=${m.code}`,
-    meta: [['شماره', fa(m.code)], ['تاریخ', today], ['پیوست', m.attachment_path ? 'دارد' : 'ندارد'], ['طبقه‌بندی', m.confidential ? 'محرمانه' : 'عادی', true]],
+    logo, company: p.company_fa, project: p.project_fa, column: true, qr: official?.url,
+    meta: [['شماره', official ? `\u2068${fa(official.no)}\u2069` : '………'], ['تاریخ', issued], ['پیوست', m.attachment_path ? 'دارد' : 'ندارد'], ['طبقه‌بندی', m.confidential ? 'محرمانه' : 'عادی', true]],
   })
   const page = (to: Recipient | null, i: number, n: number) => `
   <section class="page">
     <div class="pg">
-      ${head}
+      ${head}${official ? '' : '<div class="dr">پیش‌نویس — صادر نشده</div>'}
       <div class="body">
         <div class="to">${to ? `<div class="nm">${esc(addressee(to))}</div>${roleLine(to) ? `<div class="rl">${esc(roleLine(to))}</div>` : ''}` : '<div class="nm">شرکت‌کنندگان محترم جلسه</div>'}</div>
         <div class="subj"><div class="s1">موضوع: دعوت به جلسهٔ «${esc(m.title)}»</div>
@@ -207,7 +220,7 @@ export function letterHtml(m: OfcMeeting, names: (Recipient | null)[], p: Paper,
         <div>بدین‌وسیله از ${to ? 'جنابعالی' : 'شما'} دعوت می‌شود در جلسهٔ «${esc(m.title)}» که در روز <b>${esc(f.date)}</b>${m.all_day ? '' : ` از ساعت <b>${esc(f.time)}</b>`} در <b>${esc(f.place)}</b> به ریاست <b>${esc(f.chair)}</b> برگزار می‌گردد، حضور به هم رسانید.</div>
         ${f.agenda.length ? `<div class="ag"><b>دستور جلسه:</b><ol>${f.agenda.map((a) => `<li>${esc(a)}</li>`).join('')}</ol></div>` : ''}
         <div>خواهشمند است خلاصهٔ موضوعات، گزارش‌ها و مستندات مرتبط حداکثر ${fa(briefHours)} ساعت پیش از برگزاری جلسه به دفتر مجری طرح ارسال گردد و حضور یا عدم امکان حضور خود را از طریق ربات دفتر در پیام‌رسان بله یا تماس با دفتر اعلام فرمایید.</div>
-        <div class="sign"><div class="sg">${esc(signer || 'مجری طرح')}</div><div class="sp">مجری ${esc(p.project_fa)}</div><div class="se">امضای الکترونیکی — قابل استعلام از سامانه فرین</div></div>
+        <div class="sign"><div class="sg">${esc(signer || 'مجری طرح')}</div><div class="sp">${esc(official ? official.title : `مجری ${p.project_fa}`)}</div>${official ? '<div class="se">امضاشده در سامانهٔ فرین؛ اصالت نامه با اسکن رمزینهٔ بالا بررسی می‌شود</div>' : ''}</div>
         <div class="cc"><b>رونوشت:</b><span>دفتر مجری طرح — جهت ثبت و پیگیری${m.secretary ? ` &nbsp;/&nbsp; دبیر جلسه: ${esc(m.secretary)}` : ''}</span></div>
       </div>
       ${footHtml(p.address || LH_ADDRESS, `صفحه ${fa(i + 1)} از ${fa(n)}`)}
@@ -229,6 +242,7 @@ export function letterHtml(m: OfcMeeting, names: (Recipient | null)[], p: Paper,
   .ag ol { margin: 1mm 0 0; padding-inline-start: 7mm; list-style-type: persian; }
   .sign { margin-top: auto; align-self: flex-end; display: flex; flex-direction: column; align-items: center; gap: .6mm; min-width: 62mm; padding-top: 16mm; }
   .sign .sg { font-size: 11pt; font-weight: 600; } .sign .sp { font-size: 9.4pt; color: var(--muted); } .sign .se { font-size: 7.6pt; color: var(--vio-ink); margin-top: 1.4mm; }
+  .dr { text-align: center; color: #b42318; font-size: 10pt; font-weight: 600; padding-top: 3mm; }
   .cc { display: flex; gap: 4mm; font-size: 9pt; color: var(--muted); line-height: 1.9; } .cc b { color: #1b1c2c; font-weight: 500; flex: none; }
   @media screen { body { background: #e9ebf3; } .page { margin: 6mm auto; box-shadow: 0 8px 30px rgba(20, 24, 60, .18); background: #fff; } }
   </style></head><body>${list.map((to, i) => page(to, i, list.length)).join('')}</body></html>`
@@ -330,13 +344,32 @@ export function InvitationSheet({ meeting, onClose }: { meeting: OfcMeeting; onC
     if (ios) setPreview(url)                    // Safari may ignore «download»: the picture is shown to be kept with a long press
     else setTimeout(() => URL.revokeObjectURL(url), 8000)
   }
-  const signer = st.people.find((p) => p.id === st.settings?.executive_id)?.full_name ?? ''
+  const hours = st.settings?.brief_hours ?? 2
+  const [look, setLook] = useState<Look | null>(null), [signerId, setSignerId] = useState('')
+  const readLook = useCallback(async () => {
+    const { data } = await supabase.rpc('cor_invite_look', { p_meeting: meeting.id })
+    const x = (data ?? null) as Look | null
+    setLook(x)
+    if (x) setSignerId((s) => s || x.letter?.signer_id || x.signers.find((p) => p.id === useOfficeStore.getState().settings?.executive_id)?.id || x.signers[0]?.id || '')
+  }, [meeting.id])
+  useEffect(() => { void readLook() }, [readLook])
+  const letter = look?.letter ?? null, text = officialText(meeting, formal.map(recipientOf), hours)
+  // the meeting was changed after its letter was written: what goes out has to say the new time and place
+  const f0 = factsOf(meeting, null), stale = !!letter && ![f0.title, f0.date, f0.place, ...(meeting.all_day ? [] : [f0.time])].every((x) => letter.body.includes(x))
+  const official: Official | null = letter?.status === 'issued' && !stale ? { no: letter.no, date: letter.letter_date, url: letterUrl(letter.code, letter.check), title: letter.from_title } : null
+  const signer = official ? letter!.from_name : look?.signers.find((p) => p.id === signerId)?.name ?? st.people.find((p) => p.id === st.settings?.executive_id)?.full_name ?? ''
+  const toSign = async () => {
+    setBusy(true); setErr(null); setOk(null)
+    const { error } = await supabase.rpc('cor_invite_save', { p_meeting: meeting.id, p_signer: signerId, p: { to: 'شرکت‌کنندگان محترم جلسه', subject: `دعوت به جلسهٔ «${meeting.title}»`, body: text, cc: '' } })
+    if (error) setErr(explainCor(error.message)); else { setOk('نامه برای امضا فرستاده شد و در «نامه‌ها»ی کارتابل امضاکننده است. پس از امضا، دعوت‌نامه‌ها با شمارهٔ رسمی چاپ می‌شود.'); await readLook() }
+    setBusy(false)
+  }
   const printLetters = () => {
     if (!pp) return
     setErr(null)
     const list = pick ? (pick.formal ? [recipientOf(pick)] : []) : formal.map(recipientOf)
     if (!list.length) { setErr('دعوت‌نامهٔ رسمی فقط برای مدعوینی چاپ می‌شود که «نامهٔ رسمی چاپی» دارند (مدیران عامل و مدیران پروژهٔ بیرونی)؛ دیگران کارت دعوت را در بله می‌گیرند.'); return }
-    if (!openPrintDocument(letterHtml(meeting, list, pp.paper, pp.logo, signer, st.settings?.brief_hours ?? 2), { print: true, delay: 900 })) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید')
+    if (!openPrintDocument(letterHtml(meeting, list, pp.paper, pp.logo, signer, hours, official), { print: true, delay: 900 })) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید')
   }
   const sendCards = async () => {
     setBusy(true); setErr(null); setOk(null)
@@ -351,7 +384,7 @@ export function InvitationSheet({ meeting, onClose }: { meeting: OfcMeeting; onC
     <Sheet title="دعوت‌نامهٔ جلسه" sub={`${meeting.code} · ${meeting.title}`} onClose={onClose}
       footer={<div className="ofc-foot-row">
         <button type="button" className="ofc-btn is-primary" disabled={busy || !cards.length} onClick={() => void sendCards()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} ارسال کارت دعوت در بله{cards.length ? ` (${fa(cards.length)} نفر)` : ''}</button>
-        <button type="button" className="ofc-btn" disabled={!pp} onClick={printLetters}><Printer size={15} /> چاپ دعوت‌نامهٔ رسمی{!to && formal.length ? ` (${fa(formal.length)} برگ)` : ''}</button>
+        <button type="button" className="ofc-btn" disabled={!pp} onClick={printLetters}><Printer size={15} /> {official ? 'چاپ دعوت‌نامهٔ رسمی' : 'چاپ پیش‌نویس دعوت‌نامه'}{!to && formal.length ? ` (${fa(formal.length)} برگ)` : ''}</button>
         <button type="button" className="ofc-btn is-ghost" onClick={() => void download()}><Download size={15} /> دریافت تصویر کارت</button>
       </div>}>
       {err && <p className="ofc-err">{err}</p>}
@@ -362,6 +395,11 @@ export function InvitationSheet({ meeting, onClose }: { meeting: OfcMeeting; onC
           {invites.map((v) => <option key={v.id} value={v.id}>{addressee(recipientOf(v))}{v.formal ? ' — نامهٔ رسمی' : ''}</option>)}
         </select>
       </Field>
+      {look && formal.length > 0 && <div className={`ofc-callout ${official ? 'is-info' : 'is-warn'}`}>
+        <b>{!letter ? 'دعوت‌نامهٔ رسمی هنوز صادر نشده است' : stale ? 'جلسه پس از تهیهٔ نامه تغییر کرده است' : letter.status === 'issued' ? `نامهٔ شمارهٔ ${fa(letter.no)} صادر شد` : letter.status === 'to_sign' ? `منتظر امضای ${letter.signer}` : 'امضاکننده نامه را برای اصلاح برگرداند'}</b>
+        <small>{official ? `امضاکننده: ${letter!.from_name}. برای هر مدعو یک برگ با همین شماره چاپ می‌شود.` : stale && letter!.status === 'issued' ? `نامهٔ ${fa(letter!.no)} با اطلاعات قبلی صادر شده است؛ برای اطلاعات تازه نامهٔ دیگری بفرستید.` : letter?.note || 'شماره و تاریخ هنگام امضا از «مکاتبات» داده می‌شود.'}</small>
+        {!official && !(letter?.status === 'to_sign' && !stale) && (look.signers.length ? <div className="ofc-foot-row"><select className="ofc-input" aria-label="امضاکننده" value={signerId} onChange={(e) => setSignerId(e.target.value)}>{look.signers.map((p) => <option key={p.id} value={p.id}>{p.name}{p.title && ` — ${p.title}`}</option>)}</select><button type="button" className="ofc-btn is-primary" disabled={busy || !signerId} onClick={() => void toSign()}><PenLine size={15} /> ارسال برای امضا</button></div> : <small>امضاکننده‌ای برای نامه‌های دفتر تعیین نشده است. مدیر سامانه در «مکاتبات ← تنظیمات» یک امضاکننده با دسترسی «همهٔ پروژه‌ها» مشخص کند.</small>)}
+      </div>}
       <div className="ofc-invite-card"><canvas ref={cv} role="img" aria-label={`کارت دعوت جلسهٔ ${meeting.title}`} /></div>
       {preview && <div className="ofc-callout is-info"><b>تصویر کارت</b><small>انگشت را روی تصویر نگه دارید و «ذخیره در Photos» را بزنید.</small><img src={preview} alt="کارت دعوت" style={{ width: '100%', borderRadius: 14 }} /></div>}
       <p className="ofc-hint"><Mail size={13} aria-hidden /> با تأیید جلسه، ربات بله کارت هر مدعو را همراه متن دعوت و دکمه‌های اعلام حضور از طرف دفتر مجری طرح می‌فرستد. نامهٔ رسمی چاپی فقط برای مدیران عامل و مدیران پروژهٔ بیرونی است.</p>

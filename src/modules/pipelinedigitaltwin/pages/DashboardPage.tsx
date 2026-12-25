@@ -153,7 +153,7 @@ export function DashboardPage({ initialLayer = null, official }: { initialLayer?
         </div>
       )}
       {st.flash && <div className="tw-flash" role="status">{st.flash}</div>}
-      {st.error && <button type="button" className="tw-flash" role="alert" style={{ background: '#fecaca', color: '#7f1d1d' }} onClick={() => usePdtStore.setState({ error: null })}>{st.error} ✕</button>}
+      {st.error && <button type="button" className="tw-flash" role="alert" style={{ background: '#b91c1c', color: '#fff' }} onClick={() => usePdtStore.setState({ error: null })}>{st.error} ✕</button>}
     </div>
   )
 }

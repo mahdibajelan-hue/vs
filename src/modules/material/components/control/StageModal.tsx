@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
-import { AttachmentField } from '../../../finance/components/AttachmentField'
+import { DocFiles, DocLinks } from './DocFiles'
 import { Chip, fmtD, parseNum, faDigits } from '../../../finance/components/fn'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { STAGE_STATUS_LABEL_FA, type ItemStage, type Material, type PackageItem, type StageDef } from '../../types'
 import { fa } from './common'
 import { useMaterialModel } from '../../lib/control/useMaterialModel'
-import { stageBackingLimit } from '../../lib/control/progress'
 import { ModalPortal } from '../../../../components/common/ModalPortal'
 import { todayTehran } from '../../../../lib/today'
 
@@ -20,7 +19,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
   const [planned, setPlanned] = useState(stage.plannedDate ?? '')
   const [resp, setResp] = useState(stage.responsible ?? '')
   const [actual, setActual] = useState(stage.actualDate ?? todayTehran())
-  const [qty, setQty] = useState<number>(stage.doneQty ?? item.qty)
+  const [qty, setQty] = useState<number>(stage.doneQty ?? Math.min(item.qty, model.track.stageReal(item, stage.stageKey) ?? item.qty))
   const [evidence, setEvidence] = useState(stage.evidenceUrl)
   const [note, setNote] = useState(stage.evidenceNote)
   const [reason, setReason] = useState('')
@@ -28,11 +27,11 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
   const canPlan = cs.can(projectId, 'edit_packages')
   const canSubmit = cs.can(projectId, 'submit_stage')
   const canDecide = cs.can(projectId, 'review_stage') || cs.can(projectId, 'approve_stage')
+  // the steps of an order are recorded once, in its file; the stage is submitted from there with the recorded quantity
+  const limit = model.track.stageReal(item, stage.stageKey)
   const awaiting = stage.status === 'submitted' || stage.status === 'reviewed'
-  const canSend = stage.applicable && (stage.status === 'pending' || stage.status === 'rejected' || (stage.status === 'approved' && stage.approvedQty < item.qty))
+  const canSend = stage.applicable && (limit != null ? stage.status !== 'approved' && !awaiting && limit > 0 : stage.status === 'pending' || stage.status === 'rejected' || (stage.status === 'approved' && stage.approvedQty < item.qty))
   const run = async (f: () => Promise<boolean>) => { setBusy(true); const ok = await f(); setBusy(false); if (ok) onClose() }
-  const limit = stageBackingLimit(stage.stageKey, model.positions.get(item.materialId))
-  const needsReceipt = stage.stageKey === 'site_receipt' || stage.stageKey === 'entry_inspection'
   const unbacked = limit != null && (qty > limit + 1e-9 || limit <= 0)
   const who = (id: string | null) => (id ? people.get(id) ?? 'کاربر' : '—')
   return (
@@ -44,10 +43,10 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
           <Chip tone={stage.applicable ? TONE[stage.status] : 'neutral'}>{stage.applicable ? STAGE_STATUS_LABEL_FA[stage.status] : 'غیرقابل‌اعمال'}</Chip>
           {stage.plannedDate && <Chip>برنامه {fmtD(stage.plannedDate)}</Chip>}
           {stage.approvedAt && <Chip tone="good">تأیید {fmtD(stage.approvedAt)} · {who(stage.approvedBy)}</Chip>}
-          {stage.status === 'approved' && stage.approvedQty < item.qty && <Chip tone="warn">تأییدشده: {fa(stage.approvedQty, 2)} از {fa(item.qty, 2)}</Chip>}
+          {stage.approvedQty > 0 && stage.approvedQty < item.qty && <Chip tone="warn">تأییدشده: {fa(stage.approvedQty, 2)} از {fa(item.qty, 2)}</Chip>}
         </div>
         {stage.status === 'rejected' && <div className="im-card" style={{ padding: '8px 12px', marginBottom: 10, borderColor: 'var(--im-coral)' }}>رد شد: {stage.rejectReason}</div>}
-        {(stage.evidenceUrl || stage.evidenceNote) && awaiting && <div className="im-card" style={{ padding: '8px 12px', marginBottom: 10 }}><b>مدرک ارسال‌شده:</b> {stage.evidenceNote || 'پیوست'} {stage.submittedBy && <small>· {who(stage.submittedBy)}</small>}</div>}
+        {(stage.evidenceUrl || stage.evidenceNote) && stage.status !== 'pending' && <div className="im-card" style={{ padding: '8px 12px', marginBottom: 10 }}><b>مدرک ارسال‌شده:</b> {stage.evidenceNote} {stage.evidenceUrl && <DocLinks files={[{ path: stage.evidenceUrl, name: 'باز کردن مدرک' }]} />} {stage.submittedBy && <small>· {who(stage.submittedBy)}</small>}</div>}
 
         {canPlan && stage.status === 'pending' && (
           <div className="fn-form-grid" style={{ marginBottom: 10 }}>
@@ -63,7 +62,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
 
         {limit != null && (stage.status !== 'approved' || stage.approvedQty < item.qty) && (
           <div className={`mt-allow ${unbacked ? 'locked' : ''}`} style={{ marginBottom: 10 }}>
-            {`${needsReceipt ? 'رسید انبار ثبت‌شده' : 'سفارش خرید ثبت‌شده'}: ${fa(limit, 2)} ${material?.unit ?? ''} از ${fa(item.qty, 2)} ${material?.unit ?? ''}.`}{unbacked ? (needsReceipt ? ' بدون رسید انبار، این مرحله پیشرفت نمی‌گیرد؛ ابتدا رسید را در «موجودی و انبار ← رسید و بازرسی ورودی» ثبت کنید.' : ' بدون سفارش خرید، این مرحله پیشرفت نمی‌گیرد؛ ابتدا سفارش را در «بسته‌های خرید ← درخواست خرید و سفارش» ثبت کنید.') : ''}
+            از پروندهٔ سفارش خوانده می‌شود: {fa(limit, 2)} از {fa(item.qty, 2)} {material?.unit}.{limit <= 0 ? ' این مرحله را در «پیگیری سفارش‌ها» ثبت کنید؛ با همان ثبت، خودکار برای تأیید ارسال می‌شود.' : ' با ثبت تازه در پروندهٔ سفارش، مقدار جدید خودکار برای تأیید ارسال می‌شود.'}
           </div>
         )}
 
@@ -71,7 +70,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
           <div className="fn-form-grid" style={{ marginBottom: 10 }}>
             <div className="im-field"><label>تاریخ انجام</label><JalaliDateInput value={actual} onChange={setActual} /></div>
             <div className="im-field"><label>مقدار انجام‌شده ({material?.unit}){item.qty > 0 && ' — برای تحویل جزئی کمتر از کل'}</label><input dir="ltr" style={{ textAlign: 'right' }} defaultValue={faDigits(String(qty))} onBlur={(e) => setQty(parseNum(e.target.value))} /></div>
-            <div className="im-field" style={{ gridColumn: '1 / -1' }}><label>مدرک اثبات انجام کار *</label><AttachmentField folder="material-stages" value={evidence} onChange={setEvidence} /></div>
+            <div className="im-field" style={{ gridColumn: '1 / -1' }}><label>مدرک اثبات انجام کار *</label><DocFiles projectId={projectId} single files={evidence ? [{ path: evidence, name: 'مدرک پیوست‌شده' }] : []} onChange={(f) => setEvidence(f[0]?.path ?? '')} /></div>
             <div className="im-field" style={{ gridColumn: '1 / -1' }}><label>توضیح / شمارهٔ سند</label><input value={note} onChange={(e) => setNote(e.target.value)} /></div>
             <div style={{ gridColumn: '1 / -1' }}><button className="im-btn im-btn-primary" disabled={busy || unbacked || (!evidence && !note.trim())} onClick={() => void run(() => cs.stageSubmit(stage.id, { actual, doneQty: qty >= item.qty ? null : qty, evidence, note }))}>ارسال برای تأیید</button></div>
           </div>

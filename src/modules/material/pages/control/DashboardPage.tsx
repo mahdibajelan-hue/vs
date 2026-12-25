@@ -1,3 +1,4 @@
+import { stationsOf } from '../../lib/control/places'
 import { useMemo } from 'react'
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AlertOctagon, ArrowUpRight, ShieldAlert } from 'lucide-react'
@@ -41,11 +42,13 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
   const stationExposure = useMemo(() => {
     const acc = new Map<string, { risks: number; issues: number }>()
     for (const [id, ls] of m.linksByMaterial) {
-      const st = byId.get(id)?.facility || 'بدون ایستگاه'
+      const x = byId.get(id), at = x ? stationsOf(x) : []
+      for (const st of at.length ? at : ['بدون ایستگاه']) {
       const e = acc.get(st) ?? { risks: 0, issues: 0 }
       const seen = new Set<string>()
       for (const l of ls) { const t = targets.get(l.targetId); if (!t || !isOpenTarget(t) || seen.has(t.id)) continue; seen.add(t.id); if (t.kind === 'risk') e.risks++; else e.issues++ }
       acc.set(st, e)
+      }
     }
     return [...acc.entries()].map(([name, e]) => ({ name, ...e, total: e.risks + e.issues })).filter((x) => x.total > 0).sort((a, b) => b.total - a.total)
   }, [m.linksByMaterial, targets, byId])
@@ -58,21 +61,21 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      {m.hasDemo && <div className="im-card" style={{ padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center' }}><DemoBadge /><span style={{ fontSize: 12.5 }}>بخشی از داده‌های این پروژه با مولد داده آزمایشی ساخته شده و واقعی نیست. داده‌های واقعی را از «بانک متریال ← ورود گروهی» وارد کنید.</span></div>}
+      {m.hasDemo && <div className="im-card" style={{ padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center' }}><DemoBadge /><span style={{ fontSize: 12.5 }}>بخشی از داده‌های این پروژه با مولد داده آزمایشی ساخته شده و واقعی نیست. داده‌های واقعی را از «کنترل MTO» وارد کنید.</span></div>}
       {empty ? (
         <div className="im-card im-empty" style={{ padding: 30 }}>
-          برای این پروژه هنوز قلمی ثبت نشده است. از «بانک متریال» اقلام MTO پیمان را وارد کنید؛ پس از آن مغایرت‌ها، کسری‌ها و پیشرفت تأمین خودکار محاسبه می‌شود.
-          <div style={{ marginTop: 12 }}><button className="im-btn im-btn-primary" onClick={() => onGo('bank')}>رفتن به بانک متریال</button></div>
+          برای این پروژه هنوز قلمی ثبت نشده است. فایل MTO پیمان را در «کنترل MTO» وارد کنید؛ پس از آن مغایرت‌ها، کسری‌ها و پیشرفت تأمین خودکار محاسبه می‌شود.
+          <div style={{ marginTop: 12 }}><button className="im-btn im-btn-primary" onClick={() => onGo('mto', 'match')}>رفتن به کنترل MTO</button></div>
         </div>
       ) : (
         <>
           <div className="fn-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-            <KpiCard i={0} label="پیشرفت وزنی تأمین (ارزش‌محور)" value={pct(prog.actual, 1)} sub={<>برنامه {pct(prog.planned, 0)} · انحراف <b style={{ color: prog.deviation < -0.02 ? 'var(--im-coral)' : undefined }}>{prog.deviation >= 0 ? '+' : ''}{fa(prog.deviation * 100, 1)}٪</b></>} tone={prog.value === 0 ? 'neutral' : prog.deviation < -0.1 ? 'bad' : prog.deviation < -0.02 ? 'warn' : 'good'} hint="جمع وزن مراحل تأییدشدهٔ هر قلم، با وزن ارزش قلم. تحویل فیزیکی جداست." onClick={() => onGo('progress')} />
+            <KpiCard i={0} label="پیشرفت وزنی تأمین (ارزش‌محور)" value={pct(prog.actual, 1)} sub={<>برنامه {pct(prog.planned, 0)} · انحراف <b style={{ color: prog.deviation < -0.02 ? 'var(--im-coral)' : undefined }}>{prog.deviation >= 0 ? '+' : ''}{fa(prog.deviation * 100, 1)}٪</b></>} tone={prog.value === 0 ? 'neutral' : prog.deviation < -0.1 ? 'bad' : prog.deviation < -0.02 ? 'warn' : 'good'} hint="جمع وزن مراحل تأییدشدهٔ هر قلم، با وزن ارزش قلم. تحویل فیزیکی جداست." onClick={() => onGo('progress', 'overview')} />
             <KpiCard i={1} label="ارزش MTO پیمان" value={bn(v.base)} unit="میلیارد ریال" sub={`${fa(m.materials.length)} قلم`} onClick={() => onGo('bank')} />
             <KpiCard i={2} label="ارزش سفارش‌شده" value={bn(v.ordered)} unit="میلیارد ریال" sub={`${v.base ? fa((v.ordered / v.base) * 100) : '۰'}٪ از MTO پیمان`} tone={v.base && v.ordered / v.base < 0.5 ? 'warn' : 'neutral'} />
             <KpiCard i={3} label="ارزش کالای تحویل‌شده" value={bn(v.received)} unit="میلیارد ریال" sub={`${v.base ? fa((v.received / v.base) * 100) : '۰'}٪ از MTO پیمان`} tone="good" onClick={() => onGo('stock')} />
-            <KpiCard i={4} label="کسری مؤثر بر اجرا" value={fa(stopping.length)} unit="قلم" sub={stopping.length ? `${fa(m.fronts.length)} جبهه در خطر توقف` : 'بدون خطر توقف'} tone={stopping.length ? 'bad' : 'good'} onClick={() => onGo('discrepancy')} />
-            <KpiCard i={5} label="مغایرت‌های باز" value={fa(openDisc.length)} sub={`${fa(m.detected.length)} مورد با داده‌های فعلی شناسایی می‌شود`} tone={openDisc.length ? 'warn' : 'good'} onClick={() => onGo('discrepancy')} />
+            <KpiCard i={4} label="کسری مؤثر بر اجرا" value={fa(stopping.length)} unit="قلم" sub={stopping.length ? `${fa(m.fronts.length)} جبهه در خطر توقف` : 'بدون خطر توقف'} tone={stopping.length ? 'bad' : 'good'} onClick={() => onGo('progress', 'shortage')} />
+            <KpiCard i={5} label="مغایرت‌های باز" value={fa(openDisc.length)} sub={`${fa(m.detected.length)} مورد با داده‌های فعلی شناسایی می‌شود`} tone={openDisc.length ? 'warn' : 'good'} onClick={() => onGo('mto', 'discrepancy')} />
             <KpiCard i={6} label="ریسک و مسئلهٔ باز تأمین" value={fa(openTargets.length)} sub={`${fa(openRisks.length)} ریسک · ${fa(openIssues.length)} مسئله${overdue.length ? ` · ${fa(overdue.length)} سررسیدگذشته` : ''}`} tone={overdue.length ? 'bad' : openTargets.length ? 'warn' : 'good'} />
             <KpiCard i={7} label="موجودی قابل‌مصرف" value={bn(v.onHandV)} unit="میلیارد ریال" sub="پذیرفته‌شده و بازرسی‌شده" onClick={() => onGo('stock')} />
           </div>
@@ -133,7 +136,7 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
             </Tile>
           </div>
 
-          <Section title="اولویت اقدام" hint="امتیاز از بحرانی‌بودن، فاصلهٔ تاریخ نیاز تا زمان لازم تأمین، سهم پوشش‌داده‌نشده و ریسک‌های باز؛ وزن‌ها در تنظیمات قابل تغییر است." flush action={<button className="im-btn im-btn-sm" onClick={() => onGo('discrepancy')}>همهٔ مغایرت‌ها</button>}>
+          <Section title="اولویت اقدام" hint="امتیاز از بحرانی‌بودن، فاصلهٔ تاریخ نیاز تا زمان لازم تأمین، سهم پوشش‌داده‌نشده و ریسک‌های باز؛ وزن‌ها در تنظیمات قابل تغییر است." flush action={<button className="im-btn im-btn-sm" onClick={() => onGo('mto', 'discrepancy')}>همهٔ مغایرت‌ها</button>}>
             <DataTable rows={topItems} rowKey={(p) => p.materialId} empty="قلمی با نیاز باز نیست." cols={[
               { key: 'n', label: 'قلم', render: (p) => { const x = byId.get(p.materialId)!; return <><span className="strong">{x.description || x.materialCode}</span><span className="sub fn-code">{x.materialCode}{x.facility ? ` · ${x.facility}` : ''}</span></> } },
               { key: 'c', label: 'کسری پوشش‌داده‌نشده', num: true, render: (p) => { const q = m.positions.get(p.materialId)!; return `${fa(q.uncoveredGap, 1)} ${q.unit}` } },
@@ -146,7 +149,7 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
           <Section title="ریسک‌ها و مسائل تأمین" hint="رکوردها در مدیریت ریسک و مدیریت موانع و اقدامات نگهداری می‌شوند؛ وضعیت، مسئول و مهلت از همان‌جا خوانده می‌شود." flush>
             <div className="mt-two" style={{ padding: 12 }}>
               <div style={{ display: 'grid', gap: 6, alignContent: 'start' }}>
-                {openTargets.length === 0 ? <p className="im-helper" style={{ margin: 0 }}>ریسک یا مسئلهٔ بازی به اقلام متریال وصل نیست. پیشنهادها را در «تطبیق و مغایرت‌ها» ببینید{m.suggestions.length ? ` (${fa(m.suggestions.length)} پیشنهاد)` : ''}.</p> : openTargets.slice(0, 8).map((t) => (
+                {openTargets.length === 0 ? <p className="im-helper" style={{ margin: 0 }}>ریسک یا مسئلهٔ بازی به اقلام متریال وصل نیست. پیشنهادها را در «مغایرت‌ها» ببینید{m.suggestions.length ? ` (${fa(m.suggestions.length)} پیشنهاد)` : ''}.</p> : openTargets.slice(0, 8).map((t) => (
                   <div key={t.id} className="mt-link-row">
                     {t.kind === 'risk' ? <ShieldAlert size={16} /> : <AlertOctagon size={16} />}
                     <div style={{ flex: 1, minWidth: 0 }}><b>{t.code ? `${t.code} · ` : ''}{t.title}</b><div><small>{t.kind === 'risk' ? 'ریسک' : 'مسئله'}{t.ownerId && people.get(t.ownerId) ? ` · ${people.get(t.ownerId)}` : ''}{t.dueDate ? ` · ${fmtD(t.dueDate)}` : ''}</small></div></div>

@@ -1,0 +1,85 @@
+import type { CorLetter, CorPerson, CorSettings, Layout, LetterDraft, LetterStatus, WorkItem } from '../types'
+
+export const STATUS_FA: Record<LetterStatus, { label: string; tone: 'neutral' | 'good' | 'warn' | 'bad' }> = {
+  draft: { label: 'پیش‌نویس', tone: 'neutral' }, to_sign: { label: 'منتظر امضا', tone: 'warn' }, issued: { label: 'صادرشده', tone: 'good' }, registered: { label: 'ثبت‌شده', tone: 'good' }, void: { label: 'باطل', tone: 'bad' },
+}
+export const PURPOSE_FA = { action: 'جهت اقدام', reply: 'جهت تهیهٔ پاسخ', info: 'جهت اطلاع' } as const
+export const WORK_FA: Record<WorkItem['kind'], string> = { sign: 'منتظر امضای شما', returned: 'برای اصلاح برگشته', action: 'ارجاع: اقدام', reply: 'ارجاع: تهیهٔ پاسخ', info: 'ارجاع: اطلاع', overdue: 'مهلت پاسخ گذشته' }
+export const HONORS = ['جناب آقای', 'سرکار خانم', 'جناب آقای مهندس', 'سرکار خانم مهندس', 'جناب آقای دکتر', 'سرکار خانم دکتر', 'مدیریت محترم', 'ریاست محترم', 'شرکت محترم', '']
+/** the letters of no project (the office, general): people of «همهٔ پروژه‌ها» only. In the database their project is empty and their files stand under the zero id. */
+export const GENERAL = 'general'
+export const GENERAL_FA = 'دفتر / عمومی'
+export const NO_PROJECT = '00000000-0000-0000-0000-000000000000'
+/** where a letter was made, when it was not written here */
+export const sourceFa = (m: string | null): string => (!m ? '' : m.startsWith('mtl_') ? 'کنترل متریال' : `${m.startsWith('bd_') ? 'طراحی پایه' : 'طراحی تفصیلی'}، ${{ letter: 'بررسی مدارک', pack: 'نظرخواهی از بهره‌بردار', remind: 'یادآوری به بهره‌بردار', release: 'ارسال مدارک مهرشده', transmittal: 'ترانسمیتال' }[m.slice(3)] ?? ''}`)
+/** the letters that go out with a step of design: their paper is made right after, by the signer */
+export const isStepLetter = (m: string | null): boolean => /^(bd|dd)_(pack|remind|release)$/.test(m ?? '')
+export const isTransmittal = (m: string | null): boolean => /^(bd|dd)_transmittal$/.test(m ?? '')
+export const USE_FA: Record<string, string> = { claim: 'ادعای مالی', delay: 'اخطار تأخیر', change: 'مدیریت تغییر', quote: 'قیمت خرید جدید', inquiry: 'پاسخ استعلام کالا' }
+export const STEP_FA: Record<string, string> = { create: 'ایجاد شد', send: 'برای امضا فرستاده شد', return: 'برای اصلاح برگشت', issue: 'امضا و صادر شد', register: 'ثبت شد', void: 'باطل شد', refer: 'ارجاع شد', done: 'ارجاع انجام شد', cover: 'نامهٔ پوششی ثبت شد', nofollow: 'پیگیری پاسخ بسته شد' }
+
+export const DEFAULT_LAYOUT: Layout = {
+  style: 'modern', company: 'شرکت مهندسی و توسعه گاز ایران', unit: '', address: 'تهران، خیابان طالقانی، چهارراه مفتح، ساختمان شهید صادق‌زاده، شماره ۲۰۰ • تلفن ۸۱۳۱۰ • nigceng.ir', logo: '',
+  accent: '#262a60', basmala: 'باسمه تعالی', opening: 'با سلام و احترام', closing: 'با تشکر و احترام', band: true, bandText: 'Iranian Gas Engineering & Development Co.', qr: true, fontSize: 11,
+}
+/** A stored look may be older than the fields the app knows, or damaged: everything unknown falls back. */
+export function toLayout(x: unknown): Layout {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, d = DEFAULT_LAYOUT
+  const s = (k: keyof Layout) => (typeof o[k] === 'string' ? (o[k] as string) : (d[k] as string)), b = (k: keyof Layout) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (d[k] as boolean))
+  return {
+    style: o.style === 'classic' ? 'classic' : 'modern', company: s('company'), unit: s('unit'), address: s('address'), logo: /^data:image\/(png|jpeg|webp);base64,/.test(s('logo')) ? s('logo') : '',
+    accent: /^#[0-9a-f]{6}$/i.test(s('accent')) ? s('accent') : d.accent, basmala: s('basmala'), opening: s('opening'), closing: s('closing'), band: b('band'), bandText: s('bandText'), qr: b('qr'),
+    fontSize: Math.min(14, Math.max(9, Number(o.fontSize) || d.fontSize)),
+  }
+}
+
+/** «جناب آقای مهندس نام» and under it the position and the organisation */
+export function recipientLines(l: Pick<CorLetter, 'toHonor' | 'toName' | 'toTitle' | 'toOrg'>): string[] {
+  const first = [l.toHonor, l.toName].filter((x) => x.trim()).join(' ')
+  // «مدیریت محترم» without a name reads on into the position
+  return l.toName.trim() ? [first, l.toTitle, l.toOrg].filter((x) => x.trim()) : [[l.toHonor, l.toTitle || l.toOrg].filter((x) => x.trim()).join(' '), l.toTitle ? l.toOrg : ''].filter((x) => x.trim())
+}
+export const party = (l: CorLetter): string => (l.dir === 'in' ? [l.fromOrg, l.fromName] : [l.toOrg, l.toName || l.toTitle]).filter(Boolean).join(' · ') || '—'
+
+export function missing(l: LetterDraft): string[] {
+  const m = l.dir === 'out'
+    ? [!l.toName.trim() && !l.toTitle.trim() && !l.toOrg.trim() && 'گیرنده', !l.subject.trim() && 'موضوع', !l.body.trim() && 'متن', !l.signerId && 'امضاکننده']
+    : [!l.fromOrg.trim() && !l.fromName.trim() && 'فرستنده', !l.subject.trim() && 'موضوع', !l.filePath && 'فایل نامه']
+  return m.filter(Boolean) as string[]
+}
+
+const norm = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\s]+/g, ' ').toLowerCase().trim()
+export type Folder = 'all' | 'out' | 'in' | 'draft' | 'mine' | 'waiting'
+export const answered = (all: CorLetter[]) => new Set(all.filter((l) => l.status === 'registered' && l.replyTo).map((l) => l.replyTo!))
+export const waitsReply = (l: CorLetter, done: Set<string>) => l.status === 'issued' && !!l.replyBy && !done.has(l.id)
+export function inFolder(l: CorLetter, f: Folder, x: { mine: Set<string>; done: Set<string> }): boolean {
+  if (f === 'mine') return x.mine.has(l.id)
+  if (f === 'draft') return l.status === 'draft' || l.status === 'to_sign'
+  if (f === 'waiting') return waitsReply(l, x.done)
+  return l.status !== 'draft' && l.status !== 'to_sign' && (f === 'all' || l.dir === f)
+}
+/** every word has to be somewhere in the letter's number, subject or parties */
+export function search(list: CorLetter[], q: string): CorLetter[] {
+  const words = norm(q).split(' ').filter(Boolean)
+  if (!words.length) return list
+  return list.filter((l) => { const t = norm([l.no, l.theirNo, l.coverNo, l.subject, l.toHonor, l.toName, l.toTitle, l.toOrg, l.fromName, l.fromOrg].join(' ')); return words.every((w) => t.includes(w)) })
+}
+/** The whole exchange a letter belongs to, oldest first: what it answers or follows, and what answers or follows it. */
+export function thread(all: CorLetter[], id: string): CorLetter[] {
+  const by = new Map(all.map((l) => [l.id, l])), next = new Map<string, string[]>()
+  for (const l of all) for (const t of [l.replyTo, l.follows]) if (t) { next.set(l.id, [...(next.get(l.id) ?? []), t]); next.set(t, [...(next.get(t) ?? []), l.id]) }
+  const seen = new Set([id]), todo = [id]
+  while (todo.length) for (const n of next.get(todo.pop()!) ?? []) if (!seen.has(n)) { seen.add(n); todo.push(n) }
+  return [...seen].map((x) => by.get(x)).filter((l): l is CorLetter => !!l).sort((a, b) => (a.issuedAt ?? a.createdAt).localeCompare(b.issuedAt ?? b.createdAt))
+}
+/** the names a new letter can start from: whoever was written to before, latest first */
+export function contacts(all: CorLetter[]): Pick<CorLetter, 'toHonor' | 'toName' | 'toTitle' | 'toOrg'>[] {
+  const out = new Map<string, Pick<CorLetter, 'toHonor' | 'toName' | 'toTitle' | 'toOrg'>>()
+  for (const l of all) if (l.dir === 'out' && (l.toName || l.toTitle || l.toOrg)) { const k = recipientLines(l).join('|'); if (!out.has(k)) out.set(k, { toHonor: l.toHonor, toName: l.toName, toTitle: l.toTitle, toOrg: l.toOrg }) }
+  return [...out.values()]
+}
+export const signersOf = (people: CorPerson[], projectId: string) => people.filter((p) => p.canSign && (p.projectId === null || p.projectId === projectId))
+/** the number as it will look */
+export const sampleNo = (s: CorSettings, dir: 'out' | 'in', year = 1405, n = 123) => s.pattern.replace('{year}', String(year)).replace('{dir}', dir === 'out' ? s.outMark : s.inMark).replace('{seq}', String(n).padStart(s.digits, '0'))
+/** a draft that carries another module's number is not a letter yet */
+export const isShown = (l: CorLetter) => !(l.sourceModule && l.status === 'draft')

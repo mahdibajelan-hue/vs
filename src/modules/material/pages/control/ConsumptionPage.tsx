@@ -76,13 +76,13 @@ export function ConsumptionPage({ projectId }: { projectId: string; sub?: string
         <button className="im-btn im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => void writeXlsx(report.map((r) => ({ 'قلم': byId.get(r.materialId)?.description ?? '', 'عملیات': r.workOp, 'مصرف واقعی': r.actual, 'حجم فعالیت': r.activityQty, 'مصرف مبنا': r.expected ?? '', 'انحراف ٪': r.deviationPct == null ? '' : Math.round(r.deviationPct * 10) / 10 })), 'مصرف.xlsx', 'مصرف')}><Download size={13} /> اکسل</button>
       </div>
       <div className="mt-two">
-        <Section title="مصرف ثبت‌شده" hint="خروج و مصرف اقلام مصرفی به‌تفکیک قلم و نوع عملیات، از حواله‌های انبار" flush><DataTable cols={cols} rows={report} rowKey={(r) => r.key} empty="مصرفی ثبت نشده است. حواله مصرف را در «موجودی و انبار ← حواله انبار» ثبت کنید." /></Section>
+        <Section title="مصرف ثبت‌شده" hint="خروج و مصرف اقلام مصرفی به‌تفکیک قلم و نوع عملیات، از حواله‌های انبار" flush><DataTable cols={cols} rows={report} rowKey={(r) => r.key} empty="مصرفی ثبت نشده است. حواله مصرف را در «انبار و مصرف ← حواله انبار» ثبت کنید." /></Section>
         <Tile title="ارزش مصرف" hint="میلیارد ریال" action={<select value={dim} onChange={(e) => setDim(e.target.value as Dim)} aria-label="بر پایهٔ" style={{ width: 'auto' }}>{DIMS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}>
           {valueBy.length === 0 ? <p className="im-helper" style={{ margin: '20px 0' }}>—</p> : <HBars fmt={(x) => fa(x / 1e9, 2)} data={valueBy.map((x, i) => ({ ...x, color: [PB.teal, PB.blue, PB.yellow, PB.violet, PB.orange, PB.sky, PB.green, PB.slate][i % 8] }))} />}
         </Tile>
       </div>
       <Section title="مصرف واقعی در برابر نیاز محاسبه‌شده" hint="نیاز از «جداول مبنای محاسبه اقلام مصرفی» و حجم کاری که در بالانس وارد شده حساب می‌شود؛ مصرف واقعی از حواله‌های انبار." flush>
-        <DataTable cols={needCols} rows={needs} rowKey={(n) => n.materialId} empty="جدول مبنا یا حجم کار تعریف نشده است؛ «جداول مبنای محاسبه اقلام مصرفی» و «بالانس ← برآورد اقلام مصرفی» را تکمیل کنید." />
+        <DataTable cols={needCols} rows={needs} rowKey={(n) => n.materialId} empty="جدول مبنا یا حجم کار تعریف نشده است؛ «جداول مبنای محاسبه اقلام مصرفی» و «پیشرفت و کسری ← بالانس ← برآورد اقلام مصرفی» را تکمیل کنید." />
       </Section>
       <Section title="مبنای مجاز ضایعات هر گروه" hint="درصد مجاز ضایعات از کالای دریافتی؛ قابل ویرایش. خالی یعنی پیش‌فرض پروژه (تنظیمات ← آستانه‌ها)." flush>
         <DataTable rows={cs.groups.filter((g) => g.active)} rowKey={(g) => g.id} empty="گروهی تعریف نشده است." cols={[{ key: 'g', label: 'گروه کالا', render: (g) => <span className="strong">{g.title}</span> }, { key: 'a', label: 'مجاز (٪ از دریافتی)', num: true, render: (g) => (canEdit ? <NumInput value={g.scrapAllowPct ?? 0} label={`مبنای ضایعات ${g.title}`} decimals={2} onCommit={(n) => void cs.setGroupScrapAllow(g.id, n > 0 ? n : null)} /> : g.scrapAllowPct == null ? '—' : fa(g.scrapAllowPct, 2)) }, { key: 'e', label: 'مبنای مؤثر', num: true, render: (g) => (g.scrapAllowPct == null ? <span className="sub">{fa(cs.settings.scrapWarnPct)}٪ (پیش‌فرض)</span> : `${fa(g.scrapAllowPct, 2)}٪`) }]} />

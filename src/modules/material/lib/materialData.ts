@@ -12,9 +12,6 @@ import type {
   MtoRevisionStatus,
   PoLine,
   PoStatus,
-  ProcurementLine,
-  ProcurementRequest,
-  ProcurementRequestStatus,
   PurchaseOrder,
   ReleaseLine,
   ReleaseNote,
@@ -210,65 +207,9 @@ export function materialToRow(masterProjectId: string | null, m: Partial<Materia
   return row
 }
 
-interface ProcurementRequestRow {
-  id: string
-  master_project_id: string
-  mr_number: string
-  mr_date: string
-  status: string
-  supplier_org_id: string | null
-  notes: string
-  created_at: string
-  updated_at: string
-  package_id?: string | null
-}
-
-export function procurementRequestFromRow(r: ProcurementRequestRow): ProcurementRequest {
-  return {
-    id: r.id,
-    masterProjectId: r.master_project_id,
-    mrNumber: r.mr_number,
-    mrDate: r.mr_date,
-    status: r.status as ProcurementRequestStatus,
-    supplierOrgId: r.supplier_org_id,
-    notes: r.notes,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    packageId: r.package_id ?? null,
-  }
-}
-
-export function procurementRequestToRow(masterProjectId: string | null, r: Partial<ProcurementRequest>) {
-  const row: Record<string, unknown> = {}
-  if (masterProjectId) row.master_project_id = masterProjectId
-  if (r.mrNumber !== undefined) row.mr_number = r.mrNumber
-  if (r.mrDate !== undefined) row.mr_date = r.mrDate
-  if (r.status !== undefined) row.status = r.status
-  if (r.supplierOrgId !== undefined) row.supplier_org_id = r.supplierOrgId || null
-  if (r.notes !== undefined) row.notes = r.notes
-  if (r.packageId !== undefined) row.package_id = r.packageId || null
-  return row
-}
-
-interface ProcurementLineRow {
-  id: string
-  request_id: string
-  material_id: string
-  quantity_requested: number
-}
-
-export function procurementLineFromRow(r: ProcurementLineRow): ProcurementLine {
-  return { id: r.id, requestId: r.request_id, materialId: r.material_id, quantityRequested: Number(r.quantity_requested) }
-}
-
-export function procurementLineToRow(requestId: string, materialId: string, quantityRequested: number) {
-  return { request_id: requestId, material_id: materialId, quantity_requested: quantityRequested }
-}
-
 interface PurchaseOrderRow {
   id: string
   master_project_id: string
-  request_id: string | null
   po_number: string
   po_date: string
   supplier_org_id: string | null
@@ -285,7 +226,6 @@ export function purchaseOrderFromRow(r: PurchaseOrderRow): PurchaseOrder {
   return {
     id: r.id,
     masterProjectId: r.master_project_id,
-    requestId: r.request_id,
     poNumber: r.po_number,
     poDate: r.po_date,
     supplierOrgId: r.supplier_org_id,
@@ -302,7 +242,6 @@ export function purchaseOrderFromRow(r: PurchaseOrderRow): PurchaseOrder {
 export function purchaseOrderToRow(masterProjectId: string | null, p: Partial<PurchaseOrder>) {
   const row: Record<string, unknown> = {}
   if (masterProjectId) row.master_project_id = masterProjectId
-  if (p.requestId !== undefined) row.request_id = p.requestId || null
   if (p.poNumber !== undefined) row.po_number = p.poNumber
   if (p.poDate !== undefined) row.po_date = p.poDate
   if (p.supplierOrgId !== undefined) row.supplier_org_id = p.supplierOrgId || null
@@ -353,6 +292,8 @@ interface ManufacturingRow {
   planned_ready_date: string | null
   actual_ready_date: string | null
   fat_date: string | null
+  ready_qty?: number | null
+  doc?: string
   notes: string
   created_at: string
   updated_at: string
@@ -367,6 +308,8 @@ export function manufacturingFromRow(r: ManufacturingRow): Manufacturing {
     plannedReadyDate: r.planned_ready_date,
     actualReadyDate: r.actual_ready_date,
     fatDate: r.fat_date,
+    readyQty: r.ready_qty == null ? null : Number(r.ready_qty),
+    doc: r.doc ?? '',
     notes: r.notes,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -381,6 +324,8 @@ export function manufacturingToRow(poLineId: string | null, m: Partial<Manufactu
   if (m.plannedReadyDate !== undefined) row.planned_ready_date = m.plannedReadyDate || null
   if (m.actualReadyDate !== undefined) row.actual_ready_date = m.actualReadyDate || null
   if (m.fatDate !== undefined) row.fat_date = m.fatDate || null
+  if (m.readyQty !== undefined) row.ready_qty = m.readyQty
+  if (m.doc !== undefined) row.doc = m.doc
   if (m.notes !== undefined) row.notes = m.notes
   return row
 }
@@ -392,6 +337,8 @@ interface ReleaseNoteRow {
   release_date: string
   po_id: string | null
   notes: string
+  doc?: string
+  skip_reason?: string
   created_at: string
 }
 
@@ -403,6 +350,8 @@ export function releaseNoteFromRow(r: ReleaseNoteRow): ReleaseNote {
     releaseDate: r.release_date,
     poId: r.po_id,
     notes: r.notes,
+    doc: r.doc ?? '',
+    skipReason: r.skip_reason ?? '',
     createdAt: r.created_at,
   }
 }
@@ -412,6 +361,8 @@ export function releaseNoteToRow(masterProjectId: string, r: Partial<ReleaseNote
   if (r.releaseNumber !== undefined) row.release_number = r.releaseNumber
   if (r.releaseDate !== undefined) row.release_date = r.releaseDate
   if (r.poId !== undefined) row.po_id = r.poId || null
+  if (r.doc !== undefined) row.doc = r.doc
+  if (r.skipReason !== undefined) row.skip_reason = r.skipReason
   if (r.notes !== undefined) row.notes = r.notes
   return row
 }
@@ -444,6 +395,8 @@ interface ShipmentRow {
   eta: string | null
   ata: string | null
   notes: string
+  doc?: string
+  skip_reason?: string
   created_at: string
   updated_at: string
 }
@@ -462,6 +415,8 @@ export function shipmentFromRow(r: ShipmentRow): Shipment {
     eta: r.eta,
     ata: r.ata,
     notes: r.notes,
+    doc: r.doc ?? '',
+    skipReason: r.skip_reason ?? '',
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   }
@@ -479,6 +434,8 @@ export function shipmentToRow(masterProjectId: string | null, s: Partial<Shipmen
   if (s.status !== undefined) row.status = s.status
   if (s.eta !== undefined) row.eta = s.eta || null
   if (s.ata !== undefined) row.ata = s.ata || null
+  if (s.doc !== undefined) row.doc = s.doc
+  if (s.skipReason !== undefined) row.skip_reason = s.skipReason
   if (s.notes !== undefined) row.notes = s.notes
   return row
 }
@@ -488,14 +445,18 @@ interface ShipmentLineRow {
   shipment_id: string
   material_id: string
   quantity_shipped: number
+  employer_item_id?: string | null
+  po_id?: string | null
 }
 
 export function shipmentLineFromRow(r: ShipmentLineRow): ShipmentLine {
-  return { id: r.id, shipmentId: r.shipment_id, materialId: r.material_id, quantityShipped: Number(r.quantity_shipped) }
+  return { id: r.id, shipmentId: r.shipment_id, materialId: r.material_id, quantityShipped: Number(r.quantity_shipped), employerItemId: r.employer_item_id ?? null, poId: r.po_id ?? null }
 }
 
-export function shipmentLineToRow(shipmentId: string, materialId: string, quantityShipped: number) {
-  return { shipment_id: shipmentId, material_id: materialId, quantity_shipped: quantityShipped }
+/** a line of a shipment: goods of an order, or goods of the employer */
+export type NewShipmentLine = { materialId: string; qty: number; employerItemId?: string | null; poId?: string | null }
+export function shipmentLineToRow(shipmentId: string, l: NewShipmentLine) {
+  return { shipment_id: shipmentId, material_id: l.materialId, quantity_shipped: l.qty, employer_item_id: l.employerItemId || null, po_id: l.poId || null }
 }
 
 interface WarehouseReceiptRow {
@@ -507,6 +468,9 @@ interface WarehouseReceiptRow {
   warehouse_location: string
   notes: string
   created_at: string
+  mrs_date?: string | null
+  po_id?: string | null
+  skip_reason?: string
 }
 
 export function warehouseReceiptFromRow(r: WarehouseReceiptRow): WarehouseReceipt {
@@ -519,6 +483,9 @@ export function warehouseReceiptFromRow(r: WarehouseReceiptRow): WarehouseReceip
     warehouseLocation: r.warehouse_location,
     notes: r.notes,
     createdAt: r.created_at,
+    mrsDate: r.mrs_date ?? null,
+    poId: r.po_id ?? null,
+    skipReason: r.skip_reason ?? '',
   }
 }
 
@@ -527,7 +494,9 @@ export function warehouseReceiptToRow(masterProjectId: string, r: Partial<Wareho
   if (r.receiptNumber !== undefined) row.receipt_number = r.receiptNumber
   if (r.receiptDate !== undefined) row.receipt_date = r.receiptDate
   if (r.shipmentId !== undefined) row.shipment_id = r.shipmentId || null
+  if (r.poId !== undefined) row.po_id = r.poId || null
   if (r.warehouseLocation !== undefined) row.warehouse_location = r.warehouseLocation
+  if (r.skipReason) row.skip_reason = r.skipReason
   if (r.notes !== undefined) row.notes = r.notes
   return row
 }
@@ -539,14 +508,22 @@ interface WarehouseLineRow {
   quantity_received: number
   condition: string
   inspection_status?: string
+  heat_no?: string
+  cert_no?: string
+  expires_on?: string | null
+  inspect_note?: string
+  inspect_report?: string
+  employer_item_id?: string | null
 }
 
 export function warehouseLineFromRow(r: WarehouseLineRow): WarehouseLine {
-  return { id: r.id, receiptId: r.receipt_id, materialId: r.material_id, quantityReceived: Number(r.quantity_received), condition: r.condition as WarehouseLineCondition, inspectionStatus: (r.inspection_status ?? 'accepted') as InspectionStatus }
+  return { id: r.id, receiptId: r.receipt_id, materialId: r.material_id, quantityReceived: Number(r.quantity_received), condition: r.condition as WarehouseLineCondition, inspectionStatus: (r.inspection_status ?? 'accepted') as InspectionStatus, heatNo: r.heat_no ?? '', certNo: r.cert_no ?? '', expiresOn: r.expires_on ?? null, inspectNote: r.inspect_note ?? '', inspectReport: r.inspect_report ?? '', employerItemId: r.employer_item_id ?? null }
 }
 
-export function warehouseLineToRow(receiptId: string, materialId: string, quantityReceived: number, condition: WarehouseLineCondition, inspectionStatus: InspectionStatus = 'pending') {
-  return { receipt_id: receiptId, material_id: materialId, quantity_received: quantityReceived, condition, inspection_status: inspectionStatus }
+/** a line as it is recorded on arrival: the inspection comes later, from the inspector */
+export type NewWarehouseLine = Pick<WarehouseLine, 'materialId' | 'quantityReceived' | 'condition' | 'heatNo' | 'certNo' | 'expiresOn' | 'employerItemId'>
+export function warehouseLineToRow(receiptId: string, l: NewWarehouseLine) {
+  return { receipt_id: receiptId, material_id: l.materialId, quantity_received: l.quantityReceived, condition: l.condition, inspection_status: 'pending', heat_no: l.heatNo ?? '', cert_no: l.certNo ?? '', expires_on: l.expiresOn || null, ...(l.employerItemId ? { employer_item_id: l.employerItemId } : {}) }
 }
 
 interface AllocationRow {

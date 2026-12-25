@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { stationsOf } from '../../lib/control/places'
 import { Download, Printer } from 'lucide-react'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
-import { useMaterialModel, isOpenTarget, type MaterialModel } from '../../lib/control/useMaterialModel'
+import { useMaterialModel, type MaterialModel } from '../../lib/control/useMaterialModel'
 import { balanceBy } from '../../lib/control/balance'
 import { weldNeeds } from '../../lib/control/weldPlan'
-import { expectedArrival } from '../../lib/control/discrepancies'
+import { arrivalDate } from '../../lib/control/discrepancies'
 import { itemProgress } from '../../lib/control/progress'
 import { writeXlsx } from '../../lib/control/xlsx'
 import { Chip, DataTable, KpiCard, fmtD, type Col } from '../../../finance/components/fn'
@@ -13,12 +14,14 @@ import { ProgressBar, bn, fa, pct } from '../../components/control/common'
 import { ReportPack, PACKS, type PackId } from './ReportPacks'
 import { ItemDrawer } from '../../components/control/ItemDrawer'
 import { FrontReadinessReport } from '../../components/control/FrontReadiness'
+import { shortageByFront } from '../../lib/control/shortage'
+import { decisionState } from '../../lib/control/decisions'
 import { CHANGE_FIELD_LABEL_FA, DISCREPANCY_KIND_LABEL_FA, DISCREPANCY_STATUS_LABEL_FA, INSPECTION_STATUS_LABEL_FA, STAGE_STATUS_LABEL_FA, type Material } from '../../types'
 
-type RId = `pack_${PackId}` | 'readiness' | 'overview' | 'station' | 'mto' | 'outside' | 'noorder' | 'shortage' | 'packages' | 'progress' | 'inbound' | 'receiving' | 'consumables' | 'norms' | 'balance' | 'surplus' | 'contractor' | 'history'
+type RId = `pack_${PackId}` | 'readiness' | 'station' | 'mto' | 'outside' | 'noorder' | 'packages' | 'progress' | 'inbound' | 'receiving' | 'consumables' | 'norms' | 'balance' | 'surplus' | 'contractor' | 'history'
 const CATALOG: { group: string; items: [RId, string][] }[] = [
   { group: 'بسته‌های چاپی نقش‌محور', items: PACKS.map((k): [RId, string] => [`pack_${k.id}`, k.title]) },
-  { group: 'وضعیت و MTO', items: [['readiness', 'کسری و آمادگی شروع جبهه کاری'], ['overview', 'داشبورد جامع ایستگاه‌ها'], ['station', 'فهرست متریال هر ایستگاه'], ['mto', 'مقایسهٔ MTO پیمان و طراحی'], ['outside', 'خارج از پیمان و اختلاف مقدار'], ['noorder', 'بدون سفارش یا سفارش ناقص'], ['shortage', 'کسری فوری و آتی به‌تفکیک جبهه']] },
+  { group: 'وضعیت و MTO', items: [['readiness', 'پیشرفت تأمین و کسری هر ایستگاه و جبهه'], ['station', 'فهرست متریال هر ایستگاه'], ['mto', 'مقایسهٔ MTO پیمان و طراحی'], ['outside', 'خارج از پیمان و اختلاف مقدار'], ['noorder', 'بدون سفارش یا سفارش ناقص']] },
   { group: 'تأمین', items: [['packages', 'بسته‌های خرید و مراحل'], ['progress', 'پیشرفت وزنی و ارزش تأمین‌شده'], ['inbound', 'اقلام در راه و تأخیرها'], ['contractor', 'عملکرد پیمانکار و اقدام مشاور/کارفرما']] },
   { group: 'انبار و مصرف', items: [['receiving', 'ورود، پذیرش و مردودی'], ['consumables', 'مصرف الکترود، پوشش و فیلم'], ['norms', 'مصرف واقعی در برابر نیاز محاسبه‌شده'], ['balance', 'بالانس نهایی مقداری و ارزشی'], ['surplus', 'مازاد، قابل‌انتقال و راکد']] },
   { group: 'سوابق', items: [['history', 'تغییرات، تأییدها و مغایرت‌ها']] },
@@ -37,7 +40,7 @@ function Rep<T>({ cols, rows, rowKey, onRow, xlsx, name, foot, empty }: { cols: 
   )
 }
 
-/** Sixteen filterable, sortable, exportable reports. Rows that stand for an item open its file, so a total can be followed down to the station, the package, the item and where it is used. */
+/** Filterable, sortable, exportable reports. Rows that stand for an item open its file, so a total can be followed down to the station, the package, the item and where it is used. */
 export function ReportsPage({ projectId }: { projectId: string }) {
   const m = useMaterialModel(projectId)
   const cs = useMaterialControlStore()
@@ -46,8 +49,9 @@ export function ReportsPage({ projectId }: { projectId: string }) {
   const [rid, setRid] = useState<RId>('pack_pm')
   const [station, setStation] = useState('')
   const [open, setOpen] = useState<string | null>(null)
-  const stations = useMemo(() => [...new Set(m.materials.map((x) => x.facility).filter(Boolean))].sort(), [m.materials])
-  const mats = useMemo(() => m.materials.filter((x) => !station || x.facility === station), [m.materials, station])
+  const stations = useMemo(() => [...new Set(m.materials.flatMap(stationsOf))].sort(), [m.materials])
+  const mats = useMemo(() => m.materials.filter((x) => !station || stationsOf(x).includes(station)), [m.materials, station])
+  const byId = useMemo(() => new Map(m.materials.map((x) => [x.id, x])), [m.materials])
   const P = (x: Material) => m.positions.get(x.id)!
   const price = (x: Material) => x.unitPrice * (x.fxRate || 1)
   const itemCell = (x: Material): ReactNode => <><span className="strong">{x.description || x.materialCode}</span><span className="sub fn-code">{x.materialCode}{x.facility ? ` · ${x.facility}` : ''}</span></>
@@ -60,51 +64,28 @@ export function ReportsPage({ projectId }: { projectId: string }) {
     if (rid.startsWith('pack_')) return <ReportPack id={rid.slice(5) as PackId} projectId={projectId} />
     switch (rid) {
       case 'readiness': return <FrontReadinessReport model={m} projectId={projectId} />
-      case 'overview': {
-        const rows = stations.length ? stations : ['']
-        const acc = rows.map((st) => {
-          const ms = m.materials.filter((x) => (x.facility || '') === st)
-          const ids = new Set(ms.map((x) => x.id))
-          const base = ms.reduce((a, x) => a + P(x).baseValue, 0), ordered = ms.reduce((a, x) => a + P(x).orderedValue, 0), got = ms.reduce((a, x) => a + P(x).receivedValue, 0), used = ms.reduce((a, x) => a + P(x).consumedValue, 0), gap = ms.reduce((a, x) => a + P(x).siteGap * price(x), 0)
-          const pg = m.byStation.find((r) => r.key === (st || '—'))
-          const risks = new Set<string>(); for (const id of ids) for (const l of m.linksByMaterial.get(id) ?? []) if (isOpenTarget(cs.linkTargets.get(l.targetId))) risks.add(l.targetId)
-          return { st: st || 'بدون ایستگاه', n: ms.length, base, ordered, got, used, gap, prog: pg?.actual ?? 0, plan: pg?.planned ?? 0, disc: m.discrepancies.filter((d) => d.materialId && ids.has(d.materialId) && (d.status === 'open' || d.status === 'in_review')).length, risks: risks.size }
-        })
-        return <Rep name="داشبورد-ایستگاه" rows={acc} rowKey={(r) => r.st} onRow={(r) => { setStation(r.st === 'بدون ایستگاه' ? '' : r.st); setRid('station') }} foot xlsx={(r) => ({ 'ایستگاه': r.st, 'قلم': r.n, 'ارزش پیمان': Math.round(r.base), 'سفارش': Math.round(r.ordered), 'تحویل': Math.round(r.got), 'مصرف': Math.round(r.used), 'کسری': Math.round(r.gap), 'پیشرفت وزنی': Math.round(r.prog * 1000) / 10 })} cols={[
-          { key: 's', label: 'ایستگاه', render: (r) => <span className="strong">{r.st}</span> }, { key: 'n', label: 'قلم', num: true, render: (r) => fa(r.n) },
-          { key: 'b', label: 'ارزش پیمان (میلیارد)', num: true, render: (r) => bn(r.base), sort: (r) => r.base, foot: <b>{bn(acc.reduce((a, r) => a + r.base, 0))}</b> }, { key: 'o', label: 'سفارش', num: true, render: (r) => bn(r.ordered), foot: <b>{bn(acc.reduce((a, r) => a + r.ordered, 0))}</b> },
-          { key: 'g', label: 'تحویل', num: true, render: (r) => bn(r.got), foot: <b>{bn(acc.reduce((a, r) => a + r.got, 0))}</b> }, { key: 'u', label: 'مصرف', num: true, render: (r) => bn(r.used) }, { key: 'k', label: 'کسری', num: true, render: (r) => <b style={{ color: r.gap ? 'var(--im-coral)' : undefined }}>{bn(r.gap)}</b>, sort: (r) => r.gap },
-          { key: 'p', label: 'پیشرفت وزنی', render: (r) => <div style={{ minWidth: 110 }}><ProgressBar actual={r.prog} planned={r.plan} /><small>{pct(r.prog)}</small></div> }, { key: 'd', label: 'مغایرت باز', num: true, render: (r) => fa(r.disc) }, { key: 'r', label: 'ریسک/مسئلهٔ باز', num: true, render: (r) => fa(r.risks) },
-        ]} />
+      case 'station': {
+        const rows = shortageByFront({ materials: m.materials, positions: m.positions, cells: m.cells, arrival: m.arrival, by: 'facility' }).filter((f) => !station || f.key === station).flatMap((f) => f.lines.map((l) => ({ st: f.label, l, x: byId.get(l.materialId)! })))
+        return <Rep name="متریال-ایستگاه" rows={rows} rowKey={(r) => `${r.st}|${r.l.materialId}`} onRow={(r) => open0(r.x)} xlsx={({ st, l }) => ({ 'ایستگاه': st, 'کد': l.code, 'شرح': l.description, 'واحد': l.unit, 'مورد نیاز': l.required, 'مصرف': l.consumed, 'موجودی سهم ایستگاه': l.onHand, 'منتظر بازرسی': l.checking, 'در راه': l.inbound, 'کسری': l.gap })} cols={[
+          { key: 't', label: 'ایستگاه', render: (r) => r.st, sort: (r) => r.st }, { key: 'n', label: 'قلم', render: (r) => <><span className="strong">{r.l.description || r.l.code}</span><span className="sub fn-code">{r.l.code}</span></>, sort: (r) => r.l.description }, { key: 'u', label: 'واحد', render: (r) => r.l.unit }, { key: 'r', label: 'نیاز این ایستگاه', num: true, render: (r) => fa(r.l.required, 1), sort: (r) => r.l.required },
+          { key: 'c', label: 'مصرف', num: true, render: (r) => fa(r.l.consumed, 1) }, { key: 'h', label: 'موجودی سهم ایستگاه', num: true, render: (r) => fa(r.l.onHand, 1) }, { key: 'q', label: 'منتظر بازرسی', num: true, render: (r) => fa(r.l.checking, 1) }, { key: 'i', label: 'در راه', num: true, render: (r) => fa(r.l.inbound, 1) }, { key: 'g', label: 'کسری', num: true, render: (r) => fa(r.l.gap, 1), sort: (r) => r.l.gap }]} />
       }
-      case 'station':
-        return <Rep name="متریال-ایستگاه" rows={mats} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'ایستگاه': x.facility, 'مورد نیاز': P(x).requiredQty, 'سفارش': P(x).ordered, 'تحویل': P(x).received, 'مصرف': P(x).netConsumed, 'موجودی': P(x).onHand })} cols={[
-          { key: 'n', label: 'قلم', render: itemCell, sort: (x) => x.description }, { key: 'u', label: 'واحد', render: (x) => x.unit }, { key: 'r', label: 'مورد نیاز', num: true, render: (x) => fa(P(x).requiredQty, 1), sort: (x) => P(x).requiredQty }, { key: 'o', label: 'سفارش', num: true, render: (x) => fa(P(x).ordered, 1) },
-          { key: 'g', label: 'تحویل', num: true, render: (x) => fa(P(x).received, 1) }, { key: 'c', label: 'مصرف', num: true, render: (x) => fa(P(x).netConsumed, 1) }, { key: 'h', label: 'موجودی', num: true, render: (x) => fa(P(x).onHand, 1) }]} />
       case 'mto':
-        return <Rep name="مقایسه-MTO" rows={mats} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'پیمان': P(x).contractQty, 'طراحی': P(x).detailQty ?? '', 'اختلاف': P(x).diffQty ?? '' })} cols={[
-          { key: 'n', label: 'قلم', render: itemCell }, { key: 'c', label: 'پیمان', num: true, render: (x) => fa(P(x).contractQty, 2) }, { key: 'd', label: 'طراحی', num: true, render: (x) => (P(x).detailQty == null ? '—' : fa(P(x).detailQty!, 2)) },
+        return <Rep name="مقایسه-MTO" rows={mats} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'پیمان': P(x).contractQty, 'تعهد کارفرما': P(x).employerQty, 'طراحی': P(x).detailQty ?? '', 'اختلاف': P(x).diffQty ?? '' })} cols={[
+          { key: 'n', label: 'قلم', render: itemCell }, { key: 'c', label: 'پیمان', num: true, render: (x) => fa(P(x).contractQty, 2) }, { key: 'e', label: 'تعهد کارفرما', num: true, render: (x) => fa(P(x).employerQty, 2) }, { key: 'd', label: 'طراحی', num: true, render: (x) => (P(x).detailQty == null ? '—' : fa(P(x).detailQty!, 2)) },
           { key: 'f', label: 'اختلاف', num: true, render: (x) => (P(x).diffQty == null ? '—' : <span style={{ color: P(x).diffQty ? 'var(--im-amber)' : undefined }}>{P(x).diffQty! > 0 ? '+' : ''}{fa(P(x).diffQty!, 2)}</span>), sort: (x) => P(x).diffQty ?? 0 },
           { key: 'v', label: 'اثر ارزشی (میلیارد)', num: true, render: (x) => (P(x).diffQty ? bn(P(x).diffQty! * price(x), 2) : '—') }]} />
       case 'outside': {
-        const rows = mats.filter((x) => !(x.contractQty && x.contractQty > 0) && x.detailQty || (P(x).diffQty ?? 0) !== 0)
-        return <Rep name="خارج-از-پیمان" rows={rows} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'پیمان': P(x).contractQty, 'طراحی': P(x).detailQty ?? '', 'نوع': !(x.contractQty && x.contractQty > 0) ? 'خارج از پیمان' : 'اختلاف مقدار' })} cols={[
-          { key: 'n', label: 'قلم', render: itemCell }, { key: 't', label: 'نوع', render: (x) => <Chip tone="warn">{!(x.contractQty && x.contractQty > 0) ? 'خارج از MTO پیمان' : 'اختلاف مقدار'}</Chip> }, { key: 'c', label: 'پیمان', num: true, render: (x) => fa(P(x).contractQty, 2) }, { key: 'd', label: 'طراحی', num: true, render: (x) => fa(P(x).detailQty ?? 0, 2) },
+        const rows = mats.filter((x) => !(x.contractQty && x.contractQty > 0) && !P(x).employerQty && x.detailQty || (P(x).diffQty ?? 0) !== 0)
+        return <Rep name="خارج-از-پیمان" rows={rows} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'پیمان': P(x).contractQty, 'تعهد کارفرما': P(x).employerQty, 'طراحی': P(x).detailQty ?? '', 'نوع': !(x.contractQty && x.contractQty > 0) && !P(x).employerQty ? 'خارج از پیمان' : 'اختلاف مقدار' })} cols={[
+          { key: 'n', label: 'قلم', render: itemCell }, { key: 't', label: 'نوع', render: (x) => <Chip tone="warn">{!(x.contractQty && x.contractQty > 0) && !P(x).employerQty ? 'خارج از MTO پیمان' : 'اختلاف مقدار'}</Chip> }, { key: 'c', label: 'پیمان', num: true, render: (x) => fa(P(x).contractQty, 2) }, { key: 'e', label: 'تعهد کارفرما', num: true, render: (x) => fa(P(x).employerQty, 2) }, { key: 'd', label: 'طراحی', num: true, render: (x) => fa(P(x).detailQty ?? 0, 2) },
           { key: 'v', label: 'ارزش اختلاف (میلیارد)', num: true, render: (x) => bn((P(x).diffQty ?? 0) * price(x), 2) }]} empty="موردی نیست." />
       }
       case 'noorder': {
-        const rows = mats.filter((x) => P(x).requiredQty > 0 && P(x).ordered < P(x).requiredQty)
-        return <Rep name="بدون-سفارش" rows={rows} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'نیاز': P(x).requiredQty, 'سفارش': P(x).ordered, 'مانده سفارش': P(x).orderGap })} cols={[
+        const rows = mats.filter((x) => P(x).orderGap > 0)
+        return <Rep name="بدون-سفارش" rows={rows} rowKey={(x) => x.id} onRow={open0} xlsx={(x) => ({ 'کد': x.materialCode, 'شرح': x.description, 'نیاز': P(x).requiredQty, 'تعهد کارفرما': P(x).employerQty, 'سفارش': P(x).ordered, 'مانده سفارش': P(x).orderGap })} cols={[
           { key: 'n', label: 'قلم', render: itemCell }, { key: 's', label: 'وضعیت', render: (x) => <Chip tone={P(x).ordered === 0 ? 'bad' : 'warn'}>{P(x).ordered === 0 ? 'بدون سفارش' : 'سفارش ناقص'}</Chip> }, { key: 'r', label: 'نیاز', num: true, render: (x) => fa(P(x).requiredQty, 1) }, { key: 'o', label: 'سفارش', num: true, render: (x) => fa(P(x).ordered, 1) },
           { key: 'g', label: 'مانده سفارش', num: true, render: (x) => <b>{fa(P(x).orderGap, 1)} {x.unit}</b>, sort: (x) => P(x).orderGap }, { key: 'd', label: 'تاریخ نیاز', render: (x) => fmtD(x.needDate) }, { key: 'l', label: 'زمان تأمین', num: true, render: (x) => (x.leadTimeDays ? `${fa(x.leadTimeDays)} روز` : '—') }]} />
-      }
-      case 'shortage': {
-        const acc = new Map<string, { front: string; items: Material[]; urgent: number; future: number }>()
-        for (const x of mats) { const p = P(x); if (p.siteGap <= 0) continue; const k = x.front || x.facility || 'بدون جبهه'; const e = acc.get(k) ?? { front: k, items: [], urgent: 0, future: 0 }; e.items.push(x); const pr = m.priorityById.get(x.id); if (pr && (pr.stopRisk || (pr.slackDays != null && pr.slackDays <= 30))) e.urgent += p.siteGap * price(x); else e.future += p.siteGap * price(x); acc.set(k, e) }
-        const rows = [...acc.values()].sort((a, b) => b.urgent - a.urgent)
-        return <Rep name="کسری-جبهه" rows={rows} rowKey={(r) => r.front} xlsx={(r) => ({ 'جبهه': r.front, 'قلم': r.items.length, 'فوری': Math.round(r.urgent), 'آتی': Math.round(r.future) })} cols={[
-          { key: 'f', label: 'جبهه / ایستگاه', render: (r) => <span className="strong">{r.front}</span> }, { key: 'n', label: 'قلم', num: true, render: (r) => fa(r.items.length) }, { key: 'u', label: 'کسری فوری (میلیارد)', num: true, render: (r) => <b style={{ color: r.urgent ? 'var(--im-coral)' : undefined }}>{bn(r.urgent, 2)}</b>, sort: (r) => r.urgent },
-          { key: 'a', label: 'کسری آتی (میلیارد)', num: true, render: (r) => bn(r.future, 2) }, { key: 'i', label: 'اقلام اصلی', render: (r) => <span style={{ fontSize: 12 }}>{r.items.slice(0, 3).map((x) => x.description).join('، ')}{r.items.length > 3 ? ` و ${fa(r.items.length - 3)} مورد` : ''}</span> }]} empty="کسری شناسایی نشد." />
       }
       case 'packages': {
         const defs = cs.stageDefs.filter((d) => d.active)
@@ -117,7 +98,7 @@ export function ReportsPage({ projectId }: { projectId: string }) {
           { key: 'l', label: 'بسته', render: (r) => <span className="strong">{r.label}</span> }, { key: 'v', label: 'ارزش (میلیارد)', num: true, render: (r) => bn(r.value), foot: <b>{bn(m.progress.value)}</b> }, { key: 'a', label: 'واقعی', render: (r) => <div style={{ minWidth: 110 }}><ProgressBar actual={r.actual} planned={r.planned} /><small>{pct(r.actual, 1)}</small></div> },
           { key: 'p', label: 'برنامه‌ای', num: true, render: (r) => pct(r.planned, 1) }, { key: 'd', label: 'انحراف', num: true, render: (r) => <span style={{ color: r.deviation < -0.05 ? 'var(--im-coral)' : undefined }}>{r.deviation >= 0 ? '+' : ''}{fa(r.deviation * 100, 1)}٪</span> }, { key: 'e', label: 'ارزش کسب‌شده (میلیارد)', num: true, render: (r) => bn(r.value * r.actual, 2), foot: <b>{bn(m.progress.value * m.progress.actual, 2)}</b> }]} />
       case 'inbound': {
-        const rows = mats.filter((x) => P(x).inbound > 0).map((x) => { const eta = expectedArrival(x, m.data.poLines, m.data.purchaseOrders, P(x).received, P(x).ordered); const late = x.needDate && eta ? day(eta, x.needDate) : null; return { x, eta, late } }).sort((a, b) => (b.late ?? -1e9) - (a.late ?? -1e9))
+        const rows = mats.filter((x) => P(x).inbound > 0).map((x) => { const eta = arrivalDate(x, m.data, P(x)); const late = x.needDate && eta ? day(eta, x.needDate) : null; return { x, eta, late } }).sort((a, b) => (b.late ?? -1e9) - (a.late ?? -1e9))
         const lateStages = m.stages.filter((s) => s.applicable && s.status !== 'approved' && s.plannedDate && s.plannedDate < m.today && ['manufacturing', 'inspection', 'shipping', 'release', 'po_issue'].includes(s.stageKey)).length
         return <div style={{ display: 'grid', gap: 10 }}><div className="fn-kpis"><KpiCard i={0} label="اقلام در راه" value={fa(rows.length)} /><KpiCard i={1} label="دیرتر از نیاز" value={fa(rows.filter((r) => (r.late ?? 0) > 0).length)} tone="bad" /><KpiCard i={2} label="مراحل ساخت/بازرسی/حمل عقب‌افتاده" value={fa(lateStages)} tone={lateStages ? 'warn' : 'good'} /></div>
           <Rep name="در-راه" rows={rows} rowKey={(r) => r.x.id} onRow={(r) => open0(r.x)} xlsx={(r) => ({ 'کد': r.x.materialCode, 'شرح': r.x.description, 'در راه': P(r.x).inbound, 'در حال ساخت': P(r.x).inManufacturing, 'تحویل برنامه‌ای': r.eta ?? '', 'تاریخ نیاز': r.x.needDate ?? '', 'تأخیر نسبت به نیاز (روز)': r.late ?? '' })} cols={[
@@ -163,7 +144,7 @@ export function ReportsPage({ projectId }: { projectId: string }) {
         const ids = [...new Set(m.packages.map((p) => p.contractorOrgId))]
         const rows = ids.map((id) => {
           const pk = m.packages.filter((p) => p.contractorOrgId === id), pids = new Set(pk.map((p) => p.id)), its = m.items.filter((i) => pids.has(i.packageId)), iids = new Set(its.map((i) => i.id)), st = m.stages.filter((s) => iids.has(s.itemId) && s.applicable)
-          const rows2 = its.map((i) => itemProgress(i, m.stages, m.today, m.materials.find((x) => x.id === i.materialId)?.fxRate ?? 1)); const value = rows2.reduce((a, r) => a + r.value, 0)
+          const rows2 = its.map((i) => itemProgress(i, m.stages, m.today, m.materials.find((x) => x.id === i.materialId)?.fxRate ?? 1, m.positions.get(i.materialId))); const value = rows2.reduce((a, r) => a + r.value, 0)
           const act = value ? rows2.reduce((a, r) => a + r.value * r.actual, 0) / value : 0, plan = value ? rows2.reduce((a, r) => a + r.value * r.planned, 0) / value : 0
           return { id, name: orgName(id), pk: pk.length, value, act, plan, late: st.filter((s) => s.status !== 'approved' && s.plannedDate && s.plannedDate < m.today).length, rejected: st.filter((s) => s.status === 'rejected').length, waiting: st.filter((s) => s.status === 'submitted' || s.status === 'reviewed').length }
         })
@@ -177,7 +158,7 @@ export function ReportsPage({ projectId }: { projectId: string }) {
       case 'history': {
         const rows = [
           ...cs.changes.filter((c) => c.masterProjectId === projectId).map((c) => ({ id: `c${c.id}`, at: c.requestedAt, kind: 'تغییر', text: `${CHANGE_FIELD_LABEL_FA[c.field]}: ${c.oldValue || '—'} ← ${c.newValue || '—'} (${c.reason})`, status: c.status === 'approved' ? 'تأیید شد' : c.status === 'rejected' ? 'رد شد' : 'در انتظار', by: c.decidedBy ?? c.requestedBy })),
-          ...m.discrepancies.map((d) => ({ id: `d${d.id}`, at: d.decidedAt ?? d.detectedAt, kind: 'مغایرت', text: `${DISCREPANCY_KIND_LABEL_FA[d.kind]}${d.resolution ? ` — ${d.resolution}` : ''}`, status: DISCREPANCY_STATUS_LABEL_FA[d.status], by: d.decidedBy })),
+          ...m.discrepancies.map((d) => ({ id: `d${d.id}`, at: d.decidedAt ?? d.detectedAt, kind: 'مغایرت', text: `${DISCREPANCY_KIND_LABEL_FA[d.kind]}${d.resolution ? ` — ${d.resolution}` : ''}`, status: decisionState(d, undefined, DISCREPANCY_STATUS_LABEL_FA[d.status]).label, by: d.decidedBy })),
           ...m.stages.filter((s) => s.approvedAt).map((s) => ({ id: `s${s.id}`, at: s.approvedAt!, kind: 'تأیید مرحله', text: `${cs.stageDefs.find((d) => d.key === s.stageKey)?.title}`, status: STAGE_STATUS_LABEL_FA[s.status], by: s.approvedBy })),
         ].sort((a, b) => (a.at < b.at ? 1 : -1))
         return <Rep name="سوابق" rows={rows} rowKey={(r) => r.id} xlsx={(r) => ({ 'زمان': r.at.slice(0, 10), 'نوع': r.kind, 'شرح': r.text, 'وضعیت': r.status, 'کاربر': r.by ? cs.people.get(r.by) ?? '' : '' })} cols={[
