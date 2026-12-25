@@ -21,7 +21,7 @@ export interface LetterText { cc: string; body: string; attachNote: string; atta
 export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'toName' | 'toTitle' | 'toOrg' | 'fromName' | 'fromTitle' | 'fromOrg' | 'subject' | 'signerId' | 'secret' | 'urgent' | 'replyBy' | 'replyTo' | 'follows' | 'theirNo' | 'theirDate' | 'filePath'> & Pick<LetterText, 'cc' | 'body' | 'attachNote' | 'attachments' | 'templateId' | 'toUsers'>
 
 /** one entry of the record of a letter's delivery: written by the server, never changed */
-export interface Receipt { id: number; kind: 'issued' | 'registered' | 'delivered' | 'opened' | 'file' | 'ack' | 'proof'; userId: string | null; name: string; title: string; at: string; eventId: number; detail: { formal?: boolean; due?: string; method?: string; note?: string; name?: string; way?: string; to?: string; no?: string; on?: string; file?: string } }
+export interface Receipt { id: number; kind: 'issued' | 'registered' | 'delivered' | 'opened' | 'file' | 'ack' | 'proof' | 'answer'; userId: string | null; name: string; title: string; at: string; eventId: number; detail: { formal?: boolean; due?: string; method?: string; note?: string; name?: string; way?: string; to?: string; no?: string; on?: string; file?: string; text?: string } }
 export interface CorReferral { formal?: boolean;  id: string; letterId: string; fromUser: string | null; toUser: string; purpose: RefPurpose; note: string; due: string | null; seenAt: string | null; doneAt: string | null; answer: string; createdAt: string }
 export interface CorEvent { id: number; at: string; byUser: string | null; step: string; note: string }
 export interface CorPerson { id: string; projectId: string | null; userId: string; canWrite: boolean; canSign: boolean; canManage: boolean; seesSecret: boolean; signTitle: string }
@@ -37,4 +37,4 @@ export interface Layout {
 }
 export interface CorTemplate { id: string; name: string; isDefault: boolean; layout: Layout; preset: { subject: string; body: string; cc: string } }
 
-export interface WorkItem { kind: 'sign' | 'returned' | RefPurpose | 'overdue'; letterId: string; refId: string | null; due: string | null; since: string; note: string; by: string; no: string; subject: string; urgent: boolean; secret: boolean; dir: LetterDir; projectId: string; project: string; party: string }
+export interface WorkItem { kind: 'accord' | 'sign' | 'returned' | RefPurpose | 'overdue'; letterId: string; refId: string | null; due: string | null; since: string; note: string; by: string; no: string; subject: string; urgent: boolean; secret: boolean; dir: LetterDir; projectId: string; project: string; party: string }

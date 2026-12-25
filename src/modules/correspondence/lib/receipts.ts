@@ -3,7 +3,7 @@ import type { CorReferral, Receipt } from '../types'
 export const WAYS: [string, string][] = [['secretariat', 'مهر دبیرخانهٔ گیرنده'], ['courier', 'پیک'], ['hand', 'تحویل حضوری'], ['post', 'پست'], ['email', 'رایانامه'], ['fax', 'دورنگار'], ['other', 'روش دیگر']]
 export const receiptText = (r: Receipt): string => ({
   issued: 'نامه را امضا و صادر کرد', registered: 'نامه را ثبت کرد', delivered: r.detail.formal ? 'نامه در کارتابل او قرار گرفت' : 'نامه به او ارجاع شد', opened: 'نامه را باز کرد', file: `فایل «${r.detail.name ?? ''}» را باز کرد`,
-  ack: `وصول نامه را با رمز یک‌بارمصرف اعلام کرد${r.detail.note ? `: ${r.detail.note}` : ''}`, proof: `تحویل بیرونی را ثبت کرد: ${WAYS.find(([k]) => k === r.detail.way)?.[1] ?? ''}، ${r.detail.to ?? ''}${r.detail.no ? `، شمارهٔ ${r.detail.no}` : ''}`,
+  ack: `وصول نامه را با رمز یک‌بارمصرف اعلام کرد${r.detail.note ? `: ${r.detail.note}` : ''}`, proof: `تحویل بیرونی را ثبت کرد: ${WAYS.find(([k]) => k === r.detail.way)?.[1] ?? ''}، ${r.detail.to ?? ''}${r.detail.no ? `، شمارهٔ ${r.detail.no}` : ''}`, answer: `به نامه پاسخ داد: ${r.detail.text ?? ''}`,
 })[r.kind]
 export interface Holder { id: string; name: string; title: string; formal: boolean; delivered: string | null; opened: string | null; times: number; ack: string | null; done: string | null }
 /** where the letter stands with each person it was put before: the formal addressees first */

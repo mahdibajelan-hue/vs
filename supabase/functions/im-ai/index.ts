@@ -13,6 +13,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { CATEGORIES, RISK_CATEGORIES, SEVERITIES, redact, sanitizeCandidates, sanitizeFilter, sanitizeRiskAnswer, sanitizeRiskCandidates, sanitizeRiskSummary, sanitizeSuggestion, sanitizeSummary } from './validate.ts'
+import { aiFor } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('im-ai')
@@ -80,7 +81,8 @@ Deno.serve(async (req) => {
     const { data: u, error } = await sb.auth.getUser()
     if (error || !u.user) return json({ error: 'unauthorized' }, 401)
     const body = (await req.json()) as { task?: string; payload?: Json }
-    const provider = active()
+    const ai = await aiFor('issues'), older = ai.state === 'none' ? active() : null
+    const provider: Provider | null = ai.state === 'own' ? { id: 'own', configured: () => true, generateJson: (system, user) => ai.json(body.task === 'risk_extract' ? 'strong' : 'light', system, user) } : older
     if (body.task === 'ping') return json({ available: !!provider, provider: provider?.id ?? null })
     if (!provider) return json({ available: false })
     const text = redact(JSON.stringify(body.payload ?? {}), 6000)

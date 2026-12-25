@@ -6,6 +6,7 @@
 // Tasks: ping · proof (sentence by sentence) · rewrite (the whole text) · reply (from the received letter and the writer's points) · english
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { ask as build, mask, shape } from './clean.ts'
+import { aiFor } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('cor-ai')
@@ -51,14 +52,15 @@ Deno.serve(async (req) => {
     const { data: u, error } = await sb.auth.getUser(); if (error || !u.user) return json({ error: 'unauthorized' }, 401)
     if ((await sb.rpc('sec_session_ok')).data !== true) return json({ error: 'second_step_required' }, 403)
     const { task, project, secret, ...rest } = (await req.json()) as J & { task?: string; project?: string | null; secret?: boolean }
-    if (task === 'ping') return json({ available: configured() })
+    const ai = await aiFor('letters'), ready = ai.state === 'own' || (ai.state === 'none' && configured())
+    if (task === 'ping') return json({ available: ready })
     if (!task || !Object.hasOwn(SYS, task)) return json({ error: 'unknown_task' }, 400)
     if ((await sb.rpc('cor_can', { p_project: project ?? null, p_what: 'write' })).data !== true) return json({ error: 'not_allowed' }, 403)
     if (secret) return json({ error: 'secret_letter' }, 403)
     const given = task === 'reply' ? rest.points : rest.body
     if (typeof given !== 'string' || !given.trim() || given.length > 12000) return json({ error: 'bad_text' }, 400)
-    if (!configured()) return json({ available: false })
+    if (!ready) return json({ available: false })
     const m = mask(JSON.stringify(build(task, rest)))
-    return json({ available: true, result: shape(task, await ask(SYS[task], m.text), m.kept) })
+    return json({ available: true, result: shape(task, ai.state === 'own' ? await ai.json(task === 'proof' ? 'light' : 'strong', SYS[task], m.text) : await ask(SYS[task], m.text), m.kept) })
   } catch (e) { console.error('cor-ai', e instanceof Error ? e.message : 'error'); return json({ available: false, error: 'provider_error' }) }
 })

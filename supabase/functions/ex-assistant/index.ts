@@ -9,6 +9,7 @@
 // (no tables, no contract documents). Without configuration the function answers { available:false } and the client keeps the rule-based text.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { aiFor } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('ex-assistant')
@@ -27,20 +28,22 @@ Deno.serve(async (req) => {
   let body: { task?: string; question?: string; answer?: string }
   try { body = await req.json() } catch { return json({ error: 'bad_request' }, 400) }
   const base = env('EX_AI_BASE_URL', 'MISSION_AI_BASE_URL'), key = env('EX_AI_API_KEY', 'MISSION_AI_API_KEY'), model = env('EX_AI_MODEL', 'MISSION_AI_MODEL')
-  if (!base || !key || !model) return json({ available: false })
+  const ai = await aiFor('execution')
+  if (ai.state === 'off' || (ai.state === 'none' && (!base || !key || !model))) return json({ available: false })
   if (body.task === 'ping') return json({ available: true })
   const question = String(body.question ?? '').slice(0, 500), answer = String(body.answer ?? '').slice(0, 3000)
   if (!answer) return json({ error: 'bad_request' }, 400)
+  const RULES = 'You rewrite an already-computed answer for a senior project manager, in clear concise Persian. Rules: keep EVERY number, date and name exactly as given; add no number, fact, cause or recommendation that is not in the answer; keep warnings and assumptions; if the answer says a definite reply is not possible, keep saying so. Output only the rewritten text.', ask = `پرسش: ${question}\n\nپاسخ محاسبه‌شده:\n${answer}`
   try {
-    const r = await fetch(`${base.replace(/\/$/, '')}/chat/completions`, {
+    const r = ai.state === 'own' ? null : await fetch(`${base.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({ model, temperature: 0.2, messages: [
-        { role: 'system', content: 'You rewrite an already-computed answer for a senior project manager, in clear concise Persian. Rules: keep EVERY number, date and name exactly as given; add no number, fact, cause or recommendation that is not in the answer; keep warnings and assumptions; if the answer says a definite reply is not possible, keep saying so. Output only the rewritten text.' },
-        { role: 'user', content: `پرسش: ${question}\n\nپاسخ محاسبه‌شده:\n${answer}` },
+        { role: 'system', content: RULES },
+        { role: 'user', content: ask },
       ] }),
     })
-    if (!r.ok) return json({ available: true, text: answer, rewritten: false })
-    const text = String((await r.json())?.choices?.[0]?.message?.content ?? '').trim()
+    if (r && !r.ok) return json({ available: true, text: answer, rewritten: false })
+    const text = r ? String((await r.json())?.choices?.[0]?.message?.content ?? '').trim() : (await ai.text('light', RULES, ask, { json: false })).text
     const a = digits(answer), b = digits(text)
     const same = a.length === b.length && a.every((x, i) => x === b[i])
     return json({ available: true, text: same && text ? text : answer, rewritten: same && !!text })

@@ -4,7 +4,7 @@ export const STATUS_FA: Record<LetterStatus, { label: string; tone: 'neutral' | 
   draft: { label: 'پیش‌نویس', tone: 'neutral' }, to_sign: { label: 'منتظر امضا', tone: 'warn' }, issued: { label: 'صادرشده', tone: 'good' }, registered: { label: 'ثبت‌شده', tone: 'good' }, void: { label: 'باطل', tone: 'bad' },
 }
 export const PURPOSE_FA = { action: 'جهت اقدام', reply: 'جهت تهیهٔ پاسخ', info: 'جهت اطلاع' } as const
-export const WORK_FA: Record<WorkItem['kind'], string> = { sign: 'منتظر امضای شما', returned: 'برای اصلاح برگشته', action: 'ارجاع: اقدام', reply: 'ارجاع: تهیهٔ پاسخ', info: 'ارجاع: اطلاع', overdue: 'مهلت پاسخ گذشته' }
+export const WORK_FA: Record<WorkItem['kind'], string> = { accord: 'توافق‌نامه برای امضای شما', sign: 'منتظر امضای شما', returned: 'برای اصلاح برگشته', action: 'ارجاع: اقدام', reply: 'ارجاع: تهیهٔ پاسخ', info: 'ارجاع: اطلاع', overdue: 'مهلت پاسخ گذشته' }
 export const HONORS = ['جناب آقای', 'سرکار خانم', 'جناب آقای مهندس', 'سرکار خانم مهندس', 'جناب آقای دکتر', 'سرکار خانم دکتر', 'مدیریت محترم', 'ریاست محترم', 'شرکت محترم', '']
 /** the letters of no project (the office, general): people of «همهٔ پروژه‌ها» only. In the database their project is empty and their files stand under the zero id. */
 export const GENERAL = 'general'

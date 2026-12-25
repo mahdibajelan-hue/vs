@@ -34,7 +34,7 @@ export function LettersPage({ projectId, inProject, onProject, openId, setOpenId
   const [shelf, setShelf] = useState<Shelf | null>((last?.shelf as Shelf | null) ?? null), [pane, setPane] = useState<'letters' | 'docs'>(last?.pane ?? 'letters')
   const inside = projectId === ALL ? null : projectId, issued = useProjectDocs(inside), found = useDocSearch(inside, q)
   const letters = useMemo(() => cs.letters.filter(isShown), [cs.letters])
-  const x: Marks = useMemo(() => ({ mine: new Set(cs.work.map((w) => w.letterId)), unread: unreadOf(letters, cs.reads, me), done: answered(letters) }), [cs.work, cs.reads, letters, me])
+  const x: Marks = useMemo(() => ({ mine: new Set(cs.work.filter((w) => w.kind !== 'accord').map((w) => w.letterId)), unread: unreadOf(letters, cs.reads, me), done: answered(letters) }), [cs.work, cs.reads, letters, me])
   const shelves = useMemo(() => (inside ? shelvesOf(letters, issued.docs, issued.days, x) : []), [inside, letters, issued, x]), sum = shelves.find((s) => s.id === shelf)
   // a search looks into every subfolder
   const here = useMemo(() => (shelf && !q.trim() ? letters.filter((l) => shelfOf(l) === shelf) : letters), [letters, shelf, q])

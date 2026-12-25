@@ -8,6 +8,7 @@
 // No provider configured, or any failure → { available:false } and the page keeps the engine's own text only.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { aiFor } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('rp-narrate')
@@ -70,7 +71,7 @@ Deno.serve(async (req) => {
     const { data: u, error } = await sb.auth.getUser()
     if (error || !u.user) return json({ error: 'unauthorized' }, 401)
     const body = (await req.json()) as { task?: string; items?: { id: string; text: string }[] }
-    const gen = provider()
+    const ai = await aiFor('reports'), gen = ai.state === 'own' ? (s: string, x: string) => ai.json('light', s, x, 0.1) : ai.state === 'none' ? provider() : null
     if (body.task === 'ping') return json({ available: !!gen })
     if (!gen) return json({ available: false })
     const items = (body.items ?? []).filter((i) => i && typeof i.id === 'string' && typeof i.text === 'string').slice(0, 40).map((i) => ({ id: i.id.slice(0, 40), text: i.text.slice(0, 600) }))

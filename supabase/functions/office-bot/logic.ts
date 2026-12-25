@@ -414,6 +414,8 @@ export function outboxText(kind: string, p: Record<string, unknown>): string {
   if (kind.startsWith('mn_')) return minutesText(kind, p)
   // a letter put before somebody (correspondence/009): its number only, the letter itself is read in the system
   if (kind === 'cor_letter') return [`${p.urgent ? '🔴 نامهٔ فوری' : '✉️ نامه'} ${p.formal ? 'به شما ابلاغ شد' : 'به شما ارجاع شد'}`, `شماره: ${faNum(String(p.no ?? ''))}`, ...(p.due ? [`مهلت: ${faDate(String(p.due))}`] : []), '', 'برای خواندن نامه وارد سامانهٔ فرین، بخش مکاتبات شوید.'].join('\n')
+  // the agreement of electronic delivery (correspondence/011)
+  if (kind === 'cor_accord') { const who = [p.name, p.org].filter(Boolean).join('، '); return p.step === 'sent' ? ['🤝 توافق‌نامه‌ای برای تأیید شما فرستاده شد', `از طرف: ${who}`, '', 'برای خواندن و تأیید آن وارد سامانهٔ فرین، بخش مکاتبات شوید.'].join('\n') : `${p.step === 'accepted' ? '✅' : 'ℹ️'} ${who} توافق‌نامهٔ ابلاغ الکترونیکی را ${({ accepted: 'پذیرفت و امضا کرد', refused: 'نپذیرفت', withdrawn: 'پس گرفت', ended: 'پایان داد' } as Record<string, string>)[String(p.step)] ?? 'به‌روز کرد'}.` }
   // the trust center's evening anchor (esign/005): kept by its readers, outside the system
   if (kind === 'esg_anchor') return ['🔏 هش روزانهٔ سوابق اعتبار اسناد فرین', `روز: ${faDate(String(p.day))} · رویداد: ${String(p.last)}`, '', String(p.head), '', 'این پیام را پاک نکنید. اگر روزی دربارهٔ دست‌خوردن سوابق تردید شد، این هش در «مرکز اعتبار اسناد» با سوابق مقایسه می‌شود.'].join('\n')
   // the trust center (esign/007): a document was revoked or replaced · someone keeps failing to verify a code

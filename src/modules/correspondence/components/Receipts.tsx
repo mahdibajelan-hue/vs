@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BadgeCheck, Check, FileCheck2, Loader2, MailCheck, Send, Stamp } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { openOnClick } from '../../../lib/openOnClick'
 import { letterCertificate } from '../../../lib/esign'
 import { sha256Hex } from '../../../lib/esign'
+import { supabase } from '../../../lib/supabaseClient'
+import type { LetterAccord } from '../lib/accord'
 import { tehranDateTime, todayTehran } from '../../../lib/today'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { Chip } from '../../finance/components/fn'
@@ -19,6 +21,8 @@ export function Receipts({ letter: l, opened: o, onChange }: { letter: CorLetter
   const [ask, setAsk] = useState<null | 'ack' | 'deliver' | 'proof'>(null), [busy, setBusy] = useState(''), [err, setErr] = useState('')
   const [who, setWho] = useState<string[]>([]), [due, setDue] = useState(''), [note, setNote] = useState('')
   const [p, setP] = useState({ way: 'secretariat', to: '', no: '', on: todayTehran() }), [file, setFile] = useState<File | null>(null)
+  const [accords, setAccords] = useState<LetterAccord[]>([])
+  useEffect(() => { let on = true; void supabase.rpc('cor_letter_accords', { p_letter: l.id }).then(({ data }) => { if (on) setAccords(Array.isArray(data) ? data as LetterAccord[] : []) }); return () => { on = false } }, [l.id, o])
   if (!o.receipts) return null
   const list = holders(o.receipts, o.referrals, (o.text.toUsers ?? []).map((id) => ({ id, name: cs.names.get(id)?.name ?? '—' })))
   const mine = o.referrals.some((r) => r.toUser === me), acked = o.receipts.some((r) => r.kind === 'ack' && r.userId === me)
@@ -45,6 +49,7 @@ export function Receipts({ letter: l, opened: o, onChange }: { letter: CorLetter
       {list.length > 0 ? <ul className="cor-hold">{list.map((h) => <li key={h.id}><span><b>{h.name}</b><small>{h.formal ? 'گیرندهٔ نامه' : 'ارجاع'}{h.title && ` · ${h.title}`}</small></span>
         <ol>{([['در کارتابل', h.delivered], [h.times > 1 ? `باز کردن (${fa(h.times)} بار)` : 'باز کردن', h.opened], ['اعلام وصول', h.ack], ['اقدام', h.done]] as [string, string | null][]).map(([t, at]) => <li key={t} className={at ? 'on' : ''}><i aria-hidden>{at && <Check size={11} />}</i><span>{t}</span><small>{at ? tehranDateTime(at) : 'هنوز نه'}</small></li>)}</ol></li>)}</ul>
         : <p className="im-helper" style={{ margin: 0 }}>این نامه در سامانه به کسی ابلاغ نشده است.</p>}
+      {accords.map((a) => <p key={a.code} className="cor-note"><Chip tone="good">توافق‌نامه</Chip> {a.name} در {tehranDateTime(a.at)} پذیرفته است که ابلاغ در این سامانه رسمی است (<bdi dir="ltr">{a.code}</bdi>).</p>)}
       {o.receipts.filter((r) => r.kind === 'proof').map((r) => <p key={r.id} className="cor-note cor-row"><span><Chip tone="good">تحویل بیرونی</Chip> {WAYS.find(([k]) => k === r.detail.way)?.[1]} · {r.detail.to}{r.detail.no && ` · شمارهٔ ${r.detail.no}`}</span>{r.detail.file && <button className="im-btn im-btn-sm" onClick={() => void cs.openFile('cor-docs', r.detail.file!)}>رسید</button>}</p>)}
       <div className="cor-row">
         {out && write && <button className="im-btn" aria-expanded={ask === 'deliver'} onClick={() => setAsk(ask === 'deliver' ? null : 'deliver')}><Send size={14} aria-hidden /> ابلاغ در سامانه</button>}

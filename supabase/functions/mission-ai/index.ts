@@ -19,6 +19,7 @@
 // auth.getUser) and no service-role key is used.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { aiFor, ears, hear } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('mission-ai')
@@ -227,7 +228,11 @@ Deno.serve(async (req) => {
 
     const body = (await req.json()) as { task?: string; payload?: Json }
     if (internal && body.task !== 'transcribe' && body.task !== 'ping') return json({ error: 'unauthorized' }, 401)
-    const provider = activeProvider()
+    const ai = await aiFor('missions'), older = ai.state === 'off' ? null : activeProvider()
+    const provider: Provider | null = ai.state !== 'own' ? older : {
+      id: 'own', configured: () => true, generateJson: (system, user, hint) => ai.json(body.task === 'compose_report' ? 'strong' : 'light', `${system}\n\n${hint}`, user),
+      transcribe: async (audio, mime, lang) => { const e = ears((n) => Deno.env.get(n)); if (e) return await hear(e, TRANSCRIBE_PROMPT(lang), audio, mime, lang); if (older) return await older.transcribe(audio, mime, lang); throw new Error('no model for speech is connected') },
+    }
     if (body.task === 'ping') return json({ available: !!provider, provider: provider?.id ?? null })
     if (!provider) return json({ available: false })
 

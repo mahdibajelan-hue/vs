@@ -11,6 +11,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { GoogleGenAI } from 'npm:@google/genai@1'
+import { aiFor, loose } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('personality-gemini-analysis')
@@ -152,8 +153,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS })
 
   try {
-    const geminiKey = Deno.env.get('GEMINI_API_KEY')
-    if (!geminiKey) return fail(500, 'تحلیل خودکار روی این سامانه فعال نیست؛ به مدیر سامانه خبر دهید.')
+    const geminiKey = Deno.env.get('GEMINI_API_KEY') ?? '', ai = await aiFor('competency')
+    if (ai.state === 'off' || (ai.state === 'none' && !geminiKey)) return fail(500, 'تحلیل خودکار روی این سامانه فعال نیست؛ به مدیر سامانه خبر دهید.')
 
     const { personalityAssessmentId } = await req.json()
     if (!personalityAssessmentId) return fail(400, 'personalityAssessmentId الزامی است.')
@@ -340,14 +341,18 @@ Deno.serve(async (req: Request) => {
     // gemini-2.5-flash was retired ("no longer available to new users") — Google's own 404 error
     // named gemini-3.6-flash as the replacement (see comp-gemini-analysis's identical note), so this
     // function starts directly on the current model rather than repeating that discovery.
-    const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.6-flash'
-    let response
+    let model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.6-flash', response: { text?: string }
+    const prompt = `داده‌های زیر مربوط به یک ارزیابی شخصیت و رفتاری واقعی است. طبق قوانین ارائه‌شده، آن را تحلیل کن:\n\n${JSON.stringify(promptPayload, null, 2)}`
     try {
-      const ai = new GoogleGenAI({ apiKey: geminiKey, ...(Deno.env.get('GEMINI_BASE_URL') ? { httpOptions: { baseUrl: Deno.env.get('GEMINI_BASE_URL') } } : {}) })
+      if (ai.state === 'own') {
+        const r = await ai.text('strong', `${SYSTEM_INSTRUCTION}\n\nThe JSON object must follow this schema exactly:\n${JSON.stringify(RESPONSE_SCHEMA)}`, prompt, { ms: 140_000 })
+        model = r.model; response = { text: JSON.stringify(loose(r.text)) }
+      } else {
+      const google = new GoogleGenAI({ apiKey: geminiKey, ...(Deno.env.get('GEMINI_BASE_URL') ? { httpOptions: { baseUrl: Deno.env.get('GEMINI_BASE_URL') } } : {}) })
       response = await withGeminiRetry(() =>
-        ai.models.generateContent({
+        google.models.generateContent({
           model,
-          contents: `داده‌های زیر مربوط به یک ارزیابی شخصیت و رفتاری واقعی است. طبق قوانین ارائه‌شده، آن را تحلیل کن:\n\n${JSON.stringify(promptPayload, null, 2)}`,
+          contents: prompt,
           config: {
             systemInstruction: SYSTEM_INSTRUCTION,
             responseMimeType: 'application/json',
@@ -355,6 +360,7 @@ Deno.serve(async (req: Request) => {
           },
         }),
       )
+      }
     } catch (geminiErr) {
       return fail(502, 'تحلیل اکنون انجام نشد؛ کمی بعد دوباره امتحان کنید.', geminiErr)
     }

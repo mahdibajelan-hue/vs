@@ -112,10 +112,11 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
     })
     y -= 16
   }
-  for (const p of [...(m.blocks ?? []), ...(m.table ? [m.table] : []), ...(m.parts ?? [])]) {
+  const write = (list: ([string, string] | Table)[]) => { for (const p of list) {
     if (!Array.isArray(p)) { table(p); continue }
     heading(p[0]); for (const l of lines(p[1], inner, f.r, 10)) { room(18); put(l, M, y - 10, inner, 10); y -= 18 } y -= 8
-  }
+  } }
+  write([...(m.blocks ?? []), ...(m.table ? [m.table] : []), ...(m.parts ?? [])])
   // ── the signatures
   if (job.signatures.length) {
     const per = m.landscape ? 4 : Math.min(3, Math.max(2, job.signatures.length)), gap = 10, bw = (inner - gap * (per - 1)) / per, bh = 118
@@ -134,6 +135,7 @@ export async function makeSealed(job: SealJob): Promise<Sealed> {
     }
     if (m.pledge && job.signatures.every((s) => s.auth === 'totp' || s.auth === 'sms')) for (const l of lines(m.pledge, inner, f.r, 7.5)) { room(14); put(l, M, y - 6, inner, 7.5, { dir: 'rtl', color: MUTED }); y -= 13 }
   }
+  if (m.after?.length) { y -= 6; write(m.after) }
 
   // ── the mark
   const n = pages.length, qr = await job.qr({ pages: n })

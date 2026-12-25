@@ -4,3 +4,6 @@
 .ai-parts li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, 1.2fr); gap: 6px 16px; align-items: center; padding: 11px 0; font-size: 13px; line-height: 1.8; } .ai-parts li + li { border-top: 1px solid rgb(127 127 127 / .16); } .ai-parts li > span { min-width: 0; overflow-wrap: anywhere; } .ai-parts small { display: block; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 .sec-loghead select { min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid rgb(127 127 127 / .3); background: var(--bg-panel-solid, transparent); color: inherit; font: inherit; font-size: 12.5px; }
 @media (max-width: 640px) { .ai-parts li { grid-template-columns: minmax(0, 1fr); gap: 3px; } .ai-try { width: 100%; justify-content: center; } }
+.ai-hosts li.is-empty { background: none; border: 1px dashed rgb(127 127 127 / .35); } .ai-hosts small.ok { color: #15803d; } .ai-hosts small.bad { color: #dc2626; }
+.ai-cmd { display: block; padding: 10px 14px; border-radius: 10px; background: rgb(127 127 127 / .1); font-size: 12.5px; overflow-x: auto; white-space: nowrap; user-select: all; }
+.ai-parts select { width: 100%; min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid rgb(127 127 127 / .3); background: var(--bg-panel-solid, transparent); color: inherit; font: inherit; font-size: 12.5px; }

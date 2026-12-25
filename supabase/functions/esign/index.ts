@@ -12,6 +12,7 @@
 //   dossier {documentId}           «پروندهٔ اختلاف»: a ZIP with the sealed papers, the evidence, the keys and a guide for an expert
 //   lab {code, version, record}    the references of the hidden layers, for the laboratory (system administrator only)
 //   cor_receipt {letterId}         «گواهی ابلاغ»: the record of a letter's delivery (correspondence/009) as a sealed PDF; its fingerprint goes into the chain
+//   cor_accord {accordId}          the agreement of electronic delivery with both signatures (correspondence/011) as a sealed PDF
 //   tick                           seals the signatures that have no seal of their own yet
 //   report {code, check, file}     the official report of a check, for whatever the asker may see (also signed out)
 //   bd_hash {freezeId}             the SHA-256 of the files of a base design freeze being prepared, read from the storage here, a
@@ -26,7 +27,7 @@ import { checkMark, fromB64, keyStream, rosetteSeed, signMark, tagBits, tagMac, 
 import { CHECK_PY, ed25519Pem, guide, pem } from './dossier.ts'
 import { GRAIN, RECORD } from './hidden.ts'
 import { keepTags } from './faText.ts'
-import { AUTH, clock, jalali, KIND, modelOf, receiptModel, reportModel } from './models.ts'
+import { accordModel, AUTH, clock, jalali, KIND, modelOf, receiptModel, reportModel } from './models.ts'
 import { type Face, isStyle, type Style } from './stampArt.ts'
 import { zip } from './zip.ts'
 import type { SealKeys } from './pades.ts'
@@ -105,12 +106,20 @@ Deno.serve(async (req) => {
     if (body.action === 'cor_receipt') {
       const id = String(body.letterId ?? ''), { data: x, error } = await asUser.rpc('cor_receipt_facts', { p_id: id })
       if (error) return json({ error: /not_allowed/.test(error.message) ? 'not_allowed' : 'not_found' }, 403)
-      const [{ data: chain, error: ce }, { data: me }] = await Promise.all([db.rpc('esg_chain_check', { p_from: Number(x.first ?? 0) }), db.from('profiles').select('full_name').eq('id', u.user.id).maybeSingle()])
+      const [{ data: chain, error: ce }, { data: me }] = await Promise.all([db.rpc('esg_chain_check', { p_from: Number(x.first ?? 0) }), db.from('profiles').select('full_name').eq('id', u.user.id).maybeSingle()]), { data: accords } = await asUser.rpc('cor_letter_accords', { p_letter: id })
       if (ce) throw new Error('chain_check_failed') // a certificate that could not look at the chain is not given
       const at = new Date(), { makeSealed } = await import('./sealedPdf.ts')
-      const out = await makeSealed({ model: receiptModel(x, chain, at, me?.full_name || '—'), code: x.letter.code, version: 1, check: '', hash: x.letter.print, at, signatures: [], secret: new Uint8Array(32).fill(1), pdf: pdfKeys, plain: `${x.letter.dir === 'in' ? 'گواهی دریافت' : 'گواهی ابلاغ'} نامهٔ ${x.letter.no}`, qr: () => Promise.resolve('') })
+      const out = await makeSealed({ model: receiptModel({ ...x, accords }, chain, at, me?.full_name || '—'), code: x.letter.code, version: 1, check: '', hash: x.letter.print, at, signatures: [], secret: new Uint8Array(32).fill(1), pdf: pdfKeys, plain: `${x.letter.dir === 'in' ? 'گواهی دریافت' : 'گواهی ابلاغ'} نامهٔ ${x.letter.no}`, qr: () => Promise.resolve('') })
       const { error: ne } = await db.rpc('cor_certified', { p_id: id, p_user: u.user.id, p_sha: await sha256Hex(out.bytes) })
       if (ne) throw new Error('not_recorded')
+      return new Response(out.bytes as BodyInit, { headers: { ...CORS, 'Content-Type': 'application/pdf' } })
+    }
+    if (body.action === 'cor_accord') {
+      const id = String(body.accordId ?? ''), { data: x, error } = await asUser.rpc('cor_accord_facts', { p_id: id }); if (error) return json({ error: 'not_found' }, 403)
+      const { data: chain, error: ce } = await db.rpc('esg_chain_check', { p_from: Number(x.first ?? 0) }); if (ce) throw new Error('chain_check_failed')
+      const at = new Date(), { makeSealed } = await import('./sealedPdf.ts'), m = accordModel(x, chain, at)
+      const out = await makeSealed({ model: m.model, code: x.accord.code, version: 1, check: '', hash: x.print, at, signatures: m.signatures, secret: new Uint8Array(32).fill(1), pdf: pdfKeys, plain: `${x.accord.title} · ${x.accord.code}`, qr: () => Promise.resolve('') })
+      const { error: ne } = await db.rpc('cor_accord_certified', { p_id: id, p_user: u.user.id, p_sha: await sha256Hex(out.bytes) }); if (ne) throw new Error('not_recorded')
       return new Response(out.bytes as BodyInit, { headers: { ...CORS, 'Content-Type': 'application/pdf' } })
     }
     if (body.action === 'seal_key') return json({ public_key: k?.publicKey ?? null })

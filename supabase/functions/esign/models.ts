@@ -9,6 +9,7 @@ export interface Model {
   summary: [string, string, string, ('sum' | 'key')?][]; blocks?: [string, string][]
   table?: Table; reason: string
   /** longer papers: texts [heading, body] and tables in their order */ parts?: ([string, string] | Table)[]
+  /** texts and tables that come after the signatures */ after?: ([string, string] | Table)[]
   /** a line under the signatures that were given with a one-time code */ pledge?: string
   /** a certificate: its own first page (certPage.ts) */ cover?: import('./certPage.ts').Cover
 }
@@ -156,7 +157,7 @@ export const device = (ua: unknown): string => { const u = String(ua ?? ''); ret
 /** «گواهی ابلاغ نامه»: what the system recorded of one letter's delivery, and what it did not (correspondence/009, cor_receipt_facts) */
 export function receiptModel(x: J, chain: J, at: Date, who: string): Model {
   const l = x.letter, rs = (x.receipts ?? []) as J[], when = (s: string) => `${jalali(s)} ${clock(s)}`, inn = l.dir === 'in'
-  const act: Record<string, (r: J) => string> = { issued: () => 'امضا و صدور نامه', registered: () => 'ثبت نامهٔ وارده', delivered: (r) => (r.detail?.formal ? 'قرار گرفتن در کارتابل گیرنده' : 'ارجاع به کارتابل'), opened: () => 'باز کردن نامه', file: (r) => `باز کردن فایل: ${r.detail?.name ?? ''}`, ack: (r) => `اعلام وصول با ${AUTH[r.detail?.method] ?? 'رمز یک‌بارمصرف'}`, proof: (r) => `تحویل بیرونی (${WAY[r.detail?.way] ?? ''})` }
+  const act: Record<string, (r: J) => string> = { issued: () => 'امضا و صدور نامه', registered: () => 'ثبت نامهٔ وارده', delivered: (r) => (r.detail?.formal ? 'قرار گرفتن در کارتابل گیرنده' : 'ارجاع به کارتابل'), opened: () => 'باز کردن نامه', file: (r) => `باز کردن فایل: ${r.detail?.name ?? ''}`, answer: () => 'ثبت پاسخ گیرنده', ack: (r) => `اعلام وصول با ${AUTH[r.detail?.method] ?? 'رمز یک‌بارمصرف'}`, proof: (r) => `تحویل بیرونی (${WAY[r.detail?.way] ?? ''})` }
   // for each person: served, opened, acknowledged, answered
   const people = [...new Set(rs.filter((r) => r.kind === 'delivered').map((r) => r.name))].map((name) => {
     const of = (k: string) => rs.filter((r) => r.kind === k && r.name === name), first = (k: string) => { const r = of(k)[0]; return r ? when(r.at) : '—' }, n = of('opened').length
@@ -164,18 +165,38 @@ export function receiptModel(x: J, chain: J, at: Date, who: string): Model {
     return { cells: [name + (of('delivered')[0].title ? `، ${of('delivered')[0].title}` : ''), first('delivered'), n ? `${first('opened')}${n > 1 ? `، ${fa(n)} بار` : ''}` : 'باز نشده', first('ack'), d ? when(d.done_at) : 'ثبت نشده'] }
   })
   const proofs = rs.filter((r) => r.kind === 'proof').map((r): [string, string] => ['تحویل بیرون از سامانه', `${WAY[r.detail.way] ?? ''} · تحویل‌گیرنده: ${r.detail.to}${r.detail.no ? ` · شماره: ${fa(r.detail.no)}` : ''} · تاریخ: ${jalali(r.detail.on)}\nاین ردیف را ${r.name} در ${when(r.at)} ثبت کرده است.${r.detail.sha ? `\nSHA-256: ${r.detail.sha}` : ''}`])
+  const answers = rs.filter((r) => r.kind === 'answer').map((r): [string, string] => ['پاسخ ثبت‌شده در سامانه', `${r.name}، ${when(r.at)}:\n${r.detail.text ?? ''}`]), accords = (x.accords ?? []) as J[]
   const bad = rs.filter((r) => !r.intact).length, moved = rs.some((r) => r.print !== l.print), ack = rs.find((r) => r.kind === 'ack')
   return { title: inn ? 'گواهی دریافت و گردش نامه' : 'گواهی ابلاغ نامه', project: l.subject, landscape: false, reason: 'گواهی ابلاغ نامه', meta: [['تاریخ گواهی', jalali(at.toISOString())], ['ساعت', clock(at.toISOString())]],
     facts: [`شمارهٔ نامه: ${fa(l.no)}`, `تاریخ نامه: ${jalali(l.date)}`, ...(l.project ? [`پروژه: ${l.project}`] : []), `درخواست‌کننده: ${who}`],
     summary: [['فرستنده', '', l.from || '—'], ...(inn ? [] : [['گیرنده', '', l.to || '—'] as [string, string, string]]), ...(l.their_no ? [['شمارهٔ نامهٔ فرستنده', '', fa(l.their_no)] as [string, string, string]] : []), ...(l.reply_by ? [['مهلت پاسخ', '', jalali(l.reply_by)] as [string, string, string]] : []),
-      ['پاسخ ثبت‌شده', '', (x.replies ?? []).length ? x.replies.map((r: J) => `${fa(r.no)} (${jalali(r.date)})`).join('، ') : 'تا این لحظه پاسخی ثبت نشده است'], ...(l.status === 'void' ? [['وضعیت نامه', '', `باطل: ${l.void ?? ''}`, 'key'] as [string, string, string, 'key']] : [])],
+      ['پاسخ ثبت‌شده', '', (x.replies ?? []).length ? x.replies.map((r: J) => `${fa(r.no)} (${jalali(r.date)})`).join('، ') : answers.length ? 'در همین گواهی آمده است' : 'تا این لحظه پاسخی ثبت نشده است'], ...(l.status === 'void' ? [['وضعیت نامه', '', `باطل: ${l.void ?? ''}`, 'key'] as [string, string, string, 'key']] : [])],
     parts: [
       ...(people.length ? [{ title: 'خلاصه به تفکیک شخص', cols: [{ t: 'شخص', w: 28 }, { t: 'در کارتابل', w: 18 }, { t: 'نخستین باز شدن', w: 22 }, { t: 'اعلام وصول', w: 16 }, { t: 'نتیجهٔ اقدام', w: 16 }], rows: people }] : []),
-      ...proofs,
+      ...(accords.length ? [['توافق پیشین دربارهٔ ابلاغ الکترونیکی', accords.map((a) => `${a.name}${a.org ? `، ${a.org}` : ''} در ${when(a.at)} با رمز یک‌بارمصرف خود پذیرفته است که قرار گرفتن نامه در کارتابل او در سامانهٔ فرین، ابلاغ رسمی است. شناسهٔ توافق‌نامه: ${keepTags(a.code)}`).join('\n')] as [string, string]] : []),
+      ...proofs, ...answers,
       ...(ack?.detail?.statement ? [['متن اعلام وصول', String(ack.detail.statement) + (ack.detail.note ? `\nتوضیح گیرنده: ${ack.detail.note}` : '')] as [string, string]] : []),
       { title: 'رویدادها به ترتیب زمان', cols: [{ t: 'رویداد', w: 28 }, { t: 'شخص', w: 20 }, { t: 'زمان', w: 17 }, { t: 'نشانی و دستگاه', w: 21, ltr: true }, { t: 'شمارهٔ رویداد', w: 14 }], rows: rs.map((r) => ({ cells: [(act[r.kind]?.(r) ?? r.kind) + (r.intact ? '' : ' (دستکاری‌شده)'), r.name || '—', when(r.at), r.kind === 'delivered' ? '' : [r.ip, device(r.ua)].filter(Boolean).join(' '), fa(r.event)] })) },
       ...((x.told ?? []).length ? [['خبر در پیام‌رسان بله', x.told.map((t: J) => `${t.name}: ${when(t.at)}`).join('\n')] as [string, string]] : []),
       ['اعتبار این سابقه', `${bad || chain?.ok === false ? 'هشدار: زنجیرهٔ رویدادها سالم نیست؛ به این سابقه استناد نکنید.' : 'زنجیرهٔ رویدادها از این نامه تا امروز بررسی شد و سالم است: هیچ رویدادی حذف، جابه‌جا یا بازنویسی نشده است.'}\n${x.anchor ? `اثر انگشت زنجیره در ${when(x.anchor.at)} بیرون از سامانه نیز نگهداری شده است: ${x.anchor.head}` : 'اثر انگشت بیرونی زنجیره شب همان روز ثبت می‌شود؛ گواهی فردا آن را نیز نشان می‌دهد.'}${moved ? '\nمشخصات یا فایل نامه پس از برخی از این رویدادها در سامانه تغییر کرده است.' : ''}\nاثر انگشت نامه: ${l.print}${l.file_sha ? `\nاثر انگشت فایل نامه: ${l.file_sha}` : ''}`],
       ['حدود این گواهی', 'این گواهی آنچه را سامانهٔ فرین با ساعت سرور ثبت کرده است نشان می‌دهد: قرار گرفتن نامه در کارتابل شخص، باز شدن آن با حساب کاربری او و اعلام وصول با رمز یک‌بارمصرف خود او. باز شدن نامه یا اعلام وصول به معنی پذیرش مفاد آن نیست.'],
     ] }
+}
+
+/** «توافق‌نامهٔ ابلاغ الکترونیکی»: the text both parties signed, their signatures, and the record of each step (correspondence/011, cor_accord_facts) */
+export function accordModel(x: J, chain: J, at: Date): { model: Model; signatures: { role: string; name: string; position: string; at: string; auth: string; seal: string; image: string | null }[] } {
+  const a = x.accord, ev = (x.events ?? []) as J[], when = (s: string) => `${jalali(s)} ${clock(s)}`, hash = (k: string) => String(ev.find((e) => e.kind === k)?.hash ?? ''), signed = a.status === 'accepted' || a.status === 'ended', bad = ev.some((e) => !e.intact) || chain?.ok === false
+  const STEP: Record<string, string> = { sent: 'امضا و ارسال طرف اول', opened: 'باز کردن متن', accepted: 'پذیرش و امضای طرف دوم', refused: 'نپذیرفتن', withdrawn: 'پس گرفتن', ended: 'پایان دادن' }, person = (n: string, t: string, o: string) => [n, t, o].filter(Boolean).join('، ')
+  return {
+    signatures: [{ role: `طرف اول: ${a.sender_org}`, name: [a.sender_name, a.sender_title].filter(Boolean).join('، '), position: a.sender_title, at: a.sent_at, auth: a.sent_method, seal: hash('sent'), image: a.sender_sign }, ...(signed ? [{ role: `طرف دوم${a.party_org ? `: ${a.party_org}` : ''}`, name: [a.party_name, a.party_title].filter(Boolean).join('، '), position: a.party_title, at: a.answered_at, auth: a.answer_method, seal: hash('accepted'), image: a.party_sign }] : [])],
+    model: { title: a.title, project: x.project ? `نامه‌های پروژهٔ «${x.project}»` : 'نامه‌های همهٔ پروژه‌های میان دو طرف', landscape: false, reason: 'توافق‌نامهٔ ابلاغ الکترونیکی', meta: [['تاریخ', jalali(signed ? a.answered_at : a.sent_at)], ['شناسه', keepTags(a.code)]],
+      facts: [`طرف اول: ${person(a.sender_org, a.sender_name, a.sender_title)}`, `طرف دوم: ${person(a.party_org, a.party_name, a.party_title)}`, ...(a.status === 'accepted' ? [] : [`وضعیت: ${({ waiting: 'هنوز از سوی طرف دوم امضا نشده است', refused: 'پذیرفته نشد', withdrawn: 'پس گرفته شد', ended: `از ${jalali(a.ended_at)} پایان یافته است` } as Record<string, string>)[a.status]}`])], summary: [],
+      parts: [['متن توافق‌نامه', a.body]],
+      after: [
+        ...(signed ? [['اعلام طرف دوم هنگام امضا', 'متن این توافق‌نامه را خواندم و آن را می‌پذیرم. می‌دانم که از این پس باید به نامه‌هایی که در این سامانه به من می‌رسد، در مهلت خود پاسخ بدهم.'] as [string, string]] : []),
+        { title: 'سابقهٔ امضا', cols: [{ t: 'رویداد', w: 26 }, { t: 'شخص', w: 20 }, { t: 'زمان', w: 18 }, { t: 'نشانی و دستگاه', w: 22, ltr: true }, { t: 'شمارهٔ رویداد', w: 14 }], rows: ev.map((e) => ({ cells: [(STEP[e.kind] ?? e.kind) + (e.method ? ` با ${AUTH[e.method] ?? 'رمز یک‌بارمصرف'}` : '') + (e.intact ? '' : ' (دستکاری‌شده)'), e.name || '—', when(e.at), [e.ip, device(e.ua)].filter(Boolean).join(' '), fa(e.event)] })) },
+        ...(a.end_reason ? [[a.status === 'ended' ? 'علت پایان' : 'علت پس گرفتن', a.end_reason] as [string, string]] : []),
+        ['اعتبار این سند', `${bad ? 'هشدار: متن یا زنجیرهٔ رویدادها سالم نیست؛ به این سند استناد نکنید.' : 'متن و زنجیرهٔ رویدادها بررسی شد و سالم است: از زمان امضا هیچ واژه‌ای تغییر نکرده است.'}${x.anchor ? `\nاثر انگشت زنجیره در ${when(x.anchor.at)} بیرون از سامانه نیز نگهداری شده است: ${x.anchor.head}` : ''}\nاثر انگشت متن: ${x.print}\nتاریخ ساخت این فایل: ${when(at.toISOString())}`],
+      ] },
+  }
 }
