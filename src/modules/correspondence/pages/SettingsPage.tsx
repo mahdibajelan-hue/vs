@@ -23,7 +23,7 @@ export function SettingsPage({ projectId }: { projectId: string }) {
       <Section title="افراد مجاز" hint={projectId === ALL ? 'این افراد به مکاتبات همهٔ پروژه‌ها دسترسی دارند. برای افراد یک پروژه، آن را از بالای صفحه انتخاب کنید.' : 'فقط این افراد نامه‌های پروژه را می‌بینند. دیگران تنها نامه‌ای را می‌بینند که به آن‌ها ارجاع شود.'} action={<button className="im-btn im-btn-primary im-btn-sm" onClick={() => setPerson('new')}><Plus size={13} /> افزودن شخص</button>}>
         {!people.length ? <p className="im-helper">هنوز کسی تعیین نشده است. دست‌کم یک امضاکننده لازم است.</p> : <ul className="cor-people">{people.map((p) => <li key={p.id}>
           <span><b>{cs.names.get(p.userId)?.name ?? '—'}</b><small>{p.signTitle || cs.names.get(p.userId)?.title}</small></span>
-          <span className="cor-chips"><Chip>مشاهده</Chip>{(p.canWrite || p.canSign || p.canManage) && <Chip tone="good">نوشتن و ثبت</Chip>}{p.canSign && <Chip tone="good">امضا</Chip>}{p.canManage && <Chip tone="warn">مدیریت</Chip>}{p.seesSecret && <Chip tone="bad">محرمانه</Chip>}{p.projectId === null && <Chip>همهٔ پروژه‌ها</Chip>}</span>
+          <span className="cor-chips"><Chip>مشاهده</Chip>{(p.canWrite || p.canSign || p.canManage) && <Chip tone="good">نوشتن و ثبت</Chip>}{p.canSign && <Chip tone="good">امضا</Chip>}{p.canManage && <Chip tone="warn">مدیریت</Chip>}{p.seesSecret && <Chip tone="bad">محرمانه</Chip>}{p.needsAccord === true && <Chip>با امضای توافق‌نامه</Chip>}{p.needsAccord === false && <Chip>بدون توافق‌نامه</Chip>}{p.projectId === null && <Chip>همهٔ پروژه‌ها</Chip>}</span>
           {!locked(p) && <span className="cor-row"><button className="im-btn im-btn-ghost im-btn-sm" aria-label="ویرایش" onClick={() => setPerson(p)}><Pencil size={13} /></button><button className="im-btn im-btn-ghost im-btn-sm" aria-label="حذف" onClick={() => { if (window.confirm('دسترسی این شخص به مکاتبات برداشته شود؟')) void cs.removePerson(p.id) }}><Trash2 size={13} /></button></span>}
         </li>)}</ul>}
       </Section>}
@@ -66,7 +66,7 @@ function PersonForm({ projectId, person, admin, onClose }: { projectId: string; 
   const every = useMemo(() => [...cs.names].map(([id, n]) => ({ id, ...n })).sort((a, b) => a.name.localeCompare(b.name, 'fa')), [cs.names])
   const [all, setAll] = useState(person ? person.projectId === null : projectId === ALL)
   const [who, setWho] = useState<string[]>(person ? [person.userId] : [])
-  const [p, setP] = useState(person ?? { canWrite: false, canSign: false, canManage: false, seesSecret: false, signTitle: '' }), [busy, setBusy] = useState(false)
+  const [p, setP] = useState<Omit<CorPerson, 'id' | 'projectId' | 'userId'>>(person ?? { canWrite: false, canSign: false, canManage: false, seesSecret: false, signTitle: '', needsAccord: null }), [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
     const ok = await cs.savePerson(all ? null : projectId, who[0], p)
@@ -88,6 +88,7 @@ function PersonForm({ projectId, person, admin, onClose }: { projectId: string; 
         {admin && projectId !== ALL && <label><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /><span><b>همهٔ پروژه‌ها</b><small>این دسترسی در همهٔ پروژه‌ها برقرار باشد</small></span></label>}
       </div>
       {p.canSign && <div className="im-field"><label htmlFor="cp-t">سمت زیر امضا</label><input id="cp-t" value={p.signTitle} placeholder={cs.names.get(who[0])?.title || 'مثلاً مجری طرح'} onChange={(e) => setP({ ...p, signTitle: e.target.value })} /></div>}
+      {!all && projectId !== ALL && <div className="im-field"><label htmlFor="cp-a">امضای توافق‌نامه پیش از ورود</label><select id="cp-a" value={p.needsAccord === null ? '' : p.needsAccord ? 'yes' : 'no'} onChange={(e) => setP({ ...p, needsAccord: e.target.value === '' ? null : e.target.value === 'yes' })}><option value="">خودکار (مدیر پروژهٔ پیمانکار و مشاور)</option><option value="yes">لازم است</option>{admin && <option value="no">لازم نیست</option>}</select></div>}
       <div className="fn-form-foot"><button className="im-btn im-btn-ghost" onClick={onClose}>انصراف</button><button className="im-btn im-btn-primary" disabled={busy || !who.length} onClick={() => void save()}>ذخیره</button></div>
     </div></div></ModalPortal>
   )

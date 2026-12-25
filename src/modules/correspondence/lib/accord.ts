@@ -1,6 +1,9 @@
 export type AccordStatus = 'waiting' | 'accepted' | 'refused' | 'withdrawn' | 'ended'
-export interface AccordRow { id: string; code: string; project_id: string | null; title: string; status: AccordStatus; sender_name: string; sender_org: string; party: string; party_name: string; party_title: string; party_org: string; sent_at: string; opened_at: string | null; answered_at: string | null; ended_at: string | null; mine: boolean; keeps: boolean }
+export interface AccordRow { id: string; code: string; project_id: string | null; title: string; status: AccordStatus; /** signed by the other party alone (013) */ single?: boolean; sender_name: string; sender_org: string; party: string; party_name: string; party_title: string; party_org: string; sent_at: string; opened_at: string | null; answered_at: string | null; ended_at: string | null; mine: boolean; keeps: boolean }
 export interface Accord extends AccordRow { body: string; project: string | null; sender_title: string; sender_sign: string | null; party_sign: string | null; sent_method: string; answer_method: string | null; note: string; end_reason: string }
+/** what the person who has just come in has to sign before the letters of a project open to him */
+export interface Due { id: string; status: 'waiting' | 'refused'; project_id: string; project: string; answered_at: string | null }
+export interface AccordText { active: boolean; title: string; body: string; org: string; owner_title: string; owner_name?: string; updated_at?: string }
 /** the agreement a letter's delivery rests on */
 export interface LetterAccord { user: string; name: string; code: string; at: string }
 
@@ -8,18 +11,18 @@ export const ACCORD_FA: Record<AccordStatus, { label: string; tone: 'good' | 'wa
 export const scopeText = (project: string | null | undefined): string => (project ? `نامه‌های پروژهٔ «${project}»` : 'نامه‌های همهٔ پروژه‌های میان دو طرف')
 
 export const ACCORD_TITLE = 'توافق‌نامهٔ ابلاغ و مکاتبهٔ الکترونیکی'
-/** the text offered to the sender, who may change it; what is signed is kept word for word on the server */
-export const ACCORD_BODY = `دو طرفی که نام و مشخصات آن‌ها در بالا آمده است، دربارهٔ مکاتبات رسمی خود در سامانهٔ فرین به شرح زیر توافق می‌کنند:
-۱. نشانی رسمی: کارتابل هر طرف در سامانهٔ فرین، نشانی رسمی او برای دریافت نامه، ابلاغ، اخطار و ترانسمیتال است. نامه‌ای که از این راه و با امضای الکترونیکی سامانه فرستاده شود، میان دو طرف نامهٔ رسمی و کتبی به شمار می‌رود.
-۲. زمان ابلاغ: نامه زمانی ابلاغ‌شده است که گیرنده آن را در سامانه باز کند یا وصول آن را اعلام کند؛ و در هر حال، حداکثر با پایان سومین روز کاری پس از قرار گرفتن نامه در کارتابل او.
-۳. پاسخ: گیرنده پاسخ نامه‌ای را که مهلت پاسخ دارد، در همان مهلت و از طریق همین سامانه ثبت می‌کند. پاسخی که از راه دیگری فرستاده شود، در سامانه نیز ثبت می‌شود.
-۴. اعتبار سوابق: سوابق سامانه، شامل زمان قرار گرفتن نامه در کارتابل، باز شدن، اعلام وصول و پاسخ، میان دو طرف معتبر و قابل استناد است، مگر آنکه خلاف آن ثابت شود.
-۵. حفظ حقوق: باز کردن نامه یا اعلام وصول آن، به معنی پذیرش مفاد نامه نیست و حق پاسخ و اعتراض هر طرف محفوظ است.
-۶. حساب کاربری: هر طرف مسئول نگهداری گذرواژه و رمز یک‌بارمصرف خود است و کاری که با حساب او انجام شود، کار خود او شمرده می‌شود. تغییر نماینده یا از دست رفتن دسترسی، بی‌درنگ و کتبی اعلام می‌شود.
+/** the text offered to the administrator, who may change it; what is signed is kept word for word on the server */
+export const ACCORD_BODY = `اینجانب، که نام، سمت و شرکتم در بالا آمده است، به نمایندگی از آن شرکت می‌پذیرم که مکاتبات رسمی این پروژه با کارفرما در سامانهٔ فرین به شرح زیر انجام شود:
+۱. نشانی رسمی: کارتابل من در سامانهٔ فرین، نشانی رسمی شرکت برای دریافت نامه، ابلاغ، اخطار و ترانسمیتال این پروژه است. نامه‌ای که با امضای الکترونیکی سامانه به آن برسد، نامهٔ رسمی و کتبی به شمار می‌رود.
+۲. زمان ابلاغ: نامه زمانی ابلاغ‌شده است که آن را در سامانه باز کنم یا وصول آن را اعلام کنم؛ و در هر حال، حداکثر با پایان سومین روز کاری پس از قرار گرفتن نامه در کارتابل من.
+۳. پاسخ: پاسخ نامه‌ای را که مهلت پاسخ دارد، در همان مهلت و از طریق همین سامانه ثبت می‌کنم. پاسخی که از راه دیگری فرستاده شود، در سامانه نیز ثبت می‌شود.
+۴. اعتبار سوابق: سوابق سامانه، شامل زمان قرار گرفتن نامه در کارتابل، باز شدن، اعلام وصول و پاسخ، معتبر و قابل استناد است، مگر آنکه خلاف آن ثابت شود.
+۵. حفظ حقوق: باز کردن نامه یا اعلام وصول آن، به معنی پذیرش مفاد نامه نیست و حق پاسخ و اعتراض شرکت محفوظ است.
+۶. حساب کاربری: مسئول نگهداری گذرواژه و رمز یک‌بارمصرف خود هستم و کاری که با حساب من انجام شود، کار خود من شمرده می‌شود. تغییر نماینده یا از دست رفتن دسترسی را بی‌درنگ و کتبی اعلام می‌کنم.
 ۷. اختلال: اگر سامانه در دسترس نباشد، نامه از راه‌های دیگر پیش‌بینی‌شده در قرارداد فرستاده می‌شود و زمان اختلال در مهلت‌ها حساب نمی‌شود.
-۸. نسبت با قرارداد: این توافق‌نامه مکمل قرارداد میان دو طرف است. اگر قرارداد برای سندی روش ابلاغ ویژه‌ای تعیین کرده باشد، همان روش مقدم است.
-۹. مدت: این توافق‌نامه از زمان امضای طرف دوم معتبر است و تا پایان قرارداد، یا تا اعلام کتبی پایان آن از سوی یکی از دو طرف، ادامه دارد. پایان آن اثری بر نامه‌های پیش از آن ندارد.
-هر امضاکننده اعلام می‌کند که اختیار پذیرش این توافق‌نامه را از طرف شخص یا شرکتی که نام آن در بالا آمده است دارد.`
+۸. نسبت با قرارداد: این توافق‌نامه مکمل قرارداد است. اگر قرارداد برای سندی روش ابلاغ ویژه‌ای تعیین کرده باشد، همان روش مقدم است.
+۹. مدت: این توافق‌نامه از زمان امضای من معتبر است و تا پایان قرارداد یا اعلام کتبی پایان آن ادامه دارد. پایان آن اثری بر نامه‌های پیشین ندارد و با آن، دسترسی من به مکاتبات این پروژه بسته می‌شود.
+اختیار پذیرش این توافق‌نامه را از طرف شرکتی که نام آن در بالا آمده است دارم.`
 
 /** what the other party declares with his code; the server writes the same words into the record (011_accords.sql) */
 export const ACCEPT = 'متن این توافق‌نامه را خواندم و آن را می‌پذیرم. می‌دانم که از این پس باید به نامه‌هایی که در این سامانه به من می‌رسد، در مهلت خود پاسخ بدهم.'
@@ -33,7 +36,7 @@ export function clauses(body: string): { no: string; head: string; text: string 
 }
 const MSG: Record<string, string> = {
   step_up_required: 'برای امضا، رمز یک‌بارمصرف لازم است؛ دوباره بزنید و رمز را وارد کنید.', step_up_cancelled: 'امضا انجام نشد؛ مرحلهٔ رمز لغو شد.', sign_suspended: 'امضای الکترونیکی شما تعلیق یا ابطال شده است؛ به مدیر سامانه خبر دهید.',
-  accord_incomplete: 'عنوان، نام شرکت فرستنده، متن (دست‌کم ۱۰۰ نویسه) و گیرنده را کامل کنید.', accord_exists: 'با یکی از این افراد برای همین محدوده توافق‌نامه‌ای در جریان یا پذیرفته‌شده هست؛ او را از انتخاب بردارید.', accord_answered: 'وضعیت این توافق‌نامه پیش‌تر مشخص شده است؛ صفحه را تازه کنید.',
-  accord_unread: 'نخست متن توافق‌نامه را باز کنید و بخوانید.', reason_required: 'نوشتن علت لازم است.', person_not_in_project: 'یکی از این افراد به این پروژه دسترسی ندارد، یا خود شما انتخاب شده‌اید.', not_allowed: 'فرستادن توافق‌نامه فقط برای امضاکنندهٔ مجاز یا مدیر مکاتبات این محدوده باز است.', not_found: 'توافق‌نامه پیدا نشد یا به آن دسترسی ندارید.',
+  accord_incomplete: 'عنوان، نام شرکت کارفرما و متن (دست‌کم ۱۰۰ نویسه) را کامل کنید.', accord_exists: 'با یکی از این افراد برای همین محدوده توافق‌نامه‌ای در جریان یا پذیرفته‌شده هست؛ او را از انتخاب بردارید.', accord_answered: 'وضعیت این توافق‌نامه پیش‌تر مشخص شده است؛ صفحه را تازه کنید.',
+  accord_unread: 'نخست متن توافق‌نامه را باز کنید و بخوانید.', reason_required: 'نوشتن علت لازم است.', person_not_in_project: 'یکی از این افراد به این پروژه دسترسی ندارد، یا خود شما انتخاب شده‌اید.', not_allowed: 'این کار فقط با مدیر سامانه است.', not_found: 'توافق‌نامه پیدا نشد یا به آن دسترسی ندارید.',
 }
 export const explainAccord = (m: string): string => MSG[Object.keys(MSG).find((k) => new RegExp(`\\b${k}\\b`).test(m)) ?? ''] ?? 'انجام نشد؛ کمی بعد دوباره امتحان کنید.'

@@ -24,7 +24,7 @@ export type LetterDraft = Pick<CorLetter, 'dir' | 'letterDate' | 'toHonor' | 'to
 export interface Receipt { id: number; kind: 'issued' | 'registered' | 'delivered' | 'opened' | 'file' | 'ack' | 'proof' | 'answer'; userId: string | null; name: string; title: string; at: string; eventId: number; detail: { formal?: boolean; due?: string; method?: string; note?: string; name?: string; way?: string; to?: string; no?: string; on?: string; file?: string; text?: string } }
 export interface CorReferral { formal?: boolean;  id: string; letterId: string; fromUser: string | null; toUser: string; purpose: RefPurpose; note: string; due: string | null; seenAt: string | null; doneAt: string | null; answer: string; createdAt: string }
 export interface CorEvent { id: number; at: string; byUser: string | null; step: string; note: string }
-export interface CorPerson { id: string; projectId: string | null; userId: string; canWrite: boolean; canSign: boolean; canManage: boolean; seesSecret: boolean; signTitle: string }
+export interface CorPerson { id: string; projectId: string | null; userId: string; canWrite: boolean; canSign: boolean; canManage: boolean; seesSecret: boolean; signTitle: string; /** has to sign the agreement first; null: by his position */ needsAccord: boolean | null }
 export interface CorSettings { pattern: string; digits: number; outMark: string; inMark: string }
 
 /** the look of a letter's paper */
@@ -41,4 +41,4 @@ export interface Look { fontSize?: number; lead?: number; /** the line at the to
 export interface Slogan { id: string; text: string; from: string; to: string }
 export interface CorTemplate { id: string; name: string; isDefault: boolean; layout: Layout; preset: { subject: string; body: string; cc: string } }
 
-export interface WorkItem { kind: 'accord' | 'sign' | 'returned' | RefPurpose | 'overdue'; letterId: string; refId: string | null; due: string | null; since: string; note: string; by: string; no: string; subject: string; urgent: boolean; secret: boolean; dir: LetterDir; projectId: string; project: string; party: string }
+export interface WorkItem { kind: 'accord' | 'accord_in' | 'sign' | 'returned' | RefPurpose | 'overdue'; letterId: string; refId: string | null; due: string | null; since: string; note: string; by: string; no: string; subject: string; urgent: boolean; secret: boolean; dir: LetterDir; projectId: string; project: string; party: string }

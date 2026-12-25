@@ -14,6 +14,7 @@ import { ALL, useCorStore } from './store/useCorStore'
 import { GENERAL, GENERAL_FA } from './lib/model'
 import { supabase } from '../../lib/supabaseClient'
 import type { AccordRow } from './lib/accord'
+import { AccordGate } from './components/AccordGate'
 import { AccordsPage } from './pages/AccordsPage'
 import { LettersPage } from './pages/LettersPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -23,15 +24,18 @@ type Tab = 'letters' | 'accords' | 'settings'
 export function CorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
   const projects = useMasterDataStore((s) => s.projects), mdLoaded = useMasterDataStore((s) => s.loaded), fetchMd = useMasterDataStore((s) => s.fetchAll)
   const context = useProjectContextStore((s) => s.projectId)
-  const { loaded, error, load, refreshWork, can } = useCorStore()
+  const { loaded, error, load, refreshWork, can, due, readDue } = useCorStore()
   useCorStore((s) => s.people)
   const [tab, setTab] = useRemembered<Tab>('tab', 'letters', (v) => v === 'letters' || v === 'accords' || v === 'settings', 'tab')
   const [chosen, setChosen] = useRemembered<string | null>('projectId', null, (v) => v === null || typeof v === 'string', 'p')
   const [openId, setOpenId] = useState<string | null>(null), [accordId, setAccordId] = useState<string | null>(null), [accords, setAccords] = useState<AccordRow[] | null>(null)
   const pending = useDeepLinkStore((s) => s.pending)
   useEffect(() => { if (!mdLoaded) fetchMd() }, [mdLoaded, fetchMd])
-  useEffect(() => { if (pending?.module !== 'correspondence') return; const accord = useCorStore.getState().work.some((w) => w.kind === 'accord' && w.letterId === pending.recordId); setTab(accord ? 'accords' : 'letters'); (accord ? setAccordId : setOpenId)(pending.recordId); useDeepLinkStore.getState().clear() }, [pending, setTab])
+  useEffect(() => { if (pending?.module !== 'correspondence') return; const accord = useCorStore.getState().work.some((w) => w.kind.startsWith('accord') && w.letterId === pending.recordId); setTab(accord ? 'accords' : 'letters'); (accord ? setAccordId : setOpenId)(useCorStore.getState().work.some((w) => w.kind === 'accord' && w.projectId === pending.recordId) ? null : pending.recordId); useDeepLinkStore.getState().clear() }, [pending, setTab])
   const projectId = context ?? (chosen && (projects.some((p) => p.id === chosen) || (chosen === GENERAL && can(GENERAL, 'view'))) ? chosen : ALL)
+  // the agreement comes first: what has to be signed is asked before the letters are shown
+  const [asked1, setAsked1] = useState(false), [later, setLater] = useState(false)
+  useEffect(() => { void readDue().finally(() => setAsked1(true)) }, [readDue])
   useEffect(() => { void load(projectId); void refreshWork(true) }, [projectId, load, refreshWork])
   const manage = projectId === ALL ? projects.some((p) => can(p.id, 'manage')) : can(projectId, 'manage')
   // the agreements of this project, and those meant for all of them; a server that does not keep them yet has no such page
@@ -39,6 +43,9 @@ export function CorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void
   useEffect(() => { void readAccords() }, [readAccords])
   const agree = accords !== null && (accords.length > 0 || manage || can(projectId, 'sign')), asked = accords?.filter((a) => a.mine && a.status === 'waiting').length ?? 0
   const cur = tab === 'settings' && manage ? 'settings' : tab === 'accords' && agree ? 'accords' : 'letters', name = projects.find((p) => p.id === projectId)?.officialName ?? ''
+  const shut = projectId === ALL ? due : due.filter((d) => d.project_id === projectId), others = projectId === ALL && (projects.some((p) => can(p.id, 'view')) || can(GENERAL, 'view'))
+  const gate = shut.length > 0 && !(later && others)
+  const signed = async () => { await readDue(); await Promise.all([load(projectId), refreshWork(true), readAccords()]) }
   return (
     <div className="im-root fn-root cor-root" dir="rtl">
       <header className="im-head no-print">
@@ -53,15 +60,15 @@ export function CorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void
             <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />
           </div>
         </div>
-        {(manage || agree) && <NavScroller label="بخش‌های مکاتبات"><nav className="im-nav" role="tablist" aria-label="بخش‌های مکاتبات">
+        {(manage || agree) && !gate && <NavScroller label="بخش‌های مکاتبات"><nav className="im-nav" role="tablist" aria-label="بخش‌های مکاتبات">
           {([['letters', 'نامه‌ها', Mail, '#6366f1'], ['accords', 'توافق‌نامه‌ها', Handshake, '#0d9488'], ['settings', 'تنظیمات', Settings2, '#64748b']] as const).filter(([id]) => (id === 'accords' ? agree : id !== 'settings' || manage)).map(([id, label, Icon, c]) => <button key={id} role="tab" aria-selected={cur === id} className="im-nav-tab" style={{ ['--c' as string]: c }} onClick={() => setTab(id)}><Icon size={15} aria-hidden />{label}{id === 'accords' && asked > 0 && <em className="cor-nav-n">{asked.toLocaleString('fa-IR')}</em>}</button>)}
         </nav></NavScroller>}
       </header>
       <StorageErrorBanner />
       <main className="im-main" id="im-main"><div className="im-page" key={`${cur}:${projectId}`}>
         {error ? <div className="im-card im-empty" role="alert">{error} <button className="im-btn im-btn-sm" onClick={() => void load(projectId)}>تلاش دوباره</button></div>
-          : !loaded || !mdLoaded ? <div className="im-skeleton" style={{ height: 260, borderRadius: 18 }} />
-            : cur === 'accords' ? <AccordsPage projectId={projectId} list={accords ?? []} reload={() => void readAccords()} nameOf={(id) => projects.find((p) => p.id === id)?.officialName ?? ''} openId={accordId} setOpenId={setAccordId} /> : cur === 'settings' ? <SettingsPage projectId={projectId === GENERAL ? ALL : projectId} /> : <LettersPage projectId={projectId} inProject={!!context} onProject={setChosen} openId={openId} setOpenId={setOpenId} />}
+          : !loaded || !mdLoaded || !asked1 ? <div className="im-skeleton" style={{ height: 260, borderRadius: 18 }} />
+            : gate ? <AccordGate key={shut.map((d) => d.id).join()} list={shut} onChange={() => void signed()} onAgain={() => void readDue(true)} onLater={others ? () => setLater(true) : undefined} /> : cur === 'accords' ? <AccordsPage list={accords ?? []} reload={() => void readAccords()} nameOf={(id) => projects.find((p) => p.id === id)?.officialName ?? ''} openId={accordId} setOpenId={setAccordId} /> : cur === 'settings' ? <SettingsPage projectId={projectId === GENERAL ? ALL : projectId} /> : <LettersPage projectId={projectId} inProject={!!context} onProject={setChosen} openId={openId} setOpenId={setOpenId} />}
       </div></main>
     </div>
   )

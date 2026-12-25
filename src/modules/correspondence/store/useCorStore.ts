@@ -5,6 +5,7 @@ import { friendlyErrorMessage } from '../../../lib/friendlyError'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useSystemStore } from '../../../store/useSystemStore'
 import { GENERAL, NO_PROJECT, toLayout, toLook } from '../lib/model'
+import type { Due } from '../lib/accord'
 import type { Term } from '../lib/proof'
 import type { CorEvent, CorLetter, CorPerson, CorReferral, CorSettings, CorTemplate, Layout, LetterDraft, LetterText, Receipt, RefPurpose, Slogan, WorkItem } from '../types'
 
@@ -65,6 +66,9 @@ interface State {
   terms: Term[] | null
   saveTerm: (x: Term) => Promise<boolean>
   removeTerm: (id: string) => Promise<boolean>
+  /** the projects whose letters stay closed to the signed-in person until he signs the agreement (correspondence/013) */
+  due: Due[]
+  readDue: (again?: boolean) => Promise<void>
   /** lines for a week or an occasion; null on a server that does not keep them yet */
   slogans: Slogan[] | null
   saveSlogan: (x: Slogan) => Promise<boolean>
@@ -90,7 +94,7 @@ export const useCorStore = create<State>()((set, get) => {
     return { ok: true, data }
   }
   return {
-    projectId: null, loaded: false, loading: false, error: null, letters: [], people: [], templates: [], settings: { pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, names: new Map(), work: [], member: false, workAt: 0, reads: null, terms: null, slogans: null,
+    projectId: null, loaded: false, loading: false, error: null, letters: [], people: [], templates: [], settings: { pattern: '{year}/{dir}/{seq}', digits: 4, outMark: 'خ', inMark: 'و' }, names: new Map(), work: [], member: false, workAt: 0, reads: null, terms: null, slogans: null, due: [],
 
     load: async (projectId) => {
       const was = get(), other = was.projectId !== projectId
@@ -105,7 +109,7 @@ export const useCorStore = create<State>()((set, get) => {
       if (e) { set({ loading: false, loaded: true, error: explainCor(e.message) }); return }
       set({
         loading: false, loaded: true, reads: seen, terms: w.error ? null : (w.data ?? []) as Term[], slogans: sl.error ? null : ((sl.data ?? []) as Row[]).map((r) => ({ id: s(r.id), text: s(r.text), from: s(r.from_date), to: s(r.to_date) })), letters: ((l.data ?? []) as Row[]).map(letterOf),
-        people: ((p.data ?? []) as Row[]).map((r) => ({ id: s(r.id), projectId: n(r.project_id), userId: s(r.user_id), canWrite: r.can_write === true, canSign: r.can_sign === true, canManage: r.can_manage === true, seesSecret: r.sees_secret === true, signTitle: s(r.sign_title) })),
+        people: ((p.data ?? []) as Row[]).map((r) => ({ id: s(r.id), projectId: n(r.project_id), userId: s(r.user_id), canWrite: r.can_write === true, canSign: r.can_sign === true, canManage: r.can_manage === true, seesSecret: r.sees_secret === true, signTitle: s(r.sign_title), needsAccord: typeof r.needs_accord === 'boolean' ? r.needs_accord : null })),
         templates: ((t.data ?? []) as Row[]).map((r) => { const x = (r.preset ?? {}) as Row; return { id: s(r.id), name: s(r.name), isDefault: r.is_default === true, layout: toLayout(r.layout), preset: { subject: s(x.subject), body: s(x.body), cc: s(x.cc) } } }),
         ...(c.data ? { settings: { pattern: s((c.data as Row).pattern), digits: Number((c.data as Row).digits) || 4, outMark: s((c.data as Row).out_mark), inMark: s((c.data as Row).in_mark) } } : {}),
         ...(u?.data ? { names: new Map((u.data as Row[]).map((r) => [s(r.id), { name: s(r.full_name) || 'بدون نام', title: s(r.position_title) }])) } : {}),
@@ -119,6 +123,7 @@ export const useCorStore = create<State>()((set, get) => {
       const { error } = await supabase.rpc('cor_read_set', { p_ids: ids, p_read: read })
       if (error) set({ reads: was })
     },
+    readDue: async (again = false) => { const { data, error } = await supabase.rpc('cor_accord_due', { p_again: again }); if (!error) set({ due: (data ?? []) as Due[] }) },
     refreshWork: async (force) => {
       if (!force && Date.now() - get().workAt < 60_000) return
       set({ workAt: Date.now() })
@@ -147,6 +152,7 @@ export const useCorStore = create<State>()((set, get) => {
       const me = useAuthStore.getState().profile
       if (!me) return false
       if (me.isAdmin && (what === 'view' || what === 'write' || what === 'manage')) return true
+      if (get().due.some((d) => d.project_id === projectId)) return false
       return get().people.some((p) => p.userId === me.id && (p.projectId === null || p.projectId === projectId) && (what === 'view' || (what === 'write' ? p.canWrite || p.canSign || p.canManage : what === 'sign' ? p.canSign : what === 'manage' ? p.canManage : p.seesSecret)))
     },
     save: async (projectId, id, l) => {
@@ -163,7 +169,7 @@ export const useCorStore = create<State>()((set, get) => {
     proof: async (id, p) => (await call('تحویل بیرونی', 'cor_proof', { p_id: id, p })).ok,
     refer: async (id, users, purpose, note, due) => (await call('ارجاع', 'cor_refer', { p_id: id, p_users: users, p_purpose: purpose, p_note: note, p_due: due })).ok,
     referStep: async (refId, step, answer = '') => (await call('ارجاع', 'cor_refer_step', { p_id: refId, p_step: step, p_answer: answer })).ok,
-    savePerson: async (projectId, userId, p) => (await call('دسترسی مکاتبات', 'cor_person_save', { p_project: projectId, p_user: userId, p: { can_write: p.canWrite, can_sign: p.canSign, can_manage: p.canManage, sees_secret: p.seesSecret, sign_title: p.signTitle } })).ok,
+    savePerson: async (projectId, userId, p) => (await call('دسترسی مکاتبات', 'cor_person_save', { p_project: projectId, p_user: userId, p: { can_write: p.canWrite, can_sign: p.canSign, can_manage: p.canManage, sees_secret: p.seesSecret, sign_title: p.signTitle, needs_accord: p.needsAccord } })).ok,
     removePerson: async (id) => (await call('دسترسی مکاتبات', 'cor_person_remove', { p_id: id })).ok,
     saveTemplate: async (t) => { const r = await call('الگوی نامه', 'cor_template_save', { p_id: t.id, p: { name: t.name, is_default: t.isDefault, layout: t.layout, preset: t.preset } }); return r.ok ? String(r.data) : null },
     removeTemplate: async (id) => (await call('الگوی نامه', 'cor_template_remove', { p_id: id })).ok,
