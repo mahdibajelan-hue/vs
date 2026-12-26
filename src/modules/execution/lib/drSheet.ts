@@ -114,7 +114,7 @@ export function opOf(a: Activity): string | null {
 
 export function drSheet({ activities, reports, lines, day, baseOf, maps = [], totals = {} }: DrInput): DrGroup[] {
   const acts = new Map(activities.map((a) => [a.id, a]))
-  const linkOf = (form: string, metric: string, group: string) => { const m = maps.find((x) => x.formKey === form && x.metricKey === metric && thkKey(x.groupValue) === group); return m ? acts.get(m.activityId) ?? null : null }
+  const linkOf = (form: string, metric: string, group: string) => { const m = maps.find((x) => x.formKey === form && x.metricKey === metric && thkKey(x.groupValue) === group), a = m && acts.get(m.activityId); return a ? baseOf(a) / (m.factor && m.factor > 0 ? m.factor : 1) : null }
   // the minutes' rows by form
   const rep = new Map(reports.filter((r) => r.formKey !== 'work' && counted(r) && r.reportDate <= day).map((r) => [r.id, r]))
   const byForm = new Map<string, { l: ReportLine; today: boolean }[]>()
@@ -193,8 +193,8 @@ export function drSheet({ activities, reports, lines, day, baseOf, maps = [], to
       // the contract quantity from the price list's rows of this unit (and group)
       const cs = x.u.contract ? linked.filter((c) => x.u.contract!(c, g)) : []
       const fromList = cs.length ? cs.reduce((t, c) => t + baseOf(c), 0) : null
-      const total = totals[key] > 0 ? totals[key] : a ? baseOf(a) : fromList
-      return { unit: x.u.unit, total, kmFrom, kmTo, prev, today, cum: prev + today, note: '', key, from: totals[key] > 0 ? 'set' : a ? 'link' : fromList != null ? 'list' : null }
+      const total = totals[key] > 0 ? totals[key] : a != null ? a : fromList
+      return { unit: x.u.unit, total, kmFrom, kmTo, prev, today, cum: prev + today, note: '', key, from: totals[key] > 0 ? 'set' : a != null ? 'link' : fromList != null ? 'list' : null }
     }
     const subs: DrSub[] = []
     if (thick && keys.some((k) => k !== '')) {

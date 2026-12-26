@@ -1,3 +1,4 @@
+import { UnlinkedWork } from './FormLinksPage'
 import { useExecutionModel } from '../lib/useExecutionModel'
 import { weightSums } from '../lib/progress'
 import { chapterProgress, forecast } from '../lib/forecast'
@@ -11,7 +12,7 @@ import type { ProgressRow } from '../lib/progress'
 import { DriversTable } from '../components/DriversTable'
 
 /** Physical progress: approved cumulative ÷ base quantity per activity, weighted per weighting basis (each totals 100%); planned, actual and deviation. Financial value of the work is not mixed in. */
-export function ProgressPage({ projectId }: { projectId: string }) {
+export function ProgressPage({ projectId, onGo }: { projectId: string; onGo?: (t: 'settings', s?: string) => void }) {
   const m = useExecutionModel(projectId)
   const dev = m.planned.overall == null ? null : m.approved.overall - m.planned.overall
   const sums = weightSums(m.activities)
@@ -32,6 +33,7 @@ export function ProgressPage({ projectId }: { projectId: string }) {
   if (!m.activities.length) return <Empty>ابتدا فعالیت‌های پروژه را در «تنظیمات ← فهرست‌ها، مقادیر پیمان…» تعریف کنید.</Empty>
   return (
     <div style={{ display: 'grid', gap: 12 }}>
+      <UnlinkedWork projectId={projectId} onOpen={onGo && (() => onGo('settings', 'links'))} />
       <div className="fn-kpis">
         <KpiCard i={0} label="پیشرفت واقعی (تأییدشده)" value={pct(m.approved.overall)} tone="good" sub={`ثبت‌شده با در انتظار: ${pct(m.registered.overall)}`} />
         <KpiCard i={1} label="پیشرفت برنامه‌ای" value={pct(m.planned.overall)} sub={m.planned.overall == null ? 'تاریخ برنامه برای فعالیت‌ها تعریف نشده' : `${fa(m.planned.withDates)} از ${fa(m.planned.total)} فعالیت دارای برنامه`} />

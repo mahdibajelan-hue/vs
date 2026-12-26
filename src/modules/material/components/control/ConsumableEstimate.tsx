@@ -6,6 +6,8 @@ import { NEED_STATUS_LABEL_FA, WELD_BASIS_LABEL_FA, weldNeeds, type MaterialNeed
 import { writeXlsx } from '../../lib/control/xlsx'
 import { Chip, DataTable, NumInput, Section, type Col } from '../../../finance/components/fn'
 import { useExecutionStore } from '../../../execution/store/useExecutionStore'
+import { useEpcStore } from '../../../execution/store/useEpcStore'
+import { executionCore } from '../../../execution/lib/executionCore'
 import { cumulative } from '../../../execution/lib/progress'
 import { CommodityIcon } from './CommodityIcon'
 import { Term } from './Term'
@@ -25,14 +27,17 @@ export function ConsumableEstimate({ projectId }: { projectId: string }) {
   const exActs = useExecutionStore((x) => x.activities)
   const exReports = useExecutionStore((x) => x.reports)
   const exLines = useExecutionStore((x) => x.lines)
+  const exMaps = useExecutionStore((x) => x.maps)
   useEffect(() => { if (!exLoaded) void useExecutionStore.getState().fetchAll() }, [exLoaded])
   // work already done, from the approved daily reports of the execution module (activities flagged with a counter)
   const executed = useMemo(() => {
-    const cum = cumulative(exReports.filter((r) => r.projectId === projectId), exLines, { mode: 'approved' })
+    // the same quantities the physical progress counts: typed work rows and the site minutes linked to price-list rows
+    const base = executionCore(useExecutionStore.getState(), useEpcStore.getState(), projectId).base
+    const cum = cumulative(base.reports, base.lines, { mode: 'approved' })
     const out: Record<string, number> = {}
     for (const a of exActs) if (a.projectId === projectId && a.metric) out[a.metric] = (out[a.metric] ?? 0) + (cum.get(a.id) ?? 0)
     return out
-  }, [exActs, exReports, exLines, projectId])
+  }, [exActs, exReports, exLines, exMaps, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
   const sets = useMemo(() => cs.weldSets.filter((s) => s.masterProjectId === projectId), [cs.weldSets, projectId])
   const lines = useMemo(() => { const ids = new Set(sets.map((s) => s.id)); return cs.weldLines.filter((l) => ids.has(l.setId)) }, [cs.weldLines, sets])
   const byId = useMemo(() => new Map(m.materials.map((x) => [x.id, x])), [m.materials])

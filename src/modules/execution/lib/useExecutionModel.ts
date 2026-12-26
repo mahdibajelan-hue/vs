@@ -28,7 +28,7 @@ export function useExecutionModel(projectId: string | null) {
     const start = settings.projectStart || firstDate
     const curve = progressCurve({ ...base, from: start, to: today, settings, employer: ((settings as unknown as { employerStep?: string }).employerStep === 'binding' ? 'binding' : 'off') })
     const maps = st.maps.filter((m) => m.projectId === pid)
-    const detected = detectGaps({ today, settings, reports, lines, resources, activities, baselines, blines, maps })
+    const detected = detectGaps({ today, settings, reports, lines, resources, activities, baselines, blines, maps, work: base })
     const baseOf = (a: Activity, asOf = today) => effectiveBase(a, baselines, blines, asOf).baseQty
     return { kind, scopeView: view, employer, projectId: pid, settings, today, activities, baselines, blines, reports, lines, resources, stoppages, history, gaps, maps, actById, linesByReport, unmappedActions: core.unmappedActions, approved, registered, planned, curve, detected, baseOf, people: st.people,
       /** the reports and rows progress is computed from: the site minutes' counters linked to price-list activities added as work rows (for the report builder) */

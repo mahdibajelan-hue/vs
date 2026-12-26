@@ -53,7 +53,7 @@ export interface Stoppage {
   responsibility: '' | 'contractor' | 'employer' | 'force_majeure' | 'third_party' | 'shared'; critical: boolean; noticeDate: string | null; noticeRef: string; assessNote: string
 }
 export interface ReportHistory { id: number; reportId: string; at: string; actor: string | null; action: string; note: string }
-export interface FormMap { id: string; projectId: string; formKey: string; metricKey: string; groupValue: string; activityId: string }
+export interface FormMap { id: string; projectId: string; formKey: string; metricKey: string; groupValue: string; activityId: string; /** quantity of the row per unit of the counter (metres of trench → m³ …); 1 when not set */ factor?: number }
 
 export type GapKind = 'missing_report' | 'incomplete' | 'inconsistent' | 'unreviewed' | 'period_open' | 'form_missing'
 export const GAP_KIND_LABEL_FA: Record<GapKind, string> = { missing_report: 'گزارش دریافت‌نشده', incomplete: 'گزارش ناقص', inconsistent: 'اطلاعات ناسازگار', unreviewed: 'بررسی‌نشده', period_open: 'دورهٔ باز', form_missing: 'فیلد فرم کاغذی پیاده‌نشده' }

@@ -133,7 +133,7 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
   // cumulative figures from every other registered work report (nothing is typed twice)
   // «تا روز قبل» counts the site minutes' work linked to the rows too, as the daily sheet and the progress do
   const before = useMemo(() => cumulative(m.workReports, m.workLines, { before: head.reportDate, excludeReportId: reportId, mode: 'registered' }), [m.workReports, m.workLines, head.reportDate, reportId])
-  const upToday = useMemo(() => cumulative(m.reports, m.lines, { until: head.reportDate, excludeReportId: reportId, mode: 'registered' }), [m.reports, m.lines, head.reportDate, reportId])
+  const upToday = useMemo(() => cumulative(m.workReports, m.workLines, { until: head.reportDate, excludeReportId: reportId, mode: 'registered' }), [m.workReports, m.workLines, head.reportDate, reportId])
   const asLines = (): ReportLine[] => rows.map((x, i) => ({ id: x.key, reportId, lineNo: i, activityId: x.activityId, qty: x.qty, kmFrom: x.kmFrom, kmTo: x.kmTo, location: x.location, note: x.note, detail: x.detail, status: x.status, approvedQty: x.approvedQty, reviewNote: x.reviewNote, sourceReportId: x.sourceReportId }))
   const asRes = (): ReportResource[] => res.map((x, i) => ({ ...x, id: String(i), reportId }))
   const unsignedPrep = contractorSlots.filter((x) => !reportSigs.some((g) => g.slotKey === x.slotKey)).map((x) => `امضای «${x.label}»`)

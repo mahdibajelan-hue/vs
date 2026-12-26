@@ -32,6 +32,14 @@ export function outlookInputs(m: ExecutionModel): OutlookInputs {
   const comp = m.settings.crewComposition ?? {}
   const work = m.reports.filter((r) => r.formKey === 'work' && isRegistered(r) && r.reportDate <= m.today)
   const repIds = new Set(work.map((r) => r.id))
+  // the day's output is what the progress counts: rows typed in the work reports, and the site minutes linked to price-list rows
+  const dateOf = new Map(m.workReports.filter((r) => r.formKey === 'work' && isRegistered(r) && r.reportDate <= m.today).map((r) => [r.id, r]))
+  const outBy = new Map<string, Record<string, number>>()
+  for (const l of m.workLines) {
+    const r = l.activityId ? dateOf.get(l.reportId) : undefined; if (!r) continue
+    const v = lineValue(l, 'approved', employer); if (!(v > 0)) continue
+    const o = outBy.get(r.reportDate) ?? {}; o[l.activityId!] = (o[l.activityId!] ?? 0) + v; outBy.set(r.reportDate, o)
+  }
   const byDate = new Map<string, typeof work>()
   for (const r of work) { const l = byDate.get(r.reportDate); if (l) l.push(r); else byDate.set(r.reportDate, [r]) }
 
@@ -51,15 +59,10 @@ export function outlookInputs(m: ExecutionModel): OutlookInputs {
   const raw: { date: string; out: Record<string, number>; wx: DayObs['wx']; ground: GroundState | null; act: Map<string, Record<string, number>> }[] = []
   for (const [date, reps] of [...byDate].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (!reps.some((r) => REVIEWED.has(r.status))) continue
-    const out: Record<string, number> = {}
+    const out = outBy.get(date) ?? {}
     let wx: DayObs['wx'] = null, ground: GroundState | null = null
     const act = new Map<string, Record<string, number>>()
     for (const r of reps) {
-      for (const l of m.linesByReport.get(r.id) ?? []) {
-        if (!l.activityId) continue
-        const v = lineValue(l, 'approved', employer)
-        if (v > 0) out[l.activityId] = (out[l.activityId] ?? 0) + v
-      }
       for (const [sec, sm] of resByReport.get(r.id) ?? []) {
         const t = act.get(sec) ?? {}; act.set(sec, t)
         for (const [n, q] of sm) t[n] = (t[n] ?? 0) + q

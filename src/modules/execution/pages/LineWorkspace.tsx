@@ -35,8 +35,11 @@ import { LAYER_FA, LAYER_FORM, groundDone, groundRow, loweredByKm, loweringSpans
 import { ReportEditor } from '../components/ReportEditor'
 import { PipeYard } from '../components/PipeYard'
 import { fmtD } from '../../finance/components/fn'
+import { SpreadFrame, type Ready, type Shell, type SpreadData } from '../spread/SpreadFrame'
+import { crewOf, CREWS, DAY_STEPS, jointFacts, minuteFacts, sectionRows, type Mode } from '../spread/spreadModel'
 
-type Mode = 'site' | 'plan' | 'route' | 'trench' | 'entry' | 'string' | 'bend' | 'fitup' | 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat' | 'lower' | 'tiein' | 'tiecoat' | 'sand' | 'rock' | 'geotex' | 'backfill' | 'geogrid'
+/** «۱۲ آذر» */
+const dayMonth = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long', timeZone: 'UTC' })
 type JointMode = 'weld' | 'rtreq' | 'rt' | 'repair' | 'rereq' | 'rtrep' | 'coat'
 /** the steps of the line, in the order the work goes; each has its colour, used again on the joints' marks */
 const MODES: { id: Mode; form: string; label: string; hint: string; icon: typeof Warehouse; c: string }[] = [
@@ -78,7 +81,7 @@ const modeOf = (id: Mode) => MODES.find((x) => x.id === id)!
  * rows of that day's site minute of its form (one per day and front), which is then completed, signed and sent like any
  * minute; its rows can still be corrected in the minute's table.
  */
-export function LineWorkspace({ projectId }: { projectId: string; sub?: string; onGo?: unknown }) {
+export function LineWorkspace({ projectId, shell }: { projectId: string; sub?: string; onGo?: unknown; /** on a computer: the page of the spread around the steps */ shell?: Shell }) {
   const m = useExecutionModel(projectId)
   const ex = useExecutionStore()
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId)), orgs = useMasterDataStore((s) => s.organizations)
@@ -87,6 +90,8 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   const pipeList = useMemo(() => regPipes.filter((p) => p.projectId === projectId), [regPipes, projectId])
   // the first visit starts with the sections: where the line is cut decides every section number after it
   const [mode, setMode] = useState<Mode>(() => (m.settings.sectionPlan ? 'site' : 'plan'))
+  // on a computer the page opens on the whole line; a crew, a cell or a ready work opens its step (and its section)
+  const [open, setOpen] = useState(false), [openSec, setOpenSec] = useState<number | undefined>()
   const [date, setDate] = useState(m.today)
   const fronts = useMemo(() => [...new Set([...m.settings.expectedFronts, ...m.reports.map((r) => r.front).filter(Boolean)])], [m.settings.expectedFronts, m.reports])
   const [front, setFront] = useState(() => m.reports.filter((r) => ['string', 'fitup', 'welding', 'bend'].includes(r.formKey)).sort((a, b) => b.reportDate.localeCompare(a.reportDate))[0]?.front ?? fronts[0] ?? '')
@@ -147,7 +152,9 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   const minuteRows = minute ? (m.linesByReport.get(minute.id) ?? []).length : 0
   // what waits for each step, across the whole line
   const waiting = useMemo(() => {
-    const st = joints.map(jointStage), n = (xs: JointStage[]) => st.filter((x) => xs.includes(x)).length
+    // only joints that have their place between two pipes can be picked on the line; a row without one is not «ready»
+    const placed = [...new Set(sections.flatMap((v) => v.slots.map((s) => s.joint).filter((j): j is JointRec => !!j)))]
+    const st = placed.map(jointStage), n = (xs: JointStage[]) => st.filter((x) => xs.includes(x)).length
     return { weld: n(TARGET.weld), rtreq: n(TARGET.rtreq), rt: n(TARGET.rt), repair: n(TARGET.repair), rereq: n(TARGET.rereq), rtrep: n(TARGET.rtrep), coat: n(TARGET.coat), lower: sections.filter((s) => s.stats.cleared && !lowered.has(String(s.sec))).length,
       tiein: ties.filter((b) => !b.done && lowered.has(String(b.from)) && lowered.has(String(b.to))).length,
       tiecoat: ties.filter((b) => b.done && (coatsOfTies.get(tieCoatKey(b))?.result ?? 'rej') === 'rej').length,
@@ -195,18 +202,37 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
   }, [m.reports, m.lines, pipeList])
   const welders = regWelders.filter((w) => w.projectId === projectId && w.kind !== 'coater' && w.status === 'active')
 
-  if (edit) return <ReportEditor reportId={edit} model={m} onClose={() => setEdit(null)} />
-  return (
+  const go = (x: Mode, sec?: number) => { setOpenSec(sec); setMode(x); setOpen(true) }
+  const countOf = (x: (typeof MODES)[number]) => { const r = x.form ? dayReport(m.reports, x.form, date, front) : undefined; return { rows: r ? (m.linesByReport.get(r.id) ?? []).length : 0, reportNo: r?.reportNo ?? '', wait: waiting[x.id] ?? 0 } }
+  const lowering = useMemo(() => loweringSpans(m.lines, m.reports), [m.lines, m.reports])
+  const facts = useMemo(() => (shell ? { joints: jointFacts(sections, joints, lowering), table: sectionRows(sections, lowering, ground), minutes: minuteFacts(m.reports, (id) => m.linesByReport.get(id) ?? [], (r) => m.resources.some((x) => x.reportId === r.id) || Object.keys(r.data ?? {}).length > 0, new Set(MODES.map((x) => x.form).filter(Boolean))) } : null), [shell, sections, joints, lowering, ground, m.reports, m.linesByReport, m.resources])
+
+  if (edit) return shell ? <div className="spr-editor"><ReportEditor reportId={edit} model={m} onClose={() => setEdit(null)} /></div> : <ReportEditor reportId={edit} model={m} onClose={() => setEdit(null)} />
+  // the minute's paper and the message of the last act stand over the page, whatever it shows
+  const overlays = (
+    <>
+      {paper && <ReportEditor reportId={paper} model={m} onClose={() => setPaper(null)} paperOnly />}
+      {toast && (
+        <div className={`lw-toast ${toast.ok ? 'ok' : 'bad'}`} role="status">
+          <span className="lw-toast-ico" aria-hidden>{toast.ok ? <Check size={16} strokeWidth={3} /> : <X size={16} strokeWidth={3} />}</span>
+          <span>{toast.text}</span>
+          {toast.reportId && <button type="button" className="im-btn im-btn-sm" onClick={() => { setPaper(toast.reportId!); setToast(null) }}>صورتجلسه و امضا</button>}
+          <button type="button" className="lw-toast-x" onClick={() => setToast(null)} aria-label="بستن"><X size={14} /></button>
+        </div>
+      )}
+    </>
+  )
+  const work = (
     <div className="lw" dir="rtl">
-      <header className="lw-head im-card">
+      {!shell && <header className="lw-head im-card">
         <div className="lw-title"><span className="lw-ico" aria-hidden><Layers size={20} /></span><div><b>میز کار خط</b><small>کار امروز را روی تصویر خط ثبت کنید؛ صورتجلسه‌ها خودکار ساخته می‌شوند و گردش امضا را طی می‌کنند.</small></div></div>
         <div className="lw-ctx">
           <label><span>تاریخ کار</span><JalaliDateInput value={date} onChange={(v) => setDate(v || m.today)} /></label>
           <label><span>جبهه</span><select value={front} onChange={(e) => setFront(e.target.value)}>{!fronts.includes(front) && <option value={front}>{front || '—'}</option>}{fronts.map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
         </div>
-      </header>
+      </header>}
 
-      <StageBar mode={mode} onMode={setMode} count={(x) => { const r = x.form ? dayReport(m.reports, x.form, date, front) : undefined; return { rows: r ? (m.linesByReport.get(r.id) ?? []).length : 0, reportNo: r?.reportNo ?? '', wait: waiting[x.id] ?? 0 } }} />
+      {!shell && <StageBar mode={mode} onMode={setMode} count={countOf} />}
 
       {mode !== 'plan' && (
         <div className="lw-minute" style={{ ['--mc' as string]: cur.c }}>
@@ -219,7 +245,7 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           <small className="lw-hint">{cur.hint}</small>
         </div>
       )}
-      {mode !== 'plan' && !['site', 'lower', 'tiein', 'tiecoat', 'sand', 'rock', 'geotex', 'backfill', 'geogrid'].includes(mode) && <Legend colors={colors} mode={mode} />}
+      {!shell && mode !== 'plan' && !NO_LEGEND.includes(mode) && <Legend colors={colors} mode={mode} />}
 
       {!canRecord && <p className="im-card lw-ro">نقش شما در این پروژه ثبت گزارش ندارد؛ می‌توانید خط را ببینید.</p>}
 
@@ -254,11 +280,11 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
         })()}
         {mode === 'string' && <StringStage projectId={projectId} pipeList={pipeList} strung={strung} lines={m.lines} reports={m.reports} colors={colors} disabled={!canRecord || busy}
           onString={(rows, n) => commit('string', rows, `ریسهٔ ${fa(n)} شاخه`)} />}
-        {mode === 'fitup' && (sections.length ? <SectionBoard inline sections={lineAll} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}
+        {mode === 'fitup' && (sections.length ? <SectionBoard inline openSec={openSec} sections={lineAll} plan={plan} joints={joints} canPlan={false} onPlan={async () => false}
           onBounds={ex.can(projectId, 'configure') ? async (p) => { const bad = planImpact(recorded, plan, p); if (bad.length) { setToast({ ok: false, text: `طول سکشن عوض نشد: ${fa(bad.length)} مورد ثبت‌شده (${bad.slice(0, 4).map((x) => x.no).join('، ')}) سکشن خود را از دست می‌دهد.` }); return false } const ok = await ex.saveSettings(projectId, { sectionPlan: p }); setToast(ok ? { ok: true, text: 'طول سکشن تغییر کرد؛ سکشن‌بندی پروژه به‌روز شد.' } : { ok: false, text: 'تغییر طول سکشن ذخیره نشد.' }); return ok } : undefined}
           onAdd={(rows) => { if (canRecord) void commit('fitup', rows, `${fa(rows.length)} سرجوش فیت‌آپ`) }} /> : <Empty />)}
         {(mode === 'bend' || mode === 'weld' || mode === 'rtreq' || mode === 'rt' || mode === 'repair' || mode === 'rereq' || mode === 'rtrep' || mode === 'coat') && (sections.length
-          ? <LineStage mode={mode} sections={lineAll} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
+          ? <LineStage openSec={openSec} mode={mode} sections={lineAll} colors={colors} bends={bendsByPipe(m.lines, m.reports)} welders={welders} quals={regQuals.filter((q) => q.projectId === projectId)}
               lastStamps={lastStamps(m.lines, m.reports)} date={date} disabled={!canRecord || busy} projectId={projectId}
               onBend={(p, b) => commit('bend', [bendRow(p, b)], `خم لولهٔ ${p.raw}`)}
               onWeld={(js, stamps, vt) => { const bends = bendsByPipe(m.lines, m.reports); return commit('welding', js.map(({ j, after }) => weldRow(j, after, stamps, vt, after ? bends.get(after.key) : undefined)), `جوش ${fa(js.length)} سرجوش`) }}
@@ -300,24 +326,49 @@ export function LineWorkspace({ projectId }: { projectId: string; sub?: string; 
           : <Empty />)}
       </div>
 
-      {paper && <ReportEditor reportId={paper} model={m} onClose={() => setPaper(null)} paperOnly />}
-      {toast && (
-        <div className={`lw-toast ${toast.ok ? 'ok' : 'bad'}`} role="status">
-          <span className="lw-toast-ico" aria-hidden>{toast.ok ? <Check size={16} strokeWidth={3} /> : <X size={16} strokeWidth={3} />}</span>
-          <span>{toast.text}</span>
-          {toast.reportId && <button type="button" className="im-btn im-btn-sm" onClick={() => { setPaper(toast.reportId!); setToast(null) }}>صورتجلسه و امضا</button>}
-          <button type="button" className="lw-toast-x" onClick={() => setToast(null)} aria-label="بستن"><X size={14} /></button>
-        </div>
-      )}
+      {!shell && overlays}
     </div>
   )
+  if (!shell || !facts) return work
+  const dates = (ids: Mode[]) => { const forms = new Set(ids.map((x) => modeOf(x).form)); return m.reports.filter((r) => forms.has(r.formKey) && r.status !== 'rejected' && (m.linesByReport.get(r.id) ?? []).length > 0).map((r) => r.reportDate).sort().at(-1) }
+  const data: SpreadData = {
+    wait: waiting, rowsOf: (x) => { const c = modeOf(x); return c.form && !(x === 'rtrep' || x === 'tiecoat') ? countOf(c).rows : 0 }, lastOf: (c) => { const d = dates(CREWS.find((x) => x.id === c)!.steps); return d ? dayMonth.format(new Date(`${d}T12:00:00Z`)) : null },
+    table: facts.table, joints: facts.joints, minutes: facts.minutes, ready: readyWork(), hasLine: strung.length > 0,
+  }
+  /** what can be recorded now, in the order it holds the line back */
+  function readyWork(): Ready[] {
+    const j = facts!.joints, out: Ready[] = [], w = j.weldIn[0], add = (key: string, title: string, note: string, step: Mode, label: string, sec?: number) => out.push({ key, title, note, go: { step, sec, label } })
+    if (w) add('weld', `جوش ${fa(w.n)} سرجوش سکشن ${fa(w.sec)}`, `${w.n > 1 ? `\u2068${w.from}\u2069 تا \u2068${w.to}\u2069` : `\u2068${w.from}\u2069`}${j.weldIn.length > 1 ? `؛ ${fa(j.toWeld - w.n)} سرجوش در سکشن‌های دیگر` : ''}`, 'weld', 'ثبت جوش', w.sec)
+    if (waiting.repair) add('repair', `تعمیر ${fa(waiting.repair)} سرجوش`, j.buried ? `${fa(j.buried)} سرجوشِ چرخهٔ تعمیر در لولهٔ خوابانده‌شده است` : 'فیلم این سرجوش‌ها تعمیر خواسته است', 'repair', 'ثبت تعمیر')
+    if (waiting.rtreq) add('rtreq', `درخواست رادیوگرافی ${fa(waiting.rtreq)} سرجوش`, 'جوش شده و هنوز درخواست ندارد', 'rtreq', 'ثبت درخواست')
+    if (waiting.rereq) add('rereq', `درخواست رادیوگرافی دوبارهٔ ${fa(waiting.rereq)} سرجوش`, 'تعمیر شده و فیلم دوباره می‌خواهد', 'rereq', 'ثبت درخواست')
+    if (waiting.coat) add('coat', `پوشش ${fa(waiting.coat)} سرجوش`, 'در رادیوگرافی قبول شده است', 'coat', 'ثبت پوشش')
+    if (waiting.lower) add('lower', `لوله‌گذاری ${fa(waiting.lower)} سکشن`, 'همهٔ عملیات و صورتجلسه‌هایش تأیید شده است', 'lower', 'ثبت لوله‌گذاری')
+    if (waiting.tiein) add('tiein', `${fa(waiting.tiein)} کانکشن بین سکشن‌ها`, 'هر دو سکشن خوابانده شده‌اند', 'tiein', 'ثبت اتصال')
+    if (waiting.tiecoat) add('tiecoat', `پوشش ${fa(waiting.tiecoat)} سرجوش کانکشن`, 'پس از اتصال، پوشش آن مانده است', 'tiecoat', 'ثبت پوشش')
+    for (const x of ['sand', 'backfill', 'rock', 'geotex', 'geogrid'] as const) if (waiting[x]) add(x, `${modeOf(x).label}: ${fa(waiting[x]!)} سکشن`, 'بازه‌ای از این سکشن‌ها هنوز ثبت نشده', x, 'ثبت بازه')
+    const next = sections.find((v) => v.slots.some((s) => s.kind === 'free'))
+    if (next) add('fitup', `فیت‌آپ سکشن ${fa(next.sec)}`, `${fa(next.slots.filter((s) => s.kind === 'free').length)} جای سرجوش بین لوله‌های ریسه‌شده آزاد است`, 'fitup', 'ثبت فیت‌آپ')
+    if (!strung.length) add('string', 'ریسهٔ اولین لوله‌ها', 'لوله‌های واردشده را از دپو روی خط بچینید', 'string', 'ثبت ریسه')
+    if (j.lost.length) out.push({ key: 'lost', title: `سرجوش بی‌جا: \u2068${j.lost.slice(0, 3).join('، ')}\u2069`, note: 'لولهٔ قبل و بعدش روی خط پیدا نشد؛ ردیف آن را در صورتجلسهٔ فیت‌آپ درست کنید' })
+    return out
+  }
+  const crew = crewOf(mode), list = crew ? CREWS.find((c) => c.id === crew)!.steps : DAY_STEPS
+  return (<>
+    <SpreadFrame shell={shell} data={data} mode={mode} open={open} onOpen={go} onHome={() => setOpen(false)} onPaper={setPaper}
+      controls={<div className="spr-ctx"><label><span>تاریخ کار</span><JalaliDateInput value={date} onChange={(v) => setDate(v || m.today)} /></label><label><span>جبهه</span><select value={front} onChange={(e) => setFront(e.target.value)}>{!fronts.includes(front) && <option value={front}>{front || '—'}</option>}{fronts.map((f) => <option key={f} value={f}>{f}</option>)}</select></label></div>}
+      steps={<div className="spr-steps">{(list.length > 1 || !crew) && <StageBar mode={mode} onMode={(x) => { setOpenSec(undefined); setMode(x) }} count={countOf} only={list} />}{mode !== 'plan' && !NO_LEGEND.includes(mode) && <Legend colors={colors} mode={mode} />}</div>}>
+      {work}
+    </SpreadFrame>
+    {overlays}
+  </>)
 }
 
 /**
  * The steps of the line in one row: each with its colour and icon, the rows of today's minute and what waits for it.
  * The active step's background slides from step to step (it says where you are going, not decoration).
  */
-function StageBar({ mode, onMode, count }: { mode: Mode; onMode: (m: Mode) => void; count: (x: (typeof MODES)[number]) => { rows: number; reportNo: string; wait: number } }) {
+function StageBar({ mode, onMode, count, only }: { /** the steps of one crew; without it, all of them */ only?: Mode[]; mode: Mode; onMode: (m: Mode) => void; count: (x: (typeof MODES)[number]) => { rows: number; reportNo: string; wait: number } }) {
   const nav = useRef<HTMLElement>(null)
   const [pill, setPill] = useState<CSSProperties>({ opacity: 0 })
   useLayoutEffect(() => {
@@ -336,9 +387,9 @@ function StageBar({ mode, onMode, count }: { mode: Mode; onMode: (m: Mode) => vo
     <NavScroller label="مراحل کار خط">
     <nav className="lw-stages" ref={nav} role="tablist" aria-label="مراحل کار خط">
       <span className="lw-pill" style={pill} aria-hidden />
-      {MODES.map((x, i) => { const c = count(x); const on = mode === x.id; return (
+      {MODES.map((x, i) => { if (only && !only.includes(x.id)) return null; const c = count(x); const on = mode === x.id; return (
         <Fragment key={x.id}>
-          {i > 0 && <span className="lw-join" aria-hidden />}
+          {i > 0 && x.id !== only?.[0] && <span className="lw-join" aria-hidden />}
           <button type="button" role="tab" aria-selected={on} className={on ? 'on' : ''} style={{ ['--sc' as string]: x.c }} onClick={() => onMode(x.id)}
             title={`${x.hint}${c.rows ? ` — ${fa(c.rows)} ردیف در صورتجلسهٔ ${c.reportNo}` : ''}`}>
             <span className="lw-sico"><x.icon size={19} strokeWidth={1.9} aria-hidden /></span>
@@ -404,6 +455,9 @@ function Legend({ colors, mode }: { colors: Map<number, string>; mode: Mode }) {
     </details>
   )
 }
+
+/** the steps whose marks need no key */
+const NO_LEGEND: Mode[] = ['site', 'lower', 'tiein', 'tiecoat', 'sand', 'rock', 'geotex', 'backfill', 'geogrid']
 
 const Empty = () => <p className="im-card lw-empty">هنوز لوله‌ای با محل ریسه روی خط نیست؛ از مرحلهٔ «ریسه از دپو» شروع کنید.</p>
 
@@ -500,7 +554,8 @@ const WAIT_FA: Record<JointMode, string> = { weld: 'منتظر جوش', rtreq: '
 /** the three marks over a joint: welded · radiography · coating */
 const JointDots = ({ j }: { j: JointRec }) => <span className="sb-steps" aria-hidden><i className={j.welded ? 'on' : ''} /><i className={j.rtOk ? 'on' : j.rtRep ? (j.repaired ? 'fix' : 'bad') : j.requested ? 'req' : ''} /><i className={j.coated ? 'on' : ''} /></span>
 
-function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: last, date, disabled, onBend, onWeld, onRtReq, onRtReqRp, onRepair, onCoat, coatCarried, projectId }: {
+function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: last, date, disabled, onBend, onWeld, onRtReq, onRtReqRp, onRepair, onCoat, coatCarried, projectId, openSec }: {
+  /** the section asked for from the table of sections */ openSec?: number
   mode: 'bend' | JointMode; sections: SectionView[]; colors: Map<number, string>; bends: Map<string, { lr: string; so: string; result: string }>
   welders: { key: string; raw: string; fullName: string; id: string }[]; quals: { welderId: string }[]; lastStamps: Stamps; date: string; disabled: boolean
   onBend: (p: StrungPipe, b: BendInput) => Promise<boolean>; onWeld: (js: { j: JointRec; after?: StrungPipe }[], stamps: Stamps, vt: 'acc' | 'rej' | '') => Promise<boolean>
@@ -511,7 +566,7 @@ function LineStage({ mode, sections, colors, bends, welders, quals, lastStamps: 
   const waits = (s: Slot) => !!jm && !!s.joint && TARGET[jm].includes(jointStage(s.joint))
   // open on the section where the work stands: bending → the newest strung section; the joint steps → the first with joints waiting
   const startSec = jm ? (sections.find((s) => s.slots.some(waits))?.sec ?? [...sections].reverse().find((s) => s.pipes.length)?.sec ?? sections[0].sec) : ([...sections].reverse().find((s) => s.pipes.length)?.sec ?? sections[0].sec)
-  const [cur, setCur] = useState(startSec)
+  const [cur, setCur] = useState(openSec != null && sections.some((s) => s.sec === openSec) ? openSec : startSec)
   const [q, setQ] = useState('')
   const [flash, setFlash] = useState('')
   const [pipe, setPipe] = useState<StrungPipe | null>(null)

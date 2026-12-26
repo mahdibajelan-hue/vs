@@ -3,6 +3,7 @@ import { FORMS, FORM_BY_KEY } from './formCatalog'
 import { computeMetrics, inconsistenciesForReport, missingForReport } from './forms'
 import { cumulative, isRegistered, effectiveBase } from './progress'
 import type { Baseline, BaselineLine } from '../types'
+import { factorOf, linksOf } from './formLinks'
 import { minuteChecks } from './minuteChecks'
 import { addDays, daysBetween, jalaliText, periodsBetween, workingDays } from './periods'
 
@@ -10,6 +11,8 @@ export interface CompletenessInput {
   today: string; settings: ExSettings; reports: Report[]; lines: ReportLine[]; resources: ReportResource[]; activities: Activity[]; baselines: Baseline[]; blines: BaselineLine[]
   /** technical-form counters linked to price-book rows («اتصال فرم فنی به فعالیت») */
   maps?: FormMap[]
+  /** the reports and rows the progress counts (with the linked site minutes); without them, the work reports alone */
+  work?: { reports: Report[]; lines: ReportLine[] }
 }
 
 const fp = (...p: (string | number)[]) => p.join('|')
@@ -61,7 +64,7 @@ export function detectGaps(c: CompletenessInput): DetectedGap[] {
   }
 
   // 3b. cumulative above base, and cumulative that dropped because an earlier row was rejected / returned
-  const reg = cumulative(c.reports, c.lines, { until: today, mode: 'registered' })
+  const reg = cumulative(c.work?.reports ?? c.reports, c.work?.lines ?? c.lines, { until: today, mode: 'registered' })
   for (const a of c.activities) {
     if (a.approval !== 'approved' || !a.active) continue
     const base = effectiveBase(a, c.baselines, c.blines, today).baseQty
@@ -98,9 +101,9 @@ export function detectGaps(c: CompletenessInput): DetectedGap[] {
     }
   }
 
-  // 7. a technical form whose counted work (welded joints, coated joints, metres backfilled …) is linked to a price-book
-  //    row but did not reach a work report — so it is in neither the progress nor the statement; and the reverse: work
-  //    taken from a technical form that was later rejected, or more than the form holds
+  // 7. a site minute linked to a price-list row is counted by itself (formWorkRows). Only when an older work report copied
+  //    its figures in does the copy count instead — so a copy that holds less or more than the minute, or a copy of a
+  //    minute rejected later, is a real difference in the progress and the statement
   const maps = c.maps ?? []
   if (maps.length) {
     const actsBy = new Map(c.activities.map((a) => [a.id, a]))
@@ -112,10 +115,10 @@ export function detectGaps(c: CompletenessInput): DetectedGap[] {
       if (t.status === 'draft' || t.status === 'rejected' || t.status === 'incomplete' || t.reportDate >= today) continue
       const f = FORM_BY_KEY[t.formKey]; if (!f) continue
       const want = new Map<string, number>()
-      for (const mr of computeMetrics(f, linesBy.get(t.id) ?? [])) { const m = maps.find((x) => x.formKey === t.formKey && x.metricKey === mr.metric.key && (x.groupValue === mr.group || x.groupValue === '')); if (m && mr.value > 0) want.set(m.activityId, (want.get(m.activityId) ?? 0) + mr.value) }
+      for (const mr of computeMetrics(f, linesBy.get(t.id) ?? [])) for (const m of linksOf(maps, t.formKey, mr.metric.key, mr.group)) if (mr.value > 0) want.set(m.activityId, (want.get(m.activityId) ?? 0) + mr.value * factorOf(m))
       for (const [aid, v] of want) {
         const got = fromTech.get(`${t.id}|${aid}`) ?? 0, a = actsBy.get(aid)
-        if (got + 1e-6 < v) out.push({ fingerprint: fp('carry', t.id, aid), kind: 'inconsistent', formKey: t.formKey, periodKey: t.reportDate, front: t.front, subject: `${FORM_BY_KEY[t.formKey]?.title ?? t.formKey} ${t.reportNo}: ${+(v - got).toFixed(2)} ${a?.unit ?? ''} «${a?.title ?? ''}» به گزارش کارکرد منتقل نشده`, existing: { form: v, carried: got }, missing: ['ثبت در گزارش کارکرد همان روز (دکمهٔ «از فرم‌های فنی امروز»)'], dueDate: due(t.reportDate), reportId: t.id })
+        if (got > 0 && got + 1e-6 < v) out.push({ fingerprint: fp('carry', t.id, aid), kind: 'inconsistent', formKey: t.formKey, periodKey: t.reportDate, front: t.front, subject: `${FORM_BY_KEY[t.formKey]?.title ?? t.formKey} ${t.reportNo}: ${+(v - got).toFixed(2)} ${a?.unit ?? ''} «${a?.title ?? ''}» در رونوشت گزارش کارکرد کم است`, existing: { form: v, carried: got }, missing: ['اصلاح ردیف گزارش کارکرد؛ تا ردیفِ رونوشت هست، خود صورتجلسه شمرده نمی‌شود'], dueDate: due(t.reportDate), reportId: t.id })
         else if (got > v * 1.001 + 1e-6) out.push({ fingerprint: fp('carry+', t.id, aid), kind: 'inconsistent', formKey: 'work', periodKey: t.reportDate, front: t.front, subject: `کارکرد «${a?.title ?? ''}» از ${t.reportNo} بیشتر از مقدار خود فرم است (${+got.toFixed(2)} در برابر ${+v.toFixed(2)})`, existing: { form: v, carried: got }, missing: ['اصلاح مقدار در گزارش کارکرد'], dueDate: due(t.reportDate) })
       }
     }

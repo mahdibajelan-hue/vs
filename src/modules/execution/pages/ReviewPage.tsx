@@ -325,7 +325,7 @@ function ReviewPanel({ reportId, model: m, onClose }: { reportId: string; model:
           </div>
         </div>
       )}
-      {empOn && !form && <EmployerPanel reportId={reportId} lines={lines} actById={m.actById} mode={epc.employerStep as 'advisory' | 'binding'} canDecide={isEmployerSide(m.projectId) && (r.status === 'approved' || r.status === 'partially_approved')} />}
+      {empOn && (!form || form.metrics.length > 0) && <EmployerPanel label={form ? (l) => form.columns.filter((c) => String(l.detail[c.key] ?? '').trim()).slice(0, 4).map((c) => String(l.detail[c.key])).join(' · ') || `ردیف ${l.lineNo}` : undefined} reportId={reportId} lines={lines} actById={m.actById} mode={epc.employerStep as 'advisory' | 'binding'} canDecide={isEmployerSide(m.projectId) && (r.status === 'approved' || r.status === 'partially_approved')} />}
       <VersionsCard reportId={reportId} actTitle={(id) => (id ? m.actById.get(id)?.title ?? '—' : '—')} people={ex.people} />
       <div className="im-card" style={{ padding: 14 }}><b><History size={14} style={{ verticalAlign: -2 }} /> سابقه</b><div className="ex-hist" style={{ marginTop: 8 }}>{hist.length === 0 ? <span className="im-helper">—</span> : hist.map((h) => <div key={h.id}><b>{h.action.startsWith('review:') ? `بررسی (${h.action.slice(7)})` : h.action === 'submit' ? 'ارسال' : h.action === 'reopen' ? 'بازگشایی' : h.action}</b><span>{ex.people.get(h.actor ?? '') ?? 'کاربر'}</span><small>{fmtD(h.at.slice(0, 10))} {new Date(h.at).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}</small>{h.note && <span>— {h.note}</span>}</div>)}</div></div>
       {paper && <PaperModal c={paperCtx()} onClose={() => setPaper(false)} />}

@@ -15,11 +15,13 @@ import { Empty } from '../components/common'
 import { EpcSettingsView } from './EpcSettingsView'
 import { TemplateLibrary } from './TemplateLibrary'
 import { ActivitiesPage } from './ActivitiesPage'
+import { FormLinksPage } from './FormLinksPage'
 import { EX_ROLE_LABEL_FA, WEEKDAY_FA, type ExRole } from '../types'
 
 export function SettingsPage({ projectId, sub }: { projectId: string; sub: string }) {
   if (sub === 'rules') return <RulesView projectId={projectId} />
   if (sub === 'actions') return <ActionsSettings projectId={projectId} />
+  if (sub === 'links') return <FormLinksPage projectId={projectId} />
   if (sub === 'timing') return <EntryTimingPage projectId={projectId} />
   if (sub === 'tpl') return <TemplateLibrary projectId={projectId} />
   return <RolesView projectId={projectId} />

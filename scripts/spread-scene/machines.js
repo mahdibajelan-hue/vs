@@ -1,0 +1,27 @@
+// The machines of the digital twin's scene (scripts/line-scene/scene.js), each as a group to stand in another scene, and its noise.
+import * as T from 'three'
+let seed = 11; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647
+const G = Array.from({ length: 256 }, () => { const a = R() * 6.2832; return [Math.cos(a), Math.sin(a)] }), P = Array.from({ length: 256 }, (_, i) => i); for (let i = 255; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [P[i], P[j]] = [P[j], P[i]] }
+const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, d = (a, b) => { const g = G[P[(P[(i + a) & 255] + j + b) & 255]]; return g[0] * (u - a) + g[1] * (v - b) }, p = fade(u), q = fade(v); return ((d(0, 0) * (1 - p) + d(1, 0) * p) * (1 - q) + (d(0, 1) * (1 - p) + d(1, 1) * p) * q) * 1.5 }
+// every octave is turned, so no straight edges of the noise grid show in the hills
+const turn = (x, y) => [x * 1.62 - y * 1.21 + 5.3, x * 1.21 + y * 1.62 + 1.7]
+const fbm = (x, y, o) => { let s = 0, a = 1; while (o--) { s += noise(x, y) * a; a *= .47; [x, y] = turn(x, y) } return s }
+
+export { R, noise, fbm, sm }
+export function machine(kind, night) {
+  const g = new T.Group()
+  const add = (geo, x, y, z, col, rx = 0, ry = 0, rz = 0, o = {}) => { const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: col, roughness: .6, ...o })); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m }
+  const box = (w, h, d, x, y, z, col, rz = 0, rx = 0, o) => add(new T.BoxGeometry(w, h, d), x, y, z, col, rx, 0, rz, o), cyl = (rad, len, x, y, z, col, rx = 0, rz = 0) => add(new T.CylinderGeometry(rad, rad, len, 20), x, y, z, col, rx, 0, rz)
+  const yel = '#f0b01e', yel2 = '#d99712', blk = '#2b2e33', glass = '#2f4555', earth = '#a98556', Q = Math.PI / 2
+  const tracks = (L = 4.2, w = 1.25) => { for (const z of [-w, w]) { box(L, .95, .75, 0, .5, z, blk); cyl(.48, .76, -L / 2, .5, z, blk, Q); cyl(.48, .76, L / 2, .5, z, blk, Q); box(L * .8, .3, .8, 0, .55, z, '#4a4e55') } }
+  const cab = (x, y, z, w = 1.5, d = 1.6) => { box(w, 1.6, d, x, y, z, glass); box(w + .25, .2, d + .25, x, y + .88, z, yel) }
+  // everything drives towards +x; the pipe and the trench are on the machine's left (-z)
+  if (kind === 'dozer') { tracks(4, 1.35); box(3.4, 1.2, 1.7, .1, 1.6, 0, yel); cab(-.6, 2.95, 0); box(1.1, .8, 1.4, 1.5, 2.1, 0, yel2); cyl(.13, .9, 1.4, 2.8, .4, blk); box(.28, 1.1, 4.5, 2.85, .75, 0, yel); box(.28, .65, 4.5, 2.7, 1.5, 0, yel2, .45); for (const z of [-1.9, 1.9]) box(2.6, .3, .25, 1.6, .75, z, yel2); box(.3, 1.6, .3, -2.7, 1, 0, blk, .3); add(new T.SphereGeometry(1, 12, 8), 3.6, .15, 0, earth).scale.set(.85, .75, 2.1) }
+  if (kind === 'side') { tracks(4.4, 1.3); box(3, 1.3, 1.7, -.2, 1.6, 0, yel); cab(.4, 2.95, .3, 1.4, 1.3); for (const x of [-.9, .9]) box(.24, 5.2, .24, x, 3.7, -2.4, yel, x > 0 ? .1 : -.1, -.42); box(.9, .35, .5, 0, 6.05, -3.5, blk); cyl(.06, 3.4, 0, 4.4, -3.6, blk); box(.8, .5, .6, 0, 2.6, -3.6, '#c93a26'); add(new T.TorusGeometry(1.05, .1, 8, 18), 0, 1.5, -3.6, blk, 0, Q); box(2.4, 1.3, .9, -.2, 1.5, 1.95, blk) }
+  if (kind === 'exc' || kind === 'pick') { tracks(4.2, 1.3); cyl(1, .4, 0, 1.15, 0, blk); const t = new T.Group(); const keep = g.children.length; box(3.4, 1.3, 2.4, -.5, 2, 0, yel); box(1.2, .9, 2.3, -1.9, 2.3, 0, yel2); cab(.7, 3, .7, 1.4, 1); box(.42, 4, .55, 2.1, 4, -.35, yel, -.75); box(.36, 3.4, .45, 4.1, 3.9, -.35, yel, .5); cyl(.1, 2.6, 1.5, 3.4, -.35, '#d8dde2', 0, -1); if (kind === 'exc') { box(1.2, 1, 1.3, 4.7, 2, -.35, blk, .3); add(new T.SphereGeometry(.55, 10, 7), 4.6, 2.5, -.35, earth) } else { box(.7, 1.9, .7, 4.85, 1.7, -.35, blk, .05); cyl(.16, 1.7, 4.9, .1, -.35, '#aeb4bb') } t.add(...g.children.splice(keep)); t.children.forEach((c) => { c.parent = t }); t.rotation.y = .75; g.add(t) } // the arm reaches over the trench
+  if (kind === 'loader') { for (const x of [-1.6, 1.5]) for (const z of [-1.25, 1.25]) { cyl(1, .75, x, 1, z, blk, Q); cyl(.45, .8, x, 1, z, yel, Q) } box(2.4, 1.3, 1.6, -1.5, 2, 0, yel); cab(.1, 3, 0); box(1.4, .8, 1.3, 1.5, 1.7, 0, yel2); for (const z of [-.7, .7]) box(3, .3, .25, 2.5, 2.3, z, yel, .12); box(1.3, .15, 3.5, 4.3, 2.2, 0, blk, .15); box(.15, 1.4, 3.5, 3.6, 2.8, 0, blk, .15); for (const z of [-1.75, 1.75]) box(1.2, 1.2, .1, 4.2, 2.7, z, blk, .15); add(new T.SphereGeometry(1, 14, 9), 4.25, 2.8, 0, earth).scale.set(.75, .75, 1.6) }
+  if (kind === 'weld') { box(4.2, 2.9, 3.3, 0, 1.75, 0, '#f2f4f2'); box(4.4, .3, 3.6, 0, 3.3, 0, '#2f7fb8'); for (const z of [1.68, -1.68]) { box(1.1, 1.7, .1, -.9, 1.3, z, '#24425a'); box(1, .8, .1, .9, 2, z, '#ffd98a', 0, 0, { emissive: '#ffb84d', emissiveIntensity: night ? 2.6 : .5 }) } for (const x of [-2.12, 2.12]) { const m = add(new T.CylinderGeometry(1.15, 1.15, .1, 18), x, 1.65, 0, '#1b2026', 0, 0, Q); m.castShadow = false } box(1.7, 1.1, 1.2, .4, .75, 2.9, yel); cyl(.1, .9, .8, 1.7, 2.9, blk) }
+  if (kind === 'haul') { for (const x of [-4.2, -3, 2.2, 4.3]) for (const z of [-1, 1]) cyl(.55, .5, x, .55, z, blk, Q); box(7.6, .35, 2.2, -1.6, 1.25, 0, '#4a4e55'); box(1.9, 2.3, 2.2, 3.9, 2, 0, '#e8ecef'); box(.1, .9, 1.9, 4.87, 2.5, 0, glass); for (const [y, zs] of [[2, [-.95, .95]], [3.5, [0]]]) for (const z of zs) { cyl(.85, 7.4, -1.6, y + .2, z, '#e9b22f', 0, Q); cyl(.62, 7.44, -1.6, y + .2, z, '#4d3b14', 0, Q) } }
+  return g
+}

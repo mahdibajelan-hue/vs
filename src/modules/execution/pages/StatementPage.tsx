@@ -9,6 +9,7 @@ import { jalaliText, periodsBetween, type Period } from '../lib/periods'
 import { buildStatement, type StatementTotals } from '../lib/statement'
 import { Chip, KpiCard } from '../../finance/components/fn'
 import { UnmappedActions } from './ActionsSettings'
+import { UnlinkedWork } from './FormLinksPage'
 import { Empty, fa, pct } from '../components/common'
 
 const money = (n: number) => fa(Math.round(n))
@@ -21,18 +22,18 @@ const T = ({ t }: { t: StatementTotals }) => (
 )
 
 /** The work-done statement of a month, priced from the supervision-approved quantities — the starting point of the payment-statement reviewer. */
-export function StatementPage({ projectId }: { projectId: string }) {
+export function StatementPage({ projectId, onLinks }: { projectId: string; onLinks?: () => void }) {
   const m = useExecutionModel(projectId)
   const ex = useExecutionStore()
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId))
-  const dates = m.reports.filter((r) => r.formKey === 'work').map((r) => r.reportDate).sort()
+  const dates = m.workReports.filter((r) => r.formKey === 'work').map((r) => r.reportDate).sort()
   const first = m.settings.projectStart || dates[0] || m.today
   const periods = useMemo(() => periodsBetween('month', first, m.today, m.settings.weekStart), [first, m.today, m.settings.weekStart])
   const [idx, setIdx] = useState<number | null>(null)
   const pi = Math.min(idx ?? periods.length - 1, periods.length - 1)
   const period: Period | undefined = periods[pi]
   const bookTitle = (id: string | null) => ex.books.find((b) => b.id === id)?.title ?? 'بدون فهرست‌بها'
-  const st = useMemo(() => (period ? buildStatement({ activities: m.activities, reports: m.reports, lines: m.lines, baselines: m.baselines, blines: m.blines }, period, (a, d) => m.baseOf(a, d), bookTitle, m.settings.overBasePct, { employer: m.employer }) : null), [m.activities, m.reports, m.lines, period?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useMemo(() => (period ? buildStatement({ activities: m.activities, reports: m.workReports, lines: m.workLines, baselines: m.baselines, blines: m.blines }, period, (a, d) => m.baseOf(a, d), bookTitle, m.settings.overBasePct, { employer: m.employer }) : null), [m.activities, m.workReports, m.workLines, period?.key]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!period || !st) return <Empty>ابتدا فعالیت‌ها و گزارش‌های روزانه ثبت شود.</Empty>
   const contractAll = m.activities.filter((a) => a.active && a.approval === 'approved').reduce((s, a) => s + m.baseOf(a, period.to) * a.unitPrice, 0)
 
@@ -46,6 +47,7 @@ export function StatementPage({ projectId }: { projectId: string }) {
   }
   return (
     <div style={{ display: 'grid', gap: 12 }}>
+      <UnlinkedWork projectId={projectId} onOpen={onLinks} />
       <div className="no-print"><UnmappedActions projectId={projectId} can={ex.can(projectId, '*') || ex.can(projectId, 'configure') || ex.can(projectId, 'edit_activities')} /></div>
       <div className="mt-filters no-print">
         <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
@@ -56,7 +58,7 @@ export function StatementPage({ projectId }: { projectId: string }) {
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 6 }}><button className="im-btn im-btn-sm" onClick={() => void excel()}><Download size={13} /> اکسل</button><button className="im-btn im-btn-sm" onClick={() => window.print()}><Printer size={13} /> چاپ</button></span>
       </div>
       <div className="mt-printable" style={{ display: 'grid', gap: 12 }}>
-        <PartyStrip projectId={projectId} /><div className="mt-print-head"><div><h2>صورت‌وضعیت کارکرد (پیش‌نویس از گزارش‌های روزانه)</h2><p>{project?.officialName} — {period.label}</p></div><p>تاریخ تهیه: {jalaliText(m.today)}</p></div>
+        <PartyStrip projectId={projectId} /><div className="mt-print-head"><div><h2>صورت‌وضعیت کارکرد (پیش‌نویس از گزارش‌های روزانه و صورتجلسه‌ها)</h2><p>{project?.officialName} — {period.label}</p></div><p>تاریخ تهیه: {jalaliText(m.today)}</p></div>
         <div className="fn-kpis">
           <KpiCard i={0} label="مبلغ کارکرد تأییدشدهٔ دوره" value={money(st.grand.periodAmt)} sub="ریال" tone="good" />
           <KpiCard i={1} label="مبلغ تجمعی تا پایان دوره" value={money(st.grand.cumAmt)} sub={contractAll > 0 ? `${pct(st.grand.cumAmt / contractAll, 1)} از ارزش پیمان` : 'ریال'} />

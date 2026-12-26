@@ -16,6 +16,7 @@ import { useExecutionModel } from './lib/useExecutionModel'
 import { PortfolioStrip } from './components/epc/PortfolioStrip'
 import { ExecutionGuide } from './components/ExecutionGuide'
 import { resetModuleScroll, revealTab } from '../../lib/revealTab'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
 import { urlSubs, useRemembered } from '../../lib/navMemory'
 import { useUrlBind } from '../../lib/urlState'
 import { scopeViews, SCOPE_VIEW_FA, PROJECT_KIND_FA, type ScopeView } from '../../lib/projectProfile'
@@ -38,7 +39,7 @@ const NAV: { id: ExTab; label: string; icon: LucideIcon; color: string; subs?: S
   { id: 'reports', label: 'گزارش‌های دوره‌ای', icon: FileBarChart2, color: '#94a3b8', subs: [{ id: 'builder', label: 'گزارش‌ساز و صدور رسمی' }, { id: 'mgmt', label: 'گزارش مدیریتی (هفتگی / ماهانه)' }, { id: 'contract', label: 'صورت‌وضعیت پیمان (۳ ستونی)' }, { id: 'statement', label: 'صورت‌وضعیت کارکرد' }, { id: 'ledger', label: 'مغایرت اجرایی و صورت‌وضعیت' }, { id: 'personnel', label: 'جوشکاران و عایق‌کاران' }, { id: 'mrs', label: 'لوله‌های ورودی (MRS)' }, { id: 'archive', label: 'بایگانی فرم‌های فنی' }, { id: 'delays', label: 'تأخیرات و کلیم' }] },
   { id: 'photos', label: 'عکس‌های کارگاه', icon: Camera, color: '#0891b2' },
   { id: 'gaps', label: 'کامل‌بودن و کسری', icon: AlertTriangle, color: '#ef4444' },
-  { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#64748b', subs: [{ id: 'roles', label: 'افراد، نقش‌ها و تنظیمات پایه' }, { id: 'rules', label: 'فهرست‌ها، مقادیر پیمان، تقویم و قواعد' }, { id: 'tpl', label: 'کتابخانهٔ قالب‌های فرم‌های فنی' }, { id: 'actions', label: 'اقدام‌های کارگاهی و تطبیق با فهرست‌بها' }, { id: 'timing', label: 'زمان ثبت گزارش' }] },
+  { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#64748b', subs: [{ id: 'roles', label: 'افراد، نقش‌ها و تنظیمات پایه' }, { id: 'rules', label: 'فهرست‌ها، مقادیر پیمان، تقویم و قواعد' }, { id: 'links', label: 'اتصال صورتجلسه‌ها به فهرست‌بها' }, { id: 'tpl', label: 'کتابخانهٔ قالب‌های فرم‌های فنی' }, { id: 'actions', label: 'اقدام‌های کارگاهی و تطبیق با فهرست‌بها' }, { id: 'timing', label: 'زمان ثبت گزارش' }] },
 ]
 
 type P = { projectId: string; sub: string; onGo: (t: ExTab, s?: string) => void }
@@ -58,7 +59,7 @@ const Welds = L(() => import('./pages/WeldsPage'), 'WeldsPage')
 const Gaps = L(() => import('./pages/GapsPage'), 'GapsPage')
 const Settings = L(() => import('./pages/SettingsPage'), 'SettingsPage')
 const Station = L(() => import('./pages/StationPage'), 'StationPage')
-const LineWork = L(() => import('./pages/LineWorkspace'), 'LineWorkspace')
+const LineWork = lazy(() => import('./pages/LineWorkspace').then((m) => ({ default: m.LineWorkspace })))
 
 /** «مدیریت اجرا» — daily work reports on the price-list rows, row-by-row approval by the supervision, technical QC forms, weighted physical progress and automatic period reports. */
 export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
@@ -110,6 +111,12 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
   const model = useExecutionModel(projectId)
   const badge = (id: ExTab): number => id === 'review' ? model.reports.filter((r) => r.status === 'submitted' || r.status === 'partially_approved').length : id === 'gaps' ? model.detected.filter((g) => g.kind !== 'form_missing').length : id === 'daily' ? model.reports.filter((r) => r.status === 'returned' || r.status === 'incomplete').length : 0
 
+  // on a computer the line workbench is a page of its own (the spread); its menu leads to the module's other pages
+  const desktop = useDesktop()
+  const spread = desktop && !!projectId && !loading && tab === 'daily' && sub === 'line'
+  const actions = <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setGuide((g) => !g)} guideActive={guide} />
+  const scopeSwitch = projectId && kind === 'hybrid' ? <div className="im-seg ex-scope" role="radiogroup" aria-label="محدودهٔ اجرا">{scopeViews(kind).map((v: ScopeView) => <button key={v} role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(projectId, v)}>{SCOPE_VIEW_FA[v]}</button>)}</div> : null
+
   const body = (pid: string) => {
     const p: P = { projectId: pid, sub, onGo: go }
     switch (tab) {
@@ -129,6 +136,17 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
       case 'settings': return <Settings {...p} />
     }
   }
+  if (spread) return (
+    <div className="im-root fn-root mt-root ex-root" dir="rtl">
+      <StorageErrorBanner />
+      <Suspense fallback={<div className="im-skeleton" style={{ height: '54dvh' }} />}>
+        <LineWork key={projectId} projectId={projectId!} shell={{ actions, scope: scopeSwitch, projectName: projects.find((p) => p.id === projectId)?.officialName ?? '',
+          sections: [{ id: 'daily:forms', label: 'بایگانی گزارشات روزانه', count: badge('daily') }, ...nav.filter((n) => n.id !== 'daily').map((n) => ({ id: n.id as string, label: n.label, count: badge(n.id) }))],
+          onSection: (id) => { const [t, s] = id.split(':'); go(t as ExTab, s) } }} />
+      </Suspense>
+      {guide && <ExecutionGuide onClose={() => setGuide(false)} />}
+    </div>
+  )
   return (
     <div className="im-root fn-root mt-root ex-root" dir="rtl">
       <header className="im-head no-print">
@@ -144,10 +162,10 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
             {projects.length > 0 && (locked
               ? <span className="im-select-pill" style={{ pointerEvents: 'none' }} title={projects.find((p) => p.id === projectId)?.officialName}>{projects.find((p) => p.id === projectId)?.officialName}</span>
               : <select className="im-select-pill" value={projectId ?? ''} onChange={(e) => setProjectId(e.target.value || null)} aria-label="پروژه">{projects.map((p) => <option key={p.id} value={p.id}>{p.officialName}</option>)}</select>)}
-            {projectId && kind === 'hybrid'
-              ? <div className="im-seg ex-scope" role="radiogroup" aria-label="محدودهٔ اجرا">{scopeViews(kind).map((v: ScopeView) => <button key={v} role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(projectId, v)}>{SCOPE_VIEW_FA[v]}</button>)}</div>
+            {scopeSwitch
+              ? scopeSwitch
               : projectId && kind === 'compressor_station' && <span className="im-select-pill ex-scope-pill" title="نوع پروژه در شناسنامهٔ پروژه">{PROJECT_KIND_FA[kind]}</span>}
-            <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setGuide((g) => !g)} guideActive={guide} />
+            {actions}
           </div>
         </div>
         <NavScroller label="بخش‌های مدیریت اجرا"><nav className="im-nav" role="tablist" aria-label="بخش‌های مدیریت اجرا">

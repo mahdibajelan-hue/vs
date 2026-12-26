@@ -94,7 +94,8 @@ interface State {
   assessStoppage: (id: string, resp: Exclude<Stoppage['responsibility'], ''>, critical: boolean, note: string) => Promise<boolean>
   noticeStoppage: (id: string, date: string, ref: string) => Promise<boolean>
   raise: (a: { projectId: string; reportId: string; stoppageId?: string | null; target: 'issue' | 'risk'; title: string; description: string; severity: string; station?: string }) => Promise<{ id: string; existing: boolean } | null>
-  saveMap: (projectId: string, formKey: string, metricKey: string, groupValue: string, activityId: string | null) => Promise<boolean>
+  saveMap: (projectId: string, m: { formKey: string; metricKey: string; groupValue: string; activityId: string; factor: number }) => Promise<boolean>
+  removeMap: (id: string) => Promise<boolean>
 }
 
 /** the forms whose rows are welds (the server's ex_weld_sync list) */
@@ -164,7 +165,7 @@ export const useExecutionStore = create<State>((set, get) => ({
       lines: kidsOf(cur.lines, ok<Row>(lns).map(lineRow)),
       resources: kidsOf(cur.resources, ok<Row>(res).map(resRow)),
       stoppages: kidsOf(cur.stoppages, ok<Row>(stp).map(stopRow)),
-      maps: mergeRows(cur.maps, ok<Row>(maps).map((r): FormMap => ({ id: r.id, projectId: r.project_id, formKey: r.form_key, metricKey: r.metric_key, groupValue: r.group_value ?? '', activityId: r.activity_id })), sc, (r) => r.projectId),
+      maps: mergeRows(cur.maps, ok<Row>(maps).map((r): FormMap => ({ id: r.id, projectId: r.project_id, formKey: r.form_key, metricKey: r.metric_key, groupValue: r.group_value ?? '', activityId: r.activity_id, factor: n(r.factor) || 1 })), sc, (r) => r.projectId),
       ...(lite ? {} : (() => {
         const booksNew = ok<Row>(books).map((r): PriceBook => ({ id: r.id, projectId: r.project_id, discipline: r.discipline ?? '', year: r.year, season: r.season ?? '', title: r.title, version: r.version, status: r.status, note: r.note ?? '' }))
         const oldBookIds = new Set(sc ? cur.books.filter((b) => b.projectId === sc).map((b) => b.id) : [])
@@ -522,13 +523,15 @@ export const useExecutionStore = create<State>((set, get) => ({
     if (report(a.target === 'issue' ? 'ثبت مسئله' : 'ثبت ریسک', error)) return null
     await get().fetchAll(); return data as { id: string; existing: boolean }
   },
-  saveMap: async (projectId, formKey, metricKey, groupValue, activityId) => {
-    const q = supabase.from('ex_form_activity_map')
-    const { error } = activityId
-      ? await q.upsert({ project_id: projectId, form_key: formKey, metric_key: metricKey, group_value: groupValue, activity_id: activityId }, { onConflict: 'project_id,form_key,metric_key,group_value' })
-      : await q.delete().eq('project_id', projectId).eq('form_key', formKey).eq('metric_key', metricKey).eq('group_value', groupValue)
-    if (report('ذخیرهٔ اتصال فرم به فعالیت', error)) return false
+  saveMap: async (projectId, m) => {
+    const { error } = await supabase.from('ex_form_activity_map').upsert({ project_id: projectId, form_key: m.formKey, metric_key: m.metricKey, group_value: m.groupValue, activity_id: m.activityId, factor: m.factor }, { onConflict: 'project_id,form_key,metric_key,group_value,activity_id' })
+    if (report('ذخیرهٔ اتصال صورتجلسه به فهرست‌بها', error)) return false
     await get().fetchAll(); return true
+  },
+  removeMap: async (id) => {
+    const { error } = await supabase.from('ex_form_activity_map').delete().eq('id', id)
+    if (report('حذف اتصال صورتجلسه به فهرست‌بها', error)) return false
+    set({ maps: get().maps.filter((x) => x.id !== id) }); return true
   },
 }))
 export type { ReportStatus }

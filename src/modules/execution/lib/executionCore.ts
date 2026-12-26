@@ -3,6 +3,7 @@ import type { useEpcStore } from '../store/useEpcStore'
 import { centralKey, overlayDetail } from './weldCentral'
 import { resolveLines } from './workActions'
 import { formWorkRows } from './formProgress'
+import { countedReports } from './formLinks'
 import { physicalProgress, plannedOverall } from './progress'
 import { DEFAULT_EX_SETTINGS, type ReportLine } from '../types'
 import { todayTehran } from '../../../lib/today'
@@ -42,8 +43,9 @@ export function executionCore(st: ExState, epc: EpcState, projectId: string, tod
   const res = resolveLines(lines, epc.actionRules.filter((r) => r.projectId === pid), epc.workActions.filter((a) => a.projectId === pid), centralOf)
   lines = res.lines
   // executed quantities live in the site minutes: their counters, mapped to price-list activities, count as work-report rows
-  const fw = formWorkRows(reports, lines, (st.maps ?? []).filter((x) => x.projectId === pid))
-  const base = { activities, baselines, blines, reports: fw.reports.length ? [...reports, ...fw.reports] : reports, lines: fw.lines.length ? [...lines, ...fw.lines] : lines }
+  const counted = countedReports(reports)
+  const fw = formWorkRows(counted, lines, (st.maps ?? []).filter((x) => x.projectId === pid))
+  const base = { activities, baselines, blines, reports: fw.reports.length ? [...counted, ...fw.reports] : counted, lines: fw.lines.length ? [...lines, ...fw.lines] : lines }
   const groupWeights = settings.groupWeights
   const employer = ((settings as unknown as { employerStep?: string }).employerStep === 'binding' ? 'binding' : 'off') as 'binding' | 'off'
   const approved = physicalProgress({ ...base, asOf: today, mode: 'approved', groupWeights, employer })

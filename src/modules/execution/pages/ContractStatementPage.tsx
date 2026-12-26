@@ -12,6 +12,7 @@ import { periodOf, periodsBetween, jalaliText } from '../lib/periods'
 import { calcRow, executedGroups, ruleLabel, totals, type StRow } from '../lib/contractStatement'
 import { Chip, KpiCard, Section } from '../../finance/components/fn'
 import { Empty, fa } from '../components/common'
+import { UnlinkedWork } from './FormLinksPage'
 
 const money = (n: number) => fa(Math.round(n))
 const NumCell = ({ value, disabled, onCommit, placeholder }: { value: number | null; disabled: boolean; onCommit: (n: number | null) => void; placeholder?: string }) => (
@@ -19,11 +20,12 @@ const NumCell = ({ value, disabled, onCommit, placeholder }: { value: number | n
 )
 
 /** Contract statement: (1) link every contract row to the executed quantities it is made of — once; (2) each month the statement fills itself: system value (approved, from those links), contractor request, consultant opinion, previous statement → month = cumulative − previous; all money follows the consultant. */
-export function ContractStatementPage({ projectId }: { projectId: string }) { return <EpcGate><Inner projectId={projectId} /></EpcGate> }
-function Inner({ projectId }: { projectId: string }) {
+export function ContractStatementPage({ projectId, onLinks }: { projectId: string; onLinks?: () => void }) { return <EpcGate><Inner projectId={projectId} onLinks={onLinks} /></EpcGate> }
+function Inner({ projectId, onLinks }: { projectId: string; onLinks?: () => void }) {
   const [tab, setTab] = useState<'statement' | 'link'>('statement')
   return (
     <div style={{ display: 'grid', gap: 12 }}>
+      <UnlinkedWork projectId={projectId} onOpen={onLinks} />
       <div style={{ display: 'flex', gap: 6 }}>{([['statement', 'صورت‌وضعیت ماهانه'], ['link', 'اتصال ردیف‌های پیمان به مقادیر اجرا']] as const).map(([k, l]) => <button key={k} className={`im-btn im-btn-sm${tab === k ? ' im-btn-primary' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'link' ? <LinkRows projectId={projectId} /> : <Monthly projectId={projectId} />}
     </div>
@@ -38,7 +40,7 @@ function LinkRows({ projectId }: { projectId: string }) {
   const actions = epc.workActions.filter((a) => a.projectId === projectId)
   const rules = epc.actionRules.filter((r) => r.projectId === projectId)
   const rows = m.ex.activities.filter((a) => a.active && a.approval === 'approved')
-  const cum = useMemo(() => cumulative(m.ex.reports, m.ex.lines, { mode: 'approved', employer: m.ex.employer }), [m.ex.reports, m.ex.lines, m.ex.employer])
+  const cum = useMemo(() => cumulative(m.ex.workReports, m.ex.workLines, { mode: 'approved', employer: m.ex.employer }), [m.ex.workReports, m.ex.workLines, m.ex.employer])
   const month = periodOf('month', m.ex.today, m.ex.settings.weekStart)
   const dateOf = useMemo(() => { const d = new Map(m.ex.reports.map((r) => [r.id, r.reportDate])); return (id: string) => d.get(id) ?? '' }, [m.ex.reports])
   const raw = useMemo(() => [...m.ex.linesByReport.values()].flat(), [m.ex.linesByReport])
@@ -59,7 +61,7 @@ function LinkRows({ projectId }: { projectId: string }) {
       <div className="fn-tbl-wrap" style={{ maxHeight: 620 }}><table className="ex-lines"><thead><tr><th>ردیف پیمان</th><th>واحد</th><th className="num">مقدار سیستمی تا امروز</th><th>اتصال‌ها (منبع مقدار)</th><th /></tr></thead><tbody>
         {list.slice(0, 300).map((a) => { const mine = rules.filter((r) => r.activityId === a.id); return (
           <tr key={a.id}><td style={{ minWidth: 260 }}><b>{a.title}</b><span className="sub fn-code">{a.rowNo ? `ردیف ${a.rowNo} · ` : ''}{a.itemNo}{a.parentActivityId ? ' · اضافه‌بها' : ''}</span></td><td>{a.unit}</td><td className="num">{fa(cum.get(a.id) ?? 0, 2)}</td>
-            <td style={{ minWidth: 300 }}>{mine.length === 0 ? <span className="im-helper">{(cum.get(a.id) ?? 0) > 0 ? 'اجرای مستقیم با همین ردیف' : '—'}</span> : mine.map((r) => <div key={r.id} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '2px 0' }}>
+            <td style={{ minWidth: 300 }}>{mine.length === 0 ? <span className="im-helper">{(cum.get(a.id) ?? 0) > 0 ? (m.ex.maps.some((x) => x.activityId === a.id) ? 'از صورتجلسه‌ها و گزارش روزانه' : 'اجرای مستقیم با همین ردیف') : '—'}</span> : mine.map((r) => <div key={r.id} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '2px 0' }}>
               <Chip tone="good">{ruleLabel(r, actions)}</Chip>
               {can ? <label className="im-helper">ضریب <input key={r.factor} type="number" step="any" min="0" defaultValue={r.factor} style={{ width: 64 }} onBlur={(e) => { const n = Number(e.target.value); if (n > 0 && n !== r.factor) void epc.updateRule(r.id, { factor: n }) }} /></label> : <span className="im-helper">× {fa(r.factor, 4)}</span>}
               {r.multFields && <span className="im-helper">× {r.multFields.split(',').map((k) => actions.find((x) => x.key === r.actionKey)?.fields.find((f) => f.key === k)?.label ?? k).join(' × ')}</span>}
@@ -91,7 +93,7 @@ function Monthly({ projectId }: { projectId: string }) {
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId))
   const roles = ex.myRoles(projectId), cfg = ex.can(projectId, '*') || ex.can(projectId, 'configure')
   const canReq = roles.includes('contractor') || cfg, canCon = roles.includes('consultant') || roles.includes('supervision') || cfg, canMake = canReq || canCon || roles.includes('planner')
-  const dates = m.ex.reports.filter((r) => r.formKey === 'work').map((r) => r.reportDate).sort()
+  const dates = m.ex.workReports.filter((r) => r.formKey === 'work').map((r) => r.reportDate).sort()
   const first = m.ex.settings.projectStart || dates[0] || m.ex.today
   const periods = useMemo(() => periodsBetween('month', first, m.ex.today, m.ex.settings.weekStart), [first, m.ex.today, m.ex.settings.weekStart])
   const [idx, setIdx] = useState<number | null>(null), [q, setQ] = useState(''), [onlyVal, setOnlyVal] = useState(true), [busy, setBusy] = useState(false)
@@ -103,7 +105,7 @@ function Monthly({ projectId }: { projectId: string }) {
   const bookTitle = (id: string | null) => ex.books.find((b) => b.id === id)?.title ?? 'بدون فهرست‌بها'
   // the rows of the statement; the database fills their quantity, rate and contract quantity itself (ex_payable_basis, 046) — the values sent here are
   // what the page shows until then (approved, with the binding employer step only what the employer confirmed)
-  const payload = () => { const cum = cumulative(m.ex.reports, m.ex.lines, { until: period.to, mode: 'approved', employer: m.ex.employer }); return acts.map((a) => ({ activity_id: a.id, sys: cum.get(a.id) ?? 0, unit_price: a.unitPrice, base_qty: m.ex.baseOf(a, period.to) })) }
+  const payload = () => { const cum = cumulative(m.ex.workReports, m.ex.workLines, { until: period.to, mode: 'approved', employer: m.ex.employer }); return acts.map((a) => ({ activity_id: a.id, sys: cum.get(a.id) ?? 0, unit_price: a.unitPrice, base_qty: m.ex.baseOf(a, period.to) })) }
   const lines = useMemo(() => (st ? epc.statementLines.filter((l) => l.statementId === st.id) : []), [epc.statementLines, st])
   const byAct = new Map(lines.map((l) => [l.activityId, l]))
   const rowsAll: { a: (typeof acts)[number]; l: (typeof lines)[number]; r: StRow }[] = acts.flatMap((a) => { const l = byAct.get(a.id); return l ? [{ a, l, r: { activityId: a.id, unitPrice: l.unitPrice, baseQty: l.baseQty, sys: l.sys, req: l.req, con: l.con, prevSys: l.prevSys, prevReq: l.prevReq, prevCon: l.prevCon } }] : [] })

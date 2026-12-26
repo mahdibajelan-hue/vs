@@ -35,7 +35,7 @@ export function useEpcModel(projectId: string | null, stream: 'detail' | 'basic'
     const today = ex.today
     const employer = set.employerStep === 'binding' ? 'binding' : 'off'
     const params: Partial<ProductivityParams> = { windowDays: set.productivity.windowDays, weighting: set.productivity.weighting, smaDays: set.productivity.smaDays, outlierSigma: set.productivity.outlierSigma, laborKeys: set.productivity.laborKeys }
-    const cum = cumulative(ex.reports, ex.lines, { until: today, mode: 'approved', employer })
+    const cum = cumulative(ex.workReports, ex.workLines, { until: today, mode: 'approved', employer })
     const repById = new Map(ex.reports.map((r) => [r.id, r]))
     const logsByAct = new Map<string, CrewLog[]>()
     for (const c of epc.crewLogs) {
@@ -80,8 +80,8 @@ export function useEpcModel(projectId: string | null, stream: 'detail' | 'basic'
     // ledger
     const evidenceMissing = new Map<string, number>()
     for (const l of ex.lines) if (l.activityId && l.status === 'approved' && !(l as { detail?: Record<string, unknown> }).detail?.evidence) evidenceMissing.set(l.activityId, (evidenceMissing.get(l.activityId) ?? 0) + (l.approvedQty ?? l.qty))
-    const execCum = cumulative(ex.reports, ex.lines, { until: today, mode: 'registered' })
-    const employerCum = set.employerStep === 'off' ? null : (() => { const m = new Map<string, number>(); for (const l of ex.lines) if (l.activityId && l.status === 'approved' && l.employerStatus === 'approved') m.set(l.activityId, (m.get(l.activityId) ?? 0) + (l.employerQty ?? 0)); return m })()
+    const execCum = cumulative(ex.workReports, ex.workLines, { until: today, mode: 'registered' })
+    const employerCum = set.employerStep === 'off' ? null : (() => { const m = new Map<string, number>(); for (const l of ex.workLines) if (l.activityId && l.status === 'approved' && l.employerStatus === 'approved') m.set(l.activityId, (m.get(l.activityId) ?? 0) + (l.employerQty ?? 0)); return m })()
     const meas = epc.measurements.filter((m) => m.projectId === pid)
     const ledger: Ledger[] = reconcile(ex.activities.filter((a) => a.active && a.approval === 'approved' && ((cum.get(a.id) ?? 0) > 0 || meas.some((m) => m.activityId === a.id))).map((a) => ({
       activityId: a.id, title: a.title, unit: a.unit, executed: execCum.get(a.id) ?? 0, approved: cum.get(a.id) ?? 0, employer: employerCum ? employerCum.get(a.id) ?? 0 : null,

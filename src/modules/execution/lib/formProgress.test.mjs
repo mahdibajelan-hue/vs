@@ -23,3 +23,28 @@ const typedWork = [...reports, R('s3', 'string', 'approved'), { ...R('w2', 'work
 const typedLines = [...lines, L('f', 's3', 'approved', { lengthM: 9 }), { ...L('g', 'w2', 'approved', {}), activityId: 'act-string', qty: 9 }]
 assert.equal(formWorkRows(typedWork, typedLines, maps).lines.length, 0)
 console.log('execution/lib/formProgress: all assertions passed')
+// ── links by group and factor: a link made for one thickness beats the general one (whichever is first), one counter can feed two rows, and a factor turns metres into m³
+{
+  const mp = (id, metricKey, groupValue, activityId, factor) => ({ id, projectId: 'p', formKey: 'string', metricKey, groupValue, activityId, factor })
+  const rs = [R('g1', 'string', 'approved')], ls = [L('1', 'g1', 'approved', { lengthM: 10, thkIn: 0.75 }), L('2', 'g1', 'approved', { lengthM: 5, thkIn: '0.562' })]
+  const o = formWorkRows(rs, ls, [mp('a', 'length', '', 'all'), mp('b', 'length', '', 'surcharge', 2), mp('c', 'length', '0.750', 'thick', 0.5)])
+  const q = {}; for (const l of o.lines) q[l.activityId] = (q[l.activityId] ?? 0) + l.qty
+  assert.deepEqual(q, { thick: 5, all: 5, surcharge: 10 })
+  // a DRAFT work report of the same day hides nothing; a sent one does
+  const w = (st) => [{ ...R('w9', 'work', st) }], typed = { ...L('t', 'w9', 'pending', {}), activityId: 'all', qty: 1 }
+  assert.ok(formWorkRows([...rs, ...w('draft')], [...ls, typed], [mp('a', 'length', '', 'all')]).lines.length)
+  assert.equal(formWorkRows([...rs, ...w('submitted')], [...ls, typed], [mp('a', 'length', '', 'all')]).lines.length, 0)
+  // the employer's decision goes with the row
+  const e = formWorkRows(rs, [{ ...ls[0], employerStatus: 'approved', employerQty: 0 }, { ...ls[1], employerStatus: 'rejected', employerQty: 0 }], [mp('a', 'length', '', 'all')])
+  const { cumulative } = await import('./progress.ts')
+  assert.equal(cumulative(e.reports, e.lines, { mode: 'approved', employer: 'binding' }).get('all'), 10)
+  assert.equal(cumulative(e.reports, e.lines, { mode: 'approved' }).get('all'), 15)
+}
+// ── a completion report never counts beside its source
+{
+  const { countedReports } = await import('./formLinks.ts')
+  const src = R('s', 'string', 'approved'), c = (st) => ({ ...R('c', 'string', st), completionOf: 's' })
+  assert.deepEqual(countedReports([src, c('submitted')]).map((r) => r.id), ['s'])
+  assert.deepEqual(countedReports([src, c('approved')]).map((r) => [r.id, r.completionOf]), [['c', null]])
+}
+console.log('links, factor, employer, completion: ok')

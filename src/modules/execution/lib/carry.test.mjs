@@ -9,13 +9,16 @@ const weldLines = [1, 2, 3].map((k) => L(`w${k}`, 'T1', { detail: { weldNo: `W-$
 const maps = [{ id: 'm', projectId: 'p', formKey: 'welding', metricKey: 'joints', groupValue: '', activityId: 'a1' }]
 const base = { today: '2026-06-01', settings: { ...DEFAULT_EX_SETTINGS, expectedFronts: [] }, resources: [], activities: [act], baselines: [], blines: [], maps }
 const carry = (g) => g.filter((x) => x.fingerprint.startsWith('carry'))
-// nothing carried: one gap of 3 joints
+// nothing copied: the minute itself is counted, so nothing is missing
 let g = carry(detectGaps({ ...base, reports: [R('T1', 'welding', 'approved')], lines: weldLines }))
-assert.equal(g.length, 1); assert.ok(g[0].subject.includes('3')); assert.equal(g[0].reportId, 'T1')
+assert.equal(g.length, 0)
 // carried in full into a work report: no gap
 const work = R('W1', 'work', 'submitted'), wl = L('x', 'W1', { activityId: 'a1', qty: 3, sourceReportId: 'T1' })
 g = carry(detectGaps({ ...base, reports: [R('T1', 'welding', 'approved'), work], lines: [...weldLines, wl] }))
 assert.equal(g.length, 0, JSON.stringify(g))
+// copied in part: the copy counts instead of the minute, so one joint is lost
+g = carry(detectGaps({ ...base, reports: [R('T1', 'welding', 'approved'), work], lines: [...weldLines, { ...wl, qty: 2 }] }))
+assert.equal(g.length, 1); assert.equal(g[0].fingerprint.split('|')[0], 'carry'); assert.equal(g[0].reportId, 'T1')
 // more than the form holds
 g = carry(detectGaps({ ...base, reports: [R('T1', 'welding', 'approved'), work], lines: [...weldLines, { ...wl, qty: 5 }] }))
 assert.equal(g.length, 1); assert.equal(g[0].fingerprint.split('|')[0], 'carry+')

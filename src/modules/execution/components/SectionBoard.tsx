@@ -16,7 +16,8 @@ const slotId = (s: Slot) => `${s.before.key}|${s.after.key}`
  * open for the radiography crawler. Picking gives each joint its section and the section's next joint number, and
  * the fit-up rows get the two pipes and the facts of the pipe after the joint from the register.
  */
-export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, onClose, inline, onBounds }: {
+export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, onClose, inline, onBounds, openSec }: {
+  /** the section to open on, when one was asked for */ openSec?: number
   sections: SectionView[]; plan: SectionPlan; joints: { sec: string; no: string }[]
   canPlan: boolean; onPlan: (p: SectionPlan) => Promise<boolean>; onAdd: (rows: Record<string, unknown>[]) => void; onClose?: () => void
   /** drawn inside a page (the line workbench) instead of over it */ inline?: boolean
@@ -25,7 +26,7 @@ export function SectionBoard({ sections, plan, joints, canPlan, onPlan, onAdd, o
   const thkColor = useMemo(() => thicknessColors(sections.flatMap((s) => s.pipes.map((p) => p.thkIn))), [sections])
   // open on the section where the fit-up front stands: the first with a suggested free place after joints already made
   const start = useMemo(() => (sections.find((s) => s.stats.fitted > 0 && s.slots.some((x) => x.kind === 'free')) ?? sections.find((s) => s.slots.some((x) => x.kind === 'free')) ?? sections[0])?.sec ?? 0, [sections])
-  const [cur, setCur] = useState(start)
+  const [cur, setCur] = useState(openSec != null && sections.some((s) => s.sec === openSec) ? openSec : start)
   const [sel, setSel] = useState<Slot[]>([])
   const [quick, setQuick] = useState(10)
   const [planOpen, setPlanOpen] = useState(false)

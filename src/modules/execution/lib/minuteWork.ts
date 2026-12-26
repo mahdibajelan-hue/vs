@@ -1,5 +1,6 @@
 import { FORMS } from './formCatalog'
 import { computeMetrics } from './forms'
+import { linksOf } from './formLinks'
 import type { FormMap, Report, ReportLine } from '../types'
 
 /**
@@ -48,7 +49,7 @@ export function minuteRows(reports: Report[], lines: ReportLine[], from: string,
     const order = f.metrics.map((m) => m.key)
     for (const x of [...all.values()].sort((a, c) => order.indexOf(a.metric.key) - order.indexOf(c.metric.key) || byGroup(a.group, c.group))) {
       if (!(x.prev > 0 || x.period > 0)) continue
-      const map = maps.find((m) => m.formKey === f.key && m.metricKey === x.metric.key && (m.groupValue === x.group || m.groupValue === ''))
+      const map = linksOf(maps, f.key, x.metric.key, x.group)[0]
       out.push({ formKey: f.key, form: f.title, metricKey: x.metric.key, metric: x.metric.label, group: x.group === '—' ? '' : x.group, unit: x.metric.unit, prev: x.prev, period: x.period, cum: x.prev + x.period, kmFrom, kmTo, activityId: map?.activityId ?? null })
     }
   }
