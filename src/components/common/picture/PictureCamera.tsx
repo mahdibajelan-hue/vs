@@ -8,9 +8,10 @@ import './picture.css'
  * straight to the element, so a drag or a turn of the wheel draws nothing again; `--z` on it lets names keep their size, and
  * `data-close` on its parent says the picture is enlarged. `bar` = px of the view's foot covered by a see-through panel;
  * `home` = the first look; `near` = a point (shares of the picture) to go close to, null to come back; `room` = the part of
- * the view's width left free by the card opened there.
+ * the view's width left free by the card opened there; `off` = the page shows the picture its own way just now (the look is
+ * kept for the way back); `scrolled` = the page stands scrolled, so the wheel brings it back before it brings the picture closer.
  */
-export function usePictureCamera({ bar, home, near, room, onMove }: { bar: number; home: (f: Frame) => Cam; near: readonly [number, number] | null; room?: (vw: number) => [number, number]; onMove?: () => void }) {
+export function usePictureCamera({ bar, home, near, room, onMove, off = false, scrolled }: { bar: number; home: (f: Frame) => Cam; near: readonly [number, number] | null; room?: (vw: number) => [number, number]; onMove?: () => void; off?: boolean; scrolled?: () => boolean }) {
   const box = useRef<HTMLDivElement>(null), cam = useRef<Cam | null>(null), back = useRef<Cam | null>(null), drag = useRef<{ x: number; y: number; from: Cam; on: boolean } | null>(null), dragged = useRef(false)
   const [zoom, setZoom] = useState<'home' | 'free' | 'max'>('home')
   const frame = (): Frame => { const el = box.current!, v = el.parentElement!; return { vw: v.clientWidth, vh: v.clientHeight, w: el.offsetWidth, h: el.offsetHeight, bar } }
@@ -21,18 +22,21 @@ export function usePictureCamera({ bar, home, near, room, onMove }: { bar: numbe
     el.parentElement!.toggleAttribute('data-close', c.z > 1.12)
     setZoom(c.z >= Z_MAX - .001 ? 'max' : Math.abs(c.x - h.x) + Math.abs(c.y - h.y) < 2 && c.z < 1.001 ? 'home' : 'free')
   }
-  const now = useRef({ look, frame, home, onMove })
-  useLayoutEffect(() => { now.current = { look, frame, home, onMove } })
+  const now = useRef({ look, frame, home, onMove, off, scrolled })
+  useLayoutEffect(() => { now.current = { look, frame, home, onMove, off, scrolled } })
   useLayoutEffect(() => {
+    if (off) { const el = box.current!; el.style.transform = ''; el.style.removeProperty('--z'); el.removeAttribute('data-smooth'); el.parentElement!.removeAttribute('data-close'); return }
     const fit = () => { const n = now.current, f = n.frame(); n.look(cam.current && cam.current.z > 1.001 ? clampCam(cam.current, f) : n.home(f)) }
     fit()
     const ro = new ResizeObserver(fit); ro.observe(box.current!.parentElement!)
     return () => ro.disconnect()
-  }, [bar])
+  }, [bar, off])
   useEffect(() => {
     const el = box.current!, wheel = (e: WheelEvent) => {
+      if (now.current.off) return
       const c = cam.current!, r = el.parentElement!.getBoundingClientRect(), by = Math.exp(-(e.deltaMode ? e.deltaY * 30 : e.deltaY) * (e.ctrlKey ? .01 : .0016)), n = now.current
       if (by < 1 && c.z <= 1.001) return // nothing further out: the wheel scrolls the page
+      if (by > 1 && c.z <= 1.001 && n.scrolled?.()) return
       e.preventDefault(); n.onMove?.(); n.look(zoomAt(c, n.frame(), by, e.clientX - r.left, e.clientY - r.top))
     }
     el.addEventListener('wheel', wheel, { passive: false })
@@ -71,7 +75,7 @@ export function usePictureCamera({ bar, home, near, room, onMove }: { bar: numbe
 
 const ARROW: Record<string, [number, number]> = { ArrowUp: [0, 80], ArrowDown: [0, -80], ArrowLeft: [80, 0], ArrowRight: [-80, 0] }
 /** closer, further, first look; the arrow keys move the picture while one of them has the focus */
-export function PictureZoom({ cam, bottom }: { cam: Pick<ReturnType<typeof usePictureCamera>, 'zoom' | 'step' | 'move' | 'reset'>; bottom: number }) {
+export function PictureZoom({ cam, bottom }: { cam: Pick<ReturnType<typeof usePictureCamera>, 'zoom' | 'step' | 'move' | 'reset'>; /** without it the page's own style says where it stands */ bottom?: number }) {
   return (
     <div className="pic-zoom" role="group" aria-label="بزرگ‌نمایی و جابه‌جایی تصویر" style={{ bottom }} onKeyDown={(e) => { const m = ARROW[e.key]; if (m) { e.preventDefault(); cam.move(m[0], m[1]) } }}>
       <button type="button" onClick={() => cam.step(1.5)} disabled={cam.zoom === 'max'} aria-label="بزرگ‌تر" title="بزرگ‌تر (چرخ موس)"><Plus size={18} aria-hidden /></button>

@@ -25,25 +25,34 @@ const along = (a: number, b: number, edge: Edge, dy = 0) => { const n = Math.max
 const pts = (L: [number, number][]) => L.map((p) => `${n2(p[0])},${n2(p[1])}`).join(' ')
 const area = (a: number, b: number, far: Edge, near: Edge, up: number) => pts([...along(a, b, near), ...along(a, b, far, -up).reverse()])
 
-interface Props { rows: Analysis[]; startKm: number; totalKm: number; until: number; dark: boolean; selected: string | null; pins: Pin[]; crossings: { c: Crossing; st: CrossingState }[]; quiet: boolean; onParcel: (id: string) => void; onCrossing: (id: string) => void; onFronts: () => void; style?: CSSProperties }
+const ready = (list: string) => Promise.all(list.split('|').map((h) => { const i = new Image(); i.src = h; return i.decode().catch(() => undefined) }))
+
+interface Props { rows: Analysis[]; startKm: number; totalKm: number; until: number; dark: boolean; selected: string | null; pins: Pin[]; crossings: { c: Crossing; st: CrossingState }[]; quiet: boolean; /** brought closer: the finer drawings are fetched */ close: boolean; onParcel: (id: string) => void; onCrossing: (id: string) => void; onFronts: () => void; style?: CSSProperties }
 
 /**
  * The route from the air. Every parcel is a window onto one of the drawings of the same place — its kind of land, and where it is
  * free, the opened right of way — so the picture is the project's own data: its parcels at their true lengths, nothing added.
  */
-export const RoutePicture = memo(function RoutePicture({ rows, startKm, totalKm, until, dark, selected, pins, crossings, quiet, onParcel, onCrossing, onFronts, style }: Props) {
-  const [size] = useState(() => (window.innerWidth * window.devicePixelRatio > 1750 ? 'l' : 's')), mode = dark ? 'night' : 'day'
-  const src = (n: string) => ART[`./art/${mode}-${n}-${size}.webp`]
+export const RoutePicture = memo(function RoutePicture({ rows, startKm, totalKm, until, dark, selected, pins, crossings, quiet, close, onParcel, onCrossing, onFronts, style }: Props) {
+  const [size, setSize] = useState<'l' | 's'>(() => (window.innerWidth * window.devicePixelRatio > 1750 ? 'l' : 's')), mode = dark ? 'night' : 'day'
+  const art = (n: string, s: 'l' | 's') => ART[`./art/${mode}-${n}-${s}.webp`], src = (n: string) => art(n, size)
   const u = (k: number) => (k - startKm) / (totalKm || 1)
   const P = useMemo(() => rows.map((a) => ({ a, from: u(a.parcel.kmStart), to: u(a.parcel.kmEnd), g: GROUND[a.parcel.landType], s: standingOf(a) })).filter((x) => x.to > 0 && x.from < 1).map((x) => ({ ...x, from: Math.max(0, x.from), to: Math.min(1, x.to) })), [rows, startKm, totalKm]) // eslint-disable-line react-hooks/exhaustive-deps
   const grounds = useMemo(() => ORDER.filter((g) => P.some((x) => x.g === g)), [P]), opened = useMemo(() => P.filter((x) => x.a.released || x.a.stay), [P])
   // everything the picture needs, shown together
-  const need = ['base', ...grounds, ...(opened.length ? ['open'] : []), 'dozer', 'gate'].map(src).join('|'), [shown, setShown] = useState('')
+  const names = ['base', ...grounds, ...(opened.length ? ['open'] : []), 'dozer', 'gate'], need = names.map(src).join('|'), fine = names.map((n) => art(n, 'l')).join('|'), [shown, setShown] = useState('')
   useEffect(() => {
     let live = true
-    void Promise.all(need.split('|').map((h) => { const i = new Image(); i.src = h; return i.decode().catch(() => undefined) })).then(() => { if (live) setShown(need) })
+    void ready(need).then(() => { if (live) setShown(need) })
     return () => { live = false }
   }, [need])
+  // the finer set takes the place of the first only when all of it is here
+  useEffect(() => {
+    if (!close || size === 'l') return
+    let live = true
+    void ready(fine).then(() => { if (live) { setShown(fine); setSize('l') } })
+    return () => { live = false }
+  }, [close, size, fine])
   const end = u(until), closed = P.length > 0 && end < 0.999
   const sprite = (k: 'dozer' | 'gate', at: number) => { const i = Math.max(0, Math.min(39, Math.round(at * 39))), p = place(at, 2), q = place(i / 39, 2), c = SPRITE_AT[k][i]; return <svg x={n2(c[0] + p[0] - q[0])} y={n2((c[1] * H) / 100 + p[1] - q[1])} width={7.5} height={6} viewBox={`${(i % 10) * 7.5} ${Math.floor(i / 10) * 6} 7.5 6`}><image href={src(k)} width={75} height={24} /></svg> }
   const spot = (at: number, edge: Edge, dy = 0): CSSProperties => { const p = place(at, edge); return { left: `${n2(p[0])}%`, top: `${n2(((p[1] + dy) / H) * 100)}%` } }

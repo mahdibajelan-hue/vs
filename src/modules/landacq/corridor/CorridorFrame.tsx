@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Loader2, Map as MapIcon, Sprout } from 'lucide-react'
+import { PictureZoom, usePictureCamera } from '../../../components/common/picture/PictureCamera'
 import { ModuleHeaderActions, ReliefTitle, StorageErrorBanner, useAppTheme } from '../platform'
 import { HelpButton } from '../components/Help'
 import type { ParcelTab } from '../components/ParcelDrawer'
@@ -58,14 +59,16 @@ export function CorridorFrame({ sections, tasks, loading, onExitToHub, onBackToR
     const p = place(Math.max(0, Math.min(1, ((file.parcel.kmStart + file.parcel.kmEnd) / 2 - startKm) / totalKm)), 2)
     return { '--x': `${Math.max(2, Math.min(98, p[0]))}%`, '--y': `${(p[1] / 42) * 100}%`, '--z': 2.1, '--drop': 42 - p[1] } as CSSProperties
   }, [file, startKm, totalKm])
+  // the whole route is held like a map: dragged, and brought closer with the wheel; the first look stands on the picture's foot
+  const cam = usePictureCamera({ bar: 0, home: (f) => ({ x: 0, y: Math.min(0, f.vh - f.h), z: 1 }), near: null, off: open, scrolled: () => (box.current?.scrollTop ?? 0) > 1 })
   const siblings = file?.parcel.kind === 'station' ? stations : rows
   let phase: number | undefined
   return (
     <div className="cdr" dir="rtl" data-dark={dark || undefined} data-open={open || undefined}>
       <div className="cdr-scroll" ref={box} onScroll={() => { if (!file && box.current) kept.current = box.current.scrollTop }}>
         <div className="cdr-view">
-          <RoutePicture rows={rows} startKm={startKm} totalKm={totalKm} until={until} dark={dark} selected={file?.parcel.id ?? null} pins={marks} crossings={crossings} quiet={open} style={zoom}
-            onParcel={openParcel} onCrossing={(id) => { setTab('crossings'); selectCrossing(id) }} onFronts={() => go('fronts')} />
+          <div ref={cam.box} className="cdr-cam pic-cam" {...(open ? {} : cam.hold)}><RoutePicture close={!open && cam.zoom !== 'home'} rows={rows} startKm={startKm} totalKm={totalKm} until={until} dark={dark} selected={file?.parcel.id ?? null} pins={marks} crossings={crossings} quiet={open} style={zoom}
+            onParcel={openParcel} onCrossing={(id) => { setTab('crossings'); selectCrossing(id) }} onFronts={() => go('fronts')} /></div>
           <div className="cdr-veil" />
           <header className="cdr-top">
             <span className="cdr-logo"><Sprout size={22} aria-hidden /></span>
@@ -80,6 +83,7 @@ export function CorridorFrame({ sections, tasks, loading, onExitToHub, onBackToR
           {!open && <>
             <div className="cdr-name"><ReliefTitle id="cdr-letters" text="THE CORRIDOR" label="The Corridor، راه خط لوله" width={500} /></div>
             {route && !loading && <section className="cdr-say"><h1>{said.before}<em>{said.strong}</em>{said.after}</h1><p>{said.detail}</p></section>}
+            <PictureZoom cam={cam} />
           </>}
           <nav className="cdr-nav" aria-label="بخش‌های تملک و آزادسازی">
             {sections.filter((s) => s.key !== 'tower').map((s, i) => {
