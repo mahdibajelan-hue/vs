@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { ArrowLeft, History, Radar, Search } from 'lucide-react'
 import { useMasterDataStore } from '../../../../modules/masterdata/store/useMasterDataStore'
 import { PROJECT_STATUS_LABEL_FA } from '../../../../modules/masterdata/types'
@@ -51,7 +51,10 @@ export function ProjectNetwork({ onPick, onBack }: { onPick: (id: string) => voi
   const x: Go = (stage, share) => base - unit * (stage - 1 + (stage > EXECUTION ? WIDE - 1 : 0)) - wide(stage) * share
   const toggle = (g: NetGroup) => { bubbles.current = new Map([...(map.current?.querySelectorAll<HTMLElement>(`[data-group="${CSS.escape(g.key)}"] .pn-stop`) ?? [])].map((e) => [e.dataset.stage!, e.getBoundingClientRect()])); setPicked(open === g.key ? null : g.key) }
   const change = (k: GroupBy) => { setBy(k); setPicked(undefined) }
-  const enter = (e: KeyboardEvent) => { if (e.key === 'Enter' && found?.length) onPick(found[0].id) }
+  // Enter pressed before the projects have arrived is kept, and opens the first match as soon as they do
+  const [entered, setEntered] = useState(false), first = found?.[0]?.id
+  const enter = (e: KeyboardEvent) => { if (e.key !== 'Enter' || !needle) return; if (first) onPick(first); else if (!loaded) setEntered(true) }
+  useEffect(() => { if (!entered) return; if (first) onPick(first); if (first || loaded) setEntered(false) }, [entered, first, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // every row is placed by its own height, so an opened line pushes the ones below it down
   const rows: React.ReactNode[] = []; let y = 14
@@ -73,7 +76,7 @@ export function ProjectNetwork({ onPick, onBack }: { onPick: (id: string) => voi
       <header className="launchpad-header pn-top"><span className="pn-brand"><Radar size={22} aria-hidden /></span><b>رادار پروژه‌ها</b><ModuleHeaderActions onExitToHub={onBack} hideModuleHome guideKey="radar" scene /></header>
       <div className="pn-head">
         <h1>هر پروژه حالا کجای راه است؟</h1>
-        <label className="pn-find"><Search size={19} aria-hidden /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={enter} placeholder="نام، کد یا محل پروژه" aria-label="جستجوی پروژه" /></label>
+        <label className="pn-find"><Search size={19} aria-hidden /><input type="search" value={q} onChange={(e) => { setQ(e.target.value); setEntered(false) }} onKeyDown={enter} placeholder="نام، کد یا محل پروژه" aria-label="جستجوی پروژه" /></label>
         <div className="pn-tabs" role="group" aria-label="دسته‌بندی خط‌ها">{TABS.map(([k, t]) => <button key={k} type="button" aria-pressed={by === k} onClick={() => change(k)}>{t}</button>)}</div>
       </div>
       {!needle && recent.length > 0 && <div className="pn-recent"><span><History size={16} aria-hidden /> آخرین پروژه‌های شما</span>{recent.map((p) => <button key={p.id} type="button" title={p.name} onClick={() => onPick(p.id)}><b>{p.name}</b></button>)}</div>}
@@ -81,7 +84,7 @@ export function ProjectNetwork({ onPick, onBack }: { onPick: (id: string) => voi
       <main ref={map} className="pn-map" style={{ height: Math.max(y, 260) }} aria-busy={!loaded || progress === undefined}>
         {width > 0 && <><div className="pn-hot" style={{ left: x(EXECUTION, 1), width: wide(EXECUTION) }} />{STAGES.map((t, i) => <i key={t} className="pn-gate" style={{ left: x(i + 1, 1) }} />)}</>}
         {rows}
-        {!projects.length ? <p className="pn-empty">{loaded ? <><b>هنوز پروژه‌ای تعریف نشده است.</b> پروژه‌ها از «مدیریت کاربران، اطلاعات پایه، پروژه‌ها» تعریف می‌شوند.</> : 'در حال خواندن پروژه‌ها…'}</p> : found && !found.length ? <p className="pn-empty"><b>پروژه‌ای با این نام، کد یا محل پیدا نشد.</b></p> : null}
+        {!projects.length ? <p className="pn-empty">{loaded ? <><b>هنوز پروژه‌ای تعریف نشده است.</b> پروژه‌ها از «مدیریت کاربران، اطلاعات پایه، پروژه‌ها» تعریف می‌شوند.</> : 'در حال خواندن پروژه‌ها…'}</p> : loaded && found && !found.length ? <p className="pn-empty"><b>پروژه‌ای با این نام، کد یا محل پیدا نشد.</b></p> : null}
       </main>
     </div>
   )
