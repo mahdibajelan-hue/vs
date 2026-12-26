@@ -3,7 +3,8 @@ import { Building2, FolderTree, Globe2, Layers, Plus, Search, Trash2, UserCheck,
 import { useAccessStore } from '../../masterdata/store/useAccessStore'
 import { SCOPE_LEVEL_LABEL_FA } from '../../masterdata/rbacTypes'
 import { useUserCenterStore } from '../store/useUserCenterStore'
-import { useAccessData, useUserAccess } from '../lib/useAccessModel'
+import { ORG_SCOPE, useAccessData, useUserAccess } from '../lib/useAccessModel'
+import { usePersonAccess } from '../lib/personAccess'
 import { useAccessActions } from '../lib/useAccessActions'
 import { DEFAULT_POSITION, isMember, rowHasAccess, type ProjectRow } from '../lib/access'
 import { SIDE, useCatalog, type Side } from '../lib/people'
@@ -20,11 +21,12 @@ export function ProjectsTab({ user }: { user: UcUser }) {
   const removeMemberships = useUserCenterStore((s) => s.removeMemberships)
   const joinProjects = useUserCenterStore((s) => s.joinProjects)
   const leaveProjects = useUserCenterStore((s) => s.leaveProjects)
-  const { rows, scopes, accessibleProjects, blockedModules } = useUserAccess(user.id)
-  const { portfolios, programs, masterProjects, team, modules } = useAccessData()
+  const { rows, scopes, accessibleProjects } = useUserAccess(user.id)
+  const { portfolios, programs, masterProjects, team } = useAccessData()
   const projectRoles = useAccessStore((s) => s.projectRoles)
   const assignments = useAccessStore((s) => s.projectRoleAssignments)
   const actions = useAccessActions(user.id)
+  const { data: personAccess } = usePersonAccess(user.id)
   const notify = useToast()
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
@@ -58,7 +60,7 @@ export function ProjectsTab({ user }: { user: UcUser }) {
   }, [projectRows, filter, query])
   const members = projectRows.filter(isMember).length
   // the modules this person may open: what joining a project gives them
-  const openModules = user.isAdmin ? null : modules.filter((m) => m.isActive && !blockedModules.has(m.key)).length
+  const openModules = user.isAdmin ? null : personAccess?.modules.filter((m) => m.open).length
 
   const toggleRow = (key: string) => setPicked((s) => toggled(s, key))
   const pickedIds = projectRows.filter((r) => picked.has(r.key)).map((r) => r.masterId!)
@@ -143,7 +145,7 @@ export function ProjectsTab({ user }: { user: UcUser }) {
           <div className="flex flex-wrap items-center gap-1.5">
             <b className="truncate text-[13px]" title={r.fullName}>{r.label}</b>
             {r.code && <span className="uc-eyebrow" dir="ltr">{r.code}</span>}
-            {member ? <Badge tone="ok">عضو پروژه</Badge> : r.inheritedBy.length ? <Badge tone="info">از محدودهٔ دسترسی</Badge> : has ? <Badge tone="info">از عضویت محصول</Badge> : null}
+            {member ? <Badge tone="ok">عضو پروژه</Badge> : r.inheritedBy.length ? <Badge tone="info">{r.inheritedBy.some((s) => s.id === ORG_SCOPE) ? 'از سمت طرح یا سازمان' : 'از محدودهٔ دسترسی'}</Badge> : has ? <Badge tone="info">از عضویت محصول</Badge> : null}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {mine.map((a) => (

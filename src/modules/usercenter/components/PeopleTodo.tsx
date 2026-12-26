@@ -5,7 +5,7 @@ import type { PersonRow } from '../lib/people'
 import type { Quick } from '../pages/UserListPage'
 import { faNum } from '../lib/format'
 import { EmptyState } from './ui'
-import { SideMark } from '../tabs/SummaryTab'
+import { SideMark } from './SideMark'
 
 const ORIGIN_FA: Record<PersonRow['origin'], string> = { user: 'کاربر', team: 'تیم پروژه', supervision: 'نیروهای نظارت' }
 
@@ -17,9 +17,9 @@ export function TodoStrip({ people, users, quick, onPick, error }: { people: Per
   const ids = useMemo(() => new Set(users.map((u) => u.id)), [users])
   const mine = people.filter((p) => p.userId && ids.has(p.userId))
   const items: { q: Quick; label: string; hint: string; n: number; icon: typeof UserX }[] = [
-    { q: 'noposition', label: 'بدون سمت', hint: 'در هیچ پروژه‌ای سمت ندارد یا سمتش «سایر» است', n: mine.filter((p) => p.noPosition).length, icon: BriefcaseBusiness },
+    { q: 'noposition', label: 'بدون سمت', hint: 'در هیچ پروژه یا طرحی سمت ندارد یا سمتش «سایر» است', n: mine.filter((p) => p.noPosition).length, icon: BriefcaseBusiness },
     { q: 'nophone', label: 'بدون موبایل', hint: 'پیامک و کد ورود به او نمی‌رسد', n: mine.filter((p) => p.noPhone).length, icon: PhoneOff },
-    { q: 'override', label: 'استثنای دسترسی', hint: 'مجوزی بیرون از قالب و سمت دارد', n: mine.filter((p) => p.overrideCount > 0).length, icon: KeySquare },
+    { q: 'override', label: 'استثنای دسترسی', hint: 'ماژولی دارد که به‌دست مدیر از سمتش جدا شده', n: mine.filter((p) => p.overrideCount > 0).length, icon: KeySquare },
     { q: 'noaccount', label: 'بدون حساب کاربری', hint: 'در تیم پروژه یا نظارت ثبت شده ولی هنوز حساب ندارد', n: people.filter((p) => !p.hasAccount).length, icon: UserX },
   ]
   return (

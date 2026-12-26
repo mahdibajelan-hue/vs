@@ -2,6 +2,7 @@ import type { AuditCategory, AuditEntry, ProductKey } from '../types'
 import { PRODUCT_LABEL, STATUS_LABEL, USER_TYPE_LABEL, type AccountStatus, type UserType } from '../types'
 import { ALL_ACTIONS } from './access'
 import { roleLabel } from './productRoles'
+import { isLevel, LEVEL } from './levels'
 
 export interface AuditLookups {
   userName: (id: string | null) => string
@@ -14,6 +15,7 @@ export interface AuditLookups {
   portfolioName: (id: string) => string
   programName: (id: string) => string
   projectRoleName: (id: string) => string
+  positionName: (key: string) => string
 }
 
 export type AuditTone = 'ok' | 'warn' | 'bad' | 'info' | 'direct' | 'accent' | 'neutral'
@@ -116,6 +118,20 @@ export function describeAudit(e: AuditEntry, L: AuditLookups): AuditView {
       if (e.action === 'delete') return { icon: 'project', tone: 'warn', title: `دسترسی به ${where} حذف شد`, lines: [] }
       if (e.action === 'update') return { icon: 'project', tone: 'info', title: `نقش در ${where} تغییر کرد`, lines: [`${roleLabel(product, s(old(e).role))} ← ${roleLabel(product, s(r.role))}`] }
       return { icon: 'project', tone: 'ok', title: `به ${where} با نقش «${roleLabel(product, s(r.role))}» افزوده شد`, lines: [] }
+    }
+
+    case 'position': {
+      const d = e.detail, act = s(d.act)
+      if (act === 'module_level') {
+        const level = s(d.level), mod = L.moduleLabel(s(d.module)), lines = s(d.reason) ? [`دلیل: ${s(d.reason)}`] : []
+        if (level === 'position') return { icon: 'module', tone: 'info', title: `«${mod}» به سمت برگشت`, lines }
+        if (level === 'none') return { icon: 'module', tone: 'bad', title: `«${mod}» به‌دست مدیر بسته شد`, lines }
+        return { icon: 'module', tone: 'direct', title: `«${mod}» با سطح «${isLevel(level) ? LEVEL[level].label : level}» باز شد`, lines }
+      }
+      const where = act.startsWith('org_') ? (d.scope === 'all' ? 'کل سازمان' : `طرح «${L.programName(s(d.program))}»`) : `پروژه «${L.masterProjectName(s(d.project_id))}»`
+      if (act.endsWith('removed')) return { icon: 'key', tone: 'warn', title: `سمت «${L.positionName(s(d.from))}» در ${where} برداشته شد`, lines: [] }
+      const from = s(d.from)
+      return { icon: 'key', tone: 'ok', title: `سمت «${L.positionName(s(d.to))}» در ${where} ثبت شد`, lines: from && from !== d.to ? [`پیش از آن: ${L.positionName(from)}`] : [] }
     }
 
     case 'project_role': {

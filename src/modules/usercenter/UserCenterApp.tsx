@@ -26,7 +26,7 @@ export function UserCenterApp() {
     if (!loaded) load()
   }, [loaded, load])
 
-  const open = (id: string, tab: ProfileTab = 'summary', edit = false) => {
+  const open = (id: string, tab: ProfileTab = 'access', edit = false) => {
     setView({ kind: 'user', id, tab, edit })
     document.getElementById('uc-scroll')?.scrollTo({ top: 0 })
   }
@@ -46,7 +46,7 @@ export function UserCenterApp() {
         ) : (
           <UserProfilePage userId={view.id} tab={view.tab} edit={view.edit} onTab={(tab, edit = false) => setView({ kind: 'user', id: view.id, tab, edit })} onBack={() => setView({ kind: 'list' })} />
         )}
-        {creating && <CreateUserDialog onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); if (id) open(id, 'summary') }} />}
+        {creating && <CreateUserDialog onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); if (id) open(id) }} />}
       </div>
     </ToastProvider>
   )

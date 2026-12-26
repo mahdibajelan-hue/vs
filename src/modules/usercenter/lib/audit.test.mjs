@@ -5,7 +5,7 @@ import { describeAudit } from './audit.ts'
 const L = {
   userName: (id) => id ?? 'سیستم', projectName: (p, id) => `P:${p}:${id}`, masterProjectName: (id) => `M:${id}`, roleName: (id) => `R:${id}`,
   moduleLabel: (k) => `mod:${k}`, permission: (id) => (id === 'p1' ? { moduleKey: 'risk', action: 'approve' } : null),
-  portfolioName: (id) => `PF:${id}`, programName: (id) => `PG:${id}`, projectRoleName: (id) => `PR:${id}`,
+  portfolioName: (id) => `PF:${id}`, programName: (id) => `PG:${id}`, projectRoleName: (id) => `PR:${id}`, positionName: (k) => `POS:${k}`,
 }
 const e = (category, action, detail) => ({ id: 1, at: '2026-01-01T00:00:00Z', actorId: 'a', targetId: 't', category, action, detail })
 
@@ -26,4 +26,9 @@ assert.equal(v.title, 'نقش در پروژه «P:risk:q» (مدیریت ریس�
 assert.equal(describeAudit(e('project_pp', 'delete', { row: { project_id: 'q', role: 'owner' } }), L).tone, 'warn')
 assert.equal(describeAudit(e('project_role', 'insert', { row: { project_role_id: 'r', project_id: 'm' } }), L).title, 'سمت «PR:r» در پروژه «M:m» ثبت شد')
 assert.equal(describeAudit(e('account', 'create', {}), L).title, 'حساب کاربری ایجاد شد')
+v = describeAudit(e('position', 'update', { act: 'org_position_set', from: 'a', to: 'b', scope: 'program', program: 'g' }), L)
+assert.equal(v.title, 'سمت «POS:b» در طرح «PG:g» ثبت شد'); assert.deepEqual(v.lines, ['پیش از آن: POS:a'])
+assert.equal(describeAudit(e('position', 'update', { act: 'position_removed', from: 'a', project_id: 'm' }), L).title, 'سمت «POS:a» در پروژه «M:m» برداشته شد')
+v = describeAudit(e('position', 'update', { act: 'module_level', module: 'risk', level: 'view', reason: 'جانشین' }), L)
+assert.equal(v.title, '«mod:risk» با سطح «مشاهده» باز شد'); assert.deepEqual(v.lines, ['دلیل: جانشین'])
 console.log('usercenter/lib/audit: all assertions passed')

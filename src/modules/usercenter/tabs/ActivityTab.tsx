@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Ban, Clock, UserCheck, FolderKanban, Globe2, KeyRound, LayoutGrid, Pencil, Power, ShieldCheck, UserCog, UserPlus, type LucideIcon } from 'lucide-react'
 import { useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData } from '../lib/useAccessModel'
+import { useCatalog } from '../lib/people'
 import { describeAudit, type AuditLookups, type AuditView } from '../lib/audit'
 import { dayLabel, displayName, faNum, fmtDateTime, fmtTime } from '../lib/format'
 import type { AuditEntry, UcUser } from '../types'
@@ -18,6 +19,7 @@ export function useAuditLookups(): AuditLookups {
   const { modules, roles, permissions, portfolios, programs, masterProjects, products } = useAccessData()
   const projectRoles = useAccessStore((s) => s.projectRoles)
   const users = useUserCenterStore((s) => s.users)
+  const { positions } = useCatalog()
   return useMemo(
     () => ({
       userName: (id) => { const u = users.find((x) => x.id === id); return id === null ? 'سیستم' : u ? displayName(u) : 'کاربر حذف‌شده' },
@@ -28,9 +30,10 @@ export function useAuditLookups(): AuditLookups {
       permission: (id) => { const p = permissions.find((x) => x.id === id); return p ? { moduleKey: p.moduleKey, action: p.action } : null },
       portfolioName: (id) => portfolios.find((p) => p.id === id)?.name ?? '—',
       programName: (id) => programs.find((p) => p.id === id)?.name ?? '—',
+      positionName: (key) => positions.find((p) => p.key === key)?.title ?? (key === 'other' ? 'سایر' : '—'),
       projectRoleName: (id) => projectRoles.find((r) => r.id === id)?.name ?? '—',
     }),
-    [users, modules, roles, permissions, portfolios, programs, masterProjects, products, projectRoles],
+    [users, modules, roles, permissions, portfolios, programs, masterProjects, products, projectRoles, positions],
   )
 }
 

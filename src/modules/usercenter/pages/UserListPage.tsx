@@ -12,7 +12,7 @@ import type { ProfileTab } from './UserProfilePage'
 import { pressable } from '../../../lib/pressable'
 import { linkPerson, setPosition, usePeople, type PersonRow } from '../lib/people'
 import { CreateUserDialog } from '../components/CreateUserDialog'
-import { SideMark } from '../tabs/SummaryTab'
+import { SideMark } from '../components/SideMark'
 import { TodoStrip, NoAccountTable } from '../components/PeopleTodo'
 import { RoleDrift } from '../components/RoleDrift'
 
@@ -331,7 +331,7 @@ export function UserListPage({
 function PositionCell({ p }: { p?: PersonRow }) {
   if (!p) return <span style={{ color: 'var(--uc-muted)' }}>—</span>
   const first = p.positions.find((x) => x.key !== 'other') ?? p.positions[0]
-  if (!first) return <span className="uc-eyebrow">بدون سمت در پروژه</span>
+  if (!first) return <span className="uc-eyebrow">بدون سمت</span>
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="block max-w-[200px] truncate text-[12.5px] font-semibold" title={p.positions.map((x) => `${x.title} — ${x.project}`).join('\n')}>{first.title}{p.positions.length > 1 && <span className="uc-eyebrow"> + {faNum(p.positions.length - 1)}</span>}</span>

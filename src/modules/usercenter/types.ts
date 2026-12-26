@@ -85,7 +85,7 @@ export interface PermissionOverride {
   createdAt: string
 }
 
-export type AuditCategory = 'account' | 'profile' | 'status' | 'admin' | 'role' | 'module' | 'scope' | 'permission' | 'project_pp' | 'project_rm' | 'project_im' | 'project_role'
+export type AuditCategory = 'account' | 'profile' | 'status' | 'admin' | 'role' | 'module' | 'scope' | 'permission' | 'project_pp' | 'project_rm' | 'project_im' | 'project_role' | 'position'
 
 export interface AuditEntry {
   id: number
@@ -96,5 +96,8 @@ export interface AuditEntry {
   action: 'insert' | 'update' | 'delete' | 'create'
   detail: Record<string, unknown>
 }
+
+/** a position held for a whole program or the organization (um_org_positions): it reaches those projects */
+export interface OrgReach { userId: string; programId: string | null }
 
 export type { ScopeLevel }

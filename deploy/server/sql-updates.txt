@@ -195,3 +195,4 @@ supabase/execution/095_minutes_in_statements.sql
 supabase/landacq/004_read_once.sql
 supabase/pdt/003_line_break_valve_name.sql
 supabase/usermgmt/015_org_positions.sql
+supabase/usermgmt/016_person_access_page.sql

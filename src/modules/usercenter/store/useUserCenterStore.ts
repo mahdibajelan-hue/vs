@@ -6,7 +6,7 @@ import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { productRoleFor } from '../lib/access'
 import { setPosition } from '../lib/people'
 import { PRODUCTS } from '../types'
-import type { AccountStatus, AuditCategory, AuditEntry, Membership, OverrideEffect, PermissionOverride, ProductKey, UcProject, UcUser, UserType } from '../types'
+import type { AccountStatus, AuditCategory, AuditEntry, Membership, OrgReach, OverrideEffect, PermissionOverride, ProductKey, UcProject, UcUser, UserType } from '../types'
 
 const MEMBER_TABLE: Record<ProductKey, string> = { pipepulse: 'project_members', risk: 'rm_project_members', issues: 'im_project_members' }
 const PROJECT_TABLE: Record<ProductKey, string> = { pipepulse: 'projects', risk: 'rm_projects', issues: 'im_projects' }
@@ -116,6 +116,7 @@ interface UcState {
   products: UcProject[]
   memberships: Membership[]
   overrides: PermissionOverride[]
+  orgReach: OrgReach[]
   audit: Record<string, AuditEntry[]>
   /** false when the admin-only sign-in info RPC could not be read (last sign-in then shows as unknown). */
   authInfoAvailable: boolean
@@ -155,6 +156,8 @@ interface UcState {
   clearOverrides: (userId: string, permissionIds: string[]) => Promise<Result>
 }
 
+const UM_ACTIONS = ['position_set', 'position_removed', 'org_position_set', 'org_position_removed', 'module_level']
+
 export const useUserCenterStore = create<UcState>()((set, get) => {
   const fail = (error: { message?: string } | null | undefined): Result => ({ ok: false, error: friendlyErrorMessage(error) })
 
@@ -163,6 +166,7 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
     products: [],
     memberships: [],
     overrides: [],
+    orgReach: [],
     audit: {},
     authInfoAvailable: true,
     loading: false,
@@ -171,7 +175,7 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
 
     load: async () => {
       set({ loading: true, error: null })
-      const [profiles, authInfo, pp, rm, im, mPp, mRm, mIm, ov] = await Promise.all([
+      const [profiles, authInfo, pp, rm, im, mPp, mRm, mIm, ov, org] = await Promise.all([
         // full rows (phone, status notes) only for the admin, through uc_profiles_full (usermgmt/004)
         supabase.rpc('uc_profiles_full'),
         supabase.rpc('uc_auth_info'),
@@ -182,6 +186,7 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
         supabase.from(MEMBER_TABLE.risk).select('project_id, user_id, role'),
         supabase.from(MEMBER_TABLE.issues).select('project_id, user_id, role'),
         supabase.from('rasta_user_permission_overrides').select('user_id, permission_id, effect, note, created_at'),
+        supabase.from('um_org_positions').select('user_id, program_id, end_date'),
         useMasterDataStore.getState().loaded ? Promise.resolve() : useMasterDataStore.getState().fetchAll(),
         useAccessStore.getState().fetchAll(),
       ])
@@ -212,14 +217,23 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
           note: o.note,
           createdAt: o.created_at,
         })),
+        orgReach: ((org.data ?? []) as { user_id: string; program_id: string | null; end_date: string | null }[]).filter((o) => !o.end_date || o.end_date >= new Date().toLocaleDateString('en-CA')).map((o) => ({ userId: o.user_id, programId: o.program_id })),
         loading: false,
         loaded: true,
       })
     },
 
     loadAudit: async (userId) => {
-      const { data, error } = await supabase.from('uc_audit').select('*').eq('target_id', userId).order('at', { ascending: false }).limit(300)
+      const [{ data, error }, um] = await Promise.all([
+        supabase.from('uc_audit').select('*').eq('target_id', userId).order('at', { ascending: false }).limit(300),
+        // positions and levels set in «سمت و دسترسی» (usermgmt)
+        supabase.from('um_audit').select('id, at, actor, project_id, action, detail').eq('target_user', userId).in('action', UM_ACTIONS).order('at', { ascending: false }).limit(200),
+      ])
       if (error) return
+      const positions = ((um.data ?? []) as { id: number; at: string; actor: string | null; project_id: string | null; action: string; detail: Record<string, unknown> | null }[])
+        .map<AuditEntry>((r) => ({ id: -r.id, at: r.at, actorId: r.actor, targetId: userId, category: 'position', action: 'update', detail: { ...r.detail, act: r.action, project_id: r.project_id } }))
+      // one level is stored as a closure and up to ten permissions in the same moment; the history says it once
+      const levels = new Set(positions.filter((p) => p.detail.act === 'module_level').map((p) => p.at))
       const entries = ((data ?? []) as AuditRow[]).map<AuditEntry>((r) => ({
         id: r.id,
         at: r.at,
@@ -228,7 +242,8 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
         category: r.category as AuditCategory,
         action: r.action as AuditEntry['action'],
         detail: r.detail ?? {},
-      }))
+      })).filter((e) => !(levels.has(e.at) && (e.category === 'permission' || e.category === 'module')))
+        .concat(positions).sort((a, b) => b.at.localeCompare(a.at))
       set((s) => ({ audit: { ...s.audit, [userId]: entries } }))
     },
 

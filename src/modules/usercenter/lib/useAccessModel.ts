@@ -4,7 +4,8 @@ import { useMasterDataStore, useTeam } from '../../masterdata/store/useMasterDat
 import { useUserCenterStore } from '../store/useUserCenterStore'
 import { buildProjectRows, rowHasAccess, type PermissionContext, type ProjectRow } from './access'
 import type { ProjectMapRef } from './access'
-import type { Membership, PermissionOverride, UcProject } from '../types'
+import type { UserProjectScope } from '../../masterdata/rbacTypes'
+import type { Membership, OrgReach, PermissionOverride, UcProject } from '../types'
 import type { ProductKey } from '../types'
 
 export interface BaseData {
@@ -33,18 +34,24 @@ export function useAccessData() {
   const products = useUserCenterStore((s) => s.products)
   const memberships = useUserCenterStore((s) => s.memberships)
   const overrides = useUserCenterStore((s) => s.overrides)
+  const orgReach = useUserCenterStore((s) => s.orgReach)
 
   const mappings = useMemo<ProjectMapRef[]>(
     () => projectMappings.map((m) => ({ masterProjectId: m.masterProjectId, sourceModule: m.sourceModule as ProductKey, sourceProjectId: m.sourceProjectId, status: m.status })),
     [projectMappings],
   )
-  return { masterProjects, portfolios, programs, organizations, modules, roles, permissions, rolePermissions, userRoles, userScopes, moduleAccess, mappings, products, memberships, overrides, assignments, team }
+  return { masterProjects, portfolios, programs, organizations, modules, roles, permissions, rolePermissions, userRoles, userScopes, moduleAccess, mappings, products, memberships, overrides, orgReach, assignments, team }
 }
 
 /** a user's project roles and team places, for buildProjectRows */
 function memberOf(d: { assignments: { userId: string; projectId: string; projectRoleId: string }[]; team: { userId: string | null; projectId: string }[] }, userId: string) {
   return { assignments: d.assignments.filter((a) => a.userId === userId), teamProjects: new Set(d.team.filter((t) => t.userId === userId).map((t) => t.projectId)) }
 }
+
+/** the projects a program's (or the organization's) position reaches count like a scope, but it is not a scope to be removed */
+export const ORG_SCOPE = 'org-position'
+const orgScopes = (reach: OrgReach[], userId: string): UserProjectScope[] => reach.filter((o) => o.userId === userId)
+  .map((o) => ({ id: ORG_SCOPE, userId, scopeLevel: o.programId ? 'program' : 'all', portfolioId: null, programId: o.programId, projectId: null, phaseId: null, createdAt: '' }))
 
 export function useUserAccess(userId: string) {
   const d = useAccessData()
@@ -55,7 +62,7 @@ export function useUserAccess(userId: string) {
     const overrides: PermissionOverride[] = d.overrides.filter((o) => o.userId === userId)
     const blockedModules = new Set(d.moduleAccess.filter((a) => a.userId === userId && !a.hasAccess).map((a) => a.moduleKey as string))
     const permCtx: PermissionContext = { permissions: d.permissions, roles: d.roles, rolePermissions: d.rolePermissions, userRoleIds, overrides }
-    const rows: ProjectRow[] = buildProjectRows({ masterProjects: d.masterProjects, mappings: d.mappings, products: d.products, memberships, scopes, ...memberOf(d, userId) })
+    const rows: ProjectRow[] = buildProjectRows({ masterProjects: d.masterProjects, mappings: d.mappings, products: d.products, memberships, scopes: [...scopes, ...orgScopes(d.orgReach, userId)], ...memberOf(d, userId) })
     return { userRoleIds, scopes, memberships, overrides, blockedModules, permCtx, rows, accessibleProjects: rows.filter(rowHasAccess).length }
   }, [d, userId])
 }
@@ -68,7 +75,7 @@ export function useDirectoryStats(userIds: string[]) {
     for (const id of userIds) {
       const scopes = d.userScopes.filter((s) => s.userId === id)
       const memberships = d.memberships.filter((m) => m.userId === id)
-      const rows = buildProjectRows({ masterProjects: d.masterProjects, mappings: d.mappings, products: d.products, memberships, scopes, ...memberOf(d, id) })
+      const rows = buildProjectRows({ masterProjects: d.masterProjects, mappings: d.mappings, products: d.products, memberships, scopes: [...scopes, ...orgScopes(d.orgReach, id)], ...memberOf(d, id) })
       out.set(id, {
         projects: rows.filter(rowHasAccess).length,
         roleCount: (d.userRoles[id] ?? []).length,
