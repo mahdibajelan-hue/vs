@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;import{vr as e}from"./index-CAfAQi4z.js";async function t(t,n){let r=await e(()=>import(`./xlsx-DtyMYuj-.js`),[],import.meta.url),i=r.utils.book_new();r.utils.book_append_sheet(i,r.utils.json_to_sheet(t),`گزارش مالی`),r.writeFile(i,n)}export{t};
