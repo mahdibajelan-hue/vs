@@ -9,6 +9,7 @@ import { ItemDrawer } from '../components/control/ItemDrawer'
 import { fa } from '../components/control/common'
 import type { MaterialModel } from '../lib/control/useMaterialModel'
 import type { MatTab } from '../MaterialApp'
+import { SECTIONS } from '../lib/control/nav'
 import { PlacePanel } from './PlacePanel'
 import { headline, pipeWorth, supplyOf, type Place } from './supplyModel'
 import { SupplyHome, type Go } from './SupplyHome'
@@ -16,8 +17,8 @@ import { amount, SPOT, SupplyPicture } from './SupplyPicture'
 import '../../../components/common/picture/placeFrame.css'
 
 const HIGH = 41.667 // the picture's height for a width of 100
-/** a line is drawn where the kind of work changes: planning, buying, using, reporting */
-const PART: Partial<Record<MatTab, number>> = { mto: 1, bank: 1, packages: 2, track: 2, stock: 3, progress: 3, reports: 4, settings: 4 }
+/** a line is drawn where the kind of work changes: before the purchase, the way of the goods, after it */
+const PART = Object.fromEntries(SECTIONS.map((s) => [s.id, s.part])) as Record<MatTab, number>
 
 /**
  * Material control on a computer: the way of the goods from the air, with the project's own piles at the maker, on the road, at the
@@ -50,10 +51,11 @@ export function SupplyFrame({ sections, tab, tasks, model, loading, projects, pr
     return { '--z': z, '--tx': Math.max(100 - 100 * z, Math.min(0, 46 - x * 100 * z)), '--ty': -y * HIGH * z } as CSSProperties
   }, [open, place])
   const notes = useMemo((): Partial<Record<MatTab, [string, ('bad' | 'wait')?]>> => {
-    const disc = model.discrepancies.filter((d) => d.status === 'open' || d.status === 'in_review').length, late = model.track.orders.filter((o) => o.late > 0).length, stop = model.priorities.filter((p) => p.stopRisk).length
+    const disc = model.discrepancies.filter((d) => d.status === 'open' || d.status === 'in_review').length, late = model.track.orders.filter((o) => o.late > 0).length, stop = model.priorities.filter((p) => p.stopRisk).length, gate = supply?.places.wait.rows.length ?? 0
     return {
-      myTasks: tasks ? [`${fa(tasks)} مورد`, 'wait'] : ['کاری نمانده'], mto: disc ? [`${fa(disc)} مغایرت باز`, 'bad'] : ['مغایرت باز ندارد'], bank: [`${fa(model.materials.length)} قلم`], packages: [`${fa(model.track.orders.length)} سفارش`],
-      track: late ? [`${fa(late)} عقب‌افتاده`, 'bad'] : ['عقب‌افتاده ندارد'], stock: [`${fa(supply?.places.store.rows.length ?? 0)} قلم موجود`], progress: stop ? [`${fa(stop)} قلم کسری`, 'bad'] : ['کسری ندارد'], reports: ['چاپ و خروجی'], settings: ['نقش‌ها و وزن‌ها'],
+      myTasks: tasks ? [`${fa(tasks)} مورد`, 'wait'] : ['کاری نمانده'], mto: disc ? [`${fa(disc)} مغایرت باز`, 'bad'] : stop ? [`${fa(stop)} قلم کسری`, 'bad'] : ['مغایرت باز ندارد'],
+      packages: late ? [`${fa(late)} سفارش عقب‌افتاده`, 'bad'] : [`${fa(model.track.orders.length)} سفارش`], make: ['بازرسی و ترخیص'],
+      receive: gate ? [`${fa(gate)} قلم منتظر بازرسی`, 'wait'] : ['منتظر بازرسی ندارد'], stock: [`${fa(supply?.places.store.rows.length ?? 0)} قلم موجود`], use: ['مصرف در برابر نیاز'], reports: ['چاپ و خروجی'], settings: ['نقش‌ها و وزن‌ها'],
     }
   }, [model, tasks, supply])
   let part: number | undefined

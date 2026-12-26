@@ -100,7 +100,6 @@ export function ProjectIdentityPage({ projectId, onBack }: { projectId: string; 
   const organizations = useMasterDataStore((s) => s.organizations)
   const users = useMasterDataStore((s) => s.users)
   const updateProject = useMasterDataStore((s) => s.updateProject)
-  const deleteProject = useMasterDataStore((s) => s.deleteProject)
   const phasesByProject = useMasterDataStore((s) => s.phasesByProject)
   const fetchPhases = useMasterDataStore((s) => s.fetchPhases)
   const createPhase = useMasterDataStore((s) => s.createPhase)
@@ -121,7 +120,6 @@ export function ProjectIdentityPage({ projectId, onBack }: { projectId: string; 
   const [editMode, setEditMode] = useState(false)
   const [form, setForm] = useState(() => (project ? editableFormFromProject(project) : null))
   const [saving, setSaving] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [showNewPhase, setShowNewPhase] = useState(false)
   const [moduleCounts, setModuleCounts] = useState<Record<'risk' | 'issues' | 'pipepulse', number | null>>({ risk: null, issues: null, pipepulse: null })
 
@@ -265,24 +263,6 @@ export function ProjectIdentityPage({ projectId, onBack }: { projectId: string; 
                 >
                   <Pencil size={13} /> ویرایش
                 </button>
-                {confirmDelete ? (
-                  <div className="flex items-center gap-1.5">
-                    <button onClick={() => { deleteProject(project.id); onBack() }} className="text-xs text-red-400 hover:underline">
-                      تایید حذف
-                    </button>
-                    <button onClick={() => setConfirmDelete(false)} className="text-xs text-secondary hover:underline">
-                      انصراف
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => setConfirmDelete(true)}
-                    className="rounded-lg border border-white/10 p-2 text-muted hover:text-red-400 transition-colors"
-                    title="حذف پروژه"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
               </>
             )}
           </div>

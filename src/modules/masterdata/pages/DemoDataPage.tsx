@@ -14,6 +14,7 @@ import { seedMaterialDemoData, type MaterialDemoSeedCounts } from '../../materia
  */
 export function DemoDataPage() {
   const fetchMasterData = useMasterDataStore((s) => s.fetchAll)
+  const hasProjects = useMasterDataStore((s) => s.projects.length > 0)
   const [confirming, setConfirming] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -84,7 +85,7 @@ export function DemoDataPage() {
             </p>
           </div>
 
-          {!confirming ? (
+          {hasProjects ? <p className="text-xs text-secondary">این ابزار بسته است: در سامانه پروژه ثبت شده و پاک‌سازی، سوابق واقعی را از بین می‌برد. فقط روی سامانهٔ خالی باز می‌شود.</p> : !confirming ? (
             <button
               onClick={() => setConfirming(true)}
               className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-xs font-medium text-white hover:bg-red-400 transition-colors"

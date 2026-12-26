@@ -5,7 +5,8 @@ import { PALETTE } from '../lib/colors'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { useMasterDataStore } from '../store/useMasterDataStore'
 import { PROJECT_LIFECYCLE_STATUSES, PROJECT_STATUS_LABEL_FA, type MasterProject, type ProjectLifecycleStatus } from '../types'
-import { DeleteButton, Field, faNum } from '../components/md'
+import { Field, faNum } from '../components/md'
+import { RemoveProject } from '../components/RemoveProject'
 import { PartiesEditor } from '../components/PartiesEditor'
 import { TeamTab } from '../components/TeamTab'
 import { ProjectIdentityPage } from './ProjectIdentityPage'
@@ -54,7 +55,6 @@ function IdentityTab({ project }: { project: MasterProject }) {
   const portfolios = useMasterDataStore((s) => s.portfolios)
   const programs = useMasterDataStore((s) => s.programs)
   const update = useMasterDataStore((s) => s.updateProject)
-  const remove = useMasterDataStore((s) => s.deleteProject)
   const [d, setD] = useState<Draft>(() => draftOf(project))
   const [busy, setBusy] = useState(false)
   useEffect(() => setD(draftOf(project)), [project])
@@ -110,7 +110,7 @@ function IdentityTab({ project }: { project: MasterProject }) {
         </div>
       </section>
 
-      <div className="flex justify-start"><DeleteButton onConfirm={async () => { await remove(project.id) }} label="حذف پروژه" /></div>
+      <div className="flex justify-start"><RemoveProject project={project} /></div>
       <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-[14px] px-4 py-2.5" style={{ background: 'var(--md-surface)', border: '1px solid var(--md-line-2)', boxShadow: '0 18px 40px -18px rgba(0,0,0,.6)', transition: 'transform 220ms var(--md-ease), opacity 160ms ease', transform: dirty ? 'translate(-50%,0)' : 'translate(-50%,16px)', opacity: dirty ? 1 : 0, pointerEvents: dirty ? 'auto' : 'none' }}>
         <span className="text-[12.5px]">تغییرات ذخیره نشده</span>
         <button className="md-btn md-btn-sm" onClick={() => setD(draftOf(project))}>بازگردانی</button>

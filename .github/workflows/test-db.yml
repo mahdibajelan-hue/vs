@@ -1,0 +1,28 @@
+name: Test database
+
+# Keeps the test database level with the server's list of SQL files (deploy/test-db/sync.mjs), so a change can be seen
+# on sample data. Needs the secret TEST_DB_URL (the test project's «Session pooler» address); without it nothing is done.
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', 'deploy/server/sql-updates.txt', 'deploy/test-db/**', '.github/workflows/test-db.yml']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-db
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node deploy/test-db/sync.mjs
+        env:
+          TEST_DB_URL: ${{ secrets.TEST_DB_URL }}

@@ -39,8 +39,8 @@ export function SupplyHome({ model: m, supply, onItem, onOrder, onPlace, onGo }:
     return { title: `${fa(openDisc)} مغایرت باز در MTO`, note: 'تعیین تکلیف نشده‌اند.', label: 'مغایرت‌ها', go: () => onGo('mto', 'discrepancy') }
   }
   const facts: [string, string, (() => void)?][] = [
-    ['پیشرفت وزنی تأمین', `${pct(m.progress.actual, 1)} از برنامهٔ ${pct(m.progress.planned, 0)}`], ['ارزش MTO پیمان', `${bn(base, 0)} میلیارد ریال`, () => onGo('bank')], ['سفارش‌شده', `${bn(ordered, 0)} میلیارد ریال`, () => onGo('packages', 'orders')], ['تحویل‌شده', `${bn(received, 0)} میلیارد ریال`, () => onGo('stock', 'stock')],
-    ['کسری مؤثر بر اجرا', `${fa(stop)} قلم`, () => onGo('progress', 'shortage')], ['مغایرت باز', fa(openDisc), () => onGo('mto', 'discrepancy')], ['ریسک و مسئلهٔ باز', `${fa(linked.length)} مورد${overdue ? `، ${fa(overdue)} سررسیدگذشته` : ''}`], ['مردود در بازرسی', `${amount(supply, supply.rejected)} ${unit}`, () => onGo('track', 'receiving')],
+    ['پیشرفت وزنی تأمین', `${pct(m.progress.actual, 1)} از برنامهٔ ${pct(m.progress.planned, 0)}`], ['ارزش MTO پیمان', `${bn(base, 0)} میلیارد ریال`, () => onGo('mto', 'bank')], ['سفارش‌شده', `${bn(ordered, 0)} میلیارد ریال`, () => onGo('packages', 'orders')], ['تحویل‌شده', `${bn(received, 0)} میلیارد ریال`, () => onGo('stock', 'stock')],
+    ['کسری مؤثر بر اجرا', `${fa(stop)} قلم`, () => onGo('mto', 'shortage')], ['مغایرت باز', fa(openDisc), () => onGo('mto', 'discrepancy')], ['ریسک و مسئلهٔ باز', `${fa(linked.length)} مورد${overdue ? `، ${fa(overdue)} سررسیدگذشته` : ''}`], ['مردود در بازرسی', `${amount(supply, supply.rejected)} ${unit}`, () => onGo('receive', 'receiving')],
   ]
   return (
     <>
@@ -53,7 +53,7 @@ export function SupplyHome({ model: m, supply, onItem, onOrder, onPlace, onGo }:
           {list.length ? <ul className="sup-todo">{list.map((t, i) => { const s = say(t); return <li key={t.key}><span><b>{s.title}</b><small>{s.note}</small></span><button type="button" className="sup-btn" data-first={i === 0 || undefined} onClick={s.go}>{s.label}</button></li> })}</ul> : <p>کالای دیرشده، سفارش عقب‌افتاده یا مغایرت بازی نیست.</p>}
         </section>
         <section><h2>سفارش‌ها کجا مانده‌اند؟</h2>
-          {orders.length ? <><ul className="sup-orders">{orders.slice(0, 3).map((o) => <OrderRow key={o.po.id} o={o} onOpen={() => onOrder(o.po.id)} />)}</ul>{orders.length > 3 && <button type="button" className="sup-more" onClick={() => onGo('track', 'orders')}>هر {fa(orders.length)} سفارش باز</button>}</> : <p>سفارش بازی ثبت نشده است.</p>}
+          {orders.length ? <><ul className="sup-orders">{orders.slice(0, 3).map((o) => <OrderRow key={o.po.id} o={o} onOpen={() => onOrder(o.po.id)} />)}</ul>{orders.length > 3 && <button type="button" className="sup-more" onClick={() => onGo('packages', 'files')}>هر {fa(orders.length)} سفارش باز</button>}</> : <p>سفارش بازی ثبت نشده است.</p>}
         </section>
       </div>
       <dl className="sup-facts">{facts.map(([k, v, go]) => <div key={k}><dt>{k}</dt><dd>{go ? <button type="button" onClick={go}>{v}</button> : v}</dd></div>)}</dl>

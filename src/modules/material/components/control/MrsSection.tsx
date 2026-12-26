@@ -59,6 +59,7 @@ export function MrsSection({ projectId, receipts, lines, byId }: { projectId: st
 
 function MrsSheet({ projectId, r, lines, signs, state, turn, people, byId, onChanged, onClose }: { projectId: string; r: WarehouseReceipt; lines: WarehouseLine[]; signs: MrsSignature[]; state: MrsState; turn: MrsRole | null; people: MrsSigner[]; byId: Map<string, Material>; onChanged: () => Promise<void>; onClose: () => void }) {
   const cs = useMaterialControlStore()
+  const uid = useAuthStore((s) => s.profile?.id ?? null)
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId))
   const [busy, setBusy] = useState(false)
   const run = async (f: () => Promise<boolean>) => { setBusy(true); try { if (await f()) await onChanged() } finally { setBusy(false) } }
@@ -91,6 +92,7 @@ function MrsSheet({ projectId, r, lines, signs, state, turn, people, byId, onCha
                 <b>{s ? s.userName : people.filter((p) => p.role === role).map((p) => p.name).join(' یا ') || '—'}</b><em>{s ? new Date(s.signedAt).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' }) : '—'}</em></div>) })}</div>
           </div>
           {state === 'inspecting' && <p className="im-helper no-print">تا همهٔ ردیف‌های سالم «پذیرفته» یا «مردود» نشوند، MRS امضا نمی‌شود.</p>}
+          {!turn && next && signs.some((s) => s.userId === uid) && people.some((p) => p.role === next && p.userId === uid) && <p className="im-helper no-print">شما این رسید را پیش‌تر امضا کرده‌اید؛ امضای {MRS_ROLE_LABEL_FA[next]} را باید شخص دیگری بدهد.</p>}
           {!turn && next && (state === 'ready' || state === 'signing') && <p className="im-helper no-print">نوبت امضای {MRS_ROLE_LABEL_FA[next]} است.</p>}
           {turn && <p className="im-helper no-print">با امضا، مقدارهای ستون «قابل پرداخت» را تأیید می‌کنید و رسید قفل می‌شود.</p>}
           <div className="fn-form-foot no-print">

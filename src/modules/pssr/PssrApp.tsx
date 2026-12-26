@@ -498,7 +498,7 @@ function Rfsu({ sys, status }: { sys: PssrSystem; status: SystemStatus }) {
         <div className="ps-sign">
           <p>نوبت: <b>{step.label}</b> — {step.manual ? 'پس از امضای دستی فرم توسط نمایندهٔ بهره‌بردار، اسکن آن را پیوست و تأیید کنید.' : RULE_FA[step.rule]}</p>
           {signable.length ? <SignForm key={`${step.seq}-${status.chain.map((c) => c.persons.map((p) => p.state).join()).join()}`} systemId={sys.id} seq={step.seq} label={step.label} manual={step.manual} persons={signable} />
-            : <p className="ps-hint">فقط {step.persons.filter((p) => p.state !== 'signed').map((p) => p.email ? `${p.label} (${p.email})` : p.label).join(' / ')} یا مدیر سامانه می‌تواند این مرحله را {step.manual ? 'تأیید' : 'امضا'} کند.</p>}
+            : <p className="ps-hint">فقط {step.persons.filter((p) => p.state !== 'signed').map((p) => p.email ? `${p.label} (${p.email})` : p.label).join(' / ')} می‌تواند این مرحله را {step.manual ? 'تأیید' : 'امضا'} کند.</p>}
         </div>
       ) : null}
       {!st.signers.length && <p className="ps-hint">زنجیرهٔ امضا هنوز برای این پروژه ذخیره نشده و ساختار پیش‌فرض نمایش داده می‌شود؛ در «تنظیمات» ایمیل افراد را وارد و ذخیره کنید.</p>}
@@ -508,7 +508,6 @@ function Rfsu({ sys, status }: { sys: PssrSystem; status: SystemStatus }) {
 
 function SignForm({ systemId, seq, label, manual, persons }: { systemId: string; seq: number; label: string; manual: boolean; persons: ChainPerson[] }) {
   const st = usePssrStore()
-  const email = useAuthStore((s) => s.profile?.email ?? '')
   const [who, setWho] = useState(persons[0].label)
   const [comment, setComment] = useState('')
   const [m, setM] = useState({ signer: '', date: today() })
@@ -519,7 +518,7 @@ function SignForm({ systemId, seq, label, manual, persons }: { systemId: string;
     setBusy(true)
     let fileUrl: string | null = null
     if (manual && decision === 'sign' && file) { fileUrl = await st.uploadScan(systemId, file); if (!fileUrl) { setBusy(false); return } }
-    await st.sign({ systemId, seq, roleLabel: label, personLabel: who, decision, comment, ...(manual && decision === 'sign' ? { manualSigner: m.signer.trim(), manualSignedOn: m.date, fileUrl } : {}) }, email)
+    await st.sign({ systemId, seq, roleLabel: label, personLabel: who, decision, comment, ...(manual && decision === 'sign' ? { manualSigner: m.signer.trim(), manualSignedOn: m.date, fileUrl } : {}) })
     setBusy(false)
   }
   return (
@@ -563,7 +562,7 @@ function GasIn({ sys, status, chain }: { sys: PssrSystem; status: SystemStatus; 
   const logs = permit ? st.logs.filter((l) => l.permitId === permit.id) : []
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === sys.projectId))
   const approvers = permitApprovers(chain)
-  const mayApprove = !!profile?.isAdmin || approvers.some((a) => a.signerEmail && a.signerEmail.toLowerCase() === email.toLowerCase())
+  const mayApprove = (!!profile?.isAdmin && !approvers.some((a) => a.signerEmail)) || approvers.some((a) => a.signerEmail && a.signerEmail.toLowerCase() === email.toLowerCase())
   const [head, setHead] = useState({ ptw: permit?.ptwNo ?? '', planned: permit?.plannedAt?.slice(0, 16) ?? '' })
   const [final, setFinal] = useState('')
   const [reason, setReason] = useState('')
@@ -600,14 +599,14 @@ function GasIn({ sys, status, chain }: { sys: PssrSystem; status: SystemStatus; 
       </ul>
       {editable && (
         <div className="ps-actions">
-          <button type="button" className="ps-btn is-ok" disabled={!status.gasin.canApprove || !mayApprove || !permit?.ptwNo} onClick={() => st.setPermitStatus(sys.id, 'approved', email)}><Stamp size={14} /> صدور مجوز تزریق گاز</button>
+          <button type="button" className="ps-btn is-ok" disabled={!status.gasin.canApprove || !mayApprove || !permit?.ptwNo} onClick={() => st.setPermitStatus(sys.id, 'approved')}><Stamp size={14} /> صدور مجوز تزریق گاز</button>
           <small className="ps-meta">{!status.gasin.canApprove ? 'همهٔ بندهای چک‌لیست باید تأیید شود.' : !permit?.ptwNo ? 'شمارهٔ PTW را ثبت و ذخیره کنید.' : !mayApprove ? `صدور مجوز با ${approvers.map((a) => a.personLabel).join(' / ')} یا مدیر سامانه است.` : 'آمادهٔ صدور.'}</small>
         </div>
       )}
       {permit?.status === 'approved' && (
         <div className="ps-actions">
-          <button type="button" className="ps-btn is-primary" onClick={() => st.setPermitStatus(sys.id, 'in_progress', email)}><Flame size={14} /> شروع تزریق گاز</button>
-          <button type="button" className="ps-btn is-ghost" onClick={() => st.setPermitStatus(sys.id, 'draft', email)}>بازگشت به پیش‌نویس</button>
+          <button type="button" className="ps-btn is-primary" onClick={() => st.setPermitStatus(sys.id, 'in_progress')}><Flame size={14} /> شروع تزریق گاز</button>
+          <button type="button" className="ps-btn is-ghost" onClick={() => st.setPermitStatus(sys.id, 'draft')}>بازگشت به پیش‌نویس</button>
         </div>
       )}
       {permit && permit.status !== 'draft' && (
@@ -621,9 +620,9 @@ function GasIn({ sys, status, chain }: { sys: PssrSystem; status: SystemStatus; 
             <LogForm permitId={permit.id} />
             <div className="ps-inline-form">
               <Field label="فشار نهایی خط (bar)"><input type="number" value={final} onChange={(e) => setFinal(e.target.value)} /></Field>
-              <button type="button" className="ps-btn is-ok" onClick={() => st.setPermitStatus(sys.id, 'completed', email, { finalPressure: final ? Number(final) : null })}><CheckCircle2 size={14} /> پایان — سیستم تحت گاز</button>
+              <button type="button" className="ps-btn is-ok" onClick={() => st.setPermitStatus(sys.id, 'completed', { finalPressure: final ? Number(final) : null })}><CheckCircle2 size={14} /> پایان — سیستم تحت گاز</button>
               <Field label="دلیل توقف"><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-              <button type="button" className="ps-btn is-bad" disabled={!reason.trim()} onClick={async () => { if (await st.setPermitStatus(sys.id, 'aborted', email, { note: reason.trim() })) setReason('') }}>توقف اضطراری</button>
+              <button type="button" className="ps-btn is-bad" disabled={!reason.trim()} onClick={async () => { if (await st.setPermitStatus(sys.id, 'aborted', { note: reason.trim() })) setReason('') }}>توقف اضطراری</button>
             </div>
           </>}
           {permit.status === 'completed' && <p className="ps-rfsu-ok"><CheckCircle2 size={16} /> سیستم در {jd(permit.completedAt)} تحت گاز رفت{permit.finalPressure != null ? ` (فشار نهایی ${fa(permit.finalPressure)} bar)` : ''}.</p>}

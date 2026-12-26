@@ -77,7 +77,7 @@ export function EmployerPage({ projectId, model: m, onGo }: { projectId: string;
         </span>
       </div>
       <DataTable cols={cols} rows={rows} rowKey={(r) => r.item.id} onRow={(r) => setOpen(r.item.materialId)} empty={m.employer.length ? 'ردیفی با این فیلتر نیست.' : 'کالایی در تعهد کارفرما ثبت نشده است. اگر پیمان بخشی از کالا را بر عهدهٔ کارفرما گذاشته، فهرست آن را از اکسل وارد کنید.'} />
-      <p className="im-helper" style={{ margin: 0 }}>این کالا پس از ارسال، در «رسید، بازرسی و MRS» مثل بقیه بازرسی و امضا می‌شود و به موجودی می‌آید، ولی در صورت‌وضعیت پیمانکار حساب نمی‌شود. <button className="mt-linkbtn" onClick={() => onGo('track', 'receiving')}>رفتن به رسید انبار</button></p>
+      <p className="im-helper" style={{ margin: 0 }}>این کالا پس از ارسال، در «رسید، بازرسی و MRS» مثل بقیه بازرسی و امضا می‌شود و به موجودی می‌آید، ولی در صورت‌وضعیت پیمانکار حساب نمی‌شود. <button className="mt-linkbtn" onClick={() => onGo('receive', 'receiving')}>رفتن به رسید انبار</button></p>
       {imp && <MtoImport projectId={projectId} mode="employer" onClose={() => setImp(false)} />}
       {edit && <ItemForm projectId={projectId} row={edit === 'new' ? null : edit} materials={m.materials} onClose={() => setEdit(null)} />}
       {ship && <ShipForm projectId={projectId} model={m} employerItem={ship.item.id} onClose={() => setShip(null)} />}

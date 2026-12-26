@@ -26,6 +26,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # nothing reaches the site before the types and every test have passed
+      - run: npx tsc -b
+      - run: npm test
       - run: npx vite build
         env:
           HOST_BUILD: 'true'

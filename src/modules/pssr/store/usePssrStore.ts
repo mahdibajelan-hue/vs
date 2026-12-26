@@ -53,13 +53,13 @@ interface State {
   closePunch: (id: string, note: string, by: string) => Promise<boolean>
   verifyPunch: (id: string, by: string) => Promise<boolean>
   reopenPunch: (id: string) => Promise<boolean>
-  sign: (p: { systemId: string; seq: number; roleLabel: string; personLabel: string; decision: 'sign' | 'reject'; comment: string; manualSigner?: string; manualSignedOn?: string | null; fileUrl?: string | null }, by: string) => Promise<boolean>
+  sign: (p: { systemId: string; seq: number; roleLabel: string; personLabel: string; decision: 'sign' | 'reject'; comment: string; manualSigner?: string; manualSignedOn?: string | null; fileUrl?: string | null }) => Promise<boolean>
   /** uploads a scanned form to the private bucket and returns its storage path (opened later through a short-lived signed URL) */
   uploadScan: (systemId: string, file: File) => Promise<string | null>
   openScan: (path: string) => Promise<void>
   saveSigners: (rows: Omit<PssrSigner, 'id' | 'projectId'>[]) => Promise<boolean>
   savePermit: (systemId: string, p: Partial<{ ptwNo: string; plannedAt: string | null; checks: Record<string, GasinCheck>; notes: string }>, by: string) => Promise<boolean>
-  setPermitStatus: (systemId: string, status: GasinPermit['status'], by: string, extra?: { finalPressure?: number | null; note?: string }) => Promise<boolean>
+  setPermitStatus: (systemId: string, status: GasinPermit['status'], extra?: { finalPressure?: number | null; note?: string }) => Promise<boolean>
   addLog: (permitId: string, l: { kind: GasinLogKind; pressure: number | null; location: string; note: string }, by: string) => Promise<boolean>
   addTemplate: (t: { kind: PssrKind | 'all'; category: string; title: string; mandatory: boolean }) => Promise<boolean>
   /** puts the official PSSR form's items on a system (the ones for its kind, not already there) and drops the older sample items nobody answered */
@@ -68,11 +68,23 @@ interface State {
   setSummary: (systemId: string, summary: Record<string, boolean>) => Promise<boolean>
 }
 
+/** the refusals of the server's own checks (supabase/pssr/006) */
+const WHY: Record<string, string> = {
+  pssr_not_signer: 'این امضا فقط با حساب همان شخص ثبت می‌شود؛ ایمیل هر امضاکننده در «تنظیمات» تعیین شده است', pssr_not_turn: 'نوبت این مرحله نیست یا زنجیرهٔ امضا تغییر کرده است؛ صفحه را تازه کنید',
+  pssr_already_signed: 'این شخص امضا کرده است', pssr_chain_missing: 'زنجیرهٔ امضای این پروژه ذخیره نشده است؛ مدیر سامانه آن را در «تنظیمات» ذخیره کند', pssr_scan_needed: 'نام امضاکننده، تاریخ و اسکن فرم امضاشده لازم است',
+  pssr_no_meeting: 'جلسهٔ PSSR ثبت نشده است', pssr_checks_open: 'بند الزامی بررسی‌نشده یا ردشده باقی است', pssr_punch_a_open: 'پانچ A باز است', pssr_summary_open: 'جمع‌بندی فرم PSSR کامل نیست',
+  pssr_rfsu_missing: 'گواهی RFSU کامل نیست؛ مجوز صادر نمی‌شود', pssr_ptw_missing: 'شمارهٔ PTW ثبت نشده است', pssr_day_checks_open: 'همهٔ بندهای روز تزریق باید تأیید شود', pssr_not_approver: 'صدور مجوز فقط با نمایندهٔ کارفرما در زنجیرهٔ امضاست',
+  pssr_permit_step: 'وضعیت مجوز تغییر کرده است؛ صفحه را تازه کنید', pssr_permit_locked: 'مجوز صادرشده تغییر نمی‌کند؛ ابتدا آن را به پیش‌نویس برگردانید', pssr_permit_kept: 'مجوز تزریق گاز حذف نمی‌شود',
+  pssr_category_locked: 'دستهٔ پانچ پس از ثبت پایین‌تر نمی‌آید', pssr_system_signed: 'این سیستم امضا یا مجوز دارد و حذف نمی‌شود', separation_of_duties: 'کسی که رفع پانچ را ثبت کرده است نمی‌تواند آن را تأیید کند',
+  reason_required: 'علت را بنویسید', step_up_required: 'برای امضا، رمز یک‌بارمصرف لازم است؛ دوباره بزنید', step_up_cancelled: 'امضا انجام نشد: رمز یک‌بارمصرف وارد نشد', not_allowed: 'اجازهٔ این کار را ندارید',
+}
+const why = (m: string | undefined) => { const k = Object.keys(WHY).find((x) => m?.includes(x)); return k ? WHY[k] : m ?? 'خطا' }
+
 const now = () => new Date().toISOString()
 const SCAN_BUCKET = 'pssr-docs'
 
 export const usePssrStore = create<State>()((set, get) => {
-  const ok = async (p: PromiseLike<{ error: unknown }>) => { const { error } = await p; if (error) { set({ error: (error as { message?: string }).message ?? 'خطا' }); return false } const pid = get().projectId; if (pid) await get().load(pid); return true }
+  const ok = async (p: PromiseLike<{ error: unknown }>) => { const { error } = await p; if (error) { set({ error: why((error as { message?: string }).message) }); return false } const pid = get().projectId; if (pid) await get().load(pid); return true }
   return {
     projectId: null, loading: false, error: null,
     systems: [], checks: [], meetings: [], punches: [], signers: [], signoffs: [], templates: [], permits: [], logs: [], advisories: null,
@@ -148,7 +160,8 @@ export const usePssrStore = create<State>()((set, get) => {
     closePunch: (id, note, by) => ok(supabase.from('pssr_punches').update({ status: 'closed', close_note: note, closed_by: by, closed_at: now() }).eq('id', id)),
     verifyPunch: (id, by) => ok(supabase.from('pssr_punches').update({ status: 'verified', verified_by: by, verified_at: now() }).eq('id', id)),
     reopenPunch: (id) => ok(supabase.from('pssr_punches').update({ status: 'open', closed_by: null, closed_at: null, verified_by: null, verified_at: null }).eq('id', id)),
-    sign: (p, by) => ok(supabase.from('pssr_signoffs').insert({ system_id: p.systemId, seq: p.seq, role_label: p.roleLabel, person_label: p.personLabel, decision: p.decision, comment: p.comment, signed_by: by, manual_signer: p.manualSigner ?? '', manual_signed_on: p.manualSignedOn ?? null, file_url: p.fileUrl ?? null })),
+    // who signs, in which order and with what still open is decided by the server (supabase/pssr/006)
+    sign: (p) => ok(supabase.rpc('pssr_sign', { p_system: p.systemId, p_seq: p.seq, p_person: p.personLabel, p_decision: p.decision, p_comment: p.comment, p_manual_signer: p.manualSigner ?? '', p_manual_on: p.manualSignedOn ?? null, p_file: p.fileUrl ?? null })),
     uploadScan: async (systemId, file) => {
       const ext = (file.name.split('.').pop() ?? 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'bin'
       const path = `${systemId}/${Date.now()}.${ext}`
@@ -173,21 +186,7 @@ export const usePssrStore = create<State>()((set, get) => {
       const cur = get().permits.find((x) => x.systemId === systemId)
       return ok(cur ? supabase.from('pssr_gasin_permits').update(row).eq('id', cur.id) : supabase.from('pssr_gasin_permits').insert({ system_id: systemId, created_by: by, ...row }))
     },
-    setPermitStatus: async (systemId, status, by, extra) => {
-      const cur = get().permits.find((x) => x.systemId === systemId)
-      if (!cur) return false
-      const t = now()
-      const row: Row = { status }
-      if (status === 'approved') Object.assign(row, { approved_by: by, approved_at: t })
-      if (status === 'draft') Object.assign(row, { approved_by: null, approved_at: null, started_at: null, completed_at: null })
-      if (status === 'in_progress') row.started_at = t
-      if (status === 'completed') Object.assign(row, { completed_at: t, final_pressure: extra?.finalPressure ?? null })
-      const up = await supabase.from('pssr_gasin_permits').update(row).eq('id', cur.id)
-      if (up.error) { set({ error: up.error.message }); return false }
-      // the log records every status change, so the gas-in record reads end to end
-      const note = { approved: 'مجوز تزریق گاز صادر شد', in_progress: 'شروع عملیات تزریق گاز', completed: 'پایان تزریق گاز — سیستم تحت گاز', aborted: 'توقف عملیات تزریق گاز', draft: 'مجوز به پیش‌نویس برگشت' }[status]
-      return ok(supabase.from('pssr_gasin_logs').insert({ permit_id: cur.id, kind: status === 'aborted' ? 'incident' : 'note', pressure: extra?.finalPressure ?? null, note: extra?.note ? `${note}: ${extra.note}` : note, by_user: by }))
-    },
+    setPermitStatus: (systemId, status, extra) => ok(supabase.rpc('pssr_permit_set', { p_system: systemId, p_status: status, p_pressure: extra?.finalPressure ?? null, p_note: extra?.note ?? '' })),
     addLog: (permitId, l, by) => ok(supabase.from('pssr_gasin_logs').insert({ permit_id: permitId, kind: l.kind, pressure: l.pressure, location: l.location, note: l.note, by_user: by })),
     loadOfficial: async (systemId) => {
       const sys = get().systems.find((x) => x.id === systemId); if (!sys) return 0

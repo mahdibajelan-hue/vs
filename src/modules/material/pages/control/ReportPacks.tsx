@@ -23,7 +23,7 @@ function Sheet({ title, audience, projectName, today, children }: { title: strin
   return (
     <article className="mt-sheet mt-printable">
       <header className="mt-sheet-head">
-        <div><p className="eyebrow">کنترل و پایش متریال · {audience}</p><h2>{title}</h2><p className="proj">{projectName}</p></div>
+        <div><p className="eyebrow">کنترل و تأمین کالا · {audience}</p><h2>{title}</h2><p className="proj">{projectName}</p></div>
         <div className="meta"><span>تاریخ گزارش</span><b>{fmtD(today)}</b></div>
       </header>
       {children}

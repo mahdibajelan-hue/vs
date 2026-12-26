@@ -62,7 +62,7 @@ export function onDatabaseWrite(fn: () => void) { writeListeners.add(fn); return
 // signing a document can ask for the second step first (Google Authenticator / SMS code, when the admin turned it on):
 // the app registers the gate (StepUpHost); a call to one of these functions waits for it, and a cancelled check answers
 // like a refused call instead of signing
-export const SIGN_RPCS = new Set(['cor_ack', 'cor_accord_send', 'cor_accord_answer', 'ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_create', 'mtl_req_sign', 'mtl_mrs_sign', 'mtl_count_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign', 'ex_bd_transmittal_issue', 'ex_dd_transmittal_issue'])
+export const SIGN_RPCS = new Set(['cor_ack', 'cor_accord_send', 'cor_accord_answer', 'ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_create', 'mtl_req_sign', 'mtl_mrs_sign', 'mtl_count_sign', 'pssr_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign', 'ex_bd_transmittal_issue', 'ex_dd_transmittal_issue'])
 const SEALED_RPCS = new Set(['ofc_mn_sign', 'ofc_mn_sign_for', 'ofc_mn_chair_decide', 'ex_doc_sign', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
 /** signatures that ask for a one-time code even where the general setting does not */
 export const ALWAYS_CODE = new Set(['cor_ack', 'cor_accord_send', 'cor_accord_answer', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign', 'ex_bd_transmittal_issue', 'ex_dd_transmittal_issue', 'mtl_req_create', 'mtl_req_sign', 'mtl_mrs_sign', 'mtl_count_sign'])
@@ -77,7 +77,9 @@ const gatedFetch: typeof fetch = async (input, init) => {
   const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
   const m = u.match(/\/rest\/v1\/rpc\/([a-z0-9_]+)/)
   const fin = m ? financialSignId(m[1], init?.body) : ''
-  if (m && (SIGN_RPCS.has(m[1]) || fin) && signGate && !(await signGate(m[1], fin))) {
+  // issuing the gas-in permit is a signature; stopping the gas in an emergency must never wait for a code
+  const permit = m?.[1] === 'pssr_permit_set' && typeof init?.body === 'string' && /"p_status":"approved"/.test(init.body)
+  if (m && (SIGN_RPCS.has(m[1]) || fin || permit) && signGate && !(await signGate(m[1], fin))) {
     return new Response(JSON.stringify({ code: 'P0001', message: 'step_up_cancelled', details: null, hint: null }), { status: 400, headers: { 'Content-Type': 'application/json' } })
   }
   const r = await fetch(input, init)

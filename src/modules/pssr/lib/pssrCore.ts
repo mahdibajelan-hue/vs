@@ -108,11 +108,11 @@ export function systemStatus(input: { checks: PssrCheck[]; meetings: Pick<PssrMe
   }
 }
 
-/** Can this user sign for this person of the current step? Their own email, or an admin (when no email is set or as override). */
+/** Can this user sign for this person of the current step? Their own email; an administrator only where no email was given (the server checks the same). */
 export function canSign(step: ChainStep | null, person: ChainPerson | null, email: string | null | undefined, isAdmin: boolean): boolean {
   if (!step || !person || !email || person.state === 'signed') return false
-  if (isAdmin) return true
-  return !!person.email && person.email.toLowerCase() === email.toLowerCase()
+  if (!person.email) return isAdmin
+  return person.email.toLowerCase() === email.toLowerCase()
 }
 
 /** Who may approve the gas-in permit: the persons of the last non-manual step (the employer), or an admin. */

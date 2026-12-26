@@ -62,7 +62,7 @@ export function StageModal({ projectId, stage, def, item, material, onClose }: {
 
         {limit != null && (stage.status !== 'approved' || stage.approvedQty < item.qty) && (
           <div className={`mt-allow ${unbacked ? 'locked' : ''}`} style={{ marginBottom: 10 }}>
-            از پروندهٔ سفارش خوانده می‌شود: {fa(limit, 2)} از {fa(item.qty, 2)} {material?.unit}.{limit <= 0 ? ' این مرحله را در «پیگیری سفارش‌ها» ثبت کنید؛ با همان ثبت، خودکار برای تأیید ارسال می‌شود.' : ' با ثبت تازه در پروندهٔ سفارش، مقدار جدید خودکار برای تأیید ارسال می‌شود.'}
+            از پروندهٔ سفارش خوانده می‌شود: {fa(limit, 2)} از {fa(item.qty, 2)} {material?.unit}.{limit <= 0 ? ' این مرحله را در «پروندهٔ سفارش‌ها» ثبت کنید؛ با همان ثبت، خودکار برای تأیید ارسال می‌شود.' : ' با ثبت تازه در پروندهٔ سفارش، مقدار جدید خودکار برای تأیید ارسال می‌شود.'}
           </div>
         )}
 

@@ -17,9 +17,9 @@ export function mrsState(lines: Pick<WarehouseLine, 'condition' | 'inspectionSta
   if (!lines.some(soundLine)) return 'nothing'
   return signatures > 0 ? 'signing' : 'ready'
 }
-/** the signature this person can give now: the next one in the order, when it is theirs (someone with two positions signs once for each) */
-export function mrsTurn(signatures: Pick<MrsSignature, 'role'>[], uid: string | null, signers: Pick<MrsSigner, 'role' | 'userId'>[]): MrsRole | null {
-  if (!uid) return null
+/** the signature this person can give now: the next one in the order, when it is theirs ; one person signs a receipt once, whatever positions they hold */
+export function mrsTurn(signatures: Pick<MrsSignature, 'role' | 'userId'>[], uid: string | null, signers: Pick<MrsSigner, 'role' | 'userId'>[]): MrsRole | null {
+  if (!uid || signatures.some((s) => s.userId === uid)) return null
   const next = MRS_ROLES.find((r) => !signatures.some((s) => s.role === r))
   return next && signers.some((p) => p.role === next && p.userId === uid) ? next : null
 }

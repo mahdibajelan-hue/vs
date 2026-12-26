@@ -13,8 +13,8 @@ const WHAT: Record<Place, string> = {
 }
 const QTY: Record<Place, string> = { none: 'سفارش‌نشده', mill: 'مانده در کارخانه', road: 'در راه', wait: 'منتظر بازرسی', store: 'موجودی', used: 'مصرف‌شده' }
 const DO: Record<Place, [string, MatTab, string][]> = {
-  none: [['بسته‌های خرید', 'packages', 'packages'], ['سفارش‌های خرید', 'packages', 'orders']], mill: [['ثبت وضعیت ساخت', 'track', 'orders'], ['بازرسی شخص ثالث', 'track', 'inspections']], road: [['محموله‌ها و گواهی‌ها', 'track', 'shipments'], ['ثبت رسید کارگاه', 'track', 'receiving']],
-  wait: [['ثبت بازرسی ورودی', 'track', 'receiving']], store: [['موجودی انبار', 'stock', 'stock'], ['حواله انبار', 'stock', 'vouchers']], used: [['مصرف واقعی در برابر نیاز', 'stock', 'usage']],
+  none: [['بسته‌های خرید', 'packages', 'packages'], ['سفارش‌های خرید', 'packages', 'orders']], mill: [['ثبت وضعیت ساخت', 'packages', 'files'], ['بازرسی شخص ثالث', 'make', 'inspections']], road: [['محموله‌ها و گواهی‌ها', 'receive', 'shipments'], ['ثبت رسید کارگاه', 'receive', 'receiving']],
+  wait: [['ثبت بازرسی ورودی', 'receive', 'receiving']], store: [['موجودی انبار', 'stock', 'stock'], ['حواله انبار', 'stock', 'vouchers']], used: [['مصرف واقعی در برابر نیاز', 'use', 'usage']],
 }
 const STEP = 60
 

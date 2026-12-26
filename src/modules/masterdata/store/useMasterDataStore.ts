@@ -71,7 +71,8 @@ interface MasterDataState {
 
   createProject: (data: Partial<MasterProject>) => Promise<string | null>
   updateProject: (id: string, data: Partial<MasterProject>) => Promise<void>
-  deleteProject: (id: string) => Promise<void>
+  /** only a project without records is deleted (the server refuses the rest) */
+  deleteProject: (id: string) => Promise<boolean>
 
   fetchPhases: (projectId: string) => Promise<void>
   createPhase: (projectId: string, data: Partial<ProjectPhase>) => Promise<void>
@@ -220,8 +221,9 @@ export const useMasterDataStore = create<MasterDataState>()((set, get) => ({
   },
   deleteProject: async (id) => {
     const { error } = await supabase.from('master_projects').delete().eq('id', id)
-    if (reportError('حذف پروژه', error)) return
+    if (reportError('حذف پروژه', error)) return false
     set((s) => ({ projects: s.projects.filter((p) => p.id !== id) }))
+    return true
   },
 
   fetchPhases: async (projectId) => {

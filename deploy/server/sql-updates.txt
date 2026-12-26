@@ -199,3 +199,6 @@ supabase/usermgmt/016_person_access_page.sql
 supabase/execution/096_price_library.sql
 supabase/weldqc/010_lines_in_one_read.sql
 supabase/weldqc/011_training.sql
+supabase/pssr/006_server_approval.sql
+supabase/material/025_keep_the_ledger.sql
+supabase/access/007_project_kept.sql

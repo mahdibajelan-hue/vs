@@ -361,6 +361,7 @@ export function createStageGateEngine(env) {
             lcState.selectedPhase = null;
             const nameLabel = document.getElementById('lcProjectNameLabel');
             if (nameLabel) nameLabel.textContent = projectName;
+            if (!document.getElementById('lcBody')) return;
             document.getElementById('lcBody').innerHTML = '<p class="text-center text-slate-400 p-10">در حال بارگذاری چرخه عمر پروژه...</p>';
 
             const [{ data: phases, error: phasesErr }, { data: projectPhases }, { data: items }, { data: gateDecisions }, { data: progressHistory }, { data: clientReports }, { data: scheduleItems }, { data: scheduleDeps }, { data: baselines }, { data: phaseDurations }, { data: strategyDeps }, { data: masterSchedule }, { data: scheduleVersions }, { data: successTemplates }] = await Promise.all([
@@ -380,6 +381,7 @@ export function createStageGateEngine(env) {
                 _supabase.from('sg_lifecycle_schedule_success_templates').select('*').order('created_at', { ascending: false }),
             ]);
 
+            if (!document.getElementById('lcBody')) return;
             if (phasesErr) {
                 document.getElementById('lcBody').innerHTML = lcEmptyStateHtml('خطا در بارگذاری داده مرجع چرخه عمر: ' + phasesErr.message);
                 if (env.onView) env.onView('plain');
@@ -610,6 +612,7 @@ export function createStageGateEngine(env) {
 
         // ---------------- Rendering ----------------
         function lcRenderAll() {
+            if (!document.getElementById('lcBody')) return; // the page was left while the data was on its way
             if (env.onView) env.onView(lcState.phases.length ? lcGateView() : 'plain');
             if (!lcState.phases.length) {
                 document.getElementById('lcBody').innerHTML = lcEmptyStateHtml('داده مرجع چرخه عمر هنوز در سامانه ثبت نشده است — از فایل seed_lifecycle_master_data.sql برای بارگذاری آن استفاده کنید.');

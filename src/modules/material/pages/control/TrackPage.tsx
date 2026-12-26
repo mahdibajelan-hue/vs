@@ -123,7 +123,7 @@ function OrderFile({ projectId, model: m, o, onBack, onGo }: { projectId: string
           { key: 'p', label: 'آمادگی', render: (l) => { const f = ms.manufacturing.find((x) => x.poLineId === l.id); return <>{fmtD(f?.actualReadyDate ?? f?.plannedReadyDate)}{f && <span className="sub">{f.actualReadyDate ? 'واقعی' : 'برنامه‌ای'}{f.isLongLead ? ' · زمان تأمین طولانی' : ''}</span>}</> } },
           { key: 'a', label: '', render: (l) => (edit && live ? <button className="im-btn im-btn-primary im-btn-sm" onClick={() => setForm({ k: 'making', line: l })}><Pencil size={13} /> ثبت وضعیت</button> : null) }]} />)
       case 'inspection': return (
-        <DataTable rows={cs.inspections.filter((i) => i.poId === po.id)} rowKey={(i) => i.id} onRow={() => onGo('track', 'inspections')} empty="برای این سفارش درخواست بازرسی شخص ثالث ثبت نشده است." cols={[
+        <DataTable rows={cs.inspections.filter((i) => i.poId === po.id)} rowKey={(i) => i.id} onRow={() => onGo('make', 'inspections')} empty="برای این سفارش درخواست بازرسی شخص ثالث ثبت نشده است." cols={[
           { key: 'n', label: 'درخواست', render: (i) => <><span className="strong">{i.reqNo}</span><span className="sub">{INSPECTION_POINT_FA[i.point]}</span></> }, { key: 'g', label: 'کالا', render: (i) => i.items.map((g) => `${g.title} (${fa(g.qty, 2)})`).join('، ') },
           { key: 'd', label: 'زمان', render: (i) => fmtD(i.visitedOn ?? i.agreedOn ?? i.wantedOn) }, { key: 's', label: 'وضعیت', render: (i) => <><Chip tone={INSPECTION_STAGE_FA[i.status].tone}>{INSPECTION_STAGE_FA[i.status].label}</Chip>{i.decision && <span className="sub">{VERDICT_FA[i.decision].label}</span>}</> }]} />)
       case 'release': return (

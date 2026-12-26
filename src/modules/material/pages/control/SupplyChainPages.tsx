@@ -115,11 +115,11 @@ function PoDetail({ id, c, byId, onClose }: { id: string; c: Ctx; byId: Map<stri
   )
 }
 
-/** All shipments and release notes of the project, whatever order they belong to. The way of one order is its file («پیگیری سفارش‌ها»). */
+/** All shipments of the project, whatever order they belong to. The way of one order is its file («پروندهٔ سفارش‌ها»). */
 export function ShippingPage({ projectId }: { projectId: string }) {
   const c = useCtx(projectId)
   const { m, ms, byId } = c
-  const [form, setForm] = useState<'ship' | 'release' | null>(null)
+  const [form, setForm] = useState<'ship' | null>(null)
   const [edit, setEdit] = useState<Shipment | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const ships = ms.shipments.filter((s) => s.masterProjectId === projectId)
@@ -140,10 +140,7 @@ export function ShippingPage({ projectId }: { projectId: string }) {
       <div className="mt-filters"><b>محموله‌ها</b>{c.can && <button className="im-btn im-btn-primary im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm('ship')}><Plus size={14} /> محمولهٔ جدید</button>}</div>
       <DataTable cols={cols} rows={ships} rowKey={(s) => s.id} onRow={(s) => setOpen(s.id)} empty="محموله‌ای ثبت نشده است." />
       <Unlinked model={m} projectId={projectId} />
-      <div className="mt-filters"><b>گواهی ترخیص (مجوز حمل)</b>{c.can && <button className="im-btn im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm('release')}><Plus size={14} /> گواهی جدید</button>}</div>
-      <DataTable rows={releases} rowKey={(r) => r.id} empty="گواهی ترخیصی ثبت نشده است." cols={[{ key: 'n', label: 'گواهی', render: (r) => <><span className="strong">{r.releaseNumber}</span>{r.doc && <DocLinks files={[{ path: r.doc, name: 'سند' }]} />}</> }, { key: 'd', label: 'تاریخ', render: (r) => fmtD(r.releaseDate) }, { key: 'p', label: 'سفارش', render: (r) => poNo(r.poId) ?? '—' }, { key: 'l', label: 'اقلام', num: true, render: (r) => fa(ms.releaseLines.filter((l) => l.releaseId === r.id).length) }, { key: 'x', label: '', render: (r) => c.can ? <button className="im-btn im-btn-sm" aria-label="حذف" onClick={() => { if (window.confirm('گواهی ترخیص حذف شود؟')) void ms.deleteReleaseNote(r.id) }}><Trash2 size={13} /></button> : null }]} />
       {form === 'ship' && <ShipForm projectId={projectId} model={m} onClose={() => setForm(null)} />}
-      {form === 'release' && <ReleaseForm projectId={projectId} model={m} onClose={() => setForm(null)} />}
       {edit && <ShipmentHead s={edit} onClose={() => setEdit(null)} />}
       {sh && (
         <Close wide title={`اقلام محمولهٔ ${sh.shipmentNumber}`} onClose={() => setOpen(null)}>
@@ -155,6 +152,22 @@ export function ShippingPage({ projectId }: { projectId: string }) {
 }
 
 /** Allocation of accepted stock to a station or work front. Use is recorded as issue vouchers in the ledger («انتقال، مصرف و ضایعات»). */
+/** Every release note of the project: what may leave the maker, by which order. */
+export function ReleasePage({ projectId }: { projectId: string }) {
+  const c = useCtx(projectId)
+  const { m, ms } = c
+  const [form, setForm] = useState(false)
+  const releases = ms.releaseNotes.filter((r) => r.masterProjectId === projectId)
+  const poNo = (id: string | null | undefined) => ms.purchaseOrders.find((p) => p.id === id)?.poNumber
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div className="mt-filters"><b>گواهی ترخیص (مجوز حمل)</b>{c.can && <button className="im-btn im-btn-sm" style={{ marginInlineStart: 'auto' }} onClick={() => setForm(true)}><Plus size={14} /> گواهی جدید</button>}</div>
+      <DataTable rows={releases} rowKey={(r) => r.id} empty="گواهی ترخیصی ثبت نشده است." cols={[{ key: 'n', label: 'گواهی', render: (r) => <><span className="strong">{r.releaseNumber}</span>{r.doc && <DocLinks files={[{ path: r.doc, name: 'سند' }]} />}</> }, { key: 'd', label: 'تاریخ', render: (r) => fmtD(r.releaseDate) }, { key: 'p', label: 'سفارش', render: (r) => poNo(r.poId) ?? '—' }, { key: 'l', label: 'اقلام', num: true, render: (r) => fa(ms.releaseLines.filter((l) => l.releaseId === r.id).length) }, { key: 'x', label: '', render: (r) => c.can ? <button className="im-btn im-btn-sm" aria-label="حذف" onClick={() => { if (window.confirm('گواهی ترخیص حذف شود؟')) void ms.deleteReleaseNote(r.id) }}><Trash2 size={13} /></button> : null }]} />
+      {form && <ReleaseForm projectId={projectId} model={m} onClose={() => setForm(false)} />}
+    </div>
+  )
+}
+
 export function AllocationsPage({ projectId }: { projectId: string }) {
   const c = useCtx(projectId)
   const facOpts = useLookupOptions(projectId, 'facility'), frontOpts = useLookupOptions(projectId, 'front')

@@ -303,6 +303,9 @@ export async function wipeAllDemoData(onProgress?: DemoSeedProgress): Promise<vo
     await fn()
   }
   const anyId = '00000000-0000-0000-0000-000000000000'
+  // a system that already holds a project is somebody's work: nothing is wiped there, whoever asks
+  const { count, error } = await supabase.from('master_projects').select('id', { count: 'exact', head: true })
+  if (error || (count ?? 1) > 0) throw new Error('در سامانه پروژه ثبت شده است؛ دادهٔ نمایشی فقط روی سامانهٔ خالی ساخته می‌شود')
   const del = (table: string) => supabase.from(table).delete().neq('id', anyId)
 
   await step('حذف اقدامات مدیریتی...', () => del('rasta_actions'))

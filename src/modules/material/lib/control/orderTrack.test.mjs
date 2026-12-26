@@ -3,9 +3,9 @@ import { buildTrack, free, skips, TRACK_STEPS } from './orderTrack.ts'
 import { resolvePlace } from './nav.ts'
 
 // ---- places that moved ----
-assert.deepEqual(resolvePlace('packages', 'factory'), { tab: 'track', sub: 'orders' })
-assert.deepEqual(resolvePlace('stock', 'receiving'), { tab: 'track', sub: 'receiving' })
-assert.deepEqual(resolvePlace('consumption'), { tab: 'stock', sub: 'usage' }); assert.deepEqual(resolvePlace('balance'), { tab: 'progress', sub: 'balance' })
+assert.deepEqual(resolvePlace('packages', 'factory'), { tab: 'packages', sub: 'files' })
+assert.deepEqual(resolvePlace('stock', 'receiving'), { tab: 'receive', sub: 'receiving' })
+assert.deepEqual(resolvePlace('consumption'), { tab: 'use', sub: 'usage' }); assert.deepEqual(resolvePlace('balance'), { tab: 'use', sub: 'balance' })
 assert.deepEqual(resolvePlace('packages', 'orders'), { tab: 'packages', sub: 'orders' }); assert.deepEqual(resolvePlace('stock'), { tab: 'stock' })
 
 const base = (o = {}) => ({
