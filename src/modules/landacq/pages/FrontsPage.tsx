@@ -59,7 +59,7 @@ export function FrontsPage() {
             {advice.map((x) => (
               <li key={x.activity.id} className="flex flex-col gap-2 px-4 py-3" style={{ borderTop: '1px solid var(--la-line)' }}>
                 <p className="m-0 text-[13px] font-bold"><span style={{ color: 'var(--la-accent)' }}>{x.activity.name}</span> در KM {faNum(+x.atKm.toFixed(1))} · {fmtDateShort(x.arrival)} به <span style={{ color: READINESS_COLOR[x.blocked.readiness] }}>{x.blocked.id} ({fmtKmRange(x.blocked.kmStart, x.blocked.kmEnd)})</span> می‌رسد</p>
-                <p className="la-eyebrow m-0 leading-6">این بازه {READINESS_FA[x.blocked.readiness]} است و تا {fmtDateShort(x.blocked.expectedRelease)} آزاد نمی‌شود{x.idleDays > 0 ? ` — بدون تغییر توالی، پیمانکار حدود ${faNum(x.idleDays)} روز بیکار می‌ماند` : ''}.</p>
+                <p className="la-eyebrow m-0 leading-6">این بازه {READINESS_FA[x.blocked.readiness]} است و {x.blocked.stopped ? 'تا رفع توقف دادگاه' : `تا ${fmtDateShort(x.blocked.expectedRelease)}`} آزاد نمی‌شود{x.idleDays > 0 ? ` — بدون تغییر توالی، پیمانکار حدود ${faNum(x.idleDays)} روز بیکار می‌ماند` : ''}.</p>
                 <p className="m-0 text-[12.5px] leading-7">{x.alternatives.length ? <>پیشنهاد: ابتدا در {x.alternatives.map((f) => <b key={f.id}>{f.id} ({fmtKmRange(f.kmStart, f.kmEnd)}، {faNum(+f.length.toFixed(1))} km) </b>)} کار کند و پس از آزادسازی به {x.blocked.id} بازگردد.</> : <span style={{ color: '#f97316' }}>جبههٔ آمادهٔ مناسبی پیش رو نیست؛ تسریع آزادسازی {x.blocked.id} ضروری است.</span>}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button className="la-btn la-btn-sm" onClick={() => select(worst(x.blocked).parcel.id)}>بحرانی‌ترین قطعهٔ مانع: {worst(x.blocked).parcel.code}</button>

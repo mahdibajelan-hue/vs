@@ -31,33 +31,29 @@ const TABS = [
   { key: 'schedule', label: 'برنامه' },
   { key: 'links', label: 'اتصال' },
 ] as const
-type Tab = (typeof TABS)[number]['key']
+export type ParcelTab = (typeof TABS)[number]['key']
 
-/** Side panel for one parcel — opened by clicking a block on the map, the ribbon or any list. */
-export function ParcelDrawer({ a, onClose }: { a: Analysis; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('summary')
-  const [confirm, setConfirm] = useState(false)
-  const del = useLandStore((s) => s.deleteParcel)
+/** What this person may do with the parcel, worked out once for the drawer and for the page. */
+function useParcelRights(a: Analysis) {
   const p = a.parcel
   const role = useLandStore((s) => s.data?.myRole ?? null)
   const isAdmin = !!useAuthStore((s) => s.profile?.isAdmin)
   const caps = useLandStore((s) => s.data?.caps)
   const editable = canEditData(p, role, isAdmin, caps?.edit ?? true)
-  const steps = canWorkSteps(role, isAdmin, caps?.edit ?? true)
+  return { role, editable, steps: canWorkSteps(role, isAdmin, caps?.edit ?? true), canDelete: editable && ((caps?.delete ?? true) || p.isDemo) }
+}
+
+/** The nine sections of a parcel's file with their own forms and locks — the same in the drawer and in the page of a computer. */
+export function ParcelBody({ a, open, onOpen }: { a: Analysis; /** the open section, when the page around it also opens sections */ open?: ParcelTab; onOpen?: (t: ParcelTab) => void }) {
+  const [own, setOwn] = useState<ParcelTab>('summary')
+  const tab = open ?? own, setTab = onOpen ?? setOwn
+  const p = a.parcel
+  const { role, editable, steps } = useParcelRights(a)
   // the parcel's own data locks once it is sent for review; the steps and the plan keep moving after approval (payment, undertaking …);
   // legal officers may still record the legal dates; the finance tab locks its price part itself (payments go on)
   const readOnly = tab === 'workflow' || tab === 'schedule' ? !steps : tab === 'legal' ? !editable && role !== 'employer_legal' : tab === 'finance' ? false : !editable
-  const canDelete = (caps?.delete ?? true) || p.isDemo
   return (
     <>
-      <Drawer
-        onClose={onClose}
-        title={p.kind === 'station' ? <span>{parcelHeading(p)}</span> : <span className="la-km">{fmtKmRange(p.kmStart, p.kmEnd)}</span>}
-        badge={<>{a.status !== 'critical' && <StatusBadge status={a.status} payRisk={a.payRisk} />}<LevelBadge level={a.crit.level} score={a.crit.score} /></>}
-        subtitle={`${p.code}${p.title ? ` · ${p.title}` : ''} · ${OWNERSHIP_LABEL[p.ownershipClass]} · ${LAND_TYPE_LABEL[p.landType]}`}
-        footer={canDelete && editable ? <button className="la-btn la-btn-danger la-btn-sm me-auto" onClick={() => setConfirm(true)}><Trash2 size={13} /> حذف قطعه</button> : undefined}
-      >
-        <ApprovalStrip p={p} />
         <div className="la-tabs sticky top-0 z-10 border-b px-3" style={{ borderColor: 'var(--la-line)', background: 'var(--la-surface)' }} role="tablist">
           {TABS.map((t) => {
             const alarms = t.key === 'legal' ? a.clocks.filter((c) => c.status === 'overdue' || c.status === 'due_soon').length : 0
@@ -88,16 +84,44 @@ export function ParcelDrawer({ a, onClose }: { a: Analysis; onClose: () => void 
           {tab === 'links' && <LinksTab a={a} />}
           {tab === 'plots' && <PlotsTab a={a} />}
         </fieldset>
-      </Drawer>
+    </>
+  )
+}
+
+/** «حذف قطعه», where the person may. */
+export function DeleteParcel({ a, onGone }: { a: Analysis; onGone: () => void }) {
+  const [confirm, setConfirm] = useState(false)
+  const del = useLandStore((s) => s.deleteParcel), p = a.parcel
+  if (!useParcelRights(a).canDelete) return null
+  return (
+    <>
+      <button className="la-btn la-btn-danger la-btn-sm me-auto" onClick={() => setConfirm(true)}><Trash2 size={13} /> حذف قطعه</button>
       {confirm && (
         <ConfirmDialog
           title="حذف قطعه"
           confirmLabel="حذف قطعه"
           description={<>قطعهٔ <b>{p.code}</b> با مراحل، مالکین و اسناد ثبت‌شده‌اش حذف می‌شود. ریسک/مسئلهٔ منتقل‌شده در ماژول‌های دیگر باقی می‌ماند.</>}
           onClose={() => setConfirm(false)}
-          onConfirm={async () => { await del(p.id); setConfirm(false); onClose() }}
+          onConfirm={async () => { await del(p.id); setConfirm(false); if (!useLandStore.getState().data?.parcels.some((x) => x.id === p.id)) onGone() }}
         />
       )}
     </>
+  )
+}
+
+/** Side panel for one parcel — opened by clicking a block on the map, the ribbon or any list. */
+export function ParcelDrawer({ a, onClose }: { a: Analysis; onClose: () => void }) {
+  const p = a.parcel, rights = useParcelRights(a)
+  return (
+      <Drawer
+        onClose={onClose}
+        title={p.kind === 'station' ? <span>{parcelHeading(p)}</span> : <span className="la-km">{fmtKmRange(p.kmStart, p.kmEnd)}</span>}
+        badge={<>{a.status !== 'critical' && <StatusBadge status={a.status} payRisk={a.payRisk} />}<LevelBadge level={a.crit.level} score={a.crit.score} assessed={a.assessed} /></>}
+        subtitle={`${p.code}${p.title ? ` · ${p.title}` : ''} · ${OWNERSHIP_LABEL[p.ownershipClass]} · ${LAND_TYPE_LABEL[p.landType]}`}
+        footer={rights.canDelete ? <DeleteParcel a={a} onGone={onClose} /> : undefined}
+      >
+        <ApprovalStrip p={p} />
+        <ParcelBody a={a} />
+      </Drawer>
   )
 }

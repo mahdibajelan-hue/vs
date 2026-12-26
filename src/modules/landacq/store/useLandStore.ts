@@ -11,6 +11,8 @@ import { isStarted, makeStages, orderOf, setStageWeightOverrides, setStepDayOver
 import { applyPlan, buildSchedule, candidatesOf, startOf } from '../lib/autoplan'
 import { nextDeadline } from '../lib/legal'
 import { withLedger } from '../lib/ledger'
+import { heirOf } from '../lib/extent'
+import { faNum } from '../lib/fa'
 import { crossingState } from '../lib/facilities'
 import { benchmarkFor, priceAllowed } from '../lib/pricing'
 import { analyze, buildActions, computeKpis, criticalConstraints, lengthByStatus, type Analysis } from '../lib/kpis'
@@ -42,6 +44,8 @@ interface LandState {
   deleteCrossing: (id: string) => Promise<void>
   transferCrossing: (id: string, target: 'issue' | 'risk', params?: Record<string, unknown>) => Promise<boolean>
   savePayment: (p: PaymentInput) => Promise<void>
+  /** Gives payments that lost their parcel (or never had one) to a parcel. */
+  linkPayments: (ids: string[], parcelId: string) => Promise<boolean>
   /** Voids a recorded payment with a written reason (project manager / executive); payments are never deleted. */
   voidPayment: (id: string, reason: string) => Promise<boolean>
   /** Land roles the project team's positions suggest, and applying them to people without a role. */
@@ -99,6 +103,15 @@ interface LandState {
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'خطای ناشناخته')
 
+/** The module may be mounted twice while its page settles; both ask for the same project, which is read once. */
+let inFlight: { id: string; repo: LandRepo; p: Promise<LandProjectData> } | null = null
+const loadOnce = (r: LandRepo, id: string) => {
+  if (inFlight?.id === id && inFlight.repo === r) return inFlight.p
+  const p = r.load(id).finally(() => { if (inFlight?.p === p) inFlight = null })
+  inFlight = { id, repo: r, p }
+  return p
+}
+
 export const useLandStore = create<LandState>()((set, get) => {
   const repo = () => {
     const r = get().repo
@@ -135,6 +148,19 @@ export const useLandStore = create<LandState>()((set, get) => {
     } catch {
       /* read-only users cannot persist the derived value */
     }
+  }
+  /**
+   * Puts a new cut of the route in place of the old one: the new parcels are made first, the payments of each old parcel follow its
+   * chainage to a new one, and only then do the old parcels go — so no recorded payment is ever left without its land.
+   */
+  const cutAgain = async (projectId: string, old: Parcel[], drafts: ParcelDraft[]) => {
+    const paid = (get().data?.payments ?? []).filter((x) => old.some((p) => p.id === x.parcelId))
+    if (paid.length && get().data?.caps && !get().data?.caps?.payments) throw new Error('برای قطعه‌های فعلی پرداخت ثبت شده است؛ ساخت دوباره و جابه‌جایی پرداخت‌ها با مدیر پروژه یا مجری طرح است.')
+    const made = await repo().addParcels(projectId, drafts)
+    const moves = new Map<string, string[]>()
+    for (const x of paid) { const h = heirOf(old.find((p) => p.id === x.parcelId)!, made); if (h) moves.set(h.id, [...(moves.get(h.id) ?? []), x.id]) }
+    for (const [to, ids] of moves) await repo().linkPayments(ids, to)
+    for (const p of old) await repo().deleteParcel(p.id)
   }
   const crossingAllowed = (): boolean => {
     const st = get()
@@ -207,7 +233,8 @@ export const useLandStore = create<LandState>()((set, get) => {
       set({ projectId: id, loading: true, selectedId: null, error: null, today: todayIso() })
       useProjectContextStore.getState().setProject(id)
       try {
-        const data = await repo().load(id)
+        const data = await loadOnce(repo(), id)
+        if (get().projectId !== id) return // another project was chosen meanwhile
         set({ data, loading: false })
         void Promise.all(data.parcels.map((p) => syncDeadline(p.id)))
         void Promise.all(data.crossings.map((c) => syncCrossing(c.id)))
@@ -236,6 +263,15 @@ export const useLandStore = create<LandState>()((set, get) => {
         patchData((d) => ({ ...d, payments: (x.id ? d.payments.map((q) => (q.id === saved.id ? saved : q)) : [...d.payments, saved]).sort((a, b) => a.paidDate.localeCompare(b.paidDate)) }))
         if (saved.parcelId) void syncDeadline(saved.parcelId) // an owner paid in full may close the Article 9 clock
       })
+    },
+    linkPayments: async (ids, parcelId) => {
+      const ok = await run(async () => {
+        await repo().linkPayments(ids, parcelId)
+        patchData((d) => ({ ...d, payments: d.payments.map((q) => (ids.includes(q.id) ? { ...q, parcelId } : q)) }))
+        void syncDeadline(parcelId)
+        return true
+      })
+      return !!ok
     },
     voidPayment: async (id, reason) => {
       const ok = await run(async () => {
@@ -327,8 +363,7 @@ export const useLandStore = create<LandState>()((set, get) => {
       const route = data.route
       await run(async () => {
         const routeParcels = data.parcels.filter((p) => p.kind !== 'station')
-        if (replace) for (const p of routeParcels) await repo().deleteParcel(p.id)
-        else if (routeParcels.length) throw new Error('قطعه‌ای از قبل وجود دارد؛ برای ساخت دوباره گزینهٔ جایگزینی را بزنید')
+        if (!replace && routeParcels.length) throw new Error('قطعه‌ای از قبل وجود دارد؛ برای ساخت دوباره گزینهٔ جایگزینی را بزنید')
         const drafts: ParcelDraft[] = []
         const end = route.startKm + route.totalKm
         let km = route.startKm
@@ -339,7 +374,7 @@ export const useLandStore = create<LandState>()((set, get) => {
           km = next
           i++
         }
-        await repo().addParcels(projectId, drafts)
+        await cutAgain(projectId, replace ? routeParcels : [], drafts)
         await get().reload()
       })
     },
@@ -349,12 +384,11 @@ export const useLandStore = create<LandState>()((set, get) => {
       if (!data?.route || !projectId) return
       await run(async () => {
         const routeParcels = data.parcels.filter((p) => p.kind !== 'station')
-        if (replace) for (const p of routeParcels) await repo().deleteParcel(p.id)
         const used = new Set(replace ? [] : routeParcels.map((p) => p.code))
         let i = 1
         const code = () => { let c: string; do c = `LP-${String(i++).padStart(3, '0')}` ; while (used.has(c)); used.add(c); return c }
         const drafts: ParcelDraft[] = [...ranges].sort((a, b) => a.kmStart - b.kmStart).map((r) => ({ code: code(), title: r.title ?? '', kmStart: +r.kmStart.toFixed(3), kmEnd: +r.kmEnd.toFixed(3), landType: 'unknown', ownershipClass: 'unknown', landUse: '', ownerCountEst: 0, ownerKnown: false, custodian: '', disputeProbability: 0, complexity: 1, estDurationDays: null, flags: {}, acquisitionRoute: 'normal', areaM2: null, estCost: null, notes: '', stages: makeStages() }))
-        await repo().addParcels(projectId, drafts)
+        await cutAgain(projectId, replace ? routeParcels : [], drafts)
         await get().reload()
       })
     },
@@ -386,6 +420,11 @@ export const useLandStore = create<LandState>()((set, get) => {
         return
       }
       if (!allowed(id)) return
+      const paid = (get().data?.payments ?? []).filter((x) => x.parcelId === id).length
+      if (paid) {
+        set({ error: `برای این قطعه ${faNum(paid)} پرداخت ثبت شده است. پیش از حذف، پرداخت‌ها را در «مالی و بودجه» ابطال کنید.` })
+        return
+      }
       await run(async () => {
         await repo().deleteParcel(id)
         patchData((d) => ({ ...d, parcels: d.parcels.filter((p) => p.id !== id) }))

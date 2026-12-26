@@ -33,8 +33,8 @@ export function ScheduleTab({ a }: { a: Analysis }) {
         <dl className="m-0 mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-[12.5px]">
           <Item k="اولین نیاز اجرایی" v={fmtDate(ea.needBy)} sub={ea.daysToNeedBy != null ? relDays(ea.daysToNeedBy) : undefined} />
           <Item k="آخرین زمان شروع تحصیل" v={fmtDate(ea.startBy)} sub={ea.daysToStartBy != null ? relDays(ea.daysToStartBy) : undefined} bad={!a.released && ea.daysToStartBy != null && ea.daysToStartBy <= 0} />
-          <Item k="زمان لازم تا آزادسازی" v={a.released ? 'آزاد شده' : fmtDuration(ea.remaining)} />
-          <Item k="آزادسازی با روند فعلی" v={a.released ? '—' : fmtDate(ea.projectedRelease)} sub={ea.delayDays > 0 ? `${fmtDuration(ea.delayDays)} پس از نیاز برنامه` : undefined} bad={ea.delayDays > 0} />
+          <Item k="زمان لازم تا آزادسازی" v={a.stay ? 'نامعلوم' : a.released ? 'آزاد شده' : fmtDuration(ea.remaining)} />
+          <Item k="آزادسازی با روند فعلی" v={a.stay ? 'با رفع توقف دادگاه' : a.released ? '—' : fmtDate(ea.projectedRelease)} sub={!a.stay && ea.delayDays > 0 ? `${fmtDuration(ea.delayDays)} پس از نیاز برنامه` : undefined} bad={a.stay || ea.delayDays > 0} />
         </dl>
       </section>
 
@@ -51,7 +51,7 @@ export function ScheduleTab({ a }: { a: Analysis }) {
                   <p className="la-eyebrow m-0 leading-6">{fmtDate(i.from)}{i.to !== i.from ? ` تا ${fmtDate(i.to)}` : ''}</p>
                   <p className="la-eyebrow la-km m-0">{fmtKmRange(i.activity.kmStart, i.activity.kmEnd)}</p>
                 </div>
-                {a.released ? <Badge color="#22c55e">آماده</Badge> : late ? <Badge color="#ef4444">{faNum(Math.abs(c!.slackDays))} روز کسری</Badge> : c ? <Badge color="#22c55e">{faNum(c.slackDays)} روز ذخیره</Badge> : <Badge>{faNum(diffDays(i.from, today))} روز دیگر</Badge>}
+                {a.stay ? <Badge color="#ef4444">متوقف</Badge> : a.released ? <Badge color="#22c55e">آماده</Badge> : late ? <Badge color="#ef4444">{faNum(Math.abs(c!.slackDays))} روز کسری</Badge> : c ? <Badge color="#22c55e">{faNum(c.slackDays)} روز ذخیره</Badge> : <Badge>{faNum(diffDays(i.from, today))} روز دیگر</Badge>}
               </li>
             )
           })}

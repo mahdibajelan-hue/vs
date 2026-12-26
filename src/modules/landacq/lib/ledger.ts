@@ -1,3 +1,4 @@
+import { isReleased } from './workflow'
 import type { Owner, Parcel, Payment, PaymentStatus } from '../types'
 
 /** Names typed in two places rarely match letter for letter: ignore spaces, ZWNJ, Arabic ی/ک and diacritics. */
@@ -8,6 +9,12 @@ export const normName = (s: string): string =>
     .replace(/[ً-ٰٟ]/g, '')
     .replace(/[\s‌‏‎]+/g, '')
     .trim()
+
+/**
+ * Regular land whose every owner is paid, while the payment step is still open: the money has gone, yet the land counts as closed
+ * because nobody recorded the last steps. (Article 9 land is free before the payment, so it is not in question.)
+ */
+export const paidButClosed = (p: Parcel): boolean => p.acquisitionRoute !== 'art9' && !isReleased(p) && p.owners.length > 0 && p.owners.every((o) => o.payment === 'paid')
 
 /**
  * One payment ledger: an owner's payment status follows the owner payments recorded for the parcel (matched by name), instead of a separate

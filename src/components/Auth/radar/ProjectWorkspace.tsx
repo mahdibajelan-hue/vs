@@ -38,7 +38,9 @@ export function ProjectWorkspace({ children }: { children: ReactNode }) {
   }, [])
   const pin = (v: boolean) => { setPinned(v); try { localStorage.setItem(KEY, v ? 'pinned' : 'rail') } catch { /* private mode */ } }
 
-  if (!project) return <>{children}</>
+  // the module keeps its place in the page while the project list is still arriving: leaving it out of this frame until then
+  // mounted every module twice, and read its data twice
+  if (!project) return <div>{children}</div>
 
   const activeId = PROJECT_NAV.flatMap((g) => g.items).find((i) => active && !i.entry && i.module === navModule(active))?.id ?? ''
   const onItem = (item: ProjectNavItem) => {

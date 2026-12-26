@@ -121,7 +121,7 @@ export function ParcelsPage() {
                     </span>
                     <span className="hidden w-24 shrink-0 sm:block" aria-hidden><span className="la-bar" style={{ height: 6 }}><i style={{ flexGrow: r.progress, background: progressColor(r.progress) }} /><i style={{ flexGrow: 1 - r.progress }} /></span></span>
                     {r.status !== 'critical' && <span className="hidden shrink-0 md:block"><StatusBadge status={r.status} payRisk={r.payRisk} /></span>}
-                    <LevelBadge level={r.crit.level} score={r.crit.score} />
+                    <LevelBadge level={r.crit.level} score={r.crit.score} assessed={r.assessed} />
                   </button>
                   <button className="la-btn la-btn-ghost la-btn-icon me-2" onClick={() => setSplitting(r.parcel.id)} aria-label={`برش قطعه ${r.parcel.code}`} title="برش قطعه در یک کیلومتر"><Scissors size={14} /></button>
                 </li>

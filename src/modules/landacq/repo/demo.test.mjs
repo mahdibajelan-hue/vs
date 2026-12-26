@@ -98,7 +98,7 @@ console.log('states', JSON.stringify(dist), 'levels', JSON.stringify(rows.reduce
   assert.ok(rs.filter((r) => r.released && !r.payRisk).every((r) => readinessOf(r) === 'ready')); assert.ok(rs.filter((r) => r.released && r.payRisk).every((r) => readinessOf(r) === 'restricted'), 'free Art. 9 land with the owner unpaid is only conditionally ready')
   const adv = adviseFronts(fr, d2.activities, TODAY)
   assert.ok(adv.every((x) => x.blocked.readiness === 'not_ready' || x.blocked.readiness === 'critical') && adv.every((x) => x.idleDays >= 0))
-  assert.ok(conflictsOf(rs).every((c) => c.gapDays > 0))
+  assert.ok(conflictsOf(rs).every((c) => c.gapDays > 0 || c.stopped)); assert.equal(conflictsOf(rs).filter((c) => c.stopped).length, 1, 'land stayed by a court is a conflict')
   const la = lastActionOf(d2.parcels.find((p) => p.stages.some((s) => s.status === 'done')), [], TODAY)
   assert.ok(la && la.date <= TODAY)
   const reps = buildReports({ rows: rs, parcels: d2.parcels, activities: d2.activities, events: [], linked: [], today: TODAY, settings: { bufferDays: 30, horizonDays: 90 } })

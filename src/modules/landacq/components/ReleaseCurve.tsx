@@ -15,7 +15,7 @@ export function ReleaseCurve({ rows, today }: { rows: Analysis[]; today: string 
     const month = (d: string) => `${d.slice(0, 7)}-01`
     const planned = rows.map((r) => ({ d: plannedFinishOf(r.parcel), km: r.length })).filter((x): x is { d: string; km: number } => !!x.d)
     const actual = rows.filter((r) => r.released).map((r) => ({ d: stageOf(r.parcel, releaseKey(r.parcel))?.actualDate ?? today, km: r.length }))
-    const forecast = rows.filter((r) => !r.released).map((r) => ({ d: r.early.projectedRelease, km: r.length }))
+    const forecast = rows.filter((r) => !r.released && !r.stay /* nobody can date a court stay */).map((r) => ({ d: r.early.projectedRelease, km: r.length }))
     const all = [...planned, ...actual, ...forecast].map((x) => x.d).concat(today).sort()
     if (all.length < 2) return null
     const months: string[] = []

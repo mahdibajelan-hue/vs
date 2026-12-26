@@ -1,6 +1,7 @@
 import type { Activity, LandSettings, Parcel } from '../types'
 import { addDays, diffDays, maxIso, minIso } from './dates'
 import { isReleased, isStarted, remainingDays } from './workflow'
+import { stayActive } from './legal'
 
 /** Date on which the activity front reaches `km` (linear between its start and end). Clamped to the activity's own range. */
 export function activityDateAt(a: Activity, km: number): string {
@@ -31,7 +32,8 @@ export function needByDate(p: Pick<Parcel, 'kmStart' | 'kmEnd'>, activities: Act
   return i.length ? i.reduce((m, x) => minIso(m, x.from), i[0].from) : null
 }
 
-export type ActionState = 'ready' | 'unscheduled' | 'action_required' | 'delay_expected' | 'start_soon' | 'on_track'
+/** `stopped`: possession was taken, but a court has stayed the works — the land is not free and nobody can say when it will be. */
+export type ActionState = 'stopped' | 'ready' | 'unscheduled' | 'action_required' | 'delay_expected' | 'start_soon' | 'on_track'
 
 export interface EarlyAction {
   state: ActionState
@@ -40,6 +42,7 @@ export interface EarlyAction {
   remaining: number
   /** needBy − (remaining + buffer): the last day acquisition can begin without hurting the schedule. */
   startBy: string | null
+  /** For `stopped` land there is no such date: it holds the later of today and the need, and must not be shown as a promise. */
   projectedRelease: string
   /** Positive when the projected release lands after the first activity needs the land. */
   delayDays: number
@@ -54,6 +57,7 @@ export function earlyAction(p: Parcel, activities: Activity[], today: string, se
   const needBy = impacts.length ? impacts.reduce((m, x) => minIso(m, x.from), impacts[0].from) : null
   const remaining = remainingDays(p)
   const projectedRelease = addDays(today, remaining)
+  if (stayActive(p)) return { state: 'stopped', needBy, remaining: 0, startBy: null, projectedRelease: needBy ? maxIso(today, needBy) : today, delayDays: needBy ? Math.max(0, diffDays(today, needBy)) : 0, daysToNeedBy: needBy ? diffDays(needBy, today) : null, daysToStartBy: null, impacts }
   if (isReleased(p)) return { state: 'ready', needBy, remaining: 0, startBy: null, projectedRelease: today, delayDays: 0, daysToNeedBy: needBy ? diffDays(needBy, today) : null, daysToStartBy: null, impacts }
   if (!needBy) return { state: 'unscheduled', needBy: null, remaining, startBy: null, projectedRelease, delayDays: 0, daysToNeedBy: null, daysToStartBy: null, impacts }
 
@@ -68,7 +72,7 @@ export function earlyAction(p: Parcel, activities: Activity[], today: string, se
   return { state, needBy, remaining, startBy, projectedRelease, delayDays, daysToNeedBy: diffDays(needBy, today), daysToStartBy, impacts }
 }
 
-export const ACTION_RANK: Record<ActionState, number> = { action_required: 0, delay_expected: 1, start_soon: 2, on_track: 3, unscheduled: 4, ready: 5 }
+export const ACTION_RANK: Record<ActionState, number> = { stopped: -1, action_required: 0, delay_expected: 1, start_soon: 2, on_track: 3, unscheduled: 4, ready: 5 }
 
 /** A parcel constrains an activity when it will not be released by the day the activity's front arrives. */
 export interface Constraint {
@@ -78,6 +82,7 @@ export interface Constraint {
   slackDays: number
 }
 export function constraintsOf(p: Parcel, activities: Activity[], today: string): Constraint[] {
+  if (stayActive(p)) return impactsOf(p, activities).map((i) => ({ parcelId: p.id, activity: i.activity, needBy: i.from, slackDays: Math.min(0, diffDays(i.from, today)) }))
   if (isReleased(p)) return []
   const release = addDays(today, remainingDays(p))
   return impactsOf(p, activities)

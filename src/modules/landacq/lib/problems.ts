@@ -57,6 +57,10 @@ export function problemsOf(a: Analysis, today: string): ProblemReport {
     reasons.push({ key: 'delay', level: ea.delayDays > 30 ? 'bad' : 'warn', text: `آزادسازی با روند فعلی حدود ${fmtDuration(ea.delayDays)} دیرتر از نیاز برنامه (${fmtDate(ea.needBy)}) پیش‌بینی می‌شود` })
     actions.add('تسریع مراحل تحصیل و هماهنگی با برنامه اجرایی')
   }
+  if (a.paidClosed) {
+    reasons.push({ key: 'paid', level: 'bad', text: 'همهٔ مالکان تسویه شده‌اند ولی مرحلهٔ پرداخت ثبت نشده و زمین هنوز بسته به شمار می‌آید' })
+    actions.add('ثبت مرحله‌های آخر و آزاد کردن زمین')
+  }
   for (const s of overdueStages(p, today)) {
     const d = stageDelay(s, today)
     reasons.push({ key: `stage:${s.key}`, level: d > 30 ? 'bad' : 'warn', text: `مرحلهٔ «${STAGE_LABEL[s.key]}» ${fmtDuration(d)} از تاریخ برنامه‌ای عقب است` })

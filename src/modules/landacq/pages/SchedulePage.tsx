@@ -10,6 +10,8 @@ import { fmtDateShort, fmtMonth } from '../lib/fa'
 import { Card, ConfirmDialog, EmptyState, Field } from '../components/ui'
 import { NoRoute } from '../components/shared'
 import { conflictsOf } from '../lib/plan'
+import { OutsideAlert } from '../components/OutsideAlert'
+import type { OutsideKind } from '../lib/extent'
 import { IssueButton } from '../components/IssueButton'
 import { fmtKmRange } from '../lib/dates'
 import { faNum } from '../lib/fa'
@@ -22,6 +24,7 @@ const ACT_COLORS = ['#38bdf8', '#a78bfa', '#f472b6', '#34d399', '#fbbf24', '#fb9
  * route); each unreleased parcel is a band: the bar shows when the land is expected to be free, the tick when the work needs it.
  * Where the bar sits below the tick, the land holds the schedule up.
  */
+const ACTIVITIES_ONLY: OutsideKind[] = ['activity']
 export function SchedulePage() {
   const data = useLandStore((s) => s.data)
   const select = useLandStore((s) => s.selectParcel)
@@ -60,6 +63,7 @@ export function SchedulePage() {
 
   return (
     <div className="mx-auto flex max-w-[1320px] flex-col gap-4">
+      <OutsideAlert kinds={ACTIVITIES_ONLY} />
       <Card help="schedule" title="برنامهٔ زمان‌بندی خطی (زمان – کیلومتر)" hint="خطوط مورب پیشروی فعالیت‌ها هستند؛ میله‌های رنگی زمان تخمینی آزادسازی هر قطعه و نشانهٔ سفید زمانی است که فعالیت زمین را لازم دارد">
         {acts.length === 0 ? (
           <EmptyState icon={<Plus size={20} />} title="فعالیتی تعریف نشده" text="فعالیت‌های اجرایی (Clearing، Stringing، Welding، Lowering، Backfilling) را با بازهٔ کیلومتر و تاریخ اضافه کنید تا مهلت آزادسازی هر قطعه محاسبه شود." action={<button className="la-btn la-btn-primary" onClick={add}>افزودن فعالیت</button>} />
@@ -83,11 +87,12 @@ export function SchedulePage() {
                 const sel = r.parcel.id === selectedId
                 const x0 = x(r.parcel.kmStart), w = Math.max(1.5, x(r.parcel.kmEnd) - x0)
                 const rel = r.early.projectedRelease
-                const late = !r.released && r.early.needBy != null && r.early.delayDays > 0
+                const late = !r.released && !r.stay && r.early.needBy != null && r.early.delayDays > 0
                 return (
                   <g key={r.parcel.id} {...pressable(() => select(r.parcel.id))} style={{ cursor: 'pointer' }}>
                     <rect x={x0} y={T} width={w} height={H - T - B} fill={STATUS_COLOR[r.status]} opacity={sel ? 0.22 : r.released ? 0.05 : 0.1} />
-                    {!r.released && <rect x={x0} y={y(rel) - 2} width={w} height={4} fill={late ? '#ef4444' : STATUS_COLOR[r.status]} rx={1} />}
+                    {r.stay && <rect x={x0} y={T} width={w} height={H - T - B} fill="#ef4444" opacity={0.6}><title>متوقف با دستور دادگاه؛ تاریخ آزاد شدن معلوم نیست</title></rect>}
+                    {!r.released && !r.stay && <rect x={x0} y={y(rel) - 2} width={w} height={4} fill={late ? '#ef4444' : STATUS_COLOR[r.status]} rx={1} />}
                     {!r.released && r.early.needBy && <rect x={x0} y={y(r.early.needBy) - 1} width={w} height={2} fill="var(--la-ink)" />}
                     {late && <line x1={x0 + w / 2} x2={x0 + w / 2} y1={y(r.early.needBy!)} y2={y(rel)} stroke="#ef4444" strokeWidth={1} opacity={0.8} />}
                   </g>
@@ -119,8 +124,8 @@ export function SchedulePage() {
                     <td className="px-3 py-2"><button className="la-btn la-btn-ghost la-btn-sm" onClick={() => select(c.a.parcel.id)}>{c.a.parcel.code} · {fmtKmRange(c.a.parcel.kmStart, c.a.parcel.kmEnd)}</button></td>
                     <td className="px-3 py-2">{c.activity.name}</td>
                     <td className="px-3 py-2">{fmtDateShort(c.needBy)}</td>
-                    <td className="px-3 py-2">{fmtDateShort(c.release)}</td>
-                    <td className="la-num px-3 py-2 font-bold" style={{ color: c.gapDays > 60 ? '#ef4444' : '#f97316' }}>{faNum(c.gapDays)} روز</td>
+                    <td className="px-3 py-2">{c.stopped ? 'با رفع توقف دادگاه' : fmtDateShort(c.release)}</td>
+                    <td className="la-num px-3 py-2 font-bold" style={{ color: c.stopped || c.gapDays > 60 ? '#ef4444' : '#f97316' }}>{c.stopped ? 'نامعلوم' : `${faNum(c.gapDays)} روز`}</td>
                     <td className="px-3 py-2"><IssueButton a={c.a} /></td>
                   </tr>
                 ))}

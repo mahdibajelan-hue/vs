@@ -11,6 +11,7 @@ import { STAGE_LABEL } from '../lib/labels'
 import { currentStage } from '../lib/workflow'
 import { allowedActions } from '../lib/approval'
 import { lateActions } from '../lib/kpis'
+import { OutsideAlert } from '../components/OutsideAlert'
 import { ChainGapAlert } from '../components/RolesCard'
 import { Coins, Factory, Spline } from 'lucide-react'
 
@@ -36,6 +37,7 @@ export function TowerPage() {
   return (
     <div className="mx-auto flex max-w-[1320px] flex-col gap-4">
       <ChainGapAlert compact />
+      <OutsideAlert />
       {/* ------------------------------------------------------------ headline + stacked bar */}
       <section className="la-card la-rise p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
@@ -122,7 +124,7 @@ export function TowerPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* ---------------------------------------------------------- critical land constraints */}
-        <Card help="readiness" title="Critical Land Constraints" hint="زمین‌هایی که برنامهٔ اجرایی را متوقف می‌کنند — به ترتیب فوریت" pad={false}>
+        <Card help="readiness" title="زمین‌هایی که جلوی اجرا را می‌گیرند" hint="زمین‌هایی که برنامهٔ اجرایی را متوقف می‌کنند — به ترتیب فوریت" pad={false}>
           {constraints.length === 0 ? (
             <EmptyState icon={<AlertOctagon size={20} />} title="قیدی دیده نمی‌شود" text="هیچ زمین آزادنشده‌ای فعالیت‌های برنامه را تهدید نمی‌کند." />
           ) : (
@@ -134,11 +136,11 @@ export function TowerPage() {
                     <span className="min-w-0 flex-1">
                       <span className="la-km block text-[13px] font-bold">{fmtKmRange(r.parcel.kmStart, r.parcel.kmEnd)}</span>
                       <span className="la-eyebrow block truncate leading-6">
-                        {r.early.state === 'action_required' ? `باید از ${fmtDate(r.early.startBy)} شروع می‌شد` : r.early.needBy ? `نیاز اجرا: ${fmtDate(r.early.needBy)}${r.early.delayDays > 0 ? ` · تأخیر ${faNum(r.early.delayDays)} روز` : ''}` : 'بدون فعالیت مرتبط'}
+                        {r.stay ? 'متوقف با دستور دادگاه' : r.paidClosed ? 'مالکان تسویه شده‌اند، مرحلهٔ پرداخت ثبت نشده' : r.early.state === 'action_required' ? `باید از ${fmtDate(r.early.startBy)} شروع می‌شد` : r.early.needBy ? `نیاز اجرا: ${fmtDate(r.early.needBy)}${r.early.delayDays > 0 ? ` · تأخیر ${faNum(r.early.delayDays)} روز` : ''}` : 'بدون فعالیت مرتبط'}
                         {' · '}{currentStage(r.parcel) ? STAGE_LABEL[currentStage(r.parcel)!.key] : 'آماده'}
                       </span>
                     </span>
-                    <LevelBadge level={r.crit.level} score={r.crit.score} />
+                    <LevelBadge level={r.crit.level} score={r.crit.score} assessed={r.assessed} />
                   </button>
                 </li>
               ))}

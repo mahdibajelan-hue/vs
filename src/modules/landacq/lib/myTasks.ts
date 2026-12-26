@@ -48,6 +48,7 @@ export function buildTasks(all: Analysis[], crossings: { c: Crossing; st: Crossi
       const late = overdueStages(p, today)[0]
       if (late) out.push({ id: `late:${p.id}`, owner: 'contractor', level: stageDelay(late, today) > 30 ? 'bad' : 'warn', title: `${who}: مرحلهٔ «${STAGE_LABEL[late.key]}» ${fmtDuration(stageDelay(late, today))} عقب است`, detail: `برنامه ${fmtDate(late.plannedDate!)}${currentStage(p) && currentStage(p)!.key !== late.key ? ` · مرحلهٔ جاری: ${STAGE_LABEL[currentStage(p)!.key]}` : ''}`, parcelId: p.id })
     }
+    if (a.paidClosed) out.push({ id: `paid:${p.id}`, owner: 'contractor', level: 'bad', title: `${who}: همهٔ مالکان تسویه شده‌اند ولی زمین هنوز بسته است`, detail: `مرحله‌های آخر تا «${STAGE_LABEL.payment}» ثبت نشده؛ با ثبت آن‌ها زمین برای پیمانکار آزاد می‌شود.`, parcelId: p.id })
     for (const c of a.clocks) {
       if (c.status !== 'overdue' && c.status !== 'due_soon') continue
       out.push({ id: `clk:${p.id}:${c.key}`, owner: 'employer_legal', level: c.status === 'overdue' ? 'bad' : 'warn', title: `${who}: ${c.title}`, detail: `${c.article} · ${c.status === 'overdue' ? `مهلت ${fmtDate(c.due)} گذشته است` : `${faNum(c.daysLeft)} روز تا مهلت ${fmtDate(c.due)}`}`, parcelId: p.id })

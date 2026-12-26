@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BellRing, ClipboardList, Coins, ClipboardCheck, Factory, FileBarChart, GitCompareArrows, Route as RouteIcon, LayoutDashboard, Loader2, Map as MapIcon, Rows3, Settings, Spline, Sprout } from 'lucide-react'
 import './landacq.css'
-import { ModuleHeaderActions, StorageErrorBanner } from './platform'
+import { ModuleHeaderActions, StorageErrorBanner, useDesktop } from './platform'
 import { useLandStore, useLandAnalysis, type TabKey } from './store/useLandStore'
 import type { LandRole } from './types'
 import type { LandRepo } from './repo/types'
@@ -27,6 +27,7 @@ import type { HelpKey } from './lib/help'
 import { faNum } from './lib/fa'
 import { lateActions } from './lib/kpis'
 import { revealTab } from '../../lib/revealTab'
+import { CorridorFrame } from './corridor/CorridorFrame'
 import { NavScroller } from '../../components/common/NavScroller'
 
 interface Props {
@@ -76,6 +77,7 @@ const readAll = (): boolean => {
 
 /** مدیریت تملک و آزادسازی اراضی مسیر — Land Acquisition & Right of Way Management. */
 export function LandAcqApp({ repo, onExitToHub, onBackToRadar }: Props) {
+  const desktop = useDesktop()
   const init = useLandStore((s) => s.init)
   const tab = useLandStore((s) => s.tab)
   const setTab = useLandStore((s) => s.setTab)
@@ -96,13 +98,13 @@ export function LandAcqApp({ repo, onExitToHub, onBackToRadar }: Props) {
     try { localStorage.setItem(ALL_KEY, v ? '1' : '0') } catch { /* private mode: per-visit only */ }
   }
   const shownTabs = !focus || showAll ? TABS : TABS.filter((t) => focus.includes(t.key) || t.key === tab)
-  // open on the role's first section once the role is known
+  // open on the role's first section once the role is known (on a computer the module opens on the route itself)
   const opened = useRef<string | null>(null)
   useEffect(() => {
     if (!focus || showAll || opened.current === projectId) return
     opened.current = projectId
-    if (!focus.includes(tab)) setTab(focus[0])
-  }, [focus, showAll, projectId, tab, setTab])
+    if (!desktop && !focus.includes(tab)) setTab(focus[0])
+  }, [focus, showAll, projectId, tab, setTab, desktop])
   const data = useLandStore((s) => s.data)
   const { byId, actions, crossings, today } = useLandAnalysis()
   const isAdmin = !!useAuthStore((s) => s.profile?.isAdmin)
@@ -119,6 +121,30 @@ export function LandAcqApp({ repo, onExitToHub, onBackToRadar }: Props) {
 
   const badge = (k: TabKey) => (k === 'mytasks' ? myCount : k === 'actions' ? lateActions(actions).length : k === 'crossings' ? crossings.filter((x) => x.st.status === 'critical').length : k === 'finance' ? (data?.parcels.filter((p) => p.priceException?.status === 'requested').length ?? 0) + (data?.route && !data.route.settings.budgetAmount ? 1 : 0) : 0)
 
+  const page = (
+    <>
+      {tab === 'mytasks' && <MyTasksPage />}
+      {tab === 'tower' && <TowerPage />}
+      {tab === 'map' && <MapPage />}
+      {tab === 'parcels' && <ParcelsPage />}
+      {tab === 'stations' && <StationsPage />}
+      {tab === 'crossings' && <CrossingsPage />}
+      {tab === 'finance' && <FinancePage />}
+      {tab === 'plan' && <PlanPage />}
+      {tab === 'fronts' && <FrontsPage />}
+      {tab === 'reports' && <ReportsPage />}
+      {tab === 'schedule' && <SchedulePage />}
+      {tab === 'actions' && <ActionsPage />}
+      {tab === 'settings' && <SettingsPage />}
+    </>
+  )
+
+  if (desktop) return (
+    <>
+      <CorridorFrame sections={TABS} tasks={myCount} loading={loading} onExitToHub={onExitToHub} onBackToRadar={onBackToRadar}>{page}</CorridorFrame>
+      {error && <div className="la-root"><ErrorToast message={error} onClose={clearError} /></div>}
+    </>
+  )
   return (
     <div className="la-root flex h-screen w-screen flex-col overflow-hidden" dir="rtl" style={{ background: 'var(--bg-app)' }}>
       <header className="la-head shrink-0 px-3 pt-2.5 sm:px-5">
@@ -180,19 +206,7 @@ export function LandAcqApp({ repo, onExitToHub, onBackToRadar }: Props) {
           <div className="la-card mx-auto mt-8 max-w-md p-8 text-center text-[13px]" style={{ color: 'var(--la-ink-2)' }}>پروژه‌ای برای شما تعریف نشده است. ابتدا در «اطلاعات پایه» یک پروژه بسازید یا دسترسی بگیرید.</div>
         ) : (
           <div key={tab} className="la-rise">
-            {tab === 'mytasks' && <MyTasksPage />}
-            {tab === 'tower' && <TowerPage />}
-            {tab === 'map' && <MapPage />}
-            {tab === 'parcels' && <ParcelsPage />}
-            {tab === 'stations' && <StationsPage />}
-            {tab === 'crossings' && <CrossingsPage />}
-            {tab === 'finance' && <FinancePage />}
-            {tab === 'plan' && <PlanPage />}
-            {tab === 'fronts' && <FrontsPage />}
-            {tab === 'reports' && <ReportsPage />}
-            {tab === 'schedule' && <SchedulePage />}
-            {tab === 'actions' && <ActionsPage />}
-            {tab === 'settings' && <SettingsPage />}
+            {page}
           </div>
         )}
       </main>

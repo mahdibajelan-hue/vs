@@ -86,7 +86,9 @@ export function createSupabaseRepo(): LandRepo {
     },
 
     async load(masterProjectId): Promise<LandProjectData> {
-      const [route, parcels, activities, events, linked, approvals, roles, myRole, crossings, payments, finLines, caps] = await Promise.all([
+      // what hangs on the parcels is asked for by their project, beside them: no second round, and no address with every parcel's id in it
+      const of = (table: string) => supabase.from(table).select('*, la_parcels!inner(master_project_id)').eq('la_parcels.master_project_id', masterProjectId)
+      const [route, parcels, activities, events, linked, approvals, roles, myRole, crossings, payments, finLines, caps, stages, owners, docs, plots] = await Promise.all([
         supabase.from('la_routes').select('*').eq('master_project_id', masterProjectId).maybeSingle(),
         supabase.from('la_parcels').select('*').eq('master_project_id', masterProjectId).order('km_start'),
         supabase.from('la_activities').select('*').eq('master_project_id', masterProjectId).order('sequence'),
@@ -100,22 +102,15 @@ export function createSupabaseRepo(): LandRepo {
         // the approved land budget is owned by Finance (budget lines of kind 'land'); the land module only shows it
         supabase.from('fin_budget_lines').select('approved_amount, title').eq('master_project_id', masterProjectId).eq('kind', 'land').eq('is_active', true),
         supabase.rpc('la_my_caps', { p_master_project_id: masterProjectId }),
+        of('la_stages'), of('la_owners').order('created_at'), of('la_docs').order('created_at'), of('la_plots').order('created_at'),
       ])
       chk(route); chk(parcels); chk(activities); chk(events)
-      const ids = ((parcels.data ?? []) as Row[]).map((p) => p.id)
-      const [stages, owners, docs, plots] = ids.length
-        ? await Promise.all([
-            supabase.from('la_stages').select('*').in('parcel_id', ids),
-            supabase.from('la_owners').select('*').in('parcel_id', ids).order('created_at'),
-            supabase.from('la_docs').select('*').in('parcel_id', ids).order('created_at'),
-            supabase.from('la_plots').select('*').in('parcel_id', ids).order('created_at'),
-          ])
-        : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }]
       chk(stages); chk(owners); chk(docs); chk(plots)
-      const by = (rows: Row[] | null, id: string) => (rows ?? []).filter((r) => r.parcel_id === id)
+      const group = (rows: Row[] | null) => { const m = new Map<string, Row[]>(); for (const r of rows ?? []) { const L = m.get(r.parcel_id); if (L) L.push(r); else m.set(r.parcel_id, [r]) } return (id: string) => m.get(id) ?? [] }
+      const sOf = group(stages.data as Row[] | null), oOf = group(owners.data as Row[] | null), dOf = group(docs.data as Row[] | null), pOf = group(plots.data as Row[] | null)
       return {
         route: route.data ? withFinanceBudget(routeFromRow(route.data as Row), finLines.error ? [] : ((finLines.data ?? []) as Row[])) : null,
-        parcels: ((parcels.data ?? []) as Row[]).map((p) => parcelFromRow(p, by(stages.data as Row[], p.id), by(owners.data as Row[], p.id), by(docs.data as Row[], p.id), by(plots.data as Row[], p.id))),
+        parcels: ((parcels.data ?? []) as Row[]).map((p) => parcelFromRow(p, sOf(p.id), oOf(p.id), dOf(p.id), pOf(p.id))),
         activities: ((activities.data ?? []) as Row[]).map(activityFromRow),
         events: ((events.data ?? []) as Row[]).map((e): LandEvent => ({ id: e.id, at: e.at, parcelId: e.parcel_id, actorId: e.actor_id, kind: e.kind, detail: e.detail ?? {} })),
         linked: linked.error ? [] : ((linked.data ?? []) as Row[]).map((l): LinkedStatus => ({ parcelId: l.parcel_id, target: l.target, linkedId: l.linked_id, linkedCode: l.linked_code ?? '', linkedStatus: l.linked_status ?? '' })),
@@ -179,6 +174,11 @@ export function createSupabaseRepo(): LandRepo {
       const { data, error } = await supabase.from('la_payments').upsert(paymentRow(masterProjectId, x, x.parcelId)).select('*').single()
       if (error) fail(error)
       return paymentFromRow(data as Row)
+    },
+    async linkPayments(ids, parcelId) {
+      const { data, error } = await supabase.from('la_payments').update({ parcel_id: parcelId }).in('id', ids).select('id')
+      if (error) fail(error)
+      if ((data ?? []).length !== ids.length) throw new Error('جابه‌جایی پرداخت‌ها انجام نشد؛ این کار با مدیر پروژه یا مجری طرح است.')
     },
     async voidPayment(id, reason) {
       // never a hard delete: the payment is voided (kept with its reason and audit trail) and drops out of both modules' sums

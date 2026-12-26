@@ -29,14 +29,20 @@ export function SummaryTab({ a }: { a: Analysis }) {
         <div className="flex gap-3 rounded-2xl p-4" style={{ background: 'color-mix(in srgb, #ef4444 12%, var(--la-surface))', border: '1px solid color-mix(in srgb, #ef4444 45%, transparent)' }}>
           <AlertOctagon size={22} style={{ color: '#ef4444', flexShrink: 0, marginTop: 2 }} />
           <div className="min-w-0">
-            <p className="m-0 text-[13.5px] font-bold" style={{ color: '#ef4444' }}>Land Acquisition Action Required</p>
+            <p className="m-0 text-[13.5px] font-bold" style={{ color: '#ef4444' }}>تحصیل این زمین باید شروع شده باشد</p>
             <p className="la-eyebrow mt-1 leading-7" style={{ color: 'var(--la-ink-2)' }}>
               تحصیل این قطعه باید از {fmtDate(ea.startBy)} ({relDays(ea.daysToStartBy ?? 0)}) شروع می‌شد و هنوز شروع نشده است.
             </p>
           </div>
         </div>
       )}
-      {ea.state !== 'action_required' && ea.state !== 'ready' && ea.state !== 'unscheduled' && (
+      {(ea.state === 'stopped' || a.paidClosed) && (
+        <div className="flex gap-3 rounded-2xl p-4" style={{ background: 'color-mix(in srgb, #ef4444 12%, var(--la-surface))', border: '1px solid color-mix(in srgb, #ef4444 45%, transparent)' }}>
+          <AlertOctagon size={22} style={{ color: '#ef4444', flexShrink: 0, marginTop: 2 }} />
+          <p className="m-0 text-[12.5px] leading-7">{ea.state === 'stopped' ? <><b style={{ color: '#ef4444' }}>دادگاه عملیات را متوقف کرده است.</b> با پرداخت یا تودیع بها، توقف برداشته می‌شود؛ تا آن روز، تاریخ آزاد شدن معلوم نیست.</> : <><b style={{ color: '#ef4444' }}>همهٔ مالکان تسویه شده‌اند، ولی زمین هنوز بسته است.</b> مرحله‌های آخر تا «{STAGE_LABEL.payment}» را در زبانهٔ «مراحل» ثبت کنید.</>}</p>
+        </div>
+      )}
+      {ea.state !== 'stopped' && ea.state !== 'action_required' && ea.state !== 'ready' && ea.state !== 'unscheduled' && (
         <div className="flex gap-3 rounded-2xl p-4" style={{ background: 'var(--la-surface-2)', border: `1px solid ${ea.state === 'delay_expected' ? 'color-mix(in srgb, #f97316 45%, transparent)' : 'var(--la-line)'}` }}>
           <CalendarClock size={20} style={{ color: ea.state === 'delay_expected' ? '#f97316' : 'var(--la-ink-2)', flexShrink: 0, marginTop: 2 }} />
           <p className="m-0 text-[12.5px] leading-7" style={{ color: 'var(--la-ink-2)' }}>
@@ -59,8 +65,8 @@ export function SummaryTab({ a }: { a: Analysis }) {
       <div className="grid grid-cols-2 gap-3">
         <Stat label="شروع عملیات اجرایی" value={ea.needBy ? fmtDate(ea.needBy) : 'بدون فعالیت مرتبط'} sub={ea.daysToNeedBy != null ? relDays(ea.daysToNeedBy) : undefined} />
         <Stat label="شروع موردنیاز تحصیل" value={ea.startBy ? fmtDate(ea.startBy) : '—'} sub={ea.daysToStartBy != null ? relDays(ea.daysToStartBy) : undefined} danger={ea.daysToStartBy != null && ea.daysToStartBy <= 0 && ea.state !== 'ready'} />
-        <Stat label="مدت پیش‌بینی تحصیل" value={a.released ? 'تکمیل شد' : fmtDuration(ea.remaining)} sub={a.released ? undefined : 'باقی‌مانده تا آمادهٔ اجرا'} />
-        <Stat label="وضعیت فعلی" value={a.released ? 'آماده برای اجرا' : cur ? STAGE_LABEL[cur.key] : '—'} sub={`${faNum(Math.round(a.progress * 100))}٪ مراحل`} />
+        <Stat label="مدت پیش‌بینی تحصیل" value={a.stay ? 'نامعلوم' : a.released ? 'تکمیل شد' : fmtDuration(ea.remaining)} sub={a.released ? undefined : 'باقی‌مانده تا آمادهٔ اجرا'} />
+        <Stat label="وضعیت فعلی" value={a.stay ? 'متوقف با دستور دادگاه' : a.released ? 'آماده برای اجرا' : cur ? STAGE_LABEL[cur.key] : '—'} sub={`${faNum(Math.round(a.progress * 100))}٪ مراحل`} />
       </div>
 
       {/* ---------------------------------------------------------------- criticality */}

@@ -131,9 +131,9 @@ function ActionCard({ r, color, onOpen, onTransfer }: { r: Analysis; color: stri
           <b className="la-km block text-[13.5px]">{fmtKmRange(p.kmStart, p.kmEnd)}</b>
           <span className="la-eyebrow">{p.code} · {ROUTE_LABEL[p.acquisitionRoute]}</span>
         </button>
-        <LevelBadge level={r.crit.level} score={r.crit.score} />
+        <LevelBadge level={r.crit.level} score={r.crit.score} assessed={r.assessed} />
       </div>
-      {e.state === 'action_required' && <p className="m-0 mt-2 text-[12px] font-bold" style={{ color }}>Land Acquisition Action Required</p>}
+      {e.state === 'action_required' && <p className="m-0 mt-2 text-[12px] font-bold" style={{ color }}>تحصیل باید شروع شده باشد</p>}
       <dl className="m-0 mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12px]">
         <Row k="شروع عملیات اجرایی" v={fmtDate(e.needBy)} />
         <Row k="مدت تحصیل" v={fmtDuration(e.remaining)} />

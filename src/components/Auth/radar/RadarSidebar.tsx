@@ -52,7 +52,12 @@ export function RadarSidebar({ project, active, canSee, badgeFor, desktop, pinne
   const { dark, toggle } = useAppTheme()
   const user = useAuthStore((s) => s.currentUser())
   const peekData = useRadarPeek((s) => s.byProject[project.id])
-  useEffect(() => { useRadarPeek.getState().ensure(project) }, [project])
+  // the figures beside the menu need most of the project's tables: the module in front of the person reads its own first,
+  // unless the menu is open and the figures are looked at
+  useEffect(() => {
+    const t = setTimeout(() => useRadarPeek.getState().ensure(project), expanded ? 0 : 6000)
+    return () => clearTimeout(t)
+  }, [project, expanded])
 
   const [q, setQ] = useState('')
   const [closedGroups, setClosedGroups] = useState<string[]>(readClosedGroups)

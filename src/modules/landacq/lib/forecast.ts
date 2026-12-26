@@ -2,6 +2,7 @@ import type { Activity, LandSettings, Parcel } from '../types'
 import { criticality } from './scoring'
 import { earlyAction } from './schedule'
 import { isReleased, totalStageDelay } from './workflow'
+import { stayActive } from './legal'
 import { diffDays } from './dates'
 import { faNum } from './fa'
 
@@ -39,6 +40,10 @@ const sigmoid = (x: number) => 1 / (1 + Math.exp(-x))
 export const heuristicPredictor: DelayPredictor = {
   id: 'heuristic-v1',
   predict(p, ctx) {
+    if (stayActive(p)) {
+      const need = earlyAction(p, ctx.activities, ctx.today, ctx.settings)
+      return { probability: 100, expectedDelayDays: need.delayDays, drivers: [{ label: 'عملیات به دستور دادگاه متوقف است؛ تاریخ رفع آن معلوم نیست', weight: 1 }], model: 'heuristic-v1' }
+    }
     if (isReleased(p)) return { probability: 0, expectedDelayDays: 0, drivers: [], model: 'heuristic-v1' }
     const crit = criticality(p)
     const ea = earlyAction(p, ctx.activities, ctx.today, ctx.settings)

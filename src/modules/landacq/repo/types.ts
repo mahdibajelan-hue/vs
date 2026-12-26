@@ -41,6 +41,8 @@ export interface LandRepo {
   deleteCrossing(id: string): Promise<void>
   transferCrossing(id: string, target: 'issue' | 'risk', params?: Record<string, unknown>): Promise<{ id: string }>
   savePayment(masterProjectId: string, p: PaymentInput): Promise<Payment>
+  /** Moves payments to a parcel; fails when the user may not change payments. */
+  linkPayments(ids: string[], parcelId: string): Promise<void>
   /** Payments are never deleted: a payment is voided with a written reason (project manager / executive). */
   voidPayment(id: string, reason: string): Promise<void>
   roleSuggestions(masterProjectId: string): Promise<RoleSuggestion[]>

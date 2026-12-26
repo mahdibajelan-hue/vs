@@ -1,12 +1,13 @@
 import type { Activity, LandSettings, Parcel } from '../types'
 import { addDays, diffDays } from './dates'
-import { art9PaymentRisk, criticality, ownerCountOf, type Criticality } from './scoring'
+import { art9PaymentRisk, criticality, isAssessed, ownerCountOf, withLateStart, type Criticality } from './scoring'
 import { ACTION_RANK, earlyAction, type EarlyAction } from './schedule'
 import { displayStatus, type DisplayStatus } from './status'
 import { heuristicPredictor, type DelayForecast, DELAY_HIGHLIGHT_THRESHOLD } from './forecast'
 import { currentStage, isReleased, isStarted, overdueStages, stageProgress } from './workflow'
 import { legalClocks, stayActive, type LegalClock } from './legal'
 import { STAGE_LABEL } from './labels'
+import { paidButClosed } from './ledger'
 
 /** Everything derived for one parcel, computed once per render pass. */
 export interface Analysis {
@@ -24,17 +25,22 @@ export interface Analysis {
   payRisk: 'overdue' | 'due_soon' | null
   progress: number
   length: number
+  /** False when nothing is known about the land yet: its low score must not read as «low importance». */
+  assessed: boolean
+  /** Every owner is paid but the last steps are not recorded, so the land still counts as closed. */
+  paidClosed: boolean
 }
 
 export function analyze(parcels: Parcel[], activities: Activity[], today: string, settings: Pick<LandSettings, 'bufferDays' | 'horizonDays'>): Analysis[] {
   return parcels
     .map((parcel) => {
-      const crit = criticality(parcel, today)
+      const early = earlyAction(parcel, activities, today, settings)
+      const crit = withLateStart(criticality(parcel, today), early.state === 'action_required')
       return {
         parcel,
         crit,
         status: displayStatus(parcel, crit),
-        early: earlyAction(parcel, activities, today, settings),
+        early,
         forecast: heuristicPredictor.predict(parcel, { activities, today, settings }),
         released: isReleased(parcel) && !stayActive(parcel),
         clocks: legalClocks(parcel, today),
@@ -42,6 +48,8 @@ export function analyze(parcels: Parcel[], activities: Activity[], today: string
         payRisk: art9PaymentRisk(parcel, today),
         progress: stageProgress(parcel),
         length: Math.max(0, parcel.kmEnd - parcel.kmStart),
+        assessed: isAssessed(parcel),
+        paidClosed: paidButClosed(parcel),
       }
     })
     .sort((a, b) => a.parcel.kmStart - b.parcel.kmStart)
@@ -89,7 +97,7 @@ export function computeKpis(rows: Analysis[], totalKm: number, today: string, se
     overdueActions: rows.reduce((n, r) => n + overdueStages(r.parcel, today).length, 0),
     impactingSoon: rows.filter((r) => !r.released && r.early.needBy != null && r.early.daysToNeedBy != null && r.early.daysToNeedBy <= settings.horizonDays).length,
     actionRequired: rows.filter((r) => r.early.state === 'action_required').length,
-    delayExpected: rows.filter((r) => r.early.state === 'delay_expected').length,
+    delayExpected: rows.filter((r) => r.early.state === 'delay_expected' || r.early.state === 'stopped').length,
     legalOverdue: rows.reduce((n, r) => n + r.clocks.filter((c) => c.status === 'overdue').length, 0),
     legalSoon: rows.reduce((n, r) => n + r.clocks.filter((c) => c.status === 'due_soon').length, 0),
     stayed: rows.filter((r) => r.stay).length,
@@ -109,7 +117,7 @@ export function lengthByStatus(rows: Analysis[]): Record<DisplayStatus, number> 
  */
 export function criticalConstraints(rows: Analysis[]): Analysis[] {
   return rows
-    .filter((r) => (r.released ? r.payRisk === 'overdue' : (r.early.state === 'action_required' || r.early.state === 'delay_expected' || ((r.crit.level === 'critical' || r.crit.level === 'high') && r.early.needBy != null) || r.forecast.probability >= DELAY_HIGHLIGHT_THRESHOLD)))
+    .filter((r) => (r.released ? r.payRisk === 'overdue' : (r.early.state === 'stopped' || r.early.state === 'action_required' || r.early.state === 'delay_expected' || ((r.crit.level === 'critical' || r.crit.level === 'high') && r.early.needBy != null) || r.forecast.probability >= DELAY_HIGHLIGHT_THRESHOLD)))
     .sort((a, b) => ACTION_RANK[a.early.state] - ACTION_RANK[b.early.state] || (a.early.needBy ?? '9999').localeCompare(b.early.needBy ?? '9999') || b.crit.score - a.crit.score)
 }
 

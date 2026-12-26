@@ -99,7 +99,7 @@ export function buildReports(ctx: ReportCtx): Report[] {
     {
       key: 'conflict', title: 'Land vs Schedule Conflict', fa: 'مغایرت برنامه آزادسازی با برنامه پیمانکار', hint: 'جاهایی که زمین دیرتر از شروع فعالیت پیمانکار آزاد می‌شود.',
       columns: ['قطعه', 'فعالیت', 'شروع فعالیت', 'آزادسازی پیش‌بینی', 'مغایرت (روز)', 'مسئله'],
-      rows: conflicts.map((c) => ({ parcelId: c.a.parcel.id, hot: c.gapDays > 60, cells: [where(c.a), c.activity.name, day(c.needBy), day(c.release), num(c.gapDays), issueOf(ctx, c.a)] })),
+      rows: conflicts.map((c) => ({ parcelId: c.a.parcel.id, hot: c.stopped || c.gapDays > 60, cells: [where(c.a), c.activity.name, day(c.needBy), c.stopped ? 'متوقف با دستور دادگاه' : day(c.release), c.stopped ? 'نامعلوم' : num(c.gapDays), issueOf(ctx, c.a)] })),
     },
   ]
 }

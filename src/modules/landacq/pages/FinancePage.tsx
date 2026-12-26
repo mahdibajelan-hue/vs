@@ -7,6 +7,7 @@ import { Card, EmptyState } from '../components/ui'
 import { BudgetChart } from '../components/BudgetChart'
 import { MoneyInput } from '../components/MoneyInput'
 import { PaymentDialog } from '../components/PaymentDialog'
+import { LoosePayments } from '../components/LoosePayments'
 import { VoidPaymentDialog } from '../components/VoidPaymentDialog'
 import { PAYMENT_LABEL, monthsOfBudgetLeft, spendSeries, summarize } from '../lib/finance'
 import { BASE_PRICE, averagesByFactor, type FactorAverage } from '../lib/pricing'
@@ -73,6 +74,8 @@ export function FinancePage() {
         </div>
         <div className="mt-4"><BudgetChart series={series} budget={sum.budget} estimated={sum.estimated} /></div>
       </Card>
+
+      <LoosePayments canLink={canVoid} />
 
       {/* ------------------------------------------------------------ price exceptions */}
       {pending.length > 0 && (

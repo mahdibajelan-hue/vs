@@ -9,10 +9,13 @@ import { STAGE_LABEL } from '../lib/labels'
 import { fmtKm } from '../lib/dates'
 import { faNum } from '../lib/fa'
 import { APPROVAL_LABEL } from '../lib/approval'
+import { OutsideAlert } from '../components/OutsideAlert'
+import type { OutsideKind } from '../lib/extent'
 import { Card, EmptyState, Field, LevelBadge, StatusBadge } from '../components/ui'
 import { Kpi, NoRoute } from '../components/shared'
 
 /** Land for the project's stations: each one is a parcel of its own (same workflow, owners, documents, legal clocks and approval chain). */
+const OUTSIDE: OutsideKind[] = ['station']
 export function StationsPage() {
   const data = useLandStore((s) => s.data)
   const addParcel = useLandStore((s) => s.addParcel)
@@ -26,6 +29,7 @@ export function StationsPage() {
   const problem = stations.filter((r) => !r.released && (r.crit.level === 'high' || r.crit.level === 'critical')).length
   return (
     <div className="mx-auto flex max-w-[1320px] flex-col gap-4">
+      <OutsideAlert kinds={OUTSIDE} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Kpi label="ایستگاه‌های پروژه" value={faNum(stations.length)} sub="ارسال و دریافت توپک، شیرها، فشار، حفاظت کاتدیک" />
         <Kpi label="زمین آزاد" value={faNum(released)} color="#22c55e" sub={`${faNum(stations.length - released)} در جریان`} />
@@ -52,7 +56,7 @@ export function StationsPage() {
                           <span className="la-eyebrow block truncate leading-6">{r.parcel.areaM2 ? `${faNum(r.parcel.areaM2)} متر مربع · ` : ''}{r.released ? 'آماده برای اجرا' : cur ? STAGE_LABEL[cur.key] : '—'} · {APPROVAL_LABEL[r.parcel.approvalStatus]}</span>
                         </span>
                         <span className="hidden md:block"><StatusBadge status={r.status} payRisk={r.payRisk} /></span>
-                        <LevelBadge level={r.crit.level} score={r.crit.score} />
+                        <LevelBadge level={r.crit.level} score={r.crit.score} assessed={r.assessed} />
                       </button>
                     </li>
                   )

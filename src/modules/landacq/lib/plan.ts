@@ -83,6 +83,8 @@ export interface Front {
   /** When the last parcel of the stretch is expected to be free. */
   expectedRelease: string
   delayDays: number
+  /** A court stay lies in this stretch: no release date can be given. */
+  stopped: boolean
 }
 
 /** Consecutive parcels of the same readiness form one front: the stretches a crew can (or cannot) work on. */
@@ -95,7 +97,7 @@ export function frontsOf(rows: Analysis[], today: string): Front[] {
       last.kmEnd = a.parcel.kmEnd
       last.length += a.length
       last.parcels.push(a)
-    } else out.push({ id: '', kmStart: a.parcel.kmStart, kmEnd: a.parcel.kmEnd, length: a.length, readiness: rd, parcels: [a], needBy: null, expectedRelease: today, delayDays: 0 })
+    } else out.push({ id: '', kmStart: a.parcel.kmStart, kmEnd: a.parcel.kmEnd, length: a.length, readiness: rd, parcels: [a], needBy: null, expectedRelease: today, delayDays: 0, stopped: false })
   }
   return out.map((f, i) => ({
     ...f,
@@ -103,6 +105,7 @@ export function frontsOf(rows: Analysis[], today: string): Front[] {
     needBy: f.parcels.map((p) => p.early.needBy).filter((d): d is string => !!d).sort()[0] ?? null,
     expectedRelease: f.parcels.reduce((m, p) => (p.released ? m : p.early.projectedRelease > m ? p.early.projectedRelease : m), today),
     delayDays: Math.max(0, ...f.parcels.map((p) => p.early.delayDays)),
+    stopped: f.parcels.some((p) => p.stay),
   }))
 }
 
@@ -148,15 +151,17 @@ export interface Conflict {
   needBy: string
   release: string
   gapDays: number
+  /** Stayed by a court: `release` and `gapDays` are not known. */
+  stopped: boolean
 }
 
 /** Land vs schedule: parcels that will not be free by the day the contractor's first activity needs them. */
 export function conflictsOf(rows: Analysis[]): Conflict[] {
   const out: Conflict[] = []
   for (const a of rows) {
-    if (a.released || !a.early.needBy || a.early.delayDays <= 0) continue
+    if (a.released || !a.early.needBy || (a.early.delayDays <= 0 && !a.stay)) continue
     const first = a.early.impacts.find((i) => i.from === a.early.needBy) ?? a.early.impacts[0]
-    if (first) out.push({ a, activity: first.activity, needBy: a.early.needBy, release: a.early.projectedRelease, gapDays: a.early.delayDays })
+    if (first) out.push({ a, activity: first.activity, needBy: a.early.needBy, release: a.early.projectedRelease, gapDays: a.early.delayDays, stopped: a.stay })
   }
   return out.sort((x, y) => x.needBy.localeCompare(y.needBy))
 }

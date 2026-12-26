@@ -5,11 +5,14 @@ import type { CrossingType } from '../types'
 import { CROSSING, CROSSING_STATUS_COLOR, CROSSING_STATUS_LABEL, CROSSING_TYPES, PERMIT_LABEL, UNDERTAKING_LABEL } from '../lib/facilities'
 import { fmtKm } from '../lib/dates'
 import { faNum, fmtDate, fmtMoney } from '../lib/fa'
+import { OutsideAlert } from '../components/OutsideAlert'
+import type { OutsideKind } from '../lib/extent'
 import { Badge, Card, EmptyState } from '../components/ui'
 import { Kpi, NoRoute } from '../components/shared'
 import { CrossingDrawer } from '../components/CrossingDrawer'
 
 /** Crossings of roads, rail, rivers, qanats, canals, pipelines and HV cables: permits, undertakings (تعهدنامه), fees and legal follow-up. */
+const OUTSIDE: OutsideKind[] = ['crossing']
 export function CrossingsPage() {
   const data = useLandStore((s) => s.data)
   const selectedCrossingId = useLandStore((s) => s.selectedCrossingId)
@@ -25,6 +28,7 @@ export function CrossingsPage() {
   const selected = data.crossings.find((c) => c.id === selectedCrossingId) ?? null
   return (
     <div className="mx-auto flex max-w-[1320px] flex-col gap-4">
+      <OutsideAlert kinds={OUTSIDE} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi label="عبورها" value={faNum(crossings.length)} sub="جاده، راه‌آهن، رودخانه، قنات، لوله، کابل" />
         <Kpi label="مجوز صادرشده" value={faNum(crossings.filter((x) => x.c.permitStatus === 'issued').length)} color="#22c55e" />

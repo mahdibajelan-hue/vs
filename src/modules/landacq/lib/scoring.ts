@@ -1,5 +1,5 @@
 import type { CriticalityLevel, Parcel } from '../types'
-import { isReleased, stageProgress } from './workflow'
+import { isReleased, isStarted, stageProgress } from './workflow'
 import { legalClocks, stayActive } from './legal'
 import { faNum } from './fa'
 
@@ -44,6 +44,20 @@ export function art9PaymentRisk(p: Parcel, today: string | undefined): 'overdue'
   if (!today || p.acquisitionRoute !== 'art9') return null
   const c = legalClocks(p, today).find((x) => x.key === 'art9_payment')
   return c?.status === 'overdue' ? 'overdue' : c?.status === 'due_soon' ? 'due_soon' : null
+}
+
+/**
+ * Has anybody looked at this land yet? A parcel cut from the route by length alone has no owner, no type and no step: its low score
+ * means «nothing is known», not «nothing to worry about».
+ */
+export const isAssessed = (p: Parcel): boolean => p.ownershipClass !== 'unknown' || p.landType !== 'unknown' || p.owners.length > 0 || isStarted(p)
+
+/** Land whose acquisition should already have begun is at least of high importance, however little is known about it. */
+export const LATE_START_POINTS = 35
+export function withLateStart(c: Criticality, late: boolean): Criticality {
+  if (!late || c.resolved) return c
+  const score = Math.min(100, Math.max(c.score + LATE_START_POINTS, 50))
+  return { ...c, score, level: levelOf(score), factors: [{ key: 'late_start', label: 'زمان شروع تحصیل گذشته و هنوز شروع نشده', points: score - c.score }, ...c.factors] }
 }
 
 export function criticality(p: Parcel, today?: string): Criticality {

@@ -17,7 +17,8 @@ export function Badge({ color, children, title }: { color?: string; children: Re
   )
 }
 
-export function LevelBadge({ level, score }: { level: CriticalityLevel; score?: number }) {
+export function LevelBadge({ level, score, assessed = true }: { level: CriticalityLevel; score?: number; /** false: nothing is known about the land, so a low score says nothing */ assessed?: boolean }) {
+  if (!assessed && (level === 'low' || level === 'medium')) return <Badge title="نوع زمین، مالکیت و مالکان هنوز ثبت نشده"><i /> ارزیابی نشده</Badge>
   return (
     <Badge color={LEVEL_COLOR[level]} title={`درجهٔ اهمیت ${score ?? ''} از ۱۰۰`}>
       <i /> {LEVEL_LABEL[level]}

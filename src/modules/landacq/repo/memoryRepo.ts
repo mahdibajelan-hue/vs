@@ -101,6 +101,9 @@ export function createMemoryRepo(projects: ProjectOption[], initialRole: LandRol
       s.payments = x.id ? s.payments.map((q) => (q.id === x.id ? saved : q)) : [...s.payments, saved]
       return saved
     },
+    async linkPayments(ids, parcelId) {
+      for (const s of stores.values()) s.payments = s.payments.map((q) => (ids.includes(q.id) ? { ...q, parcelId } : q))
+    },
     async voidPayment(id, reason) {
       if (reason.trim().length < 5) throw new Error('دلیل ابطال را بنویسید')
       for (const s of stores.values()) s.payments = s.payments.filter((q) => q.id !== id)

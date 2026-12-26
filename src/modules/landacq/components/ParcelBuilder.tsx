@@ -57,7 +57,7 @@ export function ParcelBuilder({ onClose, replace }: { onClose: () => void; repla
     <Modal title="ساخت قطعه‌های مسیر" onClose={onClose} width="max-w-2xl">
       <div className="la-root flex flex-col gap-4" dir="rtl">
         <Segmented label="روش ساخت" value={mode} onChange={setMode} options={[{ value: 'auto', label: 'خودکار — طول هر قطعه' }, { value: 'manual', label: 'دستی — کیلومتر شروع و پایان' }]} />
-        {replace && <p className="m-0 rounded-lg px-3 py-2 text-[12px] leading-6" style={{ background: 'color-mix(in srgb, #ef4444 10%, var(--la-surface))', border: '1px solid color-mix(in srgb, #ef4444 40%, transparent)' }}>قطعه‌های فعلی مسیر (با مراحل، مالکین و اسنادشان) حذف و دوباره ساخته می‌شوند. ایستگاه‌ها و عبورها دست نمی‌خورند.</p>}
+        {replace && <p className="m-0 rounded-lg px-3 py-2 text-[12px] leading-6" style={{ background: 'color-mix(in srgb, #ef4444 10%, var(--la-surface))', border: '1px solid color-mix(in srgb, #ef4444 40%, transparent)' }}>قطعه‌های فعلی مسیر (با مراحل، مالکین و اسنادشان) حذف و دوباره ساخته می‌شوند. پرداخت‌های ثبت‌شده از بین نمی‌روند و به قطعهٔ تازهٔ همان کیلومتر وصل می‌شوند. ایستگاه‌ها و عبورها دست نمی‌خورند.</p>}
 
         {mode === 'auto' ? (
           <div className="flex flex-col gap-3">
