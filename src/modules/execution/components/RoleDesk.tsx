@@ -12,17 +12,13 @@ import { EX_ROLE_LABEL_FA, type ExRole } from '../types'
 import { fa, pct } from './common'
 import { buildWeldFiles, weldFileStats } from '../lib/weldFile'
 
-interface Task { key: string; roles: ExRole[]; title: string; detail: string; tone: 'good' | 'warn' | 'bad'; go: [ExTab, string?] }
+export interface Task { key: string; roles: ExRole[]; title: string; detail: string; tone: 'good' | 'warn' | 'bad'; go: [ExTab, string?] }
 const TONE = { good: '#10b981', warn: '#f59e0b', bad: '#ef4444' }
 /** price-book titles run to a paragraph: the summary keeps the start */
 const short = (t: string, n = 70) => (t.length > n ? `${t.slice(0, n).trim()}…` : t)
 
-/**
- * One line for the director / CEO (where the project stands and what it is waiting for), then the desk of each role the
- * person holds in the project — the site head's reports, the supervision's inbox, the planner's recovery list, the delay
- * analyst's open assessments — each a single click away. An administrator sees every desk.
- */
-export function RoleDesk({ m, onGo }: { m: ExecutionModel; onGo: (t: ExTab, s?: string) => void }) {
+/** The open work of every role in the project, with the figures behind it: the desk and the module's first page read the same. */
+export function useRoleDesk(m: ExecutionModel) {
   const ex = useExecutionStore()
   const ncrs = useEpcStore((x) => x.ncrs)
   const look = useEpcStore((x) => x.lookahead)
@@ -70,6 +66,16 @@ export function RoleDesk({ m, onGo }: { m: ExecutionModel; onGo: (t: ExTab, s?: 
     { key: 'gaps', roles: ['manager', 'site_head', 'supervision'], title: `کسری گزارش‌ها: ${fa(s.gaps.length)}`, detail: 'گزارش دریافت‌نشده، ناقص یا ناسازگار', tone: s.gaps.length > 20 ? 'bad' : s.gaps.length ? 'warn' : 'good', go: ['gaps'] },
   ]
   const shown = all ? tasks : tasks.filter((t) => t.roles.some((r) => mine.includes(r)))
+  return { shown, head, tone, all, mine, s, dev }
+}
+
+/**
+ * One line for the director / CEO (where the project stands and what it is waiting for), then the desk of each role the
+ * person holds in the project — the site head's reports, the supervision's inbox, the planner's recovery list, the delay
+ * analyst's open assessments — each a single click away. An administrator sees every desk.
+ */
+export function RoleDesk({ m, onGo }: { m: ExecutionModel; onGo: (t: ExTab, s?: string) => void }) {
+  const { shown, head, tone, all, mine } = useRoleDesk(m)
 
   return (
     <div style={{ display: 'grid', gap: 10 }}>

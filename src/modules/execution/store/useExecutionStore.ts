@@ -33,6 +33,7 @@ export interface ReviewDecision { lineId: string; decision: 'approved' | 'reject
 
 interface State {
   loaded: boolean; loading: boolean
+  /** the last read of the rows progress is worked out from failed twice: what is on hand is kept, and no figure is made from half the rows */ readFailed: boolean
   /** the data the schedule needs (activities, baselines, reports, lines, resources, stoppages, maps) is in; the price list, report history, gaps and people names may still be missing */
   coreLoaded: boolean
   roles: ExProjectRole[]; settingsByProject: Map<string, ExSettings>
@@ -94,9 +95,12 @@ interface State {
   assessStoppage: (id: string, resp: Exclude<Stoppage['responsibility'], ''>, critical: boolean, note: string) => Promise<boolean>
   noticeStoppage: (id: string, date: string, ref: string) => Promise<boolean>
   raise: (a: { projectId: string; reportId: string; stoppageId?: string | null; target: 'issue' | 'risk'; title: string; description: string; severity: string; station?: string }) => Promise<{ id: string; existing: boolean } | null>
-  saveMap: (projectId: string, m: { formKey: string; metricKey: string; groupValue: string; activityId: string; factor: number }) => Promise<boolean>
+  saveMap: (projectId: string, m: NewMap) => Promise<boolean>
+  /** several links in one statement: all of them or none */ saveMaps: (projectId: string, ms: NewMap[]) => Promise<boolean>
   removeMap: (id: string) => Promise<boolean>
 }
+
+type NewMap = { formKey: string; metricKey: string; groupValue: string; activityId: string; factor: number }
 
 /** the forms whose rows are welds (the server's ex_weld_sync list) */
 const WELD_FORMS = ['fitup', 'welding', 'tie_in', 'rt_request', 'rt_request_rp', 'rt_report', 'weld_repair', 'bond_test', 'fj_coating']
@@ -110,7 +114,7 @@ async function archiveIfDone(r: { id: string; formKey: string; status: string } 
   const { useEpcStore } = await import('./useEpcStore')
   await useEpcStore.getState().archiveReport(r.id, true)
 }
-const initial = { loaded: false, coreLoaded: false, loading: false, coverage: { core: EMPTY_COVERAGE, full: EMPTY_COVERAGE }, roles: [], settingsByProject: new Map<string, ExSettings>(), books: [], priceItems: [], activities: [], baselines: [], blines: [], reports: [], lines: [], resources: [], stoppages: [], history: [], maps: [], gaps: [], people: new Map<string, string>(), focusReportId: null as string | null, focusTab: null as 'review' | 'daily' | 'gaps' | 'delays' | null }
+const initial = { loaded: false, coreLoaded: false, loading: false, readFailed: false, coverage: { core: EMPTY_COVERAGE, full: EMPTY_COVERAGE }, roles: [], settingsByProject: new Map<string, ExSettings>(), books: [], priceItems: [], activities: [], baselines: [], blines: [], reports: [], lines: [], resources: [], stoppages: [], history: [], maps: [], gaps: [], people: new Map<string, string>(), focusReportId: null as string | null, focusTab: null as 'review' | 'daily' | 'gaps' | 'delays' | null }
 
 const actRow = (r: Row): Activity => ({ id: r.id, projectId: r.project_id, priceItemId: r.price_item_id, itemNo: r.item_no ?? '', title: r.title, unit: r.unit ?? '', chapter: r.chapter ?? '', kind: r.kind, baseQty: n(r.base_qty), unitPrice: n(r.unit_price), weight: n(r.weight), weightGroup: r.weight_group ?? '', metric: r.metric ?? '', area: r.area ?? '', front: r.front ?? '', station: r.station ?? '', kmFrom: nn(r.km_from), kmTo: nn(r.km_to), plannedStart: r.planned_start, plannedEnd: r.planned_end, active: !!r.active, approval: r.approval, approvalNote: r.approval_note ?? '', sort: r.sort ?? 0, note: r.note ?? '', rowNo: r.row_no ?? '', spec: r.spec ?? '', remark: r.remark ?? '', chapterNo: r.chapter_no ?? '', parentActivityId: r.parent_activity_id, surchargePct: nn(r.surcharge_pct), bookId: r.book_id, scope: r.scope ?? null, unitCount: nn(r.unit_count) })
 /** the report columns a list needs; `letterhead` is read only when a report's paper is shown */
@@ -120,7 +124,14 @@ export const lineRow = (r: Row): ReportLine => ({ id: r.id, reportId: r.report_i
 
 const resRow = (r: Row): ReportResource => ({ id: r.id, reportId: r.report_id, kind: r.kind, section: r.section ?? '', name: r.name, totalQty: n(r.total_qty), activeQty: n(r.active_qty), idleQty: n(r.idle_qty), leaveQty: n(r.leave_qty), stoppedQty: n(r.stopped_qty), nativeQty: n(r.native_qty), nonnativeQty: n(r.nonnative_qty), repairQty: n(r.repair_qty), hours: n(r.hours), note: r.note ?? '' })
 const stopRow = (r: Row): Stoppage => ({ id: r.id, reportId: r.report_id, category: r.category, hours: n(r.hours), description: r.description ?? '', materialId: r.material_id, issueRef: r.issue_ref, responsibility: r.responsibility ?? '', critical: !!r.critical, noticeDate: r.notice_date ?? null, noticeRef: r.notice_ref ?? '', assessNote: r.assess_note ?? '' })
+const mapRow = (r: Row): FormMap => ({ id: r.id, projectId: r.project_id, formKey: r.form_key, metricKey: r.metric_key, groupValue: r.group_value ?? '', activityId: r.activity_id, factor: n(r.factor) || 1 })
 const histRow = (r: Row): ReportHistory => ({ id: r.id, reportId: r.report_id, at: r.at, actor: r.actor, action: r.action, note: r.note ?? '' })
+
+/** a table or column an older database does not have yet: read as empty; any other error means the rows are there and were not read */
+const NOT_THERE = new Set(['42P01', '42703', 'PGRST200', 'PGRST204', 'PGRST205'])
+const unread = (r: { error: unknown }) => !!r.error && !NOT_THERE.has((r.error as { code?: string }).code ?? '')
+/** read once more when the first read failed (a busy database) */
+const twice = async <R extends { error: unknown }>(q: () => PromiseLike<R>): Promise<R> => { const a = await q(); return unread(a) ? q() : a }
 
 export const useExecutionStore = create<State>((set, get) => ({
   ...initial,
@@ -136,11 +147,17 @@ export const useExecutionStore = create<State>((set, get) => ({
     const child = (name: string, parent: string, fk: string) => { const q = db.from(name).select(viaParent('*', parent, fk, 'project_id', sc)); return sc ? q.eq('__p.project_id', sc) : q }
     const none = Promise.resolve({ data: [] as Row[], error: null })
     const [roles, sets, books, items, acts, bases, blines, reps, lns, res, stp, his, maps, gaps, profs] = await Promise.all([
-      t('ex_project_roles'), t('ex_settings'), lite ? none : t('ex_price_books').order('created_at'), lite ? none : child('ex_price_items', 'ex_price_books', 'ex_price_items_book_id_fkey'), t('ex_activities').order('sort'), t('ex_baselines').order('version'), child('ex_baseline_lines', 'ex_baselines', 'ex_baseline_lines_baseline_id_fkey'),
+      t('ex_project_roles'), twice(() => t('ex_settings')), lite ? none : t('ex_price_books').order('created_at'), lite ? none : child('ex_price_items', 'ex_price_books', 'ex_price_items_book_id_fkey'), twice(() => t('ex_activities').order('sort')), twice(() => t('ex_baselines').order('version')), twice(() => child('ex_baseline_lines', 'ex_baselines', 'ex_baseline_lines_baseline_id_fkey')),
       // every column except the frozen letterhead (≈4 KB of a 4.5 KB row): the printed paper loads it on demand (loadLetterhead)
-      t('ex_reports', 'project_id', REPORT_LIST_COLS).order('report_date', { ascending: false }), child('ex_report_lines', 'ex_reports', 'ex_report_lines_report_id_fkey').order('line_no'), child('ex_report_resources', 'ex_reports', 'ex_report_resources_report_id_fkey'), child('ex_report_stoppages', 'ex_reports', 'ex_report_stoppages_report_id_fkey'), lite ? none : child('ex_report_history', 'ex_reports', 'ex_report_history_report_id_fkey').order('at', { ascending: false }).limit(2000), t('ex_form_activity_map'), lite ? none : t('ex_gap_items'),
+      twice(() => t('ex_reports', 'project_id', REPORT_LIST_COLS).order('report_date', { ascending: false })), twice(() => child('ex_report_lines', 'ex_reports', 'ex_report_lines_report_id_fkey').order('line_no')), child('ex_report_resources', 'ex_reports', 'ex_report_resources_report_id_fkey'), child('ex_report_stoppages', 'ex_reports', 'ex_report_stoppages_report_id_fkey'), lite ? none : child('ex_report_history', 'ex_reports', 'ex_report_history_report_id_fkey').order('at', { ascending: false }).limit(2000), twice(() => t('ex_form_activity_map')), lite ? none : t('ex_gap_items'),
       lite ? none : db.from('profiles').select('id, full_name'),
     ])
+    // half the rows would show as «0٪ progress»: keep what is on hand and say that the figures were not read
+    if ([sets, acts, bases, blines, reps, lns, maps].some(unread)) {
+      set({ loading: false, readFailed: true })
+      if (!opts?.scope) useSystemStore.getState().setStorageError('داده‌های اجرای پروژه کامل خوانده نشد (پایگاه داده پاسخ نداد). چند لحظه بعد دوباره تلاش کنید.')
+      return
+    }
     // an un-migrated database leaves these empty rather than breaking the module
     const ok = <T,>(r: { data: T[] | null; error: unknown }): T[] => (r.error ? [] : r.data ?? [])
     const cur = get()
@@ -165,7 +182,7 @@ export const useExecutionStore = create<State>((set, get) => ({
       lines: kidsOf(cur.lines, ok<Row>(lns).map(lineRow)),
       resources: kidsOf(cur.resources, ok<Row>(res).map(resRow)),
       stoppages: kidsOf(cur.stoppages, ok<Row>(stp).map(stopRow)),
-      maps: mergeRows(cur.maps, ok<Row>(maps).map((r): FormMap => ({ id: r.id, projectId: r.project_id, formKey: r.form_key, metricKey: r.metric_key, groupValue: r.group_value ?? '', activityId: r.activity_id, factor: n(r.factor) || 1 })), sc, (r) => r.projectId),
+      maps: mergeRows(cur.maps, ok<Row>(maps).map(mapRow), sc, (r) => r.projectId),
       ...(lite ? {} : (() => {
         const booksNew = ok<Row>(books).map((r): PriceBook => ({ id: r.id, projectId: r.project_id, discipline: r.discipline ?? '', year: r.year, season: r.season ?? '', title: r.title, version: r.version, status: r.status, note: r.note ?? '' }))
         const oldBookIds = new Set(sc ? cur.books.filter((b) => b.projectId === sc).map((b) => b.id) : [])
@@ -181,7 +198,7 @@ export const useExecutionStore = create<State>((set, get) => ({
       coverage,
       // the flags describe what the open screen needs (the project the person is inside), not the scope this read asked
       // for: a background read of another project (radar peek, portfolio card) must not put the open module back to loading
-      loaded: covers(coverage.full, resolveScope(undefined)), coreLoaded: covers(coverage.core, resolveScope(undefined)), loading: false,
+      loaded: covers(coverage.full, resolveScope(undefined)), coreLoaded: covers(coverage.core, resolveScope(undefined)), loading: false, readFailed: false,
     })
   },
 
@@ -523,10 +540,13 @@ export const useExecutionStore = create<State>((set, get) => ({
     if (report(a.target === 'issue' ? 'ثبت مسئله' : 'ثبت ریسک', error)) return null
     await get().fetchAll(); return data as { id: string; existing: boolean }
   },
-  saveMap: async (projectId, m) => {
-    const { error } = await supabase.from('ex_form_activity_map').upsert({ project_id: projectId, form_key: m.formKey, metric_key: m.metricKey, group_value: m.groupValue, activity_id: m.activityId, factor: m.factor }, { onConflict: 'project_id,form_key,metric_key,group_value,activity_id' })
+  saveMap: (projectId, m) => get().saveMaps(projectId, [m]),
+  saveMaps: async (projectId, ms) => {
+    if (!ms.length) return true
+    const { data, error } = await supabase.from('ex_form_activity_map').upsert(ms.map((m) => ({ project_id: projectId, form_key: m.formKey, metric_key: m.metricKey, group_value: m.groupValue, activity_id: m.activityId, factor: m.factor })), { onConflict: 'project_id,form_key,metric_key,group_value,activity_id' }).select()
     if (report('ذخیرهٔ اتصال صورتجلسه به فهرست‌بها', error)) return false
-    await get().fetchAll(); return true
+    const fresh = ((data ?? []) as Row[]).map(mapRow), ids = new Set(fresh.map((m) => m.id))
+    set({ maps: [...get().maps.filter((m) => !ids.has(m.id)), ...fresh] }); return true
   },
   removeMap: async (id) => {
     const { error } = await supabase.from('ex_form_activity_map').delete().eq('id', id)

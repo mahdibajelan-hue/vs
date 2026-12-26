@@ -1601,3 +1601,4 @@ html body #paper .ex-wrap.mt-printable, html body .ex-wrap.mt-printable { positi
   .lw-stages::-webkit-scrollbar { display: block; height: 6px; }
   .lw-stages::-webkit-scrollbar-thumb { border-radius: 99px; background: color-mix(in srgb, var(--im-muted) 45%, transparent); }
 }
+.ex-unread { display: grid; justify-items: center; gap: 14px; padding: 48px 16px; text-align: center; font-size: 15px; font-weight: 700; } .ex-unread p { margin: 0; }

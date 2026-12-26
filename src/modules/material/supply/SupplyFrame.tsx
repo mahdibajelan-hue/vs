@@ -13,7 +13,7 @@ import { PlacePanel } from './PlacePanel'
 import { headline, pipeWorth, supplyOf, type Place } from './supplyModel'
 import { SupplyHome, type Go } from './SupplyHome'
 import { amount, SPOT, SupplyPicture } from './SupplyPicture'
-import './supply.css'
+import '../../../components/common/picture/placeFrame.css'
 
 const HIGH = 41.667 // the picture's height for a width of 100
 /** a line is drawn where the kind of work changes: planning, buying, using, reporting */

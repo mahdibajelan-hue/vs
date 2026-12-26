@@ -4,6 +4,7 @@ import { AlertTriangle, Bot, Factory, Camera, Flame, CalendarRange, ClipboardLis
 import type { LucideIcon } from 'lucide-react'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
+import { useSystemStore } from '../../store/useSystemStore'
 import { useModuleStore } from '../../store/useModuleStore'
 import { StorageErrorBanner } from '../../components/Layout/StorageErrorBanner'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
@@ -42,7 +43,7 @@ const NAV: { id: ExTab; label: string; icon: LucideIcon; color: string; subs?: S
   { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#64748b', subs: [{ id: 'roles', label: 'افراد، نقش‌ها و تنظیمات پایه' }, { id: 'rules', label: 'فهرست‌ها، مقادیر پیمان، تقویم و قواعد' }, { id: 'links', label: 'اتصال صورتجلسه‌ها به فهرست‌بها' }, { id: 'tpl', label: 'کتابخانهٔ قالب‌های فرم‌های فنی' }, { id: 'actions', label: 'اقدام‌های کارگاهی و تطبیق با فهرست‌بها' }, { id: 'timing', label: 'زمان ثبت گزارش' }] },
 ]
 
-type P = { projectId: string; sub: string; onGo: (t: ExTab, s?: string) => void }
+type P = { projectId: string; sub: string; onGo: (t: ExTab, s?: string) => void; /** DashboardPage: only its panels, the figures stand above them */ bare?: boolean }
 const L = <T extends Record<string, unknown>>(f: () => Promise<T>, k: keyof T) => lazy(() => f().then((m) => ({ default: m[k] as React.ComponentType<P> })))
 const Dashboard = L(() => import('./pages/DashboardPage'), 'DashboardPage')
 const Daily = L(() => import('./pages/DailyPage'), 'DailyPage')
@@ -59,6 +60,7 @@ const Welds = L(() => import('./pages/WeldsPage'), 'WeldsPage')
 const Gaps = L(() => import('./pages/GapsPage'), 'GapsPage')
 const Settings = L(() => import('./pages/SettingsPage'), 'SettingsPage')
 const Station = L(() => import('./pages/StationPage'), 'StationPage')
+const BuildFrame = lazy(() => import('./build/BuildFrame').then((m) => ({ default: m.BuildFrame })))
 const LineWork = lazy(() => import('./pages/LineWorkspace').then((m) => ({ default: m.LineWorkspace })))
 
 /** «مدیریت اجرا» — daily work reports on the price-list rows, row-by-row approval by the supervision, technical QC forms, weighted physical progress and automatic period reports. */
@@ -67,6 +69,7 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
   const mdLoaded = useMasterDataStore((s) => s.loaded)
   const fetchMasterData = useMasterDataStore((s) => s.fetchAll)
   const exLoaded = useExecutionStore((s) => s.loaded)
+  const exFailed = useExecutionStore((s) => s.readFailed && !s.loading)
   const fetchEx = useExecutionStore((s) => s.fetchAll)
   const contextProjectId = useProjectContextStore((s) => s.projectId)
   const [tab, setTab] = useRemembered<ExTab>('tab', () => { const e = (useModuleStore.getState().takeEntryTab() ?? '').split(':')[0] as ExTab; return e && NAV.some((x) => x.id === e) ? e : 'dashboard' }, (v) => typeof v === 'string' && NAV.some((x) => x.id === v), 'tab')
@@ -108,6 +111,7 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
   const focusTab = useExecutionStore((x) => (x.focusReportId ? x.focusTab : null))
   useEffect(() => { if (!focusTab) return; if (focusTab === 'delays') { setTab('reports'); setSubs((x) => ({ ...x, reports: 'delays' })); useExecutionStore.getState().setFocus(null) } else { setTab(focusTab); if (focusTab === 'daily') setSubs((x) => ({ ...x, daily: 'forms' })) } }, [focusTab])
   const loading = !mdLoaded || !exLoaded
+  const failed = !exLoaded && exFailed ? <div className="ex-unread" role="status"><p>داده‌های اجرا کامل خوانده نشد، پس عددی نشان داده نمی‌شود.</p><button type="button" className="im-btn im-btn-primary" onClick={() => { useSystemStore.getState().setStorageError(null); void fetchEx() }}>دوباره بخوان</button></div> : null
   const model = useExecutionModel(projectId)
   const badge = (id: ExTab): number => id === 'review' ? model.reports.filter((r) => r.status === 'submitted' || r.status === 'partially_approved').length : id === 'gaps' ? model.detected.filter((g) => g.kind !== 'form_missing').length : id === 'daily' ? model.reports.filter((r) => r.status === 'returned' || r.status === 'incomplete').length : 0
 
@@ -147,6 +151,25 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
       {guide && <ExecutionGuide onClose={() => setGuide(false)} />}
     </div>
   )
+  const page = projectId && (
+    <div className="im-page" key={`${tab}:${sub}:${projectId}`}>
+      {cur.subs && (
+        <div className="no-print" style={{ marginBottom: 14, overflowX: 'auto' }}>
+          <div className="im-seg" role="tablist" aria-label="نماها">
+            {cur.subs.map((s) => <button key={s.id} role="tab" aria-selected={sub === s.id || sub.startsWith(`${s.id}-`)} className={sub === s.id || sub.startsWith(`${s.id}-`) ? 'on' : ''} onClick={() => setSubs((x) => ({ ...x, [tab]: s.id }))}>{s.label}</button>)}
+          </div>
+        </div>
+      )}
+      {tab === 'dashboard' && !locked && <PortfolioStrip current={projectId} onPick={setProjectId} />}
+      <Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}>{desktop && tab === 'dashboard' ? <Dashboard projectId={projectId} sub={sub} onGo={go} bare /> : body(projectId)}</Suspense>
+    </div>
+  )
+  if (desktop) return (
+    <Suspense fallback={null}>
+      <BuildFrame sections={nav} tab={tab} badge={(t) => (projectId ? badge(t) : 0)} model={model} loading={loading} failed={failed} projects={projects} projectId={projectId} locked={locked} onProject={setProjectId} onTab={setTab} onGo={go} actions={actions} scope={scopeSwitch} charts={page}>{page}</BuildFrame>
+      {guide && <div className="im-root fn-root mt-root ex-root" style={{ display: 'contents' }}><ExecutionGuide onClose={() => setGuide(false)} /></div>}
+    </Suspense>
+  )
   return (
     <div className="im-root fn-root mt-root ex-root" dir="rtl">
       <header className="im-head no-print">
@@ -180,26 +203,14 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
       <StorageErrorBanner />
 
       <main className="im-main" id="im-main">
-        {loading ? (
+        {failed ? <div className="im-page">{failed}</div> : loading ? (
           <div className="im-page" style={{ display: 'grid', gap: 12 }}>
             <div className="im-skeleton" style={{ height: 150, borderRadius: 22 }} />
             <div style={{ display: 'flex', justifyContent: 'center' }}><Loader2 size={20} className="animate-spin" style={{ color: 'var(--im-accent)' }} aria-label="در حال بارگذاری" /></div>
           </div>
         ) : !projectId ? (
           <div className="im-page"><div className="im-card im-empty">{projects.length === 0 ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'یک پروژه را از بالای صفحه انتخاب کنید.'}</div></div>
-        ) : (
-          <div className="im-page" key={`${tab}:${sub}:${projectId}`}>
-            {cur.subs && (
-              <div className="no-print" style={{ marginBottom: 14, overflowX: 'auto' }}>
-                <div className="im-seg" role="tablist" aria-label="نماها">
-                  {cur.subs.map((s) => <button key={s.id} role="tab" aria-selected={sub === s.id || sub.startsWith(`${s.id}-`)} className={sub === s.id || sub.startsWith(`${s.id}-`) ? 'on' : ''} onClick={() => setSubs((x) => ({ ...x, [tab]: s.id }))}>{s.label}</button>)}
-                </div>
-              </div>
-            )}
-            {tab === 'dashboard' && !locked && <PortfolioStrip current={projectId} onPick={setProjectId} />}
-            <Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}>{body(projectId)}</Suspense>
-          </div>
-        )}
+        ) : page}
       </main>
       {guide && <ExecutionGuide onClose={() => setGuide(false)} />}
     </div>

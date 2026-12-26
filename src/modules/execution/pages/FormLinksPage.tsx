@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Check, Plus, Trash2 } from 'lucide-react'
 import { ActivityPicker } from '../components/ActivityPicker'
 import { parseNum } from '../../../lib/parseNum'
 import { Chip, Section } from '../../finance/components/fn'
 import { fa } from '../components/common'
+import { FORM_BY_KEY } from '../lib/formCatalog'
 import { factorOf } from '../lib/formLinks'
+import { suggestLinks, type LinkSuggestion } from '../lib/linkSuggest'
 import { linkCoverage, unitGap, UNIT_FA, type CounterRow } from '../lib/linkCoverage'
 import { useExecutionModel } from '../lib/useExecutionModel'
 import { useExecutionStore } from '../store/useExecutionStore'
@@ -26,10 +28,12 @@ export function FormLinksPage({ projectId }: { projectId: string }) {
   const rows = cov.rows.filter((r) => r.links.length || (all ? true : r.main))
   const start = (id: string) => { setOpen(open === id ? '' : id); setAct(''); setGrp(''); setK(1) }
   const save = async (r: CounterRow) => { setBusy(true); const ok = await ex.saveMap(projectId, { formKey: r.form.key, metricKey: r.metric.key, groupValue: grp, activityId: act, factor: k > 0 ? k : 1 }); setBusy(false); if (ok) setOpen('') }
+  const hints = useMemo(() => suggestLinks(cov, m.activities, m.maps), [cov, m.activities, m.maps])
   const groupName = (r: CounterRow, g: string) => { const c = r.form.columns.find((x) => x.key === r.metric.groupBy); return `${c?.label ?? 'گروه'} ${c?.options?.find((o) => o.value === g)?.label ?? g}` }
   let last = ''
   return (
     <div style={{ display: 'grid', gap: 12 }}>
+      {can && hints.length > 0 && <Suggestions projectId={projectId} list={hints} />}
       <Section title="اتصال صورتجلسه‌ها به فهرست‌بها" hint="کاری که در میز کار خط ثبت و تأیید می‌شود، از همین اتصال‌ها وارد پیشرفت فیزیکی و صورت‌وضعیت می‌شود. هر شمارنده را به ردیف فهرست‌بهای خودش وصل کنید؛ اگر واحدها یکی نیست، ضریب را بنویسید (مثلاً هر متر طول کانال چند مترمکعب خاک سرندی است).">
         {cov.unlinked.length > 0 && <p className="ex-warn" role="status" style={{ margin: '0 0 10px', lineHeight: 1.9 }}>این کارها ثبت شده‌اند ولی به هیچ ردیفی وصل نیستند و در پیشرفت و صورت‌وضعیت نمی‌آیند: {cov.unlinked.map((u) => `${u.form.title} (${u.what})`).join('، ')}</p>}
         {cov.dead.map(({ map, why }) => <p key={map.id} className="ex-bad" style={{ margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>یک اتصال بی‌اثر است: {map.formKey} / {map.metricKey}؛ {why}.{can && <button className="im-btn im-btn-sm" onClick={() => void ex.removeMap(map.id)}>حذف این اتصال</button>}</p>)}
@@ -48,8 +52,9 @@ export function FormLinksPage({ projectId }: { projectId: string }) {
                     {x.formKey === 'rt_report' && x.metricKey === 'films' && <small className="ex-warn" style={{ flexBasis: '100%' }}>این شمارنده هر فیلمِ دوبارهٔ همان سرجوش را هم می‌شمارد؛ اگر پیمان بابت هر سرجوش یک بار پرداخت می‌کند، «پذیرفته» را وصل کنید.</small>}
                     {unitGap(r.metric, a, x) && <small className="ex-warn" style={{ flexBasis: '100%' }}>واحد شمارنده «{UNIT_FA[r.metric.unit] ?? r.metric.unit}» و واحد ردیف «{a.unit}» است؛ ضریب تبدیل را بنویسید.</small>}
                   </div>) })}
-                {r.loose > 0 && <small className="ex-warn">{r.links.length ? `${fa(r.loose, 2)} ${UNIT_FA[r.metric.unit] ?? r.metric.unit} به ردیفی وصل نیست (${r.groups.filter((g) => !g.links.length).map((g) => groupName(r, g.group)).join('، ')})` : r.main ? 'وصل نشده' : ''}</small>}
-                {!r.links.length && !(r.loose > 0) && <span className="sub">—</span>}
+                {r.within && !r.links.length && <small className="im-helper" style={{ margin: 0 }}>بهای این کار داخل ردیف {m.actById.get(r.within)?.itemNo} است؛ اتصال جدا نمی‌خواهد.</small>}
+                {r.loose > 0 && !r.within && <small className="ex-warn">{r.links.length ? `${fa(r.loose, 2)} ${UNIT_FA[r.metric.unit] ?? r.metric.unit} به ردیفی وصل نیست (${r.groups.filter((g) => !g.links.length).map((g) => groupName(r, g.group)).join('، ')})` : r.main ? 'وصل نشده' : ''}</small>}
+                {!r.links.length && !(r.loose > 0) && !r.within && <span className="sub">—</span>}
               </td>
               <td>{can && <button className="im-btn im-btn-sm" aria-expanded={open === id} onClick={() => start(id)}><Plus size={12} /> اتصال</button>}</td>
             </tr>,
@@ -63,6 +68,31 @@ export function FormLinksPage({ projectId }: { projectId: string }) {
         </tbody></table></div>
       </Section>
     </div>
+  )
+}
+
+/** what the project's own price list says about the work that reaches no row: accepted one by one, or all at once */
+function Suggestions({ projectId, list }: { projectId: string; list: LinkSuggestion[] }) {
+  const ex = useExecutionStore(), [factor, setFactor] = useState<Record<string, number>>({}), [busy, setBusy] = useState(false)
+  const fresh = list.filter((s) => !s.moves), moved = list.filter((s) => s.moves), k = (s: LinkSuggestion) => factor[s.key] ?? s.factor
+  const save = async (xs: LinkSuggestion[]) => { setBusy(true); await ex.saveMaps(projectId, xs.map((s) => ({ formKey: s.formKey, metricKey: s.metricKey, groupValue: s.groupValue, activityId: s.activity.id, factor: k(s) }))); setBusy(false) }
+  const row = (s: LinkSuggestion) => {
+    const f = FORM_BY_KEY[s.formKey], unit = UNIT_FA[s.metric.unit] ?? s.metric.unit
+    return (
+      <tr key={s.key}>
+        <td style={{ minWidth: 200 }}><b style={{ display: 'block' }}>{f.title}</b><span className="sub">{s.metric.label}{s.groupValue && `، ضخامت ${s.groupValue} اینچ`}: {fa(s.amount, 1)} {unit}</span></td>
+        <td style={{ minWidth: 300, whiteSpace: 'normal' }}><b className="fn-code">{s.activity.itemNo}</b> — {s.activity.title}{s.moves && <span className="sub">الان به ردیف {s.moves.itemNo} وصل است.</span>}<span className="sub" style={{ whiteSpace: 'normal', lineHeight: 1.9 }}>{s.why}</span></td>
+        <td style={{ whiteSpace: 'nowrap' }}>{s.factor === 1 ? '' : <>ضریب <Factor value={k(s)} onSet={(v) => setFactor((x) => ({ ...x, [s.key]: v }))} /> = </>}<b>{fa(s.amount * k(s), 1)} {s.activity.unit}</b></td>
+        <td><button className="im-btn im-btn-sm" disabled={busy} onClick={() => void save([s])}><Check size={12} /> وصل کن</button></td>
+      </tr>
+    )
+  }
+  const table = (xs: LinkSuggestion[]) => <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}><table className="ex-lines"><thead><tr><th>کار ثبت‌شده</th><th>ردیف پیشنهادی و دلیل</th><th>مقدار در ردیف</th><th /></tr></thead><tbody>{xs.map(row)}</tbody></table></div>
+  return (
+    <>
+      {fresh.length > 0 && <Section title="پیشنهاد اتصال" hint="از روی شرح، واحد، ضخامت و مقدار ردیف‌های پیمان همین پروژه پیدا شده است. پس از اتصال، مقدار تأییدشده همان لحظه در پیشرفت فیزیکی و صورت‌وضعیت می‌آید؛ هر اتصال را پایین همین صفحه می‌توان حذف کرد." action={<button className="im-btn im-btn-primary im-btn-sm" disabled={busy} onClick={() => void save(fresh)}>{busy ? 'در حال اتصال…' : `وصل کردن هر ${fa(fresh.length)} مورد`}</button>}>{table(fresh)}</Section>}
+      {moved.length > 0 && <Section title="ضخامت در ردیف اشتباه" hint="این سرجوش‌ها به ردیفی وصل‌اند که ضخامت کمتری را پوشش می‌دهد. با اتصال تازه، فقط همین ضخامت به ردیف خودش می‌رود. پیش از تأیید، مقدار پیمان ردیف مقصد را هم ببینید.">{table(moved)}</Section>}
+    </>
   )
 }
 
