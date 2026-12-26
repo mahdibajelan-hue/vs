@@ -202,3 +202,4 @@ supabase/weldqc/011_training.sql
 supabase/pssr/006_server_approval.sql
 supabase/material/025_keep_the_ledger.sql
 supabase/access/007_project_kept.sql
+supabase/material/026_goods_dossier.sql
