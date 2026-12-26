@@ -2,6 +2,8 @@ import { friendlyErrorMessage } from '../../../../lib/friendlyError'
 
 /** Messages for the codes raised by the material-control functions and triggers. */
 export const MATERIAL_ERROR_CODES: Record<string, string> = {
+  // goods that have a quality file (supabase/material/026) leave the factory only through it
+  dossier_qty: 'مقدار پرونده با مقدار سفارش نمی‌خواند', dossier_release_only: 'این کالا پروندهٔ کیفی دارد؛ ترخیص آن فقط با Release Note همان پرونده ثبت می‌شود', dossier_not_released: 'این مقدار هنوز در پروندهٔ کیفی کالا ترخیص نشده است', dossier_name_order: 'این کالا پروندهٔ کیفی دارد؛ سفارش خرید را در این سند مشخص کنید', use_dossier: 'این کالا ITP مصوب دارد؛ درخواست بازرسی را از پروندهٔ کالا ثبت کنید', visit_of_dossier: 'این بازرسی به پروندهٔ کالا وصل است؛ از همان پرونده ادامه دهید',
   employer_not_released: 'این کالای کارفرما تست یا اورهال لازم دارد و هنوز آزاد نشده است؛ فقط مقدار آزادشده ارسال و رسید می‌شود', employer_item_mismatch: 'این ردیفِ فهرست کارفرما برای کالای دیگری است',
   employer_item_used: 'این ردیفِ کالای کارفرما ارسال، رسید یا درخواست تست دارد و حذف نمی‌شود', employer_qty_used: 'مقدار جدید کمتر از مقدار ارسال‌شده، رسیده یا در تست این کالاست', employer_test_open: 'این کالا درخواست تست باز دارد؛ اول آن را تمام یا لغو کنید',
   test_incomplete: 'شماره، نوع کار، کالا و (هنگام تحویل) نام کارگاه تعمیر و تاریخ لازم است', test_no_used: 'این شمارهٔ درخواست قبلاً استفاده شده است', test_qty_invalid: 'مقدار تست با مقدار باقی‌ماندهٔ کالا یا مقدار درخواست نمی‌خواند', test_action_required: 'برای مقدار قبول‌نشده مشخص کنید تعمیر، جایگزین یا پذیرفته شود',

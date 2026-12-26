@@ -1,8 +1,9 @@
-import { Fragment, lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useNotificationStore } from './store/useNotificationStore'
 import type { ModuleKey } from './store/useModuleStore'
 import { ModuleTicker, TickerTab, useTicker } from './components/common/ModuleTicker'
 import { SecondStepGate, useTwoStepPass } from './components/Auth/twostep/SecondStepGate'
+import { supabase } from './lib/supabaseClient'
 import { StepUpHost } from './components/Auth/twostep/StepUpHost'
 import { useInboxStore } from './modules/inbox/store/useInboxStore'
 import { useMasterDataStore } from './modules/masterdata/store/useMasterDataStore'
@@ -68,6 +69,7 @@ const CandidateSelfServicePage = lazy(() => import('./modules/competency/pages/C
 const PublicResultsPage = lazy(() => import('./modules/competency/pages/PublicResultsPage').then((m) => ({ default: m.PublicResultsPage })))
 const PersonalityCandidatePage = lazy(() => import('./modules/personality/pages/PersonalityCandidatePage').then((m) => ({ default: m.PersonalityCandidatePage })))
 const OutsideLetterPage = lazy(() => import('./pages/letter/OutsideLetterPage').then((m) => ({ default: m.OutsideLetterPage })))
+const InspectorApp = lazy(() => import('./modules/material/pages/itp/InspectorApp').then((m) => ({ default: m.InspectorApp })))
 const VerifyPage = lazy(() => import('./pages/esign/VerifyPage').then((m) => ({ default: m.VerifyPage })))
 const McqCandidatePage = lazy(() => import('./modules/competency/pages/McqCandidatePage').then((m) => ({ default: m.McqCandidatePage })))
 const pageWait = <div className="flex h-screen w-screen items-center justify-center" style={{ background: 'var(--bg-app)' }}><Loader2 size={26} className="animate-spin text-brand-400" /></div>
@@ -177,6 +179,16 @@ export function RootApp() {
     if (isAuthed && profile && accessFetched) warmModules(accessibleModules, !!profile.isAdmin)
   }, [isAuthed, profile, accessFetched, accessibleModules])
 
+  // a third-party inspector has no module at all: the server says so, and the page of the visits opens instead of the launchpad
+  const [inspectorOnly, setInspectorOnly] = useState(false)
+  const noModule = isAuthed && accessFetched && accessibleModules !== null && accessibleModules.size === 0 && twoStepPassed === session?.user.id
+  useEffect(() => {
+    if (!noModule) { setInspectorOnly(false); return }
+    let live = true
+    void supabase.rpc('mtl_inspector_only').then(({ data }) => { if (live) setInspectorOnly(data === true) })
+    return () => { live = false }
+  }, [noModule])
+
   // Candidate self-service link (?candidate=<token>) — a public, unauthenticated page reached
   // straight from an emailed link. Checked after the hooks above (Rules of Hooks) but before any
   // auth-gated rendering below, since it must never require a FARIN login.
@@ -240,6 +252,10 @@ export function RootApp() {
 
   // the person's details (national id, birth date) and one proven way to reach him, before any module opens
   if (accountGate) return <AccountGate />
+
+  // the inspector's own page; somebody who also works in the program opens it from the list of inspectors (?inspector=1)
+  const askedInspector = new URLSearchParams(window.location.search).has('inspector')
+  if (inspectorOnly || askedInspector) return <><Suspense fallback={pageWait}><InspectorApp onLeave={inspectorOnly ? undefined : () => { window.location.href = window.location.pathname }} /></Suspense><StepUpHost /><ProfileModalHost /></>
 
   if (!activeModule) return <><ModuleHub onEnterModule={enterModule} /><InboxOverlay /><StepUpHost /><GlobalSearch /><ProfileModalHost /></>
 

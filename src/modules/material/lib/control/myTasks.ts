@@ -2,20 +2,20 @@ import { faDate, faNum } from './fmt'
 import { INSPECTION_STAGE_FA, inspectionMoves } from './thirdParty.ts'
 import type { Inquiry, EmployerTest, Inspection, ItemStage, MtlChange, MtlDiscrepancy, MtlQuote, MtlTxn, Requisition, RequisitionSigner, StageDef } from '../../types'
 
-export type TaskKind = 'stage_decide' | 'stage_fix' | 'stage_do' | 'sign' | 'discrepancy' | 'change' | 'txn' | 'test' | 'inquiry' | 'inspection' | 'count' | 'record'
+export type TaskKind = 'stage_decide' | 'stage_fix' | 'stage_do' | 'sign' | 'discrepancy' | 'change' | 'txn' | 'test' | 'inquiry' | 'inspection' | 'dossier' | 'count' | 'record'
 export interface MyTask {
   id: string
   kind: TaskKind
   title: string
   sub: string
   /** where the person goes to do it */
-  go: { tab: string; sub?: string; record?: { type: 'risk' | 'issue'; id: string } }
+  go: { tab: string; sub?: string; record?: { type: 'risk' | 'issue'; id: string }; /** the file of the goods to open there */ dossier?: string }
   /** days overdue / waiting (0 = not late) and a coarse urgency for ordering */
   late: number
   urgent: boolean
 }
 
-export const TASK_KIND_LABEL_FA: Record<TaskKind, string> = { stage_decide: 'تأیید مرحله', stage_fix: 'اصلاح مرحلهٔ ردشده', stage_do: 'مرحلهٔ من', sign: 'امضای مجوز خروج', discrepancy: 'مغایرت', change: 'تأیید مقدار یا قیمت', txn: 'تأیید تراکنش', count: 'انبارگردانی', test: 'تست کالای کارفرما', inquiry: 'استعلام انبار کارفرما', inspection: 'بازرسی شخص ثالث', record: 'ریسک و مسئله' }
+export const TASK_KIND_LABEL_FA: Record<TaskKind, string> = { dossier: 'پروندهٔ کیفی کالا', stage_decide: 'تأیید مرحله', stage_fix: 'اصلاح مرحلهٔ ردشده', stage_do: 'مرحلهٔ من', sign: 'امضای مجوز خروج', discrepancy: 'مغایرت', change: 'تأیید مقدار یا قیمت', txn: 'تأیید تراکنش', count: 'انبارگردانی', test: 'تست کالای کارفرما', inquiry: 'استعلام انبار کارفرما', inspection: 'بازرسی شخص ثالث', record: 'ریسک و مسئله' }
 
 const day = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)
 
@@ -41,6 +41,8 @@ export interface TaskInput {
   /** test, overhaul and repair of the goods of the employer */
   tests?: EmployerTest[]
   inspections?: Inspection[]
+  /** what waits for this person in the files of the goods, as the server lists it (mtl_dossier_tasks) */
+  dossiers?: { id: string; title: string; body: string; at: string; dossier: string }[]
   /** letters to the employer's stores */
   inquiries?: Inquiry[]
   /** stocktaking: what this person can do on each open count */
@@ -91,7 +93,9 @@ export function buildMyTasks(a: TaskInput): MyTask[] {
     const late = i.status === 'sent' && i.replyBy && i.replyBy < a.today ? day(a.today, i.replyBy) : 0
     out.push({ id: `iq:${i.id}`, kind: 'inquiry', title: `استعلام از انبار کارفرما ${i.letterNo}`.trim(), sub: i.status === 'draft' ? 'پیش‌نویس نامه منتظر بررسی و صدور است' : `پاسخ انبار را ثبت کنید${i.replyBy ? ` · مهلت ${faDate(i.replyBy)}` : ''}`, go: { tab: 'mto', sub: 'inquiry' }, late, urgent: late > 0 })
   }
+  for (const x of a.dossiers ?? []) { const w = Math.max(0, day(a.today, x.at.slice(0, 10))); out.push({ id: x.id, kind: 'dossier', title: x.title, sub: x.body, go: { tab: 'make', sub: 'dossiers', dossier: x.dossier }, late: Math.max(0, w - 7), urgent: w > 7 }) }
   for (const i of a.inspections ?? []) {
+    if (i.dossierId) continue // it waits in the file of the goods
     // only the one whose turn it is: a later correction or the cost is not a task
     const next = inspectionMoves(i, a.can, a.uid)[0], mine = { requested: 'assign', returned: 'edit', assigned: 'report', reported: 'analyse', analysed: 'decide' } as Record<string, string>
     if (!next || mine[i.status] !== next) continue

@@ -10,7 +10,7 @@ export const inquiryFromRow = (r: Row): Inquiry => ({ id: r.id, masterProjectId:
 export const inquiryLineFromRow = (r: Row): InquiryLine => ({ id: r.id, inquiryId: r.inquiry_id, materialId: r.material_id, qty: Number(r.qty), available: num(r.available), suitable: r.suitable ?? null, accepted: Number(r.accepted ?? 0), place: r.place ?? '', note: r.note ?? '', employerItemId: r.employer_item_id })
 const EMPTY: InspectionAnalysis = { summary: '', findings: '', risks: '', advice: '', verdict: '', signer: '', signerTitle: '' }
 export const inspectionFromRow = (r: Row): Inspection => ({
-  id: r.id, masterProjectId: r.master_project_id, reqNo: r.req_no, status: r.status, parentId: r.parent_id, poId: r.po_id,
+  dossierId: r.dossier_id ?? null, id: r.id, masterProjectId: r.master_project_id, reqNo: r.req_no, status: r.status, parentId: r.parent_id, poId: r.po_id,
   items: ((r.items ?? []) as Row[]).map((i) => ({ materialId: i.material_id ?? null, title: i.title ?? '', specs: i.specs ?? '', qty: Number(i.qty ?? 0), unit: i.unit ?? '' })),
   itpRef: r.itp_ref ?? '', itpClause: r.itp_clause ?? '', point: r.point, scope: r.scope ?? '', manufacturer: r.manufacturer ?? '', place: r.place ?? '', contact: r.contact ?? '', wantedOn: r.wanted_on, wantedTime: r.wanted_time ?? '', wantedDays: Number(r.wanted_days ?? 1), standards: r.standards ?? '', readyNote: r.ready_note ?? '', attachments: r.attachments ?? [], requestedBy: r.requested_by, requestedAt: r.requested_at,
   agency: r.agency ?? '', agreedOn: r.agreed_on, inspector: r.inspector ?? '', callNote: r.call_note ?? '', payer: r.payer,

@@ -28,6 +28,9 @@ assert.equal(r.t.stageReal({ id: 'i2', materialId: 'm' }, 'manufacturing'), 80);
 const ins = (point, qty, x = {}) => ({ id: point + qty, poId: 'P', point, status: 'closed', decision: 'release', items: [{ materialId: 'm', qty }], ...x })
 r = one({ inspections: [ins('witness', 50), ins('final', 60), ins('final', 20), ins('final', 9, { status: 'requested', decision: null })] })
 assert.equal(r.l.done.inspection, 80)
+// the visits of a goods' file are many for the same goods: they count once, with the release note that came out of the file
+r = one({ inspections: [ins('hold', 40, { dossierId: 'd' }), ins('witness', 40, { dossierId: 'd' })], releaseNotes: [{ id: 'n', poId: 'P', dossierId: 'd' }], releaseLines: [{ releaseId: 'n', materialId: 'm', quantityReleased: 30 }] })
+assert.deepEqual([r.l.done.inspection, r.l.done.release], [30, 30])
 // a planned shipment has not left; goods that went on leave the step that nobody recorded marked, not blocking
 const ship = (status, qty, x = {}) => ({ shipments: [{ id: 's', status, eta: '2026-05-05', ata: null }], shipmentLines: [{ id: 'sl', shipmentId: 's', materialId: 'm', quantityShipped: qty, poId: 'P', ...x }] })
 r = one(ship('planned', 100)); assert.equal(r.l.done.shipping, 0); assert.equal(r.o.step, 'manufacturing')

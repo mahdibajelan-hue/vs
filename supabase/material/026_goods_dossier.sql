@@ -10,7 +10,8 @@
 
 -- ═════════════ 1. tables
 create table if not exists mtl_itp_templates (
-  id uuid primary key default gen_random_uuid(), code text not null default '', title text not null, discipline text not null default '', standard text not null default '', rev text not null default '0',
+  id uuid primary key default gen_random_uuid(), code text not null default '', title text not null, discipline text not null default '', maker text not null default '', -- the factory whose own plan it is; empty: any
+  standard text not null default '', rev text not null default '0',
   points jsonb not null default '[]', status text not null default 'draft' check (status in ('draft','approved','retired')),
   approval_ref text not null default '', approved_on date, approved_by uuid, source_name text not null default '', source_path text not null default '', note text not null default '',
   created_by uuid default auth.uid(), created_at timestamptz not null default now(), updated_at timestamptz not null default now());
@@ -64,6 +65,7 @@ create table if not exists mtl_remarks (
   status text not null default 'open' check (status in ('open','answered','closed')), made_by uuid default auth.uid(), made_at timestamptz not null default now(), due_on date,
   answer text not null default '', answer_files jsonb not null default '[]', answered_by uuid, answered_at timestamptz, close_note text not null default '', closed_by uuid, closed_at timestamptz);
 create index if not exists mtl_remarks_dossier on mtl_remarks (dossier_id);
+alter table mtl_release_notes add column if not exists dossier_id uuid references mtl_dossiers (id) on delete set null; -- the note came out of this file
 alter table ex_ncr add column if not exists source text not null default 'execution', add column if not exists dossier_id uuid, add column if not exists point_id uuid;
 
 create table if not exists mtl_dossier_releases (
@@ -75,7 +77,7 @@ create table if not exists mtl_dossier_docs (
   id uuid primary key default gen_random_uuid(), dossier_id uuid not null references mtl_dossiers (id) on delete cascade, chapter int not null check (chapter between 1 and 12), sort int not null default 0, title text not null,
   need text not null default 'required' check (need in ('required','optional','na')), na_reason text not null default '', before_ship boolean not null default false,
   files jsonb not null default '[]', -- every version stays: [{path, name, rev, at, by}], the last one counts
-  link jsonb, -- a document that lives in another module: {kind, id, no, title, rev}
+  link jsonb, -- an approved document of the engineering module, not stored twice: {kind, id, no, title, rev, path, name}
   status text not null default 'missing' check (status in ('missing','submitted','approved','returned')), expires_on date, note text not null default '', submitted_by uuid, submitted_at timestamptz, decided_by uuid, decided_at timestamptz);
 create index if not exists mtl_dossier_docs_dossier on mtl_dossier_docs (dossier_id);
 
@@ -180,7 +182,7 @@ begin
     if t.status <> 'draft' then raise exception 'itp_locked'; end if;
     if t.created_by is distinct from auth.uid() and not mtl_can_configure() then raise exception 'not_allowed' using errcode = '42501'; end if;
   else insert into mtl_itp_templates (title) values (btrim(p->>'title')) returning id into v_id; end if;
-  update mtl_itp_templates set title = btrim(p->>'title'), code = btrim(coalesce(p->>'code', '')), discipline = coalesce(p->>'discipline', ''), standard = coalesce(p->>'standard', ''), rev = coalesce(nullif(btrim(p->>'rev'), ''), '0'), note = coalesce(p->>'note', ''),
+  update mtl_itp_templates set title = btrim(p->>'title'), code = btrim(coalesce(p->>'code', '')), discipline = coalesce(p->>'discipline', ''), maker = btrim(coalesce(p->>'maker', '')), standard = coalesce(p->>'standard', ''), rev = coalesce(nullif(btrim(p->>'rev'), ''), '0'), note = coalesce(p->>'note', ''),
     source_name = coalesce(p->>'source_name', source_name), source_path = coalesce(p->>'source_path', source_path), points = v, updated_at = now() where id = v_id;
   return v_id;
 end $f$;
@@ -199,7 +201,7 @@ begin
     if t.status <> 'draft' then raise exception 'not_pending'; end if;
     if btrim(coalesce(p->>'ref', '')) = '' then raise exception 'approval_ref_required'; end if;
     -- the earlier revision of the same document steps aside
-    if t.code <> '' then update mtl_itp_templates set status = 'retired', updated_at = now() where code = t.code and status = 'approved' and id <> p_id and lower(title) = lower(t.title); end if;
+    if t.code <> '' then update mtl_itp_templates set status = 'retired', updated_at = now() where code = t.code and status = 'approved' and id <> p_id and lower(title) = lower(t.title) and maker = t.maker; end if;
     update mtl_itp_templates set status = 'approved', approval_ref = btrim(p->>'ref'), approved_on = coalesce(nullif(p->>'on', '')::date, current_date), approved_by = auth.uid(), updated_at = now() where id = p_id;
   elsif p_step = 'retire' then update mtl_itp_templates set status = 'retired', updated_at = now() where id = p_id;
   else raise exception 'invalid_kind'; end if;
@@ -385,6 +387,7 @@ begin
   end if;
   v_files := mtl_files_ok(d.master_project_id, p->'files');
   if (select count(*) from mtl_itp_points where itp_id = itp.id and id = any (v_pts)) <> array_length(v_pts, 1) then raise exception 'not_found'; end if;
+  v_pts := (select array_agg(id order by sort) from mtl_itp_points where id = any (v_pts));
   for pt in select * from mtl_itp_points where id = any (v_pts) order by sort loop
     if pt.rule = '' or pt.is_release then raise exception 'point_not_asked'; end if;
     if pt.status in ('passed','waived') then raise exception 'point_done'; end if;
@@ -504,7 +507,7 @@ begin
     for pt in select * from mtl_itp_points where id = any (i.point_ids) loop
       if pt.rule = 'H' then raise exception 'hold_needs_visit'; end if;
       -- a Witness is settled on the maker's own report only when the invitation was in time and the day has passed
-      if pt.rule = 'W' and (i.wanted_on >= (now() at time zone 'Asia/Tehran')::date or i.wanted_on - i.requested_at::date < itp.notice_days or jsonb_array_length(mtl_files_ok(d.master_project_id, p->'files')) = 0) then raise exception 'witness_not_due'; end if;
+      if pt.rule = 'W' and (i.wanted_on >= (now() at time zone 'Asia/Tehran')::date or i.wanted_on - (i.requested_at at time zone 'Asia/Tehran')::date < itp.notice_days or jsonb_array_length(mtl_files_ok(d.master_project_id, p->'files')) = 0) then raise exception 'witness_not_due'; end if;
       if not exists (select 1 from jsonb_array_elements(p->'results') e where e->>'point' = pt.id::text and e->>'result' in ('accepted','comments','rejected')) then raise exception 'inspection_incomplete'; end if;
     end loop;
     perform set_config('mtl.dos', '1', true);
@@ -768,7 +771,7 @@ begin
   update mtl_itp_points set status = 'passed', done_at = now(), done_by = auth.uid(), done_via = p_id where is_release and status = 'open' and itp_id = (select id from mtl_itps where dossier_id = d.id and status = 'approved') and mtl_dossier_released(d.id) >= d.qty - 0.000001;
   -- the one register of release notes, which the stages and the shipments read
   perform set_config('mtl.dos', '1', true);
-  insert into mtl_release_notes (master_project_id, release_number, release_date, po_id, notes, doc) values (d.master_project_id, r.note_no, (now() at time zone 'Asia/Tehran')::date, d.po_id, concat_ws(' · ', 'پروندهٔ کالا ' || d.code, nullif(d.serial, ''), nullif(r.note, '')), coalesce(r.files->0->>'path', '')) returning id into v_note;
+  insert into mtl_release_notes (dossier_id, master_project_id, release_number, release_date, po_id, notes, doc) values (d.id, d.master_project_id, r.note_no, (now() at time zone 'Asia/Tehran')::date, d.po_id, concat_ws(' · ', 'پروندهٔ کالا ' || d.code, nullif(d.serial, ''), nullif(r.note, '')), coalesce(r.files->0->>'path', '')) returning id into v_note;
   insert into mtl_release_lines (release_id, material_id, quantity_released) values (v_note, d.material_id, r.qty);
   update mtl_dossier_releases set release_id = v_note where id = p_id;
   perform set_config('mtl.dos', '', true);
@@ -902,6 +905,7 @@ begin
     if p_step = 'attach' then
       v_new := mtl_files_ok(d.master_project_id, p->'files');
       if jsonb_array_length(v_new) = 0 and p->'link' is null then raise exception 'evidence_required'; end if;
+      if p->'link' is not null and (jsonb_typeof(p->'link') <> 'object' or btrim(coalesce(p->'link'->>'title', '')) = '' or mtl_file_project(p->'link'->>'path') is distinct from d.master_project_id) then raise exception 'file_invalid'; end if;
       update mtl_dossier_docs set files = files || (select coalesce(jsonb_agg(jsonb_build_object('path', f->>'path', 'name', f->>'name', 'rev', coalesce(p->>'rev', ''), 'at', now(), 'by', auth.uid())), '[]') from jsonb_array_elements(v_new) f), link = coalesce(p->'link', link),
         expires_on = case when p ? 'expires_on' then nullif(p->>'expires_on', '')::date else expires_on end, need = case when need = 'na' then 'required' else need end, status = 'submitted', submitted_by = auth.uid(), submitted_at = now(), note = v_note, decided_by = null, decided_at = null where id = p_doc;
     elsif p_step = 'approve' then
@@ -1032,7 +1036,7 @@ begin
       from mtl_inspections v where v.inspector_id = any (v_ids) and v.status in ('assigned','reported','analysed','closed')),
     'goods', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'code', d.code, 'title', d.title, 'qty', d.qty, 'unit', d.unit, 'serial', d.serial, 'heat_no', d.heat_no, 'manufacturer', d.manufacturer, 'place', d.place, 'project_id', d.master_project_id, 'project', (select coalesce(to_jsonb(m)->>'official_name', to_jsonb(m)->>'name') from master_projects m where m.id = d.master_project_id), 'released', mtl_dossier_released(d.id, false),
         'itp', (select mtl_itp_json(i.id) - '{prepared_by,reviewed_by,approved_by,review_note,template_id}'::text[] from mtl_itps i where i.dossier_id = d.id and i.status = 'approved'),
-        'docs', (select coalesce(jsonb_agg(jsonb_build_object('chapter', x.chapter, 'title', x.title, 'files', jsonb_build_array(x.files->-1)) order by x.chapter, x.sort), '[]') from mtl_dossier_docs x where x.dossier_id = d.id and x.chapter in (2, 4) and x.status = 'approved' and x.files <> '[]'),
+        'docs', (select coalesce(jsonb_agg(jsonb_build_object('chapter', x.chapter, 'title', x.title, 'files', case when x.files <> '[]' then jsonb_build_array(x.files->-1) else '[]' end, 'link', x.link) order by x.chapter, x.sort), '[]') from mtl_dossier_docs x where x.dossier_id = d.id and x.chapter in (2, 4) and x.status = 'approved'),
         'remarks', (select coalesce(jsonb_agg(jsonb_build_object('kind', r.kind, 'code', (select code from ex_ncr where id = r.ncr_id), 'point', r.point_id, 'text', r.body, 'action', r.action, 'status', r.status, 'answer', r.answer, 'files', r.files, 'answer_files', r.answer_files) order by (r.status = 'closed'), r.made_at desc), '[]')
           from mtl_remarks r where r.dossier_id = d.id and exists (select 1 from mtl_inspections v where v.inspector_id = any (v_ids) and v.dossier_id = d.id and (r.point_id = any (v.point_ids) or v.id = r.inspection_id))),
         'gaps', (select coalesce(jsonb_agg(jsonb_build_object('kind', g.kind, 'label', case when g.kind in ('ncr','comment') then split_part(g.label, ':', 1) else g.label end)), '[]') from mtl_release_gaps(d.id) g),
@@ -1082,12 +1086,17 @@ create or replace function mtl_insp_file(p_name text) returns boolean language s
     or exists (select 1 from v join mtl_dossier_docs x on x.dossier_id = v.dossier_id and x.status = 'approved' and x.chapter in (2, 4), f where x.files @> f.x)
     or exists (select 1 from v join mtl_remarks r on r.dossier_id = v.dossier_id and (r.point_id = any (v.point_ids) or r.inspection_id = v.id), f where r.files @> f.x or r.answer_files @> f.x)
     or exists (select 1 from mtl_dossier_releases r join me on me.id = r.inspector_id, f where r.files @> f.x) $f$;
+create or replace function mtl_insp_eng_file(p_name text) returns boolean language sql stable security definer set search_path to 'public' as $f$
+  select exists (select 1 from mtl_inspections i join mtl_dossier_docs x on x.dossier_id = i.dossier_id and x.status = 'approved' and x.chapter in (2, 4) and x.link->>'path' = p_name
+    where i.inspector_id = mtl_inspector_of(mtl_file_project(p_name)) and i.status in ('assigned','reported','analysed','closed')) $f$;
 create or replace function mtl_itp_source(p_name text) returns boolean language sql stable security definer set search_path to 'public' as $f$
   select mtl_template_editor() and exists (select 1 from mtl_itp_templates where source_path = p_name) $f$;
 do $$ begin
   if to_regclass('storage.objects') is null then return; end if;
   drop policy if exists mtl_insp_read on storage.objects;
   create policy mtl_insp_read on storage.objects for select to authenticated using (bucket_id = 'mtl-docs' and mtl_insp_file(name));
+  drop policy if exists mtl_insp_eng_read on storage.objects;
+  create policy mtl_insp_eng_read on storage.objects for select to authenticated using (bucket_id = 'eng-afd' and mtl_insp_eng_file(name));
   drop policy if exists mtl_insp_insert on storage.objects;
   create policy mtl_insp_insert on storage.objects for insert to authenticated with check (bucket_id = 'mtl-docs' and mtl_inspector_of(mtl_file_project(name)) is not null);
   -- the source file of a template of the library is opened from every project
@@ -1126,15 +1135,43 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
+-- the light mark (QR code of authenticity) of an approved ITP, a confirmed release note and a Final Book that was handed over
+do $$ declare d text; a text := E'  end if;\n  return o;'; begin
+  if to_regprocedure('esg_light_now(text,uuid)') is null then return; end if;
+  d := pg_get_functiondef('esg_light_now(text,uuid)'::regprocedure);
+  if position('mtl_dossier_releases' in d) > 0 then return; end if;
+  if position(a in d) = 0 then raise exception 'esg_light_now is not the expected version'; end if;
+  execute replace(d, a, $x$  elsif p_table = 'mtl_itps' then
+    select jsonb_build_object('title', i.kind || ' ویرایش ' || i.rev || ' · پروندهٔ ' || d.code, 'view', mtl_dossier_sees(d.master_project_id),
+        'signed', jsonb_build_array(jsonb_build_object('role', 'مشاور', 'name', mtl_who(i.reviewed_by), 'at', i.reviewed_at), jsonb_build_object('role', 'کارفرما', 'name', mtl_who(i.approved_by), 'at', i.approved_at)),
+        'sha256', esg_sha256(concat_ws('|', i.id, i.rev, i.doc_no, i.approved_by, i.approved_at, (select string_agg(concat_ws(':', p.stage, p.item_no, p.title, p.criteria, p.reference, p.m, p.c, p.t), ',' order by p.sort) from mtl_itp_points p where p.itp_id = i.id))))
+      into o from mtl_itps i join mtl_dossiers d on d.id = i.dossier_id where i.id = p_id and i.status in ('approved','superseded') and i.approved_at is not null;
+  elsif p_table = 'mtl_dossier_releases' then
+    select jsonb_build_object('title', 'Release Note ' || r.note_no, 'view', mtl_dossier_sees(d.master_project_id),
+        'signed', jsonb_build_array(jsonb_build_object('role', 'بازرس شخص ثالث', 'name', mtl_who(r.issued_by), 'at', r.issued_at), jsonb_build_object('role', 'مشاور', 'name', mtl_who(r.decided_by), 'at', r.decided_at)),
+        'sha256', esg_sha256(concat_ws('|', r.id, d.code, r.note_no, r.qty, r.note, r.files, r.issued_by, r.issued_at, r.decided_by, r.decided_at)))
+      into o from mtl_dossier_releases r join mtl_dossiers d on d.id = r.dossier_id where r.id = p_id and r.status = 'confirmed';
+  elsif p_table = 'mtl_dossiers' then
+    select jsonb_build_object('title', 'Final Book ' || d.code || ' ویرایش ' || d.book_rev, 'view', mtl_dossier_sees(d.master_project_id),
+        'signed', jsonb_build_array(jsonb_build_object('role', 'کارفرما', 'name', mtl_who(d.book_closed_by), 'at', d.book_closed_at)),
+        'sha256', esg_sha256(concat_ws('|', d.id, d.code, d.title, d.serial, d.qty, d.book_rev, d.book_closed_by, d.book_closed_at,
+          (select string_agg(concat_ws(':', p.item_no, p.status, p.done_at), ',' order by p.sort) from mtl_itp_points p join mtl_itps i on i.id = p.itp_id where i.dossier_id = d.id and i.status = 'approved'),
+          (select string_agg(concat_ws(':', x.title, x.need, x.status, x.files, x.link), ',' order by x.chapter, x.sort) from mtl_dossier_docs x where x.dossier_id = d.id),
+          (select string_agg(concat_ws(':', v.req_no, v.result, v.decision, v.report_files), ',' order by v.requested_at) from mtl_inspections v where v.dossier_id = d.id),
+          (select string_agg(concat_ws(':', r.note_no, r.qty, r.status), ',' order by r.seq) from mtl_dossier_releases r where r.dossier_id = d.id))))
+      into o from mtl_dossiers d where d.id = p_id and d.book_locked;
+$x$ || a);
+end $$;
+
 -- ═════════════ 14. who may call what
 do $$ declare r record; begin
   for r in select p.oid::regprocedure as f, p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any (array['mtl_side','mtl_need_side','mtl_inspector_of','mtl_dossier_sees','mtl_dossier_note','mtl_log_kept','mtl_dossier_open_row','mtl_files_ok','mtl_who','mtl_itp_rule','mtl_itp_clean','mtl_template_editor',
-    'mtl_book_seed','mtl_itp_put_points','mtl_point_blockers','mtl_goods_ncr','mtl_ncr_move','mtl_ncr_guard','mtl_visit_close','mtl_visit_guard','mtl_release_gaps','mtl_dossier_released','mtl_dossier_gate','mtl_dossier_order_guard','mtl_dossier_note_guard','mtl_book_lines','mtl_book_percent','mtl_itp_json','mtl_insp_file','mtl_itp_source','mtl_inspector_only',
+    'mtl_book_seed','mtl_itp_put_points','mtl_point_blockers','mtl_goods_ncr','mtl_ncr_move','mtl_ncr_guard','mtl_visit_close','mtl_visit_guard','mtl_release_gaps','mtl_dossier_released','mtl_dossier_gate','mtl_dossier_order_guard','mtl_dossier_note_guard','mtl_book_lines','mtl_book_percent','mtl_itp_json','mtl_insp_file','mtl_insp_eng_file','mtl_itp_source','mtl_inspector_only',
     'mtl_itp_templates_list','mtl_itp_template_get','mtl_itp_template_save','mtl_itp_template_step','mtl_dossier_open','mtl_dossier_edit','mtl_dossier_cancel','mtl_itp_save','mtl_itp_step','mtl_itp_approve','mtl_dossier_request','mtl_visit_step','mtl_insp_report','mtl_waiver_request','mtl_waiver_cancel','mtl_waiver_sign','mtl_remark_add','mtl_remark_step',
     'mtl_release_issue','mtl_release_decide','mtl_book_doc','mtl_book_close','mtl_book_reopen','mtl_inspector_save','mtl_inspectors_list','mtl_inspector_people','mtl_dossier_list','mtl_dossier_get','mtl_insp_desk','mtl_dossier_tasks']) loop
     execute format('revoke all on function %s from public, anon, authenticated', r.f);
     -- the policies of the storage and the gate of the modules run with the reader's own rights
-    if r.proname in ('mtl_inspector_of','mtl_insp_file','mtl_itp_source','mtl_inspector_only','mtl_side') or r.proname ~ '^mtl_(itp_(templates_list|template_|save|step|approve)|dossier_(open|edit|cancel|request|list|get|tasks)|visit_step|insp_(report|desk)|waiver_|remark_|release_(issue|decide)|book_(doc|close|reopen)|inspector_(save|people)|inspectors_list)' and r.proname <> 'mtl_dossier_open_row' then
+    if r.proname in ('mtl_inspector_of','mtl_insp_file','mtl_insp_eng_file','mtl_itp_source','mtl_inspector_only','mtl_side') or r.proname ~ '^mtl_(itp_(templates_list|template_|save|step|approve)|dossier_(open|edit|cancel|request|list|get|tasks)|visit_step|insp_(report|desk)|waiver_|remark_|release_(issue|decide)|book_(doc|close|reopen)|inspector_(save|people)|inspectors_list)' and r.proname <> 'mtl_dossier_open_row' then
       execute format('grant execute on function %s to authenticated', r.f);
     end if;
   end loop;

@@ -53,6 +53,9 @@ const Track = L(() => import('./pages/control/TrackPage'), 'TrackPage')
 const Inspection = L(() => import('./pages/control/InspectionPage'), 'InspectionPage')
 const Shipping = L(() => import('./pages/control/SupplyChainPages'), 'ShippingPage')
 const Release = L(() => import('./pages/control/SupplyChainPages'), 'ReleasePage')
+const Dossiers = L(() => import('./pages/itp/DossiersPage'), 'DossiersPage')
+const Templates = L(() => import('./pages/itp/TemplatesPage'), 'TemplatesPage')
+const Inspectors = L(() => import('./pages/itp/InspectorsPage'), 'InspectorsPage')
 const Film = L(() => import('./pages/control/FilmUsePage'), 'FilmUsePage')
 const Receiving = L(() => import('./pages/control/ReceivingPage'), 'ReceivingPage')
 const Requisitions = L(() => import('./pages/control/VoucherPage'), 'VoucherPage')
@@ -121,7 +124,7 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
       case 'track': return vs === 'inspections' ? <Inspection {...p} /> : vs === 'shipments' ? <Shipping {...p} /> : vs === 'receiving' ? <Receiving {...p} /> : vs === 'pipes' ? <PipeReceipt {...p} /> : <Track key={order ?? ''} {...p} openId={order} />
       case 'stock': return vs === 'storage' ? <Storage {...p} /> : vs === 'count' ? <Count {...p} /> : vs === 'allocation' ? <Allocation {...p} /> : vs === 'vouchers' ? <Requisitions {...p} /> : vs === 'usage' ? <Consumption {...p} /> : vs === 'weld' ? <Weld {...p} /> : <Stock {...p} />
       case 'progress': return vs === 'shortage' ? <Stock {...p} /> : vs === 'balance' ? <Balance {...p} /> : <Progress {...p} />
-      case 'make': return <Release {...p} />
+      case 'make': return vs === 'release' ? <Release {...p} /> : vs === 'templates' ? <Templates {...p} /> : vs === 'inspectors' ? <Inspectors {...p} /> : <Dossiers {...p} />
       case 'use': return <Film {...p} />
       case 'reports': return <Reports {...p} />
       case 'settings': return <Settings {...p} />

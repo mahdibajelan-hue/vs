@@ -37,6 +37,15 @@ create function esg_step_up() returns jsonb language sql stable as $$ select cas
 create function mtl_sign_code() returns void language plpgsql stable as $$ begin if esg_step_up() is null then raise exception 'step_up_required'; end if; end $$;
 create function mtl_file_project(p_name text) returns uuid language sql immutable as $f$ select case when split_part(p_name, '/', 1) ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then split_part(p_name, '/', 1)::uuid end $f$;
 create function mtl_audit_trg() returns trigger language plpgsql as $$ begin return coalesce(new, old); end $$;
+create function esg_sha256(t text) returns text language sql immutable as $$ select md5(t) $$;
+create function esg_light_now(p_table text, p_id uuid) returns jsonb language plpgsql stable security definer as $f$
+declare o jsonb;
+begin
+  if p_table = 'none' then
+    return null;
+  end if;
+  return o;
+end $f$;
 create table ex_ncr (id uuid primary key default gen_random_uuid(), project_id uuid, seq int, code text, kind text, severity text, description text, disposition text, status text default 'open', rca_required boolean default false, created_by uuid default auth.uid(), created_at timestamptz default now(), closed_at timestamptz);
 create table ex_ncr_events (ncr_id uuid, kind text, from_status text, to_status text, note text);
 create function ex_ncr_log(uuid, text, text, text, text) returns void language sql as $$ insert into ex_ncr_events values ($1, $2, $3, $4, $5) $$;
@@ -189,6 +198,7 @@ do $$ declare d uuid; i uuid; v uuid; w uuid; r uuid; j jsonb; begin
   for r in select x.id from mtl_dossier_docs x where dossier_id = d and need = 'required' and status = 'missing' loop perform act(9); perform mtl_book_doc(d, r, 'attach', jsonb_build_object('files', f('d.pdf'))); perform act(2); perform mtl_book_doc(d, r, 'approve'); end loop;
   if mtl_book_percent(d) <> 100 then raise exception 'percent %', (select jsonb_agg(b) from mtl_book_lines(d) b where need = 'required' and not done); end if;
   perform act(3, '1'); if mtl_book_close(d, 'تحویل') <> 1 then raise exception 'book'; end if;
+  if esg_light_now('mtl_dossiers', d)->>'sha256' is null or esg_light_now('mtl_itps', i)->>'sha256' is null or esg_light_now('mtl_dossier_releases', id('rn'))->>'sha256' is null then raise exception 'light marks'; end if;
   perform act(1); perform fails('select mtl_book_doc(id(''d''), id(''doc''), ''attach'', jsonb_build_object(''files'', f(''z.pdf'')))', 'book_locked');
   perform act(3); perform mtl_book_reopen(d, 'مدرک تازه'); perform fails('delete from mtl_dossier_log', 'log_kept'); perform fails('update mtl_dossier_log set note = ''x''', 'log_kept');
   j := mtl_dossier_get(d); if jsonb_array_length(j->'visits') <> 5 or (j->>'percent')::int <> 100 or jsonb_array_length(j->'log') < 30 then raise exception 'the file: % %', jsonb_array_length(j->'visits'), jsonb_array_length(j->'log'); end if;
@@ -198,7 +208,7 @@ end $$;
 do $$ declare d uuid; i uuid; v uuid; w uuid; n uuid; begin
   perform act(1); select id into d from mtl_dossiers where serial = 'S2'; insert into k values ('d2', d); select id into i from mtl_itps where dossier_id = d;
   perform mtl_itp_step(i, 'submit'); perform act(2); perform mtl_itp_step(i, 'review'); perform act(3, '1'); perform mtl_itp_approve(i, '{"authority": "امور فنی"}');
-  perform act(1); v := mtl_dossier_request(d, null, jsonb_build_object('points', jsonb_build_array(pt(d, '1.1'), pt(d, '2.1')), 'wanted_on', current_date, 'place', 'ک', 'files', f('wps.pdf', '{"paper": "WPS"}')));
+  perform act(1); v := mtl_dossier_request(d, null, jsonb_build_object('points', jsonb_build_array(pt(d, '1.1'), pt(d, '2.1')), 'wanted_on', current_date + 1, 'place', 'ک', 'files', f('wps.pdf', '{"paper": "WPS"}')));
   perform act(2); perform mtl_visit_step(v, 'assign', jsonb_build_object('inspector', id('i6'), 'agreed_on', current_date)); perform act(6); perform mtl_insp_report(v, rep(res(pt(d, '1.1'), 'accepted') || res(pt(d, '2.1'), 'accepted')));
   perform act(2); perform mtl_visit_step(v, 'back', '{"note": "گزارش بی‌امضا"}'); perform act(6); if mtl_insp_desk()->'visits'->0->>'returned' <> 'گزارش بی‌امضا' then raise exception 'returned report'; end if;
   perform mtl_insp_report(v, rep(res(pt(d, '1.1'), 'accepted') || res(pt(d, '2.1'), 'accepted'))); perform act(2); perform mtl_visit_step(v, 'analyse', '{"analysis": {"summary": "قبول", "verdict": "release"}}');
@@ -218,11 +228,17 @@ do $$ declare d uuid; i uuid; v uuid; w uuid; n uuid; begin
   perform act(2); perform mtl_inspector_save(u(90), jsonb_build_object('user_id', u(6), 'agency', 'شرکت دوم', 'valid_until', current_date - 1)); perform act(6); if mtl_insp_desk()->>'me' is not null then raise exception 'expired inspector'; end if;
   perform act(2); if jsonb_array_length(mtl_dossier_tasks()) <> 0 or jsonb_array_length(mtl_dossier_list(u(90))) <> 2 then raise exception 'tasks % ', mtl_dossier_tasks(); end if;
 end $$;
--- files of the inspector
+-- files of the inspector: also the drawing of the engineering module that the consultant approved for these goods, and no other
+do $$ declare r uuid; begin
+  perform act(1); r := mtl_book_doc(id('d'), null, 'add', '{"chapter": 2, "title": "نقشهٔ GA"}'); insert into k values ('ga', r);
+  perform fails('select mtl_book_doc(id(''d''), id(''ga''), ''attach'', jsonb_build_object(''link'', jsonb_build_object(''title'', ''x'', ''path'', u(91) || ''/a.pdf'')))', 'file_invalid');
+  perform mtl_book_doc(id('d'), r, 'attach', jsonb_build_object('link', jsonb_build_object('kind', 'eng', 'title', 'GA', 'path', u(90) || '/ga.pdf'))); perform act(2); perform mtl_book_doc(id('d'), r, 'approve'); perform act(0);
+end $$;
+insert into storage.objects values ('eng-afd', u(90) || '/ga.pdf'), ('eng-afd', u(90) || '/secret.pdf');
 insert into storage.objects select 'mtl-docs', u(90) || '/' || x from unnest(array['report.pdf','doc.pdf','price.pdf','w.pdf']) x;
 select act(5); set role authenticated;
 do $$ begin
-  if (select string_agg(split_part(name, '/', 2), ',' order by name) from storage.objects) is distinct from 'doc.pdf,report.pdf' then raise exception 'files: %', (select string_agg(name, ',') from storage.objects); end if;
+  if (select string_agg(split_part(name, '/', 2), ',' order by name) from storage.objects) is distinct from 'doc.pdf,ga.pdf,report.pdf' then raise exception 'files: %', (select string_agg(name, ',') from storage.objects); end if;
   if (select count(*) from profiles) <> 1 then raise exception 'the inspector sees other people'; end if;
   insert into storage.objects values ('mtl-docs', u(90) || '/new.pdf');
   begin insert into storage.objects values ('mtl-docs', u(91) || '/new.pdf'); raise exception 'wrote to another project'; exception when insufficient_privilege then null; end;

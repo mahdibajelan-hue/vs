@@ -13,7 +13,7 @@ export interface ItpPoint {
   /** «Release Note» itself: closed by the note, so it holds nothing back */
   release: boolean
 }
-export interface ParsedItp { sheet: string; title: string; docNo: string; rev: string; standard: string; points: ItpPoint[]; notes: string[] }
+export interface ParsedItp { sheet: string; title: string; /** «Manufacturer: …» on the sheet: the plan of one factory */ maker: string; docNo: string; rev: string; standard: string; points: ItpPoint[]; notes: string[] }
 /** `merges`: the joined cells, as the workbook keeps them (zero based, both ends included) */
 export interface Merge { s: { r: number; c: number }; e: { r: number; c: number } }
 export interface SheetRows { name: string; rows: unknown[][]; merges?: Merge[] }
@@ -68,7 +68,7 @@ const join = (a: string, b: string) => (!b || a.includes(b) ? a : a ? `${a} ${b}
 const FIELDS = ['procedure', 'reference', 'criteria', 'frequency', 'remarks'] as const
 
 export function parseItpRows(rows: unknown[][], L: Layout, merges: Merge[] = []): { points: ItpPoint[]; notes: string[] } {
-  const points: ItpPoint[] = [], notes: string[] = [], stages = new Map<string, string>(), words = new Set<string>()
+  const points: ItpPoint[] = [], notes: string[] = [], stages = new Map<string, string>(), words = new Set<string>(), borrowed: string[] = []
   let last: ItpPoint | null = null, lastNo = '', group = '', head = '', phase = '', fresh = false, shift = 0, high = 0
   // a code joined over several numbered rows belongs to each of them
   const above = (r: number, c: number) => { const m = merges.find((x) => x.s.c <= c && x.e.c >= c && x.s.r < r && x.e.r >= r); return m ? rows[m.s.r]?.[m.s.c] : '' }
@@ -114,7 +114,10 @@ export function parseItpRows(rows: unknown[][], L: Layout, merges: Merge[] = [])
     }
     if (parts.length > 1 && parts[0]) group = parts[0]
     else if (no) group = ''
-    const full = parts.length > 1 && !parts[0] && group ? `${group} — ${title}` : title
+    // under one activity joined over several rows, the row's own words stand in the next column
+    let own = title
+    if (!own) for (const k of ['reference', 'procedure', 'criteria'] as const) if (f[k]) { own = f[k]; f[k] = ''; borrowed.push(k); break }
+    const full = parts.length > 1 && !parts[0] && group && title ? `${group} — ${title}` : own
     let n = no
     if (!n) { let k = 2; while (points.some((p) => p.no === `${lastNo}/${k}`)) k++; n = `${lastNo || points.length + 1}/${k}` } else lastNo = no
     if (points.some((p) => p.no === n)) { let k = 2; while (points.some((p) => p.no === `${n}/${k}`)) k++; notes.push(`شمارهٔ ${n} تکراری بود و ${n}/${k} شد`); n = `${n}/${k}` }
@@ -126,6 +129,7 @@ export function parseItpRows(rows: unknown[][], L: Layout, merges: Merge[] = [])
   }
   for (const p of points) p.stageTitle = stages.get(p.stage) ?? p.title
   if (words.size) notes.push(`در ستون نقاط بازرسی به‌جای کد متن آمده و به ملاحظات رفت: ${[...words].slice(0, 5).join('، ')}`)
+  if (borrowed.length) notes.push(`${borrowed.length} ردیف در ستون فعالیت عنوان نداشت و عنوان آن از ستون کناری برداشته شد`)
   const bare = points.filter((p) => !p.c && !p.t), noT = points.filter((p) => p.c && !p.t)
   if (bare.length) notes.push(`${bare.length} ایستگاه برای مشاور و بازرس کدی ندارد و در برنامه کنترل نمی‌شود: ${bare.slice(0, 6).map((p) => p.no).join('، ')}${bare.length > 6 ? ' …' : ''}`)
   if (noT.length) notes.push(`ستون بازرس (T) در ${noT.length} ایستگاه خالی یا «…» است؛ اگر بازرس باید حاضر باشد کد آن را بنویسید`)
@@ -149,7 +153,7 @@ export function parseItp(sheets: SheetRows[], fileName = ''): ParsedItp[] {
     const pick = (re: RegExp) => top.map((c) => after(c, re)).find(Boolean) ?? ''
     const rev = pick(/^rev(?:ision)?\.?\s*(?:no\.?)?\s*:?\s*([\w.]+)$/i), named = after(fileName, /rev[\s._-]*(\d+)/i)
     if (named && rev && named !== rev) notes.unshift(`در نام فایل ویرایش ${named} آمده ولی داخل فایل ویرایش ${rev} نوشته شده است؛ شمارهٔ درست را وارد کنید`)
-    out.push({ sheet: s.name, title: pick(/equipment description\s*:?\s*(.+)$/i) || cover[2] || s.name, docNo: pick(/^doc(?:ument)?\.? ?no\.?\s*:?\s*(.+)$/i), rev, standard: pick(/reference standard[^:]*:\s*(.+)$/i) || covStd, points, notes })
+    out.push({ sheet: s.name, maker: pick(/^(?:manufacturer|factory|سازنده|کارخانه)\s*:\s*(.+)$/i), title: pick(/equipment description\s*:?\s*(.+)$/i) || cover[2] || s.name, docNo: pick(/^doc(?:ument)?\.? ?no\.?\s*:?\s*(.+)$/i), rev, standard: pick(/reference standard[^:]*:\s*(.+)$/i) || covStd, points, notes })
   }
   return out
 }

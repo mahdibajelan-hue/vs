@@ -21,6 +21,8 @@ import { INSPECTION_POINT_FA, INSPECTION_RESULT_FA, INSPECTION_STAGE_FA, LOG_FA,
 import { useMaterialModel, type MaterialModel } from '../../lib/control/useMaterialModel'
 import { writeXlsx } from '../../lib/control/xlsx'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
+import { openDossier } from '../../lib/itp/place'
+import type { MatTab } from '../../lib/control/nav'
 import type { Inspection, InspectionItem } from '../../types'
 
 const print = (html: string, mark?: Promise<string>) => openPrintDocument(html, { print: true, delay: 700, mark })
@@ -33,7 +35,7 @@ type Flt = 'open' | 'reports' | 'all'
 type Ask = { edit?: Inspection; parent?: Inspection }
 
 /** Third-party inspection: the contractor asks, the agency visits and reports, the consultant writes one page, the employer decides. */
-export function InspectionPage({ projectId }: { projectId: string }) {
+export function InspectionPage({ projectId, onGo }: { projectId: string; onGo: (t: MatTab, s?: string) => void }) {
   const m = useMaterialModel(projectId), cs = useMaterialControlStore()
   const me = useAuthStore((s) => s.profile)
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === projectId)?.officialName ?? '')
@@ -46,7 +48,9 @@ export function InspectionPage({ projectId }: { projectId: string }) {
   const byId = new Map(all.map((i) => [i.id, i]))
   const poNo = (i: Inspection) => m.data.purchaseOrders.find((p) => p.id === i.poId)?.poNumber
   const ctx = (i: Inspection) => ({ project, parties, poNo: poNo(i), parentNo: byId.get(i.parentId ?? '')?.reqNo })
-  const moves = (i: Inspection) => inspectionMoves(i, (a) => cs.can(projectId, a), me?.id ?? null, !!me?.isAdmin)
+  const moves = (i: Inspection) => (i.dossierId ? [] : inspectionMoves(i, (a) => cs.can(projectId, a), me?.id ?? null, !!me?.isAdmin))
+  // a visit that belongs to the file of its goods goes on there
+  const show = (i: Inspection) => { if (i.dossierId) { openDossier(i.dossierId); onGo('make', 'dossiers') } else setOpenId(i.id) }
   const start = (i: Inspection, move: InspectionMove) => (move === 'edit' ? setAsk({ edit: i }) : setAct({ i, move }))
   const canAsk = cs.can(projectId, 'submit_stage') || cs.can(projectId, 'edit_packages')
   const isLate = (i: Inspection) => i.status === 'assigned' && !!i.agreedOn && i.agreedOn < m.today
@@ -86,7 +90,7 @@ export function InspectionPage({ projectId }: { projectId: string }) {
           <button className="im-btn im-btn-sm" disabled={!rows.length} onClick={() => void toXlsx()}><Download size={13} /> اکسل</button>
         </span>
       </div>
-      <DataTable cols={cols} rows={rows} rowKey={(i) => i.id} onRow={(i) => setOpenId(i.id)} empty={all.length ? 'موردی در این فهرست نیست.' : 'هنوز درخواستی ثبت نشده است. پیمانکار پس از اعلام آمادگی سازنده، درخواست بازرسی را طبق ITP ثبت می‌کند.'} />
+      <DataTable cols={cols} rows={rows} rowKey={(i) => i.id} onRow={show} empty={all.length ? 'موردی در این فهرست نیست.' : 'هنوز درخواستی ثبت نشده است. پیمانکار پس از اعلام آمادگی سازنده، درخواست بازرسی را طبق ITP ثبت می‌کند.'} />
       {totals.length > 0 && <Section title="بازرسی‌ها و هزینه به تفکیک پرداخت‌کننده" hint="هر بازرسی پس از ثبت گزارش شمرده می‌شود"><DataTable cols={totalCols} rows={totals} rowKey={(t) => t.payer} /></Section>}
       {opened && <Details i={opened} poNo={poNo(opened)} moves={moves(opened)} onMove={(k) => { setOpenId(null); start(opened, k) }} onAgain={canAsk && (opened.result === 'not_done' || opened.decision === 'reinspect' || opened.decision === 'hold') && opened.status === 'closed' && !all.some((x) => x.parentId === opened.id && x.status !== 'cancelled') ? () => { setOpenId(null); setAsk({ parent: opened }) } : undefined}
         onPrint={() => print(inspectionRequestHtml(opened, ctx(opened)), lightHtml('mtl_inspections', opened.id))} onForm={() => print(inspectionReportFormHtml(opened, ctx(opened)))} onClose={() => setOpenId(null)} />}

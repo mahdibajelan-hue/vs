@@ -334,6 +334,7 @@ interface ReleaseNoteRow {
   id: string
   master_project_id: string
   release_number: string
+  dossier_id?: string | null
   release_date: string
   po_id: string | null
   notes: string
@@ -347,6 +348,7 @@ export function releaseNoteFromRow(r: ReleaseNoteRow): ReleaseNote {
     id: r.id,
     masterProjectId: r.master_project_id,
     releaseNumber: r.release_number,
+    dossierId: r.dossier_id ?? null,
     releaseDate: r.release_date,
     poId: r.po_id,
     notes: r.notes,

@@ -15,7 +15,7 @@ export interface TrackInput {
   purchaseOrders: PurchaseOrder[]
   poLines: PoLine[]
   manufacturing: Manufacturing[]
-  inspections: Pick<Inspection, 'id' | 'poId' | 'items' | 'point' | 'status' | 'decision'>[]
+  inspections: Pick<Inspection, 'id' | 'poId' | 'items' | 'point' | 'status' | 'decision' | 'dossierId'>[]
   releaseNotes: ReleaseNote[]
   releaseLines: ReleaseLine[]
   shipments: Shipment[]
@@ -45,9 +45,10 @@ function records(a: TrackInput): Rec[] {
     if (m && m.status !== 'fat_failed') add(l.poId, l.materialId, 'manufacturing', Math.min(l.quantityOrdered, m.readyQty ?? (m.status === 'fat_passed' || m.status === 'ready_for_shipment' ? l.quantityOrdered : 0)))
   }
   // two kinds of visit to the same goods (a witness test, then the final one) are not twice the goods
-  for (const i of a.inspections) if (i.status === 'closed' && (i.decision === 'release' || i.decision === 'conditional')) for (const g of i.items) if (g.materialId) add(i.poId, g.materialId, 'inspection', g.qty, i.point)
+  // and the many visits of a goods' file count once, with its release
+  for (const i of a.inspections) if (!i.dossierId && i.status === 'closed' && (i.decision === 'release' || i.decision === 'conditional')) for (const g of i.items) if (g.materialId) add(i.poId, g.materialId, 'inspection', g.qty, i.point)
   const rel = new Map(a.releaseNotes.map((r) => [r.id, r]))
-  for (const l of a.releaseLines) add(rel.get(l.releaseId)?.poId ?? null, l.materialId, 'release', l.quantityReleased)
+  for (const l of a.releaseLines) { const r = rel.get(l.releaseId); add(r?.poId ?? null, l.materialId, 'release', l.quantityReleased); if (r?.dossierId) add(r.poId, l.materialId, 'inspection', l.quantityReleased, 'dossier') }
   const left = new Set(a.shipments.filter((s) => s.status !== 'planned').map((s) => s.id))
   for (const l of a.shipmentLines) if (!l.employerItemId && left.has(l.shipmentId)) add(l.poId ?? null, l.materialId, 'shipping', l.quantityShipped)
   const rec = new Map(a.warehouseReceipts.map((r) => [r.id, r]))

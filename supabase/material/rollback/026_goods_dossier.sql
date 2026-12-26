@@ -9,7 +9,7 @@ do $$ declare r record; v text; begin
     v := pg_get_functiondef('rasta_my_accessible_modules()'::regprocedure); execute replace(v, ' and not mtl_inspector_only()', ''); end if;
   for r in select tablename as t from pg_policies where policyname = 'mtl_inspector_gate' and schemaname = 'public' loop execute format('drop policy mtl_inspector_gate on %I', r.t); end loop;
   if to_regclass('storage.objects') is not null then
-    drop policy if exists mtl_insp_read on storage.objects; drop policy if exists mtl_insp_insert on storage.objects; drop policy if exists mtl_itp_source_read on storage.objects; end if;
+    drop policy if exists mtl_insp_read on storage.objects; drop policy if exists mtl_insp_eng_read on storage.objects; drop policy if exists mtl_insp_insert on storage.objects; drop policy if exists mtl_itp_source_read on storage.objects; end if;
 end $$;
 -- the list of what was done, as 023 left it. The release notes made from dossiers stay in the register
 create or replace function mtl_track_records(p_material uuid) returns table (po uuid, step text, qty numeric, grp text, on_date date, label text, doc text, by_user uuid) language sql stable security definer set search_path to 'public' as $f$

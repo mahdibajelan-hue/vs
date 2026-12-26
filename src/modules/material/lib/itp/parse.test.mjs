@@ -34,3 +34,8 @@ test('an extra column of parts, and two plans in one workbook', () => {
   assert.equal(two.length, 2)
   assert.deepEqual(two[0].points.map((x) => [x.no, x.title, x.t]), [['1', 'HOUSING — MATERIAL', 'R'], ['1/2', 'HOUSING — SIZE', 'W'], ['2', 'TORQUE', 'H']])
 })
+test('rows under one joined activity take their name from the next column', () => {
+  const p = plan([R('2', 'Design', 'H', 'R', 'R', { ref: 'Calculation' }), R('', '', 'H', 'A', 'R', { ref: 'Heat treatment procedure', crit: 'STD' })])
+  assert.deepEqual(p.points.map((x) => [x.no, x.title, x.reference]), [['2', 'Design', 'Calculation'], ['2/2', 'Heat treatment procedure', '']])
+  assert.ok(p.notes.some((n) => n.includes('ستون کناری')))
+})

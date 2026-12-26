@@ -187,6 +187,8 @@ export interface ReleaseNote {
   id: string
   masterProjectId: string
   releaseNumber: string
+  /** it came out of the quality file of the goods and is not changed by hand */
+  dossierId?: string | null
   releaseDate: string
   poId: string | null
   notes: string
@@ -394,6 +396,7 @@ export interface InspectionItem { materialId: string | null; title: string; spec
 export interface InspectionAnalysis { summary: string; findings: string; risks: string; advice: string; verdict: InspectionVerdict | ''; signer: string; signerTitle: string }
 /** one visit of the third-party inspector, from the request to the decision of the employer */
 export interface Inspection {
+  /** the visit belongs to the file of these goods and moves only there */ dossierId: string | null
   id: string; masterProjectId: string; reqNo: string; status: InspectionStage; parentId: string | null; poId: string | null
   items: InspectionItem[]; itpRef: string; itpClause: string; point: InspectionPoint; scope: string; manufacturer: string; place: string; contact: string; wantedOn: string | null; wantedTime: string; wantedDays: number; standards: string; readyNote: string; attachments: MtlFile[]; requestedBy: string | null; requestedAt: string
   agency: string; agreedOn: string | null; inspector: string; callNote: string; payer: InspectionPayer
