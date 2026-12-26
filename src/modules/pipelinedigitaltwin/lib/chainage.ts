@@ -1,4 +1,4 @@
-import * as Cesium from 'cesium'
+import * as Cesium from '@cesium/engine'
 import type { GeoPoint } from '../types'
 
 /** Real geodesic distance (meters) between two lon/lat points along the WGS84 ellipsoid — not a flat-plane approximation, so it stays accurate over tens of kilometers. */

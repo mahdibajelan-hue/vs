@@ -56,6 +56,8 @@ async function readJointRows(projectId: string): Promise<JointRow[]> {
 }
 
 export async function loadTwin(projectId: string): Promise<TwinData> {
+  const joints = allJointRows(projectId) // thousands of rows, page by page: started with the rest, not after it
+  joints.catch(() => {}) // reported below, once the settings answered
   const [st, lr, as, ph] = await Promise.all([
     supabase.from('pdt_settings').select('*').eq('master_project_id', projectId).maybeSingle(),
     supabase.from('la_routes').select('name, total_km, start_km, geometry, geometry_source').eq('master_project_id', projectId).maybeSingle(),
@@ -63,7 +65,7 @@ export async function loadTwin(projectId: string): Promise<TwinData> {
     supabase.from('sg_projects').select('current_phase').eq('master_project_id', projectId).maybeSingle(),
   ])
   if (st.error) throw st.error
-  const rows = await allJointRows(projectId)
+  const rows = await joints
   const assets = (as.data ?? []).map(assetOf)
   const ev = assets.length ? await supabase.from('pdt_asset_events').select('*').in('asset_id', assets.map((a) => a.id)).order('at', { ascending: false }) : { data: [] as Row[] }
   const sr = st.data as Row | null

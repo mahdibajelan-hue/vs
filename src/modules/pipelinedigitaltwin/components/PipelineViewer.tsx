@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import * as Cesium from 'cesium'
-import 'cesium/Build/Cesium/Widgets/widgets.css'
+// The engine alone, never the 'cesium' package: that one also brings Cesium's own buttons and panels (@cesium/widgets), whose
+// knockout library calls eval() as it loads. The server's Content-Security-Policy (deploy/server/harden.sh) refuses eval, so
+// with it this whole module would stop before its first line. None of those widgets is used here.
+import * as Cesium from '@cesium/engine'
+import '@cesium/engine/Source/Widget/CesiumWidget.css'
 import { Home, Layers, Loader2, LocateFixed } from 'lucide-react'
 import type { Joint, JointFinalStatus, Pipe, Route } from '../types'
 import { cumulativeDistances, pointAtChainage, sliceRoutePoints } from '../lib/chainage'
@@ -40,7 +43,7 @@ interface PipelineViewerProps {
   selectedJointId: string | null
   statusFilter: JointFinalStatus | 'all'
   onSelectJoint: (id: string | null) => void
-  onViewerReady?: (viewer: Cesium.Viewer) => void
+  onViewerReady?: (viewer: Cesium.CesiumWidget) => void
   /** A data layer (land acquisition, PSSR readiness…): when set, the pipe is painted by it instead of construction progress. */
   layerSpans?: ProgressSpan[] | null
   /** colour of the route the layer does not cover; null leaves those stretches undrawn */
@@ -54,7 +57,7 @@ interface PipelineViewerProps {
 export interface TwinMarker { id: string; meters: number; color: string; label: string; size?: number }
 
 /**
- * Raw Cesium.Viewer — hand-rolled the same way ThreeViewer.tsx hand-rolls three.js, rather than
+ * Raw Cesium widget — hand-rolled the same way ThreeViewer.tsx hand-rolls three.js, rather than
  * pulling in a React wrapper library, to keep full control over a viewer this central to the app.
  *
  * The pipe itself is a real extruded tube (PolylineVolumeGraphics, one entity per contiguous
@@ -85,7 +88,7 @@ function heightFn(points: { elevation: number | null }[]) {
 export function PipelineViewer({ route, pipe, joints, selectedJointId, statusFilter, onSelectJoint, onViewerReady, layerSpans, layerGapColor = null, markers = [], focusMeters = null }: PipelineViewerProps) {
   const hOf = heightFn(route.points)
   const containerRef = useRef<HTMLDivElement>(null)
-  const viewerRef = useRef<Cesium.Viewer | null>(null)
+  const viewerRef = useRef<Cesium.CesiumWidget | null>(null)
   const pointsRef = useRef<Cesium.PointPrimitiveCollection | null>(null)
   const markerPtsRef = useRef<Cesium.PointPrimitiveCollection | null>(null)
   const markerLabelsRef = useRef<Cesium.LabelCollection | null>(null)
@@ -98,19 +101,9 @@ export function PipelineViewer({ route, pipe, joints, selectedJointId, statusFil
     const container = containerRef.current
     if (!container) return
 
-    const viewer = new Cesium.Viewer(container, {
+    const viewer = new Cesium.CesiumWidget(container, {
       baseLayer: Cesium.ImageryLayer.fromProviderAsync(imageryProviderPromise('satellite')),
       terrainProvider: new Cesium.EllipsoidTerrainProvider(),
-      baseLayerPicker: false,
-      geocoder: false,
-      homeButton: false,
-      sceneModePicker: false,
-      navigationHelpButton: false,
-      animation: false,
-      timeline: false,
-      fullscreenButton: false,
-      infoBox: false,
-      selectionIndicator: false,
       creditContainer: document.createElement('div'), // keep the imagery attribution out of the viewport; still required to exist somewhere per OSM/Esri's tile usage policy — see the small credit line rendered in the panel below instead.
     })
     viewer.scene.globe.enableLighting = false

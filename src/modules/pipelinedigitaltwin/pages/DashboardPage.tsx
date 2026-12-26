@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type * as Cesium from 'cesium'
+import type * as Cesium from '@cesium/engine'
 import { ChevronDown, ChevronLeft, ChevronUp } from 'lucide-react'
 import type { Joint } from '../types'
 import { usePdtStore } from '../store/usePdtStore'
@@ -35,7 +35,7 @@ const email = () => useAuthStore.getState().profile?.email ?? ''
 export function DashboardPage({ initialLayer = null, official }: { initialLayer?: Layer | null; official: Official }) {
   const st = usePdtStore()
   const { route, pipe, joints, scrubDate, selectedJointId, selectJoint, statusFilter, setStatusFilter, lens, startKm } = st
-  const viewerRef = useRef<Cesium.Viewer | null>(null)
+  const viewerRef = useRef<Cesium.CesiumWidget | null>(null)
   // on a phone the map comes first: the role panel starts closed
   const [kpiOpen, setKpiOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 760)
   const [dockOpen, setDockOpen] = useState(true)
