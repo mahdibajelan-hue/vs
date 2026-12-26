@@ -10,7 +10,7 @@ import { fmtD } from '../../finance/components/fn'
 import { useExecutionStore, type LineInput } from '../store/useExecutionStore'
 import type { ExecutionModel } from '../lib/useExecutionModel'
 import { primaryScope, rowScope, scopeTerms, writeScope } from '../../../lib/projectProfile'
-import { FORM_BY_KEY, STOPPAGE_CATEGORY_FA, type FieldDef } from '../lib/formCatalog'
+import { FORM_BY_KEY, ROWS_FORM, STOPPAGE_CATEGORY_FA, type FieldDef } from '../lib/formCatalog'
 import { mergeCatalog, resUsed, toRow, type ResRow } from '../lib/resourceCatalog'
 import { cumulativeMetrics, inconsistenciesForReport, missingForReport } from '../lib/forms'
 import { cumulative } from '../lib/progress'
@@ -22,6 +22,7 @@ import { LineStatusChip, ReportStatusChip, fa } from './common'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { isIssued, PaperModal, type PaperCtx } from './ReportPaper'
 import { ActionLines } from './ActionLines'
+import { RowPicker, SurchargeTicks, useRowPick } from '../pricelib/RowPicker'
 import { SignaturesCard } from './SignaturesCard'
 import { ReportPhotos } from '../photos/PhotoParts'
 import { actionInScope, actionOf } from '../lib/workActions'
@@ -73,6 +74,8 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
   const parties = projectParties(project, orgs)
   const r = m.reports.find((x) => x.id === reportId) as Report
   const form = r && r.formKey !== 'work' ? FORM_BY_KEY[r.formKey] ?? null : null
+  /** the lines are rows of the contract's price list with a quantity */
+  const rowsForm = form?.key === ROWS_FORM
   const mm = useMaterialModel(m.projectId)
   const shortMats = useMemo(() => mm.materials.filter((x) => (mm.positions.get(x.id)?.siteGap ?? 0) > 0).sort((a, b) => (mm.positions.get(b.id)?.uncoveredGap ?? 0) - (mm.positions.get(a.id)?.uncoveredGap ?? 0)).slice(0, 80), [mm.materials, mm.positions])
   const frontOpts = useLookupOptions(m.projectId, 'front', r?.front)
@@ -126,6 +129,10 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
   const sheetTpl = useEpcStore((x) => (form && GRID_SPECS[form.key] && form.key !== 'welding' ? x.templates.find((t) => t.formKey === form.key && t.status === 'approved') : undefined))
   const exSettings = useExecutionStore((x) => x.settingsByProject.get(m.projectId))
   const ensureRows = (n: number) => { setRows((a) => (a.length >= n ? a : [...a, ...Array.from({ length: n - a.length }, () => ({ key: uid0(), activityId: null, qty: 0, kmFrom: null, kmTo: null, location: '', note: '', detail: {}, status: 'pending' as const, approvedQty: null, reviewNote: '', sourceReportId: null }))])); setDirty(true) }
+  const pick = useRowPick(m, rowsForm)
+  const addRows = (as: Activity[], qty: number) => { setRows((x) => [...x, ...as.filter((a) => !x.some((y) => y.activityId === a.id && !y.location)).map((a) => ({ key: uid0(), activityId: a.id, qty, kmFrom: null, kmTo: null, location: '', note: '', detail: {}, status: 'pending' as const, approvedQty: null, reviewNote: '', sourceReportId: null }))]); setDirty(true) }
+  /** a surcharge ticked for a row follows its quantity until it is given one of its own */
+  const patchQty = (l: LRow, qty: number) => { const extras = new Set((l.activityId ? pick.surchargesOf(l.activityId) : []).map((s) => s.activity.id)); setRows((xs) => xs.map((x) => (x.key === l.key || (x.activityId && extras.has(x.activityId) && x.qty === l.qty && x.status !== 'approved') ? { ...x, qty } : x))); setDirty(true) }
   const addBlank = () => { setRows((a) => [...a, { key: uid0(), activityId: null, qty: 0, kmFrom: null, kmTo: null, location: '', note: '', detail: {}, status: 'pending', approvedQty: null, reviewNote: '', sourceReportId: null }]); setDirty(true) }
   const copyRow = (l: LRow) => { setRows((a) => { const i = a.findIndex((x) => x.key === l.key); const c: LRow = { ...l, key: uid0(), id: undefined, status: 'pending', approvedQty: null, reviewNote: '', sourceReportId: null, detail: { ...l.detail } }; return [...a.slice(0, i + 1), c, ...a.slice(i + 1)] }); setDirty(true) }
   const delRow = (key: string) => { setRows((a) => a.filter((x) => x.key !== key)); setDirty(true) }
@@ -181,7 +188,7 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
     return [...new Set(out)]
   }, [form, rows, welderList, pipeList, regQuals, head.reportDate, m.reports, m.lines, reportId])
   const missing = [...missingForReport({ formKey: r.formKey, front: head.front, contractorOrgId: head.contractorOrgId || null, data }, asLines(), form, asRes()), ...unsignedPrep, ...(strictRegs ? regWarnings : [])]
-  const incons = form ? [] : inconsistenciesForReport(asLines(), m.actById)
+  const incons = form && !rowsForm ? [] : inconsistenciesForReport(asLines(), m.actById)
   const overRows = useMemo(() => new Set(rows.filter((x) => { const a = x.activityId ? m.actById.get(x.activityId) : undefined; if (!a) return false; const base = m.baseOf(a, head.reportDate); return base > 0 && (upToday.get(a.id) ?? 0) + rows.filter((y) => y.activityId === a.id).reduce((s, y) => s + y.qty, 0) > base * (1 + m.settings.overBasePct / 100) + 1e-9 }).map((x) => x.key)), [rows, upToday, m, head.reportDate])
 
   const metrics = useMemo(() => (form ? cumulativeMetrics(form, { ...r, reportDate: head.reportDate }, asLines(), m.reports, m.lines) : []), [form, rows, head.reportDate, m.reports, m.lines]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -534,7 +541,10 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
           <div className="ex-ctx">
             <span><small>تاریخ</small><b>{fmtD(head.reportDate)}</b></span>
             <span><small>{terms.front}</small><b>{head.front || '—'}</b></span>
-            <span><small>پیمانکار</small><b dir="auto">{orgName(head.contractorOrgId || null) || '—'}</b></span>
+            {editable && !r.contractorOrgId && !parties.contractor
+              // without a contractor in the base data the minute could never be sent
+              ? <label><small>پیمانکار *</small><select value={head.contractorOrgId} onChange={(e) => setH('contractorOrgId', e.target.value)}><option value="">انتخاب کنید</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+              : <span><small>پیمانکار</small><b dir="auto">{orgName(head.contractorOrgId || null) || '—'}</b></span>}
             <span><small>وضعیت جوی</small><b>{siteDay ? (WEATHER.find((o) => o.value === String(siteDay.data.weather ?? ''))?.label ?? '—') : '—'}</b></span>
             {!siteDay && <em>گزارش وضعیت کارگاهِ این روز هنوز ثبت نشده؛ وضعیت جوی و نفرات از آن خوانده می‌شود.</em>}
           </div>
@@ -584,21 +594,22 @@ function ReportEditorBody({ reportId, model: m, onClose, paperOnly }: { reportId
           {form?.hint && <span className="im-helper" style={{ margin: 0 }}>{form.hint}</span>}
           {editable && form?.key === 'string' && !sheetMode && <button className="im-btn im-btn-primary im-btn-sm" style={sheetTpl ? undefined : { marginInlineStart: 'auto' }} onClick={() => setYardOpen(true)}><Warehouse size={13} /> انتخاب لوله از دپو</button>}
           {editable && form?.key === 'fitup' && !sheetMode && <button className="im-btn im-btn-primary im-btn-sm" style={sheetTpl ? undefined : { marginInlineStart: 'auto' }} onClick={() => setBoardOpen(true)}><GitCommitHorizontal size={13} /> سرجوش‌گذاری روی خط</button>}
-          {editable && form && !sheetMode && <button className={`im-btn im-btn-sm${form.key === 'string' || form.key === 'fitup' ? '' : ' im-btn-primary'}`} style={form && (sheetTpl || form.key === 'string' || form.key === 'fitup') ? undefined : { marginInlineStart: 'auto' }} onClick={addBlank}><Plus size={13} /> ردیف جدید</button>}
+          {editable && form && !rowsForm && !sheetMode && <button className={`im-btn im-btn-sm${form.key === 'string' || form.key === 'fitup' ? '' : ' im-btn-primary'}`} style={form && (sheetTpl || form.key === 'string' || form.key === 'fitup') ? undefined : { marginInlineStart: 'auto' }} onClick={addBlank}><Plus size={13} /> ردیف جدید</button>}
         </div>
+        {rowsForm && editable && <RowPicker pick={pick} chosen={rows.map((x) => x.activityId)} onPick={(a) => addRows([a, ...pick.withAlways(a)], 0)} />}
         <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}>
           {!form && actionOn ? (
             <ActionLines rows={rows} actions={actions} locked={lockedLine} editable={editable} cum={actionCum} onPatch={patchRow} onDetail={patchDetail} onCopy={copyRow} onDelete={delRow} km={terms.km} placeLabel={terms.place} />
-          ) : !form ? (
+          ) : !form || rowsForm ? (
             <table className="ex-lines">
               <thead><tr><th>#</th><th>فعالیت (ردیف فهرست‌بها)</th><th>{terms.place}</th><th className="num">کارکرد امروز *</th><th>تجمعی</th><th>توضیحات</th><th>وضعیت</th><th /></tr></thead>
-              <tbody>{rows.length === 0 ? <tr><td colSpan={8} className="fn-empty">هنوز ردیفی نیست. فعالیت را از بالا انتخاب کنید.</td></tr> : rows.map((l, i) => { const a = l.activityId ? m.actById.get(l.activityId) : undefined; const prev = l.activityId ? before.get(l.activityId) ?? 0 : 0; const others = l.activityId ? (upToday.get(l.activityId) ?? 0) - prev : 0; const base = a ? m.baseOf(a, head.reportDate) : 0; const total = prev + others + l.qty
+              <tbody>{rows.length === 0 ? <tr><td colSpan={8} className="fn-empty">هنوز ردیفی نیست. ردیف را از بالا انتخاب کنید.</td></tr> : rows.map((l, i) => { const a = l.activityId ? m.actById.get(l.activityId) : undefined; const prev = l.activityId ? before.get(l.activityId) ?? 0 : 0; const others = l.activityId ? (upToday.get(l.activityId) ?? 0) - prev : 0; const base = a ? m.baseOf(a, head.reportDate) : 0; const total = prev + others + l.qty
                 return (
                   <tr key={l.key} className={lockedLine(l) ? 'locked' : undefined}>
                     <td>{fa(i + 1)}</td>
-                    <td style={{ minWidth: 220 }}>{a ? <><b>{a.title}</b><span className="sub fn-code">{a.rowNo ? `ردیف ${a.rowNo} · ` : ''}{a.itemNo} · {a.unit}{a.kind !== 'standard' ? ' · ★' : ''}{a.parentActivityId ? ' · اضافه‌بها' : ''}</span></> : <span className="ex-bad">فعالیت انتخاب نشده</span>}{l.id && a && epcAvailable && <LineForms lineId={l.id} activityId={a.id} projectId={m.projectId} reportId={reportId} head={head} model={m} editable={editable} />}</td>
+                    <td style={{ minWidth: 220 }}>{a ? <><b>{a.title}</b><span className="sub fn-code">{a.rowNo ? `ردیف ${a.rowNo} · ` : ''}{a.itemNo} · {a.unit}{a.kind !== 'standard' ? ' · ★' : ''}{a.parentActivityId ? ' · اضافه‌بها' : ''}</span></> : <span className="ex-bad">فعالیت انتخاب نشده</span>}{rowsForm && a && editable && !lockedLine(l) && <SurchargeTicks main={a} line={l} rows={rows} pick={pick} onAdd={(x) => addRows([x], l.qty)} onDrop={delRow} />}{l.id && a && epcAvailable && !rowsForm && <LineForms lineId={l.id} activityId={a.id} projectId={m.projectId} reportId={reportId} head={head} model={m} editable={editable} />}</td>
                     <td style={{ minWidth: 190 }}><div style={{ display: 'grid', gap: 3 }}><input disabled={lockedLine(l)} placeholder="محل دقیق" value={l.location} onChange={(e) => patchRow(l.key, { location: e.target.value })} dir="auto" aria-label="محل" />{a?.unitCount ? <DecInput className="" value={Number(l.detail.count ?? 0)} onValue={(n) => !lockedLine(l) && patchDetail(l.key, 'count', n || null)} label={`تعداد تکمیل‌شده امروز (از ${a.unitCount.toLocaleString('fa-IR')})`} placeholder="تعداد" /> : null}{terms.km && <span style={{ display: 'flex', gap: 3 }}><KmInput value={l.kmFrom} disabled={lockedLine(l)} onValue={(n) => patchRow(l.key, { kmFrom: n })} label="کیلومتر از" placeholder="km از" /><KmInput value={l.kmTo} disabled={lockedLine(l)} onValue={(n) => patchRow(l.key, { kmTo: n })} label="کیلومتر تا" placeholder="km تا" /></span>}</div></td>
-                    <td className="num" style={{ minWidth: 100 }}>{lockedLine(l) ? <b>{fa(l.qty, 3)}</b> : <DecInput value={l.qty} onValue={(n) => patchRow(l.key, { qty: n })} label="کارکرد امروز" />}{l.status === 'approved' && l.approvedQty != null && l.approvedQty !== l.qty && <small className="ex-warn" style={{ display: 'block' }}>تأییدشده: {fa(l.approvedQty, 3)}</small>}</td>
+                    <td className="num" style={{ minWidth: 100 }}>{lockedLine(l) ? <b>{fa(l.qty, 3)}</b> : <DecInput value={l.qty} onValue={(n) => (rowsForm ? patchQty(l, n) : patchRow(l.key, { qty: n }))} label="کارکرد امروز" />}{l.status === 'approved' && l.approvedQty != null && l.approvedQty !== l.qty && <small className="ex-warn" style={{ display: 'block' }}>تأییدشده: {fa(l.approvedQty, 3)}</small>}</td>
                     <td style={{ minWidth: 150 }}><div className="ex-cum"><span>تا روز قبل: <b>{fa(prev, 2)}</b></span><span>تجمعی جدید: <b>{fa(total, 2)}</b></span><span>باقی‌مانده: <b className={overRows.has(l.key) ? 'ex-bad' : undefined}>{base ? fa(base - total, 2) : '—'}</b> {a?.unit}</span>{overRows.has(l.key) && <span className="ex-bad">بیش از مقدار مبنا ({fa(base, 2)})</span>}</div></td>
                     <td style={{ minWidth: 140 }}><input disabled={lockedLine(l)} value={l.note} onChange={(e) => patchRow(l.key, { note: e.target.value })} dir="auto" aria-label="توضیح" />{l.sourceReportId && <small className="sub">پیش‌پر از فرم فنی</small>}</td>
                     <td style={{ minWidth: 110 }}>{r.status === 'draft' && l.status === 'pending' ? <span className="sub">—</span> : <LineStatusChip status={l.status} />}{l.reviewNote && <small className="sub" title={LINE_STATUS_LABEL_FA[l.status]}>{l.reviewNote}</small>}</td>

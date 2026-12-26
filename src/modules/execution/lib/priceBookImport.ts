@@ -15,7 +15,9 @@ export interface ChapterCheck { sheet: string; chapter: string; rows: number; co
 export interface ParsedBook { title: string; discipline: string; year: number | null; items: ParsedItem[]; rows: ParsedRow[]; chapters: ChapterCheck[]; warnings: string[] }
 
 export const norm = (v: unknown): string => String(v ?? '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ـ/g, '').replace(/[‌‏‎]/g, ' ').replace(/\s+/g, ' ').trim()
-const num = (v: unknown): number | null => { if (typeof v === 'number') return Number.isFinite(v) ? v : null; if (v == null || v === '') return null; const n = Number(String(v).replace(/[,٬\s]/g, '').replace('٫', '.')); return Number.isFinite(n) ? n : null }
+/** Persian and Arabic figures as 0-9 */
+const figures = (s: string) => s.replace(/[۰-۹٠-٩]/g, (c) => String(c.charCodeAt(0) & 15))
+const num = (v: unknown): number | null => { if (typeof v === 'number') return Number.isFinite(v) ? v : null; if (v == null || v === '') return null; const n = Number(figures(String(v)).replace(/[,٬\s]/g, '').replace('٫', '.')); return Number.isFinite(n) ? n : null }
 const text = (v: unknown): string => (typeof v === 'string' ? norm(v) : v == null ? '' : String(v))
 
 const ORD: Record<string, number> = { اول: 1, یکم: 1, دوم: 2, سوم: 3, چهارم: 4, پنجم: 5, ششم: 6, هفتم: 7, هشتم: 8, نهم: 9, دهم: 10, یازدهم: 11, دوازدهم: 12, سیزدهم: 13, چهاردهم: 14, پانزدهم: 15, شانزدهم: 16, هفدهم: 17, هجدهم: 18, نوزدهم: 19, بیستم: 20, 'بیست و یکم': 21, 'بیست و دوم': 22, 'بیست و سوم': 23, 'بیست و چهارم': 24, 'بیست و پنجم': 25, 'بیست و ششم': 26, 'بیست و هفتم': 27, 'بیست و هشتم': 28, 'بیست و نهم': 29, سی‌ام: 30 }
@@ -28,10 +30,10 @@ export function chapterNumber(label: string): string {
   return ''
 }
 const HEADERS: Record<string, string[]> = {
-  rowNo: ['ردیف'], star: ['*'], code: ['کد فهرست', 'شماره آیتم فهرست بها', 'شماره آیتم', 'شماره', 'کد'], desc: ['شرح', 'شرح کامل'], unit: ['واحد'], price: ['بهای واحد', 'بهاي واحد', 'بهای واحد پایه'],
+  rowNo: ['ردیف'], star: ['*'], code: ['کد فهرست', 'شماره آیتم فهرست بها', 'شماره آیتم', 'شماره', 'کد', 'شماره ردیف', 'کد ردیف', 'ردیف فهرست بها', 'شماره ردیف فهرست بها', 'کد آیتم'], desc: ['شرح', 'شرح کامل', 'شرح ردیف', 'شرح عملیات', 'شرح کار', 'شرح آیتم'], unit: ['واحد', 'واحد اندازه گیری'], price: ['بهای واحد', 'بهاي واحد', 'بهای واحد پایه', 'قیمت واحد', 'مبلغ واحد'],
   qty: ['مقدار'], total: ['بهای کل', 'بهای واحد کل', 'جمع به ریال', 'جمع به ريال', 'بهای  کل'],
 }
-const headerKey = (s: string): string | null => { const t = norm(s); if (!t) return null; for (const [k, names] of Object.entries(HEADERS)) if (names.some((n) => norm(n) === t)) return k; return null }
+const headerKey = (s: string): string | null => { const t = norm(s).replace(/\s*[([](?:به )?(?:ریال|ريال)[)\]]\s*$/, ''); if (!t) return null; for (const [k, names] of Object.entries(HEADERS)) if (names.some((n) => norm(n) === t)) return k; return null }
 
 function lastNumber(row: Cell[]): number | null { for (let i = row.length - 1; i >= 0; i--) { const n = num(row[i]); if (n != null && typeof row[i] !== 'string') return n; if (typeof row[i] === 'string' && n != null && String(row[i]).trim() !== '') return n } return null }
 
@@ -69,6 +71,8 @@ export function parsePriceWorkbook(grids: Grid[], fileName = ''): ParsedBook {
       if (keys.filter((k) => k && k !== 'star').length >= 4 && keys.includes('desc') && keys.includes('price')) {
         for (const k of Object.keys(cols)) delete cols[k]
         keys.forEach((k, i) => { if (k && cols[k] == null) cols[k] = i })
+        // a published list has one number only: its «ردیف» is the code
+        if (cols.code == null && cols.rowNo != null) cols.code = cols.rowNo
         mode = 'table'; continue
       }
       // layout B: «کد | گروه» then group row, item-code row, header «ردیف | دامنه …»
@@ -98,7 +102,7 @@ export function parsePriceWorkbook(grids: Grid[], fileName = ''): ParsedBook {
         qty = q ?? 0; rowNo = text(row[0])
         it = { itemNo: itemCode, spec, description: grp.title, unit, unitPrice: price, chapter, chapterNo, starred: false, groupCode: grp.code, groupTitle: grp.title, parentItemNo: '', surchargePct: null, remark: '' }
       } else {
-        const code = text(row[cols.code ?? -1]), desc = text(row[cols.desc ?? -1]), unit = text(row[cols.unit ?? -1])
+        const code = figures(text(row[cols.code ?? -1])), desc = text(row[cols.desc ?? -1]), unit = text(row[cols.unit ?? -1])
         price = num(row[cols.price ?? -1])
         if (!code || !desc || price == null || /^کد/.test(code) || !/[0-9A-Za-z]{4,}/.test(code)) continue
         qty = num(row[cols.qty ?? -1]) ?? 0; rowNo = text(row[cols.rowNo ?? -1])

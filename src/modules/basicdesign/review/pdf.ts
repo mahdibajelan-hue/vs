@@ -4,6 +4,8 @@ import PdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { cleanFa } from './faText'
 import type { Box } from './reviewCore'
+import { readingOrder } from '../../../lib/pdfWords'
+export { readingOrder }
 
 export type Pdf = PDFDocumentProxy
 export type PdfPage = PDFPageProxy
@@ -25,41 +27,26 @@ interface Bit { s: string; raw: string; at: number; box: Box }
 export interface PageText { text: string; bits: Bit[] }
 const cache = new WeakMap<Pdf, Map<number, Promise<PageText>>>()
 const plain = (t: string) => cleanFa(t.normalize('NFKC')).replace(/\u200c/g, '').toLowerCase()
-const FA = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/
-/**
- * The items of a line in reading order. Many programs write a Persian line letter by letter from left to right as it
- * looks on paper; it is read from the right, while numbers and English words inside it keep their own order.
- */
-export function readingOrder<T extends { raw: string; box: Box }>(items: T[]): (T | null)[] {
-  const lines: T[][] = []
-  for (const b of items) { const mid = b.box.y + b.box.h / 2, l = lines[lines.length - 1], k = l?.[0].box; if (k && Math.abs(k.y + k.h / 2 - mid) < Math.max(k.h, b.box.h) * 0.45) l.push(b); else lines.push([b]) }
-  return lines.flatMap((l) => {
-    if (!l.some((x) => FA.test(x.raw))) return [...l, null]
-    const v = [...l].sort((a, b) => a.box.x - b.box.x), out: T[] = []
-    for (let i = v.length - 1; i >= 0;) {
-      if (FA.test(v[i].raw) || !v[i].raw.trim()) { out.push(v[i--]); continue }
-      let j = i; while (j > 0 && !FA.test(v[j - 1].raw)) j--
-      while (j < i && !v[j].raw.trim()) j++ // spaces at the end of a left-to-right run belong between the runs
-      out.push(...v.slice(j, i + 1)); i = j - 1
-    }
-    return [...out, null]
-  })
+/** the text items of a page where they stand: shares of the page, and the page's width ÷ height */
+export async function pageBits(pdf: Pdf, n: number): Promise<{ bits: { raw: string; box: Box }[]; ratio: number; width: number; height: number }> {
+  const page = await pdf.getPage(n), vp = page.getViewport({ scale: 1 }), { items } = await page.getTextContent()
+  const raw: { raw: string; box: Box }[] = []
+  for (const it of items) {
+    if (!('str' in it) || !it.str) continue
+    const t = pdfjs.Util.transform(vp.transform, it.transform) as number[]
+    const h = Math.hypot(t[2], t[3]) || it.height, a = Math.atan2(t[1], t[0]), ux = Math.cos(a), uy = Math.sin(a)
+    const xs = [t[4], t[4] + it.width * ux, t[4] + h * uy, t[4] + it.width * ux + h * uy], ys = [t[5], t[5] + it.width * uy, t[5] - h * ux, t[5] + it.width * uy - h * ux]
+    const x = Math.min(...xs), y = Math.min(...ys)
+    raw.push({ raw: it.str, box: { x: x / vp.width, y: y / vp.height, w: (Math.max(...xs) - x) / vp.width, h: (Math.max(...ys) - y) / vp.height } })
+  }
+  return { bits: raw, ratio: vp.width / vp.height, width: vp.width, height: vp.height }
 }
 export function pageText(pdf: Pdf, n: number): Promise<PageText> {
   let m = cache.get(pdf); if (!m) cache.set(pdf, m = new Map())
   let p = m.get(n)
   if (!p) {
     p = (async () => {
-      const page = await pdf.getPage(n), vp = page.getViewport({ scale: 1 }), { items } = await page.getTextContent()
-      const raw: { raw: string; box: Box }[] = []
-      for (const it of items) {
-        if (!('str' in it) || !it.str) continue
-        const t = pdfjs.Util.transform(vp.transform, it.transform) as number[]
-        const h = Math.hypot(t[2], t[3]) || it.height, a = Math.atan2(t[1], t[0]), ux = Math.cos(a), uy = Math.sin(a)
-        const xs = [t[4], t[4] + it.width * ux, t[4] + h * uy, t[4] + it.width * ux + h * uy], ys = [t[5], t[5] + it.width * uy, t[5] - h * ux, t[5] + it.width * uy - h * ux]
-        const x = Math.min(...xs), y = Math.min(...ys)
-        raw.push({ raw: it.str, box: { x: x / vp.width, y: y / vp.height, w: (Math.max(...xs) - x) / vp.width, h: (Math.max(...ys) - y) / vp.height } })
-      }
+      const { bits: raw, width, height } = await pageBits(pdf, n), vp = { width, height }
       let text = ''; const bits: Bit[] = []; let before: Box | null = null
       for (const b of readingOrder(raw)) {
         if (!b) { text += ' '; before = null; continue }

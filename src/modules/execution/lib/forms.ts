@@ -1,5 +1,5 @@
 import type { Activity, Report, ReportLine, ReportResource } from '../types'
-import type { FormDef, MetricDef } from './formCatalog'
+import { ROWS_FORM, type FormDef, type MetricDef } from './formCatalog'
 import { isRegistered } from './progress'
 
 const str = (v: unknown): string => (v == null ? '' : String(v).trim())
@@ -46,6 +46,11 @@ export function missingForReport(report: Pick<Report, 'formKey' | 'front' | 'con
   if (!filled(report.front)) miss.push('جبهه کاری')
   // the weather is a general fact of the day: asked once, in the site-status report — a site minute reads it from there
   if (!form && !filled(report.data.weather)) miss.push('وضعیت آب‌وهوا')
+  if (form?.key === ROWS_FORM) {
+    if (!lines.length) miss.push('حداقل یک ردیف فهرست‌بها')
+    lines.forEach((l, i) => { if (!l.activityId) miss.push(`ردیف ${i + 1}: ردیف فهرست‌بها`); if (!(l.qty > 0)) miss.push(`ردیف ${i + 1}: مقدار`) })
+    return miss
+  }
   if (!form) {
     // the daily work report carries site condition, manpower, machinery and the narrative; executed quantities are entered only
     // in the site minutes (صورتجلسات کارگاهی). Rows that an older report still has are checked as before.

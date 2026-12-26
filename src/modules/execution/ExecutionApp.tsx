@@ -30,7 +30,7 @@ type Sub = { id: string; label: string }
 const NAV: { id: ExTab; label: string; icon: LucideIcon; color: string; subs?: Sub[]; only?: 'pipeline' | 'station' }[] = [
   { id: 'dashboard', label: 'داشبورد', icon: Gauge, color: '#f97316' },
   { id: 'station', label: 'ایستگاه: پایپینگ، تجهیزات، تست‌پک', icon: Factory, color: '#6366f1', only: 'station', subs: [{ id: 'dash', label: 'خلاصهٔ ایستگاه' }, { id: 'lines', label: 'لاین‌ها و اسپول‌ها' }, { id: 'welds', label: 'سرجوش‌ها (اینچ‌قطر)' }, { id: 'equipment', label: 'نصب تجهیزات' }, { id: 'packs', label: 'تست‌پک‌ها' }, { id: 'qc', label: 'کنترل کیفیت (B31.8 / IGS)' }, { id: 'twin', label: 'دوقلوی دیجیتال (پلات‌پلن)' }] },
-  { id: 'daily', label: 'گزارش روزانه', icon: ClipboardList, color: '#0ea5e9', subs: [{ id: 'line', label: 'میز کار خط (ثبت روزانه)' }, { id: 'forms', label: 'بایگانی گزارشات روزانه' }] },
+  { id: 'daily', label: 'گزارش روزانه', icon: ClipboardList, color: '#0ea5e9', subs: [{ id: 'line', label: 'میز کار خط (ثبت روزانه)' }, { id: 'rows', label: 'صورتجلسه از روی فهرست‌بها' }, { id: 'forms', label: 'بایگانی گزارشات روزانه' }] },
   { id: 'review', label: 'کارتابل بررسی', icon: Inbox, color: '#10b981' },
   { id: 'welds', label: 'سرجوش‌ها (پروندهٔ جوش)', icon: Flame, color: '#f43f5e', only: 'pipeline' },
   { id: 'progress', label: 'پیشرفت فیزیکی', icon: TrendingUp, color: '#14b8a6' },
@@ -40,13 +40,14 @@ const NAV: { id: ExTab; label: string; icon: LucideIcon; color: string; subs?: S
   { id: 'reports', label: 'گزارش‌های دوره‌ای', icon: FileBarChart2, color: '#94a3b8', subs: [{ id: 'builder', label: 'گزارش‌ساز و صدور رسمی' }, { id: 'mgmt', label: 'گزارش مدیریتی (هفتگی / ماهانه)' }, { id: 'contract', label: 'صورت‌وضعیت پیمان (۳ ستونی)' }, { id: 'statement', label: 'صورت‌وضعیت کارکرد' }, { id: 'ledger', label: 'مغایرت اجرایی و صورت‌وضعیت' }, { id: 'personnel', label: 'جوشکاران و عایق‌کاران' }, { id: 'mrs', label: 'لوله‌های ورودی (MRS)' }, { id: 'archive', label: 'بایگانی فرم‌های فنی' }, { id: 'delays', label: 'تأخیرات و کلیم' }] },
   { id: 'photos', label: 'عکس‌های کارگاه', icon: Camera, color: '#0891b2' },
   { id: 'gaps', label: 'کامل‌بودن و کسری', icon: AlertTriangle, color: '#ef4444' },
-  { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#64748b', subs: [{ id: 'roles', label: 'افراد، نقش‌ها و تنظیمات پایه' }, { id: 'rules', label: 'فهرست‌ها، مقادیر پیمان، تقویم و قواعد' }, { id: 'links', label: 'اتصال صورتجلسه‌ها به فهرست‌بها' }, { id: 'tpl', label: 'کتابخانهٔ قالب‌های فرم‌های فنی' }, { id: 'actions', label: 'اقدام‌های کارگاهی و تطبیق با فهرست‌بها' }, { id: 'timing', label: 'زمان ثبت گزارش' }] },
+  { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#64748b', subs: [{ id: 'roles', label: 'افراد، نقش‌ها و تنظیمات پایه' }, { id: 'rules', label: 'فهرست‌ها، مقادیر پیمان، تقویم و قواعد' }, { id: 'lib', label: 'مرجع فهرست‌بها' }, { id: 'links', label: 'اتصال صورتجلسه‌ها به فهرست‌بها' }, { id: 'tpl', label: 'کتابخانهٔ قالب‌های فرم‌های فنی' }, { id: 'actions', label: 'اقدام‌های کارگاهی و تطبیق با فهرست‌بها' }, { id: 'timing', label: 'زمان ثبت گزارش' }] },
 ]
 
 type P = { projectId: string; sub: string; onGo: (t: ExTab, s?: string) => void; /** DashboardPage: only its panels, the figures stand above them */ bare?: boolean }
 const L = <T extends Record<string, unknown>>(f: () => Promise<T>, k: keyof T) => lazy(() => f().then((m) => ({ default: m[k] as React.ComponentType<P> })))
 const Dashboard = L(() => import('./pages/DashboardPage'), 'DashboardPage')
 const Daily = L(() => import('./pages/DailyPage'), 'DailyPage')
+const PriceRows = L(() => import('./pricelib/PriceRowsPage'), 'PriceRowsPage')
 const Review = L(() => import('./pages/ReviewPage'), 'ReviewPage')
 const Progress = L(() => import('./pages/ProgressPage'), 'ProgressPage')
 const Outlook = L(() => import('./pages/outlook/OutlookRouter'), 'OutlookRouter')
@@ -126,7 +127,7 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
     switch (tab) {
       case 'station': return <Station {...p} />
       case 'dashboard': return <Dashboard {...p} />
-      case 'daily': return sub === 'designed' ? <Designed {...p} /> : sub === 'today' ? <Today {...p} /> : sub === 'line' ? <LineWork {...p} /> : <Daily {...p} />
+      case 'daily': return sub === 'designed' ? <Designed {...p} /> : sub === 'today' ? <Today {...p} /> : sub === 'line' ? <LineWork {...p} /> : sub === 'rows' ? <PriceRows {...p} /> : <Daily {...p} />
       case 'review': return <Review {...p} />
       case 'progress': return <Progress {...p} />
       case 'outlook': return <Outlook {...p} />
@@ -145,7 +146,7 @@ export function ExecutionApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
       <StorageErrorBanner />
       <Suspense fallback={<div className="im-skeleton" style={{ height: '54dvh' }} />}>
         <LineWork key={projectId} projectId={projectId!} shell={{ actions, scope: scopeSwitch, projectName: projects.find((p) => p.id === projectId)?.officialName ?? '',
-          sections: [{ id: 'daily:forms', label: 'بایگانی گزارشات روزانه', count: badge('daily') }, ...nav.filter((n) => n.id !== 'daily').map((n) => ({ id: n.id as string, label: n.label, count: badge(n.id) }))],
+          sections: [{ id: 'daily:rows', label: 'صورتجلسه از روی فهرست‌بها', count: 0 }, { id: 'daily:forms', label: 'بایگانی گزارشات روزانه', count: badge('daily') }, ...nav.filter((n) => n.id !== 'daily').map((n) => ({ id: n.id as string, label: n.label, count: badge(n.id) }))],
           onSection: (id) => { const [t, s] = id.split(':'); go(t as ExTab, s) } }} />
       </Suspense>
       {guide && <ExecutionGuide onClose={() => setGuide(false)} />}

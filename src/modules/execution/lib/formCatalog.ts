@@ -172,6 +172,9 @@ export const FORMS: FormDef[] = [
     header: [f('contractNo', 'Contract'), f('standard', 'Application Standard', 'text', { hint: 'API 1104 - 2021' }), weather],
     columns: [f('sec', 'Sec No'), f('jointFrom', 'Weld No. From'), f('jointTo', 'Weld No. To'), f('lengthM', 'Length (m)', 'num', { unit: 'm' }), f('kmFrom', 'Location (Km) از', 'km'), f('kmTo', 'Location (Km) تا', 'km'), f('rollNo', 'Roll (NO)', 'num'), f('tensileMd', 'استحکام کششی طولی MD (kN/m)', 'num', { unit: 'kN/m' }), f('tensileCd', 'استحکام کششی عرضی CD (kN/m)', 'num', { unit: 'kN/m' }), f('product', 'نوع / سازنده'), f('remark', 'Remark', 'text', { wide: true })],
     metrics: [{ key: 'length', label: 'نصب ژئوگرید', unit: 'm', op: 'sum', fields: ['lengthM'] }] },
+  { key: 'price_rows', title: 'صورتجلسهٔ ردیف‌های فهرست‌بها', en: 'Price-list rows', group: 'ground', kind: 'daily', sheet: '', signers: ['contractor', 'supervision'],
+    hint: 'برای کارهایی که در هیچ صورتجلسهٔ دیگری شمرده نمی‌شوند. مقدار تأییدشده مستقیم در پیشرفت و صورت‌وضعیت می‌آید.',
+    header: [], columns: [], metrics: [] },
   { key: 'pqr', title: 'برگه ثبت PQR', en: 'PQR record sheet', group: 'qc', kind: 'record', sheet: 'pqr / PQR', signers: ['consultant'], noLines: false,
     header: [f('process', 'فرایند جوشکاری', 'text', { req: true }), f('jointDesign', 'طرح اتصال (Joint design)'), f('wpqtNo', 'شماره WPQT'), f('wpsNo', 'شماره WPS'), f('polarity', 'پلاریته'), f('brand', 'مارک الکترود'), f('electrodeClass', 'کلاس الکترود (Root / Hot & Fill & Cap)', 'text', { wide: true }), f('welderNo', 'شماره جوشکار'), f('welderName', 'نام جوشکار'), f('position', 'وضعیت جوشکاری (Position)'), f('batchNo', 'شماره بچ'), f('preheat', 'پیش‌گرمایش حداقل (°C)', 'num'), f('preheatMethod', 'روش پیش‌گرمایش'), f('baseDia', 'قطر (in)', 'text'), f('baseThk', 'ضخامت (in)', 'num'), f('baseGrade', 'گرید فلز پایه'), f('heatNo', 'Heat No.'), f('qcName', 'نام QC / بازرس')],
     columns: [f('aws', 'کلاس AWS'), f('lenMm', 'طول الکترود (mm)', 'num'), f('dia', 'قطر الکترود (mm)', 'num'), f('elecNo', 'ELEC. NO'), f('interpass', 'دمای بین پاس (°C)', 'num'), f('polarity', 'پلاریته'), f('weldLenCm', 'طول جوش (cm)', 'num'), f('timeMin', 'زمان جوش (min)', 'num'), f('speed', 'سرعت پیشروی (cm/min)', 'num'), f('direction', 'جهت جوشکاری'), f('heatInput', 'حرارت ورودی (kJ/mm)', 'num'), f('volts', 'ولتاژ (V)', 'num'), f('amps', 'آمپر (A)', 'num')],
@@ -187,6 +190,8 @@ export const FORMS: FormDef[] = [
 ]
 
 export const FORM_BY_KEY: Record<string, FormDef> = Object.fromEntries(FORMS.map((x) => [x.key, x]))
+/** a minute whose lines are rows of the contract's price list (activity and quantity), not cells of a paper form */
+export const ROWS_FORM = 'price_rows'
 export const DAILY_FORMS = FORMS.filter((x) => x.kind === 'daily')
 
 /* ── the project's own form definitions (settings → technical form library) ─────────────────────────────────────── */

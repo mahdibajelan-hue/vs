@@ -4,7 +4,7 @@ import { FileDown, FileSpreadsheet, PenLine, Printer } from 'lucide-react'
 import { exportPaperPdf, exportReportXlsx, printPaper } from '../lib/paperExport'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 import { fmtD } from '../../finance/components/fn'
-import { SIGNER_LABEL_FA, STOPPAGE_CATEGORY_FA, addedFields, type FieldDef, type FormDef } from '../lib/formCatalog'
+import { ROWS_FORM, SIGNER_LABEL_FA, STOPPAGE_CATEGORY_FA, addedFields, type FieldDef, type FormDef } from '../lib/formCatalog'
 import type { MetricRow } from '../lib/forms'
 import { REPORT_STATUS_LABEL_FA, type Activity, type Report, type ReportLine, type ReportResource, type Stoppage } from '../types'
 import { fa } from './common'
@@ -216,7 +216,7 @@ function ReportPaperBody({ c }: { c: PaperCtx }) {
       )}
       <div className={`ex-paper-info${form ? '' : ' compact'}`}>{info.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
 
-      {!form ? (c.lines.length > 0 &&
+      {!form || form.key === ROWS_FORM ? (c.lines.length > 0 &&
         <table>
           <thead><tr><th>ردیف</th><th>ردیف فهرست‌بها</th><th>شرح فعالیت</th><th>واحد</th><th>محل / کیلومتر</th><th className="num">امروز</th><th className="num">تا روز قبل</th><th className="num">تجمعی جدید</th><th className="num">باقی‌مانده</th><th>وضعیت</th></tr></thead>
           <tbody>{c.lines.map((l, i) => { const a = l.activityId ? c.acts.get(l.activityId) : undefined; const prev = c.prev?.get(l.activityId ?? '') ?? 0; const base = a && c.baseOf ? c.baseOf(a) : 0

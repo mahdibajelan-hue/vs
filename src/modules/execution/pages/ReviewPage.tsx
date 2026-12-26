@@ -6,7 +6,7 @@ import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { DecInput } from '../../material/components/control/DecInput'
 import { useExecutionStore, type ReviewDecision } from '../store/useExecutionStore'
 import { useExecutionModel, type ExecutionModel } from '../lib/useExecutionModel'
-import { FORM_BY_KEY } from '../lib/formCatalog'
+import { FORM_BY_KEY, ROWS_FORM } from '../lib/formCatalog'
 import { cumulative } from '../lib/progress'
 import { cumulativeMetrics } from '../lib/forms'
 import { DataTable, KpiCard, fmtD, type Col } from '../../finance/components/fn'
@@ -42,7 +42,7 @@ export function ReviewPage({ projectId }: { projectId: string }) {
   const clean = useMemo(() => {
     const ok = new Set<string>()
     for (const r of rows) {
-      if (r.formKey !== 'work') continue
+      if (r.formKey !== 'work' && r.formKey !== ROWS_FORM) continue
       const ls = (m.linesByReport.get(r.id) ?? []).filter((l) => l.status === 'pending')
       if (!ls.length) continue
       const before = cumulative(m.workReports, m.workLines, { before: r.reportDate, excludeReportId: r.id, mode: 'approved' })
@@ -144,6 +144,8 @@ function ReviewPanel({ reportId, model: m, onClose }: { reportId: string; model:
   const epc = epcSettings(m.settings as unknown as Record<string, unknown>)
   const empOn = epc.employerStep !== 'off'
   const form = r.formKey === 'work' ? null : FORM_BY_KEY[r.formKey] ?? null
+  /** its lines are cells of a paper form; otherwise they are quantities of price-list rows */
+  const cellForm = form && form.key !== ROWS_FORM ? form : null
   const lines = m.linesByReport.get(reportId) ?? []
   // approved with the head of supervision's final signature: final for good (the server refuses any change, 062) — only an amendment (067) by the head reopens it
   const slots = useEpcStoreSig((x) => x.signSlots), sigs = useEpcStoreSig((x) => x.signatures)
@@ -190,7 +192,7 @@ function ReviewPanel({ reportId, model: m, onClose }: { reportId: string; model:
     if (!err) { setDraft({}); setMode('accept'); setMsg(fixedMsg(pendingFix.length, !!openAm)); void useEpcStoreSig.getState().loadSignatures(reportId); document.getElementById('ex-review-signs')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
     else setMsg(err)
   }
-  const canAmend = !finalSigned && ex.can(m.projectId, 'reopen') && !form && (r.status === 'approved' || r.status === 'partially_approved')
+  const canAmend = !finalSigned && ex.can(m.projectId, 'reopen') && !cellForm && (r.status === 'approved' || r.status === 'partially_approved')
   const amend = async (lineId: string, cur: number, max: number) => {
     const v = window.prompt(`مقدار تأییدشدهٔ جدید (۰ تا ${fa(max, 3)}):`, String(cur)); if (v == null) return
     const q = Number(v.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٬,]/g, ''))
@@ -206,7 +208,7 @@ function ReviewPanel({ reportId, model: m, onClose }: { reportId: string; model:
   const paperCtx = (): PaperCtx => ({ signatures: useEpcStoreSig.getState().signatures.filter((g) => g.reportId === reportId), projectName: project?.officialName ?? '', orgName, people: ex.people, report: r, form, lines, resources: m.resources.filter((x) => x.reportId === reportId), stoppages: m.stoppages.filter((x) => x.reportId === reportId), acts: m.actById, prev: before, baseOf: (a) => m.baseOf(a, r.reportDate), metrics: form ? cumulativeMetrics(form, r, lines, m.reports, m.lines) : undefined })
   // action fields are stored under generated keys: show the label the project gave them
   const fieldLabel = (actionKey: string, k: string) => actions.find((a) => a.projectId === m.projectId && a.key === actionKey)?.fields.find((f) => f.key === k)?.label ?? k
-  const detailText = (l: (typeof lines)[number]) => (form ? form.columns.slice(0, 5).map((c) => { const v = l.detail[c.key]; const o = c.options?.find((x) => x.value === String(v)); return v == null || v === '' ? '' : `${c.label}: ${o ? o.label : String(v)}` }).filter(Boolean).join(' · ') : '')
+  const detailText = (l: (typeof lines)[number]) => (cellForm ? cellForm.columns.slice(0, 5).map((c) => { const v = l.detail[c.key]; const o = c.options?.find((x) => x.value === String(v)); return v == null || v === '' ? '' : `${c.label}: ${o ? o.label : String(v)}` }).filter(Boolean).join(' · ') : '')
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="mt-filters no-print">
@@ -288,14 +290,14 @@ function ReviewPanel({ reportId, model: m, onClose }: { reportId: string; model:
         <div style={{ padding: '10px 14px' }}><b>ردیف‌ها — تصمیم ردیف‌به‌ردیف (اختیاری)</b> <span className="im-helper">بدون تصمیم ردیف‌به‌ردیف، امضای نهایی همهٔ ردیف‌های در انتظار را تأیید می‌کند.</span></div>
         <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}>
           <table className="ex-lines">
-            <thead><tr><th>#</th><th>{form ? 'ردیف' : 'فعالیت'}</th><th className="num">{form ? '' : 'کارکرد گزارش‌شده'}</th>{!form && <th>تجمعی تأییدشده تا قبل</th>}<th>وضعیت</th><th className="num">بررسی نظارت</th>{empOn && <th className="num">کارفرما</th>}{canReview && <th>تصمیم شما</th>}</tr></thead>
+            <thead><tr><th>#</th><th>{cellForm ? 'ردیف' : 'فعالیت'}</th><th className="num">{cellForm ? '' : 'کارکرد گزارش‌شده'}</th>{!cellForm && <th>تجمعی تأییدشده تا قبل</th>}<th>وضعیت</th><th className="num">بررسی نظارت</th>{empOn && <th className="num">کارفرما</th>}{canReview && <th>تصمیم شما</th>}</tr></thead>
             <tbody>{lines.map((l, i) => { const a = l.activityId ? m.actById.get(l.activityId) : undefined; const d = dec[l.id]; const prev = l.activityId ? before.get(l.activityId) ?? 0 : 0; const base = a ? m.baseOf(a, r.reportDate) : 0
               return (
                 <tr key={l.id}>
                   <td>{fa(i + 1)}</td>
                   <td style={{ minWidth: 220 }}>{a ? <><b>{a.title}</b><span className="sub fn-code">{a.itemNo}{l.location ? ` · ${l.location}` : ''}{l.kmFrom != null ? ` · km ${l.kmFrom}${l.kmTo != null ? `–${l.kmTo}` : ''}` : ''}</span></> : l.detail.actionKey ? <><b>{String(l.detail.actionTitle ?? l.detail.actionKey)}</b><span className="sub">اقدام کارگاهی{l.location ? ` · ${l.location}` : ''}{l.kmFrom != null ? ` · km ${l.kmFrom}${l.kmTo != null ? `–${l.kmTo}` : ''}` : ''}{Object.entries(l.detail).filter(([k, v]) => !k.startsWith('action') && String(v ?? '').trim()).map(([k, v]) => ` · ${fieldLabel(String(l.detail.actionKey), k)}: ${v}`).join('')}</span></> : <span>{detailText(l) || '—'}</span>}{l.note && <small className="sub">{l.note}</small>}</td>
-                  <td className="num">{form ? '' : <b>{fa(l.qty, 3)} {a?.unit ?? String(l.detail.actionUnit ?? '')}</b>}</td>
-                  {!form && <td><div className="ex-cum"><span>{fa(prev, 2)} {a?.unit}</span>{base > 0 && <span>مبنا: {fa(base, 2)} · باقی: {fa(Math.max(0, base - prev), 2)}</span>}</div></td>}
+                  <td className="num">{cellForm ? '' : <b>{fa(l.qty, 3)} {a?.unit ?? String(l.detail.actionUnit ?? '')}</b>}</td>
+                  {!cellForm && <td><div className="ex-cum"><span>{fa(prev, 2)} {a?.unit}</span>{base > 0 && <span>مبنا: {fa(base, 2)} · باقی: {fa(Math.max(0, base - prev), 2)}</span>}</div></td>}
                   <td><LineStatusChip status={l.status} />{l.status === 'approved' && l.approvedQty != null && l.approvedQty !== l.qty && <small className="ex-warn" style={{ display: 'block' }}>تأییدشده: {fa(l.approvedQty, 3)}</small>}{canAmend && l.status === 'approved' && <button className="im-btn im-btn-sm" style={{ marginInlineStart: 4 }} title="اصلاح مقدار تأییدشدهٔ همین ردیف، بدون بازگشایی کل گزارش" onClick={() => void amend(l.id, l.approvedQty ?? l.qty, l.qty)}>اصلاح ردیف</button>}{l.reviewNote && <small className="sub">{l.reviewNote}</small>}</td>
                   <td className="num">{l.status === 'approved' ? fa(l.approvedQty ?? l.qty, 3) : '—'}</td>
                   {empOn && <td className="num">{l.employerStatus ? fa(l.employerQty ?? 0, 3) : '—'}</td>}
@@ -307,7 +309,7 @@ function ReviewPanel({ reportId, model: m, onClose }: { reportId: string; model:
                         <button className={`im-btn im-btn-sm${d?.decision === 'rejected' ? ' im-btn-danger' : ''}`} onClick={() => set(l.id, { decision: 'rejected' }, l.qty)}><X size={12} /> رد</button>
                         {d && <button className="im-btn im-btn-sm" onClick={() => setDec((x) => { const y = { ...x }; delete y[l.id]; return y })}>لغو</button>}
                       </span>
-                      {d?.decision === 'approved' && !form && <span style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>مقدار تأییدی: <DecInput value={d.qty} onValue={(n) => set(l.id, { qty: Math.min(n, l.qty) }, l.qty)} label="مقدار تأییدی" className="fn-cell-input" /> از {fa(l.qty, 3)}</span>}
+                      {d?.decision === 'approved' && !cellForm && <span style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>مقدار تأییدی: <DecInput value={d.qty} onValue={(n) => set(l.id, { qty: Math.min(n, l.qty) }, l.qty)} label="مقدار تأییدی" className="fn-cell-input" /> از {fa(l.qty, 3)}</span>}
                       {d && (d.decision !== 'approved' || cut(l.id, d)) && <input placeholder={d.decision === 'approved' ? 'علت کاهش مقدار (الزامی)' : 'علت (الزامی)'} value={d.note} onChange={(e) => set(l.id, { note: e.target.value }, l.qty)} dir="auto" aria-label="علت" />}
                     </div>) : <span className="sub">—</span>}</td>}
                 </tr>) })}</tbody>
@@ -325,7 +327,7 @@ function ReviewPanel({ reportId, model: m, onClose }: { reportId: string; model:
           </div>
         </div>
       )}
-      {empOn && (!form || form.metrics.length > 0) && <EmployerPanel label={form ? (l) => form.columns.filter((c) => String(l.detail[c.key] ?? '').trim()).slice(0, 4).map((c) => String(l.detail[c.key])).join(' · ') || `ردیف ${l.lineNo}` : undefined} reportId={reportId} lines={lines} actById={m.actById} mode={epc.employerStep as 'advisory' | 'binding'} canDecide={isEmployerSide(m.projectId) && (r.status === 'approved' || r.status === 'partially_approved')} />}
+      {empOn && (!cellForm || cellForm.metrics.length > 0) && <EmployerPanel label={cellForm ? (l) => cellForm.columns.filter((c) => String(l.detail[c.key] ?? '').trim()).slice(0, 4).map((c) => String(l.detail[c.key])).join(' · ') || `ردیف ${l.lineNo}` : undefined} reportId={reportId} lines={lines} actById={m.actById} mode={epc.employerStep as 'advisory' | 'binding'} canDecide={isEmployerSide(m.projectId) && (r.status === 'approved' || r.status === 'partially_approved')} />}
       <VersionsCard reportId={reportId} actTitle={(id) => (id ? m.actById.get(id)?.title ?? '—' : '—')} people={ex.people} />
       <div className="im-card" style={{ padding: 14 }}><b><History size={14} style={{ verticalAlign: -2 }} /> سابقه</b><div className="ex-hist" style={{ marginTop: 8 }}>{hist.length === 0 ? <span className="im-helper">—</span> : hist.map((h) => <div key={h.id}><b>{h.action.startsWith('review:') ? `بررسی (${h.action.slice(7)})` : h.action === 'submit' ? 'ارسال' : h.action === 'reopen' ? 'بازگشایی' : h.action}</b><span>{ex.people.get(h.actor ?? '') ?? 'کاربر'}</span><small>{fmtD(h.at.slice(0, 10))} {new Date(h.at).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}</small>{h.note && <span>— {h.note}</span>}</div>)}</div></div>
       {paper && <PaperModal c={paperCtx()} onClose={() => setPaper(false)} />}

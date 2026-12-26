@@ -45,4 +45,9 @@ assert.deepEqual(c.rows.map((r) => r.starred), [false, true]); assert.ok(c.chapt
 const w = weightsByValue([1, 1, 1]); assert.equal(Math.round(w.reduce((x, y) => x + y, 0) * 100) / 100, 100)
 assert.deepEqual(weightsByValue([3, 1]), [75, 25]); assert.deepEqual(weightsByValue([0, 0]), [0, 0])
 assert.equal(chapterNumber('فصل بیست و یکم - برق'), '21'); assert.equal(chapterNumber('12- بتن'), '12'); assert.equal(chapterNumber('فصل دوم'), '2')
+{ // a published list: one number column, Persian figures typed as text
+  const b = parsePriceWorkbook([{ name: 'فهرست', rows: [['شماره ردیف', 'شرح ردیف', 'واحد', 'بهای واحد (ریال)'], ['فصل سوم - عملیات خاکی'], ['۰۳۰۱۰۵', 'کندن زمین', 'مترمکعب', '۷۰۹٬۵۰۰']] }], 'x.xlsx')
+  assert.deepEqual(b.items.map((i) => [i.itemNo, i.unitPrice, i.chapterNo]), [['030105', 709500, '3']])
+  assert.equal(parsePriceWorkbook([{ name: 'ف', rows: [['ردیف', 'شرح', 'واحد', 'بهای واحد'], ['030105', 'کندن زمین', 'مترمکعب', 5]] }], 'x.xlsx').items[0]?.itemNo, '030105')
+}
 console.log('priceBookImport ok')

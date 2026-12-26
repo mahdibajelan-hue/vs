@@ -25,8 +25,8 @@ export { parseNum } from '../../../lib/parseNum'
 export const fmtD = (iso: string | null | undefined): string => (iso ? faDigits(formatJalali(iso) || '') || '—' : '—')
 
 /** Text input for numbers that shows Persian digits and accepts any digit style; commits on blur. */
-export function NumInput({ value, onCommit, label, className = 'fn-cell-input', decimals = 2 }: { value: number; onCommit: (n: number) => void; label: string; className?: string; decimals?: number }) {
-  const shown = value ? value.toLocaleString('fa-IR', { maximumFractionDigits: decimals, useGrouping: false }) : ''
+export function NumInput({ value, onCommit, label, className = 'fn-cell-input', decimals = 2, grouped = false }: { value: number; onCommit: (n: number) => void; label: string; className?: string; decimals?: number; /** thousands separated, for money */ grouped?: boolean }) {
+  const shown = value ? value.toLocaleString('fa-IR', { maximumFractionDigits: decimals, useGrouping: grouped }) : ''
   return <input key={shown} className={className} inputMode="decimal" dir="ltr" defaultValue={shown} aria-label={label} onBlur={(e) => { const n = parseNum(e.target.value); if (n !== value) onCommit(n); else e.target.value = shown }} />
 }
 

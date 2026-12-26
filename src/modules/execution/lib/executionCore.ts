@@ -4,6 +4,7 @@ import { centralKey, overlayDetail } from './weldCentral'
 import { resolveLines } from './workActions'
 import { formWorkRows } from './formProgress'
 import { countedReports } from './formLinks'
+import { ROWS_FORM } from './formCatalog'
 import { physicalProgress, plannedOverall } from './progress'
 import { DEFAULT_EX_SETTINGS, type ReportLine } from '../types'
 import { todayTehran } from '../../../lib/today'
@@ -43,7 +44,8 @@ export function executionCore(st: ExState, epc: EpcState, projectId: string, tod
   const res = resolveLines(lines, epc.actionRules.filter((r) => r.projectId === pid), epc.workActions.filter((a) => a.projectId === pid), centralOf)
   lines = res.lines
   // executed quantities live in the site minutes: their counters, mapped to price-list activities, count as work-report rows
-  const counted = countedReports(reports)
+  // a minute of price-list rows carries quantities as a work row does; the site-status report of the day stays another thing
+  const counted = countedReports(reports).map((r) => (r.formKey === ROWS_FORM ? { ...r, formKey: 'work' } : r))
   const fw = formWorkRows(counted, lines, (st.maps ?? []).filter((x) => x.projectId === pid))
   const base = { activities, baselines, blines, reports: fw.reports.length ? [...counted, ...fw.reports] : counted, lines: fw.lines.length ? [...lines, ...fw.lines] : lines }
   const groupWeights = settings.groupWeights

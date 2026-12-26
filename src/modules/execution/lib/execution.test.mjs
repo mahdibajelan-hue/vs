@@ -63,7 +63,7 @@ const cm = cumulativeMetrics(str, curR, [sl('9', 's1', 0.406, 12)], [prevR, curR
 const j = cm.find((r) => r.metric.key === 'joints' && r.group === '0.406'); assert.deepEqual([j.today, j.prior, j.total], [1, 2, 3])
 const rtm = computeMetrics(FORM_BY_KEY.rt_report, [{ detail: { result: 'acc' } }, { detail: { result: 'rep' } }, { detail: { result: 'acc' } }])
 assert.equal(rtm.find((r) => r.metric.key === 'accepted').value, 2); assert.equal(rtm.find((r) => r.metric.key === 'repair').value, 1)
-assert.ok(FORMS.length >= 20 && FORMS.every((f) => f.key && f.title && f.sheet))
+assert.ok(FORMS.length >= 20 && FORMS.every((f) => f.key && f.title && (f.sheet || f.key === 'price_rows'))) // the price-list minute has no paper form of its own
 
 // ── missing fields
 assert.ok(missingForReport({ formKey: 'work', front: '', contractorOrgId: null, data: {} }, [], null).includes('جبهه کاری'))
