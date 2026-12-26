@@ -19,7 +19,7 @@ export interface TableSaved { id: string; name: string; more: string; box: { x: 
 export interface TableMark { id: string; label: string; calib: boolean; a: P; b: P }
 export interface TableWeld { label: string; facts: string[]; odMm: number; passes: RingPass[]; /** other films of the girth */ covered: { fromMm: number; toMm: number; here?: boolean }[] }
 export interface TableItem extends Found { id: string; done?: 'kept' | 'dropped' }
-type Tool = 'hand' | 'loupe' | 'ruler' | 'caliper' | 'protractor' | 'square' | 'profile' | 'iqi' | 'mark' | 'calib'
+export type Tool = 'hand' | 'loupe' | 'ruler' | 'caliper' | 'protractor' | 'square' | 'profile' | 'iqi' | 'mark' | 'calib'
 type P = { x: number; y: number }
 
 const fa = (v: number, d = 0) => v.toLocaleString('fa-IR', { maximumFractionDigits: d })
@@ -46,12 +46,13 @@ const ease = (t: number) => 1 - (1 - t) ** 3
  * is: pulled, let go, stopped by hand. The pipe beside it turns with it. The instruments lie on the film itself and read
  * millimetres from its own lead ruler.
  */
-export function LightTable({ film, second, canCompare, onCompare, secondName, weld, items, saved = [], marks = [], films, onFilm, status, onClose, onKeep, onDrop, onDraw, onCalib, onSaveLine, keepOff, panel, onPanelClose, alert, onNoLight, note }: {
+export function LightTable({ film, second, canCompare, onCompare, secondName, weld, items, saved = [], marks = [], films, onFilm, status, onClose, onKeep, onDrop, onDraw, onCalib, onSaveLine, keepOff, panel, onPanelClose, alert, onNoLight, note, focus, ask, onPick, tall }: {
   film: TableFilm; /** the same stretch of the girth in another round, laid on this film's points */ second?: TableFilm['image'] | null; /** there is one, it is fetched when asked for */ canCompare?: boolean; onCompare?: () => void; secondName?: [string, string]
   weld: TableWeld; items: TableItem[]; /** flaws already recorded on the film */ saved?: TableSaved[]; marks?: TableMark[]; films?: { id: string; label: string; on: boolean }[]; onFilm?: (id: string) => void
   /** the engine at work, 0…1; null when it is not */ status: number | null
   onClose?: () => void; /** `mm`: the interpreter's own length, taken with the caliper */ onKeep?: (i: TableItem, mm?: number) => void; onDrop?: (i: TableItem) => void; onDraw?: (b: { x: number; y: number; w: number; h: number }) => void; onCalib?: (a: P, b: P) => void; onSaveLine?: (a: P, b: P) => void
   /** why nothing can be recorded just now */ keepOff?: string; /** a form in place of the finds */ panel?: ReactNode; onPanelClose?: () => void; alert?: ReactNode; /** the browser has no graphics card for it */ onNoLight?: () => void; note?: ReactNode
+  /** go and look there; a new `n` asks again */ focus?: { x: number; y: number; w: number; h: number; n: number } | null; /** take this instrument */ ask?: { tool: Tool; n: number } | null; /** a find was clicked on the film */ onPick?: (i: TableItem) => void; /** the form needs more room */ tall?: boolean
 }) {
   const root = useRef<HTMLDivElement>(null), bed = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), cv2 = useRef<HTMLCanvasElement>(null), g = useRef<SVGGElement>(null), rule = useRef<HTMLDivElement>(null), over = useRef<HTMLDivElement>(null), ringAt = useRef<((from: number, to: number) => void) | null>(null), rolls = useRef<(HTMLElement | null)[]>([]), clockText = useRef<HTMLElement>(null), cmText = useRef<HTMLElement>(null)
   const opened = useRef<unknown>(null)
@@ -73,6 +74,9 @@ export function LightTable({ film, second, canCompare, onCompare, secondName, we
   const showItem = useCallback((i: TableItem | null) => { setSel(i?.id ?? null); if (i) { const s = Math.min(1.6, Math.max(fit() * 1.5, (size.w * 0.16) / Math.max(i.w, 20 * ppm * 0.4))); goTo(i.x + i.w / 2, s <= fit() * 1.02 ? film.h / 2 : i.y + i.h / 2, s, 760) } }, [fit, goTo, size.w, ppm, film.h])
 
   const showSaved = useCallback((i: TableSaved) => { setSel(i.id); const b = i.box; if (b) goTo(b.x + b.w / 2, b.y + b.h / 2, Math.min(1.6, Math.max(fit() * 1.5, (size.w * 0.16) / Math.max(b.w, 8 * ppm))), 760) }, [fit, goTo, size.w, ppm])
+
+  useEffect(() => { if (focus && size.w) { setSel(null); goTo(focus.x + focus.w / 2, focus.y + focus.h / 2, Math.min(1.6, Math.max(fit() * 1.5, (size.w * 0.16) / Math.max(focus.w, 8 * ppm))), 760) } }, [focus?.n]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ask) setTool(ask.tool) }, [ask?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { const e = bed.current; if (!e) return; const r = new ResizeObserver(() => setSize({ w: e.clientWidth, h: e.clientHeight })); r.observe(e); return () => r.disconnect() }, [])
   useEffect(() => { if (!cv.current) return; let r: Renderer | null = null; try { r = makeRenderer(cv.current, film.image, film) } catch { r = null } gl.current = r; setReady(!!r); if (!r) onNoLight?.(); return () => { r?.free(); gl.current = null } }, [film.image]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -125,7 +129,7 @@ export function LightTable({ film, second, canCompare, onCompare, secondName, we
   const pull = useRef<{ x: number; y: number; t: number; vx: number } | null>(null)
   const down = (e: PE<HTMLDivElement>) => {
     if (e.button === 2) return; e.currentTarget.setPointerCapture(e.pointerId); const p = at(e); v.current.to = null
-    if (tool === 'hand' || tool === 'loupe' || e.button === 1) { v.current.vx = 0; pull.current = { x: e.clientX, y: e.clientY, t: performance.now(), vx: 0 } }
+    if (tool === 'hand' || tool === 'loupe' || e.button === 1) { v.current.vx = 0; pull.current = { x: e.clientX, y: e.clientY, t: performance.now(), vx: 0 }; press.current = { x: e.clientX, y: e.clientY, p } }
     else if (tool === 'square') { setDrag(null); setKept([{ tool, a: p, b: p }]) } else { setKept([]); setDrag({ a: p, b: p }) }
   }
   const move = (e: PE<HTMLDivElement>) => {
@@ -135,8 +139,12 @@ export function LightTable({ film, second, canCompare, onCompare, secondName, we
     else if (drag) setDrag({ a: drag.a, b: p })
     else if (tool === 'square' && e.buttons) setKept([{ tool, a: p, b: p }])
   }
+  const press = useRef<{ x: number; y: number; p: P } | null>(null)
   const upp = () => {
-    if (pull.current) { const u = pull.current; pull.current = null; if (tool === 'hand' && performance.now() - u.t < 120 && !reduced()) v.current.vx = Math.max(-14, Math.min(14, u.vx)); return }
+    if (pull.current) { const u = pull.current, b = press.current; pull.current = null
+      // a click, not a pull: the find under it
+      if (b && Math.hypot(u.x - b.x, u.y - b.y) < 4) { const m = 1.2 * ppm, hit = open.filter((i) => b.p.x > i.x - m && b.p.x < i.x + i.w + m && b.p.y > i.y - m && b.p.y < i.y + i.h + m).sort((x, y) => x.w * x.h - y.w * y.h)[0]; if (hit) { if (onPick) onPick(hit); else showItem(hit) } return }
+      if (tool === 'hand' && performance.now() - u.t < 120 && !reduced()) v.current.vx = Math.max(-14, Math.min(14, u.vx)); return }
     if (!drag) return
     const d = drag; setDrag(null); if (Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) * v.current.s < 6) return
     if (tool === 'mark') { onDraw?.({ x: Math.min(d.a.x, d.b.x), y: Math.min(d.a.y, d.b.y), w: Math.abs(d.b.x - d.a.x), h: Math.abs(d.b.y - d.a.y) }); setKept([{ tool, ...d }]) } else if (tool === 'calib') { onCalib?.(d.a, d.b); setKept([{ tool, ...d }]) } else setKept([{ tool, ...(tool === 'caliper' ? bite(d, patch, ppm) : d) }])
@@ -203,7 +211,7 @@ export function LightTable({ film, second, canCompare, onCompare, secondName, we
         <Overview film={film} />{saved.map((i) => i.box && <button key={i.id} type="button" className={`is-done ${i.id === sel ? 'is-on' : ''}`} style={{ left: `${((i.box.x + i.box.w / 2) / film.w) * 100}%` }} onPointerDown={(e) => e.stopPropagation()} onClick={() => showSaved(i)} aria-label={i.name} />)}{open.map((i) => <button key={i.id} type="button" className={`${i.id === sel ? 'is-on' : ''} ${i.done ? 'is-done' : ''} ${i.stray ? 'is-stray' : ''}`} style={{ left: `${((i.x + i.w / 2) / film.w) * 100}%` }} onPointerDown={(e) => e.stopPropagation()} onClick={() => showItem(i)} aria-label={nameOf(i.code)} />)}{status != null && <i className="lt-read-to" style={{ width: `${status * 100}%` }} />}<div className="lt-window" ref={over} />
       </div>
 
-      <section className={`lt-foot ${panel ? 'has-panel' : ''}`}>
+      <section className={`lt-foot ${panel ? 'has-panel' : ''} ${tall ? 'is-tall' : ''}`}>
         <Ring odMm={weld.odMm} covered={weld.covered} passes={weld.passes} placed={placed} spots={!placed ? [] : [...saved.flatMap((i) => (i.box ? [{ id: i.id, deg: ((start + (i.box.x + i.box.w / 2) / ppm) / circ) * 360, on: i.id === sel, stray: false, done: true }] : [])), ...open.map((i) => ({ id: i.id, deg: ((start + (i.x + i.w / 2) / ppm) / circ) * 360, on: i.id === sel, stray: i.stray, done: !!i.done }))]} bind={(f) => { ringAt.current = f }} onPick={(deg) => { const mm = ((deg / 360) * circ - start + circ * 2) % circ; if (placed && mm <= lenMm) goTo(mm * ppm) }} onSpot={(id) => { const k = saved.find((i) => i.id === id); if (k) showSaved(k); else showItem(open.find((i) => i.id === id) ?? null) }} />
         {panel ? <div className="lt-panel">{panel}</div> : <><div className="lt-finds">
           <header><Icons.engine /><b>{status != null ? `در حال خواندن فیلم، ${fa(status * 100)}٪` : open.length ? `${fa(open.filter((i) => !i.stray).length)} جای مشکوک${open.some((i) => i.stray) ? ` و ${fa(open.filter((i) => i.stray).length)} خراش` : ''}` : onKeep ? 'جای مشکوکی دیده نشد' : saved.length ? 'عیب‌های ثبت‌شده' : 'عیبی ثبت نشده است'}</b>{list.length > 1 && <span><button type="button" onClick={() => jump(-1)} aria-label="مورد قبل"><ChevronRight size={16} /></button><button type="button" onClick={() => jump(1)} aria-label="مورد بعد"><ChevronLeft size={16} /></button></span>}</header>

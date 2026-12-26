@@ -18,7 +18,7 @@ export function Ring({ placed = true, odMm, covered, passes, spots, bind, onPick
         {Array.from({ length: 12 }, (_, i) => { const [x, y] = pol(127, i * 30); return <text key={i} x={x} y={y + 3.6} className="h">{(i || 12).toLocaleString('fa-IR')}</text> })}
         {spots.map((s) => { const [x, y] = pol(111, s.deg); return <circle key={s.id} cx={x} cy={y} r={s.on ? 6.5 : 4.4} className={`s ${s.on ? 'is-on' : ''} ${s.stray ? 'is-stray' : ''} ${s.done ? 'is-done' : ''}`} onClick={(e) => { e.stopPropagation(); onSpot(s.id) }} /> })}
         <g ref={hand} style={{ display: placed ? undefined : 'none' }}><path d="M130 72V36" className="hd" /></g>
-        {placed ? <text x="130" y="122" className="k">مهر این‌جا</text> : <><text x="130" y="126" className="k">جای فیلم روی لوله</text><text x="130" y="144" className="k">ثبت نشده است</text></>}<text ref={who} x="130" y="146" className="w" />
+        {placed ? passes.length > 0 && <text x="130" y="122" className="k">مهر این‌جا</text> : <><text x="130" y="126" className="k">جای فیلم روی لوله</text><text x="130" y="144" className="k">ثبت نشده است</text></>}<text ref={who} x="130" y="146" className="w" />
       </svg>
       <figcaption>{passes.map((p, i) => <span key={p.key}><i style={{ background: TONE[i] }} />{p.name}</span>)}</figcaption>
     </figure>

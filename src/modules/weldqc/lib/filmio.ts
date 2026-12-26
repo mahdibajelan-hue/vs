@@ -10,7 +10,7 @@ import { clahe, gaussian5, type Gray } from './detect'
  *   metrics  contrast, dynamic range, edge sharpness and noise → a first «good / fair / poor» read of image quality
  */
 
-export interface Wide { w: number; h: number; d: Uint16Array | Uint8Array; bits: 8 | 16 }
+export interface Wide { w: number; h: number; d: Uint16Array | Uint8Array; bits: 8 | 16; /** written in the file by the scanner */ dpi?: number | null }
 export interface Enhance { denoise: boolean; clahe: boolean; sharpen: number }
 export interface Metrics { contrast: number; range: number; sharpness: number; noise: number; verdict: 'good' | 'fair' | 'poor'; notes: string[] }
 
@@ -26,19 +26,19 @@ export async function decodeTiff(buf: ArrayBuffer): Promise<Wide> {
   UTIF.decodeImage(buf, ifd)
   const w = ifd.width, h = ifd.height
   const t = ifd as unknown as Record<string, number[] | undefined>
-  const bps = t.t258?.[0] ?? 8, spp = t.t277?.[0] ?? 1, photo = t.t262?.[0] ?? 1
+  const bps = t.t258?.[0] ?? 8, spp = t.t277?.[0] ?? 1, photo = t.t262?.[0] ?? 1, res = Number(t.t282?.[0] ?? 0), dpi = res > 0 && t.t296?.[0] !== 1 ? Math.round(res * (t.t296?.[0] === 3 ? 2.54 : 1)) : null
   if (bps === 16 && spp === 1) {
     const raw = ifd.data as Uint8Array
     const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
     const out = new Uint16Array(w * h)
     for (let i = 0; i < out.length; i++) out[i] = dv.getUint16(i * 2, true) // UTIF hands 16-bit samples back little-endian whatever the file's byte order
     if (photo === 0) for (let i = 0; i < out.length; i++) out[i] = 65535 - out[i]
-    return { w, h, d: out, bits: 16 }
+    return { w, h, d: out, bits: 16, dpi }
   }
   const rgba = UTIF.toRGBA8(ifd)
   const out = new Uint8Array(w * h)
   for (let i = 0, j = 0; i < out.length; i++, j += 4) out[i] = (rgba[j] * 299 + rgba[j + 1] * 587 + rgba[j + 2] * 114) / 1000
-  return { w, h, d: out, bits: 8 }
+  return { w, h, d: out, bits: 8, dpi }
 }
 
 /** percentile window → 8-bit (applied to 8-bit images too: a faint scan gains contrast) */

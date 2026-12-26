@@ -198,3 +198,4 @@ supabase/usermgmt/015_org_positions.sql
 supabase/usermgmt/016_person_access_page.sql
 supabase/execution/096_price_library.sql
 supabase/weldqc/010_lines_in_one_read.sql
+supabase/weldqc/011_training.sql

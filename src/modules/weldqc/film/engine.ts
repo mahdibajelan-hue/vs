@@ -20,7 +20,7 @@ export interface Measure {
   /** how far it stands out of the grain, in standard deviations */ z: number; /** share of density lost against its surroundings */ dark: number
   lenMm: number; widMm: number; /** against the weld: 0 along … 90 across */ angle: number; /** 0 upper edge … 1 lower edge of the bead */ pos: number; elong: number; fill: number; /** how much a line wanders from straight, mm */ bend: number; through: 0 | 1
 }
-export interface Found { x: number; y: number; w: number; h: number; code: Guess; also: Guess[]; why: string; confidence: number; /** probably not in the weld: a scratch, a scan line */ stray: boolean; lengthPx: number; widthPx: number; m: Measure; /** a line's own course in film pixels (for the caliper and the drawing) */ axis: [number, number, number, number] }
+export interface Found { x: number; y: number; w: number; h: number; code: Guess; also: Guess[]; why: string; confidence: number; /** probably not in the weld: a scratch, a scan line */ stray: boolean; /** strong enough to be shown without a trained network */ usual: boolean; lengthPx: number; widthPx: number; m: Measure; /** a line's own course in film pixels (for the caliper and the drawing) */ axis: [number, number, number, number] }
 export interface Result { version: string; bead: Bead | null; ruler: Ruler | null; pxPerMm: number; scaleFrom: 'given' | 'ruler' | 'bead'; items: Found[]; ms: number }
 
 interface Strip { w: number; h: number; d: Float32Array; /** film row of strip row 0 at each column */ y0: Float32Array; k: number; margin: number; bead: number }
@@ -180,7 +180,7 @@ export function search(g: Gray, plan: Plan, piece: number, eager = 1.2): Found[]
     const c = nameIt(m, stray), yAt = (x: number) => st.y0[Math.max(0, Math.min(w - 1, Math.round(x)))], top = Math.min(yAt(r.x0), yAt(r.x1)) + r.y0 * k, bot = Math.max(yAt(r.x0), yAt(r.x1)) + (r.y1 + 1) * k
     const ax = (sg: number): [number, number] => { const x = s.cx + (sg * u * s.len) / 2, y = s.cy + (sg * v * s.len) / 2; return [X0 + (x + 0.5) * k, yAt(x) + (y + 0.5) * k] }, A = ax(-1), Z = ax(1)
     const f = { x: X0 + r.x0 * k, y: top, w: (r.x1 - r.x0 + 1) * k, h: bot - top }
-    items.push({ ...(bead.turned ? { x: f.y, y: f.x, w: f.h, h: f.w } : f), ...c, confidence: round(Math.min(0.97, 1 / (1 + Math.exp(-(r.peak - (r.kind.line ? hiL : hiS) - 1.2) / 1.6)) * (stray ? 0.35 : 1)), 2), stray, lengthPx: lenMm * ppm, widthPx: widMm * ppm, m, axis: bead.turned ? [A[1], A[0], Z[1], Z[0]] : [A[0], A[1], Z[0], Z[1]] })
+    items.push({ ...(bead.turned ? { x: f.y, y: f.x, w: f.h, h: f.w } : f), ...c, confidence: round(Math.min(0.97, 1 / (1 + Math.exp(-(r.peak - (r.kind.line ? 4.48 : 3.48) - 1.2) / 1.6)) * (stray ? 0.35 : 1)), 2), stray, usual: r.peak >= (r.kind.line ? 4.48 : 3.48), lengthPx: lenMm * ppm, widthPx: widMm * ppm, m, axis: bead.turned ? [A[1], A[0], Z[1], Z[0]] : [A[0], A[1], Z[0], Z[1]] })
   }
   return items
 }

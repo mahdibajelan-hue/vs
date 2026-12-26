@@ -14,6 +14,7 @@ import { codeOf, fa } from '../lib/useQc'
 import { loadFilm, pixelsOf, useFilmWork, type Cand, type Geo } from '../lib/filmWork'
 import { LightTable, clockFa, type TableFilm, type TableItem, type TableMark, type TableSaved } from '../table/LightTable'
 import { DefectForm } from './DefectForm'
+import { FilmLetters } from './FilmLetters'
 
 type Box = { x: number; y: number; w: number; h: number }
 /** a film scanned upright lies on the table turned; places go there and back by changing x and y */
@@ -90,8 +91,9 @@ export function FilmTable({ filmId, weld, readOnly, onClose, onFilm, onNoLight }
     </form> : null
 
   const note = <div className="lt-note">
+    {img && <FilmLetters film={film} img={img} ppm={eff} weld={weld} od={od} thk={row?.thk ?? null} canWrite={canWrite} start={!w.aiBusy} />}
     {canWrite && <p>{plan ? 'موتور داخلی جاهایی را نشان می‌دهد که از بافت همان تکهٔ فیلم تیره‌ترند. تشخیص قطعی نیست و هر مورد را باید خودتان بررسی کنید. فیلم به بیرون فرستاده نمی‌شود.' : 'نوار جوش روی این فیلم پیدا نشد؛ ابزارها کار می‌کنند و عیب را با «کادر عیب» ثبت کنید.'}{aiNote?.hidden ? ` ${fa(aiNote.hidden)} مورد که قبلاً دربارهٔ آن تصمیم گرفته‌اید دوباره نشان داده نشد.` : ''}</p>}
-    {canWrite && aiNote && <p className="is-dim">{aiNote.learned ? `رتبه‌بندی با یادگیری از ${fa(aiNote.decisions)} تصمیم قبلی مفسران${aiNote.cv != null ? ` (هم‌خوانی با تصمیم‌های دیده‌نشده ${fa(aiNote.cv * 100)}٪)` : ''}.` : `یادگیری هنوز فعال نیست: ${fa(aiNote.decisions)} تصمیم ثبت شده؛ با ${fa(MIN_REAL)} تصمیم (تأیید و رد) رتبه‌بندی از تصمیم‌های شما یاد می‌گیرد.`}</p>}
+    {canWrite && aiNote && <p className="is-dim">{aiNote.net ? 'شبکهٔ تشخیص خودمان در این خواندن نقش داشته است.' : aiNote.learned ? `رتبه‌بندی با یادگیری از ${fa(aiNote.decisions)} تصمیم قبلی مفسران${aiNote.cv != null ? ` (هم‌خوانی با تصمیم‌های دیده‌نشده ${fa(aiNote.cv * 100)}٪)` : ''}.` : `یادگیری هنوز فعال نیست: ${fa(aiNote.decisions)} تصمیم ثبت شده؛ با ${fa(MIN_REAL)} تصمیم (تأیید و رد) رتبه‌بندی از تصمیم‌های شما یاد می‌گیرد.`}</p>}
     {start == null && <p className="is-dim">شروع این فیلم روی لوله ثبت نشده است؛ با واردکردن آن در فهرست فیلم‌ها، ساعت هر عیب خودکار خوانده می‌شود.</p>}
     {w.marks.length > 0 && <ul>{w.marks.map((m) => <li key={m.id}><i data-calib={m.kind === 'calib' || undefined} />{m.label.replace(/\bmm\b/, 'میلی‌متر')}{canWrite && <button type="button" aria-label={`حذف نشانهٔ ${m.label}`} onClick={() => w.dropMark(m.id)}><Trash2 size={14} aria-hidden /></button>}</li>)}</ul>}
     {canWrite && !w.aiBusy && <button type="button" className="again" onClick={() => w.read()}><RotateCcw size={14} aria-hidden /> خواندن دوبارهٔ فیلم</button>}

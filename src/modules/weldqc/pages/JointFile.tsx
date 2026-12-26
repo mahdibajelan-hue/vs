@@ -276,6 +276,7 @@ function FilmList({ films, defects, onOpen, canQuality }: { films: repo.Film[]; 
           <span className="wq-q">{QUALITY_FA[f.quality]}{f.qualityName ? ` · ${f.qualityName}` : ''}</span>
           {f.metrics?.verdict && <small className={`wq-q-${f.metrics.verdict}`}>کیفیت تصویر (خودکار): {f.metrics.verdict === 'good' ? 'خوب' : f.metrics.verdict === 'fair' ? 'متوسط' : 'ضعیف'}</small>}
           <small>{fa(defects.filter((d) => d.filmId === f.id).length)} ناپیوستگی · {f.pxPerMm ? 'کالیبره' : 'کالیبره نشده'}</small>
+          {f.path && f.path !== f.displayPath && <button type="button" className="ps-link" onClick={() => void useWqStore.getState().run('فایل اصلی دریافت شد', () => repo.downloadOriginal(f.path, f.fileName))}>دریافت فایل اصلی</button>}
           {canQuality && <FilmQuality film={f} />}
         </div>
       </li>

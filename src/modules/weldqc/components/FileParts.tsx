@@ -11,6 +11,7 @@ import { codeOf, fa, faDate, useQc } from '../lib/useQc'
 import { writeRtResult } from '../lib/rtMinute'
 import { FilmConvert, type Converted } from './FilmConvert'
 import { densityIssue } from '../lib/coverage'
+import { dpi, SCAN, um } from '../film/scan'
 import { circOf, clockOfMm, defaultFilmCount, mmOfClock, plan, repairZone } from '../lib/filmplan'
 
 export const QUALITY_FA: Record<repo.Film['quality'], string> = { pending: 'در انتظار بررسی کیفیت', accepted: 'کیفیت تأیید شد', retake: 'ریتیک — تکرار به درخواست کارفرما', reshoot: 'ریشوت — تکرار به هزینهٔ پیمانکار RT' }
@@ -64,7 +65,7 @@ export function FilmUpload({ weldId, round, films, odMm, filmCount, zone }: { we
   const slots = odMm ? plan(odMm, Math.max(1, n)) : []
   const nextSeq = () => { const used = new Set(films.filter((f) => f.quality !== 'retake' && f.quality !== 'reshoot').map((f) => f.seq)); return slots.find((x) => !used.has(x.seq))?.seq ?? 1 }
   const zoneSpan = zone && circ ? { start: Math.round(mmOfClock(zone.from, circ)), len: Math.round(((mmOfClock(zone.to, circ) - mmOfClock(zone.from, circ) + circ) % circ) || circ) } : null
-  const [files, setFiles] = useState<File[]>([]), [iqi, setIqi] = useState(''), [density, setDensity] = useState(''), [conv, setConv] = useState(false)
+  const [files, setFiles] = useState<File[]>([]), [iqi, setIqi] = useState(''), [density, setDensity] = useState(''), [conv, setConv] = useState(false), [share, setShare] = useState(0)
   const [seq, setSeq] = useState(() => (round === 0 ? nextSeq() : 1)), [shot, setShot] = useState('')
   const slot = slots.find((x) => x.seq === seq)
   const [start, setStart] = useState<string>(''), [len, setLen] = useState<string>('')
@@ -80,8 +81,8 @@ export function FilmUpload({ weldId, round, films, odMm, filmCount, zone }: { we
         const seg = circ && sMm != null && lMm ? `${fa(clockOfMm(sMm, circ), 1)}–${fa(clockOfMm(sMm + lMm, circ) || 12, 1)}` : `${q}`
         const attempt = films.filter((x) => x.seq === q).length + 1
         const display = await repo.uploadFile(st.projectId!, weldId, c.display, c.displayName)
-        const original = await repo.uploadFile(st.projectId!, weldId, c.original, c.original.name)
-        await repo.addFilm({ project_id: st.projectId!, weld_id: weldId, round, exam_type: round === 0 ? 'RT' : 'RS', attempt, segment: seg, seq: q, start_mm: sMm, len_mm: lMm, shot_at: shot || null, path: original, display_path: display, orig_mime: c.original.type || (c.keepOriginal ? 'image/tiff' : ''), file_name: c.original.name, mime: 'image/webp', width: c.width, height: c.height, iqi, density, uploaded_name: st.me(), metrics: c.metrics })
+        const original = c.keepOriginal ? await repo.uploadOriginal(st.projectId!, weldId, c.original, setShare) : display
+        await repo.addFilm({ project_id: st.projectId!, weld_id: weldId, round, exam_type: round === 0 ? 'RT' : 'RS', attempt, segment: seg, seq: q, start_mm: sMm, len_mm: lMm, shot_at: shot || null, path: original, display_path: display, orig_mime: c.original.type || (c.keepOriginal ? 'image/tiff' : ''), file_name: c.original.name, mime: 'image/webp', width: c.width, height: c.height, iqi, density, uploaded_name: st.me(), metrics: { ...c.metrics, scan: c.scan }, letters: c.letters, ...(c.pxPerMm ? { px_per_mm: c.pxPerMm } : {}) })
       }
     })
     setConv(false); if (ok) { setFiles([]); setStart(''); setLen(''); if (round === 0) setSeq((x) => Math.min(n, x + out.length)) }
@@ -95,7 +96,7 @@ export function FilmUpload({ weldId, round, films, odMm, filmCount, zone }: { we
           {!odMm && <p className="ps-hint is-warn">قطر لوله ثبت نشده؛ جای فیلم روی محیط و ساعت عیوب قابل محاسبه نیست.</p>}
         </div>
       ) : <p className="ps-meta">{zone ? `پس از تعمیر فقط ناحیهٔ تعمیرشده دوباره رادیوگرافی می‌شود: ساعت ${fa(zone.from, 1)} تا ${fa(zone.to, 1)}${zoneSpan ? ` (${fa(zoneSpan.len)} mm)` : ''}.` : 'ناحیهٔ تعمیر با موقعیت ساعتی ثبت نشده است؛ نقطهٔ شروع و طول فیلم را خودتان وارد کنید.'}</p>}
-      <label className="wq-drop"><Upload size={18} aria-hidden /><span>{files.length ? files.map((f) => f.name).join('، ') : 'فیلم اسکن‌شده یا دیجیتال: TIFF (۸ یا ۱۶ بیتی)، JPG، PNG، WebP — چند فایل هم‌زمان، شماره‌های بعدی را می‌گیرند'}</span>
+      <label className="wq-drop"><Upload size={18} aria-hidden /><span>{files.length ? files.map((f) => f.name).join('، ') : 'فیلم اسکن‌شده یا دیجیتال: TIFF (۸ یا ۱۶ بیتی)، JPG، PNG، WebP — چند فایل هم‌زمان، شماره‌های بعدی را می‌گیرند'}</span><small>TIFF خاکستری ۱۶ بیتی، {fa(um(SCAN.good))} میکرون ({fa(dpi(SCAN.good))} dpi)، تا {fa(SCAN.maxFileMb)} مگابایت</small>
         <input type="file" accept=".tif,.tiff,image/tiff,image/png,image/jpeg,image/webp" multiple onChange={(e) => setFiles([...(e.target.files ?? [])])} /></label>
       <div className="wq-form is-row">
         <label><span>شروع فیلم (mm از ساعت ۱۲)</span><input inputMode="numeric" value={start !== '' ? start : startMm ?? ''} onChange={(e) => setStart(e.target.value)} /></label>
@@ -106,7 +107,7 @@ export function FilmUpload({ weldId, round, films, odMm, filmCount, zone }: { we
         <button type="button" className="ps-btn is-primary" disabled={!files.length} onClick={() => setConv(true)}><Upload size={14} aria-hidden /> تبدیل، بهبود و بارگذاری {round === 0 ? `فیلم ${fa(seq)}` : `RS${fa(round)}`}</button>
       </div>
       {circ != null && startMm != null && lenMm ? <p className="ps-meta">این فیلم ساعت {fa(clockOfMm(startMm, circ) || 12, 1)} تا {fa(clockOfMm(startMm + lenMm, circ) || 12, 1)} را می‌پوشاند (محیط جوش {fa(circ)} mm؛ هر ساعت {fa(circ / 12)} mm). ساعت هر عیب در میز نور از همین اعداد و فاصله از ابتدای فیلم حساب می‌شود.</p> : null}
-      {conv && <FilmConvert files={files} onCancel={() => setConv(false)} onDone={upload} />}
+      {conv && <FilmConvert files={files} onCancel={() => setConv(false)} onDone={upload} share={share} />}
     </div>
   )
 }

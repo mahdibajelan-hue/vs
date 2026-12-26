@@ -8,7 +8,8 @@ import { scaleCheck, type Ruler as FilmRuler } from '../film/ruler'
 import { segmentHours } from './coverage'
 import { clockOnFilm } from './filmplan'
 import { learnedCode, pReal } from './learn'
-import { aiSamples, currentModel, iou, recordAi } from './aiSamples'
+import { aiSamples, currentJudge, currentModel, iou, recordAi } from './aiSamples'
+import { patchOf } from '../film/judge'
 import { CODE_FA, type Code } from './api1104'
 import { fa, useQc } from './useQc'
 import { defectRow, newDraft, type DefectDraft, type DefectSave } from '../components/DefectForm'
@@ -16,10 +17,10 @@ import { defectRow, newDraft, type DefectDraft, type DefectSave } from '../compo
 /** the engine's measures in the shape the learning step reads */
 const featOf = (m: EngineFound['m'], beadMm: number): Feat => ({ cnr: m.z, area: m.lenMm * m.widMm, len: m.lenMm, wid: m.widMm, elong: m.elong, angle: m.angle, pos: m.pos, fill: m.fill, voidLike: 1, lenRel: m.lenMm / beadMm, widRel: m.widMm / beadMm, through: m.through })
 /** a candidate of the assistant, in the film's own pixels; `p` = share of similar past candidates the interpreters kept */
-export type Cand = Omit<EngineFound, 'code'> & { f: Feat; code: string | null; idx: number; p: number | null; ruleCode: string | null }
+export type Cand = Omit<EngineFound, 'code'> & { f: Feat; patch: string; code: string | null; idx: number; p: number | null; ruleCode: string | null }
 export interface Geo { x1: number; y1: number; x2: number; y2: number }
 export const geoLen = (g: Geo) => Math.hypot(g.x2 - g.x1, g.y2 - g.y1)
-export interface AiNote { decisions: number; learned: boolean; cv: number | null; hidden: number }
+export interface AiNote { decisions: number; learned: boolean; cv: number | null; hidden: number; /** our own network took part */ net: boolean }
 
 export const pixelsOf = (img: HTMLImageElement, maxSide: number) => {
   const k = Math.min(1, maxSide / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k))
@@ -75,13 +76,13 @@ export function useFilmWork(filmId: string, weld: repo.QcWeld, readOnly: boolean
     setAiBusy(true); setShare(0)
     void (async () => {
       try {
-        const p = pixelsOf(img, 16000), known = o.planOnly ? null : Promise.all([currentModel(), aiSamples()]); let ready: Awaited<typeof known> = null; void known?.then((r) => { ready = r }).catch(() => undefined)
-        const rankAll = (items: EngineFound[], beadMm: number, [{ model }, past]: NonNullable<Awaited<typeof known>>) => {
+        const p = pixelsOf(img, 16000), known = o.planOnly ? null : Promise.all([currentModel(), aiSamples(), currentJudge()]), gray = toGray(p.data, p.w, p.h); let ready: Awaited<typeof known> = null; void known?.then((r) => { ready = r }).catch(() => undefined)
+        const rankAll = (items: EngineFound[], beadMm: number, [{ model }, past, judge]: NonNullable<Awaited<typeof known>>) => {
           const mine = past.filter((x) => x.filmId === film.id && x.bbox); let hidden = 0
           const found: Cand[] = items.map((c, idx) => {
-            const f = featOf(c.m, beadMm), pr = model ? pReal(model, f) : null, lc = model ? learnedCode(model, f) : null, other = lc && lc.code !== c.code
-            return { ...c, f, code: other ? lc.code : c.code, ruleCode: c.code, why: other ? `${c.why} در ${fa(lc.votes)} از ${fa(lc.of)} مورد مشابه، مفسران «${CODE_FA[lc.code as Code] ?? lc.code}» ثبت کرده‌اند.` : c.why, p: pr, confidence: pr == null ? c.confidence : Math.round(((c.confidence + 2 * pr) / 3) * 100) / 100, idx, x: c.x / p.k, y: c.y / p.k, w: c.w / p.k, h: c.h / p.k, lengthPx: c.lengthPx / p.k, widthPx: c.widthPx / p.k, axis: c.axis.map((v) => v / p.k) as Cand['axis'] }
-          }).filter((c) => {
+            const f = featOf(c.m, beadMm), patch = patchOf(gray, c, beadPpm), pn = judge && !c.stray ? judge.p(patch, f) : null, pr = pn ?? (model ? pReal(model, f) : null), lc = model ? learnedCode(model, f) : null, other = lc && lc.code !== c.code
+            return { ...c, f, patch, code: other ? lc.code : c.code, ruleCode: c.code, why: other ? `${c.why} در ${fa(lc.votes)} از ${fa(lc.of)} مورد مشابه، مفسران «${CODE_FA[lc.code as Code] ?? lc.code}» ثبت کرده‌اند.` : c.why, p: pr, confidence: pr == null ? c.confidence : Math.round(((c.confidence + 2 * pr) / 3) * 100) / 100, idx, x: c.x / p.k, y: c.y / p.k, w: c.w / p.k, h: c.h / p.k, lengthPx: c.lengthPx / p.k, widthPx: c.widthPx / p.k, axis: c.axis.map((v) => v / p.k) as Cand['axis'] }
+          }).filter((c) => (c.stray || !judge ? c.usual : (c.p ?? 0) >= judge.cut)).filter((c) => {
             // already decided on this film (a recorded defect, or a candidate dismissed before): not shown again
             const now = useWqStore.getState().defects.filter((d) => d.filmId === film.id && !d.removed), done = now.some((d) => d.bbox && iou(d.bbox, c) > 0.3) || mine.some((x) => x.action === 'dismissed' && iou(x.bbox!, c) > 0.5)
             if (done) hidden++
@@ -89,15 +90,16 @@ export function useFilmWork(filmId: string, weld: repo.QcWeld, readOnly: boolean
           }).sort((x, y) => Number(x.stray) - Number(y.stray) || y.confidence - x.confidence)
           return { found, hidden }
         }
-        let beadMm = 20
-        const r = await runEngine(toGray(p.data, p.w, p.h), { pxPerMm: ppm ? ppm * p.k : null, planOnly: o.planOnly,
-          onPlan: (pl) => { if (!alive.current) return; beadMm = pl.bead.width / pl.pxPerMm; setPlan({ ...pl, k: p.k }); setRuler(pl.ruler ? rulerIn(pl.ruler, p.k) : null) },
+        let beadMm = 20, beadPpm = 5; if (known) await Promise.race([known.catch(() => null), new Promise((q) => setTimeout(q, 2500))])
+        const eager = (ready as Awaited<typeof known>)?.[2] ? 1.8 : 1.2
+        const r = await runEngine(gray, { eager, pxPerMm: ppm ? ppm * p.k : null, planOnly: o.planOnly,
+          onPlan: (pl) => { if (!alive.current) return; beadMm = pl.bead.width / pl.pxPerMm; beadPpm = pl.pxPerMm; setPlan({ ...pl, k: p.k }); setRuler(pl.ruler ? rulerIn(pl.ruler, p.k) : null) },
           onStep: (s, items) => { if (!alive.current) return; setShare(s); if (ready) setCands(rankAll(items, beadMm, ready).found) } })
         if (!alive.current) return
         if (known) {
-          const k = await known.catch(() => [{ model: null, decisions: 0 }, []] as unknown as NonNullable<Awaited<typeof known>>), { found, hidden } = rankAll(r.items, beadMm, k), { model, decisions } = k[0]
+          const k = await known.catch(() => [{ model: null, decisions: 0 }, [], null] as unknown as NonNullable<Awaited<typeof known>>), { found, hidden } = rankAll(r.items, beadMm, k), { model, decisions } = k[0]
           if (!alive.current) return
-          setCands(found); setAiNote({ decisions, learned: !!model, cv: model?.cv ?? null, hidden })
+          setCands(found); setAiNote({ decisions, learned: !!model, cv: model?.cv ?? null, hidden, net: !!k[2] })
           const old = useWqStore.getState().films.find((f) => f.id === film.id)?.ai, by = r.pxPerMm / p.k
           if (canWrite && !(o.keep && old?.version === r.version)) void repo.updateFilm(film.id, { ai: { at: new Date().toISOString(), band: !!r.bead, version: r.version, items: found.map((c) => { const at = clockAt(mid(c, !!r.bead?.turned), by); return { code: c.code, why: c.why, confidence: c.confidence, clock: at ? Number(at) : null, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, action: '' } }) } }).catch(() => undefined)
         }
@@ -110,7 +112,7 @@ export function useFilmWork(filmId: string, weld: repo.QcWeld, readOnly: boolean
   const markAi = (c: Cand, action: 'accepted' | 'modified' | 'dismissed', finalCode: string | null, defectId: string | null) => {
     const cur = useWqStore.getState().films.find((f) => f.id === film.id)?.ai
     const k = cur?.items.findIndex((it) => iou(it.bbox, c) > 0.9) ?? -1
-    const jobs: Promise<unknown>[] = [recordAi({ project_id: st.projectId, weld_id: weld.id, film_id: film.id, detector: ENGINE, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, feats: c.f, ai_code: c.code, confidence: c.confidence, action, final_code: finalCode, defect_id: defectId, by_name: st.me() })]
+    const jobs: Promise<unknown>[] = [recordAi({ project_id: st.projectId, weld_id: weld.id, film_id: film.id, detector: ENGINE, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, feats: c.f, patch: c.patch, ai_code: c.code, confidence: c.confidence, action, final_code: finalCode, defect_id: defectId, by_name: st.me() })]
     if (cur && k >= 0) jobs.push(repo.updateFilm(film.id, { ai: { ...cur, items: cur.items.map((it, i) => (i === k ? { ...it, action } : it)) } }))
     void st.run(action === 'dismissed' ? 'پیشنهاد دستیار رد شد و در سابقهٔ یادگیری ثبت شد' : 'پیشنهاد دستیار ثبت شد', () => Promise.all(jobs))
   }

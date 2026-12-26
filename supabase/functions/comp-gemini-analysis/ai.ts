@@ -81,6 +81,7 @@ export interface Ai {
   /** off: chosen so by the admin, or this person has no access · own: the slots above are used · none: the function's earlier settings are used */ state: 'off' | 'own' | 'none'
   text: (need: Need, system: string, user: string, o?: { json?: boolean; temperature?: number; ms?: number; think?: boolean }) => Promise<{ text: string; model: string }>
   json: (need: Need, system: string, user: string, temperature?: number) => Promise<Record<string, unknown>>
+  /** a question with pictures: the messages as the service takes them, the answer as it came */ look: (need: Need, messages: unknown[]) => Promise<string>
   hear: (s: Slot, prompt: string, audio: string, mime: string, lang: string) => Promise<string>
 }
 /** `person`: who asks (the limits are his); null for the system itself */
@@ -99,6 +100,7 @@ export async function aiFor(part: string, person: string | null): Promise<Ai> {
     state,
     text: (need, system, user, o = {}) => each(need, async (s) => ({ text: await ask(s, system, user, o), model: s.model })),
     json: (need, system, user, temperature) => each(need, async (s) => loose(await ask(s, system, user, { temperature }))),
+    look: (need, messages) => each(need, (s) => talk(s, messages, { json: true, temperature: 0, ms: 90_000 }, used)),
     hear: async (s, ...x) => { await take(true); return await hear(s, ...x, count('voice')) },
   }
 }

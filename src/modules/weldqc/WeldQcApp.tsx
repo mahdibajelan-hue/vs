@@ -35,6 +35,8 @@ const WqWps = lazy(() => import('./pages/WqWps').then((m) => ({ default: m.WqWps
 const WqSearch = lazy(() => import('./pages/WqSearch').then((m) => ({ default: m.WqSearch })))
 const WqFilmUse = lazy(() => import('./pages/WqFilmUse').then((m) => ({ default: m.WqFilmUse })))
 const WqAssistant = lazy(() => import('./pages/WqAssistant').then((m) => ({ default: m.WqAssistant })))
+const WqTrain = lazy(() => import('./pages/WqTrain').then((m) => ({ default: m.WqTrain })))
+const WqScan = lazy(() => import('./pages/WqScan').then((m) => ({ default: m.WqScan })))
 const QcCapa = lazy(() => import('./pages/QcCapa').then((m) => ({ default: m.QcCapa })))
 const QcKpi = lazy(() => import('./pages/QcKpi').then((m) => ({ default: m.QcKpi })))
 const QcPretest = lazy(() => import('./pages/QcPretest').then((m) => ({ default: m.QcPretest })))
@@ -45,13 +47,13 @@ const CoatingRecords = lazy(() => import('../testing/TestingApp').then((m) => ({
 const NcrPage = lazy(() => import('../execution/pages/QcPage').then((m) => ({ default: m.QcPage })))
 const FormsPage = lazy(() => import('../execution/pages/DailyPage').then((m) => ({ default: m.DailyPage })))
 
-export type QcTab = 'home' | 'dash' | 'joints' | 'log' | 'welders' | 'repairs' | 'criteria' | 'assistant' | 'wps' | 'search' | 'filmuse' | 'coating' | 'jointqc' | 'linecoat' | 'electrical' | 'coatcrit' | 'pretest' | 'ncr' | 'capa' | 'kpi' | 'forms' | 'guide' | 'csqc'
+export type QcTab = 'home' | 'dash' | 'joints' | 'log' | 'welders' | 'repairs' | 'criteria' | 'assistant' | 'train' | 'scan' | 'wps' | 'search' | 'filmuse' | 'coating' | 'jointqc' | 'linecoat' | 'electrical' | 'coatcrit' | 'pretest' | 'ncr' | 'capa' | 'kpi' | 'forms' | 'guide' | 'csqc'
 /** kept for the weld pages, which navigate inside their own area */
 export type WqTab = QcTab
 type Area = { k: string; label: string; icon: LucideIcon; color: string; tabs: [QcTab, string][] }
 const AREAS: Area[] = [
   { k: 'home', label: 'میز کیفیت', icon: LayoutDashboard, color: '#22c55e', tabs: [['home', 'میز کیفیت']] },
-  { k: 'weld', label: 'جوش و رادیوگرافی', icon: Flame, color: '#f43f5e', tabs: [['dash', 'داشبورد جوش'], ['joints', 'شناسنامهٔ سرجوش‌ها'], ['log', 'دفتر جوش'], ['search', 'جست‌وجوی عیوب'], ['welders', 'عملکرد جوشکاران'], ['repairs', 'تحلیل تعمیرات'], ['wps', 'WPS / PQR و اکیپ'], ['filmuse', 'مصرف فیلم'], ['criteria', 'معیارهای پذیرش API 1104'], ['assistant', 'دستیار و آموزش']] },
+  { k: 'weld', label: 'جوش و رادیوگرافی', icon: Flame, color: '#f43f5e', tabs: [['dash', 'داشبورد جوش'], ['joints', 'شناسنامهٔ سرجوش‌ها'], ['log', 'دفتر جوش'], ['search', 'جست‌وجوی عیوب'], ['welders', 'عملکرد جوشکاران'], ['repairs', 'تحلیل تعمیرات'], ['wps', 'WPS / PQR و اکیپ'], ['filmuse', 'مصرف فیلم'], ['criteria', 'معیارهای پذیرش API 1104'], ['train', 'آموزش موتور تشخیص'], ['assistant', 'کارنامهٔ دستیار'], ['scan', 'راهنمای اسکن فیلم']] },
   { k: 'jcoat', label: 'پوشش سرجوش', icon: PaintRoller, color: '#a855f7', tabs: [['coating', 'پوشش‌کاران و بایگانی'], ['jointqc', 'بازرسی و تست پوشش سرجوش']] },
   { k: 'lcoat', label: 'تست پوشش خط', icon: ShieldCheck, color: '#0ea5e9', tabs: [['linecoat', 'آزمون‌ها و عیوب (هالیدی، DCVG، …)'], ['electrical', 'آزمون الکتریکی (I/S)'], ['coatcrit', 'معیارهای پذیرش پوشش']] },
   { k: 'pretest', label: 'پیش‌تست قطعات', icon: Gauge, color: '#14b8a6', tabs: [['pretest', 'پیش‌تست قطعات عبوری']] },
@@ -114,6 +116,8 @@ export function WeldQcApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
       case 'repairs': return <WqRepairs onOpen={setOpen} />
       case 'criteria': return <WqCriteria />
       case 'assistant': return <WqAssistant />
+      case 'train': return <WqTrain onGuide={() => go('scan')} />
+      case 'scan': return <WqScan />
       case 'wps': return <WqWps />
       case 'search': return <WqSearch onOpen={setOpen} />
       case 'filmuse': return <WqFilmUse />
