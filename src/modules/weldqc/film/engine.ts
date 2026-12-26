@@ -94,7 +94,7 @@ export function analyse(film: Gray, opt: Options = {}): Result {
 const pick = (p: Plan) => ({ bead: p.bead, ruler: p.ruler, pxPerMm: p.pxPerMm, scaleFrom: p.scaleFrom })
 /** the pieces' finds put together: doubles dropped, clusters named, the surest first */
 export function finish(items: Found[], ppm: number, max = 40): Found[] {
-  const out: Found[] = []
+  const out: Found[] = []; items = items.map((i) => ({ ...i, m: { ...i.m } })) // called again while the film is still being read
   for (const c of [...items].sort((a, b) => b.m.z - a.m.z)) { const mid = (f: Found) => [f.x + f.w / 2, f.y + f.h / 2], [x, y] = mid(c); if (!out.some((o) => x > o.x - ppm && x < o.x + o.w + ppm && y > o.y - ppm && y < o.y + o.h + ppm && c.lengthPx < o.lengthPx * 1.6)) out.push(c) }
   // two short lines one after the other in the same course are one broken line; when they do not lie on one straight, a crack
   for (let i = 0; i < out.length; i++) for (let j = 0; j < out.length; j++) { const a = out[i], b = out[j]; if (i === j || !a || !b || a.stray || b.stray || a.m.elong < 3.2 || b.m.elong < 3.2) continue
@@ -105,6 +105,8 @@ export function finish(items: Found[], ppm: number, max = 40): Found[] {
     out.splice(j, 1); i = -1; break }
   // three or more pores close together are a cluster
   const pores = out.filter((i) => i.code === 'P'); for (const p of pores) { const near = pores.filter((q) => Math.hypot(q.x + q.w / 2 - p.x - p.w / 2, q.y + q.h / 2 - p.y - p.h / 2) < 9 * ppm); if (near.length >= 3) for (const q of near) { q.code = 'CP'; q.also = ['P']; q.why = 'چند حفرهٔ نزدیک به هم؛ الگوی تخلخل خوشه‌ای' } }
+  // the dark rim beside a scan line or a scratch is part of it, not a crack of its own
+  for (const f of out) if (!f.stray && f.code === 'C' && f.m.angle > 75 && out.some((o) => o !== f && o.stray && o.m.angle > 75 && Math.abs((o.axis[0] + o.axis[2] - f.axis[0] - f.axis[2]) / 2) < 2.5 * ppm && o.m.lenMm > f.m.lenMm * 0.6 && Math.min(Math.abs(o.axis[1] - f.axis[3]), Math.abs(o.axis[3] - f.axis[1]), Math.abs(o.axis[1] + o.axis[3] - f.axis[1] - f.axis[3]) / 2) < 6 * ppm)) { f.stray = true; f.confidence = round(f.confidence * 0.5, 2); f.why = 'کنار یک خط اسکن یا خراش است و از لبهٔ همان خط می‌آید. با فیلم اصلی مقایسه شود.' }
   // the box is drawn round what was measured: the course from end to end, with half its width and its bend
   for (const f of out) { const r = Math.max(f.widthPx / 2, 0.4 * ppm) + (f.m.bend || 0) * ppm, [x0, y0, x1, y1] = f.axis; f.x = Math.min(x0, x1) - r; f.y = Math.min(y0, y1) - r; f.w = Math.abs(x1 - x0) + 2 * r; f.h = Math.abs(y1 - y0) + 2 * r }
   return out.sort((a, b) => b.confidence - a.confidence).slice(0, max)

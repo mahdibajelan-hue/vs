@@ -8,7 +8,7 @@ import { QC_STATE_COLOR, QC_STATE_FA } from '../lib/analytics'
 import { adviceFor, CODE_FA, CODE_TYPE, evaluate, type Code } from '../lib/api1104'
 import { GRADE_COLOR } from '../lib/health'
 import { codeOf, fa, faDate, useQc, weldLabel } from '../lib/useQc'
-import { FilmViewer } from '../components/FilmViewer'
+import { FilmDesk } from '../components/FilmDesk'
 import { DefectForm, defectRow, newDraft } from '../components/DefectForm'
 import { CrewTable, HealthRing, StageRail, WeldClock, type Stage } from '../components/PassportParts'
 import { CoatingPanel, CrewEditor } from '../components/CrewCoating'
@@ -260,7 +260,7 @@ export function JointFile({ weld, onBack }: { weld: repo.QcWeld; onBack: () => v
           {defects.length > 0 && <section className="wq-card"><header className="wq-card-head"><ScanSearch size={15} aria-hidden /><h3>ناپیوستگی‌ها</h3></header><ul className="wq-mini">{defects.map((d) => { const c = codeOf(d); return <li key={d.id}><i style={{ background: DEFECT_COLOR[c ? CODE_TYPE[c] : d.type] }} />{c || '—'} · {fa(d.lengthMm, 1)} mm · {d.round ? `RS${fa(d.round)}` : 'RT'}{d.verdict ? ` · ${VERDICT_FA[d.verdict]}` : ''}</li> })}</ul></section>}
         </aside>
       </div>
-      {viewer && <FilmViewer filmId={viewer} weld={weld} readOnly={closed} onClose={() => setViewer(null)} />}
+      {viewer && <FilmDesk filmId={viewer} weld={weld} readOnly={closed} onClose={() => setViewer(null)} onFilm={setViewer} />}
     </div>
   )
 }

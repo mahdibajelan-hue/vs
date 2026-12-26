@@ -14,6 +14,7 @@ export const Icons = {
   mark: () => <I><path {...t} d="M6 6h16v16H6z" /><path d="M6 10V6h4M18 6h4v4M22 18v4h-4M10 22H6v-4M11 14h6M14 11v6" /></I>,
   engine: () => <I><path {...t} d="M4 9h20v10H4z" /><path d="M4 12V9h3M21 9h3v3M24 16v3h-3M7 19H4v-3" /><path d="M14 5v18" strokeWidth="2" /><path d="M8.5 14h2M17.5 14h2" /></I>,
   compare: () => <I><path {...t} d="M4 6h10v16H4z" /><path d="M4 6h20v16H4zM14 3v22M8 12l-2 2 2 2M20 12l2 2-2 2" /></I>,
+  calib: () => <I><circle {...t} cx="14" cy="14" r="4.5" /><circle cx="14" cy="14" r="4.5" /><path d="M14 3v6.5M14 18.5V25M3 14h6.5M18.5 14H25M3 10.5v7M25 10.5v7" /></I>,
   negative: () => <I><circle cx="14" cy="14" r="9" /><path fill="currentColor" stroke="none" d="M14 5a9 9 0 0 1 0 18Z" /></I>,
   flat: () => <I><path {...t} d="M3 17h22v5H3z" /><path d="M3 8c3 0 3-3 6-3s4 5 7 5 3-4 5-4 2 2 4 2" strokeOpacity=".45" /><path d="M3 17h22M7 17v-2M12 17v-3M17 17v-2M21 17v-3" /></I>,
   auto: () => <I><circle {...t} cx="14" cy="14" r="5" /><circle cx="14" cy="14" r="5" /><path d="M14 3v3M14 22v3M3 14h3M22 14h3M6.2 6.2l2.1 2.1M19.7 19.7l2.1 2.1M6.2 21.8l2.1-2.1M19.7 8.3l2.1-2.1" /></I>,

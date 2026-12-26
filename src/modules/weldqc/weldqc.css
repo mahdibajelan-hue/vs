@@ -249,7 +249,7 @@
 
 /* print: the weld's QC file and the welder report on paper, without controls */
 @media print {
-  .wq .ps-top, .wq .ps-tabs, .wq .ps-btn, .wq .no-print, .wq-flash, .wq-upload, .wq-form, .wq-viewer, .wq-toolbar { display: none !important; }
+  .wq .ps-top, .wq .ps-tabs, .wq .ps-btn, .wq .no-print, .wq-flash, .wq-upload, .wq-form, .wq-viewer, .lt, .wq-toolbar { display: none !important; }
   .wq, .wq-card, .wq-rounds li, .wq-films > li { background: #fff !important; color: #111827 !important; box-shadow: none !important; }
   .wq { --text-primary: #111827; --text-muted: #4b5563; --text-secondary: #374151; --border-soft: #d1d5db; --bg-panel-solid: #fff; }
   .wq-rise, .wq-jlist > li { animation: none !important; }

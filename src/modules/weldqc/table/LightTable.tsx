@@ -13,11 +13,13 @@ import './table.css'
 
 export interface TableFilm {
   image: HTMLImageElement | HTMLCanvasElement; /** the film's size in its own points: every place below is in these */ w: number; h: number
-  bead: Bead; ruler: Ruler | null; pxPerMm: number; /** place of the film's left end on the girth, mm from 12 o'clock */ startMm: number
+  bead: Bead; ruler: Ruler | null; pxPerMm: number; /** neither typed nor read from the belt: guessed from the bead */ rough?: boolean; /** place of the film's left end on the girth, mm from 12 o'clock; null = not recorded, so no clock is shown */ startMm: number | null
 }
+export interface TableSaved { id: string; name: string; more: string; box: { x: number; y: number; w: number; h: number } | null }
+export interface TableMark { id: string; label: string; calib: boolean; a: P; b: P }
 export interface TableWeld { label: string; facts: string[]; odMm: number; passes: RingPass[]; /** other films of the girth */ covered: { fromMm: number; toMm: number; here?: boolean }[] }
 export interface TableItem extends Found { id: string; done?: 'kept' | 'dropped' }
-type Tool = 'hand' | 'loupe' | 'ruler' | 'caliper' | 'protractor' | 'square' | 'profile' | 'iqi' | 'mark'
+type Tool = 'hand' | 'loupe' | 'ruler' | 'caliper' | 'protractor' | 'square' | 'profile' | 'iqi' | 'mark' | 'calib'
 type P = { x: number; y: number }
 
 const fa = (v: number, d = 0) => v.toLocaleString('fa-IR', { maximumFractionDigits: d })
@@ -34,6 +36,7 @@ const TOOLS: { k: Tool; label: string; hint: string }[] = [
   { k: 'profile', label: 'نمودار تیرگی', hint: 'خطی از روی عیب بکشید تا تیرگی در طول آن رسم شود.' },
   { k: 'iqi', label: 'سیم‌های IQI', hint: 'کادری روی سیم‌ها بکشید تا سیم‌های دیده‌شده شمرده شوند.' },
   { k: 'mark', label: 'کادر عیب', hint: 'دور عیبی که دستیار ندیده کادر بکشید.' },
+  { k: 'calib', label: 'کالیبره', hint: 'روی یک طول معلوم خط بکشید؛ مثلاً از پلاک ۱۰ تا پلاک ۲۰ که ۱۰ سانتی‌متر است.' },
 ]
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const ease = (t: number) => 1 - (1 - t) ** 3
@@ -43,38 +46,47 @@ const ease = (t: number) => 1 - (1 - t) ** 3
  * is: pulled, let go, stopped by hand. The pipe beside it turns with it. The instruments lie on the film itself and read
  * millimetres from its own lead ruler.
  */
-export function LightTable({ film, second, secondName, weld, items, status, onClose, onKeep, onDrop, onDraw, note, side }: {
-  film: TableFilm; /** the film after the repair (or before it), the same stretch of the girth */ second?: TableFilm['image'] | null; secondName?: [string, string]
-  weld: TableWeld; items: TableItem[]; /** the engine at work, 0…1; null when it is not */ status: number | null
-  onClose?: () => void; onKeep?: (i: TableItem) => void; onDrop?: (i: TableItem) => void; onDraw?: (b: { x: number; y: number; w: number; h: number }) => void; note?: ReactNode; side?: ReactNode
+export function LightTable({ film, second, canCompare, onCompare, secondName, weld, items, saved = [], marks = [], films, onFilm, status, onClose, onKeep, onDrop, onDraw, onCalib, onSaveLine, keepOff, panel, onPanelClose, alert, onNoLight, note }: {
+  film: TableFilm; /** the same stretch of the girth in another round, laid on this film's points */ second?: TableFilm['image'] | null; /** there is one, it is fetched when asked for */ canCompare?: boolean; onCompare?: () => void; secondName?: [string, string]
+  weld: TableWeld; items: TableItem[]; /** flaws already recorded on the film */ saved?: TableSaved[]; marks?: TableMark[]; films?: { id: string; label: string; on: boolean }[]; onFilm?: (id: string) => void
+  /** the engine at work, 0…1; null when it is not */ status: number | null
+  onClose?: () => void; /** `mm`: the interpreter's own length, taken with the caliper */ onKeep?: (i: TableItem, mm?: number) => void; onDrop?: (i: TableItem) => void; onDraw?: (b: { x: number; y: number; w: number; h: number }) => void; onCalib?: (a: P, b: P) => void; onSaveLine?: (a: P, b: P) => void
+  /** why nothing can be recorded just now */ keepOff?: string; /** a form in place of the finds */ panel?: ReactNode; onPanelClose?: () => void; alert?: ReactNode; /** the browser has no graphics card for it */ onNoLight?: () => void; note?: ReactNode
 }) {
   const root = useRef<HTMLDivElement>(null), bed = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), cv2 = useRef<HTMLCanvasElement>(null), g = useRef<SVGGElement>(null), rule = useRef<HTMLDivElement>(null), over = useRef<HTMLDivElement>(null), ringAt = useRef<((from: number, to: number) => void) | null>(null), rolls = useRef<(HTMLElement | null)[]>([]), clockText = useRef<HTMLElement>(null), cmText = useRef<HTMLElement>(null)
+  const opened = useRef<unknown>(null)
   const gl = useRef<Renderer | null>(null), gl2 = useRef<Renderer | null>(null), [size, setSize] = useState({ w: 0, h: 0 })
   const v = useRef({ x: film.w * 0.04, y: film.h / 2, s: 0.3, vx: 0, vs: 0, on: 0, to: null as null | { x: number; y: number; s: number; t0: number; ms: number; x0: number; y0: number; s0: number } })
   const look = useRef<Look>({ lo: 0, hi: 1, gamma: 0.85, lamp: 1, negative: 0, flat: 0, gain: 1 }), lens = useRef<{ x: number; y: number; zoom: number; r: number } | null>(null), lensZoom = useRef(3.2)
   const [tool, setTool] = useState<Tool>('hand'), [lamp, setLamp] = useState(1), [contrast, setContrast] = useState(1), [neg, setNeg] = useState(false), [flat, setFlat] = useState(false), [auto, setAuto] = useState(true), [shut, setShut] = useState<[number, number]>([0, 0])
   const [sel, setSel] = useState<string | null>(null), [cmp, setCmp] = useState(false), [split, setSplit] = useState(0.5), [drag, setDrag] = useState<{ a: P; b: P } | null>(null), [kept, setKept] = useState<{ tool: Tool; a: P; b: P }[]>([]), [zoomed, setZoomed] = useState(0.3), [ready, setReady] = useState(false)
-  const ppm = film.pxPerMm, circ = Math.PI * weld.odMm, open = items.filter((i) => i.done !== 'dropped'), chosen = open.find((i) => i.id === sel) ?? null, lenMm = film.w / ppm
-  const set = useRef({ lamp, contrast, neg, flat, auto, shut, cmp, split }); set.current = { lamp, contrast, neg, flat, auto, shut, cmp, split }
+  const ppm = film.pxPerMm, circ = Math.PI * weld.odMm, start = film.startMm ?? 0, placed = film.startMm != null, open = items.filter((i) => i.done !== 'dropped'), chosen = open.find((i) => i.id === sel) ?? null, chosenSaved = saved.find((i) => i.id === sel) ?? null, lenMm = film.w / ppm
+  const [own, setOwn] = useState<{ id: string; mm: number } | null>(null), clock = (x: number) => clockFa(clockOfMm(start + x / ppm, circ))
+  const set = useRef({ lamp, contrast, neg, flat, auto, shut, cmp, split, ppm, start, circ, placed }); set.current = { lamp, contrast, neg, flat, auto, shut, cmp, split, ppm, start, circ, placed }
 
   // a quarter-size copy in memory: the light follows it, the instruments read their profiles from the full image
-  const small = useMemo(() => { const k = Math.min(1, 6000 / film.w), w = Math.round(film.w * k), h = Math.round(film.h * k), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { alpha: false, willReadFrequently: true })!; x.imageSmoothingQuality = 'high'; x.drawImage(film.image, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data, o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return { k, w, h, d: o } }, [film])
-  const patch = useMemo(() => { const c = document.createElement('canvas'), x = c.getContext('2d', { alpha: false, willReadFrequently: true })!, sx = film.image.width / film.w, sy = film.image.height / film.h; return (x0: number, y0: number, w: number, h: number) => { const W = Math.max(1, Math.round(w * sx)), H = Math.max(1, Math.round(h * sy)); c.width = W; c.height = H; x.drawImage(film.image, x0 * sx, y0 * sy, w * sx, h * sy, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data; return { W, H, sx, sy, at: (px: number, py: number) => { const i = Math.max(0, Math.min(W - 1, Math.round((px - x0) * sx))), j = Math.max(0, Math.min(H - 1, Math.round((py - y0) * sy))); return d[(j * W + i) * 4] } } } }, [film])
+  const small = useMemo(() => { const k = Math.min(1, 6000 / film.w), w = Math.round(film.w * k), h = Math.round(film.h * k), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { alpha: false, willReadFrequently: true })!; x.imageSmoothingQuality = 'high'; x.drawImage(film.image, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data, o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return { k, w, h, d: o } }, [film.image]) // eslint-disable-line react-hooks/exhaustive-deps
+  const patch = useMemo(() => { const c = document.createElement('canvas'), x = c.getContext('2d', { alpha: false, willReadFrequently: true })!, sx = film.image.width / film.w, sy = film.image.height / film.h; return (x0: number, y0: number, w: number, h: number) => { const W = Math.max(1, Math.round(w * sx)), H = Math.max(1, Math.round(h * sy)); c.width = W; c.height = H; x.drawImage(film.image, x0 * sx, y0 * sy, w * sx, h * sy, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data; return { W, H, sx, sy, at: (px: number, py: number) => { const i = Math.max(0, Math.min(W - 1, Math.round((px - x0) * sx))), j = Math.max(0, Math.min(H - 1, Math.round((py - y0) * sy))); return d[(j * W + i) * 4] } } } }, [film.image]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fit = useCallback(() => Math.max(0.04, (size.h * 0.985) / film.h), [size.h, film.h])
   const goTo = useCallback((x: number, y = film.h / 2, s = v.current.s, ms = 620) => { const q = v.current; q.vx = 0; if (reduced()) { q.x = x; q.y = y; q.s = s; q.to = null } else q.to = { x, y, s, t0: performance.now(), ms, x0: q.x, y0: q.y, s0: q.s } }, [film.h])
   const showItem = useCallback((i: TableItem | null) => { setSel(i?.id ?? null); if (i) { const s = Math.min(1.6, Math.max(fit() * 1.5, (size.w * 0.16) / Math.max(i.w, 20 * ppm * 0.4))); goTo(i.x + i.w / 2, s <= fit() * 1.02 ? film.h / 2 : i.y + i.h / 2, s, 760) } }, [fit, goTo, size.w, ppm, film.h])
 
+  const showSaved = useCallback((i: TableSaved) => { setSel(i.id); const b = i.box; if (b) goTo(b.x + b.w / 2, b.y + b.h / 2, Math.min(1.6, Math.max(fit() * 1.5, (size.w * 0.16) / Math.max(b.w, 8 * ppm))), 760) }, [fit, goTo, size.w, ppm])
+
   useEffect(() => { const e = bed.current; if (!e) return; const r = new ResizeObserver(() => setSize({ w: e.clientWidth, h: e.clientHeight })); r.observe(e); return () => r.disconnect() }, [])
-  useEffect(() => { if (!cv.current) return; const r = makeRenderer(cv.current, film.image, film); gl.current = r; setReady(!!r); return () => { r?.free(); gl.current = null } }, [film])
-  useEffect(() => { if (!cv2.current || !second) return; const r = makeRenderer(cv2.current, second, film); gl2.current = r; if (r && size.w) r.size(size.w, size.h); return () => { r?.free(); gl2.current = null } }, [second, film]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!cv.current) return; let r: Renderer | null = null; try { r = makeRenderer(cv.current, film.image, film) } catch { r = null } gl.current = r; setReady(!!r); if (!r) onNoLight?.(); return () => { r?.free(); gl.current = null } }, [film.image]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!cv2.current || !second) return; const r = makeRenderer(cv2.current, second, film); gl2.current = r; if (r && size.w) r.size(size.w, size.h); return () => { r?.free(); gl2.current = null } }, [second, film.image]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the clock of the whole table: one loop moves the film, the rollers, the ruler, the ring and the light of the room
   useEffect(() => {
     if (!size.w || !gl.current) return
     gl.current.size(size.w, size.h); gl2.current?.size(size.w, size.h)
-    const q = v.current; q.s = fit(); q.y = film.h / 2; const born = performance.now(), still = reduced(); if (!still) { q.x = film.w * 0.012; goTo(Math.min(film.w / 2, (size.w * 0.5) / q.s + film.w * 0.005), film.h / 2, q.s, 1500) } else q.x = (size.w * 0.5) / q.s
-    let raf = 0, last = born, seen = '', lightAt = 0, want: [number, number] = [0, 1], lux = 0, wantLux = 0.4
+    const q = v.current, again = opened.current === film.image, born = performance.now() - (again ? 1e4 : 0), still = reduced()
+    // only the first look at a film opens it; when the bed changes size (a form, a notice) the film stays where it was
+    if (again) { q.s = Math.max(fit(), q.to?.s ?? q.s); if (q.to) q.x = q.to.x, q.y = q.to.y; q.to = null } else { opened.current = film.image; q.s = fit(); q.y = film.h / 2 }
+    if (again) { /* as it was */ } else if (!still) { q.x = film.w * 0.012; goTo(Math.min(film.w / 2, (size.w * 0.5) / q.s + film.w * 0.005), film.h / 2, q.s, 1500) } else q.x = (size.w * 0.5) / q.s
+    let raf = 0, last = performance.now(), seen = '', lightAt = 0, want: [number, number] = [0, 1], lux = 0, wantLux = 0.4
     const step = (now: number) => {
       const dt = Math.min(48, now - last); last = now
       if (q.to) { const t = Math.min(1, (now - q.to.t0) / q.to.ms), e = ease(t); q.x = q.to.x0 + (q.to.x - q.to.x0) * e; q.y = q.to.y0 + (q.to.y - q.to.y0) * e; q.s = q.to.s0 * (q.to.s / q.to.s0) ** e; if (t >= 1) q.to = null }
@@ -83,7 +95,7 @@ export function LightTable({ film, second, secondName, weld, items, status, onCl
       const m = 26 / q.s; q.x = Math.max(Math.min(halfX - m, film.w / 2), Math.min(Math.max(film.w - halfX + m, film.w / 2), q.x)); const hv = size.h / 2 / q.s; q.y = q.s <= minS * 1.02 ? film.h / 2 : Math.max(Math.min(hv, film.h / 2), Math.min(Math.max(film.h - hv, film.h / 2), q.y))
       // the lamp: two flickers and it is on
       const a = now - born; q.on = still ? 1 : a < 90 ? 0 : a < 150 ? 0.55 : a < 260 ? 0.08 : a < 330 ? 0.8 : a < 400 ? 0.35 : Math.min(1, 0.6 + (a - 400) / 900)
-      const L = look.current, S = set.current, key = `${q.x.toFixed(1)}|${q.y.toFixed(1)}|${q.s.toFixed(4)}`
+      const L = look.current, S = set.current, key = `${q.x.toFixed(1)}|${q.y.toFixed(1)}|${q.s.toFixed(4)}|${S.ppm}|${S.start}|${S.placed}`
       if (now - lightAt > 120) { // what the eye would do: open for the dense stretches, close for the thin ones
         lightAt = now; const h = new Uint32Array(256); let n = 0; const x0 = Math.max(0, Math.floor((q.x - halfX) * small.k)), x1 = Math.min(small.w, Math.ceil((q.x + halfX) * small.k)), y0 = Math.floor(small.h * 0.12), y1 = Math.floor(small.h * 0.88), jx = Math.max(1, Math.floor((x1 - x0) / 220)); for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += jx) { h[small.d[y * small.w + x]]++; n++ }
         const at = (p: number) => { let c = 0, i = 0; for (; i < 255; i++) { c += h[i]; if (c >= n * p) break } return i / 255 }; const lo = at(0.03), hi = at(0.93); want = S.auto ? [Math.max(0, lo - 0.03), Math.max(lo + 0.1, hi + 0.05)] : [0.02, 0.9]; wantLux = S.flat ? 0.42 : Math.min(1, (at(0.5) - want[0]) / Math.max(0.05, want[1] - want[0]) + 0.12) * S.lamp
@@ -99,15 +111,15 @@ export function LightTable({ film, second, secondName, weld, items, status, onCl
         seen = key; g.current?.setAttribute('transform', `translate(${size.w / 2 - q.x * q.s} ${size.h / 2 - q.y * q.s}) scale(${q.s})`); g.current?.style.setProperty('--u', String(1 / q.s))
         if (rule.current) rule.current.style.transform = `translateX(${size.w / 2 - q.x * q.s}px)`; rule.current?.style.setProperty('--s', String(q.s))
         rolls.current.forEach((r, i) => { if (!r) return; const rad = i < 2 ? rl : rr; r.style.width = `${rad * 2 + 16}px`; r.style.backgroundPositionX = `${-q.x * q.s * 0.5}px` })
-        if (over.current) { over.current.style.left = `${((q.x - halfX) / film.w) * 100}%`; over.current.style.width = `${((2 * halfX) / film.w) * 100}%` }
-        const mm = film.startMm + q.x / ppm; ringAt.current?.(((film.startMm + (q.x - halfX) / ppm) / circ) * 360, ((film.startMm + (q.x + halfX) / ppm) / circ) * 360)
-        if (clockText.current) clockText.current.textContent = clockFa(clockOfMm(mm, circ)); if (cmText.current) cmText.current.textContent = fa(q.x / ppm / 10, 1)
+        if (over.current) { const l = Math.max(0, (q.x - halfX) / film.w), e = Math.min(1, (q.x + halfX) / film.w); over.current.style.left = `${l * 100}%`; over.current.style.width = `${(e - l) * 100}%` }
+        const mm = S.start + q.x / S.ppm; if (S.placed) ringAt.current?.(((S.start + (q.x - halfX) / S.ppm) / S.circ) * 360, ((S.start + (q.x + halfX) / S.ppm) / S.circ) * 360)
+        if (clockText.current) clockText.current.textContent = S.placed ? clockFa(clockOfMm(mm, S.circ)) : '—'; if (cmText.current) cmText.current.textContent = fa(q.x / S.ppm / 10, 1)
         setZoomed((z) => (Math.abs(z / q.s - 1) > 0.02 ? q.s : z))
       }
       raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf)
-  }, [size, film, small, ready, fit]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [size, film.image, small, ready, fit]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const at = (e: { clientX: number; clientY: number }): P & { sx: number; sy: number } => { const r = bed.current!.getBoundingClientRect(), q = v.current, sx = e.clientX - r.left, sy = e.clientY - r.top; return { x: (sx - size.w / 2) / q.s + q.x, y: (sy - size.h / 2) / q.s + q.y, sx, sy } }
   const pull = useRef<{ x: number; y: number; t: number; vx: number } | null>(null)
@@ -127,7 +139,7 @@ export function LightTable({ film, second, secondName, weld, items, status, onCl
     if (pull.current) { const u = pull.current; pull.current = null; if (tool === 'hand' && performance.now() - u.t < 120 && !reduced()) v.current.vx = Math.max(-14, Math.min(14, u.vx)); return }
     if (!drag) return
     const d = drag; setDrag(null); if (Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) * v.current.s < 6) return
-    if (tool === 'mark') { onDraw?.({ x: Math.min(d.a.x, d.b.x), y: Math.min(d.a.y, d.b.y), w: Math.abs(d.b.x - d.a.x), h: Math.abs(d.b.y - d.a.y) }); setKept([{ tool, ...d }]) } else setKept([{ tool, ...(tool === 'caliper' ? bite(d, patch, ppm) : d) }])
+    if (tool === 'mark') { onDraw?.({ x: Math.min(d.a.x, d.b.x), y: Math.min(d.a.y, d.b.y), w: Math.abs(d.b.x - d.a.x), h: Math.abs(d.b.y - d.a.y) }); setKept([{ tool, ...d }]) } else if (tool === 'calib') { onCalib?.(d.a, d.b); setKept([{ tool, ...d }]) } else setKept([{ tool, ...(tool === 'caliper' ? bite(d, patch, ppm) : d) }])
   }
   useEffect(() => { const e = bed.current; if (!e) return; const w = (ev: WheelEvent) => {
     ev.preventDefault(); const q = v.current; q.to = null
@@ -136,10 +148,11 @@ export function LightTable({ film, second, secondName, weld, items, status, onCl
     else q.vx = Math.max(-14, Math.min(14, q.vx + ((Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY) / q.s) * 0.0021))
   }; e.addEventListener('wheel', w, { passive: false }); return () => e.removeEventListener('wheel', w) }, [tool, size, fit])
   useEffect(() => { if (tool !== 'loupe') lens.current = null; setKept([]); setDrag(null) }, [tool])
+  useEffect(() => { if (!panel) setKept((k) => (k[0]?.tool === 'mark' || k[0]?.tool === 'calib' ? [] : k)) }, [panel])
   const list = useMemo(() => [...open].sort((a, b) => Number(!!a.stray) - Number(!!b.stray) || a.x - b.x), [open]), jump = useCallback((d: 1 | -1) => { if (!list.length) return; const i = list.findIndex((x) => x.id === sel); showItem(list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length]) }, [list, sel, showItem])
-  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); v.current.to = null; v.current.vx = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 7 : 2.4) / Math.max(0.3, v.current.s) } else if (e.key === 'n' || e.key === 'N') jump(1); else if (e.key === 'p' || e.key === 'P') jump(-1); else if (e.key === 'Escape') { if (kept.length || drag) { setKept([]); setDrag(null) } else if (tool !== 'hand') setTool('hand'); else onClose?.() } }
-  window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [jump, kept, drag, tool, onClose])
+  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.target as HTMLElement)?.closest?.('input,textarea,select') && e.key !== 'Escape') return
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); v.current.to = null; v.current.vx = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 7 : 2.4) / Math.max(0.3, v.current.s) } else if (e.key === 'n' || e.key === 'N') jump(1); else if (e.key === 'p' || e.key === 'P') jump(-1); else if (e.key === 'Escape') { if (panel) onPanelClose?.(); else if (kept.length || drag) { setKept([]); setDrag(null) } else if (tool !== 'hand') setTool('hand'); else onClose?.() } }
+  window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [jump, kept, drag, tool, onClose, panel, onPanelClose])
 
   const live = drag ? { tool, ...drag } : kept[0] ?? null
   const readout = live ? readOf(live, film, patch, circ) : null
@@ -149,10 +162,12 @@ export function LightTable({ film, second, secondName, weld, items, status, onCl
     <div className="lt" ref={root} dir="rtl">
       <header className="lt-top">
         <div className="lt-id"><b>{weld.label}</b>{weld.facts.map((f) => <span key={f}>{f}</span>)}</div>
+        {films && films.length > 1 && <nav className="lt-films" aria-label="فیلم‌های این سرجوش">{films.map((f) => <button key={f.id} type="button" aria-current={f.on || undefined} onClick={() => { if (!f.on) onFilm?.(f.id) }}>{f.label}</button>)}</nav>}
         <div className="lt-now"><span>ساعت <b ref={clockText as never}>۰</b></span><span><b ref={cmText as never}>۰</b> سانتی‌متر از سر فیلم</span></div>
         {onClose && <button type="button" className="lt-x" onClick={onClose} aria-label="بستن میز نور"><X size={18} /></button>}
       </header>
 
+      {alert && <div className="lt-alert" role="status">{alert}</div>}
       <section className="lt-machine" dir="ltr">
         <div className="lt-caps is-top" aria-hidden><i ref={(e) => { rolls.current[0] = e }} /><i ref={(e) => { rolls.current[2] = e }} /></div>
         <div className="lt-ruler" aria-hidden><div ref={rule}>{cms.map((c) => <i key={c} data-ten={c % 10 === 0 || undefined} style={{ '--x': zero + c * 10 * ppm } as CSSProperties}>{c % 10 === 0 ? fa(c) : ''}</i>)}</div></div>
@@ -161,6 +176,8 @@ export function LightTable({ film, second, secondName, weld, items, status, onCl
           <svg className="lt-over" width={size.w} height={size.h} aria-hidden>
             <defs><linearGradient id="lt-sc"><stop stopColor="#ffc272" stopOpacity="0" /><stop offset="1" stopColor="#ffc272" stopOpacity=".34" /></linearGradient></defs>
             <g ref={g}>
+              {marks.map((m) => <g key={m.id} className={`lt-mk ${m.calib ? 'is-calib' : ''}`}><path vectorEffect="non-scaling-stroke" d={`M${m.a.x} ${m.a.y}L${m.b.x} ${m.b.y}`} /><text x={Math.min(m.a.x, m.b.x)} y={Math.min(m.a.y, m.b.y) - 7 / zoomed} fontSize={12.5 / zoomed} direction="rtl" textAnchor="end">{m.label}</text></g>)}
+              {saved.map((i) => i.box && <g key={i.id} className={`lt-sv ${i.id === sel ? 'is-on' : ''}`}><rect vectorEffect="non-scaling-stroke" x={i.box.x - 0.5 * ppm} y={i.box.y - 0.5 * ppm} width={i.box.w + ppm} height={i.box.h + ppm} rx={4 / zoomed} /></g>)}
               {open.map((i, n) => <Bracket key={i.id} i={i} on={i.id === sel} n={n} pad={0.9 * ppm} />)}
               {status != null && <g className="lt-scan"><rect x={status * film.w - 130 / zoomed} y={0} width={130 / zoomed} height={film.h} fill="url(#lt-sc)" /><path vectorEffect="non-scaling-stroke" d={`M${status * film.w} 0V${film.h}`} /></g>}
               {live && <Instrument t={live} film={film} z={zoomed} />}
@@ -169,41 +186,42 @@ export function LightTable({ film, second, secondName, weld, items, status, onCl
           {[0, 1].map((k) => <div key={k} className={`lt-shut is-${k ? 'r' : 'l'}`} style={{ [k ? 'right' : 'left']: `calc(${shut[k] * 100}% * var(--bed, 1))` }} role="slider" tabIndex={0} aria-label={k ? 'پردهٔ نور راست' : 'پردهٔ نور چپ'} aria-valuemin={0} aria-valuemax={90} aria-valuenow={Math.round(shut[k] * 100)} title="پردهٔ نور: برای بستن نور اطراف بکشید" onPointerDown={(e) => { e.stopPropagation(); const el = e.currentTarget; el.setPointerCapture(e.pointerId); el.onpointermove = (m) => { const r = bed.current!.getBoundingClientRect(), q = Math.max(0, Math.min(0.9 - set.current.shut[1 - k], k ? (r.right - m.clientX) / r.width : (m.clientX - r.left) / r.width)); setShut((o) => (k ? [o[0], q < 0.06 ? 0 : q] : [q < 0.06 ? 0 : q, o[1]])) }; el.onpointerup = () => { el.onpointermove = null } }} onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? 0.05 : e.key === 'ArrowDown' ? -0.05 : 0; if (d) { e.preventDefault(); e.stopPropagation(); setShut((o) => { const n: [number, number] = [...o]; n[k] = Math.max(0, Math.min(0.9 - o[1 - k], o[k] + d)); return n }) } }} />)}
           <Lens at={lens} on={tool === 'loupe'} />
           {cmp && second && <div className="lt-split" style={{ left: `${split * 100}%` }} onPointerDown={(e) => { e.stopPropagation(); const el = e.currentTarget; el.setPointerCapture(e.pointerId); el.onpointermove = (m) => { const r = bed.current!.getBoundingClientRect(); setSplit(Math.max(0.05, Math.min(0.95, (m.clientX - r.left) / r.width))) }; el.onpointerup = () => { el.onpointermove = null } }}><b dir="rtl">{secondName?.[0]}</b><i /><b dir="rtl">{secondName?.[1]}</b></div>}
-          {readout && <output className="lt-read" dir="rtl"><b>{readout.main}</b>{readout.more && <span>{readout.more}</span>}</output>}
+          {cmp && !second && <output className="lt-read" dir="rtl"><span>در حال آوردن فیلم راند دیگر…</span></output>}
+          {readout && <output className="lt-read" dir="rtl"><b>{readout.main}</b>{readout.more && <span>{readout.more}</span>}{live && !drag && live.tool === 'ruler' && onSaveLine && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => { onSaveLine(live.a, live.b); setKept([]) }}>ذخیره روی فیلم</button>}{live && !drag && live.tool === 'caliper' && chosen && onKeep && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => { setOwn({ id: chosen.id, mm: Math.hypot(live.b.x - live.a.x, live.b.y - live.a.y) / ppm }); setKept([]); setTool('hand') }}>طول همین عیب</button>}</output>}
         </div>
         <div className="lt-caps is-bottom" aria-hidden><i ref={(e) => { rolls.current[1] = e }} /><i ref={(e) => { rolls.current[3] = e }} /></div>
         <div className="lt-deck" dir="rtl">
-          <div className="lt-tools" role="toolbar" aria-label="ابزارهای تفسیر">{TOOLS.filter((t) => t.k !== 'mark' || onDraw).map((t) => { const Ic = Icons[t.k as IconName]; return <button key={t.k} type="button" aria-pressed={tool === t.k} onClick={() => setTool(t.k)} title={t.hint}><Ic /><span>{t.label}</span></button> })}</div>
+          <div className="lt-tools" role="toolbar" aria-label="ابزارهای تفسیر">{TOOLS.filter((t) => (t.k !== 'mark' || onDraw) && (t.k !== 'calib' || onCalib)).map((t) => { const Ic = Icons[t.k as IconName]; return <button key={t.k} type="button" aria-pressed={tool === t.k} onClick={() => setTool(t.k)} title={t.hint}><Ic /><span>{t.label}</span></button> })}</div>
           <div className="lt-light">
             {knob('نور', lamp, (n) => setLamp(n), 0.25, 1.8)}{knob('کنتراست', contrast, setContrast, 0.5, 4)}
-            <Switch on={auto} set={setAuto} icon="auto" label="نور خودکار" /><Switch on={flat} set={setFlat} icon="flat" label="زمینهٔ یکدست" /><Switch on={neg} set={setNeg} icon="negative" label="نگاتیو" />{second && <Switch on={cmp} set={setCmp} icon="compare" label="قبل و بعد" />}
+            <Switch on={auto} set={setAuto} icon="auto" label="نور خودکار" /><Switch on={flat} set={setFlat} icon="flat" label="زمینهٔ یکدست" /><Switch on={neg} set={setNeg} icon="negative" label="نگاتیو" />{(second || canCompare) && <Switch on={cmp} set={(b) => { setCmp(b); if (b && !second) onCompare?.() }} icon="compare" label="قبل و بعد" />}
           </div>
         </div>
       </section>
 
       <div className="lt-strip" dir="ltr" role="slider" aria-label="جای دید روی کل فیلم" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} tabIndex={-1} onPointerDown={(e) => { const el = e.currentTarget, mv = (m: { clientX: number }) => { const r = el.getBoundingClientRect(); v.current.vx = 0; v.current.to = null; v.current.x = ((m.clientX - r.left) / r.width) * film.w }; el.setPointerCapture(e.pointerId); mv(e); el.onpointermove = mv; el.onpointerup = () => { el.onpointermove = null } }}>
-        <Overview film={film} />{open.map((i) => <button key={i.id} type="button" className={`${i.id === sel ? 'is-on' : ''} ${i.done ? 'is-done' : ''} ${i.stray ? 'is-stray' : ''}`} style={{ left: `${((i.x + i.w / 2) / film.w) * 100}%` }} onPointerDown={(e) => e.stopPropagation()} onClick={() => showItem(i)} aria-label={nameOf(i.code)} />)}{status != null && <i className="lt-read-to" style={{ width: `${status * 100}%` }} />}<div className="lt-window" ref={over} />
+        <Overview film={film} />{saved.map((i) => i.box && <button key={i.id} type="button" className={`is-done ${i.id === sel ? 'is-on' : ''}`} style={{ left: `${((i.box.x + i.box.w / 2) / film.w) * 100}%` }} onPointerDown={(e) => e.stopPropagation()} onClick={() => showSaved(i)} aria-label={i.name} />)}{open.map((i) => <button key={i.id} type="button" className={`${i.id === sel ? 'is-on' : ''} ${i.done ? 'is-done' : ''} ${i.stray ? 'is-stray' : ''}`} style={{ left: `${((i.x + i.w / 2) / film.w) * 100}%` }} onPointerDown={(e) => e.stopPropagation()} onClick={() => showItem(i)} aria-label={nameOf(i.code)} />)}{status != null && <i className="lt-read-to" style={{ width: `${status * 100}%` }} />}<div className="lt-window" ref={over} />
       </div>
 
-      <section className="lt-foot">
-        <Ring odMm={weld.odMm} covered={weld.covered} passes={weld.passes} spots={open.map((i) => ({ id: i.id, deg: ((film.startMm + (i.x + i.w / 2) / ppm) / circ) * 360, on: i.id === sel, stray: i.stray, done: !!i.done }))} bind={(f) => { ringAt.current = f }} onPick={(deg) => { const mm = ((deg / 360) * circ - film.startMm + circ * 2) % circ; if (mm <= lenMm) goTo(mm * ppm) }} onSpot={(id) => showItem(open.find((i) => i.id === id) ?? null)} />
-        <div className="lt-finds">
-          <header><Icons.engine /><b>{status != null ? `در حال خواندن فیلم، ${fa(status * 100)}٪` : open.length ? `${fa(open.filter((i) => !i.stray).length)} جای مشکوک${open.some((i) => i.stray) ? ` و ${fa(open.filter((i) => i.stray).length)} خراش` : ''}` : 'جای مشکوکی دیده نشد'}</b>{list.length > 1 && <span><button type="button" onClick={() => jump(-1)} aria-label="مورد قبل"><ChevronRight size={16} /></button><button type="button" onClick={() => jump(1)} aria-label="مورد بعد"><ChevronLeft size={16} /></button></span>}</header>
-          <ol>{list.map((i, n) => <li key={i.id} style={{ '--i': n } as CSSProperties}><button type="button" aria-pressed={i.id === sel} data-stray={i.stray || undefined} data-done={i.done} onClick={() => showItem(i)}><Crop film={film} i={i} /><span><b>{i.stray ? 'خراش یا خط اسکن' : nameOf(i.code)}</b><small>{fa(i.m.lenMm, 1)} میلی‌متر، ساعت {clockFa(clockOfMm(film.startMm + (i.x + i.w / 2) / ppm, circ))}</small></span><i style={{ '--p': i.confidence } as CSSProperties} aria-label={`اطمینان ${fa(i.confidence * 100)}٪`} /></button></li>)}</ol>
+      <section className={`lt-foot ${panel ? 'has-panel' : ''}`}>
+        <Ring odMm={weld.odMm} covered={weld.covered} passes={weld.passes} placed={placed} spots={!placed ? [] : [...saved.flatMap((i) => (i.box ? [{ id: i.id, deg: ((start + (i.box.x + i.box.w / 2) / ppm) / circ) * 360, on: i.id === sel, stray: false, done: true }] : [])), ...open.map((i) => ({ id: i.id, deg: ((start + (i.x + i.w / 2) / ppm) / circ) * 360, on: i.id === sel, stray: i.stray, done: !!i.done }))]} bind={(f) => { ringAt.current = f }} onPick={(deg) => { const mm = ((deg / 360) * circ - start + circ * 2) % circ; if (placed && mm <= lenMm) goTo(mm * ppm) }} onSpot={(id) => { const k = saved.find((i) => i.id === id); if (k) showSaved(k); else showItem(open.find((i) => i.id === id) ?? null) }} />
+        {panel ? <div className="lt-panel">{panel}</div> : <><div className="lt-finds">
+          <header><Icons.engine /><b>{status != null ? `در حال خواندن فیلم، ${fa(status * 100)}٪` : open.length ? `${fa(open.filter((i) => !i.stray).length)} جای مشکوک${open.some((i) => i.stray) ? ` و ${fa(open.filter((i) => i.stray).length)} خراش` : ''}` : onKeep ? 'جای مشکوکی دیده نشد' : saved.length ? 'عیب‌های ثبت‌شده' : 'عیبی ثبت نشده است'}</b>{list.length > 1 && <span><button type="button" onClick={() => jump(-1)} aria-label="مورد قبل"><ChevronRight size={16} /></button><button type="button" onClick={() => jump(1)} aria-label="مورد بعد"><ChevronLeft size={16} /></button></span>}</header>
+          <ol>{saved.map((i) => <li key={i.id}><button type="button" aria-pressed={i.id === sel} data-done="kept" onClick={() => showSaved(i)}>{i.box ? <Crop film={film} i={i.box} /> : <i className="none" />}<span><b>{i.name}</b><small>{i.more}</small></span><Check size={16} className="ok" aria-label="ثبت‌شده" /></button></li>)}{list.map((i, n) => <li key={i.id} style={{ '--i': n } as CSSProperties}><button type="button" aria-pressed={i.id === sel} data-stray={i.stray || undefined} data-done={i.done} onClick={() => showItem(i)}><Crop film={film} i={i} /><span><b>{i.stray ? 'خراش یا خط اسکن' : nameOf(i.code)}</b><small>{film.rough && 'حدود '}{fa(i.m.lenMm, 1)} میلی‌متر{placed && `، ساعت ${clock(i.x + i.w / 2)}`}</small></span><i style={{ '--p': i.confidence } as CSSProperties} aria-label={`اطمینان ${fa(i.confidence * 100)}٪`} /></button></li>)}</ol>
         </div>
         <div className="lt-detail" key={chosen?.id ?? 'none'}>
           {chosen ? <>
             <header><b>{chosen.stray ? 'خراش یا خط اسکن' : nameOf(chosen.code)}</b><span>اطمینان {fa(chosen.confidence * 100)}٪</span></header>
             <p>{chosen.why.replace(/[.\s]+$/, '')}.{chosen.also.length > 0 && !chosen.stray && ` شاید هم ${chosen.also.map(nameOf).join(' یا ')}.`}</p>
             <div className="lt-facts">
-              <Dim label="طول" v={fa(chosen.m.lenMm, 1)} u="میلی‌متر" /><Dim label="پهنا" v={fa(chosen.m.widMm, 1)} u="میلی‌متر" /><Dim label="زاویه با جوش" v={fa(chosen.m.angle)} u="درجه" /><Dim label="ساعت" v={clockFa(clockOfMm(film.startMm + (chosen.x + chosen.w / 2) / ppm, circ))} /><Dim label="از صفر نوار" v={fa((chosen.x + chosen.w / 2 - zero) / ppm / 10, 1)} u="سانتی‌متر" />
+              <Dim label={own?.id === chosen.id ? 'طول با کولیس شما' : film.rough ? 'طول تقریبی' : 'طول'} v={fa(own?.id === chosen.id ? own.mm : chosen.m.lenMm, 1)} u="میلی‌متر" /><Dim label="پهنا" v={fa(chosen.m.widMm, 1)} u="میلی‌متر" /><Dim label="زاویه با جوش" v={fa(chosen.m.angle)} u="درجه" />{placed && <Dim label="ساعت" v={clock(chosen.x + chosen.w / 2)} />}<Dim label={!film.ruler ? 'از سر فیلم' : chosen.x + chosen.w / 2 < zero ? 'پیش از صفر نوار' : 'از صفر نوار'} v={fa(Math.abs(chosen.x + chosen.w / 2 - zero) / ppm / 10, 1)} u="سانتی‌متر" />
               <Across pos={chosen.m.pos} wid={chosen.m.widMm / Math.max(1, film.bead.width / ppm)} />
             </div>
-            <footer>{onKeep && <button type="button" className="is-main" onClick={() => { onKeep(chosen); jump(1) }}><Check size={16} /> عیب است، ثبت شود</button>}{onDrop && <button type="button" onClick={() => { onDrop(chosen); jump(1) }}><X size={16} /> عیب نیست</button>}{onKeep && <button type="button" onClick={() => setTool('caliper')}><Pencil size={15} /> اندازهٔ دوباره</button>}</footer>
-          </> : <div className="lt-idle">{note ?? <p>{TOOLS.find((t) => t.k === tool)!.hint}</p>}</div>}
+            <footer>{onKeep && <button type="button" className="is-main" disabled={!!keepOff} title={keepOff} onClick={() => onKeep(chosen, own?.id === chosen.id ? own.mm : undefined)}><Check size={16} /> عیب است، ثبت شود</button>}{onDrop && <button type="button" onClick={() => { onDrop(chosen); jump(1) }}><X size={16} /> عیب نیست</button>}{onKeep && <button type="button" onClick={() => setTool('caliper')}><Pencil size={15} /> اندازهٔ دوباره</button>}</footer>
+          </> : chosenSaved ? <><header><b>{chosenSaved.name}</b><span>ثبت‌شده</span></header><p>{chosenSaved.more}</p></> : <div className="lt-idle">{tool !== 'hand' && tool !== 'loupe' ? <p>{TOOLS.find((t) => t.k === tool)!.hint}</p> : note ?? <p>{TOOLS.find((t) => t.k === tool)!.hint}</p>}</div>}
           {live && (live.tool === 'profile' || live.tool === 'caliper' || live.tool === 'iqi') && <Plot t={live} patch={patch} ppm={ppm} />}
         </div>
-        {side}
+        </>}
       </section>
     </div>
   )
@@ -252,11 +270,12 @@ function wires(t: { a: P; b: P }, patch: Patch) {
 }
 function readOf(t: { tool: Tool; a: P; b: P }, f: TableFilm, patch: Patch, circ: number): { main: string; more?: string } | null {
   const mm = Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y) / f.pxPerMm, zero = f.ruler?.plates[0] ?? 0
+  const about = f.rough ? 'حدود ' : '', more = f.rough ? 'مقیاس فیلم ثبت نشده؛ عدد تقریبی است' : undefined
   switch (t.tool) {
-    case 'ruler': return { main: `${fa(mm, 1)} میلی‌متر` }
-    case 'caliper': return { main: `${fa(mm, 2)} میلی‌متر`, more: 'لبه‌ها در نیمهٔ تیرگی' }
+    case 'ruler': return { main: `${about}${fa(mm, 1)} میلی‌متر`, more }
+    case 'caliper': return { main: `${about}${fa(mm, 2)} میلی‌متر`, more: more ?? 'لبه‌ها در نیمهٔ تیرگی' }
     case 'protractor': { const [t0, b0] = edges(f.bead, t.a.x - 60), [t1, b1] = edges(f.bead, t.a.x + 60), sl = Math.atan2((t1 + b1 - t0 - b0) / 2, 120), a = Math.abs((((Math.atan2(t.b.y - t.a.y, t.b.x - t.a.x) - sl) * 180) / Math.PI + 360) % 180); const d = a > 90 ? 180 - a : a; return { main: `${fa(d)} درجه با امتداد جوش`, more: d < 20 ? 'طولی' : d > 65 ? 'عرضی' : 'مورب' } }
-    case 'square': { const [a, b] = edges(f.bead, t.a.x), c = (a + b) / 2; return { main: `${fa((t.a.x - zero) / f.pxPerMm / 10, 1)} سانتی‌متر از صفر`, more: `ساعت ${clockFa(clockOfMm(f.startMm + t.a.x / f.pxPerMm, circ))}، ${fa(Math.abs(t.a.y - c) / f.pxPerMm, 1)} میلی‌متر ${t.a.y < c ? 'بالای' : 'پایین'} مرکز جوش` } }
+    case 'square': { const [a, b] = edges(f.bead, t.a.x), c = (a + b) / 2; return { main: `${fa(Math.abs(t.a.x - zero) / f.pxPerMm / 10, 1)} سانتی‌متر ${!f.ruler ? 'از سر فیلم' : t.a.x < zero ? 'پیش از صفر نوار' : 'از صفر نوار'}`, more: `${f.startMm != null ? `ساعت ${clockFa(clockOfMm(f.startMm + t.a.x / f.pxPerMm, circ))}، ` : ''}${fa(Math.abs(t.a.y - c) / f.pxPerMm, 1)} میلی‌متر ${t.a.y < c ? 'بالای' : 'پایین'} مرکز جوش` } }
     case 'profile': return { main: `${fa(mm, 1)} میلی‌متر` }
     case 'iqi': { const n = wires(t, patch).at.length; return n ? { main: `${fa(n)} سیم دیده می‌شود`, more: 'با چشم هم بشمارید؛ حساسیت از نازک‌ترین سیم خوانده می‌شود' } : { main: 'سیمی دیده نشد', more: 'کادر را روی سیم‌ها، از بالا تا پایین آن‌ها بکشید' } }
     default: return null
@@ -270,7 +289,7 @@ function Instrument({ t, film, z }: { t: { tool: Tool; a: P; b: P }; film: Table
   if (t.tool === 'caliper') return <g transform={`translate(${a.x} ${a.y}) rotate(${deg})`} className="lt-in is-caliper"><path vectorEffect="non-scaling-stroke" className="jaw" d={`M0 ${-30 * px}V${30 * px}M${L} ${-30 * px}V${30 * px}`} /><rect x={-10 * px} y={-46 * px} width={L + 34 * px} height={14 * px} rx={3 * px} /><path vectorEffect="non-scaling-stroke" d={`M0 ${-32 * px}h${-10 * px}M${L} ${-32 * px}h${10 * px}M0 0H${L}`} strokeDasharray="3 4" /></g>
   if (t.tool === 'protractor') { const [t0, b0] = edges(film.bead, a.x - 60), [t1, b1] = edges(film.bead, a.x + 60), sl = (Math.atan2((t1 + b1 - t0 - b0) / 2, 120) * 180) / Math.PI, r = Math.max(90 * px, Math.min(L * 1.1, 170 * px)); return <g className="lt-in is-pro"><g transform={`translate(${a.x} ${a.y}) rotate(${sl})`}><circle r={r} />{Array.from({ length: 36 }, (_, i) => <path key={i} vectorEffect="non-scaling-stroke" transform={`rotate(${i * 10})`} d={`M${r} 0h${-(i % 9 === 0 ? 16 : i % 3 === 0 ? 11 : 6) * px}`} />)}<path vectorEffect="non-scaling-stroke" className="base" d={`M${-r} 0H${r}`} /></g><path vectorEffect="non-scaling-stroke" className="arm" d={`M${a.x} ${a.y}L${b.x} ${b.y}`} /></g> }
   if (t.tool === 'square') { const [u, w] = edges(film.bead, a.x), c = (u + w) / 2, y = film.ruler?.y ?? film.h * 0.85; return <g className="lt-in is-sq"><path vectorEffect="non-scaling-stroke" d={`M${a.x} ${Math.min(a.y, y)}V${Math.max(a.y, y)}M${a.x} ${y}h${22 * px}M${a.x} ${y - 12 * px}h${12 * px}v${12 * px}`} /><path vectorEffect="non-scaling-stroke" strokeDasharray="4 4" d={`M${a.x - 90 * px} ${c}H${a.x + 90 * px}`} /><circle cx={a.x} cy={a.y} r={5 * px} vectorEffect="non-scaling-stroke" /></g> }
-  if (t.tool === 'profile') return <g className="lt-in is-line"><path vectorEffect="non-scaling-stroke" d={`M${a.x} ${a.y}L${b.x} ${b.y}`} /><circle cx={a.x} cy={a.y} r={4 * px} /><circle cx={b.x} cy={b.y} r={4 * px} /></g>
+  if (t.tool === 'profile' || t.tool === 'calib') return <g className="lt-in is-line"><path vectorEffect="non-scaling-stroke" d={`M${a.x} ${a.y}L${b.x} ${b.y}`} /><circle cx={a.x} cy={a.y} r={4 * px} /><circle cx={b.x} cy={b.y} r={4 * px} /></g>
   return <rect className={`lt-in is-box ${t.tool === 'mark' ? 'is-mark' : ''}`} vectorEffect="non-scaling-stroke" x={Math.min(a.x, b.x)} y={Math.min(a.y, b.y)} width={Math.abs(b.x - a.x)} height={Math.abs(b.y - a.y)} />
 }
 
@@ -294,12 +313,12 @@ function Knob({ label, value, min, max, onChange }: { label: string; value: numb
 }
 function Overview({ film }: { film: TableFilm }) {
   const c = useRef<HTMLCanvasElement>(null)
-  useEffect(() => { const e = c.current; if (!e) return; e.width = 1600; e.height = 76; const x = e.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.filter = 'brightness(1.5) contrast(1.1)'; x.drawImage(film.image, 0, 0, 1600, 76) }, [film])
+  useEffect(() => { const e = c.current; if (!e) return; e.width = 1600; e.height = 76; const x = e.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.filter = 'brightness(1.5) contrast(1.1)'; x.drawImage(film.image, 0, 0, 1600, 76) }, [film.image])
   return <canvas ref={c} />
 }
-function Crop({ film, i }: { film: TableFilm; i: Found }) {
+function Crop({ film, i }: { film: TableFilm; i: { x: number; y: number; w: number; h: number } }) {
   const c = useRef<HTMLCanvasElement>(null)
   useEffect(() => { const e = c.current; if (!e) return; const W = 132, H = 88, sx = film.image.width / film.w, sy = film.image.height / film.h, w = Math.max(i.w * 1.5, i.h * 1.5 * (W / H), 12 * film.pxPerMm), h = (w * H) / W; e.width = W; e.height = H; const x = e.getContext('2d', { alpha: false })!; x.imageSmoothingQuality = 'high'; x.drawImage(film.image, (i.x + i.w / 2 - w / 2) * sx, (i.y + i.h / 2 - h / 2) * sy, w * sx, h * sy, 0, 0, W, H)
-    const d = x.getImageData(0, 0, W, H), v: number[] = []; for (let q = 0; q < d.data.length; q += 16) v.push(d.data[q]); v.sort((a, b) => a - b); const lo = v[Math.floor(v.length * 0.01)], hi = Math.max(lo + 8, v[Math.floor(v.length * 0.99)]); for (let q = 0; q < d.data.length; q += 4) d.data[q] = d.data[q + 1] = d.data[q + 2] = Math.max(0, Math.min(255, ((d.data[q] - lo) * 255) / (hi - lo))); x.putImageData(d, 0, 0) }, [film, i])
+    const d = x.getImageData(0, 0, W, H), v: number[] = []; for (let q = 0; q < d.data.length; q += 16) v.push(d.data[q]); v.sort((a, b) => a - b); const lo = v[Math.floor(v.length * 0.01)], hi = Math.max(lo + 8, v[Math.floor(v.length * 0.99)]); for (let q = 0; q < d.data.length; q += 4) d.data[q] = d.data[q + 1] = d.data[q + 2] = Math.max(0, Math.min(255, ((d.data[q] - lo) * 255) / (hi - lo))); x.putImageData(d, 0, 0) }, [film.image, i.x, i.y, i.w, i.h]) // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={c} />
 }

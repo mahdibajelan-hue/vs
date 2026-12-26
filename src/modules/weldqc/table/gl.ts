@@ -57,6 +57,6 @@ export function makeRenderer(cv: HTMLCanvasElement, src: CanvasImageSource & { w
       f1('rl', q.rl); f1('rr', q.rr); f1('sl', q.sl); f1('sr', q.sr); f1('on', q.on); gl.uniform4f(u('lens'), q.lens?.x ?? 0, q.lens?.y ?? 0, q.lens?.r ?? 0, q.lens?.zoom ?? 1)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
-    free: () => { tiles.forEach((t) => gl.deleteTexture(t)); gl.deleteTexture(M); gl.getExtension('WEBGL_lose_context')?.loseContext() },
+    free: () => { tiles.forEach((t) => gl.deleteTexture(t)); gl.deleteTexture(M); setTimeout(() => { if (!cv.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext() }, 0) },
   }
 }

@@ -7,5 +7,5 @@
 .has-return { --app-h: calc(100dvh - 46px); } .has-return.has-ticker { --app-h: calc(100dvh - 80px); }
 .has-return .h-screen { height: var(--app-h) !important; } .has-return .min-h-screen { min-height: var(--app-h) !important; }
 /* a record that opens over the whole screen starts under the bar, so the way back is never covered */
-body:has(.ret-bar) :is(.im-overlay, .im-drawer-ov, .im-root.rv-root, .im-root.bd-dlg, .ofc-sheet-back, .mn-pdf-back, .xp-viewer, .mt-drawer-bg, .mt-drawer, .ofc-sheet, .wq-viewer) { top: 46px; }
+body:has(.ret-bar) :is(.im-overlay, .im-drawer-ov, .im-root.rv-root, .im-root.bd-dlg, .ofc-sheet-back, .mn-pdf-back, .xp-viewer, .lt, .mt-drawer-bg, .mt-drawer, .ofc-sheet, .wq-viewer) { top: 46px; }
 @media print { .ret-bar { display: none !important; } }
