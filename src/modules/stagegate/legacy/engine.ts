@@ -382,6 +382,7 @@ export function createStageGateEngine(env) {
 
             if (phasesErr) {
                 document.getElementById('lcBody').innerHTML = lcEmptyStateHtml('خطا در بارگذاری داده مرجع چرخه عمر: ' + phasesErr.message);
+                if (env.onView) env.onView('plain');
                 return;
             }
 
@@ -585,8 +586,31 @@ export function createStageGateEngine(env) {
             return worst;
         }
 
+        /** the state of every phase and gate for the road page of the computers (gates/gatesModel.ts → GateView) */
+        function lcGateView() {
+            const cr = lcState.clientReport, live = lcEpcLive(), list = (rows) => (rows || []).filter(m => m.is_active !== false).slice().sort((a, b) => a.seq - b.seq);
+            const g1Pass = (lcState.gateDecisions['G1'] || []).find(d => d.decision === 'pass');
+            return {
+                project: lcState.projectName, selected: lcState.selectedPhase, select: lcSelectPhase, overall: lcOverallProgress(),
+                plan: { ordered: g1Pass ? todayTehran(new Date(g1Pass.decided_at)) : null, start: lcState.phases.length ? lcState.projectPhases[lcState.phases[0].code]?.planned_start || null : null, finish: cr?.contract_end_date || null, forecast: cr?.forecast_completion_date || null },
+                phases: lcState.phases.map(p => {
+                    const pp = lcState.projectPhases[p.code], it = lcState.items[p.code] || { output: {}, criterion: {} }, { actual, planned } = lcPhaseProgress(p);
+                    const measured = p.progress_engine === 'epc' ? !!(live && live.overall) || !!cr : p.progress_engine === 'basic_design' ? !!(live && live.basic) || typeof pp?.manual_actual_pct === 'number' : lcPhaseScheduleActualPct(p.code) != null;
+                    const passed = (lcState.gateDecisions[p.code] || []).find(d => d.decision === 'pass'), worst = lcMostDelayedScheduleItem(p.code), key = (kind) => (m) => ({ title: lcTitleWithReviewFlag(m.title).clean, status: it[kind][m.id]?.status || 'pending' });
+                    return {
+                        code: p.code, title: p.title, gateName: lcTitleWithReviewFlag(p.gate_name).clean, gate: pp?.gate_status || 'not_ready', ready: lcGateReadiness(p).criteriaOk,
+                        actual: measured ? actual : null, planned: measured || (pp?.planned_start && pp?.planned_finish) ? planned : null,
+                        plannedFinish: pp?.planned_finish || null, passedOn: pp?.gate_status !== 'passed' ? null : passed ? todayTehran(new Date(passed.decided_at)) : pp?.actual_finish || null,
+                        late: worst ? { title: lcTitleWithReviewFlag(worst.item.title).clean, days: worst.delayDays } : null,
+                        criteria: list(p.lifecycle_criteria).filter(c => c.is_mandatory).map(key('criterion')), outputs: list(p.lifecycle_outputs).map(key('output')),
+                    };
+                }),
+            };
+        }
+
         // ---------------- Rendering ----------------
         function lcRenderAll() {
+            if (env.onView) env.onView(lcState.phases.length ? lcGateView() : 'plain');
             if (!lcState.phases.length) {
                 document.getElementById('lcBody').innerHTML = lcEmptyStateHtml('داده مرجع چرخه عمر هنوز در سامانه ثبت نشده است — از فایل seed_lifecycle_master_data.sql برای بارگذاری آن استفاده کنید.');
                 return;
@@ -765,7 +789,7 @@ export function createStageGateEngine(env) {
                 <nav class="sgx-nav no-print" aria-label="ناوبری فازها">
                     <button type="button" data-lc-back-to-orbit class="sgx-back">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><path d="M12 3v2M21 12h-2M12 21v-2M3 12h2"/></svg>
-                        <span>بازگشت به نمای مداری</span>
+                        <span>بازگشت به نمای کلی</span>
                     </button>
                     <div class="sgx-steps" role="list">
                         ${lcState.phases.map(p => { const m = LC_NODE_STATUS_META[lcNodeStatus(p)]; return `<button type="button" role="listitem" data-lc-phase="${p.code}" class="sgx-step${p.code === phase.code ? ' is-on' : ''}" style="--c:${m.color}" title="${esc(p.title)} — ${esc(m.label)}"${p.code === phase.code ? ' aria-current="step"' : ''}><b>${esc(p.code)}</b><span>${esc(p.title)}</span></button>`; }).join('')}
@@ -804,7 +828,7 @@ export function createStageGateEngine(env) {
 
                 <nav class="sgx-pager no-print" aria-label="فاز قبلی و بعدی">
                     ${prev ? `<button type="button" data-lc-phase="${prev.code}" class="sgx-pager-btn">→ ${esc(prev.code)} · ${esc(prev.title)}</button>` : '<span></span>'}
-                    <button type="button" data-lc-back-to-orbit class="sgx-pager-btn is-orbit">نمای مداری</button>
+                    <button type="button" data-lc-back-to-orbit class="sgx-pager-btn is-orbit">نمای کلی</button>
                     ${next ? `<button type="button" data-lc-phase="${next.code}" class="sgx-pager-btn">${esc(next.code)} · ${esc(next.title)} ←</button>` : '<span></span>'}
                 </nav>
             </div>`;
@@ -1078,12 +1102,11 @@ export function createStageGateEngine(env) {
             const gate = activePhase ? lcGateReadiness(activePhase) : null;
             const gateMeta = gate ? LC_GATE_STATUS_META[gate.effective] : null;
 
-            let pendingMandatory = 0, blockedItems = 0;
+            // the chip stands beside the current gate, so it counts that gate's own criteria (it used to add up every gate still ahead)
+            const pendingMandatory = gate ? gate.pendingMandatory.length : 0;
+            let blockedItems = 0;
             lcState.phases.forEach(p => {
                 const it = lcState.items[p.code] || { objective: {}, output: {}, criterion: {} };
-                (p.lifecycle_criteria || []).filter(c => c.is_mandatory && c.is_active !== false).forEach(c => {
-                    if (!['verified', 'waived'].includes(it.criterion[c.id]?.status)) pendingMandatory++;
-                });
                 Object.values(it.criterion).forEach(row => { if (row.status === 'failed') blockedItems++; });
             });
 
@@ -1097,7 +1120,7 @@ export function createStageGateEngine(env) {
                 </div>
                 <div class="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t" style="border-color:rgba(255,255,255,.1);">
                     ${gateMeta ? `<span class="text-[11px] px-2.5 py-1 rounded-full font-bold bg-${gateMeta.color}-100 text-${gateMeta.color}-700">گیت فاز جاری: ${esc(gateMeta.label)}</span>` : ''}
-                    ${pendingMandatory ? `<span class="text-[11px] px-2.5 py-1 rounded-full font-bold bg-amber-100 text-amber-700">${toPersianDigits(pendingMandatory)} معیار الزامی معلق</span>` : ''}
+                    ${pendingMandatory ? `<span class="text-[11px] px-2.5 py-1 rounded-full font-bold bg-amber-100 text-amber-700">${toPersianDigits(pendingMandatory)} معیار الزامی این گیت معلق</span>` : ''}
                     ${blockedItems ? `<span class="text-[11px] px-2.5 py-1 rounded-full font-bold bg-red-100 text-red-700">${toPersianDigits(blockedItems)} مورد مسدود</span>` : ''}
                     ${/* the full guide of the stages (with the three steps of how to use the page) — lives here so the orbit sits higher */ ''}
                     ${env.onOpenGuide ? `<button type="button" data-lc-action="open-guide" class="sgx-guide-btn no-print" style="margin-inline-start:auto">${iconSvg('info', 'w-4 h-4')}<span>راهنمای کامل مراحل</span></button>` : ''}

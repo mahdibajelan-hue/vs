@@ -1,6 +1,8 @@
 // Draws the two pictures of the gates page:
 //   npx esbuild scripts/gates-scene/scene.js --bundle --format=iife --outfile=/tmp/gates.out.js
 //   node scripts/gates-scene/render.cjs /tmp/gates.out.js <folder> [width]
+//   then into src/modules/stagegate/gates: <mode>-2560.webp as it is, <mode>-1920.webp by: convert in.webp -filter Lanczos -resize 1920x1080 -quality 80 out.webp;
+//   spots.json and a 32x18 blur of each picture go into gatesScene.ts
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path')
 ;(async () => {
   const W = Number(process.argv[4] || 2560), H = Math.round(W * 9 / 16), out = process.argv[3], b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })

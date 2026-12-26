@@ -28,7 +28,7 @@ export function SgGuideDialog({ phase, onClose }: { phase: string | null; onClos
         </p>
         <h5 className="sgg-h">سه قدم کار</h5>
         <ol className="hg-rules">{SG_HOW_TO.map((h) => <li key={h.title}><b>{h.title}:</b> {h.text}</li>)}</ol>
-        <h5 className="sgg-h">خواندن مدار</h5>
+        <h5 className="sgg-h">خواندن جاده و مدار</h5>
         <ul className="hg-rules" style={{ listStyle: 'disc' }}>{SG_READING.map((t) => <li key={t}>{t}</li>)}</ul>
         <h5 className="sgg-h">راهنمای هر فاز</h5>
         <div className="sgg-phases">

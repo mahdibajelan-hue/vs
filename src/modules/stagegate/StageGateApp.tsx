@@ -13,11 +13,16 @@ import { createStageGateEngine } from './legacy/engine'
 import { linkSgProject, loadSgProjects, type SgProjectRef } from './sgProjects'
 import { SgGuideDialog } from './SgGuideDialog'
 import { loadPssrSummary, type PssrSummary } from '../pssr/lib/pssrSummary'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
+import { GatesPage } from './gates/GatesPage'
+import type { GateView } from './gates/gatesModel'
 import './stagegate.css'
 
 /** Stage-Gate lifecycle (9-gate model, orbit + gate pages) — the lifecycle of record of the platform. The original
  * engine is mounted on #lcBody. Each Stage-Gate project is linked to a master project (sg_projects.master_project_id):
- * opened from Project Radar it shows that project only. The whole-project master plan (Gantt) lives in Scheduling. */
+ * opened from Project Radar it shows that project only.
+ * On a computer the overview is the road with ten gates (GatesPage); the orbit and the list stay one click away, and are the overview
+ * on phones and tablets. The engine stays mounted (hidden) behind the road, since the road shows what the engine computed. The whole-project master plan (Gantt) lives in Scheduling. */
 export function StageGateApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
   const profile = useAuthStore((s) => s.profile)
   const masterProjects = useMasterDataStore((s) => s.projects)
@@ -29,6 +34,10 @@ export function StageGateApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
   const [linkMsg, setLinkMsg] = useState<string | null>(null)
   const [guide, setGuide] = useState<{ phase: string | null } | null>(null)
   const pssrRef = useRef(new Map<string, PssrSummary | null>())
+  const desktop = useDesktop()
+  /** what the engine last rendered; null = still loading, 'plain' = nothing to draw a road from */
+  const [view, setView] = useState<GateView | 'plain' | null>(null)
+  const [classic, setClassic] = useState(false)
   const engineRef = useRef<ReturnType<typeof createStageGateEngine> | null>(null)
 
   const refresh = () => loadSgProjects().then((p) => { setProjects(p); setLoading(false); return p })
@@ -41,6 +50,7 @@ export function StageGateApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
       currentUser: { email: profile.email },
       currentProfile: { role: profile.isAdmin ? 'admin' : 'manager' },
       myProjectAccess: projects.map((p) => ({ project_name: p.name })),
+      onView: setView,
       onOpenGuide: (phase: string | null) => setGuide({ phase }),
       getMasterProjectId: (name: string) => projects.find((p) => p.name === name)?.masterProjectId ?? null,
       getPssr: (name: string) => pssrRef.current.get(name) ?? null,
@@ -66,6 +76,7 @@ export function StageGateApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
 
   async function load(name: string) {
     setSelected(name)
+    setView(null)
     const mid = projects.find((p) => p.name === name)?.masterProjectId
     const [, ps] = await Promise.all([ensureEpcStores(), mid ? loadPssrSummary(mid).catch(() => null) : Promise.resolve(null)])
     pssrRef.current.set(name, ps)
@@ -83,8 +94,14 @@ export function StageGateApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
     await refresh()
   }
 
-  return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden" dir="rtl" style={{ background: 'var(--bg-app)' }}>
+  // the picture has ten gates: a longer model keeps the orbit; a phase's own page is always the engine's
+  const road = desktop && !classic && !!selected && (view === null || (view !== 'plain' && !view.selected && view.phases.length <= 10))
+  const actions = <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setGuide((g) => (g ? null : { phase: null }))} guideActive={!!guide} />
+  const picker = locked ? null : <select value={selected} onChange={(e) => void load(e.target.value)} aria-label="انتخاب پروژه">{projects.map((p) => <option key={p.name} value={p.name}>{masterProjects.find((x) => x.id === p.masterProjectId)?.officialName ?? p.name}</option>)}</select>
+
+  return (<>
+    {road && <><GatesPage key={selected} view={view as GateView | null} projectName={master?.officialName ?? selected} picker={picker} actions={actions} onClassic={() => setClassic(true)} />{guide && <SgGuideDialog phase={guide.phase} onClose={() => setGuide(null)} />}</>}
+    <div hidden={road} className="flex h-screen w-screen flex-col overflow-hidden" dir="rtl" style={{ background: 'var(--bg-app)' }}>
       <header className="sg-root no-print flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-3" style={{ background: 'var(--sg-head)' }}>
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-[#ffffff]" style={{ background: 'linear-gradient(135deg, #0e2a5e, #0f766e)' }}>
@@ -97,10 +114,11 @@ export function StageGateApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setGuide((g) => (g ? null : { phase: null }))} guideActive={!!guide} />
+        {desktop && classic && view !== 'plain' && !!selected && <button type="button" onClick={() => setClassic(false)} className="h-10 rounded-xl border px-4 text-sm font-bold text-slate-700">جادهٔ گیت‌ها</button>}
+        {!road && actions}
         </div>
       </header>
-      {guide && <SgGuideDialog phase={guide.phase} onClose={() => setGuide(null)} />}
+      {!road && guide && <SgGuideDialog phase={guide.phase} onClose={() => setGuide(null)} />}
       <StorageErrorBanner />
 
 
@@ -145,5 +163,5 @@ export function StageGateApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
 
       </main>
     </div>
-  )
+  </>)
 }
