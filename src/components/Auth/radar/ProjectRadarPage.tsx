@@ -8,6 +8,7 @@ import { useNotificationStore } from '../../../store/useNotificationStore'
 import { RadarProjectPicker } from './RadarProjectPicker'
 import { ProjectNetwork } from './network/ProjectNetwork'
 import { useDesktop } from '../launchpad/home/useDesktop'
+import { ProjectLine } from './line/ProjectLine'
 import { RadarSidebar } from './RadarSidebar'
 import { MobileRadar } from './MobileRadar'
 import { projectBadges, rememberProject, type ProjectNavItem } from './projectNav'
@@ -116,12 +117,12 @@ export function ProjectRadarPage({ onBack }: { onBack: () => void }) {
   const Cockpit = onComputer ? LandCockpit : RadarCockpit
   return (
     <div className="relative min-h-screen w-screen overflow-x-clip" style={{ background: 'var(--bg-app)' }}>
-      <div className="relative z-10 transition-[margin] duration-300" style={{ marginRight: isDesktop ? (pinned ? 'var(--pm-pinned, 320px)' : 'var(--pm-rail, 88px)') : 0 }}>
+      <div className="relative z-10 transition-[margin] duration-300" style={{ marginRight: onComputer ? 88 : isDesktop ? (pinned ? 'var(--pm-pinned, 320px)' : 'var(--pm-rail, 88px)') : 0 }}>
         <Cockpit
           data={data}
           projectName={selectedProject?.officialName ?? data.projectName}
           projectCode={selectedProject ? selectedProject.projectIdCode || selectedProject.projectCode : data.projectIdCode}
-          sidebarOpen={isDesktop || drawer}
+          sidebarOpen={onComputer || isDesktop || drawer}
           onOpenSidebar={() => setDrawer(true)}
           onBack={onBack}
           onOpen={(m) => useModuleStore.getState().enterModule(m, 'project')}
@@ -131,7 +132,7 @@ export function ProjectRadarPage({ onBack }: { onBack: () => void }) {
         />
         {selectedProject && <div className="rc-photos"><PhotoRotator projectId={selectedProject.id} height={300} onOpenGallery={() => { useModuleStore.getState().enterModule('execution', 'project', 'photos') }} /></div>}
       </div>
-      {selectedProject && (
+      {selectedProject && (onComputer ? <ProjectLine project={selectedProject} active="overview" canSee={isVisible} badgeFor={badgeFor} onItem={handleNavClick} onSwitch={() => pickProject(null)} onHome={onBack} /> :
         <RadarSidebar project={selectedProject} active="overview" canSee={isVisible} badgeFor={badgeFor} desktop={isDesktop} pinned={pinned} onPin={pin}
           mobileOpen={drawer} onMobileClose={() => setDrawer(false)} onItem={handleNavClick} onSwitch={() => pickProject(null)} onHome={onBack} />
       )}

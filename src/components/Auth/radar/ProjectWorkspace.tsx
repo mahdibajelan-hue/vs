@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { PanelRightOpen } from 'lucide-react'
-import { useModuleStore } from '../../../store/useModuleStore'
+import { useModuleStore, type ModuleKey } from '../../../store/useModuleStore'
 import { useProjectContextStore } from '../../../store/useProjectContextStore'
 import { hasModuleAccess, useModuleAccessStore } from '../../../store/useModuleAccessStore'
 import { useNotificationStore } from '../../../store/useNotificationStore'
 import { useInboxWork } from '../../../modules/inbox/store/useInboxWork'
 import { useMasterDataStore } from '../../../modules/masterdata/store/useMasterDataStore'
+import { useDesktop } from '../launchpad/home/useDesktop'
+import { ProjectLine } from './line/ProjectLine'
 import { RadarSidebar } from './RadarSidebar'
 import { PROJECT_NAV, navModule, projectBadges, type ProjectNavItem } from './projectNav'
 import './radarShell.css'
@@ -25,6 +27,8 @@ export function ProjectWorkspace({ children }: { children: ReactNode }) {
   const notifications = useNotificationStore((s) => s.items)
   const projectOf = useNotificationStore((s) => s.projectOf)
   const work = useInboxWork()
+  /** a computer has the project line; tablets and phones keep the menu below */
+  const computer = useDesktop()
   const [desktop, setDesktop] = useState(wide)
   // desktop: the strip is always there; pinned keeps the full panel open (remembered). Below 1024px: a drawer.
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(KEY) === 'pinned' } catch { return false } })
@@ -50,9 +54,15 @@ export function ProjectWorkspace({ children }: { children: ReactNode }) {
     else if (item.module && (item.entry || item.module !== (active && navModule(active)))) store.enterModule(item.module, 'project', item.entry)
   }
 
+  const menu = {
+    project, active: activeId, canSee: (k: ModuleKey) => hasModuleAccess(access, k), badgeFor: projectBadges(notifications, projectOf, projectId, work), onItem,
+    onSwitch: () => { useProjectContextStore.getState().clear(); useModuleStore.getState().backToRadar() }, onHome: () => useModuleStore.getState().exitToHub(),
+  }
+
   return (
-    <div className={`pws-main ${desktop ? (pinned ? 'is-pinned' : 'is-rail') : ''}`}>
+    <div className={`pws-main ${computer ? 'is-rail' : desktop ? (pinned ? 'is-pinned' : 'is-rail') : ''}`}>
       {children}
+      {computer ? <ProjectLine {...menu} /> : <>
       {!desktop && !drawer && (
         <button type="button" className="pws-tab" onClick={() => setDrawer(true)} title={`منوی پروژه — ${project.officialName}`} aria-label="باز کردن منوی پروژه">
           <PanelRightOpen size={15} aria-hidden />
@@ -60,19 +70,14 @@ export function ProjectWorkspace({ children }: { children: ReactNode }) {
         </button>
       )}
       <RadarSidebar
-        project={project}
-        active={activeId}
-        canSee={(k) => hasModuleAccess(access, k)}
-        badgeFor={projectBadges(notifications, projectOf, projectId, work)}
+        {...menu}
         desktop={desktop}
         pinned={pinned}
         onPin={pin}
         mobileOpen={drawer}
         onMobileClose={() => setDrawer(false)}
-        onItem={onItem}
-        onSwitch={() => { useProjectContextStore.getState().clear(); useModuleStore.getState().backToRadar() }}
-        onHome={() => useModuleStore.getState().exitToHub()}
       />
+      </>}
     </div>
   )
 }

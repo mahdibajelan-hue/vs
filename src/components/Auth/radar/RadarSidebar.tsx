@@ -11,6 +11,7 @@ import { PROJECT_NAV, navFor, type ProjectNavItem } from './projectNav'
 import { IcHome } from './industryIcons'
 import { useRadarPeek } from './radarPeek'
 import { menuPeek, type MenuPeek } from './menuPeek'
+import { PeekCard } from './PeekCard'
 import './projectMenu.css'
 
 const TONE: Record<'neutral' | 'green' | 'amber' | 'red', string> = { neutral: '#94a3b8', green: '#22c55e', amber: '#f59e0b', red: '#ef4444' }
@@ -283,33 +284,11 @@ export function RadarSidebar({ project, active, canSee, badgeFor, desktop, pinne
             initial={{ opacity: 0, x: 10, scale: 0.97, filter: 'blur(4px)' }} animate={{ opacity: 1, x: 0, scale: 1, filter: 'blur(0px)' }} exit={{ opacity: 0, x: 6, scale: 0.98 }}
             transition={{ duration: 0.22, ease }}
           >
-            <PeekCard item={card.item} peek={card.peek} />
+            <PeekCard icon={card.item.icon} peek={card.peek} />
           </motion.div>
         )}
       </AnimatePresence>
     </MotionConfig>
-  )
-}
-
-function PeekCard({ item, peek }: { item: ProjectNavItem; peek: MenuPeek }) {
-  const max = Math.max(1, ...(peek.bars ?? []).map((b) => b.value))
-  return (
-    <>
-      <p className="pmenu-card-h"><span className="pmenu-card-ico"><item.icon size={14} aria-hidden /></span>{peek.title}</p>
-      <p className="pmenu-card-v"><b>{peek.value}</b>{peek.unit && <small>{peek.unit}</small>}</p>
-      {peek.note && <p className="pmenu-card-note">{peek.note}</p>}
-      {peek.bars && peek.bars.length > 0 && (
-        <div className="pmenu-card-bars">
-          {peek.bars.map((b, i) => (
-            <span key={b.label} className="pmenu-card-bar" title={`${b.label}: ${fa(b.value)}${peek.pct ? '٪' : ''}`}>
-              <em>{fa(b.value)}{peek.pct ? '٪' : ''}</em>
-              <i><motion.span style={{ background: b.tone }} initial={{ scaleY: 0 }} animate={{ scaleY: (peek.pct ? b.value / 100 : b.value / max) || 0.02 }} transition={{ duration: 0.5, delay: i * 0.04, ease }} /></i>
-              <small>{b.label}</small>
-            </span>
-          ))}
-        </div>
-      )}
-    </>
   )
 }
 
