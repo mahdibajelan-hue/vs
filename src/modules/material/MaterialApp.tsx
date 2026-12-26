@@ -18,8 +18,10 @@ import { resetModuleScroll, revealTab } from '../../lib/revealTab'
 import { useRemembered } from '../../lib/navMemory'
 import { urlInit, useUrlBind } from '../../lib/urlState'
 import { resolvePlace } from './lib/control/nav'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
 import { NavScroller } from '../../components/common/NavScroller'
 
+const SupplyFrame = lazy(() => import('./supply/SupplyFrame').then((m) => ({ default: m.SupplyFrame })))
 export const MATERIAL_ACCENT = '#f59e0b'
 
 export type MatTab = 'dashboard' | 'myTasks' | 'bank' | 'mto' | 'packages' | 'track' | 'stock' | 'progress' | 'reports' | 'settings'
@@ -37,7 +39,7 @@ const NAV: { id: MatTab; label: string; icon: LucideIcon; color: string; subs?: 
   { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#64748b', subs: [{ id: 'roles', label: 'نقش‌ها و دسترسی' }, { id: 'lists', label: 'فهرست‌های پایه' }, { id: 'catalog', label: 'گروه‌ها و واحدها' }, { id: 'stages', label: 'مراحل و وزن‌ها' }, { id: 'rules', label: 'آستانه‌ها و اولویت' }, { id: 'audit', label: 'سابقه' }] },
 ]
 
-type P = { projectId: string; sub: string; onGo: (t: MatTab, s?: string) => void }
+type P = { projectId: string; sub: string; onGo: (t: MatTab, s?: string) => void; /** TrackPage: the order whose file opens first */ openId?: string | null; /** DashboardPage: only its charts, the figures stand above them */ bare?: boolean }
 const L = <T extends Record<string, unknown>>(f: () => Promise<T>, k: keyof T) => lazy(() => f().then((m) => ({ default: m[k] as React.ComponentType<P> })))
 const MyTasks = L(() => import('./pages/control/MyTasksPage'), 'MyTasksPage')
 const Dashboard = L(() => import('./pages/control/DashboardPage'), 'DashboardPage')
@@ -101,7 +103,9 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
     setTab(to.tab as MatTab)
     setSubs((x) => { const n = { ...x }; if (to.sub) n[to.tab as MatTab] = to.sub; else delete n[to.tab as MatTab]; return n })
   })
-  const go = (t: MatTab, s?: string) => { const to = resolvePlace(t, s); setTab(to.tab as MatTab); if (to.sub) setSubs((x) => ({ ...x, [to.tab]: to.sub })) }
+  const [order, setOrder] = useState<string | null>(null)
+  const desktop = useDesktop()
+  const go = (t: MatTab, s?: string) => { setOrder(null); const to = resolvePlace(t, s); setTab(to.tab as MatTab); if (to.sub) setSubs((x) => ({ ...x, [to.tab]: to.sub })) }
   const loading = !matLoaded || !mdLoaded || !csLoaded
   const model = useMaterialModel(projectId)
   const loadDesign = useMaterialControlStore((s) => s.loadDesign)
@@ -119,13 +123,34 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
       case 'bank': return <Bank {...p} />
       case 'mto': return <Mto {...p} />
       case 'packages': return sub === 'orders' ? <Orders {...p} /> : <Packages {...p} />
-      case 'track': return sub === 'inspections' ? <Inspection {...p} /> : sub === 'shipments' ? <Shipping {...p} /> : sub === 'receiving' ? <Receiving {...p} /> : sub === 'pipes' ? <PipeReceipt {...p} /> : <Track {...p} />
+      case 'track': return sub === 'inspections' ? <Inspection {...p} /> : sub === 'shipments' ? <Shipping {...p} /> : sub === 'receiving' ? <Receiving {...p} /> : sub === 'pipes' ? <PipeReceipt {...p} /> : <Track key={order ?? ''} {...p} openId={order} />
       case 'stock': return sub === 'storage' ? <Storage {...p} /> : sub === 'count' ? <Count {...p} /> : sub === 'allocation' ? <Allocation {...p} /> : sub === 'vouchers' ? <Requisitions {...p} /> : sub === 'usage' ? <Consumption {...p} /> : sub === 'weld' ? <Weld {...p} /> : <Stock {...p} />
       case 'progress': return sub === 'shortage' ? <Stock {...p} /> : sub === 'balance' ? <Balance {...p} /> : <Progress {...p} />
       case 'reports': return <Reports {...p} />
       case 'settings': return <Settings {...p} />
     }
   }
+  const page = projectId && (
+    <div className="im-page" key={`${tab}:${sub}:${projectId}`}>
+      {cur.subs && (
+        <div className="no-print" style={{ marginBottom: 14, overflowX: 'auto' }}>
+          <div className="im-seg" role="tablist" aria-label="نماها">
+            {cur.subs.map((s) => <button key={s.id} role="tab" aria-selected={sub === s.id} className={sub === s.id ? 'on' : ''} onClick={() => { setOrder(null); setSubs((x) => ({ ...x, [tab]: s.id })) }}>{s.term ? <Term k={s.term}>{s.label}</Term> : s.label}</button>)}
+          </div>
+        </div>
+      )}
+      <HelpBox tab={cur.id} sub={sub} onGo={goStr} />
+      <Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}>{desktop && cur.id === 'dashboard' ? <Dashboard projectId={projectId} sub={sub} onGo={go} bare /> : body(projectId)}</Suspense>
+    </div>
+  )
+  const wizard = guide && projectId && <GuideWizard model={model} projectId={projectId} onGo={goStr} onClose={() => setGuide(false)} />
+  if (desktop) return (
+    <Suspense fallback={null}>
+      <SupplyFrame sections={NAV} tab={cur.id} tasks={myTasks.length} model={model} loading={loading} projects={projects} projectId={projectId} locked={locked} onProject={setProjectId} onTab={(t) => { setOrder(null); setTab(t) }}
+        onOrder={(id) => { go('track', 'orders'); setOrder(id) }} onGo={go} onGuide={projectId ? () => setGuide((g) => !g) : undefined} guiding={guide} onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} charts={page}>{page}</SupplyFrame>
+      {wizard && <div className="im-root fn-root mt-root" style={{ display: 'contents' }}>{wizard}</div>}
+    </Suspense>
+  )
   return (
     <div className="im-root fn-root mt-root" dir="rtl">
       <header className="im-head no-print">
@@ -164,21 +189,9 @@ export function MaterialApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =>
           </div>
         ) : !projectId ? (
           <div className="im-page"><div className="im-card im-empty">{projects.length === 0 ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'یک پروژه را از بالای صفحه انتخاب کنید.'}</div></div>
-        ) : (
-          <div className="im-page" key={`${tab}:${sub}:${projectId}`}>
-            {cur.subs && (
-              <div className="no-print" style={{ marginBottom: 14, overflowX: 'auto' }}>
-                <div className="im-seg" role="tablist" aria-label="نماها">
-                  {cur.subs.map((s) => <button key={s.id} role="tab" aria-selected={sub === s.id} className={sub === s.id ? 'on' : ''} onClick={() => setSubs((x) => ({ ...x, [tab]: s.id }))}>{s.term ? <Term k={s.term}>{s.label}</Term> : s.label}</button>)}
-                </div>
-              </div>
-            )}
-            <HelpBox tab={cur.id} sub={sub} onGo={goStr} />
-            <Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}>{body(projectId)}</Suspense>
-          </div>
-        )}
+        ) : page}
       </main>
-      {guide && projectId && <GuideWizard model={model} projectId={projectId} onGo={goStr} onClose={() => setGuide(false)} />}
+      {wizard}
     </div>
   )
 }

@@ -102,7 +102,11 @@
   html:has(.mt-printable), body:has(.mt-printable) { background: #fff !important; }
   body:has(.mt-printable) * { visibility: hidden !important; } /* only when a material sheet is on screen: this stylesheet stays loaded for the whole session */
   .mt-root, .mt-root .im-main, .mt-root .im-page, .fn-reports, .fn-rep-body { height: auto !important; max-height: none !important; overflow: visible !important; }
-  .mt-printable, .mt-printable * { visibility: visible !important; }
+  body:has(.mt-printable) :is(.mt-printable, .mt-printable *) { visibility: visible !important; } /* stronger than the rule that hides the rest */
+  body:has(.mt-printable) .pws-main { margin: 0 !important; }
+  /* a chart keeps the window's width while the sheet is laid out for paper: it is scaled, or it would push the whole sheet sideways */
+  .mt-printable :is(.recharts-responsive-container, .recharts-responsive-container > div, .recharts-wrapper, .recharts-wrapper > .recharts-surface) { width: 100% !important; max-width: 100% !important; min-width: 0 !important; } .mt-printable { overflow: clip; }
+  .mt-printable .recharts-responsive-container > div { height: 100% !important; } .mt-printable th { background: #f1f5f9 !important; color: #374151 !important; }
   .mt-printable { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; margin: 0 !important; }
   .mt-root { --im-text: #111827; --im-muted: #4b5563; --im-muted-2: #374151; --im-line: #d1d5db; --im-line-2: #9ca3af; --im-panel: #fff; --im-panel-2: #f8fafc; --im-accent: #b45309; color: #111827 !important; background: #fff !important; }
   .mt-sheet { border: 0 !important; border-radius: 0 !important; padding: 0 !important; background: #fff !important; box-shadow: none !important; gap: 10px; font-size: 11px; }

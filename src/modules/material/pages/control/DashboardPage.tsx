@@ -14,7 +14,7 @@ import type { MatTab } from '../../MaterialApp'
 const sevTone = (s: number) => (s >= 70 ? 'bad' : s >= 40 ? 'warn' : 'neutral') as 'bad' | 'warn' | 'neutral'
 
 /** One screen for the state of a project's material: how far supply has got (weighted by value), what is short, which fronts are at risk and which risks and issues are open. */
-export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t: MatTab, sub?: string) => void }) {
+export function DashboardPage({ projectId, onGo, bare = false }: { projectId: string; onGo: (t: MatTab, sub?: string) => void; /** the figures stand above it already */ bare?: boolean }) {
   const m = useMaterialModel(projectId)
   const matLoaded = useMaterialStore((s) => s.loaded)
   const targets = useMaterialControlStore((s) => s.linkTargets)
@@ -69,7 +69,7 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
         </div>
       ) : (
         <>
-          <div className="fn-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+          {!bare && <div className="fn-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
             <KpiCard i={0} label="پیشرفت وزنی تأمین (ارزش‌محور)" value={pct(prog.actual, 1)} sub={<>برنامه {pct(prog.planned, 0)} · انحراف <b style={{ color: prog.deviation < -0.02 ? 'var(--im-coral)' : undefined }}>{prog.deviation >= 0 ? '+' : ''}{fa(prog.deviation * 100, 1)}٪</b></>} tone={prog.value === 0 ? 'neutral' : prog.deviation < -0.1 ? 'bad' : prog.deviation < -0.02 ? 'warn' : 'good'} hint="جمع وزن مراحل تأییدشدهٔ هر قلم، با وزن ارزش قلم. تحویل فیزیکی جداست." onClick={() => onGo('progress', 'overview')} />
             <KpiCard i={1} label="ارزش MTO پیمان" value={bn(v.base)} unit="میلیارد ریال" sub={`${fa(m.materials.length)} قلم`} onClick={() => onGo('bank')} />
             <KpiCard i={2} label="ارزش سفارش‌شده" value={bn(v.ordered)} unit="میلیارد ریال" sub={`${v.base ? fa((v.ordered / v.base) * 100) : '۰'}٪ از MTO پیمان`} tone={v.base && v.ordered / v.base < 0.5 ? 'warn' : 'neutral'} />
@@ -78,7 +78,7 @@ export function DashboardPage({ projectId, onGo }: { projectId: string; onGo: (t
             <KpiCard i={5} label="مغایرت‌های باز" value={fa(openDisc.length)} sub={`${fa(m.detected.length)} مورد با داده‌های فعلی شناسایی می‌شود`} tone={openDisc.length ? 'warn' : 'good'} onClick={() => onGo('mto', 'discrepancy')} />
             <KpiCard i={6} label="ریسک و مسئلهٔ باز تأمین" value={fa(openTargets.length)} sub={`${fa(openRisks.length)} ریسک · ${fa(openIssues.length)} مسئله${overdue.length ? ` · ${fa(overdue.length)} سررسیدگذشته` : ''}`} tone={overdue.length ? 'bad' : openTargets.length ? 'warn' : 'good'} />
             <KpiCard i={7} label="موجودی قابل‌مصرف" value={bn(v.onHandV)} unit="میلیارد ریال" sub="پذیرفته‌شده و بازرسی‌شده" onClick={() => onGo('stock')} />
-          </div>
+          </div>}
 
           <div className="mt-two">
             <Tile title="پیشرفت وزنی: برنامه‌ای و واقعی" hint="جمع وزن مراحل برنامه‌ریزی‌شده و مراحل تأییدشده، با وزن ارزش هر قلم (٪)">

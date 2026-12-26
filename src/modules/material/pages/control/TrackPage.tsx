@@ -31,10 +31,10 @@ function MiniSteps({ o }: { o: OrderTrack }) {
 }
 
 /** From the order to the signed MRS: every purchase order with the step it stands at, and its file. */
-export function TrackPage({ projectId, onGo }: { projectId: string; onGo: Go }) {
+export function TrackPage({ projectId, onGo, openId = null }: { projectId: string; onGo: Go; openId?: string | null }) {
   const m = useMaterialModel(projectId)
   const orgs = useMasterDataStore((s) => s.organizations)
-  const [open, setOpen] = useRemembered<string | null>('po', null, (v) => v === null || typeof v === 'string', 'r')
+  const [open, setOpen] = useRemembered<string | null>('po', openId, (v) => v === null || typeof v === 'string', 'r')
   const [flt, setFlt] = useState<Filter>('open')
   const [pkg, setPkg] = useState('')
   const { orders, byPo } = m.track
