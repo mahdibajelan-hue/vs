@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Orbit, X } from 'lucide-react'
 import { ReliefTitle } from '../../../components/common/ReliefTitle'
+import { homeCam } from '../../../components/common/picture/camera'
+import { PictureZoom, usePictureCamera } from '../../../components/common/picture/PictureCamera'
 import { useAppTheme } from '../../../components/common/useAppTheme'
 import { STAGES } from '../../../components/Auth/radar/network/networkCore'
 import { formatJalaliFa } from '../../../lib/jalali'
@@ -17,6 +19,10 @@ const fa = (v: number) => Math.round(v).toLocaleString('fa-IR'), pct = (v: numbe
 /** the short name on the picture; the full title is in the panel and the lists */
 const short = (g: { code: string; title: string }) => STAGES[Number(g.code.slice(1)) - 1] ?? g.title
 const late = (d: number) => (d > 0 ? `${fa(d)} روز دیرتر` : d < 0 ? `${fa(-d)} روز زودتر` : 'به‌موقع')
+/** the height of the answers, which lie see-through over the foot of the picture */
+const LOW = 208
+/** the lowest and the highest gate in the picture, as shares of its height */
+const FOOT = Math.max(...GATE_SPOTS.flatMap((g) => [g.a[1], g.b[1]])) + .02, HEAD = Math.min(...GATE_SPOTS.map((g) => g.top[1]))
 type Panel = 'left' | 'delay' | 'time'
 const TITLE: Record<Panel, string> = { left: 'کارهای جامانده پشت گیت‌ها', delay: 'زمان باز شدن گیت‌ها', time: 'زمان پروژه' }
 
@@ -24,18 +30,18 @@ const TITLE: Record<Panel, string> = { left: 'کارهای جامانده پشت
  * The lifecycle on a computer: the project as a mountain road with ten gates. The radar says where the problems are, the
  * dashboard whether the summit is reached; this page says which gate the project stands at, what opens it, and what work was
  * left behind the gates already passed. The picture is a rendered still (scripts/gates-scene); the road, the lights and the
- * names are drawn over it. Data entry stays on the phases' own pages. Phones and tablets keep the orbit and the list.
+ * names are drawn over it, and it is dragged and zoomed like a map. Data entry stays on the phases' own pages. Phones and tablets keep the orbit and the list.
  */
 export function GatesPage({ view, projectName, picker, actions, onClassic }: { view: GateView | null; projectName: string; /** the project selector, outside a project */ picker: ReactNode; actions: ReactNode; onClassic: () => void }) {
   const { dark } = useAppTheme(), [near, setNear] = useState<number | null>(null), [open, setOpen] = useState<Panel | null>(null)
   const road = useMemo(() => (view ? roadOf(view) : null), [view]), said = road && saidOf(road, short), gate = near == null ? null : road?.gates[near] ?? null
   useEffect(() => { if (near == null) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setNear(null) }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [near])
-  const at = near == null ? null : GATE_SPOTS[near].at
+  const cam = usePictureCamera({ bar: LOW, home: (f) => ({ ...homeCam(f, FOOT, HEAD, 130), x: 0 }), near: near == null ? null : GATE_SPOTS[near].at, room: (vw) => [Math.min(vw * .55, 560), vw * .88] })
   return (
     <div className="gt" dir="rtl" data-dark={dark || undefined}>
       <div className="gt-page">
         <div className="gt-view">
-          <div className="gt-scene" data-near={near != null || undefined} style={{ backgroundImage: `url(${dark ? BLUR.night : BLUR.day})`, ...(at && { transformOrigin: `${at[0] * 100}% ${at[1] * 100 - 4}%` }) }}>
+          <div ref={cam.box} className="gt-scene pic-cam" data-near={near != null || undefined} style={{ backgroundImage: `url(${dark ? BLUR.night : BLUR.day})`, '--ground': `url(${dark ? nightSmall : daySmall})` } as CSSProperties} {...cam.hold}>
             <Picture key={dark ? 'night' : 'day'} small={dark ? nightSmall : daySmall} large={dark ? night : day} />
             {road && <><Lines road={road} />{road.gates.map((g, i) => <Chip key={g.code} g={g} i={i} onOpen={() => setNear(i)} hidden={near != null} />)}</>}
           </div>
@@ -50,6 +56,7 @@ export function GatesPage({ view, projectName, picker, actions, onClassic }: { v
             {said ? <><h1 data-tone={said.tone}><em>{said.strong}</em> {said.rest}</h1><p>{said.detail}</p></> : <h1>در حال خواندن گیت‌های پروژه…</h1>}
             {road?.current && <Keys g={road.current} />}
           </section>
+          <PictureZoom cam={cam} bottom={LOW + (gate ? 24 : 76)} />
           {view && !gate && <button type="button" className="gt-btn gt-classic" onClick={onClassic}>نمای مدار و فهرست مراحل</button>}
           {gate && view && <Near g={gate} onEnter={() => view.select(gate.code)} onBack={() => setNear(null)} />}
         </div>
@@ -62,7 +69,7 @@ export function GatesPage({ view, projectName, picker, actions, onClassic }: { v
 
 function Picture({ small, large }: { small: string; large: string }) {
   const [shown, setShown] = useState(false)
-  return <img alt="" decoding="async" fetchPriority="high" src={small} srcSet={`${small} 1920w, ${large} 2560w`} sizes="max(100vw, 140vh)" data-shown={shown || undefined} onLoad={() => setShown(true)} />
+  return <img alt="" draggable={false} decoding="async" fetchPriority="high" src={small} srcSet={`${small} 1920w, ${large} 2560w`} sizes="max(100vw, 140vh)" data-shown={shown || undefined} onLoad={() => setShown(true)} />
 }
 
 const W = 1600, H = 900, xy = (p: [number, number]) => `${(p[0] * W).toFixed(1)} ${(p[1] * H).toFixed(1)}`
