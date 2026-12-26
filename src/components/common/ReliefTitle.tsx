@@ -2,7 +2,7 @@ import './reliefTitle.css'
 
 /** The name of a place on the map, in wide capitals cut out of the land itself: four layers of hills (--t1 at the foot to
  * --t4 at the peaks, set by the page) crossed by contour lines. The font file holds only the letters of «LAND OF PROBLEMS»,
- * «THE CLIMB» and «THE GATES» (Archivo, SIL Open Font License): a new name needs its letters added. */
+ * «THE CLIMB», «THE GATES» and «THE LINE» (Archivo, SIL Open Font License): a new name needs its letters added. */
 const H = 58
 const hills = (w: number, base: number, high: number, seed: number) => { let d = ''; for (let x = 0; x <= w; x += 5) { const n = Math.abs(Math.sin(x * .031 + seed)) * .55 + Math.abs(Math.sin(x * .083 + seed * 2.3)) * .3 + Math.abs(Math.sin(x * .19 + seed * 4.1)) * .15; d += `${d ? 'L' : 'M'}${x} ${(base - n * high).toFixed(1)}` } return d }
 export function ReliefTitle({ text, label, width, id }: { text: string; label: string; /** the drawing's width for a height of 58 */ width: number; id: string }) {

@@ -1,10 +1,26 @@
-import * as Cesium from '@cesium/engine'
 import type { GeoPoint } from '../types'
 
-/** Real geodesic distance (meters) between two lon/lat points along the WGS84 ellipsoid — not a flat-plane approximation, so it stays accurate over tens of kilometers. */
-function geodesicDistance(a: GeoPoint, b: GeoPoint): number {
-  const geodesic = new Cesium.EllipsoidGeodesic(Cesium.Cartographic.fromDegrees(a.lon, a.lat), Cesium.Cartographic.fromDegrees(b.lon, b.lat))
-  return geodesic.surfaceDistance
+const A = 6378137, F = 1 / 298.257223563, B = A * (1 - F), rad = Math.PI / 180
+/**
+ * Real geodesic distance (meters) between two lon/lat points along the WGS84 ellipsoid (Vincenty's inverse formula) — not a
+ * flat-plane approximation, so it stays accurate over tens of kilometers. Written out here instead of asked from the 3D
+ * globe's library, so that the page of the line opens without loading that library.
+ */
+export function geodesicDistance(a: GeoPoint, b: GeoPoint): number {
+  const L = (b.lon - a.lon) * rad, u1 = Math.atan((1 - F) * Math.tan(a.lat * rad)), u2 = Math.atan((1 - F) * Math.tan(b.lat * rad))
+  const s1 = Math.sin(u1), c1 = Math.cos(u1), s2 = Math.sin(u2), c2 = Math.cos(u2)
+  let lam = L
+  for (let i = 0; i < 100; i++) {
+    const sl = Math.sin(lam), cl = Math.cos(lam), ss = Math.hypot(c2 * sl, c1 * s2 - s1 * c2 * cl)
+    if (ss === 0) return 0
+    const cs = s1 * s2 + c1 * c2 * cl, sig = Math.atan2(ss, cs), sa = (c1 * c2 * sl) / ss, ca2 = 1 - sa * sa, cm = ca2 ? cs - (2 * s1 * s2) / ca2 : 0
+    const C = (F / 16) * ca2 * (4 + F * (4 - 3 * ca2)), next = L + (1 - C) * F * sa * (sig + C * ss * (cm + C * cs * (2 * cm * cm - 1)))
+    if (Math.abs(next - lam) > 1e-12 && i < 99) { lam = next; continue }
+    const k = (ca2 * (A * A - B * B)) / (B * B), P = 1 + (k / 16384) * (4096 + k * (k * (320 - 175 * k) - 768)), Q = (k / 1024) * (256 + k * (k * (74 - 47 * k) - 128))
+    const d = Q * ss * (cm + (Q / 4) * (cs * (2 * cm * cm - 1) - (Q / 6) * cm * (4 * ss * ss - 3) * (4 * cm * cm - 3)))
+    return B * P * (sig - d)
+  }
+  return 0
 }
 
 export function computeRouteLength(points: GeoPoint[]): number {

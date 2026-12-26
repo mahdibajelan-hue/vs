@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
 import { Boxes, Briefcase, CalendarDays, Gauge, HardHat, Loader2, Route as RouteIcon, Settings } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
@@ -7,13 +7,18 @@ import { useProjectContextStore } from '../../store/useProjectContextStore'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { formatJalali } from '../../lib/jalali'
 import { usePdtStore, type Lens } from './store/usePdtStore'
-import { DashboardPage, type Layer } from './pages/DashboardPage'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
+import { LinePage } from './line/LinePage'
+import type { Layer } from './pages/DashboardPage'
 import { RouteSetup } from './components/RouteSetup'
 import { SettingsDialog } from './components/SettingsDialog'
 import { useOfficial } from './hooks/useOfficial'
 import { TwinGuide } from './components/TwinGuide'
 import './twin.css'
 import { todayTehran } from '../../lib/today'
+
+// the 3D globe brings a library of several megabytes: it is loaded only when the globe is really opened
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
 
 const MODULE_ACCENT = '#38bdf8'
 const LENSES: { key: Lens; label: string; who: string; icon: LucideIcon; color: string }[] = [
@@ -27,6 +32,8 @@ const LENSES: { key: Lens; label: string; who: string; icon: LucideIcon; color: 
  * Pipeline Digital Twin of the project in context. One line, four readings of it: construction (site + project manager),
  * physical assets (asset manager), operation (operator) and the executive summary (CEO). The route is the project's
  * shared route, the numbers other modules own are read from them, and everything entered here is saved per project.
+ * On a computer it opens on the line laid through a landscape (LinePage); the 3D globe with the exact route is one click
+ * away, and is the page of phones and tablets.
  */
 export function PipelineDigitalTwinApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => void; onBackToRadar: () => void }) {
   const projectId = useProjectContextStore((s) => s.projectId)
@@ -37,10 +44,17 @@ export function PipelineDigitalTwinApp({ onExitToHub, onBackToRadar }: { onExitT
   const [guide, setGuide] = useState(false)
   // another module can open the twin on one of its data layers (enterModule('pipelinedigitaltwin', …, 'pssr'))
   const [initialLayer] = useState<Layer | null>(() => { const t = useModuleStore.getState().entryTab; return t === 'pssr' || t === 'land' || t === 'hydro' ? t : null })
+  // a layer asked for by another module is a layer of the globe
+  const desktop = useDesktop()
+  const [globe, setGlobe] = useState(initialLayer != null)
   useEffect(() => { if (!useMasterDataStore.getState().loaded) void useMasterDataStore.getState().fetchAll() }, [])
   useEffect(() => { if (projectId) void st.load(projectId) /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [projectId])
   const projectName = project?.officialName ?? ''
   const hasRoute = st.route.points.length >= 2
+
+  const actions = <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setGuide((g) => !g)} guideActive={guide} />
+  const dialogs = <>{guide && <TwinGuide onClose={() => setGuide(false)} />}{settings && <div className="tw"><SettingsDialog projectName={projectName} onClose={() => setSettings(false)} /></div>}</>
+  if (desktop && !globe && projectId && !st.loading && hasRoute) return <><LinePage key={projectId} projectName={projectName} official={official} actions={actions} onMap={() => setGlobe(true)} onSettings={() => setSettings(true)} />{dialogs}</>
 
   return (
     <div className="tw flex h-screen w-screen flex-col overflow-hidden" data-lens={st.lens} style={{ background: 'var(--bg-app)' }}>
@@ -67,8 +81,9 @@ export function PipelineDigitalTwinApp({ onExitToHub, onBackToRadar }: { onExitT
           {st.phase && <span className="tw-chip hidden lg:inline-flex">فاز چرخهٔ عمر: <b>{st.phase}</b></span>}
           {hasRoute && <span className={`tw-chip hidden md:inline-flex ${st.routeOrigin === 'twin' && st.route.source === 'demo' ? 'is-warn' : ''}`} title={st.routeOrigin === 'land' ? 'همان مسیری که ماژول تحصیل اراضی رسم می‌کند' : ''}>{st.routeOrigin === 'land' ? 'مسیر مشترک پروژه' : st.route.source === 'demo' ? 'مسیر نمونه (فرضی)' : 'مسیر این ماژول'} · <b>{(st.route.lengthMeters / 1000).toLocaleString('fa-IR', { maximumFractionDigits: 1 })} km</b></span>}
           <span className="tw-chip hidden sm:inline-flex"><CalendarDays size={12} /> <b className="num">{formatJalali(todayTehran())}</b></span>
+          {desktop && globe && hasRoute && <button type="button" className="tw-btn is-acc" onClick={() => setGlobe(false)}><RouteIcon size={14} /> نمای خط</button>}
           {projectId && <button type="button" className="tw-btn" onClick={() => setSettings(true)} title="مشخصات لوله و مسیر"><Settings size={14} /> تنظیمات</button>}
-          <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} onGuide={() => setGuide((g) => !g)} guideActive={guide} />
+          {actions}
         </div>
       </header>
 
@@ -85,10 +100,9 @@ export function PipelineDigitalTwinApp({ onExitToHub, onBackToRadar }: { onExitT
               </div>
             </div>
           )
-          : <DashboardPage key={projectId} initialLayer={initialLayer} official={official} />}
+          : <Suspense fallback={<Center><Loader2 size={22} className="animate-spin" /> در حال آماده کردن نقشهٔ سه‌بعدی…</Center>}><DashboardPage key={projectId} initialLayer={initialLayer} official={official} /></Suspense>}
       </main>
-      {guide && <TwinGuide onClose={() => setGuide(false)} />}
-      {settings && <SettingsDialog projectName={projectName} onClose={() => setSettings(false)} />}
+      {dialogs}
     </div>
   )
 }

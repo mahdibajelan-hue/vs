@@ -1,0 +1,57 @@
+import { useMemo, useRef, useState } from 'react'
+import { fa } from '../../../lib/faNum'
+import { crewsAt, LAYER_FA, layerAt, withHints, type Front, type Layer, type Line, type Run } from './lineModel'
+import { BLUR, DIR, LEFT, LEN, MID, ON, RIGHT, TOP, TRACK } from './lineScene'
+
+const ART = import.meta.glob('./art/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+const art = (name: string) => ART[`./art/${name}.webp`]
+const W = 1600, H = 900, LAYERS: Exclude<Layer, 0>[] = [1, 2, 3, 4, 5, 6, 7, 8], LANE = { mid: MID, on: ON, track: TRACK }
+type P = [number, number]
+export interface Mark { key: string; km: number; text: string; small?: string; red?: boolean; color?: string; onClick: () => void }
+
+const at = (A: P[], s: number): P => { const n = A.length - 1, x = Math.max(0, Math.min(1, s)) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i; return [A[i][0] + (A[i + 1][0] - A[i][0]) * f, A[i][1] + (A[i + 1][1] - A[i][1]) * f] }
+/** the strip between two shares of its length, wider than drawn: the pictures are see-through outside it anyway */
+const wide = (A: P[], s: number) => { const m = at(MID, s), p = at(A, s); return `${((m[0] + (p[0] - m[0]) * 1.5) * W).toFixed(1)} ${((m[1] + (p[1] - m[1]) * 1.5) * H).toFixed(1)}` }
+function strip(a: number, b: number): string {
+  if (b - a < 2e-4) return ''
+  const n = Math.max(1, Math.ceil((b - a) * 240)), l: string[] = [], r: string[] = []
+  for (let i = 0; i <= n; i++) { const s = a + ((b - a) * i) / n; l.push(wide(LEFT, s)); r.unshift(wide(RIGHT, s)) }
+  return `M${[...l, ...r].join('L')}Z`
+}
+/** the size of one metre of the drawing at this point, as a share of the picture's width */
+const metre = (s: number) => ((at(MID, s)[1] - at(TOP, s)[1]) * H) / 3.7 / .88 / W
+
+/** The landscape: the untouched land, over it each picture of the works cut to the stretches where they stand, then the crews and the names. */
+export function LineScene({ line, runs, fronts, day, dark, startKm, marks, bad, crews, near, onPick }: { line: Line; runs: Run[]; fronts: Front[]; day: number; dark: boolean; startKm: number; marks: Mark[]; bad: number[]; crews: boolean; near: number | null; onPick: (km: number) => void }) {
+  const mode = dark ? 'night' : 'day', [large] = useState(() => window.innerWidth * window.devicePixelRatio > 2000), size = large ? 2560 : 1920, [ready, setReady] = useState<string | null>(null), [tip, setTip] = useState<{ x: number; y: number; km: number } | null>(null), box = useRef<HTMLDivElement>(null)
+  const crew = useMemo(() => crewsAt(line, fronts, day, line.km / LEN), [line, fronts, day])
+  const drawn = useMemo(() => withHints(runs, crew.hints), [runs, crew.hints])
+  // only the pictures this line can ever need, so that playing back never waits for one
+  const need = useMemo(() => { const s = new Set<number>([1, 5]), has = (w: keyof Line['at']) => line.at[w].some((d) => d !== Infinity); if (has('strung')) s.add(2); if (has('welded')) s.add(3); if (has('dug')) s.add(4); if (has('lowered')) s.add(6); if (has('filled')) s.add(7); if (has('bund')) s.add(8); if (!has('welded')) s.delete(5); if (line.first == null) s.delete(1); return LAYERS.filter((l) => s.has(l)) }, [line])
+  const find = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height
+    let best = .02, s = -1
+    MID.forEach((p, i) => { const d = Math.hypot(p[0] - x, (p[1] - y) * .5625); if (d < best) { best = d; s = i / (MID.length - 1) } })
+    return s < 0 ? null : s * line.km
+  }
+  const o = near == null ? null : at(MID, near / line.km), every = line.km > 400 ? 100 : line.km > 150 ? 50 : line.km > 40 ? 10 : line.km > 12 ? 5 : 1
+  const posts = Array.from({ length: Math.floor(line.km / every) }, (_, i) => (Math.ceil(startKm / every + 1e-9) + i) * every - startKm).filter((k) => k > line.km * .02 && k < line.km * .98)
+  // names of crews close together stand one above the other
+  let lastKm = -1e9, up = 0
+  const names = [...marks].sort((a, b) => a.km - b.km).map((m) => { up = m.km - lastKm < line.km * .075 ? up + 1 : 0; lastKm = m.km; return { ...m, up } })
+  return (
+    <div ref={box} className="ln-scene" data-near={near != null || undefined} style={{ backgroundImage: `url(${dark ? BLUR.night : BLUR.day})`, ...(o && { transformOrigin: `${o[0] * 100}% ${o[1] * 100}%` }) }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`خط لوله به طول ${fa(line.km, 1)} کیلومتر و وضعیت ساخت هر بخش آن`} data-ready={ready === mode || undefined}
+        onPointerMove={(e) => { if (e.pointerType !== 'mouse') return; const km = find(e), v = box.current!.getBoundingClientRect(); setTip(km == null ? null : { x: ((e.clientX - v.left) / v.width) * 100, y: ((e.clientY - v.top) / v.height) * 100, km }) }} onPointerLeave={() => setTip(null)} onClick={(e) => { const km = find(e); if (km != null) { setTip(null); onPick(km) } }} style={{ cursor: tip ? 'pointer' : undefined }}>
+        <defs>{need.map((l) => <clipPath key={l} id={`ln-c${l}`}><path d={drawn.filter((r) => r.layer === l).map((r) => strip(r.from / line.km, r.to / line.km)).join('')} /></clipPath>)}</defs>
+        <image key={mode} href={art(`${mode}-0-${size}`)} width={W} height={H} preserveAspectRatio="none" onLoad={() => setReady(mode)} />
+        {need.map((l) => <g key={`${mode}${l}`} clipPath={`url(#ln-c${l})`}><image href={art(`${mode}-${l}-${size}`)} width={W} height={H} preserveAspectRatio="none" /></g>)}
+        {bad.map((k, i) => { const s = k / line.km, a = at(ON, s), h = metre(s) * W; return <ellipse key={i} className="ln-bad" cx={a[0] * W} cy={a[1] * H - h * 1.6} rx={Math.max(4, h * .75)} ry={Math.max(4, h * .75)} /> })}
+      </svg>
+      {crews && crew.machines.map((m) => { const s = m.km / line.km, p = at(LANE[m.lane], s); return { m, p, s } }).sort((a, b) => a.p[1] - b.p[1]).map(({ m, p, s }) => <i key={m.key} className="ln-machine" aria-hidden style={{ left: `${p[0] * 100}%`, top: `${p[1] * 100}%`, width: `${metre(s) * 1400}%`, backgroundImage: `url(${art(`${mode}-${m.m}`)})`, backgroundPositionX: `${(DIR[Math.round(s * (DIR.length - 1))] / 11) * 100}%` }} />)}
+      {posts.map((k) => { const a = at(LEFT, k / line.km), b = at(RIGHT, k / line.km), p = a[1] > b[1] ? a : b; return <span key={k} className="ln-km" style={{ left: `${p[0] * 100}%`, top: `${p[1] * 100}%` }}>{fa(startKm + k)}</span> })}
+      {names.map((m) => { const s = m.km / line.km, p = at(TOP, s), lift = (crews ? metre(s) * W * 4.5 / H * 100 : 0); return <button key={m.key} type="button" className="ln-mark" data-red={m.red || undefined} data-side={(p[0] > .68 && p[1] < .46) || undefined} style={{ zIndex: 9 - Math.min(6, m.up), left: `${Math.max(.05, Math.min(.9, p[0])) * 100}%`, top: `${p[1] * 100 - lift}%`, paddingBottom: 14 + m.up * 32 }} onClick={m.onClick} tabIndex={near != null ? -1 : undefined}><span>{m.color && <i style={{ background: m.color }} />}<b>{m.text}</b>{m.small && <small dir="auto">{m.small}</small>}</span></button> })}
+      {tip && near == null && <div className="ln-tip" style={{ left: `${tip.x}%`, top: `${tip.y}%` }}>کیلومتر {fa(startKm + tip.km, 1)}: {LAYER_FA[layerAt(line, Math.min(line.bins - 1, Math.floor(tip.km / line.step)), day)]}</div>}
+    </div>
+  )
+}
