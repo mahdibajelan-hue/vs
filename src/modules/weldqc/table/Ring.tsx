@@ -10,7 +10,7 @@ export function Ring({ odMm, covered, passes, spots, bind, onPick, onSpot }: { o
   return (
     <figure className="lt-ring">
       <svg viewBox="0 0 260 260" role="img" aria-label="مقطع لوله و جای فیلم" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 260 - 130, y = ((e.clientY - r.top) / r.height) * 260 - 130; if (Math.hypot(x, y) > 50) onPick(((Math.atan2(y, x) * 180) / Math.PI + 450) % 360) }}>
-        <defs><radialGradient id="lt-bm"><stop offset=".58" stopColor="#fff3d6" stopOpacity="0" /><stop offset="1" stopColor="#fff3d6" stopOpacity=".5" /></radialGradient></defs>
+        <defs><radialGradient id="lt-bm" gradientUnits="userSpaceOnUse" cx="130" cy="130" r="104"><stop offset=".58" stopColor="#fff3d6" stopOpacity="0" /><stop offset="1" stopColor="#fff3d6" stopOpacity=".5" /></radialGradient></defs>
         <path ref={beam} fill="url(#lt-bm)" />
         {passes.map((p, i) => p.quarters.map((s, k) => <path key={`${p.key}${k}`} d={arc(76 + i * 7.4, k * 90 + 1.4, k * 90 + 88.6)} stroke={TONE[i]} strokeWidth="5.6" opacity={s ? 0.9 : 0.25} fill="none"><title>{`${p.name}: ${s || 'مهر ثبت نشده'}`}</title></path>))}
         {covered.map((c, i) => <path key={i} d={arc(111, (c.fromMm / circ) * 360 + 0.8, (c.toMm / circ) * 360 - 0.8)} className={`f ${c.here ? 'is-here' : ''}`} />)}

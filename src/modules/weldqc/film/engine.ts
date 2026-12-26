@@ -105,6 +105,8 @@ export function finish(items: Found[], ppm: number, max = 40): Found[] {
     out.splice(j, 1); i = -1; break }
   // three or more pores close together are a cluster
   const pores = out.filter((i) => i.code === 'P'); for (const p of pores) { const near = pores.filter((q) => Math.hypot(q.x + q.w / 2 - p.x - p.w / 2, q.y + q.h / 2 - p.y - p.h / 2) < 9 * ppm); if (near.length >= 3) for (const q of near) { q.code = 'CP'; q.also = ['P']; q.why = 'چند حفرهٔ نزدیک به هم؛ الگوی تخلخل خوشه‌ای' } }
+  // the box is drawn round what was measured: the course from end to end, with half its width and its bend
+  for (const f of out) { const r = Math.max(f.widthPx / 2, 0.4 * ppm) + (f.m.bend || 0) * ppm, [x0, y0, x1, y1] = f.axis; f.x = Math.min(x0, x1) - r; f.y = Math.min(y0, y1) - r; f.w = Math.abs(x1 - x0) + 2 * r; f.h = Math.abs(y1 - y0) + 2 * r }
   return out.sort((a, b) => b.confidence - a.confidence).slice(0, max)
 }
 export function search(g: Gray, plan: Plan, piece: number, eager = 1.2): Found[] {

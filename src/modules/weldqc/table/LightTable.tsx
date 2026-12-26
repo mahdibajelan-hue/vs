@@ -124,7 +124,7 @@ export function LightTable({ film, second, secondName, weld, items, status, onCl
     else if (tool === 'square' && e.buttons) setKept([{ tool, a: p, b: p }])
   }
   const upp = () => {
-    if (pull.current) { const u = pull.current; pull.current = null; if (tool === 'hand' && performance.now() - u.t < 60 && !reduced()) v.current.vx = Math.max(-14, Math.min(14, u.vx)); return }
+    if (pull.current) { const u = pull.current; pull.current = null; if (tool === 'hand' && performance.now() - u.t < 120 && !reduced()) v.current.vx = Math.max(-14, Math.min(14, u.vx)); return }
     if (!drag) return
     const d = drag; setDrag(null); if (Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) * v.current.s < 6) return
     if (tool === 'mark') { onDraw?.({ x: Math.min(d.a.x, d.b.x), y: Math.min(d.a.y, d.b.y), w: Math.abs(d.b.x - d.a.x), h: Math.abs(d.b.y - d.a.y) }); setKept([{ tool, ...d }]) } else setKept([{ tool, ...(tool === 'caliper' ? bite(d, patch, ppm) : d) }])
@@ -238,12 +238,17 @@ function sample(d: { a: P; b: P }, patch: Patch, across: number, ppm: number): n
   const u = (d.b.x - d.a.x) / L, w = (d.b.y - d.a.y) / L, m = across * 2 + 4, x0 = Math.min(d.a.x, d.b.x) - m, y0 = Math.min(d.a.y, d.b.y) - m, p = patch(x0, y0, Math.abs(d.b.x - d.a.x) + 2 * m, Math.abs(d.b.y - d.a.y) + 2 * m), n = Math.min(600, Math.round(L)), st = Math.max(1, ppm * 0.12)
   const raw = Array.from({ length: n }, (_, i) => { const t = (i / (n - 1)) * L; let s = 0, c = 0; for (let q = -across; q <= across; q++) { s += p.at(d.a.x + u * t - w * q * st, d.a.y + w * t + u * q * st); c++ } return s / c }); return raw.map((_, i) => avg(raw.slice(Math.max(0, i - 2), i + 3)))
 }
-/** the wires inside a box: bright lines across it, counted on the mean of its rows */
+/** the wires inside a box: bright lines standing across it. A wire is there from top to bottom; grain is not */
 function wires(t: { a: P; b: P }, patch: Patch) {
-  const x0 = Math.min(t.a.x, t.b.x), y0 = Math.min(t.a.y, t.b.y), w = Math.abs(t.b.x - t.a.x), h = Math.abs(t.b.y - t.a.y), p = patch(x0, y0, w, h), n = Math.min(900, Math.max(8, Math.round(w))), col = Array.from({ length: n }, (_, i) => { let s = 0; const m = Math.min(160, Math.round(h)); for (let j = 0; j < m; j++) s += p.at(x0 + ((i + 0.5) / n) * w, y0 + ((j + 0.5) / m) * h); return s / m })
-  const r = Math.max(5, Math.round(n / 14)), base = col.map((_, i) => { const a = col.slice(Math.max(0, i - r), i + r + 1).sort((q, z) => q - z); return a[a.length >> 1] }), d = col.map((c, i) => c - base[i]), sd = [...d].map(Math.abs).sort((a, b) => a - b)[Math.floor(n * 0.5)] * 1.48 || 0.4, at: number[] = []
-  for (let i = 2; i < n - 2; i++) if (d[i] > Math.max(3.2 * sd, 0.9) && d[i] === Math.max(...d.slice(Math.max(0, i - 6), i + 7))) at.push(i / n)
-  return { d, at }
+  const x0 = Math.min(t.a.x, t.b.x), y0 = Math.min(t.a.y, t.b.y), w = Math.abs(t.b.x - t.a.x), h = Math.abs(t.b.y - t.a.y); if (w < 12 || h < 12) return { d: [] as number[], at: [] as number[] }
+  const p = patch(x0, y0, w, h), n = Math.min(900, Math.round(w)), m = Math.min(160, Math.round(h)), r = Math.max(5, Math.round(n / 14)), med = (a: number[]) => [...a].sort((q, z) => q - z)[a.length >> 1]
+  // four bands, each less its own slow background; the wire may lean a little from band to band
+  const bands = [0, 1, 2, 3].map((b) => { const f = Math.floor((b * m) / 4), e = Math.max(f + 1, Math.floor(((b + 1) * m) / 4)), col = Array.from({ length: n }, (_, i) => { let s = 0; for (let j = f; j < e; j++) s += p.at(x0 + ((i + 0.5) / n) * w, y0 + ((j + 0.5) / m) * h); return s / (e - f) }), d = col.map((c, i) => c - med(col.slice(Math.max(0, i - r), i + r + 1))); return { d, sd: Math.max(0.3, med(d.map(Math.abs)) * 1.48) } })
+  const d = bands[0].d.map((_, i) => avg(bands.map((b) => b.d[i]))), sd = Math.max(0.25, med(d.map(Math.abs)) * 1.48), at: number[] = [], reach = Math.max(2, Math.round(n * 0.012))
+  for (let i = 2; i < n - 2; i++) if (d[i] > 2.6 * sd && d[i] === Math.max(...d.slice(Math.max(0, i - reach * 2), i + reach * 2 + 1)) && bands.filter((b) => Math.max(...b.d.slice(Math.max(0, i - reach), i + reach + 1)) > 1.6 * b.sd).length === 4) at.push(i / n)
+  // a penetrameter shows its wires as a set, evenly apart: one or two lines alone are the film's own texture
+  const step = at.slice(1).map((x, i) => x - at[i]), mid = step.length ? med(step) : 0, even = step.filter((q) => Math.abs(q - mid) < 0.35 * mid).length
+  return { d, at: at.length >= 3 && even >= step.length * 0.5 ? at : [] }
 }
 function readOf(t: { tool: Tool; a: P; b: P }, f: TableFilm, patch: Patch, circ: number): { main: string; more?: string } | null {
   const mm = Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y) / f.pxPerMm, zero = f.ruler?.plates[0] ?? 0
@@ -253,7 +258,7 @@ function readOf(t: { tool: Tool; a: P; b: P }, f: TableFilm, patch: Patch, circ:
     case 'protractor': { const [t0, b0] = edges(f.bead, t.a.x - 60), [t1, b1] = edges(f.bead, t.a.x + 60), sl = Math.atan2((t1 + b1 - t0 - b0) / 2, 120), a = Math.abs((((Math.atan2(t.b.y - t.a.y, t.b.x - t.a.x) - sl) * 180) / Math.PI + 360) % 180); const d = a > 90 ? 180 - a : a; return { main: `${fa(d)} درجه با امتداد جوش`, more: d < 20 ? 'طولی' : d > 65 ? 'عرضی' : 'مورب' } }
     case 'square': { const [a, b] = edges(f.bead, t.a.x), c = (a + b) / 2; return { main: `${fa((t.a.x - zero) / f.pxPerMm / 10, 1)} سانتی‌متر از صفر`, more: `ساعت ${clockFa(clockOfMm(f.startMm + t.a.x / f.pxPerMm, circ))}، ${fa(Math.abs(t.a.y - c) / f.pxPerMm, 1)} میلی‌متر ${t.a.y < c ? 'بالای' : 'پایین'} مرکز جوش` } }
     case 'profile': return { main: `${fa(mm, 1)} میلی‌متر` }
-    case 'iqi': { const n = wires(t, patch).at.length; return { main: `${fa(n)} سیم دیده می‌شود`, more: 'حساسیت از نازک‌ترین سیم دیده‌شده خوانده می‌شود' } }
+    case 'iqi': { const n = wires(t, patch).at.length; return n ? { main: `${fa(n)} سیم دیده می‌شود`, more: 'با چشم هم بشمارید؛ حساسیت از نازک‌ترین سیم خوانده می‌شود' } : { main: 'سیمی دیده نشد', more: 'کادر را روی سیم‌ها، از بالا تا پایین آن‌ها بکشید' } }
     default: return null
   }
 }
