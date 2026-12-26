@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
 import { useWqStore } from '../store/useWqStore'
-import { latestByRound, qcState, type QEval, type QcState, type QWeld, type QDefect } from './analytics'
+import { latestByRound, qcState, type QEval, type QcState, type QWeld, type QDefect, type QRepair } from './analytics'
+import { buildChain, chainState, type Chain } from '../../execution/lib/weldChain'
 import { thicknessMm } from './rules'
 import { allWelders, PASSES, type CrewRow } from './crew'
 import { jointHealth, smoothed, welderScore, type Health } from './health'
-import { codeOfType, type Api1104Criteria, type Code } from './api1104'
+import { CODE_TYPE, codeOfType, type Api1104Criteria, type Code } from './api1104'
 import { isoToJalali, JALALI_MONTHS } from '../../../lib/jalali'
 import type { Evaluation, Joint, QcWeld, Coating } from '../repo'
 
@@ -27,7 +28,7 @@ export function singleLimit(code: Code | '', c: Api1104Criteria, thk: number): n
   }
 }
 
-export interface WeldQc { weld: QcWeld; joint: Joint | null; state: QcState; round: number; lastEval: Evaluation | undefined; thk: number | null; odMm: number | null; films: number; defects: number; crew: CrewRow[]; welders: string[]; coatings: Coating[]; health: Health }
+export interface WeldQc { weld: QcWeld; joint: Joint | null; state: QcState; round: number; lastEval: Evaluation | undefined; thk: number | null; odMm: number | null; films: number; defects: number; crew: CrewRow[]; welders: string[]; coatings: Coating[]; health: Health; /** film, repair, film again: from the interpretations and the site's minutes */ chain: Chain }
 export interface WelderStat {
   key: string; welds: number; evaluated: number; firstOk: number; repaired: number; cutOuts: number; severe: number
   fpy: number | null; repairRate: number | null; rejectRate: number | null; smoothRate: number; score: number | null; rank: number | null; of: number
@@ -41,7 +42,11 @@ export function useQc() {
     const joints = new Map(st.joints.map((j) => [j.weldId, j]))
     const lastEval = new Map<string, Evaluation>()
     for (const e of st.evaluations) lastEval.set(e.weldId, e) // sorted by time: the last wins
-    const qEvals = st.evaluations.map(toQEval)
+    // one chain per weld; the statistics below read only this, so a weld the site radiographed counts like one interpreted here
+    const evalsBy = new Map<string, QEval[]>(); for (const e of latestByRound(st.evaluations.map(toQEval)).values()) evalsBy.set(e.weldId, [...(evalsBy.get(e.weldId) ?? []), e])
+    const repairsBy = new Map<string, typeof st.repairs>(); for (const r of st.repairs) repairsBy.set(r.weldId, [...(repairsBy.get(r.weldId) ?? []), r])
+    const chains = new Map<string, Chain>(st.welds.map((w) => [w.id, buildChain({ rt: w.siteRt, repairs: w.siteRepairs, filmRounds: (evalsBy.get(w.id) ?? []).map((e) => ({ round: e.round, verdict: e.overall, at: e.at, signed: e.signed })), filmRepairs: (repairsBy.get(w.id) ?? []).map((r) => ({ round: r.round, at: r.createdAt, by: r.performedBy })) })]))
+    const qEvals: QEval[] = [...st.evaluations.map(toQEval), ...[...chains].flatMap(([weldId, c]) => c.rounds.filter((r) => r.source === 'minute').map((r) => ({ weldId, round: r.round, overall: r.verdict, at: r.at, signed: r.signed })))]
     const last = latestByRound(qEvals)
     const filmsBy = new Map<string, { round: number; quality: string }[]>()
     for (const f of st.films) { const x = filmsBy.get(f.weldId) ?? []; x.push({ round: f.round, quality: f.quality }); filmsBy.set(f.weldId, x) }
@@ -107,29 +112,33 @@ export function useQc() {
 
     const rows: WeldQc[] = st.welds.map((w) => {
       const j = joints.get(w.id) ?? null, le = lastEval.get(w.id), round = j?.round ?? 0
-      const state = qcState({ closed: !!j?.closed, finalStatus: j?.finalStatus ?? null, round, films: filmsBy.get(w.id) ?? [], lastEval: le ? toQEval(le) : undefined })
+      const state = qcState({ closed: !!j?.closed, finalStatus: j?.finalStatus ?? null, round, films: filmsBy.get(w.id) ?? [], lastEval: le ? toQEval(le) : undefined, site: chainState(chains.get(w.id)!) })
       const thk = j?.thkMm ?? thicknessMm(w.central.thk)
       const sizeIn = Number(String(w.central.size ?? '').replace(/[^\d.]/g, ''))
       const odMm = j?.odMm ?? (sizeIn > 0 ? sizeIn * 25.4 : null)
       const ds = defBy.get(w.id) ?? [], crew = crewBy.get(w.id) ?? [], cs = coatBy.get(w.id) ?? [], keys = weldersOf.get(w.id) ?? []
-      const repairs = st.repairs.filter((r) => r.weldId === w.id).length
+      const chain = chains.get(w.id)!, repairs = chain.repairs.length
       const finalRound = Math.max(0, ...st.evaluations.filter((e) => e.weldId === w.id).map((e) => e.round))
       const residual = j?.finalStatus === 'accept' && thk ? ds.filter((d) => d.round === finalRound && d.verdict === 'accept').map((d) => ({ code: codeOf(d) as Code, lengthMm: d.lengthMm, limitMm: singleLimit(codeOf(d), st.crit, thk) })) : []
       const appKey = [...cs].reverse().find((c) => c.applicatorKey)?.applicatorKey
       const a = appKey ? app.get(appKey) : undefined
       const health = jointHealth({
-        radiographed: !!le, closed: !!j?.closed, finalStatus: j?.finalStatus === 'cut_out' ? 'cut_out' : j?.finalStatus === 'accept' ? 'accept' : null, repairs,
-        crackEver: ds.some((d) => codeOf(d) === 'C' && d.lengthMm > st.crit.crack.crater),
+        radiographed: chain.rounds.length > 0, closed: !!j?.closed, finalStatus: j?.finalStatus === 'cut_out' ? 'cut_out' : j?.finalStatus === 'accept' ? 'accept' : null, repairs,
+        crackEver: ds.some((d) => codeOf(d) === 'C' && d.lengthMm > st.crit.crack.crater) || chain.rounds.some((r) => r.codes.includes('C')),
         residual, vtRejects: st.vts.filter((v) => v.weldId === w.id && v.result === 'reject').length + crew.filter((c) => !c.removed && c.vt === 'reject').length + (w.vtReport === 'rej' ? 1 : 0),
         welders: keys.map((k) => { const s = ws.get(k); return { key: k, rate: s && s.evaluated ? s.smoothRate : null, qual: qualOn(k, w.weldDate) } }),
         projectRate,
         coating: w.coat.fj || w.coat.bond || cs.length ? { failed: coatFail(w, cs) && !cs.some((c) => c.kind === 'repair'), repairs: cs.filter((c) => c.kind === 'repair').length, holidays: (w.coat.bond?.holidays ?? 0) > 0 || cs.some((c) => (c.holidayCount ?? 0) > 0), adhesionFail: !!w.coat.bond?.adhesionFail, applicatorRate: a ? smoothed(a.bad, a.n, projectCoatRate) : null, projectCoatRate, randomPassed: cs.some((c) => c.random && c.result === 'pass') } : null,
       })
-      return { weld: w, joint: j, state, round, lastEval: le, thk, odMm, films: (filmsBy.get(w.id) ?? []).length, defects: ds.length, crew, welders: keys, coatings: cs, health }
+      return { weld: w, joint: j, state, round, lastEval: le, thk, odMm, films: (filmsBy.get(w.id) ?? []).length, defects: ds.length, crew, welders: keys, coatings: cs, health, chain }
     })
     const qWelds: QWeld[] = st.welds.map((w) => ({ id: w.id, label: weldLabel(w), date: w.weldDate, stamps: Object.fromEntries(PASSES.map((p) => [p, [...new Set([...w.sides[p].R, ...w.sides[p].C, ...(crewBy.get(w.id) ?? []).filter((c) => !c.removed && c.pass === p).map((c) => c.welderKey), ...w.stampsBy[p]])]])) as QWeld['stamps'] }))
-    const qDefects: QDefect[] = live.map((d) => ({ id: d.id, weldId: d.weldId, round: d.round, type: d.type, pass: d.pass, welders: d.welders, verdict: d.verdict, lengthMm: d.lengthMm, removed: d.removed }))
+    const qDefects: QDefect[] = live.map((d) => ({ id: d.id, weldId: d.weldId, round: d.round, type: d.type, pass: d.pass, welders: d.welders, verdict: d.verdict, lengthMm: d.lengthMm, removed: d.removed, code: codeOf(d) }))
+    // what the minutes name as the reason of a rejection stands beside the imperfections measured on films
+    for (const [weldId, c] of chains) for (const r of c.rounds) if (r.source === 'minute' && r.verdict !== 'accept') for (const code of r.codes) qDefects.push({ id: `m:${weldId}:${r.round}:${code}`, weldId, round: r.round, type: CODE_TYPE[code as Code], pass: '', welders: [], verdict: r.verdict, lengthMm: 0, removed: false, code })
+    const qRepairs: QRepair[] = [...chains].flatMap(([weldId, c]) => c.repairs.map((r) => { const own = r.source === 'film' ? (repairsBy.get(weldId) ?? []).find((x) => x.round === r.round) : undefined; return { weldId, round: r.round, performedBy: r.by, method: own?.method ?? '', at: r.at } }))
     return {
+      qRepairs, chains, siteOnly: [...chains.values()].filter((c) => c.rounds.length > 0 && c.rounds.every((r) => r.source === 'minute')).length,
       rows, byId: new Map(rows.map((r) => [r.weld.id, r])), qWelds, qEvals, qDefects, last, welderName,
       nameOf: (k: string) => welderName.get(k) || k, welderStats: ws, projectRate, projectCoatRate, applicators: app,
     }

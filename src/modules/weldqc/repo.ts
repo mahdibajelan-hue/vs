@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabaseClient'
 import type { Feat } from './lib/detect'
 import { buildWeldFiles, coatTestVerdict, type WeldFile } from '../execution/lib/weldFile'
+import type { RtRow } from '../execution/lib/weldChain'
 import { splitStamps } from '../execution/lib/registers'
 import type { DefectType, Pass, Verdict } from './lib/rules'
 import { sidesFromRows, type CrewRow, type PassSides, type Quadrant } from './lib/crew'
@@ -21,7 +22,7 @@ export interface Qual { id: string; welderId: string; wqtNo: string; process: st
 /** the coating facts of a weld from the daily reports (application form and bond / holiday test) */
 export interface CoatFacts { fj?: { date: string; reportNo: string; result: string; thkMin: number | null; sleeve: string; approved: boolean }; bond?: { date: string; reportNo: string; verdict: 'ok' | 'rej' | ''; adhesionFail: boolean; holidays: number | null; holVolt: string; approved: boolean } }
 export interface Coating { id: string; weldId: string; kind: 'application' | 'inspection' | 'repair'; random: boolean; applicatorKey: string; system: string; at: string; holidayKv: number | null; holidayCount: number | null; dftMinUm: number | null; adhesion: number | null; visual: '' | 'pass' | 'fail'; result: '' | 'pass' | 'repair' | 'fail'; defects: string; files: { path: string; name: string; mime: string }[]; note: string; createdName: string; removed: boolean }
-export interface QcWeld extends WeldFile { stampsBy: Record<Pass, string[]>; weldDate: string; sides: PassSides; lengthM: number | null; tieKm: number | null; coat: CoatFacts; vtReport: string }
+export interface QcWeld extends WeldFile { stampsBy: Record<Pass, string[]>; weldDate: string; sides: PassSides; lengthM: number | null; tieKm: number | null; coat: CoatFacts; vtReport: string; /** the site's own radiography and repair rows of this weld */ siteRt: RtRow[]; siteRepairs: RtRow[] }
 export interface Joint { weldId: string; round: number; closed: boolean; finalStatus: Verdict | null; closedAt: string | null; thkMm: number | null; odMm: number | null; service: string; note: string; filmCount: number | null; wpsId: string | null; signs: Record<string, { name: string; at: string }> }
 export interface Film { id: string; weldId: string; round: number; examType: 'RT' | 'RS'; attempt: number; segment: string; path: string; fileName: string; mime: string; width: number | null; height: number | null; pxPerMm: number | null; iqi: string; density: string; quality: 'pending' | 'accepted' | 'retake' | 'reshoot'; qualityNote: string; qualityName: string; qualityAt: string | null; uploadedName: string; createdAt: string; displayPath: string | null; origMime: string; metrics: Partial<Metrics>; ai: AiRun | null; /** film number round the pipe, where it starts (mm from 12 o'clock, clockwise) and the length of weld it covers */ seq: number | null; startMm: number | null; lenMm: number | null; shotAt: string | null }
 /** the last run of the candidate-region assistant on a film, and what the interpreter did with each candidate */
@@ -52,10 +53,31 @@ async function pages(build: (from: number, to: number) => PromiseLike<{ data: un
 }
 const byProject = (table: string, pid: string, cols = '*') => pages((a, b) => supabase.from(table).select(cols).eq('project_id', pid).range(a, b))
 
+/**
+ * The report rows of every weld in one answer (010). Where the database does not know the function yet, the rows are read
+ * in parts, several at a time.
+ */
+async function weldLines(pid: string): Promise<{ links: Row[]; lines: Row[] }> {
+  const links: Row[] = [], lines: Row[] = []
+  for (let after: string | null = null; ;) {
+    const r: { data: unknown; error: unknown } = await supabase.rpc('wq_weld_lines', { p_project: pid, p_after: after })
+    if (r.error) { if (links.length) throw r.error; break }
+    const d = (r.data ?? []) as [string, string, string, string, number | null, Record<string, unknown>][]
+    for (const [line_id, weld_id, report_id, status, km_from, detail] of d) { links.push({ line_id, weld_id, project_id: pid }); lines.push({ id: line_id, report_id, detail, status, km_from }) }
+    if (d.length < 4000) return { links, lines }
+    after = d[d.length - 1][0]
+  }
+  links.push(...await byProject('ex_line_welds', pid, 'line_id, weld_id, project_id'))
+  const parts: string[][] = []; for (let i = 0; i < links.length; i += 150) parts.push(links.slice(i, i + 150).map((l) => l.line_id as string))
+  for (let i = 0; i < parts.length; i += 6) for (const r of await Promise.all(parts.slice(i, i + 6).map((ids) => supabase.from('ex_report_lines').select('id, report_id, detail, status, km_from').in('id', ids)))) lines.push(...((chk(r).data ?? []) as Row[]))
+  return { links, lines }
+}
+
 export async function loadAll(pid: string): Promise<WqData> {
-  const [welds, links, reports, welders, joints, films, marks, defects, evals, repairs, vts, opinions, crew, coatings, quals, settings, hts] = await Promise.all([
+  const side = Promise.all([byProject('wq_wps', pid).then((r) => r.filter((x) => !x.removed_at)).catch(() => [] as Row[]), loadStrung(pid).catch(() => [] as StrungPipe[]), ...['wq_capa', 'wq_capa_attendees', 'wq_capa_actions', 'wq_capa_events'].map((t) => byProject(t, pid).catch(() => [] as Row[]))])
+  const [welds, { links, lines }, reports, welders, joints, films, marks, defects, evals, repairs, vts, opinions, crew, coatings, quals, settings, hts] = await Promise.all([
     byProject('ex_welds', pid, 'id, project_id, section_raw, weld_raw, pipe_no, status, c_pipe, c_size, c_thk, c_length, c_bend'),
-    byProject('ex_line_welds', pid, 'line_id, weld_id, project_id'),
+    weldLines(pid),
     pages((a, b) => supabase.from('ex_reports').select('id, form_key, report_date, report_no, status').eq('project_id', pid).in('form_key', FORMS).range(a, b)),
     byProject('ex_welders', pid, 'id, welder_key, welder_raw, full_name, status, kind, has_photo, card_no, card_status, national_id'),
     byProject('wq_joints', pid), byProject('wq_films', pid), byProject('wq_marks', pid), byProject('wq_defects', pid),
@@ -64,14 +86,8 @@ export async function loadAll(pid: string): Promise<WqData> {
     supabase.from('wq_settings').select('criteria').eq('project_id', pid).maybeSingle(),
     supabase.from('ht_sections').select('code, km_from, km_to, stage, failed').eq('master_project_id', pid),
   ])
-  const [wpsRows, pipes] = await Promise.all([byProject('wq_wps', pid).then((r) => r.filter((x) => !x.removed_at)).catch(() => [] as Row[]), loadStrung(pid).catch(() => [] as StrungPipe[])])
-  const [capa, capaAtt, capaAct, capaEv] = await Promise.all(['wq_capa', 'wq_capa_attendees', 'wq_capa_actions', 'wq_capa_events'].map((t) => byProject(t, pid).catch(() => [] as Row[])))
-  const lineIds = links.map((l) => l.line_id as string)
-  const lines: Row[] = []
-  for (let i = 0; i < lineIds.length; i += 150) {
-    const r = chk(await supabase.from('ex_report_lines').select('id, report_id, detail, status, km_from').in('id', lineIds.slice(i, i + 150)))
-    lines.push(...((r.data ?? []) as Row[]))
-  }
+
+  const [wpsRows, pipes, capa, capaAtt, capaAct, capaEv] = await side as [Row[], StrungPipe[], Row[], Row[], Row[], Row[]]
   const files = buildWeldFiles({
     projectId: pid,
     welds: welds.map((w) => ({ id: w.id, projectId: w.project_id, sectionRaw: s(w.section_raw), weldRaw: s(w.weld_raw), pipeNo: w.pipe_no, status: s(w.status), central: Object.fromEntries(([['pipe', w.c_pipe], ['size', w.c_size], ['thk', w.c_thk], ['length', w.c_length], ['bend', w.c_bend]] as [string, unknown][]).filter(([, v]) => v != null && v !== '').map(([k, v]) => [k, String(v)])) })),
@@ -82,11 +98,11 @@ export async function loadAll(pid: string): Promise<WqData> {
   // the report rows of each weld: who welded which half of each pass, the coating application and its test
   const repById = new Map(reports.map((r) => [r.id as string, r]))
   const lineById = new Map(lines.map((l) => [l.id as string, l]))
-  const rowsOf = new Map<string, { formKey: string; detail: Record<string, unknown>; date: string; reportNo: string; approved: boolean; acceptedLine: boolean; kmFrom: unknown }[]>()
+  const rowsOf = new Map<string, { formKey: string; detail: Record<string, unknown>; date: string; reportId: string; reportNo: string; approved: boolean; acceptedLine: boolean; kmFrom: unknown }[]>()
   for (const k of links) {
     const l = lineById.get(k.line_id), r = l ? repById.get(l.report_id) : undefined
-    if (!l || !r || r.status === 'rejected') continue
-    const x = rowsOf.get(k.weld_id) ?? []; x.push({ formKey: s(r.form_key), detail: (l.detail ?? {}) as Record<string, unknown>, date: s(r.report_date), reportNo: s(r.report_no), approved: r.status === 'approved', acceptedLine: (r.status === 'approved' || r.status === 'partially_approved') && l.status === 'approved', kmFrom: l.km_from }); rowsOf.set(k.weld_id, x)
+    if (!l || !r || r.status === 'rejected' || l.status === 'rejected') continue
+    const x = rowsOf.get(k.weld_id) ?? []; x.push({ formKey: s(r.form_key), detail: (l.detail ?? {}) as Record<string, unknown>, date: s(r.report_date), reportId: s(l.report_id), reportNo: s(r.report_no), approved: r.status === 'approved', acceptedLine: (r.status === 'approved' || r.status === 'partially_approved') && l.status === 'approved', kmFrom: l.km_from }); rowsOf.set(k.weld_id, x)
   }
   const num = (v: unknown) => { const x = Number(String(v ?? '').replace('٫', '.')); return String(v ?? '').trim() !== '' && Number.isFinite(x) ? x : null }
   const facts = (rows: { formKey: string; detail: Record<string, unknown>; date: string; reportNo: string; approved: boolean }[]) => {
@@ -107,7 +123,7 @@ export async function loadAll(pid: string): Promise<WqData> {
         const value = num(km) ?? num(r.kmFrom)
         return value != null && value >= 0 ? [value] : []
       }))
-      return { ...f, weldDate: f.welding?.date ?? '', stampsBy: { root: splitStamps(f.welding?.stamps.root), hot: splitStamps(f.welding?.stamps.hot), fill: splitStamps(f.welding?.stamps.fill), cap: splitStamps(f.welding?.stamps.cap) }, sides: sidesFromRows(rows, splitStamps), lengthM: num(f.central.length ?? weldRow?.detail.lengthM), tieKm: visibleKm.size === 1 ? [...visibleKm][0] : null, coat: facts(rows), vtReport: s(weldRow?.detail.vt) }
+      return { ...f, weldDate: f.welding?.date ?? '', stampsBy: { root: splitStamps(f.welding?.stamps.root), hot: splitStamps(f.welding?.stamps.hot), fill: splitStamps(f.welding?.stamps.fill), cap: splitStamps(f.welding?.stamps.cap) }, sides: sidesFromRows(rows, splitStamps), lengthM: num(f.central.length ?? weldRow?.detail.lengthM), tieKm: visibleKm.size === 1 ? [...visibleKm][0] : null, coat: facts(rows), vtReport: s(weldRow?.detail.vt), siteRt: rows.filter((r) => r.formKey === 'rt_report'), siteRepairs: rows.filter((r) => r.formKey === 'weld_repair') }
     }),
     welders: welders.map((w) => ({ id: w.id, key: s(w.welder_key), raw: s(w.welder_raw), name: s(w.full_name), status: s(w.status), kind: s(w.kind) || 'welder', hasPhoto: !!w.has_photo, cardNo: s(w.card_no), cardStatus: s(w.card_status), nationalId: s(w.national_id) })),
     quals: quals.map((q) => ({ id: q.id, welderId: q.welder_id, wqtNo: s(q.wqt_no), process: s(q.process), position: s(q.position), materialGroup: s(q.material_group), thkMin: n(q.thk_min), thkMax: n(q.thk_max), diaMin: n(q.dia_min), diaMax: n(q.dia_max), issueDate: q.issue_date ?? null, expiryDate: q.expiry_date ?? null, status: s(q.status) })),

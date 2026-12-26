@@ -69,7 +69,7 @@ export const INDICATORS: IndicatorDef[] = [
   // quality
   { id: 'ncr_open', label: 'یافته‌های کیفی (NCR) باز', medical: 'WBC', group: 'lab', domain: 'quality', unit: 'مورد', source: 'کیفیت اجرا (یافته‌های QC)', fields: 'ex_qc_findings.status، severity', formula: 'تعداد یافته‌های باز (یافتهٔ شدید سه برابر)', frequency: 'روزانه', capAt: 9, cap: 69 },
   { id: 'ncr_closure', label: 'نرخ بستن یافته‌های کیفی', group: 'core', domain: 'quality', unit: 'درصد', source: 'کیفیت اجرا (یافته‌های QC)', fields: 'created_at، closed_at', formula: 'یافته‌های بسته‌شده ÷ یافته‌های ثبت‌شده در ۹۰ روز اخیر × ۱۰۰', frequency: 'روزانه' },
-  { id: 'weld_repair', label: 'نرخ تعمیر جوش', group: 'core', domain: 'quality', unit: 'درصد', source: 'فرم‌های جوشکاری و تعمیر جوش', fields: 'فرم welding و weld_repair', formula: 'تعداد تعمیر ÷ تعداد سرجوش ۳۰ روز اخیر × ۱۰۰', frequency: 'روزانه', digits: 1 },
+  { id: 'weld_repair', label: 'نرخ تعمیر جوش', group: 'core', domain: 'quality', unit: 'درصد', source: 'گزارش‌های رادیوگرافی', fields: 'فرم rt_report', formula: 'سرجوش نیازمند تعمیر ÷ سرجوش رادیوگرافی‌شده در ۳۰ روز اخیر × ۱۰۰', frequency: 'روزانه', digits: 1 },
   { id: 'punch_a', label: 'پانچ A باز (PSSR)', group: 'core', domain: 'quality', unit: 'مورد', source: 'آمادگی راه‌اندازی', fields: 'pssr_punches.category، status', formula: 'تعداد پانچ‌های A باز', frequency: 'روزانه' },
   { id: 'ht_failed', label: 'آزمون فشار ناموفق', group: 'core', domain: 'quality', unit: 'مورد', source: 'آزمایش‌ها (هیدروتست)', fields: 'ht_sections.failed، ht_packs.failed', formula: 'تعداد مقطع یا پکیج با آزمون ناموفق و پذیرفته‌نشده', frequency: 'روزانه' },
   // supply
@@ -299,8 +299,9 @@ export function computeHealth(inp: HealthInput, settings: HealthSettings = DEFAU
     set('ncr_closure', opened ? Math.min(150, (closed / opened) * 100) : null)
   } else { set('ncr_open', qc ? 0 : null); set('ncr_closure', null) }
   const prod30 = (site?.production ?? []).filter((x) => inP(x.date, addDays(today, -29), today))
-  const welds = sum(prod30.filter((x) => x.formKey === 'welding' && /سرجوش/.test(x.unit)).map((x) => x.value))
-  const repairs = sum(prod30.filter((x) => x.formKey === 'weld_repair' && /سرجوش|عدد|تعداد/.test(x.unit)).map((x) => x.value))
+  // read from the radiography, like the quality module: repairs ÷ welds made mixed two different sets of welds
+  const rt30 = (metric: string) => sum(prod30.filter((x) => x.formKey === 'rt_report' && x.metric === metric).map((x) => x.value))
+  const welds = rt30('سرجوش رادیوگرافی‌شده'), repairs = rt30('نیازمند تعمیر')
   set('weld_repair', welds > 0 ? (repairs / welds) * 100 : null)
   set('punch_a', inp.extra.punchA)
   set('ht_failed', inp.extra.htFailed)

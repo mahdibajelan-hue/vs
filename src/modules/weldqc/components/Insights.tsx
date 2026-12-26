@@ -29,8 +29,8 @@ export function InsightsPanel({ onWelder }: { onWelder?: (key: string) => void }
 /** how the welds of the project spread over the health grades */
 export function HealthSpread({ items, onPick }: { items: { id: string; h: Health }[]; onPick?: (g: Health['grade']) => void }) {
   const grades: Health['grade'][] = ['excellent', 'good', 'fair', 'poor', 'na']
-  const n = (g: Health['grade']) => items.filter((x) => x.h.grade === g).length
-  const scored = items.filter((x) => x.h.score != null)
+  const n = (g: Health['grade']) => items.filter((x) => (x.h.rated ? x.h.grade : 'na') === g).length
+  const scored = items.filter((x) => x.h.rated && x.h.score != null)
   const avg = scored.length ? scored.reduce((s, x) => s + (x.h.score as number), 0) / scored.length : null
   return (
     <section className="wq-card wq-rise" style={{ '--i': 3 } as CSSProperties}>

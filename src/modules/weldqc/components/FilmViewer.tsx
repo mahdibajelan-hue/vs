@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { BoxSelect, Check, Contrast, Hand, Loader2, Maximize, Ruler, Save, ScanSearch, Sparkles, SunMedium, Trash2, X, ZoomIn, ZoomOut, Crosshair } from 'lucide-react'
 import { useWqStore } from '../store/useWqStore'
 import * as repo from '../repo'
-import { analyzeFilm, clahe, toGray, DETECTOR_VERSION, type Found } from '../lib/detect'
+import { clahe, toGray, type Feat } from '../lib/detect'
+import { ENGINE, type Found as EngineFound } from '../film/engine'
+import { runEngine } from '../film/run'
+import { scaleCheck, type Ruler as FilmRuler } from '../film/ruler'
 import { segmentHours } from '../lib/coverage'
 import { clockOnFilm } from '../lib/filmplan'
 import { learnedCode, pReal, MIN_REAL } from '../lib/learn'
@@ -14,7 +17,9 @@ import { DefectForm, defectRow, newDraft, type DefectDraft } from './DefectForm'
 import { fa } from '../lib/useQc'
 
 /** a candidate of the assistant, in the film's own pixels; `p` = share of similar past candidates the interpreters kept */
-type Cand = Found & { idx: number; p: number | null; ruleCode: string | null }
+/** the engine's measures in the shape the learning step reads */
+const featOf = (m: EngineFound['m'], beadMm: number): Feat => ({ cnr: m.z, area: m.lenMm * m.widMm, len: m.lenMm, wid: m.widMm, elong: m.elong, angle: m.angle, pos: m.pos, fill: m.fill, voidLike: 1, lenRel: m.lenMm / beadMm, widRel: m.widMm / beadMm, through: m.through })
+type Cand = Omit<EngineFound, 'code'> & { f: Feat; code: string | null; idx: number; p: number | null; ruleCode: string | null }
 type Tool = 'pan' | 'measure' | 'calib' | 'defect'
 interface Geo { x1: number; y1: number; x2: number; y2: number }
 const dist = (g: Geo) => Math.hypot(g.x2 - g.x1, g.y2 - g.y1)
@@ -41,8 +46,9 @@ export function FilmViewer({ filmId, weld, readOnly, onClose }: { filmId: string
   const [drag, setDrag] = useState<Geo | null>(null)
   const [hover, setHover] = useState<number | null>(null) // x of the pointer on the film, for the clock read-out
   const [pending, setPending] = useState<{ tool: Tool; g: Geo } | null>(null)
-  const [calMm, setCalMm] = useState('')
+  const [calMm, setCalMm] = useState(''), [calUnit, setCalUnit] = useState<'cm' | 'mm'>('cm')
   const [cands, setCands] = useState<Cand[] | null>(null), [aiBusy, setAiBusy] = useState(false)
+  const [ruler, setRuler] = useState<FilmRuler | null>(null), [share, setShare] = useState(0)
   const [aiNote, setAiNote] = useState<{ decisions: number; learned: boolean; cv: number | null; hidden: number } | null>(null)
   const [draft, setDraft] = useState<DefectDraft | null>(null)
   const pan = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null)
@@ -50,9 +56,9 @@ export function FilmViewer({ filmId, weld, readOnly, onClose }: { filmId: string
   const q = useQc()
   const row = q.byId.get(weld.id)
   /** the clock position of a point of the film when its segment is written as hours («12-3», «3-6») */
-  const clockAt = (x: number): string => {
+  const clockAt = (x: number, by: number | null = ppm): string => {
     // by the film's place on the circumference (start, length) and the diameter; older films: the segment written as hours
-    const byPlace = img && row?.odMm ? clockOnFilm(film, x, img.width, ppm, row.odMm) : null
+    const byPlace = img && row?.odMm ? clockOnFilm(film, x, img.width, by, row.odMm) : null
     if (byPlace != null) return String(byPlace)
     const hrs = segmentHours(film?.segment ?? '')
     if (!hrs || !img) return ''
@@ -162,43 +168,40 @@ export function FilmViewer({ filmId, weld, readOnly, onClose }: { filmId: string
   }
   /** the assistant: find the bead, measure what stands out of the film's grain, rank it by what the interpreters decided before */
   const runAi = () => {
-    setAiBusy(true)
-    setTimeout(() => void (async () => {
+    setAiBusy(true); setShare(0)
+    void (async () => {
       try {
-        const p = pixels(2000)
-        const a = analyzeFilm(toGray(p.data, p.w, p.h))
-        const [{ model, decisions }, past] = await Promise.all([currentModel(), aiSamples()])
-        const mine = past.filter((r) => r.filmId === film.id && r.bbox)
+        const p = pixels(16000), [r, { model, decisions }, past] = await Promise.all([runEngine(toGray(p.data, p.w, p.h), { pxPerMm: ppm ? ppm * p.k : null, onStep: setShare }), currentModel(), aiSamples()])
+        setRuler(r.ruler ? { ...r.ruler, step: r.ruler.step / p.k, plates: r.ruler.plates.map((v) => v / p.k), y: r.ruler.y / p.k, pxPerMm: r.ruler.pxPerMm / p.k } : null)
+        const mine = past.filter((x) => x.filmId === film.id && x.bbox), beadMm = r.bead ? r.bead.width / r.pxPerMm : 20
         let hidden = 0
-        const found: Cand[] = a.items.map((c, idx) => {
-          const pr = model && c.f.cnr > 0 ? pReal(model, c.f) : null, lc = model && c.code ? learnedCode(model, c.f) : null
-          const code = lc && lc.code !== c.code ? (lc.code as Found['code']) : c.code
-          const why = lc && lc.code !== c.code ? `${c.why} — طبق ${fa(lc.votes)} از ${fa(lc.of)} تصمیم قبلی مفسران برای نشانه‌های مشابه، «${CODE_FA[lc.code as Code] ?? lc.code}» پیشنهاد می‌شود` : c.why
-          return { ...c, code, why, ruleCode: c.code, p: pr, confidence: pr == null ? c.confidence : Math.round(((c.confidence + 2 * pr) / 3) * 100) / 100, idx, x: c.x / p.k, y: c.y / p.k, w: c.w / p.k, h: c.h / p.k, lengthPx: c.lengthPx / p.k, widthPx: c.widthPx / p.k }
+        const found: Cand[] = r.items.map((c, idx) => {
+          const f = featOf(c.m, beadMm), pr = model ? pReal(model, f) : null, lc = model ? learnedCode(model, f) : null, other = lc && lc.code !== c.code
+          return { ...c, f, code: other ? lc.code : c.code, ruleCode: c.code, why: other ? `${c.why} در ${fa(lc.votes)} از ${fa(lc.of)} مورد مشابه، مفسران «${CODE_FA[lc.code as Code] ?? lc.code}» ثبت کرده‌اند.` : c.why, p: pr, confidence: pr == null ? c.confidence : Math.round(((c.confidence + 2 * pr) / 3) * 100) / 100, idx, x: c.x / p.k, y: c.y / p.k, w: c.w / p.k, h: c.h / p.k, lengthPx: c.lengthPx / p.k, widthPx: c.widthPx / p.k }
         }).filter((c) => {
           // already decided on this film (a recorded defect, or a candidate dismissed before): not shown again
-          const done = defects.some((d) => d.bbox && iou(d.bbox, c) > 0.3) || mine.some((r) => r.action === 'dismissed' && iou(r.bbox!, c) > 0.5)
+          const done = defects.some((d) => d.bbox && iou(d.bbox, c) > 0.3) || mine.some((x) => x.action === 'dismissed' && iou(x.bbox!, c) > 0.5)
           if (done) hidden++
           return !done
-        }).sort((x, y) => Number(y.inBead) - Number(x.inBead) || y.confidence - x.confidence)
+        }).sort((x, y) => Number(x.stray) - Number(y.stray) || y.confidence - x.confidence)
         setCands(found); setAiNote({ decisions, learned: !!model, cv: model?.cv ?? null, hidden })
-        if (canWrite) void repo.updateFilm(film.id, { ai: { at: new Date().toISOString(), band: !!a.band, version: a.version, items: found.map((c) => ({ code: c.code, why: c.why, confidence: c.confidence, clock: clockAt(c.x + c.w / 2) ? Number(clockAt(c.x + c.w / 2)) : null, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, action: '' })) } })
+        if (canWrite) void repo.updateFilm(film.id, { ai: { at: new Date().toISOString(), band: !!r.bead, version: r.version, items: found.map((c) => ({ code: c.code, why: c.why, confidence: c.confidence, clock: clockAt(c.x + c.w / 2, r.pxPerMm / p.k) ? Number(clockAt(c.x + c.w / 2, r.pxPerMm / p.k)) : null, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, action: '' })) } })
       } catch { setCands([]); setAiNote(null) }
       setAiBusy(false)
-    })(), 30)
+    })()
   }
   /** record what the interpreter did with candidate `idx` of the last run — on the film (for the passport) and in the learning record */
   const markAi = (c: Cand, action: 'accepted' | 'modified' | 'dismissed', finalCode: string | null, defectId: string | null) => {
     const cur = useWqStore.getState().films.find((f) => f.id === film.id)?.ai
     const k = cur?.items.findIndex((it) => iou(it.bbox, c) > 0.9) ?? -1
-    const jobs: Promise<unknown>[] = [recordAi({ project_id: st.projectId, weld_id: weld.id, film_id: film.id, detector: DETECTOR_VERSION, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, feats: c.f, ai_code: c.code, confidence: c.confidence, action, final_code: finalCode, defect_id: defectId, by_name: st.me() })]
+    const jobs: Promise<unknown>[] = [recordAi({ project_id: st.projectId, weld_id: weld.id, film_id: film.id, detector: ENGINE, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, feats: c.f, ai_code: c.code, confidence: c.confidence, action, final_code: finalCode, defect_id: defectId, by_name: st.me() })]
     if (cur && k >= 0) jobs.push(repo.updateFilm(film.id, { ai: { ...cur, items: cur.items.map((it, i) => (i === k ? { ...it, action } : it)) } }))
     void st.run(action === 'dismissed' ? 'پیشنهاد دستیار رد شد و در سابقهٔ یادگیری ثبت شد' : 'پیشنهاد دستیار ثبت شد', () => Promise.all(jobs))
   }
   const [aiCand, setAiCand] = useState<Cand | null>(null)
 
   const saveCalib = async () => {
-    const mm = Number(calMm.replace('٫', '.')); if (!pending || !(mm > 0)) return
+    const mm = Number(calMm.replace('٫', '.')) * (calUnit === 'cm' ? 10 : 1); if (!pending || !(mm > 0)) return
     const pxPerMm = dist(pending.g) / mm
     const ok = await st.run(`مقیاس فیلم ثبت شد: هر میلی‌متر ${fa(pxPerMm, 2)} پیکسل`, async () => {
       await repo.updateFilm(film.id, { px_per_mm: pxPerMm })
@@ -206,6 +209,14 @@ export function FilmViewer({ filmId, weld, readOnly, onClose }: { filmId: string
     })
     if (ok) { setPending(null); setCalMm('') }
   }
+  const scale = scaleCheck(ppm, ruler), wrong = scale === 'ten' || scale === 'off'
+  /** what the finds are measured by: the film's own belt when the recorded scale contradicts it or there is none */
+  const eff = ruler && scale !== 'ok' ? ruler.pxPerMm : ppm
+  /** the scale read from the film's own number belt; lengths already recorded on it are measured again from their boxes */
+  const useRuler = () => { if (!ruler) return; const by = ppm ? ppm / ruler.pxPerMm : 1; void st.run(`مقیاس از روی شماره‌های سربی ثبت شد: هر میلی‌متر ${fa(ruler.pxPerMm, 2)} پیکسل`, async () => {
+    await repo.updateFilm(film.id, { px_per_mm: ruler.pxPerMm })
+    if (ppm && scale !== 'ok') for (const d of defects) if (d.bbox && !d.verdict) await repo.updateDefect(d.id, { length_mm: Math.round(d.lengthMm * by * 10) / 10, ...(d.widthMm ? { width_mm: Math.round(d.widthMm * by * 10) / 10 } : {}) })
+  }) }
   const saveMeasure = async () => {
     if (!pending) return
     const ok = await st.run('اندازه روی فیلم ذخیره شد', () => repo.addMark({ project_id: st.projectId!, film_id: film.id, kind: 'line', geom: pending.g, label: ppm ? `${fa(dist(pending.g) / ppm, 1)} mm` : `${fa(dist(pending.g))} px` }))
@@ -236,7 +247,7 @@ export function FilmViewer({ filmId, weld, readOnly, onClose }: { filmId: string
         <div className="wq-seg">
           <button type="button" aria-pressed={inv} onClick={() => setInv(!inv)}>نگاتیو</button>
           <button type="button" aria-pressed={useEnh} onClick={toggleEnh} disabled={enhBusy || !img}>{enhBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />} بهبود کنتراست محلی</button>
-          {canWrite && <button type="button" onClick={runAi} disabled={aiBusy || !img}>{aiBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <ScanSearch size={14} aria-hidden />} نواحی مشکوک</button>}
+          {canWrite && <button type="button" onClick={runAi} disabled={aiBusy || !img}>{aiBusy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <ScanSearch size={14} aria-hidden />} {aiBusy ? `در حال خواندن فیلم ${fa(share * 100)}٪` : 'نواحی مشکوک'}</button>}
         </div>
       </div>
       <div className="wq-viewer-body">
@@ -246,8 +257,8 @@ export function FilmViewer({ filmId, weld, readOnly, onClose }: { filmId: string
         </div>
         <aside className="wq-viewer-side">
           {pending?.tool === 'calib' && (
-            <div className="wq-panel is-calib"><b>طول واقعی این خط چند میلی‌متر است؟</b><p className="ps-meta">روی یک طول معلوم خط بکشید: فاصلهٔ نشانه‌های سربی، طول سیم IQI یا عرض جوش اندازه‌گیری‌شده.</p>
-              <div className="wq-inline"><input inputMode="decimal" value={calMm} onChange={(e) => setCalMm(e.target.value)} placeholder="مثلاً ۵۰" aria-label="طول به میلی‌متر" autoFocus /><button type="button" className="ps-btn is-ok" onClick={() => void saveCalib()} disabled={!(Number(calMm) > 0)}><Check size={14} aria-hidden /> ثبت مقیاس</button></div></div>
+            <div className="wq-panel is-calib"><b>طول واقعی این خط چقدر است؟</b><p className="ps-meta">روی یک طول معلوم خط بکشید. شماره‌های سربی کنار جوش سانتی‌متر هستند: از ۱۰ تا ۲۰ یعنی ۱۰ سانتی‌متر.</p>
+              <div className="wq-inline"><input inputMode="decimal" value={calMm} onChange={(e) => setCalMm(e.target.value)} placeholder="مثلاً ۱۰" aria-label="طول" autoFocus /><select value={calUnit} onChange={(e) => setCalUnit(e.target.value as 'cm' | 'mm')} aria-label="واحد طول"><option value="cm">سانتی‌متر</option><option value="mm">میلی‌متر</option></select><button type="button" className="ps-btn is-ok" onClick={() => void saveCalib()} disabled={!(Number(calMm) > 0)}><Check size={14} aria-hidden /> ثبت مقیاس</button></div></div>
           )}
           {pending?.tool === 'measure' && (
             <div className="wq-panel"><b>{ppm ? `${fa(dist(pending.g) / ppm, 2)} mm` : `${fa(dist(pending.g))} پیکسل`}</b>{!ppm && <p className="ps-meta">برای اندازه به میلی‌متر، ابتدا فیلم را کالیبره کنید.</p>}
@@ -263,13 +274,16 @@ export function FilmViewer({ filmId, weld, readOnly, onClose }: { filmId: string
               else if (d.bbox && film.ai && !(cands ?? []).some((c) => iou(c, d.bbox!) > 0.3)) void recordAi({ project_id: st.projectId, weld_id: weld.id, film_id: film.id, detector: film.ai.version ?? '', bbox: d.bbox, feats: null, ai_code: null, confidence: null, action: 'missed', final_code: d.code, defect_id: id, by_name: st.me() }).catch(() => undefined)
               return ok
             }} /></div>}
+          {ruler && scale !== 'ok' && canWrite && <div className="wq-panel is-calib"><b>{scale === 'ten' ? 'مقیاس این فیلم ده برابر اشتباه است' : scale === 'off' ? 'مقیاس ثبت‌شده با شماره‌های سربی نمی‌خواند' : 'مقیاس فیلم از روی شماره‌های سربی پیدا شد'}</b>
+            <p className="ps-meta">{fa(ruler.plates.length)} پلاک سربی با فاصلهٔ ۱۰ سانتی‌متر دیده شد: هر میلی‌متر {fa(ruler.pxPerMm, 2)} پیکسل{ppm ? `؛ مقدار ثبت‌شده ${fa(ppm, 2)} است و اندازه‌های این فیلم ${ppm > ruler.pxPerMm ? 'کوچک‌تر' : 'بزرگ‌تر'} از واقع‌اند` : ''}.{defects.some((d) => d.verdict) && scale !== 'none' ? ' عیب‌های ارزیابی‌شده خودکار تغییر نمی‌کنند؛ ارزیابی این سرجوش باید دوباره انجام شود.' : ''}</p>
+            <button type="button" className="ps-btn is-ok" onClick={useRuler}><Check size={14} aria-hidden /> استفاده از همین مقیاس</button></div>}
           {cands && !draft && (
             <div className="wq-panel is-ai"><b><ScanSearch size={15} aria-hidden /> {cands.length ? `${fa(cands.length)} ناحیهٔ مشکوک` : 'ناحیهٔ مشکوکی پیدا نشد'}</b>
-              <p className="ps-meta">دستیار نوار جوش را پیدا می‌کند و فقط نواحی‌ای را نشان می‌دهد که از دانه‌بندی همین فیلم بیرون می‌زنند؛ برای هر مورد کد احتمالی و دلیل آن می‌آید. تشخیص قطعی نیست و هر مورد را باید خودتان بررسی کنید.{aiNote?.hidden ? ` ${fa(aiNote.hidden)} مورد که قبلاً دربارهٔ آن تصمیم گرفته‌اید دوباره نشان داده نشد.` : ''}</p>
+              <p className="ps-meta">موتور داخلی جوش را در طول فیلم دنبال می‌کند و جاهایی را نشان می‌دهد که از بافت همان تکهٔ فیلم تیره‌ترند. فیلم به بیرون فرستاده نمی‌شود. تشخیص قطعی نیست و هر مورد را باید خودتان بررسی کنید.{aiNote?.hidden ? ` ${fa(aiNote.hidden)} مورد که قبلاً دربارهٔ آن تصمیم گرفته‌اید دوباره نشان داده نشد.` : ''}</p>
               {aiNote && <p className={`wq-learn ${aiNote.learned ? 'is-on' : ''}`}><Sparkles size={13} aria-hidden /> {aiNote.learned ? `رتبه‌بندی با یادگیری از ${fa(aiNote.decisions)} تصمیم قبلی مفسران${aiNote.cv != null ? ` (هم‌خوانی با تصمیم‌های دیده‌نشده ${fa(aiNote.cv * 100)}٪)` : ''}` : `یادگیری هنوز فعال نیست: ${fa(aiNote.decisions)} تصمیم ثبت شده؛ با ${fa(MIN_REAL)} تصمیم (تأیید و رد) رتبه‌بندی از تصمیم‌های شما یاد می‌گیرد.`}</p>}
               <ol className="wq-cands">{cands.map((c, i) => (
-                <li key={`${c.x}-${c.y}`} className={!c.inBead || (c.p != null && c.p < 0.2) ? 'is-out' : ''}><span><b>{fa(i + 1)}. {c.code ? CODE_FA[c.code as Code] : 'بدون کد'}</b> · {ppm ? `${fa(c.lengthPx / ppm, 1)} mm` : `${fa(c.lengthPx)} px`} · {fa(c.confidence * 100)}٪{c.f.cnr ? ` · CNR ${fa(c.f.cnr, 1)}` : ''}<small>{c.why}{c.p != null && c.p < 0.2 ? ' — مفسران موارد مشابه را بیشتر رد کرده‌اند' : ''}</small></span>
-                  <button type="button" className="ps-btn is-ok" onClick={() => { setAiCand(c); setDraft(newDraft({ code: (c.code ?? 'ISI') as Code, aiCode: c.code, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, lengthMm: ppm ? (c.lengthPx / ppm).toFixed(1) : '', widthMm: ppm ? (c.widthPx / ppm).toFixed(1) : '', clock: clockAt(c.x + c.w / 2), detectedBy: 'ai', confidence: c.confidence })) }}>بررسی و ثبت</button>
+                <li key={`${c.x}-${c.y}`} className={c.stray || (c.p != null && c.p < 0.2) ? 'is-out' : ''}><span><b>{fa(i + 1)}. {c.code ? CODE_FA[c.code as Code] : 'بدون کد'}</b> · طول {eff ? `${fa(c.lengthPx / eff, 1)} میلی‌متر` : `${fa(c.lengthPx)} پیکسل`}، زاویه {fa(c.m.angle)} درجه، اطمینان {fa(c.confidence * 100)}٪{c.also.length ? `، شاید ${c.also.map((a) => CODE_FA[a as Code]).join('، ')}` : ''}<small>{c.why}{c.p != null && c.p < 0.2 ? ' — مفسران موارد مشابه را بیشتر رد کرده‌اند' : ''}</small></span>
+                  <button type="button" className="ps-btn is-ok" disabled={wrong} title={wrong ? 'نخست مقیاس فیلم را درست کنید' : undefined} onClick={() => { setAiCand(c); setDraft(newDraft({ code: (c.code ?? 'ISI') as Code, aiCode: c.code, bbox: { x: c.x, y: c.y, w: c.w, h: c.h }, lengthMm: eff ? (c.lengthPx / eff).toFixed(1) : '', widthMm: eff ? (c.widthPx / eff).toFixed(1) : '', clock: clockAt(c.x + c.w / 2, eff), detectedBy: 'ai', confidence: c.confidence })) }}>بررسی و ثبت</button>
                   <button type="button" className="ps-btn is-ghost" onClick={() => { markAi(c, 'dismissed', null, null); setCands(cands.filter((x) => x.idx !== c.idx)) }} aria-label="رد این ناحیه (هشدار کاذب)" title="هشدار کاذب — رد"><X size={14} aria-hidden /></button></li>
               ))}</ol>
               <button type="button" className="ps-btn is-ghost" onClick={() => setCands(null)}>بستن فهرست</button>

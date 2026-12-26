@@ -12,7 +12,7 @@ import { DEFECT_COLOR, DEFECT_FA, suggestRepair } from '../lib/rules'
 export function WqRepairs({ onOpen }: { onOpen: (id: string) => void }) {
   const st = useWqStore()
   const q = useQc()
-  const ra = useMemo(() => repairAnalysis({ evals: q.qEvals, defects: q.qDefects, repairs: st.repairs.map((r) => ({ weldId: r.weldId, round: r.round, performedBy: r.performedBy, method: r.method, at: r.createdAt })), forced: st.evaluations.filter((e) => e.forcedCutout).length, monthOf: monthKey }), [q, st.repairs, st.evaluations])
+  const ra = useMemo(() => repairAnalysis({ evals: q.qEvals, defects: q.qDefects, repairs: q.qRepairs, forced: st.evaluations.filter((e) => e.forcedCutout).length, monthOf: monthKey }), [q, st.repairs, st.evaluations])
   const cuts = q.rows.filter((r) => r.state === 'cut_out')
   const kpis = [
     { icon: Target, c: '#f97316', v: `${fa(ra.firstRepairPct, 1)}٪`, l: 'نرخ تعمیر در اولین رادیوگرافی', s: `${fa(ra.firstRepair)} از ${fa(ra.evaluated)} سرجوش` },

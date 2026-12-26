@@ -19,7 +19,7 @@ export function useCapaInput(): CapaInput {
     const evalAt = new Map(st.evaluations.map((e) => [`${e.weldId}#${e.round}`, e.evaluatedAt]))
     const rejected = st.defects.filter((d) => !d.removed && d.verdict && d.verdict !== 'accept').map((d) => ({ weldId: d.weldId, code: codeOf(d), at: evalAt.get(`${d.weldId}#${d.round}`) ?? d.createdAt, crack: codeOf(d) === 'C' && d.lengthMm > st.crit.crack.crater }))
     const cutouts = st.joints.filter((j) => j.finalStatus === 'cut_out').map((j) => ({ weldId: j.weldId, label: label(j.weldId), at: j.closedAt ?? '' })).filter((c) => c.at)
-    const repeats = st.repairs.filter((r) => r.round >= 1).map((r) => ({ weldId: r.weldId, label: label(r.weldId), at: r.createdAt }))
+    const repeats = q.qRepairs.filter((r) => r.round >= 1).map((r) => ({ weldId: r.weldId, label: label(r.weldId), at: r.at }))
     return {
       firsts, rejected, cutouts, repeats,
       films: st.films.filter((f) => f.quality !== 'pending').map((f) => ({ at: f.qualityAt ?? f.createdAt, bad: f.quality !== 'accepted' })),

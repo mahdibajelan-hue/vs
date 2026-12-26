@@ -6,7 +6,7 @@ import type { AiSample } from '../repo'
 import { aiSamples, toSamples } from '../lib/aiSamples'
 import { MIN_CODE, MIN_REAL, report, train } from '../lib/learn'
 import { CODES, CODE_FA, type Code } from '../lib/api1104'
-import { DETECTOR_VERSION } from '../lib/detect'
+import { ENGINE } from '../film/engine'
 import { codeOf, fa, weldLabel } from '../lib/useQc'
 
 const pc = (v: number | null) => (v == null ? '—' : `${fa(v * 100)}٪`)
@@ -32,7 +32,7 @@ export function WqAssistant() {
     const films = st.films.filter((f) => boxed.some((d) => d.filmId === f.id) || mine.some((r) => r.filmId === f.id))
     const ids = new Map(films.map((f, i) => [f.id, i + 1]))
     const doc = {
-      info: { description: 'Pipeline girth weld radiographs — interpreter-labelled indications (API 1104 codes)', project_id: st.projectId, exported_at: new Date().toISOString(), detector: DETECTOR_VERSION, storage_bucket: 'wq-films' },
+      info: { description: 'Pipeline girth weld radiographs — interpreter-labelled indications (API 1104 codes)', project_id: st.projectId, exported_at: new Date().toISOString(), detector: ENGINE, storage_bucket: 'wq-films' },
       categories: CODES.map((c, i) => ({ id: i + 1, name: c, title: CODE_FA[c] })),
       images: films.map((f) => { const w = st.welds.find((x) => x.id === f.weldId); return { id: ids.get(f.id), file_name: f.displayPath ?? f.path, original: f.path, width: f.width, height: f.height, weld: w ? weldLabel(w) : '', segment: f.segment, exam: `${f.examType}${f.round || ''}`, px_per_mm: f.pxPerMm, iqi: f.iqi, density: f.density } }),
       annotations: boxed.filter((d) => ids.has(d.filmId ?? '')).map((d, i) => ({ id: i + 1, image_id: ids.get(d.filmId!), category_id: CODES.indexOf(codeOf(d) as Code) + 1, bbox: [d.bbox!.x, d.bbox!.y, d.bbox!.w, d.bbox!.h], area: d.bbox!.w * d.bbox!.h, iscrowd: 0, length_mm: d.lengthMm, width_mm: d.widthMm, clock: d.clock, pass: d.pass, verdict: d.verdict, source: d.detectedBy, by: d.createdName })),
@@ -79,7 +79,7 @@ export function WqAssistant() {
       <section className="wq-card">
         <header className="wq-card-head"><Bot size={16} aria-hidden /><h3>نقشهٔ راه آموزش مدل</h3></header>
         <ol className="wq-road">
-          <li className="is-done"><b>مرحلهٔ ۱ — تشخیص قاعده‌محور (فعال، نسخهٔ {DETECTOR_VERSION})</b><span>نوار جوش، آستانه نسبت به نویز همان فیلم، اندازه‌گیری هر ناحیه و کد پیشنهادی با دلیل. بدون نیاز به داده؛ همهٔ پردازش در مرورگر است و فیلم جایی فرستاده نمی‌شود.</span></li>
+          <li className="is-done"><b>مرحلهٔ ۱ — تشخیص قاعده‌محور (فعال، نسخهٔ {ENGINE})</b><span>پیداکردن نوار جوش و خط‌کش سربی، جست‌وجوی خط‌ها، حفره‌ها و لبه‌ها نسبت به نویز همان فیلم، اندازه‌گیری هر مورد و کد پیشنهادی با دلیل. بدون نیاز به داده؛ همهٔ پردازش در مرورگر است و فیلم جایی فرستاده نمی‌شود.</span></li>
           <li className={model ? 'is-done' : 'is-now'}><b>مرحلهٔ ۲ — یادگیری از تصمیم‌های مفسر ({model ? 'فعال' : `از ${fa(MIN_REAL)} تصمیم`})</b><span>مدل سبک روی ویژگی‌های اندازه‌گیری‌شده: هشدارهای کاذب تکراری را پایین می‌برد و کد را از موارد مشابه قبلی پیشنهاد می‌دهد. با هر تصمیم تازه دوباره برازش می‌شود.</span></li>
           <li className={boxed.length >= 2000 ? 'is-now' : ''}><b>مرحلهٔ ۳ — شبکهٔ تشخیص آموزش‌دیده (از حدود ۲٬۰۰۰ کادر برچسب‌خورده)</b><span>با خروجی همین صفحه یک شبکهٔ تشخیص شیء یا قطعه‌بندی، بیرون از سامانه آموزش داده می‌شود (شروع از وزن‌های پیش‌آموخته روی مجموعه‌های عمومی رادیوگرافی جوش) و پس از سنجش روی فیلم‌هایی که ندیده، به‌صورت ONNX در همین میز نور اجرا می‌شود. معیار پذیرش: پوشش عیوب مردودکننده و نرخ هشدار کاذب، سنجیده با همین جدول.</span></li>
           <li><b>همیشه — مفسر تصمیم‌گیرنده است</b><span>طبق API 1104 تفسیر با شخص دارای صلاحیت است؛ دستیار فقط جای نگاه را پیشنهاد می‌دهد و هیچ عیبی بدون تأیید مفسر ثبت نمی‌شود. نمونه‌برداری دوره‌ای از فیلم‌های «بدون ناحیهٔ مشکوک» برای سنجش موارد دیده‌نشده لازم است.</span></li>

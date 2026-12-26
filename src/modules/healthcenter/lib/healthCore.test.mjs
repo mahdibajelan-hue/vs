@@ -28,7 +28,8 @@ const site = {
   ],
   production: [
     { date: '2026-10-20', formKey: 'welding', formTitle: '', metric: 'سرجوش', group: '', unit: 'سرجوش', value: 100, approved: true },
-    { date: '2026-10-21', formKey: 'weld_repair', formTitle: '', metric: 'تعمیر', group: '', unit: 'سرجوش', value: 5, approved: true },
+    { date: '2026-10-21', formKey: 'rt_report', formTitle: '', metric: 'سرجوش رادیوگرافی‌شده', group: '', unit: 'سرجوش', value: 100, approved: true },
+    { date: '2026-10-21', formKey: 'rt_report', formTitle: '', metric: 'نیازمند تعمیر', group: '', unit: 'سرجوش', value: 5, approved: true },
   ],
   work: [],
   resources: [

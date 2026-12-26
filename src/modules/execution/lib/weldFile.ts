@@ -1,4 +1,5 @@
 import { weldLifecycle, type WState } from './weldLifecycle'
+import { buildChain, firstFailed, type Chain } from './weldChain'
 
 /**
  * «پروندهٔ سرجوش» — everything known about one weld, in one record: identity and the shared facts from the central weld
@@ -20,6 +21,7 @@ export interface WeldFile {
   repairs: (StageRef & { defect: string; done: boolean; vt: string })[]
   coating?: StageRef & { result: string; thicknessUm: number | null }
   coatTest?: StageRef & { verdict: 'ok' | 'rej' | '' }
+  /** radiography and repair rounds of the minutes (see weldChain) */ chain: Chain
   state: WState; cycle: number; anomalies: string[]; next: string | null
   /** rows of this weld whose report is not approved yet (the file can still change) */
   pending: number
@@ -57,7 +59,8 @@ export function buildWeldFiles(a: { projectId: string; welds: Weld[]; links: Lin
     if (w.projectId !== a.projectId || w.status === 'merged') continue
     const mine = (rows.get(w.id) ?? []).sort((x, y) => x.r.reportDate.localeCompare(y.r.reportDate))
     const ref = (x: { l: Line; r: Rep }): StageRef => ({ date: x.r.reportDate, reportNo: x.r.reportNo, reportId: x.r.id, lineId: x.l.id, approved: x.r.status === 'approved' })
-    const f: WeldFile = { id: w.id, sec: w.sectionRaw, weld: w.weldRaw, pipe: w.central.pipe || w.pipeNo || '', central: w.central, repairs: [], state: 'none', cycle: 0, anomalies: [], next: null, pending: mine.filter((x) => x.r.status !== 'approved').length, lastDate: mine.at(-1)?.r.reportDate ?? '' }
+    const row = (x: { l: Line; r: Rep }) => ({ date: x.r.reportDate, reportId: x.r.id, reportNo: x.r.reportNo, approved: x.r.status === 'approved', detail: x.l.detail })
+    const f: WeldFile = { id: w.id, sec: w.sectionRaw, weld: w.weldRaw, pipe: w.central.pipe || w.pipeNo || '', central: w.central, repairs: [], chain: buildChain({ rt: mine.filter((x) => x.r.formKey === 'rt_report').map(row), repairs: mine.filter((x) => x.r.formKey === 'weld_repair').map(row) }), state: 'none', cycle: 0, anomalies: [], next: null, pending: mine.filter((x) => x.r.status !== 'approved').length, lastDate: mine.at(-1)?.r.reportDate ?? '' }
     let rtCount = 0
     for (const x of mine) {
       const d = x.l.detail
@@ -81,12 +84,12 @@ export function buildWeldFiles(a: { projectId: string; welds: Weld[]; links: Lin
 /** Project-level counts read from the files (one definition for the weld page, the dashboard and the reports). */
 export function weldFileStats(files: WeldFile[]) {
   const by = (st: WState) => files.filter((f) => f.state === st).length
-  const rtDone = files.filter((f) => f.rt), firstRep = rtDone.filter((f) => f.cycle > 0 || f.rt?.result === 'rep')
+  const rtDone = files.filter((f) => firstFailed(f.chain) != null), firstRep = rtDone.filter((f) => firstFailed(f.chain))
   return {
     welds: files.length, welded: files.filter((f) => f.welding).length, rtDone: rtDone.length,
     withoutRt: files.filter((f) => f.welding && !f.rt).length,
     needsRepair: by('needs_repair'), repaired: by('repaired'), rtAccepted: by('rt_accepted'), coated: by('coated'), coatTested: by('coat_tested'), coatFailed: by('coat_failed'),
-    /** share of radiographed welds that needed at least one repair */
+    /** welds whose first radiography was not accepted ÷ radiographed welds: the one definition of the repair rate */
     repairRate: rtDone.length ? firstRep.length / rtDone.length : null,
     anomalies: files.filter((f) => f.anomalies.length).length, pending: files.filter((f) => f.pending).length,
   }

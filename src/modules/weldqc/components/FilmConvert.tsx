@@ -5,7 +5,8 @@ import type { Gray } from '../lib/detect'
 import { fa } from '../lib/useQc'
 
 export interface Converted { display: Blob; displayName: string; original: File; keepOriginal: boolean; width: number; height: number; metrics: Metrics }
-const MAX_SIDE = 8000
+/** as long as a WebP may be: a 2.4 m film keeps about 7 points a millimetre, enough for a hairline crack */
+const MAX_SIDE = 16000
 const tick = () => new Promise((r) => setTimeout(r, 20))
 
 async function readAny(f: File): Promise<Wide> {
@@ -34,7 +35,7 @@ export function FilmConvert({ files, onDone, onCancel }: { files: File[]; onDone
   const [base, setBase] = useState<Gray | null>(null)
   const [step, setStep] = useState('خواندن فایل…')
   const [err, setErr] = useState('')
-  const [opt, setOpt] = useState<Enhance>({ denoise: false, clahe: true, sharpen: 0.6 })
+  const [opt, setOpt] = useState<Enhance>({ denoise: false, clahe: false, sharpen: 0 })
   const [m, setM] = useState<Metrics | null>(null)
   const [busy, setBusy] = useState(false)
   const done = useRef<Converted[]>([])

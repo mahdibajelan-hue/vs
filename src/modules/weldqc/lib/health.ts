@@ -25,6 +25,7 @@ export interface Health {
   score: number | null
   grade: 'excellent' | 'good' | 'fair' | 'poor' | 'na'
   provisional: boolean
+  /** a weld nobody has radiographed has no health to show yet */ rated: boolean
   weld: { score: number | null; items: Item[] }
   coating: { score: number | null; items: Item[] }
   notes: string[]
@@ -56,7 +57,7 @@ export function jointHealth(x: HealthIn): Health {
   const notes: string[] = []
   const weldItems: Item[] = []
   let weld: number | null = 100
-  if (x.closed && x.finalStatus === 'cut_out') return { score: 0, grade: 'poor', provisional: false, weld: { score: 0, items: [{ label: 'برش', points: -100, why: 'سرجوش برش خورد و از خط خارج شد؛ سرجوش جایگزین پروندهٔ خودش را دارد.' }] }, coating: { score: null, items: [] }, notes }
+  if (x.closed && x.finalStatus === 'cut_out') return { score: 0, grade: 'poor', provisional: false, rated: true, weld: { score: 0, items: [{ label: 'برش', points: -100, why: 'سرجوش برش خورد و از خط خارج شد؛ سرجوش جایگزین پروندهٔ خودش را دارد.' }] }, coating: { score: null, items: [] }, notes }
   if (!x.radiographed) { notes.push('هنوز رادیوگرافی و ارزیابی نشده؛ امتیاز موقت است.') }
   if (x.repairs >= 1) weldItems.push({ label: 'تعمیر اول', points: -W.repair1, why: 'اولین رادیوگرافی «نیاز به تعمیر» بود.' })
   if (x.repairs >= 2) weldItems.push({ label: 'تعمیر دوم', points: -W.repair2, why: 'یک تعمیر کافی نبود و تعمیر دوم لازم شد.' })
@@ -93,7 +94,7 @@ export function jointHealth(x: HealthIn): Health {
   } else notes.push('اطلاعات پوشش سرجوش هنوز ثبت نشده؛ امتیاز فقط از جوش است.')
 
   const score = Math.round(coat == null ? weld : W.weldShare * weld + (1 - W.weldShare) * coat)
-  return { score, grade: gradeOf(score), provisional: !x.radiographed || !x.closed, weld: { score: Math.round(weld), items: weldItems }, coating: { score: coat == null ? null : Math.round(coat), items: coatItems }, notes }
+  return { score, grade: gradeOf(score), provisional: !x.radiographed || !x.closed, rated: x.radiographed, weld: { score: Math.round(weld), items: weldItems }, coating: { score: coat == null ? null : Math.round(coat), items: coatItems }, notes }
 }
 
 /** a rate smoothed toward the project's, so a person with few welds is not judged on one result (k = prior weight) */

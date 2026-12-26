@@ -39,7 +39,7 @@ export function QcKpi() {
   const [draft, setDraft] = useState<CapaCfg | null>(null)
 
   const m = useMemo(() => {
-    const ra = repairAnalysis({ evals: q.qEvals, defects: q.qDefects, repairs: st.repairs.map((r) => ({ weldId: r.weldId, round: r.round, performedBy: r.performedBy, method: r.method, at: r.createdAt })), forced: st.evaluations.filter((e) => e.forcedCutout).length, monthOf: monthKey })
+    const ra = repairAnalysis({ evals: q.qEvals, defects: q.qDefects, repairs: q.qRepairs, forced: st.evaluations.filter((e) => e.forcedCutout).length, monthOf: monthKey })
     const firsts = [...input.firsts].sort((a, b) => a.at.localeCompare(b.at))
     const win = firsts.slice(-cfg.window), prev = firsts.slice(-2 * cfg.window, -cfg.window)
     const rate = (xs: typeof firsts) => (xs.length ? (xs.filter((r) => r.repaired).length / xs.length) * 100 : null)

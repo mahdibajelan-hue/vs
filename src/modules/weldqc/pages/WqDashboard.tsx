@@ -2,21 +2,23 @@ import { useMemo, type CSSProperties } from 'react'
 import { ArrowLeft, ClipboardCheck, FileImage, Flame, Gauge, Hourglass, ScanSearch, ShieldCheck, Signature, Wrench } from 'lucide-react'
 import { useWqStore } from '../store/useWqStore'
 import { fa, monthKey, monthLabel, useQc, weldLabel } from '../lib/useQc'
-import { QC_STATE_COLOR, QC_STATE_FA, repairAnalysis, welderReport, type QcState } from '../lib/analytics'
-import { DEFECT_COLOR, DEFECT_FA, DEFECT_TYPES } from '../lib/rules'
+import { QC_STATE_COLOR, QC_STATE_FA, defectShares, repairAnalysis, welderReport, type QcState } from '../lib/analytics'
+import { DEFECT_COLOR } from '../lib/rules'
+import { CODE_FA, CODE_TYPE, codeOfType, type Code } from '../lib/api1104'
 import type { WqTab } from '../WeldQcApp'
 import { HealthSpread, InsightsPanel } from '../components/Insights'
 
-const STATES: QcState[] = ['no_film', 'quality', 'interpret', 'to_sign', 'repair_due', 'reshoot', 'accepted', 'cut_out']
+const STATES: QcState[] = ['no_film', 'quality', 'interpret', 'to_sign', 'repair_due', 'reshoot', 'site_open', 'site_ok', 'accepted', 'cut_out']
 
 export function WqDashboard({ onOpen, onGo }: { onOpen: (id: string) => void; onGo: (t: WqTab, filter?: string) => void }) {
   const st = useWqStore()
   const q = useQc()
   const counts = useMemo(() => { const c = Object.fromEntries(STATES.map((s) => [s, 0])) as Record<QcState, number>; for (const r of q.rows) c[r.state]++; return c }, [q.rows])
-  const ra = useMemo(() => repairAnalysis({ evals: q.qEvals, defects: q.qDefects, repairs: st.repairs.map((r) => ({ weldId: r.weldId, round: r.round, performedBy: r.performedBy, method: r.method, at: r.createdAt })), monthOf: monthKey }), [q, st.repairs])
+  const ra = useMemo(() => repairAnalysis({ evals: q.qEvals, defects: q.qDefects, repairs: q.qRepairs, monthOf: monthKey }), [q, st.repairs])
   const welders = useMemo(() => welderReport({ welds: q.qWelds, evals: q.qEvals, defects: q.qDefects, monthOf: monthKey }).filter((w) => w.evaluated > 0), [q])
-  const types = useMemo(() => { const m = new Map<string, number>(); for (const d of st.defects) if (!d.removed) m.set(d.type, (m.get(d.type) ?? 0) + 1); return DEFECT_TYPES.map((t) => ({ t, n: m.get(t) ?? 0 })).filter((x) => x.n).sort((a, b) => b.n - a.n) }, [st.defects])
-  const maxType = Math.max(1, ...types.map((x) => x.n))
+  // what was found: in how many radiographed welds, and its share of everything found
+  const shares = useMemo(() => defectShares({ radiographed: ra.evaluated, defects: q.qDefects.filter((d) => !d.removed).map((d) => ({ weldId: d.weldId, code: d.code || codeOfType(d.type), rejected: !!d.verdict && d.verdict !== 'accept' })) }), [q.qDefects, ra.evaluated])
+  const maxShare = Math.max(1, ...shares.map((x) => x.weldPct))
   const welded = q.rows.filter((r) => r.weld.welding).length
   // the radiography queue (welded, no film yet) by age, the repair queue, and what repeated films cost
   const queue = useMemo(() => {
@@ -49,7 +51,7 @@ export function WqDashboard({ onOpen, onGo }: { onOpen: (id: string) => void; on
         <div className="wq-hero-txt">
           <span className="wq-kicker"><ShieldCheck size={14} aria-hidden /> وضعیت کیفی جوش‌های پروژه</span>
           <h2>{fa(ra.firstRepairPct, 1)}٪ <small>نرخ تعمیر در اولین رادیوگرافی</small></h2>
-          <p>{fa(ra.evaluated)} سرجوش از {fa(total)} سرجوش فهرست مرکزی رادیوگرافی و ارزیابی شده{welded < total ? ` (${fa(welded)} سرجوش گزارش جوشکاری دارند)` : ''}. {ra.repairs ? `${fa(ra.repairs)} تعمیر ثبت شده و ${fa(ra.successPct, 0)}٪ تعمیرهای بررسی‌شده در رادیوگرافی بعدی پذیرفته شده‌اند.` : 'هنوز تعمیری ثبت نشده است.'}</p>
+          <p>{fa(ra.evaluated)} سرجوش از {fa(total)} سرجوش فهرست مرکزی رادیوگرافی شده{q.siteOnly ? ` (${fa(q.siteOnly)} مورد فقط با گزارش کارگاه و بدون فیلم در سامانه)` : ''}{welded < total ? ` (${fa(welded)} سرجوش گزارش جوشکاری دارند)` : ''}. {ra.repairs ? `${fa(ra.repairs)} تعمیر ثبت شده و ${fa(ra.successPct, 0)}٪ تعمیرهای بررسی‌شده در رادیوگرافی بعدی پذیرفته شده‌اند.` : 'هنوز تعمیری ثبت نشده است.'}</p>
         </div>
         <div className="wq-ring" role="img" aria-label={`${fa(counts.accepted)} پذیرفته، ${fa(counts.cut_out)} برش از ${fa(total)} سرجوش`}>
           <svg viewBox="0 0 120 120" aria-hidden>
@@ -96,9 +98,9 @@ export function WqDashboard({ onOpen, onGo }: { onOpen: (id: string) => void; on
 
       <div className="wq-grid2">
         <section className="wq-card wq-rise" style={{ '--i': 3 } as CSSProperties}>
-          <header className="wq-card-head"><Gauge size={16} aria-hidden /><h3>عیوب ثبت‌شده به تفکیک نوع</h3></header>
-          {types.length ? <ul className="wq-bars">{types.map(({ t, n }) => (
-            <li key={t}><span>{DEFECT_FA[t]}</span><i style={{ '--w': `${(n / maxType) * 100}%`, '--c': DEFECT_COLOR[t] } as CSSProperties} /><b>{fa(n)}</b></li>
+          <header className="wq-card-head"><Gauge size={16} aria-hidden /><h3>عیب‌ها به تفکیک نوع</h3><small className="ps-meta">درصد سرجوش‌های رادیوگرافی‌شده‌ای که این عیب را داشته‌اند</small></header>
+          {shares.length ? <ul className="wq-bars">{shares.map((x) => (
+            <li key={x.code} title={`${fa(x.count)} مورد در ${fa(x.welds)} سرجوش؛ ${fa(x.countPct, 1)}٪ همهٔ عیب‌ها`}><span>{CODE_FA[x.code as Code]}<small className="ps-meta"> {fa(x.count)} مورد، {fa(x.countPct, 1)}٪ عیب‌ها</small></span><i style={{ '--w': `${(x.weldPct / maxShare) * 100}%`, '--c': DEFECT_COLOR[CODE_TYPE[x.code as Code]] } as CSSProperties} /><b>{fa(x.weldPct, 1)}٪</b></li>
           ))}</ul> : <p className="ps-hint">هنوز عیبی ثبت نشده است.</p>}
         </section>
         <section className="wq-card wq-rise" style={{ '--i': 4 } as CSSProperties}>

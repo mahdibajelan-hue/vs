@@ -1,3 +1,4 @@
+import type { ChainState } from '../../execution/lib/weldChain'
 import type { DefectType, Pass, Verdict } from './rules'
 
 /**
@@ -13,7 +14,7 @@ import type { DefectType, Pass, Verdict } from './rules'
 
 export interface QWeld { id: string; label: string; date: string; stamps: Record<Pass, string[]> }
 export interface QEval { weldId: string; round: number; overall: Verdict; at: string; signed: boolean }
-export interface QDefect { id: string; weldId: string; round: number; type: DefectType; pass: Pass | ''; welders: string[]; verdict: Verdict | null; lengthMm: number; removed: boolean }
+export interface QDefect { id: string; weldId: string; round: number; type: DefectType; pass: Pass | ''; welders: string[]; verdict: Verdict | null; lengthMm: number; removed: boolean; code?: string }
 export interface QRepair { weldId: string; round: number; performedBy: string; method: string; at: string }
 
 export const PASSES: Pass[] = ['root', 'hot', 'fill', 'cap']
@@ -130,21 +131,30 @@ export function repairAnalysis(a: { evals: QEval[]; defects: QDefect[]; repairs:
 }
 
 /** the QC state of a weld, for lists and filters */
-export type QcState = 'no_film' | 'quality' | 'interpret' | 'to_sign' | 'repair_due' | 'reshoot' | 'accepted' | 'cut_out'
+export type QcState = 'no_film' | 'quality' | 'interpret' | 'to_sign' | 'repair_due' | 'reshoot' | 'site_open' | 'site_ok' | 'accepted' | 'cut_out'
 export const QC_STATE_FA: Record<QcState, string> = {
   no_film: 'بدون فیلم', quality: 'بررسی کیفیت فیلم', interpret: 'در انتظار تفسیر و ارزیابی', to_sign: 'منتظر تأیید بازرس NDT',
-  repair_due: 'منتظر ثبت تعمیر', reshoot: 'منتظر فیلم پس از تعمیر (RS)', accepted: 'پذیرفته (بسته)', cut_out: 'برش (بسته)',
+  repair_due: 'منتظر ثبت تعمیر', reshoot: 'منتظر فیلم پس از تعمیر (RS)', site_open: 'تعمیر در گزارش کارگاه', site_ok: 'پذیرفته در گزارش کارگاه', accepted: 'پذیرفته (بسته)', cut_out: 'برش (بسته)',
 }
 export const QC_STATE_COLOR: Record<QcState, string> = {
-  no_film: '#64748b', quality: '#0ea5e9', interpret: '#8b5cf6', to_sign: '#f59e0b', repair_due: '#f97316', reshoot: '#ec4899', accepted: '#22c55e', cut_out: '#ef4444',
+  no_film: '#64748b', quality: '#0ea5e9', interpret: '#8b5cf6', to_sign: '#f59e0b', repair_due: '#f97316', reshoot: '#ec4899', site_open: '#fb923c', site_ok: '#14b8a6', accepted: '#22c55e', cut_out: '#ef4444',
 }
-export function qcState(a: { closed: boolean; finalStatus: Verdict | null; round: number; films: { round: number; quality: string }[]; lastEval: QEval | undefined }): QcState {
+export function qcState(a: { closed: boolean; finalStatus: Verdict | null; round: number; films: { round: number; quality: string }[]; lastEval: QEval | undefined; /** what the site's minutes say, when quality control has no film of the weld */ site?: ChainState }): QcState {
   if (a.closed) return a.finalStatus === 'cut_out' ? 'cut_out' : 'accepted'
   const films = a.films.filter((f) => f.round === a.round)
   const e = a.lastEval && a.lastEval.round === a.round ? a.lastEval : undefined
   if (e && !e.signed) return 'to_sign'
   if (e && e.signed && e.overall === 'repair') return 'repair_due'
+  if (!a.films.length && !a.lastEval && a.site && a.site !== 'none') return a.site === 'accepted' ? 'site_ok' : 'site_open'
   if (!films.length) return a.round > 0 ? 'reshoot' : 'no_film'
   if (!films.some((f) => f.quality === 'accepted')) return 'quality'
   return 'interpret'
+}
+
+/** how often each imperfection was seen: in how many radiographed welds, and its share of all recorded imperfections */
+export interface Share { code: string; welds: number; weldPct: number; count: number; countPct: number }
+export function defectShares(a: { radiographed: number; defects: { weldId: string; code: string; rejected: boolean }[]; rejectedOnly?: boolean }): Share[] {
+  const xs = a.defects.filter((d) => d.code && (!a.rejectedOnly || d.rejected)), by = new Map<string, { welds: Set<string>; n: number }>()
+  for (const d of xs) { const x = by.get(d.code) ?? { welds: new Set<string>(), n: 0 }; x.n++; x.welds.add(d.weldId); by.set(d.code, x) }
+  return [...by].map(([code, x]) => ({ code, welds: x.welds.size, weldPct: pct(x.welds.size, a.radiographed), count: x.n, countPct: pct(x.n, xs.length) })).sort((x, y) => y.count - x.count || x.code.localeCompare(y.code))
 }

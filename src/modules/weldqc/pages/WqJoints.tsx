@@ -5,7 +5,7 @@ import { QC_STATE_COLOR, QC_STATE_FA, type QcState } from '../lib/analytics'
 import { PASSES } from '../lib/analytics'
 import { GRADE_COLOR } from '../lib/health'
 
-const ORDER: QcState[] = ['quality', 'interpret', 'to_sign', 'repair_due', 'reshoot', 'no_film', 'accepted', 'cut_out']
+const ORDER: QcState[] = ['quality', 'interpret', 'to_sign', 'repair_due', 'reshoot', 'site_open', 'no_film', 'site_ok', 'accepted', 'cut_out']
 
 /** every weld of the central register with its QC state; the list a QC person works through */
 export function WqJoints({ onOpen, filter, setFilter }: { onOpen: (id: string) => void; filter: string; setFilter: (f: string) => void }) {
