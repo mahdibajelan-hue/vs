@@ -19,7 +19,6 @@ import { HydroLayerToggle } from '../components/HydroLayerToggle'
 import { HYDRO_GAP_COLOR } from '../../testing/integration/layer'
 import { PssrLayerToggle, PSSR_GAP_COLOR } from '../components/PssrLayerToggle'
 import { ConstructionPanel } from '../components/ConstructionPanel'
-import { EntryDrawer } from '../components/EntryDrawer'
 import { AssetDrawer, AssetForm, AssetPanel } from '../components/AssetPanel'
 import { OperationPanel, OP_COLOR } from '../components/OperationPanel'
 import { ExecPanel } from '../components/ExecPanel'
@@ -36,7 +35,7 @@ const email = () => useAuthStore.getState().profile?.email ?? ''
 export function DashboardPage({ initialLayer = null, official }: { initialLayer?: Layer | null; official: Official }) {
   const st = usePdtStore()
   const joints = useCountedJoints()
-  const { route, pipe, joints: ownJoints, scrubDate, selectedJointId, selectJoint, statusFilter, setStatusFilter, lens, startKm } = st
+  const { route, pipe, scrubDate, selectedJointId, selectJoint, statusFilter, setStatusFilter, lens, startKm } = st
   const viewerRef = useRef<Cesium.CesiumWidget | null>(null)
   // on a phone the map comes first: the role panel starts closed
   const [kpiOpen, setKpiOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 760)
@@ -46,14 +45,13 @@ export function DashboardPage({ initialLayer = null, official }: { initialLayer?
   const [spansBy, setSpansBy] = useState<Partial<Record<Layer, ProgressSpan[] | null>>>({})
   const layerSpans = layer ? spansBy[layer] ?? null : null
   const toggle = (l: Layer) => setLayer((cur) => (cur === l ? null : l))
-  const [entry, setEntry] = useState<{ preset: number | null } | null>(null)
   const [assetForm, setAssetForm] = useState<Asset | 'new' | null>(null)
 
   // the operator reads the line by commissioning state; the other roles start on construction colours
   const firstLens = useRef(true)
   useEffect(() => {
     if (firstLens.current) { firstLens.current = false; return }
-    setLayer(lens === 'operation' ? 'pssr' : null); setEntry(null); setAssetForm(null)
+    setLayer(lens === 'operation' ? 'pssr' : null); setAssetForm(null)
   }, [lens])
   useEffect(() => { if (!st.flash) return; const t = setTimeout(() => usePdtStore.setState({ flash: null }), 2600); return () => clearTimeout(t) }, [st.flash])
 
@@ -66,9 +64,7 @@ export function DashboardPage({ initialLayer = null, official }: { initialLayer?
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const displayedJoints: Joint[] = useMemo(() => asOf(joints), [joints, scrubDate])
 
-  // the panel of one joint edits the twin's own record, so it shows that record
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const selectedJoint = useMemo(() => asOf(ownJoints.filter((j) => j.id === selectedJointId))[0] ?? null, [ownJoints, selectedJointId, scrubDate])
+  const selectedJoint = useMemo(() => displayedJoints.find((j) => j.id === selectedJointId) ?? null, [displayedJoints, selectedJointId])
   const selectedAsset = st.assets.find((a) => a.id === st.selectedAssetId) ?? null
   const cumulative = useMemo(() => cumulativeDistances(route.points), [route.points])
   const selectedJointContext = useMemo(() => {
@@ -85,8 +81,7 @@ export function DashboardPage({ initialLayer = null, official }: { initialLayer?
   const focusMeters = selectedAsset ? (selectedAsset.km - startKm) * 1000 : null
   const onPick = (id: string | null) => { if (id?.startsWith('a-')) st.selectAsset(id.slice(2)); else selectJoint(id) }
 
-  const leftDrawer = entry ? <EntryDrawer presetJoint={entry.preset} onClose={() => setEntry(null)} />
-    : assetForm ? <AssetForm asset={assetForm === 'new' ? null : assetForm} onClose={(saved) => { setAssetForm(null); if (saved) st.selectAsset(saved.id) }} />
+  const leftDrawer = assetForm ? <AssetForm asset={assetForm === 'new' ? null : assetForm} onClose={(saved) => { setAssetForm(null); if (saved) st.selectAsset(saved.id) }} />
     : selectedAsset ? <AssetDrawer key={selectedAsset.id} asset={selectedAsset} onEdit={() => setAssetForm(selectedAsset)} onClose={() => st.selectAsset(null)} />
     : null
   const construction = lens === 'construction'
@@ -118,14 +113,14 @@ export function DashboardPage({ initialLayer = null, official }: { initialLayer?
         <JointPanel
           joint={selectedJoint} pipe={pipe} position={selectedJointContext.position} startKm={startKm}
           prevJointNumber={selectedJointContext.prevJointNumber} nextJointNumber={selectedJointContext.nextJointNumber}
-          editable={!scrubDate} onUpdate={(field, value) => void st.updateJointField(selectedJoint.id, field, value, email())}
-          onClose={() => selectJoint(null)} onEntryFrom={(no) => { selectJoint(null); setEntry({ preset: no }) }}
+          past={!!scrubDate} onNote={(t) => void st.saveJointNote(selectedJoint.id, t, email())}
+          onClose={() => selectJoint(null)}
         />
       )}
 
       {/* role panel — floats over the right edge of the map and slides away so the map can use the whole width */}
       <div className={`absolute inset-y-3 right-3 z-30 w-[21rem] max-w-[calc(100%-1.5rem)] transition-transform duration-300 ${kpiOpen ? 'translate-x-0' : 'translate-x-[calc(100%+1rem)]'}`}>
-        {lens === 'construction' ? <ConstructionPanel joints={displayedJoints} official={official} onEntry={() => { selectJoint(null); st.selectAsset(null); setEntry({ preset: null }) }} />
+        {lens === 'construction' ? <ConstructionPanel joints={displayedJoints} official={official} />
           : lens === 'assets' ? <AssetPanel onNew={() => { st.selectAsset(null); setAssetForm('new') }} />
           : lens === 'operation' ? <OperationPanel official={official} />
           : <ExecPanel official={official} />}

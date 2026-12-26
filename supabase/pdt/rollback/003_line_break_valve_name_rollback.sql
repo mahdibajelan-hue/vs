@@ -1,0 +1,17 @@
+-- Undoes 003_line_break_valve_name.sql on the demo rows (the only ones it changed).
+do $$
+declare pat constant text := '(شیر(های)?[ ‌]+)بین‌راهی';
+begin
+  if to_regclass('public.pdt_assets') is not null then
+    update pdt_assets set name = regexp_replace(name, pat, '\1خط‌شکن', 'g') where name ~ pat and created_by = 'demo-seed' and master_project_id::text !~ '^(53ea4e50|07b39e09)';
+  end if;
+  if to_regclass('public.sp_stations') is not null then
+    update sp_stations set name = regexp_replace(name, pat, '\1خط‌شکن', 'g') where name ~ pat and created_by = 'demo.site@example.com' and master_project_id::text !~ '^(53ea4e50|07b39e09)';
+  end if;
+  if to_regclass('public.pssr_punches') is not null then
+    update pssr_punches p set title = regexp_replace(p.title, pat, '\1خط‌شکن', 'g') from pssr_systems s where s.id = p.system_id and p.title ~ pat and s.master_project_id::text !~ '^(53ea4e50|07b39e09)';
+  end if;
+  if to_regclass('public.pssr_gasin_logs') is not null then
+    update pssr_gasin_logs g set location = regexp_replace(g.location, pat, '\1خط‌شکن', 'g') from pssr_gasin_permits t join pssr_systems s on s.id = t.system_id where t.id = g.permit_id and g.location ~ pat and s.master_project_id::text !~ '^(53ea4e50|07b39e09)';
+  end if;
+end $$;

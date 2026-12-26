@@ -1,8 +1,8 @@
 import { create } from 'zustand'
-import type { GeoPoint, Joint, JointFinalStatus, JointStatusField, Pipe, Route } from '../types'
+import type { GeoPoint, Joint, JointFinalStatus, Pipe, Route } from '../types'
 import { computeRouteLength } from '../lib/chainage'
 import { generateSyntheticRoute } from '../lib/demoData'
-import { applyEvent, buildJoints, isDowngrade, jointNoOfId, jointOf, rowWith, STAGE_FIELD, type Asset, type AssetEvent, type JointRow, type StageKey } from '../lib/twinCore'
+import { applyEvent, buildJoints, jointNoOfId, jointOf, rowWith, type Asset, type AssetEvent, type JointRow } from '../lib/twinCore'
 import * as repo from '../repo'
 import { loadField } from '../line/fieldRepo'
 import type { Field } from '../line/lineModel'
@@ -10,7 +10,6 @@ import { DEFAULT_SETTINGS, type RouteOrigin, type TwinSettings } from '../repo'
 
 export type Lens = 'construction' | 'assets' | 'operation' | 'executive'
 const EMPTY_ROUTE: Route = { points: [], hasElevationData: false, lengthMeters: 0, source: 'demo', fileName: null }
-const FIELD_STAGE: Record<string, StageKey> = { weldingStatus: 'welding', ndtStatus: 'ndt', coatingStatus: 'coating', loweringStatus: 'lowering', backfillStatus: 'backfill' }
 
 const routeOf = (pts: GeoPoint[], name: string | null, origin: RouteOrigin): Route =>
   pts.length < 2 ? EMPTY_ROUTE : { points: pts, hasElevationData: pts.every((p) => p.elevation != null), lengthMeters: computeRouteLength(pts), source: origin === 'land' ? 'kml' : name?.endsWith('.kmz') ? 'kmz' : origin === 'twin' && name && /\.km[lz]$/i.test(name) ? 'kml' : 'demo', fileName: name }
@@ -60,10 +59,8 @@ interface PdtState {
   setImportError: (msg: string) => void
   selectJoint: (id: string | null) => void
   selectAsset: (id: string | null) => void
-  /** one joint, one stage (or its notes / welders) */
-  updateJointField: (jointId: string, field: JointStatusField | 'notes', value: string, by?: string) => Promise<void>
-  /** every joint from `from` to `to` (joint numbers) gets `stage = value`, dated `atIso` */
-  bulkUpdate: (p: { from: number; to: number; stage: StageKey; value: string; atIso: string; note: string; welders: string[] }, by: string) => Promise<boolean>
+  /** the note of one joint: the only thing about a joint kept here, its works are read from the execution module */
+  saveJointNote: (jointId: string, notes: string, by: string) => Promise<void>
   saveAsset: (a: Partial<Asset> & { tag: string; kind: Asset['kind']; km: number }, by: string) => Promise<Asset | null>
   deleteAsset: (id: string) => Promise<boolean>
   addAssetEvent: (e: Omit<AssetEvent, 'id'>) => Promise<boolean>
@@ -129,45 +126,16 @@ export const usePdtStore = create<PdtState>()((set, get) => ({
   selectJoint: (id) => set({ selectedJointId: id, selectedAssetId: null }),
   selectAsset: (id) => set({ selectedAssetId: id, selectedJointId: null }),
 
-  updateJointField: async (jointId, field, value, by = '') => {
-    const { projectId, joints, rows, settings } = get()
-    const j = joints.find((x) => x.id === jointId)
-    if (!projectId || !j) return
-    const no = jointNoOfId(jointId)
-    const prev = rows.get(no)
-    const at = new Date().toISOString()
-    const row = field === 'notes' ? { ...rowWith(j, prev, 'welding', j.weldingStatus, prev?.welding_at ?? at), notes: value } : rowWith(j, prev, FIELD_STAGE[field], value, at)
-    if (field !== 'notes' && j[field] === value) return
+  saveJointNote: async (jointId, notes, by) => {
+    const { projectId, joints, rows, settings } = get(), j = joints.find((x) => x.id === jointId)
+    if (!projectId || !j || j.notes === notes) return
+    const no = jointNoOfId(jointId), prev = rows.get(no), row = { ...rowWith(j, prev, 'welding', j.weldingStatus, prev?.welding_at ?? new Date().toISOString()), notes }
     set({ saving: true })
     try {
       await repo.upsertJointRows(projectId, [row], by)
-      void repo.logJointEvent(projectId, no, no, field, value, '', by)
-      const nextRows = new Map(rows).set(no, row)
-      set({ saving: false, rows: nextRows, joints: joints.map((x) => (x.id === jointId ? jointOf(no, settings.stockLengthM, row) : x)) })
+      void repo.logJointEvent(projectId, no, no, 'notes', notes, '', by)
+      set({ saving: false, rows: new Map(get().rows).set(no, row), joints: get().joints.map((x) => (x.id === jointId ? jointOf(no, settings.stockLengthM, row) : x)) })
     } catch (e) { set({ saving: false, error: msg(e) }) }
-  },
-  bulkUpdate: async ({ from, to, stage, value, atIso, note, welders }, by) => {
-    const { projectId, joints, rows, settings } = get()
-    if (!projectId) return false
-    const field = STAGE_FIELD[stage]
-    const touched: JointRow[] = []
-    for (let no = from; no <= to; no++) {
-      const j = joints[no - 1]
-      if (!j || j[field] === value || isDowngrade(stage, j[field], value)) continue
-      touched.push(rowWith(j, rows.get(no), stage, value, atIso, stage === 'welding' && welders.length ? { welders } : undefined))
-    }
-    if (!touched.length) { set({ flash: 'همهٔ سرجوش‌های این بازه از قبل همین وضعیت را دارند' }); return true }
-    set({ saving: true })
-    try {
-      await repo.upsertJointRows(projectId, touched, by)
-      await repo.logJointEvent(projectId, from, to, field, value, note, by, atIso)
-      const nextRows = new Map(rows)
-      for (const r of touched) nextRows.set(r.joint_no, r)
-      const next = joints.slice()
-      for (const r of touched) next[r.joint_no - 1] = jointOf(r.joint_no, settings.stockLengthM, r)
-      set({ saving: false, rows: nextRows, joints: next, flash: `${touched.length.toLocaleString('fa-IR')} سرجوش ثبت شد` })
-      return true
-    } catch (e) { set({ saving: false, error: msg(e) }); return false }
   },
 
   saveAsset: async (a, by) => {

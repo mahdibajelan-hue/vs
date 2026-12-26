@@ -1,10 +1,11 @@
 /**
- * What stands on every stretch of the line on a given day — pure, no I/O. Two sources, both dated:
- *  - the twin's own joints (welding, lowering, backfill per joint);
- *  - the site minutes of the execution module, written by chainage: route preparation, stringing, trench, lowering, backfill, bund.
+ * What stands on every stretch of the line on a given day — pure, no I/O. Everything comes from the site minutes of the
+ * execution module: by chainage (route preparation, stringing, trench, lowering, backfill, bund) and by joint (welding,
+ * placed by its pipes, fieldJoints.ts). Joints recorded in the twin itself before it read them there are still shown.
  * The line is cut into short bins; each bin keeps the day every work reached it, so the state of any past day is a lookup.
  */
 import type { Joint, JointStatusField } from '../types'
+import type { FieldJoint } from './fieldJoints'
 
 /** the works in the order they follow each other on site */
 export type Work = 'graded' | 'strung' | 'welded' | 'dug' | 'lowered' | 'filled' | 'bund'
@@ -14,7 +15,7 @@ export const WORK_FA: Record<Work, string> = { graded: 'مسیرسازی', strun
 export interface Span { from: number; to: number; day: number }
 export interface Ground { from: number; to: number }
 /** `soft` = where a measured trench found hardly any rock; everywhere else the ground is rocky or not known yet */
-export type Field = Partial<Record<Work, Span[]>> & { soft?: Ground[] }
+export type Field = Partial<Record<Work, Span[]>> & { soft?: Ground[]; joints?: FieldJoint[]; unplaced?: number }
 
 /** the pictures of the strip: 0 land not touched, 1 graded, 2 strung, 3 welded, 4 trench, 5 trench beside the welded pipe, 6 lowered, 7 filled, 8 bund */
 export type Layer = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8

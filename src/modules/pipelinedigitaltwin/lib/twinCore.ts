@@ -1,10 +1,9 @@
 /**
- * Digital-twin rules — pure, no I/O, so the 3D view, the entry drawer and every role's summary read the same numbers.
+ * Digital-twin rules — pure, no I/O, so the 3D view, the panels and every role's summary read the same numbers.
  *  - Joints are geometric: one girth weld every stock length along the route. Only joints somebody worked on are stored
  *    (pdt_joints rows); every other joint is «not started». Each stage keeps the date it was set, which is the history the
  *    timeline and «as of date» views replay.
- *  - Bulk entry works on a km range → joint-number range, and warns about out-of-sequence work (coating before an
- *    accepted NDT, lowering before coating, backfill before lowering, NDT before welding).
+ *  - Construction is recorded in the execution module and read from there (line/fieldJoints.ts); nothing of it is entered here.
  *  - Assets carry an inspection interval; their due state is derived, never stored.
  */
 import type { Joint, JointHistoryEntry, JointStatusField } from '../types'
@@ -14,6 +13,7 @@ export type StageKey = 'welding' | 'ndt' | 'coating' | 'lowering' | 'backfill'
 export const STAGE_FIELD: Record<StageKey, JointStatusField> = { welding: 'weldingStatus', ndt: 'ndtStatus', coating: 'coatingStatus', lowering: 'loweringStatus', backfill: 'backfillStatus' }
 export const STAGE_ORDER: StageKey[] = ['welding', 'ndt', 'coating', 'lowering', 'backfill']
 export const STAGE_FA: Record<StageKey, string> = { welding: 'جوشکاری', ndt: 'رادیوگرافی (NDT)', coating: 'پوشش سرجوش', lowering: 'پایین‌آوری', backfill: 'خاک‌ریزی' }
+export const STAGE_COLOR: Record<StageKey, string> = { welding: '#38bdf8', ndt: '#2dd4bf', coating: '#eab308', lowering: '#a78bfa', backfill: '#22c55e' }
 export const STAGE_DEFAULT: Record<StageKey, string> = { welding: 'not_started', ndt: 'pending', coating: 'pending', lowering: 'pending', backfill: 'pending' }
 export const STAGE_OPTIONS: Record<StageKey, { value: string; label: string; tone: 'done' | 'bad' | 'neutral' }[]> = {
   welding: [{ value: 'welded', label: 'جوش‌شده', tone: 'done' }, { value: 'repaired', label: 'تعمیرشده', tone: 'done' }, { value: 'accepted', label: 'پذیرفته‌شده', tone: 'done' }, { value: 'not_started', label: 'شروع‌نشده', tone: 'neutral' }],
@@ -75,40 +75,6 @@ export function rowWith(j: Joint, prev: JointRow | undefined, stage: StageKey, v
   const no = jointNoOfId(j.id)
   const base: JointRow = prev ?? { joint_no: no, welding: 'not_started', welding_at: null, ndt: 'pending', ndt_at: null, coating: 'pending', coating_at: null, lowering: 'pending', lowering_at: null, backfill: 'pending', backfill_at: null, welders: [], weld_ref: '', notes: '' }
   return { ...base, [stage]: value, [`${stage}_at`]: value === STAGE_DEFAULT[stage] ? null : atIso, ...(extra ?? {}) }
-}
-
-/** km range (project km, i.e. including the route's start km) → inclusive joint-number range, clipped to the route */
-export function jointRangeOfKm(fromKm: number, toKm: number, startKm: number, stockLengthM: number, jointCount: number): [number, number] | null {
-  const a = Math.min(fromKm, toKm), b = Math.max(fromKm, toKm)
-  const first = Math.max(1, Math.ceil(((a - startKm) * 1000) / stockLengthM))
-  const last = Math.min(jointCount, Math.floor(((b - startKm) * 1000) / stockLengthM))
-  return last >= first ? [first, last] : null
-}
-
-/** a better result of the same activity that a bulk entry must not overwrite (an accepted weld is not set back to «welded») */
-const RANK: Partial<Record<StageKey, Record<string, number>>> = { welding: { not_started: 0, welded: 1, repaired: 1, accepted: 2 } }
-export function isDowngrade(stage: StageKey, from: string, to: string): boolean {
-  const r = RANK[stage]
-  return !!r && to !== STAGE_DEFAULT[stage] && (r[from] ?? 0) > (r[to] ?? 0)
-}
-/** the work front of an activity: the first joint on which it has not been done at all (0-based index, -1 = all done) */
-export const frontOf = (joints: Joint[], stage: StageKey) => joints.findIndex((j) => j[STAGE_FIELD[stage]] === STAGE_DEFAULT[stage])
-
-/** What a bulk entry of `stage = value` on these joints would do: how many change (a better result is never overwritten), and which are out of sequence. */
-export function bulkPreview(joints: Joint[], stage: StageKey, value: string) {
-  const field = STAGE_FIELD[stage]
-  const kept = joints.filter((j) => j[field] !== value && isDowngrade(stage, j[field], value)).length
-  const changed = joints.filter((j) => j[field] !== value && !isDowngrade(stage, j[field], value))
-  const done = value !== STAGE_DEFAULT[stage]
-  const welded = (j: Joint) => j.weldingStatus !== 'not_started'
-  const out = !done ? [] : changed.filter((j) =>
-    stage === 'ndt' ? !welded(j)
-    : stage === 'coating' ? j.ndtStatus !== 'passed'
-    : stage === 'lowering' ? j.coatingStatus !== 'completed'
-    : stage === 'backfill' ? j.loweringStatus !== 'completed'
-    : false)
-  const prereq: Record<StageKey, string> = { welding: '', ndt: 'هنوز جوش نشده‌اند', coating: 'هنوز NDT قبول ندارند', lowering: 'هنوز پوشش نشده‌اند', backfill: 'هنوز پایین‌آوری نشده‌اند' }
-  return { total: joints.length, changed: changed.length, kept, outOfSequence: out.length, outLabel: prereq[stage] }
 }
 
 /** metres of route where every joint has reached a stage, by stage (the field's «km built» language) */

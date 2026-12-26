@@ -19,7 +19,7 @@ begin
   update pssr_checks set status = 'fail', evidence = 'کالیبراسیون ۳ ترانسمیتر فشار باقی مانده', checked_by = 'demo-seed', checked_at = now() where system_id = s1 and seq = 13;
   insert into pssr_meetings (system_id, held_on, attendees, notes, created_by) values (s1, '2026-10-12', 'پیمانکار EPC، مهندس ناظر، نمایندهٔ بهره‌بردار، HSE', 'بازدید مسیر و ایستگاه‌های شیر؛ ۴ یافته ثبت شد.', 'demo-seed') returning id into m1;
   insert into pssr_punches (system_id, meeting_id, category, title, discipline, owner, due_date, status, raised_by, closed_by, closed_at, verified_by, verified_at) values
-    (s1, m1, 'A', 'پلاک شناسایی و قفل شیرهای خط‌شکن کیلومتر ۴۲ نصب نشده', 'مکانیک', 'پیمانکار EPC', '2026-11-05', 'open', 'demo-seed', null, null, null, null),
+    (s1, m1, 'A', 'پلاک شناسایی و قفل شیرهای بین‌راهی کیلومتر ۴۲ نصب نشده', 'مکانیک', 'پیمانکار EPC', '2026-11-05', 'open', 'demo-seed', null, null, null, null),
     (s1, m1, 'A', 'گزارش تست عملکرد ESD شیر ورودی امضا نشده', 'ابزار دقیق', 'پیمانکار EPC', '2026-10-30', 'verified', 'demo-seed', 'demo-contractor', now(), 'demo-supervisor', now()),
     (s1, m1, 'B', 'رنگ‌آمیزی تکمیلی سازه‌های نگهدارندهٔ لوله‌های روزمینی', 'سیویل', 'پیمانکار EPC', '2027-01-15', 'open', 'demo-seed', null, null, null, null),
     (s1, m1, 'C', 'افزودن تابلوی راهنمای مسیر دسترسی امدادی', 'HSE', 'بهره‌بردار', null, 'open', 'demo-seed', null, null, null, null);

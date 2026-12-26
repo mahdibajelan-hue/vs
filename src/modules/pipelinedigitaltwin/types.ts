@@ -57,6 +57,8 @@ export interface Joint {
   finalStatus: JointFinalStatus
   welders: string[]
   notes: string
+  /** the weld of the execution module this joint stands for («سکشن ۳، W12»), when its records are read from there */
+  site?: string
   history: JointHistoryEntry[]
 }
 

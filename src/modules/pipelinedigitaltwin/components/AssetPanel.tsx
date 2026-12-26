@@ -156,7 +156,7 @@ export function AssetForm({ asset, onClose }: { asset: Asset | null; onClose: (s
           <label className="tw-field"><span>برچسب (Tag) *</span><input value={f.tag} onChange={(e) => setF({ ...f, tag: e.target.value })} placeholder="مثلاً MLV-03" dir="ltr" aria-invalid={dupTag} />{dupTag && <small className="tw-err">این برچسب قبلاً ثبت شده است.</small>}</label>
           <label className="tw-field"><span>کیلومتر *</span><input type="number" inputMode="decimal" step={0.001} value={f.km} onChange={(e) => setF({ ...f, km: e.target.value })} dir="ltr" aria-invalid={kmBad} />{kmBad ? <small className="tw-err">بین {fa(st.startKm, 1)} و {fa(routeEnd, 1)}</small> : <small>{f.km !== '' ? <span dir="ltr">{formatChainage(kmNum * 1000)}</span> : 'محل روی مسیر'}</small>}</label>
         </div>
-        <label className="tw-field"><span>نام / شرح</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="مثلاً شیر خط‌شکن ورودی ایستگاه" /></label>
+        <label className="tw-field"><span>نام / شرح</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="مثلاً شیر بین‌راهی ورودی ایستگاه" /></label>
         <div className="tw-grid2">
           <label className="tw-field"><span>سایز / کلاس</span><input value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} placeholder='48" #600' dir="ltr" /></label>
           <label className="tw-field"><span>سازنده</span><input value={f.make} onChange={(e) => setF({ ...f, make: e.target.value })} /></label>
