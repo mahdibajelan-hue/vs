@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;import{i as e}from"./rolldown-runtime-CoNBjzGB.js";import{t}from"./react-DFcHvYE6.js";import{t as n}from"./useFinanceControlStore-BlTQrUZn.js";import{a as r}from"./financeControl-Cev4UGll.js";import{n as i}from"./today-BpUYqFqN.js";var a=e(t(),1);function o(){let e=n(e=>e.settingsVersions);return(0,a.useMemo)(()=>r(e,i()),[e])}export{o as t};

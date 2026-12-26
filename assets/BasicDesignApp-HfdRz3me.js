@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;import{EngineeringApp as e}from"./EngineeringApp-CcbybVfx.js";import{t}from"./jsx-runtime-DN6MKmMy.js";var n=t();function r(t){return(0,n.jsx)(e,{...t,stream:`basic`})}export{r as BasicDesignApp};
