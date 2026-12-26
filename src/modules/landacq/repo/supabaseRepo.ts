@@ -88,7 +88,7 @@ export function createSupabaseRepo(): LandRepo {
     async load(masterProjectId): Promise<LandProjectData> {
       // what hangs on the parcels is asked for by their project, beside them: no second round, and no address with every parcel's id in it
       const of = (table: string) => supabase.from(table).select('*, la_parcels!inner(master_project_id)').eq('la_parcels.master_project_id', masterProjectId)
-      const [route, parcels, activities, events, linked, approvals, roles, myRole, crossings, payments, finLines, caps, stages, owners, docs, plots] = await Promise.all([
+      const [route, parcels, activities, events, linked, approvals, roles, myRole, crossings, payments, finLines, caps, ...hanging] = await Promise.all([
         supabase.from('la_routes').select('*').eq('master_project_id', masterProjectId).maybeSingle(),
         supabase.from('la_parcels').select('*').eq('master_project_id', masterProjectId).order('km_start'),
         supabase.from('la_activities').select('*').eq('master_project_id', masterProjectId).order('sequence'),
@@ -105,6 +105,17 @@ export function createSupabaseRepo(): LandRepo {
         of('la_stages'), of('la_owners').order('created_at'), of('la_docs').order('created_at'), of('la_plots').order('created_at'),
       ])
       chk(route); chk(parcels); chk(activities); chk(events)
+      // a question by project that the database could not finish in time is asked again in small groups of parcels
+      const [stages, owners, docs, plots] = await Promise.all((['la_stages', 'la_owners', 'la_docs', 'la_plots'] as const).map(async (table, k) => {
+        if (!hanging[k].error) return hanging[k]
+        const ids = ((parcels.data ?? []) as Row[]).map((p) => p.id as string), data: Row[] = []
+        for (let i = 0; i < ids.length; i += 40) {
+          const q = supabase.from(table).select('*').in('parcel_id', ids.slice(i, i + 40)), part = await (table === 'la_stages' ? q : q.order('created_at'))
+          if (part.error) return part
+          data.push(...((part.data ?? []) as Row[]))
+        }
+        return { data, error: null }
+      }))
       chk(stages); chk(owners); chk(docs); chk(plots)
       const group = (rows: Row[] | null) => { const m = new Map<string, Row[]>(); for (const r of rows ?? []) { const L = m.get(r.parcel_id); if (L) L.push(r); else m.set(r.parcel_id, [r]) } return (id: string) => m.get(id) ?? [] }
       const sOf = group(stages.data as Row[] | null), oOf = group(owners.data as Row[] | null), dOf = group(docs.data as Row[] | null), pOf = group(plots.data as Row[] | null)

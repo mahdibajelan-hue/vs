@@ -192,3 +192,4 @@ supabase/correspondence/015_copies.sql
 supabase/correspondence/016_outside.sql
 supabase/correspondence/017_quiet_copies.sql
 supabase/execution/095_minutes_in_statements.sql
+supabase/landacq/004_read_once.sql
