@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as Cesium from '@cesium/engine'
 import { ChevronDown, ChevronLeft, ChevronUp } from 'lucide-react'
 import type { Joint } from '../types'
+import { useCountedJoints } from '../line/useCountedJoints'
 import { usePdtStore } from '../store/usePdtStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { jointStageStateAsOf } from '../lib/jointHistory'
@@ -34,7 +35,8 @@ const email = () => useAuthStore.getState().profile?.email ?? ''
 /** `initialLayer` = which data layer to show on open (e.g. «نمایش روی دوقلوی دیجیتال» from the PSSR module opens with 'pssr'). */
 export function DashboardPage({ initialLayer = null, official }: { initialLayer?: Layer | null; official: Official }) {
   const st = usePdtStore()
-  const { route, pipe, joints, scrubDate, selectedJointId, selectJoint, statusFilter, setStatusFilter, lens, startKm } = st
+  const joints = useCountedJoints()
+  const { route, pipe, joints: ownJoints, scrubDate, selectedJointId, selectJoint, statusFilter, setStatusFilter, lens, startKm } = st
   const viewerRef = useRef<Cesium.CesiumWidget | null>(null)
   // on a phone the map comes first: the role panel starts closed
   const [kpiOpen, setKpiOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 760)
@@ -57,15 +59,16 @@ export function DashboardPage({ initialLayer = null, official }: { initialLayer?
 
   // Timeline scrubbing replays each joint's stage dates as of the scrubbed moment — the 3D pipe, joint markers, KPI
   // numbers and elevation dots all read the same set.
-  const displayedJoints: Joint[] = useMemo(() => {
-    if (!scrubDate) return joints
-    return joints.map((j) => {
-      const stage = jointStageStateAsOf(j, scrubDate)
-      return { ...j, ...stage, finalStatus: deriveFinalStatus(stage), history: j.history.filter((h) => h.at <= scrubDate) }
-    })
-  }, [joints, scrubDate])
+  const asOf = (list: Joint[]) => (!scrubDate ? list : list.map((j) => {
+    const stage = jointStageStateAsOf(j, scrubDate)
+    return { ...j, ...stage, finalStatus: deriveFinalStatus(stage), history: j.history.filter((h) => h.at <= scrubDate) }
+  }))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const displayedJoints: Joint[] = useMemo(() => asOf(joints), [joints, scrubDate])
 
-  const selectedJoint = displayedJoints.find((j) => j.id === selectedJointId) ?? null
+  // the panel of one joint edits the twin's own record, so it shows that record
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const selectedJoint = useMemo(() => asOf(ownJoints.filter((j) => j.id === selectedJointId))[0] ?? null, [ownJoints, selectedJointId, scrubDate])
   const selectedAsset = st.assets.find((a) => a.id === st.selectedAssetId) ?? null
   const cumulative = useMemo(() => cumulativeDistances(route.points), [route.points])
   const selectedJointContext = useMemo(() => {

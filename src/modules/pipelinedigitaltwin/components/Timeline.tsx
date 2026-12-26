@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { CalendarClock, Flag } from 'lucide-react'
+import { useCountedJoints } from '../line/useCountedJoints'
 import { usePdtStore } from '../store/usePdtStore'
 import { formatJalali } from '../../../lib/jalali'
 import { computeTimelineSeries, type TimelineGranularity, type TimelinePoint } from '../lib/timelineSeries'
@@ -38,7 +39,7 @@ const GRANULARITIES: { value: TimelineGranularity; label: string }[] = [
  * same `scrubDate` mechanism the header slider used before.
  */
 export function Timeline() {
-  const joints = usePdtStore((s) => s.joints)
+  const joints = useCountedJoints()
   const projectCreatedAt = usePdtStore((s) => s.projectCreatedAt)
   const scrubDate = usePdtStore((s) => s.scrubDate)
   const setScrubDate = usePdtStore((s) => s.setScrubDate)

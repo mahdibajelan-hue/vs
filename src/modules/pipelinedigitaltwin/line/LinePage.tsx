@@ -17,9 +17,9 @@ import type { Official } from '../hooks/useOfficial'
 import { cumulativeDistances, pointAtChainage } from '../lib/chainage'
 import { CONDITION_COLOR, dueState, jointNoOfId, OPSTATE_FA, type Asset } from '../lib/twinCore'
 import { usePdtStore, type Lens } from '../store/usePdtStore'
-import { loadField } from './fieldRepo'
+import { countJoints } from './counted'
 import { LineScene, type Mark } from './LineScene'
-import { buildLine, dayOf, frontsAt, isoOfDay, kmByLayer, LAYER_FA, lastMoves, layerAt, runsAt, WORK_FA, WORKS, type Field, type Layer, type Line } from './lineModel'
+import { buildLine, dayOf, frontsAt, isoOfDay, kmByLayer, LAYER_FA, lastMoves, layerAt, runsAt, WORK_FA, WORKS, type Layer, type Line } from './lineModel'
 import './line.css'
 
 const LENSES: { key: Lens; label: string }[] = [{ key: 'construction', label: 'ساخت' }, { key: 'assets', label: 'دارایی‌ها' }, { key: 'operation', label: 'بهره‌برداری' }, { key: 'executive', label: 'مدیریتی' }]
@@ -37,10 +37,9 @@ const by = () => useAuthStore.getState().profile?.email ?? ''
  * entry and every panel of the four roles stay as they were and open from here. Phones and tablets keep the globe page.
  */
 export function LinePage({ projectName, official, actions, onMap, onSettings }: { projectName: string; official: Official; actions: ReactNode; onMap: () => void; onSettings: () => void }) {
-  const st = usePdtStore(), { dark } = useAppTheme(), { route, joints, startKm, projectId, lens } = st, km = route.lengthMeters / 1000, today = dayOf(todayTehran())
-  const [field, setField] = useState<Field | null>(null)
-  useEffect(() => { let on = true; setField(null); if (projectId) loadField(projectId, startKm).catch(() => ({})).then((f) => { if (on) setField(f) }); return () => { on = false } }, [projectId, startKm])
+  const st = usePdtStore(), { dark } = useAppTheme(), { route, joints, startKm, field, lens } = st, km = route.lengthMeters / 1000, today = dayOf(todayTehran())
   const line = useMemo(() => buildLine(km, joints, field ?? {}, today), [km, joints, field, today])
+  const counted = useMemo(() => countJoints(joints, field, today), [joints, field, today])
   const [day, setDay] = useState<number | null>(null), at = day ?? today + .999, past = day != null
   const [near, setNear] = useState<number | null>(null), [sheet, setSheet] = useState<Lens | null>(null), [entry, setEntry] = useState<{ preset: number | null } | null>(null), [form, setForm] = useState<Asset | 'new' | null>(null)
 
@@ -88,7 +87,7 @@ export function LinePage({ projectName, official, actions, onMap, onSettings }: 
         {st.error && <button type="button" className="tw-flash" role="alert" style={{ background: '#b91c1c', color: '#fff' }} onClick={() => usePdtStore.setState({ error: null })}>{st.error} ✕</button>}
       </div>
       {sheet && <Sheet title={sheet === 'construction' ? 'پیشرفت ساخت' : sheet === 'assets' ? 'دارایی‌های خط' : sheet === 'operation' ? 'بهره‌برداری' : 'نمای مدیریتی'} lens={sheet} onClose={() => setSheet(null)}>
-        {sheet === 'construction' ? <><ConstructionPanel joints={joints} official={official} onEntry={() => newEntry(null)} /><ElevationProfile route={route} joints={joints} /></> : sheet === 'assets' ? <AssetPanel onNew={() => { setSheet(null); setForm('new') }} /> : sheet === 'operation' ? <OperationPanel official={official} /> : <ExecPanel official={official} />}
+        {sheet === 'construction' ? <><ConstructionPanel joints={counted} official={official} onEntry={() => newEntry(null)} /><ElevationProfile route={route} joints={counted} /></> : sheet === 'assets' ? <AssetPanel onNew={() => { setSheet(null); setForm('new') }} /> : sheet === 'operation' ? <OperationPanel official={official} /> : <ExecPanel official={official} />}
       </Sheet>}
     </div>
   )

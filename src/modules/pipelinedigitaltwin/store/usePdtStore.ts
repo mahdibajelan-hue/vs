@@ -4,6 +4,8 @@ import { computeRouteLength } from '../lib/chainage'
 import { generateSyntheticRoute } from '../lib/demoData'
 import { applyEvent, buildJoints, isDowngrade, jointNoOfId, jointOf, rowWith, STAGE_FIELD, type Asset, type AssetEvent, type JointRow, type StageKey } from '../lib/twinCore'
 import * as repo from '../repo'
+import { loadField } from '../line/fieldRepo'
+import type { Field } from '../line/lineModel'
 import { DEFAULT_SETTINGS, type RouteOrigin, type TwinSettings } from '../repo'
 
 export type Lens = 'construction' | 'assets' | 'operation' | 'executive'
@@ -35,6 +37,8 @@ interface PdtState {
   pipe: Pipe
   rows: Map<number, JointRow>
   joints: Joint[]
+  /** the works the execution module's sent minutes place on the line (read only); null until they are read */
+  field: Field | null
   assets: Asset[]
   events: AssetEvent[]
   lens: Lens
@@ -72,12 +76,12 @@ const msg = (e: unknown) => (e as { message?: string })?.message ?? 'خطای ن
 export const usePdtStore = create<PdtState>()((set, get) => ({
   projectId: null, loading: false, error: null, saving: false, flash: null,
   route: EMPTY_ROUTE, routeOrigin: null, startKm: 0, plannedKm: null, phase: null,
-  settings: DEFAULT_SETTINGS, pipe: pipeOf(DEFAULT_SETTINGS), rows: new Map(), joints: [], assets: [], events: [],
+  settings: DEFAULT_SETTINGS, pipe: pipeOf(DEFAULT_SETTINGS), rows: new Map(), joints: [], field: null, assets: [], events: [],
   lens: 'construction', importing: false, importError: '', selectedJointId: null, selectedAssetId: null, scrubDate: null, statusFilter: 'all',
   projectCreatedAt: new Date(Date.now() - 90 * 86400000).toISOString(),
 
   load: async (projectId) => {
-    set({ loading: get().projectId !== projectId, projectId, error: null })
+    set({ loading: get().projectId !== projectId, projectId, error: null, ...(get().projectId !== projectId ? { field: null } : {}) })
     try {
       const d = await repo.loadTwin(projectId)
       const route = routeOf(d.points, d.routeName, d.routeOrigin)
@@ -89,6 +93,8 @@ export const usePdtStore = create<PdtState>()((set, get) => ({
         projectCreatedAt: first ? new Date(Date.parse(first) - 7 * 86400000).toISOString() : new Date(Date.now() - 90 * 86400000).toISOString(),
         selectedJointId: null, selectedAssetId: null, scrubDate: null,
       })
+      // afterwards and on its own: without it the twin still opens on its own records
+      void loadField(projectId, d.startKm).catch(() => ({})).then((field) => { if (get().projectId === projectId) set({ field }) })
     } catch (e) {
       set({ loading: false, error: /pdt_|relation|schema cache/i.test(msg(e)) ? 'جدول‌های دوقلوی دیجیتال ساخته نشده‌اند (supabase/pdt/001_pdt.sql).' : msg(e) })
     }

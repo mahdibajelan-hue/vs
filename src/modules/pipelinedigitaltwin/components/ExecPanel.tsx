@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Briefcase, ExternalLink } from 'lucide-react'
+import { useCountedJoints } from '../line/useCountedJoints'
 import { usePdtStore } from '../store/usePdtStore'
 import { useModuleStore } from '../../../store/useModuleStore'
 import { HEALTH_STATUS_FA, healthColor } from '../../projectMetrics/HealthGuide'
@@ -17,17 +18,17 @@ const BINS = 120
  * dashboard (one source), the line strip shows where along the route the work, the land and the commissioning stand.
  */
 export function ExecPanel({ official }: { official: Official }) {
-  const st = usePdtStore()
+  const st = usePdtStore(), joints = useCountedJoints()
   const m = official.metrics
   const routeKm = st.route.lengthMeters / 1000
-  const kmBuilt = kmByStage(st.joints, st.settings.stockLengthM).backfill
+  const kmBuilt = kmByStage(joints, st.settings.stockLengthM).backfill
   const pic = assetPicture(st.assets, todayTehran())
-  const reading = execReading({ routeKm, physicalPct: physicalProgress(st.joints), officialCPct: m?.epc.cons?.actual ?? null, kmBackfilled: kmBuilt, kmUnderGas: official.kmUnderGas, jointNcr: st.joints.filter((j) => j.finalStatus === 'ncr').length, officialNcr: official.ncrOpen, assetsOverdue: pic.overdue, criticalAssetsPoor: pic.criticalPoor, landBlockedKm: official.landBlockedKm })
+  const reading = execReading({ routeKm, physicalPct: physicalProgress(joints), officialCPct: m?.epc.cons?.actual ?? null, kmBackfilled: kmBuilt, kmUnderGas: official.kmUnderGas, jointNcr: joints.filter((j) => j.finalStatus === 'ncr').length, officialNcr: official.ncrOpen, assetsOverdue: pic.overdue, criticalAssetsPoor: pic.criticalPoor, landBlockedKm: official.landBlockedKm })
   // construction along the line: share of backfilled joints in each bin
   const built = useMemo(() => {
-    const n = st.joints.length, per = Math.max(1, Math.ceil(n / BINS))
-    return Array.from({ length: Math.ceil(n / per) }, (_, b) => { const s = st.joints.slice(b * per, (b + 1) * per); return s.filter((j) => j.backfillStatus === 'completed').length / s.length })
-  }, [st.joints])
+    const n = joints.length, per = Math.max(1, Math.ceil(n / BINS))
+    return Array.from({ length: Math.ceil(n / per) }, (_, b) => { const s = joints.slice(b * per, (b + 1) * per); return s.filter((j) => j.backfillStatus === 'completed').length / s.length })
+  }, [joints])
   const L = st.route.lengthMeters || 1
   const x = (meters: number) => Math.max(0, Math.min(100, (meters / L) * 100))
   return (

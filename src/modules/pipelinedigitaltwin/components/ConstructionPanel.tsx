@@ -1,6 +1,7 @@
 import { useMemo, type CSSProperties } from 'react'
 import { AlertTriangle, ExternalLink, HardHat, Plus } from 'lucide-react'
 import type { Joint } from '../types'
+import { useCountedJoints } from '../line/useCountedJoints'
 import { usePdtStore } from '../store/usePdtStore'
 import { useModuleStore } from '../../../store/useModuleStore'
 import { deriveFinalStatus } from '../lib/progressEngine'
@@ -18,14 +19,15 @@ const WEEK = 7 * 86400000
  * is visible at once. `joints` may be «as of» an earlier date (timeline).
  */
 export function ConstructionPanel({ joints, official, onEntry }: { joints: Joint[]; official: Official; onEntry: () => void }) {
-  const st = usePdtStore()
+  const st = usePdtStore(), counted = useCountedJoints()
   const routeKm = st.route.lengthMeters / 1000
   const km = kmByStage(joints, st.settings.stockLengthM)
   const phys = physicalProgress(joints)
   const weekAgo = useMemo(() => {
     const iso = new Date(Date.now() - WEEK).toISOString()
-    return physicalProgress(st.joints.map((j) => { const s = jointStageStateAsOf(j, iso); return { ...j, ...s, finalStatus: deriveFinalStatus(s) } }))
-  }, [st.joints])
+    return physicalProgress(counted.map((j) => { const s = jointStageStateAsOf(j, iso); return { ...j, ...s, finalStatus: deriveFinalStatus(s) } }))
+  }, [counted])
+  const own = kmByStage(st.joints, st.settings.stockLengthM).backfill, fromMinutes = kmByStage(counted, st.settings.stockLengthM).backfill - own
   const cons = official.metrics?.epc.cons ?? null
   const ncrJoints = joints.filter((j) => j.finalStatus === 'ncr').length
   const gap = cons ? phys - cons.actual : null
@@ -50,6 +52,7 @@ export function ConstructionPanel({ joints, official, onEntry }: { joints: Joint
             </div>
           ))}
         </div>
+        {fromMinutes >= .05 && <p className="tw-hint">{fa(fromMinutes, 1)} کیلومتر از خاک‌ریزی از صورت‌جلسه‌های ماژول اجرا خوانده شده و بقیه در همین ماژول ثبت شده است.</p>}
       </section>
 
       <section className="tw-sec">
