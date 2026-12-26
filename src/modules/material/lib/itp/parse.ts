@@ -10,7 +10,7 @@ export interface ItpPoint {
   m: string; c: string; t: string
   /** names of the papers the contractor must attach to the request */
   papers: string[]
-  /** «Release Note» itself: closed by the note, so it holds nothing back */
+  /** «Release Note» itself, and the Final Book that is closed after it: they hold nothing back */
   release: boolean
 }
 export interface ParsedItp { sheet: string; title: string; /** «Manufacturer: …» on the sheet: the plan of one factory */ maker: string; docNo: string; rev: string; standard: string; points: ItpPoint[]; notes: string[] }
@@ -124,7 +124,7 @@ export function parseItpRows(rows: unknown[][], L: Layout, merges: Merge[] = [])
     const top = n.split(/[./]/)[0]
     const under = n.includes('.')
     if (!stages.has(top)) stages.set(top, phase ? `${phase} — ${full}` : full)
-    last = { stage: top, stageTitle: '', no: n, title: under && head && n.split('.').length > 2 ? `${head} — ${full}` : full, ...f, ...code, papers: [], release: /release note|\bIRN\b/i.test(full) && !/pack|ship/i.test(full) }
+    last = { stage: top, stageTitle: '', no: n, title: under && head && n.split('.').length > 2 ? `${head} — ${full}` : full, ...f, ...code, papers: [], release: /release note|\bIRN\b|^final (data ?)?book\b/i.test(full) && !/pack|ship/i.test(full) }
     points.push(last)
   }
   for (const p of points) p.stageTitle = stages.get(p.stage) ?? p.title

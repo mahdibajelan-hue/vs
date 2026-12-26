@@ -39,3 +39,7 @@ test('rows under one joined activity take their name from the next column', () =
   assert.deepEqual(p.points.map((x) => [x.no, x.title, x.reference]), [['2', 'Design', 'Calculation'], ['2/2', 'Heat treatment procedure', '']])
   assert.ok(p.notes.some((n) => n.includes('ستون کناری')))
 })
+test('the release note and the final book hold nothing back; packing does', () => {
+  const p = plan([R('1', 'Inspection Release Note', 'H', 'H', 'H'), R('2', 'Final Book', 'H', 'H', 'H'), R('3', 'Packing after release note', 'H', 'W', 'W')])
+  assert.deepEqual(p.points.map((x) => x.release), [true, true, false])
+})
