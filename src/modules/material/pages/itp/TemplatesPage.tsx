@@ -7,6 +7,8 @@ import { useAuthStore } from '../../../../store/useAuthStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
 import { act, rpc, uploadFile, useTemplates } from '../../lib/itp/api'
 import { readItpFile, type ItpPoint, type ParsedItp } from '../../lib/itp/parse'
+import { askNewFile } from '../../lib/itp/place'
+import type { MatTab } from '../../lib/control/nav'
 import { planErrors, type Template } from '../../lib/itp/model'
 import { emptyPoint, PlanEditor } from '../../components/itp/PlanEditor'
 import { Area, Field, FileLinks, Sheet, fa } from '../../components/itp/bits'
@@ -16,7 +18,7 @@ type Draft = { id: string | null; title: string; maker: string; code: string; re
 interface Incoming extends ParsedItp { file: File; on: boolean; twin: boolean }
 
 /** The library: ITPs of the company by kind of goods, read from their Excel files, checked, approved, and used for the goods of every project. */
-export function TemplatesPage({ projectId }: { projectId: string }) {
+export function TemplatesPage({ projectId, onGo }: { projectId: string; onGo: (t: MatTab, s?: string) => void }) {
   const { data: rows, loading, error, reload } = useTemplates()
   const uid = useAuthStore((s) => s.profile?.id), admin = useAuthStore((s) => !!s.profile?.isAdmin)
   const roles = useMaterialControlStore((s) => s.myRoles(projectId).join(' ')).split(' ')
@@ -52,6 +54,7 @@ export function TemplatesPage({ projectId }: { projectId: string }) {
     { key: 'r', label: 'ویرایش', render: (t) => <span dir="ltr">{t.rev}</span> },
     { key: 'n', label: 'ایستگاه', num: true, render: (t) => <>{fa(t.count)}<span className="sub">{fa(t.holds)} توقف</span></>, sort: (t) => t.count },
     { key: 's', label: 'وضعیت', render: (t) => <><Chip tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Chip>{t.approval_ref && <span className="sub">{t.approval_ref} · {fmtD(t.approved_on)}</span>}</>, sort: (t) => t.status },
+    { key: 'u', label: 'استفاده', render: (t) => (t.status === 'approved' ? <button className="im-btn im-btn-sm" onClick={(e) => { e.stopPropagation(); askNewFile({ tpl: t.id }); onGo('make', 'dossiers') }}>پروندهٔ کالا با این الگو</button> : t.status === 'draft' ? <span className="im-helper">پس از تصویب</span> : null) },
     { key: 'f', label: 'فایل اصلی', render: (t) => (t.source_path ? <FileLinks files={[{ path: t.source_path, name: t.source_name }]} /> : <span className="im-helper">{t.source_name || '—'}</span>) },
   ]
   return (

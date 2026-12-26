@@ -5,3 +5,9 @@ export function openDossier(id: string | null): void {
   window.history.replaceState(window.history.state, '', u)
 }
 export const askedDossier = (): string | null => new URLSearchParams(window.location.search).get('qd')
+
+/** «پروندهٔ جدید» asked for on another page (an order, a plan of the library): that page names the goods or the plan, the page of the files opens its form with them, once. */
+export interface NewFile { po?: string; mat?: string; tpl?: string }
+let asked: NewFile | null = null
+export const askNewFile = (x: NewFile): void => { asked = x }
+export const takeNewFile = (): NewFile | null => { const x = asked; asked = null; return x }

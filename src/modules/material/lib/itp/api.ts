@@ -33,6 +33,9 @@ function useRead<T>(fn: string, args: Record<string, unknown> | null, empty: T) 
 }
 export const useDossiers = (projectId: string) => useRead<DossierRow[]>('mtl_dossier_list', { p_project: projectId }, [])
 export const useDossier = (id: string | null) => useRead<Dossier | null>('mtl_dossier_get', id ? { p_id: id } : null, null)
+/** what the project still lacks before its goods can be followed, and who holds each part */
+export interface Setup { can_make: boolean; orders: number; templates: number; drafts: number; contractor: string[]; consultant: string[]; employer: string[]; manager: string[]; inspectors: number }
+export const useSetup = (projectId: string) => useRead<Setup | null>('mtl_dossier_setup', { p_project: projectId }, null)
 export const useTemplates = () => useRead<Template[]>('mtl_itp_templates_list', {}, [])
 export const useInspectors = (projectId: string) => useRead<Inspector[]>('mtl_inspectors_list', { p_project: projectId }, [])
 export const useDesk = () => useRead<Desk>('mtl_insp_desk', {}, { me: null, visits: [], goods: [] })

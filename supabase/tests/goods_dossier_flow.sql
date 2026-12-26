@@ -66,6 +66,10 @@ create table mtl_item_stages (id uuid primary key default gen_random_uuid(), ite
 \ir ../material/023_order_track.sql
 \ir ../material/026_goods_dossier.sql
 \ir ../material/026_goods_dossier.sql
+\ir ../material/027_dossier_open_to_all_hands.sql
+\ir ../material/027_dossier_open_to_all_hands.sql
+\ir ../material/rollback/027_dossier_open_to_all_hands.sql
+\ir ../material/027_dossier_open_to_all_hands.sql
 
 create function fails(q text, want text) returns void language plpgsql as $$ begin
   begin execute q; exception when others then if sqlerrm ~ want then return; end if; raise exception 'wrong error for [%]: %', q, sqlerrm; end;
@@ -111,11 +115,22 @@ do $$ declare d uuid; i uuid; v uuid; w uuid; r uuid; j jsonb; begin
   perform act(7); perform fails('select mtl_itp_template_step(id(''tpl''), ''approve'')', 'approval_ref_required'); perform mtl_itp_template_step(v, 'approve', '{"ref": "نامه ۱۲"}');
   perform act(1); perform fails('select mtl_itp_template_save(id(''tpl''), jsonb_build_object(''title'', ''x'', ''points'', plan()))', 'itp_locked');
   -- ── the dossier
-  perform act(8); perform fails('select mtl_dossier_open(u(90), jsonb_build_object(''po_id'', u(30), ''material_id'', u(20)))', 'side_contractor');
-  perform act(7); perform fails('select mtl_dossier_open(u(90), jsonb_build_object(''po_id'', u(30), ''material_id'', u(20)))', 'side_contractor'); -- the administrator is no side
+  perform act(8); perform fails('select mtl_dossier_open(u(90), jsonb_build_object(''po_id'', u(30), ''material_id'', u(20)))', 'side_maker');
+  -- the employer or the administrator may open the file and prepare its plan; approving stays with the parties
+  foreach i in array array[u(3), u(7)] loop
+    perform act(right(i::text, 2)::int); d := mtl_dossier_open(u(90), jsonb_build_object('po_id', u(30), 'material_id', u(20), 'qty', 1, 'template_id', v, 'points', (select points || jsonb_build_array(points->0 || '{"no": "B1.1", "stage": "B1"}') from mtl_itp_templates where id = v)));
+    if (select count(*) from mtl_itp_points p join mtl_itps x on x.id = p.itp_id where x.dossier_id = d) <> 8 or not mtl_dossier_get(d)->'sides' ? 'maker' then raise exception 'maker'; end if;
+    perform mtl_itp_step((select id from mtl_itps where dossier_id = d), 'submit');
+    if (select prepared_by from mtl_itps where dossier_id = d) <> i then raise exception 'sender'; end if;
+    perform act(7); perform fails(format('select mtl_itp_step(%L, ''review'')', (select id from mtl_itps where dossier_id = d)), 'side_consultant');
+    perform act(2); perform mtl_itp_step((select id from mtl_itps where dossier_id = d), 'review');
+    perform act(3, '1'); if i = u(3) then perform fails(format('select mtl_itp_approve(%L, ''{"authority": "x"}'')', (select id from mtl_itps where dossier_id = d)), 'separation_of_duties'); end if;
+    perform act(0); perform act(2); perform mtl_dossier_cancel(d, 'آزمون');
+  end loop;
+  if (mtl_dossier_setup(u(90))->>'can_make')::boolean is not true or (mtl_dossier_setup(u(90))->>'orders')::int < 1 or jsonb_array_length(mtl_dossier_setup(u(90))->'manager') <> 1 then raise exception 'setup %', mtl_dossier_setup(u(90)); end if;
   perform act(1); perform fails('select mtl_dossier_open(u(90), jsonb_build_object(''po_id'', u(30), ''material_id'', u(20), ''qty'', 5))', 'dossier_qty');
   d := mtl_dossier_open(u(90), jsonb_build_object('po_id', u(30), 'material_id', u(20), 'serials', '["S1","S2"]'::jsonb, 'template_id', v, 'manufacturer', 'سازنده')); insert into k values ('d', d);
-  if (select count(*) from mtl_dossiers) <> 2 or (select count(*) from mtl_itp_points) <> 14 then raise exception 'two serials, two dossiers'; end if;
+  if (select count(*) from mtl_dossiers where status = 'open') <> 2 or (select count(*) from mtl_itp_points p join mtl_itps x on x.id = p.itp_id join mtl_dossiers y on y.id = x.dossier_id where y.status = 'open') <> 14 then raise exception 'two serials, two dossiers'; end if;
   perform fails('select mtl_dossier_open(u(90), jsonb_build_object(''po_id'', u(30), ''material_id'', u(20), ''serials'', ''["S1"]''::jsonb))', 'serial_used');
   perform fails('delete from mtl_purchase_orders where id = u(30)', 'order_has_records'); perform fails('update mtl_po_lines set quantity_ordered = 1 where id = u(40)', 'dossier_qty');
   -- ── its ITP: prepared, reviewed, approved by three people
@@ -226,7 +241,7 @@ do $$ declare d uuid; i uuid; v uuid; w uuid; n uuid; begin
   if (select string_agg(status, ',' order by sort) from mtl_itp_points where itp_id = n) <> 'passed,open,passed,open,open,open,open' then raise exception 'carried over: %', (select string_agg(status, ',' order by sort) from mtl_itp_points where itp_id = n); end if;
   -- the inspector whose time is over sees nothing and issues nothing
   perform act(2); perform mtl_inspector_save(u(90), jsonb_build_object('user_id', u(6), 'agency', 'شرکت دوم', 'valid_until', current_date - 1)); perform act(6); if mtl_insp_desk()->>'me' is not null then raise exception 'expired inspector'; end if;
-  perform act(2); if jsonb_array_length(mtl_dossier_tasks()) <> 0 or jsonb_array_length(mtl_dossier_list(u(90))) <> 2 then raise exception 'tasks % ', mtl_dossier_tasks(); end if;
+  perform act(2); if jsonb_array_length(mtl_dossier_tasks()) <> 0 or (select count(*) from jsonb_array_elements(mtl_dossier_list(u(90))) x where x->>'status' = 'open') <> 2 then raise exception 'tasks % ', mtl_dossier_tasks(); end if;
 end $$;
 -- files of the inspector: also the drawing of the engineering module that the consultant approved for these goods, and no other
 do $$ declare r uuid; begin
@@ -244,10 +259,12 @@ do $$ begin
   begin insert into storage.objects values ('mtl-docs', u(91) || '/new.pdf'); raise exception 'wrote to another project'; exception when insufficient_privilege then null; end;
 end $$;
 reset role; select act(0);
+\ir ../material/rollback/027_dossier_open_to_all_hands.sql
 \ir ../material/rollback/026_goods_dossier.sql
 do $$ begin
   if exists (select 1 from pg_proc where proname like 'mtl_dossier%') or not exists (select 1 from mtl_dossiers) or position('mtl_' in pg_get_functiondef('app_module_open(text)'::regprocedure)) > 0 then raise exception 'rollback'; end if;
   perform act(1); insert into mtl_release_lines (release_id, material_id, quantity_released) values (u(50), u(20), 4); perform act(0);
 end $$;
 \ir ../material/026_goods_dossier.sql
+\ir ../material/027_dossier_open_to_all_hands.sql
 \echo goods dossier: all checks passed

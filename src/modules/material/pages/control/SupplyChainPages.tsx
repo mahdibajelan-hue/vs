@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { DecInput } from '../../components/control/DecInput'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { askNewFile } from '../../lib/itp/place'
+import type { MatTab } from '../../lib/control/nav'
 import { useMasterDataStore } from '../../../masterdata/store/useMasterDataStore'
 import { useMaterialStore } from '../../store/useMaterialStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
@@ -46,7 +48,7 @@ function useCtx(projectId: string) {
 }
 
 /** The orders placed with suppliers and their lines. A package can be bought with several orders; what is ordered, on its way and late is read from here. */
-export function OrdersPage({ projectId }: { projectId: string }) {
+export function OrdersPage({ projectId, onGo }: { projectId: string; onGo: (t: MatTab, s?: string) => void }) {
   const c = useCtx(projectId)
   const { m, ms, byId } = c
   const [form, setForm] = useState<PurchaseOrder | 'new' | null>(null)
@@ -76,13 +78,13 @@ export function OrdersPage({ projectId }: { projectId: string }) {
         initial={{ n: form.poNumber, d: form.poDate, s: form.status, o: form.supplierOrgId ?? '', p: form.packageId ?? '', c: form.currency, x: form.notes }}
         onSubmit={async (v) => { await ms.updatePurchaseOrder(form.id, { poNumber: String(v.n), poDate: String(v.d), status: v.s as PoStatus, supplierOrgId: (v.o as string) || null, packageId: (v.p as string) || null, currency: String(v.c || 'IRR'), notes: String(v.x ?? '') }) }} />}
       {rm && <RemoveRecord kind="po" id={rm.id} label={rm.label} consequences={rm.conseq} onClose={() => setRm(null)} />}
-      {detail && <PoDetail id={detail} c={c} byId={byId} onClose={() => setDetail(null)} />}
+      {detail && <PoDetail id={detail} c={c} byId={byId} onClose={() => setDetail(null)} onFile={(mat) => { askNewFile({ po: detail, mat }); onGo('make', 'dossiers') }} />}
     </div>
   )
 }
 
 type Ctx = ReturnType<typeof useCtx>
-function PoDetail({ id, c, byId, onClose }: { id: string; c: Ctx; byId: Map<string, Material>; onClose: () => void }) {
+function PoDetail({ id, c, byId, onClose, onFile }: { id: string; c: Ctx; byId: Map<string, Material>; onClose: () => void; onFile: (mat: string) => void }) {
   const ms = useMaterialStore()
   const po = ms.purchaseOrders.find((x) => x.id === id)
   const lines = ms.poLines.filter((l) => l.poId === id)
@@ -99,6 +101,7 @@ function PoDetail({ id, c, byId, onClose }: { id: string; c: Ctx; byId: Map<stri
         { key: 'm', label: 'قلم', render: (l) => <span className="strong">{byId.get(l.materialId)?.description ?? '—'}</span> }, { key: 'q', label: 'مقدار', num: true, render: (l) => `${fa(l.quantityOrdered, 2)} ${byId.get(l.materialId)?.unit ?? ''}` },
         { key: 'p', label: 'قیمت واحد', num: true, render: (l) => fa(l.unitPrice) }, { key: 'v', label: 'ارزش (میلیارد)', num: true, render: (l) => bn(l.quantityOrdered * l.unitPrice, 2), foot: <b>{bn(lines.reduce((a, l) => a + l.quantityOrdered * l.unitPrice, 0), 2)}</b> },
         { key: 'd', label: 'تحویل برنامه‌ای', render: (l) => fmtD(l.plannedDeliveryDate) }, { key: 's', label: 'ساخت', render: (l) => { const x = mf(l); return <Chip tone={x?.status === 'ready_for_shipment' || x?.status === 'fat_passed' ? 'good' : x?.status === 'fat_failed' ? 'bad' : 'neutral'}>{MANUFACTURING_STATUS_LABEL_FA[x?.status ?? 'not_started']}</Chip> } },
+        { key: 'g', label: 'پروندهٔ کالا', render: (l) => (po.status === 'cancelled' ? '—' : <button className="im-btn im-btn-sm" onClick={() => onFile(l.materialId)} title="ITP، بازرسی و Final Book این قلم">پرونده</button>) },
         { key: 'x', label: '', render: (l) => c.can ? <button className="im-btn im-btn-sm" aria-label="حذف" onClick={() => void ms.deletePoLine(l.id)}><Trash2 size={13} /></button> : null }]} />
       {c.can && (
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: 6, marginTop: 10, alignItems: 'start' }}>

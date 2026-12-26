@@ -25,7 +25,7 @@ export interface Release { id: string; note_no: string; qty: number; note: strin
 export interface EngLink { kind: 'eng'; id: string; no: string; title: string; rev: string; path: string; name: string }
 export interface BookDoc { id: string; chapter: number; title: string; need: 'required' | 'optional' | 'na'; na_reason: string; before_ship: boolean; files: FileRef[]; link: EngLink | null; status: 'missing' | 'submitted' | 'approved' | 'returned'; expires_on: string | null; note: string; submitted_name: string; decided_name: string }
 export interface BookLine { chapter: number; sort: number; key: string; title: string; need: 'required' | 'optional' | 'na'; done: boolean; state: string }
-export type Side = 'contractor' | 'consultant' | 'employer' | 'manager'
+export type Side = 'contractor' | 'consultant' | 'employer' | 'manager' | /** may open the file and prepare its plan */ 'maker'
 export interface Gap { kind: string; label: string }
 export interface Dossier {
   id: string; master_project_id: string; code: string; po_id: string; po_number: string; material_id: string; title: string; qty: number; unit: string; serial: string; heat_no: string; manufacturer: string; place: string; status: 'open' | 'cancelled'; controlled: boolean; project: string | null

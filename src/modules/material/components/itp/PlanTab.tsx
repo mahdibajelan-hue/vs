@@ -14,7 +14,7 @@ const fromItp = (i: Itp, asNew: boolean): Draft => ({ id: asNew ? null : i.id, k
 export function PlanTab({ d, reload }: { d: Dossier; reload: () => void }) {
   const [draft, setDraft] = useState<Draft | null>(null), [view, setView] = useState<Itp | null>(null), [diff, setDiff] = useState<Itp | null>(null), [ask, setAsk] = useState<{ i: Itp; step: 'review' | 'return' | 'approve' } | null>(null), [lib, setLib] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  const maker = (d.sides.includes('contractor') || d.sides.includes('consultant')) && d.status === 'open' && !d.book_locked
+  const maker = d.sides.includes('maker') && d.status === 'open' && !d.book_locked
   const approved = d.itps.find((i) => i.status === 'approved'), open = d.itps.find((i) => !['approved', 'superseded'].includes(i.status))
   const blank = (x: Partial<Draft>): Draft => ({ id: open?.id ?? null, kind: 'ITP', title: d.title, doc_no: '', standard: '', notice_days: approved?.notice_days ?? 3, change_note: '', files: [], points: [], notes: [], ...x })
   const editable = maker && (!open || open.status === 'draft' || open.status === 'returned')
@@ -36,7 +36,7 @@ export function PlanTab({ d, reload }: { d: Dossier; reload: () => void }) {
       {!d.itps.length && <p className="im-helper">هنوز ITP ندارد. آن را از کتابخانه بردارید یا فایل Excel مصوب همین کالا را بارگذاری کنید.</p>}
       <div className="qd-cards">{d.itps.map((i) => {
         const me = d.sides, acts: [string, () => void, boolean?][] = []
-        if ((i.status === 'draft' || i.status === 'returned') && maker) { acts.push(['ارسال برای بررسی مشاور', async () => { if (await act('mtl_itp_step', { p_itp: i.id, p_step: 'submit' }, 'ارسال ITP')) reload() }, true], ['ویرایش جدول', () => setDraft(fromItp(i, false))]); if (!i.submitted_at) acts.push(['حذف پیش‌نویس', async () => { if (window.confirm('این پیش‌نویس حذف شود؟') && await act('mtl_itp_step', { p_itp: i.id, p_step: 'delete' }, 'حذف پیش‌نویس')) reload() }]) }
+        if ((i.status === 'draft' || i.status === 'returned') && maker) { acts.push(['ارسال برای بررسی مشاور', async () => { if (me.includes('employer') && !window.confirm('فرستندهٔ ITP نمی‌تواند خودش آن را تصویب کند؛ اگر شما بفرستید، تصویب با شخص دیگری از کارفرما خواهد بود. ارسال شود؟')) return; if (await act('mtl_itp_step', { p_itp: i.id, p_step: 'submit' }, 'ارسال ITP')) reload() }, true], ['ویرایش جدول', () => setDraft(fromItp(i, false))]); if (!i.submitted_at) acts.push(['حذف پیش‌نویس', async () => { if (window.confirm('این پیش‌نویس حذف شود؟') && await act('mtl_itp_step', { p_itp: i.id, p_step: 'delete' }, 'حذف پیش‌نویس')) reload() }]) }
         if (i.status === 'submitted' && me.includes('consultant')) acts.push(['تأیید فنی', () => setAsk({ i, step: 'review' }), true], ['برگشت', () => setAsk({ i, step: 'return' })])
         if (i.status === 'reviewed' && me.includes('employer')) acts.push(['تصویب', () => setAsk({ i, step: 'approve' }), true], ['برگشت', () => setAsk({ i, step: 'return' })])
         return (

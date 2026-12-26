@@ -39,7 +39,7 @@ export function DossierPage({ id, projectId, onBack }: { id: string; projectId: 
           <div><dt>ترخیص</dt><dd>{`${fa(d.released)} از ${fa(d.qty)}`}</dd></div>
           <div><dt>Final Book</dt><dd>{fa(d.percent)}٪</dd></div>
         </dl>
-        {d.status === 'open' && (d.sides.includes('contractor') || d.sides.includes('consultant')) && <button className="im-btn im-btn-sm" onClick={() => setEdit(true)}>اصلاح شناسنامه</button>}
+        {d.status === 'open' && d.sides.includes('maker') && <button className="im-btn im-btn-sm" onClick={() => setEdit(true)}>اصلاح شناسنامه</button>}
       </header>
       <button type="button" className={`qd-next t-${next.tone}`} onClick={() => setTab(next.tab)}><b>{next.tone === 'good' ? 'وضعیت' : 'کار بعدی'}</b><span>{next.text}</span>{next.who && <em>نوبت {next.who}</em>}</button>
       {plan && <Line points={plan.points} busy={busy} onPick={() => setTab('stations')} />}
