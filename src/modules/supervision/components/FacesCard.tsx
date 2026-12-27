@@ -9,7 +9,7 @@ import type { SvFace, SvSettings } from '../types'
 import { Flash } from './common'
 
 interface Check { id: string; person_id: string; result: FaceResult; score: number | null; detail: string; created_at: string; review: '' | 'same' | 'other'; photo: string }
-const RESULT: Record<FaceResult, { t: string; c: string }> = { match: { t: 'یکی است', c: '#22c55e' }, unsure: { t: 'نامطمئن', c: '#f59e0b' }, mismatch: { t: 'یکی نیست', c: '#ef4444' }, not_live: { t: 'حرکت سر دیده نشد', c: '#ef4444' }, unchecked: { t: 'مقایسه نشد', c: '#64748b' } }
+const RESULT: Record<FaceResult, { t: string; c: string }> = { match: { t: 'یکی است', c: '#22c55e' }, unsure: { t: 'نامطمئن', c: '#f59e0b' }, mismatch: { t: 'یکی نیست', c: '#ef4444' }, not_live: { t: 'حرکت دیده نشد', c: '#ef4444' }, unchecked: { t: 'مقایسه نشد', c: '#64748b' } }
 const MODE: { k: SvSettings['faceMode']; t: string; d: string }[] = [
   { k: 'off', t: 'خاموش', d: 'چهره خواسته نمی‌شود.' },
   { k: 'trial', t: 'آزمایشی', d: 'مقایسه و علامت‌گذاری می‌شود، ولی ورود و خروج هیچ‌کس رد نمی‌شود.' },
@@ -19,7 +19,7 @@ const TRIAL_DAYS = 14
 const when = (iso: string) => `${fa(formatJalali(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date(iso))))} ${fa(new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' }))}`
 
 function Pictures({ p }: { p: FacePhotos }) {
-  const list = ([['taken', 'هنگام ثبت'], ['front', 'ثبت‌شده'], ['right', 'راست'], ['left', 'چپ'], ['up', 'بالا']] as const).filter(([k]) => p[k])
+  const list = ([['taken', 'هنگام ثبت'], ['front', 'ثبت‌شده'], ['right', 'راست'], ['left', 'چپ'], ['near', 'نزدیک']] as const).filter(([k]) => p[k])
   if (!list.length) return <p className="sv-note" style={{ margin: 0 }}>عکسی نمانده است (عکس‌ها پس از ۶۰ روز پاک می‌شوند).</p>
   return <div className="sv-face-pics">{list.map(([k, t]) => <figure key={k}><img src={p[k]!} alt={t} /><figcaption>{t}</figcaption></figure>)}</div>
 }

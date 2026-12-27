@@ -1,6 +1,6 @@
 -- 017 — who holds the phone, several check-ins a day, and the forgotten check-out.
 --
--- 1. Face: each person records their face once (turning the head right, left, up); the head of supervision approves it with
+-- 1. Face: each person records their face once (looking straight, turning right and left, coming nearer); the head of supervision approves it with
 --    the person in front of them. Every check-in is then compared on the server (edge function sv-face).
 --      sv_settings.face_mode   off | trial (compare and mark, refuse nobody) | on (no match, no check-in)
 --      sv_faces                one row per recording · sv_face_templates: the numbers of the face, no client can read them
@@ -41,7 +41,7 @@ create table if not exists sv_faces (
   person_id uuid not null references sv_people(id) on delete cascade,
   user_id uuid not null,
   status text not null default 'pending' check (status in ('pending', 'active', 'revoked')),
-  photos jsonb not null default '{}'::jsonb,       -- {front, right, left, up} → path in the bucket
+  photos jsonb not null default '{}'::jsonb,       -- {front, right, left, near} → path in the bucket
   warning text not null default '',                -- e.g. the same face recorded for somebody else
   consent_at timestamptz not null default now(),
   consent_text text not null default '',

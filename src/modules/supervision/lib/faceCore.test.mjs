@@ -9,7 +9,8 @@ const face = (yaw = 0, up = 0, tilt = 0, x = 100, y = 100) => {
 assert.ok(isFront(face()))
 assert.ok(!isFront(face(0.3)))
 assert.ok(moved(face(), face(-0.3), 'right') && !moved(face(), face(-0.3), 'left') && !moved(face(), face(-0.05), 'right'))
-assert.ok(moved(face(), face(0.3), 'left') && moved(face(), face(0, 0.15), 'up') && !moved(face(), face(), 'up'))
+assert.ok(moved(face(), face(0.3), 'left') && !moved(face(), face(0.13), 'left') && moved(face(), face(0.13), 'left', 0.03))
+assert.ok(moved(face(), { ...face(), w: 110 }, 'near') && !moved(face(), face(), 'near', 0.03))
 // a tilted phone changes nothing
 assert.ok(Math.abs(pose(face(0.2, 0, 0.5)).yaw - pose(face(0.2)).yaw) < 1e-9)
 

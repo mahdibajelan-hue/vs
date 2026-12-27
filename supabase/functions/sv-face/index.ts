@@ -4,7 +4,7 @@
 // comparison are done here. Everything runs on our own server; no picture goes to an outside service.
 //   { action: 'start', personId }                                   → { checkId, moves }   two movements, chosen at random
 //   { action: 'check', personId, checkId, frames: [front, m1, m2] } → { result, tries }
-//   { action: 'enroll', personId, consent, frames: {front,right,left,up} } → { status }
+//   { action: 'enroll', personId, consent, frames: {front,right,left,near} } → { status }
 //   { action: 'photos', faceId | checkId }                          → signed links, for the head and the project manager
 //   { action: 'engine' }                                            → { missing: [file…] }
 //   POST ?engine=<file> with the file itself                        → keeps an engine file; only the exact known file is taken
@@ -100,8 +100,8 @@ Deno.serve(async (req) => {
     if (!project || (await userClient.rpc('sv_face_viewer', { p_project: project })).data !== true) return fail('not_allowed', 403)
     const link = async (p?: string) => p ? (await db.storage.from(BUCKET).createSignedUrl(p, 600)).data?.signedUrl ?? null : null
     const ph = (face?.photos ?? {}) as Record<string, string>
-    const [taken, front, right, left, up] = await Promise.all([chk?.photo, ph.front, ph.right, ph.left, ph.up].map(link))
-    return json({ taken, front, right, left, up })
+    const [taken, front, right, left, near] = await Promise.all([chk?.photo, ph.front, ph.right, ph.left, ph.near].map(link))
+    return json({ taken, front, right, left, near })
   }
 
   const { data: person } = await db.from('sv_people').select('id, master_project_id, user_id, active').eq('id', String(body.personId ?? '')).maybeSingle()
@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
 
   if (action === 'enroll') {
     if (body.consent !== true) return fail('no_consent')
-    const fr = (body.frames ?? {}) as Record<string, unknown>, keys = ['front', 'right', 'left', 'up'] as const
+    const fr = (body.frames ?? {}) as Record<string, unknown>, keys = ['front', 'right', 'left', 'near'] as const
     const pics = keys.map((k) => picture(fr[k]))
     if (pics.some((p) => !p)) return fail('bad_picture')
     try {
@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
       const light = brightness(pics[0]!.img, faces[0])
       if (light < 45) return fail('dark')
       if (!isFront(faces[0])) return fail('not_front')
-      for (let i = 1; i < 4; i++) if (!moved(faces[0], faces[i], keys[i] as Move)) return fail('not_live')
+      for (let i = 1; i < 4; i++) if (!moved(faces[0], faces[i], keys[i] as Move, 0.03)) return fail('not_live')
       const vectors: number[][] = []
       for (let i = 0; i < 4; i++) vectors.push(await describe(ort, e.matcher, pics[i]!.img, faces[i]))
       if (vectors.slice(1).some((v) => cosine(v, vectors[0]) < 0.3)) return fail('not_same')
@@ -188,7 +188,7 @@ Deno.serve(async (req) => {
       const v = await describe(ort, e.matcher, pics[0]!.img, faces[0])
       // the front picture is compared with every recorded one; the last movement must be the same person too
       score = Math.max(...(t.vectors as number[][]).map((x) => cosine(x, v)))
-      const alive = (chk.moves as Move[]).every((m, i) => moved(faces[0], faces[i + 1], m))
+      const alive = (chk.moves as Move[]).every((m, i) => moved(faces[0], faces[i + 1], m, 0.03))
       const last = alive ? cosine(await describe(ort, e.matcher, pics[2]!.img, faces[2]), v) : 0
       result = !alive ? 'not_live' : last < 0.25 ? 'mismatch' : verdict(score)
       detail = !alive ? 'حرکت خواسته‌شده دیده نشد' : last < 0.25 ? 'چهره در میان کار عوض شد' : face.status === 'pending' ? 'با چهرهٔ هنوز تأییدنشده' : ''

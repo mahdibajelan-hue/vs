@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, ArrowRight, ArrowUp, Check, Loader2, ShieldCheck, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Loader2, ShieldCheck, TriangleAlert, X, ZoomIn } from 'lucide-react'
 import { faceError, judge, loadWatcher, sendCheck, sendEnroll, startCheck, CONSENT, type EnrollFrames, type FaceResult, type Hint, type Move } from '../lib/face'
 import type { Face } from '../../../../supabase/functions/sv-face/faceCore.ts'
 
 type Step = 'front' | Move
 /** what a check-in goes on with: the server's comparison, or why there is none */
 export type FaceAnswer = { checkId: string | null; result: FaceResult | null; why?: string }
-const SAY: Record<Step, string> = { front: 'روبه‌رو به دوربین نگاه کنید', right: 'آرام سرتان را به راست بچرخانید', left: 'آرام سرتان را به چپ بچرخانید', up: 'آرام سرتان را بالا ببرید' }
-const HINT: Record<Hint, string> = { none: 'صورتتان را داخل دایره بگیرید', two: 'فقط خودتان جلوی دوربین باشید', far: 'گوشی را کمی نزدیک‌تر بیاورید', dark: 'نور کم است؛ رو به نور بایستید', front: 'مستقیم نگاه کنید', move: 'کمی بیشتر…', good: 'خوب است؛ ثابت بمانید' }
-const ARROW = { right: ArrowRight, left: ArrowLeft, up: ArrowUp }
+const SAY: Record<Step, string> = { front: 'روبه‌رو به دوربین نگاه کنید', right: 'آرام سرتان را به راست بچرخانید', left: 'آرام سرتان را به چپ بچرخانید', near: 'گوشی را به صورتتان نزدیک‌تر بیاورید' }
+const HINT: Record<Hint, string> = { none: 'صورتتان را داخل دایره بگیرید', two: 'فقط خودتان جلوی دوربین باشید', far: 'گوشی را کمی نزدیک‌تر بیاورید', dark: 'نور کم است؛ رو به نور بایستید', front: 'مستقیم نگاه کنید', move: 'کمی بیشتر…', close: 'گوشی را کمی دورتر بگیرید', good: 'خوب است؛ ثابت بمانید' }
+const ARROW = { right: ArrowRight, left: ArrowLeft, near: ZoomIn }
 
 /**
- * دیدن چهره — the camera in a circle and one instruction at a time. `enroll` records the face once (front, right, left, up);
+ * دیدن چهره — the camera in a circle and one instruction at a time. `enroll` records the face once (front, right, left, nearer);
  * `check` asks two movements the server picked at random and answers with the comparison.
  */
 export function FaceSheet({ personId, mode, strict = false, onDone, onCancel }: { personId: string; mode: 'enroll' | 'check'; /** the project refuses a check-in without a matching face */ strict?: boolean; onDone: (a: FaceAnswer) => void; onCancel: () => void }) {
   const video = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null)
-  const [steps, setSteps] = useState<Step[]>(mode === 'enroll' ? ['front', 'right', 'left', 'up'] : ['front'])
+  const [steps, setSteps] = useState<Step[]>(mode === 'enroll' ? ['front', 'right', 'left', 'near'] : ['front'])
   const [at, setAt] = useState(0)
   const [hint, setHint] = useState<Hint>('none')
   const [phase, setPhase] = useState<'opening' | 'watch' | 'sending' | 'bad' | 'ok'>('opening')
@@ -54,7 +54,7 @@ export function FaceSheet({ personId, mode, strict = false, onDone, onCancel }: 
     v.srcObject = stream; await v.play()
     const [started, watch] = await Promise.all([mode === 'check' ? startCheck(personId) : null, loadWatcher().catch(() => null)])
     if (!alive()) return
-    const list: Step[] = started ? ['front', ...started.moves] : ['front', 'right', 'left', 'up']
+    const list: Step[] = started ? ['front', ...started.moves] : ['front', 'right', 'left', 'near']
     setSteps(list); setHand(!watch); setPhase('watch')
     const canvas = document.createElement('canvas'), g = canvas.getContext('2d', { willReadFrequently: true })!
     const frame = () => { const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight || 1)); canvas.width = Math.round(v.videoWidth * k); canvas.height = Math.round(v.videoHeight * k); g.drawImage(v, 0, 0, canvas.width, canvas.height); return g.getImageData(0, 0, canvas.width, canvas.height) }
@@ -85,7 +85,7 @@ export function FaceSheet({ personId, mode, strict = false, onDone, onCancel }: 
     if (!alive()) return
     if (r.result === 'mismatch' || r.result === 'not_live') {
       setLast({ checkId: started.checkId, ...r })
-      setMsg(r.result === 'not_live' ? 'حرکت سر درست دیده نشد؛ آرام و کمی بیشتر بچرخانید.' : 'چهره با چهرهٔ ثبت‌شدهٔ شما یکی دیده نشد. رو به نور بایستید و ماسک و عینک را بردارید.')
+      setMsg(r.result === 'not_live' ? 'حرکت خواسته‌شده دیده نشد؛ آرام و کمی بیشتر انجامش دهید.' : 'چهره با چهرهٔ ثبت‌شدهٔ شما یکی دیده نشد. رو به نور بایستید و ماسک و عینک را بردارید.')
       setPhase('bad'); return
     }
     setPhase('ok')

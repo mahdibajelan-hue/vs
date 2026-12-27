@@ -491,7 +491,7 @@
 .sv-face-arrow { position: absolute; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: #04130c; background: var(--im-mint); }
 .sv-face-arrow.to-right { right: -8px; top: calc(50% - 26px); }
 .sv-face-arrow.to-left { left: -8px; top: calc(50% - 26px); }
-.sv-face-arrow.to-up { top: -12px; left: calc(50% - 26px); }
+.sv-face-arrow.to-near { top: -12px; left: calc(50% - 26px); }
 .sv-face-tick { position: absolute; inset: 5%; display: grid; place-items: center; border-radius: 50%; color: #fff; background: color-mix(in srgb, #16a34a 62%, transparent); }
 .sv-face-tick.wait { background: rgba(2, 6, 23, 0.55); }
 .sv-face-say { margin: 0; min-height: 30px; font-size: 18px; font-weight: 900; text-align: center; }

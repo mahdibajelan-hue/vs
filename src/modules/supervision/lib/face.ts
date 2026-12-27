@@ -37,7 +37,7 @@ async function withEngine<T>(body: Record<string, unknown>): Promise<T> {
 export const startCheck = (personId: string) => ask<{ checkId: string; moves: Move[] }>('sv-face', { action: 'start', personId })
 export const sendCheck = (personId: string, checkId: string, frames: string[]) => withEngine<{ result: FaceResult; tries: number }>({ action: 'check', personId, checkId, frames })
 export const sendEnroll = (personId: string, frames: EnrollFrames, consentText: string) => withEngine<{ status: string }>({ action: 'enroll', personId, consent: true, consentText, frames })
-export type FacePhotos = Record<'taken' | 'front' | 'right' | 'left' | 'up', string | null>
+export type FacePhotos = Record<'taken' | 'front' | 'right' | 'left' | 'near', string | null>
 export const facePhotos = (x: { faceId?: string; checkId?: string }) => ask<FacePhotos>('sv-face', { action: 'photos', ...x })
 
 /* ── watching the camera */
@@ -53,7 +53,7 @@ export function loadWatcher(): Promise<Watch> {
   })().catch((e) => { watcher = null; throw e })
   return watcher
 }
-export type Hint = 'none' | 'two' | 'far' | 'dark' | 'front' | 'move' | 'good'
+export type Hint = 'none' | 'two' | 'far' | 'dark' | 'front' | 'close' | 'move' | 'good'
 /** is this the moment to take the picture of this step, and if not, what is wrong */
 export function judge(s: Seen, width: number, height: number, step: 'front' | Move, front: Face | null): Hint {
   const f = s.faces[0]
@@ -61,7 +61,7 @@ export function judge(s: Seen, width: number, height: number, step: 'front' | Mo
   if (s.faces[1] && s.faces[1].w > f.w * 0.6) return 'two'
   if (f.w < Math.min(width, height) * 0.27 || f.w < 80) return 'far'
   if (s.light < 55) return 'dark'
-  if (step === 'front') return isFront(f) ? 'good' : 'front'
+  if (step === 'front') return !isFront(f) ? 'front' : f.w > Math.min(width, height) * 0.6 ? 'close' : 'good'
   return front && moved(front, f, step) ? 'good' : 'move'
 }
 
@@ -72,7 +72,7 @@ const ERR: Record<string, string> = {
   two_faces: 'چهرهٔ دیگری هم در عکس است؛ تنها جلوی دوربین باشید.',
   dark: 'نور کم است؛ رو به نور بایستید.',
   not_front: 'در عکس نخست باید روبه‌رو نگاه کنید.',
-  not_live: 'حرکت سر درست دیده نشد؛ آرام و کمی بیشتر سرتان را بچرخانید.',
+  not_live: 'حرکت خواسته‌شده درست دیده نشد؛ آرام و کمی بیشتر انجامش دهید.',
   not_same: 'چهرهٔ عکس‌ها یکی نبود؛ همهٔ مراحل را خودتان انجام دهید.',
   bad_picture: 'یکی از عکس‌ها درست گرفته نشد؛ دوباره امتحان کنید.',
   too_many: 'تعداد تلاش‌ها زیاد شد؛ ده دقیقهٔ دیگر امتحان کنید.',

@@ -3,8 +3,8 @@
 
 export interface Img { data: Uint8Array | Uint8ClampedArray; width: number; height: number } // RGBA
 export interface Face { score: number; x: number; y: number; w: number; h: number; /** right eye, left eye, nose, right and left corner of the mouth (the person's own right) */ pts: number[][] }
-export type Move = 'right' | 'left' | 'up'
-export const MOVES: Move[] = ['right', 'left', 'up']
+export type Move = 'right' | 'left' | 'near'
+export const MOVES: Move[] = ['right', 'left', 'near']
 // deno-lint-ignore no-explicit-any
 type Ort = any
 type Out = Record<string, { data: Float32Array; dims: readonly number[] }>
@@ -57,10 +57,11 @@ export function pose(f: Face): { yaw: number; pitch: number } {
   return { yaw: along(n) / Math.max(eye, mouth * 0.9), pitch: down(n) / mouth }
 }
 export const isFront = (f: Face) => { const p = pose(f); return Math.abs(p.yaw) < 0.14 && p.pitch > 0.3 && p.pitch < 0.8 }
-/** was the asked movement made, seen from the same person looking straight? */
-export function moved(front: Face, f: Face, m: Move): boolean {
-  const a = pose(front), b = pose(f)
-  return m === 'right' ? b.yaw - a.yaw < -0.17 : m === 'left' ? b.yaw - a.yaw > 0.17 : a.pitch - b.pitch > 0.1 && Math.abs(b.yaw - a.yaw) < 0.25
+/** was the asked movement made, seen from the same person looking straight? The phone asks for a little more than the
+ *  server needs (`slack`), so what the phone took as done is not refused for the noise of a picture */
+export function moved(front: Face, f: Face, m: Move, slack = 0): boolean {
+  const turn = pose(f).yaw - pose(front).yaw
+  return m === 'near' ? f.w / front.w > 1.28 - slack * 2 : (m === 'right' ? -turn : turn) > 0.15 - slack
 }
 
 const REF = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]]

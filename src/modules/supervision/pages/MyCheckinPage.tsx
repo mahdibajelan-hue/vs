@@ -336,7 +336,7 @@ function FaceCard({ state, onRecord }: { state: MyState; onRecord: () => void })
   const [ok, setOk] = useState(false)
   const [open, setOpen] = useState(false)
   const st = state.face_pending ? 'pending' : state.face?.status ?? 'none', active = state.face?.status === 'active', phone = onPhoneNow()
-  const [chip, tone, text]: [string, string, string] = active ? [state.face_pending ? 'ثبت تازه منتظر تأیید' : 'تأییدشده', state.face_pending ? 'wait' : 'ok', 'هنگام ورود و خروج، دوربین چند ثانیه باز می‌شود و دو حرکت کوچک سر می‌خواهد.']
+  const [chip, tone, text]: [string, string, string] = active ? [state.face_pending ? 'ثبت تازه منتظر تأیید' : 'تأییدشده', state.face_pending ? 'wait' : 'ok', 'هنگام ورود و خروج، دوربین چند ثانیه باز می‌شود و دو حرکت کوچک می‌خواهد.']
     : st === 'pending' ? ['منتظر تأیید', 'wait', 'چهرهٔ شما ثبت شد؛ سرپرست نظارت با دیدن خودتان آن را تأیید می‌کند.']
     : [st === 'revoked' ? 'دوباره ثبت کنید' : 'ثبت نشده', state.face_mode === 'on' ? 'bad' : 'wait', st === 'revoked' && state.face?.note ? `ثبت قبلی پذیرفته نشد یا حذف شد (${state.face.note}).` : 'یک بار چهره‌تان را با چرخاندن سر ثبت کنید تا کسی نتواند به‌جای شما ورود و خروج بزند.']
   return (
