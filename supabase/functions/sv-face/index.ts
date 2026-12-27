@@ -22,7 +22,7 @@ const BUCKET = 'sv-faces', KEEP_DAYS = 60
 const ENGINE: Record<string, string> = {
   'ort.wasm': 'f533b5f21790563d7556c611c3835ac65848ee326da2689aac54ed7d9cc8c6a4',
   'detect.onnx': 'ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0',
-  'match.onnx': '2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a',
+  'match.onnx': '19c3b1a0d1fade3f1b1ef526c1330d7a22887c601e136d4b853ea89ab7afc6dc',
 }
 /** the name carries the content: after an update the old file is simply not found */
 const at = (f: string) => `${ENGINE[f].slice(0, 12)}-${f}`
