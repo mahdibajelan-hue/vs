@@ -48,8 +48,8 @@ export function TestPage({ kind, id, onBack }: { kind: TargetKind; id: string; o
   const minTest = sec ? sec.pHigh : pack!.testPressureBar
   const cfg = { strengthHoldH: pack?.holdH ?? st.settings.strengthHoldH, leakHoldH: st.settings.leakHoldH, allowedDropBar: st.settings.allowedDropBar, minStrengthBar: sec ? undefined : minTest }
   const badForm = sec && next === 'accepted' ? st.forms.find((x) => x.targetId === id && (x.kind === 'strength' || x.kind === 'leak') && x.result === 'fail') : undefined
-  const blocker = t.failed ? 'آزمون مردود است؛ پس از تعمیر «آزمون مجدد» را بزنید.' : badForm ? `صورتجلسهٔ آزمون ${badForm.kind === 'leak' ? 'نشتی' : 'مقاومت'} این قطعه مردود است؛ پذیرش نهایی ممکن نیست.` : advanceBlocker(t.stage, readings, cfg)
-  const missingForms = sec && next === 'accepted' ? (['strength', 'leak'] as const).filter((k) => st.forms.find((x) => x.targetId === id && x.kind === k && x.run === run)?.result !== 'pass') : []
+  const missingForms = sec && next === 'accepted' && !t.failed ? (['strength', 'leak'] as const).filter((k) => st.forms.find((x) => x.targetId === id && x.kind === k && x.run === run)?.result !== 'pass') : []
+  const blocker = t.failed ? 'آزمون مردود است؛ پس از تعمیر «آزمون مجدد» را بزنید.' : badForm ? `صورتجلسهٔ آزمون ${badForm.kind === 'leak' ? 'نشتی' : 'مقاومت'} این قطعه مردود است؛ پذیرش نهایی ممکن نیست.` : missingForms.length ? `پذیرش نهایی پس از ثبت صورتجلسهٔ قبول‌شدهٔ ${missingForms.map((k) => (k === 'leak' ? 'آزمون نشتی' : 'آزمون مقاومت')).join(' و ')} برای این نوبت باز می‌شود.` : advanceBlocker(t.stage, readings, cfg)
   const bfKm = sec ? overlapKm(sec.kmFrom, sec.kmTo, st.backfilled) : 0
   const notBackfilled = sec ? sec.kmTo - sec.kmFrom - bfKm : 0
   const color = t.failed ? HT_FAILED_COLOR : HT_STAGE_COLOR[t.stage]
@@ -116,7 +116,6 @@ export function TestPage({ kind, id, onBack }: { kind: TargetKind; id: string; o
           </div>
         )}
         {blocker && t.stage !== 'accepted' && <p className="ps-hint is-warn">{blocker}</p>}
-        {!blocker && missingForms.length > 0 && <p className="ps-hint is-warn">صورتجلسهٔ قبول‌شدهٔ {missingForms.map((k) => (k === 'leak' ? 'آزمون نشتی' : 'آزمون مقاومت')).join(' و ')} برای این نوبت ثبت نشده است.</p>}
         {(t.stage === 'strength' || t.stage === 'leak' || strength.readings > 0) && (
           <div className="ht-holds">
             <Hold label="آزمون مقاومت" need={cfg.strengthHoldH} h={strength} allowed={cfg.allowedDropBar} />

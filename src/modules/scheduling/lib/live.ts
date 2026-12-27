@@ -1,4 +1,4 @@
-import type { SchActivity, SchLink } from './types'
+import { PROGRESS_LINKS, type SchActivity, type SchLink } from './types'
 
 /**
  * «Live status»: the schedule's actuals taken from the work really approved in the execution module, so the forecast and every delay figure follow the site without importing a new file.
@@ -11,7 +11,7 @@ export interface LiveResult { activities: SchActivity[]; dataDate: string | null
 export function applyLiveStatus(acts: SchActivity[], links: SchLink[], facts: Map<string, ExecFact>, lastApprovedDate: string | null): LiveResult {
   const byUid = new Map<string, ExecFact[]>()
   for (const l of links) {
-    if (l.targetType !== 'exec_activity') continue
+    if (!PROGRESS_LINKS.has(l.targetType)) continue
     const f = facts.get(l.targetId); if (!f) continue
     byUid.set(l.activityUid, [...(byUid.get(l.activityUid) ?? []), f])
   }

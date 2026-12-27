@@ -56,6 +56,18 @@ export function progressAt(baseline: SchActivity[], dataDate: string, calendar: 
   return { dataDate, planned: wt ? wp / wt : null, actual: wt ? wa / wt : null, reportedOverall: wt ? wr / wt : null, settledShare: wt ? settled / wt : 0, spi: wt && wp > 0 ? wa / wp : null, rows }
 }
 
+/** the day the baseline had planned as much work as is done now — how far back in time the work really stands; null without a plan or before any work */
+export function earnedDate(baseline: SchActivity[], actual: number | null, calendar: CalendarDef): string | null {
+  const T = baseline.filter((a) => a.type === 'task' && a.plannedStart && a.plannedFinish)
+  if (actual == null || !T.length) return null
+  const from = T.map((a) => a.plannedStart as string).sort()[0], to = T.map((a) => a.plannedFinish as string).sort().pop() as string, cal = new WorkCalendar(calendar, from), w = weightsOf(baseline), day = 86400000
+  const planned = (d: string) => { let p = 0, t = 0; for (const a of T) { const k = w.get(a.id) ?? 0; p += k * (plannedPct(a, d, cal) ?? 0); t += k } return t ? p / t : 0 }
+  let lo = Date.parse(from), hi = Date.parse(to); const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
+  if (planned(to) <= actual) return to
+  while (hi - lo > day) { const mid = lo + Math.floor((hi - lo) / day / 2) * day; if (planned(iso(mid)) <= actual) lo = mid; else hi = mid }
+  return iso(lo)
+}
+
 export interface FinishVariance { baselineFinish: string | null; forecastFinish: string | null; slipDays: number | null }
 /** the finish the approved baseline promises: the last planned date of its activities (what the server keeps on the version too) */
 export const plannedFinishOf = (acts: SchActivity[]): string | null => acts.filter((a) => (a.type === 'task' || a.type === 'milestone') && a.plannedFinish).map((a) => a.plannedFinish as string).sort().pop() ?? null

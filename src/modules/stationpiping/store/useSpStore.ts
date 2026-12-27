@@ -37,7 +37,7 @@ export const useSpStore = create<State>()((set, get) => {
     projectId: null, loading: false, error: null, flash: null, stations: [], items: [], logs: [], drawings: [], lines: [], welds: [], settings: DEFAULT_SP_SETTINGS, tests: null,
     saveSettings: (x, by) => run(async () => { set({ settings: await repo.saveSettings(pid(), x, by) }) }, 'تنظیمات پیشرفت EPC ذخیره شد'),
     load: async (p) => {
-      set({ loading: get().projectId !== p, projectId: p, error: null })
+      set({ loading: get().loading || get().projectId !== p, projectId: p, error: null })
       try { set({ ...(await repo.loadAll(p)), loading: false }) }
       catch (e) { set({ loading: false, error: /sp_.*does not exist|relation .* does not exist|schema cache/i.test(msg(e)) ? 'جدول‌های ماژول ایستگاه‌ها ساخته نشده‌اند (supabase/stationpiping/001_stationpiping.sql).' : msg(e) }) }
     },

@@ -13,7 +13,7 @@ export function buildLiveModel(i: ModelInput) {
   let cur = i.cur
   let liveInfo: { changed: string[]; unlinkedStarted: number; dataDate: string | null } | null = null
   if (i.live) {
-    const facts = new Map([...sources.exec].map(([id, e]) => [id, { approvedPct: e.approvedPct, firstDate: e.firstDate ?? null, lastDate: e.lastDate ?? null }]))
+    const facts = new Map([...sources.exec, ...(sources.works ?? [])].map(([id, e]) => [id, { approvedPct: e.approvedPct, firstDate: e.firstDate ?? null, lastDate: e.lastDate ?? null }]))
     const lv = applyLiveStatus(cur.activities, i.links.filter((l) => l.projectId === i.projectId), facts, sources.execLastDate ?? null)
     cur = { ...cur, activities: lv.activities }
     liveInfo = { changed: lv.changed, unlinkedStarted: lv.unlinkedStarted, dataDate: lv.dataDate }

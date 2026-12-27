@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { CalendarDays, CheckCircle2, ClipboardList, Cpu, Factory, Flame, HardHat, LayoutDashboard, Loader2, Plus, Save, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { useEpcLive } from '../epc/useEpcLive'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
@@ -8,7 +8,6 @@ import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions
 import { NavScroller } from '../../components/common/NavScroller'
 import { ShamsiDate } from '../../components/common/ShamsiField'
 import { SCurveChart } from '../../components/charts/SCurveChart'
-import { formatJalali } from '../../lib/jalali'
 import { todayTehran } from '../../lib/today'
 import { useRemembered } from '../../lib/navMemory'
 import { useSpStore } from './store/useSpStore'
@@ -22,10 +21,10 @@ import { SpGuide } from './components/SpGuide'
 import '../pssr/pssr.css'
 import './sp.css'
 import { pressable } from '../../lib/pressable'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
+import { fa, jd, pct } from './format'
 
-export const fa = (n: number, d = 0) => n.toLocaleString('fa-IR', { maximumFractionDigits: d })
-export const pct = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${fa(v, d)}٪`)
-export const jd = (iso: string | null | undefined) => (iso ? formatJalali(iso.slice(0, 10)) : '—')
+const StationsDesk = lazy(() => import('./desk/StationsDesk').then((m) => ({ default: m.StationsDesk })))
 type Tab = 'dash' | 'stations' | 'daily' | 'welders'
 
 /**
@@ -46,6 +45,25 @@ export function StationPipingApp({ onExitToHub }: { onExitToHub: () => void; onB
   const missing = !!st.error && /ساخته نشده/.test(st.error)
   const go = (t: Tab) => { setTab(t); setOpen(null) }
   const station = open ? st.stations.find((s) => s.id === open) ?? null : null
+  const desktop = useDesktop(), { today, per, overall, welds } = useProgress(), weekAgo = new Date(Date.parse(today + 'T00:00:00Z') - 6 * 86400000).toISOString().slice(0, 10)
+  const actions = <ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome onGuide={() => setGuide((g) => !g)} guideActive={guide} />
+  const page = station ? <StationPage station={station} onBack={() => setOpen(null)} />
+    : tab === 'dash' ? <Dashboard onOpen={setOpen} onTab={go} />
+    : tab === 'stations' ? <Stations onOpen={setOpen} />
+    : tab === 'daily' ? <Daily />
+    : <Welders />
+  const error = st.error && !missing && <p className="ps-err" onClick={() => useSpStore.setState({ error: null })}>{st.error}</p>
+  const over = <>{st.flash && <div className="spx-flash" role="status">{st.flash}</div>}{guide && <SpGuide onClose={() => setGuide(false)} />}</>
+  if (desktop) {
+    const body = <div className="ps spx"><main className="ps-main">{error}{page}</main></div>
+    return (
+      <Suspense fallback={null}>
+        <StationsDesk tab={tab} record={!!station} go={go} open={setOpen} wait={!!projectId && (st.loading || st.projectId !== projectId)} project={project?.officialName ?? ''} per={per} overall={overall} welds={welds} weekLogs={st.logs.filter((l) => l.at >= weekAgo).length} actions={actions}
+          message={!projectId ? 'ابتدا از رادار پروژه یک پروژه را انتخاب کنید.' : missing ? st.error : null} charts={body}>{body}</StationsDesk>
+        <div className="ps spx" style={{ display: 'contents' }}>{over}</div>
+      </Suspense>
+    )
+  }
 
   return (
     <div className="ps spx" dir="rtl">
@@ -54,7 +72,7 @@ export function StationPipingApp({ onExitToHub }: { onExitToHub: () => void; onB
           <span className="ps-brand-ico" style={{ background: 'linear-gradient(135deg,#f97316,#6366f1)' }}><Factory size={18} /></span>
           <span><b>ایستگاه‌ها — پایپینگ، جوشکاری و پیشرفت</b><small>{project?.officialName ?? '—'}</small></span>
         </div>
-        <div className="ps-top-end"><ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome onGuide={() => setGuide((g) => !g)} guideActive={guide} /></div>
+        <div className="ps-top-end">{actions}</div>
       </header>
       <NavScroller label="بخش‌ها"><nav className="ps-tabs" aria-label="بخش‌ها">
         {([['dash', 'داشبورد', LayoutDashboard], ['stations', 'ایستگاه‌ها', Factory], ['daily', 'کارکرد روزانه', CalendarDays], ['welders', 'جوشکاران و NDT', Flame]] as const).map(([k, l, I]) => (
@@ -65,15 +83,10 @@ export function StationPipingApp({ onExitToHub }: { onExitToHub: () => void; onB
         {!projectId ? <p className="ps-hint">ابتدا از رادار پروژه یک پروژه را انتخاب کنید.</p>
           : missing ? <p className="ps-hint is-warn">{st.error}</p>
           : st.loading ? <p className="ps-loading"><Loader2 size={16} className="animate-spin" /> در حال بارگذاری…</p>
-          : station ? <StationPage station={station} onBack={() => setOpen(null)} />
-          : tab === 'dash' ? <Dashboard onOpen={setOpen} onTab={go} />
-          : tab === 'stations' ? <Stations onOpen={setOpen} />
-          : tab === 'daily' ? <Daily />
-          : <Welders />}
-        {st.error && !missing && <p className="ps-err" onClick={() => useSpStore.setState({ error: null })}>{st.error}</p>}
+          : page}
+        {error}
       </main>
-      {st.flash && <div className="spx-flash" role="status">{st.flash}</div>}
-      {guide && <SpGuide onClose={() => setGuide(false)} />}
+      {over}
     </div>
   )
 }

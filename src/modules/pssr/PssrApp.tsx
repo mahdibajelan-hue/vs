@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { Activity, AlertTriangle, Camera, Download, Map as MapIcon, Pencil, Tablet, Trash2, CheckCircle2, ClipboardCheck, FileSignature, Flame, Gauge, ListChecks, Loader2, Paperclip, Plus, Printer, Settings2, ShieldCheck, Stamp, Users, X } from 'lucide-react'
 import { ShamsiDate, ShamsiDateTime } from '../../components/common/ShamsiField'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
@@ -19,6 +19,9 @@ import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
 import { faRaw as fa } from '../../lib/faNum'
 import { openPrintDocument } from '../../lib/printWindow'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
+
+const PssrDesk = lazy(() => import('./desk/PssrDesk').then((m) => ({ default: m.PssrDesk })))
 
 const jd = (d: string | null | undefined) => (d ? formatJalali(d.slice(0, 10)) : '—')
 const today = () => todayTehran()
@@ -48,11 +51,31 @@ export function PssrApp({ onExitToHub }: { onExitToHub: () => void; onBackToRada
   const chain: SignerRow[] = useMemo(() => (st.signers.length ? st.signers : DEFAULT_SIGN_CHAIN), [st.signers])
   const statusOf = useMemo(() => {
     const m = new Map<string, SystemStatus>()
-    for (const sys of st.systems) m.set(sys.id, systemStatus({ checks: st.checks.filter((c) => c.systemId === sys.id), meetings: st.meetings.filter((x) => x.systemId === sys.id), punches: st.punches.filter((p) => p.systemId === sys.id), signers: chain, signoffs: st.signoffs.filter((x) => x.systemId === sys.id), permit: st.permits.find((x) => x.systemId === sys.id) ?? null, summary: sys.summary }))
+    for (const sys of st.systems) m.set(sys.id, systemStatus({ checks: st.checks.filter((c) => c.systemId === sys.id), meetings: st.meetings.filter((x) => x.systemId === sys.id), punches: st.punches.filter((p) => p.systemId === sys.id), signers: chain, signoffs: st.signoffs.filter((x) => x.systemId === sys.id), permit: st.permits.find((x) => x.systemId === sys.id) ?? null, summary: sys.summary, hydro: st.hydro.get(sys.id) }))
     return m
-  }, [st.systems, st.checks, st.meetings, st.punches, st.signoffs, st.permits, chain])
+  }, [st.systems, st.checks, st.meetings, st.punches, st.signoffs, st.permits, st.hydro, chain])
   const summary = projectReadiness([...statusOf.values()])
   const missingTables = !!st.error && /pssr_|relation|schema cache/i.test(st.error)
+
+  const desktop = useDesktop(), noTables = 'جدول‌های ماژول PSSR هنوز در پایگاه داده ساخته نشده‌اند. فایل‌های supabase/pssr/001_pssr.sql و 003_pssr_chain_gasin.sql را یک بار در SQL Editor اجرا کنید.'
+  const actions = <><button type="button" className={`ps-btn ${tablet ? 'is-on' : ''}`} aria-pressed={tablet} onClick={switchTablet} title="دکمه‌های بزرگ برای کار در کارگاه با تبلت: ثبت یک‌ضربه‌ای وضعیت، عکس با دوربین، ثبت سریع رویداد تزریق گاز"><Tablet size={15} /> حالت تبلت</button><ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome onGuide={() => setGuide((g) => !g)} guideActive={guide} /></>
+  const page = openSys ? <SystemPage id={openSys} status={statusOf.get(openSys)} chain={chain} onBack={() => setOpenSys(null)} />
+    : tab === 'dash' ? <Dashboard summary={summary} statusOf={statusOf} onOpen={setOpenSys} onNew={() => setTab('systems')} />
+    : tab === 'map' ? <ReadinessMap statusOf={statusOf} onOpen={setOpenSys} />
+    : tab === 'systems' ? <Systems statusOf={statusOf} onOpen={setOpenSys} />
+    : tab === 'punches' ? <PunchList onOpen={setOpenSys} />
+    : <Settings chain={chain} />
+  const error = st.error && !missingTables && <p className="ps-err">{st.error}</p>
+  if (desktop) {
+    const body = <div className={`ps ${tablet ? 'is-tablet' : ''}`}><main className="ps-main">{error}{page}</main></div>
+    return (
+      <TabletCtx.Provider value={tablet}><Suspense fallback={null}>
+        <PssrDesk tab={tab} record={!!openSys} go={(t) => { setTab(t); setOpenSys(null) }} open={setOpenSys} wait={!!projectId && (st.loading || st.projectId !== projectId)} project={project?.officialName ?? ''} statusOf={statusOf} summary={summary} actions={actions}
+          message={!projectId ? 'ابتدا از رادار پروژه یک پروژه را انتخاب کنید.' : missingTables ? noTables : null} charts={body}>{body}</PssrDesk>
+        {guide && <PssrGuide onClose={() => setGuide(false)} />}
+      </Suspense></TabletCtx.Provider>
+    )
+  }
 
   return (
     <TabletCtx.Provider value={tablet}>
@@ -63,8 +86,7 @@ export function PssrApp({ onExitToHub }: { onExitToHub: () => void; onBackToRada
           <span><b>PSSR — ایمنی پیش از راه‌اندازی</b><small>{project?.officialName ?? '—'}</small></span>
         </div>
         <div className="ps-top-end">
-          <button type="button" className={`ps-btn ${tablet ? 'is-on' : ''}`} aria-pressed={tablet} onClick={switchTablet} title="دکمه‌های بزرگ برای کار در کارگاه با تبلت: ثبت یک‌ضربه‌ای وضعیت، عکس با دوربین، ثبت سریع رویداد تزریق گاز"><Tablet size={15} /> حالت تبلت</button>
-          <ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome onGuide={() => setGuide((g) => !g)} guideActive={guide} />
+          {actions}
         </div>
       </header>
       <NavScroller label="بخش‌ها"><nav className="ps-tabs" aria-label="بخش‌ها">
@@ -74,15 +96,10 @@ export function PssrApp({ onExitToHub }: { onExitToHub: () => void; onBackToRada
       </nav></NavScroller>
       <main className="ps-main">
         {!projectId ? <Empty text="ابتدا از رادار پروژه یک پروژه را انتخاب کنید." />
-          : missingTables ? <Empty text="جدول‌های ماژول PSSR هنوز در پایگاه داده ساخته نشده‌اند. فایل‌های supabase/pssr/001_pssr.sql و 003_pssr_chain_gasin.sql را یک بار در SQL Editor اجرا کنید." />
+          : missingTables ? <Empty text={noTables} />
           : st.loading ? <p className="ps-loading"><Loader2 size={16} className="animate-spin" /> در حال بارگذاری…</p>
-          : openSys ? <SystemPage id={openSys} status={statusOf.get(openSys)} chain={chain} onBack={() => setOpenSys(null)} />
-          : tab === 'dash' ? <Dashboard summary={summary} statusOf={statusOf} onOpen={setOpenSys} onNew={() => setTab('systems')} />
-          : tab === 'map' ? <ReadinessMap statusOf={statusOf} onOpen={setOpenSys} />
-          : tab === 'systems' ? <Systems statusOf={statusOf} onOpen={setOpenSys} />
-          : tab === 'punches' ? <PunchList onOpen={setOpenSys} />
-          : <Settings chain={chain} />}
-        {st.error && !missingTables && <p className="ps-err">{st.error}</p>}
+          : page}
+        {error}
       </main>
       {guide && <PssrGuide onClose={() => setGuide(false)} />}
     </div>
@@ -601,7 +618,7 @@ function GasIn({ sys, status, chain }: { sys: PssrSystem; status: SystemStatus; 
       {editable && (
         <div className="ps-actions">
           <button type="button" className="ps-btn is-ok" disabled={!status.gasin.canApprove || !mayApprove || !permit?.ptwNo} onClick={() => st.setPermitStatus(sys.id, 'approved')}><Stamp size={14} /> صدور مجوز تزریق گاز</button>
-          <small className="ps-meta">{!status.gasin.canApprove ? 'همهٔ بندهای چک‌لیست باید تأیید شود.' : !permit?.ptwNo ? 'شمارهٔ PTW را ثبت و ذخیره کنید.' : !mayApprove ? `صدور مجوز با ${approvers.map((a) => a.personLabel).join(' / ')} یا مدیر سامانه است.` : 'آمادهٔ صدور.'}</small>
+          <small className="ps-meta">{st.hydro.get(sys.id)?.length ? `هیدروتست این سیستم هنوز پذیرفته نشده است: ${st.hydro.get(sys.id)!.slice(0, 4).join('، ')}` : !status.gasin.canApprove ? 'همهٔ بندهای چک‌لیست باید تأیید شود.' : !permit?.ptwNo ? 'شمارهٔ PTW را ثبت و ذخیره کنید.' : !mayApprove ? `صدور مجوز با ${approvers.map((a) => a.personLabel).join(' / ')} یا مدیر سامانه است.` : 'آمادهٔ صدور.'}</small>
         </div>
       )}
       {permit?.status === 'approved' && (

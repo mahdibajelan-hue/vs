@@ -210,3 +210,6 @@ supabase/testing/006_one_test_one_run.sql
 supabase/pssr/007_evidence_for_everyone.sql
 supabase/stationpiping/003_station_tests.sql
 supabase/scheduling/006_one_official_version.sql
+supabase/testing/007_accept_on_minutes.sql
+supabase/pssr/008_no_rfsu_before_hydrotest.sql
+supabase/scheduling/007_real_progress_of_works.sql

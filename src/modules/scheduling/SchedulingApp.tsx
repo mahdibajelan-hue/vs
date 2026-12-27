@@ -13,6 +13,7 @@ import '../execution/execution.css'
 import { useExecutionStore } from '../execution/store/useExecutionStore'
 import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
 
 export const SCHEDULING_ACCENT = '#0ea5a4'
 export type SchTab = 'dash' | 'health' | 'lifeplan' | 'import' | 'versions' | 'gantt' | 'analysis' | 'links' | 'delay' | 'resources' | 'edit' | 'risk'
@@ -31,6 +32,7 @@ const NAV: { id: SchTab; label: string; icon: LucideIcon; color: string }[] = [
   { id: 'risk', label: 'تحلیل کمی (ماژول ریسک)', icon: Dices, color: '#ec4899' },
 ]
 const SchPage = lazy(() => import('./pages/SchPage').then((m) => ({ default: m.SchPage })))
+const SchDesk = lazy(() => import('./desk/SchDesk').then((m) => ({ default: m.SchDesk })))
 const LifecycleMasterPlan = lazy(() => import('./pages/LifecycleMasterPlan').then((m) => ({ default: m.LifecycleMasterPlan })))
 
 /**
@@ -65,7 +67,16 @@ export function SchedulingApp({ onExitToHub, onBackToRadar }: { onExitToHub: () 
   }, [projects, projectId, contextProjectId])
   // only the project list gates the page; the other modules' data keeps loading in the background (the page says so while it is incomplete)
   const loading = !mdLoaded
+  const desktop = useDesktop(), name = projects.find((p) => p.id === projectId)?.officialName ?? ''
 
+  if (desktop && (loading || (projects.length > 0 && !projectId))) return null
+  if (desktop && projectId) return (
+    <Suspense fallback={null}>
+      <SchDesk key={projectId} projectId={projectId} project={name} nav={NAV} tab={tab} go={setTab} actions={<ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} />}
+        picker={!locked && projects.length > 0 ? <select className="sup-select" value={projectId ?? ''} onChange={(e) => setProjectId(e.target.value || null)} aria-label="پروژه">{projects.map((p) => <option key={p.id} value={p.id}>{p.officialName}</option>)}</select> : undefined}
+        />
+    </Suspense>
+  )
   return (
     <div className="im-root fn-root mt-root ex-root" dir="rtl" style={{ ['--im-accent' as string]: SCHEDULING_ACCENT }}>
       <header className="im-head no-print">

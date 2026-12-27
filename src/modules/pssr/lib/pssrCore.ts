@@ -17,7 +17,7 @@ export const STAGE_ORDER: PssrStage[] = ['mc', 'pssr', 'ready', 'signing', 'rfsu
 export const STAGE_COLOR: Record<PssrStage, string> = { mc: '#64748b', pssr: '#f59e0b', ready: '#3b82f6', signing: '#a855f7', rfsu: '#10b981', permit: '#0ea5e9', gasin: '#f97316', live: '#16a34a' }
 
 export type SignerRow = Pick<PssrSigner, 'seq' | 'roleLabel' | 'personLabel' | 'signerEmail' | 'rule' | 'manual'>
-export interface Blocker { kind: 'no_meeting' | 'check_pending' | 'check_failed' | 'punch_a' | 'summary'; label: string }
+export interface Blocker { kind: 'no_meeting' | 'check_pending' | 'check_failed' | 'punch_a' | 'summary' | 'hydro'; label: string }
 export interface ChainPerson { label: string; email: string; state: 'signed' | 'rejected' | 'pending'; by: string | null; at: string | null; comment: string; fileUrl: string | null; manualSigner: string; manualSignedOn: string | null }
 export interface ChainStep { seq: number; label: string; rule: 'any' | 'all'; manual: boolean; persons: ChainPerson[]; state: 'signed' | 'rejected' | 'next' | 'waiting'; at: string | null }
 export interface SystemStatus {
@@ -59,7 +59,7 @@ export function chainOf(signers: SignerRow[], signoffs: PssrSignoff[]): ChainSte
   })
 }
 
-export function systemStatus(input: { checks: PssrCheck[]; meetings: Pick<PssrMeeting, 'id'>[]; punches: PssrPunch[]; signers: SignerRow[]; signoffs: PssrSignoff[]; permit?: GasinPermit | null; summary?: Record<string, boolean> | null }, today = todayTehran()): SystemStatus {
+export function systemStatus(input: { checks: PssrCheck[]; meetings: Pick<PssrMeeting, 'id'>[]; punches: PssrPunch[]; signers: SignerRow[]; signoffs: PssrSignoff[]; permit?: GasinPermit | null; summary?: Record<string, boolean> | null; /** codes of its hydrotests not yet accepted (server function pssr_hydro) */ hydro?: string[] }, today = todayTehran()): SystemStatus {
   const { checks, meetings, punches } = input
   const mand = checks.filter((c) => c.mandatory)
   const blockers: Blocker[] = []
@@ -75,12 +75,15 @@ export function systemStatus(input: { checks: PssrCheck[]; meetings: Pick<PssrMe
   const summaryOk = !official || SUMMARY_ITEMS.every((x) => input.summary?.[x.key])
   if (!summaryOk) blockers.push({ kind: 'summary', label: `جمع‌بندی فرم PSSR: ${SUMMARY_ITEMS.filter((x) => !input.summary?.[x.key]).length} مورد از ۶ مورد تأیید نشده است` })
 
+  const chain = chainOf(input.signers, input.signoffs), hydro = input.hydro ?? []
+  const allSigned = chain.length > 0 && chain.every((s) => s.state === 'signed')
+  // no signature before the hydrotest is accepted; a certificate already complete stays one, but no gas goes in
+  if (hydro.length && !allSigned) blockers.push({ kind: 'hydro', label: `هیدروتست پذیرفته نشده: ${hydro.slice(0, 4).join('، ')}${hydro.length > 4 ? ` و ${(hydro.length - 4).toLocaleString('fa-IR')} مورد دیگر` : ''}` })
+
   const punchStat = (k: 'A' | 'B' | 'C') => { const l = punches.filter((p) => p.category === k); return { open: l.filter((p) => p.status !== 'verified').length, total: l.length } }
   const aTotal = punches.filter((p) => p.category === 'A').length
-  const denom = mand.length + aTotal + 1 + (official ? 1 : 0)
+  const denom = mand.length + aTotal + 1 + (official ? 1 : 0) + (hydro.length && !allSigned ? 1 : 0)
   const met = mand.filter(isResolved).length + (aTotal - openA.length) + (meetings.length ? 1 : 0) + (official && summaryOk ? 1 : 0)
-  const chain = chainOf(input.signers, input.signoffs)
-  const allSigned = chain.length > 0 && chain.every((s) => s.state === 'signed')
   const anySign = chain.some((s) => s.persons.some((p) => p.state !== 'pending'))
   const started = meetings.length > 0 || checks.some((c) => c.status !== 'pending') || punches.length > 0
   const rfsu = blockers.length === 0 && allSigned
@@ -104,7 +107,7 @@ export function systemStatus(input: { checks: PssrCheck[]; meetings: Pick<PssrMe
     chain,
     nextStep: blockers.length ? null : chain.find((s) => s.state === 'next' || s.state === 'rejected') ?? null,
     rfsuAt: rfsu ? chain.at(-1)?.at ?? null : null,
-    gasin: { checksDone, checksTotal: GASIN_CHECKS.length, canApprove: rfsu && checksDone === GASIN_CHECKS.length && (!permit || permit.status === 'draft' || permit.status === 'aborted'), status: permit?.status ?? null },
+    gasin: { checksDone, checksTotal: GASIN_CHECKS.length, canApprove: rfsu && !hydro.length && checksDone === GASIN_CHECKS.length && (!permit || permit.status === 'draft' || permit.status === 'aborted'), status: permit?.status ?? null },
   }
 }
 

@@ -13,7 +13,8 @@ import {
   type Discipline, type Item, type JointType, type NdtResult, type StationKind, type Weld,
 } from '../lib/spCore'
 import { DRAWING_KIND_FA, DRAWING_STATUS_FA, drawingUrl, type DrawingKind, type DrawingStatus, type StationRec } from '../repo'
-import { Bar, fa, jd, pct } from '../StationPipingApp'
+import { Bar } from '../StationPipingApp'
+import { fa, jd, pct } from '../format'
 import { WeldMap } from './WeldMap'
 import { HT_FAILED_COLOR, HT_STAGE_COLOR, HT_STAGE_FA, type HtStage } from '../../testing/lib/htCore'
 import { useModuleStore } from '../../../store/useModuleStore'

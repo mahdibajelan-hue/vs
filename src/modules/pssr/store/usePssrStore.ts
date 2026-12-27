@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { supabase } from '../../../lib/supabaseClient'
 import { allPages } from '../../../lib/pages'
+import { readHydro } from '../lib/hydro'
 import { advisoriesOf, type Evidence, type PssrAdvisories } from '../lib/advisories'
 import { OFFICIAL_SOURCE, type Priority } from '../types'
 import type { GasinCheck, GasinLog, GasinLogKind, GasinPermit, PssrCheck, PssrKind, PssrMeeting, PssrPunch, PssrSigner, PssrSignoff, PssrSystem, PssrTemplateItem, PunchCategory, CheckStatus } from '../types'
@@ -31,6 +32,7 @@ interface State {
   error: string | null
   systems: PssrSystem[]; checks: PssrCheck[]; meetings: PssrMeeting[]; punches: PssrPunch[]; signers: PssrSigner[]; signoffs: PssrSignoff[]; templates: PssrTemplateItem[]
   permits: GasinPermit[]; logs: GasinLog[]; advisories: PssrAdvisories | null; /** the other modules' warnings could not be read */ adviceError: boolean
+  /** the hydrotests of each system still to be accepted: they hold the RFSU signatures */ hydro: Map<string, string[]>
   load: (projectId: string) => Promise<void>
   addSystem: (p: { code: string; name: string; kind: PssrKind; kmFrom: number | null; kmTo: number | null; targetGasIn: string | null; note: string }, by: string) => Promise<string | null>
   updateSystem: (id: string, p: Partial<{ name: string; kind: PssrKind; kmFrom: number | null; kmTo: number | null; targetGasIn: string | null; note: string }>) => Promise<boolean>
@@ -61,7 +63,7 @@ interface State {
 const WHY: Record<string, string> = {
   pssr_not_signer: 'این امضا فقط با حساب همان شخص ثبت می‌شود؛ ایمیل هر امضاکننده در «تنظیمات» تعیین شده است', pssr_not_turn: 'نوبت این مرحله نیست یا زنجیرهٔ امضا تغییر کرده است؛ صفحه را تازه کنید',
   pssr_already_signed: 'این شخص امضا کرده است', pssr_chain_missing: 'زنجیرهٔ امضای این پروژه ذخیره نشده است؛ مدیر سامانه آن را در «تنظیمات» ذخیره کند', pssr_scan_needed: 'نام امضاکننده، تاریخ و اسکن فرم امضاشده لازم است',
-  pssr_no_meeting: 'جلسهٔ PSSR ثبت نشده است', pssr_checks_open: 'بند الزامی بررسی‌نشده یا ردشده باقی است', pssr_punch_a_open: 'پانچ A باز است', pssr_summary_open: 'جمع‌بندی فرم PSSR کامل نیست',
+  pssr_no_meeting: 'جلسهٔ PSSR ثبت نشده است', pssr_checks_open: 'بند الزامی بررسی‌نشده یا ردشده باقی است', pssr_punch_a_open: 'پانچ A باز است', pssr_summary_open: 'جمع‌بندی فرم PSSR کامل نیست', pssr_hydro_open: 'هیدروتست این سیستم در ماژول آزمایش‌ها هنوز پذیرفته نشده است',
   pssr_rfsu_missing: 'گواهی RFSU کامل نیست؛ مجوز صادر نمی‌شود', pssr_ptw_missing: 'شمارهٔ PTW ثبت نشده است', pssr_day_checks_open: 'همهٔ بندهای روز تزریق باید تأیید شود', pssr_not_approver: 'صدور مجوز فقط با نمایندهٔ کارفرما در زنجیرهٔ امضاست',
   pssr_permit_step: 'وضعیت مجوز تغییر کرده است؛ صفحه را تازه کنید', pssr_permit_locked: 'مجوز صادرشده تغییر نمی‌کند؛ ابتدا آن را به پیش‌نویس برگردانید', pssr_permit_kept: 'مجوز تزریق گاز حذف نمی‌شود',
   pssr_category_locked: 'دستهٔ پانچ پس از ثبت پایین‌تر نمی‌آید', pssr_system_signed: 'این سیستم امضا یا مجوز دارد و حذف نمی‌شود', separation_of_duties: 'کسی که رفع پانچ را ثبت کرده است نمی‌تواند آن را تأیید کند',
@@ -76,17 +78,17 @@ export const usePssrStore = create<State>()((set, get) => {
   const ok = async (p: PromiseLike<{ error: unknown }>) => { const { error } = await p; if (error) { set({ error: why((error as { message?: string }).message) }); return false } const pid = get().projectId; if (pid) await get().load(pid); return true }
   return {
     projectId: null, loading: false, error: null,
-    systems: [], checks: [], meetings: [], punches: [], signers: [], signoffs: [], templates: [], permits: [], logs: [], advisories: null, adviceError: false,
+    systems: [], checks: [], meetings: [], punches: [], signers: [], signoffs: [], templates: [], permits: [], logs: [], advisories: null, adviceError: false, hydro: new Map(),
 
     load: async (projectId) => {
-      set({ loading: get().projectId !== projectId, projectId })
+      set({ loading: get().loading || get().projectId !== projectId, projectId })
       const sys = await supabase.from('pssr_systems').select('*').eq('master_project_id', projectId).order('code')
       if (sys.error) { set({ loading: false, error: sys.error.message, systems: [] }); return }
       const ids = (sys.data ?? []).map((r: Row) => r.id)
       const any = ids.length ? ids : ['00000000-0000-0000-0000-000000000000']
       const inSys = (table: string, order: string, ascending = true) => allPages<Row>((x, y) => supabase.from(table).select('*').in('system_id', any).order(order, { ascending }).order('id').range(x, y))
       // a part that cannot be read is an error: «no open punch» must never come from a failed question
-      let ch: Row[], me: Row[], pu: Row[], sg: Row[], so: Row[], tp: Row[], pm: Row[], lg: Row[] = []
+      let ch: Row[], me: Row[], pu: Row[], sg: Row[], so: Row[], tp: Row[], pm: Row[], lg: Row[] = [], hydro = new Map<string, string[]>()
       try {
         [ch, me, pu, sg, so, tp, pm] = await Promise.all([
           inSys('pssr_checks', 'seq'), inSys('pssr_meetings', 'held_on', false), inSys('pssr_punches', 'raised_at'),
@@ -94,6 +96,7 @@ export const usePssrStore = create<State>()((set, get) => {
           inSys('pssr_signoffs', 'signed_at'),
           allPages<Row>((x, y) => supabase.from('pssr_template_items').select('*').order('seq').order('id').range(x, y)),
           inSys('pssr_gasin_permits', 'id'),
+          readHydro(projectId).then((h) => { hydro = h }),
         ])
         if (pm.length) lg = await allPages<Row>((x, y) => supabase.from('pssr_gasin_logs').select('*').in('permit_id', pm.map((r) => r.id)).order('at').order('id').range(x, y))
       } catch (e) { set({ loading: false, error: why((e as { message?: string })?.message), systems: [] }); return }
@@ -102,7 +105,7 @@ export const usePssrStore = create<State>()((set, get) => {
       set({
         loading: false, error: null,
         systems: (sys.data ?? []).map(sysOf), checks: ch.map(checkOf), meetings: me.map(meetOf), punches: pu.map(punchOf),
-        signers: sg.map(signerOf), signoffs: so.map(signoffOf), templates: tp.map(tplOf), permits, logs: lg.map(logOf),
+        signers: sg.map(signerOf), signoffs: so.map(signoffOf), templates: tp.map(tplOf), permits, logs: lg.map(logOf), hydro,
       })
       // the other modules' warnings come from one server question, the same for everyone who may open this page
       const ev = await supabase.rpc('pssr_evidence', { p_project: projectId })

@@ -4,14 +4,19 @@ import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { jalaliText } from '../../execution/lib/periods'
 import { Chip, KpiCard, Section } from '../../finance/components/fn'
 import { fa } from '../../execution/components/common'
-import { LINK_LABEL_FA, type LinkTarget, type SchLink } from '../lib/types'
+import type { WorkInfo } from '../lib/integration'
+import { LINK_LABEL_FA, PROGRESS_LINKS, type LinkTarget, type SchLink } from '../lib/types'
 import { useSchedulingStore } from '../store/useSchedulingStore'
 import type { LiveModel } from '../store/useScheduleModel'
 import { Hint } from '../components/Hint'
 
 const d = (x: string | null) => (x ? jalaliText(x) : '—')
 const READY = { ready: ['good', 'آماده'], at_risk: ['warn', 'در خطر'], blocked: ['bad', 'مانع'], unknown: ['neutral', 'نامشخص'] } as const
-const HINT: Record<LinkTarget, string> = { exec_activity: 'link-exec', eng_doc: 'link-doc', mtl_package: 'link-package', risk: 'link-risk', issue: 'link-risk', land_parcel: 'link-parcel', change_request: 'link-change' }
+const HINT: Record<LinkTarget, string> = { exec_activity: 'link-exec', eng_doc: 'link-doc', mtl_package: 'link-package', risk: 'link-risk', issue: 'link-risk', land_parcel: 'link-parcel', change_request: 'link-change', sp_station: 'link-works', ht_section: 'link-works', pssr_system: 'link-works' }
+
+const WORKS: ReadonlySet<LinkTarget> = new Set(['sp_station', 'ht_section', 'pssr_system'])
+const workText = (x: WorkInfo) => `${x.code} — ${x.title} (${fa(x.approvedPct ?? 0, 0)}٪)`
+const toEn = (x: string) => x.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))
 
 /** Links of a schedule activity to execution activities, engineering documents, supply packages, risks and issues (many-to-many, by stable ids) and the readiness they imply. */
 export function SchLinks({ projectId, m }: { projectId: string; m: LiveModel }) {
@@ -36,10 +41,13 @@ export function SchLinks({ projectId, m }: { projectId: string; m: LiveModel }) 
     if (l.targetType === 'risk') { const x = src.risks.get(l.targetId); return x ? `${x.code} — ${x.title}` : 'ریسک (نامعتبر)' }
     if (l.targetType === 'land_parcel') { const x = src.parcels?.get(l.targetId); return x ? `${x.code} — ${x.title}` : 'قطعه (نامعتبر)' }
     if (l.targetType === 'change_request') { const x = src.changes?.get(l.targetId); return x ? `${x.crNumber} — ${x.title}` : 'درخواست تغییر (نامعتبر)' }
+    if (WORKS.has(l.targetType)) { const x = src.works?.get(l.targetId); return x ? workText(x) : 'مورد (نامعتبر یا حذف‌شده)' }
     const x = src.issues.get(l.targetId); return x ? x.title : 'مسئله (نامعتبر)'
   }
   const options = useMemo(() => {
     const n = tq.trim().toLowerCase()
+    // «۰-۶۰» among the hydrotest sections: those between the two kilometres
+    const r = type === 'ht_section' ? /^(\d+(?:\.\d+)?)\s*(?:-|–|تا)\s*(\d+(?:\.\d+)?)$/.exec(toEn(n)) : null, span = r ? [Number(r[1]), Number(r[2])] as const : null
     const all: { id: string; text: string }[] =
       type === 'exec_activity' ? [...src.exec.values()].map((x) => ({ id: x.id, text: x.title }))
       : type === 'eng_doc' ? [...src.docs.values()].map((x) => ({ id: x.id, text: `${x.docNo} — ${x.title}` }))
@@ -47,7 +55,9 @@ export function SchLinks({ projectId, m }: { projectId: string; m: LiveModel }) 
       : type === 'risk' ? [...src.risks.values()].map((x) => ({ id: x.id, text: `${x.code} — ${x.title}` }))
       : type === 'land_parcel' ? [...(src.parcels?.values() ?? [])].map((x) => ({ id: x.id, text: `${x.code} — ${x.title}` }))
       : type === 'change_request' ? [...(src.changes?.values() ?? [])].map((x) => ({ id: x.id, text: `${x.crNumber} — ${x.title}` }))
+      : WORKS.has(type) ? [...(src.works?.values() ?? [])].filter((x) => x.kind === type && !(span && (x.kmTo! <= span[0] || x.kmFrom! >= span[1]))).map((x) => ({ id: x.id, text: workText(x) }))
       : [...src.issues.values()].map((x) => ({ id: x.id, text: x.title }))
+    if (span) return all
     return all.filter((o) => !n || o.text.toLowerCase().includes(n)).slice(0, 120)
   }, [type, tq, src])
   const needs = type === 'eng_doc' || type === 'mtl_package' || type === 'land_parcel'
@@ -57,6 +67,8 @@ export function SchLinks({ projectId, m }: { projectId: string; m: LiveModel }) 
     await st.saveLink({ projectId, activityUid: sel.uid, targetType: type, targetId: target, needKind: needs ? needKind : 'start', needDate: needs && needDate ? needDate : null, note: '' })
     setBusy(false); setTarget('')
   }
+  const taken = new Set(mine.map((l) => l.targetId)), fresh = type === 'ht_section' ? options.filter((o) => !taken.has(o.id)) : []
+  const addAll = async () => { if (!sel) return; setBusy(true); for (const o of fresh) await st.saveLink({ projectId, activityUid: sel.uid, targetType: type, targetId: o.id, needKind: 'start', needDate: null, note: '' }); setBusy(false) }
   const total = m.links.length, blocked = [...m.integration.values()].filter((i) => i.readiness === 'blocked').length, atRisk = [...m.integration.values()].filter((i) => i.readiness === 'at_risk').length
   const linkedActs = new Set(m.links.map((l) => l.activityUid)).size
 
@@ -86,7 +98,7 @@ export function SchLinks({ projectId, m }: { projectId: string; m: LiveModel }) 
                   <table className="ex-lines"><tbody>
                     {mine.map((l) => (
                       <tr key={l.id}><td><Chip tone="neutral">{LINK_LABEL_FA[l.targetType]}</Chip></td><td style={{ whiteSpace: 'normal' }}>{label(l)}</td>
-                        <td>{l.needDate ? `نیاز: ${d(l.needDate)}` : ''}{l.targetType === 'exec_activity' && <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center', marginInlineStart: 6 }} title="سهم این فعالیت اجرایی در پیشرفت فعالیت برنامه (خالی = سهم برابر)">سهم
+                        <td>{l.needDate ? `نیاز: ${d(l.needDate)}` : ''}{PROGRESS_LINKS.has(l.targetType) && <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center', marginInlineStart: 6 }} title="سهم این مورد در پیشرفت فعالیت برنامه (خالی = سهم برابر؛ قطعه‌های هیدروتست به نسبت طول)">سهم
                           {st.canEdit ? <input type="number" min={0} step="any" defaultValue={l.share ?? ''} style={{ width: 64 }} aria-label="سهم در پیشرفت" onBlur={(e) => { const v = e.target.value.trim() === '' ? null : Number(e.target.value); if (v !== (l.share ?? null) && (v == null || v > 0)) void st.saveLink({ ...l, share: v }) }} /> : <b>{l.share ?? '—'}</b>}</span>}</td>
                         <td>{st.canEdit && <button className="im-btn im-btn-sm im-btn-danger" aria-label="حذف اتصال" onClick={() => void st.removeLink(l.id)}><Trash2 size={12} /></button>}</td></tr>
                     ))}
@@ -98,11 +110,12 @@ export function SchLinks({ projectId, m }: { projectId: string; m: LiveModel }) 
                 <Section title={<span>افزودن اتصال <Hint id={HINT[type]} /></span>}>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                     <label className="ex-lab">نوع<select value={type} onChange={(e) => { setType(e.target.value as LinkTarget); setTarget(''); setTq('') }}>{(Object.keys(LINK_LABEL_FA) as LinkTarget[]).map((k) => <option key={k} value={k}>{LINK_LABEL_FA[k]}</option>)}</select></label>
-                    <label className="ex-lab" style={{ flex: '1 1 220px' }}>جست‌وجو<input value={tq} onChange={(e) => setTq(e.target.value)} dir="auto" /></label>
+                    <label className="ex-lab" style={{ flex: '1 1 220px' }}>جست‌وجو<input value={tq} onChange={(e) => setTq(e.target.value)} dir="auto" placeholder={type === 'ht_section' ? 'کد قطعه، یا کیلومتر مانند ۰-۶۰' : undefined} /></label>
                     <label className="ex-lab" style={{ flex: '2 1 280px' }}>مورد<select value={target} onChange={(e) => setTarget(e.target.value)}><option value="">— انتخاب —</option>{options.map((o) => <option key={o.id} value={o.id}>{o.text.slice(0, 90)}</option>)}</select></label>
                     {needs && <label className="ex-lab">نیاز برای<select value={needKind} onChange={(e) => setNeedKind(e.target.value as typeof needKind)}><option value="start">شروع</option><option value="continue">ادامه</option><option value="finish">پایان</option></select></label>}
                     {needs && <label className="ex-lab">تاریخ نیاز<JalaliDateInput value={needDate} onChange={setNeedDate} /></label>}
                     <button className="im-btn im-btn-primary" disabled={busy || !target} onClick={() => void add()}><Plus size={14} /> افزودن</button>
+                    {fresh.length > 1 && <button className="im-btn" disabled={busy} onClick={() => void addAll()}>افزودن همهٔ {fa(fresh.length)} قطعهٔ فهرست</button>}
                   </div>
                   {needs && <p className="im-helper" style={{ margin: '6px 0 0' }}>اگر تاریخ نیاز خالی بماند، شروع پیش‌بینی‌شدهٔ فعالیت ملاک است.</p>}
                 </Section>

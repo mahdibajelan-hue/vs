@@ -13,13 +13,7 @@ export function spansOf(approved: number, planned: number | null): { solid: numb
 export const START = .8377, END = .1693
 export const alongX = (p: number) => START - Math.max(0, Math.min(1, p)) * (START - END)
 
-/** Labels that want to stand under their own points, pushed apart just enough: given from right to left, each at least `sep` from the next. */
-export function spread(xs: number[], sep: number, lo: number, hi: number): number[] {
-  const out = [...xs]
-  for (let i = 0; i < out.length; i++) out[i] = Math.min(out[i], i ? out[i - 1] - sep : hi)
-  for (let i = out.length - 1; i >= 0; i--) out[i] = Math.max(out[i], i === out.length - 1 ? lo : out[i + 1] + sep)
-  return out
-}
+export { spread } from '../../../components/common/picture/spread'
 
 export interface Finish { date: string | null; /** some work has no forecast yet: the date is the earliest possible */ atLeast: boolean; slip: number | null; weekGain: number | null }
 /** The sentence over the picture, by a fixed rule: how far the approved work is from the plan, then when it ends. */

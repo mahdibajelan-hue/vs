@@ -1,6 +1,6 @@
-import { addDays, daysBetween } from '../../execution/lib/periods'
+import { addDays, daysBetween, jalaliText } from '../../execution/lib/periods'
 import { computeSchedule, type ScheduleInput, type ScheduleResult } from './schedule'
-import type { LinkTarget, SchLink } from './types'
+import { PROGRESS_LINKS, type LinkTarget, type SchLink } from './types'
 
 /** Plain facts read from the other modules (the adapters in the store build these; this file never touches a store). */
 export interface ExecInfo { id: string; title: string; approvedPct: number | null; reportedPct: number | null; rejectedQty: number; /** first / last report date with supervision-approved work */ firstDate?: string | null; lastDate?: string | null }
@@ -13,7 +13,10 @@ export interface ParcelInfo { id: string; code: string; title: string; released:
 export interface ChangeInfo { id: string; crNumber: string; title: string; status: string; proposedDays: number; approvedDays: number | null; approvedAt?: string | null }
 const CHANGE_PENDING = new Set(['submitted', 'evaluating', 'awaiting_approval', 'returned'])
 const CHANGE_APPROVED = new Set(['approved', 'implementing', 'implemented', 'closed'])
+/** real progress of a station, a hydrotest section or a start-up system, by its own module's rules (lib/works.ts) */
+export interface WorkInfo extends ExecInfo { kind: 'sp_station' | 'ht_section' | 'pssr_system'; code: string; /** its size among its own kind (a section's length): the weight when no share is set */ size: number; kmFrom?: number; kmTo?: number }
 export interface LinkSources {
+  works?: Map<string, WorkInfo>
   exec: Map<string, ExecInfo>; docs: Map<string, DocInfo>; packages: Map<string, PackageInfo>; risks: Map<string, RiskInfo>; issues: Map<string, IssueInfo>
   parcels?: Map<string, ParcelInfo>; changes?: Map<string, ChangeInfo>
   /** man / equipment counts of the submitted daily work reports (actual resource use) */
@@ -43,12 +46,19 @@ export interface ActivityIntegration {
   startNoEarlier: string | null
 }
 
+/** a code written left to right stays whole inside a Persian sentence */
+const code = (x: string) => `\u2066${x}\u2069`
 const DOC_OK = new Set(['approved'])
+/** the records an activity's progress comes from, with their weights: the share set by the planner, else the size where all are of one kind, else equal */
+function progressLinks(mine: SchLink[], src: LinkSources): { e: ExecInfo; w: number }[] {
+  const L = mine.filter((l) => PROGRESS_LINKS.has(l.targetType)), alike = L.every((l) => l.targetType === 'ht_section')
+  return L.map((l) => { const e = l.targetType === 'exec_activity' ? src.exec.get(l.targetId) : src.works?.get(l.targetId); return { e, w: l.share != null && l.share > 0 ? l.share : alike ? (e as WorkInfo | undefined)?.size || 1 : 1 } }).filter((x): x is { e: ExecInfo; w: number } => !!x.e)
+}
 const DOC_OK_RESTRICTED = new Set(['approved', 'restricted'])
 
 /**
  * Per activity: what the linked records say. Rules (documented in the user guide):
- *  - actual progress comes ONLY from linked execution activities; the supervision-approved figure is kept apart from the merely reported one and from rejected quantity;
+ *  - actual progress comes ONLY from linked execution activities, route stations, hydrotest sections and start-up systems; the supervision-approved figure is kept apart from the merely reported one and from rejected quantity;
  *  - an approved document is a prerequisite that is satisfied — it does NOT complete the activity (its own progress is independent);
  *  - a document or package needed by a date and not ready by then blocks; if it is only expected after that date it is at risk;
  *  - a package expected later than the activity's forecast start sets «start no earlier than» for the CPM (the effect on the project finish is computed there, never assumed).
@@ -58,7 +68,7 @@ export function integrateActivity(uid: string, links: SchLink[], src: LinkSource
   const horizon = o.horizonDays ?? 21
   const res: ActivityIntegration = { uid, execApproved: null, execReported: null, execRejectedQty: 0, docsTotal: 0, docsReady: 0, supplyTotal: 0, supplyDelivered: 0, openRisks: 0, openIssues: 0, blockers: [], readiness: 'unknown', startNoEarlier: null }
   if (!mine.length) return res
-  const exl = mine.filter((l) => l.targetType === 'exec_activity').map((l) => ({ e: src.exec.get(l.targetId), w: l.share != null && l.share > 0 ? l.share : 1 })).filter((x): x is { e: ExecInfo; w: number } => !!x.e)
+  const exl = progressLinks(mine, src)
   const ex = exl.map((x) => x.e)
   if (ex.length) {
     // share-weighted (equal weights when no share is set)
@@ -75,29 +85,29 @@ export function integrateActivity(uid: string, links: SchLink[], src: LinkSource
       res.docsTotal++
       if (okSet.has(d.status)) { res.docsReady++; continue }
       const expected = d.expectedApproval ?? d.plannedApproved
-      if (need && need < o.today) res.blockers.push({ kind: 'eng_doc', refId: d.id, severity: d.critical ? 'high' : 'high', needDate: need, text: `مدرک ${d.docNo} (${d.title}) تأیید نشده و تاریخ نیاز آن (${need}) گذشته است.` })
-      else if (need && expected && expected > need) res.blockers.push({ kind: 'eng_doc', refId: d.id, severity: 'medium', needDate: need, text: `تأیید مدرک ${d.docNo} برای ${expected} پیش‌بینی شده، بعد از تاریخ نیاز (${need}).` })
-      else if (need && daysBetween(o.today, need) <= horizon) res.blockers.push({ kind: 'eng_doc', refId: d.id, severity: 'low', needDate: need, text: `مدرک ${d.docNo} هنوز تأیید نشده و تاریخ نیاز نزدیک است (${need}).` })
+      if (need && need < o.today) res.blockers.push({ kind: 'eng_doc', refId: d.id, severity: d.critical ? 'high' : 'high', needDate: need, text: `مدرک ${code(d.docNo)} (${d.title}) تأیید نشده و تاریخ نیاز آن (${jalaliText(need)}) گذشته است.` })
+      else if (need && expected && expected > need) res.blockers.push({ kind: 'eng_doc', refId: d.id, severity: 'medium', needDate: need, text: `تأیید مدرک ${code(d.docNo)} برای ${jalaliText(expected)} پیش‌بینی شده، بعد از تاریخ نیاز (${jalaliText(need)}).` })
+      else if (need && daysBetween(o.today, need) <= horizon) res.blockers.push({ kind: 'eng_doc', refId: d.id, severity: 'low', needDate: need, text: `مدرک ${code(d.docNo)} هنوز تأیید نشده و تاریخ نیاز نزدیک است (${jalaliText(need)}).` })
     } else if (l.targetType === 'mtl_package') {
       const p = src.packages.get(l.targetId); if (!p) continue
       res.supplyTotal++
       if (p.delivery === 'delivered') { res.supplyDelivered++; continue }
       const expected = p.expectedDelivery ?? p.plannedDelivery
-      if (need && need < o.today && !expected) res.blockers.push({ kind: 'mtl_package', refId: p.id, severity: 'high', needDate: need, text: `بستهٔ ${p.code} (${p.title}) تحویل نشده و تاریخ نیاز (${need}) گذشته است.` })
+      if (need && need < o.today && !expected) res.blockers.push({ kind: 'mtl_package', refId: p.id, severity: 'high', needDate: need, text: `بستهٔ ${code(p.code)} (${p.title}) تحویل نشده و تاریخ نیاز (${jalaliText(need)}) گذشته است.` })
       else if (need && expected && expected > need) {
-        res.blockers.push({ kind: 'mtl_package', refId: p.id, severity: need < o.today ? 'high' : 'medium', needDate: need, text: `تحویل بستهٔ ${p.code} برای ${expected} پیش‌بینی شده، بعد از تاریخ نیاز (${need}).` })
+        res.blockers.push({ kind: 'mtl_package', refId: p.id, severity: need < o.today ? 'high' : 'medium', needDate: need, text: `تحویل بستهٔ ${code(p.code)} برای ${jalaliText(expected)} پیش‌بینی شده، بعد از تاریخ نیاز (${jalaliText(need)}).` })
         res.startNoEarlier = !res.startNoEarlier || expected > res.startNoEarlier ? expected : res.startNoEarlier
-      } else if (!expected && need && daysBetween(o.today, need) <= horizon) res.blockers.push({ kind: 'mtl_package', refId: p.id, severity: 'low', needDate: need, text: `برای بستهٔ ${p.code} تاریخ تحویل پیش‌بینی ثبت نشده و تاریخ نیاز نزدیک است.` })
+      } else if (!expected && need && daysBetween(o.today, need) <= horizon) res.blockers.push({ kind: 'mtl_package', refId: p.id, severity: 'low', needDate: need, text: `برای بستهٔ ${code(p.code)} تاریخ تحویل پیش‌بینی ثبت نشده و تاریخ نیاز نزدیک است.` })
     } else if (l.targetType === 'land_parcel') {
       const p = src.parcels?.get(l.targetId); if (!p) continue
       res.supplyTotal++
       if (p.released) { res.supplyDelivered++; continue }
       const expected = p.plannedRelease
-      if (need && need < o.today && !expected) res.blockers.push({ kind: 'land_parcel', refId: p.id, severity: 'high', needDate: need, text: `قطعهٔ ${p.code} هنوز برای اجرا آزاد نشده و تاریخ نیاز (${need}) گذشته است.` })
+      if (need && need < o.today && !expected) res.blockers.push({ kind: 'land_parcel', refId: p.id, severity: 'high', needDate: need, text: `قطعهٔ ${code(p.code)} هنوز برای اجرا آزاد نشده و تاریخ نیاز (${jalaliText(need)}) گذشته است.` })
       else if (need && expected && expected > need) {
-        res.blockers.push({ kind: 'land_parcel', refId: p.id, severity: need < o.today ? 'high' : 'medium', needDate: need, text: `آزادسازی قطعهٔ ${p.code} برای ${expected} برنامه‌ریزی شده، بعد از تاریخ نیاز (${need}).` })
+        res.blockers.push({ kind: 'land_parcel', refId: p.id, severity: need < o.today ? 'high' : 'medium', needDate: need, text: `آزادسازی قطعهٔ ${code(p.code)} برای ${jalaliText(expected)} برنامه‌ریزی شده، بعد از تاریخ نیاز (${jalaliText(need)}).` })
         res.startNoEarlier = !res.startNoEarlier || expected > res.startNoEarlier ? expected : res.startNoEarlier
-      } else if (!expected && need && daysBetween(o.today, need) <= horizon) res.blockers.push({ kind: 'land_parcel', refId: p.id, severity: 'low', needDate: need, text: `برای قطعهٔ ${p.code} تاریخ آزادسازی ثبت نشده و تاریخ نیاز نزدیک است.` })
+      } else if (!expected && need && daysBetween(o.today, need) <= horizon) res.blockers.push({ kind: 'land_parcel', refId: p.id, severity: 'low', needDate: need, text: `برای قطعهٔ ${code(p.code)} تاریخ آزادسازی ثبت نشده و تاریخ نیاز نزدیک است.` })
     } else if (l.targetType === 'change_request') {
       const c = src.changes?.get(l.targetId); if (!c) continue
       if (CHANGE_PENDING.has(c.status) && c.proposedDays > 0) res.blockers.push({ kind: 'change_request', refId: c.id, severity: 'medium', needDate: null, text: `درخواست تغییر ${c.crNumber} با اثر پیشنهادی ${c.proposedDays} روز هنوز تصمیم‌گیری نشده است.` })

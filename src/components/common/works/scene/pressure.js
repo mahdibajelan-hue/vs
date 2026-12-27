@@ -1,8 +1,8 @@
 // The hydrotest: the ground cut open along the line at its real heights, the pipe in the cut, every test section filled as far as its test has come.
 import { stage, T, C, noise, fbm, sm } from './kit.js'
 const TONE = { planned: null, cleaning: '#b9a5ff', filling: '#3fb4ff', strength: '#ffb02e', stabilization: '#22d3ee', leak: '#ff8a3d', dewatering: '#a3e635', accepted: '#37d67a', failed: '#ff4d4d' }
-export function pressure(mode, W, H, D) {
-  const K = stage(mode, W, H, { eye: [0, 50, 186], at: [0, 20.5, 0], fov: 25, night: '#2a2946', fog: [215, 560] }), { std, add, box, cyl, lamp, night } = K
+export function pressure(mode, G, D) {
+  const K = stage(mode, G, { eye: [0, 50, 186], at: [0, 20.5, 0], fov: 25, night: '#2a2946', fog: [215, 560] }), { std, add, box, cyl, lamp, night } = K
   const km0 = D.profile[0][0], km1 = D.profile.at(-1)[0], es = D.profile.map((p) => p[1]), lo = Math.min(...es), hi = Math.max(...es), X = (km) => 96 - ((km - km0) / (km1 - km0)) * 192, Y = (e) => 7 + ((e - lo) / Math.max(1, hi - lo)) * 30
   const elev = (km) => { const p = D.profile; if (km <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (km <= p[i][0]) return p[i - 1][1] + (p[i][1] - p[i - 1][1]) * ((km - p[i - 1][0]) / (p[i][0] - p[i - 1][0] || 1)); return p.at(-1)[1] }
   const top = (x) => Y(elev(km0 + ((96 - Math.max(-96, Math.min(96, x))) / 192) * (km1 - km0))) + .35 * noise(x * .5, 3)
@@ -21,5 +21,5 @@ export function pressure(mode, W, H, D) {
     const q = P((a + b) / 2); marks.push({ code: s.code, at: K.at(q.x, q.y, q.z), head: K.at(X(s.head), top(X(s.head)) + 5, -2), a: K.at(P(a).x, P(a).y, 1.5)[0], b: K.at(P(b).x, P(b).y, 1.5)[0] })
   }
   const spots = []; for (let i = 0; i < 1500; i++) { const x = (Math.sin(i * 12.9) * 43758.5 % 1) * 160, z = -7 - Math.abs(Math.sin(i * 78.2) * 9631.7 % 1) * 70; if (fbm(x * .06, z * .06, 3) < .05) continue; const f = fbm(x * .05, z * .05, 4), far = sm(-6, -120, z); spots.push([x, top(x) + f * 2.4 * sm(0, -14, z) + far * (14 + 34 * Math.max(0, fbm(x * .012 + 3, z * .016, 5) + .3)), z, .7 + (i % 7) * .13]) } K.trees(spots)
-  K.sun([-90, 80, 120], 1.05); return { url: K.shoot(), marks }
+  K.sun([-90, 80, 120], 1.05); K.shoot(); return { marks }
 }

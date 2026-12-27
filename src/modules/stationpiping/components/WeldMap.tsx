@@ -5,7 +5,7 @@ import { todayTehran } from '../../../lib/today'
 import { useSpStore } from '../store/useSpStore'
 import { COAT_TYPES, NDT_FA, type Weld } from '../lib/spCore'
 import { drawingUrl, type StationRec } from '../repo'
-import { fa, jd } from '../StationPipingApp'
+import { fa, jd } from '../format'
 import { WeldForm } from './StationPage'
 
 /** the marker's label: the weld number's trailing digits («MLV-01-W016» → «16»), the full number is in its tooltip */

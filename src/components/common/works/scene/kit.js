@@ -1,11 +1,17 @@
-// What the four scenes of the control modules share: dusk or day, a camera, ground, trees, solids and see-through ghosts.
+// What the scenes of the control modules share, drawn in a worker from the project's own figures: dusk or day, a camera, ground, trees, solids and see-through ghosts.
 import * as T from 'three'
-import { R, noise, fbm, sm } from '../spread-scene/machines.js'
+import { R, noise, fbm, sm } from './noise.js'
 export { T, R, noise, fbm, sm }
 export const Q = Math.PI / 2, C = (h) => new T.Color(h)
-export function stage(mode, W, H, o) {
-  const night = mode === 'night', r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
-  r.setSize(W, H); document.body.replaceChildren(r.domElement); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = night ? 1.08 : 1
+/** a drawing surface; without a graphics card the browser draws with the processor, so the picture is made at half the size */
+export function surface(W, H) {
+  const canvas = new OffscreenCanvas(W, H), gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true }); if (!gl) throw new Error('webgl')
+  const info = gl.getExtension('WEBGL_debug_renderer_info'), slow = /swiftshader|llvmpipe|software|basic render/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '')
+  return { canvas, gl, slow, W: slow ? W / 2 : W, H: slow ? H / 2 : H }
+}
+export function stage(mode, G, o) {
+  const night = mode === 'night', { W, H } = G, r = new T.WebGLRenderer({ canvas: G.canvas, context: G.gl, antialias: true, preserveDrawingBuffer: true })
+  r.setSize(W, H, false); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = night ? 1.08 : 1
   const S = new T.Scene(), sky = night ? o.night ?? '#2b2a44' : o.day ?? '#dfe6e2'; S.background = C(sky); S.fog = new T.Fog(sky, o.fog?.[0] ?? 200, o.fog?.[1] ?? 520)
   const cam = new T.PerspectiveCamera(o.fov ?? 25, W / H, 1, 1500); cam.position.set(...o.eye); cam.lookAt(...o.at)
   const std = (c, x = {}) => new T.MeshStandardMaterial({ color: c, roughness: .75, ...x }), glow = (c, k) => ({ emissive: c, emissiveIntensity: night ? k : k * .3 })
@@ -18,9 +24,9 @@ export function stage(mode, W, H, o) {
   // work that should be there by now, or is still to come: glass with a bright edge
   const ghost = new T.MeshStandardMaterial({ color: '#dfe8ff', transparent: true, opacity: night ? .2 : .34, depthWrite: false, roughness: .2, emissive: '#9db4ff', emissiveIntensity: night ? .35 : .05 }), rim = new T.LineBasicMaterial({ color: '#eef3ff', transparent: true, opacity: .62 })
   const ghosted = (m) => { m.material = ghost; m.castShadow = false; if (m.geometry.type.startsWith('Tube')) { const p = m.geometry.parameters, V = []; for (let a = 0; a < 6; a++) { const G = new T.TubeGeometry(p.path, p.tubularSegments, p.radius, 6).attributes.position, L = []; for (let i = 0; i <= p.tubularSegments; i++) L.push(new T.Vector3().fromBufferAttribute(G, i * 7 + a)); m.add(new T.Line(new T.BufferGeometry().setFromPoints(L), rim)) } } else m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry, 32), rim)); return m }
-  const sun = (p, k = 1, half = 170) => { S.add(new T.HemisphereLight(night ? '#8a90d0' : '#d9e8f5', night ? '#3b3c52' : '#9a8a62', night ? 1.3 : 1.6)); const l = new T.DirectionalLight(night ? '#ffb48c' : '#fff0d2', (night ? 1.3 : 3) * k); l.position.set(...p); l.castShadow = true; l.shadow.mapSize.set(4096, 4096); Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 700 }); l.shadow.normalBias = .1; S.add(l) }
+  const sun = (p, k = 1, half = 170) => { S.add(new T.HemisphereLight(night ? '#8a90d0' : '#d9e8f5', night ? '#3b3c52' : '#9a8a62', night ? 1.3 : 1.6)); const l = new T.DirectionalLight(night ? '#ffb48c' : '#fff0d2', (night ? 1.3 : 3) * k); l.position.set(...p); l.castShadow = true; l.shadow.mapSize.set(G.slow ? 2048 : 4096, G.slow ? 2048 : 4096); Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 700 }); l.shadow.normalBias = .1; S.add(l) }
   // where a point of the scene falls on the picture, in shares of its width and height
   const at = (x, y, z) => { cam.updateMatrixWorld(); const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2, (1 - v.y) / 2] }
-  const shoot = () => { r.render(S, cam); return r.domElement.toDataURL('image/webp', .92) }
+  const shoot = () => { r.render(S, cam) }
   return { night, S, cam, std, glow, add, box, cyl, tube, lamp, ground, trees, ghost, ghosted, sun, at, shoot }
 }

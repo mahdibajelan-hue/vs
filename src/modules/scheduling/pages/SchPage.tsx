@@ -1,7 +1,7 @@
 import { EpcGate } from '../../execution/components/epc/EpcBanner'
 import { useState } from 'react'
 import { Radio } from 'lucide-react'
-import { useScheduleModel, type LiveModel } from '../store/useScheduleModel'
+import { useScheduleModel, type LiveModel, type ScheduleModel } from '../store/useScheduleModel'
 import { useDelayAnalysis } from '../store/useDelayAnalysis'
 import { useSchedulingStore } from '../store/useSchedulingStore'
 import { buildAlerts } from '../lib/alerts'
@@ -21,13 +21,21 @@ import { SchHealth } from './SchHealth'
 import { SchResources } from './SchResources'
 
 export function SchPage(p: { projectId: string; tab: SchTab; go: (t: SchTab) => void }) { return <EpcGate><Inner {...p} /></EpcGate> }
+export interface SchViewState { view: View; setV: (v: Partial<View>) => void }
 const KEY = 'sch.view'
 type View = { live: boolean; baselineId: string | null; versionId: string | null; progressMode: 'retained' | 'override' }
 const readView = (): View => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { live: !!x.live, baselineId: x.baselineId ?? null, versionId: null, progressMode: x.progressMode === 'override' ? 'override' : 'retained' } } catch { return { live: false, baselineId: null, versionId: null, progressMode: 'retained' } } }
-function Inner({ projectId, tab, go }: { projectId: string; tab: SchTab; go: (t: SchTab) => void }) {
+/** which version is looked at and how; kept on this device but for the version, which always starts at the official one */
+export function useSchView(): SchViewState {
   const [view, setView] = useState(readView)
-  const setV = (v: Partial<typeof view>) => { const n = { ...view, ...v }; setView(n); try { localStorage.setItem(KEY, JSON.stringify(n)) } catch { /* private mode */ } }
-  const m = useScheduleModel(projectId, view)
+  return { view, setV: (v) => { const n = { ...view, ...v }; setView(n); try { localStorage.setItem(KEY, JSON.stringify(n)) } catch { /* private mode */ } } }
+}
+function Inner({ projectId, tab, go }: { projectId: string; tab: SchTab; go: (t: SchTab) => void }) {
+  const v = useSchView()
+  return <SchBody projectId={projectId} tab={tab} go={go} m={useScheduleModel(projectId, v.view)} {...v} />
+}
+/** one section, from a model worked out once (the computer page reads its picture and its figures from the same one) */
+export function SchBody({ projectId, tab, go, m, view, setV }: { projectId: string; tab: SchTab; go: (t: SchTab) => void; m: ScheduleModel } & SchViewState) {
   if (tab === 'import') return <SchImport projectId={projectId} m={m} go={go} />
   if (tab === 'versions') return <SchVersions projectId={projectId} m={m} go={go} />
   if (tab === 'edit') return <SchEdit projectId={projectId} m={m} />

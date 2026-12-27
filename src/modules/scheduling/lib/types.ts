@@ -36,8 +36,10 @@ export function officialVersion<V extends Pick<SchVersion, 'status' | 'isCurrent
   const ok = versions.filter((v) => v.status !== 'draft')
   return ok.find((v) => v.isCurrent) ?? newest(ok) ?? (drafts ? newest(versions) : undefined)
 }
-export type LinkTarget = 'exec_activity' | 'eng_doc' | 'mtl_package' | 'risk' | 'issue' | 'land_parcel' | 'change_request'
-export const LINK_LABEL_FA: Record<LinkTarget, string> = { exec_activity: 'فعالیت اجرایی', eng_doc: 'مدرک مهندسی', mtl_package: 'بستهٔ تأمین کالا', risk: 'ریسک', issue: 'مسئله', land_parcel: 'قطعهٔ زمین (تحصیل اراضی)', change_request: 'درخواست تغییر' }
+export type LinkTarget = 'exec_activity' | 'eng_doc' | 'mtl_package' | 'risk' | 'issue' | 'land_parcel' | 'change_request' | 'sp_station' | 'ht_section' | 'pssr_system'
+/** the links that carry the activity's own progress (the others are what it needs) */
+export const PROGRESS_LINKS: ReadonlySet<LinkTarget> = new Set(['exec_activity', 'sp_station', 'ht_section', 'pssr_system'])
+export const LINK_LABEL_FA: Record<LinkTarget, string> = { exec_activity: 'فعالیت اجرایی', sp_station: 'ایستگاه مسیر', ht_section: 'قطعهٔ هیدروتست', pssr_system: 'سیستم راه‌اندازی (PSSR)', eng_doc: 'مدرک مهندسی', mtl_package: 'بستهٔ تأمین کالا', risk: 'ریسک', issue: 'مسئله', land_parcel: 'قطعهٔ زمین (تحصیل اراضی)', change_request: 'درخواست تغییر' }
 export interface SchLink { id: string; projectId: string; activityUid: string; targetType: LinkTarget; targetId: string; needKind: 'start' | 'continue' | 'finish'; needDate: string | null; note: string; /** execution links: weight of this execution activity inside the schedule activity (null = equal) */ share?: number | null }
 
 export interface ImportIssue { level: 'error' | 'warning' | 'info'; row?: number; code?: string; message: string }

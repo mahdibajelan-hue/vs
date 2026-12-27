@@ -58,3 +58,10 @@ o = systemStatus({ ...off, summary: Object.fromEntries(SUMMARY_ITEMS.map((x) => 
 assert.ok(!o.blockers.some((b) => b.kind === 'summary')); assert.equal(o.stage, 'ready')
 assert.ok(!systemStatus({ ...ready, signoffs: [] }).blockers.some((b) => b.kind === 'summary'), 'legacy lists need no summary')
 console.log('pssr/core: all assertions passed')
+
+// a hydrotest not accepted holds the signatures; a complete certificate stays, but no gas goes in
+{
+  const held = systemStatus({ ...ready, signoffs: [], hydro: ['HT-02'] })
+  assert.ok(held.blockers.some((b) => b.kind === 'hydro' && b.label.includes('HT-02'))); assert.equal(held.nextStep, null); assert.ok(held.readiness < 100)
+  assert.ok(!systemStatus({ ...ready, signoffs: [], hydro: [] }).blockers.some((b) => b.kind === 'hydro'))
+}

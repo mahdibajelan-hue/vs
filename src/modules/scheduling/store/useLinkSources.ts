@@ -4,7 +4,9 @@ import { useEpcStore } from '../../execution/store/useEpcStore'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
 import { useEpcModel } from '../../execution/lib/useEpcModel'
 import { useExecutionModel } from '../../execution/lib/useExecutionModel'
-import { emptySources, type ChangeInfo, type ParcelInfo, type DocInfo, type ExecInfo, type IssueInfo, type LinkSources, type PackageInfo, type RiskInfo } from '../lib/integration'
+import { emptySources, type ChangeInfo, type ParcelInfo, type DocInfo, type ExecInfo, type IssueInfo, type LinkSources, type PackageInfo, type RiskInfo, type WorkInfo } from '../lib/integration'
+import { worksOf, type RawWorks } from '../lib/works'
+import { todayTehran } from '../../../lib/today'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const OPEN_ISSUE = new Set(['open', 'in_progress', 'pending_approval'])
@@ -92,6 +94,21 @@ export function useParcelChangeSources(projectId: string) {
   return state
 }
 
+/** The route stations, hydrotest sections and start-up systems with their real progress, through the schedule's own server question (the planner may not have those modules). */
+export function useWorkSources(projectId: string) {
+  const [works, setWorks] = useState<WorkInfo[]>([])
+  useEffect(() => {
+    let live = true
+    setWorks([])
+    void supabase.rpc('sch_works', { p_project: projectId }).then(({ data, error }) => {
+      if (error) { if (error.code !== 'PGRST202') console.error('sch_works', error.message); return }
+      if (live && data) setWorks(worksOf(data as RawWorks, todayTehran()))
+    })
+    return () => { live = false }
+  }, [projectId])
+  return works
+}
+
 /**
  * Everything the schedule reads from the other modules, as plain facts (see integration.ts): execution progress (approved / reported / rejected quantity), engineering documents with their
  * status and dates, supply packages with delivery status, and the project's risks and issues. Nothing is copied into the scheduling tables — links only hold ids.
@@ -106,6 +123,7 @@ export function useLinkSources(projectId: string): { sources: LinkSources; ready
   const exLoaded = useExecutionStore((x) => x.coreLoaded)
   const ri = useRiskIssueSources(projectId)
   const pc = useParcelChangeSources(projectId)
+  const works = useWorkSources(projectId)
 
   const sources = useMemo(() => {
     const s = emptySources()
@@ -141,6 +159,7 @@ export function useLinkSources(projectId: string): { sources: LinkSources; ready
       const planned = its.map((it) => it.plannedDelivery).filter((x): x is string => !!x).sort().pop() ?? p.plannedEnd
       s.packages.set(p.id, { id: p.id, code: p.code, title: p.title, status: p.status, delivery, expectedDelivery: open.length ? open[open.length - 1] : null, plannedDelivery: planned } satisfies PackageInfo)
     }
+    s.works = new Map(works.map((x) => [x.id, x]))
     s.parcels = new Map(pc.parcels.map((x) => [x.id, x]))
     s.changes = new Map(pc.changes.map((x) => [x.id, x]))
     const wk = new Map(ex.reports.filter((r) => r.formKey === 'work' && r.status !== 'draft' && r.status !== 'rejected').map((r) => [r.id, r.reportDate]))
@@ -148,6 +167,6 @@ export function useLinkSources(projectId: string): { sources: LinkSources; ready
     for (const r of ri.risks) s.risks.set(r.id, r)
     for (const i of ri.issues) s.issues.set(i.id, i)
     return s
-  }, [ex.approved, ex.registered, ex.lines, ex.reports, ex.stoppages, ex.resources, ex.settings, engDocs, epcM.docFc, packages, items, stages, ri.risks, ri.issues, pc, projectId])
+  }, [ex.approved, ex.registered, ex.lines, ex.reports, ex.stoppages, ex.resources, ex.settings, engDocs, epcM.docFc, packages, items, stages, ri.risks, ri.issues, pc, works, projectId])
   return { sources, ready: csLoaded && ri.loaded && exLoaded }
 }

@@ -75,7 +75,7 @@ interface State {
 
 /** the refusals of the server's own checks (supabase/testing/006, weldqc/009) */
 const WHY: Record<string, string> = {
-  ht_stage_changed: 'مرحلهٔ این آزمون تغییر کرده است؛ صفحه را تازه کنید', ht_hold_short: 'قرائت‌های این نوبت آزمون، مدت نگهداری لازم را پوشش نمی‌دهد', ht_below_minimum: 'در این نوبت، فشار زیر حداقل فشار آزمون رفته است',
+  ht_form_missing: 'پذیرش قطعه به صورتجلسهٔ قبول‌شدهٔ مقاومت و نشتیِ همین نوبت نیاز دارد', ht_stage_changed: 'مرحلهٔ این آزمون تغییر کرده است؛ صفحه را تازه کنید', ht_hold_short: 'قرائت‌های این نوبت آزمون، مدت نگهداری لازم را پوشش نمی‌دهد', ht_below_minimum: 'در این نوبت، فشار زیر حداقل فشار آزمون رفته است',
   ht_drop_high: 'افت فشار بیش از حد مجاز است', ht_form_failed: 'صورتجلسهٔ مقاومت یا نشتی این قطعه مردود است؛ پذیرش ممکن نیست', ht_plan_started: 'آزمون بعضی قطعه‌ها شروع شده است؛ قطعه‌بندی را دیگر نمی‌توان جایگزین کرد',
   ht_not_running: 'این آزمون در جریان نیست و قرائت نمی‌پذیرد', hydro_acceptance_requires_approver: 'پذیرش نهایی آزمون فقط با کسی است که اختیار تأیید در ماژول آزمایش‌ها دارد', reason_required: 'علت را بنویسید', use_rpc: 'مرحلهٔ آزمون فقط از صفحهٔ آزمون تغییر می‌کند', not_allowed: 'اجازهٔ این کار را ندارید',
 }
@@ -91,7 +91,7 @@ export const useTestingStore = create<State>()((set, get) => {
     settings: DEFAULT_HT_SETTINGS, sections: [], packs: [], readings: [], events: [], records: [], defects: [], forms: [], ctTests: [],
 
     load: async (pid) => {
-      set({ loading: get().projectId !== pid, projectId: pid, error: null })
+      set({ loading: get().loading || get().projectId !== pid, projectId: pid, error: null })
       try {
         const [tw, ht] = await Promise.all([loadTwin(pid), repo.loadTesting(pid)])
         const fromRoute = profileOf(tw.points, tw.startKm)

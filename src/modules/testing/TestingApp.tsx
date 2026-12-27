@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { AlertTriangle, Calculator, CheckCircle2, ClipboardCheck, Droplets, Factory, FileUp, Loader2, Plus, Settings2, ShieldCheck, Waves, X } from 'lucide-react'
 import { ShamsiDate } from '../../components/common/ShamsiField'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
@@ -27,6 +27,9 @@ import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
 import { pressable } from '../../lib/pressable'
 import { fa } from '../../lib/faNum'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
+
+const TestingDesk = lazy(() => import('./desk/TestingDesk').then((m) => ({ default: m.TestingDesk })))
 
 const jd = (d: string | null | undefined) => (d ? formatJalali(d.slice(0, 10)) : '—')
 const today = () => todayTehran()
@@ -50,7 +53,22 @@ export function TestingApp({ onExitToHub }: { onExitToHub: () => void; onBackToR
   useEffect(() => { if (!st.flash) return; const t = setTimeout(() => useTestingStore.setState({ flash: null }), 2600); return () => clearTimeout(t) }, [st.flash])
   const missing = !!st.error && /ساخته نشده/.test(st.error)
   const go = (t: Tab) => { setTab(t); setOpen(null) }
-
+  const desktop = useDesktop(), warnings = useWarnings()
+  const actions = <ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome onGuide={() => setGuide((g) => !g)} guideActive={guide} />
+  const page = open ? <TestPage kind={open.kind} id={open.id} onBack={() => setOpen(null)} />
+    : tab === 'dash' ? <Dashboard onOpen={(id) => setOpen({ kind: 'section', id })} onTab={go} />
+    : tab === 'line' ? <LineTab onOpen={(id) => setOpen({ kind: 'section', id })} onTab={go} />
+    : tab === 'stations' ? <Stations onOpen={(id) => setOpen({ kind: 'pack', id })} />
+    : <SettingsTab />
+  const error = st.error && !missing && <p className="ps-err" onClick={() => useTestingStore.setState({ error: null })}>{st.error}</p>
+  const over = <>{st.flash && <div className="ht-flash" role="status">{st.flash}</div>}{guide && <TestingGuide onClose={() => setGuide(false)} />}</>
+  if (desktop) return (
+    <Suspense fallback={null}>
+      <TestingDesk tab={tab === 'coating' ? 'dash' : tab} record={!!open} go={go} open={(kind, id) => setOpen({ kind, id })} wait={!!projectId && (st.loading || st.projectId !== projectId)} project={project?.officialName ?? ''} warnings={warnings.length} actions={actions}
+        message={!projectId ? 'ابتدا از رادار پروژه یک پروژه را انتخاب کنید.' : missing ? st.error : null} charts={<div className="ps ht"><main className="ps-main">{error}{page}</main></div>}><div className="ps ht"><main className="ps-main">{error}{page}</main></div></TestingDesk>
+      <div className="ps ht" style={{ display: 'contents' }}>{over}</div>
+    </Suspense>
+  )
   return (
     <div className="ps ht" dir="rtl">
       <header className="ps-top">
@@ -59,7 +77,7 @@ export function TestingApp({ onExitToHub }: { onExitToHub: () => void; onBackToR
           <span><b>آزمایش‌ها — هیدروتست خط و ایستگاه‌ها</b><small>{project?.officialName ?? '—'}</small></span>
         </div>
         <div className="ps-top-end">
-          <ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome onGuide={() => setGuide((g) => !g)} guideActive={guide} />
+          {actions}
         </div>
       </header>
       <NavScroller label="بخش‌ها"><nav className="ps-tabs" aria-label="بخش‌ها">
@@ -71,15 +89,10 @@ export function TestingApp({ onExitToHub }: { onExitToHub: () => void; onBackToR
         {!projectId ? <Empty text="ابتدا از رادار پروژه یک پروژه را انتخاب کنید." />
           : missing ? <Empty text={st.error!} />
           : st.loading ? <p className="ps-loading"><Loader2 size={16} className="animate-spin" /> در حال بارگذاری…</p>
-          : open ? <TestPage kind={open.kind} id={open.id} onBack={() => setOpen(null)} />
-          : tab === 'dash' ? <Dashboard onOpen={(id) => setOpen({ kind: 'section', id })} onTab={go} />
-          : tab === 'line' ? <LineTab onOpen={(id) => setOpen({ kind: 'section', id })} onTab={go} />
-          : tab === 'stations' ? <Stations onOpen={(id) => setOpen({ kind: 'pack', id })} />
-          : <SettingsTab />}
-        {st.error && !missing && <p className="ps-err" onClick={() => useTestingStore.setState({ error: null })}>{st.error}</p>}
+          : page}
+        {error}
       </main>
-      {st.flash && <div className="ht-flash" role="status">{st.flash}</div>}
-      {guide && <TestingGuide onClose={() => setGuide(false)} />}
+      {over}
     </div>
   )
 }
