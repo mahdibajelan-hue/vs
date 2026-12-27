@@ -7,7 +7,10 @@ import { railway } from './scene/railway.js'
 import { weather } from './scene/weather.js'
 import { bridges } from './scene/bridges.js'
 import { rockfall } from './scene/rockfall.js'
-const SCENES = { pressure, station, gas, railway, weather, bridges, rockfall }
+import { gates } from './scene/gates.js'
+import { blueprint } from './scene/blueprint.js'
+import { pulse } from './scene/pulse.js'
+const SCENES = { pressure, station, gas, railway, weather, bridges, rockfall, gates, blueprint, sketch: blueprint, pulse }
 self.onmessage = async ({ data: { kind, mode, data, W, H } }) => {
   try {
     const G = surface(W, H), info = SCENES[kind](mode, G, data)

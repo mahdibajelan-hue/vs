@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   Activity, AlertOctagon, BookOpenText, CalendarDays, ChevronDown, ClipboardList, Download, FileSpreadsheet, HeartPulse, ListOrdered, Loader2, Printer, RefreshCw,
@@ -19,7 +19,13 @@ import { AnatomyHologram, OrganCards } from './components/AnatomyHologram'
 import { Ecg, HoloRing, LabTable, ORGAN_FA, ScoreRing, StatusChip, StatusIcon, Trend, VitalCard, fa, spark, valueText, type VitalView } from './components/parts'
 import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
+import { doorOf } from './desk/doors'
+import type { HealthTab } from './desk/HealthDesk'
 import './healthCenter.css'
+
+const HealthDesk = lazy(() => import('./desk/HealthDesk').then((m) => ({ default: m.HealthDesk })))
+const PARTS: HealthTab[] = ['home', 'vital', 'organs', 'lab', 'immune', 'imaging', 'trend', 'rx']
 
 type Sheet =
   | { kind: 'ind'; id: string }
@@ -77,6 +83,38 @@ export function HealthCenterApp({ onExitToHub }: { onExitToHub: () => void; onBa
   const settings = cfg?.settings ?? DEFAULT_SETTINGS
   const reload = useCallback(() => setTick((x) => x + 1), [])
 
+  const [part, setPart] = useRemembered<HealthTab>('part', 'home', (v) => PARTS.includes(v as HealthTab), 'sub')
+  const desktop = useDesktop()
+  const sheets = <>
+    {r && sheet?.kind === 'ind' && <IndicatorSheet r={r} id={sheet.id} history={history} settings={settings} onClose={() => setSheet(null)} />}
+    {r && sheet?.kind === 'organ' && <OrganSheet r={r} k={sheet.key} settings={settings} onPick={(id) => setSheet({ kind: 'ind', id })} onClose={() => setSheet(null)} />}
+    {r && sheet?.kind === 'domain' && <DomainSheet r={r} k={sheet.key} settings={settings} onPick={(id) => setSheet({ kind: 'ind', id })} onClose={() => setSheet(null)} />}
+    {r && sheet?.kind === 'past' && <PastSheet r={r} snap={history.find((h) => h.date === sheet.date) ?? null} onClose={() => setSheet(null)} />}
+    {sheet?.kind === 'catalog' && <CatalogSheet settings={settings} onClose={() => setSheet(null)} />}
+    <ProjectsSheet open={sheet?.kind === 'projects'} current={projectId} onPick={(id) => { setProject(id); setSheet(null) }} onClose={() => setSheet(null)} />
+    {sheet?.kind === 'settings' && <SettingsSheet projectId={projectId} projectName={project?.officialName ?? ''} cfg={cfg} isAdmin={isAdmin} onSaved={() => { setSheet(null); reload() }} onClose={() => setSheet(null)} />}
+  </>
+  // the catalogue and the list of projects are drawers over whatever is open
+  const go = useCallback((t: HealthTab) => { if (t === 'catalog' || t === 'projects') setSheet({ kind: t }); else setPart(t) }, [setPart])
+  const pick = useCallback((s: Sheet) => setSheet(s), [])
+  if (desktop) {
+    const inner = r && <div className="phc" dir="rtl"><Body r={r} history={history} settings={settings} tab={tab} setTab={setTab} range={range} setRange={setRange} open={setSheet} part={part} /></div>
+    return (
+      <Suspense fallback={null}>
+        <HealthDesk projectId={projectId} project={project?.officialName ?? ''} r={r ?? null} history={history} tab={part} go={go} pick={pick} wait={!!projectId && r === undefined} message={!projectId ? 'ابتدا پروژه را از رادار پروژه‌ها انتخاب کنید.' : r === null ? err ?? 'محاسبهٔ سلامت پروژه انجام نشد.' : null}
+          actions={<>
+            {r && <span className="sup-btn phc-day" title={`وضعیت روز ${jd(r.asOf)}`}><CalendarDays size={16} aria-hidden /> {jd(r.asOf)}</span>}
+            <button type="button" className="sup-btn" onClick={() => r && exportExcel(r, history, settings, project?.officialName ?? '')} disabled={!r}><FileSpreadsheet size={16} aria-hidden /> اکسل</button>
+            <button type="button" className="sup-btn" onClick={() => window.print()} disabled={!r} aria-label="چاپ گزارش" title="چاپ گزارش"><Printer size={16} aria-hidden /></button>
+            <button type="button" className="sup-btn" onClick={() => setSheet({ kind: 'settings' })} aria-label="تنظیمات موتور سلامت" title="تنظیمات موتور سلامت"><Settings2 size={16} aria-hidden /></button>
+            <button type="button" className="sup-btn" onClick={reload} aria-label="محاسبهٔ دوباره" title="محاسبهٔ دوباره" disabled={r === undefined}><RefreshCw size={16} aria-hidden className={r === undefined ? 'phc-spin' : ''} /></button>
+            <ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome />
+          </>} charts={inner}>{inner}</HealthDesk>
+        {sheets}
+      </Suspense>
+    )
+  }
+
   return (
     <div className="phc" dir="rtl">
       <header className="phc-top">
@@ -107,13 +145,7 @@ export function HealthCenterApp({ onExitToHub }: { onExitToHub: () => void; onBa
         : r === null ? <Empty tone="err">{err ?? 'محاسبهٔ سلامت پروژه انجام نشد.'}</Empty>
         : <Body r={r} history={history} settings={settings} tab={tab} setTab={setTab} range={range} setRange={setRange} open={setSheet} />}
 
-      {r && sheet?.kind === 'ind' && <IndicatorSheet r={r} id={sheet.id} history={history} settings={settings} onClose={() => setSheet(null)} />}
-      {r && sheet?.kind === 'organ' && <OrganSheet r={r} k={sheet.key} settings={settings} onPick={(id) => setSheet({ kind: 'ind', id })} onClose={() => setSheet(null)} />}
-      {r && sheet?.kind === 'domain' && <DomainSheet r={r} k={sheet.key} settings={settings} onPick={(id) => setSheet({ kind: 'ind', id })} onClose={() => setSheet(null)} />}
-      {r && sheet?.kind === 'past' && <PastSheet r={r} snap={history.find((h) => h.date === sheet.date) ?? null} onClose={() => setSheet(null)} />}
-      {sheet?.kind === 'catalog' && <CatalogSheet settings={settings} onClose={() => setSheet(null)} />}
-      <ProjectsSheet open={sheet?.kind === 'projects'} current={projectId} onPick={(id) => { setProject(id); setSheet(null) }} onClose={() => setSheet(null)} />
-      {sheet?.kind === 'settings' && <SettingsSheet projectId={projectId} projectName={project?.officialName ?? ''} cfg={cfg} isAdmin={isAdmin} onSaved={() => { setSheet(null); reload() }} onClose={() => setSheet(null)} />}
+      {sheets}
     </div>
   )
 }
@@ -132,9 +164,10 @@ function Empty({ children, tone }: { children: ReactNode; tone?: 'err' }) {
 
 /* ── the page ──────────────────────────────────────────────────────── */
 
-function Body({ r, history, settings, tab, setTab, range, setRange, open }: {
-  r: HealthResult; history: Snapshot[]; settings: HealthSettings; tab: ImagingTab; setTab: (t: ImagingTab) => void; range: Range; setRange: (r: Range) => void; open: (s: Sheet) => void
+function Body({ r, history, settings, tab, setTab, range, setRange, open, part }: {
+  r: HealthResult; history: Snapshot[]; settings: HealthSettings; tab: ImagingTab; setTab: (t: ImagingTab) => void; range: Range; setRange: (r: Range) => void; open: (s: Sheet) => void; /** one part of the page (a computer shows them as sections); without it, all of them */ part?: HealthTab
 }) {
+  const show = (k: HealthTab) => !part || part === k
   const color = INDEX_COLOR[r.status]
   const [organ, setOrgan] = useState<OrganKey | null>(null)
   const delta = r.prevIndex == null ? null : r.index - r.prevIndex
@@ -164,7 +197,7 @@ function Body({ r, history, settings, tab, setTab, range, setRange, open }: {
 
   return (
     <main className="phc-main">
-      {alerts.length > 0 && (
+      {show('home') && alerts.length > 0 && (
         <section className={`phc-alerts${alertsOpen ? ' is-open' : ''}`} aria-label="هشدارها">
           <button type="button" className="phc-alerts-head" aria-expanded={alertsOpen} aria-controls="phc-alert-list" onClick={() => setAlertsOpen(!alertsOpen)}>
             <AlertOctagon size={16} aria-hidden />
@@ -197,7 +230,7 @@ function Body({ r, history, settings, tab, setTab, range, setRange, open }: {
       )}
 
       {/* hero: the index on a hologram, the engineer beside it */}
-      <section className="phc-hero" style={{ ['--c' as string]: color }}>
+      {show('home') && (<section className="phc-hero" style={{ ['--c' as string]: color }}>
         <div className="phc-hero-info">
           <span className="phc-eyebrow">شاخص سلامت پروژه</span>
           <h1>{INDEX_FA[r.status]}</h1>
@@ -243,31 +276,31 @@ function Body({ r, history, settings, tab, setTab, range, setRange, open }: {
             <Pedestal />
           </div>
         </div>
-      </section>
+      </section>)}
 
       {/* vital signs */}
-      <section className="phc-panel phc-monitor">
+      {show('vital') && (<section className="phc-panel phc-monitor">
         <PanelHead icon={<Activity size={17} />} title="علائم حیاتی" sub="پایش لحظه‌ای مانند مانیتور ICU؛ روی هر علامت بزنید تا جزئیات و سابقه را ببینید" />
         <div className="phc-vitals">
           {vitals.map((v) => <VitalCard key={v.key} v={v} band={B[v.id]} onOpen={() => open({ kind: 'ind', id: v.id })} />)}
         </div>
-      </section>
+      </section>)}
 
-      <section className="phc-panel phc-anat">
+      {show('organs') && (<section className="phc-panel phc-anat">
         <PanelHead icon={<HeartPulse size={17} />} title="سلامت اندام‌های پروژه" sub="هر اندام یک کارکرد پروژه است؛ اندام‌های نامطلوب روی بدن هشدار می‌دهند. روی اندام یا کارت آن بزنید تا شاخص‌ها را ببینید"
           end={<OrganTally r={r} />} />
         <div className="phc-anat-grid">
           <AnatomyHologram r={r} active={organ} onHover={setOrgan} onPick={(k) => open({ kind: 'organ', key: k })} />
           <OrganCards r={r} active={organ} onHover={setOrgan} onPick={(k) => open({ kind: 'organ', key: k })} />
         </div>
-      </section>
+      </section>)}
 
-      <div className="phc-cols">
-        <section className="phc-panel">
+      {(show('lab') || show('immune')) && <div className={part ? undefined : 'phc-cols'}>
+        {show('lab') && (<section className="phc-panel">
           <PanelHead icon={<ClipboardList size={17} />} title="آزمایش خون پروژه" sub="محدوده‌های مرجع مدیریتی‌اند و مدیر سامانه آن‌ها را تعیین می‌کند؛ روی هر ردیف بزنید تا فرمول و منبع را ببینید" />
           <LabTable r={r} bands={B} onOpen={(id) => open({ kind: 'ind', id })} />
-        </section>
-        <section className="phc-panel">
+        </section>)}
+        {show('immune') && (<section className="phc-panel">
           <PanelHead icon={<ShieldCheck size={17} />} title="سیستم ایمنی پروژه" sub="توان پروژه در پیشگیری، پاسخ و بازیابی" />
           <div className="phc-immune">
             <ScoreRing score={I.resilience.score} label="تاب‌آوری" value="میانگین چهار شاخص" size={116} onClick={() => open({ kind: 'ind', id: 'resilience' })} />
@@ -278,10 +311,10 @@ function Body({ r, history, settings, tab, setTab, range, setRange, open }: {
               <ScoreRing score={I.recovery.score} label="سرعت بازیابی" value={I.recovery.value == null ? 'داده ناقص' : `میانه ${fa(I.recovery.value)} روز`} onClick={() => open({ kind: 'ind', id: 'recovery' })} />
             </div>
           </div>
-        </section>
-      </div>
+        </section>)}
+      </div>}
 
-      <section className="phc-panel">
+      {show('imaging') && (<section className="phc-panel">
         <PanelHead icon={<ScanLine size={17} />} title="تصویربرداری" sub="نمای کلی، ساختار، گلوگاه‌ها، جبهه‌ها و جریان تأمین و نقدینگی" />
         <NavScroller label="بخش‌های ماژول"><div className="phc-tabs" role="tablist">
           {([['xray', 'X-Ray', 'تصویر کلی'], ['ct', 'CT', 'ساختار WBS'], ['mri', 'MRI', 'گلوگاه‌ها'], ['us', 'سونوگرافی', 'جبهه‌های اجرا'], ['angio', 'آنژیوگرافی', 'جریان تأمین و نقدینگی']] as const).map(([k, a, b]) => (
@@ -289,20 +322,20 @@ function Body({ r, history, settings, tab, setTab, range, setRange, open }: {
           ))}
         </div></NavScroller>
         <Imaging r={r} tab={tab} open={open} />
-      </section>
+      </section>)}
 
-      <Doctor r={r} open={open} />
+      {show('rx') && <Doctor r={r} open={open} doors={!!part} />}
 
-      <section className="phc-panel">
+      {show('trend') && (<section className="phc-panel">
         <PanelHead icon={<TrendingUp size={17} />} title="روند سلامت" sub="هر روزی که سلامت پروژه محاسبه شود ثبت می‌شود؛ روی هر نقطه بزنید تا وضعیت آن روز را ببینید"
           end={<Seg label="بازهٔ زمانی" value={range} onChange={setRange} options={[{ key: '30', label: '۳۰ روز' }, { key: '90', label: '۹۰ روز' }, { key: '180', label: '۶ ماه' }, { key: 'all', label: 'همه' }]} />} />
         <TrendChart history={history} range={range} onPick={(date) => open({ kind: 'past', date })} />
-      </section>
+      </section>)}
 
-      <footer className="phc-foot">
+      {show('home') && (<footer className="phc-foot">
         <span>همهٔ شاخص‌ها از داده‌های ثبت‌شده در ماژول‌های فرین محاسبه می‌شوند و در این صفحه داده‌ای وارد نمی‌شود. شاخص بدون داده با امتیاز {fa(settings.missingScore)} در محاسبه می‌آید تا کمبود داده وضعیت را بهتر از واقع نشان ندهد.</span>
         <button type="button" className="phc-btn" onClick={() => open({ kind: 'catalog' })}><BookOpenText size={15} aria-hidden /> شناسنامهٔ شاخص‌ها</button>
-      </footer>
+      </footer>)}
     </main>
   )
 }
@@ -443,8 +476,9 @@ function Imaging({ r, tab, open }: { r: HealthResult; tab: ImagingTab; open: (s:
 
 /* ── the diagnosis, written as a prescription ─────────────────────── */
 
-function Doctor({ r, open }: { r: HealthResult; open: (s: Sheet) => void }) {
+function Doctor({ r, open, doors }: { r: HealthResult; open: (s: Sheet) => void; /** a button beside every remedy, to the records it is about */ doors?: boolean }) {
   const d = r.diagnosis
+  const door = (id?: string) => { const x = doorOf(id, r.projectId); return x && <button type="button" className="phc-btn" onClick={x.go}>{x.text}</button> }
   return (
     <section className="phc-panel phc-rx">
       <PanelHead icon={<Stethoscope size={17} />} title="تشخیص پروژه" sub="جمع‌بندی بر پایهٔ قواعد تعریف‌شده و داده‌های ثبت‌شده؛ تصمیم نهایی با مدیر پروژه است" />
@@ -486,7 +520,7 @@ function Doctor({ r, open }: { r: HealthResult; open: (s: Sheet) => void }) {
         {d.prescriptions.length ? (
           <div className="phc-lab-wrap">
             <table className="phc-rx-table">
-              <thead><tr><th>اولویت</th><th>اقدام</th><th>برای</th><th>مسئول</th><th>مهلت</th></tr></thead>
+              <thead><tr><th>اولویت</th><th>اقدام</th><th>برای</th><th>مسئول</th><th>مهلت</th>{doors && <th />}</tr></thead>
               <tbody>
                 {d.prescriptions.map((p, i) => (
                   <tr key={i}>
@@ -495,6 +529,7 @@ function Doctor({ r, open }: { r: HealthResult; open: (s: Sheet) => void }) {
                     <td className="phc-muted">{p.why}</td>
                     <td>{p.owner ?? <span className="phc-muted">تعیین نشده</span>}</td>
                     <td>{jd(p.due)}</td>
+                    {doors && <td>{door(p.id)}</td>}
                   </tr>
                 ))}
               </tbody>

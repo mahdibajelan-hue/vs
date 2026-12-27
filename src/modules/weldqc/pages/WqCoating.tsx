@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { ArrowLeft, Archive, PaintRoller, Shuffle, UserCheck } from 'lucide-react'
 import { useWqStore } from '../store/useWqStore'
-import { fa, faDate, useQc, weldLabel } from '../lib/useQc'
+import { fa, faDate, coatOf, useQc, weldLabel } from '../lib/useQc'
 import { smoothed } from '../lib/health'
 
 const RES = { '': '—', pass: 'قبول', repair: 'نیاز به تعمیر', fail: 'مردود' } as const
@@ -13,8 +13,7 @@ export function WqCoating({ onOpen }: { onOpen: (id: string) => void }) {
   const [only, setOnly] = useState<'all' | 'random' | 'fail'>('all')
   const apps = useMemo(() => [...q.applicators].map(([k, v]) => ({ k, ...v, rate: smoothed(v.bad, v.n, q.projectCoatRate) })).sort((a, b) => a.rate - b.rate), [q])
   const recs = st.coatings.filter((c) => !c.removed).filter((c) => only === 'all' || (only === 'random' ? c.random : c.result === 'fail' || c.result === 'repair')).reverse()
-  const coated = q.rows.filter((r) => r.weld.coat.fj || r.coatings.some((c) => c.kind === 'application'))
-  const noInsp = coated.filter((r) => !r.weld.coat.bond && !r.coatings.some((c) => c.kind === 'inspection'))
+  const { coated, unseen: noInsp } = useMemo(() => coatOf(q.rows), [q.rows])
   const randoms = st.coatings.filter((c) => !c.removed && c.random)
   return (
     <div className="wq-coating-page">

@@ -36,6 +36,15 @@ export interface WelderStat {
   results: { at: string; repaired: boolean; weldId: string }[]; lastWeld: string; applicator: boolean
 }
 
+/** the field-joint coating of the welds, one count for every page: from the site's minutes and from the records of quality control */
+export function coatOf(rows: Pick<WeldQc, 'weld' | 'coatings'>[]) {
+  const coated = rows.filter((r) => r.weld.coat.fj || r.weld.coat.bond || r.coatings.length)
+  // the last word on a joint: the latest inspection recorded here, else the bond test of the site
+  const lastOf = (r: (typeof rows)[number]) => [...r.coatings].filter((c) => c.kind === 'inspection' && c.result).sort((a, b) => a.at.localeCompare(b.at)).pop()?.result ?? (r.weld.coat.bond?.verdict === 'rej' ? 'fail' as const : r.weld.coat.bond ? 'pass' as const : null)
+  const seen = coated.filter((r) => lastOf(r) != null || r.coatings.some((c) => c.kind === 'inspection')), bad = seen.filter((r) => { const x = lastOf(r); return x === 'fail' || x === 'repair' })
+  return { coated, seen, bad, unseen: coated.filter((r) => !seen.includes(r)) }
+}
+
 /** every weld of the register with its QC state and health, welder and applicator statistics, and the shared series */
 export function useQc() {
   const st = useWqStore()

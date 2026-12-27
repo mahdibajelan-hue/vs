@@ -71,6 +71,7 @@ export const INDICATORS: IndicatorDef[] = [
   { id: 'ncr_open', label: 'عدم انطباق باز', medical: 'WBC', group: 'lab', domain: 'quality', unit: 'مورد', source: 'کنترل کیفیت (NCR و یافته‌ها)', fields: 'ex_ncr.status، ex_qc_findings.status، severity', formula: 'NCRهای باز + یافته‌های باز بدون NCR (مورد شدید سه برابر)', frequency: 'روزانه', capAt: 9, cap: 69 },
   { id: 'ncr_closure', label: 'نرخ بستن عدم انطباق‌ها', group: 'core', domain: 'quality', unit: 'درصد', source: 'کنترل کیفیت (NCR و یافته‌ها)', fields: 'created_at، closed_at', formula: 'موارد بسته‌شده ÷ موارد ثبت‌شده در ۹۰ روز اخیر × ۱۰۰', frequency: 'روزانه' },
   { id: 'weld_repair', label: 'نرخ تعمیر جوش', group: 'core', domain: 'quality', unit: 'درصد', source: 'کنترل کیفیت (زنجیرهٔ رادیوگرافی)', fields: 'wq_evaluations، فرم rt_report', formula: 'سرجوش‌هایی که در نخستین رادیوگرافی پذیرفته نشده‌اند ÷ سرجوش‌های رادیوگرافی‌شدهٔ پروژه × ۱۰۰؛ همان تعریف داشبورد جوش', frequency: 'روزانه', digits: 1 },
+  { id: 'capa_late', label: 'پروندهٔ CAPA دیرشده', group: 'core', domain: 'quality', unit: 'پرونده', source: 'کنترل کیفیت (بهبود کیفیت)', fields: 'wq_capa.status، meeting_due، verify_due، wq_capa_actions.due_date', formula: 'پرونده‌های باز اقدام اصلاحی که مهلت جلسه، اجرای اقدام یا سنجش اثربخشی آن‌ها گذشته است', frequency: 'روزانه' },
   { id: 'punch_a', label: 'پانچ A باز (PSSR)', group: 'core', domain: 'quality', unit: 'مورد', source: 'آمادگی راه‌اندازی', fields: 'pssr_punches.category، status', formula: 'تعداد پانچ‌های A که رفعشان تأیید نشده است', frequency: 'روزانه' },
   { id: 'ht_failed', label: 'آزمون فشار ناموفق', group: 'core', domain: 'quality', unit: 'مورد', source: 'آزمایش‌ها (هیدروتست)', fields: 'ht_sections.failed، ht_packs.failed', formula: 'تعداد مقطع یا پکیج با آزمون ناموفق و پذیرفته‌نشده', frequency: 'روزانه' },
   // supply
@@ -113,7 +114,7 @@ export const DEFAULT_SETTINGS: HealthSettings = {
     cpi: { good: 1, bad: 0.75 }, vac_pct: { good: 0, bad: -15 }, cash_flow: { good: 95, bad: 50 }, payables: { good: 0, bad: 30 }, changes_pct: { good: 0, bad: 15 },
     manpower_util: { good: 90, bad: 60 }, manpower_cap: { good: 100, bad: 60 }, equip_util: { good: 85, bad: 50 }, resource_balance: { good: 0, bad: 30 },
     stoppage_rate: { good: 0, bad: 8 }, activity_rate: { good: 100, bad: 40 }, report_compliance: { good: 100, bad: 50 },
-    ncr_open: { good: 0, bad: 10 }, ncr_closure: { good: 100, bad: 40 }, weld_repair: { good: 2, bad: 10 }, punch_a: { good: 0, bad: 5 }, ht_failed: { good: 0, bad: 3 },
+    ncr_open: { good: 0, bad: 10 }, ncr_closure: { good: 100, bad: 40 }, weld_repair: { good: 2, bad: 10 }, capa_late: { good: 0, bad: 5 }, punch_a: { good: 0, bad: 5 }, ht_failed: { good: 0, bad: 3 },
     proc_gap: { good: 0, bad: -20 }, late_shipments: { good: 0, bad: 5 }, mat_disc: { good: 0, bad: 100 },
     risk_temp: { good: 0, bad: 60 }, crp: { good: 0, bad: 10 }, esr: { good: 15, bad: 90 }, platelets: { good: 120, bad: 40 }, dec_overdue: { good: 0, bad: 5 }, act_overdue: { good: 0, bad: 15 },
     spo2: { good: 88, bad: 55 }, risk_response: { good: 100, bad: 30 }, preventive: { good: 100, bad: 40 }, recurring: { good: 0, bad: 5 }, recovery: { good: 7, bad: 60 }, resilience: { good: 100, bad: 30 },
@@ -149,7 +150,7 @@ export interface CapHit { id: string; label: string; cap: number; reason: string
 export interface Driver { key: DomainKey; delta: number; text: string }
 export interface OrganScore { key: OrganKey; score: number | null; status: Status; indicators: string[] }
 export type OrganKey = 'heart' | 'brain' | 'lungs' | 'muscles' | 'skeleton' | 'nerves' | 'immune'
-export interface Prescription { priority: 'critical' | 'high' | 'medium'; action: string; owner: string | null; due: string; why: string }
+export interface Prescription { /** the indicator it answers */ id?: string; priority: 'critical' | 'high' | 'medium'; action: string; owner: string | null; due: string; why: string }
 export interface Diagnosis {
   headline: string
   summary: string
@@ -189,7 +190,7 @@ export interface HealthInput {
   facts: ProjectFacts
   site: SiteInput | null
   /** open PSSR punch A and failed hydrotests — null when the module has no record for the project */
-  extra: { punchA: number | null; htFailed: number | null; /** welds by their first radiography, as the quality module counts them */ firstRt?: { tested: number; failed: number; pct: number | null } | null }
+  extra: { punchA: number | null; htFailed: number | null; /** open CAPA cases past their date; null = the project has no quality file */ capaLate?: number | null; /** welds by their first radiography, as the quality module counts them */ firstRt?: { tested: number; failed: number; pct: number | null } | null }
 }
 
 /* ── helpers ───────────────────────────────────────────────────────── */
@@ -302,6 +303,7 @@ export function computeHealth(inp: HealthInput, settings: HealthSettings = DEFAU
   // the quality module's own count: every weld is judged by its first radiography, not by the forms of the last month
   const rt = inp.extra.firstRt
   set('weld_repair', rt?.pct ?? null, { note: rt?.tested ? `${n(rt.failed)} از ${n(rt.tested)} سرجوش رادیوگرافی‌شده` : '' })
+  set('capa_late', inp.extra.capaLate ?? null)
   set('punch_a', inp.extra.punchA)
   set('ht_failed', inp.extra.htFailed)
 
@@ -453,6 +455,7 @@ const RX: Record<string, string> = {
   ncr_open: 'بستن یافته‌های کیفی باز با اقدام اصلاحی و بازرسی مجدد',
   ncr_closure: 'برگزاری جلسهٔ کیفیت و تعیین مهلت برای یافته‌های باز',
   weld_repair: 'بازآموزی جوشکاران پرتعمیر و بازبینی WPS',
+  capa_late: 'برگزاری جلسهٔ ریشه‌یابی و اجرای اقدام‌های اصلاحی دیرشده',
   punch_a: 'رفع پانچ‌های A پیش از برنامهٔ راه‌اندازی',
   ht_failed: 'عیب‌یابی، تعمیر و برنامهٔ آزمون مجدد مقاطع ناموفق',
   proc_gap: 'پیگیری سفارش‌ها و حمل اقلام بحرانی با تأمین‌کنندگان',
@@ -488,7 +491,7 @@ function diagnose(r: HealthResult, f: ProjectFacts, s: HealthSettings, causes: R
   for (const d of problems) {
     if (rx.length >= 6 || rx.some((x) => x.why.includes(d.label))) continue
     const ind = r.indicators[d.id]
-    rx.push({ priority: ind.status === 'critical' ? 'critical' : 'high', action: RX[d.id] ?? `بررسی ${d.label}`, owner: f.manager, due: new Date(t(r.asOf) + (ind.status === 'critical' ? 7 : 14) * DAY).toISOString().slice(0, 10), why: `${d.label}: ${fmt(d.id, ind.value)}` })
+    rx.push({ id: d.id, priority: ind.status === 'critical' ? 'critical' : 'high', action: RX[d.id] ?? `بررسی ${d.label}`, owner: f.manager, due: new Date(t(r.asOf) + (ind.status === 'critical' ? 7 : 14) * DAY).toISOString().slice(0, 10), why: `${d.label}: ${fmt(d.id, ind.value)}` })
   }
   const order = { critical: 0, high: 1, medium: 2 }
   rx.sort((a, b) => order[a.priority] - order[b.priority] || a.due.localeCompare(b.due))

@@ -1,5 +1,5 @@
 import { PhotoRotator } from '../../../modules/execution/photos/PhotoParts'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useModuleStore, type ModuleKey } from '../../../store/useModuleStore'
 import { hasModuleAccess, useModuleAccessStore } from '../../../store/useModuleAccessStore'
 import { useMasterDataStore } from '../../../modules/masterdata/store/useMasterDataStore'
@@ -52,6 +52,7 @@ export function ProjectRadarPage({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<RadarData>(() => blankRadarData(DEFAULT_RADAR_DATA))
   const [reloadKey, setReloadKey] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const quiet = useRef(false) // read again behind the figures that are on the page
   useEffect(() => {
     if (!selectedProject) {
       setData(blankRadarData(DEFAULT_RADAR_DATA))
@@ -61,17 +62,22 @@ export function ProjectRadarPage({ onBack }: { onBack: () => void }) {
     const projectIdCode = selectedProject.projectIdCode || selectedProject.projectCode
     // nothing until the modules answer: an empty picture, never sample figures
     const empty = blankRadarData(buildMockRadarData(selectedProject.id, selectedProject.officialName, projectIdCode))
-    setData({ ...empty, reportDateFa: '—', reportDateEn: '—' })
+    if (!quiet.current) setData({ ...empty, reportDateFa: '—', reportDateEn: '—' })
+    quiet.current = false
     setRefreshing(true)
-    let cancelled = false
+    let cancelled = false, later = 0
     buildRadarData(selectedProject.id, selectedProject.officialName, projectIdCode).then((live) => {
-      if (!cancelled) { setData(live); useRadarPeek.getState().put(selectedProject.id, live) }
+      if (cancelled) return
+      setData(live); useRadarPeek.getState().put(selectedProject.id, live)
+      // an index measured on an earlier day is measured again once the page stands, then the radar is read anew
+      const asOf = live.healthDetail && 'asOf' in live.healthDetail ? String(live.healthDetail.asOf) : null
+      later = window.setTimeout(() => { void import('../../../modules/healthcenter/lib/healthLoader').then((m) => m.refreshIfOld(selectedProject.id, asOf)).then((fresh) => { if (fresh && !cancelled) { quiet.current = true; setReloadKey((k) => k + 1) } }).catch((e) => console.warn('[radar] health refresh failed', e)) }, 4000)
     }).catch((error) => {
       console.warn('[radar] refresh failed', error)
       if (!cancelled) setData({ ...empty, availability: 'error', reportDateFa: '—', reportDateEn: '—' })
     }).finally(() => { if (!cancelled) setRefreshing(false) })
     return () => {
-      cancelled = true
+      cancelled = true; clearTimeout(later)
     }
   }, [selectedProject, reloadKey])
 

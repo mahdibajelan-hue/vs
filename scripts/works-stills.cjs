@@ -9,6 +9,10 @@ const DATA = {
   weather: { areas: ['design', 'supply', 'land', 'build', 'money', 'start'].map((kind, i) => ({ kind, count: 2 + (i % 3), score: 8, critical: 0, late: 0, chance: 0, done: 0 })) },
   bridges: { people: Array.from({ length: 12 }, (_, i) => ({ key: `${i}`, power: 3 + (i % 3), level: 1 + (i % 4), want: 3, attitude: 'neutral', fresh: false, concerns: 0 })) },
   rockfall: { cleared: 0, steps: Array.from({ length: 7 }, (_, i) => ({ key: `${i}`, machine: null, rocks: [{ size: 'high', late: 0 }, { size: 'medium', late: 0 }] })) },
+  gates: { gates: ['weld', 'coating', 'linecoat', 'pretest', 'ncr', 'capa', 'forms'].map((key) => ({ key, ok: 0, bad: 0, late: 0 })) },
+  blueprint: { stream: 'detail', areas: ['pipeline', 'piping', 'process', 'civil', 'electrical', 'instrument', 'cp', 'general'].map((key) => ({ key, share: .5, pile: 0 })) },
+  sketch: { stream: 'basic', areas: ['pipeline', 'piping', 'process', 'civil', 'electrical', 'instrument', 'cp', 'general'].map((key) => ({ key, share: .3, pile: 0 })) },
+  pulse: { index: 60, history: [60, 60, 60, 60, 60], domains: ['schedule', 'finance', 'execution', 'quality', 'supply', 'risk'].map((key) => ({ key, score: 60 })) },
   railway: { now: 0, plan: 0, base: .97, end: .97, sidings: [], stops: [.2, .45, .75].map((t, i) => ({ key: `${i}`, t, done: false, late: false })) },
 }
 ;(async () => {

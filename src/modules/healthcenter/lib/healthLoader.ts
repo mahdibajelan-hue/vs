@@ -64,9 +64,9 @@ export async function loadLatestSnapshots(): Promise<Map<string, Snapshot>> {
 
 async function extraCounts(projectId: string) {
   const { data, error } = await supabase.rpc('ph_extra_counts', { p: projectId })
-  const r = (Array.isArray(data) ? data[0] : data) as { punch_a: number; ht_failed: number; has_pssr: boolean; has_ht: boolean } | undefined
-  if (error || !r) return { punchA: null, htFailed: null }
-  return { punchA: r.has_pssr ? r.punch_a : null, htFailed: r.has_ht ? r.ht_failed : null }
+  const r = (Array.isArray(data) ? data[0] : data) as { punch_a: number; ht_failed: number; has_pssr: boolean; has_ht: boolean; capa_late?: number | null; has_qc?: boolean } | undefined
+  if (error || !r) return { punchA: null, htFailed: null, capaLate: null }
+  return { punchA: r.has_pssr ? r.punch_a : null, htFailed: r.has_ht ? r.ht_failed : null, capaLate: r.has_qc ? r.capa_late ?? 0 : null }
 }
 
 /** a snapshot as the engine's «previous» result (trend and drivers only need these fields) */
@@ -98,6 +98,23 @@ export async function saveSnapshot(r: HealthResult): Promise<void> {
     master_project_id: r.projectId, snap_date: r.asOf, health_index: r.index, raw_index: r.rawIndex, status: r.status, coverage: r.coverage,
     domains: r.domains.map(({ key, score, coverage, weight }) => ({ key, score, coverage, weight })), indicators, caps: r.caps, updated_at: new Date().toISOString(),
   }, { onConflict: 'master_project_id,snap_date' })
+}
+
+const asked = new Set<string>()
+/**
+ * The radar shows the stored index; a snapshot older than today is measured again behind it, once a day and only by a person
+ * who sees every module the index reads (the database refuses the others). true = a fresh one is stored.
+ */
+export async function refreshIfOld(projectId: string, asOf: string | null | undefined): Promise<boolean> {
+  const today = todayTehran(), key = `${projectId}|${today}`
+  if ((asOf && asOf >= today) || asked.has(key)) return false
+  asked.add(key)
+  const may = await supabase.rpc('ph_sees_all', { p: projectId })
+  if (may.error || may.data !== true) return false
+  const [{ settings }, history] = await Promise.all([loadSettings(projectId), loadHistory(projectId)])
+  if (history.some((h) => h.date >= today)) return true // somebody measured it meanwhile
+  await computeProjectHealth(projectId, settings, history)
+  return true
 }
 
 /** recompute and store today's snapshot for every project the user can read (the «projects by health» refresh) */

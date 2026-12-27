@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type CSSProperties } from 'react'
 import { ArrowLeft, ClipboardList, Radar, Siren, FileWarning, Flame, Gauge, PaintRoller, ScanSearch, ShieldCheck, type LucideIcon } from 'lucide-react'
 import { useWqStore } from '../store/useWqStore'
-import { useQc, fa } from '../lib/useQc'
+import { coatOf, useQc, fa } from '../lib/useQc'
 import { useTestingStore } from '../../testing/store/useTestingStore'
 import { coveredKm } from '../../testing/lib/htCore'
 import { useEpcStore } from '../../execution/store/useEpcStore'
@@ -23,7 +23,7 @@ export function QcHome({ projectId, onGo }: { projectId: string; onGo: (t: QcTab
   const epc = useEpcStore()
   const ex = useExecutionStore()
   const capa = useCapa()
-  useEffect(() => { if (!epc.loaded) void epc.fetchAll() }, [epc.loaded, epc])
+  useEffect(() => { if (!epc.loaded) void useEpcStore.getState().fetchAll() }, [epc.loaded])
 
   const tiles = useMemo<Tile[]>(() => {
     const rows = qc.rows
@@ -34,8 +34,7 @@ export function QcHome({ projectId, onGo }: { projectId: string; onGo: (t: QcTab
     const scored = rows.filter((r) => r.health.score != null)
     const health = scored.length ? scored.reduce((s, r) => s + (r.health.score ?? 0), 0) / scored.length : 0
     const coat = wq.coatings.filter((c) => !c.removed)
-    const insp = coat.filter((c) => c.kind === 'inspection'), insFail = insp.filter((c) => c.result === 'fail' || c.result === 'repair').length
-    const coatedW = new Set(coat.filter((c) => c.kind === 'application').map((c) => c.weldId)), inspW = new Set(insp.map((c) => c.weldId))
+    const insp = coat.filter((c) => c.kind === 'inspection'), jc = coatOf(qc.rows)
     const coatedKm = coveredKm(ht.coated), holKm = coveredKm(ht.records.filter((r) => r.kind === 'holiday' && r.result === 'pass').map((r) => [r.kmFrom, r.kmTo]))
     const openDef = ht.defects.filter((d) => d.status === 'open').length
     const pre = ht.packs.filter((p) => p.category === 'pretest'), preAcc = pre.filter((p) => p.stage === 'accepted').length, preFail = pre.filter((p) => p.failed).length
@@ -43,15 +42,15 @@ export function QcHome({ projectId, onGo }: { projectId: string; onGo: (t: QcTab
     const today = todayTehran()
     const late = ncrOpen.filter((n) => n.dueDate && n.dueDate < today).length
     const inNcr = new Set(ncr.map((n) => n.findingId).filter(Boolean)), findOpen = epc.findings.filter((f) => f.projectId === projectId && f.status === 'open' && !inNcr.has(f.id)).length
-    const forms = ex.reports.filter((r) => r.projectId === projectId && isQcRelated(r.formKey) && r.status !== 'rejected')
+    const forms = ex.reports.filter((r) => r.projectId === projectId && isQcRelated(r.formKey) && r.status !== 'rejected' && r.status !== 'draft')
     const waiting = forms.filter((r) => r.status === 'submitted' || r.status === 'partially_approved').length
     const returned = forms.filter((r) => r.status === 'returned' || r.status === 'incomplete').length
     const cLive = capa.cases.filter((x) => x.c.status !== 'closed' && x.c.status !== 'void'), cLate = cLive.filter((x) => x.late.late)
     return [
       { tab: 'dash', icon: Flame, color: '#f43f5e', title: 'جوش و رادیوگرافی', big: firsts.length ? `${fa(pct(firstOk, firsts.length), 1)}٪` : '—', unit: 'قبولی در اولین رادیوگرافی',
         lines: [['سرجوش', fa(rows.length)], ['پذیرفته', fa(acc)], ['منتظر تعمیر / عکس مجدد', fa(due)], ['برش', fa(cut)], ['میانگین شاخص سلامت', scored.length ? fa(health, 0) : '—']], warn: due ? `${fa(due)} سرجوش منتظر تعمیر یا عکس مجدد است` : undefined },
-      { tab: 'coating', icon: PaintRoller, color: '#a855f7', title: 'پوشش سرجوش', big: fa(coatedW.size), unit: 'سرجوش پوشش‌شده',
-        lines: [['بازرسی‌شده', fa(inspW.size)], ['آزمون تصادفی', fa(insp.filter((c) => c.random).length)], ['نیازمند تعمیر / مردود', fa(insFail)], ['پوشش‌کاران', fa(new Set(coat.map((c) => c.applicatorKey).filter(Boolean)).size)]], warn: coatedW.size > inspW.size ? `${fa(coatedW.size - inspW.size)} سرجوش پوشش‌شده بازرسی نشده است` : undefined },
+      { tab: 'coating', icon: PaintRoller, color: '#a855f7', title: 'پوشش سرجوش', big: fa(jc.coated.length), unit: 'سرجوش پوشش‌شده',
+        lines: [['بازرسی‌شده', fa(jc.seen.length)], ['آزمون تصادفی', fa(insp.filter((c) => c.random).length)], ['نیازمند تعمیر / مردود', fa(jc.bad.length)], ['پوشش‌کاران', fa(new Set(coat.map((c) => c.applicatorKey).filter(Boolean)).size)]], warn: jc.unseen.length ? `${fa(jc.unseen.length)} سرجوش پوشش‌شده بازرسی نشده است` : undefined },
       { tab: 'linecoat', icon: ShieldCheck, color: '#0ea5e9', title: 'تست پوشش خط', big: `${fa(holKm, 1)} km`, unit: 'هالیدی قبول',
         lines: [['پوشش‌شده (دوقلوی دیجیتال)', `${fa(coatedKm, 1)} km`], ['آزمون الکتریکی I/S', fa(ht.ctTests.length)], ['عیوب پوشش باز', fa(openDef)]], warn: coatedKm - holKm > 0.5 ? `${fa(coatedKm - holKm, 1)} km پوشش‌شده هنوز هالیدی نشده است` : undefined },
       { tab: 'pretest', icon: Gauge, color: '#14b8a6', title: 'پیش‌تست قطعات عبوری', big: `${fa(preAcc)} از ${fa(pre.length)}`, unit: 'قطعهٔ پذیرفته',

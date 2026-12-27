@@ -217,3 +217,4 @@ supabase/issue_mgmt/032_no_work_without_action.sql
 supabase/scheduling/008_one_risk_register.sql
 supabase/stakeholders/003_concern_to_issue_or_risk.sql
 supabase/healthcenter/002_one_source_and_whole_view.sql
+supabase/healthcenter/003_late_capa.sql

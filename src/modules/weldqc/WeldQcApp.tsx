@@ -6,6 +6,7 @@ import { useProjectContextStore } from '../../store/useProjectContextStore'
 import { useModuleStore } from '../../store/useModuleStore'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
 import { NavScroller } from '../../components/common/NavScroller'
 import { useRemembered } from '../../lib/navMemory'
 import { useWqStore } from './store/useWqStore'
@@ -51,6 +52,7 @@ export type QcTab = 'home' | 'dash' | 'joints' | 'log' | 'welders' | 'repairs' |
 /** kept for the weld pages, which navigate inside their own area */
 export type WqTab = QcTab
 type Area = { k: string; label: string; icon: LucideIcon; color: string; tabs: [QcTab, string][] }
+const QcDesk = lazy(() => import('./desk/QcDesk').then((x) => ({ default: x.QcDesk })))
 const AREAS: Area[] = [
   { k: 'home', label: 'میز کیفیت', icon: LayoutDashboard, color: '#22c55e', tabs: [['home', 'میز کیفیت']] },
   { k: 'weld', label: 'جوش و رادیوگرافی', icon: Flame, color: '#f43f5e', tabs: [['dash', 'داشبورد جوش'], ['joints', 'شناسنامهٔ سرجوش‌ها'], ['log', 'دفتر جوش'], ['search', 'جست‌وجوی عیوب'], ['welders', 'عملکرد جوشکاران'], ['repairs', 'تحلیل تعمیرات'], ['wps', 'WPS / PQR و اکیپ'], ['filmuse', 'مصرف فیلم'], ['criteria', 'معیارهای پذیرش API 1104'], ['train', 'آموزش موتور تشخیص'], ['assistant', 'کارنامهٔ دستیار'], ['scan', 'راهنمای اسکن فیلم']] },
@@ -136,6 +138,44 @@ export function WeldQcApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
     }
   }
 
+  const page = (
+    !projectId ? <p className="ps-hint">ابتدا از رادار پروژه یک پروژه را انتخاب کنید.</p>
+      : isWeld && missing ? <p className="ps-hint is-warn">جدول‌های جوش و رادیوگرافی هنوز در پایگاه داده ساخته نشده‌اند (supabase/weldqc/001_weldqc.sql).</p>
+      : (isWeld || tab === 'home' || tab === 'coating' || tab === 'capa' || tab === 'kpi') && st.loading ? <div className="wq-skel" aria-busy="true"><span /><span /><span /><p className="ps-loading"><Loader2 size={16} className="animate-spin" /> بارگذاری سرجوش‌ها و پرونده‌های کیفی…</p></div>
+      : (
+        <Suspense fallback={<div className="wq-skel"><span /><span /></div>}>
+          <div className="wq-page" key={weld ? `w:${weld.id}` : tab}>
+            {weld ? <JointFile weld={weld} onBack={() => setOpen(null)} /> : body()}
+          </div>
+        </Suspense>
+      )
+  )
+  const errors = <>
+    {st.error && !missing && isWeld && <p className="ps-err">{st.error}</p>}
+    {htErr && HT_TABS.has(tab) && tab !== 'home' && <p className="ps-err">{htErr}</p>}
+  </>
+  const flashes = <>
+    {htFlash && !st.flash && <div className="wq-flash is-ok" role="status"><CheckCircle2 size={16} aria-hidden />{htFlash}</div>}
+    {st.flash && <div className={`wq-flash is-${st.flash.tone}`} role="status">{st.flash.tone === 'ok' ? <CheckCircle2 size={16} aria-hidden /> : <XCircle size={16} aria-hidden />}{st.flash.text}</div>}
+  </>
+  const subs = area.tabs.length > 1 && !weld && (
+    <div className="qc-sub" role="tablist" aria-label={area.label}>
+      {area.tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} style={{ '--qc': area.color } as CSSProperties} onClick={() => go(k)}>{l}</button>)}
+    </div>
+  )
+  const desktop = useDesktop()
+  if (desktop) {
+    const inner = <div className="ps wq" dir="rtl">{subs}<main className="ps-main wq-main">{page}{errors}</main></div>
+    return (
+      <Suspense fallback={null}>
+        <QcDesk projectId={projectId} project={project?.officialName ?? ''} sections={areas.map((a) => ({ k: a.k, label: a.label, tab: a.tabs[0][0] }))} tab={area.tabs[0][0]} record={!!weld} go={go} onHome={() => go('home')}
+          ready={!st.loading && st.projectId === projectId && exLoaded} message={!projectId ? 'ابتدا از رادار پروژه یک پروژه را انتخاب کنید.' : null}
+          actions={<ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome onGuide={() => go('guide')} guideActive={tab === 'guide'} />} charts={inner}>{inner}</QcDesk>
+        {flashes}
+      </Suspense>
+    )
+  }
+
   return (
     <div className="ps wq" dir="rtl">
       <header className="ps-top">
@@ -150,27 +190,11 @@ export function WeldQcApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
           <button key={a.k} type="button" role="tab" aria-selected={area.k === a.k && !weld} className={`ps-tab ${area.k === a.k && !weld ? 'is-on' : ''}`} style={{ '--qc': a.color } as CSSProperties} onClick={() => go(a.tabs[0][0])}><a.icon size={15} aria-hidden />{a.label}</button>
         ))}
       </nav></NavScroller>
-      {area.tabs.length > 1 && !weld && (
-        <div className="qc-sub" role="tablist" aria-label={area.label}>
-          {area.tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} style={{ '--qc': area.color } as CSSProperties} onClick={() => go(k)}>{l}</button>)}
-        </div>
-      )}
+      {subs}
       <main className="ps-main wq-main">
-        {!projectId ? <p className="ps-hint">ابتدا از رادار پروژه یک پروژه را انتخاب کنید.</p>
-          : isWeld && missing ? <p className="ps-hint is-warn">جدول‌های جوش و رادیوگرافی هنوز در پایگاه داده ساخته نشده‌اند (supabase/weldqc/001_weldqc.sql).</p>
-          : (isWeld || tab === 'home' || tab === 'coating' || tab === 'capa' || tab === 'kpi') && st.loading ? <div className="wq-skel" aria-busy="true"><span /><span /><span /><p className="ps-loading"><Loader2 size={16} className="animate-spin" /> بارگذاری سرجوش‌ها و پرونده‌های کیفی…</p></div>
-          : (
-            <Suspense fallback={<div className="wq-skel"><span /><span /></div>}>
-              <div className="wq-page" key={weld ? `w:${weld.id}` : tab}>
-                {weld ? <JointFile weld={weld} onBack={() => setOpen(null)} /> : body()}
-              </div>
-            </Suspense>
-          )}
-        {st.error && !missing && isWeld && <p className="ps-err">{st.error}</p>}
-        {htErr && HT_TABS.has(tab) && tab !== 'home' && <p className="ps-err">{htErr}</p>}
+        {page}{errors}
       </main>
-      {htFlash && !st.flash && <div className="wq-flash is-ok" role="status"><CheckCircle2 size={16} aria-hidden />{htFlash}</div>}
-      {st.flash && <div className={`wq-flash is-${st.flash.tone}`} role="status">{st.flash.tone === 'ok' ? <CheckCircle2 size={16} aria-hidden /> : <XCircle size={16} aria-hidden />}{st.flash.text}</div>}
+      {flashes}
     </div>
   )
 }

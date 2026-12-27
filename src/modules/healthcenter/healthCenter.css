@@ -552,3 +552,5 @@
 @keyframes phc-signal { from { stroke-dashoffset: 66; } to { stroke-dashoffset: 0; } }
 @keyframes phc-ping { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
 @keyframes phc-rise { from { opacity: 0; transform: translateY(8px); } }
+
+:root[data-theme="light"] .phc-rx-table th { background: rgb(15 23 42 / .05); color: var(--ink-2); }

@@ -21,6 +21,8 @@ import { todayTehran } from '../../lib/today'
 import { useRemembered } from '../../lib/navMemory'
 import { IcDetailDesign, IcEngineering, type NavIcon } from '../../components/Auth/radar/industryIcons'
 import { NavScroller } from '../../components/common/NavScroller'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
+import { useModuleStore } from '../../store/useModuleStore'
 import { EngStreamCtx } from './lib/stream'
 import type { EngStream } from '../execution/epcTypes'
 import { setStream } from '../basicdesign/words'
@@ -47,6 +49,7 @@ const NAV: { id: Tab; label: string; icon: LucideIcon; color: string; only?: Eng
   { id: 'reports', label: 'گزارش‌های مهندسی', icon: Printer, color: '#22c55e' },
   { id: 'settings', label: 'تنظیمات', icon: Settings2, color: '#94a3b8' },
 ]
+const DesignDesk = lazy(() => import('./desk/DesignDesk').then((m) => ({ default: m.DesignDesk }))) as typeof import('./desk/DesignDesk').DesignDesk
 const EngPage = lazy(() => import('./pages/EngPage').then((m) => ({ default: m.EngPage })))
 
 /**
@@ -67,7 +70,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
   const contextProjectId = useProjectContextStore((s) => s.projectId)
   const operatorOnly = useBdStore((s) => s.operatorOnly && s.stream === 'basic') && stream === 'basic' // the operator's own person has no part in the consultant's money
   const nav = NAV.filter((x) => (!x.only || x.only === stream) && !(operatorOnly && (x.id === 'contract' || x.id === 'statements')))
-  const [tab, setTab] = useRemembered<Tab>('tab', 'dash', (v) => typeof v === 'string' && nav.some((x) => x.id === v), 'tab')
+  const [tab, setTab] = useRemembered<Tab>('tab', () => { const t = useModuleStore.getState().takeEntryTab(); return nav.some((x) => x.id === t) ? (t as Tab) : 'dash' }, (v) => typeof v === 'string' && nav.some((x) => x.id === v), 'tab')
   const [projectId, setProjectId] = useRemembered<string | null>('projectId', null, (v) => v === null || typeof v === 'string', 'p')
   const [locked, setLocked] = useState(false)
 
@@ -95,6 +98,21 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
     const { rule, lim } = ruleOf(exSettings), rows = workRows(officialDocs(docs), todayTehran(), dayCounter(rule), lim, () => null)
     return forLens(rows, lens).length + docs.filter((d) => needsAfd(d) && (lens === 'manager' || lens === (afdTurn(d) === 'reviewer' ? 'consultant' : 'contractor'))).length
   }, [exRoles, uid, engDocs, projectId, isAdmin, stream, exSettings])
+
+  const name = projects.find((p) => p.id === projectId)?.officialName ?? ''
+  const page = (sub: Tab) => projectId && <ErrorBoundary area={look.area}><Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}><EngStreamCtx.Provider value={stream}><EngPage projectId={projectId} sub={sub} onGo={(t) => setTab(t as Tab)} /></EngStreamCtx.Provider></Suspense></ErrorBoundary>
+  const desktop = useDesktop()
+  if (desktop) {
+    const inner = <div className="im-root fn-root mt-root ex-root" dir="rtl" style={{ ['--im-accent' as string]: look.accent }}><div className="im-page" key={`${tab}:${projectId}`}>{!loading && page(tab)}</div></div>
+    return (
+      <Suspense fallback={null}>
+        <DesignDesk stream={stream} projectId={projectId ?? ''} project={name} icon={look.icon as LucideIcon} title={look.title} nav={nav.map((n) => ({ id: n.id, label: n.id === 'dash' ? look.dash : say(stream, n.label) }))} tab={tab} my={myCount} go={setTab}
+          picker={!locked && projects.length > 0 ? <select className="sup-select" value={projectId ?? ''} onChange={(e) => setProjectId(e.target.value || null)} aria-label="پروژه">{projects.map((p) => <option key={p.id} value={p.id}>{p.officialName}</option>)}</select> : undefined}
+          wait={loading} message={!loading && !projectId ? (projects.length === 0 ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'یک پروژه را از بالای صفحه انتخاب کنید.') : null}
+          actions={<ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} hideModuleHome />} charts={inner}>{inner}</DesignDesk>
+      </Suspense>
+    )
+  }
 
   return (
     <div className="im-root fn-root mt-root ex-root" dir="rtl" style={{ ['--im-accent' as string]: look.accent }}>
@@ -131,7 +149,7 @@ export function EngineeringApp({ onExitToHub, onBackToRadar, stream = 'detail' }
           <div className="im-page"><div className="im-card im-empty">{projects.length === 0 ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'یک پروژه را از بالای صفحه انتخاب کنید.'}</div></div>
         ) : (
           <div className="im-page" key={`${tab}:${projectId}`}>
-            <ErrorBoundary area={look.area}><Suspense fallback={<div className="im-skeleton" style={{ height: 240 }} />}><EngStreamCtx.Provider value={stream}><EngPage projectId={projectId} sub={tab} onGo={(t) => setTab(t as Tab)} /></EngStreamCtx.Provider></Suspense></ErrorBoundary>
+            {page(tab)}
           </div>
         )}
       </main>
