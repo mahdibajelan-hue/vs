@@ -1,3 +1,4 @@
+import { todayTehran } from '../../../lib/today'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { ArrowLeft, Award, CalendarCheck2, CircleCheckBig, Flame, Layers, Medal, Printer, Search, ShieldAlert, Sparkles, User } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -62,7 +63,7 @@ function WelderCard({ s, onOpen }: { s: WelderStat; onOpen: (id: string) => void
   const st = useWqStore(); const q = useQc()
   const w = st.welders.find((x) => x.key === s.key)
   const quals = w ? st.quals.filter((x) => x.welderId === w.id && x.status !== 'revoked') : []
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayTehran()
   const valid = quals.filter((x) => (!x.expiryDate || x.expiryDate >= today) && (!x.issueDate || x.issueDate <= today))
   const main = valid[0] ?? quals[0]
   const [photo, setPhoto] = useState('')

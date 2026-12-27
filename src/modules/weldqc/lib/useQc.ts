@@ -6,6 +6,7 @@ import { thicknessMm } from './rules'
 import { allWelders, PASSES, type CrewRow } from './crew'
 import { jointHealth, smoothed, welderScore, type Health } from './health'
 import { CODE_TYPE, codeOfType, type Api1104Criteria, type Code } from './api1104'
+import { todayTehran } from '../../../lib/today'
 import { isoToJalali, JALALI_MONTHS } from '../../../lib/jalali'
 import type { Evaluation, Joint, QcWeld, Coating } from '../repo'
 
@@ -106,7 +107,7 @@ export function useQc() {
       const w = welderByKey.get(key); if (!w) return 'none'
       const qs = st.quals.filter((q) => q.welderId === w.id && q.status !== 'revoked')
       if (!qs.length) return 'none'
-      const d = date || new Date().toISOString().slice(0, 10)
+      const d = date || todayTehran()
       return qs.some((q) => (!q.issueDate || q.issueDate <= d) && (!q.expiryDate || q.expiryDate >= d)) ? 'valid' : 'expired'
     }
 

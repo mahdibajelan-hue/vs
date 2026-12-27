@@ -52,7 +52,7 @@ const site = {
   payments: [{ date: '2026-10-15', amount: 50, contract: '' }],
 }
 const A = facts('a', 'پروژه الف')
-const r = computeHealth({ today, facts: A, site, extra: { punchA: 2, htFailed: 0 } })
+const r = computeHealth({ today, facts: A, site, extra: { punchA: 2, htFailed: 0, firstRt: { tested: 100, failed: 5, pct: 5 } } })
 const I = r.indicators
 assert.equal(I.gap.value, -12)
 assert.equal(I.spi.value, 0.8)
@@ -94,7 +94,7 @@ assert.ok(bare.coverage < r.coverage)
 
 /* weights are configurable and the history drives the trend and the drivers */
 const s2 = mergeSettings({ weights: { schedule: 100, finance: 0, execution: 0, quality: 0, supply: 0, risk: 0 }, blockedCap: 100 })
-const r2 = computeHealth({ today, facts: A, site, extra: { punchA: 2, htFailed: 0 } }, s2, r)
+const r2 = computeHealth({ today, facts: A, site, extra: { punchA: 2, htFailed: 0, firstRt: { tested: 100, failed: 5, pct: 5 } } }, s2, r)
 assert.equal(r2.rawIndex, r2.domains.find((d) => d.key === 'schedule').score)
 assert.equal(r2.prevIndex, r.index)
 assert.equal(r2.indicators.gap.prev, -12)

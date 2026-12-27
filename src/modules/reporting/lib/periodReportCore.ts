@@ -12,6 +12,8 @@
  * Pure: the loader gathers the input; nothing here reads a store or the network.
  */
 import { isActiveRisk } from '../../risk/lib/riskScore'
+import { docOverdue } from '../../execution/lib/docDue'
+import type { EngStream } from '../../execution/epcTypes'
 import { isoToJalali, jalaliMonthLength, jalaliToIso, JALALI_MONTHS } from '../../../lib/jalali'
 import { jd, deviations, earlyWarnings, summarise, DISCIPLINE_FA, type ProjectFacts } from './analyticsCore'
 
@@ -32,7 +34,7 @@ export interface SiteInput {
   resources: { date: string; kind: 'man' | 'equip'; name: string; section: string; total: number; active: number; idle: number; stopped: number; repair: number }[]
   stoppages: { date: string; category: string; hours: number; responsibility: string; critical: boolean; description: string }[]
   qc: { createdAt: string; closedAt: string | null; severity: string; status: string; kind: string; note: string }[]
-  docs: { docNo: string; title: string; discipline: string; status: string; plannedPrepared: string | null; actualPrepared: string | null; plannedApproved: string | null; actualApproved: string | null; critical: boolean }[] | null
+  docs: { docNo: string; title: string; discipline: string; status: string; plannedPrepared: string | null; actualPrepared: string | null; plannedApproved: string | null; actualApproved: string | null; critical: boolean; stream?: EngStream }[] | null
   materials: { date: string; kind: string; kindLabel: string; qty: number; material: string; unit: string; status: string }[] | null
   receipts: { date: string; number: string; location: string }[] | null
   shipments: { number: string; date: string | null; eta: string | null; ata: string | null; status: string; origin: string }[] | null
@@ -326,7 +328,8 @@ export function buildSiteReport(kind: PeriodKind, date: string, inp: SiteInput, 
     const d = inp.docs
     const prep = d.filter((x) => inP(x.actualPrepared, from, to)), appr = d.filter((x) => inP(x.actualApproved, from, to))
     const planned = d.filter((x) => inP(x.plannedApproved, from, to))
-    const overdue = d.filter((x) => x.plannedApproved && x.plannedApproved.slice(0, 10) <= to && (!x.actualApproved || x.actualApproved.slice(0, 10) > to))
+    const at = to < today ? to : today // a period still running is judged by today
+    const lateOf = new Map(d.map((x) => [x, docOverdue(x, at, today)] as const)), overdue = d.filter((x) => (lateOf.get(x) ?? 0) > 0)
     const approvedAll = d.filter((x) => x.actualApproved && x.actualApproved.slice(0, 10) <= to).length
     const pct = (approvedAll / d.length) * 100
     tiles.push({
@@ -334,10 +337,10 @@ export function buildSiteReport(kind: PeriodKind, date: string, inp: SiteInput, 
       headline: { label: 'مدرک تأییدشده در دوره', value: fa(appr.length), sub: `${fa(planned.length)} مدرک برای این دوره برنامه‌ریزی شده بود` },
       stats: [{ label: 'تهیه‌شده در دوره', value: fa(prep.length) }, { label: 'معوق تا پایان دوره', value: fa(overdue.length), tone: overdue.length ? 'bad' : 'good' }, { label: 'تأییدشده از کل', value: `${fa(pct, 1)}٪` }],
       chart: { kind: 'gauge', value: pct, min: 0, max: 100, bands: [{ to: 50, color: C.rose }, { to: 80, color: C.amber }, { to: 100, color: C.green }], display: `${fa(pct, 1)}٪`, label: `${fa(approvedAll)} از ${fa(d.length)} مدرک` },
-      note: overdue.length ? `${fa(overdue.length)} مدرک از موعد تأیید گذشته${overdue.some((x) => x.critical) ? `، از جمله ${fa(overdue.filter((x) => x.critical).length)} مدرک بحرانی` : ''}.` : 'مدرک معوقی نیست.',
+      note: overdue.length ? `${fa(overdue.length)} مدرک از موعد تهیه یا تأیید گذشته${overdue.some((x) => x.critical) ? `، از جمله ${fa(overdue.filter((x) => x.critical).length)} مدرک بحرانی` : ''}.` : 'مدرک معوقی نیست.',
       detail: [
         ...(appr.length || prep.length ? [{ title: 'مدارک تهیه یا تأییدشده در دوره', head: ['شماره', 'عنوان', 'رشته', 'تهیه', 'تأیید'], rows: [...new Set([...prep, ...appr])].map((x) => [x.docNo, x.title, x.discipline || '—', jd(x.actualPrepared), jd(x.actualApproved)]) }] : []),
-        ...(overdue.length ? [{ title: 'مدارک معوق', head: ['شماره', 'عنوان', 'رشته', 'موعد تأیید', 'تأخیر (روز)', 'بحرانی'], rows: [...overdue].sort((a, b) => (a.plannedApproved ?? '').localeCompare(b.plannedApproved ?? '')).map((x) => [x.docNo, x.title, x.discipline || '—', jd(x.plannedApproved), fa(span(x.plannedApproved as string, to) - 1), x.critical ? 'بله' : '—']), tones: overdue.map((x) => (x.critical ? 'bad' : 'warn') as Tone) }] : []),
+        ...(overdue.length ? [{ title: 'مدارک معوق', head: ['شماره', 'عنوان', 'رشته', 'موعد', 'تأخیر (روز)', 'بحرانی'], rows: [...overdue].sort((a, b) => (lateOf.get(b) ?? 0) - (lateOf.get(a) ?? 0)).map((x) => [x.docNo, x.title, x.discipline || '—', jd(new Date(Date.parse(`${at}T00:00:00Z`) - (lateOf.get(x) ?? 0) * 86400000).toISOString().slice(0, 10)), fa(lateOf.get(x) ?? 0), x.critical ? 'بله' : '—']), tones: [...overdue].sort((a, b) => (lateOf.get(b) ?? 0) - (lateOf.get(a) ?? 0)).map((x) => (x.critical ? 'bad' : 'warn') as Tone) }] : []),
       ],
       empty: null,
     })

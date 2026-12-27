@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { addDays, daysBetween, jalaliText } from '../../execution/lib/periods'
 import { engProgress, forecastEngCurve } from '../../execution/lib/engine/engineering'
+import { docDue, docOverdue } from '../../execution/lib/docDue'
 import { blockers } from '../../execution/lib/engine/packages'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { EngCurve, CURVE_COLORS, ENG_FC_CSS } from '../components/EngCurve'
@@ -43,7 +44,7 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
   const sparkA = curve.filter((c) => c.date <= today).map((c) => c.actual * 100)
   const courts = courtCounts(live)
   const totalW = live.reduce((s, x) => s + x.weight, 0) || 1
-  const overdue = (r: (typeof live)[number]) => { const c = courtOf(r.status); const due = c === 'contractor' ? r.plannedPrepared : r.plannedApproved; return c !== 'done' && due && due < today ? daysBetween(due, today) : 0 }
+  const overdue = (r: (typeof live)[number]) => docOverdue(r, today)
   const overdueRows = live.map((r) => ({ r, days: overdue(r) })).filter((x) => x.days > 0)
   const byCourtOverdue = (c: ReturnType<typeof courtOf>) => overdueRows.filter((x) => courtOf(x.r.status) === c).length
   const buckets = [['۱ تا ۷ روز', 1, 7], ['۸ تا ۱۴ روز', 8, 14], ['۱۵ تا ۳۰ روز', 15, 30], ['بیش از ۳۰ روز', 31, 9999]] as const
@@ -95,7 +96,7 @@ export function EngDash({ m, projectId }: { m: EpcModel; projectId: string }) {
     { key: 'c', label: 'رشته', render: ({ r }) => <>{r.discipline}{r.category ? <span className="sub">{r.category}</span> : null}</> },
     { key: 'o', label: 'توپ دست', render: ({ r }) => <span style={{ color: COURT_COLOR[courtOf(r.status)], fontWeight: 700 }}>{w(COURT_LABEL_FA[courtOf(r.status)])}</span> },
     { key: 's', label: 'وضعیت', render: ({ r }) => ENG_STATUS_LABEL_FA[r.status] },
-    { key: 'p', label: 'موعد', render: ({ r }) => d(courtOf(r.status) === 'contractor' ? r.plannedPrepared : r.plannedApproved) },
+    { key: 'p', label: 'موعد', render: ({ r }) => d(docDue(r)) },
     { key: 'x', label: 'تأخیر', num: true, sort: (x) => x.days, render: (x) => <b className="ex-bad">{fa(x.days)} روز</b> },
   ]
   const top = overdueRows.filter((x) => lens === 'manager' || lens === 'employer' || courtOf(x.r.status) === lens).sort((a, b) => Number(blocking.has(b.r.id)) - Number(blocking.has(a.r.id)) || b.days - a.days).slice(0, 12)

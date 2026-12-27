@@ -51,7 +51,7 @@ export interface EngCycleRow { id: string; seq: number; rev: string; purpose: En
 /** a submission earns credit only when it was received (sent without a transmittal: always) */
 export const isReceived = (c: Pick<EngCycleRow, 'transmittalId' | 'receivedOn'>) => !c.transmittalId || !!c.receivedOn
 /** basic design as the approved list has it: approved weights, and a document stays in until a new revision of the list drops it. Before the first approval: the register as it is. */
-export function officialDocs(rows: EngDocRow[]): EngDocRow[] {
+export function officialDocs<T extends Pick<EngDocRow, 'stream' | 'projectId' | 'listWeight' | 'weight' | 'status'>>(rows: T[]): T[] {
   const listed = new Set(rows.filter((d) => d.listWeight != null).map((d) => `${d.stream}:${d.projectId}`))
   if (!listed.size) return rows
   return rows.flatMap((d) => (!listed.has(`${d.stream}:${d.projectId}`) ? [d] : d.listWeight == null ? [] : d.weight === d.listWeight && d.status !== 'superseded' ? [d] : [{ ...d, weight: d.listWeight, status: d.status === 'superseded' ? 'in_preparation' as const : d.status }]))

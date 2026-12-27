@@ -7,6 +7,9 @@ import { supabase } from '../../../lib/supabaseClient'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { factsOf } from '../../reporting/store/useAnalyticsStore'
 import { loadSiteInput } from '../../reporting/lib/periodReportLoader'
+import { allPages } from '../../../lib/pages'
+import { todayTehran } from '../../../lib/today'
+import { loadFirstRt } from '../../weldqc/lib/firstRt'
 import { computeHealth, mergeSettings, type DomainScore, type HealthResult, type HealthSettings, type Indicator, type CapHit } from './healthCore'
 
 export interface Snapshot {
@@ -18,11 +21,6 @@ export interface Snapshot {
   domains: DomainScore[]
   indicators: Record<string, Pick<Indicator, 'value' | 'score' | 'status'>>
   caps: CapHit[]
-}
-
-const todayIso = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export async function loadSettings(projectId: string | null): Promise<{ settings: HealthSettings; global: Partial<HealthSettings> | null; project: Partial<HealthSettings> | null }> {
@@ -43,8 +41,8 @@ export async function saveSettings(projectId: string | null, config: Partial<Hea
 
 export async function loadHistory(projectId: string): Promise<Snapshot[]> {
   const { data } = await supabase.from('ph_snapshots').select('snap_date, health_index, raw_index, status, coverage, domains, indicators, caps')
-    .eq('master_project_id', projectId).order('snap_date', { ascending: true }).limit(400)
-  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    .eq('master_project_id', projectId).order('snap_date', { ascending: false }).limit(400) // the newest 400 days, given oldest first
+  return ((data ?? []) as Record<string, unknown>[]).reverse().map((r) => ({
     date: String(r.snap_date), index: Number(r.health_index), rawIndex: r.raw_index == null ? null : Number(r.raw_index), status: String(r.status),
     coverage: r.coverage == null ? null : Number(r.coverage), domains: (r.domains as DomainScore[]) ?? [], indicators: (r.indicators as Snapshot['indicators']) ?? {}, caps: (r.caps as CapHit[]) ?? [],
   }))
@@ -53,10 +51,10 @@ export async function loadHistory(projectId: string): Promise<Snapshot[]> {
 /** the latest snapshot of every project the user can read — the «projects by health» list */
 export async function loadLatestSnapshots(): Promise<Map<string, Snapshot>> {
   const since = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10)
-  const { data } = await supabase.from('ph_snapshots').select('master_project_id, snap_date, health_index, raw_index, status, coverage, domains, caps')
-    .gte('snap_date', since).order('snap_date', { ascending: false }).limit(2000)
+  const data = await allPages((a, b) => supabase.from('ph_snapshots').select('master_project_id, snap_date, health_index, raw_index, status, coverage, domains, caps')
+    .gte('snap_date', since).order('snap_date', { ascending: false }).order('master_project_id').range(a, b)).catch(() => [])
   const out = new Map<string, Snapshot>()
-  for (const r of (data ?? []) as Record<string, unknown>[]) {
+  for (const r of data) {
     const id = String(r.master_project_id)
     if (out.has(id)) continue
     out.set(id, { date: String(r.snap_date), index: Number(r.health_index), rawIndex: r.raw_index == null ? null : Number(r.raw_index), status: String(r.status), coverage: r.coverage == null ? null : Number(r.coverage), domains: (r.domains as DomainScore[]) ?? [], indicators: {}, caps: (r.caps as CapHit[]) ?? [] })
@@ -84,11 +82,13 @@ export async function computeProjectHealth(projectId: string, settings: HealthSe
   const p = useMasterDataStore.getState().projects.find((x) => x.id === projectId)
   if (!p) throw new Error('پروژه در دادهٔ پایه یافت نشد یا به آن دسترسی ندارید.')
   const facts = await factsOf(p)
-  const [site, extra] = await Promise.all([loadSiteInput(p.id, p.officialName, facts).catch(() => null), extraCounts(p.id)])
-  const today = todayIso()
+  const [site, extra, firstRt] = await Promise.all([loadSiteInput(p.id, p.officialName, facts).catch(() => null), extraCounts(p.id), loadFirstRt(p.id).catch(() => null)])
+  const today = todayTehran()
   const prev = [...history].reverse().find((h) => h.date < today) ?? null
-  const result = computeHealth({ today, facts, site, extra }, settings, asPrevious(prev))
-  if (store) await saveSnapshot(result)
+  const result = computeHealth({ today, facts, site, extra: { ...extra, firstRt } }, settings, asPrevious(prev))
+  // an answer that did not arrive is no measurement; the day's snapshot stays as it was (the database also refuses one
+  // from a person who does not see every module the index reads)
+  if (store && site) await saveSnapshot(result)
   return result
 }
 

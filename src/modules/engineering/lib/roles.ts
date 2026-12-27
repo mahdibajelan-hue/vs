@@ -1,6 +1,7 @@
 import { needsAfd, type EngDocRow, type EngStatus, type EngStream } from '../../execution/epcTypes'
 import type { ExRole } from '../../execution/types'
 import { jalaliText } from '../../execution/lib/periods'
+import { courtOf, docDue } from '../../execution/lib/docDue'
 
 /** Who the document is waiting for — the party that must act next. Documents circulate only between the contractor and the supervision consultant: the ball is never with the employer (who may only comment). */
 export type Court = 'contractor' | 'consultant' | 'done'
@@ -16,13 +17,7 @@ export const say = (stream: EngStream, t: string): string => (stream !== 'basic'
 const BASIC_LENS_FA: Record<EngLens, string> = { contractor: 'مشاور طراح', consultant: 'کارفرما', employer: 'مشاهده‌گر', manager: 'مدیر پروژه' }
 export const lensLabel = (stream: EngStream, l: EngLens) => (stream === 'basic' ? BASIC_LENS_FA : LENS_LABEL_FA)[l]
 
-/** not started, in preparation, returned (Commented / Rejected) and Approved as Noted (the final revision is due) are
- *  the contractor's; a submission waiting for review is the consultant's */
-export function courtOf(status: EngStatus): Court {
-  if (status === 'required' || status === 'in_preparation' || status === 'restricted') return 'contractor'
-  if (status === 'issued' || status === 'pending_approval') return 'consultant'
-  return 'done'
-}
+export { courtOf }
 
 /** The person's lens on the module, from their execution-project roles (strongest first). */
 export function lensOf(roles: ExRole[], stream: EngStream = 'detail'): EngLens {
@@ -70,7 +65,7 @@ export function buildEngTasks(docs: EngDocRow[], lens: EngLens, today: string, b
     if (court === 'done') continue
     const mine = lens === 'manager' ? true : court === lens
     if (!mine) continue
-    const due = court === 'contractor' ? d.plannedPrepared : d.plannedApproved
+    const due = docDue(d)
     const overdue = due && due < today ? diff(today, due) : 0
     const kind: TaskKind = lens === 'manager' ? 'escalate' : court === 'contractor' ? (d.status === 'restricted' ? 'lift' : 'prepare') : 'review'
     if (lens === 'manager' && !overdue && !d.critical && !blockedDocIds.has(d.id)) continue

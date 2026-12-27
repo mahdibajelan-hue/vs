@@ -1,4 +1,4 @@
-import type { ChainState } from '../../execution/lib/weldChain'
+import { buildChain, type ChainState, type RtRow } from '../../execution/lib/weldChain'
 import type { DefectType, Pass, Verdict } from './rules'
 
 /**
@@ -157,4 +157,21 @@ export function defectShares(a: { radiographed: number; defects: { weldId: strin
   const xs = a.defects.filter((d) => d.code && (!a.rejectedOnly || d.rejected)), by = new Map<string, { welds: Set<string>; n: number }>()
   for (const d of xs) { const x = by.get(d.code) ?? { welds: new Set<string>(), n: 0 }; x.n++; x.welds.add(d.weldId); by.set(d.code, x) }
   return [...by].map(([code, x]) => ({ code, welds: x.welds.size, weldPct: pct(x.welds.size, a.radiographed), count: x.n, countPct: pct(x.n, xs.length) })).sort((x, y) => y.count - x.count || x.code.localeCompare(y.code))
+}
+
+export interface FirstRt { tested: number; failed: number; pct: number | null }
+
+/** pure part: chains per weld → how many first radiographies there were and how many failed */
+export function firstRtOf(rows: { weldId: string; formKey: string; row: RtRow }[], evals: { weldId: string; round: number; overall: Verdict; at: string; signed: boolean }[]): FirstRt {
+  const by = new Map<string, { rt: RtRow[]; repairs: RtRow[] }>()
+  const of = (id: string) => { let x = by.get(id); if (!x) { x = { rt: [], repairs: [] }; by.set(id, x) } return x }
+  for (const r of rows) of(r.weldId)[r.formKey === 'rt_report' ? 'rt' : 'repairs'].push(r.row)
+  const ev = new Map<string, typeof evals>()
+  for (const e of latestByRound(evals).values()) { of(e.weldId); ev.set(e.weldId, [...(ev.get(e.weldId) ?? []), e]) }
+  let tested = 0, failed = 0
+  for (const [id, x] of by) {
+    const first = buildChain({ ...x, filmRounds: (ev.get(id) ?? []).map((e) => ({ round: e.round, verdict: e.overall, at: e.at, signed: e.signed })) }).rounds.find((r) => r.round === 0)
+    if (first) { tested++; if (first.verdict !== 'accept') failed++ }
+  }
+  return { tested, failed, pct: tested ? (failed / tested) * 100 : null }
 }

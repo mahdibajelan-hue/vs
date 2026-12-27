@@ -13,6 +13,7 @@
  * Pure: the loader gathers the input; nothing here reads a store or the network.
  */
 import { earlyWarnings, rootCauses, suggestions, type ProjectFacts } from '../../reporting/lib/analyticsCore'
+import { docOverdue } from '../../execution/lib/docDue'
 import type { SiteInput } from '../../reporting/lib/periodReportCore'
 
 export type DomainKey = 'schedule' | 'finance' | 'execution' | 'quality' | 'supply' | 'risk'
@@ -51,7 +52,7 @@ export const INDICATORS: IndicatorDef[] = [
   { id: 'gap', label: 'فاصلهٔ پیشرفت از برنامه', group: 'core', domain: 'schedule', unit: 'واحد درصد', source: 'موتور شاخص پروژه (چرخهٔ عمر)', fields: 'lifecycle.actual، lifecycle.planned', formula: 'پیشرفت واقعی − پیشرفت برنامه‌ای کل چرخهٔ عمر', frequency: 'با هر ثبت پیشرفت', capAt: -20, cap: 50, digits: 1 },
   { id: 'spi', label: 'شاخص عملکرد زمانی (SPI)', group: 'core', domain: 'schedule', unit: 'نسبت', source: 'موتور شاخص پروژه (EVM دامنهٔ EPC)', fields: 'evm.spi', formula: 'ارزش کسب‌شده ÷ ارزش برنامه‌ای', frequency: 'ماهانه (منحنی EPC)', capAt: 0.8, cap: 59, digits: 2 },
   { id: 'velocity', label: 'سرعت پیشرفت', medical: 'ضربان قلب', group: 'vital', domain: 'schedule', unit: 'نسبت به برنامه', source: 'منحنی پیشرفت EPC', fields: 'curve[].earned، curve[].planned', formula: 'افزایش پیشرفت کسب‌شده ÷ افزایش برنامه‌ای در آخرین بازهٔ دست‌کم ۲۸ روزه', frequency: 'ماهانه', digits: 2 },
-  { id: 'doc_overdue', label: 'مدارک مهندسی معوق', group: 'core', domain: 'schedule', unit: 'مدرک', source: 'مدارک مهندسی (اجرا)', fields: 'ex_eng_docs.planned_approved، actual_approved', formula: 'تعداد مدارکی که موعد تأییدشان گذشته و تأیید نشده‌اند', frequency: 'روزانه' },
+  { id: 'doc_overdue', label: 'مدارک مهندسی معوق', group: 'core', domain: 'schedule', unit: 'مدرک', source: 'مدارک مهندسی (اجرا)', fields: 'ex_eng_docs.status، planned_prepared، planned_approved', formula: 'مدارک فهرست مصوب طراحی پایه و تفصیلی که موعد تهیه (نزد تهیه‌کننده) یا موعد تأیید (نزد بررسی‌کننده) آن‌ها گذشته است؛ همان تعریف داشبورد مهندسی', frequency: 'روزانه' },
   // finance
   { id: 'cpi', label: 'شاخص عملکرد هزینه (CPI)', medical: 'فشار خون', group: 'vital', domain: 'finance', unit: 'نسبت', source: 'موتور شاخص پروژه (EVM) + مالی', fields: 'evm.cpi', formula: 'ارزش کسب‌شده ÷ هزینهٔ تأییدشده', frequency: 'با هر صورت‌وضعیت', capAt: 0.8, cap: 59, digits: 2 },
   { id: 'vac_pct', label: 'کفایت پشتیبانی مالی', medical: 'Albumin', group: 'lab', domain: 'finance', unit: 'درصد بودجه', source: 'موتور شاخص پروژه (EVM)', fields: 'evm.vac، evm.bac', formula: 'انحراف در پایان ÷ بودجه × ۱۰۰ (منفی = کسری)', frequency: 'ماهانه', digits: 1 },
@@ -67,10 +68,10 @@ export const INDICATORS: IndicatorDef[] = [
   { id: 'activity_rate', label: 'نرخ فعالیت جبهه‌های اجرایی', medical: 'تنفس', group: 'vital', domain: 'execution', unit: 'گزارش فنی در روز', source: 'گزارش‌های فنی اجرا', fields: 'ex_reports (فرم‌های فنی ارسال‌شده)', formula: 'گزارش فنی ارسال‌شده در روز، ۷ روز اخیر؛ امتیاز نسبت به میانگین ۳۰ روز پیش از آن', frequency: 'روزانه', digits: 1 },
   { id: 'report_compliance', label: 'انضباط گزارش‌دهی', group: 'core', domain: 'execution', unit: 'درصد روزها', source: 'گزارش‌های اجرا', fields: 'ex_reports.report_date، status', formula: 'روزهای دارای گزارش ارسال‌شده ÷ ۱۴ روز اخیر × ۱۰۰', frequency: 'روزانه' },
   // quality
-  { id: 'ncr_open', label: 'یافته‌های کیفی (NCR) باز', medical: 'WBC', group: 'lab', domain: 'quality', unit: 'مورد', source: 'کیفیت اجرا (یافته‌های QC)', fields: 'ex_qc_findings.status، severity', formula: 'تعداد یافته‌های باز (یافتهٔ شدید سه برابر)', frequency: 'روزانه', capAt: 9, cap: 69 },
-  { id: 'ncr_closure', label: 'نرخ بستن یافته‌های کیفی', group: 'core', domain: 'quality', unit: 'درصد', source: 'کیفیت اجرا (یافته‌های QC)', fields: 'created_at، closed_at', formula: 'یافته‌های بسته‌شده ÷ یافته‌های ثبت‌شده در ۹۰ روز اخیر × ۱۰۰', frequency: 'روزانه' },
-  { id: 'weld_repair', label: 'نرخ تعمیر جوش', group: 'core', domain: 'quality', unit: 'درصد', source: 'گزارش‌های رادیوگرافی', fields: 'فرم rt_report', formula: 'سرجوش نیازمند تعمیر ÷ سرجوش رادیوگرافی‌شده در ۳۰ روز اخیر × ۱۰۰', frequency: 'روزانه', digits: 1 },
-  { id: 'punch_a', label: 'پانچ A باز (PSSR)', group: 'core', domain: 'quality', unit: 'مورد', source: 'آمادگی راه‌اندازی', fields: 'pssr_punches.category، status', formula: 'تعداد پانچ‌های A باز', frequency: 'روزانه' },
+  { id: 'ncr_open', label: 'عدم انطباق باز', medical: 'WBC', group: 'lab', domain: 'quality', unit: 'مورد', source: 'کنترل کیفیت (NCR و یافته‌ها)', fields: 'ex_ncr.status، ex_qc_findings.status، severity', formula: 'NCRهای باز + یافته‌های باز بدون NCR (مورد شدید سه برابر)', frequency: 'روزانه', capAt: 9, cap: 69 },
+  { id: 'ncr_closure', label: 'نرخ بستن عدم انطباق‌ها', group: 'core', domain: 'quality', unit: 'درصد', source: 'کنترل کیفیت (NCR و یافته‌ها)', fields: 'created_at، closed_at', formula: 'موارد بسته‌شده ÷ موارد ثبت‌شده در ۹۰ روز اخیر × ۱۰۰', frequency: 'روزانه' },
+  { id: 'weld_repair', label: 'نرخ تعمیر جوش', group: 'core', domain: 'quality', unit: 'درصد', source: 'کنترل کیفیت (زنجیرهٔ رادیوگرافی)', fields: 'wq_evaluations، فرم rt_report', formula: 'سرجوش‌هایی که در نخستین رادیوگرافی پذیرفته نشده‌اند ÷ سرجوش‌های رادیوگرافی‌شدهٔ پروژه × ۱۰۰؛ همان تعریف داشبورد جوش', frequency: 'روزانه', digits: 1 },
+  { id: 'punch_a', label: 'پانچ A باز (PSSR)', group: 'core', domain: 'quality', unit: 'مورد', source: 'آمادگی راه‌اندازی', fields: 'pssr_punches.category، status', formula: 'تعداد پانچ‌های A که رفعشان تأیید نشده است', frequency: 'روزانه' },
   { id: 'ht_failed', label: 'آزمون فشار ناموفق', group: 'core', domain: 'quality', unit: 'مورد', source: 'آزمایش‌ها (هیدروتست)', fields: 'ht_sections.failed، ht_packs.failed', formula: 'تعداد مقطع یا پکیج با آزمون ناموفق و پذیرفته‌نشده', frequency: 'روزانه' },
   // supply
   { id: 'proc_gap', label: 'فاصلهٔ پیشرفت تأمین کالا', group: 'core', domain: 'supply', unit: 'واحد درصد', source: 'ماژول تأمین کالا', fields: 'پیشرفت واقعی و برنامه‌ای تأمین', formula: 'پیشرفت واقعی − برنامه‌ای رشتهٔ تأمین', frequency: 'با هر ثبت پیشرفت', digits: 1 },
@@ -188,7 +189,7 @@ export interface HealthInput {
   facts: ProjectFacts
   site: SiteInput | null
   /** open PSSR punch A and failed hydrotests — null when the module has no record for the project */
-  extra: { punchA: number | null; htFailed: number | null }
+  extra: { punchA: number | null; htFailed: number | null; /** welds by their first radiography, as the quality module counts them */ firstRt?: { tested: number; failed: number; pct: number | null } | null }
 }
 
 /* ── helpers ───────────────────────────────────────────────────────── */
@@ -239,8 +240,8 @@ export function computeHealth(inp: HealthInput, settings: HealthSettings = DEFAU
     if (base) { const dp = last.planned - base.planned; velocity = dp > 0.05 ? ((last.earned as number) - (base.earned as number)) / dp : null }
   }
   set('velocity', velocity, { series: ecg.slice(-12) })
-  const docs = site?.docs ?? null
-  set('doc_overdue', docs ? docs.filter((d) => d.plannedApproved && d.plannedApproved <= today && (!d.actualApproved || d.actualApproved > today)).length : null)
+  const lateDocs = site?.docs?.filter((d) => docOverdue(d, today) > 0) ?? null
+  set('doc_overdue', lateDocs ? lateDocs.length : null, { note: lateDocs?.some((d) => d.stream === 'basic') ? `${n(lateDocs.filter((d) => d.stream !== 'basic').length)} طراحی تفصیلی، ${n(lateDocs.filter((d) => d.stream === 'basic').length)} طراحی پایه` : '' })
 
   // finance
   set('cpi', m?.evm?.cpi ?? null)
@@ -294,15 +295,13 @@ export function computeHealth(inp: HealthInput, settings: HealthSettings = DEFAU
   const qc = site?.qc ?? null
   if (qc && qc.length) {
     const open = qc.filter((q) => !q.closedAt || q.closedAt.slice(0, 10) > today)
-    set('ncr_open', sum(open.map((q) => (q.severity === 'high' ? 3 : 1))), { note: `${n(open.length)} یافتهٔ باز، ${n(open.filter((q) => q.severity === 'high').length)} شدید` })
+    set('ncr_open', sum(open.map((q) => (q.severity === 'high' ? 3 : 1))), { note: `${n(open.length)} مورد باز، ${n(open.filter((q) => q.severity === 'high').length)} شدید` })
     const opened = qc.filter((q) => inP(q.createdAt, from90, today)).length, closed = qc.filter((q) => inP(q.closedAt, from90, today)).length
     set('ncr_closure', opened ? Math.min(150, (closed / opened) * 100) : null)
   } else { set('ncr_open', qc ? 0 : null); set('ncr_closure', null) }
-  const prod30 = (site?.production ?? []).filter((x) => inP(x.date, addDays(today, -29), today))
-  // read from the radiography, like the quality module: repairs ÷ welds made mixed two different sets of welds
-  const rt30 = (metric: string) => sum(prod30.filter((x) => x.formKey === 'rt_report' && x.metric === metric).map((x) => x.value))
-  const welds = rt30('سرجوش رادیوگرافی‌شده'), repairs = rt30('نیازمند تعمیر')
-  set('weld_repair', welds > 0 ? (repairs / welds) * 100 : null)
+  // the quality module's own count: every weld is judged by its first radiography, not by the forms of the last month
+  const rt = inp.extra.firstRt
+  set('weld_repair', rt?.pct ?? null, { note: rt?.tested ? `${n(rt.failed)} از ${n(rt.tested)} سرجوش رادیوگرافی‌شده` : '' })
   set('punch_a', inp.extra.punchA)
   set('ht_failed', inp.extra.htFailed)
 

@@ -146,7 +146,7 @@ export const usePstStore = create<State>()((set, get) => {
         supabase.from('mtl_materials').select('id, material_code, description, group_id').eq('master_project_id', projectId).order('material_code'),
         supabase.from('mtl_packages').select('id, code, title').eq('master_project_id', projectId).order('code'),
         supabase.from('ex_price_books').select('id, title').eq('project_id', projectId),
-        supabase.from('ex_eng_docs').select('contract').eq('project_id', projectId),
+        supabase.from('ex_eng_docs').select('contract').eq('project_id', projectId).neq('stream', 'basic').neq('contract', ''),
       ])
       const e = am.error ?? cf.error ?? sq.error ?? st.error ?? certs.error
       if (e) { set({ loading: false, error: msg(e) }); return }

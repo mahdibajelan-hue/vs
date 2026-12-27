@@ -1,3 +1,4 @@
+import { todayTehran } from '../../../lib/today'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { Camera, ClipboardList, Eye, FileImage, Flame, MessageSquareText, Plus, Signature, Trash2, Upload, Wrench, XCircle, CheckCircle2 } from 'lucide-react'
@@ -172,7 +173,7 @@ export function RepairForm({ weld, round }: { weld: repo.QcWeld; round: number }
   const repWps = st.wps.filter((w) => w.status === 'approved' && w.kind === 'repair')
   if (!st.caps.edit) return <p className="ps-hint">منتظر ثبت تعمیر توسط مهندس ناظر جوش.</p>
   const options = [...new Set([...PASSES.flatMap((p) => weld.stampsBy[p]), ...st.welders.filter((w) => w.status === 'active' && w.kind !== 'coater').map((w) => w.key)])]
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayTehran()
   const rw = st.welders.find((w) => w.key === r.performedBy)
   const qualified = !!rw && st.quals.some((x) => x.welderId === rw.id && x.status !== 'revoked' && (!x.expiryDate || x.expiryDate >= today))
   const crack = st.defects.some((d) => d.weldId === weld.id && d.round === round && !d.removed && d.verdict === 'repair' && codeOf(d) === 'C')

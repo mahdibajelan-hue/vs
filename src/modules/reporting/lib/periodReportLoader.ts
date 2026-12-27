@@ -1,4 +1,7 @@
 import { supabase } from '../../../lib/supabaseClient'
+import { allPages } from '../../../lib/pages'
+import { officialDocs, type EngStatus, type EngStream } from '../../execution/epcTypes'
+import { nonconformities } from '../../execution/lib/nonconformity'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
 import { FORM_BY_KEY, STOPPAGE_CATEGORY_FA } from '../../execution/lib/formCatalog'
 import { computeMetrics } from '../../execution/lib/forms'
@@ -8,8 +11,11 @@ import type { ProjectFacts } from './analyticsCore'
 import type { SiteInput } from './periodReportCore'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+const KIND_FA: Record<string, string> = { defect: 'عیب', nonconformity: 'عدم انطباق', observation: 'مشاهده' }
 const n = (v: unknown) => (v == null || v === '' ? 0 : Number(v) || 0)
 const d10 = (v: unknown) => (v ? String(v).slice(0, 10) : null)
+/** a list in full (the server gives at most a thousand rows at a time), in the {data, error} shape of a single question */
+const all = async (q: (a: number, b: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<{ data: unknown; error: unknown }> => { try { return { data: await allPages<Row>(q), error: null } } catch (error) { return { data: null, error } } }
 /** a source that failed or is not migrated reads as «not recorded», never as an error on the page */
 const rows = (r: { data: unknown; error: unknown }): Row[] | null => (r.error ? null : ((r.data as Row[]) ?? []))
 const SENT = new Set(['submitted', 'partially_approved', 'approved'])
@@ -25,15 +31,16 @@ export async function loadSiteInput(projectId: string, project: string, facts: P
   if (!ex.coreLoaded && !ex.loading) await ex.fetchAll({ lite: true })
   const s = useExecutionStore.getState()
 
-  const [qc, docs, txns, mats, recs, ships, pos, disc, contracts] = await Promise.all([
-    supabase.from('ex_qc_findings').select('kind, severity, status, note, created_at, closed_at').eq('project_id', projectId),
-    supabase.from('ex_eng_docs').select('doc_no, title, discipline, status, planned_prepared, actual_prepared, planned_approved, actual_approved, critical').eq('project_id', projectId).neq('status', 'superseded'),
-    supabase.from('mtl_txns').select('material_id, kind, qty, txn_date, status').eq('master_project_id', projectId),
-    supabase.from('mtl_materials').select('id, description, unit, material_code').eq('master_project_id', projectId),
-    supabase.from('mtl_warehouse_receipts').select('receipt_number, receipt_date, warehouse_location').eq('master_project_id', projectId),
+  const [qc, ncr, docs, txns, mats, recs, ships, pos, disc, contracts] = await Promise.all([
+    all((a, b) => supabase.from('ex_qc_findings').select('id, kind, severity, status, note, created_at, closed_at').eq('project_id', projectId).order('id').range(a, b)),
+    all((a, b) => supabase.from('ex_ncr').select('code, finding_id, kind, severity, status, description, due_date, created_at, closed_at').eq('project_id', projectId).order('id').range(a, b)),
+    all((a, b) => supabase.from('ex_eng_docs').select('id, doc_no, title, discipline, status, stream, weight, list_weight, planned_prepared, actual_prepared, planned_approved, actual_approved, critical').eq('project_id', projectId).order('id').range(a, b)),
+    all((a, b) => supabase.from('mtl_txns').select('material_id, kind, qty, txn_date, status').eq('master_project_id', projectId).order('id').range(a, b)),
+    all((a, b) => supabase.from('mtl_materials').select('id, description, unit, material_code').eq('master_project_id', projectId).order('id').range(a, b)),
+    all((a, b) => supabase.from('mtl_warehouse_receipts').select('receipt_number, receipt_date, warehouse_location').eq('master_project_id', projectId).order('id').range(a, b)),
     supabase.from('mtl_shipments').select('shipment_number, shipment_date, eta, ata, status, origin').eq('master_project_id', projectId),
     supabase.from('mtl_purchase_orders').select('po_number, po_date, status').eq('master_project_id', projectId),
-    supabase.from('mtl_discrepancies').select('detected_at, status, kind, probable_cause').eq('master_project_id', projectId),
+    all((a, b) => supabase.from('mtl_discrepancies').select('detected_at, status, kind, probable_cause').eq('master_project_id', projectId).order('id').range(a, b)),
     supabase.from('fin_contracts').select('id, contract_number, title').eq('master_project_id', projectId),
   ])
   const cs = rows(contracts) ?? []
@@ -76,14 +83,20 @@ export async function loadSiteInput(projectId: string, project: string, facts: P
     return r ? [{ date: r.reportDate, category: STOPPAGE_CATEGORY_FA[x.category] ?? x.category, hours: x.hours, responsibility: x.responsibility, critical: x.critical, description: x.description }] : []
   })
 
+  // the approved list decides which documents count, like the pages of the two engineering registers
+  const rawDocs = rows(docs)
+  const docRows = rawDocs && officialDocs(rawDocs.map((x) => ({ ...x, projectId, stream: (x.stream === 'basic' ? 'basic' : 'detail') as EngStream, listWeight: x.list_weight == null ? null : n(x.list_weight), weight: n(x.weight), status: x.status as EngStatus }) as Row & { projectId: string; stream: EngStream; listWeight: number | null; weight: number; status: EngStatus })).filter((x) => x.status !== 'superseded')
   const matBy = new Map((rows(mats) ?? []).map((m) => [m.id as string, m]))
   const tx = rows(txns)
   return {
     projectId, project,
     reports: reps.map((r) => ({ id: r.id, formKey: r.formKey, formTitle: FORM_BY_KEY[r.formKey]?.title ?? r.formKey, date: r.reportDate, status: r.status, front: r.front })),
     production, work, resources, stoppages,
-    qc: (rows(qc) ?? []).map((q) => ({ createdAt: q.created_at, closedAt: q.closed_at, severity: q.severity ?? 'medium', status: q.status, kind: q.kind ?? '', note: q.note ?? '' })),
-    docs: rows(docs)?.map((x) => ({ docNo: x.doc_no ?? '', title: x.title ?? '', discipline: x.discipline ?? '', status: x.status ?? '', plannedPrepared: d10(x.planned_prepared), actualPrepared: d10(x.actual_prepared), plannedApproved: d10(x.planned_approved), actualApproved: d10(x.actual_approved), critical: !!x.critical })) ?? null,
+    qc: nonconformities(
+      (rows(ncr) ?? []).map((q) => ({ code: q.code ?? '', findingId: q.finding_id, kind: q.kind ?? '', severity: q.severity ?? 'medium', status: q.status, description: q.description ?? '', createdAt: q.created_at, closedAt: q.closed_at, dueDate: q.due_date })),
+      (rows(qc) ?? []).map((q) => ({ id: q.id, kind: q.kind ?? '', severity: q.severity ?? 'medium', status: q.status, note: q.note ?? '', createdAt: q.created_at, closedAt: q.closed_at })),
+    ).map((x) => ({ createdAt: x.createdAt, closedAt: x.closedAt, severity: x.severity, status: x.closedAt ? 'closed' : 'open', kind: x.source === 'ncr' ? `${x.code} ${KIND_FA[x.kind] ?? x.kind}`.trim() : KIND_FA[x.kind] ?? x.kind, note: x.note })),
+    docs: docRows?.map((x) => ({ docNo: x.doc_no ?? '', title: x.title ?? '', discipline: x.discipline ?? '', status: x.status ?? '', plannedPrepared: d10(x.planned_prepared), actualPrepared: d10(x.actual_prepared), plannedApproved: d10(x.planned_approved), actualApproved: d10(x.actual_approved), critical: !!x.critical, stream: x.stream })) ?? null,
     materials: tx?.map((x) => { const m = matBy.get(x.material_id); return { date: d10(x.txn_date) ?? '', kind: x.kind, kindLabel: TXN_KIND_LABEL_FA[x.kind as TxnKind] ?? x.kind, qty: n(x.qty), material: m?.description || m?.material_code || '—', unit: m?.unit ?? '', status: x.status } }) ?? null,
     receipts: rows(recs)?.map((x) => ({ date: d10(x.receipt_date) ?? '', number: x.receipt_number ?? '—', location: x.warehouse_location ?? '' })) ?? null,
     shipments: rows(ships)?.map((x) => ({ number: x.shipment_number ?? '—', date: d10(x.shipment_date), eta: d10(x.eta), ata: d10(x.ata), status: x.status ?? '', origin: x.origin ?? '' })) ?? null,
