@@ -1,6 +1,6 @@
-Face check of «حضور و غیاب دستگاه نظارت». Third-party files, unmodified:
+Face check of «حضور و غیاب دستگاه نظارت». Third-party files (ort.mjs has two small changes, named in its first lines; the rest unmodified):
 
-ort.mjs, ort.wasm — ONNX Runtime Web 1.23.2 (MIT)
+ort.mjs, ort.wasm — ONNX Runtime Web 1.18.0 (MIT)
 detect.onnx — YuNet, OpenCV Zoo face_detection_yunet_2026may (MIT)
 match.onnx — SFace, OpenCV Zoo face_recognition_sface_2021dec_int8 (Apache-2.0)
 

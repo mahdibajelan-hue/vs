@@ -20,10 +20,12 @@ const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 const fail = (code: string, s = 400) => json({ error: code }, s)
 const BUCKET = 'sv-faces', KEEP_DAYS = 60
 const ENGINE: Record<string, string> = {
-  'ort.wasm': '45eaee27761ad883742a8d4b8fce1538d60ce43b51adf1726fafccc59b8c1a15',
+  'ort.wasm': 'f533b5f21790563d7556c611c3835ac65848ee326da2689aac54ed7d9cc8c6a4',
   'detect.onnx': 'ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0',
   'match.onnx': '2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a',
 }
+/** the name carries the content: after an update the old file is simply not found */
+const at = (f: string) => `${ENGINE[f].slice(0, 12)}-${f}`
 const sha = async (b: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('')
 
 // deno-lint-ignore no-explicit-any
@@ -33,7 +35,7 @@ class Missing extends Error { constructor(public files: string[]) { super('engin
 function open(db: Any) {
   engine ??= (async () => {
     const got = await Promise.all(Object.entries(ENGINE).map(async ([f, h]) => {
-      const { data } = await db.storage.from(BUCKET).download(`engine/${f}`)
+      const { data } = await db.storage.from(BUCKET).download(`engine/${at(f)}`)
       const b = data ? await data.arrayBuffer() as ArrayBuffer : null
       return b && await sha(b) === h ? b : null
     }))
@@ -76,7 +78,7 @@ Deno.serve(async (req) => {
     if (Number(req.headers.get('content-length') ?? 0) > 16_000_000) return fail('too_large', 413)
     const b = await req.arrayBuffer()
     if (await sha(b) !== ENGINE[put]) return fail('wrong_file')
-    const { error } = await db.storage.from(BUCKET).upload(`engine/${put}`, b, { upsert: true, contentType: 'application/octet-stream' })
+    const { error } = await db.storage.from(BUCKET).upload(`engine/${at(put)}`, b, { upsert: true, contentType: 'application/octet-stream' })
     return error ? fail('save_failed', 500) : json({ ok: true })
   }
 
@@ -87,7 +89,7 @@ Deno.serve(async (req) => {
   if (action === 'engine') {
     const { data } = await db.storage.from(BUCKET).list('engine')
     const have = new Set((data ?? []).map((x: { name: string }) => x.name))
-    return json({ missing: Object.keys(ENGINE).filter((f) => !have.has(f)) })
+    return json({ missing: Object.keys(ENGINE).filter((f) => !have.has(at(f))) })
   }
 
   if (action === 'photos') {
