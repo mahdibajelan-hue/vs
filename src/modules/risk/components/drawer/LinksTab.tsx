@@ -83,7 +83,7 @@ export function LinksTab({ risk, canEdit, canManage }: TabProps) {
       <section>
         <div className="im-section-title"><FileText size={15} style={{ color: 'var(--im-violet)' }} /> منبع و همگام‌سازی</div>
         <div className="im-card-flat" style={{ fontSize: 12.5, display: 'grid', gap: 4 }}>
-          <div>منبع ثبت: <b>{({ manual: 'ثبت دستی', mission_debrief: 'گزارش بازدید/مأموریت', issue: 'مدیریت موانع و اقدامات', import: 'ورود از فایل', meeting: 'صورت‌جلسه', api: 'سامانهٔ خارجی', ai: 'پیشنهاد هوشمند', lifecycle: 'چرخهٔ عمر', kri: 'شاخص هشدار' } as Record<string, string>)[risk.source]}</b></div>
+          <div>منبع ثبت: <b>{({ manual: 'ثبت دستی', mission_debrief: 'گزارش بازدید/مأموریت', issue: 'مدیریت موانع و اقدامات', import: 'ورود از فایل', meeting: 'صورت‌جلسه', api: 'سامانهٔ خارجی', ai: 'پیشنهاد هوشمند', lifecycle: 'چرخهٔ عمر', kri: 'شاخص هشدار', stakeholder: 'نگرانی ذی‌نفع' } as Record<string, string>)[risk.source]}</b></div>
           {snap.mission_id && <div>مأموریت: <b>{snap.mission_code}</b>{snap.destination ? ` · ${snap.destination}` : ''}{snap.visit_date ? ` · ${formatJalali(String(snap.visit_date).slice(0, 10))}` : ''} <button className="im-ghostlink" onClick={() => goMission(snap.mission_id!)}><ExternalLink size={11} /> بازگشت به گزارش منبع</button></div>}
           {risk.externalSystem && <div>شناسهٔ خارجی: <code dir="ltr">{risk.externalSystem}:{risk.externalId}</code> · وضعیت همگام‌سازی: {risk.syncStatus}{risk.syncedAt ? ` (${formatJalali(risk.syncedAt.slice(0, 10))})` : ''}</div>}
           {!snap.mission_id && !risk.externalSystem && <div className="im-helper">ریسک مستقیماً در این سامانه ثبت شده است.</div>}

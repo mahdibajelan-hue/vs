@@ -1,7 +1,8 @@
 import { supabase } from '../../../lib/supabaseClient'
 import { ACT_COLS, BASE_COLS, fetchAllRows, mapAct, mapCal, mapCost, mapRel, mapVersion } from '../store/useSchedulingStore'
 import { calendarMap, pickCalendar } from './schedule'
-import { NO_COST_PARAMS, type CostParams, type DurationRisk, type McInput, type RiskEvent } from './monteCarlo'
+import { NO_COST_PARAMS, type CostParams, type DurationRisk, type McInput } from './monteCarlo'
+import { eventOf, joinRegister, registerOf } from './register'
 import type { PortfolioDriver } from './portfolio'
 import { officialVersion, type SchVersion } from './types'
 import { todayTehran } from '../../../lib/today'
@@ -23,17 +24,18 @@ export async function loadPortfolioSource(projectId: string): Promise<PortfolioS
   const versions = ((vq.data ?? []) as Row[]).map(mapVersion)
   const v = officialVersion(versions)
   if (!v) return null
-  const [a, r, c, d, e, cp] = await Promise.all([
+  const [a, r, c, d, e, cp, rg] = await Promise.all([
     fetchAllRows('sch_activities', ACT_COLS, v.id), fetchAllRows('sch_relations', 'id, version_id, pred_id, succ_id, rel_type, lag_days', v.id),
     supabase.from('sch_calendars').select('*').eq('version_id', v.id),
     supabase.from('sch_duration_risk').select('*').eq('project_id', projectId), supabase.from('sch_risk_events').select('*').eq('project_id', projectId),
     supabase.from('sch_cost_params').select('*').eq('project_id', projectId).maybeSingle(),
+    supabase.rpc('sch_register', { p_projects: [projectId] }),
   ])
   const bad = c.error ?? d.error ?? e.error ?? cp.error
   if (bad) throw bad
   const acts = a.map(mapAct).sort((x, y) => x.sort - y.sort), cals = ((c.data ?? []) as Row[]).map(mapCal)
   const durationRisks = ((d.data ?? []) as Row[]).map((x): DurationRisk => ({ uid: x.activity_uid, min: Number(x.min_dur), likely: Number(x.likely_dur), max: Number(x.max_dur) }))
-  const events = ((e.data ?? []) as Row[]).map((x): RiskEvent => ({ id: x.id, title: x.title, probability: Number(x.probability), days: { min: Number(x.days_min), likely: Number(x.days_likely), max: Number(x.days_max) }, cost: { min: Number(x.cost_min), likely: Number(x.cost_likely), max: Number(x.cost_max) }, activityUids: x.activity_uids ?? [], active: !!x.active }))
+  const events = joinRegister(((e.data ?? []) as Row[]).map(eventOf), rg.error ? null : ((rg.data ?? []) as Row[]).map(registerOf))
   const costParams = cp.data ? mapCost(cp.data as Row) : NO_COST_PARAMS
   const today = todayTehran()
   return {

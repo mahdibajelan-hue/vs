@@ -12,7 +12,7 @@ import { isoOfDay, dayOfIso, run2 } from './engine2'
  */
 export interface Tri { min: number; likely: number; max: number }
 export interface DurationRisk { uid: string; min: number; likely: number; max: number }
-export interface RiskEvent { id: string; title: string; probability: number; days: Tri; cost: Tri; activityUids: string[]; active: boolean }
+export interface RiskEvent { id: string; /** the risk of the register it stands for (its title, chance and life are read from there) */ riskId?: string | null; code?: string; /** that risk is closed or has come true */ over?: boolean; title: string; probability: number; days: Tri; cost: Tri; activityUids: string[]; active: boolean }
 /** Cost–time coupling and targets (all optional; zero values reproduce the plain model where cost does not depend on time). */
 export interface CostParams {
   /** share (0–1) of an activity's budget that scales with its duration (labour, equipment hire) */

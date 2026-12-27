@@ -194,6 +194,8 @@
 .sh-concern-main p { font-size: 12px; line-height: 1.8; color: var(--text-secondary); }
 .sh-res { display: flex; gap: .3rem; align-items: baseline; color: #059669 !important; }
 .sh-concern-side { flex: none; display: grid; justify-items: end; gap: .25rem; }
+.sh-paths { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; }
+.sh-btn.is-small { min-height: 30px; padding: .2rem .6rem; font-size: 12px; }
 .sh-status { font-size: 11px; font-weight: 700; color: var(--text-secondary); }
 
 /* stakeholder page */
@@ -408,3 +410,8 @@
 @keyframes sh-ping { 0% { transform: scale(.8); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
 @keyframes sh-breathe { 50% { transform: scale(1.12); opacity: .7; } }
 @keyframes sh-float { 50% { transform: translateY(-5px); } }
+
+/* on a computer the forms follow the app's own theme, like the page they open over */
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  :root[data-theme='light'] .sh-modal-root { --acc: #0a6470; --acc-2: #2492a0; --bg-app: #eef6f7; --bg-panel-solid: #fbfdfd; --border-soft: rgb(10 80 95 / .2); --text-primary: #0d2329; --text-secondary: #33505a; --text-muted: #4d6770; color-scheme: light; }
+}

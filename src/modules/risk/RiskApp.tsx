@@ -21,8 +21,10 @@ import { resetModuleScroll, revealTab } from '../../lib/revealTab'
 import { useModuleStore } from '../../store/useModuleStore'
 import { PortfolioViewButton } from '../../components/common/PortfolioViewButton'
 import { useRemembered } from '../../lib/navMemory'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
 import { NavScroller } from '../../components/common/NavScroller'
 
+const RiskDesk = lazy(() => import('./desk/RiskDesk').then((m) => ({ default: m.RiskDesk })))
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })))
 const AssessmentPage = lazy(() => import('./pages/AssessmentPage').then((m) => ({ default: m.AssessmentPage })))
 const ResponsePage = lazy(() => import('./pages/ResponsePage').then((m) => ({ default: m.ResponsePage })))
@@ -72,6 +74,7 @@ export function RiskApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => voi
   const syncProjects = useRiskStore((s) => s.syncProjects)
   const fetchPeople = useRiskPeopleStore((s) => s.fetchAll)
   const [tab, setTab] = useRemembered<RiskTab>('tab', () => { const t = useModuleStore.getState().takeEntryTab(); return NAV.some((n) => n.id === t) ? (t as RiskTab) : 'home' }, (v) => typeof v === 'string' && NAV.some((x) => x.id === v), 'tab')
+  const desktop = useDesktop()
   const [openRisk, setOpenRisk] = useState<{ id: string; tab: RiskTabId } | null>(null)
   const [newOpen, setNewOpen] = useState(false)
   const role = useRiskRole(scope === 'all' ? null : scope)
@@ -89,7 +92,7 @@ export function RiskApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => voi
       const [, map] = await Promise.all([first ? syncProjects() : Promise.resolve(), contextProjectId ? fetchModuleProjectMappings('risk') : Promise.resolve(null)])
       if (!live) return
       const resolved = contextProjectId ? map?.get(contextProjectId) : undefined
-      if (resolved) { setScope(resolved); if (first) setTab('register'); setLocked(true) }
+      if (resolved) { setScope(resolved); if (first && !desktop) setTab('register'); setLocked(true) }
       else { setLocked(false); if (useRiskStore.getState().scopeProjectId !== 'all' && !first) setScope('all') }
       await fetchAll({ project: resolved ?? 'all' })
     })()
@@ -113,6 +116,45 @@ export function RiskApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => voi
   const cur = useMemo(() => NAV.find((n) => n.id === tab)!, [tab])
   useEffect(() => { resetModuleScroll(); revealTab('.im-nav-tab[aria-selected="true"]') }, [tab])
   const page: PageProps = { onOpenRisk: (id, t = 'overview') => setOpenRisk({ id, tab: t }), onNew: () => setNewOpen(true), onGo: setTab }
+
+  const pages = (
+    <Suspense fallback={<div className="im-page"><div className="im-skeleton" style={{ height: 240 }} /></div>}>
+      <div key={tab}>
+        {tab === 'home' && !desktop && <HubPage onGo={setTab} />}
+        {tab === 'register' && <RegisterPage {...page} />}
+        {tab === 'assessment' && <AssessmentPage {...page} />}
+        {tab === 'quant' && <QuantPage />}
+        {tab === 'response' && <ResponsePage {...page} />}
+        {tab === 'monitoring' && <MonitoringPage {...page} />}
+        {tab === 'dashboard' && <DashboardPage {...page} />}
+        {tab === 'portfolio' && <PortfolioPage {...page} />}
+        {tab === 'assistant' && <AssistantPage {...page} />}
+        {tab === 'integration' && <IntegrationPage {...page} />}
+        {tab === 'kpi' && <KpiPage {...page} />}
+        {tab === 'reports' && <ReportsPage {...page} />}
+        {tab === 'alerts' && <AlertsPage {...page} />}
+        {tab === 'settings' && <SettingsPage {...page} />}
+        {tab === 'help' && <HelpPage />}
+      </div>
+    </Suspense>
+  )
+  const over = <>
+    {newOpen && <RiskFormModal defaultProjectId={scope !== 'all' ? scope : undefined} onClose={() => setNewOpen(false)} onSaved={(id) => setOpenRisk({ id, tab: 'overview' })} />}
+    {openRisk && <RiskDrawer key={openRisk.id + openRisk.tab} riskId={openRisk.id} initialTab={openRisk.tab} onClose={() => setOpenRisk(null)} />}
+  </>
+  if (desktop) return (
+    <Suspense fallback={null}>
+      <RiskDesk tab={tab} go={setTab} open={page.onOpenRisk} label={(t) => NAV.find((n) => n.id === t)!.label} project={projects.find((p) => p.id === scope)?.name ?? 'همهٔ پروژه‌ها'} locked={locked} wait={loading && !error} message={loading && error ? error : null}
+        picker={!locked && projects.length > 1 ? <select className="sup-select" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="پروژه"><option value="all">همهٔ پروژه‌ها</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.shortCode ? p.shortCode + ' · ' : ''}{p.name}</option>)}</select> : undefined}
+        actions={<>
+          {locked && <PortfolioViewButton module="risk" tab="portfolio" className="sup-btn" />}
+          {tab !== 'help' && tab !== 'home' && <HelpButton content={RK_HELP[cur.help]} label="راهنمای این بخش" />}
+          {role.canEdit && <button type="button" className="sup-btn" data-first onClick={() => setNewOpen(true)}><Plus size={16} aria-hidden /> ریسک جدید</button>}
+          <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} hideModuleHome onGuide={() => setTab(tab === 'help' ? 'home' : 'help')} guideActive={tab === 'help'} />
+        </>}><div className="im-root rk-root">{pages}</div></RiskDesk>
+      <div className="im-root rk-root im-portal" dir="rtl">{over}</div>
+    </Suspense>
+  )
 
   return (
     <div className="im-root rk-root" dir="rtl">
@@ -157,33 +199,11 @@ export function RiskApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => voi
             <div className="im-tiles">{Array.from({ length: 6 }, (_, k) => <div key={k} className="im-skeleton" style={{ height: 96, borderRadius: 18 }} />)}</div>
             <div style={{ display: 'flex', justifyContent: 'center' }}>{error ? <span className="im-err">{error}</span> : <Loader2 size={20} className="animate-spin" style={{ color: 'var(--im-accent)' }} aria-label="در حال بارگذاری" />}</div>
           </div>
-        ) : (
-          <Suspense fallback={<div className="im-page"><div className="im-skeleton" style={{ height: 240 }} /></div>}>
-            <div key={tab}>
-              {tab === 'home' && <HubPage onGo={setTab} />}
-              {tab === 'register' && <RegisterPage {...page} />}
-              {tab === 'assessment' && <AssessmentPage {...page} />}
-              {tab === 'quant' && <QuantPage />}
-              {tab === 'response' && <ResponsePage {...page} />}
-              {tab === 'monitoring' && <MonitoringPage {...page} />}
-              {tab === 'dashboard' && <DashboardPage {...page} />}
-              {tab === 'portfolio' && <PortfolioPage {...page} />}
-              {tab === 'assistant' && <AssistantPage {...page} />}
-              {tab === 'integration' && <IntegrationPage {...page} />}
-              {tab === 'kpi' && <KpiPage {...page} />}
-              {tab === 'reports' && <ReportsPage {...page} />}
-              {tab === 'alerts' && <AlertsPage {...page} />}
-              {tab === 'settings' && <SettingsPage {...page} />}
-              {tab === 'help' && <HelpPage />}
-            </div>
-          </Suspense>
-        )}
+        ) : pages}
       </main>
 
       {role.canEdit && <button className="im-fab" onClick={() => setNewOpen(true)} aria-label="ریسک جدید"><Plus size={26} /></button>}
-      {newOpen && <RiskFormModal defaultProjectId={scope !== 'all' ? scope : undefined} onClose={() => setNewOpen(false)} onSaved={(id) => setOpenRisk({ id, tab: 'overview' })} />}
-      {openRisk && <RiskDrawer key={openRisk.id + openRisk.tab} riskId={openRisk.id} initialTab={openRisk.tab} onClose={() => setOpenRisk(null)} />}
-      
+      {over}
     </div>
   )
 }

@@ -25,7 +25,7 @@ import '../../execution/execution.css'
 
 const d = (x: string | null) => (x ? jalaliText(x) : '—')
 const money = (v: number) => fa(Math.round(v))
-const EMPTY_EVENT = { title: '', probability: 0.3, dMin: 1, dLikely: 3, dMax: 7, cMin: 0, cLikely: 0, cMax: 0, uids: [] as string[] }
+const EMPTY_EVENT = { riskId: null as string | null, title: '', probability: 0.3, dMin: 1, dLikely: 3, dMax: 7, cMin: 0, cLikely: 0, cMax: 0, uids: [] as string[] }
 
 /**
  * «تحلیل کمی زمان و هزینه» in the Risk module. The schedule it simulates (versions, activities, relations, calendar, data date) is read from the Scheduling module;
@@ -114,7 +114,11 @@ function QuantBody({ m }: { m: LiveModel }) {
   const evOptions = useMemo(() => { const n = evQ.trim().toLowerCase(); return acts.filter((a) => !n || `${a.code} ${a.name}`.toLowerCase().includes(n)).slice(0, 80) }, [acts, evQ])
   const pickAct = (uid: string) => { setDrUid(uid); const a = byUid.get(uid); const r = m.forecast.byId.get(a?.id ?? ''); const dur = a ? (a.remDuration ?? a.origDuration) : 0; const ex = st.durationRisks.find((x) => x.uid === uid); setDr(ex ? { min: ex.min, likely: ex.likely, max: ex.max } : { min: Math.max(0, Math.round(dur * 0.8)), likely: dur, max: Math.round(dur * 1.5) }); void r }
   const drOk = drUid && dr.min >= 0 && dr.min <= dr.likely && dr.likely <= dr.max
-  const evOk = ev.title.trim() && ev.probability > 0 && ev.probability <= 1 && ev.dMin <= ev.dLikely && ev.dLikely <= ev.dMax && ev.cMin <= ev.cLikely && ev.cLikely <= ev.cMax && ev.uids.length > 0
+  // one register: the risk is chosen from the risk module, which also gives its chance; the effect on the plan is entered here
+  const taken = new Set(st.riskEvents.map((e) => e.riskId)), choices = (st.register ?? []).filter((r) => r.alive && !taken.has(r.id)), unknown = !!st.register && !!ev.title.trim() && !ev.riskId
+  const nameEvent = (title: string) => { const r = choices.find((x) => x.title === title.trim()); setEv({ ...ev, title, riskId: r?.id ?? null, probability: r?.probability ?? ev.probability }) }
+  const joinEvent = (e: RiskEvent, id: string) => { const r = choices.find((x) => x.id === id); if (r) void st.saveRiskEvent({ ...e, riskId: r.id, title: r.title, probability: r.probability }) }
+  const evOk = !unknown && ev.title.trim() && ev.probability > 0 && ev.probability <= 1 && ev.dMin <= ev.dLikely && ev.dLikely <= ev.dMax && ev.cMin <= ev.cLikely && ev.cLikely <= ev.cMax && ev.uids.length > 0
 
   const run = () => {
     setBusy(true)
@@ -145,17 +149,18 @@ function QuantBody({ m }: { m: LiveModel }) {
         )}
       </Section>
 
-      <Section title={<span>رویدادهای ریسکی <Hint id="mc-event" /></span>} hint="احتمال وقوع، تأخیر (روز کاری) و هزینه (ریال) در صورت وقوع" flush>
+      <Section title={<span>رویدادهای ریسکی <Hint id="mc-event" /></span>} hint="ریسک و احتمال آن از فهرست ریسک پروژه؛ تأخیر (روز کاری) و هزینه (ریال) در صورت وقوع" flush>
         {st.riskEvents.length > 0 && <table className="ex-lines"><thead><tr><th>رویداد</th><th className="num">احتمال</th><th>تأخیر (کمینه/محتمل/بیشینه)</th><th>هزینه</th><th>فعالیت‌ها</th><th /></tr></thead><tbody>
-          {st.riskEvents.map((e: RiskEvent) => <tr key={e.id}><td>{e.title}{!e.active && <Chip tone="neutral">غیرفعال</Chip>}</td><td className="num">{fa(e.probability * 100, 0)}٪</td><td>{fa(e.days.min, 1)} / {fa(e.days.likely, 1)} / {fa(e.days.max, 1)}</td><td>{e.cost.max > 0 ? `${money(e.cost.min)} / ${money(e.cost.likely)} / ${money(e.cost.max)}` : '—'}</td><td className="sub" style={{ whiteSpace: 'normal' }}>{e.activityUids.map((u) => byUid.get(u)?.code ?? '?').join('، ')}</td>
-            <td style={{ whiteSpace: 'nowrap' }}>{can && <><button className="im-btn im-btn-sm" onClick={() => void st.saveRiskEvent({ ...e, active: !e.active })}>{e.active ? 'غیرفعال' : 'فعال'}</button> <button className="im-btn im-btn-sm im-btn-danger" aria-label="حذف" onClick={() => void st.removeRiskEvent(e.id)}><Trash2 size={12} /></button></>}</td></tr>)}
+          {st.riskEvents.map((e: RiskEvent) => <tr key={e.id}><td>{e.code && <><b className="fn-code">{e.code}</b> </>}{e.title}{e.over ? <Chip tone="neutral">در ماژول ریسک بسته یا محقق شده</Chip> : !e.active && <Chip tone="neutral">غیرفعال</Chip>}
+            {!e.riskId && st.register && <> <Chip tone="neutral">خارج از فهرست ریسک</Chip>{can && choices.length > 0 && <select aria-label={`اتصال «${e.title}» به فهرست ریسک`} value="" onChange={(x) => joinEvent(e, x.target.value)} style={{ maxWidth: 190 }}><option value="">— اتصال به ریسک —</option>{choices.map((r) => <option key={r.id} value={r.id}>{r.code} — {r.title.slice(0, 50)}</option>)}</select>}</>}</td><td className="num">{fa(e.probability * 100, 0)}٪</td><td>{fa(e.days.min, 1)} / {fa(e.days.likely, 1)} / {fa(e.days.max, 1)}</td><td>{e.cost.max > 0 ? `${money(e.cost.min)} / ${money(e.cost.likely)} / ${money(e.cost.max)}` : '—'}</td><td className="sub" style={{ whiteSpace: 'normal' }}>{e.activityUids.map((u) => byUid.get(u)?.code ?? '?').join('، ')}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{can && <><button className="im-btn im-btn-sm" disabled={e.over} onClick={() => void st.saveRiskEvent({ ...e, active: !e.active })}>{e.active ? 'غیرفعال' : 'فعال'}</button> <button className="im-btn im-btn-sm im-btn-danger" aria-label="حذف" onClick={() => void st.removeRiskEvent(e.id)}><Trash2 size={12} /></button></>}</td></tr>)}
         </tbody></table>}
         {can && (
           <div style={{ padding: 10, display: 'grid', gap: 8 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-              <label className="ex-lab" style={{ flex: '1 1 220px' }}>عنوان رویداد<input value={ev.title} onChange={(e) => setEv({ ...ev, title: e.target.value })} dir="auto" list="sch-risk-titles" /></label>
-              <datalist id="sch-risk-titles">{[...m.sources.risks.values()].filter((r) => r.open).slice(0, 80).map((r) => <option key={r.id} value={r.title} />)}</datalist>
-              <label className="ex-lab">احتمال (۰ تا ۱)<input type="number" min={0} max={1} step="0.05" value={ev.probability} onChange={(e) => setEv({ ...ev, probability: Number(e.target.value) })} style={{ width: 80 }} /></label>
+              <label className="ex-lab" style={{ flex: '1 1 220px' }}>عنوان رویداد<input value={ev.title} onChange={(e) => nameEvent(e.target.value)} dir="auto" list="sch-risk-titles" /></label>
+              <datalist id="sch-risk-titles">{choices.map((r) => <option key={r.id} value={r.title} />)}</datalist>
+              <label className="ex-lab">احتمال (۰ تا ۱)<input type="number" min={0} max={1} step="0.05" value={ev.probability} disabled={!!ev.riskId} title={ev.riskId ? 'از آخرین ارزیابی همین ریسک خوانده می‌شود' : undefined} onChange={(e) => setEv({ ...ev, probability: Number(e.target.value) })} style={{ width: 80 }} /></label>
               {(['dMin', 'dLikely', 'dMax'] as const).map((k, i) => <label key={k} className="ex-lab">تأخیر {['کمینه', 'محتمل', 'بیشینه'][i]}<input type="number" min={0} step="0.5" value={ev[k]} onChange={(e) => setEv({ ...ev, [k]: Number(e.target.value) })} style={{ width: 70 }} /></label>)}
               {(['cMin', 'cLikely', 'cMax'] as const).map((k, i) => <label key={k} className="ex-lab">هزینه {['کمینه', 'محتمل', 'بیشینه'][i]}<input type="number" min={0} value={ev[k]} onChange={(e) => setEv({ ...ev, [k]: Number(e.target.value) })} style={{ width: 110 }} /></label>)}
             </div>
@@ -163,7 +168,8 @@ function QuantBody({ m }: { m: LiveModel }) {
               <label className="ex-lab">جست‌وجوی فعالیت<input value={evQ} onChange={(e) => setEvQ(e.target.value)} dir="auto" style={{ width: 140 }} /></label>
               <label className="ex-lab" style={{ minWidth: 260 }}>فعالیت‌های اثرپذیر ({fa(ev.uids.length)})<select value="" onChange={(e) => { const u = e.target.value; if (u && !ev.uids.includes(u)) setEv({ ...ev, uids: [...ev.uids, u] }) }}><option value="">— افزودن فعالیت —</option>{evOptions.map((a) => <option key={a.uid} value={a.uid}>{a.code} — {a.name.slice(0, 50)}</option>)}</select></label>
               {ev.uids.map((u) => <Chip key={u} tone="neutral"><button type="button" onClick={() => setEv({ ...ev, uids: ev.uids.filter((x) => x !== u) })} aria-label="حذف از فهرست" style={{ all: 'unset', cursor: 'pointer' }}>{byUid.get(u)?.code ?? '?'} ×</button></Chip>)}
-              <button className="im-btn im-btn-primary im-btn-sm" disabled={!evOk} onClick={() => void st.saveRiskEvent({ title: ev.title.trim(), probability: ev.probability, days: { min: ev.dMin, likely: ev.dLikely, max: ev.dMax }, cost: { min: ev.cMin, likely: ev.cLikely, max: ev.cMax }, activityUids: ev.uids, active: true }).then(() => setEv(EMPTY_EVENT))}><Plus size={13} /> ثبت رویداد</button>
+              <button className="im-btn im-btn-primary im-btn-sm" disabled={!evOk} onClick={() => void st.saveRiskEvent({ riskId: ev.riskId, title: ev.title.trim(), probability: ev.probability, days: { min: ev.dMin, likely: ev.dLikely, max: ev.dMax }, cost: { min: ev.cMin, likely: ev.cLikely, max: ev.cMax }, activityUids: ev.uids, active: true }).then(() => setEv(EMPTY_EVENT))}><Plus size={13} /> ثبت رویداد</button>
+              {unknown && <span className="im-helper" style={{ margin: 0 }}>ریسک بازی با این عنوان در ماژول ریسک نیست؛ از فهرست انتخاب کنید یا ابتدا آن را در «شناسایی و ثبت» ثبت کنید.</span>}
             </div>
           </div>
         )}

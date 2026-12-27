@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
@@ -12,6 +12,11 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { formatJalali } from '../../lib/jalali'
 import { useStakeholderStore, type ConcernInput, type LogInput, type StakeholderInput } from './store/useStakeholderStore'
+import { useDeepLinkStore } from '../../store/useDeepLinkStore'
+import { useModuleStore } from '../../store/useModuleStore'
+import { IM_STAGE_LABEL_FA } from '../issues/lib/imModel'
+import type { ImStage } from '../issues/types'
+import { RM_RISK_STATUS_LABEL_FA, type RmRiskStatus } from '../risk/types'
 import { isOpenConcern, isOverdueConcern, isOverdueFollowUp, nextCode, quadrantOf, suggestStrategy, summarise, viewOf, type StakeholderView } from './lib/stakeholderCore'
 import {
   ATTITUDE_COLOR, ATTITUDE_FA, CATEGORY_FA, CONCERN_CAT_FA, CONCERN_STATUS_FA, ENGAGEMENT_FA, ENGAGEMENT_ORDER, KIND_FA, PRIORITY_COLOR, PRIORITY_FA, QUADRANT_FA, SENTIMENT_COLOR, SENTIMENT_FA,
@@ -21,11 +26,13 @@ import { StakeholderOrbit } from './components/StakeholderOrbit'
 import { useRemembered } from '../../lib/navMemory'
 import { NavScroller } from '../../components/common/NavScroller'
 import './stakeholders.css'
+import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
 import { pressable } from '../../lib/pressable'
 import { faRaw as fa } from '../../lib/faNum'
 import { todayTehran as todayIso } from '../../lib/today'
 
 const jd = (d: string | null | undefined) => (d ? formatJalali(d.slice(0, 10)) : '—')
+const StakeholdersDesk = lazy(() => import('./desk/StakeholdersDesk').then((m) => ({ default: m.StakeholdersDesk })))
 type Tab = 'dash' | 'register' | 'grid' | 'engagement' | 'log' | 'concerns'
 type Dialog = { kind: 'stakeholder'; id?: string } | { kind: 'log'; stakeholderId?: string } | { kind: 'concern'; stakeholderId?: string; id?: string } | null
 
@@ -49,6 +56,39 @@ export function StakeholdersApp({ onExitToHub }: { onExitToHub: () => void; onBa
   const summary = useMemo(() => summarise(views, st.logs, st.concerns, today), [views, st.logs, st.concerns, today])
   const missing = !!st.error && /sh_|relation|schema cache/i.test(st.error)
   const nav = (t: Tab) => { setTab(t); setOpen(null) }
+
+  const page = open ? <Detail id={open} views={views} today={today} onBack={() => setOpen(null)} onDialog={setDialog} />
+    : !st.stakeholders.length ? <Empty icon={<Handshake size={30} />} title="هنوز ذینفعی ثبت نشده است" text="ذینفعان پروژه را ثبت کنید: کارفرما، مشاور، پیمانکاران، نهادهای صدور مجوز، مدیریت محلی، مالکان اراضی و جامعهٔ محلی. برای هر ذینفع میزان قدرت و علاقه، نگرش و سطح تعامل فعلی و مطلوب را مشخص کنید." action={<button type="button" className="sh-btn is-primary" onClick={() => setDialog({ kind: 'stakeholder' })}><Plus size={15} aria-hidden /> ثبت اولین ذینفع</button>} />
+    : tab === 'dash' ? <Dashboard views={views} summary={summary} onOpen={setOpen} onTab={nav} projectLabel={project?.shortName || project?.officialName || ''} />
+    : tab === 'register' ? <Register views={views} onOpen={setOpen} />
+    : tab === 'grid' ? <PowerGrid views={views} onOpen={setOpen} />
+    : tab === 'engagement' ? <EngagementMatrix views={views} onOpen={setOpen} />
+    : tab === 'log' ? <LogPage today={today} onOpen={setOpen} onNew={() => setDialog({ kind: 'log' })} />
+    : <Concerns today={today} onOpen={setOpen} onEdit={(c) => setDialog({ kind: 'concern', id: c.id, stakeholderId: c.stakeholderId })} onNew={() => setDialog({ kind: 'concern' })} />
+  const error = st.error && !missing && <p className="sh-err" role="alert">{st.error}</p>
+  const dialogs = <>
+      {dialog?.kind === 'stakeholder' && <StakeholderForm id={dialog.id} onClose={() => setDialog(null)} onSaved={(id) => { setDialog(null); if (!dialog.id) setOpen(id) }} />}
+      {dialog?.kind === 'log' && <LogForm stakeholderId={dialog.stakeholderId} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'concern' && <ConcernForm id={dialog.id} stakeholderId={dialog.stakeholderId} onClose={() => setDialog(null)} />}
+  </>
+  const desktop = useDesktop()
+  if (desktop) {
+    const body = <div className="sh"><main className="sh-main">{page}{error}</main></div>
+    return (
+      <Suspense fallback={null}>
+        <StakeholdersDesk tab={tab} record={!!open} go={nav} open={setOpen} contact={(id) => setDialog({ kind: 'log', stakeholderId: id })} views={views} summary={summary} today={today} project={project?.officialName ?? ''} wait={!!projectId && !missing && (st.loading || st.projectId !== projectId)}
+          message={!projectId ? 'ابتدا از رادار پروژه‌ها یک پروژه را انتخاب کنید.' : missing ? 'جدول‌های ماژول ساخته نشده‌اند؛ فایل supabase/stakeholders/001_stakeholders.sql باید یک بار اجرا شود.' : null}
+          actions={<>
+            {projectId && !missing && <>
+              <button type="button" className="sup-btn" onClick={() => setDialog({ kind: 'log' })} disabled={!st.stakeholders.length}><MessagesSquare size={16} aria-hidden /> ثبت تعامل</button>
+              <button type="button" className="sup-btn" data-first onClick={() => setDialog({ kind: 'stakeholder' })}><Plus size={16} aria-hidden /> ذی‌نفع جدید</button>
+            </>}
+            <ModuleHeaderActions onExitToHub={onExitToHub} hideModuleHome />
+          </>} charts={body}>{body}</StakeholdersDesk>
+        {dialogs}
+      </Suspense>
+    )
+  }
 
   return (
     <div className="sh" dir="rtl">
@@ -79,19 +119,10 @@ export function StakeholdersApp({ onExitToHub }: { onExitToHub: () => void; onBa
         {!projectId ? <Empty icon={<UsersRound size={28} />} title="پروژه‌ای انتخاب نشده است" text="ابتدا از رادار پروژه‌ها یک پروژه را انتخاب کنید." />
           : missing ? <Empty icon={<TriangleAlert size={28} />} title="جدول‌های ماژول ساخته نشده‌اند" text="فایل supabase/stakeholders/001_stakeholders.sql باید یک بار در پایگاه داده اجرا شود." />
           : st.loading ? <p className="sh-loading"><Loader2 size={16} className="sh-spin" aria-hidden /> در حال بارگذاری…</p>
-          : open ? <Detail id={open} views={views} today={today} onBack={() => setOpen(null)} onDialog={setDialog} />
-          : !st.stakeholders.length ? <Empty icon={<Handshake size={30} />} title="هنوز ذینفعی ثبت نشده است" text="ذینفعان پروژه را ثبت کنید: کارفرما، مشاور، پیمانکاران، نهادهای صدور مجوز، مدیریت محلی، مالکان اراضی و جامعهٔ محلی. برای هر ذینفع میزان قدرت و علاقه، نگرش و سطح تعامل فعلی و مطلوب را مشخص کنید." action={<button type="button" className="sh-btn is-primary" onClick={() => setDialog({ kind: 'stakeholder' })}><Plus size={15} aria-hidden /> ثبت اولین ذینفع</button>} />
-          : tab === 'dash' ? <Dashboard views={views} summary={summary} onOpen={setOpen} onTab={nav} projectLabel={project?.shortName || project?.officialName || ''} />
-          : tab === 'register' ? <Register views={views} onOpen={setOpen} />
-          : tab === 'grid' ? <PowerGrid views={views} onOpen={setOpen} />
-          : tab === 'engagement' ? <EngagementMatrix views={views} onOpen={setOpen} />
-          : tab === 'log' ? <LogPage today={today} onOpen={setOpen} onNew={() => setDialog({ kind: 'log' })} />
-          : <Concerns today={today} onOpen={setOpen} onEdit={(c) => setDialog({ kind: 'concern', id: c.id, stakeholderId: c.stakeholderId })} onNew={() => setDialog({ kind: 'concern' })} />}
-        {st.error && !missing && <p className="sh-err" role="alert">{st.error}</p>}
+          : page}
+        {error}
       </main>
-      {dialog?.kind === 'stakeholder' && <StakeholderForm id={dialog.id} onClose={() => setDialog(null)} onSaved={(id) => { setDialog(null); if (!dialog.id) setOpen(id) }} />}
-      {dialog?.kind === 'log' && <LogForm stakeholderId={dialog.stakeholderId} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'concern' && <ConcernForm id={dialog.id} stakeholderId={dialog.stakeholderId} onClose={() => setDialog(null)} />}
+      {dialogs}
     </div>
   )
 }
@@ -455,9 +486,24 @@ function ConcernRow({ c, late, who, onOpen, onEdit }: { c: Concern; late: boolea
         <Chip color={PRIORITY_COLOR[c.priority]}>{PRIORITY_FA[c.priority]}</Chip>
         <span className="sh-status">{CONCERN_STATUS_FA[c.status]}</span>
         <span className={`sh-due ${late ? 'is-late' : ''}`}>{c.dueDate ? `مهلت ${jd(c.dueDate)}` : 'بدون مهلت'}</span>
+        <ConcernPaths c={c} />
         <button type="button" className="sh-icon-btn" onClick={onEdit} aria-label={`ویرایش ${c.title}`}><Pencil size={14} aria-hidden /></button>
       </span>
     </li>
+  )
+}
+
+/** a concern that needs work goes on as an issue, one that may still happen as a risk; the answer comes back here by itself */
+function ConcernPaths({ c }: { c: Concern }) {
+  const raise = useStakeholderStore((s) => s.raiseConcern), [busy, setBusy] = useState(false)
+  const to = async (t: 'issue' | 'risk') => { setBusy(true); await raise(c.id, t); setBusy(false) }
+  const show = (t: 'issue' | 'risk', id: string) => { const m = t === 'issue' ? 'issues' : 'risk'; useDeepLinkStore.getState().request({ module: m, recordId: id }); useModuleStore.getState().enterModule(m) }
+  const live = (t: 'issue' | 'risk') => c.work.some((w) => w.target === t && !w.done)
+  return (
+    <span className="sh-paths">
+      {c.work.map((w) => <button key={w.id} type="button" className="sh-link" onClick={() => show(w.target, w.id)}><bdi>{w.code}</bdi> · {w.target === 'issue' ? IM_STAGE_LABEL_FA[w.state as ImStage] ?? w.state : RM_RISK_STATUS_LABEL_FA[w.state as RmRiskStatus] ?? w.state}</button>)}
+      {isOpenConcern(c) && (['issue', 'risk'] as const).filter((t) => !live(t)).map((t) => <button key={t} type="button" className="sh-btn is-small" disabled={busy} onClick={() => void to(t)}>{t === 'issue' ? 'ساخت مانع' : 'ساخت ریسک'}</button>)}
+    </span>
   )
 }
 
@@ -662,8 +708,10 @@ function LogForm({ stakeholderId, onClose }: { stakeholderId?: string; onClose: 
   )
 }
 
-function ConcernForm({ id, stakeholderId, onClose }: { id?: string; stakeholderId?: string; onClose: () => void }) {
+function ConcernForm({ id, stakeholderId, onClose: shut }: { id?: string; stakeholderId?: string; onClose: () => void }) {
   const st = useStakeholderStore()
+  // a refusal shown here does not stay on the page behind
+  const onClose = () => { useStakeholderStore.setState({ error: null }); shut() }
   const email = useAuthStore((s) => s.profile?.email ?? '')
   const cur = id ? st.concerns.find((c) => c.id === id) : undefined
   const active = st.stakeholders.filter((s) => s.active || s.id === stakeholderId)

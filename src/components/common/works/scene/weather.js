@@ -1,0 +1,43 @@
+// The risks as weather over the project: every area of work is a place on the land; the cloud over it is as large as its number of risks and as dark as the worst of them, rain falls where a response is late, a dome is closed as far as the responses are done.
+import { stage, T, C, noise, fbm, sm, R, Q } from './kit.js'
+export function weather(mode, G, D) {
+  const K = stage(mode, G, { eye: [0, 25, 196], at: [0, 24.5, 0], fov: 25, night: '#34304f', day: '#d5dfe6', fog: [180, 560] }), { std, box, cyl, lamp, night, add } = K, n = D.areas.length, X = (i) => 84 - i * (168 / (n - 1))
+  const worst = Math.max(...D.areas.map((a) => a.score))
+  // the sky: clear low down, heavy above
+  { const c = new OffscreenCanvas(4, 256), g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 256); for (const [a, b] of night ? [[0, '#1b1a2e'], [.45, '#37325a'], [.72, '#8a5a78'], [.88, '#e89a72'], [1, '#ffc98a']] : [[0, '#8fa9bf'], [.5, '#bfd0dc'], [.85, '#f0e6d2'], [1, '#f7ead0']]) f.addColorStop(a, b); g.fillStyle = f; g.fillRect(0, 0, 4, 256); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const m = add(new T.PlaneGeometry(900, 190), new T.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }), 0, 82, -300); m.castShadow = false }
+  const land = (x, z) => fbm(x * .045, z * .045, 4) * 1.6 * sm(8, 26, Math.abs(z)) + sm(-40, -210, z) * (4 + 44 * Math.max(0, fbm(x * .011 + 2, z * .014 + 9, 5) + .3))
+  K.ground(520, 330, 900, 560, -110, (x, z, c) => { const f = fbm(x * .045, z * .045, 4), h = land(x, z); c.set('#7f8446').lerp(C('#b0965a'), sm(-.15, .4, fbm(x * .02 + 3, z * .02, 3))).lerp(C(night ? '#666085' : '#8c8074'), sm(12, 40, h + f * 6) * .85).multiplyScalar(1 + fbm(x * .6, z * .6, 2) * .13); for (let i = 0; i < n; i++) { const d = Math.hypot((x - X(i)), z * 1.15); if (d < 12.5) c.lerp(C('#a99470'), .7 * sm(12.5, 10.5, d)) } return h })
+  // the line that joins the places
+  K.tube([[125, 1, 9], [66, 1, 9.4], [0, 1, 9.6], [-66, 1, 9.4], [-125, 1, 9]], .62, '#f0b42c', { metalness: .3, roughness: .35 }); for (let x = -120; x <= 120; x += 6) box(1, .8, 1.6, x, 0, 9.4, '#c8c4b8')
+  const roof = night ? '#74504a' : '#9a5b4c', warm = (a, b, c, x, y, z) => box(a, b, c, x, y, z, '#ffd790', K.glow('#ffb347', 1))
+  const PLACE = {
+    design: (x) => { for (const [d, z, w] of [[-3.6, -2, 6.4], [3.4, -3.4, 5.2], [3, 3, 4.6]]) { box(w, 2.8, 3.2, x + d, 0, z, '#e6dfd0'); box(w + .5, .4, 3.7, x + d, 2.8, z, roof); warm(w * .6, 1, .1, x + d, 1.1, z + 1.62) } cyl(.12, .12, 9, x - 7, 4.5, 2, '#dfe5ea') },
+    supply: (x) => { for (let r = 0; r < 4; r++) for (let k = 0; k < 6 - r; k++) cyl(.95, .95, 11, x + 2, 1 + r * 1.66, -4.6 + r * .95 + k * 1.92, '#edb12c', 0, Q, { roughness: .4 }); cyl(.35, .5, 15, x - 7, 7.5, -3, '#e2662f'); box(15, .7, .7, x - 2.4, 14.6, -3, '#e2662f'); cyl(.06, .06, 6, x + 3, 11.8, -3, '#ccd3da') },
+    land: (x) => { for (let i = 0; i < 9; i++) box(1.1, .28, 13, x - 8 + i * 1.75, 0, 0, i % 2 ? '#9ba04a' : '#6f8a3c'); box(4.4, 2.8, 3.8, x + 7, 0, -4, '#e4d6ba'); add(new T.ConeGeometry(3.7, 2.2, 4), std(roof), x + 7, 3.9, -4, 0, Q / 2); warm(1.1, 1, .1, x + 7, 1, -2.05) },
+    build: (x) => { box(18, .2, 2.8, x, .02, 1.2, '#5d4632'); cyl(.8, .8, 17, x, 1.1, 1.2, '#f0b42c', 0, Q, { roughness: .4 }); for (const d of [-5, 4]) { box(4.2, 1.1, 2.6, x + d, .1, -2.8, '#2b3038'); box(3.2, 2.2, 2.4, x + d, 1.2, -2.8, '#e8a51f'); box(1.3, 1.6, 1.8, x + d + .7, 3.4, -2.8, '#39505f'); const m = box(.4, 8, .4, x + d - .5, 2, -.8, '#e8a51f'); m.rotation.x = .5; cyl(.05, .05, 5, x + d - .5, 4.6, 1.2, '#ccd3da') } for (let i = 0; i < 6; i++) add(new T.SphereGeometry(1.7, 12, 8), std('#8a6a48'), x - 8 + i * 3.2, .1, 4.6) },
+    money: (x) => { box(9, 9, 6, x, 0, -2, '#dcd5c6'); box(9.8, .6, 6.8, x, 9, -2, roof); for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) warm(1.2, 1.4, .1, x - 3.3 + k * 2.2, 1.4 + r * 2.6, 1.04); for (let i = 0; i < 4; i++) cyl(.36, .36, 3, x - 3 + i * 2, 1.5, 2.6, '#f0eadc'); box(8, .5, 2, x, 3, 2.4, '#f0eadc') },
+    start: (x) => { for (const d of [-2.4, 1.6]) { cyl(1.5, 1.5, 7, x + d + 3, 3.6, -3, '#e9edf0'); add(new T.SphereGeometry(1.5, 20, 12), std('#e9edf0'), x + d + 3, 7.1, -3) } box(6, 3, 3.4, x + 2, 0, 3, '#ded6c4'); warm(4, 1, .1, x + 2, 1.1, 4.75); cyl(.3, .42, 19, x - 6, 9.5, -2, '#c9ced3'); K.tube([[x + 4, 1.4, -1], [x - 2, 1.4, -1], [x - 6, 1.4, -2]], .4, '#f0b42c') },
+  }
+  // a cloud: puffs with a flat foot
+  const puff = new T.SphereGeometry(1, 40, 28); { const p = puff.attributes.position, v = new T.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + .16 * noise(v.x * 2.1 + 4, v.y * 2.1 + v.z) + .07 * noise(v.x * 5 + v.z * 3, v.y * 5)); p.setXYZ(i, v.x, v.y, v.z) } puff.computeVertexNormals() }
+  const marks = D.areas.map((a, i) => {
+    const x = X(i), k = a.count ? 4.6 + Math.sqrt(a.count) * 2.5 : 0, dark = sm(3, 22, a.score), y = 25.5 + (i % 2) * 1.4
+    PLACE[a.kind](x); lamp(x, 6, 8, '#ffbe6a', 260, 26)
+    if (k) {
+      const N = 16 + a.count * 5, m = new T.InstancedMesh(puff, std('#fff', { roughness: 1 }), N), o = new T.Object3D(), lo = C(night ? '#c9bfd6' : '#f4f5f6').lerp(C(night ? '#23202f' : '#4a4f5c'), dark), hi = C(night ? '#ffe0d0' : '#ffffff').lerp(C(night ? '#5a4e6b' : '#7d8492'), dark)
+      for (let j = 0; j < N; j++) { const t = (j + .5) / N * 2 - 1, e = 1 - t * t, s = k * (.24 + .3 * e * (.6 + R() * .6)), py = Math.max(0, e * k * .75 * R()); o.position.set(x + t * k * 1.02 + (R() - .5) * 2, y + py + s * .35, (R() - .5) * k * .9 - 3); o.scale.set(s * 1.1, s * .82, s); o.rotation.set(R() * 6, R() * 6, 0); o.updateMatrix(); m.setMatrixAt(j, o.matrix); m.setColorAt(j, lo.clone().lerp(hi, Math.min(1, py / (k * .6)))) }
+      m.castShadow = true; K.S.add(m)
+      // rain: responses that are late
+      if (a.late) { const M = Math.min(300, 60 * a.late), V = []; for (let j = 0; j < M; j++) { const rx = x + (R() - .5) * k * 1.6, rz = (R() - .5) * 12 - 1, ry = 2 + R() * (y - 4), l = 1.6 + R() * 2.2; V.push(rx, ry, rz, rx + l * .16, ry + l, rz) } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(V, 3)); K.S.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: night ? '#a9c8ff' : '#4f7396', transparent: true, opacity: .55 }))) }
+      // lightning: a critical risk
+      for (let s = 0; s < Math.min(3, a.critical); s++) { let px = x + (s - (Math.min(3, a.critical) - 1) / 2) * 6.4, py = y + 1; const P = [[px, py, 2]]; while (py > 8) { py -= 3 + R() * 3; px += (R() - .5) * 5; P.push([px, py, 2]) } for (let j = 1; j < P.length; j++) { const A = new T.Vector3(...P[j - 1]), B = new T.Vector3(...P[j]), l = A.distanceTo(B), b = add(new T.CylinderGeometry(.17, .17, l + .2, 8), new T.MeshBasicMaterial({ color: night ? '#fff3c4' : '#ffb300', toneMapped: false }), 0, 0, 0); b.position.copy(A).lerp(B, .5); b.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), B.clone().sub(A).normalize()); b.castShadow = false } lamp(px, 20, 6, '#ffe9a8', 900, 46) }
+    }
+    // an opportunity: the sun gets through
+    if (a.chance) { const m = add(new T.CylinderGeometry(2.4, 8.5, y + 4, 40, 1, true), new T.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: night ? .2 : .3, depthWrite: false, side: T.DoubleSide, fog: false }), x + k * .72, y / 2 + 1, -8, 0, 0, .1); m.castShadow = m.receiveShadow = false; lamp(x + k * .5, 14, -2, '#ffd98a', 380, 30) }
+    // the dome of responses: closed as far as they are done
+    { const rad = 11.6, seg = 20, on = Math.round(seg * a.done); for (let s = 0; s < seg; s++) { const g = new T.SphereGeometry(rad, 4, 14, Math.PI + (s / seg) * Math.PI, Math.PI / seg * .93, 0, Q), solid = seg - s <= on, m = add(g, new T.MeshStandardMaterial({ color: solid ? '#7ff0c0' : '#dfe8ff', emissive: solid ? '#2bd08c' : '#9db4ff', emissiveIntensity: night ? (solid ? .5 : .15) : .08, transparent: true, opacity: solid ? .3 : .06, side: T.DoubleSide, depthWrite: false, roughness: .2 }), x, 0, 0); m.rotation.y = Math.PI; m.scale.set(1, 1.12, .9); m.castShadow = false; m.add(new T.LineSegments(new T.EdgesGeometry(g, 40), new T.LineBasicMaterial({ color: solid ? '#b9ffdf' : '#dfe6ff', transparent: true, opacity: solid ? .85 : .22 }))) } }
+    return { kind: a.kind, at: K.at(x, 2, 10), top: K.at(x, y + k, 0) }
+  })
+  const spots = []; for (let i = 0; i < 3000; i++) { const x = (R() - .5) * 340, z = 60 - R() * 220; if (Math.abs(z) < 14 && D.areas.some((_, j) => Math.abs(x - X(j)) < 13.5)) continue; if (Math.abs(z - 9.4) < 3 || fbm(x * .045 + 5, z * .045, 3) < .14) continue; spots.push([x, land(x, z), z, .6 + R() * 1.1]) } K.trees(spots)
+  K.sun([-120, 60, 90], 1.1 - worst / 80); K.shoot(); return { marks }
+}

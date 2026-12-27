@@ -4,7 +4,10 @@ import { pressure } from './scene/pressure.js'
 import { station } from './scene/station.js'
 import { gas } from './scene/gas.js'
 import { railway } from './scene/railway.js'
-const SCENES = { pressure, station, gas, railway }
+import { weather } from './scene/weather.js'
+import { bridges } from './scene/bridges.js'
+import { rockfall } from './scene/rockfall.js'
+const SCENES = { pressure, station, gas, railway, weather, bridges, rockfall }
 self.onmessage = async ({ data: { kind, mode, data, W, H } }) => {
   try {
     const G = surface(W, H), info = SCENES[kind](mode, G, data)

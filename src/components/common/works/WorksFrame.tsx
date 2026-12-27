@@ -20,7 +20,7 @@ const HIGH = 41.667, NAMES = .768
 const STILL: Record<string, string> = import.meta.glob('./art/*.webp', { eager: true, query: '?url', import: 'default' })
 
 /**
- * The page of a control module on a computer, one frame for the family (testing, route stations, start-up, schedule): the work
+ * The page of a control module on a computer, one frame for the family (testing, route stations, start-up, schedule, risks, stakeholders, issues): the work
  * as a place, what is wrong said in one sentence, labels that open what they speak of, the sections at the picture's foot, then
  * what holds the work back, what to do today and the figures. Every section opens under the same picture with the pages, forms
  * and signatures it always had. Phones and tablets keep the row of tabs. The look is placeFrame.css; colours come from works.css.

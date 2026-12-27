@@ -21,15 +21,16 @@ const logOf = (r: Row): EngagementLog => ({
   attendees: s(r.attendees), sentiment: r.sentiment as EngagementLog['sentiment'], nextAction: s(r.next_action), nextDue: sn(r.next_due), nextOwner: s(r.next_owner),
   nextOwnerEmail: s(r.next_owner_email), nextDone: !!r.next_done, createdBy: sn(r.created_by),
 })
-const concernOf = (r: Row): Concern => ({
+const concernOf = (r: Row, work: Row[]): Concern => ({
   id: s(r.id), stakeholderId: s(r.stakeholder_id), raisedOn: s(r.raised_on), title: s(r.title), description: s(r.description), category: r.category as Concern['category'],
   priority: r.priority as Concern['priority'], status: r.status as Concern['status'], owner: s(r.owner), ownerEmail: s(r.owner_email), dueDate: sn(r.due_date),
   resolution: s(r.resolution), resolvedOn: sn(r.resolved_on),
+  work: work.filter((w) => w.concern_id === r.id).map((w) => ({ target: w.target === 'risk' ? 'risk' : 'issue', id: s(w.ref_id), code: s(w.code), state: s(w.state), done: !!w.done })),
 })
 
 export type StakeholderInput = Omit<Stakeholder, 'id' | 'projectId' | 'createdAt' | 'active'>
 export type LogInput = Omit<EngagementLog, 'id' | 'createdBy' | 'nextDone'>
-export type ConcernInput = Omit<Concern, 'id' | 'resolvedOn'>
+export type ConcernInput = Omit<Concern, 'id' | 'resolvedOn' | 'work'>
 
 const shRow = (p: StakeholderInput) => ({
   code: p.code.trim(), name: p.name.trim(), organization: p.organization, role_title: p.roleTitle, category: p.category, side: p.side, phone: p.phone, email: p.email.trim(),
@@ -53,10 +54,12 @@ interface State {
   setActive: (id: string, active: boolean) => Promise<boolean>
   addLog: (p: LogInput, by: string) => Promise<boolean>
   setFollowUpDone: (id: string, done: boolean) => Promise<boolean>
+  /** makes the issue or the risk of a concern (once) and gives its code */
+  raiseConcern: (id: string, to: 'issue' | 'risk') => Promise<string | null>
   saveConcern: (p: ConcernInput, by: string, id?: string) => Promise<boolean>
 }
 
-const friendly = (m: string) => (/duplicate key|unique/i.test(m) ? 'این کد ذینفع در این پروژه قبلاً ثبت شده است.' : /row-level security|permission/i.test(m) ? 'دسترسی ثبت در این پروژه را ندارید.' : m)
+const friendly = (m: string) => (/concern_work_is_open/.test(m) ? 'این نگرانی به مانع یا ریسک تبدیل شده و آن هنوز باز است؛ با بسته شدن آن، نگرانی هم خودکار رفع می‌شود.' : /not_authorized_for_project/.test(m) ? 'در ماژول مقصد عضو این پروژه نیستید؛ از مدیر پروژه بخواهید این نگرانی را تبدیل کند.' : /no_mapping/.test(m) ? 'این پروژه هنوز در ماژول مقصد ساخته نشده است.' : /duplicate key|unique/i.test(m) ? 'این کد ذینفع در این پروژه قبلاً ثبت شده است.' : /row-level security|permission/i.test(m) ? 'دسترسی ثبت در این پروژه را ندارید.' : m)
 
 export const useStakeholderStore = create<State>()((set, get) => {
   const run = async (p: PromiseLike<{ error: { message: string } | null }>) => {
@@ -74,8 +77,8 @@ export const useStakeholderStore = create<State>()((set, get) => {
       set(get().projectId === projectId ? { loading: get().loading } : { loading: true, projectId, stakeholders: [], logs: [], concerns: [] })
       const all = (table: string, order: string, ascending: boolean) => allPages<Row>((x, y) => supabase.from(table).select('*').eq('master_project_id', projectId).order(order, { ascending }).order('id').range(x, y))
       try {
-        const [a, b, c] = await Promise.all([all('sh_stakeholders', 'code', true), all('sh_engagements', 'happened_on', false), all('sh_concerns', 'raised_on', false)])
-        if (get().projectId === projectId) set({ loading: false, error: null, stakeholders: a.map(shOf), logs: b.map(logOf), concerns: c.map(concernOf) })
+        const [a, b, c, w] = await Promise.all([all('sh_stakeholders', 'code', true), all('sh_engagements', 'happened_on', false), all('sh_concerns', 'raised_on', false), supabase.rpc('sh_concern_work', { p_project: projectId })])
+        if (get().projectId === projectId) set({ loading: false, error: null, stakeholders: a.map(shOf), logs: b.map(logOf), concerns: c.map((r) => concernOf(r, (w.data ?? []) as Row[])) })
       } catch (e) { if (get().projectId === projectId) set({ loading: false, error: (e as { message?: string }).message ?? 'خطا در خواندن' }) }
     },
 
@@ -102,6 +105,13 @@ export const useStakeholderStore = create<State>()((set, get) => {
       }))
     },
     setFollowUpDone: (id, done) => run(supabase.from('sh_engagements').update({ next_done: done, next_done_at: done ? new Date().toISOString() : null }).eq('id', id)),
+
+    raiseConcern: async (id, to) => {
+      const { data, error } = await supabase.rpc('sh_concern_raise', { p_concern: id, p_to: to })
+      if (error) { set({ error: friendly(error.message) }); return null }
+      const pid = get().projectId; if (pid) await get().load(pid)
+      return s((data as Row).code)
+    },
 
     saveConcern: async (p, by, id) => {
       const pid = get().projectId

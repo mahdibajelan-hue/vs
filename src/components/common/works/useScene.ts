@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 
-export type SceneKind = 'pressure' | 'station' | 'gas' | 'railway'
+export type SceneKind = 'pressure' | 'station' | 'gas' | 'railway' | 'weather' | 'bridges' | 'rockfall'
 /** a point of the picture, in shares of its width and height */
 export type Point = [number, number]
 export interface Scene<I> { url: string | null; info: I | null; /** this browser cannot draw it: a sample picture is shown instead */ failed: boolean; busy: boolean }

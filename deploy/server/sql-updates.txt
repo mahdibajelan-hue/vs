@@ -213,3 +213,6 @@ supabase/scheduling/006_one_official_version.sql
 supabase/testing/007_accept_on_minutes.sql
 supabase/pssr/008_no_rfsu_before_hydrotest.sql
 supabase/scheduling/007_real_progress_of_works.sql
+supabase/issue_mgmt/032_no_work_without_action.sql
+supabase/scheduling/008_one_risk_register.sql
+supabase/stakeholders/003_concern_to_issue_or_risk.sql

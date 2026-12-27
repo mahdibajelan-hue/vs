@@ -5,6 +5,7 @@ import { useSystemStore } from '../../../store/useSystemStore'
 import { DEFAULT_CALENDAR } from '../lib/calendar'
 import { countIssues, validateParsed } from '../lib/validate'
 import type { CostParams, DurationRisk, RiskEvent } from '../lib/monteCarlo'
+import { eventOf, joinRegister, registerOf, type RegisterRisk } from '../lib/register'
 import type { ActType, ImportIssue, LinkTarget, ParsedSchedule, RelType, SchActivity, SchCalendar, SchLink, SchRelation, SchVersion, VersionKind, VersionSource } from '../lib/types'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -49,6 +50,8 @@ interface State {
   links: SchLink[]
   durationRisks: DurationRisk[]
   riskEvents: RiskEvent[]
+  /** the threats of the risk module; null = could not be read */
+  register: RegisterRisk[] | null
   simulations: SchSimulation[]
   history: { id: string; versionId: string | null; action: string; detail: Record<string, unknown>; at: string; actor: string | null }[]
   costParams: CostParams | null
@@ -106,11 +109,11 @@ export async function fetchAllRows(table: string, cols: string, versionId: strin
 export const useSchedulingStore = create<State>((set, get) => {
   const patchBundle = (versionId: string, fn: (b: VersionBundle) => VersionBundle) => { const b = get().bundles.get(versionId); if (b) set({ bundles: new Map(get().bundles).set(versionId, fn(b)) }) }
   return {
-  projectId: null, loading: false, versions: [], bundles: new Map(), links: [], durationRisks: [], riskEvents: [], simulations: [], history: [], costParams: null, canEdit: false, canApprove: false, canReview: false, reviews: [], raised: new Map(),
+  projectId: null, loading: false, versions: [], bundles: new Map(), links: [], durationRisks: [], riskEvents: [], register: null, simulations: [], history: [], costParams: null, canEdit: false, canApprove: false, canReview: false, reviews: [], raised: new Map(),
 
   load: async (projectId) => {
-    set({ projectId, loading: true, versions: [], bundles: new Map(), links: [], durationRisks: [], riskEvents: [], simulations: [], history: [], costParams: null, reviews: [], raised: new Map() })
-    const [v, l, d, e, s, h, ce, ca, cpq, cr, rv, rs] = await Promise.all([
+    set({ projectId, loading: true, versions: [], bundles: new Map(), links: [], durationRisks: [], riskEvents: [], register: null, simulations: [], history: [], costParams: null, reviews: [], raised: new Map() })
+    const [v, l, d, e, s, h, ce, ca, cpq, cr, rv, rs, rg] = await Promise.all([
       supabase.from('sch_versions').select(BASE_COLS).eq('project_id', projectId).order('created_at'),
       allPages((a, b) => supabase.from('sch_links').select('*').eq('project_id', projectId).order('id').range(a, b)).then((data) => ({ data, error: null }), (error: { message: string }) => ({ data: [] as Row[], error })),
       supabase.from('sch_duration_risk').select('*').eq('project_id', projectId),
@@ -122,13 +125,15 @@ export const useSchedulingStore = create<State>((set, get) => {
       supabase.rpc('sch_can_review', { p_project: projectId }),
       supabase.from('sch_version_reviews').select('id, version_id, step, note, actor, at').eq('project_id', projectId).order('at', { ascending: false }).limit(80),
       supabase.from('sch_raised').select('alert_key, issue_id').eq('project_id', projectId),
+      supabase.rpc('sch_register', { p_projects: [projectId] }),
     ])
     if (get().projectId !== projectId) return
     if (fail('بارگذاری برنامهٔ زمان‌بندی', v.error ?? l.error ?? d.error ?? e.error)) { set({ loading: false }); return }
+    const register = rg.error ? null : ((rg.data ?? []) as unknown as Row[]).map(registerOf)
     set({
       versions: ((v.data ?? []) as unknown as Row[]).map(mapVersion), links: ((l.data ?? []) as unknown as Row[]).map(mapLink),
       durationRisks: ((d.data ?? []) as unknown as Row[]).map((r): DurationRisk => ({ uid: r.activity_uid, min: Number(r.min_dur), likely: Number(r.likely_dur), max: Number(r.max_dur) })),
-      riskEvents: ((e.data ?? []) as unknown as Row[]).map((r): RiskEvent => ({ id: r.id, title: r.title, probability: Number(r.probability), days: { min: Number(r.days_min), likely: Number(r.days_likely), max: Number(r.days_max) }, cost: { min: Number(r.cost_min), likely: Number(r.cost_likely), max: Number(r.cost_max) }, activityUids: r.activity_uids ?? [], active: !!r.active })),
+      register, riskEvents: joinRegister(((e.data ?? []) as unknown as Row[]).map(eventOf), register),
       simulations: ((s.data ?? []) as unknown as Row[]).map((r) => ({ id: r.id, versionId: r.version_id, seed: r.seed, iterations: r.iterations, params: r.params ?? {}, result: r.result ?? {}, createdAt: r.created_at })),
       history: ((h.data ?? []) as unknown as Row[]).map((r) => ({ id: r.id, versionId: r.version_id, action: r.action, detail: r.detail ?? {}, at: r.at, actor: r.actor })),
       costParams: cpq.data ? mapCost(cpq.data as Row) : null, canEdit: !!ce.data, canApprove: !!ca.data, canReview: !!cr.data, loading: false,
@@ -244,11 +249,11 @@ export const useSchedulingStore = create<State>((set, get) => {
   removeDurationRisk: async (uid) => { const { error } = await supabase.from('sch_duration_risk').delete().eq('project_id', get().projectId!).eq('activity_uid', uid); if (fail('حذف عدم‌قطعیت', error)) return false; set({ durationRisks: get().durationRisks.filter((d) => d.uid !== uid) }); return true },
   saveRiskEvent: async (e) => {
     const projectId = get().projectId!
-    const row = { project_id: projectId, title: e.title, probability: e.probability, days_min: e.days.min, days_likely: e.days.likely, days_max: e.days.max, cost_min: e.cost.min, cost_likely: e.cost.likely, cost_max: e.cost.max, activity_uids: e.activityUids, active: e.active }
+    const row = { project_id: projectId, risk_id: e.riskId ?? null, title: e.title, probability: e.probability, days_min: e.days.min, days_likely: e.days.likely, days_max: e.days.max, cost_min: e.cost.min, cost_likely: e.cost.likely, cost_max: e.cost.max, activity_uids: e.activityUids, active: e.active }
     const r = e.id ? await supabase.from('sch_risk_events').update(row).eq('id', e.id) : await supabase.from('sch_risk_events').insert(row)
     if (fail('ثبت رویداد ریسک', r.error)) return false
     const l = await supabase.from('sch_risk_events').select('*').eq('project_id', projectId)
-    if (!l.error) set({ riskEvents: ((l.data ?? []) as unknown as Row[]).map((x): RiskEvent => ({ id: x.id, title: x.title, probability: Number(x.probability), days: { min: Number(x.days_min), likely: Number(x.days_likely), max: Number(x.days_max) }, cost: { min: Number(x.cost_min), likely: Number(x.cost_likely), max: Number(x.cost_max) }, activityUids: x.activity_uids ?? [], active: !!x.active })) })
+    if (!l.error) set({ riskEvents: joinRegister(((l.data ?? []) as unknown as Row[]).map(eventOf), get().register) })
     return true
   },
   removeRiskEvent: async (id) => { const { error } = await supabase.from('sch_risk_events').delete().eq('id', id); if (fail('حذف رویداد ریسک', error)) return false; set({ riskEvents: get().riskEvents.filter((x) => x.id !== id) }); return true },

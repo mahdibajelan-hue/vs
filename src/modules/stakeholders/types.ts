@@ -64,7 +64,10 @@ export interface Concern {
   dueDate: string | null
   resolution: string
   resolvedOn: string | null
+  /** what the concern was turned into, with its state there */
+  work: ConcernWork[]
 }
+export interface ConcernWork { target: 'issue' | 'risk'; id: string; code: string; state: string; done: boolean }
 
 export const CATEGORY_FA: Record<Category, string> = {
   employer: 'کارفرما', consultant: 'مشاور', contractor: 'پیمانکار', subcontractor: 'پیمانکار جزء', supplier: 'تأمین‌کننده',
