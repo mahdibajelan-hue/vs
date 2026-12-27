@@ -42,7 +42,7 @@ const toAtt = (r: Row): SvAttendance => ({
   lateReason: s(r.late_reason), createdAt: s(r.created_at), updatedAt: s(r.updated_at),
 })
 const toVDay = (r: Row): SvVehicleDay => ({ vehicleId: s(r.vehicle_id), day: s(r.day), status: r.status as SvVehicleDay['status'], hours: n(r.hours), km: r.km == null ? null : n(r.km), source: (r.source as SvVehicleDay['source']) ?? 'manual', note: s(r.note), lateReason: s(r.late_reason), createdAt: s(r.created_at), updatedAt: s(r.updated_at) })
-const toSettings = (r: Row | null): SvSettings => r ? { dutyDays: n(r.duty_days), standardHours: n(r.standard_hours), overtimeMin: n(r.overtime_min), overtimeMax: n(r.overtime_max), vehicleHours: n(r.vehicle_hours), entryGraceDays: r.entry_grace_days == null ? 2 : n(r.entry_grace_days), networkMaxM: r.network_max_m == null ? 2000 : n(r.network_max_m), requireDevice: !!r.require_device } : DEFAULT_SETTINGS
+const toSettings = (r: Row | null): SvSettings => r ? { dutyDays: n(r.duty_days), standardHours: n(r.standard_hours), overtimeMin: n(r.overtime_min), overtimeMax: n(r.overtime_max), vehicleHours: n(r.vehicle_hours), entryGraceDays: r.entry_grace_days == null ? 2 : n(r.entry_grace_days), networkMaxM: r.network_max_m == null ? 2000 : n(r.network_max_m), requireDevice: !!r.require_device, autoFirstPhone: r.auto_first_phone !== false } : DEFAULT_SETTINGS
 
 const toSite = (r: Row): SvSite => ({ id: s(r.id), name: s(r.name), lat: n(r.lat), lng: n(r.lng), radiusM: n(r.radius_m), active: !!r.active })
 const toPunch = (r: Row): SvPunch => ({ id: s(r.id), personId: s(r.person_id), kind: r.kind as SvPunch['kind'], at: s(r.at), day: s(r.day), accepted: !!r.accepted, reason: s(r.reason), distanceM: r.distance_m == null ? null : n(r.distance_m), accuracyM: r.accuracy_m == null ? null : n(r.accuracy_m), siteId: (r.site_id as string) ?? null, quality: (r.quality as SvPunch['quality']) ?? 'gps', lat: r.lat == null ? null : n(r.lat), lng: r.lng == null ? null : n(r.lng), device: s(r.device), installId: s(r.install_id), ip: s(r.ip), deviceId: (r.device_id as string) ?? null, verified: !!r.verified })
@@ -315,7 +315,7 @@ export const useSupervisionStore = create<State>()((set, get) => ({
   },
   saveSettings: async (x) => {
     const pid = get().projectId!
-    const { error } = await supabase.from('sv_settings').upsert({ master_project_id: pid, duty_days: x.dutyDays, standard_hours: x.standardHours, overtime_min: x.overtimeMin, overtime_max: x.overtimeMax, vehicle_hours: x.vehicleHours, entry_grace_days: x.entryGraceDays, network_max_m: x.networkMaxM, require_device: x.requireDevice, ...stamp() }, { onConflict: 'master_project_id' })
+    const { error } = await supabase.from('sv_settings').upsert({ master_project_id: pid, duty_days: x.dutyDays, standard_hours: x.standardHours, overtime_min: x.overtimeMin, overtime_max: x.overtimeMax, vehicle_hours: x.vehicleHours, entry_grace_days: x.entryGraceDays, network_max_m: x.networkMaxM, require_device: x.requireDevice, auto_first_phone: x.autoFirstPhone, ...stamp() }, { onConflict: 'master_project_id' })
     if (error) return { ok: false, error: err(error) }
     set({ settings: x })
     return { ok: true }

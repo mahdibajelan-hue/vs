@@ -1,6 +1,5 @@
-import { AppleKeyHelp } from '../../../components/common/AppleKeyHelp'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Fingerprint, Loader2, LogIn, LogOut, MapPin, RefreshCw, ShieldCheck, Smartphone, TriangleAlert } from 'lucide-react'
+import { Link2, Loader2, LogIn, LogOut, MapPin, RefreshCw, ShieldCheck, Smartphone, TriangleAlert } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { formatJalali } from '../../../lib/jalali'
 import { STATUS_FA } from '../lib/svCalc'
@@ -10,10 +9,12 @@ import type { SvStatus } from '../types'
 import { FACES, FACE_FA, MEAL_FA } from '../lib/svMenu'
 import { myMenu, rateMeal, type MyMeal } from '../lib/menuApi'
 import { mealNutrition } from '../lib/svNutrition'
-import { installId, passkeyError, passkeySupported, phoneLabel, punchToken, registerPhone } from '../lib/passkey'
+import { installId, passkeyError, punchToken } from '../lib/passkey'
+import { connectPhone, phoneError, phoneKeyId, phoneToken } from '../lib/deviceKey'
+import { onPhoneNow } from '../../../lib/identityLevel'
 
 export type DeviceStatus = 'none' | 'pending' | 'active' | 'revoked'
-export interface MyLink { person_id: string; project_id: string; project_name: string; full_name: string; role_title: string; shift_start: string | null; shift_end: string | null; sites: number; require_device?: boolean; device_status?: DeviceStatus }
+export interface MyLink { person_id: string; project_id: string; project_name: string; full_name: string; role_title: string; shift_start: string | null; shift_end: string | null; sites: number; require_device?: boolean; device_status?: DeviceStatus; /** the state of each phone connected with one tap, by its name */ phones?: Record<string, DeviceStatus> }
 type Day = { day: string; status: SvStatus; check_in: string | null; check_out: string | null; hours: number; overtime: number; source: string }
 type Punch = { kind: 'in' | 'out'; at: string; day: string; accepted: boolean; reason: string; distance_m: number | null; site: string | null }
 type Result = { accepted: boolean; reason: string; quality: 'gps' | 'network'; verified?: boolean; distance_m: number; radius_m: number; site: string; day: string; accuracy_m: number; network_max_m: number; check_in: string | null; check_out: string | null }
@@ -65,12 +66,17 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
   const today = todayLocal()
   // the phone's state, read again whenever the page opens (an approval by the head shows without leaving the module)
   const [devLocal, setDevLocal] = useState<Record<string, DeviceStatus>>({})
+  /** this very browser: is it registered as the person's phone, and in what state? undefined = not looked yet */
+  const [here, setHere] = useState<Record<string, DeviceStatus>>({})
   const devStatus: DeviceStatus = (link && (devLocal[link.person_id] ?? link.device_status)) || 'none'
   const readDevice = useCallback(async () => {
     if (!link) return
-    const { data } = await supabase.from('sv_devices').select('status').eq('person_id', link.person_id)
-    const st = ((data ?? []) as { status: string }[]).map((d) => d.status)
-    const v: DeviceStatus = st.includes('active') ? 'active' : st.includes('pending') ? 'pending' : st.length ? 'revoked' : 'none'
+    // asked through the same door as the page itself: a supervisor may have no right to the module's tables
+    const [all, mine] = await Promise.all([supabase.rpc('sv_my_links'), phoneKeyId(link.person_id)])
+    if (all.error) return
+    const now = ((all.data ?? []) as MyLink[]).find((l) => l.person_id === link.person_id)
+    const v: DeviceStatus = now?.device_status ?? 'none'
+    setHere((x) => ({ ...x, [link.person_id]: mine ? now?.phones?.[mine] ?? 'revoked' : 'none' }))
     setDevLocal((x) => ({ ...x, [link.person_id]: v }))
   }, [link])
   useEffect(() => { void readDevice() }, [readDevice])
@@ -86,20 +92,31 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
   const punch = async (kind: 'in' | 'out') => {
     if (!link) return
     setBusy(kind); setMsg(null)
-    // the phone signs first (fingerprint / face / screen lock), then the location is read
-    let token: string | null = null
-    if (devStatus === 'active') {
-      try { token = await punchToken(link.person_id) } catch (e) {
-        if (link.require_device) { setBusy(null); setMsg({ ok: false, text: passkeyError(e) }); return }
-      }
-    } else if (link.require_device) {
+    // the phone signs while its place is being read; a phone that is not connected yet is connected by this same tap
+    const pass = async (): Promise<string | null> => {
+      const mine = here[link.person_id]
+      if (mine === 'pending') { await readDevice(); if (!link.require_device) return null }
+      if (await phoneKeyId(link.person_id) && mine !== 'revoked') return phoneToken(link.person_id)
+      if (devStatus === 'active') return punchToken(link.person_id) // registered with a passkey before
+      if (mine === 'pending' || !onPhoneNow()) return null // an earlier attempt that never got approved is replaced by this one
+      const st = await connectPhone(link.person_id)
+      await readDevice()
+      return st === 'active' ? phoneToken(link.person_id) : null
+    }
+    setAcc(null)
+    const signing = pass().then((token) => ({ token, err: null as unknown }), (err: unknown) => ({ token: null, err }))
+    let pos: GeolocationPosition
+    try { pos = await fixWithNetworkFallback({ target: 50, maxMs: 15000, onProgress: setAcc }) } catch (e) { setBusy(null); setMsg({ ok: false, text: geoError(e) }); return }
+    const { token, err } = await signing
+    if (link.require_device && !token) {
+      await readDevice()
       setBusy(null)
-      setMsg({ ok: false, text: devStatus === 'pending' ? 'گوشی شما ثبت شده و در انتظار تأیید سرپرست نظارت است؛ پس از تأیید می‌توانید ورود و خروج را ثبت کنید.' : 'در این پروژه ورود و خروج فقط با گوشی ثبت‌شدهٔ خود شما ممکن است. ابتدا از کارت «گوشی من» گوشی خود را ثبت کنید.' })
+      const code = (err as Error | null)?.message ?? ''
+      setMsg({ ok: false, text: err ? (devStatus === 'active' && here[link.person_id] === 'none' ? `${passkeyError(err)} اگر گوشی یا مرورگرتان عوض شده، از کارت «گوشی من» همین گوشی را وصل کنید.` : phoneError(err))
+        : !onPhoneNow() ? 'در این پروژه ورود و خروج فقط با گوشی خود شما ممکن است؛ سامانه را با گوشی باز کنید.' : 'گوشی شما وصل شده و منتظر تأیید سرپرست نظارت است؛ پس از تأیید می‌توانید ورود و خروج را ثبت کنید.' })
+      if (code === 'device_revoked') setDevLocal((x) => ({ ...x, [link.person_id]: 'revoked' }))
       return
     }
-    let pos: GeolocationPosition
-    setAcc(null)
-    try { pos = await fixWithNetworkFallback({ target: 50, maxMs: 15000, onProgress: setAcc }) } catch (e) { setBusy(null); setMsg({ ok: false, text: geoError(e) }); return }
     // every reading goes to the server, which decides (GPS, or a cell/Wi-Fi position within the project's limit) and keeps the attempt
     const { data, error } = await supabase.rpc('sv_punch', { p_person: link.person_id, p_kind: kind, p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_accuracy: pos.coords.accuracy, p_device: navigator.userAgent, p_install: installId(), p_token: token })
     setBusy(null)
@@ -119,12 +136,12 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
     } else if (r.reason === 'locked') {
       setMsg({ ok: false, text: 'گزارش این ماه امضا شده و بسته است؛ به سرپرست نظارت اطلاع دهید.' })
     } else if (r.reason === 'device_required' || r.reason === 'device_pending' || r.reason === 'no_device') {
-      setMsg({ ok: false, text: r.reason === 'device_pending' ? 'گوشی شما هنوز تأیید نشده است؛ ثبت نشد.' : r.reason === 'no_device' ? 'گوشی شما ثبت نشده است؛ ابتدا گوشی خود را ثبت کنید.' : 'ثبت بدون تأیید گوشی (اثر انگشت یا قفل گوشی) پذیرفته نمی‌شود.' })
+      setMsg({ ok: false, text: r.reason === 'device_pending' ? 'گوشی شما هنوز تأیید نشده است؛ ثبت نشد.' : r.reason === 'no_device' ? 'گوشی شما وصل نیست؛ در کارت «گوشی من» آن را وصل کنید.' : 'ثبت فقط از گوشی وصل‌شدهٔ خودتان پذیرفته می‌شود.' })
     }
     await refresh()
   }
 
-  if (!link) return <div className="im-card im-empty">حساب شما به هیچ نفری وصل نیست. برای ثبت ورود و خروج با گوشی، سرپرست دستگاه نظارت باید در «تنظیمات ← ثبت حضور با گوشی ← حساب کاربری نفرات» حساب شما را جلوی نام شما انتخاب کند و دست‌کم یک «محل مجاز» تعریف شده باشد؛ بلافاصله بعد از آن همین صفحه فعال می‌شود.</div>
+  if (!link) return <div className="im-card im-empty">حساب شما هنوز به نامتان در دستگاه نظارت هیچ پروژه‌ای وصل نیست؛ تا آن هنگام گوشی هم وصل نمی‌شود. از مدیر سامانه یا مدیر پروژه بخواهید در «داده‌های پایه ← پروژه ← ساختار و تیم»، در ردیف شما (ناظر کارگاهی)، حساب کاربری شما را انتخاب و ذخیره کند. سپس همین صفحه را تازه کنید.</div>
   const t = att.find((a) => a.day === today)
   // a night shift checked in yesterday evening is closed with «خروج» this morning
   const yesterdayOpen = att.find((a) => a.day === addDays(today, -1) && a.check_in && !a.check_out)
@@ -174,7 +191,7 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
         <p className="sv-note sv-me-privacy"><MapPin size={12} /> موقعیت فقط هنگام زدن دکمه یک بار خوانده می‌شود و با محدودهٔ کارگاه مقایسه می‌شود؛ ساعت ثبت، ساعت سرور است نه ساعت گوشی.</p>
       </section>
 
-      <PhoneCard link={link} status={devStatus} onRegistered={() => void readDevice()} />
+      <PhoneCard key={link.person_id} link={link} status={devStatus} here={here[link.person_id] ?? null} onConnected={readDevice} />
 
       <MealRating personId={link.person_id} />
 
@@ -204,36 +221,37 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
   )
 }
 
-/** گوشی من — registering this phone as the person's key, and its state */
-function PhoneCard({ link, status, onRegistered }: { link: MyLink; status: DeviceStatus; onRegistered: () => void }) {
-  const [ok, setOk] = useState<boolean | null>(null)
+/** a page opened inside another app (Bale, Telegram, Instagram …) keeps its own store: the phone would look like a new one in Chrome */
+const inApp = () => /; wv\)|FBAN|FBAV|Instagram|Telegram/i.test(navigator.userAgent)
+
+/** گوشی من — connecting this phone with one tap, and its state */
+function PhoneCard({ link, status, here, onConnected }: { link: MyLink; status: DeviceStatus; here: DeviceStatus | null; onConnected: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  useEffect(() => { void passkeySupported().then(setOk) }, [])
-  const register = async () => {
+  const phone = onPhoneNow()
+  const connect = async () => {
+    if (status === 'active' && !window.confirm('هم‌اکنون گوشی (یا مرورگر) دیگری برای شما وصل است. این گوشی پس از تأیید سرپرست نظارت جای آن را می‌گیرد. ادامه می‌دهید؟')) return
     setBusy(true); setMsg(null)
     try {
-      await registerPhone(link.person_id, phoneLabel())
-      onRegistered()
-      setMsg({ ok: true, text: 'گوشی شما ثبت شد و پس از تأیید سرپرست نظارت فعال می‌شود.' })
-    } catch (e) { setMsg({ ok: false, text: passkeyError(e) }) }
+      const st = await connectPhone(link.person_id)
+      await onConnected()
+      setMsg({ ok: true, text: st === 'active' ? 'گوشی شما وصل شد. از این پس فقط «ثبت ورود» و «ثبت خروج» را بزنید.' : 'گوشی شما وصل شد و به سرپرست نظارت خبر داده شد؛ پس از تأیید او فعال می‌شود.' })
+    } catch (e) { setMsg({ ok: false, text: phoneError(e) }) }
     setBusy(false)
   }
-  const STATE: Record<DeviceStatus, { t: string; c: string }> = {
-    active: { t: 'گوشی شما ثبت و تأیید شده است. هر ورود و خروج با اثر انگشت، تشخیص چهره یا قفل همین گوشی تأیید می‌شود.', c: 'ok' },
-    pending: { t: 'گوشی شما ثبت شده و در انتظار تأیید سرپرست نظارت است.', c: 'wait' },
-    revoked: { t: 'گوشی قبلی شما غیرفعال شده است. اگر گوشی جدید دارید، آن را ثبت کنید.', c: 'bad' },
-    none: { t: link.require_device ? 'در این پروژه ورود و خروج فقط با گوشی ثبت‌شدهٔ خود شما ممکن است. گوشی خود را ثبت کنید.' : 'گوشی خود را ثبت کنید تا ورود و خروج شما با اثر انگشت یا قفل گوشی تأیید شود و کسی نتواند به‌جای شما ثبت کند.', c: link.require_device ? 'bad' : 'wait' },
-  }
+  const ready = here === 'active', waiting = here === 'pending' || (status === 'pending' && !phone)
+  const [chip, tone, text]: [string, string, string] = ready ? ['وصل است', 'ok', 'این گوشی به نام شما وصل است و کار دیگری لازم نیست؛ هر ورود و خروج خودکار با کلید همین گوشی تأیید می‌شود.']
+    : waiting ? ['منتظر تأیید', 'wait', status === 'active' ? 'این گوشی وصل شده و منتظر تأیید سرپرست نظارت است؛ تا آن هنگام گوشی قبلی شما فعال می‌ماند.' : 'گوشی شما وصل شده و منتظر تأیید سرپرست نظارت است.']
+    : status === 'active' ? ['گوشی دیگری وصل است', 'wait', phone ? 'گوشی شما پیش‌تر وصل شده است. اگر گوشی یا مرورگرتان را عوض کرده‌اید، این گوشی را به‌جای آن وصل کنید.' : 'گوشی شما وصل است. برای ثبت ورود و خروج، سامانه را با همان گوشی باز کنید.']
+    : [status === 'revoked' ? 'غیرفعال' : 'وصل نشده', link.require_device ? 'bad' : 'wait', phone ? 'با یک بار زدن دکمهٔ زیر، این گوشی به نام شما وصل می‌شود؛ نه رمز تازه می‌خواهد، نه اثر انگشت و نه حساب گوگل. اگر نزنید هم با نخستین «ثبت ورود» خودش وصل می‌شود.' : 'برای وصل کردن گوشی، سامانه را با گوشی خودتان باز کنید و وارد همین صفحه شوید.']
+  const button = phone && here !== null && !ready && here !== 'pending'
   return (
     <section className="sv-me-card sv-phone">
-      <div className="sv-me-head"><b><Smartphone size={16} style={{ display: 'inline', verticalAlign: -3 }} /> گوشی من</b><span className={`sv-phone-state is-${STATE[status].c}`}>{status === 'active' ? 'تأییدشده' : status === 'pending' ? 'در انتظار تأیید' : status === 'revoked' ? 'غیرفعال' : 'ثبت نشده'}</span></div>
-      <p className="sv-note" style={{ margin: 0, lineHeight: 1.9 }}>{STATE[status].t}</p>
-      {(status === 'none' || status === 'revoked') && (ok === false
-        ? <p className="sv-me-msg bad"><TriangleAlert size={16} /> این مرورگر یا گوشی از تأیید با اثر انگشت یا قفل صفحه پشتیبانی نمی‌کند. سامانه را با Chrome (اندروید) یا Safari (آیفون) و با قفل صفحهٔ فعال باز کنید.</p>
-        : <button className="im-btn im-btn-primary" onClick={register} disabled={busy || ok === null}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Fingerprint size={15} />} ثبت این گوشی</button>)}
+      <div className="sv-me-head"><b><Smartphone size={16} style={{ display: 'inline', verticalAlign: -3 }} /> گوشی من</b><span className={`sv-phone-state is-${tone}`}>{chip}</span></div>
+      <p className="sv-note" style={{ margin: 0, lineHeight: 1.9 }}>{text}</p>
+      {phone && inApp() && !ready && <p className="sv-me-msg bad"><TriangleAlert size={16} /> این صفحه داخل برنامهٔ دیگری باز شده است. آن را در مرورگر گوشی (Chrome یا Safari) باز کنید تا اتصال گوشی ماندگار بماند.</p>}
+      {button && <button className="im-btn im-btn-primary sv-phone-go" onClick={connect} disabled={busy}>{busy ? <Loader2 size={17} className="animate-spin" /> : <Link2 size={17} />} {status === 'active' ? 'این گوشی را وصل کن' : 'وصل کردن این گوشی'}</button>}
       {msg && <p className={`sv-me-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.ok ? <ShieldCheck size={16} /> : <TriangleAlert size={16} />}{msg.text}</p>}
-      {ok !== false && (status === 'none' || status === 'revoked') && <AppleKeyHelp open={!!msg && !msg.ok} />}
     </section>
   )
 }

@@ -20,8 +20,10 @@ export interface SvSettings {
   entryGraceDays: number
   /** largest error (m) of a cell / Wi-Fi position still accepted when GPS is not precise */
   networkMaxM: number
-  /** check-ins only with the person's own registered phone (Passkey) */
+  /** check-ins only with the person's own registered phone */
   requireDevice: boolean
+  /** a person's first phone is active at once; later ones wait for the head */
+  autoFirstPhone: boolean
 }
 
 export interface SvPerson {
@@ -197,7 +199,7 @@ export interface SvPunch {
   verified: boolean
 }
 
-/** A phone registered as a person's key (Passkey). */
+/** A phone registered as a person's key. */
 export interface SvDevice {
   id: string
   personId: string

@@ -7,7 +7,7 @@ import { Flash, MonthNav, TeamLink } from '../components/common'
 import { SitesCard } from '../components/SitesCard'
 import { DevicesCard } from '../components/DevicesCard'
 
-const FIELDS: { k: Exclude<keyof SvSettings, 'requireDevice'>; label: string; hint: string; step?: number }[] = [
+const FIELDS: { k: Exclude<keyof SvSettings, 'requireDevice' | 'autoFirstPhone'>; label: string; hint: string; step?: number }[] = [
   { k: 'dutyDays', label: 'روز موظفی در ماه', hint: 'از ۳۰ روز؛ بقیه روز استراحت است (پنجشنبه و جمعه هم روز کاری‌اند).' },
   { k: 'standardHours', label: 'ساعت موظفی روزانه', hint: 'از ساعت ورود تا خروج، تا این مقدار کارکرد عادی و بیشتر از آن اضافه‌کار است.', step: 0.5 },
   { k: 'overtimeMin', label: 'کف اضافه‌کار ماهانه (ساعت)', hint: 'در گزارش، کمتر از این مقدار با رنگ زرد نشان داده می‌شود.' },

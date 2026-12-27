@@ -57,20 +57,32 @@ export function DevicesCard() {
     setMsg(r.ok ? { ok: true, text: !settings.requireDevice ? 'از این پس ورود و خروج فقط با گوشی ثبت‌شده پذیرفته می‌شود.' : 'ثبت بدون گوشی تأییدشده دوباره پذیرفته می‌شود.' } : { ok: false, text: r.error ?? '' })
   }
 
+  const toggleFirst = async () => {
+    const r = await saveSettings({ ...settings, autoFirstPhone: !settings.autoFirstPhone })
+    setMsg(r.ok ? { ok: true, text: !settings.autoFirstPhone ? 'از این پس گوشی اول هر نفر همان لحظه فعال می‌شود.' : 'از این پس هر گوشی منتظر تأیید شما می‌ماند.' } : { ok: false, text: r.error ?? '' })
+  }
+  const waiting = devices.filter((d) => d.status === 'pending')
+  const approveAll = async () => { for (const d of waiting) await act(d, 'active') }
+
   return (
     <div className="im-card sv-devices">
       <h2 style={{ fontSize: 16, fontWeight: 900, margin: '0 0 6px' }}><Smartphone size={17} style={{ display: 'inline', verticalAlign: -3 }} /> گوشی‌های ثبت‌شده</h2>
       <p className="sv-note" style={{ margin: '0 0 10px', lineHeight: 1.9 }}>
-        هر نفر گوشی خودش را در «ورود و خروج من» ثبت می‌کند. پس از تأیید شما، هر ورود و خروج او با اثر انگشت، تشخیص چهره یا قفل همان گوشی امضا می‌شود؛ پس دانستن رمز عبور کسی برای ثبت حضور به‌جای او کافی نیست. هر نفر یک گوشی فعال دارد و تأیید گوشی تازه، گوشی قبلی را غیرفعال می‌کند. گوشی‌ای که پیش‌تر برای نفر دیگری ثبت شده پذیرفته نمی‌شود.
+        هر نفر گوشی خودش را با یک دکمه در «ورود و خروج من» وصل می‌کند، یا با نخستین «ثبت ورود» خودکار وصل می‌شود. از آن پس هر ورود و خروج با کلیدی امضا می‌شود که از همان گوشی بیرون نمی‌آید؛ پس دانستن رمز عبور کسی برای ثبت حضور به‌جای او کافی نیست. هر نفر یک گوشی فعال دارد و تأیید گوشی تازه، گوشی قبلی را غیرفعال می‌کند. گوشی وصل‌شده به یک نفر برای نفر دیگر پذیرفته نمی‌شود. اگر کسی داده‌های مرورگرش را پاک کند، باید گوشی را دوباره وصل کند و شما تأیید کنید.
       </p>
       <div className="sv-dev-policy">
         <label className="sv-switch">
           <input type="checkbox" checked={settings.requireDevice} onChange={toggle} disabled={!canHand} />
           <span><b>ورود و خروج فقط با گوشی ثبت‌شده</b><small>{settings.requireDevice ? 'فعال: ثبت بدون امضای گوشی تأییدشده پذیرفته نمی‌شود.' : 'غیرفعال: ثبت بدون گوشی هم پذیرفته می‌شود و در «ثبت‌های مشکوک» نشان داده می‌شود. پس از ثبت و تأیید گوشی همهٔ نفرات آن را فعال کنید.'}</small></span>
         </label>
+        <label className="sv-switch">
+          <input type="checkbox" checked={settings.autoFirstPhone} onChange={toggleFirst} disabled={!canHand} />
+          <span><b>گوشی اول هر نفر بدون انتظار فعال شود</b><small>{settings.autoFirstPhone ? 'فعال: نخستین گوشی هر نفر همان لحظه فعال می‌شود و گوشی‌های بعدی منتظر تأیید شما می‌مانند. فهرست زیر را مرور کنید.' : 'غیرفعال: هر گوشی، حتی گوشی اول، منتظر تأیید شما می‌ماند.'}</small></span>
+        </label>
         <span className="sv-dev-count">{fa(linked.length - missing.length)} از {fa(linked.length)} نفر گوشی تأییدشده دارند</span>
       </div>
       {missing.length > 0 && <p className="sv-note" style={{ margin: '8px 0 0' }}>بدون گوشی تأییدشده: {missing.map((p) => p.fullName).join('، ')}</p>}
+      {canHand && waiting.length > 1 && <button className="im-btn im-btn-primary" style={{ marginTop: 8 }} onClick={() => void approveAll()} disabled={!!busy}><CheckCircle2 size={14} /> تأیید هر {fa(waiting.length)} گوشی منتظر</button>}
       <Flash msg={msg} />
       {list.length ? (
         <ul className="sv-dev-list">
@@ -80,7 +92,7 @@ export function DevicesCard() {
               <li key={d.id} style={{ ['--c' as string]: STATUS[d.status].c }}>
                 <span className="sv-dev-main">
                   <b>{name.get(d.personId) ?? 'نفر نامشخص'}</b>
-                  <small>{d.label || 'گوشی'} · ثبت {when(d.createdAt)}{d.lastUsedAt ? ` · آخرین استفاده ${when(d.lastUsedAt)}` : ''}{d.ip ? ` · ${d.ip}` : ''}</small>
+                  <small>{d.label || 'گوشی'} · ثبت {when(d.createdAt)}{d.decideNote && d.status === 'active' ? ` · ${d.decideNote}` : ''}{d.lastUsedAt ? ` · آخرین استفاده ${when(d.lastUsedAt)}` : ''}{d.ip ? ` · ${d.ip}` : ''}</small>
                   {w && <em>{w}</em>}
                 </span>
                 <span className="sv-dev-state">{STATUS[d.status].t}</span>
