@@ -7,6 +7,7 @@ import { weightsSum } from '../../lib/control/progress'
 import { Chip, DataTable, Section, fmtD, type Col } from '../../../finance/components/fn'
 import { FormModal } from '../../../finance/components/FormModal'
 import { fa } from '../../components/control/common'
+import { act, useTpiRule, type Arranger } from '../../lib/itp/api'
 import { LookupSettings } from '../../components/control/LookupSettings'
 import { CRITICALITY_LABEL_FA, MTL_ROLES, MTL_ROLE_LABEL_FA, type AuditRow, type Criticality, type MeasureKind, type MtlGroup, type MtlRole, type MtlSettings, type StageDef } from '../../types'
 
@@ -112,6 +113,28 @@ function Stages() {
   )
 }
 
+const WAYS: [Arranger, string, string][] = [
+  ['contractor', 'پیمانکار بازرس می‌گیرد و هزینه را می‌پردازد', 'پیمانکار مستقیم بازرس را دعوت می‌کند. درخواست به تأیید مشاور نیاز ندارد؛ برای مشاور فقط رونوشت جهت اطلاع می‌رود تا اگر خواست در بازرسی شرکت کند.'],
+  ['consultant', 'مشاور بازرس می‌گیرد', 'پیمانکار آمادگی کالا را به مشاور اعلام می‌کند؛ مشاور بازرس را تعیین می‌کند و هزینه‌دهنده را در همان‌جا مشخص می‌کند.'],
+]
+/** Who hires the third-party inspector, as the contract of this project says. */
+function InspectionRule({ projectId }: { projectId: string }) {
+  const { data, error, reload } = useTpiRule(projectId), [pick, setPick] = useState<Arranger | null>(null), [note, setNote] = useState<string | null>(null), [busy, setBusy] = useState(false)
+  if (error) return <p className="mt-warn-line" role="alert">{error}</p>
+  if (!data) return null
+  const cur = pick ?? data.arranger, text = note ?? data.note ?? '', dirty = cur !== data.arranger || text !== (data.note ?? '') || !data.set
+  const save = async () => { setBusy(true); if (await act('mtl_tpi_rule_save', { p_project: projectId, p_arranger: cur, p_note: text }, 'تنظیم بازرسی شخص ثالث')) { setPick(null); setNote(null); await reload() } setBusy(false) }
+  return (
+    <Section title="بازرسی شخص ثالث در این پروژه" hint="طبق پیمان همین پروژه انتخاب کنید. برای یک کالای خاص، قاعدهٔ دیگری را از «اصلاح شناسنامه» در پروندهٔ همان کالا بگذارید. تحلیل گزارش بازرس در هر دو حالت با مشاور است.">
+      <div role="radiogroup" aria-label="چه کسی بازرس می‌گیرد" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+        {WAYS.map(([k, t, d]) => <button key={k} type="button" role="radio" aria-checked={cur === k} disabled={!data.can} onClick={() => setPick(k)} style={{ textAlign: 'start', padding: '12px 14px', borderRadius: 12, cursor: data.can ? 'pointer' : 'default', color: 'inherit', font: 'inherit', background: cur === k ? 'color-mix(in srgb, var(--im-amber) 12%, transparent)' : 'transparent', border: `1px solid ${cur === k ? 'var(--im-amber)' : 'var(--im-line)'}` }}><b style={{ fontSize: 13.5 }}>{t}</b><p className="im-helper" style={{ margin: '4px 0 0' }}>{d}</p></button>)}
+      </div>
+      <div className="im-field" style={{ marginTop: 10 }}><label htmlFor="tpi-note">بند پیمان یا توضیح</label><input id="tpi-note" value={text} disabled={!data.can} onChange={(e) => setNote(e.target.value)} /></div>
+      <div style={{ marginTop: 10, display: 'flex', gap: 10, alignItems: 'center' }}>{data.can && <button className="im-btn im-btn-primary" disabled={!dirty || busy} onClick={() => void save()}>{busy ? 'در حال ثبت…' : 'ذخیره'}</button>}<span className="im-helper">{data.set ? `ثبت: ${data.by ?? ''} · ${fmtD(data.at?.slice(0, 10))}` : 'هنوز ثبت نشده است؛ پیش‌فرض «پیمانکار» است.'} درخواست‌هایی که بازرس آن‌ها تعیین شده تغییر نمی‌کند.{!data.can && ' تغییر این تنظیم با مدیر پروژه یا راهبر سامانه است.'}</span></div>
+    </Section>
+  )
+}
+
 function Rules({ projectId }: { projectId: string }) {
   const cs = useMaterialControlStore()
   const [purged, setPurged] = useState(false)
@@ -125,6 +148,7 @@ function Rules({ projectId }: { projectId: string }) {
   const pr = (k: keyof MtlSettings['priority'], label: string) => <div className="im-field"><label>{label}</label><input inputMode="decimal" dir="ltr" style={{ textAlign: 'right' }} value={v.priority[k]} onChange={(e) => setV({ ...v, priority: { ...v.priority, [k]: Number(e.target.value) || 0 } })} /></div>
   return (
     <div style={{ display: 'grid', gap: 14 }}>
+      <InspectionRule projectId={projectId} />
       <Section title="آستانه‌ها" hint="در تشخیص مغایرت، تأخیر، مصرف و ضایعات به‌کار می‌رود. هر ذخیره یک نسخهٔ جدید است و سوابق نگه داشته می‌شود.">
         <div className="fn-form-grid">
           {num('longLeadDays', 'کالای با زمان تأمین طولانی (روز)', 'ریسک «زمان تأمین طولانی» برای اقلام بدون سفارش')}

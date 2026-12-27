@@ -14,6 +14,7 @@ export interface ResultRow { point: string; result: PointResult; note: string; a
 export type Verdict = 'release' | 'conditional' | 'hold' | 'reinspect'
 export interface Visit {
   id: string; req_no: string; status: VisitStatus; mode: 'visit' | 'docs'; point: string; point_ids: string[]; place: string; contact: string; wanted_on: string | null; wanted_time: string; ready_note: string; attachments: FileRef[]; requested_at: string; requested_name: string
+  arranger: 'contractor' | 'consultant'; attend: boolean | null; attend_note: string; attend_at: string | null; attend_name: string
   payer?: 'contractor' | 'consultant' | 'employer'; agency: string; inspector: string; inspector_id: string | null; agreed_on: string | null; call_note: string; report_no: string; visited_on: string | null; report_on: string | null; report_note: string; advice: string; report_files: FileRef[]; results: ResultRow[]; result: 'accepted' | 'conditional' | 'rejected' | 'not_done' | null; reported_name: string
   analysis: { summary?: string; findings?: string; risks?: string; advice?: string; verdict?: Verdict }; analysis_no: string; analysis_on: string | null; analysed_by: string | null; analysed_name: string; cover_files: FileRef[]; referred: boolean; decision: Verdict | null; decision_note: string; decided_at: string | null; decided_name: string
   log: { at: string; by: string | null; step: string; note: string }[]
@@ -28,6 +29,7 @@ export interface BookLine { chapter: number; sort: number; key: string; title: s
 export type Side = 'contractor' | 'consultant' | 'employer' | 'manager' | /** may open the file and prepare its plan */ 'maker'
 export interface Gap { kind: string; label: string }
 export interface Dossier {
+  /** who calls the inspector of these goods, and the exception of these goods alone */ tpi: 'contractor' | 'consultant'; arranger: 'contractor' | 'consultant' | null
   id: string; master_project_id: string; code: string; po_id: string; po_number: string; material_id: string; title: string; qty: number; unit: string; serial: string; heat_no: string; manufacturer: string; place: string; status: 'open' | 'cancelled'; controlled: boolean; project: string | null
   book_rev: number; book_locked: boolean; book_closed_at: string | null; book_closed_name: string; book_note: string; released: number; sides: Side[]; itps: Itp[]; visits: Visit[]; waivers: Waiver[]; remarks: Remark[]; releases: Release[]; gaps: Gap[]; docs: BookDoc[]; book: BookLine[]; percent: number
   shipments: { no: string; on: string; qty: number; doc: string; status: string }[]; log: { at: string; name: string; step: string; note: string; item_no: string | null; data: Record<string, unknown> }[]
@@ -59,7 +61,7 @@ export const CHAPTERS: Record<number, string> = { 1: 'شناسنامه', 2: 'م�
 export const PAPER_CHAPTERS = [2, 4, 9, 10, 11, 12]
 export const STEP_FA: Record<string, string> = {
   open: 'تشکیل پرونده', edit: 'اصلاح شناسنامه', cancel: 'لغو پرونده', itp_draft: 'پیش‌نویس ITP', itp_submit: 'ارسال ITP برای بررسی', itp_review: 'تأیید فنی ITP توسط مشاور', itp_return: 'برگشت ITP', itp_approve: 'تصویب ITP', itp_delete: 'حذف پیش‌نویس ITP',
-  request: 'درخواست بازرسی', resubmit: 'ارسال دوبارهٔ درخواست', visit_assign: 'تخصیص بازرس', visit_return: 'برگشت درخواست', visit_cancel: 'لغو درخواست', visit_review: 'بررسی مدارک توسط مشاور', visit_report: 'گزارش بازرس', visit_back: 'برگشت گزارش به بازرس', visit_analyse: 'تحلیل مشاور', visit_decide: 'تصمیم کارفرما', passed: 'عبور از ایستگاه',
+  request: 'درخواست بازرسی', resubmit: 'ارسال دوبارهٔ درخواست', visit_assign: 'تخصیص بازرس', visit_attend: 'پاسخ مشاور به رونوشت', arranger: 'مسئول گرفتن بازرس', visit_return: 'برگشت درخواست', visit_cancel: 'لغو درخواست', visit_review: 'بررسی مدارک توسط مشاور', visit_report: 'گزارش بازرس', visit_back: 'برگشت گزارش به بازرس', visit_analyse: 'تحلیل مشاور', visit_decide: 'تصمیم کارفرما', passed: 'عبور از ایستگاه',
   ncr: 'صدور NCR', comment: 'ثبت کامنت', ncr_answer: 'پاسخ به NCR', ncr_close: 'بستن NCR', ncr_reopen: 'بازگشایی NCR', comment_answer: 'پاسخ به کامنت', comment_close: 'بستن کامنت', comment_reopen: 'بازگشایی کامنت',
   waiver_request: 'درخواست Waiver', waiver_cancel: 'پس‌گرفتن Waiver', waiver_support: 'موافقت مشاور با Waiver', waiver_approve: 'تأیید نهایی Waiver', waiver_refuse: 'رد Waiver', release_issue: 'صدور Release Note', release_confirm: 'تأیید Release Note', release_return: 'برگشت Release Note',
   doc_add: 'سطر تازهٔ Final Book', doc_attach: 'بارگذاری مدرک', doc_approve: 'تأیید مدرک', doc_return: 'برگشت مدرک', doc_need: 'تغییر الزام مدرک', doc_delete: 'حذف سطر خالی', book_close: 'تحویل Final Book', book_reopen: 'بازگشایی Final Book',
@@ -100,20 +102,23 @@ export function canAskWith(p: Point, picked: Point[], all: Point[], busy: Set<st
   return p.blockers.every((no) => nos.has(no) && !busy.has(all.find((x) => x.no === no)?.id ?? ''))
 }
 
-export type VisitMove = 'fix' | 'assign' | 'review' | 'return' | 'analyse' | 'back' | 'decide' | 'cancel'
-export const VISIT_MOVE_FA: Record<VisitMove, string> = { fix: 'اصلاح و ارسال دوباره', assign: 'تخصیص بازرس', review: 'بستن با بررسی مدارک', return: 'برگشت به پیمانکار', analyse: 'تحلیل گزارش بازرس', back: 'برگشت به بازرس', decide: 'تصمیم کارفرما', cancel: 'لغو درخواست' }
+/** the state of a visit in words; one the contractor calls does not wait for the consultant before the report */
+export const visitLook = (v: Pick<Visit, 'status' | 'mode' | 'arranger'>): { label: string; tone: Tone; who: string } => (v.status === 'requested' && v.arranger === 'contractor' && v.mode === 'visit' ? { label: 'بازرس دعوت نشده است', tone: 'bad', who: 'پیمانکار' } : VISIT_FA[v.status])
+export type VisitMove = 'attend' | 'fix' | 'assign' | 'review' | 'return' | 'analyse' | 'back' | 'decide' | 'cancel'
+export const VISIT_MOVE_FA: Record<VisitMove, string> = { attend: 'پاسخ به رونوشت (حضور در بازرسی)', fix: 'اصلاح و ارسال دوباره', assign: 'تخصیص بازرس', review: 'بستن با بررسی مدارک', return: 'برگشت به پیمانکار', analyse: 'تحلیل گزارش بازرس', back: 'برگشت به بازرس', decide: 'تصمیم کارفرما', cancel: 'لغو درخواست' }
 /** what these sides may do with the visit; the first is the next step. Same rules as mtl_visit_step */
-export function visitMoves(v: Pick<Visit, 'status' | 'mode' | 'point' | 'analysed_by' | 'wanted_on'>, sides: Side[], uid: string | null, today: string): VisitMove[] {
-  const s = (x: Side) => sides.includes(x), out: VisitMove[] = []
+export function visitMoves(v: Pick<Visit, 'status' | 'mode' | 'point' | 'analysed_by' | 'wanted_on' | 'arranger' | 'attend'>, sides: Side[], uid: string | null, today: string): VisitMove[] {
+  const s = (x: Side) => sides.includes(x), out: VisitMove[] = [], own = v.arranger === 'contractor'
+  if (own && s('contractor') && (v.status === 'requested' || v.status === 'assigned')) out.push('assign')
   if (s('consultant')) {
     const papers = v.mode === 'docs', noShow = v.point === 'witness' && !!v.wanted_on && v.wanted_on < today
-    if (v.status === 'requested') out.push(...(papers ? ['review', 'assign'] : noShow ? ['assign', 'review'] : ['assign']) as VisitMove[], 'return')
-    if (v.status === 'assigned') out.push(...(papers || noShow ? ['review'] : []) as VisitMove[], 'assign')
+    if (v.status === 'requested') out.push(...(own ? (papers || noShow ? ['review'] : []) : papers ? ['review', 'assign'] : noShow ? ['assign', 'review'] : ['assign']) as VisitMove[], ...(own && !papers ? [] : ['return'] as VisitMove[]))
+    if (v.status === 'assigned') out.push(...(own && v.attend == null && !papers ? ['attend'] : []) as VisitMove[], ...(papers || noShow ? ['review'] : []) as VisitMove[], ...(own ? (v.attend != null ? ['attend'] : []) : ['assign']) as VisitMove[])
     if (v.status === 'reported') out.push('analyse', 'back')
   }
   if (s('contractor') && (v.status === 'returned' || v.status === 'requested')) out.push('fix')
   if (v.status === 'analysed' && s('employer') && v.analysed_by !== uid) out.push('decide')
-  if ((v.status === 'requested' || v.status === 'returned') && (s('consultant') || s('contractor')) || (v.status === 'assigned' && s('consultant'))) out.push('cancel')
+  if ((v.status === 'requested' || v.status === 'returned') && (s('consultant') || s('contractor')) || (v.status === 'assigned' && s(own ? 'contractor' : 'consultant'))) out.push('cancel')
   return out
 }
 
@@ -151,7 +156,7 @@ export function nextStep(d: Pick<Dossier, 'status' | 'itps' | 'visits' | 'waiver
   if (!plan) return planStep(draft)
   if (d.book_locked) return { text: 'Final Book تحویل بهره‌بردار شده است', who: '', tab: 'book', tone: 'good' }
   const v = [...d.visits].reverse().find((x) => OPEN_VISIT.includes(x.status))
-  if (v) return { text: `${v.req_no}: ${VISIT_FA[v.status].label}`, who: VISIT_FA[v.status].who, tab: 'visits', tone: v.status === 'returned' ? 'bad' : 'warn' }
+  if (v) return { text: `${v.req_no}: ${visitLook(v).label}`, who: visitLook(v).who, tab: 'visits', tone: v.status === 'returned' ? 'bad' : 'warn' }
   const w = d.waivers.find((x) => x.status === 'requested' || x.status === 'supported')
   if (w) return { text: `Waiver ایستگاه ${w.item_no}: ${WAIVER_FA[w.status].label}`, who: w.status === 'requested' ? 'مشاور' : 'مدیر پروژهٔ کارفرما', tab: 'waivers', tone: 'warn' }
   const open = d.remarks.find((r) => r.status === 'open')

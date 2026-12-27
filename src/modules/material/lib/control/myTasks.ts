@@ -1,5 +1,5 @@
 import { faDate, faNum } from './fmt'
-import { INSPECTION_STAGE_FA, inspectionMoves } from './thirdParty.ts'
+import { inspectionMoves, stageOf } from './thirdParty.ts'
 import type { Inquiry, EmployerTest, Inspection, ItemStage, MtlChange, MtlDiscrepancy, MtlQuote, MtlTxn, Requisition, RequisitionSigner, StageDef } from '../../types'
 
 export type TaskKind = 'stage_decide' | 'stage_fix' | 'stage_do' | 'sign' | 'discrepancy' | 'change' | 'txn' | 'test' | 'inquiry' | 'inspection' | 'dossier' | 'count' | 'record'
@@ -98,10 +98,11 @@ export function buildMyTasks(a: TaskInput): MyTask[] {
     if (i.dossierId) continue // it waits in the file of the goods
     // only the one whose turn it is: a later correction or the cost is not a task
     const next = inspectionMoves(i, a.can, a.uid)[0], mine = { requested: 'assign', returned: 'edit', assigned: 'report', reported: 'analyse', analysed: 'decide' } as Record<string, string>
+    if (next === 'attend' && i.attend == null && (i.agreedOn ?? '') >= a.today) { out.push({ id: `tp:${i.id}`, kind: 'inspection', title: `بازرسی ${i.reqNo} — ${i.manufacturer}`, sub: 'رونوشت جهت اطلاع · اگر می‌خواهید در بازرسی شرکت کنید اعلام کنید', go: { tab: 'track', sub: 'inspections' }, late: 0, urgent: false }); continue }
     if (!next || mine[i.status] !== next) continue
     const at = i.status === 'assigned' ? i.agreedOn : null, late = at && at < a.today ? day(a.today, at) : 0
     if (i.status === 'assigned' && !late) continue
-    out.push({ id: `tp:${i.id}`, kind: 'inspection', title: `بازرسی ${i.reqNo} — ${i.manufacturer}`, sub: INSPECTION_STAGE_FA[i.status].label + (late ? ` · گزارش ${faNum(late, 0)} روز پس از بازرسی نرسیده` : ''), go: { tab: 'track', sub: 'inspections' }, late, urgent: late > 0 })
+    out.push({ id: `tp:${i.id}`, kind: 'inspection', title: `بازرسی ${i.reqNo} — ${i.manufacturer}`, sub: stageOf(i).label + (late ? ` · گزارش ${faNum(late, 0)} روز پس از بازرسی نرسیده` : ''), go: { tab: 'track', sub: 'inspections' }, late, urgent: late > 0 })
   }
   for (const c of a.counts ?? []) out.push({ id: `cn:${c.id}`, kind: 'count', title: `انبارگردانی ${c.number} — ${c.store}`, sub: c.turn === 'count' ? 'شمارش باز است' : 'نوبت امضای شما', go: { tab: 'stock', sub: 'count' }, late: 0, urgent: false })
   for (const r of a.records) out.push({ id: `rc:${r.id}`, kind: 'record', title: r.title, sub: `${r.type === 'risk' ? 'ریسک' : 'مسئله'} مرتبط با متریال · شما مسئول آن هستید${r.due ? ` · مهلت ${faDate(r.due)}` : ''}`, go: { tab: 'dashboard', record: { type: r.type, id: r.id } }, late: r.due && r.due < a.today ? day(a.today, r.due) : 0, urgent: !!r.due && r.due < a.today })

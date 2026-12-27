@@ -70,6 +70,10 @@ create table mtl_item_stages (id uuid primary key default gen_random_uuid(), ite
 \ir ../material/027_dossier_open_to_all_hands.sql
 \ir ../material/rollback/027_dossier_open_to_all_hands.sql
 \ir ../material/027_dossier_open_to_all_hands.sql
+\ir ../material/028_who_arranges_inspection.sql
+\ir ../material/028_who_arranges_inspection.sql
+\ir ../material/rollback/028_who_arranges_inspection.sql
+\ir ../material/028_who_arranges_inspection.sql
 
 create function fails(q text, want text) returns void language plpgsql as $$ begin
   begin execute q; exception when others then if sqlerrm ~ want then return; end if; raise exception 'wrong error for [%]: %', q, sqlerrm; end;
@@ -100,6 +104,12 @@ create function plan(crit text default 'c') returns jsonb language sql as $$ sel
   jsonb_build_object('stage','4','stageTitle','نهایی','no','4.1','title','Release Note','m','H','c','R','t','H','release',true),
   jsonb_build_object('stage','5','stageTitle','حمل','no','5.1','title','بسته‌بندی','m','H','c','R','t','R')) $$;
 
+-- who hires the inspector: the contractor unless the project says otherwise; what follows is the way of the consultant
+do $$ begin
+  perform act(1); if mtl_tpi_rule(u(90))->>'arranger' <> 'contractor' or (mtl_tpi_rule(u(90))->>'can')::boolean then raise exception 'default rule'; end if;
+  perform fails('select mtl_tpi_rule_save(u(90), ''contractor'')', 'not_allowed'); perform act(2); perform fails('select mtl_tpi_rule_save(u(90), ''consultant'')', 'not_allowed');
+  perform act(4); perform mtl_tpi_rule_save(u(90), 'consultant', 'پیمان'); perform act(1); perform fails('select mtl_inspector_people(u(90), ''abc'')', 'not_allowed');
+end $$;
 do $$ declare d uuid; i uuid; v uuid; w uuid; r uuid; j jsonb; begin
   -- ── nobody reads or writes the tables themselves
   perform fails('set local role authenticated; update mtl_itp_points set status = ''passed''', 'permission denied');
@@ -239,6 +249,24 @@ do $$ declare d uuid; i uuid; v uuid; w uuid; n uuid; begin
   perform act(1); perform fails('select mtl_itp_save(id(''d2''), null, jsonb_build_object(''points'', plan()))', 'reason_required'); n := mtl_itp_save(d, null, jsonb_build_object('points', plan(), 'change_note', 'اصلاح')); perform mtl_itp_step(n, 'submit');
   perform act(2); perform mtl_itp_step(n, 'review'); perform act(3, '1'); perform mtl_itp_approve(n, '{"authority": "امور فنی"}');
   if (select string_agg(status, ',' order by sort) from mtl_itp_points where itp_id = n) <> 'passed,open,passed,open,open,open,open' then raise exception 'carried over: %', (select string_agg(status, ',' order by sort) from mtl_itp_points where itp_id = n); end if;
+  -- ── these goods the other way: the contractor calls and pays, the consultant gets a copy
+  perform act(1); perform fails('select mtl_tpi_dossier(id(''d2''), ''contractor'')', 'side_consultant'); perform act(2); perform mtl_tpi_dossier(d, 'contractor');
+  perform act(1); perform mtl_inspector_people(u(90), 'abc'); perform fails('select mtl_inspector_save(u(90), jsonb_build_object(''user_id'', u(5), ''agency'', ''دیگر''))', 'not_allowed'); -- named by the consultant
+  v := mtl_dossier_request(d, null, jsonb_build_object('points', jsonb_build_array(pt(d, '3.1'), pt(d, '3.2')), 'wanted_on', current_date + 1, 'place', 'ک', 'files', '[]'::jsonb, 'inspector', id('i5'), 'payer', 'employer')); insert into k values ('vc', v);
+  if (select status || payer || arranger from mtl_inspections where id = v) <> 'assignedcontractorcontractor' then raise exception 'called at once'; end if;
+  perform fails('select mtl_visit_step(id(''vc''), ''attend'', ''{"attend": true}'')', 'side_consultant');
+  perform act(2); if mtl_dossier_tasks()::text !~ '"copy"' or mtl_dossier_tasks()::text !~ '"info"' then raise exception 'copy: %', mtl_dossier_tasks(); end if;
+  perform fails('select mtl_visit_step(id(''vc''), ''return'', ''{"note": "x"}'')', 'copy_only'); perform fails('select mtl_visit_step(id(''vc''), ''assign'', jsonb_build_object(''inspector'', id(''i6''), ''agreed_on'', current_date))', 'side_contractor');
+  perform mtl_visit_step(v, 'attend', '{"attend": true, "note": "با دو نفر"}'); if mtl_dossier_tasks()::text ~ '"copy"' or (select attend from mtl_inspections where id = v) is not true then raise exception 'answered copy'; end if;
+  perform act(1); perform mtl_visit_step(v, 'assign', jsonb_build_object('inspector', id('i5'), 'agreed_on', current_date)); if (select attend from mtl_inspections where id = v) is not null then raise exception 'a new date asks again'; end if;
+  perform fails('select mtl_visit_step(id(''vc''), ''analyse'', ''{"analysis": {"summary": "x", "verdict": "release"}}'')', 'side_consultant'); perform act(5); perform mtl_insp_report(v, rep(res(pt(d, '3.1'), 'accepted') || res(pt(d, '3.2'), 'accepted')));
+  perform act(2); perform mtl_visit_step(v, 'analyse', '{"analysis": {"summary": "قبول", "verdict": "release"}}'); if (select status from mtl_itp_points where id = pt(d, '3.1')) <> 'passed' then raise exception 'passed'; end if;
+  -- goods without a file
+  perform mtl_tpi_dossier(d, ''); perform act(4); perform mtl_tpi_rule_save(u(90), 'contractor'); perform act(1);
+  v := mtl_inspection_save(u(90), null, jsonb_build_object('req_no', 'TPI-9', 'items', '[{"title": "x", "qty": 1}]'::jsonb, 'scope', 's', 'manufacturer', 'm', 'place', 'p', 'wanted_on', current_date)); insert into k values ('vf', v);
+  perform act(2); perform fails('select mtl_inspection_step(id(''vf''), ''assign'', ''{"agency": "x", "agreed_on": "2026-01-01"}'')', 'not_allowed'); perform act(1); perform mtl_inspection_step(v, 'assign', '{"agency": "x", "agreed_on": "2026-01-01", "payer": "employer"}');
+  perform act(2); perform mtl_inspection_step(v, 'attend', '{"attend": false}'); if (select payer from mtl_inspections where id = v) <> 'contractor' then raise exception 'payer'; end if; perform mtl_inspection_step(v, 'cancel', '{"note": "آزمون"}');
+  perform act(4); perform mtl_tpi_rule_save(u(90), 'consultant');
   -- the inspector whose time is over sees nothing and issues nothing
   perform act(2); perform mtl_inspector_save(u(90), jsonb_build_object('user_id', u(6), 'agency', 'شرکت دوم', 'valid_until', current_date - 1)); perform act(6); if mtl_insp_desk()->>'me' is not null then raise exception 'expired inspector'; end if;
   perform act(2); if jsonb_array_length(mtl_dossier_tasks()) <> 0 or (select count(*) from jsonb_array_elements(mtl_dossier_list(u(90))) x where x->>'status' = 'open') <> 2 then raise exception 'tasks % ', mtl_dossier_tasks(); end if;
@@ -259,6 +287,7 @@ do $$ begin
   begin insert into storage.objects values ('mtl-docs', u(91) || '/new.pdf'); raise exception 'wrote to another project'; exception when insufficient_privilege then null; end;
 end $$;
 reset role; select act(0);
+\ir ../material/rollback/028_who_arranges_inspection.sql
 \ir ../material/rollback/027_dossier_open_to_all_hands.sql
 \ir ../material/rollback/026_goods_dossier.sql
 do $$ begin
@@ -267,4 +296,5 @@ do $$ begin
 end $$;
 \ir ../material/026_goods_dossier.sql
 \ir ../material/027_dossier_open_to_all_hands.sql
+\ir ../material/028_who_arranges_inspection.sql
 \echo goods dossier: all checks passed

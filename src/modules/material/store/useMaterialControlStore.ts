@@ -136,7 +136,7 @@ interface State {
   testStep: (id: string, step: 'take' | 'report' | 'return' | 'decide' | 'cancel', p: Record<string, unknown>) => Promise<boolean>
   /** third-party inspection */
   inspectionSave: (projectId: string, id: string | null, p: Record<string, unknown>) => Promise<string | null>
-  inspectionStep: (id: string, step: 'assign' | 'return' | 'report' | 'analyse' | 'back' | 'decide' | 'cost' | 'cancel', p: Record<string, unknown>) => Promise<boolean>
+  inspectionStep: (id: string, step: 'assign' | 'return' | 'report' | 'analyse' | 'back' | 'attend' | 'decide' | 'cost' | 'cancel', p: Record<string, unknown>) => Promise<boolean>
   decideTxn: (id: string, approve: boolean, note?: string) => Promise<boolean>
   /** `accepted` below the line's quantity: the rest becomes a rejected line */
   inspect: (lineId: string, a: { status: 'accepted' | 'quarantine' | 'rejected'; accepted?: number; note: string; report: string }) => Promise<boolean>

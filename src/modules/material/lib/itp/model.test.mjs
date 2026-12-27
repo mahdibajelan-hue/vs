@@ -23,6 +23,14 @@ test('each side is offered its own step', () => {
   assert.equal(visitMoves(v('requested', { point: 'witness' }), ['consultant'], 'u', '2026-01-05').includes('review'), false)
   assert.equal(visitMoves(v('assigned', { point: 'witness' }), ['consultant'], 'u', t)[0], 'review')
   assert.equal(visitMoves(v('requested', { mode: 'docs', point: 'review' }), ['consultant'], 'u', t)[0], 'review')
+  // the contractor calls the inspector: the consultant has a copy to answer and nothing to send back
+  const own = { arranger: 'contractor', attend: null }
+  assert.deepEqual(visitMoves(v('requested', own), ['consultant'], 'u', t), ['cancel'])
+  assert.deepEqual(visitMoves(v('requested', own), ['contractor'], 'u', t), ['assign', 'fix', 'cancel'])
+  assert.deepEqual(visitMoves(v('assigned', own), ['consultant'], 'u', t), ['attend'])
+  assert.deepEqual(visitMoves(v('assigned', own), ['contractor'], 'u', t), ['assign', 'cancel'])
+  assert.deepEqual(visitMoves(v('reported', own), ['consultant'], 'u', t), ['analyse', 'back'])
+  assert.deepEqual(visitMoves(v('requested', { ...own, mode: 'docs', point: 'review' }), ['consultant'], 'u', t), ['review', 'return', 'cancel'])
   assert.deepEqual(visitMoves(v('analysed'), ['employer'], 'u2', t), [])
   assert.deepEqual(visitMoves(v('analysed'), ['employer'], 'u3', t), ['decide'])
   assert.deepEqual(visitMoves(v('assigned'), ['contractor'], 'u', t), [])

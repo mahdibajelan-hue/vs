@@ -69,7 +69,7 @@ function SetupLine({ s, fresh, onGo }: { s: Setup; fresh: boolean; onGo: (t: Mat
     { ok: s.orders > 0, t: 'سفارش خرید', d: s.orders ? `${fa(s.orders)} سفارش دارای قلم` : 'هر پرونده روی یک قلم سفارش ساخته می‌شود؛ هنوز سفارشی با قلم ثبت نشده است.', b: 'سفارش‌های خرید', go: ['packages', 'orders'] },
     { ok: s.templates > 0, t: 'الگوی مصوب ITP', d: `${fa(s.templates)} الگوی مصوب${s.drafts ? `؛ ${fa(s.drafts)} پیش‌نویس منتظر تصویب` : ''}`, b: s.drafts && !s.templates ? 'تصویب پیش‌نویس‌ها' : 'کتابخانهٔ ITP', go: ['make', 'templates'] },
     { ok: !lack.length, t: 'نقش افراد', d: lack.length ? `تعیین نشده: ${lack.join('، ')}` : `پیمانکار: ${people(s.contractor)} · مشاور: ${people(s.consultant)} · کارفرما: ${people(s.employer)}`, b: 'نقش‌ها و دسترسی', go: ['settings', 'roles'] },
-    { ok: s.inspectors > 0, t: 'بازرس شخص ثالث', d: s.inspectors ? `${fa(s.inspectors)} بازرس فعال` : 'برای بازدید ایستگاه‌ها دست‌کم یک بازرس لازم است.', b: 'بازرسان', go: ['make', 'inspectors'] },
+    { ok: s.inspectors > 0, t: 'بازرس شخص ثالث', d: `${s.inspectors ? `${fa(s.inspectors)} بازرس فعال` : 'برای بازدید ایستگاه‌ها دست‌کم یک بازرس لازم است'} · در این پروژه بازرس را ${s.tpi === 'consultant' ? 'مشاور' : 'پیمانکار'} می‌گیرد`, b: 'بازرسان', go: ['make', 'inspectors'] },
   ]
   if (!fresh && steps.every((x) => x.ok)) return null
   return <ol className="qd-setup" aria-label="پیش‌نیازهای پروندهٔ کالا">{steps.map((x) => <li key={x.t} className={x.ok ? 'ok' : 'no'}>{x.ok ? <Check size={15} aria-label="آماده" /> : <AlertTriangle size={15} aria-label="ناقص" />}<div><b>{x.t}</b><p>{x.d}</p></div><button type="button" className="im-btn im-btn-sm" onClick={() => onGo(...x.go)}>{x.b}</button></li>)}</ol>

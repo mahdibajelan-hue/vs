@@ -400,6 +400,7 @@ export interface Inspection {
   id: string; masterProjectId: string; reqNo: string; status: InspectionStage; parentId: string | null; poId: string | null
   items: InspectionItem[]; itpRef: string; itpClause: string; point: InspectionPoint; scope: string; manufacturer: string; place: string; contact: string; wantedOn: string | null; wantedTime: string; wantedDays: number; standards: string; readyNote: string; attachments: MtlFile[]; requestedBy: string | null; requestedAt: string
   agency: string; agreedOn: string | null; inspector: string; callNote: string; payer: InspectionPayer
+  /** who calls and pays the inspector; with the contractor, the consultant has a copy and answers it */ arranger?: 'contractor' | 'consultant'; attend?: boolean | null; attendNote?: string
   reportNo: string; visitedOn: string | null; reportOn: string | null; result: 'accepted' | 'conditional' | 'rejected' | 'not_done' | null; reportNote: string; reportFiles: MtlFile[]
   analysis: InspectionAnalysis; analysisNo: string; analysisOn: string | null; analysisFile: string | null; analysedBy: string | null
   decision: InspectionVerdict | null; decisionNote: string; decidedBy: string | null; decidedAt: string | null

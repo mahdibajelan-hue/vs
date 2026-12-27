@@ -4,7 +4,7 @@ import { paperPdfBlob, paperShell, type PaperParts } from '../../../office/lib/p
 import { jalaliText } from '../../../execution/lib/periods'
 import type { EmployerTest, EmployerTestLine, Inspection, Material } from '../../types'
 import { EMPLOYER_STAGE_FA, SOURCE_FA, TEST_KIND_FA, TEST_NEED_FA, goodsText, type EmployerRow } from './employer'
-import { INSPECTION_POINT_FA, INSPECTION_RESULT_FA, VERDICT_FA } from './thirdParty'
+import { INSPECTION_POINT_FA, INSPECTION_RESULT_FA, VERDICT_FA, attendText } from './thirdParty'
 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 export const fa = (n: number, d = 2) => n.toLocaleString('fa-IR', { maximumFractionDigits: d })
@@ -36,15 +36,15 @@ const inspectionFacts = (i: Inspection, x: PaperCtx): [string, string][] => [
   ['سازنده', i.manufacturer], ['محل بازرسی', i.place], ['فرد رابط و تلفن', i.contact || '—'], ['زمان پیشنهادی', `${day(i.wantedOn)}${i.wantedTime ? `، ساعت ${i.wantedTime}` : ''} — ${fa(i.wantedDays, 1)} روز`],
 ]
 
-/** the contractor asks for a third-party inspection */
-export const inspectionRequestHtml = (i: Inspection, x: PaperCtx) => paper({
-  title: 'درخواست بازرسی شخص ثالث', no: i.reqNo, date: i.requestedAt.slice(0, 10), project: x.project, parties: x.parties, mode: x.mode, attach: i.attachments.length > 0,
-  body: `${x.parentNo ? `<div class="note">بازرسی مجدد درخواست ${esc(x.parentNo)}</div>` : ''}<div class="blk">${facts(inspectionFacts(i, x))}</div>
+/** the contractor asks for a third-party inspection: from the consultant, or straight from the agency with a copy to the consultant */
+export const inspectionRequestHtml = (i: Inspection, x: PaperCtx) => { const own = i.arranger === 'contractor'; return paper({
+  title: own ? 'دعوت به بازرسی شخص ثالث' : 'درخواست بازرسی شخص ثالث', no: i.reqNo, date: i.requestedAt.slice(0, 10), project: x.project, parties: x.parties, mode: x.mode, attach: i.attachments.length > 0,
+  body: `${x.parentNo ? `<div class="note">بازرسی مجدد درخواست ${esc(x.parentNo)}</div>` : ''}<div class="blk">${facts(own ? [['گیرنده', i.agency || 'شرکت بازرسی'], ['رونوشت', 'مشاور — جهت اطلاع و در صورت تمایل، شرکت در بازرسی']] : [['گیرنده', 'مشاور'], ['هماهنگی و هزینهٔ بازرس', 'طبق پیمان']])}</div><div class="blk">${facts(inspectionFacts(i, x))}</div>
     ${block('کالاهای مورد بازرسی', goods(i))}${block('محدودهٔ بازرسی (Scope)', `<div class="txt">${text(i.scope)}</div>`)}
     ${i.readyNote ? block('آمادگی سازنده و کنترل‌های انجام‌شده', `<div class="txt">${text(i.readyNote)}</div>`) : ''}${i.attachments.length ? block('پیوست‌ها', `<div class="txt">${text(i.attachments.map((a) => a.name).join('\n'))}</div>`) : ''}
-    ${i.agency ? block('هماهنگی مشاور', facts([['شرکت بازرسی', i.agency], ['تاریخ بازرسی', day(i.agreedOn)], ['بازرس', i.inspector || '—'], ['توضیح', i.callNote || '—']])) : ''}
-    ${signs([['پیمانکار'], ['مشاور'], ['شرکت بازرسی']])}`,
-})
+    ${i.agency ? block(own ? 'بازرس و زمان قطعی' : 'هماهنگی مشاور', facts([['شرکت بازرسی', i.agency], ['تاریخ بازرسی', day(i.agreedOn)], ['بازرس', i.inspector || '—'], ['توضیح', i.callNote || '—'], ...(own && i.attend != null ? [['حضور مشاور', attendText(i.attend, i.attendNote)]] as [string, string][] : [])])) : ''}
+    ${signs(own ? [['پیمانکار'], ['شرکت بازرسی']] : [['پیمانکار'], ['مشاور'], ['شرکت بازرسی']])}`,
+}) }
 
 /** the form the inspector fills in at the factory, with what is already known printed on it */
 export const inspectionReportFormHtml = (i: Inspection, x: PaperCtx) => paper({

@@ -13,7 +13,7 @@ export const inspectionFromRow = (r: Row): Inspection => ({
   dossierId: r.dossier_id ?? null, id: r.id, masterProjectId: r.master_project_id, reqNo: r.req_no, status: r.status, parentId: r.parent_id, poId: r.po_id,
   items: ((r.items ?? []) as Row[]).map((i) => ({ materialId: i.material_id ?? null, title: i.title ?? '', specs: i.specs ?? '', qty: Number(i.qty ?? 0), unit: i.unit ?? '' })),
   itpRef: r.itp_ref ?? '', itpClause: r.itp_clause ?? '', point: r.point, scope: r.scope ?? '', manufacturer: r.manufacturer ?? '', place: r.place ?? '', contact: r.contact ?? '', wantedOn: r.wanted_on, wantedTime: r.wanted_time ?? '', wantedDays: Number(r.wanted_days ?? 1), standards: r.standards ?? '', readyNote: r.ready_note ?? '', attachments: r.attachments ?? [], requestedBy: r.requested_by, requestedAt: r.requested_at,
-  agency: r.agency ?? '', agreedOn: r.agreed_on, inspector: r.inspector ?? '', callNote: r.call_note ?? '', payer: r.payer,
+  agency: r.agency ?? '', agreedOn: r.agreed_on, inspector: r.inspector ?? '', callNote: r.call_note ?? '', payer: r.payer, arranger: r.arranger ?? 'consultant', attend: r.attend ?? null, attendNote: r.attend_note ?? '',
   reportNo: r.report_no ?? '', visitedOn: r.visited_on, reportOn: r.report_on, result: r.result, reportNote: r.report_note ?? '', reportFiles: r.report_files ?? [],
   analysis: { ...EMPTY, ...(r.analysis ?? {}) }, analysisNo: r.analysis_no ?? '', analysisOn: r.analysis_on, analysisFile: r.analysis_file, analysedBy: r.analysed_by,
   decision: r.decision, decisionNote: r.decision_note ?? '', decidedBy: r.decided_by, decidedAt: r.decided_at,

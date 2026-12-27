@@ -16,7 +16,7 @@ export const SECTIONS: MatSection[] = [
   { id: 'stock', label: 'انبار و گردش کالا', part: 2, subs: [{ id: 'stock', label: 'موجودی', term: 'stock_view' }, { id: 'storage', label: 'انبارش و برچسب' }, { id: 'count', label: 'انبارگردانی' }, { id: 'allocation', label: 'تخصیص (رزرو) به جبهه', term: 'allocation' }, { id: 'vouchers', label: 'حواله انبار', term: 'requisition' }] },
   { id: 'use', label: 'کنترل و تحلیل مصرف', part: 2, subs: [{ id: 'usage', label: 'مصرف واقعی در برابر نیاز', term: 'deviation', view: 'stock:usage' }, { id: 'film', label: 'فیلم رادیوگرافی' }, { id: 'weld', label: 'مبنای محاسبهٔ مصرف', term: 'weld_table', view: 'stock:weld' }, { id: 'balance', label: 'بالانس', view: 'progress:balance' }] },
   { id: 'reports', label: 'گزارش‌ها', part: 3 },
-  { id: 'settings', label: 'تنظیمات', part: 3, subs: [{ id: 'roles', label: 'نقش‌ها و دسترسی' }, { id: 'lists', label: 'فهرست‌های پایه' }, { id: 'catalog', label: 'گروه‌ها و واحدها' }, { id: 'stages', label: 'مراحل و وزن‌ها' }, { id: 'rules', label: 'آستانه‌ها و اولویت' }, { id: 'audit', label: 'سابقه' }] },
+  { id: 'settings', label: 'تنظیمات', part: 3, subs: [{ id: 'roles', label: 'نقش‌ها و دسترسی' }, { id: 'lists', label: 'فهرست‌های پایه' }, { id: 'catalog', label: 'گروه‌ها و واحدها' }, { id: 'stages', label: 'مراحل و وزن‌ها' }, { id: 'rules', label: 'بازرسی، آستانه‌ها و اولویت' }, { id: 'audit', label: 'سابقه' }] },
 ]
 /** the name a page's code and help card go by: [tab, sub] */
 export function viewOf(tab: string, sub: string): [tab: string, sub: string] {

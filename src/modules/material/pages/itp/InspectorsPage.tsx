@@ -5,7 +5,7 @@ import { JalaliDateInput } from '../../../../components/common/JalaliDateInput'
 import { todayTehran } from '../../../../lib/today'
 import { useAuthStore } from '../../../../store/useAuthStore'
 import { useMaterialControlStore } from '../../store/useMaterialControlStore'
-import { act, rpc, useInspectors } from '../../lib/itp/api'
+import { act, rpc, useInspectors, useTpiRule } from '../../lib/itp/api'
 import type { Inspector } from '../../lib/itp/model'
 import { Field, Sheet, fa } from '../../components/itp/bits'
 
@@ -13,7 +13,8 @@ import { Field, Sheet, fa } from '../../components/itp/bits'
 export function InspectorsPage({ projectId }: { projectId: string }) {
   const { data: rows, loading, error, reload } = useInspectors(projectId)
   const admin = useAuthStore((s) => !!s.profile?.isAdmin), uid = useAuthStore((s) => s.profile?.id), roles = useMaterialControlStore((s) => s.myRoles(projectId).join(' ')).split(' ')
-  const can = admin || roles.includes('manager') || roles.includes('consultant'), today = todayTehran()
+  const { data: rule } = useTpiRule(projectId), own = rule?.arranger === 'contractor'
+  const can = admin || roles.includes('manager') || roles.includes('consultant') || (own && (roles.includes('contractor') || roles.includes('controller'))), today = todayTehran()
   const [edit, setEdit] = useState<Inspector | 'new' | null>(null)
   const state = (x: Inspector): ['good' | 'bad' | 'neutral', string] => (!x.active ? ['neutral', 'غیرفعال'] : x.valid_until && x.valid_until < today ? ['bad', 'اعتبار تمام شده'] : ['good', 'فعال'])
   const cols: Col<Inspector>[] = [
@@ -23,7 +24,7 @@ export function InspectorsPage({ projectId }: { projectId: string }) {
     { key: 'o', label: 'کار باز', num: true, render: (x) => fa(x.open), sort: (x) => x.open }, { key: 't', label: 'گزارش ثبت‌شده', num: true, render: (x) => fa(x.total), sort: (x) => x.total },
   ]
   return (
-    <Section title="بازرسان شخص ثالث" hint="بازرس با حساب شخصی خود وارد می‌شود و فقط کالاها و درخواست‌های تخصیص‌یافته به خودش را می‌بیند." flush
+    <Section title="بازرسان شخص ثالث" hint={`بازرس با حساب شخصی خود وارد می‌شود و فقط کالاها و درخواست‌های تخصیص‌یافته به خودش را می‌بیند.${rule ? ` در این پروژه بازرس را ${own ? 'پیمانکار' : 'مشاور'} می‌گیرد؛ تغییر از تنظیمات ← بازرسی، آستانه‌ها و اولویت.` : ''}`} flush
       action={<div className="qd-acts">{rows.some((x) => x.user_id === uid && x.active) && <a className="im-btn im-btn-sm" href="?inspector=1"><ExternalLink size={14} /> صفحهٔ بازرسی من</a>}{can && <button className="im-btn im-btn-primary im-btn-sm" onClick={() => setEdit('new')}><UserPlus size={14} /> افزودن بازرس</button>}</div>}>
       {error && <p className="mt-warn-line qd-pad" role="alert">{error}</p>}
       <DataTable cols={cols} rows={rows} rowKey={(x) => x.id} onRow={can ? setEdit : undefined} empty={loading ? 'در حال خواندن…' : 'هنوز بازرسی تعریف نشده است. ابتدا مدیر سامانه برای بازرس حساب کاربری می‌سازد؛ به او هیچ نقش یا ماژولی ندهید. سپس همین‌جا او را اضافه کنید.'} />
