@@ -1,8 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
-import { Copy, MessageSquareText, Plus, Search, UserPlus, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Copy, ListChecks, MessageSquareText, Plus, Search, UserPlus, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useOfficeStore, type InviteeInput, type OfcInvite } from '../store/useOfficeStore'
 import { numFa } from '../lib/labels'
+import { buildContacts, CONTACT_GROUP, type ContactGroup } from '../lib/contacts'
+import { partiesOf } from '../../../lib/paperParties'
 
 interface DirRow { user_id: string | null; name: string; phone: string | null; note: string | null; job?: string | null; org?: string | null }
 export const HONORIFICS = ['جناب آقای', 'سرکار خانم', 'جناب آقای مهندس', 'سرکار خانم مهندس', 'جناب آقای دکتر', 'سرکار خانم دکتر']
@@ -35,22 +37,30 @@ export const sameInvitees = (a: InviteeRow[], b: InviteeRow[]) => JSON.stringify
  * Bale chat found by the person's phone (or their staff link), else the office gets a personal link to send them.
  */
 /** `personal`: a meeting of «جلسات من» — the invitation comes from its organiser, with no printed letter or office card */
-export function Invitees({ meetingId, rows, onChange, disabled, confirmed, personal }: { meetingId?: string; rows: InviteeRow[]; onChange: (r: InviteeRow[]) => void; disabled?: boolean; confirmed: boolean; personal?: boolean }) {
+export function Invitees({ meetingId, rows, onChange, disabled, confirmed, personal, projectId }: { /** its contractor and consultant are recognised by name */ projectId?: string | null; meetingId?: string; rows: InviteeRow[]; onChange: (r: InviteeRow[]) => void; disabled?: boolean; confirmed: boolean; personal?: boolean }) {
   const st = useOfficeStore()
   const saved = useMemo(() => new Map(st.invites.filter((i) => i.meeting_id === meetingId).map((i) => [i.user_id ?? `p:${i.phone}`, i])), [st.invites, meetingId])
   const [dir, setDir] = useState<DirRow[] | null>(null)
   const [q, setQ] = useState('')
-  const [manual, setManual] = useState<{ name: string; phone: string } | null>(null)
+  const [manual, setManual] = useState<{ name: string; phone: string; org?: string } | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const asked = useRef(false)
 
   const loadDir = () => {
     if (asked.current) return
     asked.current = true
-    void supabase.rpc('ofc_invite_directory').then(({ data }) => setDir(((data ?? []) as DirRow[]).filter((d) => d.name)))
+    void supabase.rpc('ofc_invite_directory').then(({ data }) => setDir(((data ?? []) as DirRow[]).filter((d) => d.name)
+      // a user whose number in his file is incomplete is still invited, by his account
+      .map((d) => (phoneOk(normPhone(d.phone)) ? d : { ...d, phone: null }))))
   }
+  // «انتخاب از فهرست»: everyone the office already knows, by group (not for a personal meeting: it sees no phone numbers)
+  const [group, setGroup] = useState<ContactGroup | null>(null)
+  const [parties, setParties] = useState<{ role: string; name: string }[]>([])
+  useEffect(() => { let on = true; if (projectId && !personal) void partiesOf(projectId).then((p) => { if (on) setParties(p) }).catch(() => undefined); else setParties([]); return () => { on = false } }, [projectId, personal])
+  const contacts = useMemo(() => (group && dir ? buildContacts(dir, st.requests, st.invites, parties, normPhone) : []), [group, dir, st.requests, st.invites, parties])
+  const partyName = group === 'contractor' ? parties.find((p) => p.role === 'پیمانکار')?.name : group === 'consultant' ? parties.find((p) => p.role === 'مشاور')?.name : undefined
   const taken = new Set(rows.map((r) => r.user_id ?? `p:${r.phone}`))
-  const hits = q.trim().length < 2 || !dir ? [] : dir.filter((d) => !taken.has(d.user_id ?? `p:${d.phone}`) && [d.name, d.phone ?? '', d.note ?? ''].some((v) => toLatin(v).includes(toLatin(q.trim())))).slice(0, 8)
+  const hits = group || q.trim().length < 2 || !dir ? [] : dir.filter((d) => !taken.has(d.user_id ?? `p:${d.phone}`) && [d.name, d.phone ?? '', d.note ?? ''].some((v) => toLatin(v).includes(toLatin(q.trim())))).slice(0, 8)
   const add = (r: InviteeInput) => { onChange([...rows, { ...r, key: `n${++seq}` }]); setQ(''); setManual(null) }
   const patch = (key: string, p: Partial<InviteeRow>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...p } : r)))
 
@@ -121,13 +131,14 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed, perso
           <input className="ofc-input" placeholder="نام و نام خانوادگی" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
           <input className="ofc-input" dir="ltr" inputMode="tel" placeholder="شمارهٔ همراه (بله)" value={manual.phone} onChange={(e) => setManual({ ...manual, phone: e.target.value })} />
           <button type="button" className="ofc-btn is-sm is-primary" disabled={manual.name.trim().length < 2 || !normPhone(manual.phone) || !phoneOk(normPhone(manual.phone))}
-            onClick={() => add({ name: manual.name.trim(), phone: normPhone(manual.phone), user_id: null, honorific: 'جناب آقای', position: null, org: null, formal: !personal })}><Plus size={13} /> افزودن</button>
+            onClick={() => add({ name: manual.name.trim(), phone: normPhone(manual.phone), user_id: null, honorific: 'جناب آقای', position: null, org: manual.org ?? null, formal: !personal })}><Plus size={13} /> افزودن</button>
           <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setManual(null)}>انصراف</button>
         </div>
       ) : (
         <div className="ofc-inv-search">
           <Search size={15} aria-hidden />
           <input className="ofc-input" placeholder={personal ? 'جستجوی نام در کاربران سامانه…' : 'جستجوی نام یا شماره در کاربران سامانه و مخاطبان ربات…'} value={q} onFocus={loadDir} onChange={(e) => setQ(e.target.value)} aria-label="جستجوی مدعو" />
+          {!personal && <button type="button" className={`ofc-btn is-sm ${group ? 'is-ok' : ''}`} aria-expanded={!!group} onClick={() => { loadDir(); setGroup(group ? null : 'staff') }}><ListChecks size={13} /> انتخاب از فهرست</button>}
           <button type="button" className="ofc-btn is-sm" onClick={() => setManual({ name: q.trim() && !/\d/.test(q) ? q.trim() : '', phone: /\d/.test(q) ? q.trim() : '' })}><Plus size={13} /> فرد تازه</button>
           {hits.length > 0 && (
             <ul className="ofc-inv-hits" role="listbox">
@@ -140,6 +151,20 @@ export function Invitees({ meetingId, rows, onChange, disabled, confirmed, perso
           )}
         </div>
       ))}
+      {!disabled && !manual && group && (
+        <div className="ofc-inv-pick">
+          <div className="ofc-seg" role="tablist" aria-label="گروه مدعوین">{(Object.keys(CONTACT_GROUP) as ContactGroup[]).map((g) => <button key={g} type="button" role="tab" aria-selected={group === g} className={group === g ? 'is-on' : ''} onClick={() => setGroup(g)}>{CONTACT_GROUP[g]} ({numFa(contacts.filter((c) => c.group === g).length)})</button>)}</div>
+          {partyName && <small className="ofc-hint">{group === 'contractor' ? 'پیمانکار' : 'مشاور'} این پروژه: {partyName}</small>}
+          {!dir ? <p className="ofc-hint">در حال خواندن فهرست…</p> : (() => {
+            const s = toLatin(q.trim()), l = contacts.filter((c) => c.group === group && (!s || [c.name, c.phone ?? '', c.job ?? '', c.org ?? ''].some((v) => toLatin(v).includes(s))))
+            return l.length ? <ul>{l.map((c) => { const on = taken.has(c.key); return (
+              <li key={c.key}><button type="button" aria-pressed={on} onClick={() => (on ? onChange(rows.filter((r) => (r.user_id ?? `p:${r.phone}`) !== c.key)) : onChange([...rows, { key: `n${++seq}`, name: c.name, phone: c.phone, user_id: c.user_id, honorific: 'جناب آقای', position: c.job, org: c.org, formal: !c.user_id }]))}>
+                <i aria-hidden>{on && <Check size={13} />}</i><span><b>{c.name}</b><small>{[c.job, c.org].filter(Boolean).join('، ') || (c.user_id ? 'کاربر سامانه' : '')}</small></span><em dir="ltr">{c.phone ? numFa(c.phone) : ''}</em></button></li>) })}</ul>
+              : <p className="ofc-hint">{s ? 'کسی با این نام در این گروه نیست.' : 'هنوز کسی در این گروه نیست.'} <button type="button" className="ofc-link" onClick={() => setManual({ name: /\d/.test(q) ? '' : q.trim(), phone: '', org: partyName })}>افزودن فرد تازه</button></p>
+          })()}
+          <small className="ofc-hint">با هر بار زدن، فرد به مدعوین اضافه یا از آن برداشته می‌شود. فهرست از کاربران سامانه، مخاطبان ربات و کسانی است که پیش‌تر درخواست داده یا دعوت شده‌اند.</small>
+        </div>
+      )}
     </div>
   )
 }

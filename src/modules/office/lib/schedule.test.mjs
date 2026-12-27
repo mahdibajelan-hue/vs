@@ -120,3 +120,15 @@ console.log('office schedule base plan: all assertions passed')
   assert.deepEqual(d.projects, ['p1'])
 }
 console.log('minutes from meeting: all assertions passed')
+
+// what is left of a day: the buffer around each meeting is not free, cancelled ones and days off do not count
+{
+  const day = '2026-12-13', list = [mt('a', T(2026, 12, 13, 9), T(2026, 12, 13, 10)), mt('b', T(2026, 12, 13, 9, 30), T(2026, 12, 13, 11)), mt('x', T(2026, 12, 13, 14), T(2026, 12, 13, 15), 'cancelled')]
+  const clock = (g) => g.map((x) => [x.start, x.end].map((t) => { const d = new Date(t); return d.getHours() * 100 + d.getMinutes() }))
+  assert.deepEqual(clock(s.freeGaps(day, list, [], hours)), [[800, 845], [1115, 1700]])
+  assert.deepEqual(clock(s.freeGaps(day, list, [], hours, 60)), [[1115, 1700]], 'only parts long enough')
+  assert.deepEqual(clock(s.freeGaps(day, list, [], hours, 15, new Date(2026, 11, 13, 12, 2).getTime())), [[1205, 1700]], 'nothing before now')
+  assert.deepEqual(clock(s.freeGaps(day, list, [], hours, 15, 0, 'b')), [[800, 845], [1015, 1700]], 'a meeting being moved does not block itself')
+  assert.deepEqual(s.freeGaps('2026-12-18', [], [], hours), [])
+  assert.deepEqual(s.freeGaps(day, [], [{ id: 'm', code: 'M', destination: null, start_date: day, end_date: day }], hours), [])
+}

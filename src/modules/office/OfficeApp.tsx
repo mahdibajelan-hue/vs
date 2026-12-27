@@ -38,7 +38,7 @@ const NAV: { key: Tab; label: string; icon: LucideIcon }[] = [
 const ROLE_FA = { executive: 'مجری طرح', manager: 'مسئول دفتر', admin: 'مدیر سامانه' } as const
 
 type Open =
-  | { kind: 'request'; id?: string }
+  | { kind: 'request'; id?: string; /** open on «تعیین وقت» */ ask?: boolean }
   | { kind: 'meeting'; id?: string; initial?: Partial<OfcMeeting> }
   | { kind: 'item'; id?: string; initial?: Partial<OfcItem> }
 
@@ -112,7 +112,7 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
           : !role ? <div className="ofc-empty"><b>این بخش ویژهٔ دفتر مجری طرح است</b><p>فقط مجری طرح و مسئولان دفتر که مدیر سامانه در تنظیمات این ماژول تعیین کرده است، به تماس‌ها و جلسات دسترسی دارند.</p></div>
           : !st.settings ? null
           : tab === 'dash' ? <DashboardPage onOpen={openRec} onNew={newRec} onTab={setTab} />
-          : tab === 'requests' ? <RequestsPage onOpen={(id) => openRec('request', id)} onNew={() => newRec('request')} />
+          : tab === 'requests' ? <RequestsPage onOpen={(id) => openRec('request', id)} onAsk={(id) => setOpen({ kind: 'request', id, ask: true })} onNew={() => newRec('request')} />
           : tab === 'meetings' ? <MeetingsPage focusDay={focusDay} onOpen={(id) => openRec('meeting', id)} onRequest={(id) => openRec('request', id)}
             onNew={(iso, extra) => setOpen({ kind: 'meeting', initial: iso || extra ? { ...(iso ? { starts_at: iso, ends_at: new Date(new Date(iso).getTime() + 3600000).toISOString() } : {}), ...extra } : undefined })} />
           : tab === 'committees' ? <CommitteesPage onOpenMeeting={(id) => { const m = st.meetings.find((x) => x.id === id); setTab('meetings'); if (m) setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }} />
@@ -122,7 +122,7 @@ export function OfficeApp({ onExitToHub }: { onExitToHub: () => void; onBackToRa
       </main>
       {role && st.settings && tab !== 'settings' && tab !== 'reports' && tab !== 'minutes' && tab !== 'committees' && tab !== 'mine' && <QuickAdd onPick={newRec} />}
 
-      {open?.kind === 'request' && <RequestForm key={open.id ?? 'new'} request={open.id ? st.requests.find((r) => r.id === open.id) : undefined} onClose={close}
+      {open?.kind === 'request' && <RequestForm key={open.id ?? 'new'} ask={open.ask} request={open.id ? st.requests.find((r) => r.id === open.id) : undefined} onClose={close}
         onOpenMeeting={(id) => { setTab('meetings'); const m = useOfficeStore.getState().meetings.find((x) => x.id === id); if (m) setFocusDay(dayKey(new Date(m.starts_at))); setOpen({ kind: 'meeting', id }) }} />}
       {open?.kind === 'meeting' && <MeetingForm key={open.id ?? 'new'} meeting={open.id ? st.meetings.find((m) => m.id === open.id) : undefined} initial={open.initial} onClose={close}
         onMinutes={(id) => { setOpen(null); setTab('minutes'); setMinutesFrom(id) }} />}

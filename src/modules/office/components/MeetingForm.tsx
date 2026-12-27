@@ -247,7 +247,7 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
         <Field label="دبیر جلسه" required={isSession} hint={!f.secretary_id && f.secretary ? `ثبت پیشین: ${f.secretary} — از کاربران انتخاب کنید` : 'از کاربران سامانه'}>
           <PersonPick label="دبیر جلسه" value={f.secretary_id} disabled={closed} onChange={(id, name) => setF((p) => ({ ...p, secretary_id: id, secretary: name ?? '' }))} /></Field>
         {meeting?.participants && <p className="ofc-hint is-wide">شرکت‌کنندگان (یادداشت پیشین): {meeting.participants}</p>}
-        <Invitees meetingId={meeting?.id} rows={inv} onChange={setInv} disabled={closed} confirmed={boss || meeting?.status === 'confirmed'} />
+        <Invitees projectId={f.project_id || null} meetingId={meeting?.id} rows={inv} onChange={setInv} disabled={closed} confirmed={boss || meeting?.status === 'confirmed'} />
         <Field label="دستور جلسه" wide>
           <textarea className="ofc-input" rows={f.agenda.split('\n').length > 3 ? 6 : 2} value={f.agenda} disabled={closed} onChange={(e) => set('agenda', e.target.value)} />
           {f.priority_class === 'project_review' && !closed && <button type="button" className="ofc-link" onClick={() => set('agenda', [f.agenda.trim(), ...REVIEW_AGENDA.map((x, i) => `${numFa(i + 1)}. ${x}`)].filter(Boolean).join('\n'))}>افزودن دستور جلسهٔ استاندارد پایش پروژه</button>}

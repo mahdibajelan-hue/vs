@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { FileSpreadsheet, PhoneIncoming, Plus, Printer, SearchX } from 'lucide-react'
+import { CalendarPlus, FileSpreadsheet, PhoneIncoming, Plus, Printer, SearchX } from 'lucide-react'
 import { useOfficeStore, type OfcRequest } from '../store/useOfficeStore'
-import { CHANNEL, REQUEST_STATUS, REQ_KIND, URGENCY, dateTimeFa, numFa } from '../lib/labels'
+import { CHANNEL, REQUEST_STATUS, REQ_KIND, URGENCY, dateTimeFa, isMeetingKind, numFa } from '../lib/labels'
 import { exportExcel, printTable } from '../lib/officeExport'
+import { findConflicts } from '../lib/schedule'
 import { useRemembered } from '../../../lib/navMemory'
 import { Chip, EmptyArt } from '../components/ui'
 
@@ -19,7 +20,7 @@ const actedAt = (r: OfcRequest) => r.closed_at ?? r.updated_at
  * executive), urgent first; and «اقدام‌شده» (accepted, rejected, referred or closed), most recently acted on first,
  * with what was done. A request moves to the second list by itself as soon as it is decided.
  */
-export function RequestsPage({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () => void }) {
+export function RequestsPage({ onOpen, onAsk, onNew }: { onOpen: (id: string) => void; /** straight to «تعیین وقت» */ onAsk: (id: string) => void; onNew: () => void }) {
   const st = useOfficeStore()
   const [list, setList] = useRemembered<List>('ofc-req-list', 'open', (v) => v === 'open' || v === 'done')
   const [q, setQ] = useState('')
@@ -43,6 +44,17 @@ export function RequestsPage({ onOpen, onNew }: { onOpen: (id: string) => void; 
       : out.sort((a, b) => actedAt(b).localeCompare(actedAt(a)))
   }, [st.requests, q, list, status, channel])
 
+  /** the time asked for, and whether the executive is free then */
+  const wanted = (r: OfcRequest) => {
+    if (!isMeetingKind(r.kind)) return <span className="ofc-muted">—</span>
+    if (r.meeting_id) return <small>وقت پیشنهاد شده</small>
+    if (!r.proposed_at) return <span className="ofc-muted">تعیین نشده</span>
+    const t = new Date(r.proposed_at).getTime()
+    if (t < Date.now()) return <>{dateTimeFa(r.proposed_at)}<small className="ofc-warn-t">گذشته است</small></>
+    const c = st.settings ? findConflicts({ starts_at: r.proposed_at, ends_at: new Date(t + r.duration_min * 60000).toISOString() }, st.meetings, st.missions, st.settings) : []
+    const hard = c.find((x) => x.kind === 'overlap' || x.kind === 'mission')
+    return <>{dateTimeFa(r.proposed_at)}{hard ? <small className="ofc-bad-t">تداخل: {hard.title}</small> : c.length ? <small className="ofc-warn-t">{c[0].kind === 'buffer' ? `نزدیک به ${c[0].title}` : c[0].title}</small> : <small className="ofc-ok-t">آزاد است</small>}</>
+  }
   /** what was done, in a few words */
   const actionOf = (r: OfcRequest): string => {
     const m = r.meeting_id ? meetingAt.get(r.meeting_id) : undefined
@@ -86,10 +98,11 @@ export function RequestsPage({ onOpen, onNew }: { onOpen: (id: string) => void; 
             <thead><tr>
               <th>کد</th><th>درخواست‌کننده</th><th>موضوع</th><th className="ofc-hide-sm">نوع / کانال</th>
               <th className="ofc-hide-sm">{list === 'open' ? 'دریافت' : 'اقدام'}</th>
-              {list === 'open' && <th>فوریت</th>}<th>وضعیت</th>
+              {list === 'open' && <th className="ofc-hide-sm">روز و ساعت درخواستی</th>}
+              {list === 'open' && <th>فوریت</th>}<th>وضعیت</th>{list === 'open' && <th className="ofc-hide-sm"><span className="ofc-sr">اقدام</span></th>}
             </tr></thead>
             <tbody>{rows.map((r) => (
-              <tr key={r.id} tabIndex={0} onClick={() => onOpen(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(r.id) }}>
+              <tr key={r.id} className={list === 'open' ? `is-u-${r.urgency}` : ''} tabIndex={0} onClick={() => onOpen(r.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(r.id) }}>
                 <td className="ofc-num">{r.code}</td>
                 <td><b>{r.requester_name}</b><small>{[r.requester_role, r.requester_org].filter(Boolean).join(' · ')}</small></td>
                 <td>{r.subject}{list === 'open' && r.status === 'awaiting_decision' && <small>{actionOf(r)}</small>}</td>
@@ -97,8 +110,10 @@ export function RequestsPage({ onOpen, onNew }: { onOpen: (id: string) => void; 
                 {list === 'open'
                   ? <td className="ofc-hide-sm ofc-num">{dateTimeFa(r.received_at)}</td>
                   : <td className="ofc-hide-sm">{actionOf(r)}<small className="ofc-num">{dateTimeFa(actedAt(r))}</small></td>}
+                {list === 'open' && <td className="ofc-hide-sm ofc-num">{wanted(r)}</td>}
                 {list === 'open' && <td><Chip label={URGENCY[r.urgency].fa} c={URGENCY[r.urgency].c} /></td>}
                 <td><Chip label={REQUEST_STATUS[r.status].fa} c={REQUEST_STATUS[r.status].c} /></td>
+                {list === 'open' && <td className="ofc-hide-sm ofc-req-act">{isMeetingKind(r.kind) && !r.meeting_id && <button type="button" className="ofc-btn is-sm is-ok" onClick={(e) => { e.stopPropagation(); onAsk(r.id) }}><CalendarPlus size={13} /> تعیین وقت</button>}</td>}
               </tr>
             ))}</tbody>
           </table>

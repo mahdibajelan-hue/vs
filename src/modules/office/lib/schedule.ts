@@ -272,3 +272,20 @@ export function planOverlaps(start: number, end: number, blocks: DayBlock[], wan
     return { kind: b.kind, label: b.label, from: b.from, to: b.to, minutes: Math.round(Math.max(0, Math.min(end, be) - Math.max(start, bs)) / MIN) }
   }).filter((x) => x.minutes > 0)
 }
+
+/**
+ * What is still free of a working day, in order: the parts of the working hours clear of active meetings and of the
+ * buffer around them, nothing before `nowMs`, and only parts of at least `minMin` minutes. A day off or a mission day has none.
+ */
+export function freeGaps(day: string, meetings: TimedLite[], missions: MissionLite[], hours: OfficeHours, minMin = 15, nowMs = 0, excludeId?: string): { start: number; end: number }[] {
+  if (!hours.work_days.includes(new Date(at(day, 0)).getDay()) || missionOn(missions, day)) return []
+  const Q = 5 * MIN, b = hours.buffer_min * MIN, close = at(day, hm(hours.day_end))
+  const out: { start: number; end: number }[] = []
+  let cur = Math.max(at(day, hm(hours.day_start)), Math.ceil(nowMs / Q) * Q)
+  const push = (end: number) => { if (end - cur >= minMin * MIN) out.push({ start: cur, end }) }
+  for (const [s, e] of meetings.filter((m) => m.id !== excludeId && ACTIVE.has(m.status) && !m.all_day).map((m) => [ms(m.starts_at) - b, ms(m.ends_at) + b] as const).filter(([s, e]) => e > cur && s < close).sort((x, y) => x[0] - y[0])) {
+    push(Math.min(s, close)); cur = Math.max(cur, e)
+  }
+  push(close)
+  return out
+}

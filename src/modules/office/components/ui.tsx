@@ -24,7 +24,7 @@ export function Field({ label, hint, children, wide, required }: { label: string
  * The side sheet for quick add / edit: slides from the inline end on desktop, a full-height sheet on phones.
  * Escape and the backdrop close it; focus goes to the first field.
  */
-export function Sheet({ title, sub, onClose: close, children, footer }: { title: string; sub?: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ title, sub, onClose: close, children, footer, aside, asideOnPhone }: { title: string; sub?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; /** stands beside the form on a wide screen */ aside?: ReactNode; /** on a phone it comes above the form (else it is left out there) */ asideOnPhone?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   // leaving slides out (shorter than coming in), then unmounts; under reduced motion it closes at once
   const [leaving, setLeaving] = useState(false)
@@ -42,12 +42,12 @@ export function Sheet({ title, sub, onClose: close, children, footer }: { title:
   return (
     <ModalPortal>
       <div className={`ofc-sheet-back ${leaving ? 'is-leaving' : ''}`} onClick={onClose} />
-      <div className={`ofc-sheet ${leaving ? 'is-leaving' : ''}`} role="dialog" aria-modal="true" aria-label={title} dir="rtl" ref={ref}>
+      <div className={`ofc-sheet ${leaving ? 'is-leaving' : ''} ${aside ? 'has-aside' : ''}`} role="dialog" aria-modal="true" aria-label={title} dir="rtl" ref={ref}>
         <header className="ofc-sheet-head">
           <div><b>{title}</b>{sub && <small>{sub}</small>}</div>
           <button type="button" className="ofc-x" onClick={onClose} aria-label="بستن"><X size={18} /></button>
         </header>
-        <div className="ofc-sheet-body">{children}</div>
+        {aside ? <div className={`ofc-sheet-cols ${asideOnPhone ? '' : 'is-desk'}`}><div className="ofc-sheet-body">{children}</div><aside className="ofc-sheet-aside">{aside}</aside></div> : <div className="ofc-sheet-body">{children}</div>}
         {footer && <footer className="ofc-sheet-foot">{footer}</footer>}
       </div>
     </ModalPortal>
