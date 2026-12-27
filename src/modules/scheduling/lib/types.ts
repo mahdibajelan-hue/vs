@@ -26,6 +26,16 @@ export interface SchVersion {
   reviewStatus: 'none' | 'submitted' | 'endorsed' | 'returned'; approvedBy: string | null; approvedAt: string | null; mapping: Record<string, string>; summary: Record<string, unknown>; warnings: ImportIssue[]; note: string; createdBy: string | null; createdAt: string
 }
 
+/**
+ * The project's official schedule: the approved version marked current, else the newest approved one. The module, the radar,
+ * the executive page and the portfolio all ask here, so a draft scenario never speaks for the project. Only a project with no
+ * approved version at all shows its newest draft (undefined where `drafts` is off).
+ */
+export function officialVersion<V extends Pick<SchVersion, 'status' | 'isCurrent' | 'createdAt'>>(versions: V[], drafts = false): V | undefined {
+  const newest = (l: V[]) => [...l].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  const ok = versions.filter((v) => v.status !== 'draft')
+  return ok.find((v) => v.isCurrent) ?? newest(ok) ?? (drafts ? newest(versions) : undefined)
+}
 export type LinkTarget = 'exec_activity' | 'eng_doc' | 'mtl_package' | 'risk' | 'issue' | 'land_parcel' | 'change_request'
 export const LINK_LABEL_FA: Record<LinkTarget, string> = { exec_activity: 'فعالیت اجرایی', eng_doc: 'مدرک مهندسی', mtl_package: 'بستهٔ تأمین کالا', risk: 'ریسک', issue: 'مسئله', land_parcel: 'قطعهٔ زمین (تحصیل اراضی)', change_request: 'درخواست تغییر' }
 export interface SchLink { id: string; projectId: string; activityUid: string; targetType: LinkTarget; targetId: string; needKind: 'start' | 'continue' | 'finish'; needDate: string | null; note: string; /** execution links: weight of this execution activity inside the schedule activity (null = equal) */ share?: number | null }

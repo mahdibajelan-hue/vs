@@ -206,3 +206,7 @@ supabase/material/026_goods_dossier.sql
 supabase/material/027_dossier_open_to_all_hands.sql
 supabase/material/028_who_arranges_inspection.sql
 supabase/missions/024_ticket_file_after_issue.sql
+supabase/testing/006_one_test_one_run.sql
+supabase/pssr/007_evidence_for_everyone.sql
+supabase/stationpiping/003_station_tests.sql
+supabase/scheduling/006_one_official_version.sql

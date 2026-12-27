@@ -1,5 +1,10 @@
 import { create } from 'zustand'
 import { loadTwin, type TwinSettings } from '../../pipelinedigitaltwin/repo'
+import { buildJoints } from '../../pipelinedigitaltwin/lib/twinCore'
+import { countJoints } from '../../pipelinedigitaltwin/line/counted'
+import { loadField } from '../../pipelinedigitaltwin/line/fieldRepo'
+import { dayOf, type Field } from '../../pipelinedigitaltwin/line/lineModel'
+import { todayTehran } from '../../../lib/today'
 import { elevAt, hasRealProfile, profileOf, rangesOfJoints, smysOf, type HtParams, type HtStage, type ProfilePoint, type SectionPlan } from '../lib/htCore'
 import * as repo from '../repo'
 import { demProfile, DEM_SOURCE_FA, type RoutePoint } from '../lib/elevation'
@@ -62,14 +67,19 @@ interface State {
   setStage: (kind: TargetKind, id: string, stage: HtStage, failed: boolean, note: string, by: string) => Promise<boolean>
   addReading: (kind: TargetKind, id: string, x: ReadingInput, by: string) => Promise<boolean>
   savePack: (x: Partial<HtPack> & { code: string; designPressureBar: number; testPressureBar: number }, by: string) => Promise<HtPack | null>
-  deletePack: (id: string) => Promise<boolean>
   addRecord: (x: Omit<CtRecord, 'id' | 'by'>, by: string) => Promise<CtRecord | null>
-  addDefect: (x: Omit<CtDefect, 'id' | 'by' | 'status' | 'repairedAt'>, by: string) => Promise<boolean>
+  addDefect: (x: Omit<CtDefect, 'id' | 'by' | 'status' | 'repairedAt' | 'verifiedAt'>, by: string) => Promise<boolean>
   setDefect: (id: string, status: CtDefect['status']) => Promise<boolean>
   saveCtTest: (x: Omit<CtTest, 'id' | 'by' | 'updatedAt'> & { id?: string }, by: string) => Promise<CtTest | null>
 }
 
-const msg = (e: unknown) => (e as { message?: string })?.message ?? 'خطای نامشخص'
+/** the refusals of the server's own checks (supabase/testing/006, weldqc/009) */
+const WHY: Record<string, string> = {
+  ht_stage_changed: 'مرحلهٔ این آزمون تغییر کرده است؛ صفحه را تازه کنید', ht_hold_short: 'قرائت‌های این نوبت آزمون، مدت نگهداری لازم را پوشش نمی‌دهد', ht_below_minimum: 'در این نوبت، فشار زیر حداقل فشار آزمون رفته است',
+  ht_drop_high: 'افت فشار بیش از حد مجاز است', ht_form_failed: 'صورتجلسهٔ مقاومت یا نشتی این قطعه مردود است؛ پذیرش ممکن نیست', ht_plan_started: 'آزمون بعضی قطعه‌ها شروع شده است؛ قطعه‌بندی را دیگر نمی‌توان جایگزین کرد',
+  ht_not_running: 'این آزمون در جریان نیست و قرائت نمی‌پذیرد', hydro_acceptance_requires_approver: 'پذیرش نهایی آزمون فقط با کسی است که اختیار تأیید در ماژول آزمایش‌ها دارد', reason_required: 'علت را بنویسید', use_rpc: 'مرحلهٔ آزمون فقط از صفحهٔ آزمون تغییر می‌کند', not_allowed: 'اجازهٔ این کار را ندارید',
+}
+const msg = (e: unknown) => { const m = (e as { message?: string })?.message ?? 'خطای نامشخص'; const k = Object.keys(WHY).find((x) => m.includes(x)); return k ? WHY[k] : m }
 
 export const useTestingStore = create<State>()((set, get) => {
   const run = async (f: () => Promise<void>, done?: string) => {
@@ -90,14 +100,16 @@ export const useTestingStore = create<State>()((set, get) => {
         const profile = routeHas ? fromRoute : table
         const L = tw.settings.stockLengthM
         const kmLen = fromRoute.length ? fromRoute[fromRoute.length - 1].km - tw.startKm : (table.length ? table[table.length - 1].km - table[0].km : 0)
+        // backfilled and coated as the twin itself counts them: its own records and the sent minutes of the execution module
+        const reach = Math.max(kmLen * 1000, ...tw.rows.map((r) => r.joint_no * L)), joints = L > 0 ? buildJoints(reach, L, tw.rows) : []
+        const built = (field: Field | null) => { const c = countJoints(joints, field, dayOf(todayTehran())); const of = (k: 'backfillStatus' | 'coatingStatus') => rangesOfJoints(c.flatMap((j, i) => (j[k] === 'completed' ? [i + 1] : [])), L, tw.startKm); return { backfilled: of('backfillStatus'), coated: of('coatingStatus') } }
         set({
           loading: false, pipe: tw.settings, pipeDefault: tw.settingsSaved === false, startKm: tw.startKm, routeKm: tw.points.length >= 2 ? kmLen : 0,
           profile, profileSource: routeHas ? (tw.routeOrigin === 'land' ? 'land' : 'twin') : table.length >= 2 ? 'table' : null,
           profileName: routeHas ? tw.routeName : ht.settings.profileName,
           routePoints: tw.points.map((p) => ({ lon: p.lon, lat: p.lat })), routeName: tw.routeName, routeFlat: tw.points.length >= 2 && !routeHas,
           preferredKm: tw.assets.filter((a) => a.kind === 'valve' || a.kind === 'station' || a.kind === 'launcher').map((a) => ({ km: a.km, tag: a.tag })),
-          backfilled: rangesOfJoints(tw.rows.filter((r) => r.backfill === 'completed').map((r) => r.joint_no), L, tw.startKm),
-          coated: rangesOfJoints(tw.rows.filter((r) => r.coating === 'completed').map((r) => r.joint_no), L, tw.startKm),
+          ...built(null),
           stations: tw.assets.filter((a) => a.kind === 'station').map((a) => a.tag),
           ...ht,
           // sections saved before the point elevations were kept: their start / end / test-head elevations from the profile
@@ -109,8 +121,9 @@ export const useTestingStore = create<State>()((set, get) => {
             return { ...x, elevStart: es, elevEnd: ee, headElev: Number.isNaN(x.headElev) ? Math.min(es, ee) : x.headElev }
           }),
         })
+        void loadField(pid, tw.startKm).then((field) => { if (get().projectId === pid) set(built(field)) }, () => undefined)
       } catch (e) {
-        set({ loading: false, error: /ht_|ct_|relation|schema cache/i.test(msg(e)) ? 'جدول‌های ماژول آزمایش‌ها ساخته نشده‌اند (supabase/testing/001_testing.sql).' : msg(e) })
+        set({ loading: false, error: /(ht_|ct_).*does not exist|relation|schema cache/i.test(msg(e)) ? 'جدول‌های ماژول آزمایش‌ها ساخته نشده‌اند (supabase/testing/001_testing.sql).' : msg(e) })
       }
     },
     /** the sectioning inputs: the pipe from the twin, the test rules from the settings */
@@ -140,11 +153,11 @@ export const useTestingStore = create<State>()((set, get) => {
       if (!pid) return false
       return run(async () => { await repo.saveSettings(pid, x, by); await get().load(pid) }, 'تنظیمات ذخیره شد')
     },
-    savePlan: async (plan, by) => {
+    savePlan: async (plan) => {
       const pid = get().projectId
       if (!pid) return false
       if (get().sections.some((s) => s.stage !== 'planned' || s.failed)) { set({ error: 'آزمون بعضی قطعه‌ها شروع شده است؛ قطعه‌بندی را دیگر نمی‌توان جایگزین کرد.' }); return false }
-      return run(async () => { await repo.replacePlan(pid, plan, by); await get().load(pid) }, `${plan.length.toLocaleString('fa-IR')} قطعه ذخیره شد`)
+      return run(async () => { await repo.replacePlan(pid, plan); await get().load(pid) }, `${plan.length.toLocaleString('fa-IR')} قطعه ذخیره شد`)
     },
     igs: () => igsOf(get().settings.igs),
     saveForm: (kind, id, f, by) => run(async () => {
@@ -159,11 +172,10 @@ export const useTestingStore = create<State>()((set, get) => {
       })
       set({ sections: get().sections.map((s) => (s.id === id ? { ...s, ...p } : s)) })
     }),
-    setStage: (kind, id, stage, failed, note, by) => run(async () => {
-      const pid = get().projectId!
-      await repo.patchTarget(kind, id, { stage, failed, failed_note: failed ? note : '' })
-      const ev = await repo.logEvent(pid, kind, id, stage, failed, note, by)
-      const up = <T extends { id: string }>(l: T[]) => l.map((x) => (x.id === id ? { ...x, stage, failed, failedNote: failed ? note : '' } : x))
+    setStage: (kind, id, stage, failed, note) => run(async () => {
+      const ev = await repo.setStage(kind, id, stage, failed, note)
+      // a repeat after a failure is a new run: the readings of the failed one no longer count
+      const up = <T extends { id: string; failed: boolean; run: number }>(l: T[]) => l.map((x) => (x.id === id ? { ...x, stage, failed, failedNote: failed ? note : '', run: x.failed && !failed ? x.run + 1 : x.run } : x))
       set({ sections: kind === 'section' ? up(get().sections) : get().sections, packs: kind === 'pack' ? up(get().packs) : get().packs, events: [ev, ...get().events] })
     }, failed ? 'مردودی ثبت شد' : 'مرحله ثبت شد'),
     addReading: (kind, id, x, by) => run(async () => {
@@ -174,7 +186,6 @@ export const useTestingStore = create<State>()((set, get) => {
       try { const p = await repo.savePack(get().projectId!, x, by); set({ packs: [...get().packs.filter((q) => q.id !== p.id), p].sort((a, b) => a.code.localeCompare(b.code)), flash: 'بستهٔ آزمون ذخیره شد' }); return p }
       catch (e) { set({ error: /duplicate|unique/i.test(msg(e)) ? 'این کد بسته قبلاً ثبت شده است.' : msg(e) }); return null }
     },
-    deletePack: (id) => run(async () => { await repo.deletePack(id); set({ packs: get().packs.filter((p) => p.id !== id) }) }),
     addRecord: async (x, by) => {
       try { const r = await repo.addRecord(get().projectId!, x, by); set({ records: [r, ...get().records], flash: 'آزمون پوشش ثبت شد' }); return r }
       catch (e) { set({ error: msg(e) }); return null }

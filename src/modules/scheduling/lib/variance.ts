@@ -57,6 +57,8 @@ export function progressAt(baseline: SchActivity[], dataDate: string, calendar: 
 }
 
 export interface FinishVariance { baselineFinish: string | null; forecastFinish: string | null; slipDays: number | null }
+/** the finish the approved baseline promises: the last planned date of its activities (what the server keeps on the version too) */
+export const plannedFinishOf = (acts: SchActivity[]): string | null => acts.filter((a) => (a.type === 'task' || a.type === 'milestone') && a.plannedFinish).map((a) => a.plannedFinish as string).sort().pop() ?? null
 export const finishVariance = (baseline: ScheduleResult, forecast: ScheduleResult): FinishVariance => ({
   baselineFinish: baseline.projectFinish, forecastFinish: forecast.projectFinish,
   slipDays: baseline.projectFinish && forecast.projectFinish ? daysBetween(baseline.projectFinish, forecast.projectFinish) : null,

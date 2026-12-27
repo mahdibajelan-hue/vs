@@ -49,6 +49,11 @@ assert.match(advanceBlocker('strength', [rd(0, 130), rd(4, 128)], cfg), /افت 
 assert.match(advanceBlocker('strength', [rd(0, 124), rd(4, 124)], cfg), /زیر حداقل/)
 assert.equal(evaluateHold([rd(0, 110, 'leak'), rd(24, 109.9, 'leak')], 'leak', 24, 0.5).ok, true)
 assert.equal(advanceBlocker('filling', [], cfg), null)
+// two gauges at different heights: each is compared with itself, and one reading at each place is no hold
+const at = (h, p, location) => ({ ...rd(h, p), location })
+assert.equal(evaluateHold([at(0, 135, 'low'), at(0, 130, 'high'), at(4, 134.9, 'low'), at(4.1, 129.8, 'high')], 'strength', 4, 0.5).ok, true)
+assert.equal(evaluateHold([at(0, 135, 'low'), at(4, 130, 'high')], 'strength', 4, 0.5).longEnough, false)
+assert.equal(evaluateHold([at(0, 135, 'low'), at(0, 130, 'high'), at(4, 134.9, 'low'), at(4, 129, 'high')], 'strength', 4, 0.5).ok, false)
 
 // coating coverage merges overlaps
 near(coveredKm([[0, 5], [4, 8], [10, 12], [11.5, 11.8]]), 10, 1e-9)

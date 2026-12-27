@@ -3,7 +3,7 @@ import { ACT_COLS, BASE_COLS, fetchAllRows, mapAct, mapCal, mapCost, mapRel, map
 import { calendarMap, pickCalendar } from './schedule'
 import { NO_COST_PARAMS, type CostParams, type DurationRisk, type McInput, type RiskEvent } from './monteCarlo'
 import type { PortfolioDriver } from './portfolio'
-import type { SchVersion } from './types'
+import { officialVersion, type SchVersion } from './types'
 import { todayTehran } from '../../../lib/today'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -12,14 +12,16 @@ export interface PortfolioSource { projectId: string; version: SchVersion; input
 
 /** Projects (of those the user can see) that have a schedule: the current version, or the newest approved one, with its risk inputs. Supply readiness is not applied here. */
 export async function listSchedulingProjects(): Promise<string[]> {
-  const { data } = await supabase.from('sch_versions').select('project_id').eq('status', 'approved')
+  const { data, error } = await supabase.from('sch_versions').select('project_id').eq('status', 'approved')
+  if (error) throw error
   return [...new Set(((data ?? []) as Row[]).map((r) => r.project_id as string))]
 }
 
 export async function loadPortfolioSource(projectId: string): Promise<PortfolioSource | null> {
   const vq = await supabase.from('sch_versions').select(BASE_COLS).eq('project_id', projectId).eq('status', 'approved').order('created_at', { ascending: false })
+  if (vq.error) throw vq.error
   const versions = ((vq.data ?? []) as Row[]).map(mapVersion)
-  const v = versions.find((x) => x.isCurrent) ?? versions[0]
+  const v = officialVersion(versions)
   if (!v) return null
   const [a, r, c, d, e, cp] = await Promise.all([
     fetchAllRows('sch_activities', ACT_COLS, v.id), fetchAllRows('sch_relations', 'id, version_id, pred_id, succ_id, rel_type, lag_days', v.id),
@@ -27,6 +29,8 @@ export async function loadPortfolioSource(projectId: string): Promise<PortfolioS
     supabase.from('sch_duration_risk').select('*').eq('project_id', projectId), supabase.from('sch_risk_events').select('*').eq('project_id', projectId),
     supabase.from('sch_cost_params').select('*').eq('project_id', projectId).maybeSingle(),
   ])
+  const bad = c.error ?? d.error ?? e.error ?? cp.error
+  if (bad) throw bad
   const acts = a.map(mapAct).sort((x, y) => x.sort - y.sort), cals = ((c.data ?? []) as Row[]).map(mapCal)
   const durationRisks = ((d.data ?? []) as Row[]).map((x): DurationRisk => ({ uid: x.activity_uid, min: Number(x.min_dur), likely: Number(x.likely_dur), max: Number(x.max_dur) }))
   const events = ((e.data ?? []) as Row[]).map((x): RiskEvent => ({ id: x.id, title: x.title, probability: Number(x.probability), days: { min: Number(x.days_min), likely: Number(x.days_likely), max: Number(x.days_max) }, cost: { min: Number(x.cost_min), likely: Number(x.cost_likely), max: Number(x.cost_max) }, activityUids: x.activity_uids ?? [], active: !!x.active }))

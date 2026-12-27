@@ -59,7 +59,7 @@ export function HtMinutes({ sec }: { sec: HtSection }) {
   const email = useAuthStore((s) => s.profile?.email ?? '')
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === st.projectId))
   const fig = useSectionIgs(sec)
-  const readings = useMemo(() => st.readings.filter((r) => r.targetId === sec.id), [st.readings, sec.id])
+  const readings = useMemo(() => st.readings.filter((r) => r.targetId === sec.id && r.run === sec.run), [st.readings, sec.id, sec.run])
   const forms = st.forms.filter((f) => f.targetId === sec.id)
   const [kind, setKind] = useState<FormKind>(() => FORM_ORDER.find((k) => forms.find((f) => f.kind === k)?.result !== 'pass') ?? 'permit')
   if (!fig) return <p className="ps-hint is-warn">مشخصات لوله یا گرید آن (SMYS) در دسترس نیست؛ تنظیمات دوقلوی دیجیتال یا «SMYS دستی» را کامل کنید.</p>

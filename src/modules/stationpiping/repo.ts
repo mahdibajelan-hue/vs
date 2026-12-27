@@ -33,14 +33,23 @@ export const weldOf = (r: Row): Weld => ({
 async function all(table: string, pid: string, order = 'created_at'): Promise<Row[]> {
   const out: Row[] = []
   for (let from = 0; ; from += 1000) {
-    const r = await supabase.from(table).select('*').eq('master_project_id', pid).eq('archived', false).order(order).range(from, from + 999)
+    const r = await supabase.from(table).select('*').eq('master_project_id', pid).eq('archived', false).order(order).order('id').range(from, from + 999) // a second, unique order: rows with the same value never fall between two pages
     chk(r); out.push(...((r.data ?? []) as Row[]))
     if ((r.data ?? []).length < 1000) return out
   }
 }
+/** a station's hydrotest package, written in the testing module only */
+export interface StationTest { id: string; code: string; station: string; title: string; stage: string; failed: boolean; plannedDate: string | null }
+async function stationTests(pid: string): Promise<StationTest[] | null> {
+  const r = await supabase.rpc('sp_station_tests', { p_project: pid })
+  return r.error ? null : ((r.data ?? []) as Row[]).map((x) => ({ id: x.id, code: s(x.code), station: s(x.station), title: s(x.title), stage: s(x.stage), failed: !!x.failed, plannedDate: x.planned_date ?? null }))
+}
+/** the records of the stations in use: what belongs to an archived station is left out of every total */
+function inUse<S extends { id: string }, T extends { stationId: string }>(stations: S[], rows: T[]): T[] { const ids = new Set(stations.map((x) => x.id)); return rows.filter((x) => ids.has(x.stationId)) }
 export async function loadAll(pid: string) {
-  const [st, it, lg, dw, ln, wd, cfg] = await Promise.all([all('sp_stations', pid, 'km'), all('sp_items', pid, 'sort'), all('sp_logs', pid, 'at'), all('sp_drawings', pid), all('sp_lines', pid), all('sp_welds', pid, 'weld_no'), loadSettings(pid)])
-  return { stations: st.map(stationOf), items: it.map(itemOf), logs: lg.map(logOf), drawings: dw.map(drawingOf), lines: ln.map(lineOf), welds: wd.map(weldOf), settings: cfg }
+  const [st, it, lg, dw, ln, wd, cfg, tests] = await Promise.all([all('sp_stations', pid, 'km'), all('sp_items', pid, 'sort'), all('sp_logs', pid, 'at'), all('sp_drawings', pid), all('sp_lines', pid), all('sp_welds', pid, 'weld_no'), loadSettings(pid), stationTests(pid)])
+  const stations = st.map(stationOf)
+  return { stations, items: inUse(stations, it.map(itemOf)), logs: inUse(stations, lg.map(logOf)), drawings: inUse(stations, dw.map(drawingOf)), lines: inUse(stations, ln.map(lineOf)), welds: inUse(stations, wd.map(weldOf)), settings: cfg, tests }
 }
 
 /** how the stations enter the project's EPC progress */
@@ -49,7 +58,8 @@ export const DEFAULT_SP_SETTINGS: SpSettings = { consShare: 20, inEpc: true }
 const settingsOf = (r: Row | null | undefined): SpSettings => (r ? { consShare: Number(r.cons_share), inEpc: r.in_epc !== false } : DEFAULT_SP_SETTINGS)
 export async function loadSettings(pid: string): Promise<SpSettings> {
   const r = await supabase.from('sp_settings').select('*').eq('master_project_id', pid).maybeSingle()
-  if (r.error) return DEFAULT_SP_SETTINGS // the table may not exist yet (migration 002)
+  if (r.error?.code === '42P01' || r.error?.code === 'PGRST205') return DEFAULT_SP_SETTINGS // the table may not exist yet (migration 002)
+  chk(r)
   return settingsOf(r.data as Row | null)
 }
 export async function saveSettings(pid: string, x: SpSettings, by: string): Promise<SpSettings> {
@@ -72,7 +82,7 @@ export async function loadForEpc(pid?: string | null) {
   const [st, it, lg, wd, cfg] = await Promise.all([
     page('sp_stations', '*'), page('sp_items', '*'), page('sp_logs', 'id, master_project_id, station_id, item_id, at, qty'),
     page('sp_welds', 'id, master_project_id, station_id, weld_no, size_in, joint_type, weld_date, ndt_method, ndt_date, ndt_result, repairs, buried, blast_date, coat_date'),
-    (pid ? supabase.from('sp_settings').select('*').eq('master_project_id', pid) : supabase.from('sp_settings').select('*')).then((r) => (r.error ? [] : ((r.data ?? []) as Row[]))),
+    (pid ? supabase.from('sp_settings').select('*').eq('master_project_id', pid) : supabase.from('sp_settings').select('*')).then((r) => { if (r.error && r.error.code !== '42P01' && r.error.code !== 'PGRST205') throw r.error; return (r.data ?? []) as Row[] }),
   ])
   const by = new Map<string, { stations: StationRec[]; items: Item[]; logs: Log[]; welds: Weld[]; settings: SpSettings }>()
   const get = (pid: string) => { let v = by.get(pid); if (!v) by.set(pid, (v = { stations: [], items: [], logs: [], welds: [], settings: DEFAULT_SP_SETTINGS })); return v }
@@ -81,6 +91,7 @@ export async function loadForEpc(pid?: string | null) {
   for (const r of lg) get(r.master_project_id).logs.push({ ...logOf(r), note: '', by: '' })
   for (const r of wd) get(r.master_project_id).welds.push(weldOf(r))
   for (const r of cfg) get(r.master_project_id).settings = settingsOf(r)
+  for (const v of by.values()) { v.items = inUse(v.stations, v.items); v.logs = inUse(v.stations, v.logs); v.welds = inUse(v.stations, v.welds) }
   return by
 }
 export async function twinAssets(pid: string): Promise<TwinAsset[]> {

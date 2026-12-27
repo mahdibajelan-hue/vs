@@ -6,7 +6,8 @@ import { useProjectContextStore } from '../../store/useProjectContextStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useMasterDataStore } from '../masterdata/store/useMasterDataStore'
 import { formatJalali } from '../../lib/jalali'
-import { usePssrStore, type PssrAdvisories } from './store/usePssrStore'
+import { usePssrStore } from './store/usePssrStore'
+import type { PssrAdvisories } from './lib/advisories'
 import { FormHeader, OfficialChecklist, SummaryBox, printOfficialForm } from './OfficialForm'
 import { canSign, permitApprovers, projectReadiness, STAGE_COLOR, STAGE_FA, STAGE_ORDER, systemStatus, type ChainPerson, type PssrStage, type SignerRow, type SystemStatus } from './lib/pssrCore'
 import { CHECK_FA, DEFAULT_SIGN_CHAIN, GASIN_CHECKS, GASIN_LOG_FA, GASIN_STATUS_FA, KIND_FA, PUNCH_CAT_FA, PUNCH_STATUS_FA, type CheckStatus, type GasinLog, type GasinLogKind, type GasinPermit, type PssrCheck, type PssrKind, type PssrPunch, type PssrSystem, type PunchCategory } from './types'
@@ -694,14 +695,15 @@ function adviceFor(title: string, a: PssrAdvisories, sys?: { id?: string; kmFrom
   // a compressor station: this system's test packs and equipment from the execution module
   const packs = sys?.id ? a.packs.filter((x) => x.systemId === sys.id) : []
   const eq = sys?.id ? a.equipment.filter((x) => x.systemId === sys.id) : []
-  if (/هیدرو|hydro|تست|آزمون فشار|pressure test|test pack/i.test(title) && packs.length) return `${fa(packs.length)} تست‌پک این سیستم هنوز کامل نیست: ${packs.slice(0, 4).map((x) => `${x.code} (${x.text})`).join('، ')}${packs.length > 4 ? '…' : ''}`
+  const packText = /هیدرو|hydro|تست|آزمون فشار|pressure test|test pack/i.test(title) && packs.length ? `${fa(packs.length)} تست‌پک این سیستم هنوز کامل نیست: ${packs.slice(0, 4).map((x) => `${x.code} (${x.text})`).join('، ')}${packs.length > 4 ? '…' : ''}` : null
   if (/تکمیل مکانیکی|mechanical completion|نصب|تجهیز|equipment|MC\b/i.test(title) && eq.length) return `${fa(eq.length)} تجهیز این سیستم نصبش کامل نیست: ${eq.slice(0, 4).map((x) => x.code).join('، ')}${eq.length > 4 ? '…' : ''}`
   if (/هیدرو|hydro/i.test(title) && a.ht.length) {
     // the sections that overlap this system's stretch (a system without a chainage: the whole line)
     const lo = sys?.kmFrom, hi = sys?.kmTo != null && lo != null && sys.kmTo > lo ? sys.kmTo : lo
     const hit = lo == null ? a.ht : a.ht.filter((h) => h.kmTo > lo! && h.kmFrom < hi! + (hi === lo ? 0.001 : 0))
-    if (hit.length) { const f = hit.filter((h) => h.failed).length; return `${fa(hit.length)} قطعهٔ هیدروتست هنوز پذیرفته نشده (${hit.slice(0, 4).map((h) => h.code).join('، ')}${hit.length > 4 ? '…' : ''})${f ? ` · ${fa(f)} مردود` : ''}` }
+    if (hit.length) { const f = hit.filter((h) => h.failed).length; return `${fa(hit.length)} قطعهٔ هیدروتست هنوز پذیرفته نشده (${hit.slice(0, 4).map((h) => h.code).join('، ')}${hit.length > 4 ? '…' : ''})${f ? ` · ${fa(f)} مردود` : ''}${packText ? ` · ${packText}` : ''}` }
   }
+  if (packText) return packText
   if (/MOC|تغییر/.test(title) && a.moc.length) return `${fa(a.moc.length)} درخواست تغییر (MOC) باز در ماژول مدیریت تغییرات`
   if (/As-built|P&ID/i.test(title)) { const ab = a.docs.filter((d) => d.asBuilt).length; if (ab || a.docs.length) return ab ? `${fa(ab)} مدرک As-built تأییدنشده` : `${fa(a.docs.length)} مدرک مهندسی هنوز تأیید نهایی نشده` }
   if (/NDT|جوش/.test(title) && a.ncr.length) return `${fa(a.ncr.length)} NCR باز در ماژول اجرا`
@@ -712,14 +714,15 @@ function AdvisoryPanel() {
   const a = usePssrStore((s) => s.advisories)
   const systems = usePssrStore((s) => s.systems)
   const sysCode = (id: string) => systems.find((x) => x.id === id)?.code ?? '—'
-  if (!a) return null
+  const failed = usePssrStore((s) => s.adviceError)
+  if (!a) return failed ? <p className="ps-hint is-warn" role="alert">هشدارهای ماژول‌های دیگر خوانده نشد؛ پیش از امضا صفحه را تازه کنید. نبودن هشدار در این حالت به معنی نبودن مورد باز نیست.</p> : null
   const items = [
     { key: 'ncr', label: 'NCR باز (ماژول اجرا)', list: a.ncr, color: '#ef4444' },
     { key: 'docs', label: 'مدارک مهندسی تأییدنشده', list: a.docs, color: '#f59e0b' },
     { key: 'moc', label: 'تغییرات (MOC) باز', list: a.moc, color: '#a855f7' },
     { key: 'ht', label: 'قطعهٔ هیدروتست پذیرفته‌نشده', list: a.ht.map((h) => ({ code: h.code, text: `کیلومتر ${fa(h.kmFrom)} تا ${fa(h.kmTo)}${h.failed ? ' · مردود' : ''}` })), color: '#0ea5e9' },
     ...(a.packs.length || a.equipment.length ? [
-      { key: 'packs', label: 'تست‌پک ایستگاه ناتمام', list: a.packs.map((x) => ({ code: x.code, text: `${sysCode(x.systemId)} · ${x.text}` })), color: '#6366f1' },
+      { key: 'packs', label: 'بستهٔ آزمون ایستگاه ناتمام', list: a.packs.map((x) => ({ code: x.code, text: `${sysCode(x.systemId)} · ${x.text}` })), color: '#6366f1' },
       { key: 'eq', label: 'تجهیز ایستگاه با نصب ناتمام', list: a.equipment.map((x) => ({ code: x.code, text: `${sysCode(x.systemId)} · ${x.text}` })), color: '#14b8a6' },
     ] : []),
   ]

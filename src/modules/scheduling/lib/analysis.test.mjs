@@ -118,3 +118,15 @@ assert.deepEqual(again.finish, again2.finish)                                   
 const cyc = runMonteCarlo({ schedule: { ...schedule, relations: [rel('A', 'B'), rel('B', 'A')] }, durationRisks: [], events: [], iterations: 100 })
 assert.equal(cyc.ok, false)
 console.log('scheduling/analysis: all assertions passed')
+
+// one official schedule: an approved version speaks for the project, a draft marked current does not
+{
+  const { officialVersion } = await import('./types.ts')
+  const { plannedFinishOf } = await import('./variance.ts')
+  const v = (id, status, isCurrent, createdAt) => ({ id, status, isCurrent, createdAt })
+  const rev1 = v('r1', 'approved', false, '2026-09'), rev2 = v('r2', 'approved', false, '2026-10'), scen = v('s', 'draft', true, '2026-11')
+  assert.equal(officialVersion([rev1, rev2, scen], true).id, 'r2')
+  assert.equal(officialVersion([{ ...rev1, isCurrent: true }, rev2, scen]).id, 'r1')
+  assert.equal(officialVersion([scen]), undefined); assert.equal(officialVersion([scen], true).id, 's')
+  assert.equal(plannedFinishOf([{ type: 'task', plannedFinish: '2027-05-01' }, { type: 'milestone', plannedFinish: '2027-05-24' }, { type: 'loe', plannedFinish: '2028-01-01' }]), '2027-05-24')
+}

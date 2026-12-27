@@ -416,7 +416,7 @@ export function CoatingRecords() {
         </div>
         {st.defects.length ? (
           <div className="ps-table-wrap"><table className="ps-table"><thead><tr><th>کیلومتر</th><th>شدت</th><th>شرح</th><th>وضعیت</th><th>اقدام</th></tr></thead>
-            <tbody>{st.defects.map((x) => <tr key={x.id}><td dir="ltr" style={{ textAlign: 'right' }}>KP {fa(x.km, 3)}</td><td><span className="ps-chip" style={{ '--c': SEV_COLOR[x.severity] } as CSSProperties}><i />{SEV_FA[x.severity]}</span></td><td>{x.note}</td><td>{DEF_STATUS_FA[x.status]}{x.repairedAt ? ` · ${jd(x.repairedAt)}` : ''}</td>
+            <tbody>{st.defects.map((x) => <tr key={x.id}><td dir="ltr" style={{ textAlign: 'right' }}>KP {fa(x.km, 3)}</td><td><span className="ps-chip" style={{ '--c': SEV_COLOR[x.severity] } as CSSProperties}><i />{SEV_FA[x.severity]}</span></td><td>{x.note}</td><td>{DEF_STATUS_FA[x.status]}{x.repairedAt ? ` · تعمیر ${jd(x.repairedAt)}` : ''}{x.verifiedAt ? ` · تأیید ${jd(x.verifiedAt)}` : ''}</td>
               <td className="ps-nowrap">{x.status === 'open' && <button type="button" className="ps-btn" onClick={() => st.setDefect(x.id, 'repaired')}>تعمیر شد</button>}{x.status === 'repaired' && <button type="button" className="ps-btn is-ok" onClick={() => st.setDefect(x.id, 'verified')}>تأیید تعمیر</button>}</td></tr>)}</tbody></table></div>
         ) : <p className="ps-hint">عیبی ثبت نشده است.</p>}
       </section>

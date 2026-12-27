@@ -45,7 +45,7 @@ export function SchVersions({ projectId, m, go }: { projectId: string; m: Schedu
         <div className="fn-tbl-wrap" style={{ maxHeight: 'none' }}><table className="ex-lines"><thead><tr><th>برچسب</th><th>نوع / منبع</th><th>تاریخ وضعیت</th><th className="num">فعالیت</th><th>وضعیت</th><th>اقدام</th></tr></thead><tbody>
           {versions.map((v: SchVersion) => (
             <tr key={v.id}>
-              <td><b>{v.label}</b>{v.isBaseline && <Chip tone="good"><Star size={11} style={{ verticalAlign: -1 }} /> خط مبنا</Chip>}{v.isCurrent && <Chip tone="neutral"><Flag size={11} style={{ verticalAlign: -1 }} /> جاری</Chip>}<div className="sub">{v.fileName}</div></td>
+              <td><b>{v.label}</b>{v.isBaseline && <Chip tone="good"><Star size={11} style={{ verticalAlign: -1 }} /> خط مبنا</Chip>}{(m.officialV ? v.id === m.officialV.id : v.isCurrent) && <Chip tone="neutral"><Flag size={11} style={{ verticalAlign: -1 }} /> جاری</Chip>}<div className="sub">{v.fileName}</div></td>
               <td>{KIND_LABEL_FA[v.kind]} · {SOURCE_LABEL_FA[v.source]}</td>
               <td>{v.dataDate ? jalaliText(v.dataDate) : '—'}</td>
               <td className="num">{fa(Number((v.summary as { activities?: number }).activities ?? 0))}{(v.warnings?.length ?? 0) > 0 && <div className="sub">{fa(v.warnings.length)} هشدار</div>}</td>
@@ -55,13 +55,13 @@ export function SchVersions({ projectId, m, go }: { projectId: string; m: Schedu
                 {v.status === 'draft' && v.reviewStatus === 'submitted' && st.canReview && <><button className="im-btn im-btn-sm im-btn-primary" disabled={busy === v.id} onClick={() => void act(v.id, () => st.reviewVersion(v.id, 'endorse', ''))}><CheckCircle2 size={12} /> تأیید مشاور</button>{' '}<button className="im-btn im-btn-sm im-btn-danger" disabled={busy === v.id} onClick={() => { const note = window.prompt('دلیل بازگرداندن (الزامی):', ''); if (note && note.trim()) void act(v.id, () => st.reviewVersion(v.id, 'return', note.trim())) }}><Undo2 size={12} /> بازگرداندن</button></>}{' '}
                 {v.status === 'draft' && st.canApprove && (v.reviewStatus === 'endorsed' || !requireReview) && <button className="im-btn im-btn-sm im-btn-primary" disabled={busy === v.id} title="قفل‌کردن نسخه؛ برگشت‌پذیر نیست" onClick={() => { if (window.confirm(`نسخهٔ «${v.label}» تأیید و قفل شود؟ پس از آن قابل ویرایش نیست.`)) void act(v.id, () => st.approve(v.id)) }}><CheckCircle2 size={12} /> تأیید نهایی</button>}{' '}
                 {v.status === 'approved' && !v.isBaseline && st.canApprove && <button className="im-btn im-btn-sm" disabled={busy === v.id} onClick={() => { if (window.confirm(`«${v.label}» خط مبنای پروژه شود؟ خط مبنای فعلی کنار گذاشته می‌شود (برای مقایسه می‌ماند).`)) void act(v.id, () => st.setBaseline(v.id)) }}><Star size={12} /> خط مبنا</button>}{' '}
-                {!v.isCurrent && st.canEdit && <button className="im-btn im-btn-sm" disabled={busy === v.id} onClick={() => void act(v.id, () => st.setCurrent(v.id))}><Flag size={12} /> برنامهٔ جاری</button>}{' '}
+                {v.status === 'approved' && v.id !== m.officialV?.id && st.canEdit && <button className="im-btn im-btn-sm" disabled={busy === v.id} onClick={() => void act(v.id, () => st.setCurrent(v.id))}><Flag size={12} /> برنامهٔ جاری</button>}{' '}
                 {v.status === 'draft' && st.canEdit && <button className="im-btn im-btn-sm im-btn-danger" aria-label="حذف پیش‌نویس" disabled={busy === v.id} onClick={() => { if (window.confirm(`پیش‌نویس «${v.label}» حذف شود؟`)) void act(v.id, () => st.deleteDraft(v.id)) }}><Trash2 size={12} /></button>}
               </td>
             </tr>
           ))}
         </tbody></table></div>
-        <p className="im-helper" style={{ padding: '6px 12px', margin: 0 }}>برنامهٔ جاری <Hint id="current-schedule" />: همان که گانت و تحلیل بر آن می‌نشیند. تأیید <Hint id="approve" />: قفل نسخه.</p>
+        <p className="im-helper" style={{ padding: '6px 12px', margin: 0 }}>برنامهٔ جاری <Hint id="current-schedule" />: نسخهٔ تأییدشده‌ای که این ماژول، رادار، داشبورد مدیران و پورتفولیو نشان می‌دهند؛ پیش‌نویس‌ها را از «نسخهٔ نمایش» بالای صفحه ببینید. تأیید <Hint id="approve" />: قفل نسخه.</p>
       </Section>
 
       <Section title={<span>مقایسهٔ دو نسخه <Hint id="compare" /></span>}>

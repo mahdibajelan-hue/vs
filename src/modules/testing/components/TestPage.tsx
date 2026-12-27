@@ -20,7 +20,8 @@ const tm = (d: string) => new Date(d).toLocaleTimeString('fa-IR', { hour: '2-dig
 const PHASES: { key: string; label: string }[] = [{ key: 'filling', label: 'آبگیری' }, { key: 'air', label: 'عدم وجود هوا' }, { key: 'strength', label: 'آزمون مقاومت' }, { key: 'stabilization', label: 'دورهٔ یکنواختی' }, { key: 'leak', label: 'آزمون نشتی' }, { key: 'drying', label: 'خشک‌کنی' }]
 const SEC_LOCS = ['head', 'start', 'end', 'low', 'high', 'km'] as const
 const PACK_LOCS = ['g1', 'g2'] as const
-const NEXT_LABEL: Partial<Record<HtStage, string>> = { planned: 'شروع پیگ‌رانی و گیجینگ', cleaning: 'شروع آبگیری', filling: 'شروع تثبیت', stabilization: 'شروع آزمون مقاومت', strength: 'پایان مقاومت — شروع نشتی', leak: 'پایان نشتی — تخلیه', dewatering: 'پذیرش نهایی' }
+/** the button says what it really records: the step that comes next, and what ends with it */
+const START_LABEL: Partial<Record<HtStage, string>> = { cleaning: 'شروع پیگ‌رانی و گیجینگ', filling: 'شروع آبگیری', strength: 'شروع آزمون مقاومت', stabilization: 'پایان مقاومت — شروع تثبیت دما و فشار', leak: 'شروع آزمون نشتی', dewatering: 'پایان نشتی — تخلیه و خشک‌کردن', accepted: 'پذیرش نهایی' }
 const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) }
 
 /** One test — a line section or a station test package: its stage, its numbers, its pressure record and its verdict. */
@@ -29,7 +30,10 @@ export function TestPage({ kind, id, onBack }: { kind: TargetKind; id: string; o
   const email = useAuthStore((s) => s.profile?.email ?? '')
   const project = useMasterDataStore((s) => s.projects.find((p) => p.id === st.projectId))
   const t = (kind === 'section' ? st.sections : st.packs).find((x) => x.id === id) as (HtSection | HtPack) | undefined
-  const readings = useMemo(() => st.readings.filter((r) => r.targetId === id), [st.readings, id])
+  const run = (kind === 'section' ? st.sections : st.packs).find((x) => x.id === id)?.run ?? 1
+  // the verdict stands on the readings of this run; those of an earlier, failed run stay on record below
+  const every = useMemo(() => st.readings.filter((r) => r.targetId === id), [st.readings, id])
+  const readings = useMemo(() => every.filter((r) => r.run === run), [every, run])
   const events = st.events.filter((e) => e.targetId === id)
   const [failNote, setFailNote] = useState('')
   const [f, setF] = useState({ phase: 'strength', at: localNow(), p: '', temp: '', note: '', loc: kind === 'section' ? 'head' : 'g1', km: '', vol: '', unit: (st.settings.method === 'igs' ? 'psi' : 'bar') as 'psi' | 'bar' })
@@ -43,7 +47,9 @@ export function TestPage({ kind, id, onBack }: { kind: TargetKind; id: string; o
   const next = stages[idx + 1] as HtStage | undefined
   const minTest = sec ? sec.pHigh : pack!.testPressureBar
   const cfg = { strengthHoldH: pack?.holdH ?? st.settings.strengthHoldH, leakHoldH: st.settings.leakHoldH, allowedDropBar: st.settings.allowedDropBar, minStrengthBar: sec ? undefined : minTest }
-  const blocker = t.failed ? 'آزمون مردود است؛ پس از تعمیر «آزمون مجدد» را بزنید.' : advanceBlocker(t.stage, readings, cfg)
+  const badForm = sec && next === 'accepted' ? st.forms.find((x) => x.targetId === id && (x.kind === 'strength' || x.kind === 'leak') && x.result === 'fail') : undefined
+  const blocker = t.failed ? 'آزمون مردود است؛ پس از تعمیر «آزمون مجدد» را بزنید.' : badForm ? `صورتجلسهٔ آزمون ${badForm.kind === 'leak' ? 'نشتی' : 'مقاومت'} این قطعه مردود است؛ پذیرش نهایی ممکن نیست.` : advanceBlocker(t.stage, readings, cfg)
+  const missingForms = sec && next === 'accepted' ? (['strength', 'leak'] as const).filter((k) => st.forms.find((x) => x.targetId === id && x.kind === k && x.run === run)?.result !== 'pass') : []
   const bfKm = sec ? overlapKm(sec.kmFrom, sec.kmTo, st.backfilled) : 0
   const notBackfilled = sec ? sec.kmTo - sec.kmFrom - bfKm : 0
   const color = t.failed ? HT_FAILED_COLOR : HT_STAGE_COLOR[t.stage]
@@ -103,13 +109,14 @@ export function TestPage({ kind, id, onBack }: { kind: TargetKind; id: string; o
             <button type="button" className="ps-btn" onClick={() => printCert(kind, t, readings, st.settings, project?.officialName ?? '')}><Printer size={14} /> چاپ گواهی آزمون</button></div>
         ) : (
           <div className="ps-actions">
-            {next && <button type="button" className="ps-btn is-ok" disabled={!!blocker} onClick={() => st.setStage(kind, id, next, false, '', email)}><CheckCircle2 size={14} /> {NEXT_LABEL[t.stage]}</button>}
+            {next && <button type="button" className="ps-btn is-ok" disabled={!!blocker} onClick={() => st.setStage(kind, id, next, false, '', email)}><CheckCircle2 size={14} /> {START_LABEL[next]}</button>}
             {t.failed
               ? <button type="button" className="ps-btn is-primary" onClick={() => st.setStage(kind, id, 'filling', false, 'تعمیر انجام شد — آزمون مجدد', email)}><RotateCcw size={14} /> تعمیر انجام شد — آزمون مجدد</button>
               : t.stage !== 'planned' && <span className="ht-fail"><input value={failNote} onChange={(e) => setFailNote(e.target.value)} placeholder="علت مردودی (نشتی در کیلومتر …، پارگی، …)" /><button type="button" className="ps-btn is-bad" disabled={!failNote.trim()} onClick={async () => { if (await st.setStage(kind, id, t.stage, true, failNote.trim(), email)) setFailNote('') }}><XCircle size={14} /> ثبت مردودی</button></span>}
           </div>
         )}
         {blocker && t.stage !== 'accepted' && <p className="ps-hint is-warn">{blocker}</p>}
+        {!blocker && missingForms.length > 0 && <p className="ps-hint is-warn">صورتجلسهٔ قبول‌شدهٔ {missingForms.map((k) => (k === 'leak' ? 'آزمون نشتی' : 'آزمون مقاومت')).join(' و ')} برای این نوبت ثبت نشده است.</p>}
         {(t.stage === 'strength' || t.stage === 'leak' || strength.readings > 0) && (
           <div className="ht-holds">
             <Hold label="آزمون مقاومت" need={cfg.strengthHoldH} h={strength} allowed={cfg.allowedDropBar} />
@@ -119,7 +126,7 @@ export function TestPage({ kind, id, onBack }: { kind: TargetKind; id: string; o
       </section>
 
       <section className="ps-card">
-        <header className="ps-card-head"><b>ثبت فشار و دما</b><small className="ps-meta">{fa(readings.length)} قرائت</small></header>
+        <header className="ps-card-head"><b>ثبت فشار و دما</b><small className="ps-meta">{fa(readings.length)} قرائت{run > 1 ? ` در نوبت ${fa(run)} آزمون · ${fa(every.length - readings.length)} قرائت از نوبت‌های قبلی` : ''}</small></header>
         {t.stage !== 'planned' && t.stage !== 'accepted' && !t.failed && (
           <div className="ps-inline-form">
             <label className="ps-field"><span>مرحله</span><select value={f.phase} onChange={(e) => setF({ ...f, phase: e.target.value })}>{PHASES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>
@@ -138,9 +145,9 @@ export function TestPage({ kind, id, onBack }: { kind: TargetKind; id: string; o
           required={sec && figIgs ? [{ label: 'فشار لازم مقاومت در کابین', psi: figIgs.pr.strength.head, color: '#f59e0b' }, { label: 'فشار لازم نشتی در کابین', psi: figIgs.pr.leak.head, color: '#f97316' }] : [{ label: 'فشار آزمون', psi: minTest * PSI_PER_BAR, color: '#f59e0b' }]}
           verdicts={sec ? (['strength', 'leak'] as const).map((k) => ({ label: k === 'strength' ? 'آزمون مقاومت' : 'آزمون نشتی', result: st.forms.find((x) => x.targetId === id && x.kind === k)?.result ?? null })) : [{ label: pack?.category === 'pretest' ? 'پیش‌تست قطعه' : 'آزمون ایستگاه', result: t.stage === 'accepted' ? 'pass' : t.failed ? 'fail' : 'pending' }]} />}
         {sec && figIgs && readings.some((r) => r.phase === 'strength' && r.volumeM3 != null) && <PvChart points={readings.filter((r) => r.phase === 'strength' && r.volumeM3 != null).map((r) => ({ p: r.pressureBar * PSI_PER_BAR, v: r.volumeM3! }))} volumeM3={figIgs.mix.volumeM3} igs={figIgs.igs} />}
-        {readings.length > 0 ? (
+        {every.length > 0 ? (
           <div className="ps-table-wrap"><table className="ps-table"><thead><tr><th>زمان</th><th>مرحله</th><th>محل</th><th>فشار (psi / bar)</th><th>دما (°C)</th><th>توضیح</th><th>ثبت‌کننده</th></tr></thead>
-            <tbody>{[...readings].reverse().map((r) => <tr key={r.id}><td className="ps-nowrap">{jd(r.at)} {tm(r.at)}</td><td>{PHASES.find((p) => p.key === r.phase)?.label ?? r.phase}</td><td className="ps-nowrap">{(LOC_UI[r.location] ?? LOC_UI['']).label}{r.km != null ? ` · km ${fa(r.km, 3)}` : ''}</td><td className={sec ? '' : r.phase === 'strength' && r.pressureBar < minTest ? 'is-late' : ''}>{fa(r.pressureBar * PSI_PER_BAR, 1)} / {fa(r.pressureBar, 2)}</td><td>{r.tempC == null ? '—' : fa(r.tempC, 1)}</td><td>{r.note}</td><td>{r.by}</td></tr>)}</tbody></table></div>
+            <tbody>{[...every].reverse().map((r) => <tr key={r.id} style={r.run === run ? undefined : { opacity: 0.55 }}><td className="ps-nowrap">{jd(r.at)} {tm(r.at)}</td><td>{PHASES.find((p) => p.key === r.phase)?.label ?? r.phase}{r.run === run ? '' : ` · نوبت ${fa(r.run)}`}</td><td className="ps-nowrap">{(LOC_UI[r.location] ?? LOC_UI['']).label}{r.km != null ? ` · km ${fa(r.km, 3)}` : ''}</td><td className={sec ? '' : r.phase === 'strength' && r.pressureBar < minTest ? 'is-late' : ''}>{fa(r.pressureBar * PSI_PER_BAR, 1)} / {fa(r.pressureBar, 2)}</td><td>{r.tempC == null ? '—' : fa(r.tempC, 1)}</td><td>{r.note}</td><td>{r.by}</td></tr>)}</tbody></table></div>
         ) : <p className="ps-hint">هنوز قرائتی ثبت نشده است.</p>}
       </section>
 
@@ -173,7 +180,7 @@ function Hold({ label, need, h, allowed }: { label: string; need: number; h: Ret
 function printCert(kind: TargetKind, t: HtSection | HtPack, readings: HtReading[], s: { strengthHoldH: number; leakHoldH: number; allowedDropBar: number }, projectName: string) {
   const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const sec = kind === 'section' ? (t as HtSection) : null, pack = kind === 'pack' ? (t as HtPack) : null
-  const st = evaluateHold(readings, 'strength', s.strengthHoldH, s.allowedDropBar), lk = evaluateHold(readings, 'leak', s.leakHoldH, s.allowedDropBar)
+  const st = evaluateHold(readings, 'strength', pack?.holdH ?? s.strengthHoldH, s.allowedDropBar), lk = evaluateHold(readings, 'leak', s.leakHoldH, s.allowedDropBar)
   const rows = sec
     ? `<tr><th>قطعه</th><td>${esc(sec.code)} — کیلومتر ${sec.kmFrom.toFixed(3)} تا ${sec.kmTo.toFixed(3)} (${(sec.kmTo - sec.kmFrom).toFixed(3)} km)</td></tr>
        <tr><th>ارتفاع کمینه / بیشینه</th><td>${sec.elevMin.toFixed(0)} m / ${sec.elevMax.toFixed(0)} m</td></tr>

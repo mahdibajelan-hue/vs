@@ -62,7 +62,7 @@ export function spDatesOf(projectId: string): string[] {
 
 /** each station's progress today and the project's weld repair rate, for the radar's signals */
 export async function spRadarOf(projectId: string, asOf: string) {
-  await ensureSpEpc()
+  await ensureSpEpc(projectId)
   const d = cache?.get(projectId)
   if (!d || !d.stations.length) return null
   const ps = d.stations.map((st) => stationProgress(st, d.items.filter((i) => i.stationId === st.id), d.logs.filter((l) => l.stationId === st.id), d.welds.filter((w) => w.stationId === st.id), asOf))

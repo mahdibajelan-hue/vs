@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { supabase } from '../../../lib/supabaseClient'
+import { allPages } from '../../../lib/pages'
+import { advisoriesOf, type Evidence, type PssrAdvisories } from '../lib/advisories'
 import { OFFICIAL_SOURCE, type Priority } from '../types'
 import type { GasinCheck, GasinLog, GasinLogKind, GasinPermit, PssrCheck, PssrKind, PssrMeeting, PssrPunch, PssrSigner, PssrSignoff, PssrSystem, PssrTemplateItem, PunchCategory, CheckStatus } from '../types'
 
@@ -17,19 +19,6 @@ const signoffOf = (r: Row): PssrSignoff => ({ id: r.id, systemId: r.system_id, s
 const permitOf = (r: Row): GasinPermit => ({ id: r.id, systemId: r.system_id, ptwNo: s(r.ptw_no), plannedAt: sn(r.planned_at), checks: (r.checks ?? {}) as Record<string, GasinCheck>, status: r.status, approvedBy: sn(r.approved_by), approvedAt: sn(r.approved_at), startedAt: sn(r.started_at), completedAt: sn(r.completed_at), finalPressure: nn(r.final_pressure), notes: s(r.notes) })
 const logOf = (r: Row): GasinLog => ({ id: r.id, permitId: r.permit_id, at: s(r.at), kind: r.kind, pressure: nn(r.pressure), location: s(r.location), note: s(r.note), by: s(r.by_user) })
 
-/** what other modules say about this project's readiness: open NCRs, engineering documents not yet approved, open changes (MOC) */
-export interface PssrAdvisories { ncr: { code: string; text: string }[]; docs: { code: string; text: string; asBuilt: boolean }[]; moc: { code: string; text: string; status: string }[]
-  /** hydrotest sections of the line (testing module) not yet accepted */
-  ht: { code: string; kmFrom: number; kmTo: number; failed: boolean }[]
-  /** compressor-station test packs linked to a system and not yet tested / reinstated (execution module, migration 053) */
-  packs: { systemId: string; code: string; text: string }[]
-  /** compressor-station equipment linked to a system whose installation is not complete */
-  equipment: { systemId: string; code: string; text: string }[] }
-// equipment installation steps (execution module's csCore EQ_STEPS without the civil prerequisite)
-const INSTALL_STEPS: [string, string][] = [['set', 'استقرار'], ['level', 'تراز'], ['grout', 'گروت'], ['align', 'الاینمنت'], ['piping', 'اتصال لوله‌کشی']]
-const installDone = (steps: unknown) => INSTALL_STEPS.every(([k]) => !!(steps as Record<string, string> | null)?.[k])
-const installLeft = (steps: unknown) => INSTALL_STEPS.filter(([k]) => !(steps as Record<string, string> | null)?.[k]).map(([, f]) => f).join('، ')
-const NCR_DONE = new Set(['closed', 'void']), DOC_DONE = new Set(['approved', 'superseded']), MOC_DONE = new Set(['closed', 'rejected', 'cancelled', 'implemented'])
 const tplOf = (r: Row): PssrTemplateItem => ({ id: Number(r.id), kind: r.kind, category: s(r.category), seq: Number(r.seq ?? 0), title: s(r.title), mandatory: !!r.mandatory, active: !!r.is_active, area: s(r.area), priority: (r.priority || 'B') as Priority, refNo: nn(r.ref_no), kinds: Array.isArray(r.kinds) ? r.kinds : null, source: s(r.source) })
 /** does a template item apply to a system of this kind? (the official items list their kinds; older ones have one kind) */
 export const appliesTo = (t: Pick<PssrTemplateItem, 'kind' | 'kinds'>, kind: PssrKind) => (t.kinds?.length ? t.kinds.includes('all') || t.kinds.includes(kind) : t.kind === 'all' || t.kind === kind)
@@ -41,7 +30,7 @@ interface State {
   /** set when the tables are missing (the SQL file has not been run yet) or a read failed */
   error: string | null
   systems: PssrSystem[]; checks: PssrCheck[]; meetings: PssrMeeting[]; punches: PssrPunch[]; signers: PssrSigner[]; signoffs: PssrSignoff[]; templates: PssrTemplateItem[]
-  permits: GasinPermit[]; logs: GasinLog[]; advisories: PssrAdvisories | null
+  permits: GasinPermit[]; logs: GasinLog[]; advisories: PssrAdvisories | null; /** the other modules' warnings could not be read */ adviceError: boolean
   load: (projectId: string) => Promise<void>
   addSystem: (p: { code: string; name: string; kind: PssrKind; kmFrom: number | null; kmTo: number | null; targetGasIn: string | null; note: string }, by: string) => Promise<string | null>
   updateSystem: (id: string, p: Partial<{ name: string; kind: PssrKind; kmFrom: number | null; kmTo: number | null; targetGasIn: string | null; note: string }>) => Promise<boolean>
@@ -87,7 +76,7 @@ export const usePssrStore = create<State>()((set, get) => {
   const ok = async (p: PromiseLike<{ error: unknown }>) => { const { error } = await p; if (error) { set({ error: why((error as { message?: string }).message) }); return false } const pid = get().projectId; if (pid) await get().load(pid); return true }
   return {
     projectId: null, loading: false, error: null,
-    systems: [], checks: [], meetings: [], punches: [], signers: [], signoffs: [], templates: [], permits: [], logs: [], advisories: null,
+    systems: [], checks: [], meetings: [], punches: [], signers: [], signoffs: [], templates: [], permits: [], logs: [], advisories: null, adviceError: false,
 
     load: async (projectId) => {
       set({ loading: get().projectId !== projectId, projectId })
@@ -95,38 +84,29 @@ export const usePssrStore = create<State>()((set, get) => {
       if (sys.error) { set({ loading: false, error: sys.error.message, systems: [] }); return }
       const ids = (sys.data ?? []).map((r: Row) => r.id)
       const any = ids.length ? ids : ['00000000-0000-0000-0000-000000000000']
-      const [ch, me, pu, sg, so, tp, pm, nc, dc, cr, ht, cp, ce] = await Promise.all([
-        supabase.from('pssr_checks').select('*').in('system_id', any).order('seq'),
-        supabase.from('pssr_meetings').select('*').in('system_id', any).order('held_on', { ascending: false }),
-        supabase.from('pssr_punches').select('*').in('system_id', any).order('raised_at'),
-        supabase.from('pssr_signers').select('*').eq('master_project_id', projectId).order('seq'),
-        supabase.from('pssr_signoffs').select('*').in('system_id', any).order('signed_at'),
-        supabase.from('pssr_template_items').select('*').order('seq'),
-        supabase.from('pssr_gasin_permits').select('*').in('system_id', any),
-        supabase.from('ex_ncr').select('code, description, status, severity').eq('project_id', projectId),
-        supabase.from('ex_eng_docs').select('doc_no, title, status, category').eq('project_id', projectId),
-        supabase.from('chg_change_requests').select('cr_number, title, status').eq('master_project_id', projectId),
-        supabase.from('ht_sections').select('code, km_from, km_to, stage, failed').eq('master_project_id', projectId).order('seq'),
-        // a station's test packs and equipment tied to PSSR systems (absent tables / columns → nothing to add)
-        supabase.from('cs_test_packs').select('pack_no, status, punch_a, pssr_system_id').eq('project_id', projectId).eq('archived', false).not('pssr_system_id', 'is', null),
-        supabase.from('cs_equipment').select('tag, title, steps, pssr_system_id').eq('project_id', projectId).eq('archived', false).not('pssr_system_id', 'is', null),
-      ])
-      const permits = (pm.data ?? []).map(permitOf)
-      const lg = permits.length ? await supabase.from('pssr_gasin_logs').select('*').in('permit_id', permits.map((x) => x.id)).order('at') : { data: [] as Row[] }
+      const inSys = (table: string, order: string, ascending = true) => allPages<Row>((x, y) => supabase.from(table).select('*').in('system_id', any).order(order, { ascending }).order('id').range(x, y))
+      // a part that cannot be read is an error: «no open punch» must never come from a failed question
+      let ch: Row[], me: Row[], pu: Row[], sg: Row[], so: Row[], tp: Row[], pm: Row[], lg: Row[] = []
+      try {
+        [ch, me, pu, sg, so, tp, pm] = await Promise.all([
+          inSys('pssr_checks', 'seq'), inSys('pssr_meetings', 'held_on', false), inSys('pssr_punches', 'raised_at'),
+          allPages<Row>((x, y) => supabase.from('pssr_signers').select('*').eq('master_project_id', projectId).order('seq').order('id').range(x, y)),
+          inSys('pssr_signoffs', 'signed_at'),
+          allPages<Row>((x, y) => supabase.from('pssr_template_items').select('*').order('seq').order('id').range(x, y)),
+          inSys('pssr_gasin_permits', 'id'),
+        ])
+        if (pm.length) lg = await allPages<Row>((x, y) => supabase.from('pssr_gasin_logs').select('*').in('permit_id', pm.map((r) => r.id)).order('at').order('id').range(x, y))
+      } catch (e) { set({ loading: false, error: why((e as { message?: string })?.message), systems: [] }); return }
+      if (get().projectId !== projectId) return
+      const permits = pm.map(permitOf)
       set({
-        loading: false, error: ch.error?.message ?? null,
-        systems: (sys.data ?? []).map(sysOf), checks: (ch.data ?? []).map(checkOf), meetings: (me.data ?? []).map(meetOf), punches: (pu.data ?? []).map(punchOf),
-        signers: (sg.data ?? []).map(signerOf), signoffs: (so.data ?? []).map(signoffOf), templates: (tp.data ?? []).map(tplOf),
-        permits, logs: (lg.data ?? []).map(logOf),
-        advisories: {
-          ncr: (nc.data ?? []).filter((r: Row) => !NCR_DONE.has(r.status)).map((r: Row) => ({ code: s(r.code), text: s(r.description) })),
-          docs: (dc.data ?? []).filter((r: Row) => !DOC_DONE.has(r.status)).map((r: Row) => ({ code: s(r.doc_no), text: s(r.title), asBuilt: /as.?built|ازبیلت|چون.?ساخت/i.test(`${r.title} ${r.category ?? ''}`) })),
-          moc: (cr.data ?? []).filter((r: Row) => !MOC_DONE.has(r.status)).map((r: Row) => ({ code: s(r.cr_number), text: s(r.title), status: s(r.status) })),
-          ht: (ht.data ?? []).filter((r: Row) => r.stage !== 'accepted' || r.failed).map((r: Row) => ({ code: s(r.code), kmFrom: Number(r.km_from), kmTo: Number(r.km_to), failed: !!r.failed })),
-          packs: (cp.error ? [] : cp.data ?? []).filter((r: Row) => r.status !== 'tested' && r.status !== 'reinstated' || Number(r.punch_a) > 0).map((r: Row) => ({ systemId: s(r.pssr_system_id), code: s(r.pack_no), text: r.status === 'tested' || r.status === 'reinstated' ? `آزمون‌شده، ${Number(r.punch_a).toLocaleString('fa-IR')} پانچ A باز` : r.status === 'ready' ? 'آمادهٔ آزمون، هنوز آزمون نشده' : 'در حال تکمیل — آزمون نشده' })),
-          equipment: (ce.error ? [] : ce.data ?? []).filter((r: Row) => !installDone(r.steps)).map((r: Row) => ({ systemId: s(r.pssr_system_id), code: s(r.tag), text: `${s(r.title)} — نصب ناتمام (${installLeft(r.steps)})` })),
-        },
+        loading: false, error: null,
+        systems: (sys.data ?? []).map(sysOf), checks: ch.map(checkOf), meetings: me.map(meetOf), punches: pu.map(punchOf),
+        signers: sg.map(signerOf), signoffs: so.map(signoffOf), templates: tp.map(tplOf), permits, logs: lg.map(logOf),
       })
+      // the other modules' warnings come from one server question, the same for everyone who may open this page
+      const ev = await supabase.rpc('pssr_evidence', { p_project: projectId })
+      if (get().projectId === projectId) set(ev.error || !ev.data ? { advisories: null, adviceError: true } : { advisories: advisoriesOf(ev.data as Evidence, get().systems), adviceError: false })
     },
 
     addSystem: async (p, by) => {
@@ -177,9 +157,7 @@ export const usePssrStore = create<State>()((set, get) => {
     saveSigners: async (rows) => {
       const pid = get().projectId
       if (!pid) return false
-      const del = await supabase.from('pssr_signers').delete().eq('master_project_id', pid)
-      if (del.error) { set({ error: del.error.message }); return false }
-      return ok(supabase.from('pssr_signers').insert(rows.map((r) => ({ master_project_id: pid, seq: r.seq, role_label: r.roleLabel.trim(), person_label: r.personLabel.trim(), signer_email: r.signerEmail.trim(), step_rule: r.rule, is_manual: r.manual }))))
+      return ok(supabase.rpc('pssr_signers_save', { p_project: pid, p_rows: rows.map((r) => ({ seq: r.seq, role_label: r.roleLabel, person_label: r.personLabel, signer_email: r.signerEmail, step_rule: r.rule, is_manual: r.manual })) }))
     },
     savePermit: async (systemId, p, by) => {
       const row = { ...(p.ptwNo !== undefined ? { ptw_no: p.ptwNo } : {}), ...(p.plannedAt !== undefined ? { planned_at: p.plannedAt } : {}), ...(p.checks ? { checks: p.checks } : {}), ...(p.notes !== undefined ? { notes: p.notes } : {}) }

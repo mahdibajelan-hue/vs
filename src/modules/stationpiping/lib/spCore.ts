@@ -96,7 +96,8 @@ export function weldStats(welds: Weld[], asOf?: string): WeldStats {
     if (done) { welded++; weldedDi += di }
     if (needsNdt(w)) {
       ndtRequired++; ndtDi += di
-      const t = w.ndtDate && (!asOf || w.ndtDate <= asOf) && (w.ndtResult === 'accepted' || w.ndtResult === 'rejected')
+      // a test result without a weld (an incomplete import) is not progress: radiography never runs ahead of welding
+      const t = done && w.ndtDate && (!asOf || w.ndtDate <= asOf) && (w.ndtResult === 'accepted' || w.ndtResult === 'rejected')
       if (t) { tested++; if (w.ndtResult === 'accepted') { accepted++; acceptedDi += di } else rejected++; if (w.ndtResult === 'rejected' || w.repairs > 0) repairedTested++ }
     }
   }
@@ -139,6 +140,17 @@ export function stationProgress(station: Station, items: Item[], logs: Log[], we
   const actual = W ? scoped.reduce((s, x) => s + x.weight * x.actual, 0) / W : 0
   const planned = W && scoped.every((x) => x.planned != null) ? scoped.reduce((s, x) => s + x.weight * (x.planned as number), 0) / W : null
   return { station, disciplines: out, actual, planned, welds: ws }
+}
+
+/** the hydrotest packages of a station: they name it by its code or by its tag on the twin */
+export const testsOfStation = <T extends { station: string }>(tests: T[], station: { code: string }, tag?: string | null) => { const k = [station.code, tag ?? ''].map((x) => x.trim().toLowerCase()).filter(Boolean); return tests.filter((t) => k.includes(t.station.trim().toLowerCase())) }
+export const HYDRO_ITEM = /هیدرو|hydro/i
+/** the recorded «hydrotest» quantity against the packages really accepted; null = they agree or there is nothing to compare */
+export function hydroGap(items: Item[], done: Map<string, number>, tests: { stage: string; failed: boolean }[]): { recorded: number; accepted: number; total: number } | null {
+  const its = items.filter((i) => i.discipline === 'testing' && HYDRO_ITEM.test(i.title))
+  if (!its.length || !tests.length) return null
+  const recorded = its.reduce((n, i) => n + (done.get(i.id) ?? 0), 0), accepted = tests.filter((t) => t.stage === 'accepted' && !t.failed).length
+  return recorded === accepted ? null : { recorded, accepted, total: tests.length }
 }
 
 /** the project's stations together: each station counts equally (a station is a package of work of its own) */

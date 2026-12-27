@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { allPages } from '../../../lib/pages'
 import { supabase } from '../../../lib/supabaseClient'
 import { useSystemStore } from '../../../store/useSystemStore'
 import { DEFAULT_CALENDAR } from '../lib/calendar'
@@ -10,7 +11,7 @@ type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 
 const ERR: Record<string, string> = {
   version_locked: 'این نسخه تأیید شده و قابل تغییر نیست؛ نسخهٔ جدید بسازید.', use_rpc: 'این تغییر فقط از مسیر مجاز (تأیید/خط مبنا/جاری) انجام می‌شود.', not_allowed: 'اجازهٔ این کار را ندارید.',
-  already_approved: 'این نسخه قبلاً تأیید شده است.', approve_first: 'ابتدا نسخه را تأیید کنید، سپس به‌عنوان خط مبنا تعیین کنید.', empty_version: 'نسخهٔ خالی را نمی‌توان تأیید کرد.',
+  already_approved: 'این نسخه قبلاً تأیید شده است.', approve_first: 'ابتدا نسخه را تأیید کنید؛ فقط نسخهٔ تأییدشده خط مبنا یا برنامهٔ جاری می‌شود.', empty_version: 'نسخهٔ خالی را نمی‌توان تأیید کرد.',
   in_review: 'نسخه در جریان بررسی است و تا بازگشت یا تأیید قابل ویرایش نیست.', review_required: 'طبق شرایط قرارداد، تأیید نهایی فقط پس از تأیید مشاور ممکن است.', not_submitted: 'نسخه هنوز برای بررسی ارسال نشده است.', note_required: 'برای بازگرداندن، توضیح لازم است.', already_raised: 'برای این هشدار قبلاً مسئله ثبت شده است.', no_issue_mapping: 'پروژه به ماژول مسائل نگاشت نشده است.',
 }
 const explain = (m: string) => { for (const k of Object.keys(ERR)) if (m.includes(k)) return ERR[k]; if (m.includes('23505')) return 'این برچسب یا کد قبلاً ثبت شده است.'; return m }
@@ -111,7 +112,7 @@ export const useSchedulingStore = create<State>((set, get) => {
     set({ projectId, loading: true, versions: [], bundles: new Map(), links: [], durationRisks: [], riskEvents: [], simulations: [], history: [], costParams: null, reviews: [], raised: new Map() })
     const [v, l, d, e, s, h, ce, ca, cpq, cr, rv, rs] = await Promise.all([
       supabase.from('sch_versions').select(BASE_COLS).eq('project_id', projectId).order('created_at'),
-      supabase.from('sch_links').select('*').eq('project_id', projectId),
+      allPages((a, b) => supabase.from('sch_links').select('*').eq('project_id', projectId).order('id').range(a, b)).then((data) => ({ data, error: null }), (error: { message: string }) => ({ data: [] as Row[], error })),
       supabase.from('sch_duration_risk').select('*').eq('project_id', projectId),
       supabase.from('sch_risk_events').select('*').eq('project_id', projectId),
       supabase.from('sch_simulations').select('id, version_id, seed, iterations, params, result, created_at').eq('project_id', projectId).order('created_at', { ascending: false }).limit(10),
@@ -229,8 +230,8 @@ export const useSchedulingStore = create<State>((set, get) => {
   saveLink: async (l) => {
     const { error } = await supabase.from('sch_links').upsert({ project_id: l.projectId, activity_uid: l.activityUid, target_type: l.targetType, target_id: l.targetId, need_kind: l.needKind, need_date: l.needDate, note: l.note, ...(l.share !== undefined ? { share: l.share } : {}) }, { onConflict: 'activity_uid,target_type,target_id' })
     if (fail('ثبت اتصال', error)) return false
-    const r = await supabase.from('sch_links').select('*').eq('project_id', l.projectId)
-    if (!r.error) set({ links: ((r.data ?? []) as unknown as Row[]).map(mapLink) })
+    const r = await allPages<Row>((a, b) => supabase.from('sch_links').select('*').eq('project_id', l.projectId).order('id').range(a, b)).catch(() => null)
+    if (r) set({ links: r.map(mapLink) })
     return true
   },
   removeLink: async (id) => { const { error } = await supabase.from('sch_links').delete().eq('id', id); if (fail('حذف اتصال', error)) return false; set({ links: get().links.filter((x) => x.id !== id) }); return true },

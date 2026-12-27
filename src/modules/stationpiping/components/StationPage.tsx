@@ -9,11 +9,14 @@ import { tableFromSheet } from '../../landacq/lib/routeImport'
 import { useSpStore } from '../store/useSpStore'
 import {
   AUTO_DISC, COAT_TYPES, DEFAULT_WEIGHTS, JOINT_DISC, DISC_COLOR, DISC_FA, DISCIPLINES, JOINT_FA, KIND_FA, NDT_FA, diOf, progressCurve, scopeTemplate, stationProgress, weldFromSheet,
+  doneByItem, hydroGap, testsOfStation,
   type Discipline, type Item, type JointType, type NdtResult, type StationKind, type Weld,
 } from '../lib/spCore'
 import { DRAWING_KIND_FA, DRAWING_STATUS_FA, drawingUrl, type DrawingKind, type DrawingStatus, type StationRec } from '../repo'
 import { Bar, fa, jd, pct } from '../StationPipingApp'
 import { WeldMap } from './WeldMap'
+import { HT_FAILED_COLOR, HT_STAGE_COLOR, HT_STAGE_FA, type HtStage } from '../../testing/lib/htCore'
+import { useModuleStore } from '../../../store/useModuleStore'
 
 type Sub = 'overview' | 'scope' | 'welds' | 'drawings' | 'map'
 
@@ -46,6 +49,22 @@ export function StationPage({ station, onBack }: { station: StationRec; onBack: 
   )
 }
 
+/** the station's hydrotest packages, read from the testing module, and whether the quantity recorded here says the same */
+function StationTests({ station }: { station: StationRec }) {
+  const st = useSpStore()
+  if (st.tests == null) return <p className="ps-hint is-warn">بسته‌های هیدروتست از ماژول آزمایش‌ها خوانده نشد.</p>
+  const list = testsOfStation(st.tests, station), gap = hydroGap(st.items.filter((i) => i.stationId === station.id), doneByItem(st.logs.filter((l) => l.stationId === station.id)), list)
+  return (
+    <section className="ps-card">
+      <header className="ps-card-head"><b>هیدروتست لوله‌کشی این ایستگاه</b><button type="button" className="ps-btn" onClick={() => useModuleStore.getState().enterModule('testing', undefined, 'stations')}><ExternalLink size={13} /> ماژول آزمایش‌ها</button></header>
+      {list.length ? <div className="ps-list">{list.map((t) => { const c = t.failed ? HT_FAILED_COLOR : HT_STAGE_COLOR[t.stage as HtStage]; return (
+        <div key={t.id} className="ps-sys" style={{ '--c': c, cursor: 'default' } as CSSProperties}><span className="ps-code" dir="ltr">{t.code}</span><span className="ps-sys-main"><b>{t.title || '—'}</b><small>{t.plannedDate ? `برنامه ${jd(t.plannedDate)}` : 'بدون تاریخ برنامه'}</small></span><span className="ps-chip"><i />{t.failed ? 'مردود' : HT_STAGE_FA[t.stage as HtStage]}</span></div>) })}</div>
+        : <p className="ps-hint">در ماژول آزمایش‌ها بستهٔ آزمونی با کد {station.code} ثبت نشده است.</p>}
+      {gap && <p className="ps-hint is-warn">در کارکرد روزانهٔ این ایستگاه {fa(gap.recorded)} بستهٔ هیدروتست ثبت شده، ولی در ماژول آزمایش‌ها {fa(gap.accepted)} بسته از {fa(gap.total)} پذیرفته شده است. مبنا ماژول آزمایش‌هاست؛ کارکرد را اصلاح کنید.</p>}
+    </section>
+  )
+}
+
 // ── overview: discipline progress, curve, station settings ──────────────────
 function Overview({ station, p }: { station: StationRec; p: ReturnType<typeof stationProgress> }) {
   const st = useSpStore()
@@ -55,6 +74,7 @@ function Overview({ station, p }: { station: StationRec; p: ReturnType<typeof st
   const [f, setF] = useState({ name: station.name, kind: station.kind, km: station.km == null ? '' : String(station.km), start: station.plannedStart ?? '', finish: station.plannedFinish ?? '', weights: { ...DEFAULT_WEIGHTS, ...(station.weights ?? {}) } as Record<Discipline, number> })
   return (
     <>
+      <StationTests station={station} />
       <section className="ps-card">
         <header className="ps-card-head"><b>پیشرفت رشته‌ها</b><small className="ps-meta">خط عمودی روی هر نوار = پیشرفت برنامه‌ای</small></header>
         <div className="spx-disc">

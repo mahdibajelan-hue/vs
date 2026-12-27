@@ -22,8 +22,8 @@ import { SchResources } from './SchResources'
 
 export function SchPage(p: { projectId: string; tab: SchTab; go: (t: SchTab) => void }) { return <EpcGate><Inner {...p} /></EpcGate> }
 const KEY = 'sch.view'
-type View = { live: boolean; baselineId: string | null; progressMode: 'retained' | 'override' }
-const readView = (): View => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { live: !!x.live, baselineId: x.baselineId ?? null, progressMode: x.progressMode === 'override' ? 'override' : 'retained' } } catch { return { live: false, baselineId: null, progressMode: 'retained' } } }
+type View = { live: boolean; baselineId: string | null; versionId: string | null; progressMode: 'retained' | 'override' }
+const readView = (): View => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { live: !!x.live, baselineId: x.baselineId ?? null, versionId: null, progressMode: x.progressMode === 'override' ? 'override' : 'retained' } } catch { return { live: false, baselineId: null, versionId: null, progressMode: 'retained' } } }
 function Inner({ projectId, tab, go }: { projectId: string; tab: SchTab; go: (t: SchTab) => void }) {
   const [view, setView] = useState(readView)
   const setV = (v: Partial<typeof view>) => { const n = { ...view, ...v }; setView(n); try { localStorage.setItem(KEY, JSON.stringify(n)) } catch { /* private mode */ } }
@@ -52,9 +52,13 @@ function ViewBar({ m, view, setV }: { m: LiveModel; view: View; setV: (v: Partia
     <div className="im-card" style={{ padding: '8px 12px', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5 }}>
       <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={view.live} onChange={(e) => setV({ live: e.target.checked })} /><Radio size={14} aria-hidden /> وضعیت زنده از اجرا <Hint id="live-status" /></label>
       {view.live && m.liveInfo && <span className="sub">تاریخ وضعیت {m.liveInfo.dataDate ?? '—'} · {m.liveInfo.changed.length} فعالیت از کار تأییدشده به‌روز شد{m.liveInfo.unlinkedStarted ? ` · ${m.liveInfo.unlinkedStarted} فعالیت شروع‌شده بدون اتصال` : ''}</span>}
+      {m.officialV && m.currentV.id !== m.officialV.id && <b role="status" style={{ flexBasis: '100%', color: 'var(--im-amber, #b45309)' }}>در حال دیدن «{m.currentV.label}» هستید؛ رادار، داشبورد مدیران و پورتفولیو برنامهٔ رسمی «{m.officialV.label}» را نشان می‌دهند.</b>}
+      {m.officialV?.status === 'draft' && <b role="status" style={{ flexBasis: '100%', color: 'var(--im-amber, #b45309)' }}>هیچ نسخه‌ای تأیید نشده است؛ تا تأیید، این پیش‌نویس در رادار و داشبورد مدیران دیده نمی‌شود.</b>}
       <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>منطق فعالیت‌های در جریان <Hint id="progress-mode" />
         <select value={view.progressMode} onChange={(e) => setV({ progressMode: e.target.value as View['progressMode'] })} style={{ width: 'auto' }}><option value="retained">Retained Logic (حفظ منطق)</option><option value="override">Progress Override (نادیده‌گرفتن پیش‌نیازهای ناتمام)</option></select></label>
-      <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginInlineStart: 'auto' }}>مبنای مقایسه
+      <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginInlineStart: 'auto' }}>نسخهٔ نمایش
+        <select value={view.versionId && st.versions.some((v) => v.id === view.versionId) ? view.versionId : ''} onChange={(e) => setV({ versionId: e.target.value || null })} style={{ width: 'auto', maxWidth: 240 }}><option value="">برنامهٔ رسمی{m.officialV ? `: ${m.officialV.label}` : ''}</option>{st.versions.filter((v) => v.id !== m.officialV?.id).map((v) => <option key={v.id} value={v.id}>{v.label}{v.status === 'draft' ? ' (پیش‌نویس)' : ''}</option>)}</select></label>
+      <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>مبنای مقایسه
         <select value={view.baselineId ?? ''} onChange={(e) => setV({ baselineId: e.target.value || null })} style={{ width: 'auto' }}><option value="">خط مبنای پروژه</option>{bases.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
     </div>
   )

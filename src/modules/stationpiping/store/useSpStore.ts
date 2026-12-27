@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import * as repo from '../repo'
-import { DEFAULT_SP_SETTINGS, type Drawing, type PipeLine, type SpSettings, type StationRec, type TwinAsset } from '../repo'
+import { DEFAULT_SP_SETTINGS, type Drawing, type PipeLine, type SpSettings, type StationRec, type StationTest, type TwinAsset } from '../repo'
 import type { Item, Log, Weld } from '../lib/spCore'
 
 const msg = (e: unknown) => (e as { message?: string })?.message ?? 'خطای نامشخص'
@@ -8,6 +8,7 @@ const msg = (e: unknown) => (e as { message?: string })?.message ?? 'خطای ن
 interface State {
   projectId: string | null; loading: boolean; error: string | null; flash: string | null
   stations: StationRec[]; items: Item[]; logs: Log[]; drawings: Drawing[]; lines: PipeLine[]; welds: Weld[]; settings: SpSettings
+  /** the stations' hydrotest packages (testing module, read only); null = could not be read */ tests: StationTest[] | null
   saveSettings: (x: SpSettings, by: string) => Promise<boolean>
   load: (pid: string) => Promise<void>
   twinAssets: () => Promise<TwinAsset[]>
@@ -33,19 +34,19 @@ export const useSpStore = create<State>()((set, get) => {
   const run = async (f: () => Promise<void>, done?: string) => { try { await f(); if (done) set({ flash: done }); return true } catch (e) { set({ error: msg(e) }); return false } }
   const pid = () => get().projectId!
   return {
-    projectId: null, loading: false, error: null, flash: null, stations: [], items: [], logs: [], drawings: [], lines: [], welds: [], settings: DEFAULT_SP_SETTINGS,
+    projectId: null, loading: false, error: null, flash: null, stations: [], items: [], logs: [], drawings: [], lines: [], welds: [], settings: DEFAULT_SP_SETTINGS, tests: null,
     saveSettings: (x, by) => run(async () => { set({ settings: await repo.saveSettings(pid(), x, by) }) }, 'تنظیمات پیشرفت EPC ذخیره شد'),
     load: async (p) => {
       set({ loading: get().projectId !== p, projectId: p, error: null })
       try { set({ ...(await repo.loadAll(p)), loading: false }) }
-      catch (e) { set({ loading: false, error: /sp_|relation|schema cache/i.test(msg(e)) ? 'جدول‌های ماژول ایستگاه‌ها ساخته نشده‌اند (supabase/stationpiping/001_stationpiping.sql).' : msg(e) }) }
+      catch (e) { set({ loading: false, error: /sp_.*does not exist|relation .* does not exist|schema cache/i.test(msg(e)) ? 'جدول‌های ماژول ایستگاه‌ها ساخته نشده‌اند (supabase/stationpiping/001_stationpiping.sql).' : msg(e) }) }
     },
     twinAssets: async () => { try { return await repo.twinAssets(pid()) } catch { return [] } },
     saveStation: async (x, by) => {
       try { const r = await repo.saveStation(pid(), x, by); set({ stations: upsert(get().stations, [r]).sort((a, b) => (a.km ?? 0) - (b.km ?? 0)), flash: 'ایستگاه ذخیره شد' }); return r }
       catch (e) { set({ error: /duplicate|unique/i.test(msg(e)) ? 'این کد ایستگاه قبلاً ثبت شده است.' : msg(e) }); return null }
     },
-    archiveStation: (id) => run(async () => { await repo.archive('sp_stations', id); set({ stations: get().stations.filter((x) => x.id !== id) }) }, 'ایستگاه بایگانی شد'),
+    archiveStation: (id) => run(async () => { await repo.archive('sp_stations', id); const mine = (x: { stationId: string }) => x.stationId !== id; set({ stations: get().stations.filter((x) => x.id !== id), items: get().items.filter(mine), logs: get().logs.filter(mine), welds: get().welds.filter(mine), drawings: get().drawings.filter(mine), lines: get().lines.filter(mine) }) }, 'ایستگاه بایگانی شد'),
     saveItems: (rows) => run(async () => { const r = await repo.saveItems(pid(), rows); set({ items: upsert(get().items, r) }) }, 'محدودهٔ کار ذخیره شد'),
     archiveItem: (id) => run(async () => { await repo.archive('sp_items', id); set({ items: get().items.filter((x) => x.id !== id), logs: get().logs.filter((l) => l.itemId !== id) }) }),
     addLogs: (rows, by) => run(async () => { const r = await repo.addLogs(pid(), rows, by); set({ logs: [...get().logs, ...r] }) }, 'کارکرد روزانه ثبت شد'),

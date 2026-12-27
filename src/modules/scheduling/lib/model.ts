@@ -1,6 +1,6 @@
 import { pickCalendar, calendarMap, computeSchedule, type ScheduleResult } from './schedule'
 import { integrateActivity, supplyDelayImpact, type ActivityIntegration, type LinkSources } from './integration'
-import { activitySlips, finishVariance, lookahead, overdueActivities, progressAt, type ActualPct } from './variance'
+import { activitySlips, finishVariance, lookahead, overdueActivities, plannedFinishOf, progressAt, type ActualPct } from './variance'
 import { applyLiveStatus } from './live'
 import type { SchActivity, SchCalendar, SchLink, SchRelation, SchVersion } from './types'
 
@@ -45,7 +45,7 @@ export function buildLiveModel(i: ModelInput) {
     actual.set(b.id, { approved: ig?.execApproved ?? null, reported: ig?.execReported ?? null, file: file ?? null })
   }
   const progress = progressAt(baselineActs, dataDate, calendar, actual)
-  const finish = finishVariance(baselineSched, forecast)
+  const finish = finishVariance(base ? { ...baselineSched, projectFinish: plannedFinishOf(base.activities) ?? baselineSched.projectFinish } : baselineSched, forecast)
   const overdue = overdueActivities(cur.activities, dataDate, new Set(forecast.criticalPath))
   const slips = activitySlips(baselineActs, cur.activities, forecast)
   const look = lookahead(cur.activities, forecast, dataDate, 3)

@@ -2,6 +2,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { mapContract, mapEvent } from '../store/useDelayStore'
 import { ACT_COLS, BASE_COLS, fetchAllRows, mapAct, mapCal, mapRel, mapVersion } from '../store/useSchedulingStore'
 import { calendarMap, pickCalendar } from './schedule'
+import { officialVersion } from './types'
 import { summarize, type ScheduleSummary } from './summary'
 import { todayTehran } from '../../../lib/today'
 
@@ -15,7 +16,7 @@ export async function loadScheduleSummary(projectId: string): Promise<ScheduleSu
   const vq = await supabase.from('sch_versions').select(BASE_COLS).eq('project_id', projectId).neq('status', 'draft').order('created_at', { ascending: false })
   if (vq.error) throw vq.error
   const versions = ((vq.data ?? []) as Row[]).map(mapVersion)
-  const v = versions.find((x) => x.isCurrent) ?? versions[0]
+  const v = officialVersion(versions)
   if (!v) return null
   const baseline = versions.find((x) => x.isBaseline)
   const [a, r, c, ct, ev] = await Promise.all([

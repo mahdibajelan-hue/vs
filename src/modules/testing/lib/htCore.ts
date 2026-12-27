@@ -165,14 +165,17 @@ export const HT_STAGE_FA: Record<HtStage, string> = { planned: 'برنامه‌�
 export const HT_STAGE_COLOR: Record<HtStage, string> = { planned: '#64748b', cleaning: '#a78bfa', filling: '#38bdf8', stabilization: '#06b6d4', strength: '#f59e0b', leak: '#f97316', dewatering: '#84cc16', accepted: '#22c55e' }
 export const HT_FAILED_COLOR = '#ef4444'
 
-export interface Reading { at: string; phase: string; pressureBar: number; tempC: number | null }
-/** a hold period: how long the readings of `phase` cover and how much the pressure dropped over it */
+export interface Reading { at: string; phase: string; pressureBar: number; tempC: number | null; location?: string; km?: number | null }
+/** a hold period: how long the readings of `phase` cover and how much the pressure dropped over it. A gauge is compared with itself only: two places of a section differ by the water between them. */
 export function evaluateHold(readings: Reading[], phase: string, holdH: number, allowedDropBar: number) {
   const r = readings.filter((x) => x.phase === phase).sort((a, b) => a.at.localeCompare(b.at))
   if (r.length < 2) return { readings: r.length, hours: 0, drop: 0, tempChange: null as number | null, longEnough: false, ok: false }
-  const hours = (Date.parse(r[r.length - 1].at) - Date.parse(r[0].at)) / 3600000
-  const drop = r[0].pressureBar - r[r.length - 1].pressureBar
-  const t0 = r[0].tempC, t1 = r[r.length - 1].tempC
+  const byPlace = new Map<string, Reading[]>()
+  for (const x of r) { const k = `${x.location ?? ''}|${x.km ?? ''}`; byPlace.set(k, [...(byPlace.get(k) ?? []), x]) }
+  const holds = [...byPlace.values()].filter((l) => l.length > 1).map((l) => ({ l, hours: (Date.parse(l[l.length - 1].at) - Date.parse(l[0].at)) / 3600000, drop: l[0].pressureBar - l[l.length - 1].pressureBar })).sort((a, b) => b.hours - a.hours)
+  if (!holds.length) return { readings: r.length, hours: 0, drop: 0, tempChange: null as number | null, longEnough: false, ok: false }
+  const { l, hours } = holds[0], drop = Math.max(...holds.map((x) => x.drop))
+  const t0 = l[0].tempC, t1 = l[l.length - 1].tempC
   const longEnough = hours >= holdH - 1e-6
   return { readings: r.length, hours, drop, tempChange: t0 != null && t1 != null ? t1 - t0 : null, longEnough, ok: longEnough && drop <= allowedDropBar }
 }

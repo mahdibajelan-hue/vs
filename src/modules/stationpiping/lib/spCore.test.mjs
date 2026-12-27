@@ -65,3 +65,15 @@ const dr = dayReport('2026-01-04', items, logs, welds); assert.equal(dr.items.le
 const curve = progressCurve([st], items, logs, welds, '2026-01-20'); assert.ok(curve.length >= 3); assert.equal(curve.at(-1).at >= '2026-01-31', true)
 assert.ok(curve.every((c, i) => i === 0 || c.planned == null || c.planned >= curve[i - 1].planned))
 console.log('stationpiping/core: all assertions passed')
+
+// the hydrotest packages of the testing module: found by the station's code, and compared with the quantity recorded here
+{
+  const { testsOfStation, hydroGap, weldStats: ws } = await import('./spCore.ts')
+  const tests = [{ station: 'st-01 ', stage: 'accepted', failed: false }, { station: 'ST-01', stage: 'leak', failed: false }, { station: 'ST-02', stage: 'accepted', failed: false }]
+  const mine = testsOfStation(tests, { code: 'ST-01' }); assert.equal(mine.length, 2)
+  const items = [{ id: 'h', discipline: 'testing', title: 'تست هیدرواستاتیک لوله‌کشی ایستگاه', qty: 2 }]
+  assert.deepEqual(hydroGap(items, new Map([['h', 2]]), mine), { recorded: 2, accepted: 1, total: 2 }); assert.equal(hydroGap(items, new Map([['h', 1]]), mine), null); assert.equal(hydroGap(items, new Map(), []), null)
+  // a result on a weld that was never welded is not progress
+  const one = { weldNo: 'W1', sizeIn: 10, weldDate: null, ndtMethod: 'RT', ndtDate: '2026-01-02', ndtResult: 'accepted', repairs: 0, buried: false, blastDate: null, coatDate: null }
+  assert.equal(ws([one]).acceptedDi, 0); assert.equal(ws([{ ...one, weldDate: '2026-01-01' }]).acceptedDi, 10)
+}
