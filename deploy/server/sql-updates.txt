@@ -205,3 +205,4 @@ supabase/access/007_project_kept.sql
 supabase/material/026_goods_dossier.sql
 supabase/material/027_dossier_open_to_all_hands.sql
 supabase/material/028_who_arranges_inspection.sql
+supabase/missions/024_ticket_file_after_issue.sql

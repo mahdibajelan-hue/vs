@@ -3,13 +3,53 @@ import { Check, Copy, FileUp, Paperclip, Pencil, X } from 'lucide-react'
 import { JalaliDateInput } from '../../platform'
 import { faNum, shamsi } from '../../lib/fa'
 import { DIRECTION_LABEL, isDate, isTicketed, isTime, ticketShift, TRANSPORT_LABEL, type Leg, type Participant, type Ticket, type Vehicle } from '../../lib/travel'
-import { saveTicket, saveVehicle, ticketFileUrl, uploadTicketFile } from '../../repo/travelRepo'
+import { attachTicketFile, saveTicket, saveVehicle, ticketFileUrl, uploadTicketFile } from '../../repo/travelRepo'
 import { useTravelStore } from '../../store/useTravelStore'
 import { Field, Pill } from '../ui'
 import { faTime, shiftText, TimeInput, TRANSPORT_ICON } from './inputs'
 
 type Draft = Omit<Ticket, 'id'>
 const blank = (leg: Leg, p: Participant): Draft => ({ missionId: leg.missionId, legId: leg.id, participantId: p.id, carrier: '', ticketNo: '', flightNo: '', seat: '', departDate: leg.proposedDate, departTime: null, arriveDate: null, arriveTime: null, price: null, filePath: null, note: '' })
+
+/** see the ticket's file; whoever may record tickets adds or replaces it with one click */
+export function TicketFile({ t, name, canAttach }: { t: Ticket; name: string; canAttach: boolean }) {
+  const run = useTravelStore((s) => s.run)
+  const [busy, setBusy] = useState(false)
+  async function attach(f: File | undefined) {
+    if (!f) return
+    setBusy(true); await run(() => attachTicketFile(t, f)); setBusy(false)
+  }
+  return (
+    <>
+      {t.filePath && <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-label={`مشاهدهٔ فایل بلیت ${name}`} onClick={() => run(async () => { window.open(await ticketFileUrl(t.filePath!), '_blank', 'noopener') })}><Paperclip size={14} aria-hidden /> دیدن بلیت</button>}
+      {canAttach && (
+        <label className={`ms-btn ms-btn-sm cursor-pointer ${t.filePath ? 'ms-btn-ghost' : ''}`} aria-disabled={busy}>
+          <FileUp size={14} aria-hidden /> {busy ? 'در حال بارگذاری…' : t.filePath ? 'جایگزینی' : 'پیوست عکس یا PDF بلیت'}
+          <input type="file" accept="application/pdf,image/*" className="sr-only" disabled={busy} aria-label={`پیوست فایل بلیت ${name}`} onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = '' }} />
+        </label>
+      )}
+    </>
+  )
+}
+
+/** the files of the tickets under the travel cards, after they are issued */
+export function TicketFiles({ legs, participants, tickets, canAttach }: { legs: Leg[]; participants: Participant[]; tickets: Ticket[]; canAttach: boolean }) {
+  const rows = legs.filter((l) => isTicketed(l.transport)).flatMap((leg) => participants.flatMap((p) => { const t = tickets.find((x) => x.legId === leg.id && x.participantId === p.id); return t && (canAttach || t.filePath) ? [{ leg, p, t }] : [] }))
+  if (!rows.length) return null
+  return (
+    <section className="ms-card p-4" aria-label="فایل بلیت‌ها">
+      <p className="mb-2 text-[13px] font-extrabold">فایل بلیت‌ها</p>
+      <ul className="flex flex-col gap-2 text-[12.5px]">
+        {rows.map(({ leg, p, t }) => (
+          <li key={t.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span><b>{p.fullName || '—'}</b> <span className="ms-ink2">· {DIRECTION_LABEL[leg.direction]}: {leg.origin} ← {leg.destination} · {shamsi(t.departDate)}</span>{!t.filePath && <span className="ms-muted"> · فایل ندارد</span>}</span>
+            <span className="flex flex-wrap gap-1"><TicketFile t={t} name={p.fullName} canAttach={canAttach} /></span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 /**
  * Tickets per person per leg. The proposed time of the leg stays visible next to the ticket's actual time, and the
@@ -46,9 +86,6 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
     setBusy(true)
     await run(async () => { for (const p of others) await saveTicket({ ...t, id: undefined, participantId: p.id, seat: '', note: '' }) })
     setBusy(false)
-  }
-  async function openFile(path: string) {
-    try { window.open(await ticketFileUrl(path), '_blank', 'noopener') } catch { /* surfaced by the store on the next write */ }
   }
 
   return (
@@ -131,9 +168,9 @@ export function TicketsPanel({ legs, participants, tickets, canEdit }: { legs: L
                           <td className="ms-c">{t?.price != null ? faNum(t.price.toLocaleString('en-US')).replace(/,/g, '٬') : '—'}</td>
                           <td>{shift == null ? '—' : <span style={{ color: shift === 0 ? 'var(--ms-good)' : 'var(--ms-warn)' }}>{shiftText(shift)}</span>}</td>
                           <td className="whitespace-nowrap">
-                            {t?.filePath && <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-label="مشاهدهٔ فایل بلیت" onClick={() => openFile(t.filePath!)}><Paperclip size={14} aria-hidden /></button>}
+                            {t && <TicketFile t={t} name={p.fullName} canAttach={canEdit} />}
                             {canEdit && t && othersWithout(leg.id, p.id).length > 0 && <button className="ms-btn ms-btn-ghost ms-btn-sm" disabled={busy} title="کپی این بلیت برای همسفرانِ بدون بلیت" aria-label={`کپی بلیت ${p.fullName} برای همسفران`} onClick={() => copyToOthers(t)}><Copy size={14} aria-hidden /></button>}
-                            {canEdit && <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-label={`ثبت بلیت ${p.fullName}`} onClick={() => { setProblem(''); setFile(null); setEdit(t ? { ...t } : blank(leg, p)) }}><Pencil size={14} aria-hidden /></button>}
+                            {canEdit && <button className="ms-btn ms-btn-ghost ms-btn-sm" aria-label={`ثبت بلیت ${p.fullName}`} onClick={() => { setProblem(''); setFile(null); setEdit(t ? { ...t } : blank(leg, p)) }}><Pencil size={14} aria-hidden />{t ? '' : ' ثبت بلیت و پیوست فایل'}</button>}
                           </td>
                         </tr>
                       )

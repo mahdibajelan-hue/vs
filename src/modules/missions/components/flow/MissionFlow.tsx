@@ -15,7 +15,7 @@ import type { MissionBundle, WorkflowAction } from '../../types'
 import { MissionTimeline } from '../MissionTimeline'
 import { Pill } from '../ui'
 import { CostItemsPaper, TICKET_SLOTS, TicketRequestPaper } from '../travel/Papers'
-import { TicketsPanel } from '../travel/Tickets'
+import { TicketFiles, TicketsPanel } from '../travel/Tickets'
 import { AllowancesPanel } from '../travel/Allowances'
 import { DailyLogCard } from '../travel/DailyLogCard'
 import { ReturnCard } from '../travel/TravelSection'
@@ -156,6 +156,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
             )}
             {/* once booked, the travel step is the travel cards only; the ticket form step keeps its paper */}
             {t && step === 3 && issuedView && <BoardingPasses m={m} t={t} legs={req ? t.legs.filter((l) => requests.some((r) => r.status === 'issued' && r.directions.includes(l.direction))) : legs} review={isSup && !!review && review === req?.id ? req.directions : null} onSent={() => setReview(null)} />}
+            {t && step === 3 && issuedView && <TicketFiles legs={legs} participants={t.participants} tickets={t.tickets} canAttach={isAdmin ? !['cancelled', 'rejected'].includes(m.status) : isSup && ['ticketing', 'approved', 'debrief', 'report_review', 'revision_requested', 'ready_for_claim'].includes(m.status)} />}
             {t && step === 3 && !issuedView && ((isSup && (req?.status === 'sent' || legacy)) || isAdmin) && (
               <div className="ms-card p-4">
                 <p className="mb-3 text-[13px] font-extrabold">ثبت بلیت یا خودروی هر مسافر</p>

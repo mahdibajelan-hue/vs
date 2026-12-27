@@ -235,11 +235,19 @@ export async function saveTicket(t: Omit<Ticket, 'id'> & { id?: string }): Promi
   fail(error)
 }
 export async function uploadTicketFile(missionId: string, file: File): Promise<string> {
+  if (file.size > 10 * 1024 * 1024) throw new Error('حجم فایل بلیت باید کمتر از ۱۰ مگابایت باشد.')
   const ext = (file.name.split('.').pop() ?? 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin'
   const path = `${missionId}/${crypto.randomUUID()}.${ext}`
   const { error } = await supabase.storage.from('ms-tickets').upload(path, file, { upsert: false, contentType: file.type || undefined })
   fail(error)
   return path
+}
+/** only the file of a recorded ticket, also after the travel cards were issued */
+export async function attachTicketFile(t: Pick<Ticket, 'id' | 'missionId'>, file: File): Promise<void> {
+  const path = await uploadTicketFile(t.missionId, file)
+  const { data, error } = await supabase.from('ms_tickets').update({ file_path: path }).eq('id', t.id).select('id')
+  fail(error)
+  if (!data?.length) throw new Error('در این مرحلهٔ مأموریت اجازهٔ پیوست فایل بلیت را ندارید.')
 }
 export async function ticketFileUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from('ms-tickets').createSignedUrl(path, 300)
