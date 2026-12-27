@@ -173,7 +173,7 @@ function LineTab({ onOpen, onTab }: { onOpen: (id: string) => void; onTab: (t: T
   const preview = params && st.profile.length >= 2 ? sectionize(st.profile, params, []) : null
   const compute = () => { if (params) setPlan(sectionize(st.profile, params, st.preferredKm.map((p) => p.km))) }
   const save = async () => { if (plan && await st.savePlan(plan.sections, email)) setPlan(null) }
-  const SRC: Record<string, string> = { land: 'مسیر مشترک پروژه (KMZ ماژول تحصیل اراضی)', twin: 'مسیر دوقلوی دیجیتال', table: st.profileName ?? 'پروفیل واردشده (تنظیمات)' }
+  const SRC: Record<string, string> = { land: 'مسیر مشترک پروژه (KMZ ماژول تحصیل اراضی)', twin: 'مسیر دوقلوی دیجیتال', table: st.profileName ?? 'پروفیل واردشده (تنظیمات)', sections: 'ارتفاع‌های ذخیره‌شدهٔ خود قطعه‌ها (مسیر و پروفیل معتبری ثبت نیست)' }
 
   if (st.profile.length < 2) return (
     <div className="ps-hero-empty">
@@ -484,7 +484,7 @@ function SettingsTab() {
         </div>
       </section>
       <section className="ps-card">
-        <header className="ps-card-head"><b><FileUp size={15} /> پروفیل ارتفاعی خط</b><small className="ps-meta">منبع فعلی: {st.profileSource === 'land' ? 'KMZ ماژول تحصیل اراضی' : st.profileSource === 'twin' ? 'مسیر دوقلوی دیجیتال' : st.profileSource === 'table' ? (st.profileName ?? 'پروفیل واردشده') : 'ندارد'}</small></header>
+        <header className="ps-card-head"><b><FileUp size={15} /> پروفیل ارتفاعی خط</b><small className="ps-meta">منبع فعلی: {st.profileSource === 'land' ? 'KMZ ماژول تحصیل اراضی' : st.profileSource === 'twin' ? 'مسیر دوقلوی دیجیتال' : st.profileSource === 'table' ? (st.profileName ?? 'پروفیل واردشده') : st.profileSource === 'sections' ? 'ارتفاع‌های خودِ قطعه‌های آزمون' : 'ندارد'}</small></header>
         <p className="ps-hint">اولویت با ارتفاع‌های فایل KMZ/KML مسیر پروژه است (همان فایل ماژول تحصیل اراضی). اگر فایل مسیر ارتفاع ندارد، یکی از این‌ها: ارتفاع زمین در طول مسیر از {DEM_SOURCE_FA}، فایل KMZ/KML نقشه‌برداری با ارتفاع، یا جدول دو ستونی «کیلومتر، ارتفاع» (اکسل، CSV یا متن).</p>
         {st.routeFlat && <div className="ps-actions"><button type="button" className="ps-btn is-primary" disabled={!!st.demBusy} onClick={() => void st.fetchDemProfile(email)}>{st.demBusy ? <Loader2 size={15} className="animate-spin" /> : <Waves size={15} />} {st.demBusy ?? `دریافت ارتفاع زمین برای مسیر ${st.routeName ? `«${st.routeName}»` : 'پروژه'}`}</button><small className="ps-meta">فایل مسیر پروژه ({fa(st.routeKm, 1)} کیلومتر) ارتفاع ندارد.</small></div>}
         <div className="ps-inline-form">

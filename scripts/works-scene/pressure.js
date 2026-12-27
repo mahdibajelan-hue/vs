@@ -1,0 +1,25 @@
+// The hydrotest: the ground cut open along the line at its real heights, the pipe in the cut, every test section filled as far as its test has come.
+import { stage, T, C, noise, fbm, sm } from './kit.js'
+const TONE = { planned: null, cleaning: '#b9a5ff', filling: '#3fb4ff', strength: '#ffb02e', stabilization: '#22d3ee', leak: '#ff8a3d', dewatering: '#a3e635', accepted: '#37d67a', failed: '#ff4d4d' }
+export function pressure(mode, W, H, D) {
+  const K = stage(mode, W, H, { eye: [0, 50, 186], at: [0, 20.5, 0], fov: 25, night: '#2a2946', fog: [215, 560] }), { std, add, box, cyl, lamp, night } = K
+  const km0 = D.profile[0][0], km1 = D.profile.at(-1)[0], es = D.profile.map((p) => p[1]), lo = Math.min(...es), hi = Math.max(...es), X = (km) => 96 - ((km - km0) / (km1 - km0)) * 192, Y = (e) => 7 + ((e - lo) / Math.max(1, hi - lo)) * 30
+  const elev = (km) => { const p = D.profile; if (km <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (km <= p[i][0]) return p[i - 1][1] + (p[i][1] - p[i - 1][1]) * ((km - p[i - 1][0]) / (p[i][0] - p[i - 1][0] || 1)); return p.at(-1)[1] }
+  const top = (x) => Y(elev(km0 + ((96 - Math.max(-96, Math.min(96, x))) / 192) * (km1 - km0))) + .35 * noise(x * .5, 3)
+  // the land behind the cut
+  K.ground(330, 190, 900, 420, -93, (x, z, c) => { const far = sm(-6, -120, z), f = fbm(x * .05, z * .05, 4), h = top(x) + f * 2.4 * sm(0, -14, z) + far * (14 + 34 * Math.max(0, fbm(x * .012 + 3, z * .016, 5) + .3)); c.set('#7d7a45').lerp(C('#a58a58'), sm(-.3, .5, f)).lerp(C(night ? '#6a6480' : '#8c8074'), sm(22, 60, h + f * 6) * .85).multiplyScalar(1 + fbm(x * .5, z * .5, 2) * .13); return h })
+  // the cut face: turf, soil, clay, gravel, rock
+  { const N = 1100, M = 90, V = [], col = [], I = [], c = C('#fff'), LAYERS = [['#5b6b35', .55], ['#7c5633', 2.6], ['#9a6c40', 5.4], ['#b08a5c', 8.6], ['#7d6f66', 14], ['#565060', 60]]; for (let i = 0; i <= N; i++) { const x = -165 + (330 * i) / N, t = top(x); for (let j = 0; j <= M; j++) { const y = t - (t + 46) * (j / M) ** 1.35, d = t - y + noise(x * .07, y * .2) * 1.3 + noise(x * .4, y * .7) * .35; c.set(LAYERS.find((l) => d < l[1])?.[0] ?? '#4c4757').multiplyScalar(1 + .16 * noise(x * .9, y * 2.4) + .1 * noise(x * 3, y * 5)); V.push(x, y, noise(x * .3, y * .5) * .35); col.push(c.r, c.g, c.b); if (i && j) { const a = (i - 1) * (M + 1) + j - 1, b = i * (M + 1) + j - 1; I.push(a, a + 1, b, b, a + 1, b + 1) } } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(V, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(I); g.computeVertexNormals(); const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide })); m.receiveShadow = true; K.S.add(m) }
+  const depth = 3.4, P = (x) => new T.Vector3(x, top(x) - depth, 1.5), marks = []
+  for (const s of D.sections) {
+    const a = X(s.from) - .28, b = X(s.to) + .28, n = Math.max(4, Math.ceil((a - b) / 1.2)), pts = Array.from({ length: n + 1 }, (_, i) => P(a + ((b - a) * i) / n)), path = new T.CatmullRomCurve3(pts), tone = TONE[s.failed ? 'failed' : s.stage]
+    const shell = new T.Mesh(new T.TubeGeometry(path, n * 3, 1.28, 28), tone ? std(tone, { roughness: .28, metalness: .1, ...K.glow(tone, s.stage === 'accepted' ? .3 : .5) }) : std('#dfe7f2', { transparent: true, opacity: .62, roughness: .25, depthWrite: false, ...K.glow('#8fa3cc', .22) })); shell.castShadow = true; K.S.add(shell)
+    for (const x of [a, b]) { const p = P(x), m = add(new T.CylinderGeometry(1.62, 1.62, .4, 28), std('#e8edf4', { metalness: .5, roughness: .35 }), p.x, p.y, p.z, 0, 0, Math.PI / 2); m.rotation.z = Math.PI / 2 + Math.atan2(P(x + .4).y - P(x - .4).y, .8) }
+    if (tone && s.stage !== 'accepted') { const m = P((a + b) / 2); lamp(m.x, m.y + 1, 8, tone, 120, 24) }
+    if (s.stage !== 'planned' && s.stage !== 'accepted') { // the test head with its pump, on the ground above the section
+      const x = X(s.head), y = top(x); box(4.4, 1.9, 2.2, x, y + .3, -3.2, s.failed ? '#d6453d' : '#2f7fb8'); box(1.5, 1.2, 1.6, x + 1.1, y + 2.2, -3.2, '#e8edf0'); cyl(.16, .16, depth + 2.6, x, y - depth / 2 + .8, .2, '#c9ced3'); cyl(.8, .8, .25, x - 2.7, y + 3.3, -1.8, '#fff6dc', Math.PI / 2, 0, K.glow('#ffe2a0', .9)); cyl(.12, .12, 2.4, x - 2.7, y + 1.6, -1.9, '#8f979f'); lamp(x, y + 5, 2, '#ffd89a', 150, 22) }
+    const q = P((a + b) / 2); marks.push({ code: s.code, at: K.at(q.x, q.y, q.z), head: K.at(X(s.head), top(X(s.head)) + 5, -2), a: K.at(P(a).x, P(a).y, 1.5)[0], b: K.at(P(b).x, P(b).y, 1.5)[0] })
+  }
+  const spots = []; for (let i = 0; i < 1500; i++) { const x = (Math.sin(i * 12.9) * 43758.5 % 1) * 160, z = -7 - Math.abs(Math.sin(i * 78.2) * 9631.7 % 1) * 70; if (fbm(x * .06, z * .06, 3) < .05) continue; const f = fbm(x * .05, z * .05, 4), far = sm(-6, -120, z); spots.push([x, top(x) + f * 2.4 * sm(0, -14, z) + far * (14 + 34 * Math.max(0, fbm(x * .012 + 3, z * .016, 5) + .3)), z, .7 + (i % 7) * .13]) } K.trees(spots)
+  K.sun([-90, 80, 120], 1.05); return { url: K.shoot(), marks }
+}

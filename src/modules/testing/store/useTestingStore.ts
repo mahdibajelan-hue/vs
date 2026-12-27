@@ -5,14 +5,14 @@ import { countJoints } from '../../pipelinedigitaltwin/line/counted'
 import { loadField } from '../../pipelinedigitaltwin/line/fieldRepo'
 import { dayOf, type Field } from '../../pipelinedigitaltwin/line/lineModel'
 import { todayTehran } from '../../../lib/today'
-import { elevAt, hasRealProfile, profileOf, rangesOfJoints, smysOf, type HtParams, type HtStage, type ProfilePoint, type SectionPlan } from '../lib/htCore'
+import { coversLine, elevAt, hasRealProfile, profileOf, profileOfSections, rangesOfJoints, smysOf, type HtParams, type HtStage, type ProfilePoint, type SectionPlan } from '../lib/htCore'
 import * as repo from '../repo'
 import { demProfile, DEM_SOURCE_FA, type RoutePoint } from '../lib/elevation'
 import { DEFAULT_HT_SETTINGS, type CtDefect, type CtRecord, type CtTest, type FormKind, type HtEvent, type HtForm, type HtPack, type HtReading, type HtSection, type HtSettings, type ReadingInput, type TargetKind } from '../repo'
 import { igsOf, PSI_PER_BAR, testLimits, type IgsParams, type WallPart } from '../lib/igs'
 
 /** where the elevation profile came from */
-export type ProfileSource = 'land' | 'twin' | 'table' | null
+export type ProfileSource = 'land' | 'twin' | 'table' | 'sections' | null
 
 /**
  * Hydrotest + coating tests of the project in context. The line itself (route, profile, pipe spec, valves, which joints are
@@ -96,8 +96,9 @@ export const useTestingStore = create<State>()((set, get) => {
         const [tw, ht] = await Promise.all([loadTwin(pid), repo.loadTesting(pid)])
         const fromRoute = profileOf(tw.points, tw.startKm)
         const routeHas = hasRealProfile(fromRoute)
-        const table = ht.settings.profile ?? []
-        const profile = routeHas ? fromRoute : table
+        const table = coversLine(ht.settings.profile ?? []) ? ht.settings.profile! : []
+        const own = table.length ? [] : profileOfSections(ht.sections)
+        const profile = routeHas ? fromRoute : table.length ? table : hasRealProfile(own) ? own : []
         const L = tw.settings.stockLengthM
         const kmLen = fromRoute.length ? fromRoute[fromRoute.length - 1].km - tw.startKm : (table.length ? table[table.length - 1].km - table[0].km : 0)
         // backfilled and coated as the twin itself counts them: its own records and the sent minutes of the execution module
@@ -105,8 +106,8 @@ export const useTestingStore = create<State>()((set, get) => {
         const built = (field: Field | null) => { const c = countJoints(joints, field, dayOf(todayTehran())); const of = (k: 'backfillStatus' | 'coatingStatus') => rangesOfJoints(c.flatMap((j, i) => (j[k] === 'completed' ? [i + 1] : [])), L, tw.startKm); return { backfilled: of('backfillStatus'), coated: of('coatingStatus') } }
         set({
           loading: false, pipe: tw.settings, pipeDefault: tw.settingsSaved === false, startKm: tw.startKm, routeKm: tw.points.length >= 2 ? kmLen : 0,
-          profile, profileSource: routeHas ? (tw.routeOrigin === 'land' ? 'land' : 'twin') : table.length >= 2 ? 'table' : null,
-          profileName: routeHas ? tw.routeName : ht.settings.profileName,
+          profile, profileSource: routeHas ? (tw.routeOrigin === 'land' ? 'land' : 'twin') : table.length ? 'table' : profile.length ? 'sections' : null,
+          profileName: routeHas ? tw.routeName : table.length ? ht.settings.profileName : null,
           routePoints: tw.points.map((p) => ({ lon: p.lon, lat: p.lat })), routeName: tw.routeName, routeFlat: tw.points.length >= 2 && !routeHas,
           preferredKm: tw.assets.filter((a) => a.kind === 'valve' || a.kind === 'station' || a.kind === 'launcher').map((a) => ({ km: a.km, tag: a.tag })),
           ...built(null),
@@ -151,6 +152,7 @@ export const useTestingStore = create<State>()((set, get) => {
     saveSettings: async (x, by) => {
       const pid = get().projectId
       if (!pid) return false
+      if (x.profile?.length && !coversLine(x.profile)) { set({ error: 'این جدول پروفیل نیست: همهٔ نقطه‌ها روی یک کیلومتر افتاده‌اند. ستون‌های «کیلومتر» و «ارتفاع» را بررسی کنید.' }); return false }
       return run(async () => { await repo.saveSettings(pid, x, by); await get().load(pid) }, 'تنظیمات ذخیره شد')
     },
     savePlan: async (plan) => {

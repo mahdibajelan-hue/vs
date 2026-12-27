@@ -61,6 +61,15 @@ export function profileOf(points: { lon: number; lat: number; elevation: number 
 /** true when the elevations are a real profile (not a flat / clamped-to-ground line) */
 export const hasRealProfile = (p: ProfilePoint[]) => p.length >= 2 && Math.max(...p.map((x) => x.elev)) - Math.min(...p.map((x) => x.elev)) > 1
 
+/** true when a profile from a table covers a stretch of the line (a sheet read from the wrong columns gives every point at km 0) */
+export const coversLine = (p: ProfilePoint[]) => p.length >= 2 && Math.max(...p.map((x) => x.km)) - Math.min(...p.map((x) => x.km)) > 0.05
+/** the profile the saved sections were cut on, from their own figures: where the route and the table say nothing */
+export function profileOfSections(s: { kmFrom: number; kmTo: number; elevStart: number; elevEnd: number; elevMin: number; elevMinKm: number; elevMax: number; elevMaxKm: number }[]): ProfilePoint[] {
+  const at = new Map<number, number>()
+  for (const x of s) for (const [km, elev] of [[x.kmFrom, x.elevStart], [x.elevMinKm, x.elevMin], [x.elevMaxKm, x.elevMax], [x.kmTo, x.elevEnd]]) if (Number.isFinite(km) && Number.isFinite(elev)) at.set(km, elev)
+  return [...at].map(([km, elev]) => ({ km, elev })).sort((a, b) => a.km - b.km)
+}
+
 /** elevation at km (linear between profile points) */
 export function elevAt(p: ProfilePoint[], km: number): number {
   if (km <= p[0].km) return p[0].elev

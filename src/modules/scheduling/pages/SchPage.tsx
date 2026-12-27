@@ -31,8 +31,9 @@ function Inner({ projectId, tab, go }: { projectId: string; tab: SchTab; go: (t:
   if (tab === 'import') return <SchImport projectId={projectId} m={m} go={go} />
   if (tab === 'versions') return <SchVersions projectId={projectId} m={m} go={go} />
   if (tab === 'edit') return <SchEdit projectId={projectId} m={m} />
-  if (m.st.loading && m.st.versions.length === 0) return <div className="im-skeleton" style={{ height: 240 }} />
-  if (m.empty) return <NoSchedule go={go} loading={m.st.loading} />
+  // «no schedule yet» is said only once the answer is there: not before the first read, nor while a version's activities are on their way
+  if (m.st.loading || m.st.projectId !== projectId || (m.empty && m.st.versions.length > 0)) return <div className="im-skeleton" style={{ height: 240 }} />
+  if (m.empty) return <NoSchedule go={go} />
   const body = tab === 'gantt' ? <SchGantt projectId={projectId} m={m} go={go} />
     : tab === 'analysis' ? <SchAnalysis projectId={projectId} m={m} />
     : tab === 'links' ? <SchLinks projectId={projectId} m={m} />
@@ -83,8 +84,7 @@ function Alerts({ projectId, m, go }: { projectId: string; m: LiveModel; go: (t:
   )
 }
 
-function NoSchedule({ go, loading }: { go: (t: SchTab) => void; loading: boolean }) {
-  if (loading) return <div className="im-skeleton" style={{ height: 240 }} />
+function NoSchedule({ go }: { go: (t: SchTab) => void }) {
   return (
     <div className="im-card im-empty" style={{ padding: 34, display: 'grid', gap: 10, justifyItems: 'center', textAlign: 'center' }}>
       <b>برای این پروژه هنوز برنامهٔ زمان‌بندی ثبت نشده است.</b>

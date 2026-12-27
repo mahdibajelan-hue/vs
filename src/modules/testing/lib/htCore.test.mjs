@@ -73,3 +73,11 @@ near(overlapKm(100.02, 100.2, rg), 0.016 + 0.012, 1e-9)
   near(r.maxDeltaH, 224.95, 0.2) // (2342.48 − 2023.05) / 1.42
 }
 console.log('testing/htCore: all assertions passed')
+
+// a table whose points all sit at one kilometre is no profile; the saved sections still know the ground they were cut on
+{
+  const { coversLine, profileOfSections } = await import('./htCore.ts')
+  assert.equal(coversLine([{ km: 0, elev: 0 }, { km: 0, elev: 0 }]), false); assert.equal(coversLine([{ km: 0, elev: 5 }, { km: 3, elev: 5 }]), true)
+  const p = profileOfSections([{ kmFrom: 0, kmTo: 4, elevStart: 1250, elevEnd: 1439, elevMin: 1250, elevMinKm: 0, elevMax: 1450, elevMaxKm: 3 }, { kmFrom: 4, kmTo: 9, elevStart: 1439, elevEnd: 1500, elevMin: 1400, elevMinKm: 6, elevMax: 1500, elevMaxKm: 9 }])
+  assert.deepEqual(p.map((x) => x.km), [0, 3, 4, 6, 9])
+}
