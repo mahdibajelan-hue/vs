@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link2, Loader2, LogIn, LogOut, MapPin, RefreshCw, ShieldCheck, Smartphone, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Clock, Fingerprint, Link2, Loader2, LogIn, LogOut, MapPin, RefreshCw, ScanFace, ShieldCheck, Smartphone, TriangleAlert } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { formatJalali } from '../../../lib/jalali'
 import { STATUS_FA } from '../lib/svCalc'
@@ -10,14 +10,26 @@ import { FACES, FACE_FA, MEAL_FA } from '../lib/svMenu'
 import { myMenu, rateMeal, type MyMeal } from '../lib/menuApi'
 import { mealNutrition } from '../lib/svNutrition'
 import { installId, passkeyError, punchToken } from '../lib/passkey'
-import { connectPhone, phoneError, phoneKeyId, phoneToken } from '../lib/deviceKey'
+import { addFinger, connectPhone, fingerPossible, phoneError, phoneKeyId, phoneToken } from '../lib/deviceKey'
+import { CONSENT, loadWatcher, type FaceResult } from '../lib/face'
+import { FaceSheet, type FaceAnswer } from '../components/FaceSheet'
+import { TimeField } from '../components/TimeField'
 import { onPhoneNow } from '../../../lib/identityLevel'
 
 export type DeviceStatus = 'none' | 'pending' | 'active' | 'revoked'
 export interface MyLink { person_id: string; project_id: string; project_name: string; full_name: string; role_title: string; shift_start: string | null; shift_end: string | null; sites: number; require_device?: boolean; device_status?: DeviceStatus; /** the state of each phone connected with one tap, by its name */ phones?: Record<string, DeviceStatus> }
 type Day = { day: string; status: SvStatus; check_in: string | null; check_out: string | null; hours: number; overtime: number; source: string }
 type Punch = { kind: 'in' | 'out'; at: string; day: string; accepted: boolean; reason: string; distance_m: number | null; site: string | null }
-type Result = { accepted: boolean; reason: string; quality: 'gps' | 'network'; verified?: boolean; distance_m: number; radius_m: number; site: string; day: string; accuracy_m: number; network_max_m: number; check_in: string | null; check_out: string | null }
+type Result = { accepted: boolean; reason: string; quality: 'gps' | 'network'; verified?: boolean; bio?: boolean; face?: '' | FaceResult; hours?: number; distance_m: number; radius_m: number; site: string; day: string; accuracy_m: number; network_max_m: number; check_in: string | null; check_out: string | null }
+
+/** the person's own state: the stay that is open now, the recorded face, and days whose «خروج» was never pressed */
+export interface MyState {
+  open: { day: string; since: string } | null
+  break_free_min: number; max_open_hours: number; face_mode: 'off' | 'trial' | 'on'
+  face: { status: 'pending' | 'active' | 'revoked'; at: string; note: string } | null; face_pending: boolean
+  bio: string[]
+  forgotten: { day: string; check_in: string; claim: string | null; shift_end: string | null }[]
+}
 
 export async function loadMyLinks(): Promise<MyLink[]> {
   const { data, error } = await supabase.rpc('sv_my_links')
@@ -26,7 +38,7 @@ export async function loadMyLinks(): Promise<MyLink[]> {
 
 const dist = (m: number) => (m >= 1000 ? `${faNum(Math.round(m / 100) / 10)} کیلومتر` : `${fa(Math.round(m))} متر`)
 const clock = (iso: string) => { const d = new Date(iso); return fa(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`) }
-const REASON: Record<string, string> = { outside: 'خارج از محدوده', low_accuracy: 'دقت کم', no_check_in: 'بدون ورود', locked: 'ماه بسته', device_required: 'بدون تأیید گوشی', device_pending: 'گوشی در انتظار تأیید', no_device: 'گوشی ثبت نشده', '': '' }
+const REASON: Record<string, string> = { outside: 'خارج از محدوده', low_accuracy: 'دقت کم', no_check_in: 'بدون ورود', locked: 'ماه بسته', device_required: 'بدون تأیید گوشی', device_pending: 'گوشی در انتظار تأیید', no_device: 'گوشی ثبت نشده', already_in: 'ورود تکراری', already_out: 'خروج تکراری', out_too_late: 'خروج خیلی دیر', face_required: 'چهره نشان داده نشد', face_mismatch: 'چهره یکی نبود', face_not_live: 'حرکت سر دیده نشد', face_pending: 'چهره در انتظار تأیید', no_face: 'چهره ثبت نشده', bio_required: 'بدون اثر انگشت', '': '' }
 
 const IOS = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)
 function geoError(e: unknown): string {
@@ -81,13 +93,27 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
   }, [link])
   useEffect(() => { void readDevice() }, [readDevice])
 
+  const [state, setState] = useState<{ person: string; v: MyState } | null>(null)
+  const mine = state && state.person === link?.person_id ? state.v : null
   const refresh = useCallback(async () => {
     if (!link) return
-    const { data } = await supabase.rpc('sv_my_month', { p_person: link.person_id, p_from: days[0].iso, p_to: days[days.length - 1].iso })
+    const [{ data }, st] = await Promise.all([
+      supabase.rpc('sv_my_month', { p_person: link.person_id, p_from: days[0].iso, p_to: days[days.length - 1].iso }),
+      supabase.rpc('sv_my_state', { p_person: link.person_id }),
+    ])
+    if (!st.error) setState({ person: link.person_id, v: st.data as MyState })
     const d = (data ?? { att: [], punches: [] }) as { att: Day[]; punches: Punch[] }
     setAtt(d.att); setPunches(d.punches)
   }, [link, days])
   useEffect(() => { void refresh() }, [refresh])
+
+  // the face finder is fetched before it is needed, so the camera does not wait for it
+  const faceAsked = !!mine && mine.face_mode !== 'off' && (mine.face?.status === 'active' || mine.face_pending)
+  useEffect(() => { if (faceAsked && onPhoneNow()) void loadWatcher().catch(() => undefined) }, [faceAsked])
+  const [sheet, setSheet] = useState<'check' | 'enroll' | null>(null)
+  const answer = useRef<((a: FaceAnswer | null) => void) | null>(null)
+  const askFace = () => new Promise<FaceAnswer | null>((r) => { answer.current = r; setSheet('check') })
+  const closeSheet = (a: FaceAnswer | null) => { setSheet(null); answer.current?.(a); answer.current = null }
 
   const punch = async (kind: 'in' | 'out') => {
     if (!link) return
@@ -104,10 +130,16 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
       return st === 'active' ? phoneToken(link.person_id) : null
     }
     setAcc(null)
-    const signing = pass().then((token) => ({ token, err: null as unknown }), (err: unknown) => ({ token: null, err }))
-    let pos: GeolocationPosition
-    try { pos = await fixWithNetworkFallback({ target: 50, maxMs: 15000, onProgress: setAcc }) } catch (e) { setBusy(null); setMsg({ ok: false, text: geoError(e) }); return }
-    const { token, err } = await signing
+    const placing = fixWithNetworkFallback({ target: 50, maxMs: 15000, onProgress: setAcc }).then((pos) => ({ pos, err: null as unknown }), (err: unknown) => ({ pos: null, err }))
+    const { token, err } = await pass().then((token) => ({ token, err: null as unknown }), (err: unknown) => ({ token: null, err }))
+    // who holds the phone: asked after the phone's own lock, while the place is still being read
+    let seen: FaceAnswer | null = null
+    if (faceAsked && (!link.require_device || token)) {
+      seen = await askFace()
+      if (!seen) { setBusy(null); setMsg({ ok: false, text: 'ثبت انجام نشد؛ هر وقت آماده بودید دوباره بزنید.' }); return }
+    }
+    const { pos, err: noPlace } = await placing
+    if (!pos) { setBusy(null); setMsg({ ok: false, text: geoError(noPlace) }); return }
     if (link.require_device && !token) {
       await readDevice()
       setBusy(null)
@@ -118,13 +150,13 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
       return
     }
     // every reading goes to the server, which decides (GPS, or a cell/Wi-Fi position within the project's limit) and keeps the attempt
-    const { data, error } = await supabase.rpc('sv_punch', { p_person: link.person_id, p_kind: kind, p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_accuracy: pos.coords.accuracy, p_device: navigator.userAgent, p_install: installId(), p_token: token })
+    const { data, error } = await supabase.rpc('sv_punch', { p_person: link.person_id, p_kind: kind, p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_accuracy: pos.coords.accuracy, p_device: navigator.userAgent, p_install: installId(), p_token: token, ...(seen?.checkId ? { p_face: seen.checkId } : {}) })
     setBusy(null)
     if (error) { setMsg({ ok: false, text: rpcError(error.message) }); return }
     const r = data as Result
     if (r.accepted) {
       const t = kind === 'in' ? r.check_in : r.check_out
-      setMsg({ ok: true, text: `${kind === 'in' ? 'ورود' : 'خروج'} ثبت شد${t ? ` — ساعت ${fa(t)}` : ''}${r.verified ? '، با تأیید گوشی' : ''}؛ «${r.site}»، ${dist(r.distance_m)} از مرکز${r.quality === 'network' ? `، با موقعیت آنتن/شبکهٔ گوشی (±${dist(r.accuracy_m)})؛ برای دقت بیشتر GPS را روشن نگه دارید` : ''}.${r.day !== today ? ` (برای روز ${fa(formatJalali(r.day))})` : ''}` })
+      setMsg({ ok: true, text: `${kind === 'in' ? 'ورود' : 'خروج'} ثبت شد${t ? ` — ساعت ${fa(t)}` : ''}${r.verified ? `، با تأیید گوشی${r.bio ? ' و اثر انگشت' : ''}` : ''}${r.face === 'match' ? '، چهره تأیید شد' : r.face === 'unsure' ? '، چهره با اطمینان کم' : r.face === 'mismatch' || r.face === 'not_live' || (seen && !r.face) ? '، بدون تأیید چهره (برای سرپرست علامت خورد)' : ''}؛ «${r.site}»، ${dist(r.distance_m)} از مرکز${r.quality === 'network' ? `، با موقعیت آنتن/شبکهٔ گوشی (±${dist(r.accuracy_m)})؛ برای دقت بیشتر GPS را روشن نگه دارید` : ''}.${r.day !== today ? ` (برای روز ${fa(formatJalali(r.day))})` : ''}` })
     } else if (r.reason === 'outside') {
       setMsg({ ok: false, text: `خارج از محدودهٔ کارگاه هستید: ${dist(r.distance_m)} تا «${r.site}» (شعاع مجاز ${fa(r.radius_m)} متر). ثبت نشد؛ این تلاش در سابقه می‌ماند.` })
     } else if (r.reason === 'low_accuracy') {
@@ -135,6 +167,18 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
       setMsg({ ok: false, text: 'امروز «ورود» ثبت نشده است؛ اول ورود را بزنید.' })
     } else if (r.reason === 'locked') {
       setMsg({ ok: false, text: 'گزارش این ماه امضا شده و بسته است؛ به سرپرست نظارت اطلاع دهید.' })
+    } else if (r.reason === 'already_in') {
+      setMsg({ ok: false, text: `ورود شما${r.check_in ? ` ساعت ${fa(r.check_in)}` : ''} ثبت شده و هنوز باز است؛ هنگام رفتن «ثبت خروج» را بزنید.` })
+    } else if (r.reason === 'already_out') {
+      setMsg({ ok: false, text: `خروج شما ساعت ${fa(r.check_out ?? '')} ثبت شده است. اگر دوباره به کارگاه برگشته‌اید، اول «ثبت ورود» را بزنید.` })
+    } else if (r.reason === 'out_too_late') {
+      setMsg({ ok: false, text: `از ورود شما بیش از ${fa(mine?.max_open_hours ?? 16)} ساعت گذشته است و این خروج برای آن روز پذیرفته نمی‌شود. ساعت خروج آن روز را در کارت «خروج ثبت نشده» بنویسید.` })
+    } else if (r.reason === 'no_face' || r.reason === 'face_pending') {
+      setMsg({ ok: false, text: r.reason === 'no_face' ? 'در این پروژه نشان دادن چهره لازم است؛ اول در کارت «چهرهٔ من» چهره‌تان را ثبت کنید.' : 'چهرهٔ شما ثبت شده و منتظر تأیید سرپرست نظارت است.' })
+    } else if (r.reason === 'face_required' || r.reason === 'face_mismatch' || r.reason === 'face_not_live') {
+      setMsg({ ok: false, text: `چهره تأیید نشد و ثبت انجام نشد${seen?.why ? ` (${seen.why})` : ''}. این تلاش برای سرپرست فرستاده شد؛ او می‌تواند حضور شما را دستی ثبت کند.` })
+    } else if (r.reason === 'bio_required') {
+      setMsg({ ok: false, text: 'اثر انگشت یا قفل گوشی تأیید نشد؛ دوباره بزنید و آن را تأیید کنید.' })
     } else if (r.reason === 'device_required' || r.reason === 'device_pending' || r.reason === 'no_device') {
       setMsg({ ok: false, text: r.reason === 'device_pending' ? 'گوشی شما هنوز تأیید نشده است؛ ثبت نشد.' : r.reason === 'no_device' ? 'گوشی شما وصل نیست؛ در کارت «گوشی من» آن را وصل کنید.' : 'ثبت فقط از گوشی وصل‌شدهٔ خودتان پذیرفته می‌شود.' })
     }
@@ -145,8 +189,14 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
   const t = att.find((a) => a.day === today)
   // a night shift checked in yesterday evening is closed with «خروج» this morning
   const yesterdayOpen = att.find((a) => a.day === addDays(today, -1) && a.check_in && !a.check_out)
-  const next: 'in' | 'out' = t?.check_in && !t.check_out ? 'out' : yesterdayOpen && !t?.check_in ? 'out' : 'in'
+  const next: 'in' | 'out' = mine ? (mine.open ? 'out' : 'in') : t?.check_in && !t.check_out ? 'out' : yesterdayOpen && !t?.check_in ? 'out' : 'in'
   const worked = att.filter((a) => a.status === 'present' || a.status === 'mission').length
+  // today's stays, oldest first
+  const stays: { from: string; to: string | null }[] = []
+  for (const p of [...punches].filter((x) => x.accepted && x.day === (mine?.open?.day ?? today)).sort((a, b) => a.at.localeCompare(b.at))) {
+    const l = stays[stays.length - 1]
+    if (p.kind === 'in') { if (!l || l.to) stays.push({ from: p.at, to: null }) } else if (l) l.to = p.at
+  }
   const gps = att.filter((a) => a.source === 'gps').length
 
   return (
@@ -177,6 +227,9 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
           </div>
           {t && t.status !== 'present' && <span className="sv-note">وضعیت امروز: {STATUS_FA[t.status]}</span>}
         </div>
+        {mine?.open && <p className="sv-me-open"><Clock size={15} /> از ساعت {clock(mine.open.since)}{mine.open.day !== today ? ' دیروز' : ''} در کارگاه هستید؛ هنگام رفتن خروج بزنید.</p>}
+        {stays.length > 1 && <ul className="sv-me-stays" aria-label="ورود و خروج‌های امروز">{stays.map((x) => <li key={x.from}>{clock(x.from)} تا {x.to ? clock(x.to) : 'اکنون'}</li>)}</ul>}
+        {stays.length > 0 && !mine?.open && <p className="sv-note" style={{ margin: 0, textAlign: 'center' }}>اگر دوباره به کارگاه برگشتید، دوباره «ثبت ورود» را بزنید؛ {mine?.break_free_min ? `وقفهٔ تا ${fa(mine.break_free_min)} دقیقه از کارکرد کم نمی‌شود.` : 'فاصله از کارکرد کم می‌شود.'}</p>}
         {link.sites === 0 && <p className="sv-me-msg bad"><TriangleAlert size={16} /> هنوز محدودهٔ کارگاه تعریف نشده؛ ثبت با گوشی پس از تعریف آن در «تنظیمات» ممکن می‌شود.</p>}
         <div className="sv-me-btns">
           <button className={`sv-me-btn in ${next === 'in' ? 'next' : ''}`} onClick={() => punch('in')} disabled={!!busy}>
@@ -191,7 +244,12 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
         <p className="sv-note sv-me-privacy"><MapPin size={12} /> موقعیت فقط هنگام زدن دکمه یک بار خوانده می‌شود و با محدودهٔ کارگاه مقایسه می‌شود؛ ساعت ثبت، ساعت سرور است نه ساعت گوشی.</p>
       </section>
 
-      <PhoneCard key={link.person_id} link={link} status={devStatus} here={here[link.person_id] ?? null} onConnected={readDevice} />
+      {mine && mine.forgotten.length > 0 && <Forgotten key={`f${link.person_id}`} personId={link.person_id} list={mine.forgotten} onDone={refresh} />}
+
+      <PhoneCard key={link.person_id} link={link} status={devStatus} here={here[link.person_id] ?? null} onConnected={readDevice} bio={mine?.bio ?? null} onBio={refresh} />
+
+      {mine && mine.face_mode !== 'off' && <FaceCard state={mine} onRecord={() => setSheet('enroll')} />}
+      {sheet && <FaceSheet personId={link.person_id} mode={sheet} strict={mine?.face_mode === 'on'} onCancel={() => closeSheet(null)} onDone={(a) => { const was = sheet; closeSheet(a); if (was === 'enroll') void refresh() }} />}
 
       <MealRating personId={link.person_id} />
 
@@ -225,7 +283,19 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
 const inApp = () => /; wv\)|FBAN|FBAV|Instagram|Telegram/i.test(navigator.userAgent)
 
 /** گوشی من — connecting this phone with one tap, and its state */
-function PhoneCard({ link, status, here, onConnected }: { link: MyLink; status: DeviceStatus; here: DeviceStatus | null; onConnected: () => Promise<void> }) {
+function PhoneCard({ link, status, here, onConnected, bio, onBio }: { link: MyLink; status: DeviceStatus; here: DeviceStatus | null; onConnected: () => Promise<void>; /** the phones whose fingerprint is asked for */ bio: string[] | null; onBio: () => Promise<void> }) {
+  const [finger, setFinger] = useState<'off' | 'can' | 'on'>('off')
+  useEffect(() => {
+    let live = true
+    if (here !== 'active' || !bio) return
+    void Promise.all([phoneKeyId(link.person_id), fingerPossible()]).then(([id, can]) => { if (live) setFinger(id && bio.includes(id) ? 'on' : can ? 'can' : 'off') })
+    return () => { live = false }
+  }, [here, bio, link.person_id])
+  const lock = async () => {
+    setBusy(true); setMsg(null)
+    try { await addFinger(link.person_id); await onBio(); setMsg({ ok: true, text: 'فعال شد. از این پس هنگام ورود و خروج، اثر انگشت یا چهرهٔ گوشی خواسته می‌شود.' }) } catch (e) { setMsg({ ok: false, text: phoneError(e) }) }
+    setBusy(false)
+  }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const phone = onPhoneNow()
@@ -243,7 +313,7 @@ function PhoneCard({ link, status, here, onConnected }: { link: MyLink; status: 
   const [chip, tone, text]: [string, string, string] = ready ? ['وصل است', 'ok', 'این گوشی به نام شما وصل است و کار دیگری لازم نیست؛ هر ورود و خروج خودکار با کلید همین گوشی تأیید می‌شود.']
     : waiting ? ['منتظر تأیید', 'wait', status === 'active' ? 'این گوشی وصل شده و منتظر تأیید سرپرست نظارت است؛ تا آن هنگام گوشی قبلی شما فعال می‌ماند.' : 'گوشی شما وصل شده و منتظر تأیید سرپرست نظارت است.']
     : status === 'active' ? ['گوشی دیگری وصل است', 'wait', phone ? 'گوشی شما پیش‌تر وصل شده است. اگر گوشی یا مرورگرتان را عوض کرده‌اید، این گوشی را به‌جای آن وصل کنید.' : 'گوشی شما وصل است. برای ثبت ورود و خروج، سامانه را با همان گوشی باز کنید.']
-    : [status === 'revoked' ? 'غیرفعال' : 'وصل نشده', link.require_device ? 'bad' : 'wait', phone ? 'با یک بار زدن دکمهٔ زیر، این گوشی به نام شما وصل می‌شود؛ نه رمز تازه می‌خواهد، نه اثر انگشت و نه حساب گوگل. اگر نزنید هم با نخستین «ثبت ورود» خودش وصل می‌شود.' : 'برای وصل کردن گوشی، سامانه را با گوشی خودتان باز کنید و وارد همین صفحه شوید.']
+    : [status === 'revoked' ? 'غیرفعال' : 'وصل نشده', link.require_device ? 'bad' : 'wait', phone ? 'با یک بار زدن دکمهٔ زیر، این گوشی به نام شما وصل می‌شود؛ نه رمز تازه می‌خواهد و نه حساب گوگل. اگر نزنید هم با نخستین «ثبت ورود» خودش وصل می‌شود.' : 'برای وصل کردن گوشی، سامانه را با گوشی خودتان باز کنید و وارد همین صفحه شوید.']
   const button = phone && here !== null && !ready && here !== 'pending'
   return (
     <section className="sv-me-card sv-phone">
@@ -251,6 +321,64 @@ function PhoneCard({ link, status, here, onConnected }: { link: MyLink; status: 
       <p className="sv-note" style={{ margin: 0, lineHeight: 1.9 }}>{text}</p>
       {phone && inApp() && !ready && <p className="sv-me-msg bad"><TriangleAlert size={16} /> این صفحه داخل برنامهٔ دیگری باز شده است. آن را در مرورگر گوشی (Chrome یا Safari) باز کنید تا اتصال گوشی ماندگار بماند.</p>}
       {button && <button className="im-btn im-btn-primary sv-phone-go" onClick={connect} disabled={busy}>{busy ? <Loader2 size={17} className="animate-spin" /> : <Link2 size={17} />} {status === 'active' ? 'این گوشی را وصل کن' : 'وصل کردن این گوشی'}</button>}
+      {ready && finger === 'can' && <>
+        <button className="im-btn im-btn-primary sv-phone-go" onClick={lock} disabled={busy}>{busy ? <Loader2 size={17} className="animate-spin" /> : <Fingerprint size={17} />} فعال کردن اثر انگشت این گوشی</button>
+        <p className="sv-note" style={{ margin: 0 }}>همان اثر انگشت یا چهره‌ای که قفل گوشی را باز می‌کند، هنگام ورود و خروج هم پرسیده می‌شود. اثر انگشت از گوشی بیرون نمی‌رود. اگر گوشی اجازه نداد، ثبت حضور بدون آن هم کار می‌کند.</p>
+      </>}
+      {ready && finger === 'on' && <p className="sv-note" style={{ margin: 0 }}><Fingerprint size={13} style={{ display: 'inline', verticalAlign: -2 }} /> اثر انگشت یا قفل این گوشی هنگام ورود و خروج پرسیده می‌شود.</p>}
+      {msg && <p className={`sv-me-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.ok ? <ShieldCheck size={16} /> : <TriangleAlert size={16} />}{msg.text}</p>}
+    </section>
+  )
+}
+
+/** چهرهٔ من — recording the face once, with the person's consent, and its state */
+function FaceCard({ state, onRecord }: { state: MyState; onRecord: () => void }) {
+  const [ok, setOk] = useState(false)
+  const [open, setOpen] = useState(false)
+  const st = state.face_pending ? 'pending' : state.face?.status ?? 'none', active = state.face?.status === 'active', phone = onPhoneNow()
+  const [chip, tone, text]: [string, string, string] = active ? [state.face_pending ? 'ثبت تازه منتظر تأیید' : 'تأییدشده', state.face_pending ? 'wait' : 'ok', 'هنگام ورود و خروج، دوربین چند ثانیه باز می‌شود و دو حرکت کوچک سر می‌خواهد.']
+    : st === 'pending' ? ['منتظر تأیید', 'wait', 'چهرهٔ شما ثبت شد؛ سرپرست نظارت با دیدن خودتان آن را تأیید می‌کند.']
+    : [st === 'revoked' ? 'دوباره ثبت کنید' : 'ثبت نشده', state.face_mode === 'on' ? 'bad' : 'wait', st === 'revoked' && state.face?.note ? `ثبت قبلی پذیرفته نشد یا حذف شد (${state.face.note}).` : 'یک بار چهره‌تان را با چرخاندن سر ثبت کنید تا کسی نتواند به‌جای شما ورود و خروج بزند.']
+  return (
+    <section className="sv-me-card sv-phone">
+      <div className="sv-me-head"><b><ScanFace size={16} style={{ display: 'inline', verticalAlign: -3 }} /> چهرهٔ من</b><span className={`sv-phone-state is-${tone}`}>{chip}</span></div>
+      <p className="sv-note" style={{ margin: 0 }}>{text}</p>
+      {!phone && <p className="sv-note" style={{ margin: 0 }}>ثبت چهره با گوشی خودتان انجام می‌شود.</p>}
+      {phone && (active || st === 'pending') && !open && <button className="im-btn im-btn-ghost" onClick={() => setOpen(true)}>ثبت دوبارهٔ چهره</button>}
+      {phone && (open || (!active && st !== 'pending')) && <>
+        <label className="sv-consent"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /><span>{CONSENT}</span></label>
+        <button className="im-btn im-btn-primary sv-phone-go" disabled={!ok} onClick={() => { setOpen(false); onRecord() }}><ScanFace size={17} /> ثبت چهره با دوربین</button>
+      </>}
+    </section>
+  )
+}
+
+/** خروج ثبت نشده — the person writes when they left; the head confirms */
+function Forgotten({ personId, list, onDone }: { personId: string; list: MyState['forgotten']; onDone: () => Promise<void> }) {
+  const [time, setTime] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const send = async (day: string, t: string) => {
+    setBusy(day); setMsg(null)
+    const { error } = await supabase.rpc('sv_claim_out', { p_person: personId, p_day: day, p_out: t, p_note: '' })
+    setBusy('')
+    setMsg(error ? { ok: false, text: /locked/.test(error.message) ? 'گزارش این ماه بسته شده است؛ به سرپرست نظارت بگویید.' : 'فرستاده نشد؛ دوباره امتحان کنید.' } : { ok: true, text: 'برای سرپرست نظارت فرستاده شد؛ پس از تأیید او در کارکرد شما حساب می‌شود.' })
+    if (!error) await onDone()
+  }
+  return (
+    <section className="sv-me-card sv-forgot">
+      <div className="sv-me-head"><b><Clock size={16} style={{ display: 'inline', verticalAlign: -3 }} /> خروج ثبت نشده</b></div>
+      <p className="sv-note" style={{ margin: 0 }}>در این روزها ورود زده‌اید ولی خروج نه. ساعت رفتن را بنویسید؛ تا تأیید سرپرست، همان ساعت موظفی و بدون اضافه‌کار حساب می‌شود.</p>
+      {list.map((x) => {
+        const t = time[x.day] ?? x.claim ?? x.shift_end ?? ''
+        return (
+          <div key={x.day} className="sv-forgot-row">
+            <span><b>{weekdayFa(x.day)} {fa(formatJalali(x.day).slice(5))}</b><small>ورود {fa(x.check_in)}{x.claim ? ` · خروج ${fa(x.claim)}، منتظر تأیید` : ''}</small></span>
+            <TimeField label={`ساعت خروج ${fa(formatJalali(x.day))}`} value={t} onChange={(v) => setTime({ ...time, [x.day]: v })} />
+            <button className="im-btn im-btn-primary im-btn-sm" disabled={!t || t === x.claim || busy === x.day} onClick={() => void send(x.day, t)}>{busy === x.day ? <Loader2 size={14} className="animate-spin" /> : 'فرستادن'}</button>
+          </div>
+        )
+      })}
       {msg && <p className={`sv-me-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.ok ? <ShieldCheck size={16} /> : <TriangleAlert size={16} />}{msg.text}</p>}
     </section>
   )

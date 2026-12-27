@@ -476,3 +476,49 @@
 .sv-year-table td.t.bad { color: var(--im-coral); }
 .sv-year-table tr.sum th, .sv-year-table tr.sum td.t { font-weight: 900; border-top: 1.5px solid var(--im-line); }
 .sv-phone-go { min-height: 52px; font-size: 16px; justify-content: center; }
+
+/* ── the face: camera sheet, recorded faces, forgotten check-outs */
+.sv-face-back { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 16px; overflow: auto; background: color-mix(in srgb, #020617 82%, transparent); }
+.sv-face { position: relative; display: grid; justify-items: center; gap: 14px; width: min(420px, 100%); padding: 44px 20px 18px; border-radius: 26px; background: var(--im-panel); border: 1px solid var(--im-line); outline: none; }
+.sv-face-x { position: absolute; top: 10px; inset-inline-end: 10px; width: 44px; height: 44px; }
+.sv-face-ring { position: relative; width: min(270px, 70vw); aspect-ratio: 1; }
+.sv-face-ring video { position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: cover; border-radius: 50%; background: #0b1220; transform: scaleX(-1); }
+.sv-face-ring svg:not(.lucide) { position: absolute; inset: 0; transform: rotate(-90deg); }
+.sv-face-ring circle { fill: none; stroke: var(--im-line); stroke-width: 2.4; }
+.sv-face-ring circle.on { stroke: var(--im-mint); stroke-linecap: round; transition: stroke-dasharray 260ms cubic-bezier(0.23, 1, 0.32, 1); }
+.sv-face-ring.good circle:first-child { stroke: color-mix(in srgb, var(--im-mint) 45%, transparent); }
+.sv-face-ring.is-bad circle { stroke: var(--im-amber); }
+.sv-face-arrow { position: absolute; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: #04130c; background: var(--im-mint); }
+.sv-face-arrow.to-right { right: -8px; top: calc(50% - 26px); }
+.sv-face-arrow.to-left { left: -8px; top: calc(50% - 26px); }
+.sv-face-arrow.to-up { top: -12px; left: calc(50% - 26px); }
+.sv-face-tick { position: absolute; inset: 5%; display: grid; place-items: center; border-radius: 50%; color: #fff; background: color-mix(in srgb, #16a34a 62%, transparent); }
+.sv-face-tick.wait { background: rgba(2, 6, 23, 0.55); }
+.sv-face-say { margin: 0; min-height: 30px; font-size: 18px; font-weight: 900; text-align: center; }
+.sv-face-hint { margin: 0; min-height: 24px; font-size: 14px; text-align: center; }
+.sv-face-hint.ok { color: var(--im-mint); }
+.sv-face .sv-phone-go { width: 100%; }
+.sv-consent { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 14px; background: var(--im-panel-2); cursor: pointer; }
+.sv-root .sv-consent input { flex: none; width: 22px; height: 22px; margin-top: 3px; accent-color: #22c55e; }
+.sv-consent span { font-size: 12.5px; line-height: 2; }
+.sv-me-open { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 700; color: var(--im-mint); }
+.sv-me-stays { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; }
+.sv-me-stays li { padding: 3px 11px; border-radius: 99px; font-size: 12.5px; font-variant-numeric: tabular-nums; background: var(--im-panel-2); }
+.sv-forgot { border-color: color-mix(in srgb, var(--im-amber) 45%, transparent); }
+.sv-forgot-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sv-forgot-row > span { flex: 1 1 130px; display: grid; }
+.sv-forgot-row small, .sv-outs small { font-size: 12px; color: var(--im-muted-2); }
+.sv-outs ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sv-outs li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; background: var(--im-panel-2); }
+.sv-outs li > span:first-child { flex: 1 1 260px; display: grid; }
+.sv-outs-act { display: inline-flex; align-items: center; gap: 8px; }
+.sv-faces h3 { margin: 16px 0 0; font-size: 14px; font-weight: 900; }
+.sv-faces .sv-dev-list li { flex-wrap: wrap; }
+.sv-face-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.sv-face-modes button { display: grid; gap: 2px; padding: 11px 13px; border-radius: 14px; text-align: start; background: var(--im-panel-2); box-shadow: inset 0 0 0 1px var(--im-line); }
+.sv-face-modes button.on { box-shadow: inset 0 0 0 2px var(--im-mint); }
+.sv-face-modes small { font-size: 12px; line-height: 1.8; color: var(--im-muted-2); }
+.sv-face-pics { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px; }
+.sv-face-pics figure { margin: 0; display: grid; gap: 4px; justify-items: center; font-size: 12px; color: var(--im-muted-2); }
+.sv-face-pics img { width: 128px; height: 150px; object-fit: cover; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .sv-face-ring circle.on { transition: none; } }

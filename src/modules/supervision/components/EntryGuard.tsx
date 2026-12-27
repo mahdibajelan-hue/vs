@@ -60,7 +60,7 @@ export function EntryHistory({ kind, subjectId, day, row }: { kind: 'person' | '
   )
 }
 
-const REJECT: Record<string, string> = { outside: 'خارج از محدوده', low_accuracy: 'دقت کم موقعیت', no_check_in: 'خروج بدون ورود', locked: 'ماه بسته' }
+const REJECT: Record<string, string> = { outside: 'خارج از محدوده', low_accuracy: 'دقت کم موقعیت', no_check_in: 'خروج بدون ورود', locked: 'ماه بسته', already_in: 'ورود تکراری', already_out: 'خروج تکراری', out_too_late: 'خروج خیلی دیر', device_required: 'بدون گوشی تأییدشده', device_pending: 'گوشی در انتظار تأیید', no_device: 'گوشی ثبت نشده', face_required: 'چهره نشان داده نشد', face_mismatch: 'چهره یکی نبود', face_not_live: 'حرکت سر دیده نشد', face_pending: 'چهره در انتظار تأیید', no_face: 'چهره ثبت نشده', bio_required: 'بدون اثر انگشت' }
 /** Phone check-in attempts of one person on one day (accepted and rejected). */
 export function DayPunches({ personId, day }: { personId: string; day: string }) {
   const all = useSupervisionStore((s) => s.punches)

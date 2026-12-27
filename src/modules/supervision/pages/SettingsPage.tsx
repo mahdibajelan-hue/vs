@@ -6,14 +6,17 @@ import type { SvSettings } from '../types'
 import { Flash, MonthNav, TeamLink } from '../components/common'
 import { SitesCard } from '../components/SitesCard'
 import { DevicesCard } from '../components/DevicesCard'
+import { FacesCard } from '../components/FacesCard'
 
-const FIELDS: { k: Exclude<keyof SvSettings, 'requireDevice' | 'autoFirstPhone'>; label: string; hint: string; step?: number }[] = [
+const FIELDS: { k: Exclude<keyof SvSettings, 'requireDevice' | 'autoFirstPhone' | 'faceMode' | 'faceSince'>; label: string; hint: string; step?: number }[] = [
   { k: 'dutyDays', label: 'روز موظفی در ماه', hint: 'از ۳۰ روز؛ بقیه روز استراحت است (پنجشنبه و جمعه هم روز کاری‌اند).' },
   { k: 'standardHours', label: 'ساعت موظفی روزانه', hint: 'از ساعت ورود تا خروج، تا این مقدار کارکرد عادی و بیشتر از آن اضافه‌کار است.', step: 0.5 },
   { k: 'overtimeMin', label: 'کف اضافه‌کار ماهانه (ساعت)', hint: 'در گزارش، کمتر از این مقدار با رنگ زرد نشان داده می‌شود.' },
   { k: 'overtimeMax', label: 'سقف اضافه‌کار ماهانه (ساعت)', hint: 'پیش‌فرض هر نفر؛ برای هر نفر جداگانه هم قابل تغییر است.' },
   { k: 'vehicleHours', label: 'ساعت کار روزانهٔ خودرو', hint: 'روز کارکرد خودرو با این مقدار ثبت می‌شود.', step: 0.5 },
   { k: 'networkMaxM', label: 'حداکثر خطای موقعیت آنتن (متر)', hint: 'وقتی GPS گوشی دقیق نیست، موقعیت آنتن/شبکهٔ گوشی تا این خطا پذیرفته می‌شود (به شرط رسیدن دایرهٔ خطا به محل). کمتر = سخت‌گیرانه‌تر. پیش‌فرض ۲۰۰۰.' },
+  { k: 'breakFreeMin', label: 'وقفهٔ کوتاه بدون کسر (دقیقه)', hint: 'اگر کسی خروج بزند و تا این مدت دوباره ورود بزند، فاصله از کارکردش کم نمی‌شود. وقفهٔ بلندتر کم می‌شود.' },
+  { k: 'maxOpenHours', label: 'حداکثر حضور پیوسته (ساعت)', hint: 'پس از این مدت، «خروج» دیگر آن ورود را نمی‌بندد و روز با «خروج ثبت نشده» نزد شما می‌آید (۹ تا ۲۴).' },
   { k: 'entryGraceDays', label: 'مهلت ثبت (روز)', hint: 'هر روز را تا این تعداد روز بعد می‌توان بی‌دلیل ثبت کرد؛ بعد از آن نوشتن دلیل لازم است و «ثبت با تأخیر» در گزارش شمرده می‌شود.' },
 ]
 
@@ -35,7 +38,8 @@ export function SettingsPage({ month, onMonth }: { month: Ym; onMonth: (m: Ym) =
 
   const save = async () => {
     if (f.overtimeMin > f.overtimeMax) return setMsg({ ok: false, text: 'کف اضافه‌کار از سقف بیشتر است.' })
-    const r = await saveSettings(f)
+    if (f.maxOpenHours < 9 || f.maxOpenHours > 24 || f.breakFreeMin < 0 || f.breakFreeMin > 240) return setMsg({ ok: false, text: 'حضور پیوسته باید ۹ تا ۲۴ ساعت و وقفهٔ کوتاه ۰ تا ۲۴۰ دقیقه باشد.' })
+    const r = await saveSettings({ ...f, requireDevice: settings.requireDevice, autoFirstPhone: settings.autoFirstPhone, faceMode: settings.faceMode, faceSince: settings.faceSince })
     setMsg(r.ok ? { ok: true, text: 'تنظیمات ذخیره شد.' } : { ok: false, text: r.error ?? '' })
   }
   const apply = async () => {
@@ -66,6 +70,8 @@ export function SettingsPage({ month, onMonth }: { month: Ym; onMonth: (m: Ym) =
       <SitesCard />
 
       <DevicesCard />
+
+      <FacesCard />
 
       <div className="im-card">
         <h2 style={{ fontSize: 16, fontWeight: 900, margin: '0 0 6px' }}><Fingerprint size={17} style={{ display: 'inline', verticalAlign: -3 }} /> کارت ساعت و دستگاه حضور و غیاب</h2>

@@ -365,8 +365,8 @@ Deno.serve({ onError }, async (req: Request) => {
   }
 
   // Farin: without these the runtime stops a worker after 2 s of processor time (its built-in limit, error 546); writing and
-  // sealing a long PDF (esign) takes more on a small server
-  const heavy = service_name === 'esign'
+  // sealing a long PDF (esign) and comparing faces (sv-face) take more on a small server
+  const heavy = service_name === 'esign' || service_name === 'sv-face'
   const memoryLimitMb = heavy ? 512 : 256
   const cpuTimeSoftLimitMs = heavy ? 60_000 : 10_000
   const cpuTimeHardLimitMs = heavy ? 90_000 : 20_000

@@ -62,3 +62,16 @@ f = detectFraud([
 assert.equal(f[0].severity, 'high')
 assert.equal(flagsByPerson(f).get('a').length, 1)
 assert.equal(flagsByPerson(f).get('c')[0].kind, 'refused_device')
+
+/* the face at the phone, the fingerprint and very long stays */
+const act = { status: 'active', personId: 'a', id: 'f', warning: '', createdAt: '2026-10-01T08:00:00Z', decidedAt: '2026-10-02T08:00:00Z', decideNote: '' }
+const G = (list, dev = []) => kinds(detectFraud(list, dev, nameOf, [act]))
+assert.deepEqual(G([P({ face: 'match' })]), [])
+assert.deepEqual(G([P({ face: 'same' })]), [], 'the head saw the person themself')
+assert.deepEqual(G([P({ face: 'mismatch', accepted: false, reason: 'face_mismatch' })]), ['face_other'])
+assert.deepEqual(G([P({ face: 'unsure' })]), ['face_unsure'])
+assert.deepEqual(G([P({ face: '' })]), ['face_missing'])
+assert.deepEqual(kinds(detectFraud([P({ face: '' })], [], nameOf)), [], 'no recorded face, nothing to say')
+assert.deepEqual(G([P({ face: 'match', verified: true, bio: false })], [D({ bioAt: '2026-10-03T08:00:00Z' })]), ['bio_missing'])
+assert.deepEqual(G([P({ face: 'match' }), P({ face: 'match', kind: 'out', at: '2026-10-20T19:30:00Z' })]), ['long_stay'])
+console.log('supervision/svFraud: all assertions passed')

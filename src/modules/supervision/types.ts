@@ -24,6 +24,13 @@ export interface SvSettings {
   requireDevice: boolean
   /** a person's first phone is active at once; later ones wait for the head */
   autoFirstPhone: boolean
+  /** comparing the face at each check-in: off, trial (marks, refuses nobody) or on */
+  faceMode: 'off' | 'trial' | 'on'
+  faceSince: string
+  /** minutes between «خروج» and the next «ورود» that are not taken off the day */
+  breakFreeMin: number
+  /** after this many hours a stay can no longer be closed by «خروج» */
+  maxOpenHours: number
 }
 
 export interface SvPerson {
@@ -107,6 +114,9 @@ export interface SvAttendance {
   /** server time of the first entry / last change (set by a trigger, not the browser) */
   createdAt?: string
   updatedAt?: string
+  /** the hour the person says they left, for a day whose «خروج» was never pressed */
+  outClaim?: string | null
+  outClaimNote?: string
 }
 
 /** Monthly sign-off: open → prepared (تهیه، سرپرست نظارت) → approved (تأیید، مدیر پروژهٔ کارفرما). Anything but open locks the month's days.
@@ -197,6 +207,10 @@ export interface SvPunch {
   /** the registered phone that signed this check-in (null: no phone signature) */
   deviceId: string | null
   verified: boolean
+  /** confirmed with the phone's fingerprint, face or lock */
+  bio: boolean
+  /** '' not compared · match · unsure · mismatch · not_live · unchecked · same / other = what the head saw */
+  face: string
 }
 
 /** A phone registered as a person's key. */
@@ -212,4 +226,9 @@ export interface SvDevice {
   decidedAt: string | null
   decideNote: string
   lastUsedAt: string | null
+  /** since when its fingerprint / lock is asked for */
+  bioAt: string | null
 }
+
+/** A person's recorded face (the pictures open through sv-face only). */
+export interface SvFace { id: string; personId: string; status: 'pending' | 'active' | 'revoked'; warning: string; createdAt: string; decidedAt: string | null; decideNote: string }

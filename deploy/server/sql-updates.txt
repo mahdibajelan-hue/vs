@@ -219,3 +219,4 @@ supabase/stakeholders/003_concern_to_issue_or_risk.sql
 supabase/healthcenter/002_one_source_and_whole_view.sql
 supabase/healthcenter/003_late_capa.sql
 supabase/supervision/016_easy_phone.sql
+supabase/supervision/017_face_and_sessions.sql

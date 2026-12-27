@@ -1,19 +1,20 @@
-import type { SvDevice, SvPunch } from '../types'
+import type { SvDevice, SvFace, SvPunch } from '../types'
 import { faRaw as fa } from '../../../lib/faNum'
 
 /**
  * ثبت‌های مشکوک — patterns in the phone check-ins that suggest one person checked in for another. Nothing here blocks a
  * check-in; the approver sees the list before signing the month. Each rule is stated in plain words beside its result.
  *
- * high    one browser (install id) used for two or more people · two people with exactly the same coordinates within minutes
+ * high    the face at the phone was not the person's · one browser (install id) used for two or more people · two people with exactly the same coordinates within minutes
  * medium  two people within 3 minutes from the same address and the same browser · a check-in without the signature of the
  *         person's approved phone, or from another browser than that phone
+ *         · the face could not be compared with certainty, or was not shown though it is recorded
  * low     attempts refused for lack of an approved phone · three or more attempts outside the site in one day · a phone
  *         replaced by another
  */
 
 export type Severity = 'high' | 'medium' | 'low'
-export type FlagKind = 'shared_install' | 'identical_fix' | 'same_browser_burst' | 'unsigned' | 'other_install' | 'refused_device' | 'many_outside' | 'phone_change'
+export type FlagKind = 'shared_install' | 'identical_fix' | 'same_browser_burst' | 'unsigned' | 'other_install' | 'refused_device' | 'many_outside' | 'phone_change' | 'face_other' | 'face_unsure' | 'face_missing' | 'bio_missing' | 'long_stay'
 export interface FraudFlag {
   key: string
   kind: FlagKind
@@ -34,6 +35,11 @@ export const FLAG_FA: Record<FlagKind, string> = {
   refused_device: 'تلاش برای ثبت بدون گوشی تأییدشده',
   many_outside: 'تلاش‌های مکرر خارج از محدوده',
   phone_change: 'تعویض گوشی',
+  face_other: 'چهره با خود فرد نمی‌خواند',
+  face_unsure: 'تطبیق چهره نامطمئن',
+  face_missing: 'ثبت بدون نشان دادن چهره',
+  bio_missing: 'ثبت بدون اثر انگشت یا قفل گوشی',
+  long_stay: 'حضور پیوستهٔ بسیار طولانی',
 }
 export const SEVERITY_FA: Record<Severity, string> = { high: 'زیاد', medium: 'متوسط', low: 'کم' }
 export const SEVERITY_COLOR: Record<Severity, string> = { high: '#ef4444', medium: '#f59e0b', low: '#64748b' }
@@ -42,7 +48,7 @@ const MIN = 60_000
 const t = (iso: string) => new Date(iso).getTime()
 const sameFix = (a: SvPunch, b: SvPunch) => a.lat != null && b.lat != null && a.lng != null && b.lng != null && a.lat.toFixed(6) === b.lat.toFixed(6) && a.lng.toFixed(6) === b.lng.toFixed(6)
 
-export function detectFraud(punches: SvPunch[], devices: SvDevice[], nameOf: (personId: string) => string = (id) => id): FraudFlag[] {
+export function detectFraud(punches: SvPunch[], devices: SvDevice[], nameOf: (personId: string) => string = (id) => id, faces: SvFace[] = []): FraudFlag[] {
   const out: FraudFlag[] = []
   const sorted = [...punches].sort((a, b) => a.at.localeCompare(b.at))
 
@@ -89,15 +95,34 @@ export function detectFraud(punches: SvPunch[], devices: SvDevice[], nameOf: (pe
     else if (p.installId && d.installId && p.installId !== d.installId) other.set(p.personId, [...(other.get(p.personId) ?? []), p])
   }
   for (const [pid, list] of unsigned) out.push({ key: `unsigned:${pid}`, kind: 'unsigned', severity: 'medium', day: list[0].day, personIds: [pid], count: list.length,
-    detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون تأیید اثر انگشت یا قفل گوشی تأییدشدهٔ او پذیرفته شده است (ثبت با گوشی هنوز در این پروژه اجباری نیست).` })
+    detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون امضای گوشی تأییدشدهٔ او پذیرفته شده است (ثبت با گوشی هنوز در این پروژه اجباری نیست).` })
   for (const [pid, list] of other) out.push({ key: `other:${pid}`, kind: 'other_install', severity: 'medium', day: list[0].day, personIds: [pid], count: list.length,
     detail: `${fa(list.length)} ثبت ${nameOf(pid)} از مرورگری غیر از مرورگر گوشی تأییدشده انجام شده است.` })
+
+  // the face at the phone
+  const faceOf = new Map(faces.filter((f) => f.status === 'active').map((f) => [f.personId, f]))
+  const group = (test: (p: SvPunch) => boolean) => { const m = new Map<string, SvPunch[]>(); for (const p of sorted) if (test(p)) m.set(p.personId, [...(m.get(p.personId) ?? []), p]); return m }
+  for (const [pid, list] of group((p) => p.face === 'other' || p.face === 'mismatch' || p.face === 'not_live')) {
+    const ok = list.filter((p) => p.accepted).length
+    out.push({ key: `face:${pid}`, kind: 'face_other', severity: 'high', day: list[0].day, personIds: [pid], count: list.length,
+      detail: `${fa(list.length)} بار چهرهٔ مقابل گوشی با چهرهٔ ثبت‌شدهٔ ${nameOf(pid)} نخواند یا حرکت خواسته‌شده انجام نشد؛ ${ok ? `${fa(ok)} ثبت پذیرفته شده است` : 'هیچ‌کدام پذیرفته نشد'}. عکس‌ها در «تنظیمات ← تشخیص چهره».` })
+  }
+  for (const [pid, list] of group((p) => p.accepted && (p.face === 'unsure' || p.face === 'unchecked'))) out.push({ key: `unsure:${pid}`, kind: 'face_unsure', severity: 'medium', day: list[0].day, personIds: [pid], count: list.length,
+    detail: `در ${fa(list.length)} ثبت ${nameOf(pid)} تطبیق چهره قطعی نبود (نور، ماسک یا عینک)؛ عکس‌ها را یک بار ببینید.` })
+  for (const [pid, list] of group((p) => { const f = faceOf.get(p.personId); return p.accepted && !p.face && !!f?.decidedAt && p.at > f.decidedAt })) out.push({ key: `noface:${pid}`, kind: 'face_missing', severity: 'medium', day: list[0].day, personIds: [pid], count: list.length,
+    detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون نشان دادن چهره پذیرفته شده است (تشخیص چهره هنوز در این پروژه اجباری نیست).` })
+  for (const [pid, list] of group((p) => { const d = activeOf.get(p.personId); return p.accepted && p.verified && !p.bio && !!d?.bioAt && p.at > d.bioAt })) out.push({ key: `nobio:${pid}`, kind: 'bio_missing', severity: 'low', day: list[0].day, personIds: [pid], count: list.length,
+    detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون اثر انگشت یا قفل گوشی انجام شده، با اینکه آن را فعال کرده است.` })
+  // more than 14 hours between «ورود» and «خروج»
+  const last = new Map<string, SvPunch>()
+  for (const p of sorted) { if (!p.accepted) continue; const a = last.get(p.personId); last.set(p.personId, p)
+    if (p.kind === 'out' && a?.kind === 'in' && t(p.at) - t(a.at) > 14 * 60 * MIN) out.push({ key: `long:${p.id}`, kind: 'long_stay', severity: 'low', day: p.day, personIds: [p.personId], count: 1, detail: `${nameOf(p.personId)} میان ورود و خروج ${fa(Math.round((t(p.at) - t(a.at)) / (60 * MIN)))} ساعت فاصله دارد؛ شاید خروج را دیر زده باشد.` }) }
 
   // refused attempts and repeated attempts from outside
   const refused = new Map<string, SvPunch[]>(), outside = new Map<string, SvPunch[]>()
   for (const p of sorted) {
     if (p.accepted) continue
-    if (p.reason === 'device_required' || p.reason === 'no_device' || p.reason === 'device_pending') refused.set(p.personId, [...(refused.get(p.personId) ?? []), p])
+    if (p.reason === 'device_required' || p.reason === 'no_device' || p.reason === 'device_pending' || p.reason === 'bio_required') refused.set(p.personId, [...(refused.get(p.personId) ?? []), p])
     if (p.reason === 'outside') outside.set(`${p.personId}|${p.day}`, [...(outside.get(`${p.personId}|${p.day}`) ?? []), p])
   }
   for (const [pid, list] of refused) out.push({ key: `refused:${pid}`, kind: 'refused_device', severity: 'low', day: list[0].day, personIds: [pid], count: list.length,

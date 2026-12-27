@@ -12,12 +12,13 @@ import { fa } from '../lib/svMonth'
 export function SuspiciousPanel({ from, to, compact = false }: { from: string; to: string; compact?: boolean }) {
   const punches = useSupervisionStore((s) => s.punches)
   const devices = useSupervisionStore((s) => s.devices)
+  const faces = useSupervisionStore((s) => s.faces)
   const people = useSupervisionStore((s) => s.people)
   const [open, setOpen] = useState(!compact)
   const flags = useMemo(() => {
     const name = new Map(people.map((p) => [p.id, p.fullName]))
-    return detectFraud(punches.filter((p) => p.day >= from && p.day <= to), devices, (id) => name.get(id) ?? 'نفر نامشخص')
-  }, [punches, devices, people, from, to])
+    return detectFraud(punches.filter((p) => p.day >= from && p.day <= to), devices, (id) => name.get(id) ?? 'نفر نامشخص', faces)
+  }, [punches, devices, faces, people, from, to])
   const high = flags.filter((f) => f.severity === 'high').length
   const medium = flags.filter((f) => f.severity === 'medium').length
   const level = high ? 'bad' : medium ? 'warn' : 'ok'

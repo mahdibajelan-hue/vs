@@ -78,14 +78,44 @@ async function connect(personId: string): Promise<'active' | 'pending'> {
 export async function phoneToken(personId: string): Promise<string> {
   const k = await read(personId)
   if (!k) throw new Error('no_key')
-  const { challenge } = await call<{ challenge: string }>('key-options', { personId, for: 'punch' })
-  try { return (await call<{ token: string }>('key-verify', { personId, credentialId: k.credentialId, signature: await sign(k.key, personId, challenge), installId: installId() })).token } catch (e) {
+  const { challenge, bio } = await call<{ challenge: string; bio?: string | null }>('key-options', { personId, for: 'punch', credentialId: k.credentialId })
+  // the fingerprint is asked for where it was added; without it the check-in goes on, marked (or is refused by the server)
+  const finger = bio ? await askFinger(bio, challenge).catch(() => undefined) : undefined
+  try { return (await call<{ token: string }>('key-verify', { personId, credentialId: k.credentialId, signature: await sign(k.key, personId, challenge), installId: installId(), bio: finger })).token } catch (e) {
     if ((e as Error).message === 'device_revoked') await forgetPhoneKey(personId)
     throw e
   }
 }
 
+/* ── the phone's own lock (fingerprint, face, or its PIN) as a second key of the connected phone */
+const bytes = (s: string) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)) }
+async function askFinger(id: string, challenge: string) {
+  const c = await navigator.credentials.get({ publicKey: { challenge: bytes(challenge), rpId: location.hostname, allowCredentials: [{ id: bytes(id), type: 'public-key', transports: ['internal'] }], userVerification: 'required', timeout: 60_000 } }) as PublicKeyCredential
+  const r = c.response as AuthenticatorAssertionResponse
+  return { id: c.id, rawId: b64(c.rawId), type: c.type, clientExtensionResults: {}, response: { clientDataJSON: b64(r.clientDataJSON), authenticatorData: b64(r.authenticatorData), signature: b64(r.signature) } }
+}
+export async function fingerPossible(): Promise<boolean> {
+  try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable() } catch { return false }
+}
+/** adds the fingerprint (or the lock) of this phone to its key */
+export async function addFinger(personId: string): Promise<void> {
+  const k = await read(personId)
+  if (!k) throw new Error('device_revoked')
+  type O = { challenge: string; rp: PublicKeyCredentialRpEntity; user: { id: string; name: string; displayName: string }; pubKeyCredParams: PublicKeyCredentialParameters[]; timeout: number; authenticatorSelection: AuthenticatorSelectionCriteria }
+  const o = await call<O>('bio-options', { personId, credentialId: k.credentialId })
+  let c: PublicKeyCredential | null
+  try {
+    c = await navigator.credentials.create({ publicKey: { challenge: bytes(o.challenge), rp: o.rp, user: { ...o.user, id: bytes(o.user.id) }, pubKeyCredParams: o.pubKeyCredParams, timeout: o.timeout, attestation: 'none', authenticatorSelection: o.authenticatorSelection } }) as PublicKeyCredential | null
+  } catch (e) { throw new Error((e as Error)?.name === 'NotAllowedError' ? 'bio_cancelled' : 'bio_failed', { cause: e }) }
+  if (!c) throw new Error('bio_cancelled')
+  const r = c.response as AuthenticatorAttestationResponse
+  await call('bio-register', { personId, credentialId: k.credentialId, response: { id: c.id, rawId: b64(c.rawId), type: c.type, clientExtensionResults: {}, response: { clientDataJSON: b64(r.clientDataJSON), attestationObject: b64(r.attestationObject), transports: r.getTransports?.() ?? [] } } })
+}
+
 const ERR: Record<string, string> = {
+  bio_cancelled: 'اثر انگشت یا قفل گوشی تأیید نشد. اگر گوشی قفل صفحه ندارد، اول آن را در تنظیمات گوشی فعال کنید.',
+  bio_failed: 'این گوشی یا مرورگر اجازهٔ استفاده از اثر انگشت را نمی‌دهد؛ مشکلی نیست، ثبت حضور بدون آن هم کار می‌کند.',
+  origin_not_allowed: 'اثر انگشت برای این نشانی سامانه فعال نشده است؛ به پشتیبانی سامانه بگویید.',
   not_secure: 'سامانه باید با نشانی امن (https) باز شود.',
   no_storage: 'مرورگر اجازهٔ نگهداری کلید گوشی را نمی‌دهد. اگر در حالت ناشناس (Private / Incognito) هستید، سامانه را در پنجرهٔ معمولی باز کنید.',
   device_in_use: 'با این گوشی پیش‌تر حساب همکار دیگری وصل شده است؛ هر نفر باید گوشی خودش را وصل کند. اگر این گوشی واقعاً مال شماست، از سرپرست نظارت بخواهید گوشی قبلی را غیرفعال کند.',

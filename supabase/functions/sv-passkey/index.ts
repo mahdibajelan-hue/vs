@@ -2,6 +2,7 @@
 //
 // Two kinds of phone. 'key' (since 016, the one phones are connected with): a key pair made by the phone's own browser,
 // whose private half cannot be read out of it; no Google, Apple or fingerprint step. 'passkey': the phones registered before.
+//   { action: 'bio-options' | 'bio-register', personId, credentialId, response }      → adds the phone's fingerprint to its key
 //   { action: 'key-options', personId, for: 'register'|'punch' }                     → { challenge }
 //   { action: 'key-register', personId, publicKey, signature, installId, label }      → { credentialId, status }
 //   { action: 'key-verify', personId, credentialId, signature, installId }            → { token }
@@ -9,7 +10,7 @@
 // Actions (POST JSON, the caller's session in Authorization); a passkey registered earlier signs after fingerprint, face or
 // screen lock, new ones are no longer registered:
 //   { action: 'punch-options', personId }                              → options for navigator.credentials.get
-//   { action: 'punch-verify', personId, response, installId }           → { token }: one use, two minutes, for sv_punch
+//   { action: 'punch-verify', personId, response, installId }           → { token }: one use, five minutes (the face check comes between), for sv_punch
 //
 // For passkeys the relying party is the page's own host (Origin header), limited to SV_PASSKEY_HOSTS (comma list) plus the
 // production host and localhost. Writes use the service role; the caller must be the account linked to the person.
@@ -60,18 +61,26 @@ Deno.serve(async (req) => {
   const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 60)
   const ua = (req.headers.get('user-agent') ?? '').slice(0, 300)
 
-  const saveChallenge = (kind: 'register' | 'punch', challenge: string) =>
+  const saveChallenge = (kind: 'register' | 'punch' | 'bio', challenge: string) =>
     db.from('sv_passkey_challenges').insert({ user_id: user.id, person_id: person.id, kind, challenge, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() })
-  const takeChallenge = async (kind: 'register' | 'punch') => {
+  const takeChallenge = async (kind: 'register' | 'punch' | 'bio') => {
     const { data } = await db.from('sv_passkey_challenges').select('id, challenge').eq('user_id', user.id).eq('person_id', person.id).eq('kind', kind)
       .is('used_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle()
     if (data) await db.from('sv_passkey_challenges').update({ used_at: new Date().toISOString() }).eq('id', data.id)
     return data?.challenge as string | undefined
   }
 
-  const newToken = async (deviceId: string) => {
+  /** which site is asking: fingerprints and passkeys are bound to that host */
+  const site = (): { origin: string; host: string } | null => {
+    const origin = req.headers.get('Origin') ?? ''
+    let host = ''
+    try { host = new URL(origin).hostname } catch { /* no origin */ }
+    const hosts = new Set([...DEFAULT_HOSTS, ...(env.SV_PASSKEY_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)])
+    return host && hosts.has(host) ? { origin, host } : null
+  }
+  const newToken = async (deviceId: string, bio = false) => {
     const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, '')
-    const { error } = await db.from('sv_punch_tokens').insert({ token, user_id: user.id, person_id: person.id, device_id: deviceId, install_id: installId, expires_at: new Date(Date.now() + 2 * 60_000).toISOString() })
+    const { error } = await db.from('sv_punch_tokens').insert({ token, user_id: user.id, person_id: person.id, device_id: deviceId, bio, install_id: installId, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() })
     return error ? null : token
   }
   /** a browser that already holds the phone of another account is refused; one person in two projects is one person */
@@ -84,7 +93,10 @@ Deno.serve(async (req) => {
   if (action === 'key-options') {
     const kind = body.for === 'punch' ? 'punch' as const : 'register' as const, challenge = b64(crypto.getRandomValues(new Uint8Array(32)))
     const { error } = await saveChallenge(kind, challenge)
-    return error ? fail('save_failed', 500) : json({ challenge })
+    if (error) return fail('save_failed', 500)
+    // the phone's fingerprint, when it has been added: asked for with the same challenge
+    const { data: d } = kind === 'punch' && body.credentialId ? await db.from('sv_devices').select('bio_credential_id').eq('person_id', person.id).eq('credential_id', String(body.credentialId)).eq('status', 'active').maybeSingle() : { data: null }
+    return json({ challenge, bio: d?.bio_credential_id ?? null })
   }
   if (action === 'key-register') {
     const challenge = await takeChallenge('register')
@@ -116,23 +128,57 @@ Deno.serve(async (req) => {
   if (action === 'key-verify') {
     const challenge = await takeChallenge('punch')
     if (!challenge) return fail('challenge_expired')
-    const { data: dev } = await db.from('sv_devices').select('id, public_key, status').eq('person_id', person.id).eq('kind', 'key').eq('credential_id', String(body.credentialId ?? '')).maybeSingle()
+    const { data: dev } = await db.from('sv_devices').select('id, public_key, status, bio_credential_id, bio_public_key, bio_count').eq('person_id', person.id).eq('kind', 'key').eq('credential_id', String(body.credentialId ?? '')).maybeSingle()
     if (!dev || dev.status === 'revoked') return fail('device_revoked', 403)
     if (dev.status !== 'active') return fail('device_pending', 403)
     if (!await signed(dev.public_key, String(body.signature ?? ''), person.id, challenge)) return fail('verify_failed')
+    let bio = false
+    const answer = body.bio as { id?: string } | undefined, at = site()
+    if (answer?.id && dev.bio_credential_id === answer.id && at) {
+      try {
+        const v = await (await webauthn()).verifyAuthenticationResponse({
+          response: answer as never, expectedChallenge: challenge, expectedOrigin: at.origin, expectedRPID: at.host, requireUserVerification: true,
+          credential: { id: dev.bio_credential_id, publicKey: (await helpers()).isoBase64URL.toBuffer(dev.bio_public_key), counter: Number(dev.bio_count ?? 0) },
+        })
+        bio = v.verified
+        if (bio) await db.from('sv_devices').update({ bio_count: v.authenticationInfo.newCounter }).eq('id', dev.id)
+      } catch (e) { console.error('bio', e) }
+    }
     await db.from('sv_devices').update({ last_used_at: new Date().toISOString() }).eq('id', dev.id)
-    const token = await newToken(dev.id)
-    return token ? json({ token }) : fail('save_failed', 500)
+    const token = await newToken(dev.id, bio)
+    return token ? json({ token, bio }) : fail('save_failed', 500)
+  }
+
+  // ── the fingerprint, face or screen lock of a connected phone. «residentKey: discouraged» keeps the key in the phone
+  //    itself, without a Google account; where the phone cannot do it, the check-in works without it
+  if (action === 'bio-options' || action === 'bio-register') {
+    const at = site()
+    if (!at) return fail('origin_not_allowed', 403)
+    const { data: dev } = await db.from('sv_devices').select('id, status').eq('person_id', person.id).eq('kind', 'key').eq('credential_id', String(body.credentialId ?? '')).maybeSingle()
+    if (!dev || dev.status === 'revoked') return fail('device_revoked', 403)
+    if (action === 'bio-options') {
+      const o = await (await webauthn()).generateRegistrationOptions({
+        rpName: 'فرین', rpID: at.host, userName: person.full_name || 'ناظر', userDisplayName: person.full_name || 'ناظر', userID: new TextEncoder().encode(person.id), attestationType: 'none', timeout: 90_000,
+        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'discouraged', userVerification: 'required' },
+      })
+      await saveChallenge('bio', o.challenge)
+      return json(o)
+    }
+    const expectedChallenge = await takeChallenge('bio')
+    if (!expectedChallenge) return fail('challenge_expired')
+    try {
+      const v = await (await webauthn()).verifyRegistrationResponse({ response: body.response as never, expectedChallenge, expectedOrigin: at.origin, expectedRPID: at.host, requireUserVerification: true })
+      if (!v.verified || !v.registrationInfo) return fail('verify_failed')
+      const c = v.registrationInfo.credential
+      const { error } = await db.from('sv_devices').update({ bio_credential_id: c.id, bio_public_key: (await helpers()).isoBase64URL.fromBuffer(c.publicKey), bio_count: c.counter, bio_at: new Date().toISOString() }).eq('id', dev.id)
+      return error ? fail('save_failed', 500) : json({ ok: true })
+    } catch (e) { return json({ error: 'verify_failed', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 400) }
   }
 
   // ── passkeys
-  // which site is asking: the passkey is bound to that host
-  const origin = req.headers.get('Origin') ?? ''
-  let host = ''
-  try { host = new URL(origin).hostname } catch { /* no origin */ }
-  const hosts = new Set([...DEFAULT_HOSTS, ...(env.SV_PASSKEY_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)])
-  if (!host || !hosts.has(host)) return fail('origin_not_allowed', 403)
-  const rpID = host
+  const here = site()
+  if (!here) return fail('origin_not_allowed', 403)
+  const { origin, host: rpID } = here
 
   if (action === 'punch-options') {
     const { data: act } = await db.from('sv_devices').select('credential_id, transports').eq('person_id', person.id).eq('kind', 'passkey').eq('status', 'active')
