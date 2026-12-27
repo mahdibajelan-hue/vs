@@ -37,7 +37,7 @@ export async function loadMyLinks(): Promise<MyLink[]> {
 }
 
 const dist = (m: number) => (m >= 1000 ? `${faNum(Math.round(m / 100) / 10)} کیلومتر` : `${fa(Math.round(m))} متر`)
-const clock = (iso: string) => { const d = new Date(iso); return fa(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`) }
+const clock = (iso: string) => fa(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)))
 const REASON: Record<string, string> = { outside: 'خارج از محدوده', low_accuracy: 'دقت کم', no_check_in: 'بدون ورود', locked: 'ماه بسته', device_required: 'بدون تأیید گوشی', device_pending: 'گوشی در انتظار تأیید', no_device: 'گوشی ثبت نشده', already_in: 'ورود تکراری', already_out: 'خروج تکراری', out_too_late: 'خروج خیلی دیر', face_required: 'چهره نشان داده نشد', face_mismatch: 'چهره یکی نبود', face_not_live: 'حرکت سر دیده نشد', face_pending: 'چهره در انتظار تأیید', no_face: 'چهره ثبت نشده', bio_required: 'بدون اثر انگشت', '': '' }
 
 const IOS = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)

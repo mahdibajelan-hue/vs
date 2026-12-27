@@ -49,7 +49,7 @@ export function loadWatcher(): Promise<Watch> {
   watcher ??= (async () => {
     const [ort, wasm, model] = await Promise.all([import(/* @vite-ignore */ file('ort.mjs')), ...['ort.wasm', 'detect.onnx'].map(async (f) => { const r = await fetch(file(f)); if (!r.ok) throw new Error('no_engine'); return r.arrayBuffer() })])
     const finder = await openSession(ort, wasm as ArrayBuffer, new Uint8Array(model as ArrayBuffer))
-    return async (img: ImageData) => { const faces = await findFaces(ort, finder, img, 256); return { faces, light: faces[0] ? brightness(img, faces[0]) : 128 } }
+    return async (img: ImageData) => { const faces = await findFaces(ort, finder, img, 320); return { faces, light: faces[0] ? brightness(img, faces[0]) : 128 } }
   })().catch((e) => { watcher = null; throw e })
   return watcher
 }

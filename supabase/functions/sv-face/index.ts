@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
       const light = brightness(pics[0]!.img, faces[0])
       if (light < 45) return fail('dark')
       if (!isFront(faces[0])) return fail('not_front')
-      for (let i = 1; i < 4; i++) if (!moved(faces[0], faces[i], keys[i] as Move, 0.03)) return fail('not_live')
+      for (let i = 1; i < 4; i++) if (!moved(faces[0], faces[i], keys[i] as Move, 0.04)) return fail('not_live')
       const vectors: number[][] = []
       for (let i = 0; i < 4; i++) vectors.push(await describe(ort, e.matcher, pics[i]!.img, faces[i]))
       if (vectors.slice(1).some((v) => cosine(v, vectors[0]) < 0.3)) return fail('not_same')
@@ -188,7 +188,7 @@ Deno.serve(async (req) => {
       const v = await describe(ort, e.matcher, pics[0]!.img, faces[0])
       // the front picture is compared with every recorded one; the last movement must be the same person too
       score = Math.max(...(t.vectors as number[][]).map((x) => cosine(x, v)))
-      const alive = (chk.moves as Move[]).every((m, i) => moved(faces[0], faces[i + 1], m, 0.03))
+      const alive = (chk.moves as Move[]).every((m, i) => moved(faces[0], faces[i + 1], m, 0.04))
       const last = alive ? cosine(await describe(ort, e.matcher, pics[2]!.img, faces[2]), v) : 0
       result = !alive ? 'not_live' : last < 0.25 ? 'mismatch' : verdict(score)
       detail = !alive ? 'حرکت خواسته‌شده دیده نشد' : last < 0.25 ? 'چهره در میان کار عوض شد' : face.status === 'pending' ? 'با چهرهٔ هنوز تأییدنشده' : ''
