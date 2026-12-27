@@ -118,6 +118,14 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
   const punch = async (kind: 'in' | 'out') => {
     if (!link) return
     setBusy(kind); setMsg(null)
+    // what cannot be recorded is said before the camera opens (the server checks the same again)
+    const now = (await supabase.rpc('sv_my_state', { p_person: link.person_id })).data as MyState | null
+    if (now) {
+      setState({ person: link.person_id, v: now })
+      if (kind === 'in' && now.open?.day === today) { setBusy(null); setMsg({ ok: false, text: `ورود شما ساعت ${clock(now.open.since)} ثبت شده و هنوز باز است؛ هنگام رفتن «ثبت خروج» را بزنید.` }); return }
+      const row = att.find((a) => a.day === today)
+      if (kind === 'out' && !now.open && row?.check_out && row.source === 'gps') { setBusy(null); setMsg({ ok: false, text: `خروج شما ساعت ${fa(row.check_out)} ثبت شده است. اگر دوباره به کارگاه برگشته‌اید، اول «ثبت ورود» را بزنید.` }); return }
+    }
     // the phone signs while its place is being read; a phone that is not connected yet is connected by this same tap
     const pass = async (): Promise<string | null> => {
       const mine = here[link.person_id]
@@ -155,7 +163,7 @@ export function MyCheckinPage({ links, onGoMonth }: { links: MyLink[]; onGoMonth
     if (error) { setMsg({ ok: false, text: rpcError(error.message) }); return }
     const r = data as Result
     if (r.accepted) {
-      const t = kind === 'in' ? r.check_in : r.check_out
+      const t = kind === 'in' ? clock(new Date().toISOString()) : r.check_out // the day's first «ورود» is another one when the person came back
       setMsg({ ok: true, text: `${kind === 'in' ? 'ورود' : 'خروج'} ثبت شد${t ? ` — ساعت ${fa(t)}` : ''}${r.verified ? `، با تأیید گوشی${r.bio ? ' و اثر انگشت' : ''}` : ''}${r.face === 'match' ? '، چهره تأیید شد' : r.face === 'unsure' ? '، چهره با اطمینان کم' : r.face === 'mismatch' || r.face === 'not_live' || (seen && !r.face) ? '، بدون تأیید چهره (برای سرپرست علامت خورد)' : ''}؛ «${r.site}»، ${dist(r.distance_m)} از مرکز${r.quality === 'network' ? `، با موقعیت آنتن/شبکهٔ گوشی (±${dist(r.accuracy_m)})؛ برای دقت بیشتر GPS را روشن نگه دارید` : ''}.${r.day !== today ? ` (برای روز ${fa(formatJalali(r.day))})` : ''}` })
     } else if (r.reason === 'outside') {
       setMsg({ ok: false, text: `خارج از محدودهٔ کارگاه هستید: ${dist(r.distance_m)} تا «${r.site}» (شعاع مجاز ${fa(r.radius_m)} متر). ثبت نشد؛ این تلاش در سابقه می‌ماند.` })

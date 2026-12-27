@@ -87,7 +87,7 @@ export function FacesCard() {
   const viewer = (key: string) => pics[key] === 'wait' ? <Loader2 size={16} className="animate-spin" /> : pics[key] ? <Pictures p={pics[key] as FacePhotos} /> : null
 
   return (
-    <div className="im-card sv-devices sv-faces">
+    <div className="im-card sv-devices sv-facecard">
       <h2 style={{ fontSize: 16, fontWeight: 900, margin: '0 0 6px' }}><ScanFace size={17} style={{ display: 'inline', verticalAlign: -3 }} /> تشخیص چهره</h2>
       <p className="sv-note" style={{ margin: '0 0 10px' }}>هر نفر یک بار چهره‌اش را با چرخاندن سر ثبت می‌کند و شما با دیدن خود او تأیید می‌کنید. از آن پس هنگام هر ورود و خروج دو حرکت تصادفی خواسته و چهره روی همین سرور مقایسه می‌شود. دوربین معمولی مانند Face ID عمق را نمی‌سنجد؛ برای همین موارد نامطمئن را شما می‌بینید.</p>
       <div className="sv-face-modes" role="radiogroup" aria-label="تشخیص چهره">

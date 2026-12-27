@@ -61,7 +61,7 @@ export const isFront = (f: Face) => { const p = pose(f); return Math.abs(p.yaw) 
  *  server needs (`slack`), so what the phone took as done is not refused for the noise of a picture */
 export function moved(front: Face, f: Face, m: Move, slack = 0): boolean {
   const turn = pose(f).yaw - pose(front).yaw
-  return m === 'near' ? f.w / front.w > 1.28 - slack * 2 : (m === 'right' ? -turn : turn) > 0.12 - slack
+  return m === 'near' ? f.w / front.w > 1.2 - slack * 2 : (m === 'right' ? -turn : turn) > 0.12 - slack
 }
 
 const REF = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]]
