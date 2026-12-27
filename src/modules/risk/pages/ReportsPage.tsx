@@ -8,7 +8,7 @@ import { analyzeActionEffects, EFFECT_VERDICT_LABEL_FA } from '../lib/riskEffect
 import { clusterSimilar, sharedFactors, FACTOR_LABEL_FA } from '../lib/riskPortfolio'
 import { REGISTER_HEADERS, downloadText, downloadXlsx, printTable, registerRows } from '../lib/riskExport'
 import { toCsv } from '../lib/riskImport'
-import { RISK_LEVEL_LABEL_FA, todayIso } from '../lib/riskScore'
+import { RISK_LEVEL_LABEL_FA, isActiveRisk, todayIso } from '../lib/riskScore'
 import { ZONE_LABEL_FA, levelOf } from '../lib/riskPolicy'
 import { addDays, scoreAt } from '../lib/riskState'
 import { RM_ACTION_STATUS_LABEL_FA, RM_ACTION_TYPE_LABEL_FA, RM_KRI_STATE_LABEL_FA, type RmRisk } from '../types'
@@ -38,7 +38,7 @@ export function ReportsPage({ onOpenRisk }: PageProps) {
   const today = todayIso()
   const projName = (pid: string) => d.allProjects.find((p) => p.id === pid)?.name ?? '—'
   const st = (r: RmRisk) => d.states.get(r.id)!
-  const pool = useMemo(() => d.risks.filter((r) => status === 'all' || r.status !== 'closed'), [d.risks, status])
+  const pool = useMemo(() => d.risks.filter((r) => status === 'all' || isActiveRisk(r)), [d.risks, status])
   const exportCtx = { project: projName, user: dir.name, category: catLabel, states: d.states }
 
   const loadIssues = async () => {
@@ -67,8 +67,8 @@ export function ReportsPage({ onOpenRisk }: PageProps) {
         for (const k of d.kris) { rows.push([k.name, projName(k.projectId), k.riskId ? riskOf.get(k.riskId)?.code ?? '' : '—', RM_KRI_STATE_LABEL_FA[k.state], k.currentValue ?? '', k.unit, k.warnThreshold, k.criticalThreshold, k.lastReadingAt ? formatJalali(k.lastReadingAt.slice(0, 10)) : '', d.kriEvents.filter((e) => e.kriId === k.id && (e.toState === 'warn' || e.toState === 'critical')).length]); ids.push(k.riskId) }
         return { headers: ['شاخص', 'پروژه', 'ریسک', 'وضعیت', 'مقدار', 'واحد', 'آستانهٔ هشدار', 'آستانهٔ بحرانی', 'آخرین قرائت', 'تعداد عبور از آستانه'], rows, riskIds: ids }
       }
-      case 'noplan': { const l = pool.filter((r) => r.status !== 'closed' && (!st(r).hasOwner || !st(r).hasPlan)); return { headers: ['کد', 'پروژه', 'عنوان', 'سطح', 'مالک', 'مشکل'], rows: l.map((r) => [r.code, projName(r.projectId), r.title, RISK_LEVEL_LABEL_FA[st(r).level], dir.name(r.ownerId), st(r).attention.filter((a) => a.startsWith('بدون')).join('، ')]), riskIds: l.map((r) => r.id) } }
-      case 'review': { const l = pool.filter((r) => r.status !== 'closed' && (st(r).reviewOverdue || st(r).stale || st(r).assessmentCount === 0)); return { headers: ['کد', 'پروژه', 'عنوان', 'سطح', 'آخرین ارزیابی', 'موعد بازنگری', 'تأخیر (روز)', 'وضعیت'], rows: l.map((r) => [r.code, projName(r.projectId), r.title, RISK_LEVEL_LABEL_FA[st(r).level], st(r).lastReviewDate ? formatJalali(st(r).lastReviewDate!) : 'ندارد', formatJalali(st(r).reviewDue), Math.max(0, -st(r).reviewDaysLeft), st(r).assessmentCount === 0 ? 'ارزیابی نشده' : st(r).stale ? 'قدیمی' : 'معوق']), riskIds: l.map((r) => r.id) } }
+      case 'noplan': { const l = pool.filter((r) => isActiveRisk(r) && (!st(r).hasOwner || !st(r).hasPlan)); return { headers: ['کد', 'پروژه', 'عنوان', 'سطح', 'مالک', 'مشکل'], rows: l.map((r) => [r.code, projName(r.projectId), r.title, RISK_LEVEL_LABEL_FA[st(r).level], dir.name(r.ownerId), st(r).attention.filter((a) => a.startsWith('بدون')).join('، ')]), riskIds: l.map((r) => r.id) } }
+      case 'review': { const l = pool.filter((r) => isActiveRisk(r) && (st(r).reviewOverdue || st(r).stale || st(r).assessmentCount === 0)); return { headers: ['کد', 'پروژه', 'عنوان', 'سطح', 'آخرین ارزیابی', 'موعد بازنگری', 'تأخیر (روز)', 'وضعیت'], rows: l.map((r) => [r.code, projName(r.projectId), r.title, RISK_LEVEL_LABEL_FA[st(r).level], st(r).lastReviewDate ? formatJalali(st(r).lastReviewDate!) : 'ندارد', formatJalali(st(r).reviewDue), Math.max(0, -st(r).reviewDaysLeft), st(r).assessmentCount === 0 ? 'ارزیابی نشده' : st(r).stale ? 'قدیمی' : 'معوق']), riskIds: l.map((r) => r.id) } }
       case 'shared': {
         const cl = clusterSimilar(d.risks); const rows: Cell[][] = []; const ids: (string | null)[] = []
         for (const c of cl) for (const m of c.members) { rows.push([`گروه ${c.id.slice(0, 4)}`, c.keywords.join('، '), m.code, projName(m.projectId), m.title, RISK_LEVEL_LABEL_FA[st(m).level]]); ids.push(m.id) }
@@ -82,7 +82,7 @@ export function ReportsPage({ onOpenRisk }: PageProps) {
       }
       default: {
         const keyOf = (r: RmRisk): string => ({ project: projName(r.projectId), category: catLabel(r.category), contractor: r.contractor || '—', owner: dir.name(r.ownerId), discipline: r.discipline || '—', level: RISK_LEVEL_LABEL_FA[st(r).level] })[group]
-        const g = new Map<string, RmRisk[]>(); for (const r of pool.filter((x) => x.status !== 'closed')) g.set(keyOf(r), [...(g.get(keyOf(r)) ?? []), r])
+        const g = new Map<string, RmRisk[]>(); for (const r of pool.filter((x) => isActiveRisk(x))) g.set(keyOf(r), [...(g.get(keyOf(r)) ?? []), r])
         const rows = [...g.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => [k, rs.length, ...(['critical', 'high', 'medium', 'low'] as const).map((l) => rs.filter((r) => st(r).level === l).length), rs.filter((r) => st(r).outsideTolerance).length, rs.length ? Math.round((rs.filter((r) => st(r).level === 'critical').length / rs.length) * 100) + '٪' : ''])
         return { headers: ['گروه', 'ریسک فعال', 'بحرانی', 'زیاد', 'متوسط', 'کم', 'خارج از تحمل', 'سهم بحرانی'], rows, riskIds: rows.map(() => null) }
       }

@@ -56,12 +56,21 @@ export function riskLevel(score: number): RiskLevel {
   return 'low'
 }
 
+/** the level of a risk by its own project's policy — the figure every page of the system shows (radar, reports, executive) */
+export function levelFor(risk: Pick<RmRisk, 'levelBounds'>, score: number): RiskLevel {
+  const b = risk.levelBounds
+  return b ? (score >= b[2] ? 'critical' : score >= b[1] ? 'high' : score >= b[0] ? 'medium' : 'low') : riskLevel(score)
+}
+
+/** a risk still to be managed: one that has come true lives on as an issue, one that is closed is over */
+export const isActiveRisk = (r: { status: string }) => r.status !== 'closed' && r.status !== 'realized'
+
 export function todayIso(): string {
   return todayTehran()
 }
 
 export function isActionOverdue(action: RmRiskAction, today = todayIso()): boolean {
-  return action.status !== 'completed' && !!action.dueDate && action.dueDate < today
+  return action.status !== 'completed' && action.status !== 'cancelled' && !!action.dueDate && action.dueDate < today
 }
 
 /** The latest review (by review_date, tie-broken by created_at) — the risk's current officially-reviewed state. */
@@ -81,12 +90,12 @@ export function currentState(risk: RmRisk, assessments: RmRiskAssessment[]): { p
 }
 
 /**
- * Management-attention trigger: score >= 16 (Critical), OR any open action is overdue, OR the
+ * Management-attention trigger: a critical score by the project's policy, OR any open action is overdue, OR the
  * risk's consequence is expected within 14 days — the fast-track project heuristic from the spec.
  */
 export function isEscalationRequired(risk: RmRisk, assessments: RmRiskAssessment[], actions: RmRiskAction[], today = todayIso()): boolean {
   const { score } = currentState(risk, assessments)
-  if (score >= 16) return true
+  if (levelFor(risk, score) === 'critical') return true
   if (actions.some((a) => isActionOverdue(a, today))) return true
   if (risk.timeToImpactDays !== null && risk.timeToImpactDays <= 14) return true
   return false

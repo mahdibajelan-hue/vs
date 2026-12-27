@@ -72,3 +72,6 @@ assert.ok(suggestStrategy(sh()).includes('علت مخالفت'))
 assert.ok(suggestStrategy({ power: 1, interest: 1, current: 'neutral', desired: 'neutral', attitude: 'neutral' }).startsWith('پایش'))
 assert.equal(nextCode([]), 'SH-001')
 assert.equal(nextCode(['SH-001', 'SH-009', 'X']), 'SH-010')
+
+/* a meeting set for a coming day is not a contact yet */
+assert.equal(viewOf(sh(), [log(), log({ id: 'f', happenedOn: '2026-11-20', sentiment: 'positive' })], [], today).sinceContact, 47)

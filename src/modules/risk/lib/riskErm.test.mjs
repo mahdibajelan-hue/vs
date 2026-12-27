@@ -5,6 +5,7 @@ import * as fx from './riskEffect.ts'
 import * as kri from './riskKri.ts'
 import * as kpi from './riskKpi.ts'
 import * as pf from './riskPortfolio.ts'
+import * as sc from './riskScore.ts'
 
 const TODAY = '2026-05-01'
 let n = 0
@@ -108,10 +109,10 @@ const mk = (projectId, i, o = {}) => risk({ projectId, title: 'ریسک ' + i, .
   assert.equal(k.residual_reduction.value, 75)           // (16-4)/16
   assert.equal(k.no_owner_plan.num >= 1, true)
   assert.ok(Object.values(k).every((x) => x.formula && x.source))
-  assert.equal(kpi.computeKpis({ ...ctx, repeatedRiskIds: new Set([risks[0].id]) }).find((x) => x.id === 'repeat_rate').value, 33.3)
+  assert.equal(kpi.computeKpis({ ...ctx, repeatedRiskIds: new Set([risks[0].id]) }).find((x) => x.id === 'repeat_rate').value, 50, 'of the two risks still to be managed; the realized one is an issue now')
   const cmp = kpi.compareProjects(ctx, ['A', 'B'])
   assert.equal(cmp[0].sizeBand, 'small'); assert.equal(cmp[0].confidence, 'low'); assert.equal(cmp[0].active, 2)
-  assert.equal(cmp[1].active, 1)
+  assert.equal(cmp[1].active, 0)   // its only risk has come true
   const big = Array.from({ length: 12 }, (_, i) => mk('C', 100 + i))
   const sc2 = st.computeStates(big, [], [], [], [], () => P, TODAY)
   const c2 = kpi.compareProjects({ ...ctx, risks: big, states: sc2 }, ['C'])[0]
@@ -163,5 +164,13 @@ console.log('erm libs ok')
   assert.deepEqual(m.get(b.id), { projectIds: ['P1'], corporate: false }, 'the link counts in both directions')
   assert.equal(m.has(c.id), false, 'a link inside the same project is not sharing')
   assert.deepEqual(m.get(d.id), { projectIds: [], corporate: true })
+}
+
+// ---- one meaning of "active", "level" and "overdue" for the whole system (radar, reports, executive, this module)
+{
+  const own = pol.withPolicy([risk({ projectId: 'P1' }), risk({ projectId: 'P2' })], [{ ...P, id: 'g' }, { ...P, id: 'p', projectId: 'P1', levelBounds: [4, 8, 12] }])
+  assert.equal(sc.levelFor(own[0], 12), 'critical'); assert.equal(sc.levelFor(own[1], 12), 'high'); assert.equal(sc.levelFor({}, 16), 'critical')
+  assert.deepEqual(['open', 'monitoring', 'escalated', 'realized', 'closed'].map((status) => sc.isActiveRisk({ status })), [true, true, true, false, false])
+  assert.equal(sc.isActionOverdue(act('r'), TODAY), true); assert.equal(sc.isActionOverdue(act('r', { status: 'cancelled' }), TODAY), false)
 }
 console.log('risk/lib/riskErm: shared risks ok')

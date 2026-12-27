@@ -11,6 +11,7 @@
  *  - every figure is compared with the same-length period before it where that comparison means something
  * Pure: the loader gathers the input; nothing here reads a store or the network.
  */
+import { isActiveRisk } from '../../risk/lib/riskScore'
 import { isoToJalali, jalaliMonthLength, jalaliToIso, JALALI_MONTHS } from '../../../lib/jalali'
 import { jd, deviations, earlyWarnings, summarise, DISCIPLINE_FA, type ProjectFacts } from './analyticsCore'
 
@@ -404,7 +405,7 @@ export function buildSiteReport(kind: PeriodKind, date: string, inp: SiteInput, 
     const open = (iss ?? []).filter((i) => isOpenIssue(i.status))
     const od = open.filter((i) => i.due && i.due.slice(0, 10) < to)
     const opened = (iss ?? []).filter((i) => inP(i.createdAt, from, to)), closed = (iss ?? []).filter((i) => inP(i.closedAt, from, to))
-    const risks = (f.input.risks ?? []).filter((r) => r.status !== 'closed')
+    const risks = (f.input.risks ?? []).filter((r) => isActiveRisk(r))
     const hot = risks.filter((r) => r.level === 'critical' || r.level === 'high')
     const byP = new Map<string, number>()
     for (const i of open) byP.set(i.priority, (byP.get(i.priority) ?? 0) + 1)
@@ -585,7 +586,7 @@ export function buildExecutiveSummary(kind: Exclude<PeriodKind, 'daily'>, date: 
   })
 
   // risks
-  const rs = list.flatMap((f) => (f.input.risks ?? []).filter((r) => r.status !== 'closed').map((r) => ({ f, r })))
+  const rs = list.flatMap((f) => (f.input.risks ?? []).filter((r) => isActiveRisk(r)).map((r) => ({ f, r })))
   const hot = rs.filter((x) => x.r.level === 'critical' || x.r.level === 'high').sort((a, b) => b.r.score - a.r.score)
   const lv = new Map<string, number>()
   for (const x of rs) lv.set(x.r.level, (lv.get(x.r.level) ?? 0) + 1)

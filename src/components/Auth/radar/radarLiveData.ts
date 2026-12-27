@@ -17,7 +17,7 @@ import { metricSource, type MetricKey, type MetricSource } from './radarMetric'
 import { supabase, isSupabaseConfigured } from '../../../lib/supabaseClient'
 import { formatJalali, formatJalaliFa } from '../../../lib/jalali'
 import { fetchProjectIntelligence } from '../../../modules/reporting/lib/dataAdapter'
-import { currentState, riskLevel } from '../../../modules/risk/lib/riskScore'
+import { currentState, isActiveRisk, levelFor } from '../../../modules/risk/lib/riskScore'
 import type { RmRisk, RmRiskAssessment } from '../../../modules/risk/types'
 import type { ImIssue } from '../../../modules/issues/types'
 import { loadScheduleSummary } from '../../../modules/scheduling/lib/summaryLoader'
@@ -58,7 +58,6 @@ import {
   type RadarGate, type RadarLifecycleStage, type RadarSignal, type SignalSeverity, type StageState,
 } from './radarTypes'
 
-const ACTIVE_RISK_STATUSES = new Set(['open', 'monitoring', 'escalated'])
 const OPEN_ISSUE_STATUSES = new Set(['open', 'in_progress', 'pending_approval'])
 const HIGH_SEVERITY: Set<SignalSeverity> = new Set(['high', 'critical'])
 
@@ -80,7 +79,7 @@ function groupAssessmentsByRisk(assessments: RmRiskAssessment[]): Map<string, Rm
 
 function riskToSignal(risk: RmRisk, assessments: RmRiskAssessment[], index: number, total: number): RadarSignal {
   const { score } = currentState(risk, assessments)
-  const severity = riskLevel(score) as SignalSeverity
+  const severity = levelFor(risk, score) as SignalSeverity
   const [rMin, rMax] = SEVERITY_RADIUS_RANGE[severity]
   return {
     id: `risk-${risk.id}`,
@@ -321,9 +320,9 @@ async function applyRiskIssueSection(base: RadarData, masterProjectId: string): 
       : []
     const otherSignals = base.signals.filter((s) => s.category !== 'risk' && s.category !== 'issue')
 
-    const activeRisks = riskMapped ? risks.filter((r) => ACTIVE_RISK_STATUSES.has(r.status)).length : base.kpi.activeRisks
+    const activeRisks = riskMapped ? risks.filter((r) => isActiveRisk(r)).length : base.kpi.activeRisks
     const activeRisksHigh = riskMapped
-      ? risks.filter((r) => ACTIVE_RISK_STATUSES.has(r.status) && HIGH_SEVERITY.has(riskLevel(currentState(r, assessmentsByRisk.get(r.id) ?? []).score) as SignalSeverity)).length
+      ? risks.filter((r) => isActiveRisk(r) && HIGH_SEVERITY.has(levelFor(r, currentState(r, assessmentsByRisk.get(r.id) ?? []).score) as SignalSeverity)).length
       : base.kpi.activeRisksHigh
     const openIssues = issueMapped ? issues.filter((i) => OPEN_ISSUE_STATUSES.has(i.status)).length : base.kpi.openIssues
     const openIssuesHigh = issueMapped
@@ -331,7 +330,7 @@ async function applyRiskIssueSection(base: RadarData, masterProjectId: string): 
       : base.kpi.openIssuesHigh
     const criticalCounts: CriticalCounts = {
       openCriticalRisks: riskMapped
-        ? risks.filter((r) => ACTIVE_RISK_STATUSES.has(r.status) && riskLevel(currentState(r, assessmentsByRisk.get(r.id) ?? []).score) === 'critical').length
+        ? risks.filter((r) => isActiveRisk(r) && levelFor(r, currentState(r, assessmentsByRisk.get(r.id) ?? []).score) === 'critical').length
         : 0,
       openCriticalIssues: issueMapped
         ? issues.filter((i) => OPEN_ISSUE_STATUSES.has(i.status) && i.priority === 'critical').length

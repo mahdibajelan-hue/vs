@@ -2,7 +2,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { batchedRows, shared } from '../../../lib/batchedQuery'
 import { loadProjectMetrics } from '../../projectMetrics/projectMetricsLoader'
 import { HEALTH_DIMENSION_LABEL_FA } from '../../lifecycle/types'
-import { currentState, riskLevel } from '../../risk/lib/riskScore'
+import { currentState, levelFor } from '../../risk/lib/riskScore'
 import { fetchProjectIntelligence } from './dataAdapter'
 import { decisionFromRow, rastaActionFromRow, type DecisionRow, type RastaActionRow } from './reportingData'
 import { buildEvidenceReport, DEFAULT_THRESHOLDS, type EvidenceInput, type EvidenceReport, type Facts, type Thresholds } from './evidenceReport'
@@ -53,7 +53,7 @@ export async function loadEvidenceReport(masterProjectId: string, projectName: s
   for (const a of bundle?.risk?.assessments ?? []) assessByRisk.set(a.riskId, [...(assessByRisk.get(a.riskId) ?? []), { date: a.reviewDate.slice(0, 10), score: a.currentScore, postAction: a.kind === 'post_action', actionIds: a.relatedActionIds ?? [] }])
   const risks = bundle?.risk ? bundle.risk.risks.map((r) => {
     const s = currentState(r, (bundle.risk!.assessments).filter((a) => a.riskId === r.id)).score
-    return { id: r.id, title: r.title, status: r.status, score: s, level: riskLevel(s) as 'critical' | 'high' | 'medium' | 'low', owner: who(r.ownerId), identifiedDate: r.identifiedDate.slice(0, 10), assessments: assessByRisk.get(r.id) ?? [] }
+    return { id: r.id, title: r.title, status: r.status, score: s, level: levelFor(r, s) as 'critical' | 'high' | 'medium' | 'low', owner: who(r.ownerId), identifiedDate: r.identifiedDate.slice(0, 10), assessments: assessByRisk.get(r.id) ?? [] }
   }) : null
   const riskActions = (bundle?.risk?.actions ?? []).map((a) => ({ id: a.id, riskId: a.riskId, title: a.description, status: a.status, dueDate: a.dueDate, completedAt: a.completedAt, owner: who(a.ownerId), effectStatus: a.effectStatus, createdAt: a.createdAt }))
   const issues = bundle?.issues ? bundle.issues.issues.map((i) => ({ id: i.id, title: i.title, status: i.status, priority: i.priority, deadline: i.resolveDueDate ?? i.deadlineDate ?? null, createdAt: i.createdAt, closedAt: i.closedAt, owner: who(i.ownerId ?? i.pursuerId) })) : null

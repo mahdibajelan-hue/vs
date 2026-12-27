@@ -22,7 +22,7 @@ import { fetchCurrentLines, type DesignLine } from '../lib/control/useDesign'
 import type { Place } from '../lib/control/places'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-export interface LinkTarget { id: string; kind: 'risk' | 'issue'; code: string; title: string; status: string; ownerId: string | null; dueDate: string | null; realizedAt: string | null }
+export interface LinkTarget { id: string; kind: 'risk' | 'issue'; code: string; title: string; status: string; /** an issue's fine stage: one sent back for correction is still open */ stage?: string | null; ownerId: string | null; dueDate: string | null; realizedAt: string | null }
 
 const explain = explainMaterialError
 function report(action: string, error: { message: string } | null): boolean {
@@ -229,11 +229,11 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     const issueIds = linkRows.filter((l) => l.target_type === 'issue').map((l) => l.target_id as string)
     const riskIds = linkRows.filter((l) => l.target_type === 'risk').map((l) => l.target_id as string)
     const [iss, rsk] = await Promise.all([
-      issueIds.length ? db.from('im_issues').select('id, code, title, status, owner_id, pursuer_id, resolve_due_date, deadline_date').in('id', issueIds) : Promise.resolve({ data: [], error: null }),
+      issueIds.length ? db.from('im_issues').select('id, code, title, status, stage, owner_id, pursuer_id, resolve_due_date, deadline_date').in('id', issueIds) : Promise.resolve({ data: [], error: null }),
       riskIds.length ? db.from('rm_risks').select('id, code, title, status, owner_id, next_review_date, realized_at').in('id', riskIds) : Promise.resolve({ data: [], error: null }),
     ])
     const targets = new Map<string, LinkTarget>()
-    for (const r of ok<Row>(iss as never)) targets.set(r.id, { id: r.id, kind: 'issue', code: r.code ?? '', title: r.title ?? '', status: r.status ?? '', ownerId: r.owner_id ?? r.pursuer_id ?? null, dueDate: r.resolve_due_date ?? r.deadline_date ?? null, realizedAt: null })
+    for (const r of ok<Row>(iss as never)) targets.set(r.id, { id: r.id, kind: 'issue', code: r.code ?? '', title: r.title ?? '', status: r.status ?? '', stage: r.stage ?? null, ownerId: r.owner_id ?? r.pursuer_id ?? null, dueDate: r.resolve_due_date ?? r.deadline_date ?? null, realizedAt: null })
     for (const r of ok<Row>(rsk as never)) targets.set(r.id, { id: r.id, kind: 'risk', code: r.code ?? '', title: r.title ?? '', status: r.status ?? '', ownerId: r.owner_id ?? null, dueDate: r.next_review_date ?? null, realizedAt: r.realized_at ?? null })
     const versions = ok<Row>(sets)
     const today = todayTehran()

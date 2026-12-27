@@ -1,3 +1,4 @@
+import { isActiveRisk } from '../../../risk/lib/riskScore'
 import { computeProjectKpis, computeSCurve, type SCurvePoint } from '../../../../lib/progress'
 import { SCurveChart } from '../../../../components/Reports/SCurveChart'
 import { computeExposureKpi } from '../../../risk/lib/riskAnalytics'
@@ -38,7 +39,7 @@ export const execOverviewWidget: WidgetDefinition<ExecOverviewData> = {
       lineCount: kpis?.lineCount ?? null,
       riskExposureCurrent: exposure?.current ?? null,
       riskImprovementPercent: exposure?.improvementPercent ?? null,
-      openRiskCount: bundle.risk ? bundle.risk.risks.filter((r) => r.status !== 'closed').length : null,
+      openRiskCount: bundle.risk ? bundle.risk.risks.filter((r) => isActiveRisk(r)).length : null,
       openIssues: issueMetrics ? issueMetrics.total - issueMetrics.closedCount : null,
       totalIssues: issueMetrics?.total ?? null,
       onTimeRate: issueMetrics?.onTimeRate ?? null,

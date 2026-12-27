@@ -86,10 +86,13 @@ export async function prefill(pid: string): Promise<Prefill> {
   const risks: RegisterRisk[] = []
   const ids = ((rp.data ?? []) as Row[]).map((r) => r.id as string)
   if (ids.length) {
-    const rr = await supabase.from('rm_risks').select('code, title, category, status, initial_probability, initial_impact').in('project_id', ids).not('status', 'in', '(closed,realized)')
+    const rr = await supabase.from('rm_risks').select('id, code, title, category, status, initial_probability, initial_impact').in('project_id', ids).not('status', 'in', '(closed,realized)')
+    // the last review says how likely and how heavy a risk is today; the first figures only where it was never reviewed
+    const rids = ((rr.data ?? []) as Row[]).map((r) => r.id as string), last = new Map<string, Row>()
+    for (let i = 0; i < rids.length; i += 100) for (const a of ((await supabase.from('rm_risk_assessments').select('risk_id, current_probability, current_impact, review_date, created_at').in('risk_id', rids.slice(i, i + 100)).order('review_date').order('created_at')).data ?? []) as Row[]) last.set(a.risk_id as string, a)
     for (const r of (rr.data ?? []) as Row[]) {
       const fam = FAMILY_OF[s(r.category)]; if (!fam) continue
-      const pr = Number(r.initial_probability), im = Number(r.initial_impact)
+      const now = last.get(r.id as string), pr = Number(now?.current_probability ?? r.initial_probability), im = Number(now?.current_impact ?? r.initial_impact)
       if (pr >= 1 && pr <= 5 && im >= 1 && im <= 5) risks.push({ family: fam, probability: pr, impact: im, title: s(r.title), code: s(r.code) })
     }
     for (const [fam, key] of Object.entries(ANSWER_OF) as [RiskFamily, string][]) {

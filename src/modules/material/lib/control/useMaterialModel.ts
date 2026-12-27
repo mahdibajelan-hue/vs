@@ -1,3 +1,5 @@
+import { isOpenIssueRow } from '../../../issues/lib/imModel'
+import { isActiveRisk } from '../../../risk/lib/riskScore'
 import { employerRows, type EmployerRow } from './employer'
 import { useMemo } from 'react'
 import { useMaterialStore } from '../../store/useMaterialStore'
@@ -16,8 +18,7 @@ import { suggestRaises, type RaiseSuggestion } from './riskSuggest'
 import { leadTimeExposure, needAging, orderDeadlines, stationGroupHeat, supplyFunnel, type AgingBucket, type FunnelStage, type Heat, type LeadRow, type OrderDeadline } from './insights'
 import type { ItemStage, Material, MtlDiscrepancy, MtlGroup, MtlLink, MtlPackage, PackageItem } from '../../types'
 
-const OPEN_ISSUE = new Set(['open', 'in_progress', 'pending_approval'])
-export const isOpenTarget = (t: LinkTarget | undefined): boolean => !!t && (t.kind === 'issue' ? OPEN_ISSUE.has(t.status) : t.status !== 'closed')
+export const isOpenTarget = (t: LinkTarget | undefined): boolean => !!t && (t.kind === 'issue' ? isOpenIssueRow(t) : isActiveRisk(t))
 
 export interface MaterialModel {
   projectId: string | null

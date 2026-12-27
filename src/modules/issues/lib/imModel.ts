@@ -76,6 +76,11 @@ export function stageOf(i: ImIssue): ImStage {
 }
 
 export const isClosedIssue = (i: ImIssue) => i.status === 'approved' || stageOf(i) === 'closed'
+/**
+ * The same for a bare row of another module's question. A problem sent back for correction has the coarse status «rejected» and is
+ * still open; only closed, cancelled and duplicate ones are over. Without the stage the coarse status decides.
+ */
+export const isOpenIssueRow = (r: { status: string; stage?: string | null }) => (r.stage ? !IM_TERMINAL_STAGES.includes(r.stage as ImStage) : r.status !== 'approved' && r.status !== 'rejected' && r.status !== 'closed')
 export const isActiveIssue = (i: ImIssue) => !IM_TERMINAL_STAGES.includes(stageOf(i))
 
 export function isTaskOpen(t: Pick<ImTask, 'status'>): boolean {

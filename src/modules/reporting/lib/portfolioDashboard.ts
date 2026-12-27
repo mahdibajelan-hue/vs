@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
+import { batchedRows, shared } from '../../../lib/batchedQuery'
+import { withPolicy } from '../../risk/lib/riskPolicy'
+import { plainIssue } from './dataAdapter'
 import { supabase } from '../../../lib/supabaseClient'
 import { fetchModuleProjectMappings } from '../../masterdata/lib/hierarchyRollup'
 import { projectPhaseFromRow } from '../../masterdata/lib/data'
 import type { MasterProject, Portfolio, Program, ProjectDependency, ProjectPhase, ScheduleStatus } from '../../masterdata/types'
-import { rmActionFromRow, rmAssessmentFromRow, rmRiskFromRow, type RmRiskActionRow, type RmRiskAssessmentRow, type RmRiskRow } from '../../risk/lib/riskData'
+import { rmActionFromRow, rmAssessmentFromRow, rmPolicyFromRow, rmRiskFromRow, type RmRiskActionRow, type RmRiskAssessmentRow, type RmRiskRow } from '../../risk/lib/riskData'
 import type { RmRisk, RmRiskAction, RmRiskAssessment } from '../../risk/types'
-import { currentState, riskLevel, todayIso, type RiskLevel } from '../../risk/lib/riskScore'
+import { currentState, levelFor, todayIso, type RiskLevel, isActiveRisk } from '../../risk/lib/riskScore'
 import { imIssueFromRow, type ImIssueRow } from '../../issues/lib/issueData'
 import type { ImIssue } from '../../issues/types'
 import { decisionFromRow, rastaActionFromRow, type DecisionRow, type RastaActionRow } from './reportingData'
@@ -71,44 +74,34 @@ async function fetchPortfolioDashboardRaw(masterProjectIds: string[]): Promise<P
   const riskSourceIds = [...riskMap.values()]
   const issueSourceIds = [...issueMap.values()]
 
-  const [
-    { data: riskRows },
-    { data: decisionRows },
-    { data: actionRows },
-    { data: phaseRows },
-    { data: roleAssignmentRows },
-    { data: roleRows },
-    { data: issueRows },
-  ] = await Promise.all([
-    riskSourceIds.length > 0 ? supabase.from('rm_risks').select('*').in('project_id', riskSourceIds) : Promise.resolve({ data: [] }),
-    supabase.from('rasta_decisions').select('*').in('master_project_id', masterProjectIds),
-    supabase.from('rasta_actions').select('*').in('master_project_id', masterProjectIds),
-    supabase.from('project_phases').select('*').in('project_id', masterProjectIds),
-    supabase.from('rasta_project_role_assignments').select('project_id, project_role_id').in('project_id', masterProjectIds),
+  // in batches and page by page: a question over many projects answers at most a thousand rows, and a failure is an error, not «none»
+  const [riskRows, decisionRows, actionRows, phaseRows, roleAssignmentRows, roles, issueRows, policies] = await Promise.all([
+    batchedRows({ table: 'rm_risks', column: 'project_id' }, riskSourceIds),
+    batchedRows({ table: 'rasta_decisions', column: 'master_project_id' }, masterProjectIds),
+    batchedRows({ table: 'rasta_actions', column: 'master_project_id' }, masterProjectIds),
+    batchedRows({ table: 'project_phases', column: 'project_id' }, masterProjectIds),
+    batchedRows({ table: 'rasta_project_role_assignments', column: 'project_id', select: 'project_id, project_role_id' }, masterProjectIds),
     supabase.from('rasta_project_roles').select('id'),
-    issueSourceIds.length > 0 ? supabase.from('im_issues').select('*').in('project_id', issueSourceIds) : Promise.resolve({ data: [] }),
+    batchedRows({ table: 'im_issues', column: 'project_id' }, issueSourceIds),
+    shared('rm_policy', () => supabase.from('rm_policy').select('*')),
   ])
+  if (roles.error ?? policies.error) throw roles.error ?? policies.error
+  const roleRows = roles.data
 
-  const risks = ((riskRows ?? []) as RmRiskRow[]).map(rmRiskFromRow)
+  const risks = withPolicy((riskRows as RmRiskRow[]).map(rmRiskFromRow), ((policies.data ?? []) as Record<string, unknown>[]).map(rmPolicyFromRow))
   const riskIds = risks.map((r) => r.id)
-  const [{ data: assessmentRows }, { data: actionRowsForRisks }] =
-    riskIds.length > 0
-      ? await Promise.all([
-          supabase.from('rm_risk_assessments').select('*').in('risk_id', riskIds),
-          supabase.from('rm_risk_actions').select('*').in('risk_id', riskIds),
-        ])
-      : [{ data: [] }, { data: [] }]
+  const [assessmentRows, actionRowsForRisks] = await Promise.all([batchedRows({ table: 'rm_risk_assessments', column: 'risk_id' }, riskIds), batchedRows({ table: 'rm_risk_actions', column: 'risk_id' }, riskIds)])
 
   const risksByMaster = groupBy(risks, (r) => riskSourceToMaster.get(r.projectId) ?? '')
-  const issuesByMaster = groupByMapped((issueRows ?? []) as ImIssueRow[], (r) => issueSourceToMaster.get(r.project_id) ?? '', imIssueFromRow)
-  const decisionsByMaster = groupByMapped((decisionRows ?? []) as DecisionRow[], (r) => r.master_project_id, decisionFromRow)
-  const actionsByMaster = groupByMapped((actionRows ?? []) as RastaActionRow[], (r) => r.master_project_id, rastaActionFromRow)
-  const phasesByMaster = groupByMapped((phaseRows ?? []) as Parameters<typeof projectPhaseFromRow>[0][], (r) => r.project_id, projectPhaseFromRow)
-  const assessmentsByRisk = groupByMapped((assessmentRows ?? []) as RmRiskAssessmentRow[], (r) => r.risk_id, rmAssessmentFromRow)
-  const actionsByRisk = groupByMapped((actionRowsForRisks ?? []) as RmRiskActionRow[], (r) => r.risk_id, rmActionFromRow)
+  const issuesByMaster = groupByMapped(issueRows as unknown as ImIssueRow[], (r) => issueSourceToMaster.get(r.project_id) ?? '', (r) => plainIssue(imIssueFromRow(r)))
+  const decisionsByMaster = groupByMapped(decisionRows as unknown as DecisionRow[], (r) => r.master_project_id, decisionFromRow)
+  const actionsByMaster = groupByMapped(actionRows as unknown as RastaActionRow[], (r) => r.master_project_id, rastaActionFromRow)
+  const phasesByMaster = groupByMapped(phaseRows as unknown as Parameters<typeof projectPhaseFromRow>[0][], (r) => r.project_id, projectPhaseFromRow)
+  const assessmentsByRisk = groupByMapped(assessmentRows as unknown as RmRiskAssessmentRow[], (r) => r.risk_id, rmAssessmentFromRow)
+  const actionsByRisk = groupByMapped(actionRowsForRisks as unknown as RmRiskActionRow[], (r) => r.risk_id, rmActionFromRow)
 
   const assignedRoleIdsByMaster = new Map<string, Set<string>>()
-  for (const row of (roleAssignmentRows ?? []) as { project_id: string; project_role_id: string }[]) {
+  for (const row of roleAssignmentRows as unknown as { project_id: string; project_role_id: string }[]) {
     const set = assignedRoleIdsByMaster.get(row.project_id) ?? new Set<string>()
     set.add(row.project_role_id)
     assignedRoleIdsByMaster.set(row.project_id, set)
@@ -143,7 +136,7 @@ export function usePortfolioDashboardRaw(masterProjectIds: string[]) {
       if (cancelled) return
       setData(raw)
       setLoading(false)
-    })
+    }, (e) => { console.error('portfolio', e); if (!cancelled) setLoading(false) })
     return () => {
       cancelled = true
     }
@@ -231,10 +224,10 @@ function scheduleBucketOf(daysLate: number | null): ScheduleBucket {
 export function buildProjectSummaries(masterProjects: MasterProject[], portfolios: Portfolio[], programs: Program[], raw: PortfolioDashboardRaw, today = todayIso()): ProjectDashboardSummary[] {
   return masterProjects.map((project) => {
     const risks = raw.risksByMaster.get(project.id) ?? []
-    const activeRisks = risks.filter((r) => r.status !== 'closed')
+    const activeRisks = risks.filter((r) => isActiveRisk(r))
     const activeLevels = activeRisks.map((r) => {
       const assessments = raw.assessmentsByRisk.get(r.id) ?? []
-      return riskLevel(currentState(r, assessments).score)
+      return levelFor(r, currentState(r, assessments).score)
     })
     const highestActiveRiskLevel = activeLevels.includes('critical')
       ? 'critical'

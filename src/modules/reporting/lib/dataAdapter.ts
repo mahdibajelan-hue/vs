@@ -1,9 +1,11 @@
 import { supabase } from '../../../lib/supabaseClient'
-import { batchedRows, sortBy } from '../../../lib/batchedQuery'
+import { batchedRows, shared, sortBy } from '../../../lib/batchedQuery'
 import { projectFromRow } from '../../../lib/supabaseData'
 import type { Project } from '../../../types'
-import { rmActionFromRow, rmAssessmentFromRow, rmRiskFromRow, type RmRiskActionRow, type RmRiskAssessmentRow, type RmRiskRow } from '../../risk/lib/riskData'
+import { rmActionFromRow, rmAssessmentFromRow, rmPolicyFromRow, rmRiskFromRow, type RmRiskActionRow, type RmRiskAssessmentRow, type RmRiskRow } from '../../risk/lib/riskData'
 import type { RmRisk, RmRiskAction, RmRiskAssessment } from '../../risk/types'
+import { withPolicy } from '../../risk/lib/riskPolicy'
+import { isActiveIssue } from '../../issues/lib/imModel'
 import { imIssueFromRow, type ImIssueRow } from '../../issues/lib/issueData'
 import type { ImIssue } from '../../issues/types'
 import { decisionFromRow, rastaActionFromRow, type DecisionRow, type RastaActionRow } from './reportingData'
@@ -34,10 +36,17 @@ async function resolveConfirmedMappings(masterProjectIds: string[]): Promise<Map
   return (await batchedRows({ table: 'rasta_project_mappings', column: 'master_project_id', select: 'master_project_id, source_module, source_project_id', eq: { status: 'confirmed' } }, masterProjectIds)) as unknown as MappingRow[]
 }
 
+/**
+ * An issue as the rest of the system reads it: «rejected» only when it is really over (cancelled, duplicate) — one sent back for
+ * correction is still open — and its severity by the module's own field.
+ */
+export const plainIssue = (i: ImIssue): ImIssue => ({ ...i, status: i.status === 'rejected' && isActiveIssue(i) ? 'open' : i.status, priority: i.severity ?? i.priority })
+
 /** Aggregates risk data across one or more rm_projects — a single id behaves exactly like the old per-project fetch. */
 async function fetchRiskBundle(sourceProjectIds: string[]): Promise<ProjectIntelligenceBundle['risk']> {
   if (sourceProjectIds.length === 0) return null
-  const risks = await batchedRows({ table: 'rm_risks', column: 'project_id' }, sourceProjectIds)
+  const [risks, policies] = await Promise.all([batchedRows({ table: 'rm_risks', column: 'project_id' }, sourceProjectIds), shared('rm_policy', () => supabase.from('rm_policy').select('*'))])
+  if (policies.error) throw policies.error
   const riskIds = ((risks ?? []) as RmRiskRow[]).map((r) => r.id)
   if (riskIds.length === 0) {
     return { risks: [], assessments: [], actions: [] }
@@ -47,7 +56,8 @@ async function fetchRiskBundle(sourceProjectIds: string[]): Promise<ProjectIntel
     batchedRows({ table: 'rm_risk_actions', column: 'risk_id' }, riskIds),
   ])
   return {
-    risks: ((risks ?? []) as RmRiskRow[]).map(rmRiskFromRow),
+    // the level of a risk goes by its own project's policy, as in the risk module
+    risks: withPolicy(((risks ?? []) as RmRiskRow[]).map(rmRiskFromRow), ((policies.data ?? []) as Record<string, unknown>[]).map(rmPolicyFromRow)),
     assessments: ((assessments ?? []) as RmRiskAssessmentRow[]).map(rmAssessmentFromRow),
     actions: ((actions ?? []) as RmRiskActionRow[]).map(rmActionFromRow),
   }
@@ -57,7 +67,7 @@ async function fetchRiskBundle(sourceProjectIds: string[]): Promise<ProjectIntel
 async function fetchIssueBundle(sourceProjectIds: string[]): Promise<ProjectIntelligenceBundle['issues']> {
   if (sourceProjectIds.length === 0) return null
   const data = await batchedRows({ table: 'im_issues', column: 'project_id' }, sourceProjectIds)
-  return { issues: (data as unknown as ImIssueRow[]).map(imIssueFromRow) }
+  return { issues: (data as unknown as ImIssueRow[]).map(imIssueFromRow).map(plainIssue) }
 }
 
 /**

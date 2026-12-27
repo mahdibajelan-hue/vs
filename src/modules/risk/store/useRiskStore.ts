@@ -49,12 +49,14 @@ export function friendly(error: { message?: string; code?: string } | null | und
 }
 const fail = (error: any): Result => ({ ok: false, error: friendly(error) })
 
+const KEYED = new Set(['rm_categories', 'im_notif_rules'])
 async function fetchAll(table: string, build?: (q: any) => any, page = 1000, select = '*'): Promise<any[]> {
   const out: any[] = []
   for (let from = 0; ; from += page) {
     let q = supabase.from(table).select(select)
     if (build) q = build(q)
-    const { data, error } = await q.range(from, from + page - 1)
+    // the last word of the order is unique, so a page never skips a row the one before did not give
+    const { data, error } = await q.order(KEYED.has(table) ? 'key' : 'id').range(from, from + page - 1)
     if (error) throw error
     out.push(...(data ?? []))
     if (!data || data.length < page) break
@@ -206,6 +208,7 @@ export const useRiskStore = create<State>()((set, get) => {
 
     loadRiskExtras: async (riskId) => {
       const [ev, h] = await Promise.all([supabase.from('rm_risk_evidence').select('*').eq('risk_id', riskId).order('created_at', { ascending: false }), supabase.from('rm_risk_history').select('*').eq('risk_id', riskId).order('created_at', { ascending: false }).limit(300)])
+      if (ev.error || h.error) { set({ error: friendly(ev.error ?? h.error) }); return }
       set((s) => ({ evidenceByRisk: { ...s.evidenceByRisk, [riskId]: ((ev.data ?? []) as any[]).map(rmEvidenceFromRow) }, historyByRisk: { ...s.historyByRisk, [riskId]: ((h.data ?? []) as any[]).map(rmHistoryFromRow) } }))
     },
 

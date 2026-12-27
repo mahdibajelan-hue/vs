@@ -256,6 +256,8 @@ export interface RmRisk {
   reviewRequestReason: string
   corporateRiskId: string | null
   realizedAt: string | null
+  /** where «medium», «high» and «critical» begin in this risk's project (its policy); set by whoever loads it, absent = the organisation's default */
+  levelBounds?: [number, number, number]
   closedAt: string | null
   closedReason: string
   tags: string[]

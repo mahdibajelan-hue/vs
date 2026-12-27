@@ -1,7 +1,7 @@
 import { supabase } from '../../../lib/supabaseClient'
 import { aiStatus } from '../../issues/lib/imAiClient'
 import { answerRiskQuestion, extractRiskCandidates, summarizeStatus, type ProjectSummary, type QueryAnswer, type QueryCtx, type RiskCandidate } from './riskAi'
-import { RISK_LEVEL_LABEL_FA } from './riskScore'
+import { RISK_LEVEL_LABEL_FA, isActiveRisk } from './riskScore'
 import type { RiskState } from './riskState'
 import type { RmRisk, RmRiskAction } from '../types'
 
@@ -25,7 +25,7 @@ export interface AskResult extends QueryAnswer { source: 'ai' | 'rules'; answer?
 /** Only what the user already sees is sent (codes, titles, levels, flags — no names, no descriptions), capped at 150 risks. */
 export async function askRisks(question: string, ctx: QueryCtx): Promise<AskResult> {
   const local = answerRiskQuestion(question, ctx)
-  const visible = ctx.risks.filter((r) => r.status !== 'closed').slice(0, 150)
+  const visible = ctx.risks.filter((r) => isActiveRisk(r)).slice(0, 150)
   const payload = { question, risks: visible.map((r) => { const s = ctx.states.get(r.id)!; return { code: r.code, title: r.title, category: r.category, level: RISK_LEVEL_LABEL_FA[s.level], score: s.current, status: r.status, flags: s.attention } }) }
   const ai = await call<{ answer: string; codes: string[]; confidence: number; limitations: string[] }>('risk_ask', payload)
   if (ai && ai.answer) {

@@ -4,6 +4,7 @@
  * Period-dated records (issues opened/closed, stoppages, changes, decisions and actions due) are filtered to the period;
  * state figures (progress, SPI, open risks) are "as of" the latest record and labelled so.
  */
+import { isActiveRisk } from '../../risk/lib/riskScore'
 import { jd, BASIS_FA, DISCIPLINE_FA, DOMAIN_FA, WARNING_KIND_FA, compareProjects, deviations, earlyWarnings, rootCauses, suggestions, summarise, type DisciplineKey, type ProjectFacts, type Severity } from './analyticsCore'
 
 export type Audience = 'project' | 'program' | 'ceo'
@@ -156,7 +157,7 @@ export function composeReport(cfg: ComposerConfig, all: ProjectFacts[], today: s
         break
       }
       case 'risk': {
-        const rs = list.flatMap((f) => (f.input.risks ?? []).filter((r) => r.status !== 'closed' && (r.level === 'critical' || r.level === 'high')).map((r) => ({ f, r }))).sort((a, b) => b.r.score - a.r.score)
+        const rs = list.flatMap((f) => (f.input.risks ?? []).filter((r) => isActiveRisk(r) && (r.level === 'critical' || r.level === 'high')).map((r) => ({ f, r }))).sort((a, b) => b.r.score - a.r.score)
         const none = list.filter((f) => !f.input.risks?.length).length
         if (!rs.length) { empty = `ریسک بحرانی یا بالای فعالی ثبت نشده است${none ? ` (${fa(none)} پروژه هیچ ریسکی ثبت نکرده‌اند)` : ''}.`; break }
         blocks.push({ key: 'r', title: 'ریسک‌های بحرانی و بالا', kind: 'table', note: [more(rs.length), none ? `${fa(none)} پروژه ریسکی ثبت نکرده‌اند — به معنای ریسک کم نیست.` : ''].filter(Boolean).join(' ') || undefined, head: [...(multi ? ['پروژه'] : []), 'ریسک', 'امتیاز', 'سطح', 'مالک'], rows: take(rs).map(({ f, r }) => [...(multi ? [f.name] : []), r.title, fa(r.score), r.level === 'critical' ? 'بحرانی' : 'بالا', r.owner ?? '—']), tones: take(rs).map(({ r }) => (r.level === 'critical' ? 'bad' : 'warn') as Tone) })

@@ -10,7 +10,7 @@ import {
   type RmRiskStatus,
   type RmTrend,
 } from '../types'
-import { currentState, isActionOverdue, isEscalationRequired, latestAssessment, riskLevel, todayIso, type RiskLevel } from './riskScore'
+import { currentState, isActionOverdue, isEscalationRequired, isActiveRisk, latestAssessment, levelFor, todayIso, type RiskLevel } from './riskScore'
 
 export interface ExposureKpi {
   initial: number
@@ -60,7 +60,7 @@ export function computeExposureTimeline(risks: RmRisk[], assessments: RmRiskAsse
       const score = scoreAsOf(r, riskAssessments, date)
       if (score === null) continue
       totalExposure += score
-      if (riskLevel(score) === 'critical') criticalCount++
+      if (levelFor(r, score) === 'critical') criticalCount++
     }
     return { date, totalExposure, criticalCount }
   })
@@ -76,9 +76,9 @@ export function computeStatusCounts(risks: RmRisk[]): Record<RmRiskStatus, numbe
 export function computeLevelDistribution(risks: RmRisk[], assessments: RmRiskAssessment[]): Record<RiskLevel, number> {
   const counts: Record<RiskLevel, number> = { low: 0, medium: 0, high: 0, critical: 0 }
   for (const r of risks) {
-    if (r.status === 'closed') continue
+    if (!isActiveRisk(r)) continue
     const state = currentState(r, assessments.filter((a) => a.riskId === r.id))
-    counts[riskLevel(state.score)]++
+    counts[levelFor(r, state.score)]++
   }
   return counts
 }
@@ -108,7 +108,7 @@ export interface TopRiskRow {
 
 export function computeTopRisks(risks: RmRisk[], assessments: RmRiskAssessment[], actions: RmRiskAction[], limit = 10): TopRiskRow[] {
   return risks
-    .filter((r) => r.status !== 'closed')
+    .filter((r) => isActiveRisk(r))
     .map((risk) => {
       const riskAssessments = assessments.filter((a) => a.riskId === risk.id)
       const riskActions = actions.filter((a) => a.riskId === risk.id)
@@ -117,7 +117,7 @@ export function computeTopRisks(risks: RmRisk[], assessments: RmRiskAssessment[]
       const nextAction = riskActions
         .filter((a) => a.status !== 'completed' && a.dueDate)
         .sort((a, b) => ((a.dueDate as string) < (b.dueDate as string) ? -1 : 1))[0]
-      return { risk, score: state.score, level: riskLevel(state.score), trend, nextActionDueDate: nextAction?.dueDate ?? null }
+      return { risk, score: state.score, level: levelFor(risk, state.score), trend, nextActionDueDate: nextAction?.dueDate ?? null }
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
@@ -131,7 +131,7 @@ export interface TimeToImpactRisk {
 /** Fast-track project widget: risks whose consequence lands within the next 14 days. */
 export function computeTimeToImpactRisks(risks: RmRisk[], withinDays = 14): TimeToImpactRisk[] {
   return risks
-    .filter((r) => r.status !== 'closed' && r.timeToImpactDays !== null && r.timeToImpactDays <= withinDays)
+    .filter((r) => isActiveRisk(r) && r.timeToImpactDays !== null && r.timeToImpactDays <= withinDays)
     .map((risk) => ({ risk, daysLeft: risk.timeToImpactDays as number }))
     .sort((a, b) => a.daysLeft - b.daysLeft)
 }
@@ -148,13 +148,13 @@ export interface ManagementAttentionRisk {
  */
 export function computeManagementAttentionRisks(risks: RmRisk[], assessments: RmRiskAssessment[], actions: RmRiskAction[], today = todayIso()): ManagementAttentionRisk[] {
   return risks
-    .filter((r) => r.status !== 'closed')
+    .filter((r) => isActiveRisk(r))
     .map((risk) => {
       const riskAssessments = assessments.filter((a) => a.riskId === risk.id)
       const riskActions = actions.filter((a) => a.riskId === risk.id)
       const state = currentState(risk, riskAssessments)
       const reasons: string[] = []
-      if (state.score >= 16) reasons.push('امتیاز بحرانی')
+      if (levelFor(risk, state.score) === 'critical') reasons.push('امتیاز بحرانی')
       if (riskActions.some((a) => isActionOverdue(a, today))) reasons.push('اقدام عقب‌افتاده')
       if (risk.timeToImpactDays !== null && risk.timeToImpactDays <= 14) reasons.push('زمان تا وقوع کمتر از ۱۴ روز')
       return { risk, score: state.score, reasons }
@@ -178,12 +178,12 @@ export interface RiskAttentionRecommendation {
  */
 export function computeCriticalHighAttention(risks: RmRisk[], assessments: RmRiskAssessment[], actions: RmRiskAction[], today = todayIso()): RiskAttentionRecommendation[] {
   return risks
-    .filter((r) => r.status !== 'closed')
+    .filter((r) => isActiveRisk(r))
     .map((risk) => {
       const riskAssessments = assessments.filter((a) => a.riskId === risk.id)
       const riskActions = actions.filter((a) => a.riskId === risk.id)
       const state = currentState(risk, riskAssessments)
-      const level = riskLevel(state.score)
+      const level = levelFor(risk, state.score)
       return { risk, score: state.score, level, riskAssessments, riskActions }
     })
     .filter((x) => x.level === 'critical' || x.level === 'high')
@@ -233,7 +233,7 @@ export interface RiskMaturityBreakdown {
  * (not just labeled) response plan. Not a data field; recomputed live from current risk data.
  */
 export function computeRiskMaturityIndex(risks: RmRisk[], assessments: RmRiskAssessment[], actions: RmRiskAction[]): RiskMaturityBreakdown {
-  const active = risks.filter((r) => r.status !== 'closed')
+  const active = risks.filter((r) => isActiveRisk(r))
   const total = active.length
   if (total === 0) return { reviewCoverage: 0, actionCoverage: 0, onTimeRate: 100, strategyDetailCoverage: 0, overall: 0 }
 
@@ -267,7 +267,7 @@ export interface TimeToImpactBuckets {
 /** Replaces the single "within 14 days" banner with three severity bands: 0-7 / 8-14 / 15-30 days. */
 export function computeTimeToImpactBuckets(risks: RmRisk[]): TimeToImpactBuckets {
   const all = risks
-    .filter((r) => r.status !== 'closed' && r.timeToImpactDays !== null && r.timeToImpactDays <= 30)
+    .filter((r) => isActiveRisk(r) && r.timeToImpactDays !== null && r.timeToImpactDays <= 30)
     .map((risk) => ({ risk, daysLeft: risk.timeToImpactDays as number }))
     .sort((a, b) => a.daysLeft - b.daysLeft)
   return {

@@ -4,7 +4,7 @@ import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import type { MasterProject } from '../../masterdata/types'
 import type { RmRisk, RmRiskAssessment } from '../../risk/types'
 import type { ImIssue } from '../../issues/types'
-import { currentState, riskLevel, riskScore, RISK_LEVEL_COLOR, RISK_LEVEL_LABEL_FA } from '../../risk/lib/riskScore'
+import { currentState, riskLevel, riskScore, RISK_LEVEL_COLOR, RISK_LEVEL_LABEL_FA, isActiveRisk } from '../../risk/lib/riskScore'
 import { formatJalali } from '../../../lib/jalali'
 import { decisionQueue, DECISION_FA, QUEUE_REASON_FA, type PfProjectView } from '../lib/portfolioCore'
 import { achievements, budget, byGroup, earnedScheduleDelay, gapOf, statusOf, STATUS_FA, vacPct, warnings, weightedProgress, whyCritical, type Status } from '../lib/dashboardCore'
@@ -175,7 +175,7 @@ function RiskMatrix({ risks, assessments, names, onOpen }: { risks: RmRisk[]; as
   const grid = useMemo(() => {
     const m = new Map<string, RmRisk[]>()
     for (const r of risks) {
-      if (r.status === 'closed') continue
+      if (!isActiveRisk(r)) continue
       const s = currentState(r, assessments.filter((a) => a.riskId === r.id))
       m.set(`${s.probability}-${s.impact}`, [...(m.get(`${s.probability}-${s.impact}`) ?? []), r])
     }

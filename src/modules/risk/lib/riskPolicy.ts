@@ -65,3 +65,6 @@ export function validatePolicy(p: Pick<RmPolicy, 'appetiteMax' | 'toleranceMax' 
   if (p.staleAssessmentDays < 7 || p.staleAssessmentDays > 730) return 'سن مجاز ارزیابی باید بین ۷ تا ۷۳۰ روز باشد'
   return null
 }
+
+/** each risk with the bounds of its own project's policy (see levelFor) */
+export const withPolicy = <T extends { projectId: string; levelBounds?: RmPolicy['levelBounds'] }>(risks: T[], policies: RmPolicy[]): T[] => risks.map((r) => ({ ...r, levelBounds: effectivePolicy(policies, r.projectId).levelBounds }))

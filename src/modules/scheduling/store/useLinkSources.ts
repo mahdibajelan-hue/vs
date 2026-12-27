@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { isOpenIssueRow } from '../../issues/lib/imModel'
+import { isActiveRisk } from '../../risk/lib/riskScore'
 import { supabase } from '../../../lib/supabaseClient'
 import { useEpcStore } from '../../execution/store/useEpcStore'
 import { useExecutionStore } from '../../execution/store/useExecutionStore'
@@ -9,7 +11,6 @@ import { worksOf, type RawWorks } from '../lib/works'
 import { todayTehran } from '../../../lib/today'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-const OPEN_ISSUE = new Set(['open', 'in_progress', 'pending_approval'])
 
 /** Risks and issues of the project, read with two light queries through the confirmed project mappings (their own project ids differ from the master project id). */
 export function useRiskIssueSources(projectId: string) {
@@ -22,12 +23,12 @@ export function useRiskIssueSources(projectId: string) {
       const rp = rows.filter((r) => r.source_module === 'risk').map((r) => r.source_project_id), ip = rows.filter((r) => r.source_module === 'issues').map((r) => r.source_project_id)
       const [r, i] = await Promise.all([
         rp.length ? supabase.from('rm_risks').select('id, code, title, status').in('project_id', rp).order('created_at') : Promise.resolve({ data: [] as Row[] }),
-        ip.length ? supabase.from('im_issues').select('id, title, status').in('project_id', ip).order('created_at') : Promise.resolve({ data: [] as Row[] }),
+        ip.length ? supabase.from('im_issues').select('id, title, status, stage').in('project_id', ip).order('created_at') : Promise.resolve({ data: [] as Row[] }),
       ])
       if (!live) return
       setState({
-        risks: ((r.data ?? []) as unknown as Row[]).map((x): RiskInfo => ({ id: x.id, code: x.code ?? '', title: x.title ?? '', open: x.status !== 'closed' })),
-        issues: ((i.data ?? []) as unknown as Row[]).map((x): IssueInfo => ({ id: x.id, title: x.title ?? '', open: OPEN_ISSUE.has(x.status) })),
+        risks: ((r.data ?? []) as unknown as Row[]).map((x): RiskInfo => ({ id: x.id, code: x.code ?? '', title: x.title ?? '', open: isActiveRisk(x as { status: string }) })),
+        issues: ((i.data ?? []) as unknown as Row[]).map((x): IssueInfo => ({ id: x.id, title: x.title ?? '', open: isOpenIssueRow(x as { status: string; stage?: string }) })),
         loaded: true,
       })
     })()

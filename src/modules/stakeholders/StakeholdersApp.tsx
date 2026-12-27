@@ -23,12 +23,9 @@ import { NavScroller } from '../../components/common/NavScroller'
 import './stakeholders.css'
 import { pressable } from '../../lib/pressable'
 import { faRaw as fa } from '../../lib/faNum'
+import { todayTehran as todayIso } from '../../lib/today'
 
 const jd = (d: string | null | undefined) => (d ? formatJalali(d.slice(0, 10)) : '—')
-const todayIso = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 type Tab = 'dash' | 'register' | 'grid' | 'engagement' | 'log' | 'concerns'
 type Dialog = { kind: 'stakeholder'; id?: string } | { kind: 'log'; stakeholderId?: string } | { kind: 'concern'; stakeholderId?: string; id?: string } | null
 

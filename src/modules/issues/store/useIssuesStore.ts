@@ -5,6 +5,7 @@ import { useSystemStore } from '../../../store/useSystemStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import type { ImIssue, ImIssuePriority, ImIssueStatus, ImProject } from '../types'
 import { imIssueFromRow, imIssueToRow, imProjectFromRow, type ImIssueRow, type ImProjectRow } from '../lib/issueData'
+import { allPages } from '../../../lib/pages'
 import { todayIso } from '../lib/issueRing'
 
 function reportError(action: string, error: { message: string } | null): boolean {
@@ -49,6 +50,9 @@ export interface NewIssueV2 {
   acceptanceCriteria?: string; impacts?: { timeDays?: number; cost?: number; quality?: number; safety?: number; contract?: number; objectives?: string }; identifiedAt?: string | null
 }
 
+/** every row, not only the first thousand, in the shape of one answer */
+const paged = (q: Parameters<typeof allPages>[0]) => allPages(q).then((data) => ({ data, error: null as { message: string } | null }), (error: { message: string }) => ({ data: [] as Record<string, unknown>[], error }))
+
 export const useIssuesStore = create<IssuesState>()((set, get) => ({
   projects: [],
   issues: [],
@@ -63,8 +67,8 @@ export const useIssuesStore = create<IssuesState>()((set, get) => ({
     if (!get().projects.length) set({ loading: true })
     // Projects and issues are read in parallel (row-level security already limits both to what the user may see).
     const read = () => Promise.all([
-      supabase.from('im_projects').select('*').order('created_at', { ascending: false }),
-      scope === 'all' ? supabase.from('im_issues').select('*').order('created_at', { ascending: false }) : supabase.from('im_issues').select('*').eq('project_id', scope).order('created_at', { ascending: false }),
+      paged((x, y) => supabase.from('im_projects').select('*').order('created_at', { ascending: false }).order('id').range(x, y)),
+      paged((x, y) => { const q = supabase.from('im_issues').select('*'); return (scope === 'all' ? q : q.eq('project_id', scope)).order('created_at', { ascending: false }).order('id').range(x, y) }),
     ])
     // Projects are owned by Master Data: platform admins keep the issue projects in step with it (names, new projects).
     // The sync runs alongside the reads; only if it actually changed something are the projects read again.
@@ -73,10 +77,10 @@ export const useIssuesStore = create<IssuesState>()((set, get) => ({
     const changed = synced?.data as { created?: number; renamed?: number } | null | undefined
     if (changed && ((changed.created ?? 0) > 0 || (changed.renamed ?? 0) > 0)) [p, i] = await read()
     if (reportError('بارگذاری پروژه‌ها', p.error)) { set({ loading: false }); return }
-    const projects = ((p.data ?? []) as ImProjectRow[]).map(imProjectFromRow)
+    const projects = ((p.data ?? []) as unknown as ImProjectRow[]).map(imProjectFromRow)
     if (reportError('بارگذاری مشکلات', i.error)) { set({ projects, loading: false }); return }
     const known = new Set(projects.map((x) => x.id))
-    set({ projects, issues: ((i.data ?? []) as ImIssueRow[]).filter((r) => known.has(r.project_id)).map(imIssueFromRow), loading: false, loadedScope: scope })
+    set({ projects, issues: ((i.data ?? []) as unknown as ImIssueRow[]).filter((r) => known.has(r.project_id)).map(imIssueFromRow), loading: false, loadedScope: scope })
   },
 
   createIssue: async (projectId, data) => {

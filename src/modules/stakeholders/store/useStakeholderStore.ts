@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { supabase } from '../../../lib/supabaseClient'
 import type { Concern, EngagementLog, Stakeholder } from '../types'
 import { todayTehran } from '../../../lib/today'
+import { allPages } from '../../../lib/pages'
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -69,16 +70,13 @@ export const useStakeholderStore = create<State>()((set, get) => {
     projectId: null, loading: false, error: null, stakeholders: [], logs: [], concerns: [],
 
     load: async (projectId) => {
-      set({ loading: get().projectId !== projectId, projectId })
-      const [a, b, c] = await Promise.all([
-        supabase.from('sh_stakeholders').select('*').eq('master_project_id', projectId).order('code'),
-        supabase.from('sh_engagements').select('*').eq('master_project_id', projectId).order('happened_on', { ascending: false }).limit(2000),
-        supabase.from('sh_concerns').select('*').eq('master_project_id', projectId).order('raised_on', { ascending: false }).limit(2000),
-      ])
-      if (get().projectId !== projectId) return
-      const err = a.error ?? b.error ?? c.error
-      if (err) { set({ loading: false, error: err.message }); return }
-      set({ loading: false, error: null, stakeholders: (a.data ?? []).map(shOf), logs: (b.data ?? []).map(logOf), concerns: (c.data ?? []).map(concernOf) })
+      // another project's people are never left on the screen while — or if — this one cannot be read
+      set(get().projectId === projectId ? { loading: get().loading } : { loading: true, projectId, stakeholders: [], logs: [], concerns: [] })
+      const all = (table: string, order: string, ascending: boolean) => allPages<Row>((x, y) => supabase.from(table).select('*').eq('master_project_id', projectId).order(order, { ascending }).order('id').range(x, y))
+      try {
+        const [a, b, c] = await Promise.all([all('sh_stakeholders', 'code', true), all('sh_engagements', 'happened_on', false), all('sh_concerns', 'raised_on', false)])
+        if (get().projectId === projectId) set({ loading: false, error: null, stakeholders: a.map(shOf), logs: b.map(logOf), concerns: c.map(concernOf) })
+      } catch (e) { if (get().projectId === projectId) set({ loading: false, error: (e as { message?: string }).message ?? 'خطا در خواندن' }) }
     },
 
     saveStakeholder: async (p, by, id) => {

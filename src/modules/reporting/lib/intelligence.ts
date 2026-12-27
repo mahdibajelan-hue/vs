@@ -1,6 +1,6 @@
 import { computeProjectKpis, computeSCurve } from '../../../lib/progress'
 import { computeExposureKpi, computeManagementAttentionRisks, computeTopRisks } from '../../risk/lib/riskAnalytics'
-import { isActionOverdue, riskLevel, todayIso as riskTodayIso } from '../../risk/lib/riskScore'
+import { isActionOverdue, levelFor, todayIso as riskTodayIso, isActiveRisk } from '../../risk/lib/riskScore'
 import { computeIssueMetrics } from '../../issues/lib/issueAnalytics'
 import { isIssueOverdue } from '../../issues/lib/issueRing'
 import type { SemanticTone } from '../types'
@@ -110,7 +110,7 @@ export function computeEarlyWarnings(bundle: ProjectIntelligenceBundle, today = 
 
   if (bundle.risk) {
     const attention = computeManagementAttentionRisks(bundle.risk.risks, bundle.risk.assessments, bundle.risk.actions, riskTodayIso())
-    const critical = attention.filter((a) => riskLevel(a.score) === 'critical')
+    const critical = attention.filter((a) => levelFor(a.risk, a.score) === 'critical')
     if (critical.length > 0) {
       warnings.push({
         id: 'wr-critical-risks',
@@ -261,7 +261,7 @@ export function computeExecutiveInsight(bundle: ProjectIntelligenceBundle, metri
 
   if (bundle.risk) {
     const exposure = computeExposureKpi(bundle.risk.risks, bundle.risk.assessments)
-    const openCount = bundle.risk.risks.filter((r) => r.status !== 'closed').length
+    const openCount = bundle.risk.risks.filter((r) => isActiveRisk(r)).length
     statements.push({
       id: 'insight-risk',
       text:

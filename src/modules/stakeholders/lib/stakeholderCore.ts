@@ -45,7 +45,8 @@ export interface StakeholderView {
 
 export function viewOf(s: Stakeholder, logs: EngagementLog[], concerns: Concern[], today: string): StakeholderView {
   const mine = logs.filter((l) => l.stakeholderId === s.id).sort((a, b) => b.happenedOn.localeCompare(a.happenedOn))
-  const last = mine[0] ?? null
+  // a meeting entered for a coming day has not brought the stakeholder closer yet
+  const last = mine.find((l) => l.happenedOn.slice(0, 10) <= today) ?? null
   const cs = concerns.filter((c) => c.stakeholderId === s.id && isOpenConcern(c))
   const sinceContact = last ? days(last.happenedOn, today) : null
   const contactDue = s.frequencyDays != null && (sinceContact == null || sinceContact > s.frequencyDays)

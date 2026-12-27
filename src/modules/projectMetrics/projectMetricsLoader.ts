@@ -8,7 +8,7 @@ import { useFinanceControlStore } from '../finance/store/useFinanceControlStore'
 import { currentContractValue } from '../finance/lib/financeCalc'
 import { FIN_CONTRACT_ROLE_LABEL_FA } from '../finance/types'
 import { fetchProjectIntelligence } from '../reporting/lib/dataAdapter'
-import { currentState, riskLevel } from '../risk/lib/riskScore'
+import { currentState, isActiveRisk, levelFor } from '../risk/lib/riskScore'
 import type { RmRiskAssessment } from '../risk/types'
 import { loadLifecycleInputs } from './lifecycleInputs'
 import { projectMetrics, type ProjectMetrics, type Slice } from './projectMetricsCore'
@@ -17,7 +17,6 @@ import { analyseProject, type ExternalCounts } from '../lifecycle/lib/useProject
 import type { DerivedHealth, OverallHealth } from '../lifecycle/lib/health'
 import { todayTehran } from '../../lib/today'
 
-const ACTIVE_RISK = new Set(['open', 'monitoring', 'escalated'])
 const LEVELS: [string, string][] = [['critical', 'بحرانی'], ['high', 'بالا'], ['medium', 'متوسط'], ['low', 'کم']]
 
 // one in-flight load per scope: inside a project only that project; a portfolio page reads every project at once
@@ -37,23 +36,24 @@ function ensureFinance(projectId?: string): Promise<void> {
 }
 
 const OPEN_ISSUE = new Set(['open', 'in_progress', 'pending_approval'])
-interface RiskPicture { slices: Slice[]; openCriticalRisks: number; openCriticalIssues: number }
+interface RiskPicture { slices: Slice[]; openCriticalRisks: number; /** critical ones with no response: neither accepted nor with an action */ bare: number; openCriticalIssues: number; /** could not be read: not the same as «none» */ failed?: boolean }
 /** Active risks by level and the critical counts the health engine needs — the same scoring (current state → level)
  * and the same open-issue rule the radar and the risk / issue modules use. */
 async function riskPicture(masterProjectId: string): Promise<RiskPicture> {
   try {
     const b = await fetchProjectIntelligence(masterProjectId)
-    const risks = (b.risk?.risks ?? []).filter((r) => ACTIVE_RISK.has(r.status))
+    const risks = (b.risk?.risks ?? []).filter(isActiveRisk)
     const by = new Map<string, RmRiskAssessment[]>()
     for (const a of b.risk?.assessments ?? []) by.set(a.riskId, [...(by.get(a.riskId) ?? []), a])
-    const count = new Map<string, number>()
-    for (const r of risks) { const l = riskLevel(currentState(r, by.get(r.id) ?? []).score); count.set(l, (count.get(l) ?? 0) + 1) }
+    const count = new Map<string, number>(), planned = new Set((b.risk?.actions ?? []).filter((a) => a.status !== 'cancelled').map((a) => a.riskId))
+    let bare = 0
+    for (const r of risks) { const l = levelFor(r, currentState(r, by.get(r.id) ?? []).score); count.set(l, (count.get(l) ?? 0) + 1); if (l === 'critical' && r.responseStrategy !== 'accept' && !planned.has(r.id)) bare++ }
     return {
       slices: LEVELS.map(([key, label]) => ({ key, label, value: count.get(key) ?? 0 })),
-      openCriticalRisks: count.get('critical') ?? 0,
+      openCriticalRisks: count.get('critical') ?? 0, bare,
       openCriticalIssues: (b.issues?.issues ?? []).filter((i) => OPEN_ISSUE.has(i.status) && i.priority === 'critical').length,
     }
-  } catch { return { slices: [], openCriticalRisks: 0, openCriticalIssues: 0 } }
+  } catch (e) { console.error('risk picture', e); return { slices: [], openCriticalRisks: 0, bare: 0, openCriticalIssues: 0, failed: true } }
 }
 
 export interface ProjectHealth extends OverallHealth { dims: DerivedHealth[]; /** why a gate is blocked (a black verdict) */ blockers: string[] }
@@ -105,8 +105,9 @@ export async function loadProjectMetrics(masterProjectId: string): Promise<Proje
   // health: the lifecycle health engine, with engineering / procurement / construction / schedule / cost scored from the
   // modules' own performance indexes above — the radar shows exactly this
   let health: ProjectHealth | null = null
-  if (bundle) {
-    const a = analyseProject(bundle, { openCriticalRisks: risk.openCriticalRisks, criticalRisksWithoutMitigation: risk.openCriticalRisks, openCriticalIssues: risk.openCriticalIssues, perf: perfOf(m) })
+  // a verdict without the risks would look healthier than the project is: then none is given
+  if (bundle && !risk.failed) {
+    const a = analyseProject(bundle, { openCriticalRisks: risk.openCriticalRisks, criticalRisksWithoutMitigation: risk.bare, openCriticalIssues: risk.openCriticalIssues, perf: perfOf(m) })
     const blocked = new Set([...a.gateStatuses].filter(([, st]) => st === 'blocked').map(([k]) => k))
     const blockers = a.readiness.filter((r) => blocked.has(r.stageKey)).flatMap((r) => r.blockers.filter((b) => b.kind === 'critical_issue' || b.kind === 'milestone_not_achieved').map((b) => `${r.stageKey}: ${b.label}`))
     health = { ...a.overall, dims: a.health, blockers }

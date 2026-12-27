@@ -6,6 +6,7 @@
  * The language model is not in this path. It can only re-phrase a finished answer on request (rp-narrate, with the
  * number and reference guard), so no figure in a reply can come from the model.
  */
+import { isActiveRisk } from '../../risk/lib/riskScore'
 import { DOMAIN_FA, DISCIPLINE_FA, BASIS_FA, jd, deviations, earlyWarnings, rootCauses, suggestions, compareProjects, type Domain, type ProjectFacts } from './analyticsCore'
 
 export type Intent = 'top_schedule' | 'top_cost' | 'causes' | 'issues_impact' | 'brief' | 'decisions' | 'suggest' | 'risks' | 'warnings' | 'changes' | 'discipline' | 'compare' | 'status' | 'unknown'
@@ -224,7 +225,7 @@ export function answer(question: string, all: ProjectFacts[], ctx: AssistantCont
       break
     }
     case 'risks': {
-      const rs = list.flatMap((f) => (f.input.risks ?? []).filter((r) => r.status !== 'closed' && (r.level === 'critical' || r.level === 'high')).map((r) => ({ f, r }))).sort((a, b) => b.r.score - a.r.score).slice(0, n ?? 8)
+      const rs = list.flatMap((f) => (f.input.risks ?? []).filter((r) => isActiveRisk(r) && (r.level === 'critical' || r.level === 'high')).map((r) => ({ f, r }))).sort((a, b) => b.r.score - a.r.score).slice(0, n ?? 8)
       const none = list.filter((f) => !f.input.risks?.length).length
       if (!rs.length) line('none', 'ریسک بحرانی یا بالای فعالی در این محدوده ثبت نشده است.')
       rs.forEach((x, i) => line(`r-${x.r.id}`, `${fa(i + 1)}. «${x.r.title}» — ${x.f.name} · امتیاز ${fa(x.r.score)} (${x.r.level === 'critical' ? 'بحرانی' : 'بالا'})`, [`ثبت ریسک${x.r.owner ? ` · مالک: ${x.r.owner}` : ''}`]))

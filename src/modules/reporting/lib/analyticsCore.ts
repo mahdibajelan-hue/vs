@@ -13,6 +13,7 @@
  *  - suggestions are proposals: they name the record they act on, and nothing is written until a person registers it
  * Pure: the loader gathers the facts; nothing here touches a store or the network.
  */
+import { isActiveRisk } from '../../risk/lib/riskScore'
 import type { Confidence, Direction, EvidenceInput, EvidenceReport, Thresholds } from './evidenceReport'
 import { DEFAULT_THRESHOLDS, RESPONSIBILITY_FA, daysBetween } from './evidenceReport'
 import { formatJalali } from '../../../lib/jalali'
@@ -147,7 +148,7 @@ export function deviations(f: ProjectFacts): Deviation[] {
 
   // risk
   if (f.input.risks) {
-    const open = f.input.risks.filter((r) => r.status !== 'closed')
+    const open = f.input.risks.filter((r) => isActiveRisk(r))
     const crit = open.filter((r) => r.level === 'critical').length, high = open.filter((r) => r.level === 'high').length
     row({ key: 'risk', domain: 'risk', metric: DEFINITIONS.criticalRisks.label, actual: `${fa(crit)} بحرانی · ${fa(high)} بالا`, reference: `${fa(open.length)} ریسک فعال`, variance: crit + high, unit: 'ریسک', severity: crit ? 'material' : high ? 'watch' : 'ok', trend: trend('t-risk'), source: DEFINITIONS.criticalRisks.source, asOf: null, definition: DEFINITIONS.criticalRisks.formula, note: '' })
   } else none('risk', 'risk', DEFINITIONS.criticalRisks.label, 'criticalRisks', 'ریسکی ثبت نشده — به معنای ریسک کم نیست')
@@ -276,7 +277,7 @@ export function rootCauses(f: ProjectFacts): CauseCandidate[] {
   if (days > 0 && behind) add({ key: 'changes:days', effect: 'جابه‌جایی تاریخ پایان', effectDomain: 'contract', text: `تغییرات تصویب‌شده ${fa(days)} روز اثر زمانی ثبت کرده‌اند`, basis: 'direct', confidence: 'medium', evidence: (f.changes ?? []).filter((c) => (c.approvedDays ?? 0) > 0).slice(0, 4).map((c) => `${c.number || 'تغییر'}: ${c.title} — ${fa(c.approvedDays ?? 0)} روز`), check: 'آیا برنامهٔ مبنا پس از تصویب تغییر بازنگری شده است؟ اگر نه، بخشی از فاصله ناشی از مبنای قدیمی است' })
 
   // risks whose assessed score rose — a hypothesis until the risk is linked to the deviation
-  for (const r of (f.input.risks ?? []).filter((x) => x.status !== 'closed' && (x.level === 'critical' || x.level === 'high'))) {
+  for (const r of (f.input.risks ?? []).filter((x) => isActiveRisk(x) && (x.level === 'critical' || x.level === 'high'))) {
     const a = [...r.assessments].sort((x, y) => x.date.localeCompare(y.date))
     if (a.length >= 2 && a[a.length - 1].score > a[a.length - 2].score && behind) {
       add({ key: `risk:${r.id}`, effect: 'عقب‌ماندگی پروژه', effectDomain: 'risk', text: `ریسک «${r.title}» در آخرین ارزیابی بالا رفته است (${fa(a[a.length - 2].score)} ← ${fa(a[a.length - 1].score)})`, basis: 'hypothesis', confidence: 'low', evidence: [`ثبت ریسک — ارزیابی ${jd(a[a.length - 1].date)}`], check: 'آیا این ریسک رخ داده و به مسئله تبدیل شده است؟' })
@@ -422,7 +423,7 @@ export function compareProjects(list: ProjectFacts[]): { rows: CompareRow[]; pat
     return {
       projectId: f.id, project: f.name, group: peerGroup(f),
       gap: m ? m.lifecycle.actual - m.lifecycle.planned : null, spi: m?.evm?.spi ?? null, cpi: m?.evm?.cpi ? m.evm.cpi : null, disc,
-      criticalRisks: f.input.risks ? f.input.risks.filter((r) => r.status !== 'closed' && (r.level === 'critical' || r.level === 'high')).length : null,
+      criticalRisks: f.input.risks ? f.input.risks.filter((r) => isActiveRisk(r) && (r.level === 'critical' || r.level === 'high')).length : null,
       overdueIssues: f.issues ? f.issues.filter((i) => isOpenIssue(i.status) && (i.priority === 'critical' || i.priority === 'high') && i.due && i.due.slice(0, 10) < today).length : null,
       stoppageHours: f.input.periodDelays ? f.input.periodDelays.items.reduce((n, i) => n + i.hours, 0) : null,
       material: dv.filter((d) => d.severity === 'material').length, confidence: f.report.confidence,

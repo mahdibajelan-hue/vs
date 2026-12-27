@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '../../../lib/supabaseClient'
+import { allPages } from '../../../lib/pages'
 import { friendlyErrorMessage } from '../../../lib/friendlyError'
 import { useSystemStore } from '../../../store/useSystemStore'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -99,10 +100,11 @@ export const useIssueWorkStore = create<WorkState>()((set, get) => ({
     // Not filtered by issue id: row-level security returns only the tasks/extensions of issues the user can see, so this
     // can start together with the issue list instead of waiting for it (and needs no long IN() lists).
     // Inside a project, only that project's tasks and extensions (through their issue).
-    const read = (table: string) => (scope === 'all' ? supabase.from(table).select('*') : supabase.from(table).select(`*, __p:im_issues!${table}_issue_id_fkey!inner(project_id)`).eq('__p.project_id', scope))
-    const [t, e] = await Promise.all([read('im_issue_tasks'), read('im_extensions')])
-    if (t.error) fail('بارگذاری اقدامات', t.error)
-    set({ tasks: ((t.data ?? []) as ImTaskRow[]).map(imTaskFromRow), extensions: ((e.data ?? []) as ImExtensionRow[]).map(imExtensionFromRow), loadingAll: false, loadedScope: scope })
+    const read = <R,>(table: string) => allPages<R>((x, y) => (scope === 'all' ? supabase.from(table).select('*') : supabase.from(table).select(`*, __p:im_issues!${table}_issue_id_fkey!inner(project_id)`).eq('__p.project_id', scope)).order('id').range(x, y))
+    try {
+      const [t, e] = await Promise.all([read<ImTaskRow>('im_issue_tasks'), read<ImExtensionRow>('im_extensions')])
+      set({ tasks: t.map(imTaskFromRow), extensions: e.map(imExtensionFromRow), loadingAll: false, loadedScope: scope })
+    } catch (err) { fail('بارگذاری اقدامات', err as { message: string }); set({ loadingAll: false }) }
   },
 
   fetchIssueDetail: async (issueId) => {

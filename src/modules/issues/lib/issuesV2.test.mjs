@@ -356,4 +356,9 @@ import * as cal from './imCalendar.ts'
   assert.equal(cl.length, 2); assert.equal(cl[0].issueId, 'B1'); assert.deepEqual(cl[0].items.map((x) => x.kind), ['issue', 'task', 'task', 'task'])
   assert.equal(cl[0].items[3].done, true, 'finished actions last inside the issue')
 }
+
+// ── an issue sent back for correction is still open everywhere; the stage decides, the old status only when there is none
+assert.equal(m.isOpenIssueRow({ status: 'rejected', stage: 'returned' }), true)
+assert.equal(m.isOpenIssueRow({ status: 'open', stage: 'closed' }), false)
+assert.equal(m.isOpenIssueRow({ status: 'rejected', stage: null }), false)
 console.log('people scorecard + clusters ok')

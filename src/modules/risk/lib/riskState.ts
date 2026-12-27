@@ -1,8 +1,8 @@
 import type { RmControl, RmKri, RmPolicy, RmRisk, RmRiskAction, RmRiskAssessment } from '../types'
 import { DEFAULT_POLICY, levelOf, zoneOf, type RiskZone } from './riskPolicy'
-import { type RiskLevel, latestAssessment, todayIso } from './riskScore'
+import { type RiskLevel, isActiveRisk, latestAssessment, todayIso } from './riskScore'
 
-export const isActiveRisk = (r: Pick<RmRisk, 'status'>) => r.status !== 'closed'
+export { isActiveRisk }
 export const isOpenAction = (a: Pick<RmRiskAction, 'status'>) => a.status !== 'completed' && a.status !== 'cancelled'
 
 export function dayDiff(a: string, b: string): number {
