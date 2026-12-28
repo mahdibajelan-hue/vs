@@ -24,7 +24,7 @@ export function MeetingsPage({ onOpen, onNew, onRequest, focusDay }: { onOpen: (
   useEffect(() => { if (focusDay) { setAnchor(at(focusDay, 9 * 60)); setView((v) => (v === 'list' || v === 'month' ? 'day' : v)) } }, [focusDay])
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<string>('active')
-  const settings = st.settings!
+  const settings = st.settings!, wide = useWide()
 
   const visible = useMemo(() => {
     const s = q.trim()
@@ -98,7 +98,7 @@ export function MeetingsPage({ onOpen, onNew, onRequest, focusDay }: { onOpen: (
         : <TimeGrid days={days} meetings={st.meetings} clash={clashIds} onOpen={onOpen} onNew={onNew} onRequest={onRequest} />}
       </div>
       {view !== 'list' && view !== 'month' && (settings.day_blocks ?? []).length > 0 && (
-        <p className="ofc-legend is-plan"><b>برنامهٔ پایهٔ روز:</b>{[...new Map((settings.day_blocks ?? []).map((b) => [b.kind, b])).values()].map((b) => <span key={b.kind}><i style={{ background: BLOCK_KIND[b.kind]?.c ?? '#94a3b8' }} />{BLOCK_KIND[b.kind]?.fa ?? b.label}</span>)}<span className="ofc-legend-note">نوارهای کم‌رنگ تقویم؛ روی هر نوار هم می‌شود جلسه گذاشت</span></p>
+        <p className="ofc-legend is-plan"><b>برنامهٔ پایهٔ روز:</b>{[...new Map((settings.day_blocks ?? []).map((b) => [b.kind, b])).values()].map((b) => <span key={b.kind}><i style={{ background: BLOCK_KIND[b.kind]?.c ?? '#94a3b8' }} />{BLOCK_KIND[b.kind]?.fa ?? b.label}</span>)}<span className="ofc-legend-note">{!wide ? 'نوارهای کم‌رنگ تقویم؛ روی هر نوار هم می‌شود جلسه گذاشت' : view === 'day' ? 'نیمهٔ اول ستون؛ برای جلسهٔ تازه روی هر ساعت بزنید' : 'یک بار در ستون روز اول آمده و برای همهٔ روزهای کاری یکی است'}</span></p>
       )}
       <p className="ofc-legend">{Object.entries(MEETING_KIND).map(([k, v]) => <span key={k}><i style={{ background: kindColor(k) }} />{v}</span>)}<span><i className="is-pending" />منتظر تأیید</span><span><i className="is-done" />برگزار شد</span><span><i className="is-clash" />تداخل</span><span><Plane size={12} aria-hidden /> مأموریت</span></p>
     </section>
@@ -128,11 +128,24 @@ function lanes(list: OfcMeeting[]): Map<string, { lane: number; of: number }> {
 /** the meeting class a band of the base plan stands for, so a meeting made by clicking inside the band starts with it */
 const BAND_CLASS: Record<string, string> = { internal: 'staff', external: 'contractor', projects: 'project_review' }
 
+/** the computer's screen: there the base plan has a place of its own; a phone keeps it as faint bands behind the meetings */
+function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches)
+  useEffect(() => { const q = window.matchMedia(WIDE), f = () => setWide(q.matches); q.addEventListener('change', f); return () => q.removeEventListener('change', f) }, [])
+  return wide
+}
+const WIDE = '(min-width: 1024px)'
+
+/** Hours down, days across. On a computer the first day shown is halved: the base plan in one half, its meetings in the other. The plan is the same for
+ * every working day, so in the week it is written once and the other days belong to their meetings alone. */
 function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: string[]; meetings: OfcMeeting[]; clash: Set<string>; onOpen: (id: string) => void; onNew: NewMeeting; onRequest?: (id: string) => void }) {
   const st = useOfficeStore()
   const s = st.settings!
   const today = dayKey(Date.now())
   const blocks = s.day_blocks ?? []
+  const split = useWide() && blocks.length > 0
+  // in the week the plan stands at the first day whatever that day is, for it speaks of all; a single day that is off or a mission has none
+  const planHalf = (d: string) => split && d === days[0] && (days.length > 1 || (s.work_days.includes(new Date(at(d, 0)).getDay()) && !missionOn(st.missions, d)))
   const coverage = useReviewCoverage()
   // who is waiting for which band: open meeting requests by requester group, and projects still owed a review this month
   const waiting = useMemo(() => {
@@ -147,10 +160,10 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
   }, [st.requests, coverage.rows])
   // the waiting names sit on the next occurrence of their band only, not on every day of the week
   const nextBand = useMemo(() => {
-    const out: Record<string, string> = {}, now = Date.now()
+    const out: Record<string, { day: string; from: string }> = {}, now = Date.now()
     for (const d of days) {
       if (!s.work_days.includes(new Date(at(d, 0)).getDay()) || missionOn(st.missions, d)) continue
-      for (const b of blocks) if (!out[b.kind] && at(d, hm(b.to)) > now) out[b.kind] = `${d}|${b.from}`
+      for (const b of blocks) if (!out[b.kind] && at(d, hm(b.to)) > now) out[b.kind] = { day: d, from: b.from }
     }
     return out
   }, [days, blocks, s.work_days, st.missions])
@@ -237,7 +250,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
 
   return (
     <div className="ofc-cal-wrap">
-      <div className={`ofc-cal ${days.length === 1 ? 'is-day' : ''}`} style={{ ['--cols' as string]: days.length }}>
+      <div className={`ofc-cal ${days.length === 1 ? 'is-day' : ''} ${split ? 'is-split' : ''}`} style={{ ['--cols' as string]: days.length }}>
         <div className="ofc-cal-corner" />
         {days.map((d) => {
           const dt = new Date(at(d, 0)), mi = missionOn(st.missions, d), off = !s.work_days.includes(dt.getDay())
@@ -246,6 +259,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
             <div key={d} className={`ofc-cal-head ${d === today ? 'is-today' : ''} ${off ? 'is-off' : ''}`}>
               <b>{WEEK_FA[(dt.getDay() + 1) % 7]}</b><small>{dateFa(d)}</small>
               {mi && <span className="ofc-cal-mission" title={mi.destination ?? ''}><Plane size={11} aria-hidden /> {mi.code}{mi.destination ? ` · ${mi.destination}` : ''}</span>}
+              {planHalf(d) && <span className="ofc-cal-halves"><i>برنامهٔ پایه</i><i>جلسه‌ها</i></span>}
               {allDay.map((m) => <button key={m.id} type="button" className="ofc-cal-allday" style={{ ['--c' as string]: kindColor(m.kind) }} onClick={() => onOpen(m.id)}>{m.confidential && <Lock size={10} aria-hidden />}{m.title}</button>)}
             </div>
           )
@@ -257,7 +271,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
           const lane = lanes(list)
           const ws = hm(s.day_start), we = hm(s.day_end)
           return (
-            <div key={d} data-cal-day={d} className={`ofc-cal-col ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''} ${drag?.day === d ? 'is-drop' : ''}`} style={{ height: hours.length * HOUR_PX }}
+            <div key={d} data-cal-day={d} className={`ofc-cal-col ${off ? 'is-off' : ''} ${mi ? 'is-mission' : ''} ${planHalf(d) ? 'is-halved' : ''} ${drag?.day === d ? 'is-drop' : ''}`} style={{ height: hours.length * HOUR_PX }}
               onClick={(e) => {
                 if (Date.now() < clickBlock.current || (e.target as HTMLElement).closest('.ofc-ev, .ofc-band-who')) return
                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -268,20 +282,20 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
                 onNew(new Date(at(d, min)).toISOString(), cls ? { priority_class: cls as OfcMeeting['priority_class'] } : undefined)
               }}>
               {!off && <div className="ofc-cal-work" style={{ top: ((ws - first) / 60) * HOUR_PX, height: ((we - ws) / 60) * HOUR_PX }} />}
-              {/* the base plan: faint bands with their name; meetings sit on top of them */}
-              {!off && !mi && blocks.map((b) => {
+              {/* the base plan: in its own half of the first day, or (phone) faint bands with their name under the meetings of every day */}
+              {(split ? planHalf(d) : !off && !mi) && blocks.map((b) => {
                 const top = ((hm(b.from) - first) / 60) * HOUR_PX, h = ((hm(b.to) - hm(b.from)) / 60) * HOUR_PX
                 if (h <= 0) return null
-                const k = BLOCK_KIND[b.kind], names = nextBand[b.kind] === `${d}|${b.from}` ? waiting[b.kind] ?? [] : []
+                const k = BLOCK_KIND[b.kind], next = nextBand[b.kind], names = next && next.from === b.from && (split || next.day === d) ? waiting[b.kind] ?? [] : []
                 const roomy = h >= 40, shown = names.slice(0, roomy ? (days.length === 1 ? 8 : 3) : 0)
                 return (
                   <div key={b.from + b.kind} className={`ofc-band is-${b.kind}`} style={{ top, height: h, ['--bc' as string]: k?.c ?? '#94a3b8' }}
-                    title={`${b.label || k?.fa || ''} · ${numFa(b.from)} تا ${numFa(b.to)}${names.length ? `\nدر انتظار نوبت: ${names.map((n) => n.name).join('، ')}` : ''}`}>
+                    title={`${b.label || k?.fa || ''} · ${numFa(b.from)} تا ${numFa(b.to)}${names.length ? `\nدر انتظار نوبت${split ? ` (نوبت بعد: ${dateFa(next!.day)})` : ''}: ${names.map((n) => n.name).join('، ')}` : ''}`}>
                     {h >= 15 && <span className="ofc-band-l"><b>{days.length === 1 ? b.label || k?.fa : k?.fa ?? b.label}</b>{h >= 26 && <small>{numFa(b.from)}–{numFa(b.to)}</small>}</span>}
                     {shown.length > 0 && <span className="ofc-band-who">
                       {shown.map((n) => (
                         <button key={n.id} type="button" title={n.sub}
-                          onClick={(e) => { e.stopPropagation(); if (n.project) onNew(new Date(at(d, hm(b.from))).toISOString(), { project_id: n.id, priority_class: 'project_review', title: `پایش پروژهٔ ${n.name}` }); else onRequest?.(n.id) }}>
+                          onClick={(e) => { e.stopPropagation(); if (n.project) onNew(new Date(at(next!.day, hm(b.from))).toISOString(), { project_id: n.id, priority_class: 'project_review', title: `پایش پروژهٔ ${n.name}` }); else onRequest?.(n.id) }}>
                           {n.name}
                         </button>
                       ))}
@@ -298,7 +312,7 @@ function TimeGrid({ days, meetings, clash, onOpen, onNew, onRequest }: { days: s
                 const L = lane.get(m.id) ?? { lane: 0, of: 1 }
                 return (
                   <button key={m.id} type="button" className={`ofc-ev is-${m.status} ${clash.has(m.id) ? 'is-clash' : ''} ${m.pending_change ? 'is-change' : ''} ${canDrag(m) ? 'is-drag' : ''} ${drag?.id === m.id ? 'is-dragging' : ''}`}
-                    style={{ top, height: h, insetInlineStart: `calc(${(L.lane / L.of) * 100}% + 2px)`, width: `calc(${100 / L.of}% - 4px)`, ['--c' as string]: kindColor(m.kind) }}
+                    style={{ top, height: h, insetInlineStart: `calc(var(--plan) + (100% - var(--plan)) * ${L.lane / L.of} + 2px)`, width: `calc((100% - var(--plan)) / ${L.of} - 4px)`, ['--c' as string]: kindColor(m.kind) }}
                     onPointerDown={(e) => startDrag(m, e)} onContextMenu={(e) => { if (canDrag(m)) e.preventDefault() }}
                     onClick={() => { if (Date.now() >= clickBlock.current) onOpen(m.id) }} title={`${m.title} · ${spanFa(m.starts_at, m.ends_at)}${canDrag(m) ? '\nبرای جابه‌جایی، جلسه را بکشید' : ''}`}>
                     <b>{m.confidential && <Lock size={10} aria-hidden />}{m.series_id && <Repeat size={10} aria-hidden />}{m.title}</b>

@@ -3,6 +3,7 @@ import { AlertTriangle, CalendarClock, Check, CheckCircle2, FileSignature, Gavel
 import { JalaliDateTimeInput } from '../../../components/common/JalaliDateTimeInput'
 import { useOfficeStore, type OfcMeeting } from '../store/useOfficeStore'
 import { blockAdvice, findConflicts, planOverlaps, suggestSlots, type Recurrence } from '../lib/schedule'
+import { DayPlanner } from './DayPlanner'
 import { PlanCheck } from './PlanCheck'
 import { ATTENDANCE_NEED, PRIORITY_CLASS, REVIEW_AGENDA, MEETING_KIND, MEETING_STATUS, REQ_KIND, dateTimeFa, fromLocalInput, numFa, spanFa, timeFa, dateFa, toLocalInput } from '../lib/labels'
 import { Attachment, Chip, Field, HistoryList, Note, Sheet, Toggle } from './ui'
@@ -150,6 +151,7 @@ export function MeetingForm({ meeting, initial, onClose, onMinutes }: { meeting?
   const seriesPending = meeting?.series_id ? st.meetings.filter((m) => m.series_id === meeting.series_id && m.status === 'pending').length : 0
   return (
     <Sheet title={meeting ? meeting.title : 'جلسه یا تعهد تازه'} sub={meeting ? `${meeting.code} · ${MEETING_STATUS[meeting.status].fa}${meeting.series_id ? ' · جلسهٔ تکراری' : ''}` : canConfirm ? 'با «ثبت و تأیید» جلسه تأییدشده است؛ یا آن را برای تأیید به مجری طرح ارجاع دهید' : 'پس از ثبت، منتظر تأیید مجری طرح می‌ماند'} onClose={onClose}
+      aside={!meeting && !f.all_day && st.settings ? <DayPlanner start={startsAt} minutes={Math.max(15, durMin)} cls={f.priority_class || null} inMission={f.free_in_mission} onPick={(iso) => { const s = new Date(iso).getTime(); pick(s, s + Math.max(15, durMin) * 60000) }} /> : undefined}
       footer={!closed && (
         <div className="ofc-foot-row">
           <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void save()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}{meeting ? 'ذخیرهٔ تغییرات' : rec.on ? (canConfirm ? 'ثبت و تأیید جلسات تکراری' : 'ثبت جلسات تکراری') : canConfirm ? 'ثبت و تأیید جلسه' : 'ثبت جلسه'}</button>

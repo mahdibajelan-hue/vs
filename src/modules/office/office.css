@@ -893,3 +893,14 @@ body:has(.ofc-ev-ghost) { cursor: grabbing; }
 .ofc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ofc-dp-with { display: block; }
 .ofc-callout .ofc-inv ul { padding: 0; } .ofc-callout .ofc-inv .ofc-inv-hits { padding: .3rem; }
+
+/* the base plan has its own half in the first day shown (computer); in the week that day is wider, so its meetings keep the width of the other days */
+.ofc-cal { --plan: 0%; }
+.ofc-cal-col.is-halved { --plan: 50%; }
+.ofc-cal.is-split:not(.is-day) { grid-template-columns: var(--hcol) minmax(12rem, 1.9fr) repeat(calc(var(--cols) - 1), minmax(6.8rem, 1fr)); min-width: calc(var(--hcol) + 12rem + (var(--cols) - 1) * 6.8rem); }
+.ofc-cal-col.is-halved::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 50%; width: 1px; background: var(--ofc-line-2, var(--ofc-line)); pointer-events: none; }
+.ofc-cal-col.is-halved > .ofc-band { inset-inline: 0 calc(100% - var(--plan)); border-inline-start: 3px solid var(--bc); }
+.ofc-cal-col.is-halved > .ofc-ev-ghost { inset-inline-start: calc(var(--plan) + 2px); }
+.ofc-cal-halves { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; margin-top: .2rem; } .ofc-cal-halves i { font-style: normal; font-size: 11px; font-weight: 700; text-align: center; color: var(--text-secondary); } .ofc-cal-halves i + i { border-inline-start: 1px solid var(--ofc-line); }
+/* the sheets open inside a frame whose own rule (.im-root label) turns every label into a block, which took the switches apart */
+label.ofc-toggle.ofc-toggle { display: flex; margin: 0; } label.ofc-switch.ofc-switch { display: inline-flex; margin: 0; }

@@ -19,7 +19,7 @@ const shown = (m: OfcMeeting) => (m.confidential ? 'وقت محرمانه' : m.t
  * hour (meetings, missions, the base plan, the free parts), and the time being considered drawn on it. A tap on a free
  * part or on any hour takes that time. A clash is named with who it is with, and that other meeting can be moved from here.
  */
-export function DayPlanner({ start, minutes, onPick, cls, onOpenMeeting }: { /** ISO, or '' while no time is chosen */ start: string; minutes: number; onPick: (iso: string) => void; /** priority class of the request, to weigh it against a clash */ cls?: string | null; onOpenMeeting?: (id: string) => void }) {
+export function DayPlanner({ start, minutes, onPick, cls, onOpenMeeting, inMission = false }: { /** ISO, or '' while no time is chosen */ start: string; minutes: number; onPick: (iso: string) => void; /** priority class of the request, to weigh it against a clash */ cls?: string | null; onOpenMeeting?: (id: string) => void; /** it can be held during a mission (online) */ inMission?: boolean }) {
   const st = useOfficeStore()
   const hours = st.settings!
   const [now] = useState(() => Date.now())
@@ -57,7 +57,7 @@ export function DayPlanner({ start, minutes, onPick, cls, onOpenMeeting }: { /**
     for (const m of timed) { const s = new Date(m.starts_at).getTime(), e = new Date(m.ends_at).getTime(); if (s >= till) close(); let l = ends.findIndex((x) => x <= s); if (l < 0) l = ends.length; ends[l] = e; lane.set(m.id, [l, 1]); group.push(m.id); till = Math.max(till, e) }
     close() }
 
-  const clashes = useMemo(() => (chosen && end ? findConflicts({ starts_at: new Date(chosen).toISOString(), ends_at: new Date(end).toISOString() }, st.meetings, st.missions, hours) : []), [chosen, end, st.meetings, st.missions, hours])
+  const clashes = useMemo(() => (chosen && end ? findConflicts({ starts_at: new Date(chosen).toISOString(), ends_at: new Date(end).toISOString(), free_in_mission: inMission }, st.meetings, st.missions, hours) : []), [chosen, end, st.meetings, st.missions, hours, inMission])
   const hard = clashes.filter((c) => c.kind === 'overlap'), clashIds = new Set(clashes.filter((c) => c.id).map((c) => c.id))
   const near = useMemo(() => {
     if (!chosen || !clashes.length) return []
