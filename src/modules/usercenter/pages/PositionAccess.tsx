@@ -6,7 +6,8 @@ import { roleFa, SIDE, type PositionDef, type RoleModule, type Side } from '../l
 import { ConfirmDialog, Drawer, Popover, useToast } from '../components/ui'
 import { faNum } from '../lib/format'
 import { innerRole, isLevel, LEVEL, LEVELS, moduleLevels, type Level } from '../lib/levels'
-import { RULE_MODULES, useModuleRules } from '../lib/rules'
+import { NOT_YET, RULE_MODULES, useModuleRules } from '../lib/rules'
+import { useTruth } from '../lib/truth'
 import { ModuleRule } from '../components/ModuleRule'
 
 /** the modules in the order people think of them; «دفاتر» (open to all) and «مدیریت کاربران» (admins) are not in the table */
@@ -70,6 +71,7 @@ export function PositionAccess({ positions, roles, reloadPositions }: { position
     if (rest.length) out.push({ title: 'سایر ماژول‌ها', items: rest })
     return out.filter((g) => g.items.length)
   }, [modules])
+  const labels = useMemo(() => Object.fromEntries(modules.map((m) => [m.key, m.label])), [modules])
   const level = (p: string, m: string): Level => cells[`${p}|${m}`] ?? 'none'
   const openCount = (p: string) => modules.filter((m) => level(p, m.key) !== 'none').length
 
@@ -80,6 +82,7 @@ export function PositionAccess({ positions, roles, reloadPositions }: { position
     setBusy(k)
     const { error } = await supabase.from('um_position_access').upsert({ position_key: p.key, module_key: m.key, level: lv, updated_at: new Date().toISOString(), updated_by: me })
     setBusy('')
+    useTruth.setState({ by: {} }) // what was read before this change no longer holds
     if (error) { setCells((c) => ({ ...c, [k]: before ?? 'none' })); notify('ذخیره نشد؛ دسترسی مدیر سیستم لازم است', 'bad') }
   }
 
@@ -174,7 +177,7 @@ export function PositionAccess({ positions, roles, reloadPositions }: { position
               <tr key={`g-${g.title}`} className="uc-pa-group"><th colSpan={flat.length + 1}>{g.title}</th></tr>,
               ...g.items.map((m) => (
                 <tr key={m.key}>
-                  <th className="uc-pa-mod">{m.label}{RULE_MODULES.includes(m.key) && <ModuleRule module={m.key} label={m.label} base={enforce} />}</th>
+                  <th className="uc-pa-mod">{m.label}{RULE_MODULES.includes(m.key) && <ModuleRule module={m.key} labels={labels} base={enforce} />}{NOT_YET.has(m.key) && <span className="uc-rule is-later" title="در این ماژول بعضی خانه‌های جدول هنوز دقیقاً اجرا نمی‌شود؛ «نقشهٔ دسترسی» وضع واقعی هر نفر را نشان می‌دهد">هنوز کامل نیست</span>}</th>
                   {cols.flatMap((col) => col.items.map((p, i) => {
                     const raw = level(p.key, m.key)
                     const inner = innerRole(m.key)

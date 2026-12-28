@@ -67,7 +67,7 @@ function Pages({ projectId, sub, onGo }: { projectId: string; sub: string; onGo:
   const bdReady = bd.projectId === projectId && bd.stream === stream && bd.loaded && epcLoaded
   // basic design: the stage weights are the ones of the consultant's contract, never those of detailed engineering
   const m = useEpcModel(projectId, stream, stream === 'basic' ? (bdReady && bd.contract?.credits) || DEFAULT_CREDITS : undefined)
-  const can = useExecutionStore((s) => s.can(projectId, 'edit_activities'))
+  const can = useExecutionStore((s) => s.can(projectId, 'eng_edit'))
   if (!bdReady) return <div className="im-skeleton" style={{ height: 240 }} />
   if (stream === 'basic') {
     if ((sub === 'contract' || sub === 'statements') && bd.error) return <Empty>{bd.error}</Empty>

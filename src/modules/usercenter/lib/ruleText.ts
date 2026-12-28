@@ -1,5 +1,5 @@
-/** the abilities as letters (um_module_rule_impact): v see · e enter · w edit other people's · a approve · g manage */
-const FA: Record<string, string> = { v: 'دیدن', e: 'ثبت', w: 'ویرایش مسئلهٔ دیگران', a: 'تأیید', g: 'مدیریت' }
+/** the abilities as letters (um_module_rule_impact): v see · e enter · w edit other people's · r review · a approve · g manage */
+const FA: Record<string, string> = { v: 'دیدن', e: 'ثبت', w: 'ویرایش مسئلهٔ دیگران', r: 'بررسی', a: 'تأیید', g: 'مدیریت' }
 const words = (s: string[]) => s.map((x) => FA[x]).join('، ')
 export interface Change { lose: string; gain: string }
 /** what changes in one project; losing sight of it says only that, and gaining the management says only that */
@@ -11,11 +11,11 @@ export function change(before: string, after: string): Change {
   }
 }
 /** the same change in many projects is one line */
-export function lines<T extends { project: string; before: string; after: string }>(items: T[]): { lose: string; gain: string; projects: string[]; rows: T[] }[] {
-  const m = new Map<string, { lose: string; gain: string; projects: string[]; rows: T[] }>()
+export function lines<T extends { module?: string; project: string; before: string; after: string }>(items: T[]): { module?: string; lose: string; gain: string; projects: string[]; rows: T[] }[] {
+  const m = new Map<string, { module?: string; lose: string; gain: string; projects: string[]; rows: T[] }>()
   for (const i of items) {
-    const c = change(i.before, i.after), k = `${c.lose}|${c.gain}`
-    const e = m.get(k) ?? { ...c, projects: [], rows: [] }
+    const c = change(i.before, i.after), k = `${i.module ?? ''}|${c.lose}|${c.gain}`
+    const e = m.get(k) ?? { module: i.module, ...c, projects: [], rows: [] }
     e.projects.push(i.project); e.rows.push(i); m.set(k, e)
   }
   return [...m.values()]

@@ -22,7 +22,38 @@ export const innerRole = (module: string) => BY_ROLE[module] ?? null
 /** a module that follows the table knows five levels: «ثبت و ارسال» is «ثبت» there and «بررسی» is «تأیید» */
 export const PLAIN_LEVELS: Level[] = ['none', 'view', 'entry', 'approve', 'manage']
 export const plainLevel = (l: Level): Level => (l === 'submit' ? 'entry' : l === 'review' ? 'approve' : l)
+/** the consultant's review and the employer's approval are two different steps here, so the table keeps both */
+const TWO_STEP = new Set(['execution', 'scheduling', 'engineering', 'basicdesign'])
+const TWO_STEP_LEVELS: Level[] = ['none', 'view', 'entry', 'review', 'approve', 'manage']
 const RULED: Record<string, Partial<Record<Level, string>>> = {
+  execution: {
+    view: 'گزارش‌ها، فعالیت‌ها و احجام را می‌بیند؛ چیزی ثبت نمی‌کند',
+    entry: 'گزارش روزانه، فعالیت و نسخهٔ مبنا را ثبت و ارسال می‌کند',
+    review: 'گزارش‌ها را بررسی، تأیید یا برگشت می‌دهد، احجام را اندازه می‌گیرد و تأخیر را ارزیابی می‌کند؛ تصویب نهایی با او نیست',
+    approve: 'علاوه بر بررسی، نسخهٔ مبنا و ردیف‌های خاص را تصویب می‌کند؛ خودش گزارش ثبت نمی‌کند',
+    manage: 'همهٔ کارها، با تنظیمات و افراد ماژول',
+  },
+  scheduling: {
+    view: 'برنامه و گزارش‌های زمان را می‌بیند',
+    entry: 'برنامه، تأخیر و منابع را ثبت می‌کند و نسخه را می‌فرستد',
+    review: 'نسخهٔ ارسال‌شده را تأیید اولیه یا برگشت می‌دهد',
+    approve: 'علاوه بر بررسی، نسخه را تصویب و مبنا می‌کند؛ خودش برنامه ثبت نمی‌کند',
+    manage: 'همهٔ کارها',
+  },
+  engineering: {
+    view: 'مدارک و پیشرفت مهندسی را می‌بیند',
+    entry: 'فهرست مدارک و ترانسمیتال را ثبت می‌کند؛ بهره‌بردار فقط ملاحظه می‌نویسد',
+    review: 'سمت مشاور: مدرک را بررسی می‌کند؛ تأیید نهایی با مدیر پروژهٔ مشاور یا سرناظر است. سمت کارفرما: روی مدرک نظر می‌دهد',
+    approve: 'مثل «بررسی»؛ در طراحی تفصیلی تأیید مدرک با مشاور است و کارفرما نظر می‌دهد',
+    manage: 'همهٔ کارها',
+  },
+  basicdesign: {
+    view: 'مدارک طراحی پایه را می‌بیند',
+    entry: 'مدارک و ترانسمیتال را ثبت می‌کند؛ بهره‌بردار فقط ملاحظه می‌نویسد',
+    review: 'می‌بیند و در نوبت خودش صورت‌وضعیت طراحی را امضا می‌کند؛ مدرک را تأیید نمی‌کند',
+    approve: 'مدارک طراحی پایه را بررسی و تأیید می‌کند',
+    manage: 'همهٔ کارها',
+  },
   risk: {
     view: 'ریسک‌ها، اقدام‌ها و گزارش‌ها را می‌بیند؛ چیزی ثبت نمی‌کند',
     entry: 'ریسک، اقدام، کنترل و شاخص ثبت و ویرایش می‌کند',
@@ -38,10 +69,11 @@ const RULED: Record<string, Partial<Record<Level, string>>> = {
 }
 /** the levels, their words and the note of a module, with or without the rule of the table */
 export function moduleLevels(module: string, ruled: boolean, role: string | null) {
+  const two = TWO_STEP.has(module), plain = (l: Level): Level => (two ? (l === 'submit' ? 'entry' : l) : plainLevel(l))
   return {
-    levels: ruled ? PLAIN_LEVELS : [...LEVELS],
-    shown: (l: Level) => (ruled ? plainLevel(l) : l),
-    does: (l: Level) => (ruled ? { does: RULED[module]?.[plainLevel(l)] ?? LEVEL[plainLevel(l)].does, plain: true } : levelIn(module, l)),
+    levels: ruled ? (two ? TWO_STEP_LEVELS : PLAIN_LEVELS) : [...LEVELS],
+    shown: (l: Level) => (ruled ? plain(l) : l),
+    does: (l: Level) => (ruled ? { does: RULED[module]?.[plain(l)] ?? LEVEL[plain(l)].does, plain: true } : levelIn(module, l)),
     note: ruled ? '' : moduleNote(module, role),
   }
 }

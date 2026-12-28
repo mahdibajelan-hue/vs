@@ -27,3 +27,13 @@ export const ACTIONS: { key: string; label: string }[] = [
 export function roleAllows(roles: ExRole[], action: string, settings?: Pick<ExSettings, 'rolePerms'>): boolean {
   return roles.some((r) => { const list = settings?.rolePerms?.[r] ?? DEFAULT_PERMS[r] ?? []; return list.includes('*') || list.includes(action) })
 }
+
+/** what the level of the table of positions opens in execution (letters: v e r f g), the same classes as ex_allows in usermgmt/021 */
+export function levelAllows(letters: string, action: string): boolean {
+  const has = (l: string) => letters.includes(l)
+  if (['record', 'submit', 'edit_activities', 'edit_baseline', 'notice'].includes(action)) return has('e')
+  if (['review', 'reopen', 'measure', 'assess_delay'].includes(action)) return has('r')
+  if (['manage_gaps', 'raise', 'assistant'].includes(action)) return has('e') || has('r')
+  if (['approve_activity', 'approve_baseline'].includes(action)) return has('f')
+  return has('g')
+}

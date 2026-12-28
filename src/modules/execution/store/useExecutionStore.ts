@@ -8,7 +8,7 @@ import { useSystemStore } from '../../../store/useSystemStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { explainExecutionError } from '../lib/errors'
 import { weightsByValue, type ParsedBook } from '../lib/priceBookImport'
-import { roleAllows } from '../lib/perms'
+import { levelAllows, roleAllows } from '../lib/perms'
 import { addCoverage, covers, EMPTY_COVERAGE, mergeRows, onScopeChange, resolveScope, viaParent, type Coverage, type ScopeRequest } from '../../../lib/projectScope'
 import {
   DEFAULT_EX_SETTINGS, type Activity, type Baseline, type BaselineLine, type DetectedGap, type ExProjectRole, type ExRole, type ExSettings, type FormMap, type Gap, type GapStatus, type PriceBook, type PriceItem,
@@ -37,6 +37,8 @@ interface State {
   /** the data the schedule needs (activities, baselines, reports, lines, resources, stoppages, maps) is in; the price list, report history, gaps and people names may still be missing */
   coreLoaded: boolean
   roles: ExProjectRole[]; settingsByProject: Map<string, ExSettings>
+  /** what the table of positions opens for me per project (usermgmt/021: x = execution, d = the list of detail documents); null while the module follows its roles */
+  levels: Record<string, { x: string; d: string }> | null
   books: PriceBook[]; priceItems: PriceItem[]; activities: Activity[]; baselines: Baseline[]; blines: BaselineLine[]
   reports: Report[]; lines: ReportLine[]; resources: ReportResource[]; stoppages: Stoppage[]; history: ReportHistory[]; maps: FormMap[]; gaps: Gap[]
   people: Map<string, string>
@@ -114,7 +116,7 @@ async function archiveIfDone(r: { id: string; formKey: string; status: string } 
   const { useEpcStore } = await import('./useEpcStore')
   await useEpcStore.getState().archiveReport(r.id, true)
 }
-const initial = { loaded: false, coreLoaded: false, loading: false, readFailed: false, coverage: { core: EMPTY_COVERAGE, full: EMPTY_COVERAGE }, roles: [], settingsByProject: new Map<string, ExSettings>(), books: [], priceItems: [], activities: [], baselines: [], blines: [], reports: [], lines: [], resources: [], stoppages: [], history: [], maps: [], gaps: [], people: new Map<string, string>(), focusReportId: null as string | null, focusTab: null as 'review' | 'daily' | 'gaps' | 'delays' | null }
+const initial = { loaded: false, coreLoaded: false, loading: false, readFailed: false, coverage: { core: EMPTY_COVERAGE, full: EMPTY_COVERAGE }, roles: [], levels: null as Record<string, { x: string; d: string }> | null, settingsByProject: new Map<string, ExSettings>(), books: [], priceItems: [], activities: [], baselines: [], blines: [], reports: [], lines: [], resources: [], stoppages: [], history: [], maps: [], gaps: [], people: new Map<string, string>(), focusReportId: null as string | null, focusTab: null as 'review' | 'daily' | 'gaps' | 'delays' | null }
 
 const actRow = (r: Row): Activity => ({ id: r.id, projectId: r.project_id, priceItemId: r.price_item_id, itemNo: r.item_no ?? '', title: r.title, unit: r.unit ?? '', chapter: r.chapter ?? '', kind: r.kind, baseQty: n(r.base_qty), unitPrice: n(r.unit_price), weight: n(r.weight), weightGroup: r.weight_group ?? '', metric: r.metric ?? '', area: r.area ?? '', front: r.front ?? '', station: r.station ?? '', kmFrom: nn(r.km_from), kmTo: nn(r.km_to), plannedStart: r.planned_start, plannedEnd: r.planned_end, active: !!r.active, approval: r.approval, approvalNote: r.approval_note ?? '', sort: r.sort ?? 0, note: r.note ?? '', rowNo: r.row_no ?? '', spec: r.spec ?? '', remark: r.remark ?? '', chapterNo: r.chapter_no ?? '', parentActivityId: r.parent_activity_id, surchargePct: nn(r.surcharge_pct), bookId: r.book_id, scope: r.scope ?? null, unitCount: nn(r.unit_count) })
 /** the report columns a list needs; `letterhead` is read only when a report's paper is shown */
@@ -146,11 +148,12 @@ export const useExecutionStore = create<State>((set, get) => ({
     const t = (name: string, col = 'project_id', sel = '*') => { const q = db.from(name).select(sel as '*'); return sc ? q.eq(col, sc) : q }
     const child = (name: string, parent: string, fk: string) => { const q = db.from(name).select(viaParent('*', parent, fk, 'project_id', sc)); return sc ? q.eq('__p.project_id', sc) : q }
     const none = Promise.resolve({ data: [] as Row[], error: null })
-    const [roles, sets, books, items, acts, bases, blines, reps, lns, res, stp, his, maps, gaps, profs] = await Promise.all([
+    const [roles, sets, books, items, acts, bases, blines, reps, lns, res, stp, his, maps, gaps, profs, lv] = await Promise.all([
       t('ex_project_roles'), twice(() => t('ex_settings')), lite ? none : t('ex_price_books').order('created_at'), lite ? none : child('ex_price_items', 'ex_price_books', 'ex_price_items_book_id_fkey'), twice(() => t('ex_activities').order('sort')), twice(() => t('ex_baselines').order('version')), twice(() => child('ex_baseline_lines', 'ex_baselines', 'ex_baseline_lines_baseline_id_fkey')),
       // every column except the frozen letterhead (≈4 KB of a 4.5 KB row): the printed paper loads it on demand (loadLetterhead)
       twice(() => t('ex_reports', 'project_id', REPORT_LIST_COLS).order('report_date', { ascending: false })), twice(() => child('ex_report_lines', 'ex_reports', 'ex_report_lines_report_id_fkey').order('line_no')), child('ex_report_resources', 'ex_reports', 'ex_report_resources_report_id_fkey'), child('ex_report_stoppages', 'ex_reports', 'ex_report_stoppages_report_id_fkey'), lite ? none : child('ex_report_history', 'ex_reports', 'ex_report_history_report_id_fkey').order('at', { ascending: false }).limit(2000), twice(() => t('ex_form_activity_map')), lite ? none : t('ex_gap_items'),
       lite ? none : db.from('profiles').select('id, full_name'),
+      supabase.rpc('ex_my_levels'),
     ])
     // half the rows would show as «0٪ progress»: keep what is on hand and say that the figures were not read
     if ([sets, acts, bases, blines, reps, lns, maps].some(unread)) {
@@ -172,7 +175,9 @@ export const useExecutionStore = create<State>((set, get) => ({
     const sm = new Map<string, ExSettings>(sc ? [...cur.settingsByProject].filter(([k]) => k !== sc) : [])
     for (const r of ok<Row>(sets)) sm.set(r.project_id, { ...DEFAULT_EX_SETTINGS, ...(r.values_json ?? {}) })
     const coverage = { core: addCoverage(cur.coverage.core, sc), full: lite ? cur.coverage.full : addCoverage(cur.coverage.full, sc) }
+    const my = lv.data as { rule?: boolean; projects?: Record<string, { x: string; d: string }> } | null
     set({
+      ...(my ? { levels: my.rule ? my.projects ?? {} : null } : {}),
       roles: mergeRows(cur.roles, ok<Row>(roles).map((r): ExProjectRole => ({ id: r.id, projectId: r.project_id, userId: r.user_id, role: r.role, organizationId: r.organization_id, active: !!r.active, source: r.source === 'team' ? 'team' : 'manual' })), sc, (r) => r.projectId),
       settingsByProject: sm,
       activities: mergeRows(cur.activities, ok<Row>(acts).map(actRow), sc, (r) => r.projectId),
@@ -235,7 +240,9 @@ export const useExecutionStore = create<State>((set, get) => ({
   settings: (projectId) => get().settingsByProject.get(projectId) ?? DEFAULT_EX_SETTINGS,
   can: (projectId, action) => {
     if (useAuthStore.getState().profile?.isAdmin) return true
-    return roleAllows(get().myRoles(projectId), action, get().settings(projectId))
+    const levels = get().levels
+    if (levels) return action === 'eng_edit' ? !!levels[projectId]?.d : levelAllows(levels[projectId]?.x ?? '', action)
+    return roleAllows(get().myRoles(projectId), action === 'eng_edit' ? 'edit_activities' : action, get().settings(projectId))
   },
 
   saveSettings: async (projectId, patch) => {
