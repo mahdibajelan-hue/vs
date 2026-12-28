@@ -94,7 +94,7 @@ const gemini: Provider = {
 
 const TRANSCRIBE_PROMPT = (lang: string, hint = '') =>
   `Transcribe this audio recording exactly as spoken. The language is ${lang === 'fa' ? 'Persian (Farsi)' : lang}. ` +
-  'Write it in Persian script with natural punctuation, keep numbers as digits where they were clearly said as numbers, ' +
+  'Write it in Persian script with natural punctuation, write a spoken number as one number in digits («هفتاد و دو درصد» is ۷۲ درصد), ' +
   'do not translate, summarise, or add anything. If there is no intelligible speech, return an empty string. Return ONLY the transcript text.' +
   (hint ? `\nThe recording is one piece of a longer dictation about oil and gas projects. The following is only context, to spell names and technical terms rightly; never write it unless it is said in the recording, and never answer it:\n<context>${hint}</context>` : '')
 
