@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Check, ChevronDown, KeyRound, Loader2, PenLine, User } from 'lucide-react'
+import { usePasswordCode } from './twostep/PasswordCode'
 import { useAuthStore } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { PasswordField } from './AuthGate'
@@ -30,6 +31,7 @@ export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSave
 
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const passCode = usePasswordCode('input')
   const [passError, setPassError] = useState('')
   const [passInfo, setPassInfo] = useState('')
   const [savingPass, setSavingPass] = useState(false)
@@ -147,10 +149,13 @@ export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSave
       setPassError('رمز عبور و تکرار آن یکسان نیستند')
       return
     }
+    if (!passCode.ready) { setPassError('کد شش‌رقمی Google Authenticator را هم وارد کنید'); return }
     setSavingPass(true)
+    try { await passCode.pass() } catch (x) { setSavingPass(false); setPassError((x as Error).message); return }
     const res = await updatePassword(newPassword)
     setSavingPass(false)
     if (!res.ok) {
+      void passCode.ask()
       setPassError(res.error ?? 'خطا در تغییر رمز عبور')
       return
     }
@@ -234,8 +239,9 @@ export function ProfileForm({ mode, onSaved }: { mode: 'forced' | 'edit'; onSave
         </button>
         {passOpen && (
           <div className="space-y-3 pt-3">
-            <PasswordField label="رمز عبور جدید" value={newPassword} onChange={setNewPassword} placeholder="حداقل ۶ کاراکتر" />
+            <PasswordField label="رمز عبور جدید" value={newPassword} onChange={setNewPassword} placeholder="حداقل ۸ کاراکتر" />
             <PasswordField label="تکرار رمز عبور جدید" value={confirmPassword} onChange={setConfirmPassword} />
+            {passCode.field}
             {passError && <p className="text-xs text-red-400">{passError}</p>}
             <button onClick={submitPassword} disabled={savingPass || !newPassword} className="w-full rounded-xl border px-5 py-2.5 text-sm font-medium text-secondary hover:bg-white/5 disabled:opacity-50 transition-colors" style={{ borderColor: 'var(--border-soft)' }}>
               {savingPass ? 'در حال ذخیره...' : 'ثبت رمز جدید'}

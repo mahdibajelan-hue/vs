@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { MyTwoStep } from '../../../components/Auth/twostep/MyTwoStep'
 import { KeyRound, Loader2, PenLine } from 'lucide-react'
+import { usePasswordCode } from '../../../components/Auth/twostep/PasswordCode'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { SignaturePad } from '../../../components/common/SignaturePad'
 import { loadMySignature, saveMySignature } from '../../../lib/userSignature'
@@ -21,11 +22,14 @@ export function MyAccountCard() {
     loadMySignature().then((s) => { setSignature(s); setLoaded(true) })
   }, [])
 
+  const code = usePasswordCode('uc-input')
   const pwError = pw && pw.length < 8 ? 'رمز عبور باید حداقل ۸ کاراکتر باشد' : pw2 && pw !== pw2 ? 'رمز عبور و تکرار آن یکسان نیستند' : ''
   const submitPw = async () => {
     setBusyPw(true)
+    try { await code.pass() } catch (x) { setBusyPw(false); return notify((x as Error).message, 'bad') }
     const res = await updatePassword(pw)
     setBusyPw(false)
+    if (!res.ok) void code.ask()
     if (!res.ok) return notify(res.error ?? 'تغییر رمز انجام نشد', 'bad')
     setPw(''); setPw2('')
     notify('رمز عبور تغییر کرد')
@@ -42,9 +46,10 @@ export function MyAccountCard() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="رمز عبور جدید"><input className="uc-input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} dir="ltr" /></Field>
           <Field label="تکرار رمز عبور" error={pwError}><input className="uc-input" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} dir="ltr" /></Field>
+          {code.field}
         </div>
         <div className="mt-4 flex justify-end">
-          <button className="uc-btn uc-btn-primary" disabled={busyPw || pw.length < 6 || pw !== pw2} onClick={submitPw}><KeyRound size={14} /> {busyPw ? 'در حال ذخیره…' : 'تغییر رمز عبور'}</button>
+          <button className="uc-btn uc-btn-primary" disabled={busyPw || !code.ready || pw.length < 8 || pw !== pw2} onClick={submitPw}><KeyRound size={14} /> {busyPw ? 'در حال ذخیره…' : 'تغییر رمز عبور'}</button>
         </div>
       </Section>
       <Section title="ورود دومرحله‌ای من" hint="با Google Authenticator، علاوه بر رمز، یک کد شش‌رقمی از گوشی شما هم پرسیده می‌شود (رایگان)">

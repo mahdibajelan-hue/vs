@@ -19,7 +19,7 @@ async function readState(): Promise<State[]> {
   return [
     { t: 'ارتباط رمزشده', v: location.protocol === 'https:' ? 'برقرار' : 'برقرار نیست', ok: location.protocol === 'https:', fix: 'سامانه را با نشانی https باز کنید.' },
     { t: 'مرحلهٔ دوم هنگام ورود', v: { off: 'خاموش', optional: 'اختیاری', required: 'اجباری' }[s?.login_2fa ?? 'off'] ?? '—', ok: s?.login_2fa === 'required', fix: 'در «امنیت و پیامک» آن را اجباری کنید.' },
-    { t: 'مرحلهٔ دوم برای امضاهای غیرمالی', v: s?.sign_2fa ? 'روشن' : 'خاموش', ok: !!s?.sign_2fa, fix: 'در «امنیت و پیامک» آن را روشن کنید.' },
+    { t: 'کد برای صورت‌جلسه‌ها', v: s?.sign_2fa ? 'همهٔ امضاها' : 'همیشه اجباری', ok: true },
     { t: 'کد یک‌بارمصرف برای صورت‌وضعیت‌ها', v: 'همیشه اجباری', ok: true },
     { t: 'کلید مهر سامانه', v: e?.seal_public_key ? 'فعال' : 'هنوز استفاده نشده', ok: !!e?.seal_public_key, fix: 'با ساخت اولین فایل رسمی فعال می‌شود.' },
     { t: 'فایل‌های مهرشدهٔ سرور', v: fa(z.filter((x) => x.signed_pdf).length), ok: z.some((x) => x.signed_pdf) },

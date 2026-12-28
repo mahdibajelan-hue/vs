@@ -4,6 +4,7 @@ import { Loader2, LogOut } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useModuleAccessStore } from '../../../store/useModuleAccessStore'
 import { myPolicy, totpFactor, type SecPolicy } from '../../../lib/twoStep'
+import { SECOND_STEP } from '../../../lib/supabaseClient'
 import { Shell } from '../AuthGate'
 import { SecondStepForm, TotpSetup } from './TwoStep'
 
@@ -14,6 +15,9 @@ import { SecondStepForm, TotpSetup } from './TwoStep'
  */
 /** the user whose sign-in passed (or did not need) the second step in this tab */
 export const useTwoStepPass = create<{ passed: string | null; set: (id: string | null) => void }>()((set) => ({ passed: null, set: (passed) => set({ passed }) }))
+
+// made obligatory while this window was open: the server refuses its requests, so the code is asked here instead of leaving every page in error
+if (typeof window !== 'undefined') window.addEventListener(SECOND_STEP, () => { if (useTwoStepPass.getState().passed) useTwoStepPass.getState().set(null) })
 
 export function SecondStepGate() {
   const signOut = useAuthStore((s) => s.signOut)

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
+import { passwordRefusal } from '../../lib/twoStep'
+import { usePasswordCode } from './twostep/PasswordCode'
 
 /** true when the admin asked this account to choose its own password (initial password, invite or one-time sign-in link) */
 export const mustSetPassword = (meta: Record<string, unknown> | undefined | null) => meta?.must_change_password === true
@@ -18,15 +20,18 @@ export function SetOwnPassword() {
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const code = usePasswordCode('input')
   const err = pw && pw.length < 8 ? 'رمز عبور باید حداقل ۸ کاراکتر باشد' : pw2 && pw !== pw2 ? 'تکرار رمز با رمز یکسان نیست' : ''
 
   const submit = async () => {
     if (pw.length < 8 || pw !== pw2) { setError(err || 'رمز عبور را وارد کنید'); return }
+    if (!code.ready) { setError('کد شش‌رقمی Google Authenticator را هم وارد کنید'); return }
     setBusy(true); setError('')
+    try { await code.pass() } catch (x) { setBusy(false); setError((x as Error).message); return }
     const { error: e } = await supabase.auth.updateUser({ password: pw, data: { must_change_password: false } })
     if (!e) await supabase.auth.signOut({ scope: 'others' })
     setBusy(false)
-    if (e) setError(/same|different from the old/i.test(e.message) ? 'رمز تازه باید با رمز قبلی متفاوت باشد' : /weak|short/i.test(e.message) ? 'این رمز ساده است؛ رمز قوی‌تری انتخاب کنید' : 'ثبت رمز انجام نشد — دوباره تلاش کنید')
+    if (e) { setError(passwordRefusal(e)); void code.ask() }
   }
 
   return (
@@ -46,6 +51,7 @@ export function SetOwnPassword() {
         <span className="mb-1 block text-xs text-secondary">تکرار رمز عبور</span>
         <input type={show ? 'text' : 'password'} value={pw2} onChange={(e) => setPw2(e.target.value)} className="input" dir="ltr" autoComplete="new-password" onKeyDown={(e) => { if (e.key === 'Enter') void submit() }} />
       </label>
+      {code.field}
       {(error || err) && <p className="text-xs text-red-400">{error || err}</p>}
       <button type="button" onClick={() => void submit()} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-400 disabled:opacity-50 transition-colors">
         {busy && <Loader2 size={14} className="animate-spin" />} ثبت رمز و ادامه

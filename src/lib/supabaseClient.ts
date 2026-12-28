@@ -65,24 +65,32 @@ export function onDatabaseWrite(fn: () => void) { writeListeners.add(fn); return
 export const SIGN_RPCS = new Set(['cor_ack', 'cor_accord_send', 'cor_accord_answer', 'ex_report_sign', 'ex_doc_sign', 'ex_person_sign', 'ms_sign_form', 'ms_sign_step', 'ofc_mn_sign', 'ofc_mn_chair_decide', 'mtl_req_create', 'mtl_req_sign', 'mtl_mrs_sign', 'mtl_count_sign', 'mtl_itp_approve', 'mtl_waiver_sign', 'mtl_release_issue', 'mtl_release_decide', 'mtl_book_close', 'pssr_sign', 'sv_sign', 'wq_sign', 'wq_passport_sign', 'wq_capa_sign', 'ofc_mn_sign_for', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign', 'ex_bd_transmittal_issue', 'ex_dd_transmittal_issue'])
 const SEALED_RPCS = new Set(['ofc_mn_sign', 'ofc_mn_sign_for', 'ofc_mn_chair_decide', 'ex_doc_sign', 'esg_sheet_create', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign'])
 /** signatures that ask for a one-time code even where the general setting does not */
-export const ALWAYS_CODE = new Set(['cor_ack', 'cor_accord_send', 'cor_accord_answer', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign', 'ex_bd_transmittal_issue', 'ex_dd_transmittal_issue', 'mtl_req_create', 'mtl_req_sign', 'mtl_mrs_sign', 'mtl_count_sign', 'mtl_itp_approve', 'mtl_waiver_sign', 'mtl_release_issue', 'mtl_release_decide', 'mtl_book_close'])
+export const ALWAYS_CODE = new Set(['ofc_mn_sign', 'ofc_mn_sign_for', 'ofc_mn_chair_decide', 'cor_ack', 'cor_accord_send', 'cor_accord_answer', 'ex_bd_freeze_sign', 'ex_dd_freeze_sign', 'ex_bd_transmittal_issue', 'ex_dd_transmittal_issue', 'mtl_req_create', 'mtl_req_sign', 'mtl_mrs_sign', 'mtl_count_sign', 'mtl_itp_approve', 'mtl_waiver_sign', 'mtl_release_issue', 'mtl_release_decide', 'mtl_book_close'])
 /** financial signatures: the id of the document whose commitment and one-time code are asked, every time; '' for others */
 export function financialSignId(fn: string, body: unknown): string {
   if ((fn !== 'ex_bd_statement_sign' && fn !== 'pst_set_status') || typeof body !== 'string') return ''
   try { const b = JSON.parse(body) as { p_id?: string; p_stmt?: string; p_status?: string }; return (fn === 'pst_set_status' ? b.p_status === 'approved' && b.p_stmt : b.p_id) || '' } catch { return '' }
 }
-let signGate: ((fn: string, financialId: string) => Promise<boolean>) | null = null
-export function setSignGate(g: ((fn: string, financialId: string) => Promise<boolean>) | null) { signGate = g }
+type SignGate = (fn: string, financialId: string, /** the server has asked for the code */ force?: boolean) => Promise<boolean>
+let signGate: SignGate | null = null
+export function setSignGate(g: SignGate | null) { signGate = g }
+/** the sign-in of this window has to pass the second step now (it was made obligatory meanwhile): components/Auth/twostep/SecondStepGate listens */
+export const SECOND_STEP = 'farin:second-step'
+const cancelled = () => new Response(JSON.stringify({ code: 'P0001', message: 'step_up_cancelled', details: null, hint: null }), { status: 400, headers: { 'Content-Type': 'application/json' } })
 const gatedFetch: typeof fetch = async (input, init) => {
   const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
   const m = u.match(/\/rest\/v1\/rpc\/([a-z0-9_]+)/)
   const fin = m ? financialSignId(m[1], init?.body) : ''
   // issuing the gas-in permit is a signature; stopping the gas in an emergency must never wait for a code
   const permit = m?.[1] === 'pssr_permit_set' && typeof init?.body === 'string' && /"p_status":"approved"/.test(init.body)
-  if (m && (SIGN_RPCS.has(m[1]) || fin || permit) && signGate && !(await signGate(m[1], fin))) {
-    return new Response(JSON.stringify({ code: 'P0001', message: 'step_up_cancelled', details: null, hint: null }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+  if (m && (SIGN_RPCS.has(m[1]) || fin || permit) && signGate && !(await signGate(m[1], fin))) return cancelled()
+  let r = await fetch(input, init)
+  if (!r.ok && (r.status === 400 || r.status === 401 || r.status === 403)) {
+    const why = await r.clone().text().catch(() => '')
+    // whether a paper needs a code can depend on the paper (a site minute does, a daily report does not): the server knows, and is asked again after it
+    if (m && SIGN_RPCS.has(m[1]) && signGate && why.includes('step_up_required')) { if (!(await signGate(m[1], fin, true))) return cancelled(); r = await fetch(input, init) }
+    else if (why.includes('second_step_required') && typeof window !== 'undefined') window.dispatchEvent(new Event(SECOND_STEP))
   }
-  const r = await fetch(input, init)
   // a signature was given: the server puts its own seal on it (functions/esign, action «tick»)
   if (r.ok && m && (fin || SEALED_RPCS.has(m[1]))) void supabase.functions.invoke('esign', { body: { action: 'tick' } }).catch(() => undefined)
   return r

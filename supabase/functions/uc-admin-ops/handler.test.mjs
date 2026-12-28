@@ -15,6 +15,7 @@ function deps(over = {}) {
     inviteUserByEmail: async (e, d) => (calls.push(['invite', e, d]), { data: { user: { id: 'inv-id' } }, error: null }),
     updateUserById: async (id, a) => (calls.push(['update', id, a]), { data: {}, error: null }),
     updateProfile: async (id, p) => (calls.push(['profile', id, p]), { error: null }),
+    removeFactors: async (id) => (calls.push(['factors', id]), { removed: 1, error: null }),
     generateLink: async (a) => (calls.push(['link', a]), { data: { user: { id: 'lnk-id' }, properties: { action_link: 'https://auth/verify?token=t&type=' + a.type } }, error: null }),
     emailOf: async (id) => (id === OTHER ? 'o@x.co' : null),
     ...over,
@@ -33,6 +34,9 @@ assert.equal((await run(req({ action: 'set_password' }, 'user-jwt'))).status, 40
 assert.equal((await run(req({}, 'admin-jwt', 'GET'))).status, 405)
 assert.equal((await run(req({}, 'admin-jwt', 'OPTIONS'))).status, 204)
 assert.equal((await run(req({ action: 'nope' }))).status, 400)
+
+// a lost phone: the authenticator is taken off by an admin only
+{ const z = await run(req({ action: 'reset_second_step', user_id: OTHER })); assert.equal(z.body.removed, 1); assert.deepEqual(z.d.calls, [['factors', OTHER]]); assert.equal((await run(req({ action: 'reset_second_step', user_id: 'x' }))).status, 400); assert.equal((await run(req({ action: 'reset_second_step', user_id: OTHER }, 'user-jwt'))).status, 403) }
 
 // create with password -> createUser + profile
 let r = await run(req({ action: 'create_user', email: ' Ali@Example.com ', password: 'abcdefgh', full_name: 'علی', user_type: 'consultant', organization: 'X', is_admin: true }))

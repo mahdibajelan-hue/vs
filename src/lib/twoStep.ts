@@ -32,6 +32,26 @@ export async function totpFactor(): Promise<{ id: string; verified: boolean } | 
   return f ? { id: f.id, verified: f.status === 'verified' } : null
 }
 
+/** the authenticator whose code must be given before this session may change the password; null: none is needed */
+export async function passwordNeedsCode(): Promise<string | null> {
+  const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+  if (data?.currentLevel === 'aal2') return null
+  const f = await totpFactor()
+  return f?.verified ? f.id : null
+}
+/** why the sign-in service refused a new password */
+export function passwordRefusal(e: { message: string; code?: string; status?: number }): string {
+  const t = `${e.code ?? ''} ${e.message}`
+  if (/insufficient_aal|AAL2/i.test(t)) return 'برای تغییر رمز، کد Google Authenticator لازم است؛ آن را وارد کنید'
+  if (/same_password|different from the old/i.test(t)) return 'رمز تازه باید با رمز قبلی متفاوت باشد'
+  if (/weak|short|at least/i.test(t)) return 'این رمز ساده یا کوتاه است؛ دست‌کم ۸ نویسه با حرف و عدد انتخاب کنید'
+  if (/longer than|72/i.test(t)) return 'رمز خیلی بلند است؛ کوتاه‌تر بنویسید'
+  if (/rate|too many|429/i.test(t)) return 'تلاش‌ها زیاد شد؛ چند دقیقه بعد دوباره امتحان کنید'
+  if (/session|jwt|token|403/i.test(t)) return 'نشست شما بسته شده است؛ خارج شوید و دوباره وارد شوید'
+  if (/failed to fetch|network|load failed/i.test(t)) return 'ارتباط با سرور برقرار نشد؛ اینترنت را ببینید و دوباره تلاش کنید'
+  return `ثبت رمز انجام نشد؛ این کد را به مدیر سامانه بدهید: ${e.code || e.status || 'نامشخص'}`
+}
+
 /** start setting up Google Authenticator: a QR code (SVG) and the secret to type in by hand */
 export async function enrollTotp(): Promise<{ id: string; qr: string; secret: string }> {
   // an unfinished set-up from before is removed first (only one authenticator per person)

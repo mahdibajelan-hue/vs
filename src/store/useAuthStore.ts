@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
+import { passwordRefusal } from '../lib/twoStep'
 import { supabase } from '../lib/supabaseClient'
 import { useModuleStore } from './useModuleStore'
 import { useModuleAccessStore } from './useModuleAccessStore'
@@ -125,7 +126,7 @@ export const useAuthStore = create<AuthState>()((_set, get) => ({
 
   updatePassword: async (newPassword) => {
     const { error } = await supabase.auth.updateUser({ password: newPassword })
-    if (error) return { ok: false, error: translateAuthError(error.message) }
+    if (error) return { ok: false, error: passwordRefusal(error) }
     await supabase.auth.signOut({ scope: 'others' }) // whoever was in with the old password is out
     return { ok: true }
   },

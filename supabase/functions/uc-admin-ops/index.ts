@@ -34,6 +34,14 @@ Deno.serve((req: Request) => {
       const { data } = await admin.auth.admin.getUserById(id)
       return data?.user?.email ?? null
     },
+    removeFactors: async (id) => {
+      const { data, error } = await admin.auth.admin.mfa.listFactors({ userId: id })
+      if (error) return { removed: 0, error }
+      let removed = 0
+      for (const f of data?.factors ?? []) { const r = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: id }); if (r.error) return { removed, error: r.error }; if (f.status === 'verified') removed++ }
+      const { error: e } = await admin.rpc('sec_end_sessions', { p_user: id }); if (e) console.error('sec_end_sessions', e.message)
+      return { removed, error: null }
+    },
     updateProfile: async (id, patch) => {
       const { error } = await admin.from('profiles').update(patch).eq('id', id)
       return { error }

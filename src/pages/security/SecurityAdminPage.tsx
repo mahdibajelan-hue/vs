@@ -113,7 +113,8 @@ export function SecurityAdminPage() {
 
       <section className="sec-card">
         <h3><PenLine size={16} aria-hidden /> تأیید دومرحله‌ای برای امضای مدارک</h3>
-        <label className="sec-switch"><input type="checkbox" checked={s.sign_2fa} onChange={(e) => set('sign_2fa', e.target.checked)} /><span>پیش از امضا، کد Google Authenticator یا پیامک پرسیده شود</span></label>
+        <label className="sec-switch"><input type="checkbox" checked={s.sign_2fa} onChange={(e) => set('sign_2fa', e.target.checked)} /><span>برای همهٔ امضاها کد پرسیده شود (گزارش روزانه، فرم مأموریت و بلیت، فرم‌های کیفیت و …)</span></label>
+        <p className="sec-hint">این کلید خاموش هم باشد، کد همیشه پرسیده می‌شود برای: صورت‌وضعیت و سندهای مالی، هزینهٔ مأموریت، صورت‌جلسهٔ جلسات، صورت‌جلسه‌های کارگاهی، اعلام وصول نامه و توافقنامه، تثبیت طراحی، ترانسمیتال و سندهای انبار.</p>
         <Methods value={s.sign_methods} onToggle={(m) => toggle('sign_methods', m)} disabled={!s.sign_2fa} smsOn={s.sms_enabled && !!s.sms_uses.sign_otp} />
         <label className="sec-field">پس از هر تأیید، تا چند دقیقه امضاهای بعدی بدون پرسش دوباره انجام شود؟
           <input type="number" min={1} max={240} value={s.step_up_minutes} disabled={!s.sign_2fa} onChange={(e) => set('step_up_minutes', Math.max(1, Math.min(240, Number(e.target.value) || 10)))} /> دقیقه</label>

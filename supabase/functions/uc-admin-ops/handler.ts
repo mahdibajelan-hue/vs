@@ -28,6 +28,8 @@ export interface Deps {
   generateLink(args: { type: 'invite' | 'recovery'; email: string; data?: Record<string, unknown>; redirectTo?: string }): Promise<AuthResult<{ user: { id: string } | null; properties: { action_link: string } | null }>>
   /** the e-mail of an account (for a recovery link) */
   emailOf(id: string): Promise<string | null>
+  /** takes every authenticator off an account and ends its sessions; how many there were */
+  removeFactors(id: string): Promise<{ removed: number; error: { message: string } | null }>
   updateProfile(id: string, patch: Record<string, unknown>): Promise<{ error: { message: string } | null }>
 }
 
@@ -134,6 +136,15 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       const link = g.data?.properties?.action_link
       if (g.error || !link) return json(500, { ok: false, error: 'ساخت لینک انجام نشد — ' + (g.error?.message ?? 'خطای ناشناخته') })
       return json(200, { ok: true, link })
+    }
+
+    case 'reset_second_step': {
+      // a lost or changed phone: the person sets up the authenticator again at the next sign-in
+      const userId = str(body.user_id)
+      if (!UUID_RE.test(userId)) return json(400, { ok: false, error: 'شناسه کاربر نامعتبر است' })
+      const res = await deps.removeFactors(userId)
+      if (res.error) return json(500, { ok: false, error: 'حذف Google Authenticator انجام نشد — ' + res.error.message })
+      return json(200, { ok: true, removed: res.removed })
     }
 
     case 'set_ban': {

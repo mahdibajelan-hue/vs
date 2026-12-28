@@ -139,6 +139,8 @@ interface UcState {
   /** a one-time sign-in link (no e-mail): the person opens it and chooses a new password */
   accessLink: (userId: string) => Promise<Result & { link?: string }>
   sendResetEmail: (email: string) => Promise<Result>
+  /** takes the authenticator off an account (a lost or changed phone) */
+  resetSecondStep: (userId: string) => Promise<{ ok: boolean; error?: string; removed?: number }>
   createUser: (args: { email: string; full_name: string; password?: string; mode?: 'password' | 'link' | 'email'; must_change?: boolean; position_title?: string; phone?: string; organization?: string; user_type?: UserType; is_admin?: boolean }) => Promise<Result & { id?: string; link?: string }>
 
   /**
@@ -279,6 +281,11 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
       await get().load()
       await get().loadAudit(userId)
       return ban.ok ? { ok: true } : { ok: true, warning: `وضعیت حساب ثبت شد اما بستن ورود در سطح احراز هویت انجام نشد: ${ban.error}` }
+    },
+
+    resetSecondStep: async (userId) => {
+      const res = await edgeCall({ action: 'reset_second_step', user_id: userId })
+      return res.ok ? { ok: true, removed: Number(res.data?.removed ?? 0) } : { ok: false, error: res.error }
     },
 
     setPassword: async (userId, password, mustChange) => {

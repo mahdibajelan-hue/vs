@@ -72,6 +72,14 @@ export function PasswordDialog({ user, onClose }: { user: UcUser; onClose: () =>
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ kind: 'link' | 'set' | 'email'; password?: string; link?: string } | null>(null)
   const tooShort = pw.length > 0 && pw.length < 8
+  const resetSecondStep = useUserCenterStore((s) => s.resetSecondStep)
+  const [phone, setPhone] = useState<'' | 'ask' | 'busy' | 'done' | 'none'>('')
+  const dropPhone = async () => {
+    setPhone('busy')
+    const res = await resetSecondStep(user.id)
+    if (!res.ok) { setPhone('ask'); return notify(res.error ?? 'انجام نشد', 'bad') }
+    setPhone(res.removed ? 'done' : 'none')
+  }
 
   const run = async () => {
     setBusy(true)
@@ -159,6 +167,13 @@ export function PasswordDialog({ user, onClose }: { user: UcUser; onClose: () =>
               <button className="uc-btn uc-btn-primary" disabled={busy || (mode === 'set' && (pw.length < 8 || !ack))} onClick={run}>
                 {busy ? 'در حال انجام…' : mode === 'email' ? 'ارسال ایمیل بازیابی' : mode === 'link' ? 'ساخت لینک ورود' : 'ثبت رمز جدید'}
               </button>
+            </div>
+            <div className="mt-5 border-t pt-4 text-[12.5px] leading-7" style={{ borderColor: 'var(--uc-line)', color: 'var(--uc-ink-2)' }}>
+              {phone === 'done' ? <span role="status">Google Authenticator این حساب حذف شد و نشست‌های بازش بسته شد؛ در ورود بعدی آن را روی گوشی تازه فعال می‌کند.</span>
+                : phone === 'none' ? <span role="status">این حساب Google Authenticator فعالی نداشت.</span>
+                : phone === '' ? <>گوشی کاربر عوض یا گم شده و کد Google Authenticator را ندارد؟ <button type="button" className="uc-btn uc-btn-sm" onClick={() => setPhone('ask')}>حذف Google Authenticator</button></>
+                : <>پیش از حذف، از هویت خود کاربر مطمئن شوید؛ پس از آن فقط رمز عبور از حساب محافظت می‌کند تا کاربر دوباره آن را فعال کند.
+                  <span className="mt-2 flex gap-2"><button type="button" className="uc-btn uc-btn-sm uc-btn-primary" disabled={phone === 'busy'} onClick={() => void dropPhone()}>{phone === 'busy' ? 'در حال حذف…' : 'بله، حذف شود'}</button><button type="button" className="uc-btn uc-btn-sm" disabled={phone === 'busy'} onClick={() => setPhone('')}>انصراف</button></span></>}
             </div>
           </>
         )}

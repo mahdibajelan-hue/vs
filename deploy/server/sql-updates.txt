@@ -220,3 +220,5 @@ supabase/healthcenter/002_one_source_and_whole_view.sql
 supabase/healthcenter/003_late_capa.sql
 supabase/supervision/016_easy_phone.sql
 supabase/supervision/017_face_and_sessions.sql
+supabase/security/016_code_for_minutes_and_money.sql
+supabase/security/017_login_code_for_all.sql
