@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { chatName, faDate, isBareStart, issueMessage, startCode, TICKET_GREETING, ticketFileKind } from '../../../../supabase/functions/bale-bot/logic.ts'
+import test from 'node:test'
+import { chatName, faDate, isBareStart, issueMessage, stageMessage, startCode, TICKET_GREETING, ticketFileKind } from '../../../../supabase/functions/bale-bot/logic.ts'
 
 // the link code after /start (case-folded); anything else is not a link
 assert.equal(startCode('/start ab12cd34ef'), 'ab12cd34ef')
@@ -71,3 +72,14 @@ console.log('missions bale bot: all assertions passed')
   assert.equal(ownContact({ from: { id: 7 }, contact: { phone_number: '+989122189488' } }), null, 'no owner: not trusted')
   assert.equal(linkKeyboard().keyboard[0][0].request_contact, true)
 }
+
+test('a later form tells its own next step, not the mission’s', () => {
+  const base = { code: 'MS-1', project: '', actor: '', comment: '', status: 'debrief', claimStage: null, requester: 'الف', link: '' }
+  const q = (p) => ({ kind: 'book', status: 'awaiting_signatures', later: true, service: true, signed: ['requester'], ...p })
+  assert.match(stageMessage({ ...base, event: 'request_return', request: q({}) }), /مرحلهٔ بعد: تأیید بلیت برگشت توسط مجری طرح/)
+  assert.match(stageMessage({ ...base, event: 'approve_cancel', request: q({ kind: 'cancel', signed: ['requester', 'manager'] }) }), /امضا و ارسال فرم لغو بلیت به پشتیبانی توسط امور اداری/)
+  assert.match(stageMessage({ ...base, event: 'send_ticket_request', request: q({ kind: 'cancel', status: 'sent' }) }), /ابطال بلیت/)
+  // the mission's own ticket form, and a finished one: the mission's next step
+  assert.match(stageMessage({ ...base, event: 'issue_ticket', request: q({ status: 'issued' }) }), /تکمیل گزارش بازدید/)
+  assert.match(stageMessage({ ...base, status: 'ticketing', event: 'send_ticket_request', request: q({ later: false, status: 'sent' }) }), /صدور بلیت/)
+})

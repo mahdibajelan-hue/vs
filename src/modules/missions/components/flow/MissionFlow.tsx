@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, FileSignature, Loader2, Pencil, Play, Printer, Send, Trash2, Undo2, X } from 'lucide-react'
+import { Check, FileSignature, Loader2, Pencil, Play, Plane, Printer, Repeat, Send, Trash2, Undo2, X } from 'lucide-react'
 import { useNav } from '../../nav'
 import { useMissionStore } from '../../store/useMissionStore'
 import { useTravelStore } from '../../store/useTravelStore'
 import { missionStageTimes, STEPS, stepIndex, waitingOn } from '../../lib/workflow'
 import { durationText } from '../../lib/stageTimes'
-import { calculateFor, DIRECTION_LABEL, missingTickets } from '../../lib/travel'
+import { calculateFor, DIRECTION_LABEL, isTicketed, missingTickets } from '../../lib/travel'
+import { isExtra, requestOwner, requestTitle, requestTurn, TURN_LABEL } from '../../lib/requests'
 import { claimAmounts, hasClaim } from '../../lib/claim'
 import { faNum, shamsi } from '../../lib/fa'
 import { tehranToday } from '../../lib/dailyLogs'
-import { issueTicketRequest, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
+import { closeTicketRequest, issueTicketRequest, refundTickets, saveAllowance, signForm, signStep, type SignStep, type TicketRequest } from '../../repo/travelRepo'
 import { NedaPointer } from '../../../../components/common/NedaPointer'
 import type { MissionBundle, WorkflowAction } from '../../types'
 import { MissionTimeline } from '../MissionTimeline'
@@ -20,18 +21,23 @@ import { AllowancesPanel } from '../travel/Allowances'
 import { DailyLogCard } from '../travel/DailyLogCard'
 import { ReturnCard } from '../travel/TravelSection'
 import { BoardingPasses } from '../travel/BoardingPass'
+import { ChangeForm, RefundPanel, type Money } from '../travel/TripChange'
 import { DocSheet } from './DocSheet'
+import { ExtraTimeline } from './ExtraTimeline'
 import { RequestPaper } from './RequestPaper'
 
 type Who = { isReq: boolean; isMgr: boolean; isAA: boolean; isSup: boolean; isAdmin: boolean; /** holds the executive role (not only named approver) */ isExec?: boolean }
 /** an action under the paper; `reason` asks for a reason first (returning, rejecting, cancelling) */
-interface Act { key: string; label: string; icon: ReactNode; primary?: boolean; danger?: boolean; reason?: string; run: (reason: string) => Promise<boolean> }
+interface Act { key: string; label: string; icon: ReactNode; primary?: boolean; danger?: boolean; /** something above is still missing */ off?: boolean; reason?: string; run: (reason: string) => Promise<boolean> }
+
+/** sheets beside the seven steps: a later form, the «change» form, the return ticket */
+const EXTRA = 10, CHANGE = 11, RETURN = 12
 
 /**
  * The mission as a flow of documents: the step bar is the page. Each step icon opens its paper (request form, ticket
  * form, tickets, report, claim) in a sheet, and the person whose turn it is signs, returns or cancels under the paper.
  */
-export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; who: Who; autoOpen?: number }) {
+export function MissionFlow({ bundle, who, autoOpen, autoReq }: { bundle: MissionBundle; who: Who; autoOpen?: number; /** arriving at one later form */ autoReq?: string }) {
   const { go } = useNav()
   const m = bundle.mission
   const transition = useMissionStore((s) => s.transition)
@@ -49,9 +55,11 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
   // right after support records the tickets: reopen the travel cards as a preview to check and send
   const [review, setReview] = useState<string | null>(null)
   const reopen = useRef<{ step: number; req?: string } | null>(null)
+  const [money, setMoney] = useState<Money>({})
   useEffect(() => { loadTravel(m.id) }, [m.id, m.status, loadTravel])
   // arriving from the request form (or a link) with a document to show
   useEffect(() => { if (autoOpen != null) setOpen({ step: autoOpen, el: null }) }, [autoOpen, m.id])
+  useEffect(() => { if (autoReq) setOpen({ step: EXTRA, el: null, req: autoReq }) }, [autoReq, m.id])
 
   const idx = stepIndex(m.status)
   const times = missionStageTimes(m, bundle.events.map((e) => ({ event: e.event, at: e.createdAt, to: (e.detail as { to?: string }).to ?? null })))
@@ -60,9 +68,16 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
   // the claim of his own mission is signed by the executive too (Administrative Affairs still sign it last)
   const canApproveClaim = canApprove || (isReq && !!who.isExec)
   const canSeeReport = isReq || isMgr || isAdmin
-  const requests = (t?.requests ?? []).filter((r) => r.status !== 'cancelled')
+  // the mission's own ticket form(s); every later form has its half timeline below
+  const requests = (t?.requests ?? []).filter((r) => r.status !== 'cancelled' && !isExtra(r))
+  const extras = (t?.requests ?? []).filter(isExtra)
+  const viewer = { isReq, canApprove, isAA, isSup, isAdmin }
+  const back = t?.legs.find((l) => l.direction === 'back')
+  const travelling = ['approved', 'debrief', 'revision_requested'].includes(m.status)
+  const slotsOf = (r: TicketRequest) => (t?.signatures ?? []).filter((s) => s.doc === 'ticket' && s.requestId === r.id).map((s) => s.slot)
   const sigOf = (r: TicketRequest, slot: string) => t?.signatures.find((s) => s.doc === 'ticket' && s.requestId === r.id && s.slot === slot)
-  /** a ticket request that waits for this user's signature (e.g. the later return form) */
+  const myExtra = ['cancelled', 'rejected'].includes(m.status) ? undefined : extras.find((r) => requestTurn(r, slotsOf(r), viewer))
+  /** the mission's ticket form, when it waits for this user's signature */
   const myRequest = requests.find((r) => r.status === 'awaiting_signatures' && (
     (isAA && !sigOf(r, 'admin_affairs') && TICKET_SLOTS.filter((s) => s !== 'admin_affairs').every((s) => sigOf(r, s))) ||
     (isReq && !sigOf(r, 'requester')) || (canApprove && !sigOf(r, 'manager'))))
@@ -71,7 +86,8 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
   const cta: { step: number; label: string; req?: string } | null =
     (m.status === 'draft' || m.status === 'returned') && isReq ? { step: 0, label: 'دیدن پیش‌نویس و امضا برای ارسال' }
       : m.status === 'pending_approval' && canApprove ? { step: 1, label: 'بررسی و امضای درخواست' }
-        : myRequest ? { step: 2, label: myRequest.seq > 1 ? 'امضای فرم بلیت برگشت' : 'امضا و ارسال فرم بلیت برای پشتیبانی', req: myRequest.id }
+        : myExtra ? { step: EXTRA, label: TURN_LABEL[requestTurn(myExtra, slotsOf(myExtra), viewer)!](myExtra), req: myExtra.id }
+        : myRequest ? { step: 2, label: 'امضا و ارسال فرم بلیت برای پشتیبانی', req: myRequest.id }
           : m.status === 'ticketing' && isSup ? { step: 3, label: 'تهیه و ثبت بلیت / خودرو' }
             : ['approved', 'debrief', 'revision_requested'].includes(m.status) && isReq ? { step: 4, label: m.status === 'revision_requested' ? 'اصلاح گزارش بازدید' : 'گزارش شبانه و گزارش بازدید' }
               : m.status === 'report_review' && canApprove ? { step: 5, label: 'بررسی و امضای گزارش' }
@@ -82,7 +98,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
   function openStep(step: number, el: HTMLElement | null, req?: string) {
     // the report has its own page (with the executive's decision); only those who may read it get there
     if (step === 5 && canSeeReport && bundle.report) { go({ kind: 'report', id: m.id }); return }
-    setPending(null); setReason(''); clearTravelError()
+    setPending(null); setReason(''); setMoney({}); clearTravelError()
     setOpen({ step, el, req })
   }
   async function doRun(a: Act) {
@@ -91,8 +107,10 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
     setBusy(true)
     const ok = await a.run(reason.trim())
     setBusy(false)
-    if (ok) { setPending(null); setReason(''); await openMission(m.id); const next = reopen.current; reopen.current = null; setOpen(next ? { ...next, el: null } : null) }
+    if (ok) { setPending(null); setReason(''); await openMission(m.id); if (open?.step === EXTRA) refreshList(); const next = reopen.current; reopen.current = null; setOpen(next ? { ...next, el: null } : null) }
   }
+  // the lists show the later forms too
+  const refreshList = () => { void useMissionStore.getState().refreshPortfolio() }
   const act = (action: WorkflowAction) => (c: string) => transition(action, c, m.id)
   const sign = (step: SignStep, requestId?: string) => async (c: string) => {
     const ok = await run(() => signStep(m.id, step, c, requestId))
@@ -100,7 +118,60 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
   }
 
   // ------------------------------------------------------------------------------------------ the document of a step
+  const extra = open?.step === EXTRA ? extras.find((r) => r.id === open.req) ?? null : null
   function doc(step: number): { title: string; sub?: string; body: ReactNode; acts: Act[]; print?: () => void } {
+    if (step === EXTRA && extra) {
+      const req = extra, signed = slotsOf(req), turn = requestTurn(req, signed, viewer)
+      const acts: Act[] = []
+      const legs = t ? t.legs.filter((l) => req.directions.includes(l.direction)) : []
+      const booking = req.status === 'sent' && isSup && req.kind !== 'cancel'
+      const gaps = t && booking ? missingTickets(legs, t.participants, t.tickets) : []
+      const carGaps = booking ? legs.filter((l) => (l.transport === 'company_car' || l.transport === 'contractor_car') && !l.vehicle.supplier.trim()) : []
+      const items = req.tickets.map((k) => ({ id: k.id, penalty: money[k.id]?.penalty ?? k.penalty, refund: money[k.id]?.refund ?? k.refund }))
+      if (turn === 'sign') acts.push({ key: 'sign', label: 'امضا و ارسال برای مجری طرح', icon: <FileSignature size={15} />, primary: true, run: async () => run(() => signForm(m.id, 'ticket', 'requester', req.id)) })
+      if (turn === 'approve') acts.push({ key: 'sign', label: req.service ? 'امضا و تأیید — ارسال به امور اداری' : 'امضا و تأیید تمدید', icon: <FileSignature size={15} />, primary: true, run: async () => run(() => signForm(m.id, 'ticket', 'manager', req.id)) })
+      if (turn === 'send') acts.push({ key: 'send', label: 'امضا و ارسال برای پشتیبانی', icon: <Send size={15} />, primary: true, run: sign('send_tickets', req.id) })
+      if (turn === 'issue' && req.kind === 'cancel') {
+        const missing = items.some((i) => i.penalty == null)
+        acts.push({ key: 'refund', label: missing ? 'ابتدا جریمهٔ هر بلیت را بنویسید' : 'بلیت باطل شد — ثبت و پایان', icon: <Check size={15} />, primary: true, off: missing, run: async () => run(() => refundTickets(req.id, items)) })
+      } else if (turn === 'issue') {
+        const missing = gaps.length > 0 || carGaps.length > 0
+        acts.push({ key: 'issue', label: missing ? 'ابتدا بلیت / خودرو را ثبت کنید' : 'ثبت شد — پیش‌نمایش و ارسال کارت‌ها', icon: <Check size={15} />, primary: true, off: missing, run: async () => {
+          const ok = await run(async () => { if (items.some((i) => money[i.id])) await refundTickets(req.id, items); await issueTicketRequest(req.id, '') })
+          if (ok) { setReview(req.id); reopen.current = { step: EXTRA, req: req.id } }
+          return ok
+        } })
+      }
+      if (req.status === 'awaiting_signatures') {
+        if ((turn === 'approve' || turn === 'send') && !(turn === 'send' && req.kind === 'extend')) acts.push({ key: 'refuse', label: 'نپذیرفتن', icon: <X size={14} />, danger: true, reason: 'دلیل نپذیرفتن', run: async (c) => run(() => closeTicketRequest(req.id, c)) })
+        if (isReq && !(req.kind === 'extend' && signed.includes('manager'))) acts.push({ key: 'withdraw', label: 'پس گرفتن درخواست', icon: <Undo2 size={14} />, reason: 'دلیل پس گرفتن', run: async (c) => run(() => closeTicketRequest(req.id, c)) })
+      }
+      const owner = requestOwner(req, signed)
+      const late = isSup && req.status === 'issued' && req.kind !== 'cancel' && req.tickets.some((k) => k.penalty == null)
+      if (late) acts.push({ key: 'refund', label: 'ثبت جریمه و مبلغ برگشتی', icon: <Check size={15} />, run: async () => run(() => refundTickets(req.id, items)) })
+      return {
+        title: requestTitle(req), sub: `${m.code} · ${m.requesterName}${owner ? ` · منتظر ${turn ? 'شما' : owner}` : ''}`,
+        print: () => go({ kind: 'print', id: m.id, doc: 'ticket', req: req.id }),
+        body: (
+          <div className="flex flex-col gap-4">
+            <ExtraTimeline r={req} signed={signed} mine={!!turn} when={shamsi(req.createdAt)} />
+            {req.status === 'cancelled' && <p className="ms-card p-4 text-[12.5px] leading-7"><b>{req.closedBy === m.requesterId ? 'متقاضی این درخواست را پس گرفت' : 'این درخواست پذیرفته نشد'}</b>{req.closeNote ? `: ${req.closeNote}` : ''}</p>}
+            {((turn === 'issue' && (req.kind === 'cancel' || req.tickets.length > 0)) || late) && <RefundPanel req={req} value={Object.fromEntries(items.map((i) => [i.id, i]))} onChange={setMoney} />}
+            {t && booking && (
+              <div className="ms-card p-4">
+                <p className="mb-3 text-[13px] font-extrabold">{req.kind === 'book' ? 'ثبت بلیت یا خودروی هر مسافر' : 'ثبت بلیت یا خودروی تازهٔ هر مسافر'}</p>
+                <TicketsPanel legs={legs} participants={t.participants} tickets={t.tickets} canEdit />
+              </div>
+            )}
+            {t && req.status === 'issued' && req.kind !== 'cancel' && legs.some((l) => t.tickets.some((k) => k.legId === l.id) || (l.transport && !isTicketed(l.transport) && l.transport !== 'personal_car')) && <BoardingPasses m={m} t={t} legs={legs} review={isSup && review === req.id ? req.directions : null} onSent={() => setReview(null)} />}
+            {t && <div className="ms-a4-wrap"><TicketRequestPaper m={m} t={t} req={req} /></div>}
+          </div>
+        ),
+        acts,
+      }
+    }
+    if (step === CHANGE) return { title: 'لغو، تغییر یا تمدید', sub: `${m.code} · ${shamsi(m.startDate)} تا ${shamsi(m.endDate)}`, body: t ? <ChangeForm m={m} t={t} onDone={(id) => { refreshList(); setOpen({ step: EXTRA, el: null, req: id }) }} /> : null, acts: [] }
+    if (step === RETURN) return { title: 'درخواست بلیت برگشت', sub: m.code, body: <ReturnCard missionId={m.id} estimate={back?.proposedDate ?? null} onDone={(id) => { refreshList(); setOpen(id ? { step: EXTRA, el: null, req: id } : null) }} />, acts: [] }
     if (step <= 1) {
       const acts: Act[] = []
       if ((m.status === 'draft' || m.status === 'returned') && isReq) {
@@ -155,7 +226,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
               <div className="flex flex-wrap gap-1.5">{requests.map((r) => <button key={r.id} className={`ms-chip ${r.id === req?.id ? 'is-on' : ''}`} onClick={() => setOpen({ step, el: open?.el ?? null, req: r.id })}>فرم {faNum(r.seq)} ({r.directions.map((d) => DIRECTION_LABEL[d]).join(' و ')})</button>)}</div>
             )}
             {/* once booked, the travel step is the travel cards only; the ticket form step keeps its paper */}
-            {t && step === 3 && issuedView && <BoardingPasses m={m} t={t} legs={req ? t.legs.filter((l) => requests.some((r) => r.status === 'issued' && r.directions.includes(l.direction))) : legs} review={isSup && !!review && review === req?.id ? req.directions : null} onSent={() => setReview(null)} />}
+            {t && step === 3 && issuedView && <BoardingPasses m={m} t={t} legs={req ? t.legs.filter((l) => t.requests.some((r) => r.status === 'issued' && r.kind !== 'cancel' && r.directions.includes(l.direction))) : legs} review={isSup && !!review && review === req?.id ? req.directions : null} onSent={() => setReview(null)} />}
             {t && step === 3 && issuedView && <TicketFiles legs={legs} participants={t.participants} tickets={t.tickets} canAttach={isAdmin ? !['cancelled', 'rejected'].includes(m.status) : isSup && ['ticketing', 'approved', 'debrief', 'report_review', 'revision_requested', 'ready_for_claim'].includes(m.status)} />}
             {t && step === 3 && !issuedView && ((isSup && (req?.status === 'sent' || legacy)) || isAdmin) && (
               <div className="ms-card p-4">
@@ -171,7 +242,6 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
       }
     }
     if (step === 4 || step === 5) {
-      const back = t?.legs.find((l) => l.direction === 'back')
       const acts: Act[] = []
       if (isReq && ['approved', 'debrief', 'revision_requested'].includes(m.status)) acts.push({ key: 'report', label: m.status === 'approved' ? 'شروع گزارش بازدید' : 'ادامهٔ گزارش بازدید', icon: <Play size={15} />, primary: true, run: async () => { go({ kind: 'interview', id: m.id }); return false } })
       if (canSeeReport && bundle.report) acts.push({ key: 'view', label: 'دیدن گزارش', icon: <Printer size={14} />, run: async () => { go({ kind: 'report', id: m.id }); return false } })
@@ -246,15 +316,23 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
     }
   }
 
-  const d = open ? doc(open.step) : null
+  // a later form that is not (or not yet) in the mission's data opens nothing
+  const d = open && (open.step !== EXTRA || extra) ? doc(open.step) : null
   const err = travelError || missionError
   return (
     <>
       {idx >= 0 && <MissionTimeline status={m.status} durations={times.perStep} onOpen={(i, el) => openStep(i, el)} active={open?.step ?? null} skipped={m.reportWaivedAt ? [4, 5] : []} />}
+      {extras.length > 0 && (
+        <div className="ms-xt-list" role="group" aria-label="درخواست‌های پس از تهیهٔ بلیت">
+          {extras.map((r) => <ExtraTimeline key={r.id} r={r} signed={slotsOf(r)} mine={!['cancelled', 'rejected'].includes(m.status) && !!requestTurn(r, slotsOf(r), viewer)} active={open?.req === r.id} when={shamsi(r.createdAt)} onOpen={(el) => openStep(EXTRA, el, r.id)} />)}
+        </div>
+      )}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {cta ? (
           <button className="ms-btn ms-btn-primary" onClick={(e) => openStep(cta.step, e.currentTarget, cta.req)}><FileSignature size={15} aria-hidden /> {cta.label}</button>
         ) : waitingOn(m) ? <Pill tone="warn">منتظر: {waitingOn(m)}</Pill> : null}
+        {isReq && travelling && back?.deferred && <button className="ms-btn" onClick={(e) => openStep(RETURN, e.currentTarget)}><Plane size={15} aria-hidden /> درخواست بلیت برگشت</button>}
+        {(isReq || isAA || isAdmin) && travelling && t && <button className="ms-btn" onClick={(e) => openStep(CHANGE, e.currentTarget)}><Repeat size={15} aria-hidden /> لغو یا تغییر بلیت، تمدید مأموریت</button>}
         {times.currentDays != null && <span className="ms-muted text-[12px]">{durationText(times.currentDays)} در مرحلهٔ «{STEPS[Math.min(idx, STEPS.length - 1)]}»</span>}
         <span className="ms-muted text-[11.5px]">برای دیدن فرم هر مرحله روی آیکون آن بزنید.</span>
       </div>
@@ -279,7 +357,7 @@ export function MissionFlow({ bundle, who, autoOpen }: { bundle: MissionBundle; 
                     <button className="ms-btn ms-btn-ghost" disabled={busy} onClick={() => setPending(null)}>انصراف</button>
                   </>
                 ) : d.acts.map((a) => (
-                  <button key={a.key} className={`ms-btn ${a.primary ? 'ms-btn-primary' : a.danger ? 'ms-btn-danger' : ''}`} disabled={busy} onClick={() => doRun(a)}>
+                  <button key={a.key} className={`ms-btn ${a.primary ? 'ms-btn-primary' : a.danger ? 'ms-btn-danger' : ''}`} disabled={busy || a.off} onClick={() => doRun(a)}>
                     {busy && a.primary ? <Loader2 size={15} className="animate-spin" aria-hidden /> : a.icon} {a.label}
                   </button>
                 ))}

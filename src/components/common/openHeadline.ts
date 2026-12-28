@@ -20,6 +20,8 @@ export function openNotification(n: Pick<AppNotification, 'id' | 'module' | 'tit
   const pid = useNotificationStore.getState().projectOf[n.id] || null
   const m = n.module === 'taskissue' ? 'issues' : n.module
   if ((m === 'issues' || m === 'risk') && id && /^(im|nq|rm|rq)-/.test(n.id) && !/DEC-/.test(n.title)) return deepLink({ module: m, recordId: n.recordId ?? id })
+  // a form of a mission («mst-<request>-<state>») opens itself; the mission's own ticket form is a step of its page
+  if (m === 'missions' && n.recordId && n.id.startsWith('mst-')) return deepLink({ module: m, recordId: n.recordId, sub: uuidIn(n.id) ?? undefined })
   if ((m === 'missions' || m === 'change' || m === 'office') && id) return deepLink({ module: m, recordId: n.recordId ?? id })
   if (m === 'execution' && id) {
     if (n.id.startsWith('ex-rv-')) { useExecutionStore.getState().setFocus(id, 'review'); return useModuleStore.getState().activeModule === 'execution' ? undefined : useModuleStore.getState().enterModule('execution') }

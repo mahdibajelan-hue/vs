@@ -5,6 +5,7 @@ import type { FormDoc, FormSignature, SignSlot, TicketRequest, TravelData } from
 import type { Mission } from '../../types'
 import { faTime, shiftText } from './inputs'
 import { claimAmounts, hasClaim, rial } from '../../lib/claim'
+import { REASON_LABEL, requestTitle } from '../../lib/requests'
 import { ticketShift } from '../../lib/travel'
 
 const KEYS = Object.keys(ZERO) as (keyof Counts)[]
@@ -75,8 +76,8 @@ export function legMeans(l: Leg) {
   return isTicketed(l.transport) ? TRANSPORT_LABEL[l.transport] : `${TRANSPORT_LABEL[l.transport]}${v.supplier ? ` — ${v.supplier}` : ''}${v.vehicleType ? `، ${v.vehicleType}` : ''}${v.plate ? `، پلاک ${v.plate}` : ''}${v.driver ? `، راننده: ${v.driver}` : ''}`
 }
 
-export function Signs({ doc, sigs, ctl }: { doc: FormDoc; sigs: FormSignature[]; ctl?: SignControls }) {
-  const slots = SLOTS.filter((s) => DOC_SLOTS[doc].includes(s.slot))
+export function Signs({ doc, sigs, ctl, only }: { doc: FormDoc; sigs: FormSignature[]; ctl?: SignControls; /** fewer boxes than the form usually has */ only?: SignSlot[] }) {
+  const slots = SLOTS.filter((s) => (only ?? DOC_SLOTS[doc]).includes(s.slot))
   return (
     <div className="signs" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>
       {slots.map(({ slot, label }) => {
@@ -249,6 +250,7 @@ const REQUEST_STAMP: Record<TicketRequest['status'], [string, string]> = {
  */
 export function TicketRequestPaper({ m, t, ctl, req }: { m: Mission; t: TravelData; ctl?: SignControls; req?: TicketRequest | null }) {
   const people = [...t.participants].sort((a, b) => (a.role === 'requester' ? -1 : 1) - (b.role === 'requester' ? -1 : 1) || a.sort - b.sort)
+  if (req && req.kind !== 'book') return <TripChangePaper m={m} t={t} ctl={ctl} req={req} people={people} />
   const legs = req ? t.legs.filter((l) => req.directions.includes(l.direction)) : t.legs
   const sigs = t.signatures.filter((s) => s.doc === 'ticket' && (req ? s.requestId === req.id : !s.requestId))
   const issued = req ? req.status === 'issued' : t.tickets.length > 0
@@ -311,6 +313,74 @@ export function TicketRequestPaper({ m, t, ctl, req }: { m: Mission; t: TravelDa
       </section>}
 
       <Signs doc="ticket" sigs={sigs} ctl={ctl} />
+    </article>
+  )
+}
+
+const CHANGE_TITLE = { cancel: 'فرم درخواست لغو بلیت مأموریت اداری', change: 'فرم درخواست تغییر سفر مأموریت اداری', extend: 'فرم درخواست تمدید مأموریت اداری' }
+const CHANGE_DONE = { cancel: 'بلیت باطل و تسویه شد', change: 'بلیت / خودروی تازه تهیه و ثبت شد', extend: 'تمدید انجام شد' }
+const riyal = (n: number | null) => (n == null ? '' : faNum(n.toLocaleString('en-US')))
+
+/** «لغو بلیت، تغییر سفر، تمدید مأموریت»: what was booked, what is asked for, the reason, and the money once support has settled it */
+function TripChangePaper({ m, t, ctl, req, people }: { m: Mission; t: TravelData; ctl?: SignControls; req: TicketRequest; people: Participant[] }) {
+  const kind = req.kind as 'cancel' | 'change' | 'extend'
+  const sigs = t.signatures.filter((s) => s.doc === 'ticket' && s.requestId === req.id)
+  const [stamp, color] = req.status === 'issued' ? [CHANGE_DONE[kind], '#047857'] : req.status === 'awaiting_signatures' && !req.service ? ['در انتظار امضا (متقاضی، مجری طرح)', '#1d4ed8'] : REQUEST_STAMP[req.status]
+  const dirs = (['out', 'back'] as const).filter((d) => req.oldLegs[d])
+  const time = (l?: { date: string | null; time: string | null }) => (l?.date ? `${shamsi(l.date)}${l.time ? ` ساعت ${faTime(l.time)}` : ''}` : '—')
+  const means = (l?: { transport: keyof typeof TRANSPORT_LABEL | null }) => (l?.transport ? TRANSPORT_LABEL[l.transport] : '—')
+  const settled = req.tickets.some((k) => k.penalty != null || k.refund != null)
+  const sum = (f: (k: TicketRequest['tickets'][number]) => number | null) => riyal(req.tickets.reduce((n, k) => n + (f(k) ?? 0), 0))
+  let n = 2
+  return (
+    <article className="ms-a4" aria-label={CHANGE_TITLE[kind]}>
+      <Head title={CHANGE_TITLE[kind]} m={m} docNo={`${m.code}-${{ cancel: 'LG', change: 'TG', extend: 'TM' }[kind]}-${faNum(req.seq)}`} mark={['sent', 'issued'].includes(req.status) ? ['ms_ticket', req.id] : undefined} />
+      <p className="note" style={{ textAlign: 'center', margin: '-4px 0 6px' }}>وضعیت: <span className="stamp" style={{ color }}>{stamp}</span></p>
+
+      <section className="ms-a4-sec">
+        <h2>۱. موضوع درخواست</h2>
+        <KV items={[
+          ['موضوع', requestTitle(req)], ['دلیل', req.reason ? REASON_LABEL[req.reason] : '—'], ['تاریخ درخواست', shamsi(req.createdAt)],
+          ['متقاضی', m.requesterName], ['پروژه', m.projectName], ['محل بازدید', m.destination || '—'],
+          ...(kind === 'extend' ? [['پایان پیشین', shamsi(req.oldEnd)], ['پایان تازه', shamsi(req.newEnd)]] as [string, string][] : []),
+        ]} />
+        <p style={{ margin: '6px 0 0' }}><b>توضیح متقاضی:</b> {req.note || '—'}</p>
+        {req.status === 'cancelled' && req.closeNote && <p style={{ margin: '4px 0 0' }}><b>دلیل بسته‌شدن:</b> {req.closeNote}</p>}
+      </section>
+
+      <section className="ms-a4-sec">
+        <h2>۲. مسافران</h2>
+        <PeopleTable people={people} />
+      </section>
+
+      {dirs.length > 0 && (kind !== 'extend' || req.service) && <section className="ms-a4-sec">
+        <h2>{faNum(++n)}. مسیر</h2>
+        <table>
+          <thead><tr><th>مسیر</th><th>مبدأ ← مقصد</th><th>زمان و وسیلهٔ پیشین</th><th>{kind === 'cancel' ? 'درخواست' : 'زمان و وسیلهٔ درخواستی'}</th></tr></thead>
+          <tbody>
+            {dirs.map((d) => {
+              const l = t.legs.find((x) => x.direction === d)
+              return <tr key={d}><td>{DIRECTION_LABEL[d]}</td><td>{l?.origin || '—'} ← {l?.destination || '—'}</td><td>{means(req.oldLegs[d])} — {time(req.oldLegs[d])}</td><td><b>{kind === 'cancel' ? 'لغو و استرداد' : `${means(req.newLegs[d])} — ${time(req.newLegs[d])}`}</b></td></tr>
+            })}
+          </tbody>
+        </table>
+      </section>}
+
+      {req.tickets.length > 0 && <section className="ms-a4-sec">
+        <h2>{faNum(++n)}. بلیت‌های پس‌داده‌شده</h2>
+        <table>
+          <thead><tr><th>مسیر</th><th>مسافر</th><th>شرکت / شمارهٔ بلیت</th><th className="ms-c">حرکت</th><th className="ms-c">مبلغ (ریال)</th><th className="ms-c">جریمه (ریال)</th><th className="ms-c">برگشتی (ریال)</th></tr></thead>
+          <tbody>
+            {req.tickets.map((k) => (
+              <tr key={k.id} style={{ height: 24 }}><td>{DIRECTION_LABEL[k.direction]}</td><td>{k.name}</td><td>{[k.carrier, k.ticketNo && faNum(k.ticketNo)].filter(Boolean).join(' · ') || '—'}</td><td className="ms-c">{k.date ? `${shamsi(k.date)} ${faTime(k.time)}` : ''}</td><td className="ms-c">{riyal(k.price)}</td><td className="ms-c">{riyal(k.penalty)}</td><td className="ms-c">{riyal(k.refund)}</td></tr>
+            ))}
+            {settled && req.tickets.length > 1 && <tr><td colSpan={4}><b>جمع</b></td><td className="ms-c"><b>{sum((k) => k.price)}</b></td><td className="ms-c"><b>{sum((k) => k.penalty)}</b></td><td className="ms-c"><b>{sum((k) => k.refund)}</b></td></tr>}
+          </tbody>
+        </table>
+        {req.issueNote && <p style={{ margin: '4px 0 0' }}><b>توضیح پشتیبانی:</b> {req.issueNote}</p>}
+      </section>}
+
+      <Signs doc="ticket" sigs={sigs} ctl={ctl} only={req.service ? undefined : ['requester', 'manager']} />
     </article>
   )
 }

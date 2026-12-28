@@ -2,7 +2,9 @@ import { supabase, friendlyErrorMessage, useAuthStore } from '../platform'
 import { readLinkedStatus, transferToSystemOfRecord } from '../integration/recordSystems'
 import { DEFAULT_QUESTION_SET, type QuestionSet } from '../lib/questionSets'
 import { uid, type TurnDraft } from '../lib/interviewEngine'
+import { isExtra } from '../lib/requests'
 import type {
+  OpenRequest,
   Evidence,
   Finding,
   Interview,
@@ -281,13 +283,14 @@ export function createSupabaseRepo(): MissionRepo {
 
     async loadPortfolio(): Promise<PortfolioData> {
       const [pp, pr] = await Promise.all([people(), projects()])
-      const [m, o, f, i, r, ev] = await Promise.all([
+      const [m, o, f, i, r, ev, rq] = await Promise.all([
         supabase.from('ms_missions').select('*').order('created_at', { ascending: false }),
         supabase.from('ms_objectives').select('*'),
         supabase.from('ms_findings').select('*'),
         supabase.from('ms_interviews').select('*'),
         supabase.from('ms_reports').select('mission_id, quality_score, status, submitted_at, version'),
         supabase.from('ms_events').select('mission_id, event, detail, created_at').order('created_at').limit(20000),
+        supabase.from('ms_ticket_requests').select('id, mission_id, seq, kind, directions, status, detail, created_at, ms_form_signatures(slot, revoked_at)').in('status', ['awaiting_signatures', 'sent']).order('seq'),
       ])
       if (m.error) fail(m.error)
       // the status changes of each mission: how long it stood in each step
@@ -297,7 +300,15 @@ export function createSupabaseRepo(): MissionRepo {
         l.push({ event: e.event, at: e.created_at, to: (e.detail as Row | null)?.to ?? null })
         log.set(e.mission_id, l)
       }
-      const missions = ((m.data ?? []) as Row[]).map((x) => ({ ...toMission(x, pp, pr), stageLog: log.get(x.id) ?? [] }))
+      const open = new Map<string, OpenRequest[]>()
+      for (const q of (rq.data ?? []) as Row[]) {
+        const one: OpenRequest = {
+          id: q.id, seq: q.seq, kind: q.kind ?? 'book', later: !!q.detail?.later, service: q.detail?.service !== false, directions: q.directions ?? [], status: q.status, createdAt: q.created_at,
+          signed: ((q.ms_form_signatures ?? []) as Row[]).filter((s) => !s.revoked_at).map((s) => s.slot),
+        }
+        if (isExtra(one)) open.set(q.mission_id, [...(open.get(q.mission_id) ?? []), one])
+      }
+      const missions = ((m.data ?? []) as Row[]).map((x) => ({ ...toMission(x, pp, pr), stageLog: log.get(x.id) ?? [], openRequests: open.get(x.id) ?? [] }))
       const latest = new Map<string, Row>()
       for (const rep of (r.data ?? []) as Row[]) {
         const cur = latest.get(rep.mission_id)

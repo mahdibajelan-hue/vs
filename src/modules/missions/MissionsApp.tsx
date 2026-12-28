@@ -58,15 +58,19 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
   // Arrived through an «از بازدید MIS-…» chip on an Issue / Risk / Action: open that mission directly.
   const [view, setView] = useState<View>(() => {
     const p = useDeepLinkStore.getState().pending
-    if (p?.module === 'missions') return { kind: 'mission', id: p.recordId }
+    if (p?.module === 'missions') return { kind: 'mission', id: p.recordId, req: p.sub }
     // an address that names a mission (a link from Bale: /missions/mission/plan?r=<id>)
     const r = urlInit('r'), tab = urlInit('tab'), sub = urlInit('sub')
     if (r && tab === 'mission') return { kind: 'mission', id: r, focus: sub === 'plan' ? 'plan' : undefined }
     return initialView ?? { kind: 'dashboard' }
   })
+  // also while the module is already open: a notice clicked in the bell goes to its mission
+  const link = useDeepLinkStore((s) => s.pending)
   useEffect(() => {
-    if (useDeepLinkStore.getState().pending?.module === 'missions') useDeepLinkStore.getState().clear()
-  }, [])
+    if (link?.module !== 'missions') return
+    setView({ kind: 'mission', id: link.recordId, req: link.sub })
+    useDeepLinkStore.getState().clear()
+  }, [link])
   const dark = useMsTheme((s) => s.dark)
   const init = useMissionStore((s) => s.init)
   const setRepo = useMissionStore((s) => s.setRepo)
@@ -183,7 +187,7 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
           ) : view.kind === 'form' ? (
             <MissionFormPage missionId={view.id} />
           ) : view.kind === 'mission' ? (
-            <MissionDetailPage id={view.id} open={view.open} focus={view.focus} />
+            <MissionDetailPage id={view.id} open={view.open} focus={view.focus} req={view.req} />
           ) : view.kind === 'interview' ? (
             <InterviewPage id={view.id} />
           ) : view.kind === 'summary' ? (

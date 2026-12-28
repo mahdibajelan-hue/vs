@@ -2,6 +2,7 @@ import type { Mission, MissionStatus } from '../types'
 import type { CurrentUser } from '../repo/types'
 import type { View } from '../nav'
 import { daysBetween, todayIso } from './fa'
+import { requestTurn, TURN_LABEL } from './requests'
 import { stageTimes, type StageEvent, type StageTimes } from './stageTimes'
 
 /**
@@ -84,6 +85,11 @@ export function nextStepFor(m: Mission, user: CurrentUser | null): NextStep | nu
   const isMgr = user.isManager || m.approverId === user.id
   const isAA = user.isAdminAffairs
   const isSup = !!user.isSupport
+  // a form beside the main path (a later return ticket, a cancellation, …) comes first: the mission's own state does not show it
+  if (!['cancelled', 'rejected'].includes(m.status)) for (const r of m.openRequests ?? []) {
+    const turn = requestTurn(r, r.signed, { isReq, canApprove: isMgr && (!isReq || !!user.isAdmin), isAA, isSup, isAdmin: !!user.isAdmin })
+    if (turn) return { label: TURN_LABEL[turn](r), view: { kind: 'mission', id: m.id, req: r.id }, tone: 'warn', hint: `${m.requesterName} · ${m.destination || 'مأموریت'}`, owner: turn === 'sign' ? 'requester' : turn === 'approve' ? 'manager' : turn === 'send' ? 'adminAffairs' : 'support' }
+  }
   switch (m.status) {
     case 'draft':
       return isReq ? { label: 'تکمیل و ارسال درخواست', view: { kind: 'form', id: m.id }, tone: 'accent', hint: 'درخواست هنوز ارسال نشده است.', owner: 'requester' } : null

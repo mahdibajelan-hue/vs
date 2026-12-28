@@ -7,7 +7,7 @@ export type InboxKind =
   | 'verify' | 'extension' | 'task'
   | 'risk_action' | 'acceptance'
   | 'change_step'
-  | 'mission_decide' | 'mission_mine'
+  | 'mission_decide' | 'mission_mine' | 'mission_ticket'
   | 'fin_certify' | 'fin_claim' | 'fin_retention' | 'fin_guarantee' | 'fin_pay'
   | 'sch_review' | 'sch_approve' | 'sch_fix' | 'sch_eot'
   | 'pst_approve' | 'pst_post' | 'pst_fix'
@@ -71,6 +71,7 @@ export const KIND_META: Record<InboxKind, { label: string; group: InboxGroup }> 
   change_step: { label: 'تصمیم در درخواست تغییر', group: 'decide' },
   mission_decide: { label: 'تأیید مأموریت', group: 'decide' },
   mission_mine: { label: 'مأموریت من', group: 'fix' },
+  mission_ticket: { label: 'بلیت، لغو یا تمدید مأموریت', group: 'decide' },
   fin_certify: { label: 'تأیید کارکرد صورت‌وضعیت', group: 'decide' },
   fin_claim: { label: 'تصمیم دربارهٔ کلایم', group: 'decide' },
   fin_retention: { label: 'آزادسازی حسن انجام کار', group: 'do' },

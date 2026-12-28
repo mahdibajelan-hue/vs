@@ -1,6 +1,7 @@
 import { supabase, friendlyErrorMessage } from '../platform'
 import { usesPaths } from '../../../lib/urlState'
 import type { Amounts, CityRate, RateYear } from '../lib/claim'
+import type { ChangeKind, ChangeReason, RequestKind } from '../lib/requests'
 import { readRules, type AllowanceRules, type Counts, type Leg, type LodgingType, type Participant, type Ticket, type Transport, type Direction } from '../lib/travel'
 
 /**
@@ -22,13 +23,19 @@ const KNOWN: Record<string, string> = {
   cannot_approve_own: 'تأیید یا امضای مأموریتِ خودتان (درخواست، گزارش یا اقلام هزینه) مجاز نیست.',
   signature_required: 'ابتدا امضای نمونهٔ خود را در پروفیل کاربری ثبت کنید؛ همان امضا روی فرم درج می‌شود.',
   not_signable: 'فرم مأموریت لغوشده یا ردشده امضا نمی‌شود.',
-  comment_required: 'برای بازگشت به مرحلهٔ قبل، دلیل را بنویسید.',
+  comment_required: 'دلیل را بنویسید.',
   signatures_missing: 'هر سه امضای فرم درخواست تهیهٔ بلیت لازم است: متقاضی، مجری طرح و امور اداری.',
+  change_note_required: 'توضیح کوتاهی دربارهٔ دلیل بنویسید.',
+  request_open: 'برای همین مسیر یک درخواست باز هست؛ ابتدا همان تعیین تکلیف یا پس گرفته شود.',
+  extend_end: 'پایان تازه باید بعد از پایان فعلی مأموریت باشد.',
+  no_ticket_to_cancel: 'برای این مسیر بلیتی ثبت نشده است که لغو شود.',
+  penalty_required: 'برای هر بلیت مبلغ جریمه را بنویسید (اگر جریمه‌ای نبود، صفر).',
+  refund_amount: 'مبلغ جریمه و برگشتی نمی‌تواند منفی باشد.',
   request_already_sent: 'این فرم درخواست قبلاً برای پشتیبانی ارسال شده و دیگر امضا یا ارسال نمی‌شود.',
   request_not_sent: 'این درخواست هنوز از طرف امور اداری برای پشتیبانی ارسال نشده است.',
   request_not_found: 'درخواست تهیهٔ بلیت پیدا نشد.',
   vehicle_incomplete: 'برای مسیرهای خودرویی، شرکت تأمین‌کنندهٔ خودرو را ثبت کنید.',
-  return_pending: 'بلیت برگشت هنوز درخواست یا تهیه نشده است؛ پیش از ارسال گزارش، برگشت را تعیین کنید.',
+  return_pending: 'بلیت برگشت هنوز تعیین نشده یا یک درخواست (بلیت برگشت، لغو، تغییر یا تمدید) باز است؛ پیش از ارسال گزارش آن را تمام کنید.',
   return_not_deferred: 'برگشت این مأموریت باز نیست؛ زمان برگشت در خود درخواست ثبت شده است.',
   invalid_transition: 'در وضعیت فعلی مأموریت این کار ممکن نیست؛ صفحه را تازه کنید.',
   objectives_required: 'حداقل یک هدف برای مأموریت لازم است.',
@@ -65,7 +72,21 @@ export type RequestStatus = 'awaiting_signatures' | 'sent' | 'issued' | 'cancell
 export interface TicketRequest {
   id: string; missionId: string; seq: number; directions: Direction[]; status: RequestStatus; note: string
   createdAt: string; sentAt: string | null; sentBy: string | null; issuedAt: string | null; issuedBy: string | null; issueNote: string
+  /** what the form is: tickets to book, or a change of a booked trip (025) */
+  kind: RequestKind
+  /** a return ticket asked for after the trip was approved */
+  later: boolean
+  /** false: an extension with no ticket to change, complete with the executive's signature */
+  service: boolean
+  reason: ChangeReason | null
+  oldLegs: Partial<Record<Direction, LegTime>>; newLegs: Partial<Record<Direction, LegTime>>
+  oldEnd: string | null; newEnd: string | null
+  /** the tickets given back, with the money support wrote on them */
+  tickets: OldTicket[]
+  closedAt: string | null; closedBy: string | null; closeNote: string
 }
+export interface LegTime { date: string | null; time: string | null; transport: Transport | null }
+export interface OldTicket { id: string; name: string; direction: Direction; carrier: string; ticketNo: string; flightNo: string; date: string | null; time: string | null; price: number | null; file: string | null; penalty: number | null; refund: number | null }
 /** one night's short report during the trip */
 export interface DailyLog { id: string; missionId: string; day: string; done: string; meetings: string; issues: string; decisions: string; tomorrow: string; voice: boolean; updatedAt: string }
 export type DailyLogDraft = Pick<DailyLog, 'day' | 'done' | 'meetings' | 'issues' | 'decisions' | 'tomorrow' | 'voice'>
@@ -85,6 +106,13 @@ const toLeg = (r: Row): Leg => ({
 const toRequest = (r: Row): TicketRequest => ({
   id: r.id, missionId: r.mission_id, seq: r.seq, directions: r.directions ?? [], status: r.status, note: r.note ?? '', createdAt: r.created_at,
   sentAt: r.sent_at ?? null, sentBy: r.sent_by ?? null, issuedAt: r.issued_at ?? null, issuedBy: r.issued_by ?? null, issueNote: r.issue_note ?? '',
+  kind: r.kind ?? 'book', later: !!r.detail?.later, service: r.detail?.service !== false, reason: r.detail?.reason ?? null,
+  oldLegs: r.detail?.old ?? {}, newLegs: r.detail?.new ?? {}, oldEnd: r.detail?.old_end ?? null, newEnd: r.detail?.new_end ?? null,
+  tickets: ((r.detail?.tickets ?? []) as Row[]).map((k) => ({
+    id: k.id, name: k.name ?? '', direction: k.direction, carrier: k.carrier ?? '', ticketNo: k.ticket_no ?? '', flightNo: k.flight_no ?? '', date: k.date ?? null, time: k.time ?? null,
+    price: k.price == null ? null : Number(k.price), file: k.file ?? null, penalty: k.penalty == null ? null : Number(k.penalty), refund: k.refund == null ? null : Number(k.refund),
+  })),
+  closedAt: r.closed_at ?? null, closedBy: r.closed_by ?? null, closeNote: r.close_note ?? '',
 })
 const toDaily = (r: Row): DailyLog => ({
   id: r.id, missionId: r.mission_id, day: r.day, done: r.done ?? '', meetings: r.meetings ?? '', issues: r.issues ?? '', decisions: r.decisions ?? '',
@@ -176,6 +204,22 @@ export async function requestReturn(missionId: string, p: { date: string; time: 
   const { data, error } = await supabase.rpc('ms_request_return', { p_mission: missionId, p_date: p.date, p_time: p.time, p_transport: p.transport, p_note: p.note })
   fail(error)
   return (data as string | null) ?? null
+}
+/** a booked trip changes: a ticket is given back, a leg moves, or the mission ends later; the applicant's request is their signature */
+export async function requestChange(missionId: string, p: { kind: ChangeKind; directions: Direction[]; reason: ChangeReason; note: string; legs: Partial<Record<Direction, LegTime>>; end: string | null }): Promise<string> {
+  const { data, error } = await supabase.rpc('ms_request_change', { p_mission: missionId, p_kind: p.kind, p_directions: p.directions, p_reason: p.reason, p_note: p.note, p_new: p.legs, p_end: p.end })
+  fail(error)
+  return data as string
+}
+/** the applicant withdraws a later form, or the executive / Administrative Affairs do not accept it */
+export async function closeTicketRequest(requestId: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('ms_close_ticket_request', { p_request: requestId, p_reason: reason })
+  fail(error)
+}
+/** support: penalty and refund of the tickets given back; a cancellation is complete with it */
+export async function refundTickets(requestId: string, items: { id: string; penalty: number | null; refund: number | null }[]): Promise<void> {
+  const { error } = await supabase.rpc('ms_ticket_refund', { p_request: requestId, p_items: items })
+  fail(error)
 }
 
 export async function saveDailyLog(missionId: string, d: DailyLogDraft): Promise<void> {

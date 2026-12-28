@@ -4,6 +4,7 @@ import { KIND_META as M, type ActionDef, type InboxItem, type InboxKind, type Ki
 import { todayTehran } from '../../../lib/today'
 
 const CODES: Record<string, string> = {
+  signature_required: 'ابتدا امضای نمونهٔ خود را در پروفیل کاربری ثبت کنید', request_already_sent: 'این فرم دیگر در این مرحله نیست (شخص دیگری اقدام کرده است)',
   quantities_in_voucher: 'مقدار تحویل و نام تحویل‌گیرنده را باید خود انباردار بنویسد: کنترل متریال ← انبار و گردش کالا ← حواله انبار',
   not_allowed: 'نقش شما اجازهٔ این کار را ندارد', not_authorized_for_step: 'این مرحله برای نقش شما نیست', self_approval_forbidden: 'ثبت‌کنندهٔ درخواست نمی‌تواند خودش آن را تأیید کند', separation_of_duties: 'ثبت‌کننده نمی‌تواند خودش تأیید کند',
   note_required: 'برای رد یا بازگرداندن، ثبت علت لازم است', reason_required: 'برای رد یا بازگرداندن، ثبت علت لازم است', resolution_required: 'برای این تصمیم، شرح تعیین تکلیف لازم است', reference_required: 'شمارهٔ نامه یا مرجع تأیید لازم است',
@@ -151,6 +152,15 @@ export const KINDS: Record<InboxKind, KindDef> = {
     A('progress', 'در حال پیگیری', 'plain', 'none', (i) => upd('sh_concerns', i.refId, { status: 'in_progress', updated_at: new Date().toISOString() })),
     A('resolve', 'رفع شد', 'good', 'req', (i, x) => upd('sh_concerns', i.refId, { status: 'resolved', resolution: x.note, resolved_on: today(), updated_at: new Date().toISOString() })),
   ] },
+  mission_ticket: { ...M.mission_ticket, ask: 'فرم بلیت برگشت، لغو یا تغییر بلیت، یا تمدید یک مأموریت منتظر شماست؛ فرم کامل با «باز کردن» دیده می‌شود. با تأیید، امضای نمونهٔ شما روی فرم می‌نشیند.', actions: (i) => {
+    const req = i.extra.request, extend = i.extra.kind === 'extend'
+    const sign = (slot: string) => (it: InboxItem) => rpc('ms_sign_form', { p_mission: it.refId, p_doc: 'ticket', p_slot: slot, p_request: req })
+    const refuse = i.extra.extra ? [A('refuse', 'نپذیرفتن', 'bad', 'req', (_, x) => rpc('ms_close_ticket_request', { p_request: req, p_reason: x.note }))] : []
+    if (i.extra.state === 'approve') return [A('approve', 'امضا و تأیید', 'good', 'none', sign('manager')), ...refuse]
+    if (i.extra.state === 'send') return [A('send', 'امضا و ارسال برای پشتیبانی', 'good', 'none', (it) => rpc('ms_sign_step', { p_mission: it.refId, p_step: 'send_tickets', p_comment: '', p_request: req })), ...(extend ? [] : refuse)]
+    if (i.extra.state === 'sign') return [A('sign', 'امضا و ارسال', 'good', 'none', sign('requester'))]
+    return []
+  } },
   mission_mine: { ...M.mission_mine, ask: 'مأموریت شما منتظر اقدام شماست؛ ادامهٔ کار در ماژول مأموریت‌ها است.', actions: () => [] },
 }
 

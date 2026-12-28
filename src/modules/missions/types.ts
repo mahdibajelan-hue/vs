@@ -1,3 +1,4 @@
+import type { RequestCore } from './lib/requests'
 export type ClaimStage = 'calc' | 'requester' | 'manager' | 'admin_affairs'
 /**
  * Mission & Visit Debrief module (schema.sql Section 61).
@@ -107,6 +108,8 @@ export interface TicketInfo {
   note?: string
 }
 
+export interface OpenRequest extends RequestCore { id: string; seq: number; createdAt: string; signed: string[] }
+
 export interface Mission {
   id: string
   code: string
@@ -158,6 +161,8 @@ export interface Mission {
   /** the requester's profile photo */
   requesterAvatar?: string
   /** status changes, for the time spent in each step (loaded with the list) */
+  /** open forms beside the mission's own path: a later return ticket, a cancellation, a change, an extension */
+  openRequests?: OpenRequest[]
   stageLog?: { event: string; at: string; to?: string | null }[]
 }
 
@@ -549,6 +554,16 @@ export const EVENT_LABEL: Record<string, string> = {
   issue_ticket: 'ثبت بلیت‌ها و تأیید تهیهٔ سفر',
   send_ticket_request: 'ارسال فرم درخواست بلیت برای پشتیبانی',
   request_return: 'درخواست بلیت برگشت',
+  request_cancel: 'درخواست لغو بلیت',
+  request_change: 'درخواست تغییر پرواز / وسیله',
+  request_extend: 'درخواست تمدید مأموریت',
+  approve_book: 'تأیید بلیت برگشت توسط مجری طرح',
+  approve_cancel: 'تأیید لغو بلیت توسط مجری طرح',
+  approve_change: 'تأیید تغییر پرواز / وسیله توسط مجری طرح',
+  approve_extend: 'تأیید تمدید مأموریت توسط مجری طرح',
+  cancel_ticket: 'ابطال بلیت و ثبت جریمه توسط پشتیبانی',
+  refuse_request: 'نپذیرفتن درخواست',
+  withdraw_request: 'پس گرفتن درخواست توسط متقاضی',
   return_ticket: 'برگشت درخواست بلیت توسط پشتیبانی',
   approve_allowances: 'تأیید اقلام مشمول هزینهٔ مأموریت',
   step_back: 'بازگشت به مرحلهٔ قبل برای اصلاح',

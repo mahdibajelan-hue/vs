@@ -337,6 +337,52 @@ button.ms-kpi { cursor: pointer; }
   .ms-tl:not(.is-compact) .ms-tl-label { font-size: 11px; }
   .ms-tl:not(.is-compact) .ms-tl-label small { font-size: 11px; }
 }
+/* ---- later forms (return ticket, cancellation, change, extension): a half timeline hung under the visit step ------- */
+.ms-xt-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.ms-xt {
+  display: flex; align-items: center; gap: 18px; width: 100%; text-align: start; font: inherit; color: var(--ms-ink);
+  padding: 10px 14px; border-radius: 14px; border: 1px dashed var(--ms-line-2); background: var(--ms-panel-2);
+}
+button.ms-xt { cursor: pointer; transition: border-color 160ms ease, box-shadow 200ms ease, transform 160ms var(--ms-ease-out); }
+button.ms-xt:active { transform: scale(0.995); }
+button.ms-xt:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { button.ms-xt:hover { border-color: var(--ms-accent); } }
+.ms-xt.is-mine { border-style: solid; border-color: color-mix(in srgb, var(--ms-orange) 60%, transparent); background: color-mix(in srgb, var(--ms-orange) 8%, var(--ms-panel)); }
+.ms-xt.is-open { border-color: var(--ms-accent); }
+.ms-xt.is-closed { opacity: .62; }
+.ms-xt-name { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 0 230px; }
+.ms-xt-name b { display: block; font-size: 13px; line-height: 1.7; }
+.ms-xt-name small { display: block; font-size: 11.5px; color: var(--ms-muted); }
+.ms-xt-name small.is-mine { color: var(--ms-warn); font-weight: 800; }
+.ms-xt-kind { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: var(--ms-accent-soft); color: var(--ms-accent); }
+.ms-tl.ms-xt-tl.is-compact { --n: 28px; flex: 1 1 auto; max-width: 560px; }
+.ms-tl.ms-xt-tl .ms-tl-label { font-size: 11px; line-height: 1.4; }
+.ms-tl.ms-xt-tl .ms-tl-step { gap: 4px; }
+.ms-xt.is-compact { gap: 12px; padding: 5px 10px; border-radius: 10px; }
+.ms-xt.is-compact .ms-xt-name { flex-basis: 190px; gap: 8px; }
+.ms-xt.is-compact .ms-xt-name b { display: inline; font-size: 11.5px; margin-inline-end: 6px; }
+.ms-xt.is-compact .ms-xt-name small { display: inline; font-size: 11px; }
+.ms-xt.is-compact .ms-xt-kind { width: 22px; height: 22px; border-radius: 7px; }
+.ms-xt.is-compact .ms-xt-tl { --n: 20px; max-width: 240px; }
+@media (max-width: 640px) {
+  .ms-xt { flex-direction: column; align-items: stretch; gap: 10px; }
+  .ms-xt-name, .ms-xt.is-compact .ms-xt-name { flex-basis: auto; }
+  .ms-xt.is-compact { gap: 6px; }
+  .ms-tl.ms-xt-tl .ms-tl-label small { display: none; }
+}
+/* the form «cancel, change or extend» */
+.ms-chg-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ms-chg-kind { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; border-radius: 14px; border: 1.5px solid var(--ms-line-2); background: var(--ms-panel); color: var(--ms-ink); font: inherit; text-align: start; cursor: pointer; transition: border-color 160ms ease, background-color 160ms ease, transform 160ms var(--ms-ease-out); }
+.ms-chg-kind svg { color: var(--ms-accent); margin-bottom: 4px; }
+.ms-chg-kind b { font-size: 13.5px; }
+.ms-chg-kind small { font-size: 11.5px; line-height: 1.8; color: var(--ms-ink-2, var(--ms-muted)); }
+.ms-chg-kind.is-on { border-color: var(--ms-accent); background: var(--ms-accent-soft); }
+.ms-chg-kind:active { transform: scale(0.985); }
+.ms-chg-kind:disabled { opacity: .5; cursor: not-allowed; }
+.ms-chg-kind:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
+.ms-chg-leg { padding-top: 14px; border-top: 1px solid var(--ms-line); }
+.ms-chg-ticket { display: grid; grid-template-columns: minmax(0, 1fr) 170px 170px; gap: 12px; align-items: end; padding-top: 10px; border-top: 1px solid var(--ms-line); }
+@media (max-width: 640px) { .ms-chg-kinds { grid-template-columns: 1fr; } .ms-chg-ticket { grid-template-columns: 1fr 1fr; } .ms-chg-ticket > :first-child { grid-column: 1 / -1; } }
 /* clickable step icons: they open the step's document */
 .ms-tl-node.is-btn { cursor: pointer; padding: 0; font: inherit; transition: transform 140ms var(--ms-ease-out), box-shadow 200ms var(--ms-ease-out); }
 .ms-tl-node.is-btn:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 3px; }

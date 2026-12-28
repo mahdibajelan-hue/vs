@@ -10,6 +10,8 @@ export interface DeepLink {
   /** The Issue / Risk / Action id — or, for module 'missions', the mission id; for 'office', a request / meeting / item id; for 'admin', the master-data project whose team opens. */
   recordId: string
   masterProjectId?: string
+  /** one document inside the record; for a mission, the later form (return ticket, cancellation, …) */
+  sub?: string
 }
 
 interface DeepLinkState {

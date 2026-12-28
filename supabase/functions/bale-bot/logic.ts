@@ -127,10 +127,20 @@ export const STAGE_EVENT: Record<string, string> = {
   approve_request: '✅ درخواست مأموریت تأیید شد',
   reject_request: '⛔️ درخواست مأموریت رد شد',
   return_request: '↩️ درخواست مأموریت برای اصلاح برگشت',
-  send_ticket_request: '🎫 درخواست بلیت برای امور اداری فرستاده شد',
+  send_ticket_request: '🎫 فرم بلیت برای پشتیبانی فرستاده شد',
   issue_ticket: '🎫 بلیت‌ها صادر شد',
   return_ticket: '↩️ درخواست بلیت برای اصلاح برگشت',
   request_return: '🎫 درخواست بلیت برگشت ثبت شد',
+  request_cancel: '✖️ درخواست لغو بلیت ثبت شد',
+  request_change: '🔁 درخواست تغییر پرواز یا وسیلهٔ سفر ثبت شد',
+  request_extend: '🗓 درخواست تمدید مأموریت ثبت شد',
+  approve_book: '✅ بلیت برگشت را مجری طرح تأیید کرد',
+  approve_cancel: '✅ لغو بلیت را مجری طرح تأیید کرد',
+  approve_change: '✅ تغییر سفر را مجری طرح تأیید کرد',
+  approve_extend: '✅ تمدید مأموریت را مجری طرح تأیید کرد',
+  cancel_ticket: '🎫 بلیت باطل شد و جریمه و مبلغ برگشتی ثبت شد',
+  refuse_request: '⛔️ درخواست تغییر سفر پذیرفته نشد',
+  withdraw_request: '↩️ متقاضی درخواست تغییر سفر را پس گرفت',
   start_debrief: '🧳 سفر تمام شد و تهیهٔ گزارش بازدید آغاز شد',
   submit_report: '📝 گزارش بازدید برای بررسی فرستاده شد',
   approve_report: '✅ گزارش بازدید تأیید شد و مأموریت به مرحلهٔ ادعای هزینه رفت',
@@ -164,18 +174,32 @@ export function nextStep(status: string, claimStage: string | null): string | nu
   }
 }
 
+/** a form beside the mission's own path (a later return ticket, a cancellation, a change, an extension) and who signed it */
+export interface TripRequest { kind: string; status: string; later: boolean; service: boolean; signed: string[] }
+/** who has to act on such a form now; undefined when the event is not about one (the mission's own next step is told) */
+export function requestNext(r: TripRequest | null): string | null | undefined {
+  if (!r || (r.kind === 'book' && !r.later)) return undefined
+  const name = ({ cancel: 'لغو بلیت', change: 'تغییر سفر', extend: 'تمدید مأموریت' } as Record<string, string>)[r.kind] ?? 'بلیت برگشت'
+  if (r.status === 'sent') return r.kind === 'cancel' ? 'ابطال بلیت و ثبت جریمه توسط پشتیبانی' : 'تهیهٔ بلیت توسط پشتیبانی'
+  if (r.status !== 'awaiting_signatures') return undefined
+  if (!r.signed.includes('requester')) return `امضای فرم ${name} توسط متقاضی`
+  if (!r.signed.includes('manager')) return `تأیید ${name} توسط مجری طرح`
+  return `امضا و ارسال فرم ${name} به پشتیبانی توسط امور اداری`
+}
+
 /** the address of a mission's page, from the plan link the app reported (…/mission/plan?r= → …/mission?r=) */
 export const missionLink = (planBase: string, missionId: string) => {
   const p = planLink(planBase, missionId)
   return p ? p.replace('/mission/plan?r=', '/mission?r=') : ''
 }
 
-export interface StageNotice { code: string; project: string; event: string; actor: string; comment: string; status: string; claimStage: string | null; requester: string; link: string }
+export interface StageNotice { code: string; project: string; event: string; actor: string; comment: string; status: string; claimStage: string | null; requester: string; link: string; request?: TripRequest | null }
 /** one notice of a stage change: what happened, by whom, the note, what comes next and a link to the mission */
 export function stageMessage(n: StageNotice): string | null {
   const head = STAGE_EVENT[n.event]
   if (!head) return null
-  const next = nextStep(n.status, n.claimStage)
+  const own = requestNext(n.request ?? null)
+  const next = own === undefined ? nextStep(n.status, n.claimStage) : own
   return [
     `مأموریت ${n.code}${n.project ? ` · ${n.project}` : ''}`,
     n.requester ? `متقاضی: ${n.requester}` : '',

@@ -20,7 +20,7 @@ import { BaleTripPanel } from '../components/plan/BaleTripPanel'
 /** statuses in which the visit plan is shown as the trip calendar */
 const TRIP = ['approved', 'debrief', 'revision_requested', 'report_review', 'ready_for_claim', 'claimed']
 
-export function MissionDetailPage({ id, open, focus }: { id: string; open?: number; focus?: 'plan' }) {
+export function MissionDetailPage({ id, open, focus, req }: { id: string; open?: number; focus?: 'plan'; req?: string }) {
   const { go } = useNav()
   const user = useMissionStore((s) => s.user)
   const bundle = useMissionStore((s) => s.bundle)
@@ -125,7 +125,7 @@ export function MissionDetailPage({ id, open, focus }: { id: string; open?: numb
           </div>
         )}
 
-        <div className="mt-5"><MissionFlow bundle={bundle} autoOpen={open} who={{ isReq, isMgr, isAA, isSup: isAA || !!user?.isSupport, isAdmin, isExec: !!user?.isManager }} /></div>
+        <div className="mt-5"><MissionFlow bundle={bundle} autoOpen={open} autoReq={req} who={{ isReq, isMgr, isAA, isSup: isAA || !!user?.isSupport, isAdmin, isExec: !!user?.isManager }} /></div>
       </Card>
 
       <details id="ms-plan" className="ms-card p-4" open={focus === 'plan' || ['pending_approval', 'ticketing', 'approved', 'debrief', 'revision_requested'].includes(m.status)}>

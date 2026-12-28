@@ -8,11 +8,14 @@ import { Avatar, Card, EmptyState, Pill, StatusPill } from '../components/ui'
 import { DeleteMissionButton } from '../components/DeleteMissionButton'
 import { NewMissionButton } from '../components/NewMissionButton'
 import { MissionTimeline } from '../components/MissionTimeline'
+import { ExtraTimeline } from '../components/flow/ExtraTimeline'
+import { requestTurn } from '../lib/requests'
 import { MISSION_STATUS_LABEL, VISIT_TYPE_LABEL, type Mission, type MissionStatus } from '../types'
 
 const FILTERS: { key: string; label: string; test: (m: Mission) => boolean }[] = [
   { key: 'all', label: 'همه', test: () => true },
   { key: 'active', label: 'جاری', test: (m) => ['ticket_request', 'ticketing', 'approved', 'debrief', 'pending_approval', 'report_review', 'ready_for_claim', 'revision_requested', 'returned'].includes(m.status) },
+  { key: 'extra', label: 'بلیت برگشت، لغو، تمدید', test: (m) => !!m.openRequests?.length && !['cancelled', 'rejected'].includes(m.status) },
   { key: 'pending_approval', label: 'منتظر تأیید مجری طرح', test: (m) => m.status === 'pending_approval' },
   { key: 'ticketing', label: 'منتظر بلیت (اداری / پشتیبانی)', test: (m) => m.status === 'ticketing' || m.status === 'ticket_request' },
   { key: 'report_review', label: 'گزارش منتظر مجری طرح', test: (m) => m.status === 'report_review' },
@@ -26,15 +29,16 @@ export function MissionListPage({ initialFilter }: { initialFilter?: string }) {
   const { go } = useNav()
   const portfolio = useMissionStore((s) => s.portfolio)
   const user = useMissionStore((s) => s.user)
-  const [filter, setFilter] = useState(FILTERS.some((f) => f.key === initialFilter) ? (initialFilter as string) : 'all')
+  const filters = useMemo(() => [FILTERS[0], { key: 'mine', label: 'منتظر من', test: (m: Mission) => !!nextStepFor(m, user) }, ...FILTERS.slice(1)], [user])
+  const [filter, setFilter] = useState(initialFilter === 'mine' || FILTERS.some((f) => f.key === initialFilter) ? (initialFilter as string) : 'all')
   const [q, setQ] = useState('')
 
   const missions = useMemo(() => portfolio?.missions ?? [], [portfolio])
   const shown = useMemo(() => {
-    const f = FILTERS.find((x) => x.key === filter) ?? FILTERS[0]
+    const f = filters.find((x) => x.key === filter) ?? filters[0]
     const needle = q.trim()
     return missions.filter((m) => f.test(m) && (!needle || [m.code, m.projectName, m.requesterName, m.destination].some((t) => t.includes(needle))))
-  }, [missions, filter, q])
+  }, [missions, filters, filter, q])
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
@@ -52,7 +56,7 @@ export function MissionListPage({ initialFilter }: { initialFilter?: string }) {
       </div>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="فیلتر وضعیت">
-        {FILTERS.map((f) => {
+        {filters.map((f) => {
           const n = missions.filter(f.test).length
           return (
             <button key={f.key} className={`ms-chip ${filter === f.key ? 'is-on' : ''}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
@@ -92,6 +96,10 @@ export function MissionListPage({ initialFilter }: { initialFilter?: string }) {
                           <span>{VISIT_TYPE_LABEL[m.visitType]}</span>
                         </span>
                         {idx >= 0 && <span className="mt-2.5 block"><MissionTimeline status={m.status as MissionStatus} compact durations={st.perStep} /></span>}
+                        {(m.openRequests?.length ?? 0) > 0 && !['cancelled', 'rejected'].includes(m.status) && (
+                          <span className="mt-2 flex flex-col gap-1.5">{m.openRequests!.map((r) => <ExtraTimeline key={r.id} r={r} signed={r.signed} compact
+                            mine={!!user && !!requestTurn(r, r.signed, { isReq: m.requesterId === user.id, canApprove: (user.isManager || m.approverId === user.id) && (m.requesterId !== user.id || user.isAdmin), isAA: user.isAdminAffairs, isSup: !!user.isSupport, isAdmin: user.isAdmin })} />)}</span>
+                        )}
                       </span>
                     </button>
                     <div className="flex shrink-0 items-center gap-2 md:w-72 md:gap-3">

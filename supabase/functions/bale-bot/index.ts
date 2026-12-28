@@ -20,7 +20,7 @@
 // calls «link»; every pending «/start <code>» is matched to its one-time code (ms_bale_new_code) and the updates are confirmed.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { bareCode, chatName, isBareStart, linkKeyboard, ownContact, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine } from './logic.ts'
+import { bareCode, chatName, isBareStart, linkKeyboard, ownContact, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine, type TripRequest } from './logic.ts'
 import { runGreetings, trialGreeting } from './greetRun.ts'
 import { botUsername } from './botName.ts'
 import { retireOldBot, sendThroughOld } from './moved.ts'
@@ -454,9 +454,9 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx, handOver: HandOver) 
    */
   async function stageNotices(): Promise<number> {
     const since = new Date(Date.now() - 24 * 3600_000).toISOString()
-    const { data: evs } = await db.from('ms_events').select('id, mission_id, actor_id, event, comment, created_at')
+    const { data: evs } = await db.from('ms_events').select('id, mission_id, actor_id, event, comment, detail, created_at')
       .in('event', Object.keys(STAGE_EVENT)).gte('created_at', since).order('created_at').limit(60)
-    const list = (evs ?? []) as { id: string; mission_id: string; actor_id: string | null; event: string; comment: string | null }[]
+    const list = (evs ?? []) as { id: string; mission_id: string; actor_id: string | null; event: string; comment: string | null; detail: { request?: string } | null }[]
     if (!list.length) return 0
     const { data: done } = await db.from('ms_bale_event_sent').select('event_id').in('event_id', list.map((e) => e.id))
     const sentIds = new Set(((done ?? []) as { event_id: string }[]).map((d) => d.event_id))
@@ -477,8 +477,15 @@ function makePlan(db: Db, call: Call, send: Send, ctx: Ctx, handOver: HandOver) 
       const nameOf = (id: string | null) => ((profs ?? []) as { id: string; full_name: string | null }[]).find((p) => p.id === id)?.full_name ?? ''
       const pr = await projectOf(m.master_project_id as string | null)
       ctx.kind = `stage:${e.event}`; ctx.ref = m.code as string
+      // an event of a later form: its own next step, not the mission's
+      let request: TripRequest | null = null
+      if (e.detail?.request) {
+        const { data: q } = await db.from('ms_ticket_requests').select('kind, status, detail, ms_form_signatures(slot, revoked_at)').eq('id', e.detail.request).maybeSingle()
+        const f = q as { kind: string; status: string; detail: { later?: boolean; service?: boolean } | null; ms_form_signatures: { slot: string; revoked_at: string | null }[] | null } | null
+        if (f) request = { kind: f.kind, status: f.status, later: !!f.detail?.later, service: f.detail?.service !== false, signed: (f.ms_form_signatures ?? []).filter((s) => !s.revoked_at).map((s) => s.slot) }
+      }
       const text = stageMessage({ code: m.code as string, project: pr.short_name || pr.official_name || '', event: e.event, actor: nameOf(e.actor_id), comment: e.comment ?? '',
-        status: m.status as string, claimStage: (m.claim_stage as string | null) ?? null, requester: nameOf(m.requester_id as string), link: missionLink(linkBase ?? '', m.id as string) })
+        status: m.status as string, claimStage: (m.claim_stage as string | null) ?? null, requester: nameOf(m.requester_id as string), link: missionLink(linkBase ?? '', m.id as string), request })
       if (!text) continue
       const { data: links } = await db.from('ms_bale_links').select('user_id, chat_id').in('user_id', people)
       for (const l of (links ?? []) as { chat_id: number }[]) {

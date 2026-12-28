@@ -224,7 +224,7 @@ function RequestCard({ m, r, sigs, isReq, isMgr, isAA, isSup, isAdmin, busy, com
 }
 
 /** the applicant fixes the open return: date, time and transport; a ticket or a car then gets its own request form */
-export function ReturnCard({ missionId, estimate }: { missionId: string; estimate: string | null }) {
+export function ReturnCard({ missionId, estimate, onDone }: { missionId: string; estimate: string | null; onDone?: (requestId: string | null) => void }) {
   const run = useTravelStore((s) => s.run)
   const [date, setDate] = useState(estimate ?? '')
   const [time, setTime] = useState<string | null>(null)
@@ -245,9 +245,10 @@ export function ReturnCard({ missionId, estimate }: { missionId: string; estimat
       <button className="ms-btn ms-btn-primary mt-3" disabled={busy || !ready} onClick={async () => {
         setBusy(true)
         // the applicant's request is their signature on the return ticket form; the executive and Administrative Affairs sign next
-        const ok = await run(async () => { const rid = await requestReturn(missionId, { date, time: time!, transport: transport!, note }); if (rid) await signForm(missionId, 'ticket', 'requester', rid) })
+        let made: string | null = null
+        const ok = await run(async () => { const rid = await requestReturn(missionId, { date, time: time!, transport: transport!, note }); made = rid; if (rid) await signForm(missionId, 'ticket', 'requester', rid) })
         setBusy(false)
-        if (ok) await useMissionStore.getState().openMission(missionId)
+        if (ok) { await useMissionStore.getState().openMission(missionId); onDone?.(made) }
       }}><Send size={14} aria-hidden /> {transport === 'personal_car' ? 'ثبت زمان برگشت' : 'ثبت و درخواست بلیت برگشت'}</button>
     </Card>
   )
