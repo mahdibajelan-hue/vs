@@ -25,7 +25,13 @@ export const EMPTY_MEMBERS: ImProjectMember[] = []
 
 interface PeopleRow { id: string; full_name: string; email: string; position_title: string; organization: string; project_roles: string[] | null; is_admin: boolean }
 
+/** what the table of positions opens for me in a project (usermgmt/020): e registers · a decides and edits others' issues · g manages */
+export interface ImLevel { e: boolean; a: boolean; g: boolean }
+
 interface IssuesMembersState {
+  /** per project; null while the module follows its own roles */
+  levels: Record<string, ImLevel> | null
+  fetchLevels: () => Promise<void>
   membersByProject: Record<string, ImProjectMember[]>
   loading: Record<string, boolean>
   fetchForProject: (projectId: string) => Promise<void>
@@ -36,6 +42,13 @@ interface IssuesMembersState {
 export const useIssuesMembersStore = create<IssuesMembersState>()((set, get) => ({
   membersByProject: {},
   loading: {},
+  levels: null,
+
+  fetchLevels: async () => {
+    const { data } = await supabase.rpc('im_my_levels')
+    const d = data as { rule?: boolean; projects?: Record<string, ImLevel> } | null
+    if (d) set({ levels: d.rule ? d.projects ?? {} : null })
+  },
 
   fetchMany: async (projectIds) => {
     const ids = projectIds.filter((id) => !get().loading[id])
@@ -83,4 +96,11 @@ export function useIssuesCurrentRole(projectId: string | null): ImUserRole | nul
   const isAdmin = useAuthStore((s) => s.profile?.isAdmin)
   if (isAdmin) return 'admin'
   return members.find((m) => m.userId === userId)?.role ?? null
+}
+
+/** may I register an issue: in this project, or (null) in any? The server refuses the rest anyway. */
+export function useMayRegister(): (projectId: string | null) => boolean {
+  const levels = useIssuesMembersStore((s) => s.levels)
+  const isAdmin = useAuthStore((s) => !!s.profile?.isAdmin)
+  return (projectId) => isAdmin || !levels || (projectId ? !!levels[projectId]?.e : Object.values(levels).some((l) => l.e))
 }

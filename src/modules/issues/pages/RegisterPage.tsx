@@ -15,12 +15,15 @@ import { issuesPrintHtml, openPrint } from '../lib/imPrint'
 import { askRegister, extractIssues } from '../lib/imAiClient'
 import { IssueCode, Segmented, SeverityChip, SlaBadge, StageChip } from '../components/ui'
 import { ModalPortal } from '../../../components/common/ModalPortal'
+import { useMayRegister } from '../store/useIssuesMembersStore'
 import { pressable } from '../../../lib/pressable'
 
 type View = 'table' | 'kanban' | 'timeline'
 interface Saved { id: string; name: string; filter: IssueFilter; isShared: boolean }
 
 export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initialFilter }: { onSelectIssue: (id: string) => void; onNewIssue: () => void; lockedProjectId?: string | null; initialFilter?: Partial<IssueFilter> }) {
+  const scopeId = useIssuesStore((x) => x.scopeProjectId)
+  const mayNew = useMayRegister()(lockedProjectId ?? (scopeId !== 'all' ? scopeId : null))
   const sc = useScoped()
   const { projects, issues, tasks } = sc
   if (sc.scope !== 'all') lockedProjectId = sc.scope
@@ -102,7 +105,7 @@ export function RegisterPage({ onSelectIssue, onNewIssue, lockedProjectId, initi
           <button className="im-btn im-btn-ghost im-btn-sm" onClick={printReport} title="چاپ / گزارش بر اساس فیلترهای اعمال‌شده" disabled={list.length === 0}><Printer size={14} /> چاپ</button>
           <button className="im-btn im-btn-ghost im-btn-sm" onClick={exportCsv} title="خروجی CSV (سازگار با Excel)"><Download size={14} /> خروجی</button>
           <button className="im-btn im-btn-ghost im-btn-sm" onClick={() => setImportOpen(true)}><Upload size={14} /> ورود انبوه</button>
-          <button className="im-btn im-btn-primary" onClick={onNewIssue}><Plus size={16} /> مسئلهٔ جدید</button>
+          {mayNew && <button className="im-btn im-btn-primary" onClick={onNewIssue}><Plus size={16} /> مسئلهٔ جدید</button>}
         </div>
       </div>
 

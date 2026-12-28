@@ -227,3 +227,4 @@ supabase/supervision/018_who_sees_all.sql
 supabase/usermgmt/017_access_truth.sql
 supabase/usermgmt/018_table_rules.sql
 supabase/usermgmt/019_view_as.sql
+supabase/usermgmt/020_issues_rule.sql

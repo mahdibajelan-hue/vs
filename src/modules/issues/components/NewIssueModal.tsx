@@ -3,7 +3,7 @@ import { Lightbulb, Sparkles } from 'lucide-react'
 import { useIssuesStore } from '../store/useIssuesStore'
 import { useIssueWorkStore } from '../store/useIssueWorkStore'
 import { useIssueConfigStore } from '../store/useIssueConfigStore'
-import { useIssuesMembersStore } from '../store/useIssuesMembersStore'
+import { useIssuesMembersStore, useMayRegister } from '../store/useIssuesMembersStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { IM_PRIORITIES, IM_PRIORITY_LABEL_FA, type ImIssue, type ImIssuePriority } from '../types'
 import { findSimilarIssues } from '../lib/imText'
@@ -26,7 +26,9 @@ type FieldKey = 'project' | 'title' | 'category' | 'days' | 'pursuer'
 
 /** Registration form: every required field is marked, a missing/invalid one is explained under the field itself and stays editable. */
 export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaultProjectId: string | null; onClose: () => void; onCreated?: (id: string) => void }) {
-  const projects = useIssuesStore((s) => s.projects)
+  const allProjects = useIssuesStore((s) => s.projects)
+  const may = useMayRegister()
+  const projects = allProjects.filter((p) => may(p.id))
   const issues = useIssuesStore((s) => s.issues)
   const createIssueV2 = useIssuesStore((s) => s.createIssueV2)
   const addTask = useIssueWorkStore((s) => s.addTask)

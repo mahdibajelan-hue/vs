@@ -7,6 +7,8 @@ test('a change says what is lost and what is gained', () => {
   assert.deepEqual(change('ve', ''), { lose: 'همهٔ دسترسی', gain: '' })
   assert.deepEqual(change('ve', 'veag'), { lose: '', gain: 'مدیریت کامل' })
   assert.deepEqual(change('ve', 'va'), { lose: 'ثبت', gain: 'تأیید' })
+  assert.deepEqual(change('vew', 've'), { lose: 'ویرایش مسئلهٔ دیگران', gain: '' })
+  assert.deepEqual(change('ve', 'vewa'), { lose: '', gain: 'ویرایش مسئلهٔ دیگران، تأیید' })
   assert.deepEqual(change('', 'v'), { lose: '', gain: 'دیدن' })
 })
 test('the same change in several projects is one line', () => {

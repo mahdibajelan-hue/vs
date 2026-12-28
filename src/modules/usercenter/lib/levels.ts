@@ -29,6 +29,12 @@ const RULED: Record<string, Partial<Record<Level, string>>> = {
     approve: 'دربارهٔ پذیرش ریسک تصمیم می‌گیرد؛ خودش ریسک ثبت نمی‌کند',
     manage: 'همهٔ کارها: ارزیابی رسمی، بستن و حذف ریسک، سیاست و تنظیمات',
   },
+  issues: {
+    view: 'مسئله‌ها، اقدام‌ها و گزارش‌ها را می‌بیند؛ فقط روی مسئله‌ای کار می‌کند که نامش در آن است',
+    entry: 'مسئله و تصمیم ثبت می‌کند و روی مسئله‌های خودش کار می‌کند؛ مسئلهٔ دیگران را تغییر نمی‌دهد',
+    approve: 'علاوه بر ثبت، مسئلهٔ دیگران را ویرایش می‌کند و رفع آن را تأیید یا رد می‌کند؛ نه مسئله‌ای که خودش انجام می‌دهد',
+    manage: 'همهٔ کارها، با حذف مسئله و انتشار درس‌آموخته',
+  },
 }
 /** the levels, their words and the note of a module, with or without the rule of the table */
 export function moduleLevels(module: string, ruled: boolean, role: string | null) {

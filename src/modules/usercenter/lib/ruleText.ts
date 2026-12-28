@@ -1,5 +1,5 @@
-/** the four abilities as letters (um_module_rule_impact): v see · e enter · a approve · g manage */
-const FA: Record<string, string> = { v: 'دیدن', e: 'ثبت', a: 'تأیید', g: 'مدیریت' }
+/** the abilities as letters (um_module_rule_impact): v see · e enter · w edit other people's · a approve · g manage */
+const FA: Record<string, string> = { v: 'دیدن', e: 'ثبت', w: 'ویرایش مسئلهٔ دیگران', a: 'تأیید', g: 'مدیریت' }
 const words = (s: string[]) => s.map((x) => FA[x]).join('، ')
 export interface Change { lose: string; gain: string }
 /** what changes in one project; losing sight of it says only that, and gaining the management says only that */

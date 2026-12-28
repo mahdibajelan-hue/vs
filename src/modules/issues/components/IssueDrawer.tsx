@@ -5,7 +5,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { useIssuesStore } from '../store/useIssuesStore'
 import { useIssueWorkStore } from '../store/useIssueWorkStore'
 import { useIssueConfigStore } from '../store/useIssueConfigStore'
-import { useIssuesCurrentRole } from '../store/useIssuesMembersStore'
+import { useIssuesCurrentRole, useIssuesMembersStore } from '../store/useIssuesMembersStore'
 import { imCanManage } from '../types'
 import { stageOf } from '../lib/imModel'
 import { actorRoles } from '../lib/imRoles'
@@ -36,6 +36,7 @@ export function IssueDrawer({ issueId, onClose, initialTab = 'overview' }: { iss
   const fetchCfg = useIssueConfigStore((s) => s.fetch)
   const userId = useAuthStore((s) => s.profile?.id)
   const role = useIssuesCurrentRole(issue?.projectId ?? null)
+  const level = useIssuesMembersStore((s) => (issue ? s.levels?.[issue.projectId] : null))
   const decisions = useDecisionStore((s) => s.decisions)
   const decisionsLoaded = useDecisionStore((s) => s.loaded)
   const fetchDecisions = useDecisionStore((s) => s.fetchAll)
@@ -57,7 +58,7 @@ export function IssueDrawer({ issueId, onClose, initialTab = 'overview' }: { iss
   }, [onClose])
 
   if (!issue) return null
-  const roles = actorRoles(issue, role, userId)
+  const roles = actorRoles(issue, role, userId, level)
   const stage = stageOf(issue)
   const tabs: { id: Tab; label: string; n?: number }[] = [
     { id: 'overview', label: 'نمای کلی' },

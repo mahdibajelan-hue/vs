@@ -5,6 +5,8 @@ import { lines } from '../lib/ruleText'
 import { faNum } from '../lib/format'
 import { ConfirmDialog, Drawer, useToast } from './ui'
 
+const THING: Record<string, string> = { risk: 'ریسکی', issues: 'مسئله‌ای' }
+
 /** beside a module in the table: does it already follow the table? The press shows who gains and who loses, and the switch is there. */
 export function ModuleRule({ module, label, base }: { module: string; label: string; base: boolean }) {
   const notify = useToast()
@@ -51,7 +53,7 @@ export function ModuleRule({ module, label, base }: { module: string; label: str
                         {l.gain && <span className="uc-pa-tag is-gain"><TrendingUp size={11} style={{ verticalAlign: -1 }} /> به دست می‌آورد: {l.gain}</span>}
                       </p>
                       <small style={{ color: 'var(--uc-muted)' }}>{l.rows.map((r) => `${r.project} (${r.positions.length ? r.positions.join('، ') : 'بدون سمت در این پروژه'})`).join('؛ ')}</small>
-                      {l.lose && l.rows.some((r) => r.named) && <small className="block" style={{ color: 'var(--uc-ink-2)' }}>روی ریسک‌هایی که به نام خودش است{l.lose === 'ثبت' ? ' همچنان می‌تواند کار کند.' : ' هم دیگر دسترسی ندارد؛ پیش از روشن کردن، سمتش را ثبت کنید.'}</small>}
+                      {l.lose && l.rows.some((r) => r.named) && <small className="block" style={{ color: 'var(--uc-ink-2)' }}>{l.rows.some((r) => r.named && (r.closed || (module === 'risk' && !r.after))) ? `${THING[module]} به نام اوست ولی دیگر آن را نخواهد دید؛ پیش از روشن کردن، سمتش را ثبت کنید.` : `روی ${THING[module]} که به نام خودش است همچنان می‌تواند کار کند.`}</small>}
                     </div>
                   ))}
                 </li>

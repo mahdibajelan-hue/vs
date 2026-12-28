@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { supabase } from '../../../lib/supabaseClient'
 
 /** Which modules already follow the table of positions, project by project (usermgmt/018), and who gains or loses by turning one on. */
-export const RULE_MODULES = ['risk']
+export const RULE_MODULES = ['risk', 'issues']
 interface Rules { on: Record<string, boolean>; loaded: boolean; load: () => Promise<void> }
 export const useModuleRules = create<Rules>()((set) => ({
   on: {}, loaded: false,
@@ -13,7 +13,7 @@ export const useModuleRules = create<Rules>()((set) => ({
   },
 }))
 
-export interface ImpactItem { project: string; before: string; after: string; positions: string[]; named: boolean }
+export interface ImpactItem { project: string; before: string; after: string; positions: string[]; named: boolean; /** the whole module will be closed to him, not only this project */ closed?: boolean }
 export interface ImpactPerson { id: string; name: string; items: ImpactItem[] }
 export interface RuleImpact { on: boolean; base: boolean; people: ImpactPerson[]; compared: number }
 export async function ruleImpact(module: string): Promise<RuleImpact | null> {

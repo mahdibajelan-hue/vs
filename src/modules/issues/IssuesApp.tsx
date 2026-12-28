@@ -10,7 +10,7 @@ import { StorageErrorBanner } from '../../components/Layout/StorageErrorBanner'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { fetchModuleProjectMappings } from '../masterdata/lib/hierarchyRollup'
 import { useIssuesStore } from './store/useIssuesStore'
-import { useIssuesMembersStore } from './store/useIssuesMembersStore'
+import { useIssuesMembersStore, useMayRegister } from './store/useIssuesMembersStore'
 import { useIssueWorkStore } from './store/useIssueWorkStore'
 import { useIssueConfigStore } from './store/useIssueConfigStore'
 import { useDecisionStore } from './store/useDecisionStore'
@@ -134,6 +134,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
 
   const openIssue = (id: string, t: DrawerTab = 'overview') => { setDrawerTab(t); setSelectedIssueId(id) }
   const goRegister = (f?: Partial<IssueFilter>) => { setRegisterFilter(f); setRegisterKey((k) => k + 1); setTab('issues') }
+  const mayNew = useMayRegister()(scope !== 'all' ? scope : null)
   const openNew = (projectId?: string) => setNewIssueProjectId(projectId ?? 'pick')
 
   // Everything the module needs is requested at once on entry (no waterfall); tasks and decisions are re-read when the
@@ -147,6 +148,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
     if (seenCount.current !== null && seenCount.current !== issuesCount) { void fetchWork(); void fetchDecisions() }
     seenCount.current = issuesCount
   }, [loading, issuesCount, fetchWork, fetchDecisions])
+  useEffect(() => { void useIssuesMembersStore.getState().fetchLevels() }, [projects])
   useEffect(() => { void fetchMembersMany(projects.filter((p) => !(p.id in membersByProject)).map((p) => p.id)) /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [projects])
 
   // Arrived from Project Radar with a project in context: the whole module is scoped to that project (and the picker is hidden).
@@ -228,7 +230,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
         actions={<>
           {locked && <PortfolioViewButton module="issues" tab="portfolio" className="sup-btn" />}
           {tab !== 'help' && tab !== 'home' && <HelpButton topic={cur.help} label="راهنمای این بخش" />}
-          <button type="button" className="sup-btn" data-first onClick={() => openNew()}><Plus size={16} aria-hidden /> مسئلهٔ جدید</button>
+          {mayNew && <button type="button" className="sup-btn" data-first onClick={() => openNew()}><Plus size={16} aria-hidden /> مسئلهٔ جدید</button>}
           <ModuleHeaderActions onExitToHub={onExitToHub} onBackToRadar={onBackToRadar} hideModuleHome onGuide={() => setTab(tab === 'help' ? 'home' : 'help')} guideActive={tab === 'help'} />
         </>}><div className="im-root">{pages}</div></IssuesDesk>
       <div className="im-root im-portal" dir="rtl">{over}</div>
@@ -273,7 +275,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
           )}
           {locked && <PortfolioViewButton module="issues" tab="portfolio" />}
           {tab !== 'help' && <HelpButton topic={cur.help} label="راهنمای این بخش" />}
-          <button className="im-btn im-btn-primary im-btn-lg im-head-new" onClick={() => openNew()}><Plus size={18} strokeWidth={2.6} /> مسئلهٔ جدید</button>
+          {mayNew && <button className="im-btn im-btn-primary im-btn-lg im-head-new" onClick={() => openNew()}><Plus size={18} strokeWidth={2.6} /> مسئلهٔ جدید</button>}
         </div>
         {loading ? (
           <div className="im-page" style={{ display: 'grid', gap: 12 }}>
@@ -284,7 +286,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
         ) : pages}
       </main>
 
-      <button className="im-fab" onClick={() => openNew()} aria-label="مسئلهٔ جدید"><Plus size={26} /></button>
+      {mayNew && <button className="im-fab" onClick={() => openNew()} aria-label="مسئلهٔ جدید"><Plus size={26} /></button>}
 
       {over}
     </div>
