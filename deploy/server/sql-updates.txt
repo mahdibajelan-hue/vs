@@ -229,3 +229,4 @@ supabase/usermgmt/018_table_rules.sql
 supabase/usermgmt/019_view_as.sql
 supabase/usermgmt/020_issues_rule.sql
 supabase/usermgmt/021_execution_rule.sql
+supabase/usermgmt/022_risk_approve_enters.sql
