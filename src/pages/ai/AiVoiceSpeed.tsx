@@ -24,8 +24,9 @@ export function AiVoiceSpeed() {
     } catch { setGoes([...out, { all: 0, model: null, text: '', err: 'نمونهٔ صدا خوانده نشد' }]) }
     setBusy(false)
   }
-  const good = (goes ?? []).filter((g) => !g.err).map((g) => g.all).sort((a, b) => a - b), mid = good[good.length >> 1], bad = goes?.find((g) => g.err)
-  const word = mid === undefined ? '' : mid < 2500 ? 'سریع است.' : mid < 6000 ? 'قابل قبول است؛ با یک مدل صدای سبک‌تر سریع‌تر می‌شود.' : 'کند است. برای صدا یک مدل سبک (Flash-Lite) با دستور زیر و گزینهٔ voice وصل کنید.'
+  const good = (goes ?? []).filter((g) => !g.err), middle = (x: number[]) => x.sort((a, b) => a - b)[x.length >> 1], all = middle(good.map((g) => g.all)), model = middle(good.map((g) => g.model ?? g.all)), bad = goes?.find((g) => g.err)
+  // which part is slow decides what helps: another model, or a better line to the server
+  const word = all === undefined ? '' : model > 5000 ? 'مدل کند است؛ برای صدا یک مدل سبک (Flash-Lite) با دستور زیر و گزینهٔ voice وصل کنید.' : model > 2500 ? 'مدل متوسط است؛ یک مدل سبک‌تر برای صدا آن را سریع‌تر می‌کند.' : all - model > 2500 ? 'مدل سریع است؛ بیشتر زمان در مسیر اینترنت تا سرور می‌گذرد.' : 'سریع است.'
   return (
     <div className="sec-msg" role="status">
       <button type="button" className="ai-try" disabled={busy} onClick={() => void run()}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Gauge size={15} aria-hidden />} {busy ? 'در حال سنجش…' : 'سنجش سرعت تایپ صوتی'}</button>
