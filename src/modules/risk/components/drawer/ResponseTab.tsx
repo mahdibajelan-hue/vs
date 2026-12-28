@@ -3,7 +3,8 @@ import { Ban, CheckCircle2, ChevronDown, ChevronUp, CornerDownLeft, Pencil, Play
 import { formatJalali } from '../../../../lib/jalali'
 import { JalaliDateField } from '../../../issues/components/JalaliDateField'
 import { useRiskStore } from '../../store/useRiskStore'
-import { useRiskDirectory } from '../../lib/useRiskData'
+import { useAuthStore } from '../../../../store/useAuthStore'
+import { useRiskDirectory, useRiskRole } from '../../lib/useRiskData'
 import { useRiskPeopleStore } from '../../store/useRiskPeopleStore'
 import { todayIso } from '../../lib/riskScore'
 import { analyzeActionEffects, EFFECT_VERDICT_LABEL_FA } from '../../lib/riskEffect'
@@ -27,6 +28,9 @@ function OptDate({ value, onChange }: { value: string | null; onChange: (v: stri
 }
 
 export function ResponseTab({ risk, state, policy, canEdit, canManage }: TabProps) {
+  const { canApprove } = useRiskRole(risk.projectId)
+  const myId = useAuthStore((s) => s.profile?.id)
+  const mayDecide = canApprove || risk.approverId === myId
   const allActions = useRiskStore((s) => s.actions)
   const assessments = useRiskStore((s) => s.assessments)
   const contingency = useRiskStore((s) => s.contingency).filter((c) => c.riskId === risk.id)
@@ -218,7 +222,7 @@ export function ResponseTab({ risk, state, policy, canEdit, canManage }: TabProp
         {acceptances.filter((a) => a !== approvedAcc).map((a) => (
           <div key={a.id} className="im-task" style={{ marginBottom: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><b>باقیمانده {a.residualScore}</b> — {a.rationale}<div className="im-helper">{dir.name(a.requestedBy)} · {formatJalali(a.requestedAt.slice(0, 10))}{a.decisionNote ? ` · تصمیم: ${a.decisionNote}` : ''}</div></div><span className="rk-flag" style={{ ['--c' as string]: a.status === 'approved' ? '#22c55e' : a.status === 'requested' ? '#f59e0b' : '#94a3b8' }}>{RM_ACCEPT_STATUS_LABEL_FA[a.status]}</span></div>
-            {a.status === 'requested' && (
+            {a.status === 'requested' && mayDecide && (
               <div className="im-actions" style={{ marginTop: 6 }}>
                 <button className="im-btn im-btn-primary im-btn-sm" onClick={async () => { const r = await decideAcceptance(a.id, true, ''); setAccErr(r.ok ? '' : r.error ?? '') }}>تأیید پذیرش</button>
                 <button className="im-btn im-btn-danger im-btn-sm" onClick={async () => { const n = window.prompt('دلیل رد:') ?? ''; const r = await decideAcceptance(a.id, false, n); setAccErr(r.ok ? '' : r.error ?? '') }}>رد</button>

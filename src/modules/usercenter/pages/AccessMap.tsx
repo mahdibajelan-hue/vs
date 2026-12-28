@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CircleAlert, CircleCheck, Download, ExternalLink, RefreshCw, Search } from 'lucide-react'
+import { CircleAlert, CircleCheck, Download, ExternalLink, Eye, RefreshCw, Search } from 'lucide-react'
+import { viewAsHref } from '../../../lib/viewAs'
 import { supabase } from '../../../lib/supabaseClient'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
 import { Avatar, Drawer, EmptyState } from '../components/ui'
@@ -114,7 +115,7 @@ export function AccessMap({ onOpen }: { onOpen: (id: string) => void }) {
       <p className="uc-map-legend">{REALS.map((l) => <span key={l} className="uc-real" data-l={l}>{REAL_FA[l]}</span>)}<span><i className="uc-real" data-l="view" data-gap="more">&nbsp;</i> بیش از جدول</span><span><i className="uc-real" data-l="view" data-gap="less">&nbsp;</i> کمتر از جدول</span></p>
 
       {cell && (
-        <Drawer title={cell.mod.label} subtitle={displayName(cell.user)} onClose={() => setCell(null)} footer={<button className="uc-btn uc-btn-primary" onClick={() => onOpen(cell.user.id)}><ExternalLink size={14} aria-hidden /> پروندهٔ او</button>}>
+        <Drawer title={cell.mod.label} subtitle={displayName(cell.user)} onClose={() => setCell(null)} footer={<><a className="uc-btn" href={viewAsHref(cell.user.id)} target="_blank" rel="noopener noreferrer"><Eye size={14} aria-hidden /> دیدن از چشم او</a><button className="uc-btn uc-btn-primary" onClick={() => onOpen(cell.user.id)}><ExternalLink size={14} aria-hidden /> پروندهٔ او</button></>}>
           <p className="text-[13.5px] leading-8"><b>در عمل:</b> {realText(t)}</p>
           {gapText(t).map((g) => <p key={g} className="uc-gap">{g}</p>)}
           {t && t.items.some((i) => i.project) && (

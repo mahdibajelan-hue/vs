@@ -5,7 +5,9 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { roleFa, SIDE, type PositionDef, type RoleModule, type Side } from '../lib/people'
 import { ConfirmDialog, Drawer, Popover, useToast } from '../components/ui'
 import { faNum } from '../lib/format'
-import { innerRole, isLevel, LEVEL, LEVELS, levelIn, moduleNote, type Level } from '../lib/levels'
+import { innerRole, isLevel, LEVEL, LEVELS, moduleLevels, type Level } from '../lib/levels'
+import { RULE_MODULES, useModuleRules } from '../lib/rules'
+import { ModuleRule } from '../components/ModuleRule'
 
 /** the modules in the order people think of them; «دفاتر» (open to all) and «مدیریت کاربران» (admins) are not in the table */
 const GROUPS: { title: string; keys: string[] }[] = [
@@ -51,7 +53,9 @@ export function PositionAccess({ positions, roles, reloadPositions }: { position
     setCells(map)
     setEnforce(!!(c.data as { value?: { enforce?: boolean } } | null)?.value?.enforce)
   }, [])
-  useEffect(() => { void load() }, [load])
+  const ruled = useModuleRules((s) => s.on)
+  const loadRules = useModuleRules((s) => s.load)
+  useEffect(() => { void load(); void loadRules() }, [load, loadRules, enforce])
 
   const cols = useMemo(() => {
     const act = positions.filter((p) => p.active)
@@ -170,16 +174,17 @@ export function PositionAccess({ positions, roles, reloadPositions }: { position
               <tr key={`g-${g.title}`} className="uc-pa-group"><th colSpan={flat.length + 1}>{g.title}</th></tr>,
               ...g.items.map((m) => (
                 <tr key={m.key}>
-                  <th className="uc-pa-mod">{m.label}</th>
+                  <th className="uc-pa-mod">{m.label}{RULE_MODULES.includes(m.key) && <ModuleRule module={m.key} label={m.label} base={enforce} />}</th>
                   {cols.flatMap((col) => col.items.map((p, i) => {
-                    const l = level(p.key, m.key)
+                    const raw = level(p.key, m.key)
                     const inner = innerRole(m.key)
                     const mine = inner && roles[p.key]?.[inner]
-                    const note = moduleNote(m.key, mine ? roleFa(mine) : null)
+                    const set = moduleLevels(m.key, !!ruled[m.key], mine ? roleFa(mine) : null)
+                    const l = set.shown(raw), note = set.note, now = set.does(l)
                     return (
                       <td key={p.key} className={i === 0 ? 'is-first' : ''}>
                         <Popover label={`${p.title} در ${m.label}`} align="start" trigger={({ toggle }) => (
-                          <button className={`uc-pa-cell${levelIn(m.key, l).plain ? '' : ' is-soft'}`} data-l={l} onClick={toggle} disabled={busy === `${p.key}|${m.key}`} title={`${p.title} · ${m.label}: ${LEVEL[l].label} — ${levelIn(m.key, l).does}`} aria-label={`${p.title} در ${m.label}: ${LEVEL[l].label}`}>
+                          <button className={`uc-pa-cell${now.plain ? '' : ' is-soft'}`} data-l={l} onClick={toggle} disabled={busy === `${p.key}|${m.key}`} title={`${p.title} · ${m.label}: ${LEVEL[l].label} — ${now.does}`} aria-label={`${p.title} در ${m.label}: ${LEVEL[l].label}`}>
                             {LEVEL[l].short}
                           </button>
                         )}>
@@ -187,10 +192,10 @@ export function PositionAccess({ positions, roles, reloadPositions }: { position
                             <div className="uc-pa-menu">
                               <p className="uc-eyebrow px-2.5 pb-1 pt-1.5">{p.title} · {m.label}</p>
                               {note && <p className="uc-pa-note">{note}</p>}
-                              {LEVELS.map((x) => (
+                              {set.levels.map((x) => (
                                 <button key={x} className="uc-pop-item" onClick={() => { close(); if (x !== l) void setLevel(p, m, x) }}>
                                   <i className="uc-pa-cell" data-l={x}>{LEVEL[x].short}</i>
-                                  <span className="min-w-0 flex-1"><b className="text-[12.5px]">{LEVEL[x].label}</b><small className="block" style={{ color: 'var(--uc-muted)' }}>{levelIn(m.key, x).does}</small></span>
+                                  <span className="min-w-0 flex-1"><b className="text-[12.5px]">{LEVEL[x].label}</b><small className="block" style={{ color: 'var(--uc-muted)' }}>{set.does(x).does}</small></span>
                                   {x === l && <Check size={13} />}
                                 </button>
                               ))}

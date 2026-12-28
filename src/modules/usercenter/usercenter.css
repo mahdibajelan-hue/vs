@@ -426,6 +426,10 @@ button.uc-kpi[aria-pressed='true'] { background: color-mix(in srgb, var(--k) 12%
 .uc-pa-pos span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; max-height: 122px; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; line-height: 1.2; }
 .uc-pa-pos.is-first, .uc-pa-table td.is-first { border-right: 1px solid color-mix(in srgb, var(--side, var(--uc-line-2)) 45%, var(--uc-line)); }
 .uc-pa-mod { position: sticky; right: 0; z-index: 2; background: var(--uc-surface); padding: 5px 12px; text-align: right; font-weight: 600; white-space: nowrap; }
+.uc-rule { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; padding: 2px 8px; border: 1px dashed color-mix(in srgb, var(--uc-warn) 55%, transparent); border-radius: 99px; background: transparent; color: var(--uc-ink-2); font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.uc-rule.is-on { border-style: solid; border-color: color-mix(in srgb, var(--uc-ok) 45%, transparent); color: var(--uc-ok); }
+.uc-rule:focus-visible { outline: 2px solid var(--uc-accent); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .uc-rule:hover { background: var(--uc-surface-3); } }
 .uc-pa-group th { position: sticky; right: 0; padding: 10px 12px 4px; text-align: right; font-size: 11px; font-weight: 800; letter-spacing: .01em; color: var(--uc-muted); background: var(--uc-surface); }
 .uc-pa-table td { padding: 3px 2px; text-align: center; }
 .uc-pa-table tbody tr:hover > * { background: color-mix(in srgb, var(--uc-accent) 5%, var(--uc-surface)); }
@@ -448,6 +452,7 @@ button.uc-pa-cell:focus-visible { outline: 2px solid var(--uc-accent); outline-o
 i.uc-pa-cell { cursor: default; flex-shrink: 0; }
 .uc-pa-person { padding: 10px 12px; border: 1px solid var(--uc-line); border-radius: 12px; font-size: 12.5px; }
 .uc-pa-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+.uc-pa-tag:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 .uc-pa-tag.is-loss { color: var(--uc-bad); background: color-mix(in srgb, var(--uc-bad) 10%, transparent); }
 .uc-pa-tag.is-gain { color: var(--uc-ok); background: color-mix(in srgb, var(--uc-ok) 10%, transparent); }
 :root[data-theme='dark'] { --pa-view: #94a3b8; --pa-entry: #2dd4bf; --pa-submit: #38bdf8; --pa-review: #fbbf24; --pa-approve: #4ade80; --pa-manage: #a78bfa; }

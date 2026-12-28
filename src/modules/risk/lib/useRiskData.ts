@@ -53,10 +53,18 @@ export function useRiskDirectory() {
 export function useRiskRole(projectId: string | null | undefined) {
   const isAdmin = useAuthStore((s) => s.profile?.isAdmin) ?? false
   const role = useRiskStore((s) => (projectId ? s.myRoles[projectId] : undefined))
+  const levels = useRiskStore((s) => s.levels)
+  if (levels) { // the module follows the table of positions: the server says what the level opens (usermgmt/018)
+    const may = projectId ? levels[projectId] : undefined
+    const any = !projectId && Object.values(levels)
+    const has = (k: 'e' | 'a' | 'g') => isAdmin || !!may?.[k] || !!(any && any.some((x) => x[k]))
+    return { isAdmin, role: role ?? null, canEdit: has('e'), canApprove: has('a'), canManage: has('g'), isManagement: isAdmin || (role === 'management' && has('a')) }
+  }
   return {
     isAdmin,
     role: role ?? null,
     canEdit: isAdmin || role !== 'management',
+    canApprove: true, // the server says who decides
     canManage: isAdmin || role === 'project_manager' || role === 'risk_manager',
     isManagement: isAdmin || role === 'management',
   }

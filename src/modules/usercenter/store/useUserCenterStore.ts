@@ -158,7 +158,7 @@ interface UcState {
   clearOverrides: (userId: string, permissionIds: string[]) => Promise<Result>
 }
 
-const UM_ACTIONS = ['position_set', 'position_removed', 'org_position_set', 'org_position_removed', 'module_level']
+const UM_ACTIONS = ['position_set', 'position_removed', 'org_position_set', 'org_position_removed', 'module_level', 'view_as']
 
 export const useUserCenterStore = create<UcState>()((set, get) => {
   const fail = (error: { message?: string } | null | undefined): Result => ({ ok: false, error: friendlyErrorMessage(error) })

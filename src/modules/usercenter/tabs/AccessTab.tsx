@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Briefcase, ChevronDown, LayoutGrid, Loader2, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import type { UcUser } from '../types'
 import { compareRoles, MODULE_FA, removePosition, roleFa, SIDE, usePersonOverview, type PersonPosition } from '../lib/people'
@@ -6,9 +6,10 @@ import { refreshPerson, removeOrgPosition, setModuleLevel, usePersonAccess, type
 import { usePersonTruth } from '../lib/truth'
 import { gapText, REAL_FA, realText, type TruthModule } from '../lib/truthText'
 import { choiceOf, explain, isException, type Choice, type ModuleAccess } from '../lib/explain'
-import { innerRole, LEVEL, LEVELS, levelIn, moduleNote, type Level } from '../lib/levels'
+import { innerRole, LEVEL, moduleLevels, type Level } from '../lib/levels'
 import { faNum } from '../lib/format'
 import { Badge, ConfirmDialog, EmptyState, useToast } from '../components/ui'
+import { useModuleRules } from '../lib/rules'
 import { ShamsiDate } from '../../../components/common/ShamsiField'
 import { SideMark } from '../components/SideMark'
 import { EffectView, PositionForm, useEffectOf } from '../components/PositionForm'
@@ -247,8 +248,12 @@ function ExceptionForm({ m, userId, to, onDone }: { m: ModuleAccess; userId: str
   const [reason, setReason] = useState((same && m.hand?.reason) || '')
   const [date, setDate] = useState((same && m.hand?.expires_at?.slice(0, 10)) || '')
   const [busy, setBusy] = useState(false)
+  const ruled = useModuleRules((s) => !!s.on[m.key])
+  const loadRules = useModuleRules((s) => s.load)
+  useEffect(() => { void loadRules() }, [loadRules])
+  const set = moduleLevels(m.key, ruled, null)
   // the inner role of a person can come from several projects, so it is not named here
-  const note = innerRole(m.key) ? 'در این ماژول سطح فقط در را باز می‌کند؛ کار هر کس با نقش داخلی اوست که از سمتش می‌آید.' : moduleNote(m.key, null)
+  const note = innerRole(m.key) && !ruled ? 'در این ماژول سطح فقط در را باز می‌کند؛ کار هر کس با نقش داخلی اوست که از سمتش می‌آید.' : set.note
   const save = async () => {
     if (!level) return
     setBusy(true)
@@ -265,7 +270,7 @@ function ExceptionForm({ m, userId, to, onDone }: { m: ModuleAccess; userId: str
         <fieldset>
           <legend className="uc-label">چه سطحی؟ فقط همین سطح را خواهد داشت، هرچه سمتش بدهد.</legend>
           <div className="flex flex-wrap gap-1.5">
-            {LEVELS.filter((l) => l !== 'none').map((l) => <button key={l} type="button" className="uc-lvopt" aria-pressed={level === l} onClick={() => setLevel(l)}><b>{LEVEL[l].label}</b><small>{levelIn(m.key, l).does}</small></button>)}
+            {set.levels.filter((l) => l !== 'none').map((l) => <button key={l} type="button" className="uc-lvopt" aria-pressed={level === l} onClick={() => setLevel(l)}><b>{LEVEL[l].label}</b><small>{set.does(l).does}</small></button>)}
           </div>
           {note && <p className="uc-eyebrow mt-2">{note}</p>}
         </fieldset>

@@ -98,6 +98,8 @@ interface State {
   evidenceByRisk: Record<string, RmEvidence[]>
   historyByRisk: Record<string, RmRiskHistoryEntry[]>
   myRoles: Record<string, RmUserRole>
+  /** what the table of positions opens for me, per risk project; null while the module follows its own roles */
+  levels: Record<string, { e: boolean; a: boolean; g: boolean }> | null
 
   /** which risk project the lists hold: 'all', or one project when the module was opened inside a project */
   loadedScope: string | null
@@ -168,7 +170,7 @@ export const useRiskStore = create<State>()((set, get) => {
 
   return {
     loading: false, loaded: false, error: null, scopeProjectId: 'all', loadedScope: null, projects: [], categories: [], policies: [], notifRules: [], risks: [], assessments: [], actions: [], controls: [], contingency: [],
-    kris: [], kriReadings: [], kriEvents: [], links: [], acceptances: [], corporate: [], suggestions: [], evidenceByRisk: {}, historyByRisk: {}, myRoles: {},
+    kris: [], kriReadings: [], kriEvents: [], links: [], acceptances: [], corporate: [], suggestions: [], evidenceByRisk: {}, historyByRisk: {}, myRoles: {}, levels: null,
 
     setScope: (id) => set({ scopeProjectId: id }),
 
@@ -182,12 +184,13 @@ export const useRiskStore = create<State>()((set, get) => {
         const own = (table: string, build?: (q: any) => any) => fetchAll(table, (q) => { const b = build ? build(q) : q; return one ? b.eq('project_id', scope) : b })
         const viaRisk = (table: string, build?: (q: any) => any) => (one ? fetchAll(table, (q) => (build ? build(q) : q).eq('__p.project_id', scope), 1000, `*, __p:rm_risks!${table}_risk_id_fkey!inner(project_id)`) : fetchAll(table, build))
         const viaKri = (table: string, build?: (q: any) => any) => (one ? fetchAll(table, (q) => (build ? build(q) : q).eq('__p.project_id', scope), 1000, `*, __p:rm_kris!${table}_kri_id_fkey!inner(project_id)`) : fetchAll(table, build))
-        const [projects, cats, pols, rules, risks, assess, actions, controls, cont, kris, readings, events, links, acc, corp, sugg, roles] = await Promise.all([
+        const [projects, cats, pols, rules, risks, assess, actions, controls, cont, kris, readings, events, links, acc, corp, sugg, roles, lv] = await Promise.all([
           fetchAll('rm_projects', (q) => q.order('name')), fetchAll('rm_categories', (q) => q.order('sort')), fetchAll('rm_policy'), fetchAll('im_notif_rules', (q) => q.eq('scope', 'risk').order('sort')),
           own('rm_risks', (q) => q.order('created_at')), viaRisk('rm_risk_assessments', (q) => q.order('review_date').order('created_at')), viaRisk('rm_risk_actions', (q) => q.order('created_at')),
           viaRisk('rm_controls'), viaRisk('rm_contingency_plans'), own('rm_kris'), viaKri('rm_kri_readings', (q) => q.gte('read_at', since).order('read_at')), viaKri('rm_kri_events', (q) => q.order('at', { ascending: false })),
           viaRisk('rm_risk_links'), viaRisk('rm_acceptances', (q) => q.order('requested_at', { ascending: false })), fetchAll('rm_corporate_risks'), own('rm_suggestions', (q) => q.order('created_at', { ascending: false })),
           supabase.from('rm_project_members').select('project_id, role').eq('user_id', me() ?? '00000000-0000-0000-0000-000000000000'),
+          supabase.rpc('rm_my_levels'),
         ])
         const myRoles: Record<string, RmUserRole> = {}
         for (const r of (roles.data ?? []) as any[]) myRoles[r.project_id] = r.role
@@ -195,7 +198,7 @@ export const useRiskStore = create<State>()((set, get) => {
           projects: projects.map(rmProjectFromRow), categories: cats.map(rmCategoryFromRow), policies: pols.map(rmPolicyFromRow), notifRules: rules.map(rmNotifRuleFromRow),
           risks: risks.map(rmRiskFromRow), assessments: assess.map(rmAssessmentFromRow), actions: actions.map(rmActionFromRow), controls: controls.map(rmControlFromRow), contingency: cont.map(rmContingencyFromRow),
           kris: kris.map(rmKriFromRow), kriReadings: readings.map(rmKriReadingFromRow), kriEvents: events.map(rmKriEventFromRow), links: links.map(rmLinkFromRow), acceptances: acc.map(rmAcceptanceFromRow),
-          corporate: corp.map(rmCorporateFromRow), suggestions: sugg.map(rmSuggestionFromRow), myRoles, loading: false, loaded: true, loadedScope: scope,
+          corporate: corp.map(rmCorporateFromRow), suggestions: sugg.map(rmSuggestionFromRow), myRoles, levels: (lv.data as { rule?: boolean; projects?: Record<string, { e: boolean; a: boolean; g: boolean }> } | null)?.rule ? (lv.data as { projects: Record<string, { e: boolean; a: boolean; g: boolean }> }).projects : null, loading: false, loaded: true, loadedScope: scope,
         })
       } catch (e) { set({ loading: false, error: friendly(e as any) }) }
     },

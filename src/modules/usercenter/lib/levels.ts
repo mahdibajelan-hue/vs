@@ -19,6 +19,26 @@ const BY_ROLE: Record<string, 'execution' | 'materials' | 'issues' | 'risk'> = {
 /** the server knows only «open» and «closed» here: whoever sees, also writes */
 const OPEN_IS_WRITE = new Set(['pssr', 'testing', 'stakeholders', 'pipelinedigitaltwin'])
 export const innerRole = (module: string) => BY_ROLE[module] ?? null
+/** a module that follows the table knows five levels: «ثبت و ارسال» is «ثبت» there and «بررسی» is «تأیید» */
+export const PLAIN_LEVELS: Level[] = ['none', 'view', 'entry', 'approve', 'manage']
+export const plainLevel = (l: Level): Level => (l === 'submit' ? 'entry' : l === 'review' ? 'approve' : l)
+const RULED: Record<string, Partial<Record<Level, string>>> = {
+  risk: {
+    view: 'ریسک‌ها، اقدام‌ها و گزارش‌ها را می‌بیند؛ چیزی ثبت نمی‌کند',
+    entry: 'ریسک، اقدام، کنترل و شاخص ثبت و ویرایش می‌کند',
+    approve: 'دربارهٔ پذیرش ریسک تصمیم می‌گیرد؛ خودش ریسک ثبت نمی‌کند',
+    manage: 'همهٔ کارها: ارزیابی رسمی، بستن و حذف ریسک، سیاست و تنظیمات',
+  },
+}
+/** the levels, their words and the note of a module, with or without the rule of the table */
+export function moduleLevels(module: string, ruled: boolean, role: string | null) {
+  return {
+    levels: ruled ? PLAIN_LEVELS : [...LEVELS],
+    shown: (l: Level) => (ruled ? plainLevel(l) : l),
+    does: (l: Level) => (ruled ? { does: RULED[module]?.[plainLevel(l)] ?? LEVEL[plainLevel(l)].does, plain: true } : levelIn(module, l)),
+    note: ruled ? '' : moduleNote(module, role),
+  }
+}
 
 /** what a level really does in one module; plain = the general meaning holds there */
 export function levelIn(module: string, l: Level): { does: string; plain: boolean } {

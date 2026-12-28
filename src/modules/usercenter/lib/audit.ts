@@ -128,6 +128,7 @@ export function describeAudit(e: AuditEntry, L: AuditLookups): AuditView {
         if (level === 'none') return { icon: 'module', tone: 'bad', title: `«${mod}» به‌دست مدیر بسته شد`, lines }
         return { icon: 'module', tone: 'direct', title: `«${mod}» با سطح «${isLevel(level) ? LEVEL[level].label : level}» باز شد`, lines }
       }
+      if (act === 'view_as') return { icon: 'key', tone: 'info', title: 'مدیر سامانه را از چشم او دید', lines: ['فقط دیدن؛ چیزی ثبت نشده است'] }
       const where = act.startsWith('org_') ? (d.scope === 'all' ? 'کل سازمان' : `طرح «${L.programName(s(d.program))}»`) : `پروژه «${L.masterProjectName(s(d.project_id))}»`
       if (act.endsWith('removed')) return { icon: 'key', tone: 'warn', title: `سمت «${L.positionName(s(d.from))}» در ${where} برداشته شد`, lines: [] }
       const from = s(d.from)

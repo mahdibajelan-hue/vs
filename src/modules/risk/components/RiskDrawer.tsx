@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Activity, FileText, Gauge, History, Link2, ListChecks, ShieldCheck, X } from 'lucide-react'
+import { useAuthStore } from '../../../store/useAuthStore'
 import { useRiskStore } from '../store/useRiskStore'
 import { useRiskPeopleStore } from '../store/useRiskPeopleStore'
 import { useRiskRole } from '../lib/useRiskData'
@@ -37,13 +38,14 @@ export function RiskDrawer({ riskId, initialTab = 'overview', onClose }: { riskI
   const [editing, setEditing] = useState(false)
   const [kriForm, setKriForm] = useState<{ kri?: (typeof kris)[number] } | null>(null)
   const role = useRiskRole(risk?.projectId)
+  const myId = useAuthStore((s) => s.profile?.id) // whoever is named on a risk goes on working on it
   useEffect(() => { if (risk) fetchProject(risk.projectId) }, [risk, fetchProject])
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !editing && !kriForm) onClose() }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [onClose, editing, kriForm])
 
   const policy = useMemo(() => effectivePolicy(policies, risk?.projectId ?? null), [policies, risk?.projectId])
   const state = useMemo(() => (risk ? computeRiskState(risk, assessments, actions, controls, kris, policy) : null), [risk, assessments, actions, controls, kris, policy])
   if (!risk || !state) return null
-  const props = { risk, state, policy, canEdit: role.canEdit && risk.status !== 'closed', canManage: role.canManage }
+  const props = { risk, state, policy, canEdit: (role.canEdit || risk.ownerId === myId || risk.responseOwnerId === myId) && risk.status !== 'closed', canManage: role.canManage }
   const myKris = kris.filter((k) => k.riskId === risk.id)
   const counts: Partial<Record<RiskTabId, number>> = { response: actions.filter((a) => a.riskId === risk.id).length, controls: controls.filter((c) => c.riskId === risk.id).length, kri: myKris.length, assessment: state.assessmentCount }
 

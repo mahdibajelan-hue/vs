@@ -1,3 +1,4 @@
+import { viewAs } from '../../../lib/viewAs'
 import { useState } from 'react'
 import { LogOut, ShieldCheck } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -10,7 +11,7 @@ export function useAccountGate(): boolean {
   const profile = useAuthStore((s) => s.profile)
   const acct = useAuthStore((s) => s.account)
   const [skipped] = useSkip()
-  if (!profile) return false
+  if (!profile || viewAs) return false
   if (!profile.profileCompleted) return true
   if (!acct) return false   // the server has no account checks yet
   if (!acct.identity_ok) return true

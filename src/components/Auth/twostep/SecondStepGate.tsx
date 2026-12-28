@@ -1,3 +1,4 @@
+import { viewAs } from '../../../lib/viewAs'
 import { useCallback, useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { Loader2, LogOut } from 'lucide-react'
@@ -14,10 +15,10 @@ import { SecondStepForm, TotpSetup } from './TwoStep'
  * here first. A session that passed it is remembered on the server (sec_verified / aal2), so a refresh does not ask again.
  */
 /** the user whose sign-in passed (or did not need) the second step in this tab */
-export const useTwoStepPass = create<{ passed: string | null; set: (id: string | null) => void }>()((set) => ({ passed: null, set: (passed) => set({ passed }) }))
+export const useTwoStepPass = create<{ passed: string | null; set: (id: string | null) => void }>()((set) => ({ passed: viewAs?.id ?? null, set: (passed) => set({ passed }) }))
 
 // made obligatory while this window was open: the server refuses its requests, so the code is asked here instead of leaving every page in error
-if (typeof window !== 'undefined') window.addEventListener(SECOND_STEP, () => { if (useTwoStepPass.getState().passed) useTwoStepPass.getState().set(null) })
+if (typeof window !== 'undefined') window.addEventListener(SECOND_STEP, () => { if (!viewAs && useTwoStepPass.getState().passed) useTwoStepPass.getState().set(null) })
 
 export function SecondStepGate() {
   const signOut = useAuthStore((s) => s.signOut)

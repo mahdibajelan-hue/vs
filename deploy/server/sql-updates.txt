@@ -225,3 +225,5 @@ supabase/security/017_login_code_for_all.sql
 supabase/missions/025_trip_changes.sql
 supabase/supervision/018_who_sees_all.sql
 supabase/usermgmt/017_access_truth.sql
+supabase/usermgmt/018_table_rules.sql
+supabase/usermgmt/019_view_as.sql

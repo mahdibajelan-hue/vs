@@ -1,5 +1,6 @@
+import { viewAsHref } from '../../../lib/viewAs'
 import { useEffect, useState, type CSSProperties } from 'react'
-import { ArchiveRestore, ArrowRight, Ban, Briefcase, Fingerprint, IdCard, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, Trash2, UserRound } from 'lucide-react'
+import { ArchiveRestore, ArrowRight, Ban, Briefcase, Eye, Fingerprint, IdCard, KeyRound, MoreHorizontal, Pencil, Power, ScrollText, ShieldCheck, Trash2, UserRound } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { isBanMismatch, useUserCenterStore } from '../store/useUserCenterStore'
 import { useAccessData, useUserAccess } from '../lib/useAccessModel'
@@ -119,6 +120,7 @@ export function UserProfilePage({ userId, tab, edit, onTab, onBack }: { userId: 
               <button className="uc-btn uc-btn-primary" onClick={() => onTab('access')}><Briefcase size={14} /> سمت و دسترسی</button>
               <button className="uc-btn" aria-pressed={tab === 'info'} onClick={() => onTab('info')}><IdCard size={14} /> مشخصات پایه</button>
               <button className="uc-btn" onClick={() => setPasswordDialog(true)}><KeyRound size={14} style={{ opacity: 0.7 }} /> رمز عبور</button>
+              {user.accountStatus === 'active' && !user.isAdmin && !user.deletedAt && <a className="uc-btn" href={viewAsHref(user.id)} target="_blank" rel="noopener noreferrer" title="یک پنجرهٔ تازه، فقط برای دیدن؛ چیزی ثبت نمی‌شود"><Eye size={14} /> دیدن از چشم او</a>}
               {user.accountStatus === 'active' ? (
                 <button className="uc-btn uc-btn-warn" onClick={() => setStatusDialog('disabled')}><Power size={14} /> غیرفعال‌سازی</button>
               ) : (
