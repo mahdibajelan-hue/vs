@@ -1,0 +1,39 @@
+import { useState } from 'react'
+import { Gauge, Loader2 } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import sample from './voice-sample.mp3?url'
+
+const sec = (ms: number) => (ms / 1000).toLocaleString('fa-IR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })
+interface Go { /** there and back */ all: number; /** the model alone */ model: number | null; text: string; err: string }
+
+/** How long dictation takes on this very server: the same six seconds of speech three times, along the way every dictation goes. */
+export function AiVoiceSpeed() {
+  const [busy, setBusy] = useState(false), [goes, setGoes] = useState<Go[] | null>(null)
+  const run = async () => {
+    setBusy(true); const out: Go[] = []; setGoes([])
+    try {
+      const bytes = new Uint8Array(await (await fetch(sample)).arrayBuffer()); let bin = ''
+      for (const b of bytes) bin += String.fromCharCode(b)
+      const audio = btoa(bin)
+      for (let i = 0; i < 3; i++) {
+        const began = performance.now(), { data, error } = await supabase.functions.invoke('mission-ai', { body: { task: 'transcribe', payload: { audio, mime: 'audio/mp3', lang: 'fa' } } }), all = performance.now() - began
+        const d = data as { available?: boolean; text?: string; ms?: number; error?: string; detail?: string } | null
+        out.push({ all, model: d?.ms ?? null, text: d?.text ?? '', err: error ? 'سرور پاسخ نداد' : !d?.available ? 'تبدیل صدا روی سرور فعال نیست' : d.error ? d.detail ?? d.error : '' }); setGoes([...out])
+        if (out[i].err) break
+      }
+    } catch { setGoes([...out, { all: 0, model: null, text: '', err: 'نمونهٔ صدا خوانده نشد' }]) }
+    setBusy(false)
+  }
+  const good = (goes ?? []).filter((g) => !g.err).map((g) => g.all).sort((a, b) => a - b), mid = good[good.length >> 1], bad = goes?.find((g) => g.err)
+  const word = mid === undefined ? '' : mid < 2500 ? 'سریع است.' : mid < 6000 ? 'قابل قبول است؛ با یک مدل صدای سبک‌تر سریع‌تر می‌شود.' : 'کند است. برای صدا یک مدل سبک (Flash-Lite) با دستور زیر و گزینهٔ voice وصل کنید.'
+  return (
+    <div className="sec-msg" role="status">
+      <button type="button" className="ai-try" disabled={busy} onClick={() => void run()}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Gauge size={15} aria-hidden />} {busy ? 'در حال سنجش…' : 'سنجش سرعت تایپ صوتی'}</button>
+      {goes && goes.length > 0 && <>
+        <p>شش ثانیه گفتار نمونه: {goes.filter((g) => !g.err).map((g, i) => <span key={i}>{i > 0 && '، '}<b>{sec(g.all)}</b> ثانیه{g.model !== null && ` (مدل ${sec(g.model)})`}</span>)}{!busy && word && ` — ${word}`}</p>
+        {goes[0].text && <p>متن نوشته‌شده: «{goes[0].text}»</p>}
+        {bad && <p role="alert">{bad.err}</p>}
+      </>}
+    </div>
+  )
+}

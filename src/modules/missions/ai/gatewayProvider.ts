@@ -4,6 +4,7 @@ import type { AnalysisResult, ExtractedFinding } from '../lib/ruleAnalyzer'
 import { findingKey } from '../lib/ruleAnalyzer'
 import type { FindingDetails, FindingKind, Priority } from '../types'
 import type { Slot } from '../lib/questionSets'
+import type { Sound } from '../lib/wav'
 
 /**
  * Talks to the `mission-ai` Edge Function — a provider-agnostic gateway (Gemini, any OpenAI-compatible
@@ -113,8 +114,13 @@ export async function pingGateway(place?: string): Promise<{ available: boolean;
 }
 
 /** Speech-to-text through the gateway (Gemini audio understanding, or an OpenAI-compatible /audio/transcriptions). */
-export async function transcribeViaGateway(wavBase64: string, about: { /** names that may be said, and the words just before */ hint?: string; /** which part of the app asks */ place?: string } = {}): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('mission-ai', { body: { task: 'transcribe', payload: { audio: wavBase64, mime: 'audio/wav', lang: 'fa', ...about } } })
+export async function transcribeViaGateway(sound: Sound, about: { /** names that may be said, and the words just before */ hint?: string; /** which part of the app asks */ place?: string } = {}): Promise<string> {
+  // a line that hangs must not hold up the talk behind it
+  let late: ReturnType<typeof setTimeout> | undefined
+  const { data, error } = await Promise.race([
+    supabase.functions.invoke('mission-ai', { body: { task: 'transcribe', payload: { ...sound, lang: 'fa', ...about } } }),
+    new Promise<never>((_, no) => { late = setTimeout(() => no(new Error('gateway: پاسخ دیر رسید')), 30_000) }),
+  ]).finally(() => clearTimeout(late))
   if (error) {
     let detail = error.message
     try {

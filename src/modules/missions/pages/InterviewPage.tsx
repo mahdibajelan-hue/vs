@@ -12,6 +12,8 @@ import { EvidencePanel } from '../components/EvidencePanel'
 import { AttendanceCard } from '../components/AttendanceCard'
 import { FindingEditor } from '../components/FindingEditor'
 import { useSpeech } from '../components/useSpeech'
+import { useAfterVoice, VoiceNote } from '../components/VoiceNote'
+import { voiceHint } from '../lib/voiceHint'
 import { planTopics, type MissionContext } from '../lib/questionSets'
 import { BUILD_ID } from '../platform'
 import type { Finding } from '../types'
@@ -73,8 +75,8 @@ export function InterviewPage({ id }: { id: string }) {
   const [vals, setVals] = useState<Record<number, string>>({})
   const [extras, setExtras] = useState<string[]>([])
   const [free, setFree] = useState(false)
-  const [micLine, setMicLine] = useState<number | null>(null)
-  const micLineRef = useRef<number | null>(null)
+  /** the question on the screen now */
+  const pendingRef = useRef('')
   const lastLine = useRef<number | null>(null)
   // confidential topic: a yes / no first, the boxes only after «بله»
   const [integrityOpen, setIntegrityOpen] = useState(false)
@@ -95,8 +97,10 @@ export function InterviewPage({ id }: { id: string }) {
   }, [id])
 
   // Dictation lands where the cursor is (so it fills the template line being edited), else at the end.
-  const speech = useSpeech((finalChunk, partial) => {
-    const line = micLineRef.current
+  const speech = useSpeech((finalChunk, partial, to) => {
+    // a piece belongs to the box of the question it was spoken for; words said for a question that is already answered are not put into the next one
+    const [question, box] = to.split('|'), line = box ? Number(box) : null
+    if (question !== pendingRef.current) return
     if (line != null) {
       if (finalChunk) {
         const chunk = finalChunk.trim()
@@ -121,7 +125,13 @@ export function InterviewPage({ id }: { id: string }) {
     }
     setInterim(partial)
     setMode('voice')
-  }, ai.enhanced)
+  }, ai.enhanced, { hint: (to) => {
+    const m = bundle?.mission, box = to.split('|')[1], topic = pendingTopic && sets[0] ? (() => { try { return topicDef(sets[0], pendingTopic) } catch { return null } })() : null
+    return voiceHint({ project: m?.projectName, places: [m?.destination, m?.destinationCity, m?.locationDetail], people: [...(m?.visitees ?? []).flatMap((v) => [v.name, v.org]), ...(m?.companions ?? [])], about: topic?.title, terms: topic?.lexicon, before: box ? vals[Number(box)] : draft })
+  } })
+  const sendRef = useRef<() => void>(() => undefined)
+  /** «ثبت» while the last words are still being written */
+  const after = useAfterVoice(speech, () => sendRef.current())
 
   const set = sets[0]
   const turns = bundle?.turns ?? []
@@ -135,6 +145,8 @@ export function InterviewPage({ id }: { id: string }) {
   const pendingTemplate = state?.pending?.template
   const pendingKind = state?.pending?.kind
   const pendingTopic = state?.pending?.topicKey
+  pendingRef.current = pendingId ?? ''
+  const micLine = speech.busy && speech.box.startsWith(`${pendingId}|`) && speech.box !== `${pendingId}|` ? Number(speech.box.split('|')[1]) : null
   useEffect(() => {
     if (pendingTemplate) {
       // a topic's first (main) round starts from the nightly notes; the «still missing» round asks only the gaps
@@ -153,7 +165,6 @@ export function InterviewPage({ id }: { id: string }) {
     } else {
       setDraft(''); setVals({}); setExtras([]); setFree(false)
     }
-    micLineRef.current = null; setMicLine(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingId, nightly.length, stations.length])
   const progress = state ? interviewProgress(state) : null
@@ -301,13 +312,13 @@ export function InterviewPage({ id }: { id: string }) {
   const isEvidence = pending?.topicKey === 'evidence' && pending.kind === 'main'
   const evidenceCount = bundle.evidence.length
   const send = async (text?: string) => {
+    if (text === undefined && !thinking && after.wait()) return
     const body = (text ?? (formMode ? textOf(pending!.template!, vals) : draft)).trim()
     if (!body || !pending || thinking) return
     // An untouched form (or template) is not an answer.
     if (text === undefined && formMode && !filledCount(vals)) return
     if (text === undefined && !formMode && pending.template && body === pending.template.trim()) return
-    if (speech.listening) speech.stop()
-    micLineRef.current = null; setMicLine(null)
+    speech.stop()
     try { localStorage.removeItem(`ms-ans:${id}:${pending.id}`) } catch { /* private mode */ }
     setDraft('')
     setInterim('')
@@ -315,17 +326,14 @@ export function InterviewPage({ id }: { id: string }) {
     setMode('text')
     await answer(body, used)
   }
-  /** a box's microphone: on for that box only; pressing it again (or another box's) stops it */
+  /** a box's microphone: on for that box only; pressing it again stops it, another box's microphone takes over at once */
   const micFor = (line: number) => {
-    if (speech.listening) {
-      const was = micLineRef.current
-      speech.stop()
-      if (was === line) return
-    }
-    micLineRef.current = line; setMicLine(line); lastLine.current = line
+    if (speech.listening && micLine === line) { speech.stop(); return }
+    lastLine.current = line
     setInterim('')
-    speech.start()
+    speech.start(`${pendingId}|${line}`)
   }
+  sendRef.current = () => { void send() }
   const sectionsLeft = state ? state.plan.filter((k) => state.topics[k].state === 'open').length : 0
   const sectionNo = state && current ? state.plan.filter((k) => state.topics[k].state !== 'open').length + 1 : 0
 
@@ -526,8 +534,8 @@ export function InterviewPage({ id }: { id: string }) {
                 />
                 <button
                   className={`ms-btn ms-btn-icon ${speech.listening && micLine == null ? 'ms-mic-live' : ''}`}
-                  onClick={() => { if (speech.listening) { speech.stop(); return } micLineRef.current = null; setMicLine(null); speech.start() }}
-                  disabled={!speech.supported || thinking || speech.state === 'transcribing'}
+                  onClick={() => { if (speech.listening) speech.stop(); else speech.start(`${pendingId}|`) }}
+                  disabled={!speech.supported || thinking || after.waiting}
                   aria-label={speech.listening ? 'توقف ضبط' : 'پاسخ صوتی'}
                   title={speech.supported ? 'پاسخ صوتی (فارسی)' : speech.unsupportedReason}
                 >
@@ -536,15 +544,15 @@ export function InterviewPage({ id }: { id: string }) {
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2">
-              <button className="ms-btn ms-btn-primary ms-send flex-1 sm:flex-none" onClick={() => send()} disabled={thinking || (formMode ? !filledCount(vals) : !draft.trim() || (!!pending.template && draft.trim() === pending.template.trim()))} aria-label="ثبت و بخش بعد">
-                <Send size={16} aria-hidden style={{ transform: 'scaleX(-1)' }} /> ثبت و بخش بعد
+              <button className="ms-btn ms-btn-primary ms-send flex-1 sm:flex-none" onClick={() => send()} disabled={thinking || after.waiting || (!speech.busy && (formMode ? !filledCount(vals) : !draft.trim() || (!!pending.template && draft.trim() === pending.template.trim())))} aria-label="ثبت و بخش بعد">
+                {after.waiting ? <><Loader2 size={16} className="animate-spin" aria-hidden /> در حال نوشتن گفته‌ها…</> : <><Send size={16} aria-hidden style={{ transform: 'scaleX(-1)' }} /> ثبت و بخش بعد</>}
               </button>
               {pending.template && (
-                <button className="ms-btn ms-btn-ghost ms-btn-sm" onClick={() => { if (speech.listening) speech.stop(); micLineRef.current = null; setMicLine(null); setFree((f) => !f) }}>
+                <button className="ms-btn ms-btn-ghost ms-btn-sm" onClick={() => { if (speech.listening) speech.stop(); setFree((f) => !f) }}>
                   {free ? <><ListChecks size={14} aria-hidden /> خانه‌به‌خانه</> : <><MessageSquareText size={14} aria-hidden /> یکجا بگویید</>}
                 </button>
               )}
-              <span className="ms-muted ms-kb-hide mr-auto text-[11px]">{error ? <b style={{ color: 'var(--ms-bad)' }}>{error}</b> : speech.error || (sectionNo ? `بخش ${faNum(sectionNo)} از ${faNum(state!.plan.length)} · حدود ${faNum(Math.max(1, Math.round(sectionsLeft * 1.5)))} دقیقه مانده` : '')}</span>
+              <span className="ms-muted ms-kb-hide mr-auto text-[11px]">{error ? <b style={{ color: 'var(--ms-bad)' }}>{error}</b> : <VoiceNote speech={speech} idle={sectionNo ? `بخش ${faNum(sectionNo)} از ${faNum(state!.plan.length)} · حدود ${faNum(Math.max(1, Math.round(sectionsLeft * 1.5)))} دقیقه مانده` : ''} />}</span>
               <button className="ms-muted text-[11px] underline-offset-2 hover:underline" onClick={() => setSkipping(true)}>{pending.kind === 'gap' ? 'بعداً' : 'موردی نبود — رد کن'}</button>
             </div>
           </div>

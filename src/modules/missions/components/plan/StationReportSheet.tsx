@@ -6,6 +6,8 @@ import { removeStationPhoto, saveStationReport, stationPhotoUrl, uploadStationPh
 import { preparePhoto } from '../../lib/photo'
 import { faNum, shamsi } from '../../lib/fa'
 import { useSpeech } from '../useSpeech'
+import { useAfterVoice, VoiceNote } from '../VoiceNote'
+import { voiceHint } from '../../lib/voiceHint'
 import { useMissionStore } from '../../store/useMissionStore'
 import { MsModal } from '../MsModal'
 
@@ -52,8 +54,6 @@ export function StationReportSheet({ missionId, item, editable, onClose, onSaved
   useEffect(() => { for (const p of d.photos) if (!thumbs[p.path] && p.mime.startsWith('image/')) stationPhotoUrl(p.path).then((u) => u && setThumbs((t) => ({ ...t, [p.path]: u }))) }, [d.photos, thumbs])
 
   // ------------------------------------------------------------------ one microphone, pointed at one box at a time
-  const micKey = useRef<string | null>(null)
-  const [mic, setMic] = useState<string | null>(null)
   const [interim, setInterim] = useState('')
   const append = (old: string, add: string) => `${old.trim()}${old.trim() ? ' ' : ''}${add.trim()}`
   const writeTo = (key: string, text: string) => setD((x) => {
@@ -65,13 +65,13 @@ export function StationReportSheet({ missionId, item, editable, onClose, onSaved
     if (k === 'act') return { ...x, actions: x.actions.map((c, n) => (n === +a ? { ...c, what: append(c.what, text) } : c)) }
     return x
   })
-  const speech = useSpeech((fin, part) => { const k = micKey.current; if (!k) return; if (fin) writeTo(k, fin); setInterim(part) }, ai.enhanced)
-  const toggleMic = (key: string) => {
-    if (speech.listening) { const was = micKey.current; speech.stop(); if (was === key) return }
-    micKey.current = key; setMic(key); setInterim(''); speech.start()
-  }
-  useEffect(() => { if (!speech.listening && speech.state === 'idle') { setMic(null) } }, [speech.listening, speech.state])
-  const live = (key: string) => mic === key && (speech.listening || speech.state === 'transcribing')
+  const mission = useMissionStore((s) => (s.bundle?.mission.id === missionId ? s.bundle.mission : null))
+  const speech = useSpeech((fin, part, to) => { if (fin) writeTo(to, fin); setInterim(part) }, ai.enhanced, { hint: (to) => voiceHint({
+    project: mission?.projectName, places: [mission?.destination, mission?.destinationCity], people: (mission?.visitees ?? []).flatMap((v) => [v.name, v.org]), about: item.title, terms: item.checklist.map((c) => c.text),
+    before: to.startsWith('q:') ? d.answers[to.slice(2)] : to.startsWith('issue:') ? d.issues[+to.slice(6)]?.text : '' }) })
+  const after = useAfterVoice(speech, () => { void save() })
+  const toggleMic = (key: string) => { if (speech.listening && speech.box === key) { speech.stop(); return } setInterim(''); speech.start(key) }
+  const live = (key: string) => speech.box === key && (speech.listening || speech.state === 'transcribing')
   const micBtn = (k: string, label: string) => (
     <button key={k} type="button" className={`ms-btn ms-btn-icon ms-st-mic${live(k) ? ' ms-mic-live' : ''}`} disabled={!editable || !speech.supported} onClick={() => toggleMic(k)}
       aria-label={live(k) ? `توقف ضبط «${label}»` : `گفتن «${label}»`} title={speech.supported ? 'گفتن با صدا' : speech.unsupportedReason}>
@@ -98,6 +98,7 @@ export function StationReportSheet({ missionId, item, editable, onClose, onSaved
   }
 
   async function save() {
+    if (after.wait()) return
     const report: StationReport = {
       kind, answers: Object.fromEntries(Object.entries(d.answers).filter(([, v]) => v.trim())),
       actions: d.actions.filter((a) => a.what.trim()), issues: d.issues.filter((i) => i.text.trim()), photos: d.photos,
@@ -107,7 +108,6 @@ export function StationReportSheet({ missionId, item, editable, onClose, onSaved
     if (probs.length) { setError(probs.join(' ')); return }
     setBusy(true); setError('')
     try {
-      if (speech.listening) speech.stop()
       await saveStationReport(item.id!, d.status, d.checklist, report)
       try { localStorage.removeItem(draftKey) } catch { /* private mode */ }
       onSaved()
@@ -253,11 +253,12 @@ export function StationReportSheet({ missionId, item, editable, onClose, onSaved
         </section>
 
         {item.note && <p className="ms-cal-note">{faNum(item.note)}</p>}
+        {editable && (speech.busy || speech.error) && <p className="ms-muted text-[11.5px] leading-6"><VoiceNote speech={speech} /></p>}
         {error && <p role="alert" className="text-[12px]" style={{ color: 'var(--ms-bad)' }}>{error}</p>}
 
         {editable && (
           <div className="ms-st-foot">
-            <button type="button" className="ms-btn ms-btn-primary" disabled={busy || uploading > 0} onClick={save}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Check size={15} aria-hidden />} ثبت گزارش ایستگاه</button>
+            <button type="button" className="ms-btn ms-btn-primary" disabled={busy || after.waiting || uploading > 0} onClick={save}>{busy || after.waiting ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Check size={15} aria-hidden />} ثبت گزارش ایستگاه</button>
             {onMove && <button type="button" className="ms-btn ms-btn-ghost ms-btn-sm" onClick={onMove}><ArrowLeftRight size={13} aria-hidden /> جابجایی</button>}
             {onRemove && <button type="button" className="ms-btn ms-btn-ghost ms-btn-sm" style={{ color: 'var(--ms-bad)' }} onClick={onRemove}><Trash2 size={13} aria-hidden /> حذف از برنامه</button>}
           </div>

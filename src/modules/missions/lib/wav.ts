@@ -46,24 +46,27 @@ export function resample(input: Float32Array, from: number, to: number): Float32
   return out
 }
 
-/** Decodes a recorded Blob to a 16 kHz mono WAV, base64-encoded for the gateway. */
-export async function blobToWavBase64(blob: Blob): Promise<{ base64: string; seconds: number }> {
-  const Ctx = (window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)
-  const ctx = new Ctx()
-  try {
-    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer())
-    // Mix down to mono.
-    const mono = new Float32Array(decoded.length)
-    for (let c = 0; c < decoded.numberOfChannels; c++) {
-      const ch = decoded.getChannelData(c)
-      for (let i = 0; i < mono.length; i++) mono[i] += ch[i] / decoded.numberOfChannels
-    }
-    const wav = encodeWav(resample(mono, decoded.sampleRate, WAV_RATE))
-    const bytes = new Uint8Array(wav)
-    let bin = ''
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-    return { base64: btoa(bin), seconds: decoded.duration }
-  } finally {
-    void ctx.close()
+/** A recorded Blob as 16 kHz mono samples. */
+async function samplesOf(blob: Blob): Promise<Float32Array> {
+  const raw = await blob.arrayBuffer(), mix = (d: AudioBuffer) => {
+    const mono = new Float32Array(d.length)
+    for (let c = 0; c < d.numberOfChannels; c++) { const ch = d.getChannelData(c); for (let i = 0; i < mono.length; i++) mono[i] += ch[i] / d.numberOfChannels }
+    return mono
   }
+  // the browser itself brings it to 16 kHz, better than a straight line between samples; older Safari refuses that rate
+  try { return mix(await new OfflineAudioContext(1, 1, WAV_RATE).decodeAudioData(raw.slice(0))) } catch { /* the long way */ }
+  const Ctx = (window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext), ctx = new Ctx()
+  try { const d = await ctx.decodeAudioData(raw); return resample(mix(d), d.sampleRate, WAV_RATE) } finally { void ctx.close() }
+}
+function base64(bytes: Uint8Array): string {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+export interface Sound { audio: string; mime: 'audio/mp3' | 'audio/wav' }
+/** A recorded Blob ready to be sent: MP3, or the eight times larger WAV if the encoder cannot be loaded or the model does not take MP3. */
+export async function blobToSound(blob: Blob, plain = false): Promise<Sound> {
+  const samples = await samplesOf(blob)
+  if (!plain) try { const { encodeMp3 } = await import('./mp3'); return { audio: base64(encodeMp3(samples, WAV_RATE)), mime: 'audio/mp3' } } catch { /* as WAV */ }
+  return { audio: base64(new Uint8Array(encodeWav(samples))), mime: 'audio/wav' }
 }

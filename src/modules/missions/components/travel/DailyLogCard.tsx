@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, Check, Loader2, Mic, MicOff, Moon, Pencil, Save,
 import { useMissionStore } from '../../store/useMissionStore'
 import { NONE, useTravelStore } from '../../store/useTravelStore'
 import { useSpeech } from '../useSpeech'
+import { useAfterVoice, VoiceNote } from '../VoiceNote'
+import { voiceHint } from '../../lib/voiceHint'
 import { faNum, shamsiLong } from '../../lib/fa'
 import { NIGHTLY_PROMPTS, tehranToday, tripDays, type NightlyField } from '../../lib/dailyLogs'
 import { deleteDailyLog, saveDailyLog, type DailyLog, type DailyLogDraft } from '../../repo/travelRepo'
@@ -38,14 +40,17 @@ export function DailyLogCard({ m, canWrite }: { m: Mission; canWrite: boolean })
   useEffect(() => { setDraft(saved ? fromLog(saved) : blank(day)); setStep(0); setEditing(false) }, [day, saved?.updatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const field = NIGHTLY_PROMPTS[step].key
-  const speech = useSpeech((finalChunk, partial) => {
-    if (finalChunk) setDraft((d) => ({ ...d, [field]: `${d[field]}${d[field] && !/\s$/.test(d[field]) ? ' ' : ''}${finalChunk.trim()}`, voice: true }))
+  // a piece goes to the question it was spoken for, also when the next question is already on the screen
+  const speech = useSpeech((finalChunk, partial, to) => {
+    const [of, box] = to.split('|'), k = box as NightlyField
+    if (finalChunk) setDraft((d) => (d.day !== of ? d : { ...d, [k]: `${d[k]}${d[k] && !/\s$/.test(d[k]) ? ' ' : ''}${finalChunk.trim()}`, voice: true }))
     setInterim(partial)
-  }, ai.enhanced)
+  }, ai.enhanced, { hint: (to) => voiceHint({ project: m.projectName, places: [m.destination, m.destinationCity], people: [...m.visitees.flatMap((v) => [v.name, v.org]), ...m.companions], about: NIGHTLY_PROMPTS.find((p) => p.key === to.split('|')[1])?.q, before: draft[to.split('|')[1] as NightlyField] }) })
+  const after = useAfterVoice(speech, () => { void save() })
   const stopMic = () => { if (speech.listening) speech.stop() }
 
   async function save() {
-    stopMic()
+    if (after.wait()) return
     setBusy(true)
     const ok = await run(() => saveDailyLog(m.id, draft))
     setBusy(false)
@@ -83,12 +88,12 @@ export function DailyLogCard({ m, canWrite }: { m: Mission; canWrite: boolean })
               <textarea id="nightly-answer" className="ms-textarea flex-1" style={{ minHeight: 88 }} value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
                 placeholder={speech.listening ? 'در حال گوش دادن… صحبت کنید' : 'بنویسید یا با میکروفون بگویید…'}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (step < NIGHTLY_PROMPTS.length - 1) { stopMic(); setStep(step + 1) } else void save() } }} />
-              <button type="button" className={`ms-btn ms-btn-icon ${speech.listening ? 'ms-mic-live' : ''}`} onClick={() => (speech.listening ? speech.stop() : speech.start())}
-                disabled={!speech.supported || speech.state === 'transcribing'} aria-label={speech.listening ? 'توقف ضبط' : 'پاسخ صوتی'} title={speech.supported ? 'پاسخ صوتی (فارسی)' : speech.unsupportedReason}>
+              <button type="button" className={`ms-btn ms-btn-icon ${speech.listening ? 'ms-mic-live' : ''}`} onClick={() => (speech.listening ? speech.stop() : speech.start(`${day}|${field}`))}
+                disabled={!speech.supported || after.waiting} aria-label={speech.listening ? 'توقف ضبط' : 'پاسخ صوتی'} title={speech.supported ? 'پاسخ صوتی (فارسی)' : speech.unsupportedReason}>
                 {speech.state === 'transcribing' ? <Loader2 size={18} className="animate-spin" aria-hidden /> : speech.supported ? <Mic size={18} aria-hidden /> : <MicOff size={18} aria-hidden />}
               </button>
             </div>
-            <p className="ms-muted mt-1 min-h-5 text-[11px]">{speech.error || (speech.state === 'transcribing' ? 'در حال تبدیل صدا به متن…' : interim || (speech.listening ? 'پس از پایان صحبت، دوباره روی میکروفون بزنید' : ''))}</p>
+            <p className="ms-muted mt-1 min-h-5 text-[11px]"><VoiceNote speech={speech} interim={interim} /></p>
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span className="ms-muted text-[11.5px]">{faNum(answered)} از {faNum(NIGHTLY_PROMPTS.length)} پاسخ داده شده{draft.voice ? ' · با صدا' : ''}</span>
@@ -96,7 +101,7 @@ export function DailyLogCard({ m, canWrite }: { m: Mission; canWrite: boolean })
               {step > 0 && <button className="ms-btn ms-btn-sm" onClick={() => { stopMic(); setStep(step - 1) }}><ArrowRight size={14} aria-hidden /> قبلی</button>}
               {step < NIGHTLY_PROMPTS.length - 1
                 ? <button className="ms-btn ms-btn-sm ms-btn-primary" onClick={() => { stopMic(); setStep(step + 1) }}>{draft[field].trim() ? 'بعدی' : 'رد شدن'} <ArrowLeft size={14} aria-hidden /></button>
-                : <button className="ms-btn ms-btn-sm ms-btn-primary" disabled={busy || !answered} onClick={save}><Save size={14} aria-hidden /> ثبت گزارش {day === today ? 'امشب' : 'این روز'}</button>}
+                : <button className="ms-btn ms-btn-sm ms-btn-primary" disabled={busy || after.waiting || (!answered && !speech.busy)} onClick={save}>{after.waiting ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Save size={14} aria-hidden />} ثبت گزارش {day === today ? 'امشب' : 'این روز'}</button>}
               {saved && <button className="ms-btn ms-btn-sm ms-btn-ghost" onClick={() => { stopMic(); setEditing(false) }}>انصراف</button>}
             </div>
           </div>

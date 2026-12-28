@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dictation, type SpeechRec } from '../lib/dictation'
 import { transcribeViaGateway } from '../ai/gatewayProvider'
-import { blobToWavBase64 } from '../lib/wav'
+import { blobToSound, type Sound } from '../lib/wav'
 import { cutter } from '../lib/cutter'
+import { ordered } from '../lib/ordered'
 
 type SpeechCtor = new () => SpeechRec
 
@@ -16,6 +17,8 @@ const ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.us
 const canRecord = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
 /** a safety stop for a forgotten microphone: about half an hour of speech */
 const MAX_TOTAL_BYTES = 30_000_000
+/** the model refused MP3 once: plain recordings from then on */
+let noMp3 = false
 
 export type VoiceState = 'idle' | 'listening' | 'transcribing'
 
@@ -27,32 +30,46 @@ export interface VoiceInput {
   state: VoiceState
   listening: boolean
   error: string
-  start: () => void
+  /** `to`: the box the words belong to; it comes back with every piece of text, however late. Called again with another box while listening, the talk goes on in that one. */
+  start: (to?: string) => void
   stop: () => void
   /** pieces of the talk that are being written down now */
   pending: number
   /** set when a piece could not be written: it is kept, and this tries it again */
   again: (() => void) | null
+  /** the box that is (or was last) spoken into */
+  box: string
+  /** something that was said is not written yet: wait with saving */
+  busy: boolean
 }
-export interface VoiceOptions { /** names and the words before, for a better spelling */ hint?: () => string; /** the part of the app that pays for it */ place?: string }
+export interface VoiceOptions { /** names and the words before, for a better spelling */ hint?: (to: string) => string; /** the part of the app that pays for it */ place?: string }
 
 /**
  * Persian voice input with two independent paths:
  *
- *  1. Record → cut in the pauses (lib/cutter) → 16 kHz WAV → `mission-ai` (the server's own model). The text of each piece appears a moment after the
- *     pause. It does not hang on Google's recogniser, which many networks here cut off in the middle of a talk; a piece that fails is tried again and kept.
+ *  1. Record → cut in the pauses (lib/cutter) → 16 kHz MP3 → `mission-ai` (the server's own model). The text of each piece appears a moment after the
+ *     pause; up to three pieces are on their way at a time and are written in the order spoken. It does not hang on Google's recogniser, which many networks here cut off in the middle of a talk; a piece that fails is tried again and kept.
  *  2. The browser's own recogniser (Web Speech API), where the server has no model that hears, the person has no access to it, or it does not answer.
  *
  * `cloudAvailable` comes from the AI status.
  */
-export function useSpeech(onText: (finalChunk: string, interim: string) => void, cloudAvailable: boolean, options: VoiceOptions = {}): VoiceInput {
+export function useSpeech(onText: (finalChunk: string, interim: string, to: string) => void, cloudAvailable: boolean, options: VoiceOptions = {}): VoiceInput {
   const [state, setState] = useState<VoiceState>('idle')
   const [error, setError] = useState('')
   const recRef = useRef<{ stop: () => void } | null>(null)
   const mediaRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: number; close: () => void } | null>(null)
-  const nativeBroken = useRef(false), cloudBroken = useRef(false), failed = useRef<Blob[]>([]), opt = useRef(options), native0 = useRef<() => void>(() => undefined)
+  const nativeBroken = useRef(false), cloudBroken = useRef(false), failed = useRef<{ blob: Blob; to: string }[]>([]), opt = useRef(options), native0 = useRef<(to: string) => void>(() => undefined)
   opt.current = options
-  const [pending, setPending] = useState(0), [kept, setKept] = useState(0)
+  const [pending, setPending] = useState(0), [kept, setKept] = useState(0), [box, setBox] = useState('')
+  const put = useRef(ordered(3)), owed = useRef(0), alive = useRef(true)
+  /** the box that is spoken into now */
+  const toRef = useRef('')
+  /** goes on in another box: ends the piece of this one and begins the next */
+  const turnRef = useRef<(() => void) | null>(null)
+  /** the browser's recogniser is closing; this box is next */
+  const nextRef = useRef<string | null>(null)
+  /** counts the presses: a microphone that opens after the person has stopped again is closed at once */
+  const press = useRef(0)
   /** closes the piece that is being recorded */
   const lastRef = useRef<(() => void) | null>(null)
   /** the user has pressed the microphone and not yet stopped: the recording goes on segment by segment */
@@ -79,28 +96,38 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
     if (m.rec.state !== 'inactive') lastRef.current?.()
   }, [])
 
-  /** One recorded piece into text. Pieces are queued, so their text arrives in the order spoken. True: written, or nothing was said in it. */
-  const transcribe = useCallback(async (blob: Blob): Promise<boolean> => {
-    if (blob.size < 1500) return true
-    let base64 = ''
-    try { base64 = (await blobToWavBase64(blob)).base64 } catch (e) { setError(`پردازش صدای ضبط‌شده در این مرورگر ممکن نبود (${(e instanceof Error ? e.message : String(e)).slice(0, 120)}). متن را تایپ کنید.`); return true }
+  const owe = useCallback((n: number) => { owed.current += n; if (alive.current) setPending(owed.current) }, [])
+  /** One recorded piece into text. ok: written, or nothing was said in it. */
+  const hearPiece = useCallback(async (blob: Blob, to: string, tries: number): Promise<{ ok: boolean; text: string; why?: string }> => {
+    if (blob.size < 1500) return { ok: true, text: '' }
+    let sound: Sound
+    const ready = async () => { sound = await blobToSound(blob, noMp3) }
+    try { await ready() } catch (e) { return { ok: true, text: '', why: `پردازش صدای ضبط‌شده در این مرورگر ممکن نبود (${(e instanceof Error ? e.message : String(e)).slice(0, 120)}). متن را تایپ کنید.` } }
     for (let i = 1; ; i++) {
-      try {
-        const text = await transcribeViaGateway(base64, { hint: opt.current.hint?.(), place: opt.current.place })
-        if (text) cb.current(text, '')
-        return true
-      } catch (e) {
+      try { return { ok: true, text: await transcribeViaGateway(sound!, { hint: opt.current.hint?.(to), place: opt.current.place }) } } catch (e) {
         const why = e instanceof Error ? e.message : String(e), limit = /سهم امروز|سقف مصرف|فعال نیست/.exec(why)
-        if (!limit && i < 3) { await new Promise((ok) => setTimeout(ok, i * 1500)); continue }
-        failed.current.push(blob); setKept(failed.current.length)
-        setError(limit ? why.replace(/^\w+: /, '').slice(0, 200) : 'بخشی از گفتار نوشته نشد، ولی صدای آن نگه داشته شده است.')
-        return false
+        if (!limit && sound!.mime === 'audio/mp3' && /\b(400|415|422)\b/.test(why)) { noMp3 = true; await ready(); i--; continue }
+        if (!limit && i < tries) { await new Promise((ok) => setTimeout(ok, i * 800)); continue }
+        return { ok: false, text: '', why: limit ? why.replace(/^\w+: /, '').slice(0, 200) : 'بخشی از گفتار نوشته نشد، ولی صدای آن نگه داشته شده است.' }
       }
     }
   }, [])
+  /** sends a piece on its way; its text is written after that of the pieces before it, in the box it was spoken into */
+  const send = useCallback((blob: Blob, to: string, tries: number, then?: (ok: boolean) => void) => {
+    owe(1)
+    void put.current(() => hearPiece(blob, to, tries), (x) => {
+      if (!alive.current) return
+      if (x.text) cb.current(x.text, '', to)
+      if (x.why) setError(x.why)
+      if (!x.ok) { failed.current.push({ blob, to }); setKept(failed.current.length) }
+      then?.(x.ok); owe(-1)
+      if (!owed.current && !mediaRef.current) setState((v) => (v === 'transcribing' ? 'idle' : v))
+    })
+  }, [hearPiece, owe])
 
-  const startCloud = useCallback(async () => {
-    setError('')
+  const startCloud = useCallback(async (to: string) => {
+    const mine = ++press.current
+    toRef.current = to; setError('')
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
@@ -110,8 +137,9 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
       setError(denied ? 'دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر اجازه میکروفون را فعال کنید.' : 'میکروفون در دسترس نیست.')
       return
     }
+    if (press.current !== mine || !alive.current) { stream.getTracks().forEach((t) => t.stop()); return }
     wantRef.current = true
-    let queue: Promise<void> = Promise.resolve(), total = 0, wrote = false, sent = 0
+    let total = 0, wrote = false, sent = 0
     // how loud it is, to find the pauses
     let ctx: AudioContext | null = null, ear: AnalyserNode | null = null
     try { ctx = new AudioContext(); void ctx.resume(); ear = ctx.createAnalyser(); ear.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(ear) } catch { ear = null }
@@ -120,18 +148,19 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
     /** the server does not answer at all: the talk goes on with the browser's recogniser, and what was said is kept */
     const giveUp = () => {
       if (wrote || !wantRef.current || !nativeCtor() || nativeBroken.current) return
-      cloudBroken.current = true; wantRef.current = false; stopMedia(); native0.current()
+      cloudBroken.current = true; wantRef.current = false; stopMedia(); native0.current(toRef.current)
       setError('سرویس تبدیل صدا پاسخ نداد؛ تایپ صوتی با تشخیص گفتار مرورگر ادامه دارد.')
     }
     // the talk is cut into pieces on the same microphone stream: the next piece starts before this one is closed, so no word falls between
     const begin = () => {
-      const rec = new MediaRecorder(stream), chunks: Blob[] = []; let use = true
+      const rec = new MediaRecorder(stream), chunks: Blob[] = [], at = toRef.current; let use = true
       rec.ondataavailable = (e) => { if (e.data.size) { chunks.push(e.data); total += e.data.size } }
       rec.onstop = () => {
         const last = mediaRef.current?.rec === rec
         if (last) { mediaRef.current?.close(); mediaRef.current = null; if (!cloudBroken.current) setState('transcribing') }
-        if (use) { sent++; setPending((n) => n + 1); queue = queue.then(() => transcribe(new Blob(chunks, { type: rec.mimeType || 'audio/mp4' }))).then((ok) => { setPending((n) => n - 1); if (ok) wrote = true; else giveUp() }) }
-        if (last && !cloudBroken.current) void queue.then(() => { setState((x) => (x === 'transcribing' ? 'idle' : x)); if (!sent) setError('صدایی شنیده نشد؛ نزدیک‌تر به میکروفون صحبت کنید.') })
+        if (use) { sent++; send(new Blob(chunks, { type: rec.mimeType || 'audio/mp4' }), at, wrote ? 3 : 2, (ok) => { if (ok) wrote = true; else giveUp() }) }
+        if (last && !owed.current) setState((x) => (x === 'transcribing' ? 'idle' : x))
+        if (last && !sent && !cloudBroken.current) setError('صدایی شنیده نشد؛ نزدیک‌تر به میکروفون صحبت کنید.')
       }
       const end = (keep: boolean) => { use = keep; if (rec.state !== 'inactive') rec.stop() }
       const timer = window.setInterval(() => {
@@ -145,27 +174,31 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
       mediaRef.current = { rec, stream, chunks, timer, close: () => { window.clearInterval(timer); stream.getTracks().forEach((t) => t.stop()); void ctx?.close().catch(() => undefined) } }
       rec.addEventListener('stop', () => window.clearInterval(timer))
       lastRef.current = () => end(cuts.voiced())
-      rec.start()
+      turnRef.current = () => { if (rec.state === 'inactive') return; const keep = cuts.voiced(); window.clearInterval(timer); begin(); cuts.begin(Date.now()); end(keep) }
+      rec.start(); setBox(at)
     }
     // a microphone that is taken away (a call, a cable) ends the talk; what was said is written
     stream.getAudioTracks()[0]?.addEventListener('ended', () => { wantRef.current = false; lastRef.current?.() })
     begin()
     setState('listening')
-  }, [transcribe, stopMedia])
+  }, [send, stopMedia])
   const again = useCallback(() => {
-    const list = failed.current.splice(0); setKept(0); setError(''); cloudBroken.current = false; setPending((n) => n + list.length)
-    void (async () => { for (const b of list) { await transcribe(b); setPending((n) => n - 1) } })()
-  }, [transcribe])
+    const list = failed.current.splice(0); setKept(0); setError(''); cloudBroken.current = false
+    for (const x of list) send(x.blob, x.to, 3)
+  }, [send])
 
-  const startNative = useCallback(() => {
+  const startNative = useCallback((to: string) => {
     const C = nativeCtor()
     if (!C) return
-    setError(''); setState('listening')
+    toRef.current = to; setBox(to); setError(''); setState('listening')
     recRef.current = dictation({
       // Chrome on Android repeats earlier words in continuous mode; there each sentence is its own session
-      make: () => new C(), continuous: !ANDROID, onText: (settled, part) => cb.current(settled, part),
+      make: () => new C(), continuous: !ANDROID, onText: (settled, part) => { if (alive.current) cb.current(settled, part, to) },
       onEnd: (why, heard) => {
         recRef.current = null
+        const next = nextRef.current; nextRef.current = null
+        if (!alive.current) return
+        if (next !== null && !why) { native0.current(next); return }
         setState((s) => (s === 'listening' ? 'idle' : s))
         if (!why) return
         if (why === 'not-allowed') { setError('دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر اجازه میکروفون را فعال کنید.'); return }
@@ -173,7 +206,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
         // the recogniser is of no use here (network, service-not-allowed, language-not-supported, audio-capture …):
         // record and let the server write it down, for this and later presses
         nativeBroken.current = true
-        if (cloud) { setError('تشخیص گفتار مرورگر کار نکرد؛ در حال استفاده از سرویس تبدیل صدا…'); void startCloud() }
+        if (cloud) { setError('تشخیص گفتار مرورگر کار نکرد؛ در حال استفاده از سرویس تبدیل صدا…'); void startCloud(to) }
         else setError(why === 'no-speech' ? 'صدایی شنیده نشد؛ دوباره تلاش کنید.' : 'تشخیص گفتار مرورگر کار نکرد. از دیکته صفحه‌کلید گوشی استفاده کنید.')
         if (why === 'no-speech' && !cloud) nativeBroken.current = false
       },
@@ -181,29 +214,30 @@ export function useSpeech(onText: (finalChunk: string, interim: string) => void,
   }, [cloud, startCloud])
   native0.current = startNative
 
-  const start = useCallback(() => {
-    if (state !== 'idle') return
-    if (cloud) void startCloud()
-    else if (nativeCtor() && !nativeBroken.current) startNative()
-  }, [state, startNative, startCloud, cloud])
+  const start = useCallback((to = '') => {
+    if (mediaRef.current && wantRef.current) { if (to !== toRef.current) { toRef.current = to; turnRef.current?.() } return }
+    if (recRef.current) { if (to !== toRef.current) { nextRef.current = to; recRef.current.stop() } return }
+    if (cloud) void startCloud(to)
+    else if (nativeCtor() && !nativeBroken.current) startNative(to)
+  }, [startNative, startCloud, cloud])
 
   const stop = useCallback(() => {
-    wantRef.current = false
+    wantRef.current = false; press.current++; nextRef.current = null
     recRef.current?.stop()
     stopMedia()
   }, [stopMedia])
 
   useEffect(
-    () => () => {
-      wantRef.current = false
+    () => { alive.current = true; return () => {
+      alive.current = false; wantRef.current = false; press.current++
       recRef.current?.stop()
       const m = mediaRef.current
       if (m) {
         m.close()
       }
-    },
+    } },
     [],
   )
 
-  return { supported, unsupportedReason, state, listening: state === 'listening', error, start, stop, pending, again: kept > 0 && state === 'idle' && pending === 0 ? again : null }
+  return { supported, unsupportedReason, state, listening: state === 'listening', error, start, stop, pending, box, again: kept > 0 && state === 'idle' && pending === 0 ? again : null, busy: state !== 'idle' || pending > 0 }
 }

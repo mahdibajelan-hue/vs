@@ -1,13 +1,14 @@
 /** Where a long talk may be cut while it is being recorded: in a pause, never in the middle of a word if it can be helped. Fed with the loudness of the
  * microphone some fifteen times a second. A stretch in which nobody spoke is dropped: it would cost money, and models invent words for silence. */
 export interface Cutter { /** level: 0…1; null when the browser cannot tell */ feed: (level: number | null, at: number) => '' | 'cut' | 'drop'; voiced: () => boolean; begin: (at: number) => void }
-const FIRST = 3000, LEAST = 6000, PAUSE = 650, LONG = 24000, HARD = 32000, EMPTY = 12000
+// the first pieces are short, so the words show while one is still speaking; later ones are longer, which costs fewer requests and spells better
+const FIRST = 2000, EARLY = 3500, LEAST = 6000, SHORT = 8, PAUSE = 500, LONG = 24000, HARD = 32000, EMPTY = 12000
 export function cutter(start: number): Cutter {
-  let began = start, floor = 0.01, loudAt = start, spoke = 0, blind = false, first = true
+  let began = start, floor = 0.01, loudAt = start, spoke = 0, blind = false, n = 0
   const voiced = () => blind || spoke >= 3
   return {
     voiced,
-    begin: (at) => { began = at; loudAt = at; spoke = 0; first = false },
+    begin: (at) => { began = at; loudAt = at; spoke = 0; n++ },
     feed: (level, at) => {
       if (level === null) blind = true
       else {
@@ -20,7 +21,7 @@ export function cutter(start: number): Cutter {
       if (!voiced()) return age >= EMPTY ? 'drop' : ''
       if (age >= HARD) return 'cut'
       if (blind) return age >= LONG ? 'cut' : ''
-      return (age >= LONG && still >= 200) || (age >= (first ? FIRST : LEAST) && still >= PAUSE) ? 'cut' : ''
+      return (age >= LONG && still >= 200) || (age >= (n === 0 ? FIRST : n < SHORT ? EARLY : LEAST) && still >= PAUSE) ? 'cut' : ''
     },
   }
 }

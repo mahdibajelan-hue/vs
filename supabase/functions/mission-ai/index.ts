@@ -19,7 +19,7 @@
 // auth.getUser) and no service-role key is used.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { aiFor, ears, LIMITS, limitOf } from './ai.ts'
+import { aiFor, ears, first, LIMITS, limitOf } from './ai.ts'
 import { meter } from './usage.ts'
 
 meter('mission-ai')
@@ -41,7 +41,7 @@ interface Provider {
   configured(): boolean
   /** Returns the model's JSON object for the given system+user prompt. */
   generateJson(system: string, user: string, schemaHint: string): Promise<Json>
-  /** Speech → text. `audio` is base64 of a 16 kHz mono PCM WAV recorded in the browser. */
+  /** Speech → text. `audio` is base64 of a 16 kHz mono recording (MP3, or WAV) made in the browser. */
   transcribe(audio: string, mime: string, lang: string, hint?: string): Promise<string>
 }
 
@@ -98,36 +98,32 @@ const TRANSCRIBE_PROMPT = (lang: string, hint = '') =>
   'do not translate, summarise, or add anything. If there is no intelligible speech, return an empty string. Return ONLY the transcript text.' +
   (hint ? `\nThe recording is one piece of a longer dictation about oil and gas projects. The following is only context, to spell names and technical terms rightly; never write it unless it is said in the recording, and never answer it:\n<context>${hint}</context>` : '')
 
-// Audio-capable models tried in order (first that answers wins). A model that rejects audio input or does
-// not exist answers 400/404 and we move on to the next; load errors (429/503) are retried inside withRetry.
-const AUDIO_MODELS = (): string[] =>
-  [...new Set([Deno.env.get('MISSION_AI_AUDIO_MODEL'), Deno.env.get('MISSION_AI_MODEL'), Deno.env.get('GEMINI_MODEL'), 'gemini-3.6-flash', 'gemini-2.5-flash-lite'].filter((m): m is string => !!m))]
+// Audio-capable models in order. The Lite model writes a piece down in under a second where the Flash ones, under load, take ten to twenty
+// (measured), and it spells no worse; it is therefore asked first, and asked again beside the first request if that one hangs.
+const FAST = 'gemini-3.1-flash-lite'
+const AUDIO_MODELS = (): string[] => {
+  const own = Deno.env.get('MISSION_AI_AUDIO_MODEL')
+  return [...(own ? [own] : [FAST]), FAST, ...new Set([Deno.env.get('MISSION_AI_MODEL'), Deno.env.get('GEMINI_MODEL'), 'gemini-3.6-flash'].filter((m): m is string => !!m && m !== FAST && m !== own))]
+}
 
-const geminiTranscribe: Provider['transcribe'] = async (audio, mime, lang, hint) => {
-  const key = Deno.env.get('GEMINI_API_KEY')!
-  const errors: string[] = []
-  for (const model of AUDIO_MODELS()) {
-    try {
-      return await withRetry(async () => {
-        const res = await fetch(`${(Deno.env.get('GEMINI_BASE_URL') || 'https://generativelanguage.googleapis.com').replace(/\/$/, '')}/v1beta/models/${model}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: TRANSCRIBE_PROMPT(lang, hint) }, { inline_data: { mime_type: mime, data: audio } }] }],
-            generationConfig: { temperature: 0 },
-          }),
-        })
-        if (!res.ok) throw new Error(`${model} ${res.status}: ${(await res.text()).replace(/\s+/g, ' ').slice(0, 160)}`)
-        const data = await res.json()
-        const text = (data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? '').trim()
-        if (!text && data?.promptFeedback?.blockReason) throw new Error(`${model} blocked: ${data.promptFeedback.blockReason}`)
-        return text
-      })
-    } catch (err) {
-      errors.push(err instanceof Error ? err.message : String(err))
-    }
-  }
-  throw new Error(errors.join(' | '))
+const geminiTranscribe: Provider['transcribe'] = (audio, mime, lang, hint) => {
+  const key = Deno.env.get('GEMINI_API_KEY')!, base = (Deno.env.get('GEMINI_BASE_URL') || 'https://generativelanguage.googleapis.com').replace(/\/$/, '')
+  return first(AUDIO_MODELS().map((model) => async (stop: AbortSignal) => {
+    const res = await fetch(`${base}/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      signal: AbortSignal.any([stop, AbortSignal.timeout(30_000)]),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: TRANSCRIBE_PROMPT(lang, hint) }, { inline_data: { mime_type: mime, data: audio } }] }],
+        generationConfig: { temperature: 0, ...(/gemini-3/.test(model) ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}) },
+      }),
+    })
+    if (!res.ok) throw new Error(`${model} ${res.status}: ${(await res.text()).replace(/\s+/g, ' ').slice(0, 160)}`)
+    const data = await res.json()
+    const text = (data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? '').trim()
+    if (!text && data?.promptFeedback?.blockReason) throw new Error(`${model} blocked: ${data.promptFeedback.blockReason}`)
+    return text
+  }), 4000)
 }
 
 const openaiTranscribe: Provider['transcribe'] = async (audio, mime, lang) => {
@@ -136,7 +132,7 @@ const openaiTranscribe: Provider['transcribe'] = async (audio, mime, lang) => {
   const model = Deno.env.get('MISSION_AI_TRANSCRIBE_MODEL') || 'whisper-1'
   const bytes = Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))
   const form = new FormData()
-  form.append('file', new Blob([bytes], { type: mime }), 'voice.wav')
+  form.append('file', new Blob([bytes], { type: mime }), /mp3|mpeg/.test(mime) ? 'voice.mp3' : 'voice.wav')
   form.append('model', model)
   form.append('language', lang)
   form.append('response_format', 'json')
@@ -247,9 +243,10 @@ Deno.serve(async (req) => {
       const p = body.payload as { audio?: string; mime?: string; lang?: string; hint?: string } | undefined
       // ~2 minutes of 16 kHz mono PCM is ~3.8 MB (~5.1 MB base64); refuse anything larger.
       if (!p?.audio || p.audio.length > 6_500_000) return json({ error: 'bad_audio' }, 400)
+      const began = Date.now()
       try {
         const text = await provider.transcribe(p.audio, p.mime || 'audio/wav', p.lang || 'fa', typeof p.hint === 'string' ? p.hint.replace(/[<>]/g, ' ').slice(0, 1500) : '')
-        return json({ available: true, provider: provider.id, text })
+        return json({ available: true, provider: provider.id, text, ms: Date.now() - began })
       } catch (err) {
         console.error('mission-ai transcribe', err)
         // Unlike the analysis tasks, a failed transcription has no rule-based fallback, so say why (no secrets in these messages).

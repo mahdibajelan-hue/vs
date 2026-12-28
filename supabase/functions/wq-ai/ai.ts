@@ -42,16 +42,34 @@ export function tokens(d: unknown): [number, number] {
   return [i, Math.max(Number(u?.completion_tokens) || 0, (Number(u?.total_tokens) || 0) - i)]
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-export async function talk(s: Slot, messages: unknown[], o: { json: boolean; temperature: number; ms: number; think?: boolean }, used?: Used): Promise<string> {
+/** the first answer of several tries. The next one starts when the last has failed, or has said nothing for `gap` ms: a service that is quick as a rule now
+ * and then leaves one request hanging. What is still running when an answer has come is broken off. */
+export function first<T>(tries: ((signal: AbortSignal) => Promise<T>)[], gap: number): Promise<T> {
+  return new Promise((done, fail) => {
+    const stop = new AbortController(), why: string[] = []; let next = 0, live = 0, over = false, timer: ReturnType<typeof setTimeout> | undefined
+    const go = () => {
+      clearTimeout(timer); if (over || next >= tries.length) return
+      const f = tries[next++]; live++
+      if (next < tries.length) timer = setTimeout(go, gap)
+      f(stop.signal).then((x) => { if (over) return; over = true; clearTimeout(timer); stop.abort(); done(x) }, (e) => {
+        live--; if (over) return
+        why.push(e instanceof Error ? e.message : String(e))
+        if (next < tries.length) go(); else if (!live) { over = true; fail(new Error([...new Set(why)].join(' | '))) }
+      })
+    }
+    go()
+  })
+}
+export async function talk(s: Slot, messages: unknown[], o: { json: boolean; temperature: number; ms: number; think?: boolean; signal?: AbortSignal }, used?: Used): Promise<string> {
   let hush = quiet(s.model, o.think), plain = false
   for (let i = 1; ; i++) {
-    const res = await fetch(`${s.base}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(o.ms), headers: headers(s), body: JSON.stringify({ model: s.model, messages, ...(plain ? {} : { temperature: o.temperature, ...(o.json ? { response_format: { type: 'json_object' } } : {}), ...hush }) }) })
+    const res = await fetch(`${s.base}/chat/completions`, { method: 'POST', signal: o.signal ? AbortSignal.any([o.signal, AbortSignal.timeout(o.ms)]) : AbortSignal.timeout(o.ms), headers: headers(s), body: JSON.stringify({ model: s.model, messages, ...(plain ? {} : { temperature: o.temperature, ...(o.json ? { response_format: { type: 'json_object' } } : {}), ...hush }) }) })
     if (res.ok) { const d = await res.json(), t = said(d); await used?.(s.model, ...tokens(d)); if (!t) throw new Error('empty_answer'); return t }
     await res.body?.cancel()
     // some models refuse the word about thinking, a temperature or the JSON switch: once more without it
     if (Object.keys(hush).length && (res.status === 400 || res.status === 422)) { hush = {}; continue }
     if (!plain && (res.status === 400 || res.status === 422)) { plain = true; continue }
-    if (i < 3 && (res.status === 429 || res.status === 503)) { await wait(700 * i); continue }
+    if (i < 3 && !o.signal?.aborted && (res.status === 429 || res.status === 503)) { await wait(700 * i); continue }
     throw new Error(`provider ${res.status}`)
   }
 }
@@ -101,18 +119,28 @@ export async function aiFor(part: string, person: string | null): Promise<Ai> {
     text: (need, system, user, o = {}) => each(need, async (s) => ({ text: await ask(s, system, user, o), model: s.model })),
     json: (need, system, user, temperature) => each(need, async (s) => loose(await ask(s, system, user, { temperature }))),
     look: (need, messages) => each(need, (s) => talk(s, messages, { json: true, temperature: 0, ms: 90_000 }, used)),
-    hear: async (s, ...x) => { await take(true); return await hear(s, ...x, count('voice')) },
+    hear: async (s, ...x) => { await take(true); const l = slot(env, 'light'); return await hear(s, ...x, count('voice'), l && hears(l) ? l : s) },
   }
 }
 
+const hears = (s: Slot) => /gemini|audio|omni/i.test(s.model)
 /** the model that hears: its own slot, or a light one that takes sound */
-export const ears = (env: Env): Slot | null => slot(env, 'voice') ?? (() => { const l = slot(env, 'light'); return l && /gemini|audio|omni/i.test(l.model) ? l : null })()
-export async function hear(s: Slot, prompt: string, audio: string, mime: string, lang: string, used?: Used): Promise<string> {
+export const ears = (env: Env): Slot | null => slot(env, 'voice') ?? (() => { const l = slot(env, 'light'); return l && hears(l) ? l : null })()
+/** how long a piece usually takes here: a second request is sent only when the first is clearly late */
+let usual = 1800
+export async function hear(s: Slot, prompt: string, audio: string, mime: string, lang: string, used?: Used, /** who is asked beside it when it is late */ other: Slot = s): Promise<string> {
+  const began = Date.now()
+  const text = await first([s, other].map((x) => (signal: AbortSignal) => once(x, prompt, audio, mime, lang, signal, used)), Math.min(12_000, Math.max(4000, usual * 2.5)))
+  usual = usual * 0.7 + (Date.now() - began) * 0.3
+  return text
+}
+async function once(s: Slot, prompt: string, audio: string, mime: string, lang: string, stop: AbortSignal, used?: Used): Promise<string> {
+  const mp3 = /mp3|mpeg/.test(mime)
   if (/whisper|transcribe/i.test(s.model)) {
-    const form = new FormData(); form.append('file', new Blob([Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))], { type: mime }), 'voice.wav'); form.append('model', s.model); form.append('language', lang); form.append('response_format', 'json')
-    const { 'Content-Type': _, ...h } = headers(s), res = await fetch(`${s.base}/audio/transcriptions`, { method: 'POST', signal: AbortSignal.timeout(60_000), headers: h, body: form })
+    const form = new FormData(); form.append('file', new Blob([Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))], { type: mime }), mp3 ? 'voice.mp3' : 'voice.wav'); form.append('model', s.model); form.append('language', lang); form.append('response_format', 'json')
+    const { 'Content-Type': _, ...h } = headers(s), res = await fetch(`${s.base}/audio/transcriptions`, { method: 'POST', signal: AbortSignal.any([stop, AbortSignal.timeout(40_000)]), headers: h, body: form })
     if (!res.ok) { await res.body?.cancel(); throw new Error(`provider ${res.status}`) }
     return String((await res.json())?.text ?? '').trim()
   }
-  return await talk(s, [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'input_audio', input_audio: { data: audio, format: /mp3|mpeg/.test(mime) ? 'mp3' : 'wav' } }] }], { json: false, temperature: 0, ms: 60_000 }, used).catch((e) => { if (e instanceof Error && e.message === 'empty_answer') return ''; throw e })
+  return await talk(s, [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'input_audio', input_audio: { data: audio, format: mp3 ? 'mp3' : 'wav' } }] }], { json: false, temperature: 0, ms: 40_000, signal: stop }, used).catch((e) => { if (e instanceof Error && e.message === 'empty_answer') return ''; throw e })
 }

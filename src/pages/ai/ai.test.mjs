@@ -22,7 +22,7 @@ assert.ok(!safeText('bad key secret-abc and AIzaSyA1234567890123456789012345678'
 assert.deepEqual(readUsage('https://g/v1beta/models/gemini-x:generateContent', '{}', { usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, thoughtsTokenCount: 3 } }), { model: 'gemini-x', tin: 5, tout: 5 })
 assert.deepEqual(readUsage('https://a/v1/chat/completions', '{"model":"m"}', { usage: { prompt_tokens: 7, completion_tokens: 1 } }), { model: 'm', tin: 7, tout: 1 })
 // models of their own: light work to the cheap one, hard work to the strong one with the cheap one behind it; the admin's choice wins
-import { hear, loose, order, slot, talk } from '../../../supabase/functions/cor-ai/ai.ts'
+import { first, hear, loose, order, slot, talk } from '../../../supabase/functions/cor-ai/ai.ts'
 const L = { AI_LIGHT_BASE_URL: 'https://a.ir/g/L/x/v1/', AI_LIGHT_API_KEY: 'l', AI_LIGHT_MODEL: 'flash-lite', AI_LIGHT_AUTH: 'apikey' }, S = { AI_STRONG_BASE_URL: 'https://a.ir/g/S/y/v1/chat/completions', AI_STRONG_API_KEY: 's', AI_STRONG_MODEL: 'flash' }
 const ids = (o, need, use = 'auto') => order((n) => o[n], need, use).map((x) => x.id).join()
 assert.deepEqual([ids({ ...L, ...S }, 'light'), ids({ ...L, ...S }, 'strong'), ids(L, 'strong'), ids(S, 'light'), ids({ ...L, ...S }, 'strong', 'light'), ids({ ...L, ...S }, 'light', 'strong'), ids(L, 'light', 'off'), ids({}, 'light')], ['light', 'strong,light', 'light', 'strong', 'light', 'strong,light', '', ''])
@@ -41,6 +41,10 @@ const s2 = { ...l, model: 'Gemini-3.8-Flash' }; answers = [[400, ''], [200, '{}'
 answers = [[200, 'سلام']]; assert.equal(await hear(l, 'p', 'AAAA', 'audio/wav', 'fa'), 'سلام'); assert.ok(seen.at(-1)[1].body.includes('"format":"wav"')); globalThis.fetch = real
 assert.deepEqual(loose('Here: {"a":2} ok'), { a: 2 })
 // the tokens a model thought with are paid as output; 2.5 Flash is told not to; the reason of a refusal reaches the person
+// a request that hangs is overtaken by a second one and broken off; a quick one is alone; a failed one is followed at once
+{ const cut = [], w = (ms, x, bad) => (stop) => new Promise((ok, no) => { let fin = false; const t = setTimeout(() => { fin = true; if (bad) no(new Error(x)); else ok(x) }, ms); stop.addEventListener('abort', () => { if (fin) return; clearTimeout(t); cut.push(x); no(new Error('cut')) }) })
+  assert.equal(await first([w(5, 'a'), w(1, 'b')], 200), 'a'); assert.equal(await first([w(2000, 'c'), w(10, 'd')], 30), 'd'); assert.deepEqual(cut, ['c'])
+  const t = Date.now(); assert.equal(await first([w(5, 'x', true), w(5, 'e')], 3000), 'e'); assert.ok(Date.now() - t < 1000); await assert.rejects(first([w(1, 'x', true), w(1, 'y', true)], 20), /x \| y/) }
 import { limitOf, quiet, tokens } from '../../../supabase/functions/cor-ai/ai.ts'
 import { modelKey, readNumber, toman } from './aiCost.ts'
 assert.deepEqual([tokens({ usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 40 } }), tokens({ usage: { prompt_tokens: 10, completion_tokens: 5 } }), tokens(null)], [[10, 30], [10, 5], [0, 0]])

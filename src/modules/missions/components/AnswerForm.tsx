@@ -61,7 +61,7 @@ export function AnswerForm({ template, values, onChange, micLine, onMic, micStat
               onFocus={() => onFocusLine(f.line)} onChange={(e) => onChange(f.line, e.target.value)} />
           )}
           {!f.numeric && (
-            <button type="button" className={`ms-btn ms-btn-icon ms-af-mic${live ? ' ms-mic-live' : ''}`} disabled={disabled || !micState.supported || (micState.transcribing && !live)}
+            <button type="button" className={`ms-btn ms-btn-icon ms-af-mic${live ? ' ms-mic-live' : ''}`} disabled={disabled || !micState.supported}
               onClick={() => onMic(f.line)} aria-label={live ? `توقف ضبط «${f.label}»` : `گفتن «${f.label}»`} title={micState.supported ? 'گفتن با صدا' : micState.reason}>
               {live && micState.transcribing ? <Loader2 size={16} className="animate-spin" aria-hidden /> : live ? <Square size={14} aria-hidden /> : <Mic size={16} aria-hidden />}
             </button>

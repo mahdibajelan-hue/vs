@@ -3,6 +3,7 @@ import { BrainCircuit, Loader2, PlugZap } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { AiAccess } from './AiAccess'
 import { AiLimits } from './AiLimits'
+import { AiVoiceSpeed } from './AiVoiceSpeed'
 import '../security/security.css'
 import './ai.css'
 
@@ -58,6 +59,7 @@ export function AiStatusPage() {
           <ul className="ai-hosts">{(['light', 'strong', 'voice'] as const).map((id) => { const m = models.find((k) => k.id === id), t = tests?.[id]; return (
             <li key={id} className={m ? '' : 'is-empty'}><b>{MODEL[id][0]}</b>{m ? <><bdi dir="ltr">{m.model}</bdi><span>{serviceName(m.host)}</span></> : <span>وصل نیست{id === 'strong' && models.some((k) => k.id === 'light') ? '؛ مدل سبک کار آن را انجام می‌دهد' : ''}</span>}<small>{MODEL[id][1]}</small>{m && t && <small className={t.verdict === 'ok' ? 'ok' : 'bad'}>{SAY[t.verdict]}{t.verdict !== 'ok' && <bdi dir="ltr"> {t.status || ''} {t.detail}</bdi>}</small>}</li>) })}</ul>
           {heard !== undefined && <p className={`sec-msg ${heard?.verdict === 'ok' ? 'is-ok' : 'is-bad'}`} role="status"><b>تایپ صوتی: </b>{heard?.verdict === 'ok' ? 'مدل صدا را می‌پذیرد؛ گفتار با مدل سرور نوشته می‌شود.' : heard ? <>مدل <bdi dir="ltr">{heard.detail}</bdi> صدا را نپذیرفت (<bdi dir="ltr">{heard.status || 'بی‌پاسخ'}</bdi>)؛ تایپ صوتی با تشخیص گفتار مرورگر کار می‌کند. برای کیفیت بهتر یک مدل صدا وصل کنید.</> : 'مدلی که صدا بپذیرد وصل نیست؛ تایپ صوتی با تشخیص گفتار مرورگر کار می‌کند.'}</p>}
+          <AiVoiceSpeed />
           <p className="sec-hint">برای وصل کردن یا عوض کردن هر مدل، این دستور را روی سرور اجرا کنید. سه مقدار پنل آروان (نشانی، نام مدل، کلید) را می‌پرسد و پیش از ذخیره آن‌ها را می‌آزماید:</p>
           <code className="ai-cmd" dir="ltr">bash /opt/farin-src/deploy/server/ai-setup.sh light</code>
           <p className="sec-hint">برای مدل قوی به جای <bdi dir="ltr">light</bdi> بنویسید <bdi dir="ltr">strong</bdi> و برای صدا <bdi dir="ltr">voice</bdi>.</p>
