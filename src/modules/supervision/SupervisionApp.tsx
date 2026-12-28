@@ -99,7 +99,7 @@ export function SupervisionApp({ onExitToHub, onBackToRadar }: { onExitToHub: ()
   const project = useMemo(() => projects.find((p) => p.id === projectId), [projects, projectId])
   const body = () => {
     if (tab === 'me') return links === null ? null : links.length === 0 && access && !access.manage
-      ? <div className="im-card im-empty">حساب شما به نفری از دستگاه نظارت این پروژه وصل نیست و به اطلاعات حضور و غیاب دیگران هم دسترسی ندارید. اگر ناظر کارگاهی هستید، از مدیر سامانه بخواهید حساب شما را در «ساختار و تیم» پروژه جلوی نامتان ثبت کند.</div>
+      ? <div className="im-card im-empty">حساب شما به نفری از دستگاه نظارت این پروژه وصل نیست و به اطلاعات حضور و غیاب دیگران هم دسترسی ندارید. اگر ناظر کارگاهی هستید، از مدیر سامانه بخواهید حساب شما را در «ساختار و تیم» پروژه جلوی نامتان ثبت کند؛ اگر سمت دیگری دارید، در «تنظیمات ← چه کسی حضور همه را می‌بیند؟» شما را به فهرست حضور اضافه کند.</div>
       : <MyCheckinPage links={links} onGoMonth={manage ? () => { picked.current = true; setTab('month') } : undefined} />
     if (projectId && !access) return <div className="im-skeleton" style={{ height: 240 }} />
     if (!projectId) return <div className="im-card im-empty">{mdLoaded && !projects.length ? 'ابتدا از «اطلاعات پایه» یک پروژه تعریف کنید.' : 'در حال بارگذاری پروژه‌ها…'}</div>

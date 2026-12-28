@@ -7,6 +7,7 @@ import { Flash, MonthNav, TeamLink } from '../components/common'
 import { SitesCard } from '../components/SitesCard'
 import { DevicesCard } from '../components/DevicesCard'
 import { FacesCard } from '../components/FacesCard'
+import { WhoSeesCard } from '../components/WhoSeesCard'
 
 const FIELDS: { k: Exclude<keyof SvSettings, 'requireDevice' | 'autoFirstPhone' | 'faceMode' | 'faceSince'>; label: string; hint: string; step?: number }[] = [
   { k: 'dutyDays', label: 'روز موظفی در ماه', hint: 'از ۳۰ روز؛ بقیه روز استراحت است (پنجشنبه و جمعه هم روز کاری‌اند).' },
@@ -64,6 +65,8 @@ export function SettingsPage({ month, onMonth }: { month: Ym; onMonth: (m: Ym) =
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}><button className="im-btn im-btn-primary" onClick={save}><Save size={15} /> ذخیرهٔ قواعد</button><Flash msg={msg} /></div>
       </div>
+
+      <WhoSeesCard />
 
       <TeamLink />
 
