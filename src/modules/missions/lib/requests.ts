@@ -67,3 +67,15 @@ export const TURN_LABEL: Record<RequestTurn, (r: Pick<RequestCore, 'kind' | 'lat
   send: (r) => `ارسال ${requestTitle(r)} به پشتیبانی`,
   issue: (r) => (r.kind === 'cancel' ? `ابطال و تسویهٔ بلیت` : r.kind === 'book' ? `تهیهٔ ${requestTitle(r)}` : `تهیهٔ بلیت تازه (${requestTitle(r)})`),
 }
+
+/** the penalty of each traveller in the tickets a form gave back (ms_ticket_requests.detail.tickets) */
+export function penaltiesOf(tickets: unknown): { participantId: string; name: string; penalty: number }[] {
+  const by = new Map<string, { participantId: string; name: string; penalty: number }>()
+  for (const k of Array.isArray(tickets) ? (tickets as { participant?: string; name?: string; penalty?: number | string | null }[]) : []) {
+    const n = Number(k.penalty ?? 0)
+    if (!(n > 0)) continue
+    const id = k.participant ?? '', cur = by.get(id || (k.name ?? ''))
+    if (cur) cur.penalty += n; else by.set(id || (k.name ?? ''), { participantId: id, name: k.name ?? '', penalty: n })
+  }
+  return [...by.values()]
+}

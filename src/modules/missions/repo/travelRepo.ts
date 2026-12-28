@@ -1,7 +1,7 @@
 import { supabase, friendlyErrorMessage } from '../platform'
 import { usesPaths } from '../../../lib/urlState'
 import type { Amounts, CityRate, RateYear } from '../lib/claim'
-import type { ChangeKind, ChangeReason, RequestKind } from '../lib/requests'
+import { penaltiesOf, type ChangeKind, type ChangeReason, type RequestKind } from '../lib/requests'
 import { readRules, type AllowanceRules, type Counts, type Leg, type LodgingType, type Participant, type Ticket, type Transport, type Direction } from '../lib/travel'
 
 /**
@@ -487,18 +487,21 @@ export interface CostRow {
   missionId: string; code: string; startDate: string; endDate: string; status: string
   participantId: string; userId: string | null; name: string; days: number; amounts: Amounts | null; total: number | null; approved: boolean
   destination: string; visitType: string
+  /** what the carriers kept of tickets given back (a row of its own: not part of the claim, and also for a mission that was cancelled) */
+  penalty: number
 }
 export async function loadCostReport(nameOf: (userId: string) => string | undefined): Promise<CostRow[]> {
-  const [al, ms, ps] = await Promise.all([
+  const [al, ms, ps, rq] = await Promise.all([
     supabase.from('ms_allowances').select('mission_id, participant_id, final, amounts, total, status'),
     supabase.from('ms_missions').select('id, code, start_date, end_date, status, destination, destination_city, visit_type').in('status', ['ready_for_claim', 'claimed']),
     supabase.from('ms_participants').select('id, mission_id, user_id, full_name'),
+    supabase.from('ms_ticket_requests').select('mission_id, detail, ms_missions(code, start_date, end_date, status, destination, destination_city, visit_type)').neq('kind', 'book').eq('status', 'issued'),
   ])
-  fail(al.error); fail(ms.error)
+  fail(al.error); fail(ms.error); fail(rq.error)
   const missions = new Map(((ms.data ?? []) as Row[]).map((m) => [m.id as string, m]))
   const parts = new Map(((ps.data ?? []) as Row[]).map((p) => [p.id as string, p]))
   // company staff only: people entered by hand (no account) have no claim
-  return ((al.data ?? []) as Row[]).filter((a) => missions.has(a.mission_id) && parts.get(a.participant_id)?.user_id).map((a) => {
+  const claims: CostRow[] = ((al.data ?? []) as Row[]).filter((a) => missions.has(a.mission_id) && parts.get(a.participant_id)?.user_id).map((a) => {
     const m = missions.get(a.mission_id)!, p = parts.get(a.participant_id)
     const userId = (p?.user_id as string | null) ?? null
     return {
@@ -506,7 +509,16 @@ export async function loadCostReport(nameOf: (userId: string) => string | undefi
       participantId: a.participant_id, userId, name: (userId && nameOf(userId)) || p?.full_name || '—',
       days: Number(a.final?.days ?? 0), amounts: a.amounts && Object.keys(a.amounts).length ? (a.amounts as Amounts) : null,
       total: a.total == null ? null : Number(a.total), approved: a.status === 'approved' && m.status === 'claimed',
-      destination: String(m.destination_city || m.destination || '—'), visitType: String(m.visit_type ?? ''),
+      destination: String(m.destination_city || m.destination || '—'), visitType: String(m.visit_type ?? ''), penalty: 0,
     }
   })
+  const penalties: CostRow[] = ((rq.data ?? []) as Row[]).filter((r) => r.ms_missions).flatMap((r) => penaltiesOf(r.detail?.tickets).map((k) => {
+    const m = r.ms_missions as Row, p = parts.get(k.participantId), userId = (p?.user_id as string | null) ?? null
+    return {
+      missionId: r.mission_id, code: m.code, startDate: m.start_date, endDate: m.end_date, status: m.status, participantId: k.participantId, userId,
+      name: (userId && nameOf(userId)) || p?.full_name || k.name || '—', days: 0, amounts: null, total: null, approved: true,
+      destination: String(m.destination_city || m.destination || '—'), visitType: String(m.visit_type ?? ''), penalty: k.penalty,
+    }
+  }))
+  return [...claims, ...penalties]
 }

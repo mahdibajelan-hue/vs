@@ -25,6 +25,7 @@ const CATS = [
   { key: 'lodging', label: 'اسکان', color: '#6366f1' },
   { key: 'transfer', label: 'ایاب‌وذهاب', color: '#14b8a6' },
   { key: 'tickets', label: 'بلیت', color: '#f43f5e' },
+  { key: 'penalty', label: 'جریمهٔ لغو بلیت', color: '#a855f7' },
 ] as const
 type Cat = (typeof CATS)[number]['key']
 
@@ -43,26 +44,28 @@ export function CostCharts({ rows, month }: { rows: CostRow[]; month: number }) 
     const people = new Map<string, Agg>()
     const dest = new Map<string, { missions: Set<string>; total: number }>()
     const vtype = new Map<string, { missions: Set<string>; total: number }>()
-    const byMonth = MONTHS.map((m) => ({ m, meals: 0, lodging: 0, transfer: 0, tickets: 0, missions: new Set<string>() }))
-    const cat: Record<Cat, number> = { meals: 0, lodging: 0, transfer: 0, tickets: 0 }
+    const byMonth = MONTHS.map((m) => ({ m, meals: 0, lodging: 0, transfer: 0, tickets: 0, penalty: 0, missions: new Set<string>() }))
+    const cat: Record<Cat, number> = { meals: 0, lodging: 0, transfer: 0, tickets: 0, penalty: 0 }
     const allMissions = new Set<string>()
     for (const r of rows) {
-      allMissions.add(r.missionId)
+      // a penalty is money only: it adds no trip
+      const trip = !r.penalty
+      if (trip) allMissions.add(r.missionId)
       const key = r.userId ?? `p:${r.name}`
-      const p = people.get(key) ?? { name: r.name, missions: new Set(), days: 0, total: 0, cat: { meals: 0, lodging: 0, transfer: 0, tickets: 0 } }
-      p.missions.add(r.missionId); p.days += r.days
+      const p = people.get(key) ?? { name: r.name, missions: new Set(), days: 0, total: 0, cat: { meals: 0, lodging: 0, transfer: 0, tickets: 0, penalty: 0 } }
+      if (trip) p.missions.add(r.missionId); p.days += r.days
       const a = r.amounts
-      const c: Record<Cat, number> = a ? { meals: a.breakfast + a.lunch + a.dinner, lodging: a.lodging, transfer: a.transfer, tickets: a.tickets } : { meals: 0, lodging: 0, transfer: 0, tickets: 0 }
-      const t = a ? (r.total ?? a.total) : 0
+      const c: Record<Cat, number> = a ? { meals: a.breakfast + a.lunch + a.dinner, lodging: a.lodging, transfer: a.transfer, tickets: a.tickets, penalty: 0 } : { meals: 0, lodging: 0, transfer: 0, tickets: 0, penalty: r.penalty }
+      const t = (a ? (r.total ?? a.total) : 0) + r.penalty
       p.total += t
       for (const k of Object.keys(c) as Cat[]) { p.cat[k] += c[k]; cat[k] += c[k] }
       people.set(key, p)
       const dk = r.destination || '—'
-      const dv = dest.get(dk) ?? { missions: new Set(), total: 0 }; dv.missions.add(r.missionId); dv.total += t; dest.set(dk, dv)
+      const dv = dest.get(dk) ?? { missions: new Set(), total: 0 }; if (trip) dv.missions.add(r.missionId); dv.total += t; dest.set(dk, dv)
       const vk = VISIT_TYPE_LABEL[r.visitType as VisitType] ?? (r.visitType || 'نامشخص')
-      const vv = vtype.get(vk) ?? { missions: new Set(), total: 0 }; vv.missions.add(r.missionId); vv.total += t; vtype.set(vk, vv)
+      const vv = vtype.get(vk) ?? { missions: new Set(), total: 0 }; if (trip) vv.missions.add(r.missionId); vv.total += t; vtype.set(vk, vv)
       const mo = jalaliMonth(r.startDate) ?? 1
-      const bm = byMonth[mo - 1]; bm.meals += c.meals; bm.lodging += c.lodging; bm.transfer += c.transfer; bm.tickets += c.tickets; bm.missions.add(r.missionId)
+      const bm = byMonth[mo - 1]; bm.meals += c.meals; bm.lodging += c.lodging; bm.transfer += c.transfer; bm.tickets += c.tickets; bm.penalty += c.penalty; if (trip) bm.missions.add(r.missionId)
     }
     const list = [...people.values()]
     const total = list.reduce((s, p) => s + p.total, 0)
@@ -70,7 +73,7 @@ export function CostCharts({ rows, month }: { rows: CostRow[]; month: number }) 
     const byTrips = [...list].sort((a, b) => b.missions.size - a.missions.size || b.days - a.days)
     // a person's share counts each mission they took part in (a team mission counts for each member)
     const seats = list.reduce((s, p) => s + p.missions.size, 0)
-    const shareTop = byTrips.slice(0, 7).map((p) => ({ name: p.name, value: p.missions.size }))
+    const shareTop = byTrips.filter((p) => p.missions.size).slice(0, 7).map((p) => ({ name: p.name, value: p.missions.size }))
     const rest = byTrips.slice(7).reduce((s, p) => s + p.missions.size, 0)
     if (rest) shareTop.push({ name: 'سایر افراد', value: rest })
     const topCat = CATS.map((c) => ({ ...c, value: cat[c.key] })).sort((a, b) => b.value - a.value)
@@ -79,8 +82,8 @@ export function CostCharts({ rows, month }: { rows: CostRow[]; month: number }) 
     return {
       total, seats, missions: allMissions.size, byCost, byTrips, shareTop, topCat, dests, types,
       costBars: byCost.slice(0, 10).map((p) => ({ name: p.name, ...p.cat, total: p.total })),
-      tripBars: byTrips.slice(0, 10).map((p) => ({ name: p.name, missions: p.missions.size, days: Math.round(p.days * 10) / 10 })),
-      months: byMonth.map((b) => ({ m: b.m, meals: b.meals, lodging: b.lodging, transfer: b.transfer, tickets: b.tickets, missions: b.missions.size })),
+      tripBars: byTrips.filter((p) => p.missions.size).slice(0, 10).map((p) => ({ name: p.name, missions: p.missions.size, days: Math.round(p.days * 10) / 10 })),
+      months: byMonth.map((b) => ({ m: b.m, meals: b.meals, lodging: b.lodging, transfer: b.transfer, tickets: b.tickets, penalty: b.penalty, missions: b.missions.size })),
     }
   }, [rows])
 

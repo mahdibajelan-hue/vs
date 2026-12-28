@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isExtra, requestOwner, requestStep, requestSteps, requestTitle, requestTurn } from './requests.ts'
+import { isExtra, penaltiesOf, requestOwner, requestStep, requestSteps, requestTitle, requestTurn } from './requests.ts'
 
 const r = (p) => ({ kind: 'book', later: true, directions: ['back'], status: 'awaiting_signatures', service: true, ...p })
 const who = (p) => ({ isReq: false, canApprove: false, isAA: false, isSup: false, isAdmin: false, ...p })
@@ -37,4 +37,9 @@ test('whose turn: the executive before Administrative Affairs, never the applica
   assert.equal(requestTurn(r({}), [], who({ isReq: true })), 'sign')
   assert.equal(requestTurn(r({ status: 'sent' }), [], who({ isSup: true })), 'issue')
   assert.equal(requestTurn(r({ status: 'cancelled' }), [], who({ isReq: true, canApprove: true })), null)
+})
+test('penalties: one sum per traveller; nothing for a ticket without a penalty', () => {
+  assert.deepEqual(penaltiesOf([{ participant: 'a', name: 'الف', penalty: 100 }, { participant: 'a', name: 'الف', penalty: '50' }, { participant: 'b', name: 'ب', penalty: 0 }, { participant: 'c', name: 'ج' }]),
+    [{ participantId: 'a', name: 'الف', penalty: 150 }])
+  assert.deepEqual(penaltiesOf(undefined), [])
 })
