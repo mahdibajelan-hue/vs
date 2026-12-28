@@ -7,6 +7,8 @@
 #   bash /opt/farin-src/deploy/server/ai-setup.sh voice    a model that turns speech into text (optional)
 #   bash /opt/farin-src/deploy/server/ai-setup.sh          what is set (never the keys)
 #   bash /opt/farin-src/deploy/server/ai-setup.sh --remove strong
+#   bash /opt/farin-src/deploy/server/ai-setup.sh voice-test            the same speech given to several models: how long each takes, what it writes
+#   bash /opt/farin-src/deploy/server/ai-setup.sh voice-use MODEL-NAME  this model writes down speech from now on (the address and the key stay)
 set -euo pipefail
 SUPA_DIR=${SUPA_DIR:-/opt/supabase}
 FILE=$SUPA_DIR/functions.env
@@ -20,7 +22,55 @@ drop() { grep -vE "^AI_$1_(BASE_URL|API_KEY|MODEL|AUTH)=" "$FILE" > "$FILE.tmp" 
 value() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$FILE" | tail -1; }
 trim() { sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
 
+# ---- speech: comparing models, and changing the one in use, with the address and the key that are already set
+SAMPLE=${SAMPLE:-$(cd "$(dirname "$0")/../.." && pwd)/src/pages/ai/voice-sample.mp3}
+speech_slot() { s=VOICE; [ -n "$(value AI_VOICE_BASE_URL)" ] || s=LIGHT; base=$(value "AI_${s}_BASE_URL"); key=$(value "AI_${s}_API_KEY"); auth=$(value "AI_${s}_AUTH"); auth=${auth:-Bearer}; now=$(value "AI_${s}_MODEL")
+  [ -n "$base" ] || die "No model is connected yet. Start with: bash $0 light"; [ -f "$SAMPLE" ] || die "The sample recording is missing: $SAMPLE"; work=$(mktemp -d); trap 'rm -rf "$work"' EXIT; }
+# one try: prints the HTTP code and the seconds; the answer is left in $work/out
+speak() { local m=$1 low=${1,,} extra=
+  if [[ "$low" =~ whisper|transcribe ]]; then curl -s -m 40 -o "$work/out" -w '%{http_code} %{time_total}' -F "file=@$SAMPLE;type=audio/mpeg" -F "model=$m" -F language=fa -F response_format=json -K - <<C || true
+url = "$base/audio/transcriptions"
+header = "Authorization: $auth $key"
+C
+  else
+    # the Flash models think first unless told not to, as the app tells them
+    [[ "$low" =~ gemini-2.*flash ]] && [[ ! "$low" =~ lite ]] && extra=',"reasoning_effort":"none"'; [[ "$low" =~ gemini-3.*flash ]] && [[ ! "$low" =~ lite ]] && extra=',"reasoning_effort":"low"'
+    { printf '{"model":"%s","temperature":0%s,"messages":[{"role":"user","content":[{"type":"text","text":"Transcribe this audio recording exactly as spoken. The language is Persian (Farsi). Return ONLY the transcript text."},{"type":"input_audio","input_audio":{"format":"mp3","data":"' "$m" "$extra"; base64 -w0 "$SAMPLE"; printf '"}}]}]}'; } > "$work/in"
+    curl -s -m 40 -o "$work/out" -w '%{http_code} %{time_total}' --data-binary "@$work/in" -K - <<C || true
+url = "$base/chat/completions"
+header = "Authorization: $auth $key"
+header = "Content-Type: application/json"
+C
+  fi; }
+wrote() { python3 -c 'import json,sys
+d=json.load(open(sys.argv[1])); t=d.get("text"); t=t if t is not None else d["choices"][0]["message"]["content"]; print(" ".join(str(t or "").split())[:160])' "$work/out" 2>/dev/null || true; }
+
 case "${1:-}" in
+  voice-test) shift; speech_slot
+      if [ $# -gt 0 ]; then list=("$@"); else
+        curl -s -m 20 -o "$work/models" -K - <<C || true
+url = "$base/models"
+header = "Authorization: $auth $key"
+C
+        mapfile -t list < <(python3 -c 'import json,sys,re
+d=json.load(open(sys.argv[1])); n=[m["id"] for m in d.get("data",[])]
+n=[x for x in n if re.search(r"(?i)whisper|transcribe|gemini.*flash|audio",x) and not re.search(r"(?i)image|tts|embed|live|translate",x)]
+print("\n".join(n[:12]))' "$work/models" 2>/dev/null || true)
+        [ -n "${list[*]:-}" ] || list=("$now" Gemini-3.1-Flash-Lite Gemini-3.5-Flash-Lite Gemini-2.0-Flash Gemini-2.5-Flash Gemini-3-Flash whisper-1 whisper-large-v3 gpt-4o-mini-transcribe)
+      fi
+      echo "In use now: $now"; echo "The recording says: امروز از ایستگاه تقویت فشار گاز بازدید شد. پیشرفت نصب لوله"; echo
+      for m in "${list[@]}"; do
+        [[ "$m" =~ ^[A-Za-z0-9._:/@+-]+$ ]] || continue
+        times=; text=; bad=
+        for _ in 1 2 3; do : > "$work/out"; read -r code sec <<< "$(speak "$m")"; if [ "$code" = 200 ]; then times="$times $(printf '%.1f' "$sec")s"; t=$(wrote); [ -z "$t" ] || text=$t; else bad="$code"; times="$times x"; [ "$code" = 000 ] || [ "$code" = 429 ] || [ "$code" = 503 ] || break; fi; done
+        if [ -n "$text" ]; then printf '\033[1m%s\033[0m  %s\n    %s\n' "$m" "$times" "$text"; elif [ -n "$bad" ]; then printf '%s  not available (%s)\n' "$m" "$bad"; else printf '%s  %s  wrote nothing\n' "$m" "$times"; fi
+      done
+      echo; echo "To change it: bash $0 voice-use MODEL-NAME"; exit 0 ;;
+  voice-use) model=${2:-}; [[ "$model" =~ ^[A-Za-z0-9._:/@+-]+$ ]] || die "Write the model name after voice-use."
+      speech_slot; read -r code sec <<< "$(speak "$model")"; [ "$code" = 200 ] || die "$model did not take the recording ($code). Nothing was changed."
+      [ -n "$(wrote)" ] || die "$model wrote nothing for the recording. Nothing was changed."
+      drop VOICE; printf "AI_VOICE_BASE_URL='%s'\nAI_VOICE_MODEL='%s'\nAI_VOICE_API_KEY='%s'\nAI_VOICE_AUTH='%s'\n" "$base" "$model" "$key" "$auth" >> "$FILE"
+      ok "speech is written down by $model (${sec}s)"; restart; exit 0 ;;
   "") n=0; for s in LIGHT STRONG VOICE; do m=$(value "AI_${s}_MODEL"); if [ -n "$m" ]; then n=1; printf '  %-7s %s  (%s)\n' "$s" "$m" "$(value "AI_${s}_BASE_URL" | cut -d/ -f3)"; fi; done
       [ "$n" = 1 ] || echo "No model is connected yet. Start with: bash $0 light"; exit 0 ;;
   --remove) case "${2:-}" in light|strong|voice) drop "${2^^}"; ok "$2 removed"; restart; exit 0 ;; *) die "Which one? light, strong or voice" ;; esac ;;

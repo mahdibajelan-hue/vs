@@ -26,13 +26,14 @@ export function AiVoiceSpeed() {
   }
   const good = (goes ?? []).filter((g) => !g.err), middle = (x: number[]) => x.sort((a, b) => a - b)[x.length >> 1], all = middle(good.map((g) => g.all)), model = middle(good.map((g) => g.model ?? g.all)), bad = goes?.find((g) => g.err)
   // which part is slow decides what helps: another model, or a better line to the server
-  const word = all === undefined ? '' : model > 5000 ? 'مدل کند است؛ برای صدا یک مدل سبک (Flash-Lite) با دستور زیر و گزینهٔ voice وصل کنید.' : model > 2500 ? 'مدل متوسط است؛ یک مدل سبک‌تر برای صدا آن را سریع‌تر می‌کند.' : all - model > 2500 ? 'مدل سریع است؛ بیشتر زمان در مسیر اینترنت تا سرور می‌گذرد.' : 'سریع است.'
+  const word = all === undefined ? '' : model > 5000 ? 'کندی از سرویس مدل است، نه اینترنت شما؛ با دستور زیر مدل‌های دیگر را با همین صدا بسنجید.' : model > 2500 ? 'سرویس مدل متوسط است؛ با دستور زیر می‌توانید مدل‌های دیگر را بسنجید.' : all - model > 2500 ? 'مدل سریع است؛ بیشتر زمان در مسیر اینترنت تا سرور می‌گذرد.' : 'سریع است.'
   return (
     <div className="sec-msg" role="status">
       <button type="button" className="ai-try" disabled={busy} onClick={() => void run()}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Gauge size={15} aria-hidden />} {busy ? 'در حال سنجش…' : 'سنجش سرعت تایپ صوتی'}</button>
       {goes && goes.length > 0 && <>
         <p>شش ثانیه گفتار نمونه: {goes.filter((g) => !g.err).map((g, i) => <span key={i}>{i > 0 && '، '}<b>{sec(g.all)}</b> ثانیه{g.model !== null && ` (مدل ${sec(g.model)})`}</span>)}{!busy && word && ` — ${word}`}</p>
         {goes[0].text && <p>متن نوشته‌شده: «{goes[0].text}»</p>}
+        {!busy && all !== undefined && model > 2500 && <code className="ai-cmd" dir="ltr">bash /opt/farin-src/deploy/server/ai-setup.sh voice-test</code>}
         {bad && <p role="alert">{bad.err}</p>}
       </>}
     </div>
