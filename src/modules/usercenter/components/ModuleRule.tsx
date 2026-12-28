@@ -1,11 +1,18 @@
 import { useState } from 'react'
 import { Link2, Loader2, Power, TrendingDown, TrendingUp } from 'lucide-react'
-import { groupImpact, groupOf, setModuleRule, useModuleRules, type RuleImpact } from '../lib/rules'
+import { groupImpact, groupOf, setModuleRule, useModuleRules, type ImpactItem, type RuleImpact } from '../lib/rules'
 import { lines } from '../lib/ruleText'
 import { faNum } from '../lib/format'
 import { ConfirmDialog, Drawer, useToast } from './ui'
 
 const THING: Record<string, string> = { risk: 'ریسکی', issues: 'مسئله‌ای' }
+
+/** the projects of one change, under the position held there */
+const byPosition = (rows: ImpactItem[]) => {
+  const m = new Map<string, string[]>()
+  for (const r of rows) { const k = r.positions.length ? r.positions.join('، ') : 'بدون سمت در پروژه'; m.set(k, [...(m.get(k) ?? []), r.project]) }
+  return [...m.entries()]
+}
 
 /** beside a module in the table: does it already follow the table? The press shows who gains and who loses, and the switch is there. */
 export function ModuleRule({ module, labels, base }: { module: string; labels: Record<string, string>; base: boolean }) {
@@ -55,7 +62,9 @@ export function ModuleRule({ module, labels, base }: { module: string; labels: R
                         {l.lose && <span className="uc-pa-tag is-loss"><TrendingDown size={11} style={{ verticalAlign: -1 }} /> از دست می‌دهد: {l.lose}</span>}
                         {l.gain && <span className="uc-pa-tag is-gain"><TrendingUp size={11} style={{ verticalAlign: -1 }} /> به دست می‌آورد: {l.gain}</span>}
                       </p>
-                      <small style={{ color: 'var(--uc-muted)' }}>{l.rows.map((r) => `${r.project} (${r.positions.length ? r.positions.join('، ') : 'بدون سمت در این پروژه'})`).join('؛ ')}</small>
+                      {byPosition(l.rows).map(([pos, names]) => names.length <= 2
+                        ? <small key={pos} className="block" style={{ color: 'var(--uc-muted)' }}>{pos}: {names.join('؛ ')}</small>
+                        : <details key={pos} className="uc-rule-more"><summary>{pos} در {faNum(names.length)} پروژه</summary><small style={{ color: 'var(--uc-muted)' }}>{names.join('؛ ')}</small></details>)}
                       {THING[module] && l.lose && l.rows.some((r) => r.named) && <small className="block" style={{ color: 'var(--uc-ink-2)' }}>{l.rows.some((r) => r.named && (r.closed || (module === 'risk' && !r.after))) ? `${THING[module]} به نام اوست ولی دیگر آن را نخواهد دید؛ پیش از روشن کردن، سمتش را ثبت کنید.` : `روی ${THING[module]} که به نام خودش است همچنان می‌تواند کار کند.`}</small>}
                     </div>
                   ))}

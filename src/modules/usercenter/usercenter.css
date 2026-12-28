@@ -427,6 +427,7 @@ button.uc-kpi[aria-pressed='true'] { background: color-mix(in srgb, var(--k) 12%
 .uc-pa-pos.is-first, .uc-pa-table td.is-first { border-right: 1px solid color-mix(in srgb, var(--side, var(--uc-line-2)) 45%, var(--uc-line)); }
 .uc-pa-mod { position: sticky; right: 0; z-index: 2; background: var(--uc-surface); padding: 5px 12px; text-align: right; font-weight: 600; white-space: nowrap; }
 .uc-rule { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; padding: 2px 8px; border: 1px dashed color-mix(in srgb, var(--uc-warn) 55%, transparent); border-radius: 99px; background: transparent; color: var(--uc-ink-2); font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.uc-rule-more > summary { min-height: 28px; cursor: pointer; font-size: 11.5px; line-height: 28px; color: var(--uc-ink-2); }
 .uc-rule.is-later { border-style: dotted; border-color: var(--uc-line-2); color: var(--uc-muted); cursor: help; }
 .uc-rule.is-on { border-style: solid; border-color: color-mix(in srgb, var(--uc-ok) 45%, transparent); color: var(--uc-ok); }
 .uc-rule:focus-visible { outline: 2px solid var(--uc-accent); outline-offset: 1px; }
