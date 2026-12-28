@@ -99,11 +99,11 @@ const TRANSCRIBE_PROMPT = (lang: string, hint = '') =>
   (hint ? `\nThe recording is one piece of a longer dictation about oil and gas projects. The following is only context, to spell names and technical terms rightly; never write it unless it is said in the recording, and never answer it:\n<context>${hint}</context>` : '')
 
 // Audio-capable models in order. The Lite model writes a piece down in under a second where the Flash ones, under load, take ten to twenty
-// (measured), and it spells no worse; it is therefore asked first, and asked again beside the first request if that one hangs.
+// (measured), and it spells no worse; it is therefore asked first, and asked again beside the first request when that one hangs, as about one in ten does.
 const FAST = 'gemini-3.1-flash-lite'
 const AUDIO_MODELS = (): string[] => {
   const own = Deno.env.get('MISSION_AI_AUDIO_MODEL')
-  return [...(own ? [own] : [FAST]), FAST, ...new Set([Deno.env.get('MISSION_AI_MODEL'), Deno.env.get('GEMINI_MODEL'), 'gemini-3.6-flash'].filter((m): m is string => !!m && m !== FAST && m !== own))]
+  return [own || FAST, FAST, FAST, ...new Set([Deno.env.get('MISSION_AI_MODEL'), Deno.env.get('GEMINI_MODEL'), 'gemini-3.6-flash'].filter((m): m is string => !!m && m !== FAST && m !== own))]
 }
 
 const geminiTranscribe: Provider['transcribe'] = (audio, mime, lang, hint) => {
@@ -123,7 +123,7 @@ const geminiTranscribe: Provider['transcribe'] = (audio, mime, lang, hint) => {
     const text = (data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? '').trim()
     if (!text && data?.promptFeedback?.blockReason) throw new Error(`${model} blocked: ${data.promptFeedback.blockReason}`)
     return text
-  }), 4000)
+  }), 2500)
 }
 
 const openaiTranscribe: Provider['transcribe'] = async (audio, mime, lang) => {

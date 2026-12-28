@@ -127,10 +127,10 @@ const hears = (s: Slot) => /gemini|audio|omni/i.test(s.model)
 /** the model that hears: its own slot, or a light one that takes sound */
 export const ears = (env: Env): Slot | null => slot(env, 'voice') ?? (() => { const l = slot(env, 'light'); return l && hears(l) ? l : null })()
 /** how long a piece usually takes here: a second request is sent only when the first is clearly late */
-let usual = 1800
+let usual = 1400
 export async function hear(s: Slot, prompt: string, audio: string, mime: string, lang: string, used?: Used, /** who is asked beside it when it is late */ other: Slot = s): Promise<string> {
   const began = Date.now()
-  const text = await first([s, other].map((x) => (signal: AbortSignal) => once(x, prompt, audio, mime, lang, signal, used)), Math.min(12_000, Math.max(4000, usual * 2.5)))
+  const text = await first([s, other, s].map((x) => (signal: AbortSignal) => once(x, prompt, audio, mime, lang, signal, used)), Math.min(12_000, Math.max(2500, usual * 2.5)))
   usual = usual * 0.7 + (Date.now() - began) * 0.3
   return text
 }
