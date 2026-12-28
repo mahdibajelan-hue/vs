@@ -149,19 +149,22 @@ export function Popover({ trigger, children, align = 'end', label }: { trigger: 
     const place = () => {
       const a = anchor.current?.getBoundingClientRect(), m = menu.current
       if (!a || !m) return
-      const w = m.offsetWidth, h = m.offsetHeight, gap = 6, pad = 8
+      const w = m.offsetWidth, h = m.scrollHeight + 2, gap = 6, pad = 8
       const below = window.innerHeight - a.bottom - gap - pad, above = a.top - gap - pad
       const up = h > below && above > below
       const room = Math.max(120, up ? above : below)
       const top = up ? Math.max(pad, a.top - gap - Math.min(h, room)) : a.bottom + gap
       let left = align === 'end' ? a.left : a.right - w
       left = Math.min(Math.max(pad, left), window.innerWidth - w - pad)
-      setPos({ top, left, maxHeight: room, overflowY: h > room ? 'auto' : undefined, transformOrigin: up ? 'bottom' : 'top' })
+      setPos({ top, left, maxHeight: room, overflowY: 'auto', transformOrigin: up ? 'bottom' : 'top' })
     }
     place()
+    // the menu can grow after the first measure (the font arriving, a longer note)
+    const grow = new ResizeObserver(place)
+    if (menu.current) grow.observe(menu.current)
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
-    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+    return () => { grow.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
   }, [open, align])
 
   return (

@@ -3,8 +3,10 @@ import { Briefcase, ChevronDown, LayoutGrid, Loader2, Pencil, Plus, RotateCcw, S
 import type { UcUser } from '../types'
 import { compareRoles, MODULE_FA, removePosition, roleFa, SIDE, usePersonOverview, type PersonPosition } from '../lib/people'
 import { refreshPerson, removeOrgPosition, setModuleLevel, usePersonAccess, type AccessChange, type OrgPosition } from '../lib/personAccess'
+import { usePersonTruth } from '../lib/truth'
+import { gapText, REAL_FA, realText, type TruthModule } from '../lib/truthText'
 import { choiceOf, explain, isException, type Choice, type ModuleAccess } from '../lib/explain'
-import { LEVEL, LEVELS, type Level } from '../lib/levels'
+import { innerRole, LEVEL, LEVELS, levelIn, moduleNote, type Level } from '../lib/levels'
 import { faNum } from '../lib/format'
 import { Badge, ConfirmDialog, EmptyState, useToast } from '../components/ui'
 import { ShamsiDate } from '../../../components/common/ShamsiField'
@@ -144,6 +146,9 @@ function ProjectRow({ p, cmp, onEdit, onRemove }: { p: PersonPosition; cmp: Retu
 
 function Modules({ user, onOffice }: { user: UcUser; onOffice: () => void }) {
   const { data, error } = usePersonAccess(user.id)
+  // read again whenever the access itself was read again (a change was saved)
+  const truth = usePersonTruth(user.id, data)
+  const real = (key: string) => truth?.modules.find((t) => t.key === key)
   const [q, setQ] = useState('')
   const [showShut, setShowShut] = useState(false)
   const [editing, setEditing] = useState<{ key: string; to: 'level' | 'closed' } | null>(null)
@@ -153,11 +158,12 @@ function Modules({ user, onOffice }: { user: UcUser; onOffice: () => void }) {
   const open = data.modules.filter((m) => m.open)
   const exceptions = data.modules.filter(isException)
   const text = q.trim()
+  const gaps = truth?.modules.filter((t) => !t.ok).length ?? 0
   const match = (m: ModuleAccess) => !text || m.label.includes(text)
   // what departs from the position leads, then what is open; the rest is folded
-  const top = data.modules.filter((m) => m.open || isException(m)).sort((a, b) => Number(isException(b)) - Number(isException(a)) || Number(b.open) - Number(a.open) || a.label.localeCompare(b.label, 'fa'))
-  const shut = data.modules.filter((m) => !m.open && !isException(m))
-  const row = (m: ModuleAccess) => <ModuleRow key={m.key} m={m} userId={user.id} rule={data.rule} edit={editing?.key === m.key ? editing.to : null} onEdit={(to) => setEditing(to ? { key: m.key, to } : null)} onOffice={onOffice} />
+  const top = data.modules.filter((m) => m.open || isException(m) || !!real(m.key)).sort((a, b) => Number(isException(b)) - Number(isException(a)) || Number(b.open) - Number(a.open) || a.label.localeCompare(b.label, 'fa'))
+  const shut = data.modules.filter((m) => !m.open && !isException(m) && !real(m.key))
+  const row = (m: ModuleAccess) => <ModuleRow key={m.key} m={m} real={truth && !truth.admin ? real(m.key) ?? null : undefined} userId={user.id} rule={data.rule} edit={editing?.key === m.key ? editing.to : null} onEdit={(to) => setEditing(to ? { key: m.key, to } : null)} onOffice={onOffice} />
   const shownShut = shut.filter(match)
 
   return (
@@ -166,7 +172,7 @@ function Modules({ user, onOffice }: { user: UcUser; onOffice: () => void }) {
         <span className="uc-sec-ico"><LayoutGrid size={15} /></span>
         <div className="min-w-0 flex-1" style={{ minWidth: 220 }}>
           <h2>{data.admin ? 'همهٔ ماژول‌ها برایش باز است' : open.length ? `${faNum(open.length)} ماژول برایش باز است` : 'هیچ ماژولی برایش باز نیست'}</h2>
-          <p>{data.admin ? 'مدیر سیستم است. برای محدود کردنش، در «سوابق» دسترسی مدیر سیستم را بردارید.' : `همان چیزی که سرور واقعاً اجازه می‌دهد. ${exceptions.length ? `${faNum(exceptions.length)} مورد به‌دست مدیر از سمت جدا شده و مشخص است.` : 'هیچ استثنایی ندارد.'}`}</p>
+          <p>{data.admin ? 'مدیر سیستم است. برای محدود کردنش، در «سوابق» دسترسی مدیر سیستم را بردارید.' : `سطح هر ماژول از قاعدهٔ خود آن ماژول پرسیده شده است. ${gaps ? `${faNum(gaps)} ماژول با جدول سمت‌ها فرق دارد. ` : ''}${exceptions.length ? `${faNum(exceptions.length)} مورد به‌دست مدیر از سمت جدا شده و مشخص است.` : 'هیچ استثنایی ندارد.'}`}</p>
         </div>
         <div className="relative">
           <Search size={14} className="pointer-events-none absolute top-1/2 -translate-y-1/2" style={{ insetInlineStart: 11, color: 'var(--uc-muted)' }} />
@@ -191,7 +197,7 @@ function Modules({ user, onOffice }: { user: UcUser; onOffice: () => void }) {
 
 const CHOICE: Record<Choice, string> = { position: 'طبق سمت', level: 'سطح دیگر…', closed: 'بسته' }
 
-function ModuleRow({ m, userId, rule, edit, onEdit, onOffice }: { m: ModuleAccess; userId: string; rule: boolean; edit: 'level' | 'closed' | null; onEdit: (to: 'level' | 'closed' | null) => void; onOffice: () => void }) {
+function ModuleRow({ m, real, userId, rule, edit, onEdit, onOffice }: { m: ModuleAccess; /** what the module really allows; null = nothing, undefined = not read yet */ real?: TruthModule | null; userId: string; rule: boolean; edit: 'level' | 'closed' | null; onEdit: (to: 'level' | 'closed' | null) => void; onOffice: () => void }) {
   const notify = useToast()
   const [busy, setBusy] = useState(false)
   const choice = choiceOf(m)
@@ -211,11 +217,13 @@ function ModuleRow({ m, userId, rule, edit, onEdit, onOffice }: { m: ModuleAcces
     <li className={`uc-mod${choice !== 'position' ? ' is-exception' : ''}${m.open ? '' : ' is-shut'}`} aria-busy={busy}>
       <div className="uc-mod-line">
         <div className="min-w-0 flex-1">
-          <b className="uc-mod-name">{m.label}</b>
-          <p className="uc-mod-why"><b>{has}</b>، {why}
+          <b className="uc-mod-name">{m.label}</b>{real !== undefined && <> <span className="uc-real" data-l={real?.real ?? 'none'}>{REAL_FA[real?.real ?? 'none']}</span></>}
+          {real !== undefined && real && real.items.some((i) => i.project) && <p className="uc-mod-why">در عمل: <b>{realText(real)}</b></p>}
+          <p className="uc-mod-why">{real === undefined ? <b>{has}</b> : <>جدول و سمت: <b>{has}</b></>}، {why}
             {choice !== 'position' && <button className="uc-link" disabled={busy} onClick={() => void back()}><RotateCcw size={12} aria-hidden /> برگشت به سمت</button>}
             {office && m.source !== 'admin' && <button className="uc-link" onClick={onOffice}>تعیین نقش در دفتر</button>}
           </p>
+          {gapText(real ?? undefined).map((g) => <p key={g} className="uc-gap">{g}</p>)}
         </div>
         {m.source !== 'admin' && (
           <div className="uc-choice" role="group" aria-label={`دسترسی به ${m.label}`}>
@@ -239,6 +247,8 @@ function ExceptionForm({ m, userId, to, onDone }: { m: ModuleAccess; userId: str
   const [reason, setReason] = useState((same && m.hand?.reason) || '')
   const [date, setDate] = useState((same && m.hand?.expires_at?.slice(0, 10)) || '')
   const [busy, setBusy] = useState(false)
+  // the inner role of a person can come from several projects, so it is not named here
+  const note = innerRole(m.key) ? 'در این ماژول سطح فقط در را باز می‌کند؛ کار هر کس با نقش داخلی اوست که از سمتش می‌آید.' : moduleNote(m.key, null)
   const save = async () => {
     if (!level) return
     setBusy(true)
@@ -255,8 +265,9 @@ function ExceptionForm({ m, userId, to, onDone }: { m: ModuleAccess; userId: str
         <fieldset>
           <legend className="uc-label">چه سطحی؟ فقط همین سطح را خواهد داشت، هرچه سمتش بدهد.</legend>
           <div className="flex flex-wrap gap-1.5">
-            {LEVELS.filter((l) => l !== 'none').map((l) => <button key={l} type="button" className="uc-lvopt" aria-pressed={level === l} onClick={() => setLevel(l)}><b>{LEVEL[l].label}</b><small>{LEVEL[l].does}</small></button>)}
+            {LEVELS.filter((l) => l !== 'none').map((l) => <button key={l} type="button" className="uc-lvopt" aria-pressed={level === l} onClick={() => setLevel(l)}><b>{LEVEL[l].label}</b><small>{levelIn(m.key, l).does}</small></button>)}
           </div>
+          {note && <p className="uc-eyebrow mt-2">{note}</p>}
         </fieldset>
       )}
       <div className="flex flex-wrap items-end gap-3">

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { Check, Eye, Loader2, Plus, Power, Table2, TrendingDown, TrendingUp } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
-import { SIDE, type PositionDef, type Side } from '../lib/people'
+import { roleFa, SIDE, type PositionDef, type RoleModule, type Side } from '../lib/people'
 import { ConfirmDialog, Drawer, Popover, useToast } from '../components/ui'
 import { faNum } from '../lib/format'
-import { isLevel, LEVEL, LEVELS, type Level } from '../lib/levels'
+import { innerRole, isLevel, LEVEL, LEVELS, levelIn, moduleNote, type Level } from '../lib/levels'
 
 /** the modules in the order people think of them; «دفاتر» (open to all) and «مدیریت کاربران» (admins) are not in the table */
 const GROUPS: { title: string; keys: string[] }[] = [
@@ -28,7 +28,7 @@ interface Impact { user_id: string; full_name: string; positions: string[]; gain
  * position gets in that module; a person holding the position in a project team gets it. Exceptions per person stay in
  * their file. The rule applies once the admin turns it on, after seeing who gains and who loses.
  */
-export function PositionAccess({ positions, reloadPositions }: { positions: PositionDef[]; reloadPositions: () => Promise<void> | void }) {
+export function PositionAccess({ positions, roles, reloadPositions }: { positions: PositionDef[]; roles: Record<string, Partial<Record<RoleModule, string>>>; reloadPositions: () => Promise<void> | void }) {
   const notify = useToast()
   const me = useAuthStore((s) => s.profile?.id ?? null)
   const [modules, setModules] = useState<{ key: string; label: string }[]>([])
@@ -146,7 +146,8 @@ export function PositionAccess({ positions, reloadPositions }: { positions: Posi
       )}
 
       <div className="uc-pa-legend">
-        {LEVELS.map((l) => <span key={l}><i className="uc-pa-cell" data-l={l}>{LEVEL[l].short}</i> {LEVEL[l].label}</span>)}
+        {LEVELS.map((l) => <span key={l} title={LEVEL[l].does}><i className="uc-pa-cell" data-l={l}>{LEVEL[l].short}</i> {LEVEL[l].label}</span>)}
+        <span><i className="uc-pa-cell is-soft" data-l="view">خط‌چین</i> این سطح در آن ماژول معنای معمولش را ندارد؛ روی خانه بزنید تا ببینید چه می‌کند</span>
       </div>
 
       <div className="uc-pa-wrap">
@@ -172,20 +173,24 @@ export function PositionAccess({ positions, reloadPositions }: { positions: Posi
                   <th className="uc-pa-mod">{m.label}</th>
                   {cols.flatMap((col) => col.items.map((p, i) => {
                     const l = level(p.key, m.key)
+                    const inner = innerRole(m.key)
+                    const mine = inner && roles[p.key]?.[inner]
+                    const note = moduleNote(m.key, mine ? roleFa(mine) : null)
                     return (
                       <td key={p.key} className={i === 0 ? 'is-first' : ''}>
                         <Popover label={`${p.title} در ${m.label}`} align="start" trigger={({ toggle }) => (
-                          <button className="uc-pa-cell" data-l={l} onClick={toggle} disabled={busy === `${p.key}|${m.key}`} title={`${p.title} · ${m.label}: ${LEVEL[l].label}`} aria-label={`${p.title} در ${m.label}: ${LEVEL[l].label}`}>
+                          <button className={`uc-pa-cell${levelIn(m.key, l).plain ? '' : ' is-soft'}`} data-l={l} onClick={toggle} disabled={busy === `${p.key}|${m.key}`} title={`${p.title} · ${m.label}: ${LEVEL[l].label} — ${levelIn(m.key, l).does}`} aria-label={`${p.title} در ${m.label}: ${LEVEL[l].label}`}>
                             {LEVEL[l].short}
                           </button>
                         )}>
                           {(close) => (
-                            <div className="w-64">
+                            <div className="uc-pa-menu">
                               <p className="uc-eyebrow px-2.5 pb-1 pt-1.5">{p.title} · {m.label}</p>
+                              {note && <p className="uc-pa-note">{note}</p>}
                               {LEVELS.map((x) => (
                                 <button key={x} className="uc-pop-item" onClick={() => { close(); if (x !== l) void setLevel(p, m, x) }}>
                                   <i className="uc-pa-cell" data-l={x}>{LEVEL[x].short}</i>
-                                  <span className="min-w-0 flex-1"><b className="text-[12.5px]">{LEVEL[x].label}</b><small className="block" style={{ color: 'var(--uc-muted)' }}>{LEVEL[x].does}</small></span>
+                                  <span className="min-w-0 flex-1"><b className="text-[12.5px]">{LEVEL[x].label}</b><small className="block" style={{ color: 'var(--uc-muted)' }}>{levelIn(m.key, x).does}</small></span>
                                   {x === l && <Check size={13} />}
                                 </button>
                               ))}

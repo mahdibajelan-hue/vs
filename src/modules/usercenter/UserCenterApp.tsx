@@ -4,10 +4,11 @@ import './usercenter.css'
 import { useUserCenterStore } from './store/useUserCenterStore'
 import { ToastProvider } from './components/ui'
 import { CreateUserDialog } from './components/CreateUserDialog'
+import { AccessMap } from './pages/AccessMap'
 import { INITIAL_LIST_STATE, UserListPage, type ListState } from './pages/UserListPage'
 import { UserProfilePage, type ProfileTab } from './pages/UserProfilePage'
 
-type View = { kind: 'list' } | { kind: 'user'; id: string; tab: ProfileTab; edit: boolean }
+type View = { kind: 'list' } | { kind: 'map' } | { kind: 'user'; id: string; tab: ProfileTab; edit: boolean }
 
 /**
  * User 360° Management Center — the admin's single place for a user's whole life cycle: directory → 360° profile
@@ -21,6 +22,9 @@ export function UserCenterApp() {
   const [view, setView] = useState<View>({ kind: 'list' })
   const [list, setList] = useState<ListState>(INITIAL_LIST_STATE)
   const [creating, setCreating] = useState(false)
+  // where «همهٔ افراد» in a person's file goes back to
+  const [home, setHome] = useState<'list' | 'map'>('list')
+  const show = (k: 'list' | 'map') => { setHome(k); setView({ kind: k }) }
 
   useEffect(() => {
     if (!loaded) load()
@@ -41,10 +45,16 @@ export function UserCenterApp() {
             <button className="uc-btn uc-btn-sm" onClick={() => load()}><RefreshCw size={13} /> تلاش دوباره</button>
           </div>
         )}
-        {view.kind === 'list' ? (
+        {view.kind !== 'user' && (
+          <div className="mx-auto mb-4 flex w-full max-w-[1280px]"><div className="uc-seg" role="tablist" aria-label="افراد">
+            <button role="tab" aria-selected={view.kind === 'list'} onClick={() => show('list')}>فهرست افراد</button>
+            <button role="tab" aria-selected={view.kind === 'map'} onClick={() => show('map')}>نقشهٔ دسترسی</button>
+          </div></div>
+        )}
+        {view.kind === 'map' ? <AccessMap onOpen={(id) => open(id)} /> : view.kind === 'list' ? (
           <UserListPage state={list} setState={(patch) => setList((s) => ({ ...s, ...patch }))} onOpen={open} onCreate={() => setCreating(true)} />
         ) : (
-          <UserProfilePage userId={view.id} tab={view.tab} edit={view.edit} onTab={(tab, edit = false) => setView({ kind: 'user', id: view.id, tab, edit })} onBack={() => setView({ kind: 'list' })} />
+          <UserProfilePage userId={view.id} tab={view.tab} edit={view.edit} onTab={(tab, edit = false) => setView({ kind: 'user', id: view.id, tab, edit })} onBack={() => setView({ kind: home })} />
         )}
         {creating && <CreateUserDialog onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); if (id) open(id) }} />}
       </div>

@@ -224,3 +224,4 @@ supabase/security/016_code_for_minutes_and_money.sql
 supabase/security/017_login_code_for_all.sql
 supabase/missions/025_trip_changes.sql
 supabase/supervision/018_who_sees_all.sql
+supabase/usermgmt/017_access_truth.sql

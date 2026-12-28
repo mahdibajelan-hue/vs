@@ -74,7 +74,7 @@ function RolesBody() {
         <p className="m-0 mt-1 text-[13px]" style={{ color: 'var(--uc-ink-2)' }}>سمت هر کس در تیم پروژه تعیین می‌کند چه ماژول‌هایی برایش باز باشد و در هر کدام چه کاری بکند. یک بار این‌جا تنظیم می‌شود، نه نفربه‌نفر.</p>
       </header>
 
-      <PositionAccess positions={positions} reloadPositions={reload} />
+      <PositionAccess positions={positions} roles={map} reloadPositions={reload} />
 
       <details className="uc-card uc-advanced">
         <summary className="uc-sec-head" style={{ cursor: 'pointer' }}>
