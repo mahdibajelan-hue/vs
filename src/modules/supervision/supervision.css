@@ -520,5 +520,6 @@
 .sv-face-modes small { font-size: 12px; line-height: 1.8; color: var(--im-muted-2); }
 .sv-face-pics { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px; }
 .sv-face-pics figure { margin: 0; display: grid; gap: 4px; justify-items: center; font-size: 12px; color: var(--im-muted-2); }
+.sv-face-lost { display: grid; place-items: center; width: 128px; height: 150px; padding: 10px; border: 1px dashed var(--im-line); border-radius: 12px; text-align: center; line-height: 1.8; }
 .sv-face-pics img { width: 128px; height: 150px; object-fit: cover; border-radius: 12px; }
 @media (prefers-reduced-motion: reduce) { .sv-face-ring circle.on { transition: none; } }

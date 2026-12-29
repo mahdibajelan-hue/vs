@@ -20,8 +20,9 @@ const when = (iso: string) => `${fa(formatJalali(new Intl.DateTimeFormat('en-CA'
 
 function Pictures({ p }: { p: FacePhotos }) {
   const list = ([['taken', 'هنگام ثبت'], ['front', 'ثبت‌شده'], ['right', 'راست'], ['left', 'چپ'], ['near', 'نزدیک']] as const).filter(([k]) => p[k])
+  const [lost, setLost] = useState<string[]>([])
   if (!list.length) return <p className="sv-note" style={{ margin: 0 }}>عکسی نمانده است (عکس‌ها پس از ۶۰ روز پاک می‌شوند).</p>
-  return <div className="sv-face-pics">{list.map(([k, t]) => <figure key={k}><img src={p[k]!} alt={t} /><figcaption>{t}</figcaption></figure>)}</div>
+  return <div className="sv-face-pics">{list.map(([k, t]) => <figure key={k}>{lost.includes(k) ? <span className="sv-face-lost" role="img" aria-label={`${t}: باز نشد`}>عکس باز نشد؛ یک بار ببندید و دوباره باز کنید</span> : <img src={p[k]!} alt={t} onError={() => setLost((x) => [...x, k])} />}<figcaption>{t}</figcaption></figure>)}</div>
 }
 
 /**

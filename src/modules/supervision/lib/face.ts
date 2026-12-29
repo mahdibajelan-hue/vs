@@ -2,6 +2,8 @@
  * The phone's side of the face check: it watches the camera, tells the person what to do and takes the pictures at the
  * right moment. Who the person is, is decided on the server (edge function sv-face) from the pictures themselves.
  */
+import { SUPABASE_URL } from '../../../lib/runtimeConfig'
+import { reachable } from '../../../lib/storageLink'
 import { supabase } from '../../../lib/supabaseClient'
 import { brightness, findFaces, isFront, moved, openSession, type Face, type Move } from '../../../../supabase/functions/sv-face/faceCore.ts'
 
@@ -38,7 +40,10 @@ export const startCheck = (personId: string) => ask<{ checkId: string; moves: Mo
 export const sendCheck = (personId: string, checkId: string, frames: string[]) => withEngine<{ result: FaceResult; tries: number }>({ action: 'check', personId, checkId, frames })
 export const sendEnroll = (personId: string, frames: EnrollFrames, consentText: string) => withEngine<{ status: string }>({ action: 'enroll', personId, consent: true, consentText, frames })
 export type FacePhotos = Record<'taken' | 'front' | 'right' | 'left' | 'near', string | null>
-export const facePhotos = (x: { faceId?: string; checkId?: string }) => ask<FacePhotos>('sv-face', { action: 'photos', ...x })
+export async function facePhotos(x: { faceId?: string; checkId?: string }): Promise<FacePhotos> {
+  const p = await ask<FacePhotos>('sv-face', { action: 'photos', ...x })
+  return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, reachable(v, SUPABASE_URL)])) as FacePhotos
+}
 
 /* ── watching the camera */
 export interface Seen { faces: Face[]; light: number }
