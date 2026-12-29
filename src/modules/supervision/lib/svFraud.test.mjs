@@ -74,4 +74,7 @@ assert.deepEqual(G([P({ face: '' })]), ['face_missing'])
 assert.deepEqual(kinds(detectFraud([P({ face: '' })], [], nameOf)), [], 'no recorded face, nothing to say')
 assert.deepEqual(G([P({ face: 'match', verified: true, bio: false })], [D({ bioAt: '2026-10-03T08:00:00Z' })]), ['bio_missing'])
 assert.deepEqual(G([P({ face: 'match' }), P({ face: 'match', kind: 'out', at: '2026-10-20T19:30:00Z' })]), ['long_stay'])
+const said = (faceMode) => detectFraud([P({ face: '' })], [], nameOf, [act], { faceMode, requireDevice: false })[0].detail
+assert.match(said('on'), /ساعت.*نبوده است؛ اکنون اجباری است/, 'made obligatory after that check-in')
+assert.match(said('trial'), /اکنون «آزمایشی» است/)
 console.log('supervision/svFraud: all assertions passed')

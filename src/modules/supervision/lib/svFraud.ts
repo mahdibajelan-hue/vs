@@ -1,4 +1,4 @@
-import type { SvDevice, SvFace, SvPunch } from '../types'
+import type { SvDevice, SvFace, SvPunch, SvSettings } from '../types'
 import { faRaw as fa } from '../../../lib/faNum'
 
 /**
@@ -45,10 +45,12 @@ export const SEVERITY_FA: Record<Severity, string> = { high: 'زیاد', medium:
 export const SEVERITY_COLOR: Record<Severity, string> = { high: '#ef4444', medium: '#f59e0b', low: '#64748b' }
 
 const MIN = 60_000
+/** «ورود ساعت ۰۷:۱۲» — which check-ins a line is about, so that they can be found in the table */
+const hours = (list: SvPunch[]) => list.slice(0, 3).map((p) => `${p.kind === 'in' ? 'ورود' : 'خروج'} ساعت ${new Date(p.at).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' })}`).join('، ') + (list.length > 3 ? ' و…' : '')
 const t = (iso: string) => new Date(iso).getTime()
 const sameFix = (a: SvPunch, b: SvPunch) => a.lat != null && b.lat != null && a.lng != null && b.lng != null && a.lat.toFixed(6) === b.lat.toFixed(6) && a.lng.toFixed(6) === b.lng.toFixed(6)
 
-export function detectFraud(punches: SvPunch[], devices: SvDevice[], nameOf: (personId: string) => string = (id) => id, faces: SvFace[] = []): FraudFlag[] {
+export function detectFraud(punches: SvPunch[], devices: SvDevice[], nameOf: (personId: string) => string = (id) => id, faces: SvFace[] = [], rules: { faceMode: SvSettings['faceMode']; requireDevice: boolean } = { faceMode: 'trial', requireDevice: false }): FraudFlag[] {
   const out: FraudFlag[] = []
   const sorted = [...punches].sort((a, b) => a.at.localeCompare(b.at))
 
@@ -95,7 +97,7 @@ export function detectFraud(punches: SvPunch[], devices: SvDevice[], nameOf: (pe
     else if (p.installId && d.installId && p.installId !== d.installId) other.set(p.personId, [...(other.get(p.personId) ?? []), p])
   }
   for (const [pid, list] of unsigned) out.push({ key: `unsigned:${pid}`, kind: 'unsigned', severity: 'medium', day: list[0].day, personIds: [pid], count: list.length,
-    detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون امضای گوشی تأییدشدهٔ او پذیرفته شده است (ثبت با گوشی هنوز در این پروژه اجباری نیست).` })
+    detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون امضای گوشی تأییدشدهٔ او پذیرفته شده است (${hours(list)}). ${rules.requireDevice ? 'این ثبت پیش از اجباری شدن گوشی بوده است؛ اکنون چنین ثبتی رد می‌شود.' : 'ثبت با گوشی هنوز در این پروژه اجباری نیست.'}` })
   for (const [pid, list] of other) out.push({ key: `other:${pid}`, kind: 'other_install', severity: 'medium', day: list[0].day, personIds: [pid], count: list.length,
     detail: `${fa(list.length)} ثبت ${nameOf(pid)} از مرورگری غیر از مرورگر گوشی تأییدشده انجام شده است.` })
 
@@ -110,7 +112,7 @@ export function detectFraud(punches: SvPunch[], devices: SvDevice[], nameOf: (pe
   for (const [pid, list] of group((p) => p.accepted && (p.face === 'unsure' || p.face === 'unchecked'))) out.push({ key: `unsure:${pid}`, kind: 'face_unsure', severity: 'medium', day: list[0].day, personIds: [pid], count: list.length,
     detail: `در ${fa(list.length)} ثبت ${nameOf(pid)} تطبیق چهره قطعی نبود (نور، ماسک یا عینک)؛ عکس‌ها را یک بار ببینید.` })
   for (const [pid, list] of group((p) => { const f = faceOf.get(p.personId); return p.accepted && !p.face && !!f?.decidedAt && p.at > f.decidedAt })) out.push({ key: `noface:${pid}`, kind: 'face_missing', severity: 'medium', day: list[0].day, personIds: [pid], count: list.length,
-    detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون نشان دادن چهره پذیرفته شده است (تشخیص چهره هنوز در این پروژه اجباری نیست).` })
+    detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون نشان دادن چهره پذیرفته شده است (${hours(list)}). ${rules.faceMode === 'on' ? 'در آن ساعت تشخیص چهره «اجباری» نبوده است؛ اکنون اجباری است و چنین ثبتی رد می‌شود.' : `تشخیص چهره در این پروژه اکنون «${rules.faceMode === 'off' ? 'خاموش' : 'آزمایشی'}» است و کسی را رد نمی‌کند؛ در «تنظیمات ← تشخیص چهره» آن را «اجباری» کنید.`}` })
   for (const [pid, list] of group((p) => { const d = activeOf.get(p.personId); return p.accepted && p.verified && !p.bio && !!d?.bioAt && p.at > d.bioAt })) out.push({ key: `nobio:${pid}`, kind: 'bio_missing', severity: 'low', day: list[0].day, personIds: [pid], count: list.length,
     detail: `${fa(list.length)} ثبت ${nameOf(pid)} بدون اثر انگشت یا قفل گوشی انجام شده، با اینکه آن را فعال کرده است.` })
   // more than 14 hours between «ورود» and «خروج»

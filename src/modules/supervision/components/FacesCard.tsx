@@ -16,6 +16,7 @@ const MODE: { k: SvSettings['faceMode']; t: string; d: string }[] = [
   { k: 'on', t: 'اجباری', d: 'بدون چهرهٔ تأییدشده و همخوان، ورود و خروج ثبت نمی‌شود.' },
 ]
 const TRIAL_DAYS = 14
+const modeName = (k: string) => MODE.find((m) => m.k === k)?.t ?? k
 const when = (iso: string) => `${fa(formatJalali(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date(iso))))} ${fa(new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' }))}`
 
 function Pictures({ p }: { p: FacePhotos }) {
@@ -41,6 +42,7 @@ export function FacesCard() {
   const [pics, setPics] = useState<Record<string, FacePhotos | 'wait'>>({})
   const [busy, setBusy] = useState('')
   const [all, setAll] = useState(false)
+  const [turns, setTurns] = useState<{ was: string; now_is: string; changed_at: string; by_name: string }[]>([])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const name = useMemo(() => new Map(people.map((p) => [p.id, p.fullName])), [people])
 
@@ -50,6 +52,12 @@ export function FacesCard() {
     setChecks((data ?? []) as Check[])
   }, [projectId])
   useEffect(() => { void load() }, [load])
+  // who turned it on or off, and when
+  useEffect(() => {
+    let on = true
+    if (projectId) void supabase.from('sv_rule_log').select('was,now_is,changed_at,by_name').eq('master_project_id', projectId).eq('rule', 'face').order('changed_at', { ascending: false }).limit(5).then(({ data }) => { if (on) setTurns(data ?? []) })
+    return () => { on = false }
+  }, [projectId, settings.faceMode])
   // the comparison files are handed to the server ahead of the first check-in
   useEffect(() => { if (canHand) void readyEngine().catch(() => undefined) }, [canHand])
 
@@ -96,6 +104,7 @@ export function FacesCard() {
       </div>
       <p className="sv-dev-count" style={{ margin: '10px 0 0' }}>{fa(linked.length - missing.length)} از {fa(linked.length)} نفر چهرهٔ تأییدشده دارند{settings.faceMode === 'trial' ? ` · روز ${fa(day)} از ${fa(TRIAL_DAYS)} دورهٔ آزمایشی` : ''}</p>
       {n > 0 && <p className="sv-note" style={{ margin: 0 }}>در ۳۰ روز گذشته {fa(n)} مقایسه: {fa(Math.round((agree / n) * 100))}٪ بی‌تردید یکی بود، {fa(look.length)} مورد نیاز به نگاه داشت و {fa(wrong)} مورد به گفتهٔ شما خود فرد بود و اشتباه رد شده بود.</p>}
+      {turns.length > 0 && <ul className="sv-note sv-face-turns" aria-label="سابقهٔ تغییر حالت">{turns.map((x) => <li key={x.changed_at}>{when(x.changed_at)}: از «{modeName(x.was)}» به «{modeName(x.now_is)}»{x.by_name ? ` — ${x.by_name}` : ''}</li>)}</ul>}
       {missing.length > 0 && <p className="sv-note" style={{ margin: 0 }}>بدون چهرهٔ تأییدشده: {missing.map((p) => p.fullName).join('، ')}</p>}
       <Flash msg={msg} />
 

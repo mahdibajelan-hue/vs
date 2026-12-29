@@ -523,3 +523,5 @@
 .sv-face-lost { display: grid; place-items: center; width: 128px; height: 150px; padding: 10px; border: 1px dashed var(--im-line); border-radius: 12px; text-align: center; line-height: 1.8; }
 .sv-face-pics img { width: 128px; height: 150px; object-fit: cover; border-radius: 12px; }
 @media (prefers-reduced-motion: reduce) { .sv-face-ring circle.on { transition: none; } }
+
+.sv-face-turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }

@@ -14,11 +14,13 @@ export function SuspiciousPanel({ from, to, compact = false }: { from: string; t
   const devices = useSupervisionStore((s) => s.devices)
   const faces = useSupervisionStore((s) => s.faces)
   const people = useSupervisionStore((s) => s.people)
+  const faceMode = useSupervisionStore((s) => s.settings.faceMode)
+  const requireDevice = useSupervisionStore((s) => s.settings.requireDevice)
   const [open, setOpen] = useState(!compact)
   const flags = useMemo(() => {
     const name = new Map(people.map((p) => [p.id, p.fullName]))
-    return detectFraud(punches.filter((p) => p.day >= from && p.day <= to), devices, (id) => name.get(id) ?? 'نفر نامشخص', faces)
-  }, [punches, devices, faces, people, from, to])
+    return detectFraud(punches.filter((p) => p.day >= from && p.day <= to), devices, (id) => name.get(id) ?? 'نفر نامشخص', faces, { faceMode, requireDevice })
+  }, [punches, devices, faces, people, from, to, faceMode, requireDevice])
   const high = flags.filter((f) => f.severity === 'high').length
   const medium = flags.filter((f) => f.severity === 'medium').length
   const level = high ? 'bad' : medium ? 'warn' : 'ok'

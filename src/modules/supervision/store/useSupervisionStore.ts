@@ -337,9 +337,12 @@ export const useSupervisionStore = create<State>()((set, get) => ({
   },
   saveSettings: async (x) => {
     const pid = get().projectId!
-    const { error } = await supabase.from('sv_settings').upsert({ master_project_id: pid, duty_days: x.dutyDays, standard_hours: x.standardHours, overtime_min: x.overtimeMin, overtime_max: x.overtimeMax, vehicle_hours: x.vehicleHours, entry_grace_days: x.entryGraceDays, network_max_m: x.networkMaxM, require_device: x.requireDevice, auto_first_phone: x.autoFirstPhone, face_mode: x.faceMode, ...(x.faceSince ? { face_since: x.faceSince } : {}), break_free_min: x.breakFreeMin, max_open_hours: x.maxOpenHours, ...stamp() }, { onConflict: 'master_project_id' })
-    if (error) return { ok: false, error: err(error) }
-    set({ settings: x })
+    const row = (v: SvSettings): Row => ({ duty_days: v.dutyDays, standard_hours: v.standardHours, overtime_min: v.overtimeMin, overtime_max: v.overtimeMax, vehicle_hours: v.vehicleHours, entry_grace_days: v.entryGraceDays, network_max_m: v.networkMaxM, require_device: v.requireDevice, auto_first_phone: v.autoFirstPhone, face_mode: v.faceMode, ...(v.faceSince ? { face_since: v.faceSince } : {}), break_free_min: v.breakFreeMin, max_open_hours: v.maxOpenHours })
+    // only what was changed here is written: a page opened earlier must not put back «آزمایشی» over an «اجباری» set elsewhere
+    const was = row(get().settings), next = row(x), diff = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== was[k]))
+    const { data, error } = await supabase.from('sv_settings').upsert({ master_project_id: pid, ...diff, ...stamp() }, { onConflict: 'master_project_id' }).select('*').single()
+    if (error) return { ok: false, error: /not_allowed/.test(error.message) ? 'تشخیص چهره و اجباری بودن گوشی را فقط سرپرست نظارت این پروژه یا مدیر سامانه تغییر می‌دهد.' : err(error) }
+    if (get().projectId === pid) set({ settings: toSettings(data as Row) })
     return { ok: true }
   },
   saveGuest: async (g) => {
