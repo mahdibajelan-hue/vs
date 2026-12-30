@@ -31,7 +31,7 @@ export function RulesPage(_: PageProps) {
   const [audit, setAudit] = useState<RuleAudit[]>([])
   const [msg, setMsg] = useState('')
   const [dlg, setDlg] = useState<null | { k: 'rule'; rule: Rule | null } | { k: 'route'; route: Route | null } | { k: 'step'; route: Route; step: RouteStep | null } | { k: 'clone' } | { k: 'activate' } | { k: 'limit'; id: string | null }>(null)
-  const canManage = ctx.perms(null).isAdmin || Object.values(st.myRoles).some((r) => r.includes('نماینده PMO'))
+  const canManage = ctx.perms(null).isAdmin || st.canRules || Object.values(st.myRoles).some((r) => r.includes('نماینده PMO'))
   const reload = useCallback(async () => { const x = await st.loadRuleBundle(); setB(x); setSel((s) => s ?? x.sets.find((y) => y.status === 'active')?.id ?? x.sets[0]?.id ?? null) }, [st])
   useEffect(() => { reload(); supabase.from('rasta_project_roles').select('name').order('name').then(({ data }) => setRoles(((data ?? []) as { name: string }[]).map((r) => r.name))) /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
   const set = b?.sets.find((s) => s.id === sel) ?? null

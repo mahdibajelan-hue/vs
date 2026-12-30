@@ -233,3 +233,4 @@ supabase/usermgmt/022_risk_approve_enters.sql
 supabase/supervision/019_rule_history.sql
 supabase/supervision/020_face_review_history.sql
 supabase/office/020_voice.sql
+supabase/usermgmt/023_money_goods_change_rule.sql

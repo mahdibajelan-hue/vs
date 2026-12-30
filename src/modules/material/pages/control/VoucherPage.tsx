@@ -35,7 +35,6 @@ export function VoucherPage({ projectId }: { projectId: string }) {
   const m = useMaterialModel(projectId)
   const cs = useMaterialControlStore()
   const uid = useAuthStore((s) => s.profile?.id)
-  const isAdmin = useAuthStore((s) => !!s.profile?.isAdmin)
   const [view, setView] = useState<'vouchers' | 'ledger'>('vouchers')
   const [form, setForm] = useState<VoucherOp | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -45,7 +44,7 @@ export function VoucherPage({ projectId }: { projectId: string }) {
   const signersOf = (id: string) => cs.reqSigners.filter((s) => s.requisitionId === id).sort((a, b) => a.sort - b.sort)
   const myTurn = (r: Requisition) => { if (r.status !== 'awaiting_signatures') return false; const next = signersOf(r.id).find((s) => s.decision !== 'approved'); return !!next && next.userId === uid && next.decision === 'pending' }
   const mine = all.filter(myTurn)
-  const isMember = isAdmin || cs.myRoles(projectId).length > 0
+  const isMember = cs.canAsk(projectId)
   const monthStart = new Date().toISOString().slice(0, 8) + '01'
   const cols: Col<Requisition>[] = [
     { key: 'n', label: 'حواله', render: (r) => <><span className="strong">{r.number}</span><span className="sub">{fmtD(r.requestDate)}</span></>, sort: (r) => r.number },

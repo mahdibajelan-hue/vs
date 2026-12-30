@@ -56,7 +56,7 @@ export function SettingsPage({ contractId, onContract }: { contractId: string; o
         </div>
       </section>
 
-      <div className="pst-bar-actions"><span className="sp" /><button type="button" className="ps-btn is-primary" onClick={() => void st.saveCfg(f)}><Save size={14} /> ذخیرهٔ تنظیمات قرارداد</button></div>
+      <div className="pst-bar-actions"><span className="sp" /><button type="button" className="ps-btn is-primary" disabled={!st.may.includes('a')} title={st.may.includes('a') ? undefined : 'تنظیمات با تأییدکنندهٔ صورت‌وضعیت است'} onClick={() => void st.saveCfg(f)}><Save size={14} /> ذخیرهٔ تنظیمات قرارداد</button></div>
 
       <section className="ps-card" style={{ '--pc': PART_META.P.color } as CSSProperties}>
         <header className="ps-card-head"><b style={{ color: PART_META.P.color }}>P — توالی پرداخت مرحله‌ای کالا</b></header>
@@ -105,9 +105,9 @@ function SeqEditor({ contractId, seq }: { contractId: string; seq?: { id: string
         <button type="button" className="ps-btn" onClick={() => setF({ ...f, steps: [...f.steps, { stage: MAT_STAGES.find((m) => !f.steps.some((x) => x.stage === m.key))?.key ?? 'site_receipt', pct: Math.max(0, 100 - total) }] })}><Plus size={14} /> افزودن مرحله</button>
         <span className={`pst-total ${Math.abs(total - 100) < 0.01 ? 'is-ok' : 'is-bad'}`}>جمع {fa(total)}٪{Math.abs(total - 100) >= 0.01 ? ' — باید ۱۰۰٪ باشد' : ''}</span>
         <span className="sp" />
-        {seq && <button type="button" className="ps-btn is-ghost" onClick={() => { if (window.confirm('این توالی حذف شود؟')) void st.removeSeq(seq.id) }}><Trash2 size={14} /> حذف</button>}
+        {seq && st.may.includes('a') && <button type="button" className="ps-btn is-ghost" onClick={() => { if (window.confirm('این توالی حذف شود؟')) void st.removeSeq(seq.id) }}><Trash2 size={14} /> حذف</button>}
         {!seq && <button type="button" className="ps-btn is-ghost" onClick={() => setOpen(false)}>انصراف</button>}
-        <button type="button" className="ps-btn is-primary" disabled={Math.abs(total - 100) >= 0.01 || !f.steps.length} onClick={async () => { if (await st.saveSeq(contractId, { id: seq?.id, title: f.title.trim() || (scope === 'default' ? 'پیش‌فرض قرارداد' : ''), groupId: scope === 'group' ? f.groupId : null, materialId: scope === 'material' ? f.materialId : null, steps: f.steps }) && !seq) setOpen(false) }}><Save size={14} /> ذخیرهٔ توالی</button>
+        <button type="button" className="ps-btn is-primary" disabled={!st.may.includes('a') || Math.abs(total - 100) >= 0.01 || !f.steps.length} onClick={async () => { if (await st.saveSeq(contractId, { id: seq?.id, title: f.title.trim() || (scope === 'default' ? 'پیش‌فرض قرارداد' : ''), groupId: scope === 'group' ? f.groupId : null, materialId: scope === 'material' ? f.materialId : null, steps: f.steps }) && !seq) setOpen(false) }}><Save size={14} /> ذخیرهٔ توالی</button>
       </div>
     </div>
   )

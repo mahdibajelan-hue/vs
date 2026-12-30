@@ -16,13 +16,14 @@ export function useChangeCtx() {
   const people = useChangeStore((s) => s.people)
   const requests = useChangeStore((s) => s.requests)
   const myRoles = useChangeStore((s) => s.myRoles)
+  const levels = useChangeStore((s) => s.levels)
   const activeRules = useChangeStore((s) => s.activeRules)
   const profile = useAuthStore((s) => s.profile)
   return useMemo(() => {
     const pMap = new Map<string, ProjectInfo>(projects.map((p) => [p.id, p]))
     const cMap = new Map<string, ContractInfo>(contracts.map((c) => [c.id, c]))
     const uMap = new Map(people.map((p) => [p.userId, p]))
-    const perms = (projectId: string | null | undefined): Perms => ({ isAdmin: !!profile?.isAdmin, roles: projectId ? myRoles[projectId] ?? [] : [], userId: profile?.id ?? null })
+    const perms = (projectId: string | null | undefined): Perms => ({ isAdmin: !!profile?.isAdmin, roles: projectId ? (levels ? levels[projectId]?.roles : myRoles[projectId]) ?? [] : [], userId: profile?.id ?? null, ...(levels ? { level: projectId ? levels[projectId] ?? null : null } : {}) })
     type BasisReq = Pick<ChangeRequest, 'masterProjectId' | 'contractId' | 'originalContractAmount' | 'originalDurationDays'> & { id?: string }
     const basisInput = (r: BasisReq): BasisInput => {
       const c = r.contractId ? cMap.get(r.contractId) : undefined, p = pMap.get(r.masterProjectId)
@@ -47,5 +48,5 @@ export function useChangeCtx() {
       userName: (id: string | null | undefined) => (id ? uMap.get(id)?.name ?? 'کاربر' : '—'), orgName: (id: string | null | undefined) => (id ? orgs.get(id) ?? '—' : '—'), people,
       baseOf: (r: ChangeRequest) => basisInput(r).baseAmount,
     }
-  }, [projects, contracts, orgs, people, requests, myRoles, activeRules, profile?.isAdmin, profile?.id])
+  }, [projects, contracts, orgs, people, requests, myRoles, levels, activeRules, profile?.isAdmin, profile?.id])
 }

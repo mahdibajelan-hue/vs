@@ -22,3 +22,9 @@ export const ACTIONS: { key: string; label: string }[] = [
 export function roleAllows(roles: MtlRole[], action: string, settings?: Pick<MtlSettings, 'rolePerms'>): boolean {
   return roles.some((r) => { const list = settings?.rolePerms?.[r] ?? DEFAULT_PERMS[r] ?? []; return list.includes('*') || list.includes(action) })
 }
+
+/** one project of mtl_my_levels(): the letters of the table's level (v see · e enter · r review · f final · g manage) and the inner roles he may act in */
+export interface MtlLevel { l: string; roles: MtlRole[] }
+const LETTER: Record<string, string> = { view: 'v', edit_items: 'e', edit_packages: 'e', submit_stage: 'e', post_txn: 'e', sync: 'e', review_stage: 'r', decide_discrepancy: 'r', review_change: 'r', approve_txn: 'r', inspect: 'r', raise: 'er', approve_stage: 'f', approve_change: 'f', approve_baseline: 'f' }
+/** the same rule as mtl_allows in the database while the module follows the table of positions */
+export const levelAllows = (letters: string, action: string) => [...(LETTER[action] ?? 'g')].some((x) => letters.includes(x))

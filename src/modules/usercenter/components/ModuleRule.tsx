@@ -5,7 +5,7 @@ import { lines } from '../lib/ruleText'
 import { faNum } from '../lib/format'
 import { ConfirmDialog, Drawer, useToast } from './ui'
 
-const THING: Record<string, string> = { risk: 'ریسکی', issues: 'مسئله‌ای' }
+const THING: Record<string, string> = { risk: 'ریسکی', issues: 'مسئله‌ای', change: 'اجرای تغییری' }
 
 /** the projects of one change, under the position held there */
 const byPosition = (rows: ImpactItem[]) => {

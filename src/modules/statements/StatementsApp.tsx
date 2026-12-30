@@ -54,7 +54,7 @@ export function StatementsApp({ onExitToHub }: { onExitToHub: () => void; onBack
         </div>
       </header>
       <NavScroller label="بخش‌ها"><nav className="ps-tabs" aria-label="بخش‌ها">
-        {([['dash', 'داشبورد', LayoutDashboard], ['list', 'صورت‌وضعیت‌ها', ListChecks], ['new', 'صورت‌وضعیت جدید', FilePlus2], ['pay', 'تأیید نهایی و پرداخت', BadgeCheck], ['reports', 'گزارش‌ها', BarChart3], ['settings', 'تنظیمات و توالی پرداخت', Settings2]] as const).map(([k, l, I]) => (
+        {([['dash', 'داشبورد', LayoutDashboard], ['list', 'صورت‌وضعیت‌ها', ListChecks], ['new', 'صورت‌وضعیت جدید', FilePlus2], ['pay', 'تأیید نهایی و پرداخت', BadgeCheck], ['reports', 'گزارش‌ها', BarChart3], ['settings', 'تنظیمات و توالی پرداخت', Settings2]] as const).filter(([k]) => k !== 'new' || st.may.includes('e')).map(([k, l, I]) => (
           <button key={k} type="button" className={`ps-tab ${tab === k && !open ? 'is-on' : ''}`} onClick={() => go(k)}><I size={15} aria-hidden />{l}</button>
         ))}
       </nav></NavScroller>
@@ -119,7 +119,7 @@ function ContractCard({ c, onOpen, onNew }: { c: Contract; onOpen: (id: string) 
         {PARTS.map((p) => {
           const s = last(p)
           return (
-            <button key={p} type="button" className="pst-pcell" style={{ '--pc': PART_META[p].color } as CSSProperties} onClick={() => (s ? onOpen(s.id) : onNew({ contractId: c.id, part: p }))}>
+            <button key={p} type="button" className="pst-pcell" style={{ '--pc': PART_META[p].color } as CSSProperties} disabled={!s && !st.may.includes('e')} onClick={() => (s ? onOpen(s.id) : onNew({ contractId: c.id, part: p }))}>
               <PartChip part={p} />
               <b>{short(cum(p))}</b>
               {s ? <><small>آخرین: شمارهٔ {fa(s.no)} · {periodOf(s.periodKey).label}</small><StatusChip status={s.status} /></> : <small>هنوز صورت‌وضعیتی ندارد — ساخت اولین</small>}
@@ -127,7 +127,7 @@ function ContractCard({ c, onOpen, onNew }: { c: Contract; onOpen: (id: string) 
           )
         })}
       </div>
-      <div className="pst-bar-actions"><span className="sp" /><button type="button" className="ps-btn" onClick={() => onNew({ contractId: c.id })}><FilePlus2 size={14} /> صورت‌وضعیت جدید</button></div>
+      <div className="pst-bar-actions"><span className="sp" /><button type="button" className="ps-btn" hidden={!st.may.includes('e')} onClick={() => onNew({ contractId: c.id })}><FilePlus2 size={14} /> صورت‌وضعیت جدید</button></div>
     </article>
   )
 }

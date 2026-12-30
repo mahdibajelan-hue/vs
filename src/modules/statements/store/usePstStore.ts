@@ -52,6 +52,7 @@ const ERR: [RegExp, string][] = [
 const msg = (e: { message: string }) => ERR.find(([r]) => r.test(e.message))?.[1] ?? e.message
 
 interface State {
+  /** what the signed-in person may do in this project: e enter · r send back · a approve; all of it when the database cannot say yet */ may: string
   projectId: string | null; loading: boolean; error: string | null; flash: string | null
   contracts: Contract[]; cfg: Map<string, Cfg>; seqs: (PaySeq & { contractId: string })[]; statements: Statement[]; lines: Map<string, Line[]>; lookups: Lookups
   advanceRecovered: Map<string, number>
@@ -126,7 +127,7 @@ export const usePstStore = create<State>()((set, get) => {
   }
 
   return {
-    projectId: null, loading: false, error: null, flash: null,
+    may: 'v', projectId: null, loading: false, error: null, flash: null,
     contracts: [], cfg: new Map(), seqs: [], statements: [], lines: new Map(), advanceRecovered: new Map(), certs: new Map(),
     lookups: { groups: [], materials: [], packages: [], books: [], docContracts: [] },
 
@@ -136,6 +137,7 @@ export const usePstStore = create<State>()((set, get) => {
       if (cs.error) { set({ loading: false, error: msg(cs.error) }); return }
       const ids = ((cs.data ?? []) as Row[]).map((c) => c.id)
       const none = { data: [], error: null }
+      void supabase.rpc('pst_my', { p: projectId }).then(({ data, error }) => { if (get().projectId === projectId) set({ may: error ? 'vera' : String(data ?? '') }) })
       const [am, cf, sq, st, certs, grps, mats, pkgs, books, docs] = await Promise.all([
         ids.length ? supabase.from('fin_contract_amendments').select('contract_id, amount, voided_at').in('contract_id', ids) : none,
         supabase.from('pst_contract_cfg').select('*').eq('master_project_id', projectId),

@@ -1,21 +1,27 @@
 import type { ChangeRequest, ChangeStep } from '../types'
 
 /** What the viewer is allowed to attempt (the server re-checks every call; this only hides buttons that would be refused). */
-export interface Perms { isAdmin: boolean; roles: string[]; userId: string | null }
+/** what the table of positions gives in one project (usermgmt/023): e sends · v evaluates and runs · r decides in the steps of his roles · g stands in for any role */
+export interface Level { roles: string[]; e: boolean; v: boolean; r: boolean; g: boolean }
+/** `level`: undefined while the module follows its own roles; null when the table gives him nothing here */
+export interface Perms { isAdmin: boolean; roles: string[]; userId: string | null; level?: Level | null }
 export const SUBMIT_ROLES = ['پیمانکار', 'مشاور', 'مجری', 'مدیر پروژه', 'مدیر مهندسی', 'مدیر برنامه‌ریزی و کنترل پروژه', 'مدیر کنترل پروژه', 'مدیر امور پیمان', 'مدیر ارشد پروژه']
 export const EVALUATE_ROLES = ['مدیر مهندسی', 'مدیر برنامه‌ریزی و کنترل پروژه', 'مدیر کنترل پروژه', 'مدیر امور پیمان', 'مدیر پروژه', 'مدیر ارشد پروژه']
 export const EXCEPTION_ROLES = ['مدیرعامل', 'مدیر ارشد پروژه']
 
-export const canSubmit = (p: Perms) => p.isAdmin || p.roles.some((r) => SUBMIT_ROLES.includes(r))
-export const canEvaluate = (p: Perms) => p.isAdmin || p.roles.some((r) => EVALUATE_ROLES.includes(r))
-export const canDecideException = (p: Perms) => p.isAdmin || p.roles.some((r) => EXCEPTION_ROLES.includes(r))
+const byTable = (p: Perms) => !p.isAdmin && p.level !== undefined
+export const canSubmit = (p: Perms) => byTable(p) ? !!p.level?.e : p.isAdmin || p.roles.some((r) => SUBMIT_ROLES.includes(r))
+export const canEvaluate = (p: Perms) => byTable(p) ? !!p.level?.v : p.isAdmin || p.roles.some((r) => EVALUATE_ROLES.includes(r))
+/** may he decide in this role's place? The same rule as cm_has_role in the database */
+export const holds = (p: Perms, role: string) => p.isAdmin || (byTable(p) ? !!p.level && (p.level.g || (p.level.r && p.roles.includes(role))) : p.roles.includes(role))
+export const canDecideException = (p: Perms) => EXCEPTION_ROLES.some((r) => holds(p, r))
 
 export interface Actions { edit: boolean; submit: boolean; startEvaluation: boolean; completeEvaluation: boolean; decide: ChangeStep[]; startImplementation: boolean; recordResult: boolean; close: boolean; cancel: boolean; requestException: boolean }
 export function actionsFor(r: ChangeRequest, steps: ChangeStep[], p: Perms, hasAuthorisedException: boolean): Actions {
   const mine = r.createdBy === p.userId || r.submittedBy === p.userId
   const ev = canEvaluate(p)
   const active = steps.filter((s) => s.attempt === r.attempt && s.status === 'active')
-  const decide = active.filter((s) => (p.isAdmin || p.roles.includes(s.roleName)) && !mine && (r.status === 'awaiting_approval' || (r.status === 'implementing' && r.executedUnderException && !r.approvedAt)))
+  const decide = active.filter((s) => holds(p, s.roleName) && !mine && (r.status === 'awaiting_approval' || (r.status === 'implementing' && r.executedUnderException && !r.approvedAt)))
   return {
     edit: (r.status === 'draft' || r.status === 'returned') && (r.createdBy === p.userId || ev),
     submit: (r.status === 'draft' || r.status === 'returned') && canSubmit(p) && (r.createdBy === p.userId || ev),

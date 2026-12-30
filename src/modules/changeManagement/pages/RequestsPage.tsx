@@ -1,3 +1,4 @@
+import { holds } from '../lib/changeFlow'
 import { useMemo, useState } from 'react'
 import { Download, FileSpreadsheet, Plus, Printer, Search } from 'lucide-react'
 import { HelpButton } from '../../issues/components/Help'
@@ -37,7 +38,6 @@ export function RequestsPage({ onOpen, onNew }: PageProps) {
   const [sort, setSort] = useState<'date' | 'cost' | 'pct'>('date')
   const base = useMemo(() => all.filter((r) => scope === 'all' || r.masterProjectId === scope), [all, scope])
   const roles = useMemo(() => [...new Set(steps.filter((s) => s.status === 'active').map((s) => s.roleName))], [steps])
-  const myRoles = (r: ChangeRequest) => ctx.perms(r.masterProjectId).roles
   const list = useMemo(() => base.filter((r) => {
     if (status === 'open' ? !OPEN_STATUSES.includes(r.status) : status !== 'all' && r.status !== status) return false
     if (type && r.changeType !== type) return false
@@ -45,7 +45,7 @@ export function RequestsPage({ onOpen, onNew }: PageProps) {
     if (role && !steps.some((s) => s.requestId === r.id && s.attempt === r.attempt && s.status === 'active' && s.roleName === role)) return false
     if (from && r.createdAt.slice(0, 10) < from) return false
     if (to && r.createdAt.slice(0, 10) > to) return false
-    if (mine && !steps.some((s) => s.requestId === r.id && s.attempt === r.attempt && s.status === 'active' && (ctx.perms(r.masterProjectId).isAdmin || myRoles(r).includes(s.roleName)))) return false
+    if (mine && !steps.some((s) => s.requestId === r.id && s.attempt === r.attempt && s.status === 'active' && holds(ctx.perms(r.masterProjectId), s.roleName))) return false
     if (q.trim() && !(`${r.crNumber} ${r.title} ${r.description}`).includes(q.trim())) return false
     return true
   }).sort((a, b) => sort === 'cost' ? Math.abs(b.proposedCost) - Math.abs(a.proposedCost) : sort === 'pct' ? (b.routeSnapshot?.basis.cum_pct ?? 0) - (a.routeSnapshot?.basis.cum_pct ?? 0) : b.createdAt.localeCompare(a.createdAt)), [base, status, type, contract, role, from, to, mine, q, sort, steps, ctx])

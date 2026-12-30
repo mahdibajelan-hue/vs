@@ -10,7 +10,7 @@ import type { MrsRole } from '../lib/control/mrs'
 import { useSystemStore } from '../../../store/useSystemStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useMaterialStore } from './useMaterialStore'
-import { roleAllows } from '../lib/control/perms'
+import { levelAllows, type MtlLevel, roleAllows } from '../lib/control/perms'
 import {
   DEFAULT_MTL_SETTINGS, type AuditRow, type Baseline, type EmployerItem, type EmployerTest, type EmployerTestLine, type Inquiry, type InquiryLine, type Inspection, type ItemStage, type MtlChange, type MtlLetter, type MtlQuote, type MtlDiscrepancy, type MtlGroup, type MtlLink, type MtlNorm, type MtlPackage, type MtlPattern, type MtlRole,
   type MtlSettings, type MtlTxn, type MtlUnit, type MtlLookup, type PackageItem, type PatternWeight, type ProjectRole, type Requisition, type RequisitionLine, type RequisitionSigner, type StageDef, type VoucherOp,
@@ -59,6 +59,8 @@ interface State {
   links: MtlLink[]
   linkTargets: Map<string, LinkTarget>
   roles: ProjectRole[]
+  /** what the table of positions gives per project (usermgmt/023); null while the module follows its own roles */
+  levels: Record<string, MtlLevel> | null
   lookups: MtlLookup[]
   /** only the shared pick-lists (fronts, stations…) — for modules that need the lists but not the whole material-control data */
   fetchLookups: () => Promise<void>
@@ -79,6 +81,8 @@ interface State {
   coverage: Coverage
   can: (projectId: string, action: string) => boolean
   myRoles: (projectId: string) => MtlRole[]
+  /** may ask the store for goods */
+  canAsk: (projectId: string) => boolean
   // configuration (configurators)
   setGroupScrapAllow: (groupId: string, pct: number | null) => Promise<boolean>
   saveGroup: (g: Partial<MtlGroup> & { code: string; title: string }) => Promise<boolean>
@@ -176,7 +180,7 @@ let lookupsPromise: Promise<void> | null = null
 /** the project whose design rows were asked for last: a slower answer for another project is dropped */
 let designWanted = ''
 const reloadDesign = async () => { if (designWanted) await useMaterialControlStore.getState().loadDesign(designWanted) }
-const initial = { loaded: false, loading: false, coverage: EMPTY_COVERAGE as Coverage, groups: [], units: [], stageDefs: [], patterns: [], patternWeights: [], packages: [], items: [], stages: [], baselines: [], changes: [], txns: [], norms: [], discrepancies: [], letters: [], quotes: [], employerItems: [], employerTests: [], employerTestLines: [], inquiries: [], inquiryLines: [], inspections: [], links: [], linkTargets: new Map<string, LinkTarget>(), roles: [], lookups: [], weldSets: [], weldLines: [], requisitions: [], reqLines: [], reqSigners: [], bins: [], counts: [], countLines: [], settings: DEFAULT_MTL_SETTINGS, settingsVersion: 0, people: new Map<string, string>(), design: null }
+const initial = { loaded: false, loading: false, coverage: EMPTY_COVERAGE as Coverage, groups: [], units: [], stageDefs: [], patterns: [], patternWeights: [], packages: [], items: [], stages: [], baselines: [], changes: [], txns: [], norms: [], discrepancies: [], letters: [], quotes: [], employerItems: [], employerTests: [], employerTestLines: [], inquiries: [], inquiryLines: [], inspections: [], links: [], linkTargets: new Map<string, LinkTarget>(), roles: [], levels: null, lookups: [], weldSets: [], weldLines: [], requisitions: [], reqLines: [], reqSigners: [], bins: [], counts: [], countLines: [], settings: DEFAULT_MTL_SETTINGS, settingsVersion: 0, people: new Map<string, string>(), design: null }
 
 /** how each table reaches its project (lib/projectScope); tables not listed are shared lookups */
 const TABLES: Record<string, TableScope> = {
@@ -215,13 +219,14 @@ export const useMaterialControlStore = create<State>((set, get) => ({
     const sc = resolveScope(opts?.scope)
     set({ loading: true })
     const t = (name: string) => { const r = scopedSelect('*', TABLES[name], sc); const q = db.from(name).select(r.select as '*'); return r.key ? q.eq(r.key, sc as string) : q }
-    const [groups, units, defs, pats, pw, pkgs, items, stages, bases, chg, txns, norms, disc, links, roles, sets, profs, reqs, reqLn, reqSg, lks, wsets, wlines, lets, quos, emps, tsts, tlns, insp, inqs, inqLn, bns, cnts, cntLn] = await Promise.all([
+    const [groups, units, defs, pats, pw, pkgs, items, stages, bases, chg, txns, norms, disc, links, roles, sets, profs, reqs, reqLn, reqSg, lks, wsets, wlines, lets, quos, emps, tsts, tlns, insp, inqs, inqLn, bns, cnts, cntLn, lv] = await Promise.all([
       t('mtl_groups').order('sort'), t('mtl_units'), t('mtl_stage_defs').order('sort'), t('mtl_patterns'), t('mtl_pattern_weights'), t('mtl_packages'), t('mtl_package_items').order('created_at').order('id'), t('mtl_item_stages'), t('mtl_baselines').order('version'),
       t('mtl_changes').order('requested_at', { ascending: false }), t('mtl_txns').order('txn_date', { ascending: false }), t('mtl_norms'), t('mtl_discrepancies'), t('mtl_links'), t('mtl_project_roles'),
       t('mtl_settings_versions').order('version'), db.from('profiles').select('id, full_name'),
       t('mtl_requisitions').order('created_at', { ascending: false }), t('mtl_requisition_lines'), t('mtl_requisition_signers').order('sort'), t('mtl_lookups').order('sort'), t('mtl_weld_sets').order('created_at'), t('mtl_weld_lines'), t('mtl_letters').order('created_at', { ascending: false }), t('mtl_quotes').order('submitted_at', { ascending: false }),
       t('mtl_employer_items').order('created_at'), t('mtl_employer_tests').order('created_at', { ascending: false }), t('mtl_employer_test_lines'), t('mtl_inspections').order('requested_at', { ascending: false }), t('mtl_inquiries').order('created_at', { ascending: false }), t('mtl_inquiry_lines'),
       t('mtl_bins'), t('mtl_counts').order('created_at', { ascending: false }), t('mtl_count_lines').order('id'),
+      supabase.rpc('mtl_my_levels'),
     ])
     // an un-migrated database leaves these empty rather than breaking the module
     const ok = <T,>(r: { data: T[] | null; error: unknown }): T[] => (r.error ? [] : r.data ?? [])
@@ -268,6 +273,7 @@ export const useMaterialControlStore = create<State>((set, get) => ({
       counts: ok<Row>(cnts).map((r): StoreCount => ({ id: r.id, masterProjectId: r.master_project_id, number: r.number, party: r.party, store: r.store, scope: r.scope, status: r.status, note: r.note ?? '', returnNote: r.return_note ?? '', keeperId: r.keeper_id, keeperName: r.keeper_name ?? '', keeperAt: r.keeper_at, keeperImage: r.keeper_image, reviewId: r.review_id, reviewName: r.review_name ?? '', reviewAt: r.review_at, reviewImage: r.review_image, createdBy: r.created_by, createdAt: r.created_at, closedAt: r.closed_at })),
       countLines: ok<Row>(cntLn).map((r): CountLine => ({ id: r.id, countId: r.count_id, materialId: r.material_id, bookQty: r.book_qty == null ? null : n(r.book_qty), firstQty: r.first_qty == null ? null : n(r.first_qty), countedQty: r.counted_qty == null ? null : n(r.counted_qty), tries: n(r.tries), reason: r.reason ?? '' })),
       reqSigners: ok<Row>(reqSg).map((r): RequisitionSigner => ({ id: r.id, requisitionId: r.requisition_id, role: r.role, sort: r.sort, userId: r.user_id, decision: r.decision, signedAt: r.signed_at, note: r.note ?? '', signatureImage: r.signature_image })),
+      levels: (lv.data as { rule?: boolean; projects?: Record<string, MtlLevel> } | null)?.rule ? (lv.data as { projects?: Record<string, MtlLevel> }).projects ?? {} : null,
       settings, settingsVersion: inForce?.version ?? 0,
       people: new Map([...(sc ? get().people : []), ...ok<Row>(profs).map((p) => [p.id as string, (p.full_name as string) || 'کاربر'] as [string, string])]),
       linkTargets: new Map([...(sc ? get().linkTargets : []), ...targets]),
@@ -277,13 +283,16 @@ export const useMaterialControlStore = create<State>((set, get) => ({
   },
 
   myRoles: (projectId) => {
-    const uid = useAuthStore.getState().profile?.id
+    const uid = useAuthStore.getState().profile?.id, lv = get().levels, admin = !!useAuthStore.getState().profile?.isAdmin
+    if (lv && !admin) { const x = lv[projectId]; return x ? [...new Set([...x.roles, ...(x.l.includes('g') ? ['manager' as const] : [])])] : [] }
     return get().roles.filter((r) => r.projectId === projectId && r.userId === uid && r.active).map((r) => r.role)
   },
   can: (projectId, action) => {
     if (useAuthStore.getState().profile?.isAdmin) return true
+    const lv = get().levels; if (lv) return levelAllows(lv[projectId]?.l ?? '', action)
     return roleAllows(get().myRoles(projectId), action, get().settings)
   },
+  canAsk: (projectId) => { const lv = get().levels; return !!useAuthStore.getState().profile?.isAdmin || (lv ? /[erg]/.test(lv[projectId]?.l ?? '') : get().myRoles(projectId).length > 0) },
 
   setGroupScrapAllow: async (groupId, pct) => {
     const { error } = await supabase.from('mtl_groups').update({ scrap_allow_pct: pct }).eq('id', groupId)

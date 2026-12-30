@@ -22,7 +22,8 @@ export function StatementPage({ id, onBack, onPay }: { id: string; onBack: () =>
   const lines: Line[] = st.lines.get(s.id) ?? []
   const color = PART_META[s.part].color
   const t: Totals = { cumSys: s.cumSys, cumAmount: s.cumAmount, prevAmount: s.prevAmount, thisAmount: s.thisAmount, cap: s.cap, capLeft: s.cap == null ? null : s.cap - s.cumAmount, overCap: s.cap == null ? 0 : Math.max(0, s.cumAmount - s.cap), deductions: s.deductions, payable: s.payable }
-  const editable = s.status === 'draft' || s.status === 'submitted'
+  const can = (x: 'e' | 'r' | 'a') => st.may.includes(x)
+  const editable = (s.status === 'draft' && can('e')) || (s.status === 'submitted' && can('a'))
   const idx = s.status === 'rejected' ? 1 : FLOW.findIndex((f) => f.key === s.status)
   const act = async (k: string, f: () => Promise<unknown>) => { setBusy(k); await f(); setBusy(null) }
   const regen = () => act('regen', async () => { const p = await st.preview(s.contractId, s.part, periodOf(s.periodKey)); if (!p) return; setWarn(p.built.warnings); const kept = new Map(lines.filter((l) => l.edited).map((l) => [`${l.sourceKind}:${l.sourceId}`, l])); p.lines = p.lines.map((l) => { const k = kept.get(`${l.sourceKind}:${l.sourceId}`); return k ? { ...l, cumAmount: k.cumAmount, edited: true, note: k.note } : l }); await st.save(p, s) })
@@ -45,17 +46,18 @@ export function StatementPage({ id, onBack, onPay }: { id: string; onBack: () =>
         {s.status === 'rejected' && <p className="ps-hint is-warn">برگشت داده شد: {s.rejectReason} — داده‌ها را اصلاح کنید و «بازسازی از داده‌های تازه» بزنید یا به پیش‌نویس برگردانید.</p>}
         {s.status === 'posted' && (() => { const fc = s.finCertificateId ? st.certs.get(s.finCertificateId) : undefined; return <p className="ps-hint"><Landmark size={13} aria-hidden /> تأیید نهایی در {jd(s.postedAt)} — در دفتر صورت‌وضعیت‌ها با شمارهٔ {s.part}-{String(s.no).padStart(2, '0')} ({s.periodKey}) ثبت شد{fc ? <> · {PAY_FA[fc.status] ?? fc.status}: پرداخت‌شده {short(fc.paid)} از خالص {short(fc.payable)} ریال</> : null}. {onPay && <button type="button" className="ps-link" onClick={onPay}>ثبت پرداخت ←</button>}</p> })()}
         <div className="pst-bar-actions">
-          {(s.status === 'draft' || s.status === 'rejected') && <button type="button" className="ps-btn" disabled={!!busy} onClick={() => void regen()} title="مبالغ سیستمی دوباره از ماژول منبع خوانده می‌شود؛ اصلاحات دستی ردیف‌ها حفظ می‌شود">{busy === 'regen' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} بازسازی از داده‌های تازه</button>}
-          {s.status === 'draft' && <button type="button" className="ps-btn is-primary" disabled={!!busy || !lines.length} onClick={() => void act('submit', () => st.setStatus(s, 'submitted'))}><Send size={14} /> ارسال برای بررسی</button>}
+          {can('e') && (s.status === 'draft' || s.status === 'rejected') && <button type="button" className="ps-btn" disabled={!!busy} onClick={() => void regen()} title="مبالغ سیستمی دوباره از ماژول منبع خوانده می‌شود؛ اصلاحات دستی ردیف‌ها حفظ می‌شود">{busy === 'regen' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} بازسازی از داده‌های تازه</button>}
+          {can('e') && s.status === 'draft' && <button type="button" className="ps-btn is-primary" disabled={!!busy || !lines.length} onClick={() => void act('submit', () => st.setStatus(s, 'submitted'))}><Send size={14} /> ارسال برای بررسی</button>}
           {s.status === 'submitted' && <>
-            <button type="button" className="ps-btn is-ok" disabled={!!busy} onClick={() => { if (!window.confirm(t.overCap > 0 ? 'مبلغ تجمعی از سقف بیشتر است. با این وجود تأیید نهایی شود؟ پس از تأیید، صورت‌وضعیت قفل و در دفتر صورت‌وضعیت‌ها برای پرداخت ثبت می‌شود.' : 'تأیید نهایی شود؟ پس از تأیید، صورت‌وضعیت قفل و در دفتر صورت‌وضعیت‌ها برای پرداخت ثبت می‌شود.')) return; void act('approve', () => st.setStatus(s, 'approved')) }}><CheckCircle2 size={14} /> تأیید نهایی</button>
-            <button type="button" className="ps-btn is-bad" disabled={!!busy} onClick={reject}><Undo2 size={14} /> برگشت برای اصلاح</button>
+            {can('a') && <button type="button" className="ps-btn is-ok" disabled={!!busy} onClick={() => { if (!window.confirm(t.overCap > 0 ? 'مبلغ تجمعی از سقف بیشتر است. با این وجود تأیید نهایی شود؟ پس از تأیید، صورت‌وضعیت قفل و در دفتر صورت‌وضعیت‌ها برای پرداخت ثبت می‌شود.' : 'تأیید نهایی شود؟ پس از تأیید، صورت‌وضعیت قفل و در دفتر صورت‌وضعیت‌ها برای پرداخت ثبت می‌شود.')) return; void act('approve', () => st.setStatus(s, 'approved')) }}><CheckCircle2 size={14} /> تأیید نهایی</button>}
+            {can('r') && <button type="button" className="ps-btn is-bad" disabled={!!busy} onClick={reject}><Undo2 size={14} /> برگشت برای اصلاح</button>}
+            {!can('r') && <span className="ps-hint">در انتظار بررسی و تأیید</span>}
           </>}
-          {s.status === 'approved' && <button type="button" className="ps-btn is-primary" disabled={!!busy} onClick={() => { if (window.confirm('تأیید نهایی ثبت شود؟')) void act('post', () => st.post(s)) }}>{busy === 'post' ? <Loader2 size={14} className="animate-spin" /> : <Landmark size={14} />} ثبت تأیید نهایی</button>}
+          {can('a') && s.status === 'approved' && <button type="button" className="ps-btn is-primary" disabled={!!busy} onClick={() => { if (window.confirm('تأیید نهایی ثبت شود؟')) void act('post', () => st.post(s)) }}>{busy === 'post' ? <Loader2 size={14} className="animate-spin" /> : <Landmark size={14} />} ثبت تأیید نهایی</button>}
           <span className="sp" />
           {s.status === 'posted' && <SealedButton table="pst_statements" id={s.id} when={s.status} className="ps-btn is-primary" />}
           <button type="button" className="ps-btn" onClick={() => c && printStatement(s, c, lines, cfg, usePstStore.getState().projectId)}><Printer size={14} /> چاپ</button>
-          {(s.status === 'draft' || s.status === 'rejected' || s.status === 'submitted') && <button type="button" className="ps-btn is-ghost" disabled={!!busy} onClick={() => { if (window.confirm('این صورت‌وضعیت باطل شود؟ ماه و شمارهٔ آن آزاد می‌شود و سابقه‌اش می‌ماند.')) void act('void', async () => { if (await st.voidStmt(s)) onBack() }) }}><Ban size={14} /> باطل کردن</button>}
+          {can('e') && (s.status === 'draft' || s.status === 'rejected' || s.status === 'submitted') && <button type="button" className="ps-btn is-ghost" disabled={!!busy} onClick={() => { if (window.confirm('این صورت‌وضعیت باطل شود؟ ماه و شمارهٔ آن آزاد می‌شود و سابقه‌اش می‌ماند.')) void act('void', async () => { if (await st.voidStmt(s)) onBack() }) }}><Ban size={14} /> باطل کردن</button>}
         </div>
       </section>
 

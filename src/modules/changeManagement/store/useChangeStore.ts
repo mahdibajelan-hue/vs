@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { Level } from '../lib/changeFlow'
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
 import type { AuthorityLimit, ChangeException, ChangeHistory, ChangeLink, ChangeRequest, ChangeStep, Route, RouteStep, Rule, RuleAudit, RuleSet, ValidationIssue } from '../types'
@@ -30,7 +31,7 @@ export interface RuleBundle { sets: RuleSet[]; routes: Route[]; steps: RouteStep
 interface State {
   loaded: boolean; loading: boolean; error: string | null
   projects: ProjectInfo[]; contracts: ContractInfo[]; orgs: Map<string, string>; programs: Map<string, string>; people: Person[]
-  requests: ChangeRequest[]; steps: ChangeStep[]; links: ChangeLink[]; myRoles: Record<string, string[]>
+  requests: ChangeRequest[]; steps: ChangeStep[]; links: ChangeLink[]; myRoles: Record<string, string[]>; /** null while the module follows its own roles */ levels: Record<string, Level> | null; canRules: boolean
   activeRules: EngineRuleSet | null; scopeProjectId: string
   setScope: (id: string) => void
   fetchAll: () => Promise<void>
@@ -50,24 +51,25 @@ interface State {
   validateSet: (id: string) => Promise<ValidationIssue[]>
 }
 
+const levelsOf = (d: unknown) => { const x = d as { rule?: boolean; rules?: boolean; projects?: Record<string, Level> } | null; return { levels: x?.rule ? x.projects ?? {} : null, canRules: !!x?.rules } }
 export const useChangeStore = create<State>()((set, get) => ({
-  loaded: false, loading: false, error: null, projects: [], contracts: [], orgs: new Map(), programs: new Map(), people: [], requests: [], steps: [], links: [], myRoles: {}, activeRules: null, scopeProjectId: 'all',
+  loaded: false, loading: false, error: null, projects: [], contracts: [], orgs: new Map(), programs: new Map(), people: [], requests: [], steps: [], links: [], myRoles: {}, levels: null, canRules: false, activeRules: null, scopeProjectId: 'all',
   setScope: (id) => set({ scopeProjectId: id }),
 
   fetchAll: async () => {
     set({ loading: true, error: null })
     try {
-      const [projects, contracts, orgs, programs, reqs, steps, links, roles, people] = await Promise.all([
+      const [projects, contracts, orgs, programs, reqs, steps, links, roles, people, lv] = await Promise.all([
         fetchAll('master_projects', (q) => q.order('official_name')), fetchAll('fin_contracts'), fetchAll('organizations'), fetchAll('programs'),
         fetchAll('chg_change_requests', (q) => q.order('created_at', { ascending: false })), fetchAll('cm_request_steps', (q) => q.order('seq')), fetchAll('cm_links'),
         supabase.from('rasta_project_role_assignments').select('project_id, rasta_project_roles(name)').eq('user_id', me() ?? '00000000-0000-0000-0000-000000000000'),
-        supabase.rpc('im_people', { p_project: null }),
+        supabase.rpc('im_people', { p_project: null }), supabase.rpc('cm_my_levels'),
       ])
       const myRoles: Record<string, string[]> = {}
       for (const r of (roles.data ?? []) as any[]) { const n = r.rasta_project_roles?.name; if (n) myRoles[r.project_id] = [...(myRoles[r.project_id] ?? []), n] }
       set({
         projects: projects.map(projectFromRow), contracts: contracts.map(contractFromRow), orgs: new Map(orgs.map((o: any) => [o.id, o.short_name || o.name])), programs: new Map(programs.map((p: any) => [p.id, p.name])),
-        requests: reqs.map(requestFromRow), steps: steps.map(stepFromRow), links: links.map(linkFromRow), myRoles,
+        requests: reqs.map(requestFromRow), steps: steps.map(stepFromRow), links: links.map(linkFromRow), myRoles, ...levelsOf(lv.data),
         people: ((people.data ?? []) as any[]).map((p) => ({ userId: p.id, name: p.full_name || p.email, position: p.position_title ?? '', organization: p.organization ?? '' })), loaded: true, loading: false,
       })
       await get().fetchActiveRules()

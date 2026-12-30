@@ -4,10 +4,10 @@ import { supabase } from '../../../lib/supabaseClient'
 
 /** Which modules already follow the table of positions, project by project (usermgmt/018), and who gains or loses by turning one on. */
 /** the modules that can follow the table; those of one group share their roles and are switched together */
-export const RULE_GROUPS: string[][] = [['risk'], ['issues'], ['execution', 'scheduling', 'engineering', 'basicdesign']]
+export const RULE_GROUPS: string[][] = [['risk'], ['issues'], ['execution', 'scheduling', 'engineering', 'basicdesign'], ['statements'], ['change'], ['material']]
 export const RULE_MODULES = RULE_GROUPS.flat()
 /** measured position by position on the test database: here some cells of the table do not yet hold, and there is no switch for it yet */
-export const NOT_YET = new Set(['change', 'landacq', 'statements', 'stagegate', 'stakeholders', 'material', 'pipepulse', 'pipelinedigitaltwin', 'pssr', 'testing', 'stationpiping', 'missions', 'reporting', 'competency', 'estimator'])
+export const NOT_YET = new Set(['landacq', 'stagegate', 'stakeholders', 'pipepulse', 'pipelinedigitaltwin', 'pssr', 'testing', 'stationpiping', 'missions', 'reporting', 'competency', 'estimator'])
 export const groupOf = (module: string) => RULE_GROUPS.find((g) => g.includes(module)) ?? [module]
 interface Rules { on: Record<string, boolean>; loaded: boolean; load: () => Promise<void> }
 export const useModuleRules = create<Rules>()((set) => ({
