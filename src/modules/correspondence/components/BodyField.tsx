@@ -126,7 +126,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
         <p>مکان‌نما را هر جای متن بگذارید و «تایپ صوتی» را بزنید؛ گفته‌ها همان‌جا نوشته می‌شود. برای نشانه‌ها بگویید: «ویرگول»، «نقطه» (در پایان جمله)، «نقطه سر خط»، «پاراگراف جدید»، «علامت سؤال»، «پرانتز باز»، «پرانتز بسته».</p>
         <p>{svc.voice ? 'صدا در هر مکث به مدل هوش مصنوعیِ وصل به سرور فرستاده و نوشته می‌شود؛ خود صدا نگه داشته نمی‌شود.' : 'صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.'}{check && svc.editor && ' «نوشتن نامه»، «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ سمت و سازمان گیرنده هم فرستاده می‌شود؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
       </div>}
-      {listening && <VoiceSwap speech={mic} className="im-btn im-btn-sm cor-again" />}
+      {!secret && mic.supported && <span className="im-helper"><VoiceSwap speech={mic} className="im-btn im-btn-sm cor-again" /></span>}
       {secret ? <span className="im-helper">نامه محرمانه است: صدا و متن آن بیرون فرستاده نمی‌شود.</span> : !mic.supported && <span className="im-helper">{mic.unsupportedReason}</span>}
       {mic.error && <span className="im-err" role="alert">{mic.error}{mic.again && <button type="button" className="im-btn im-btn-sm cor-again" onClick={mic.again}>دوباره بنویس</button>}</span>}
       {children && <span className="im-helper">{children}</span>}

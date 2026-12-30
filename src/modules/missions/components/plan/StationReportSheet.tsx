@@ -72,12 +72,13 @@ export function StationReportSheet({ missionId, item, editable, onClose, onSaved
   const after = useAfterVoice(speech, () => { void save() })
   const toggleMic = (key: string) => { if (speech.listening && speech.box === key) { speech.stop(); return } setInterim(''); speech.start(key) }
   const live = (key: string) => speech.box === key && (speech.listening || speech.state === 'transcribing')
-  const micBtn = (k: string, label: string) => (
-    <button key={k} type="button" className={`ms-btn ms-btn-icon ms-st-mic${live(k) ? ' ms-mic-live' : ''}`} disabled={!editable || !speech.supported} onClick={() => toggleMic(k)}
+  const micBtn = (k: string, label: string) => (<>
+    <button type="button" className={`ms-btn ms-btn-icon ms-st-mic${live(k) ? ' ms-mic-live' : ''}`} disabled={!editable || !speech.supported} onClick={() => toggleMic(k)}
       aria-label={live(k) ? `توقف ضبط «${label}»` : `گفتن «${label}»`} title={speech.supported ? 'گفتن با صدا' : speech.unsupportedReason}>
       {live(k) && speech.state === 'transcribing' ? <Loader2 size={15} className="animate-spin" aria-hidden /> : live(k) ? <Square size={13} aria-hidden /> : <Mic size={15} aria-hidden />}
     </button>
-  )
+    {editable && speech.box === k && <small className="ms-st-voice"><VoiceNote speech={speech} /></small>}
+  </>)
   const shown = (key: string, v: string) => (live(key) && interim ? `${v}${v ? ' ' : ''}${interim}` : v)
 
   // ------------------------------------------------------------------ photos
@@ -253,7 +254,6 @@ export function StationReportSheet({ missionId, item, editable, onClose, onSaved
         </section>
 
         {item.note && <p className="ms-cal-note">{faNum(item.note)}</p>}
-        {editable && (speech.busy || speech.error) && <p className="ms-muted text-[11.5px] leading-6"><VoiceNote speech={speech} /></p>}
         {error && <p role="alert" className="text-[12px]" style={{ color: 'var(--ms-bad)' }}>{error}</p>}
 
         {editable && (

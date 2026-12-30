@@ -1130,8 +1130,9 @@ button.ms-card-flat { transition: transform 160ms var(--ms-ease-out), border-col
   border: 1.5px solid var(--ms-line); background: var(--ms-panel); color: var(--ms-ink-2); transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease-out; }
 .ms-st-result:active { transform: scale(0.97); }
 .ms-st-result.is-on { border-color: var(--tone); color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, var(--ms-panel)); }
-.ms-st-row { display: flex; align-items: flex-start; gap: 6px; }
-.ms-st-input { flex: 1; min-width: 0; }
+.ms-st-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.ms-st-voice { flex: 1 0 100%; color: var(--ms-ink-2); font-size: 11.5px; line-height: 2; }
+.ms-st-input { flex: 1 1 0; min-width: 0; }
 .ms-st-mic { flex: none; width: 40px; height: 40px; }
 .ms-st-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--ms-line); background: var(--ms-panel); }
 .ms-st-check.is-issue { border-color: color-mix(in srgb, var(--ms-bad) 45%, var(--ms-line)); }

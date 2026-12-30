@@ -40,7 +40,7 @@ export interface VoiceInput {
   again: (() => void) | null
   /** the box that is (or was last) spoken into */
   box: string
-  /** who writes the words down now */
+  /** who writes the words down now, or will when the microphone is pressed */
   engine: Engine
   /** goes on with the other one, in the same box, and keeps it for this device; null where there is only one */
   swap: (() => void) | null
@@ -66,7 +66,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
   const mediaRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: number; close: () => void } | null>(null)
   const nativeBroken = useRef(false), cloudBroken = useRef(false), failed = useRef<{ blob: Blob; to: string }[]>([]), opt = useRef(options), native0 = useRef<(to: string) => void>(() => undefined)
   opt.current = options
-  const [engine, setEngine] = useState<Engine>('browser'), goOn = useRef<string | null>(null)
+  const [engine, setEngine] = useState<Engine | null>(null), goOn = useRef<string | null>(null)
   const [pending, setPending] = useState(0), [kept, setKept] = useState(0), [box, setBox] = useState('')
   const put = useRef(ordered(3)), owed = useRef(0), alive = useRef(true)
   /** the box that is spoken into now */
@@ -134,7 +134,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
 
   const startCloud = useCallback(async (to: string) => {
     const mine = ++press.current
-    toRef.current = to; setError(''); setEngine('server')
+    toRef.current = to; setBox(to); setError(''); setEngine('server')
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
@@ -238,13 +238,15 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
   }, [stopMedia])
 
   const both = nativeCtor() !== null && cloudAvailable && canRecord()
+  const own = nativeCtor() !== null && !nativeBroken.current, ahead: Engine = own && (!cloud || firstEngine(navigator.userAgent) === 'browser') ? 'browser' : 'server'
+  const current: Engine = state === 'idle' ? ahead : engine ?? ahead
   const swap = useCallback(() => {
-    const on = state === 'listening', to = toRef.current, next: Engine = engine === 'browser' ? 'server' : 'browser'
+    const on = state === 'listening', to = toRef.current, next: Engine = current === 'browser' ? 'server' : 'browser'
     chooseEngine(next); setError('')
     if (next === 'browser') nativeBroken.current = false; else cloudBroken.current = false
     stop(); if (on) goOn.current = to
     setEngine(next)
-  }, [state, engine, stop])
+  }, [state, current, stop])
   // the other one begins when the words of the first are all written, so nothing gets out of order
   useEffect(() => { if (goOn.current === null || state !== 'idle' || pending) return; const to = goOn.current; goOn.current = null; start(to) }, [state, pending, start])
 
@@ -260,5 +262,5 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
     [],
   )
 
-  return { supported, unsupportedReason, state, listening: state === 'listening', error, start, stop, pending, box, engine, swap: both ? swap : null, again: kept > 0 && state === 'idle' && pending === 0 ? again : null, busy: state !== 'idle' || pending > 0 }
+  return { supported, unsupportedReason, state, listening: state === 'listening', error, start, stop, pending, box, engine: current, swap: both ? swap : null, again: kept > 0 && state === 'idle' && pending === 0 ? again : null, busy: state !== 'idle' || pending > 0 }
 }
