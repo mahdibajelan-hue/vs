@@ -32,7 +32,7 @@ export function AiVoiceSpeed() {
       <button type="button" className="ai-try" disabled={busy} onClick={() => void run()}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Gauge size={15} aria-hidden />} {busy ? 'در حال سنجش…' : 'سنجش سرعت تایپ صوتی'}</button>
       {goes && goes.length > 0 && <>
         <p>شش ثانیه گفتار نمونه: {goes.filter((g) => !g.err).map((g, i) => <span key={i}>{i > 0 && '، '}<b>{sec(g.all)}</b> ثانیه{g.model !== null && ` (مدل ${sec(g.model)})`}</span>)}{!busy && word && ` — ${word}`}</p>
-        {goes[0].text && <p>متن نوشته‌شده: «{goes[0].text}»</p>}
+        {goes[0].text && <p>متن نوشته‌شده: «{goes[0].text}» <small>(صدای نمونه ماشینی است و فقط سرعت را نشان می‌دهد؛ دقت را با صدای خودتان بسنجید.)</small></p>}
         {!busy && all !== undefined && model > 2500 && <code className="ai-cmd" dir="ltr">bash /opt/farin-src/deploy/server/ai-setup.sh voice-test</code>}
         {bad && <p role="alert">{bad.err}</p>}
       </>}

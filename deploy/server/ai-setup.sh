@@ -28,7 +28,7 @@ speech_slot() { s=VOICE; [ -n "$(value AI_VOICE_BASE_URL)" ] || s=LIGHT; base=$(
   [ -n "$base" ] || die "No model is connected yet. Start with: bash $0 light"; [ -f "$SAMPLE" ] || die "The sample recording is missing: $SAMPLE"; work=$(mktemp -d); trap 'rm -rf "$work"' EXIT; }
 # one try: prints the HTTP code and the seconds; the answer is left in $work/out
 speak() { local m=$1 low=${1,,} extra=
-  if [[ "$low" =~ whisper|transcribe ]]; then curl -s -m 40 -o "$work/out" -w '%{http_code} %{time_total}' -F "file=@$SAMPLE;type=audio/mpeg" -F "model=$m" -F language=fa -F response_format=json -K - <<C || true
+  if [[ "$low" =~ whisper|transcribe ]]; then curl -s -m 40 -o "$work/out" -w '%{http_code} %{time_total}' -F "file=@$SAMPLE;type=audio/mpeg" -F "model=$m" -F language=fa -F 'prompt=گفتار فارسی است و با خط فارسی نوشته می‌شود؛ عددها با رقم.' -F response_format=json -K - <<C || true
 url = "$base/audio/transcriptions"
 header = "Authorization: $auth $key"
 C

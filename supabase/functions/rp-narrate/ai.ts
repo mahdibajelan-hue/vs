@@ -38,8 +38,8 @@ export const quiet = (model: string, think?: boolean): Record<string, unknown> =
 type Used = (model: string, tin: number, tout: number) => Promise<void>
 /** the tokens of an answer; what a model thought is output as well */
 export function tokens(d: unknown): [number, number] {
-  const u = (d as { usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } })?.usage, i = Number(u?.prompt_tokens) || 0
-  return [i, Math.max(Number(u?.completion_tokens) || 0, (Number(u?.total_tokens) || 0) - i)]
+  const u = (d as { usage?: { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number; total_tokens?: number } })?.usage, i = Number(u?.prompt_tokens ?? u?.input_tokens) || 0
+  return [i, Math.max(Number(u?.completion_tokens ?? u?.output_tokens) || 0, (Number(u?.total_tokens) || 0) - i)]
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** the first answer of several tries. The next one starts when the last has failed, or has said nothing for `gap` ms: a service that is quick as a rule now
@@ -130,17 +130,29 @@ export const ears = (env: Env): Slot | null => slot(env, 'voice') ?? (() => { co
 let usual = 1400
 export async function hear(s: Slot, prompt: string, audio: string, mime: string, lang: string, used?: Used, /** who is asked beside it when it is late */ other: Slot = s): Promise<string> {
   const began = Date.now()
-  const text = await first([s, other, s].map((x) => (signal: AbortSignal) => once(x, prompt, audio, mime, lang, signal, used)), Math.min(12_000, Math.max(2500, usual * 2.5)))
+  const text = await first([s, other, s].map((x) => (signal: AbortSignal) => once(x, prompt, audio, mime, lang, signal, used, other !== s)), Math.min(12_000, Math.max(2500, usual * 2.5)))
   usual = usual * 0.7 + (Date.now() - began) * 0.3
   return text
 }
-async function once(s: Slot, prompt: string, audio: string, mime: string, lang: string, stop: AbortSignal, used?: Used): Promise<string> {
+/** what a speech model is told: these take no orders, only words in the manner of the answer. Without them Persian came back in Latin letters. */
+const MANNER = 'گفتار فارسی است و با خط فارسی نوشته می‌شود؛ عددها با رقم.'
+/** Persian speech written down in Latin letters; a few English terms in a Persian sentence, or alone, are not */
+export const foreign = (text: string) => !/[\u0600-\u06FF]/.test(text) && (text.match(/[A-Za-zÀ-ɏ]{2,}/g) ?? []).length >= 4
+async function once(s: Slot, prompt: string, audio: string, mime: string, lang: string, stop: AbortSignal, used?: Used, /** another model can be asked instead */ picky = false): Promise<string> {
   const mp3 = /mp3|mpeg/.test(mime)
   if (/whisper|transcribe/i.test(s.model)) {
-    const form = new FormData(); form.append('file', new Blob([Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))], { type: mime }), mp3 ? 'voice.mp3' : 'voice.wav'); form.append('model', s.model); form.append('language', lang); form.append('response_format', 'json')
-    const { 'Content-Type': _, ...h } = headers(s), res = await fetch(`${s.base}/audio/transcriptions`, { method: 'POST', signal: AbortSignal.any([stop, AbortSignal.timeout(40_000)]), headers: h, body: form })
-    if (!res.ok) { await res.body?.cancel(); throw new Error(`provider ${res.status}`) }
-    return String((await res.json())?.text ?? '').trim()
+    const about = (/<context>([\s\S]*)<\/context>/.exec(prompt)?.[1] ?? '').trim().slice(-600)
+    for (let told = lang === 'fa'; ; told = false) {
+      const form = new FormData(); form.append('file', new Blob([Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))], { type: mime }), mp3 ? 'voice.mp3' : 'voice.wav'); form.append('model', s.model); form.append('language', lang); form.append('response_format', 'json')
+      if (told) form.append('prompt', `${MANNER}${about ? `\n${about}` : ''}`)
+      const { 'Content-Type': _, ...h } = headers(s), res = await fetch(`${s.base}/audio/transcriptions`, { method: 'POST', signal: AbortSignal.any([stop, AbortSignal.timeout(40_000)]), headers: h, body: form })
+      if (!res.ok) { await res.body?.cancel(); if (told && (res.status === 400 || res.status === 422)) continue; throw new Error(`provider ${res.status}`) }
+      const d = await res.json(), text = String(d?.text ?? '').replace(MANNER, '').trim(); await used?.(s.model, ...tokens(d))
+      // where nothing is said these models repeat what they were told
+      if (about && text === about) return ''
+      if (picky && lang === 'fa' && foreign(text)) throw new Error('wrong script')
+      return text
+    }
   }
   return await talk(s, [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'input_audio', input_audio: { data: audio, format: mp3 ? 'mp3' : 'wav' } }] }], { json: false, temperature: 0, ms: 40_000, signal: stop }, used).catch((e) => { if (e instanceof Error && e.message === 'empty_answer') return ''; throw e })
 }

@@ -22,7 +22,7 @@ assert.ok(!safeText('bad key secret-abc and AIzaSyA1234567890123456789012345678'
 assert.deepEqual(readUsage('https://g/v1beta/models/gemini-x:generateContent', '{}', { usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, thoughtsTokenCount: 3 } }), { model: 'gemini-x', tin: 5, tout: 5 })
 assert.deepEqual(readUsage('https://a/v1/chat/completions', '{"model":"m"}', { usage: { prompt_tokens: 7, completion_tokens: 1 } }), { model: 'm', tin: 7, tout: 1 })
 // models of their own: light work to the cheap one, hard work to the strong one with the cheap one behind it; the admin's choice wins
-import { first, hear, loose, order, slot, talk } from '../../../supabase/functions/cor-ai/ai.ts'
+import { first, foreign, hear, loose, order, slot, talk } from '../../../supabase/functions/cor-ai/ai.ts'
 const L = { AI_LIGHT_BASE_URL: 'https://a.ir/g/L/x/v1/', AI_LIGHT_API_KEY: 'l', AI_LIGHT_MODEL: 'flash-lite', AI_LIGHT_AUTH: 'apikey' }, S = { AI_STRONG_BASE_URL: 'https://a.ir/g/S/y/v1/chat/completions', AI_STRONG_API_KEY: 's', AI_STRONG_MODEL: 'flash' }
 const ids = (o, need, use = 'auto') => order((n) => o[n], need, use).map((x) => x.id).join()
 assert.deepEqual([ids({ ...L, ...S }, 'light'), ids({ ...L, ...S }, 'strong'), ids(L, 'strong'), ids(S, 'light'), ids({ ...L, ...S }, 'strong', 'light'), ids({ ...L, ...S }, 'light', 'strong'), ids(L, 'light', 'off'), ids({}, 'light')], ['light', 'strong,light', 'light', 'strong', 'light', 'strong,light', '', ''])
@@ -39,6 +39,15 @@ answers = [[400, ''], [200, '<think>a {b}</think>```json\n{"x":1}\n```']]; asser
 answers = [[429, ''], [200, 'x']]; assert.equal(await talk(l, [], o), 'x'); answers = [[402, '']]; await assert.rejects(talk(l, [], o), /402/)
 const s2 = { ...l, model: 'Gemini-3.8-Flash' }; answers = [[400, ''], [200, '{}']]; await talk(s2, [], o); assert.ok(seen.at(-2)[1].body.includes('reasoning_effort') && !seen.at(-1)[1].body.includes('reasoning_effort') && seen.at(-1)[1].body.includes('response_format'))
 answers = [[200, 'سلام']]; assert.equal(await hear(l, 'p', 'AAAA', 'audio/wav', 'fa'), 'سلام'); assert.ok(seen.at(-1)[1].body.includes('"format":"wav"')); globalThis.fetch = real
+{ // a model made for speech: told to write Persian, its words in Latin letters are not taken when another model hears, and what it used is counted
+  const sent = [], spent = [], g = { base: 'https://a/v1', key: 'k', auth: 'Bearer', model: 'GPT-4o-Transcribe', id: 'voice' }; let say = [{ text: 'امروز بازدید شد', usage: { input_tokens: 60, output_tokens: 9, total_tokens: 69 } }], codes = []
+  globalThis.fetch = async (u, o) => { sent.push([u, o.body]); const c = codes.shift() ?? 200; return new Response(JSON.stringify(u.includes('/audio/') ? say[0] : { choices: [{ message: { content: 'از جمنای' } }] }), { status: c }) }
+  const used = async (...x) => { spent.push(x) }
+  assert.equal(await hear(g, 'x<context>نام‌ها: اکبرآباد</context>', 'AAAA', 'audio/mp3', 'fa', used), 'امروز بازدید شد'); assert.deepEqual(spent, [['GPT-4o-Transcribe', 60, 9]]); assert.match(sent[0][1].get('prompt'), /خط فارسی[\s\S]*اکبرآباد/); assert.equal(sent[0][1].get('language'), 'fa')
+  codes = [400]; assert.equal(await hear(g, 'x', 'AAAA', 'audio/mp3', 'fa'), 'امروز بازدید شد'); assert.equal(sent.at(-1)[1].get('prompt'), null)
+  say = [{ text: 'Emrhu na zistorta gwia fes ar gosbid' }]; assert.equal(await hear(g, 'x', 'AAAA', 'audio/mp3', 'fa', undefined, l), 'از جمنای'); assert.match(await hear(g, 'x', 'AAAA', 'audio/mp3', 'fa'), /^Emrhu/)
+  assert.equal(foreign('HDPE PIPE'), false); assert.equal(foreign('جوش WPS PQR ASME API'), false); globalThis.fetch = real
+}
 assert.deepEqual(loose('Here: {"a":2} ok'), { a: 2 })
 // the tokens a model thought with are paid as output; 2.5 Flash is told not to; the reason of a refusal reaches the person
 // a request that hangs is overtaken by a second one and broken off; a quick one is alone; a failed one is followed at once

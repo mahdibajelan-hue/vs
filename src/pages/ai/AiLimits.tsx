@@ -16,7 +16,7 @@ export function AiLimits({ models }: { models: string[] }) {
   if (!x) return null
   const save = async (fn: string, args: Record<string, unknown>) => { const { error } = await supabase.rpc(fn, args); setMsg(error ? { ok: false, t: 'ذخیره نشد؛ عددها را بررسی کنید و دوباره بزنید.' } : { ok: true, t: 'ذخیره شد و از درخواست بعدی اجرا می‌شود.' }); if (!error) { setOwn(null); setPrice(null); await load() } }
   const d = readNumber(day), t = readNumber(total), part = x.total_rial > 0 ? Math.min(100, (Number(x.spent_rial) / Number(x.total_rial)) * 100) : 100
-  const unpriced = [...new Set(models)].filter((m) => !/whisper|transcribe/i.test(m) && !x.prices.some((p) => p.model === modelKey(m)))
+  const unpriced = [...new Set(models)].filter((m) => !/whisper/i.test(m) && !x.prices.some((p) => p.model === modelKey(m)))
   return (
     <section className="sec-card">
       <h3>سقف مصرف</h3>
