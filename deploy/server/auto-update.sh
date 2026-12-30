@@ -190,6 +190,15 @@ UNIT
   systemctl daemon-reload && systemctl enable -q --now farin-office-tick.timer && log "office: one-minute tick installed"
 fi
 
+# 0d. the functions' shared memory: the 2 GB Supabase gives them is not enough for sealing PDFs and comparing faces side by side
+#     (the kernel then stops them all for some seconds); a server with 10 GB or more gives 4. Another value set by hand stays.
+SENV=$SUPA_DIR/.env
+if [ "$(awk '/^MemTotal:/{print int($2/1048576)}' "${MEMINFO:-/proc/meminfo}")" -ge 10 ] && grep -q 'FUNCTIONS_MEMORY_LIMIT' "$SUPA_DIR/docker-compose.yml" 2>/dev/null && [ -f "$SENV" ] \
+   && { ! grep -q '^FUNCTIONS_MEMORY_LIMIT=' "$SENV" || grep -qx 'FUNCTIONS_MEMORY_LIMIT=2g' "$SENV"; }; then
+  if grep -q '^FUNCTIONS_MEMORY_LIMIT=' "$SENV"; then sed -i 's/^FUNCTIONS_MEMORY_LIMIT=2g$/FUNCTIONS_MEMORY_LIMIT=4g/' "$SENV"; else printf '\nFUNCTIONS_MEMORY_LIMIT=4g\n' >> "$SENV"; fi
+  if (cd "$SUPA_DIR" && docker compose up -d functions >/dev/null 2>&1); then sleep 8; log "functions: memory limit is now 4 GB"; else log "functions: the new memory limit is saved but they did not restart"; fi
+fi
+
 # 1. the code
 # (the connection to GitHub is often cut from Iran: four tries before the run gives up; Farin itself does not need GitHub)
 get() { local i; for i in 1 2 3 4; do git -C "$1" fetch -q --depth 1 origin "$2" 2>/dev/null && return 0; [ $i = 4 ] || sleep $((i * 5)); done; return 1; }
