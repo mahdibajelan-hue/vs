@@ -37,7 +37,7 @@ export interface MAction { resolution_id: string; task_id: string; status: strin
 export interface DirPerson { user_id: string | null; name: string; job: string | null; org: string | null; phone: string | null }
 export interface Proj { id: string; name: string; short_code: string }
 export interface PaperText { company_fa: string; project_fa: string; company_en: string; project_en: string; office_en: string; address: string }
-export interface MnSettings { number_pattern: string; finalize_policy: string; sign_days: number; reminder_days: number[]; org_title: string; logo_path: string | null; paper: PaperText }
+export interface MnSettings { number_pattern: string; finalize_policy: string; sign_days: number; reminder_days: number[]; org_title: string; logo_path: string | null; paper: PaperText; /** «دستیار جلسه» (office/020) */ voice_on?: boolean; /** 0 keeps the sound */ voice_keep_days?: number }
 
 /** the editor's copy of one set of minutes */
 export interface Draft { m: Partial<Minutes> & { id: string }; projects: string[]; people: MPerson[]; topics: MTopic[]; res: MRes[] }

@@ -16,9 +16,9 @@ interface Use { fn: string; host: string; model: string; calls: number; failed: 
 const fa = (n: number) => Number(n).toLocaleString('fa-IR')
 const PART: Record<string, [string, string]> = {
   letters: ['مکاتبات', 'بررسی نگارش، بازنویسی، پیش‌نویس پاسخ، نسخهٔ انگلیسی'], films: ['رادیوگرافی جوش', 'خواندن گزارش کاغذی اسکن‌شده در آموزش موتور؛ فقط صفحه‌هایی که کاربر می‌فرستد'], review: ['بازبینی مدارک طراحی', 'کامنت‌ها، بررسی پاسخ، نامهٔ پوششی'], issues: ['موانع و اقدامات، ریسک', 'پیشنهاد، خلاصه، استخراج از متن'],
-  missions: ['مأموریت‌ها و تبدیل صدا', 'تحلیل گزارش بازدید، تبدیل صدا به متن در همهٔ سامانه'], reports: ['گزارش‌ساز', 'روایت گزارش‌ها'], execution: ['دستیار اجرا', 'روان‌سازی پاسخ دستیار'], competency: ['ارزیابی شایستگی و شخصیت', 'تحلیل نتایج ارزیابی'],
+  missions: ['مأموریت‌ها و تبدیل صدا', 'تحلیل گزارش بازدید، تبدیل صدا به متن در همهٔ سامانه'], minutes: ['دستیار جلسه', 'نوشتن گفتار جلسه، شرح رسمی و پیشنهاد مصوبات صورت‌جلسه'], reports: ['گزارش‌ساز', 'روایت گزارش‌ها'], execution: ['دستیار اجرا', 'روان‌سازی پاسخ دستیار'], competency: ['ارزیابی شایستگی و شخصیت', 'تحلیل نتایج ارزیابی'],
 }
-const FN: Record<string, string> = { 'cor-ai': 'letters', 'bd-ai': 'review', 'wq-ai': 'films', 'im-ai': 'issues', 'mission-ai': 'missions', 'rp-narrate': 'reports', 'ex-assistant': 'execution', 'comp-gemini-analysis': 'competency', 'comp-candidate-ai-analysis': 'competency', 'personality-gemini-analysis': 'competency' }
+const FN: Record<string, string> = { 'cor-ai': 'letters', 'bd-ai': 'review', 'wq-ai': 'films', 'im-ai': 'issues', 'mission-ai': 'missions', 'office-voice': 'minutes', 'rp-narrate': 'reports', 'ex-assistant': 'execution', 'comp-gemini-analysis': 'competency', 'comp-candidate-ai-analysis': 'competency', 'personality-gemini-analysis': 'competency' }
 const SAY: Record<Verdict, string> = {
   ok: 'وصل است و پاسخ می‌دهد', key: 'کلید پذیرفته نشد؛ کلید تازه لازم است', credit: 'اعتبار یا سهمیه تمام شده است؛ شارژ لازم است', busy: 'سرویس شلوغ است یا به سقف درخواست در دقیقه رسیده؛ کمی بعد دوباره بیازمایید', model: 'مدل پیدا نشد؛ نام مدل درست نیست',
   region: 'این سرویس از نشانی سرور شما (ایران) درخواست نمی‌پذیرد؛ شارژ کردن مشکل را حل نمی‌کند', network: 'سرور به این سرویس نمی‌رسد (قطع یا مسدود)', other: 'سرویس خطا داد',

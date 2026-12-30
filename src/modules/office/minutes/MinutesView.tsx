@@ -1,6 +1,6 @@
 import { minutesParties } from './minutesParties'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BellRing, Check, CheckCircle2, ClipboardList, Copy, Edit3, ExternalLink, FileDown, FilePlus2, History, Loader2, PenLine, Printer, RotateCcw, Send, ShieldCheck, Trash2, X, XCircle } from 'lucide-react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, AudioLines, BellRing, Check, CheckCircle2, ClipboardList, Copy, Edit3, ExternalLink, FileDown, FilePlus2, History, Loader2, PenLine, Printer, RotateCcw, Send, ShieldCheck, Trash2, X, XCircle } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { supabase } from '../../../lib/supabaseClient'
@@ -10,9 +10,11 @@ import { Chip, Note } from '../components/ui'
 import { ATTEND, MODE, MTYPE, M_STATUS, P_ROLE, R_PRIORITY, R_STATUS, R_TYPE, SIGN, STEP_KIND, STEP_RESULT, effStatus } from './labels'
 import { UserPick, UsersPick } from './pickers'
 import { downloadMinutesWord, printMinutes, type PaperInput } from './minutesPaper'
+import { useSources } from '../voice/useSources'
 import { useMinutesStore, type Draft, type MRes, type MSign, type MTopic } from './useMinutesStore'
 import { consent, explainEsign, openVersionOf, proxyState, shortHash, verifyUrl, type OpenVersion } from '../../../lib/esign'
 
+const VoicePanel = lazy(() => import('../voice/VoicePanel').then((x) => ({ default: x.VoicePanel })))
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const dt = (iso: string) => `${formatJalaliFa(iso.slice(0, 10))}، ${new Date(iso).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}`
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -34,6 +36,9 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
   const [amend, setAmend] = useState<MRes | null>(null)
   const [cancelRes, setCancelRes] = useState<{ r: MRes; text: string } | null>(null)
   const [hist, setHist] = useState(false)
+  /** the talk behind the minutes, for those who may hear it */
+  const [talk, setTalk] = useState<{ focus: string | null } | null>(null)
+  const sources = useSources(id, m?.updated_at)
   const reload = useCallback(async () => { setDetail(await st.loadDetail(id)) }, [id, st])
   useEffect(() => { void reload() }, [reload, m?.updated_at])
   // the version open for signature in the trust center (its hash), and the signer's explicit consent to it
@@ -106,6 +111,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
           <button type="button" className="ofc-btn" title="نسخهٔ کاغذی با خانه‌های خالی برای امضای دستی همهٔ حاضرین" onClick={() => void paper().then((p) => { if (!printMinutes(p, { manual: true })) setErr('پنجرهٔ چاپ باز نشد؛ اجازهٔ پنجرهٔ تازه را در مرورگر بدهید') })}><PenLine size={15} /> چاپ برای امضای دستی</button>
           <button type="button" className="ofc-btn" onClick={() => void paper().then(downloadMinutesWord)}><FileDown size={15} /> Word</button>
           {st.canCreate && <button type="button" className="ofc-btn is-ghost" disabled={busy} onClick={() => void run(async () => { const nid = await st.rpc<string>('ofc_mn_copy', { p_minutes: id, p_with_open: window.confirm('مصوبات باز این جلسه هم به رونوشت منتقل شود؟') }); setTimeout(() => onOpen(nid), 300) }, 'رونوشت ساخته شد')}><Copy size={15} /> رونوشت</button>}
+          {sources.any && <button type="button" className="ofc-btn is-ghost" aria-expanded={!!talk} onClick={() => setTalk((x) => (x ? null : { focus: null }))}><AudioLines size={15} /> گفت‌وگوها و صدا</button>}
           <button type="button" className="ofc-btn is-ghost" aria-expanded={hist} onClick={() => setHist((h) => !h)}><History size={15} /> تاریخچه</button>
           {st.boss && <button type="button" className="ofc-btn is-danger" title="فقط مجری طرح و مدیر سامانه" onClick={() => setAsk({ kind: 'delete', text: '' })}><Trash2 size={15} /> حذف</button>}
           <button type="button" className="ofc-btn is-ghost" onClick={onClose}><X size={15} /> بستن</button>
@@ -186,6 +192,9 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
         </div>
       )}
 
+      {talk && <section className="ofc-card"><div className="ofc-card-head"><b><AudioLines size={15} aria-hidden /> گفت‌وگوها و صدای جلسه</b><button type="button" className="ofc-x" aria-label="بستن" onClick={() => setTalk(null)}><X size={15} /></button></div>
+        <Suspense fallback={<p className="ofc-hint">…</p>}><VoicePanel key={talk.focus ?? ''} minutesId={id} people={people} topics={(detail?.topics ?? []).map((t) => ({ id: t.id, title: t.title }))} focus={talk.focus} boss={st.boss} /></Suspense></section>}
+
       <div className="mn-view-grid">
         <section className="ofc-card">
           <div className="ofc-card-head"><b>مشخصات</b></div>
@@ -234,7 +243,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
               return (
                 <tr key={r.id}>
                   <td className="ofc-num">{fa(r.code)}</td>
-                  <td><b>{r.title}</b><small>{R_TYPE[r.rtype]}{r.project_id ? ` · ${st.projectNames[r.project_id]?.name ?? ''}` : ''} · اولویت {R_PRIORITY[r.priority]?.fa}{r.needs_followup ? '' : ' · بدون پیگیری'}</small>{r.body && <small className="mn-pre">{r.body}</small>}{r.cancel_reason && <small className="ofc-bad-t">علت لغو: {r.cancel_reason}</small>}</td>
+                  <td><b>{r.title}</b><small>{R_TYPE[r.rtype]}{r.project_id ? ` · ${st.projectNames[r.project_id]?.name ?? ''}` : ''} · اولویت {R_PRIORITY[r.priority]?.fa}{r.needs_followup ? '' : ' · بدون پیگیری'}</small>{r.body && <small className="mn-pre">{r.body}</small>}{r.cancel_reason && <small className="ofc-bad-t">علت لغو: {r.cancel_reason}</small>}{sources.of.has(r.id) && <button type="button" className="ofc-link vc-src" onClick={() => { setTalk({ focus: sources.of.get(r.id)!.segment }); window.scrollTo({ top: 0 }) }}><AudioLines size={12} aria-hidden /> منبع در مذاکرات</button>}</td>
                   <td>{name(r.owner_id, r.owner_name)}{r.collaborators.length > 0 && <small>همکاران: {r.collaborators.map((c) => name(c)).join('، ')}</small>}{r.follow_up_id && <small>پیگیری: {name(r.follow_up_id)}</small>}</td>
                   <td className="ofc-num">{r.due_date ? formatJalaliFa(r.due_date) : '—'}</td>
                   <td><Chip label={R_STATUS[es]?.fa ?? es} c={R_STATUS[es]?.c ?? '#64748b'} /></td>

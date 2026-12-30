@@ -11,7 +11,7 @@ const host = (u: string) => { try { return new URL(u).host } catch { return u.sl
 /** `fixed`: written for one service only, whatever the switch says */
 const PARTS: { id: string; fns: string[]; who: string[]; fixed?: 'gemini' | 'openai'; needs: Need[] }[] = [
   { id: 'letters', needs: ['light', 'strong'], fns: ['cor-ai'], who: ['IM', 'MISSION'] }, { id: 'review', needs: ['light', 'strong'], fns: ['bd-ai'], who: ['IM', 'MISSION'] }, { id: 'films', needs: ['strong'], fns: ['wq-ai'], who: ['IM', 'MISSION'] }, { id: 'issues', needs: ['light', 'strong'], fns: ['im-ai'], who: ['IM', 'MISSION'] },
-  { id: 'missions', needs: ['light', 'strong'], fns: ['mission-ai'], who: ['MISSION'] }, { id: 'reports', needs: ['light'], fns: ['rp-narrate'], who: ['RP', 'IM', 'MISSION'] }, { id: 'execution', needs: ['light'], fns: ['ex-assistant'], who: ['EX', 'MISSION'], fixed: 'openai' },
+  { id: 'missions', needs: ['light', 'strong'], fns: ['mission-ai'], who: ['MISSION'] }, { id: 'minutes', needs: ['strong'], fns: ['office-voice'], who: ['IM', 'MISSION'] }, { id: 'reports', needs: ['light'], fns: ['rp-narrate'], who: ['RP', 'IM', 'MISSION'] }, { id: 'execution', needs: ['light'], fns: ['ex-assistant'], who: ['EX', 'MISSION'], fixed: 'openai' },
   { id: 'competency', needs: ['strong'], fns: ['comp-gemini-analysis', 'comp-candidate-ai-analysis', 'personality-gemini-analysis'], who: [], fixed: 'gemini' },
 ]
 export const slots = (env: Env): Slot[] => (['light', 'strong', 'voice'] as const).map((i) => slot(env, i)).filter((x): x is Slot => !!x)

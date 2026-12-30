@@ -15,10 +15,13 @@ call() {
     -H "Authorization: Bearer $anon" -H "x-cron-secret: $sec" -d "$2"
   echo
 }
+# «دستیار جلسه»: speech that still waits to be written goes on even after the page was closed; sound past its keeping time is removed
+call office-voice '{"task":"tick"}' 55 &
 # the calendar first (quick), then the bot, which keeps listening to Bale for ~52 s so answers go out within seconds
 grep -q '^GOOGLE_CLIENT_ID=' "$FENV" && call office-gcal '{"action":"sync"}' 50
 # the office bot's tick also sends the meetings' SMS notices: it runs when there is a Bale bot or an SMS panel key
 # «ندا» (BALE_BOT_TOKEN) listens in its own tick: here the office only queues and sends
 if grep -q '^BALE_BOT_TOKEN=' "$FENV"; then call office-bot '{"action":"tick","listenSec":5}' 45
 elif grep -q '^SMS_API_KEY=' "$FENV"; then call office-bot '{"action":"tick","listenSec":5}' 30; fi
+wait
 exit 0

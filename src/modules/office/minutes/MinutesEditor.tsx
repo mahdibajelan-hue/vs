@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Copy, FileText, Gavel, Loader2, Paperclip, Plus, Send, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, ArrowDown, AudioLines, ArrowUp, Check, ChevronLeft, ChevronRight, Copy, FileText, Gavel, Loader2, Paperclip, Plus, Send, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { supabase } from '../../../lib/supabaseClient'
 import { formatJalaliFa } from '../../../lib/jalali'
+import { useVoice, voiceBusy } from '../voice/useVoice'
+import { useSources } from '../voice/useSources'
 import { Field, Note, Toggle } from '../components/ui'
 import { ATTEND, MODE, MTYPE, P_ROLE, R_PRIORITY, R_TYPE } from './labels'
 import { ProjectsPick, UserPick, UsersPick } from './pickers'
@@ -17,6 +19,7 @@ const STEPS = [
   { key: 'review', label: 'بررسی نهایی و ارسال', icon: Check },
 ] as const
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
+const VoicePanel = lazy(() => import('../voice/VoicePanel').then((m) => ({ default: m.VoicePanel })))
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const backupKey = (id: string) => `ofc-mn-draft:${id}`
 
@@ -111,8 +114,16 @@ export function MinutesEditor({ initial, onClose, onSaved }: { initial: Draft; o
   }, [])
 
   const problems = useMemo(() => draftProblems(d), [d])
-  const close = async () => { if (dirty.current) await save(true); onClose() }
+  // «دستیار جلسه» stands in the place of the steps while it is open; it writes into this same draft, only what the secretary accepts
+  const [talk, setTalk] = useState<{ focus: string | null } | null>(null)
+  const recording = useVoice((s) => s.live?.minutes === id)
+  const voice = st.settings?.voice_on !== false
+  const openTalk = (focus: string | null) => { if (dirty.current) void save(true).then(() => setTalk({ focus })); else setTalk({ focus }) }
+  const close = async () => {
+    if (recording && !window.confirm('ضبط جلسه در جریان است و پس از بستن این صفحه ادامه می‌یابد؛ نوار قرمز پایین صفحه برای پایان دادن به آن است. بسته شود؟')) return
+ if (dirty.current) await save(true); onClose() }
   const submit = async () => {
+    if (voiceBusy() && useVoice.getState().minutes === id) { setErr('ضبط یا بارگذاری صدای جلسه هنوز تمام نشده است؛ پس از پایان آن بفرستید'); return }
     if (problems.length) { setStep(4); setErr('پیش از ارسال، موارد فهرست‌شده را کامل کنید'); return }
     if (!(await save(false))) return
     setBusy(true); setErr(null)
@@ -126,14 +137,15 @@ export function MinutesEditor({ initial, onClose, onSaved }: { initial: Draft; o
     <section className="mn-editor ofc-card" aria-label="ثبت و ویرایش صورت‌جلسه">
       <header className="mn-ed-head">
         <div><b>{(d.m.title ?? '').trim() || 'صورت‌جلسهٔ تازه'}</b><small>{d.m.code && d.m.code !== '-' ? `${fa(d.m.code)} · ` : ''}{savedAt ? `ذخیرهٔ خودکار، ساعت ${savedAt}` : saved.current ? 'پیش‌نویس ذخیره‌شده' : 'هنوز ذخیره نشده (پس از عنوان و تاریخ خودکار ذخیره می‌شود)'}{busy && ' · در حال ذخیره…'}</small></div>
-        <div className="ofc-row">
+        <div className="ofc-row is-wrap">
+          <button type="button" className={`ofc-btn${talk ? ' is-primary' : ''}`} aria-pressed={!!talk} onClick={() => (talk ? setTalk(null) : openTalk(null))}>{recording ? <span className="vc-dot" aria-hidden /> : <AudioLines size={15} />} {talk ? 'بازگشت به فرم' : recording ? 'دستیار جلسه، در حال ضبط' : 'دستیار جلسه'}</button>
           <button type="button" className="ofc-btn" disabled={busy} onClick={() => void save(false)}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} ذخیرهٔ پیش‌نویس</button>
           <button type="button" className="ofc-btn is-ghost" onClick={() => void close()}><X size={15} /> بستن</button>
         </div>
       </header>
       <ol className="mn-steps" role="tablist" aria-label="مراحل ثبت صورت‌جلسه">
         {STEPS.map((s, i) => (
-          <li key={s.key}><button type="button" role="tab" aria-selected={step === i} className={`${step === i ? 'is-on' : ''} ${i < step ? 'is-done' : ''}`} onClick={() => setStep(i)}>
+          <li key={s.key}><button type="button" role="tab" aria-selected={!talk && step === i} className={`${!talk && step === i ? 'is-on' : ''} ${i < step ? 'is-done' : ''}`} onClick={() => { setTalk(null); setStep(i) }}>
             <span className="mn-step-n">{i < step ? <Check size={13} /> : fa(i + 1)}</span><span>{s.label}</span>
             {s.key === 'people' && d.people.length > 0 && <em>{fa(d.people.length)}</em>}
             {s.key === 'topics' && d.topics.length > 0 && <em>{fa(d.topics.length)}</em>}
@@ -143,11 +155,14 @@ export function MinutesEditor({ initial, onClose, onSaved }: { initial: Draft; o
       </ol>
       <Note ok={ok} err={err} />
 
+      {talk ? <Suspense fallback={<p className="ofc-hint"><Loader2 size={15} className="animate-spin" /> …</p>}>
+        <VoicePanel minutesId={id} people={d.people.filter((p) => p.name.trim())} topics={d.topics.filter((t) => t.title.trim()).map((t) => ({ id: t.id, title: t.title }))} change={change} ensureSaved={async () => (dirty.current || !saved.current ? save(false) : true)} blankRes={blankRes} resIds={d.res.map((r) => r.id)} on={voice} focus={talk.focus} boss={st.boss} />
+      </Suspense> : <>
       <div className="mn-step-body" key={step}>
         {step === 0 && <InfoStep d={d} setM={setM} change={change} />}
         {step === 1 && <PeopleStep d={d} change={change} />}
         {step === 2 && <TopicsStep d={d} change={change} multi={multi} projOpts={projOpts} ensureSaved={() => save(false)} />}
-        {step === 3 && <ResStep d={d} change={change} multi={multi} projOpts={projOpts} />}
+        {step === 3 && <ResStep d={d} change={change} multi={multi} projOpts={projOpts} openTalk={openTalk} />}
         {step === 4 && <ReviewStep d={d} problems={problems} goTo={setStep} />}
       </div>
 
@@ -156,7 +171,7 @@ export function MinutesEditor({ initial, onClose, onSaved }: { initial: Draft; o
         {step < 4
           ? <button type="button" className="ofc-btn is-primary" onClick={() => { void save(true); setStep((s) => s + 1) }}>مرحلهٔ بعد <ChevronLeft size={15} /></button>
           : <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void submit()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} ارسال برای تأیید رئیس جلسه</button>}
-      </footer>
+      </footer></>}
     </section>
   )
 }
@@ -353,8 +368,9 @@ function IssuePick({ value, onChange, projectIds }: { value: string | null; onCh
   )
 }
 
-function ResStep({ d, change, multi, projOpts }: { d: Draft; change: (fn: (x: Draft) => Draft) => void; multi: boolean; projOpts: { id: string; name: string }[] }) {
+function ResStep({ d, change, multi, projOpts, openTalk }: { openTalk: (focus: string | null) => void; d: Draft; change: (fn: (x: Draft) => Draft) => void; multi: boolean; projOpts: { id: string; name: string }[] }) {
   const st = useMinutesStore()
+  const sources = useSources(d.m.id)
   const setR = (rid: string, patch: Partial<MRes>) => change((x) => ({ ...x, res: x.res.map((r) => (r.id === rid ? { ...r, ...patch } : r)) }))
   const sayR = (rid: string, k: 'title' | 'body', txt: string) => change((x) => ({ ...x, res: x.res.map((r) => (r.id === rid ? { ...r, [k]: k === 'title' ? `${r.title.trim()} ${txt}`.trim() : appendText(r.body, txt) } : r)) }))
   const add = () => change((x) => ({ ...x, res: [...x.res, blankRes(x.m.id, { project_id: x.projects.length === 1 ? x.projects[0] : null })] }))
@@ -367,6 +383,7 @@ function ResStep({ d, change, multi, projOpts }: { d: Draft; change: (fn: (x: Dr
         <span className="ofc-hint">فقط مصوباتی که «نیازمند پیگیری» باشند پس از ابلاغ به اقدام در «مدیریت موانع و اقدامات و اقدامات» تبدیل می‌شوند.</span>
       </div>
       {d.res.map((r, i) => {
+        const src = sources.of.get(r.id)
         const warn = r.needs_followup && (!r.owner_id || !r.due_date)
         return (
           <article key={r.id} className={`mn-res-card ${warn ? 'is-warn' : ''}`}>
@@ -382,6 +399,7 @@ function ResStep({ d, change, multi, projOpts }: { d: Draft; change: (fn: (x: Dr
               </span>
             </header>
             {warn && <p className="mn-warn"><AlertTriangle size={14} aria-hidden /> {!r.owner_id ? 'مسئول اصلی' : ''}{!r.owner_id && !r.due_date ? ' و ' : ''}{!r.due_date ? 'مهلت انجام' : ''} تعیین نشده است</p>}
+            {src && <button type="button" className="ofc-link ofc-hint vc-src" onClick={() => openTalk(src.segment)}><AudioLines size={13} aria-hidden /> منبع در مذاکرات: «{src.quote.slice(0, 90)}{src.quote.length > 90 ? '…' : ''}»</button>}
             <div className="ofc-form">
               <Field label="شرح کامل مصوبه" wide><textarea className="ofc-input" rows={3} value={r.body ?? ''} onChange={(e) => setR(r.id, { body: e.target.value })} />
                 <MicButton label="تایپ صوتی شرح مصوبه" onText={(txt) => sayR(r.id, 'body', txt)} /></Field>

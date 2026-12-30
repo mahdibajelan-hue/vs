@@ -102,10 +102,11 @@ export interface Ai {
   /** a question with pictures: the messages as the service takes them, the answer as it came */ look: (need: Need, messages: unknown[]) => Promise<string>
   hear: (s: Slot, prompt: string, audio: string, mime: string, lang: string) => Promise<string>
 }
-/** `person`: who asks (the limits are his); null for the system itself */
-export async function aiFor(part: string, person: string | null): Promise<Ai> {
+/** `person`: who asks (the limits are his); null for the system itself. `long`: a whole meeting is written down, which is not measured by the pieces a
+ * person may dictate in a day, only by the money of everybody */
+export async function aiFor(part: string, person: string | null, long = false): Promise<Ai> {
   const env: Env = (n) => Deno.env.get(n), [chosen, open] = await Promise.all([choice(part), may(part, person)]), use: Use = open ? chosen : 'off', state = use === 'off' ? 'off' as const : slot(env, 'light') || slot(env, 'strong') ? 'own' as const : 'none' as const
-  const take = async (voice = false) => { const no = await call(voice ? 'ai_take_voice' : 'ai_take', { p_user: person }); if (typeof no === 'string') throw new Error(no) }
+  const take = async (voice = false) => { const no = await call(voice ? 'ai_take_voice' : 'ai_take', { p_user: voice && long ? null : person }); if (typeof no === 'string') throw new Error(no) }
   const count = (p: string): Used => (model, tin, tout) => call('ai_spend', { p_user: person, p_model: model, p_in: tin, p_out: tout, p_part: p }).then(() => undefined, () => console.error('ai_spend', p)), used = count(part)
   const each = async <T>(need: Need, f: (s: Slot) => Promise<T>): Promise<T> => {
     await take()

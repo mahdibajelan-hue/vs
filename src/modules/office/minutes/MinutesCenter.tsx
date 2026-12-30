@@ -5,7 +5,7 @@ import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { useRemembered } from '../../../lib/navMemory'
 import { supabase } from '../../../lib/supabaseClient'
-import { Chip, CountUp, EmptyArt, Field, Note } from '../components/ui'
+import { Chip, CountUp, EmptyArt, Field, Note, Toggle } from '../components/ui'
 import { M_STATUS, MTYPE, OPEN_R, POLICY, R_STATUS, effStatus, onTime } from './labels'
 import { MinutesEditor, blankPerson, newDraft } from './MinutesEditor'
 import { draftFromMeeting } from './fromMeeting'
@@ -565,7 +565,7 @@ export function ArchiveByProject({ rows, onOpen }: { rows: Minutes[]; onOpen: (i
 function SettingsPage() {
   const st = useMinutesStore()
   const s = st.settings
-  const [f, setF] = useState({ number_pattern: s?.number_pattern ?? '', finalize_policy: s?.finalize_policy ?? 'all_responded', sign_days: s?.sign_days ?? 3, reminder_days: (s?.reminder_days ?? [3, 1, 0]).join('، '), org_title: s?.org_title ?? '' })
+  const [f, setF] = useState({ number_pattern: s?.number_pattern ?? '', finalize_policy: s?.finalize_policy ?? 'all_responded', sign_days: s?.sign_days ?? 3, reminder_days: (s?.reminder_days ?? [3, 1, 0]).join('، '), org_title: s?.org_title ?? '', voice_on: s?.voice_on !== false, voice_keep_days: s?.voice_keep_days ?? 0 })
   const [paper, setPaper] = useState<PaperText>({ ...DEFAULT_PAPER, ...(s?.paper ?? {}) })
   const [ok, setOk] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -575,7 +575,7 @@ function SettingsPage() {
     setBusy(true); setErr(null); setOk(null)
     try {
       const days = f.reminder_days.split(/[,،\s]+/).map((x) => Number(x.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))))).filter((x) => Number.isInteger(x) && x >= 0 && x <= 30)
-      await st.saveSettings({ number_pattern: f.number_pattern.trim() || 'ص‌ج-{year}-{seq}', finalize_policy: f.finalize_policy, sign_days: Math.max(1, Math.min(30, Number(f.sign_days) || 3)), reminder_days: [...new Set(days)].sort((a, b) => b - a), org_title: f.org_title.trim() || 'دفتر مجری طرح', paper: Object.fromEntries(Object.entries(paper).map(([k, v]) => [k, v.trim()])) as unknown as PaperText })
+      await st.saveSettings({ number_pattern: f.number_pattern.trim() || 'ص‌ج-{year}-{seq}', finalize_policy: f.finalize_policy, sign_days: Math.max(1, Math.min(30, Number(f.sign_days) || 3)), reminder_days: [...new Set(days)].sort((a, b) => b - a), org_title: f.org_title.trim() || 'دفتر مجری طرح', voice_on: f.voice_on, voice_keep_days: Math.max(0, Math.min(3650, Math.round(Number(f.voice_keep_days)) || 0)), paper: Object.fromEntries(Object.entries(paper).map(([k, v]) => [k, v.trim()])) as unknown as PaperText })
       setOk('تنظیمات ذخیره شد')
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
@@ -599,6 +599,8 @@ function SettingsPage() {
         <Field label="سیاست نهایی‌شدن" wide><select className="ofc-input" value={f.finalize_policy} onChange={(e) => setF({ ...f, finalize_policy: e.target.value })}>{Object.entries(POLICY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
         <Field label="مهلت تأیید شرکت‌کنندگان (روز)"><input className="ofc-input" type="number" min={1} max={30} value={f.sign_days} onChange={(e) => setF({ ...f, sign_days: Number(e.target.value) })} /></Field>
         <Field label="یادآوری اقدام‌ها (روز پیش از مهلت)" hint="مثلاً ۳، ۱، ۰ — روز سررسید ۰ است؛ پس از تأخیر هر روز یک یادآوری"><input className="ofc-input" value={f.reminder_days} onChange={(e) => setF({ ...f, reminder_days: e.target.value })} /></Field>
+        <Toggle label="ضبط صدای جلسه" hint="دستیار جلسه: ضبط، تشخیص گوینده‌ها، تبدیل به متن و پیشنهاد مصوبات" checked={f.voice_on} onChange={(v) => setF({ ...f, voice_on: v })} />
+        <Field label="نگهداری فایل صوتی پس از ابلاغ (روز)" hint="صفر: بدون حذف خودکار. پس از این مهلت فقط فایل صوتی حذف می‌شود؛ متن مذاکرات و سوابق مصوبات می‌ماند"><input className="ofc-input" type="number" min={0} max={3650} value={f.voice_keep_days} onChange={(e) => setF({ ...f, voice_keep_days: Number(e.target.value) })} /></Field>
         <Field label="نام شرکت (سربرگ)"><input className="ofc-input" value={paper.company_fa} onChange={(e) => setPaper({ ...paper, company_fa: e.target.value })} /></Field>
         <Field label="نام طرح (سربرگ)"><input className="ofc-input" value={paper.project_fa} onChange={(e) => setPaper({ ...paper, project_fa: e.target.value })} /></Field>
         <Field label="نام شرکت به انگلیسی"><input className="ofc-input" dir="ltr" value={paper.company_en} onChange={(e) => setPaper({ ...paper, company_en: e.target.value })} /></Field>
