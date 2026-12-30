@@ -141,12 +141,12 @@ export const foreign = (text: string) => !/[\u0600-\u06FF]/.test(text) && (text.
 async function once(s: Slot, prompt: string, audio: string, mime: string, lang: string, stop: AbortSignal, used?: Used, /** another model can be asked instead */ picky = false): Promise<string> {
   const mp3 = /mp3|mpeg/.test(mime)
   if (/whisper|transcribe/i.test(s.model)) {
-    const about = (/<context>([\s\S]*)<\/context>/.exec(prompt)?.[1] ?? '').trim().slice(-600)
+    const about = (/<context>([\s\S]*)<\/context>/.exec(prompt)?.[1] ?? '').trim().slice(-400)
     for (let told = lang === 'fa'; ; told = false) {
       const form = new FormData(); form.append('file', new Blob([Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))], { type: mime }), mp3 ? 'voice.mp3' : 'voice.wav'); form.append('model', s.model); form.append('language', lang); form.append('response_format', 'json')
       if (told) form.append('prompt', `${MANNER}${about ? `\n${about}` : ''}`)
       const { 'Content-Type': _, ...h } = headers(s), res = await fetch(`${s.base}/audio/transcriptions`, { method: 'POST', signal: AbortSignal.any([stop, AbortSignal.timeout(40_000)]), headers: h, body: form })
-      if (!res.ok) { await res.body?.cancel(); if (told && (res.status === 400 || res.status === 422)) continue; throw new Error(`provider ${res.status}`) }
+      if (!res.ok) { await res.body?.cancel(); if (told && ![401, 402, 403, 429].includes(res.status)) continue; throw new Error(`provider ${res.status}`) }
       const d = await res.json(), text = String(d?.text ?? '').replace(MANNER, '').trim(); await used?.(s.model, ...tokens(d))
       // where nothing is said these models repeat what they were told
       if (about && text === about) return ''

@@ -13,7 +13,9 @@ let cached: { provider: AiProvider | null; status: AiStatus } | null = null
 
 export async function resolveAi(force = false): Promise<{ provider: AiProvider | null; status: AiStatus }> {
   if (cached && !force) return cached
-  const ping = await pingGateway()
+  let ping = await pingGateway()
+  // one missed answer must not take the assistant and dictation away for the whole session
+  if (!ping.available) { await new Promise((ok) => setTimeout(ok, 2500)); ping = await pingGateway() }
   cached = ping.available
     ? { provider: gatewayProvider, status: { provider: ping.provider ?? 'gateway', label: 'دستیار', enhanced: true } }
     : { provider: null, status: { provider: 'rules', label: 'دستیار', enhanced: false } }

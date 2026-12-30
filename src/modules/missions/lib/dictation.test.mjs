@@ -20,6 +20,7 @@ s.say('پایان'); s.last().last = () => s.last().onresult({ resultIndex: 0, r
 // a hiccup of the network in the middle: a new session, no message; five in a row end it and say so
 s = stage(); s.say('الف'); s.fail('network'); s.run(700); assert.equal(s.recs.length, 2); s.say('ب', true); assert.deepEqual(s.text, ['الف', 'ب'])
 for (let i = 0; i < 5; i++) { s.fail('network'); s.run(4000) } assert.deepEqual(s.end, [['network', true]])
+s = stage(); s.fail('network'); s.run(700); s.fail('network'); assert.deepEqual(s.end, [['network', false]])
 // words that hang unsettled are settled; a recogniser that went dead is renewed
 s = stage(); s.say('آویزان'); s.run(7000); assert.deepEqual(s.text, ['آویزان']); assert.equal(s.recs.length, 2); s.run(23000); assert.ok(s.recs.length >= 3); assert.deepEqual(s.end, [])
 // a pause after speech goes on; silence from the start, or no permission, ends it

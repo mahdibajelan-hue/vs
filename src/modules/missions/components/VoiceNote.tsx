@@ -2,12 +2,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { faNum } from '../lib/fa'
 import type { VoiceInput } from './useSpeech'
 
+/** «متن خوب نیست؟»: the other way of writing down speech, kept for this device */
+export function VoiceSwap({ speech, className = 'ms-btn ms-btn-sm mr-2' }: { speech: VoiceInput; className?: string }) {
+  if (!speech.swap) return null
+  return <button type="button" className={className} onClick={speech.swap}>{speech.engine === 'browser' ? 'متن خوب نیست؟ سرویس سرور' : 'متن خوب نیست؟ تشخیص مرورگر'}</button>
+}
+
 /** What the microphone is doing, in one line: listening, how many pieces are still being written, or what went wrong, with a way to try again. */
 export function VoiceNote({ speech, interim = '', idle = null }: { speech: VoiceInput; interim?: string; idle?: ReactNode }) {
-  if (speech.error) return <span role="alert" style={{ color: speech.again ? 'var(--ms-bad)' : undefined }}>{speech.error}{speech.again && <button type="button" className="ms-btn ms-btn-sm mr-2" onClick={speech.again}>دوباره بنویس</button>}</span>
+  if (speech.error) return <span role="alert" style={{ color: speech.again ? 'var(--ms-bad)' : undefined }}>{speech.error}{speech.again && <button type="button" className="ms-btn ms-btn-sm mr-2" onClick={speech.again}>دوباره بنویس</button>}{!speech.again && <VoiceSwap speech={speech} />}</span>
   if (interim) return <>{interim}</>
   const writing = speech.pending > 1 ? `در حال نوشتن ${faNum(speech.pending)} بخش از گفته‌ها…` : speech.pending ? 'در حال نوشتن گفته‌ها…' : ''
-  if (speech.listening) return <span aria-live="polite">{writing ? `می‌شنوم؛ ${writing}` : 'می‌شنوم؛ با هر مکث کوتاه، متن نوشته می‌شود.'}</span>
+  if (speech.listening) return <span aria-live="polite">{writing ? `می‌شنوم؛ ${writing}` : speech.engine === 'browser' ? 'می‌شنوم؛ هم‌زمان نوشته می‌شود.' : 'می‌شنوم؛ با هر مکث کوتاه، متن نوشته می‌شود.'}<VoiceSwap speech={speech} /></span>
   return writing || speech.state === 'transcribing' ? <span aria-live="polite">{writing || 'در حال نوشتن گفته‌ها…'}</span> : <>{idle}</>
 }
 

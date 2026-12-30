@@ -43,7 +43,8 @@ export function dictation(o: DictationOptions): { stop: () => void } {
       // a pause is no fault once something has been heard; a fault several times in a row is
       if (why && !(why === 'no-speech' && heard)) bad++
       if (!heard && now() - began > 15_000) return finish(why || 'no-speech')
-      if (bad >= TRIES) return finish(why)
+      // a line that is closed from the first moment does not open by asking five times
+      if (bad >= (heard || why !== 'network' ? TRIES : 2)) return finish(why)
       moved = now(); later(open, why === 'network' ? 600 * bad : 120)
     }
     try { r.start() } catch { shut = true; if (++bad >= TRIES) return finish('start'); later(open, 300) }

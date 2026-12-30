@@ -4,6 +4,7 @@ import { transcribeViaGateway } from '../ai/gatewayProvider'
 import { blobToSound, type Sound } from '../lib/wav'
 import { cutter } from '../lib/cutter'
 import { ordered } from '../lib/ordered'
+import { chooseEngine, engineFailed, firstEngine, type Engine } from '../lib/voiceEngine'
 
 type SpeechCtor = new () => SpeechRec
 
@@ -39,6 +40,10 @@ export interface VoiceInput {
   again: (() => void) | null
   /** the box that is (or was last) spoken into */
   box: string
+  /** who writes the words down now */
+  engine: Engine
+  /** goes on with the other one, in the same box, and keeps it for this device; null where there is only one */
+  swap: (() => void) | null
   /** something that was said is not written yet: wait with saving */
   busy: boolean
 }
@@ -47,9 +52,10 @@ export interface VoiceOptions { /** names and the words before, for a better spe
 /**
  * Persian voice input with two independent paths:
  *
- *  1. Record → cut in the pauses (lib/cutter) → 16 kHz MP3 → `mission-ai` (the server's own model). The text of each piece appears a moment after the
- *     pause; up to three pieces are on their way at a time and are written in the order spoken. It does not hang on Google's recogniser, which many networks here cut off in the middle of a talk; a piece that fails is tried again and kept.
- *  2. The browser's own recogniser (Web Speech API), where the server has no model that hears, the person has no access to it, or it does not answer.
+ *  1. The browser's own recogniser (Web Speech API): the words appear while one speaks, and its Persian is the best to be had. Where its maker cannot be
+ *     reached, or it knows no Persian (Apple), the talk goes on by itself on the second path, for some hours (lib/voiceEngine). The person can swap the two.
+ *  2. Record → cut in the pauses (lib/cutter) → 16 kHz MP3 → `mission-ai` (the server's own model). The text of each piece appears a moment after the
+ *     pause; up to three pieces are on their way at a time and are written in the order spoken. A piece that fails is tried again and kept.
  *
  * `cloudAvailable` comes from the AI status.
  */
@@ -60,6 +66,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
   const mediaRef = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: number; close: () => void } | null>(null)
   const nativeBroken = useRef(false), cloudBroken = useRef(false), failed = useRef<{ blob: Blob; to: string }[]>([]), opt = useRef(options), native0 = useRef<(to: string) => void>(() => undefined)
   opt.current = options
+  const [engine, setEngine] = useState<Engine>('browser'), goOn = useRef<string | null>(null)
   const [pending, setPending] = useState(0), [kept, setKept] = useState(0), [box, setBox] = useState('')
   const put = useRef(ordered(3)), owed = useRef(0), alive = useRef(true)
   /** the box that is spoken into now */
@@ -127,7 +134,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
 
   const startCloud = useCallback(async (to: string) => {
     const mine = ++press.current
-    toRef.current = to; setError('')
+    toRef.current = to; setError(''); setEngine('server')
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
@@ -190,7 +197,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
   const startNative = useCallback((to: string) => {
     const C = nativeCtor()
     if (!C) return
-    toRef.current = to; setBox(to); setError(''); setState('listening')
+    toRef.current = to; setBox(to); setError(''); setState('listening'); setEngine('browser')
     recRef.current = dictation({
       // Chrome on Android repeats earlier words in continuous mode; there each sentence is its own session
       make: () => new C(), continuous: !ANDROID, onText: (settled, part) => { if (alive.current) cb.current(settled, part, to) },
@@ -202,13 +209,15 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
         setState((s) => (s === 'listening' ? 'idle' : s))
         if (!why) return
         if (why === 'not-allowed') { setError('دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر اجازه میکروفون را فعال کنید.'); return }
+        // the line to the recogniser broke in the middle: what was heard is written, and the talk goes on through the server
+        if (heard && cloud) { nativeBroken.current = true; engineFailed(); void startCloud(to); return }
         if (heard) { setError('تایپ صوتی قطع شد؛ هرچه گفته بودید نوشته شده است. اینترنت را ببینید و دوباره روی میکروفون بزنید.'); return }
         // the recogniser is of no use here (network, service-not-allowed, language-not-supported, audio-capture …):
         // record and let the server write it down, for this and later presses
-        nativeBroken.current = true
-        if (cloud) { setError('تشخیص گفتار مرورگر کار نکرد؛ در حال استفاده از سرویس تبدیل صدا…'); void startCloud(to) }
+        // silence is no fault of the recogniser: it is tried again the next time
+        if (why !== 'no-speech') { nativeBroken.current = true; engineFailed() }
+        if (cloud) void startCloud(to).then(() => { if (wantRef.current) setError(why === 'no-speech' ? '' : 'تشخیص گفتار مرورگر در دسترس نبود؛ با سرویس سرور ادامه می‌دهیم. جملهٔ آخر را دوباره بگویید.') })
         else setError(why === 'no-speech' ? 'صدایی شنیده نشد؛ دوباره تلاش کنید.' : 'تشخیص گفتار مرورگر کار نکرد. از دیکته صفحه‌کلید گوشی استفاده کنید.')
-        if (why === 'no-speech' && !cloud) nativeBroken.current = false
       },
     })
   }, [cloud, startCloud])
@@ -217,15 +226,27 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
   const start = useCallback((to = '') => {
     if (mediaRef.current && wantRef.current) { if (to !== toRef.current) { toRef.current = to; turnRef.current?.() } return }
     if (recRef.current) { if (to !== toRef.current) { nextRef.current = to; recRef.current.stop() } return }
-    if (cloud) void startCloud(to)
-    else if (nativeCtor() && !nativeBroken.current) startNative(to)
+    const own = nativeCtor() !== null && !nativeBroken.current
+    if (own && (!cloud || firstEngine(navigator.userAgent) === 'browser')) startNative(to)
+    else if (cloud) void startCloud(to)
   }, [startNative, startCloud, cloud])
 
   const stop = useCallback(() => {
-    wantRef.current = false; press.current++; nextRef.current = null
+    wantRef.current = false; press.current++; nextRef.current = null; goOn.current = null
     recRef.current?.stop()
     stopMedia()
   }, [stopMedia])
+
+  const both = nativeCtor() !== null && cloudAvailable && canRecord()
+  const swap = useCallback(() => {
+    const on = state === 'listening', to = toRef.current, next: Engine = engine === 'browser' ? 'server' : 'browser'
+    chooseEngine(next); setError('')
+    if (next === 'browser') nativeBroken.current = false; else cloudBroken.current = false
+    stop(); if (on) goOn.current = to
+    setEngine(next)
+  }, [state, engine, stop])
+  // the other one begins when the words of the first are all written, so nothing gets out of order
+  useEffect(() => { if (goOn.current === null || state !== 'idle' || pending) return; const to = goOn.current; goOn.current = null; start(to) }, [state, pending, start])
 
   useEffect(
     () => { alive.current = true; return () => {
@@ -239,5 +260,5 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
     [],
   )
 
-  return { supported, unsupportedReason, state, listening: state === 'listening', error, start, stop, pending, box, again: kept > 0 && state === 'idle' && pending === 0 ? again : null, busy: state !== 'idle' || pending > 0 }
+  return { supported, unsupportedReason, state, listening: state === 'listening', error, start, stop, pending, box, engine, swap: both ? swap : null, again: kept > 0 && state === 'idle' && pending === 0 ? again : null, busy: state !== 'idle' || pending > 0 }
 }

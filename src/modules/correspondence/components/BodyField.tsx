@@ -1,3 +1,4 @@
+import { VoiceSwap } from '../../missions/components/VoiceNote'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, CheckCheck, Files, Loader2, FilePen, Languages, MessageSquareText, Mic, Reply, Sparkles, SpellCheck, Square, Undo2, X } from 'lucide-react'
 import { blanks, PHRASES } from '../lib/phrases'
@@ -105,7 +106,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
       <label htmlFor={id}>{label}</label>
       <div className={`cor-write${listening ? ' is-live' : ''}`}>
         <textarea ref={box} id={id} rows={rows} value={value} onFocus={() => { seen.current = true }} onChange={(e) => { at.current = e.target.selectionStart; onChange(e.target.value) }} onSelect={(e) => { if (document.activeElement === e.currentTarget) at.current = e.currentTarget.selectionStart }} />
-        {listening && <p className="cor-hear" aria-live="polite"><i aria-hidden />{live || (mic.pending ? 'می‌شنوم؛ گفتهٔ قبلی در حال نوشته شدن است…' : svc.voice ? 'می‌شنوم؛ با هر مکث کوتاه، متن نوشته می‌شود…' : 'می‌شنوم؛ بفرمایید…')}</p>}
+        {listening && <p className="cor-hear" aria-live="polite"><i aria-hidden />{live || (mic.pending ? 'می‌شنوم؛ گفتهٔ قبلی در حال نوشته شدن است…' : mic.engine === 'server' ? 'می‌شنوم؛ با هر مکث کوتاه، متن نوشته می‌شود…' : 'می‌شنوم؛ بفرمایید…')}</p>}
         <div className="cor-tools">
           <button type="button" className={`cor-mic${listening ? ' is-on' : ''}`} aria-pressed={listening} disabled={secret || mic.state === 'transcribing' || (!mic.supported && !listening)} onClick={() => { if (listening) return mic.stop(); at.current = seen.current && box.current ? box.current.selectionStart : value.length; mic.start() }}>
             {listening ? <Square size={13} aria-hidden /> : mic.state === 'transcribing' ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Mic size={14} aria-hidden />}{listening ? 'پایان گفتار' : mic.state === 'transcribing' ? 'در حال نوشتن…' : 'تایپ صوتی'}
@@ -125,6 +126,7 @@ export function BodyField({ id, label, rows, value, onChange, secret, check, chi
         <p>مکان‌نما را هر جای متن بگذارید و «تایپ صوتی» را بزنید؛ گفته‌ها همان‌جا نوشته می‌شود. برای نشانه‌ها بگویید: «ویرگول»، «نقطه» (در پایان جمله)، «نقطه سر خط»، «پاراگراف جدید»، «علامت سؤال»، «پرانتز باز»، «پرانتز بسته».</p>
         <p>{svc.voice ? 'صدا در هر مکث به مدل هوش مصنوعیِ وصل به سرور فرستاده و نوشته می‌شود؛ خود صدا نگه داشته نمی‌شود.' : 'صدا را سرویس گفتار مرورگر به متن تبدیل می‌کند.'}{check && svc.editor && ' «نوشتن نامه»، «بررسی نگارش»، «بازنویسی رسمی»، «پیش‌نویس پاسخ» و «نسخهٔ انگلیسی» موضوع و متن نامه را، بدون ایمیل و شمارهٔ تلفن و کارت، به سرویس پردازش متنِ بیرون از این سامانه می‌فرستند؛ سمت و سازمان گیرنده هم فرستاده می‌شود؛ پیش‌نویس پاسخ، متن نامهٔ وارده و نسخهٔ انگلیسی، نام گیرنده را هم می‌فرستد.'} برای نامهٔ محرمانه هیچ‌چیز بیرون فرستاده نمی‌شود.</p>
       </div>}
+      {listening && <VoiceSwap speech={mic} className="im-btn im-btn-sm cor-again" />}
       {secret ? <span className="im-helper">نامه محرمانه است: صدا و متن آن بیرون فرستاده نمی‌شود.</span> : !mic.supported && <span className="im-helper">{mic.unsupportedReason}</span>}
       {mic.error && <span className="im-err" role="alert">{mic.error}{mic.again && <button type="button" className="im-btn im-btn-sm cor-again" onClick={mic.again}>دوباره بنویس</button>}</span>}
       {children && <span className="im-helper">{children}</span>}
