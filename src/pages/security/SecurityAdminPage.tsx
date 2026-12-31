@@ -18,7 +18,7 @@ interface Settings {
   reset_identity?: boolean
   sms_templates?: Partial<Record<TemplateKind, number>>
 }
-interface LogRow { id: number; at: string; phone: string; kind: string; body: string; provider: string; ok: boolean; error: string | null; via: string | null; provider_ref: string | null; delivery: number | null }
+interface LogRow { id: number; at: string; phone: string; kind: string; body: string; provider: string; ok: boolean; error: string | null; via: string | null; provider_ref: string | null; delivery: number | null; line: string | null; resent_at: string | null }
 /** SMS.ir delivery states (گزارش تحویل) */
 const DELIVERY: Record<number, [string, 'ok' | 'bad' | 'wait']> = { 1: ['رسیده به گوشی', 'ok'], 2: ['نرسیده به گوشی', 'bad'], 3: ['در پردازش مخابرات', 'wait'], 4: ['نرسیده به مخابرات', 'bad'], 5: ['رسیده به اپراتور', 'wait'], 6: ['ناموفق', 'bad'], 7: ['لیست سیاه (دریافت پیامک تبلیغاتی بسته است)', 'bad'] }
 const PROVIDERS: [Settings['sms_provider'], string][] = [['kavenegar', 'کاوه‌نگار'], ['smsir', 'SMS.ir (اس‌ام‌اس دات آی‌آر)'], ['melipayamak', 'ملی‌پیامک'], ['ghasedak', 'قاصدک']]
@@ -47,7 +47,7 @@ export function SecurityAdminPage() {
   const load = async () => {
     const { data } = await supabase.from('sec_settings').select('*').eq('id', 1).maybeSingle()
     if (data) { setS(data as Settings); setSaved(data as Settings) }
-    const { data: l } = await supabase.from('sms_log').select('id, at, phone, kind, body, provider, ok, error, via, provider_ref, delivery').order('at', { ascending: false }).limit(40)
+    const { data: l } = await supabase.from('sms_log').select('id, at, phone, kind, body, provider, ok, error, via, provider_ref, delivery, line, resent_at').order('at', { ascending: false }).limit(40)
     setLog((l ?? []) as LogRow[])
     const r = await supabase.functions.invoke('sms', { body: { action: 'status' } }).catch(() => null)
     const d = r?.data as { keySet?: boolean; sent?: number; cap?: number } | null
@@ -192,8 +192,8 @@ export function SecurityAdminPage() {
           <div className="sec-log"><table><thead><tr><th>زمان</th><th>گیرنده</th><th>نوع</th><th>متن</th><th>نتیجه</th><th>تحویل</th></tr></thead>
             <tbody>{log.map((r) => (
               <tr key={r.id}><td>{new Date(r.at).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' })}</td><td dir="ltr">{r.phone.slice(0, 4)}***{r.phone.slice(-3)}</td><td>{KIND_FA[r.kind] ?? r.kind}</td><td className="sec-body">{r.body}</td>
-                <td>{r.ok ? <span className="ok">پذیرفته شد{r.via === 'template' ? ' (قالب)' : ''}</span> : <span className="bad" title={r.error ?? ''}>ناموفق: {r.error?.slice(0, 60)}</span>}</td>
-                <td>{r.delivery != null ? <span className={DELIVERY[r.delivery]?.[1] ?? 'wait'} title={`کد ${r.delivery}`}>{DELIVERY[r.delivery]?.[0] ?? `وضعیت ${fa(r.delivery)}`}</span> : r.ok && !r.provider_ref ? <span className="wait">بدون شناسه</span> : '—'}</td></tr>
+                <td>{r.ok ? <span className="ok">پذیرفته شد{r.via === 'template' ? ' (قالب)' : ''}{r.line && <small> از خط <bdi dir="ltr">{r.line}</bdi></small>}</span> : <span className="bad" title={r.error ?? ''}>ناموفق: {r.error?.slice(0, 60)}</span>}</td>
+                <td>{r.delivery != null ? <span className={DELIVERY[r.delivery]?.[1] ?? 'wait'} title={`کد ${r.delivery}`}>{DELIVERY[r.delivery]?.[0] ?? `وضعیت ${fa(r.delivery)}`}{r.resent_at && <><br /><small>دوباره از خط اصلی فرستاده شد</small></>}</span> : r.ok && !r.provider_ref ? <span className="wait">بدون شناسه</span> : '—'}</td></tr>
             ))}</tbody></table></div>
         )}
       </section>

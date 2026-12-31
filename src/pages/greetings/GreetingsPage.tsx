@@ -10,7 +10,7 @@ import { smsGreeting, smsParts } from '../../../supabase/functions/bale-bot/gree
 import '../security/security.css'
 import './greetings.css'
 
-interface Settings { enabled: boolean; signature: string; sender_id: string | null; hijri_shift: number; channels: string[]; sms_sender: string; sms_signature: string }
+interface Settings { enabled: boolean; signature: string; sender_id: string | null; hijri_shift: number; channels: string[]; sms_sender: string; sms_signature: string; sms_fallback: boolean }
 interface Person { phone?: boolean; user_id: string; full_name: string | null; call_name: string | null; birth_date: string | null; chat_id: number | null; excluded: boolean }
 interface LogRow { id: number; user_id: string; occasion_key: string; on_date: string; channel: string; ok: boolean; error: string | null; preview: string | null; sent_at: string }
 interface Pin { occasion_key: string; jyear: number; on_date: string }
@@ -44,7 +44,7 @@ export function GreetingsPage() {
 
   const load = useCallback(async () => {
     const [a, b, c, d, e, f, g] = await Promise.all([
-      supabase.from('neda_greet_settings').select('enabled, signature, sender_id, hijri_shift, channels, sms_sender, sms_signature').eq('id', 1).maybeSingle(),
+      supabase.from('neda_greet_settings').select('enabled, signature, sender_id, hijri_shift, channels, sms_sender, sms_signature, sms_fallback').eq('id', 1).maybeSingle(),
       supabase.from('neda_occasions').select('key, title, kind, month, day, send_hour, enabled, sort, note, by_sms').order('sort'),
       supabase.from('neda_greet_texts').select('id, occasion_key, body, active, sort').order('sort'),
       supabase.rpc('neda_greet_people_list'),
@@ -246,6 +246,7 @@ export function GreetingsPage() {
           <label className="sec-field">امضای کوتاه پیامک (خالی: همان امضای بالا)
             <input dir="rtl" defaultValue={s.sms_signature} placeholder="مثلاً نام شما" onBlur={(e) => { if (e.target.value.trim() !== s.sms_signature) void saveSettings({ sms_signature: e.target.value.trim() }) }} /></label>
         </div>}
+        {bySms && <label className="sec-switch"><input type="checkbox" checked={s.sms_fallback} onChange={(e) => void saveSettings({ sms_fallback: e.target.checked })} /><span>اگر پیامک به‌خاطر «لیست سیاه» از این خط نرسید، یک بار دیگر از خط اصلی سامانه فرستاده شود</span></label>}
         {bySms && <p className="sec-hint">پیامک از همین خط، جدا از خط عمومی، برای کسانی می‌رود که در حسابشان موبایل ثبت است ({fa(reachSms)} نفر) و از سقف پیامک ماهانه کم می‌شود. تا خط «تبلیغاتی» است، به شماره‌های لیست سیاه نمی‌رسد؛ آن را در پنل پیامک خدماتی کنید.</p>}
         <p className="sec-hint">به خود شما (امضاکنندهٔ پیام‌ها) پیامی فرستاده نمی‌شود.</p>
       </section>

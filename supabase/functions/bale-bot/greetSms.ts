@@ -1,7 +1,7 @@
 // «ندا» greetings by SMS, from the executive's own line: the same texts as in Bale, without the pictures and with a shorter signature.
 import { fillText, isBirthday, pickText, tehranIso, type GreetText } from './greet.ts'
 import { loadGreet, dueNow, type GreetSettings } from './greetRun.ts'
-import { hideKey, normPhone, sendSms } from '../sms/send.ts'
+import { hideKey, normPhone, sendSms, smsirDelivery } from '../sms/send.ts'
 
 /** SMS parts of a Persian text: 70 characters, or 67 in each of several */
 export const smsParts = (t: string): number => (t.length <= 70 ? 1 : Math.ceil(t.length / 67))
@@ -10,12 +10,12 @@ export const smsGreeting = (body: string, p: { full: string; call?: string | nul
 
 // deno-lint-ignore no-explicit-any
 type Db = any
-interface Panel { s: { sms_provider: Parameters<typeof sendSms>[0]; sms_monthly_cap: number }; left: number }
+interface Panel { s: { sms_provider: Parameters<typeof sendSms>[0]; sms_monthly_cap: number; sms_sender: string | null }; left: number }
 
 /** the SMS panel, or why nothing can be sent now */
 async function panel(db: Db, key: string, g: GreetSettings): Promise<Panel | string> {
   if (!g.sms_sender?.trim()) return 'sms_line_missing'
-  const { data: s } = await db.from('sec_settings').select('sms_enabled, sms_provider, sms_monthly_cap').eq('id', 1).maybeSingle()
+  const { data: s } = await db.from('sec_settings').select('sms_enabled, sms_provider, sms_monthly_cap, sms_sender').eq('id', 1).maybeSingle()
   if (!s?.sms_enabled) return 'sms_disabled'
   if (!key) return 'sms_key_missing'
   const t = new Date(Date.now() + 3.5 * 3600_000), from = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - 3.5 * 3600_000).toISOString()
@@ -23,7 +23,7 @@ async function panel(db: Db, key: string, g: GreetSettings): Promise<Panel | str
   return { s, left: s.sms_monthly_cap - (count ?? 0) }
 }
 async function deliver(db: Db, key: string, x: Panel, line: string, phone: string, text: string, who: string, ref: string): Promise<string | null> {
-  const row = { user_id: who, phone, kind: 'greeting', ref, body: text, provider: x.s.sms_provider }
+  const row = { user_id: who, phone, kind: 'greeting', ref, body: text, provider: x.s.sms_provider, line }
   try {
     const r = await sendSms(x.s.sms_provider, key, line, phone, text)
     await db.from('sms_log').insert({ ...row, ok: true, provider_ref: r.ref, via: r.via })
@@ -33,6 +33,30 @@ async function deliver(db: Db, key: string, x: Panel, line: string, phone: strin
     await db.from('sms_log').insert({ ...row, ok: false, error: m })
     return m
   }
+}
+
+const BLACKLIST = 7, UNDERWAY = [3, 5]
+/** What became of the greetings of the last hours (SMS.ir tells). One that the own line could not bring to a number that refuses advertising SMS
+ * goes once more, from the system's main line; the row is taken first, so it is never sent twice. */
+export async function followSmsGreetings(db: Db, key: string, now = new Date()): Promise<{ checked: number; resent: number }> {
+  const out = { checked: 0, resent: 0 }, ago = (min: number) => new Date(now.getTime() - min * 60_000).toISOString()
+  const { data: rows } = await db.from('sms_log').select('id, user_id, phone, ref, body, line, provider_ref, delivery, delivery_checked_at, resent_at').eq('kind', 'greeting').eq('ok', true).eq('provider', 'smsir').not('provider_ref', 'is', null).not('line', 'is', null).gte('at', ago(12 * 60)).order('delivery_checked_at', { ascending: true, nullsFirst: true }).limit(200)
+  const all = (rows ?? []) as { id: number; user_id: string; phone: string; ref: string; body: string; line: string; provider_ref: string; delivery: number | null; delivery_checked_at: string | null; resent_at: string | null }[]
+  if (!key || !all.length) return out
+  const ask = all.filter((r) => (r.delivery == null || UNDERWAY.includes(r.delivery)) && (!r.delivery_checked_at || r.delivery_checked_at < ago(3))).slice(0, 8)
+  await Promise.all(ask.map(async (r) => {
+    const st = await smsirDelivery(key, r.provider_ref).catch(() => null); if (st != null) r.delivery = st
+    await db.from('sms_log').update({ ...(st != null ? { delivery: st } : {}), delivery_checked_at: now.toISOString() }).eq('id', r.id); out.checked++
+  }))
+  const back = all.filter((r) => r.delivery === BLACKLIST && !r.resent_at); if (!back.length) return out
+  const { data: g } = await db.from('neda_greet_settings').select('*').eq('id', 1).maybeSingle(); if (!g?.sms_fallback || !g.channels.includes('sms')) return out
+  const x = await panel(db, key, g), main = typeof x === 'string' ? '' : (x.s.sms_sender ?? '').trim(); if (typeof x === 'string' || !main) return out
+  for (const r of back.filter((r) => r.line !== main).slice(0, 10)) {
+    if (out.resent >= x.left) break
+    const { data: mine } = await db.from('sms_log').update({ resent_at: now.toISOString() }).eq('id', r.id).is('resent_at', null).select('id'); if (!mine?.length) continue
+    if (!await deliver(db, key, x, main, r.phone, r.body, r.user_id, r.ref)) out.resent++
+  }
+  return out
 }
 
 /** today's greetings by SMS; the options are those of runGreetings */

@@ -84,7 +84,7 @@ async function dispatchRaw(s: any, key: string, phone: string, kind: string, tex
 
 /** SMS.ir delivery report for one message: its state number (see DELIVERY_LABEL in the admin page) */
 export async function smsirDelivery(key: string, messageId: string): Promise<number | null> {
-  const res = await fetch(`https://api.sms.ir/v1/send/${encodeURIComponent(messageId)}`, { headers: { Accept: 'application/json', 'x-api-key': key } })
+  const res = await fetch(`https://api.sms.ir/v1/send/${encodeURIComponent(messageId)}`, { headers: { Accept: 'application/json', 'x-api-key': key }, signal: AbortSignal.timeout(8000) })
   const b = await res.json().catch(() => ({}))
   if (!res.ok || b?.status !== 1) return null
   return typeof b?.data?.deliveryState === 'number' ? b.data.deliveryState : null

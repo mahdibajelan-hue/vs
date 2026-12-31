@@ -22,7 +22,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { bareCode, chatName, isBareStart, linkKeyboard, ownContact, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine, type TripRequest } from './logic.ts'
 import { runGreetings, trialGreeting } from './greetRun.ts'
-import { runSmsGreetings, trialSmsGreeting } from './greetSms.ts'
+import { followSmsGreetings, runSmsGreetings, trialSmsGreeting } from './greetSms.ts'
 import { botUsername } from './botName.ts'
 import { retireOldBot, sendThroughOld } from './moved.ts'
 import { HELP, inviteToken, isHelp, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
@@ -80,6 +80,7 @@ Deno.serve(async (req) => {
       // birthdays and occasions («تبریک‌ها»): once per person and day, after the occasion's hour
       const greetings = await runGreetings(db, send, ctx, { limit: 40 }).catch((e) => { console.error('bale-bot greetings', e); return null })
       const greetSms = await runSmsGreetings(db, env.SMS_API_KEY ?? '', { limit: 20 }).catch((e) => { console.error('bale-bot greetings sms', e); return null })
+      await followSmsGreetings(db, env.SMS_API_KEY ?? '').catch((e) => console.error('bale-bot greetings sms follow', e))
       // the old «ندا» during the move: answers with the new bot's link, and sends each linked person one notice
       const moved = oldToken ? await retireOldBot(db, oldToken, bot) : null
       // the timer calls every minute: listen for most of it, so answers (the office's conversations too) go out within seconds

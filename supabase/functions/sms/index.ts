@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
     if (await sentThisMonth() >= s.sms_monthly_cap) throw new Error('sms_cap_reached')
     try {
       const sent = await dispatch(s, key, phone, kind, text, { code })
-      await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: kind === 'otp' ? text.replace(/\d{6}/, '******') : text, provider: s.sms_provider, ok: true, provider_ref: sent.ref, via: sent.via })
+      await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: kind === 'otp' ? text.replace(/\d{6}/, '******') : text, provider: s.sms_provider, ok: true, provider_ref: sent.ref, via: sent.via, line: sent.via === 'plain' ? s.sms_sender || null : null })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: kind === 'otp' ? '(کد یک‌بارمصرف)' : text, provider: s.sms_provider, ok: false, error: msg.slice(0, 300) })
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
       let checked = 0
       for (const r of rows ?? []) {
         if (r.delivery === 1) continue
-        const st = await smsirDelivery(key, r.provider_ref)
+        const st = await smsirDelivery(key, r.provider_ref).catch(() => null)
         if (st == null) continue
         await db.from('sms_log').update({ delivery: st, delivery_checked_at: new Date().toISOString() }).eq('id', r.id)
         checked++
