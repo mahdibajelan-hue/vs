@@ -1,3 +1,5 @@
+import { readFileSync, statSync } from 'node:fs'
+import { flow } from '../../../../../supabase/functions/office-voice/flow.ts'
 import assert from 'node:assert/strict'
 import { belongs, introduced, twins } from './voices.ts'
 import { fbank } from './fbank.ts'
@@ -78,4 +80,13 @@ const met = introduced([{ speaker: 'a', at: 0, text: 'سلام، بنده رضا
     { kind: 'action', title: 'ارسال هفتگی گزارش کیفیت جوش', lines: [8], quote: 'خانم احمدی هم هر هفته گزارش کیفیت جوش را برای کارفرما ارسال کند', topic: 1, owner: 0, owner_text: 'خانم احمدی', due_text: 'هر هفته', certain: true }] }
   const got = settle(raw, mt, said).items; assert.deepEqual(short(got), [['commitment', 3], ['action', 2], ['disagreement', -1], ['resolution', 2], ['resolution', 1]]); assert.ok(!got[4].why.join().includes('تاریخ روشنی'))
   assert.deepEqual(missed(mt, said, got).map((x) => x.kind), ['commitment', 'open', 'decision'], 'what the model passed over is added, nothing twice') }
+
+// ── the queue of turns: one hanging answer holds up nobody, never too many at once, fewer when the service is busy
+{ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), run = async (n, ms, most, hurt = () => false) => { let next = 0, live = 0, top = 0, done = 0; const late = [], at = Date.now()
+    await flow(most, () => true, async (free) => Array.from({ length: Math.min(free, n - next) }, () => next++), async (i, room) => { live++; top = Math.max(top, live); if (i > 8) late.push(live); await wait(ms(i)); live--; done++; if (hurt(i)) room.slower(); else room.good() }); return { done, top, late, took: Date.now() - at } }
+  const a = await run(40, (i) => (i === 0 ? 300 : 20), 6); assert.deepEqual([a.done, a.top], [40, 6]); assert.ok(a.took < 480, `the other 39 went on beside the slow one (${a.took} ms)`)
+  const b = await run(30, () => 15, 8, (i) => i < 3); assert.equal(b.done, 30); assert.ok(Math.min(...b.late.slice(0, 6)) <= 2, 'busy: fewer at a time')
+  let got = 0; await assert.rejects(flow(2, () => true, async () => { if (got) throw new Error('take_failed'); return [1] }, async () => { await wait(10); got++ })); assert.equal(got, 1, 'what is on its way is finished first') }
+// the models kept in the browser under a number of their own: other files need another number (MODELS in work.ts)
+{ const size = (f) => statSync(new URL(`../../../../../public/voice/${f}`, import.meta.url)).size, work = readFileSync(new URL('./work.ts', import.meta.url), 'utf8'); assert.deepEqual([size('speaker.onnx'), size('speech.onnx'), /MODELS = '(.*?)'/.exec(work)[1]], [14817902, 1250932, 'farin-voice-1']) }
 console.log('office voice ok')

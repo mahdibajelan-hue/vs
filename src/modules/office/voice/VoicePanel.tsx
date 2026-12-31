@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, ChevronDown, FileAudio, Loader2, Lock, Mic, Pause, Pencil, Play, Plus, Search, Sparkles, Square, StickyNote, Trash2, Upload, UserCheck, Users, WandSparkles, X } from 'lucide-react'
 import { formatJalaliFa } from '../../../lib/jalali'
+import { supabase } from '../../../lib/supabaseClient'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { MicButton, appendText } from '../minutes/Dictation'
 import { newId, useMinutesStore, type Draft, type MPerson, type MRes } from '../minutes/useMinutesStore'
@@ -289,6 +290,23 @@ function Sounds({ edit, boss }: { edit: boolean; boss: boolean }) {
         {ask?.id === r.id ? <div className="vc-edit"><input className="ofc-input" autoFocus value={ask.why} placeholder="دلیل حذف" aria-label="دلیل حذف" onChange={(e) => setAsk({ ...ask, why: e.target.value })} /><span><button type="button" className="ofc-btn is-sm is-danger" disabled={ask.why.trim().length < 3} onClick={() => { void v.dropRecord(r.id, ask.sound, ask.why).catch(() => undefined); setAsk(null) }}><Trash2 size={13} /> {ask.sound ? 'حذف فایل صوتی' : 'حذف ضبط و متن آن'}</button><button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setAsk(null)}>انصراف</button></span></div>
           : <footer>{edit && v.live?.record !== r.id && <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setAsk({ id: r.id, sound: false, why: '' })}>حذف کامل این ضبط</button>}{boss && !r.sound_gone_at && v.live?.record !== r.id && <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setAsk({ id: r.id, sound: true, why: '' })}>حذف فقط فایل صوتی</button>}</footer>}
       </article>)}
+      <Times />
     </div>
+  )
+}
+
+interface Step { step: 'split' | 'write' | 'ask' | 'analyse'; at: string; ms: number; n: number; note: { model?: string; mid?: number; max?: number; busy?: number; lanes?: number } }
+/** what took how long, so that a slow meeting can be explained with numbers */
+function Times() {
+  const id = useVoice((s) => s.minutes), busy = useVoice((s) => s.writing || s.analysing || s.queue > 0), [rows, setRows] = useState<Step[]>([])
+  useEffect(() => { let on = true; if (id && !busy) void supabase.from('ofc_vc_times').select('step, at, ms, n, note').eq('minutes_id', id).order('at', { ascending: false }).limit(300).then(({ data }) => { if (on) setRows((data ?? []) as Step[]) }); return () => { on = false } }, [id, busy])
+  const of = (k: Step['step']) => rows.filter((r) => r.step === k), sum = (r: Step[], f: (x: Step) => number) => r.reduce((a, x) => a + f(x), 0), split = of('split'), write = of('write'), run = of('analyse')[0], asks = run ? of('ask').filter((a) => a.at >= run.at) : [], s = (ms: number) => `${fa(Math.round(ms / 1000))} ثانیه`
+  if (!rows.length) return null
+  return (
+    <details className="vc-dim"><summary>زمان هر مرحله</summary>
+      {split.length > 0 && <p>جداسازی گوینده‌ها روی این دستگاه: {s(sum(split, (x) => x.ms) / (split[0].note.lanes || 1))} برای {clock(sum(split, (x) => x.n) * 1000)} صدا</p>}
+      {write.length > 0 && <p>نوشتن متن: {s(sum(write, (x) => x.ms))} برای {fa(sum(write, (x) => x.n))} بخش؛ کندترین بخش {s(Math.max(...write.map((x) => x.note.max ?? 0)))}{sum(write, (x) => x.note.busy ?? 0) > 0 ? `؛ سرویس ${fa(sum(write, (x) => x.note.busy ?? 0))} بار گفت شلوغ است` : ''}</p>}
+      {run && <p>تحلیل: {s(run.ms)}{asks.length > 0 ? `؛ کندترین پاسخ مدل ${s(Math.max(...asks.map((x) => x.ms)))}` : ''}</p>}
+    </details>
   )
 }

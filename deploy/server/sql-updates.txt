@@ -241,3 +241,4 @@ supabase/office/021_voice_again.sql
 supabase/office/022_resolution_kinds.sql
 supabase/office/023_voice_approver.sql
 supabase/bale/005_greetings_sms.sql
+supabase/office/024_voice_times.sql

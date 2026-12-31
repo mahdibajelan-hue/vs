@@ -45,37 +45,56 @@ const newId = () => crypto.randomUUID()
 /** in the order of the meeting: recordings one after another */
 const baseOf = (records: VRecord[], id: string) => { let b = 0; for (const r of [...records].sort((a, c) => a.created_at.localeCompare(c.created_at))) { if (r.id === id) break; b += r.ms } return b }
 
-// ── the worker
-let worker: Worker | null = null, jobs = 0
-const waiting = new Map<number, (d: Done) => void>()
-function compute(samples: Float32Array, keepSound: boolean): Promise<Done> {
-  if (!worker) { worker = new Worker(new URL('./lib/work.ts', import.meta.url), { type: 'module' }); worker.onmessage = (e: MessageEvent<Done>) => { waiting.get(e.data.id)?.(e.data); waiting.delete(e.data.id) }; worker.onerror = () => { for (const [id, f] of waiting) f({ id, mp3: null, pieces: null, error: 'worker' }); waiting.clear(); worker?.terminate(); worker = null } }
-  const id = ++jobs, base = new URL(import.meta.env.BASE_URL, window.location.href).href
-  return new Promise((ok) => { waiting.set(id, ok); worker!.postMessage({ id, samples, base, keep: keepSound } satisfies Job, [samples.buffer as ArrayBuffer]) })
+// ── the workers: telling the voices apart takes about an eighth of the length of the sound on one core, so a computer does several pieces side by side
+export const lanes = (cores = 2, gigabytes = 8, phone = false) => (phone || gigabytes < 4 ? 1 : Math.max(1, Math.min(3, Math.floor(cores / 2))))
+const LANES = typeof navigator === 'undefined' ? 1 : lanes(navigator.hardwareConcurrency, (navigator as { deviceMemory?: number }).deviceMemory, /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent))
+let jobs = 0
+interface Hand { worker: Worker; waiting: Map<number, (d: Done) => void> }
+const hands: Hand[] = []
+function hand(): Hand {
+  const idle = [...hands].sort((a, b) => a.waiting.size - b.waiting.size)[0]; if (idle && (!idle.waiting.size || hands.length >= LANES)) return idle
+  const h: Hand = { worker: new Worker(new URL('./lib/work.ts', import.meta.url), { type: 'module' }), waiting: new Map() }; hands.push(h)
+  h.worker.onmessage = (e: MessageEvent<Done>) => { h.waiting.get(e.data.id)?.(e.data); h.waiting.delete(e.data.id) }
+  h.worker.onerror = () => { hands.splice(hands.indexOf(h), 1); h.worker.terminate(); for (const [id, f] of h.waiting) f({ id, mp3: null, pieces: null, error: 'worker' }); h.waiting.clear() }
+  return h
 }
+function compute(samples: Float32Array, keepSound: boolean): Promise<Done> {
+  const h = hand(), id = ++jobs, base = new URL(import.meta.env.BASE_URL, window.location.href).href
+  return new Promise((ok) => { h.waiting.set(id, ok); h.worker.postMessage({ id, samples, base, keep: keepSound } satisfies Job, [samples.buffer as ArrayBuffer]) })
+}
+/** the models are fetched while the talk begins, not when its first piece is ready */
+const warm = () => { try { void compute(new Float32Array(0), false) } catch { /* only a head start */ } }
 const keys = new Map<string, Promise<string>>()
 const keyOf = (record: string) => { if (!keys.has(record)) keys.set(record, (async () => { const { data, error } = await supabase.rpc('ofc_vc_key', { p_record: record }); if (error || !data) { keys.delete(record); throw new Error('کلید این صدا در دسترس نیست') } return data as string })()); return keys.get(record)! }
 
 export const useVoice = create<State>()((set, get) => {
-  // ── pieces to the server, one at a time
-  type Piece = { minutes: string; record: string; n: number; from: number; load: () => Promise<Float32Array>; raw?: Blob; local: boolean; done?: () => void }
+  // ── pieces to the server: worked out and uploaded side by side, entered one after another, so the voices are numbered in the order of the talk
+  type Piece = { minutes: string; record: string; n: number; from: number; load: () => Promise<Float32Array>; raw?: Blob; local: boolean }
   const list: Piece[] = []; let busy = false, timer: ReturnType<typeof setTimeout> | null = null, wait = 3000
   const count = () => set({ queue: list.length })
-  async function send(p: Piece) {
+  interface Ready { ms: number; part: string | undefined; old: boolean; path: string; bytes: number; sha: string; pieces: Pieces | null; took: number }
+  const ready = new Map<Piece, Promise<Ready | null>>()
+  /** null: there is nothing (more) to enter for this piece */
+  async function prepare(p: Piece): Promise<Ready | null> {
     const old = (await supabase.from('ofc_vc_parts').select('id').eq('record_id', p.record).eq('n', p.n).maybeSingle()); bad(old.error)
-    if (old.data) { const { count: c, error } = await supabase.from('ofc_vc_segments').select('id', { count: 'exact', head: true }).eq('part_id', old.data.id); bad(error); if (c) return }
+    if (old.data) { const { count: c, error } = await supabase.from('ofc_vc_segments').select('id', { count: 'exact', head: true }).eq('part_id', old.data.id); bad(error); if (c) return null }
     let samples: Float32Array
-    try { samples = await p.load() } catch { if (p.raw && p.raw.size > 4000) throw new Error('decode'); return }
-    const ms = Math.round(samples.length / 16); if (ms < 300) return
+    try { samples = await p.load() } catch { if (p.raw && p.raw.size > 4000) throw new Error('decode'); return null }
+    const ms = Math.round(samples.length / 16), began = Date.now(); if (ms < 300) return null
     const d = await compute(samples, true); if (!d.mp3) throw new Error(d.error || 'mp3')
-    const path = `${p.minutes}/${p.record}/${p.n}`, sealed = await seal(d.mp3, await keyOf(p.record))
-    let part = old.data?.id as string | undefined
+    const path = `${p.minutes}/${p.record}/${p.n}`, part = old.data?.id as string | undefined, took = Date.now() - began
     if (!part) {
+      const sealed = await seal(d.mp3, await keyOf(p.record))
       const up = await supabase.storage.from('office-audio').upload(path, new Blob([sealed as BlobPart], { type: 'application/octet-stream' }), { contentType: 'application/octet-stream' })
       if (up.error && !/exists|duplicate/i.test(up.error.message)) throw new Error(up.error.message)
       // a file of an earlier try that stopped before its row was written is sealed with the same key: it is the same sound
-      part = newId(); bad((await supabase.from('ofc_vc_parts').insert({ id: part, record_id: p.record, minutes_id: p.minutes, n: p.n, from_ms: p.from, ms, path, mime: 'audio/mpeg', bytes: d.mp3.length, sha256: await sha(d.mp3) })).error)
     }
+    return { ms, part, old: !!part, path, bytes: d.mp3.length, sha: await sha(d.mp3), pieces: d.pieces, took }
+  }
+  async function enter(p: Piece, d: Ready) {
+    const ms = d.ms, part = d.part ?? newId()
+    if (!d.old) bad((await supabase.from('ofc_vc_parts').insert({ id: part, record_id: p.record, minutes_id: p.minutes, n: p.n, from_ms: p.from, ms, path: d.path, mime: 'audio/mpeg', bytes: d.bytes, sha256: d.sha })).error)
+    void supabase.from('ofc_vc_times').insert({ minutes_id: p.minutes, step: 'split', ms: d.took, n: Math.round(ms / 1000), note: { lanes: LANES } }).then(() => undefined, () => undefined)
     const pieces: Pieces = d.pieces?.turns.length ? d.pieces : d.pieces ? { turns: [], voices: [] } : { turns: Array.from({ length: Math.ceil(ms / 30_000) }, (_, i) => ({ from: i * 30_000, to: Math.min(ms, (i + 1) * 30_000), voice: 0, sure: 0 })), voices: [] }
     // which of the meeting's voices these are; the newest state is read, another page may have worked too
     const [sp, vo, rc] = await Promise.all([supabase.from('ofc_vc_speakers').select('id, n').eq('minutes_id', p.minutes).order('n'), supabase.from('ofc_vc_voices').select('*').eq('minutes_id', p.minutes).order('part_id').order('voice'), supabase.from('ofc_vc_records').select('*').eq('minutes_id', p.minutes)]); bad(sp.error ?? vo.error ?? rc.error)
@@ -87,11 +106,17 @@ export const useVoice = create<State>()((set, get) => {
     const base = baseOf((rc.data ?? []) as VRecord[], p.record)
     if (pieces.turns.length) bad((await supabase.from('ofc_vc_segments').insert(pieces.turns.map((t) => ({ minutes_id: p.minutes, record_id: p.record, part_id: part, voice: pieces.voices.length ? t.voice : null, from_ms: p.from + t.from, to_ms: p.from + t.to, ord: base + p.from + t.from, speaker_id: pieces.voices.length ? to[t.voice] : null, sure: t.sure })))).error)
   }
+  /** the next pieces are begun while the first is still on its way; one that fails is begun again when its turn comes */
+  const ahead = () => { for (const p of list.slice(0, LANES)) if (!ready.has(p)) { const r = prepare(p); ready.set(p, r); r.catch(() => ready.delete(p)) } }
+  // what the page shows is read again beside the work, never twice at a time
+  let looking = false, again = false
+  const show = () => { if (looking) { again = true; return } looking = true; void get().refresh().finally(() => { looking = false; if (again) { again = false; show() } }) }
   async function pump() {
     if (busy) return; busy = true; if (timer) { clearTimeout(timer); timer = null }
     while (list.length) {
-      const p = list[0]
-      try { await send(p); if (p.local) await keep.drop(p.record, p.n); last = p.minutes; list.shift(); p.done?.(); wait = 3000; set({ stuck: '' }); count(); if (get().minutes === p.minutes) { await get().refresh(); if (get().follow) void get().write() } } catch (e) {
+      const p = list[0]; ahead()
+      try { const d = await ready.get(p)!; if (d) await enter(p, d); ready.delete(p); if (p.local) await keep.drop(p.record, p.n); last = p.minutes; list.shift(); wait = 3000; set({ stuck: '' }); count(); if (get().minutes === p.minutes) { show(); if (get().follow) void get().write().catch(() => undefined) } } catch (e) {
+        ready.delete(p)
         const m = e instanceof Error ? e.message : ''
         set({ stuck: m === 'decode' ? 'این بخش از صدا در این مرورگر باز نشد؛ روی همین دستگاه نگه داشته شده است.' : navigator.onLine ? `بارگذاری صدا انجام نشد؛ خودکار دوباره امتحان می‌شود. (${say(e).slice(0, 90)})` : 'اینترنت قطع است؛ صدا روی همین دستگاه نگه داشته شده و با وصل شدن اینترنت فرستاده می‌شود.' })
         // one piece that cannot be opened must not hold up the others
@@ -100,8 +125,11 @@ export const useVoice = create<State>()((set, get) => {
       }
     }
     busy = false
-    if (!list.length && last && !get().live && get().reading === null) { const m = last; last = ''; await tidy(m).catch(() => undefined) }
+    if (!list.length && last && !get().live && get().reading === null) { const m = last; last = ''; await tidy(m).catch(() => undefined); rest(m) }
   }
+  /** the secretary asked for words and proposals while sound was still coming: the proposals are made when all of it is in */
+  let whole = ''
+  const rest = (m: string) => { if (whole === m && !list.length && !get().live) { whole = ''; void get().build().catch(() => undefined) } }
   // when all the sound of a recording is in: one person who was given two numbers in two pieces becomes one; what a person has set is left alone
   let last = ''
   async function tidy(minutes: string) {
@@ -124,7 +152,7 @@ export const useVoice = create<State>()((set, get) => {
     const { data: pp } = await supabase.from('ofc_minutes_people').select('id, user_id, name, position, org, role').eq('minutes_id', id), people = (pp ?? []).map((x) => ({ id: x.id, user: x.user_id, name: x.name, position: x.position ?? '', org: x.org ?? '', role: x.role })) as Person[]
     for (const [sp, w] of introduced(get().segments.filter((x) => x.state === 'done').map((x) => ({ speaker: x.speaker_id, at: x.ord, text: x.text })), people, get().segments[0]?.ord ?? 0)) if (free().some((x) => x.id === sp) && !taken().has(people[w.person].id)) { const g = { person_id: people[w.person].id, how: 'intro' as const, sure: 0.6, why: `معرفی خود او: «${w.words}»` }; await supabase.from('ofc_vc_speakers').update(g).eq('id', sp); patch('speakers', sp, g) }
   }
-  const add = (p: Piece) => { if (list.some((x) => x.record === p.record && x.n === p.n)) return; list.push(p); count(); void pump() }
+  const add = (p: Piece) => { if (list.some((x) => x.record === p.record && x.n === p.n)) return; list.push(p); count(); if (busy) ahead(); void pump() }
   if (typeof window !== 'undefined') window.addEventListener('online', () => { wait = 3000; void pump() })
 
   // ── the microphone
@@ -167,7 +195,7 @@ export const useVoice = create<State>()((set, get) => {
       // the room as it is: cleaning for a telephone call would take away the quiet voices at the end of the table
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }) } catch (e) { throw micError(e) }
       const record = newId(), { error } = await supabase.from('ofc_vc_records').insert({ id: record, minutes_id: minutes, kind: 'live', name: '', told: true, inside: o.inside }); if (error) { stream.getTracks().forEach((t) => t.stop()); throw new Error(error.message) }
-      void navigator.storage?.persist?.().catch(() => false)
+      warm(); void navigator.storage?.persist?.().catch(() => false)
       let ctx: AudioContext | null = null, ear: AnalyserNode | null = null; try { ctx = new AudioContext(); void ctx.resume(); ear = ctx.createAnalyser(); ear.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(ear) } catch { ear = null }
       const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)), wave = new Float32Array(1024)
       let piece = 0, gone = 0, last = performance.now(), begun = 0, still = 0, floor = 0.01, shown = 0
@@ -202,11 +230,12 @@ export const useVoice = create<State>()((set, get) => {
       // the same file handed in again goes on where it stopped
       const name = `${f.name} · ${f.size}`, half = get().records.find((r) => r.kind === 'file' && r.state === 'open' && r.name === name), record = half?.id ?? newId()
       if (!half) bad((await supabase.from('ofc_vc_records').insert({ id: record, minutes_id: minutes, kind: 'file', name, told: true, inside: o.inside })).error)
-      const skip = half ? Math.max(0, ...get().parts.filter((p) => p.record_id === record).map((p) => p.n + 1)) : 0, me = (file = { stop: false }); set({ reading: 0 })
+      const skip = half ? Math.max(0, ...get().parts.filter((p) => p.record_id === record).map((p) => p.n + 1)) : 0, me = (file = { stop: false }), mine = () => list.filter((x) => x.record === record).length, until = (f: () => boolean) => new Promise<void>((ok) => { const t = window.setInterval(() => { if (me.stop || f()) { window.clearInterval(t); ok() } }, 150) }); set({ reading: 0 }); warm()
       try {
-        const ms = await readFile(f, 110, skip, async (samples, n, from, share) => { set({ reading: share }); await new Promise<void>((ok) => { const go = () => { if (me.stop) ok() }; add({ minutes, record, n, from, load: async () => samples.slice(), local: false, done: ok }); const t = window.setInterval(() => { go(); if (me.stop || !list.some((x) => x.record === record && x.n === n)) window.clearInterval(t) }, 500) }) }, () => me.stop)
+        const ms = await readFile(f, 110, skip, async (samples, n, from, share) => { set({ reading: share }); add({ minutes, record, n, from, load: async () => samples.slice(), local: false }); /* one more than is worked on is read, so nobody waits for the reading */ await until(() => mine() <= LANES) }, () => me.stop)
+        await until(() => !mine())
         if (!me.stop) { bad((await supabase.from('ofc_vc_records').update({ state: 'closed', ms }).eq('id', record)).error) }
-      } catch (e) { const m = e instanceof Error ? e.message : ''; throw new Error(/undecodable|decode|format|codec/i.test(m) || !m ? 'این فایل صوتی در این مرورگر باز نشد. آن را به MP3، M4A یا WAV تبدیل کنید و دوباره بدهید.' : m) } finally { file = null; set({ reading: null }); await get().refresh(); if (last && !list.length) { last = ''; await tidy(minutes).catch(() => undefined) } }
+      } catch (e) { const m = e instanceof Error ? e.message : ''; throw new Error(/undecodable|decode|format|codec/i.test(m) || !m ? 'این فایل صوتی در این مرورگر باز نشد. آن را به MP3، M4A یا WAV تبدیل کنید و دوباره بدهید.' : m) } finally { file = null; set({ reading: null }); await get().refresh(); if (last && !list.length) { last = ''; await tidy(minutes).catch(() => undefined) } rest(minutes) }
     }),
     cancelFile: () => { if (file) file.stop = true },
     retry: () => { wait = 3000; void pump() },
@@ -230,7 +259,13 @@ export const useVoice = create<State>()((set, get) => {
       } finally { window.clearInterval(look); set({ writing: false }) }
     }),
     build: async (again = false) => {
-      const id = get().minutes; await get().write(again)
+      const id = get().minutes, open_ = () => get().segments.some((x) => x.state === 'wait' || x.state === 'work' || x.state === 'new' && x.part_id)
+      await get().write(again)
+      // the writing that was already going on is waited for; a piece that came in as it ended gets a round of its own
+      for (let i = 0; i < 2; i++) { while (get().writing && get().minutes === id) await new Promise((ok) => setTimeout(ok, 300)); if (!i && get().minutes === id && !get().note && open_()) await get().write() }
+      // more sound is on its way: what is there is being written, the rest follows by itself (`pump`)
+      if (id && get().minutes === id && (get().live?.minutes === id || list.some((x) => x.minutes === id) || get().reading !== null)) { whole = id; return }
+      whole = ''
       const s = get(), left = s.segments.some((x) => x.state === 'wait' || x.state === 'work'), none = !s.segments.some((x) => x.state === 'done')
       if (s.minutes !== id || left || s.note) return
       if (none) { set({ error: 'مدل صدا برای هیچ بخشی متنی ننوشت. صدا سالم نگه داشته شده است؛ مدیر سامانه در صفحهٔ «هوش مصنوعی»، «آزمایش با صدای خودم» را بزند و پس از اصلاح مدل، همین دکمه را دوباره بزنید.' }); return }

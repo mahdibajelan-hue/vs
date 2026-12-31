@@ -10,12 +10,13 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { type Ai, aiFor, ears, first, limitOf, LIMITS, loose } from './ai.ts'
 import { base64, cutMp3, open } from './cut.ts'
 import { ask, byRules, join, type Line, type Meeting, missed, near, pieces, RULES, settle, TALK_RULES } from './mind.ts'
+import { flow, type Room } from './flow.ts'
 import { meter } from './usage.ts'
 
 meter('office-voice')
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
-const env = (n: string) => Deno.env.get(n), BUCKET = 'office-audio', PER_GO = 18, AT_ONCE = 6, TRIES = 3
+const env = (n: string) => Deno.env.get(n), BUCKET = 'office-audio', AT_ONCE = 10, TRIES = 3
 // deno-lint-ignore no-explicit-any
 type Any = any
 const service = () => createClient(env('SUPABASE_URL')!, env('SUPABASE_SERVICE_ROLE_KEY')!)
@@ -31,31 +32,33 @@ async function vocabulary(db: Any, minutes: string): Promise<string> {
   // a speech engine takes only a short hint, its beginning and its end (`brief` of ai.ts): the names first, the topics last, the rest between
   return [`نام‌ها: ${uniq((p.data ?? []).map((x: Any) => x.name)).join('، ')}`, `شرکت‌ها: ${uniq((p.data ?? []).map((x: Any) => x.org)).join('، ')}`, `واژه‌ها: ${uniq((w.data ?? []).map((x: Any) => x.term)).slice(0, 30).join('، ')}`, `پروژه‌ها: ${uniq((m.data ?? []).map((x: Any) => x.im_projects?.name)).join('، ')}`, `موضوع‌ها: ${uniq((t.data ?? []).map((x: Any) => x.title)).join('، ')}`].filter((x) => !/: $/.test(x)).join('\n').replace(/[<>]/g, ' ').slice(-900)
 }
-async function write(db: Any, minutes: string | null, until: number) {
+/** what a step took, for «زمان‌ها» of the page and deploy/server/voice-times.sh; a count that cannot be kept never stops the work */
+const timed = (db: Any, minutes: string, step: string, began: number, n: number, note: Record<string, unknown>) => db.from('ofc_vc_times').insert({ minutes_id: minutes, step, at: new Date(began).toISOString(), ms: Date.now() - began, n, note }).then(() => undefined, () => undefined)
+
+/** `most` turns are on their way at once, see flow.ts */
+async function write(db: Any, minutes: string | null, until: number, most = AT_ONCE) {
   const words = new Map<string, Promise<string>>(), ways = new Map<string, Promise<Ai>>(), sound = new Map<string, Promise<Uint8Array>>(); let done = 0, failed = 0, stop = '', busy = 0
-  const file = (t: Turn) => { if (!sound.has(t.path)) { if (sound.size > 3) sound.delete([...sound.keys()][0]); sound.set(t.path, (async () => { const { data, error } = await db.storage.from(BUCKET).download(t.path); if (error || !data) throw new Error('sound_missing'); return await open(new Uint8Array(await data.arrayBuffer()), t.key) })()) } return sound.get(t.path)! }
-  while (Date.now() < until && !stop) {
-    const { data, error } = await db.rpc('ofc_vc_take', { p_n: PER_GO, p_minutes: minutes }); if (error) throw new Error('take_failed')
-    const turns = (data ?? []) as Turn[]; if (!turns.length) break
-    const one = async (t: Turn) => {
+  const began = Date.now(), took: number[] = []
+  const file = (t: Turn) => { if (!sound.has(t.path)) { if (sound.size > 5) sound.delete([...sound.keys()][0]); sound.set(t.path, (async () => { const { data, error } = await db.storage.from(BUCKET).download(t.path); if (error || !data) throw new Error('sound_missing'); return await open(new Uint8Array(await data.arrayBuffer()), t.key) })()) } return sound.get(t.path)! }
+  const one = async (t: Turn, room: Room) => {
       const back = (state: string, why: string) => db.from('ofc_vc_segments').update({ state, error: why, taken_at: null, ...(stop ? { tries: Math.max(0, t.tries - 1) } : {}) }).eq('id', t.id)
       if (stop) { await back('wait', ''); return }
       try {
         const by = t.asked_by ?? ''; if (!ways.has(by)) ways.set(by, aiFor('minutes', t.asked_by, true)); const ai = await ways.get(by)!, e = ai.state === 'own' ? ears(env) : null; if (!e) { stop = 'no_engine'; await back('wait', ''); return }
         if (!words.has(t.minutes_id)) words.set(t.minutes_id, vocabulary(db, t.minutes_id).catch(() => ''))
-        const whole = await file(t), piece = t.mime === 'audio/mpeg' ? cutMp3(whole, t.from_ms - t.part_from - 150, t.to_ms - t.part_from + 150) : whole
+        const from = Date.now(), whole = await file(t), piece = t.mime === 'audio/mpeg' ? cutMp3(whole, t.from_ms - t.part_from - 150, t.to_ms - t.part_from + 150) : whole
         const text = (await ai.hear(e, hint(await words.get(t.minutes_id)!), base64(piece), t.mime === 'audio/mpeg' ? 'audio/mp3' : t.mime, 'fa')).replace(/^[-–—.\s"«»]+$/, '').trim().slice(0, 12000)
-        await db.from('ofc_vc_segments').update({ raw: text || null, text, state: text ? 'done' : 'empty', engine: e.model, error: '', taken_at: null }).eq('id', t.id); done++
+        await db.from('ofc_vc_segments').update({ raw: text || null, text, state: text ? 'done' : 'empty', engine: e.model, error: '', taken_at: null }).eq('id', t.id); done++; took.push(Date.now() - from); room.good()
       } catch (x) {
         const limit = limitOf(x); if (limit) { stop = limit; await back('wait', ''); return }
         // the service asks for fewer at a time: the turn waits, and it is no failed try of its own
-        if (x instanceof Error && /provider (429|503)/.test(x.message) && busy < 30) { busy++; await db.from('ofc_vc_segments').update({ state: 'wait', error: 'busy', taken_at: null, tries: Math.max(0, t.tries - 1) }).eq('id', t.id); await new Promise((ok) => setTimeout(ok, 1500)); return }
+        if (x instanceof Error && /provider (429|503)/.test(x.message) && busy < 30) { busy++; room.slower(); await db.from('ofc_vc_segments').update({ state: 'wait', error: 'busy', taken_at: null, tries: Math.max(0, t.tries - 1) }).eq('id', t.id); await new Promise((ok) => setTimeout(ok, 1500)); return }
         const why = x instanceof Error ? x.message.slice(0, 80) : 'error', last = t.tries >= TRIES || why === 'sound_missing' || why === 'not_mp3'
         await back(last ? 'failed' : 'wait', why); if (last) failed++
       }
     }
-    const queue = [...turns]; await Promise.all(Array.from({ length: busy ? 2 : AT_ONCE }, async () => { for (let t = queue.shift(); t; t = queue.shift()) await one(t) }))
-  }
+  await flow<Turn>(most, () => Date.now() < until && !stop, async (free) => { const { data, error } = await db.rpc('ofc_vc_take', { p_n: free, p_minutes: minutes }); if (error) throw new Error('take_failed'); return (data ?? []) as Turn[] }, one)
+  if (minutes && took.length) { took.sort((a, b) => a - b); await timed(db, minutes, 'write', began, took.length, { mid: took[took.length >> 1], max: took.at(-1), busy, failed }) }
   return { done, failed, stop }
 }
 
@@ -72,6 +75,7 @@ async function analyse(db: Any, minutes: string, run: string, person: string) {
     const stale = (old ?? []).filter((x: Any) => x.state === 'new').map((x: Any) => x.id); if (stale.length) await db.from('ofc_vc_items').delete().in('id', stale)
     await db.from('ofc_vc_runs').update({ state: 'done', model, error: note, turns: lines.length, talk: r.talk.map((t) => ({ topic_id: t.topic >= 0 ? m.topics[t.topic].id : null, title: t.topic >= 0 ? m.topics[t.topic].title : t.newTopic, text: t.text, segments: t.lines.map((i) => lines[i].id) })) }).eq('id', run)
   }
+  const began = Date.now()
   try {
     if (!lines.length) throw new Error('no_talk')
     // a talk that may not leave the house is judged by the built-in rules
@@ -81,15 +85,15 @@ async function analyse(db: Any, minutes: string, run: string, person: string) {
     // the items and the account of the talk are asked at the same time, each by itself: shorter answers come sooner and each question gets the whole attention.
     // A request that hangs is not waited for: after `LATE` a second one goes beside it, and the first good answer counts
     const LATE = 25_000, put = async (rules: string, c: [number, number]) => {
-      const one = async () => { const a = await ai.text('strong', rules, ask(m, lines, c), { json: true, temperature: 0.1, ms: 80_000 }); return { model: a.model, raw: loose(a.text) } }
+      const one = async () => { const from = Date.now(), a = await ai.text('strong', rules, ask(m, lines, c), { json: true, temperature: 0.1, ms: 80_000 }); void timed(db, minutes, 'ask', from, 1, { model: a.model, what: rules === RULES ? 'items' : 'talk', chars: a.text.length }); return { model: a.model, raw: loose(a.text) } }
       const a = await first([one, one], LATE); models.add(a.model); return a.raw
     }
     const jobs = cut.flatMap((c) => [[RULES, c, 'items'], [TALK_RULES, c, 'talk']] as [string, [number, number], 'items' | 'talk'][]); let named = 0
-    await Promise.all(Array.from({ length: 4 }, async () => { for (let j = jobs.shift(); j && !limit; j = jobs.shift()) try { const raw = await put(j[0], j[1]); got.push(settle({ [j[2]]: raw[j[2]] }, m, lines)); if (j[2] === 'items') named++ } catch (e) { limit = Object.keys(LIMITS).find((k) => limitOf(e) === k || (e instanceof Error && e.message.includes(k))) ?? limit; bad++ } }))
+    await Promise.all(Array.from({ length: 8 }, async () => { for (let j = jobs.shift(); j && !limit; j = jobs.shift()) try { const raw = await put(j[0], j[1]); got.push(settle({ [j[2]]: raw[j[2]] }, m, lines)); if (j[2] === 'items') named++ } catch (e) { limit = Object.keys(LIMITS).find((k) => limitOf(e) === k || (e instanceof Error && e.message.includes(k))) ?? limit; bad++ } }))
     if (!named) got.push(byRules(m, lines))
     if (!models.size) return await save(byRules(m, lines), '', limit || 'no_answer')
     const all = join(got); all.items = [...all.items, ...missed(m, lines, all.items)].sort((a, b) => a.lines[0] - b.lines[0])
-    await save(all, [...models].join(' · '), bad ? 'part' : '')
+    await save(all, [...models].join(' · '), bad ? 'part' : ''); await timed(db, minutes, 'analyse', began, lines.length, { pieces: cut.length, bad })
   } catch (e) { await db.from('ofc_vc_runs').update({ state: 'failed', error: e instanceof Error ? e.message.slice(0, 80) : 'error', turns: lines.length }).eq('id', run) }
 }
 
@@ -99,7 +103,7 @@ Deno.serve(async (req) => {
     const body = (await req.json().catch(() => ({}))) as { task?: string; minutes?: string }, db = service(), cron = env('IM_CRON_SECRET')
     if (body.task === 'tick') {
       if (!cron || req.headers.get('x-cron-secret') !== cron) return json({ error: 'unauthorized' }, 401)
-      const w = await write(db, null, Date.now() + 35_000); await db.rpc('ofc_vc_sweep')
+      const w = await write(db, null, Date.now() + 35_000, 4); await db.rpc('ofc_vc_sweep')
       const { data: gone } = await db.from('ofc_vc_trash').select('path').limit(100)
       if (gone?.length) { const paths = gone.map((x: Any) => x.path), { error } = await db.storage.from(BUCKET).remove(paths); if (!error) await db.from('ofc_vc_trash').delete().in('path', paths) }
       return json({ ...w, removed: gone?.length ?? 0 })
