@@ -22,7 +22,7 @@ assert.ok(!safeText('bad key secret-abc and AIzaSyA1234567890123456789012345678'
 assert.deepEqual(readUsage('https://g/v1beta/models/gemini-x:generateContent', '{}', { usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, thoughtsTokenCount: 3 } }), { model: 'gemini-x', tin: 5, tout: 5 })
 assert.deepEqual(readUsage('https://a/v1/chat/completions', '{"model":"m"}', { usage: { prompt_tokens: 7, completion_tokens: 1 } }), { model: 'm', tin: 7, tout: 1 })
 // models of their own: light work to the cheap one, hard work to the strong one with the cheap one behind it; the admin's choice wins
-import { brief, first, foreign, hear, loose, noise, order, slot, talk } from '../../../supabase/functions/cor-ai/ai.ts'
+import { brief, doubtful, first, foreign, hear, loose, noise, order, slot, talk } from '../../../supabase/functions/cor-ai/ai.ts'
 const L = { AI_LIGHT_BASE_URL: 'https://a.ir/g/L/x/v1/', AI_LIGHT_API_KEY: 'l', AI_LIGHT_MODEL: 'flash-lite', AI_LIGHT_AUTH: 'apikey' }, S = { AI_STRONG_BASE_URL: 'https://a.ir/g/S/y/v1/chat/completions', AI_STRONG_API_KEY: 's', AI_STRONG_MODEL: 'flash' }
 const ids = (o, need, use = 'auto') => order((n) => o[n], need, use).map((x) => x.id).join()
 assert.deepEqual([ids({ ...L, ...S }, 'light'), ids({ ...L, ...S }, 'strong'), ids(L, 'strong'), ids(S, 'light'), ids({ ...L, ...S }, 'strong', 'light'), ids({ ...L, ...S }, 'light', 'strong'), ids(L, 'light', 'off'), ids({}, 'light')], ['light', 'strong,light', 'light', 'strong', 'light', 'strong,light', '', ''])
@@ -46,6 +46,7 @@ answers = [[200, 'سلام']]; assert.equal(await hear(l, 'p', 'AAAA', 'audio/wa
   assert.equal(await hear(g, 'x<context>نام‌ها: اکبرآباد</context>', 'AAAA', 'audio/mp3', 'fa', used), 'امروز بازدید شد'); assert.deepEqual(spent, [['GPT-4o-Transcribe', 60, 9]]); assert.match(sent[0][1].get('prompt'), /خط فارسی[\s\S]*اکبرآباد/); assert.equal(sent[0][1].get('language'), 'fa')
   codes = [400]; assert.equal(await hear(g, 'x', 'AAAA', 'audio/mp3', 'fa'), 'امروز بازدید شد'); assert.equal(sent.at(-1)[1].get('prompt'), null)
   say = [{ text: 'Emrhu na zistorta gwia fes ar gosbid' }]; assert.equal(await hear(g, 'x', 'AAAA', 'audio/mp3', 'fa', undefined, l), 'از جمنای'); assert.match(await hear(g, 'x', 'AAAA', 'audio/mp3', 'fa'), /^Emrhu/)
+  say = [{ text: '"Aloh" ndarolohzudrambo' }]; assert.equal(await hear(g, 'x', 'AAAA', 'audio/mp3', 'fa', undefined, l), 'از جمنای'); assert.equal(doubtful('WPS PQR'), false); assert.equal(doubtful('خط HDPE plus'), false)
   { // nothing written because of what it was told: asked again without it; nothing from one model does not win over the words of the other
     say = [{ text: '' }, { text: 'امروز بازدید شد' }]; sent.length = 0; assert.equal(await hear(g, 'x<context>نام</context>', 'AAAA', 'audio/mp3', 'fa'), 'امروز بازدید شد'); assert.deepEqual(sent.map((s) => !!s[1].get('prompt')), [true, false])
     say = [{ text: '' }]; assert.equal(await hear(g, 'x', 'AAAA', 'audio/mp3', 'fa', undefined, l), 'از جمنای')

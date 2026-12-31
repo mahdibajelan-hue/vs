@@ -171,7 +171,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
       rec.onstop = () => {
         const last = mediaRef.current?.rec === rec
         if (last) { mediaRef.current?.close(); mediaRef.current = null; if (!cloudBroken.current) setState('transcribing') }
-        if (use) { sent++; send(new Blob(chunks, { type: rec.mimeType || 'audio/mp4' }), at, wrote ? 3 : 2, (ok, none) => { if (none) heardNothing(); else if (ok) wrote = true; else giveUp() }) }
+        if (use) { sent++; send(new Blob(chunks, { type: rec.mimeType || 'audio/mp4' }), at, 2, (ok, none) => { if (none) heardNothing(); else if (ok) wrote = true; else giveUp() }) }
         if (last && !owed.current) setState((x) => (x === 'transcribing' ? 'idle' : x))
         if (last && !sent && !cloudBroken.current) setError('صدایی شنیده نشد؛ نزدیک‌تر به میکروفون صحبت کنید.')
       }

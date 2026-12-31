@@ -1,5 +1,5 @@
 // «هوش مصنوعی» of the administration: which service each part uses, and a live try of each one. For the system admin only.
-// The keys never leave the server: the answer says only whether one is set. Tasks: look · test
+// The keys never leave the server: the answer says only whether one is set. Tasks: look · test · voices (which models can hear) · voice (one of them writes down a recording)
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { ears, hear, type Use } from './ai.ts'
 import { plan, probe, safeText, verdict, type Target } from './plan.ts'
@@ -25,6 +25,15 @@ async function listen() {
   try { await hear(s, 'Transcribe the speech in this recording. If there is none, answer with a single dash.', btoa(b), 'audio/wav', 'fa'); return { verdict: 'ok' as const, status: 200, ms: Date.now() - began, detail: s.model } }
   catch (e) { const status = Number(/provider (\d+)/.exec(e instanceof Error ? e.message : '')?.[1] ?? 0); return { verdict: verdict(status, ''), status, ms: Date.now() - began, detail: s.model } }
 }
+/** names of the models at the speech model's address that may write down speech; the service's own list, or the usual names when it gives none */
+const USUAL = ['Whisper-Large-V3', 'GPT-4o-Transcribe', 'GPT-4o-Mini-Transcribe', 'Gemini-2.5-Flash', 'Gemini-3-Flash', 'Gemini-3.5-Flash-Lite']
+async function voices(): Promise<{ now: string; names: string[] } | null> {
+  const s = ears((n) => Deno.env.get(n)); if (!s) return null
+  let names: string[] = []
+  try { const r = await fetch(`${s.base}/models`, { headers: { Authorization: `${s.auth} ${s.key}` }, signal: AbortSignal.timeout(12_000) }); if (r.ok) names = ((await r.json())?.data ?? []).map((m: { id?: unknown }) => String(m?.id ?? '')) ; else await r.body?.cancel() } catch { /* the usual names */ }
+  names = names.filter((n) => /^[\w.:/@+-]{2,80}$/.test(n) && /whisper|transcribe|gemini.*(flash|pro)|audio/i.test(n) && !/image|tts|embed|live|translate/i.test(n))
+  return { now: s.model, names: [...new Set([s.model, ...(names.length > 1 ? names : USUAL)])].slice(0, 12) }
+}
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   try {
@@ -32,7 +41,18 @@ Deno.serve(async (req) => {
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
     const { data: u, error } = await sb.auth.getUser(); if (error || !u.user) return json({ error: 'unauthorized' }, 401)
     if ((await sb.rpc('sec_session_ok')).data !== true || (await sb.rpc('is_admin_user')).data !== true) return json({ error: 'not_allowed' }, 403)
-    const { task } = (await req.json()) as { task?: string }
+    const { task, model, audio, mime } = (await req.json()) as { task?: string; model?: string; audio?: string; mime?: string }
+    if (task === 'voices') return json((await voices()) ?? { now: null, names: [] })
+    if (task === 'voice') {
+      const s = ears((n) => Deno.env.get(n)), known = await voices()
+      if (!s || !model || !known?.names.includes(model)) return json({ error: 'unknown_model' }, 400)
+      if (!audio || audio.length > 1_500_000 || !/^audio\/(mp3|wav)$/.test(mime ?? '')) return json({ error: 'bad_audio' }, 400)
+      const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } }), began = Date.now()
+      try {
+        const text = await hear({ ...s, model }, 'Transcribe this audio recording exactly as spoken. The language is Persian (Farsi). Return ONLY the transcript text.', audio, mime!, 'fa', async (m, tin, tout) => { await db.rpc('ai_spend', { p_user: u.user.id, p_model: m, p_in: tin, p_out: tout, p_part: 'voice' }) })
+        return json({ text, ms: Date.now() - began })
+      } catch (e) { return json({ failed: Number(/provider (\d+)/.exec(e instanceof Error ? e.message : '')?.[1] ?? 0), ms: Date.now() - began }) }
+    }
     const p = plan((n) => Deno.env.get(n), await choices()), routes = p.routes.map(({ target: _, ...r }) => r), models = p.models.map(({ target: _, ...m }) => m)
     if (task === 'look') return json({ routes, models, idle: p.idle })
     if (task !== 'test') return json({ error: 'unknown_task' }, 400)

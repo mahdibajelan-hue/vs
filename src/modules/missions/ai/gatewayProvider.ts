@@ -119,7 +119,7 @@ export async function transcribeViaGateway(sound: Sound, about: { /** names that
   let late: ReturnType<typeof setTimeout> | undefined
   const { data, error } = await Promise.race([
     supabase.functions.invoke('mission-ai', { body: { task: 'transcribe', payload: { ...sound, lang: 'fa', ...about } } }),
-    new Promise<never>((_, no) => { late = setTimeout(() => no(new Error('gateway: پاسخ دیر رسید')), 30_000) }),
+    new Promise<never>((_, no) => { late = setTimeout(() => no(new Error('gateway: پاسخ دیر رسید')), 15_000) }),
   ]).finally(() => clearTimeout(late))
   if (error) {
     let detail = error.message

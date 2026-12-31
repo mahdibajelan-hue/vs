@@ -152,6 +152,8 @@ export const noise = (text: string) => /^[\[(♪\s]*(موسیقی|موزیک|ز�
 const MANNER = 'گفتار فارسی است و با خط فارسی نوشته می‌شود؛ عددها با رقم.'
 /** Persian speech written down in Latin letters; a few English terms in a Persian sentence, or alone, are not */
 export const foreign = (text: string) => !/[\u0600-\u06FF]/.test(text) && (text.match(/[A-Za-zÀ-ɏ]{2,}/g) ?? []).length >= 4
+/** a short piece with no Persian letter but ordinary Latin words («Aloh ndarolohzudrambo»): worth asking the other model; codes like WPS are not */
+export const doubtful = (text: string) => !/[\u0600-\u06FF]/.test(text) && /[a-zà-ɏ]{4,}/.test(text)
 async function once(s: Slot, prompt: string, audio: string, mime: string, lang: string, stop: AbortSignal, used?: Used, /** another model can be asked instead */ picky = false): Promise<string> {
   const mp3 = /mp3|mpeg/.test(mime)
   if (/whisper|transcribe/i.test(s.model)) {
@@ -167,7 +169,7 @@ async function once(s: Slot, prompt: string, audio: string, mime: string, lang: 
       // or nothing at all, because of what they were told: once more without it
       if (none && told) continue
       if (none) return ''
-      if (picky && lang === 'fa' && foreign(text)) throw new Error('wrong script')
+      if (picky && lang === 'fa' && (foreign(text) || doubtful(text))) throw new Error('wrong script')
       return text
     }
   }
