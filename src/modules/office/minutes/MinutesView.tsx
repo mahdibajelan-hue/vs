@@ -25,7 +25,7 @@ const TL = [{ k: 0, fa: 'پیش‌نویس دبیر' }, { k: 1, fa: 'تأیید 
  * approve or object as a participant, publish, remind, amend a resolution, open a new version), the people with their
  * approvals, the topics, the resolutions with the live state of their actions, and the full history.
  */
-export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdit: (d: Draft) => void; onClose: () => void; onOpen: (id: string) => void }) {
+export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdit: (d: Draft, talk?: boolean) => void; onClose: () => void; onOpen: (id: string) => void }) {
   const st = useMinutesStore()
   const m = st.minutes.find((x) => x.id === id)
   const [detail, setDetail] = useState<{ topics: MTopic[]; signs: MSign[]; versions: { version: number; created_at: string }[] } | null>(null)
@@ -143,7 +143,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
       {/* what the person can do now */}
       <div className="ofc-card mn-acts">
         {canEdit && <>
-          <button type="button" className="ofc-btn" disabled={busy} onClick={() => void draftOf().then(onEdit)}><Edit3 size={15} /> ویرایش پیش‌نویس</button>
+          <button type="button" className="ofc-btn" disabled={busy} onClick={() => void draftOf().then((d) => onEdit(d))}><Edit3 size={15} /> ویرایش پیش‌نویس</button>
           <button type="button" className="ofc-btn is-primary" disabled={busy} onClick={() => void run(() => st.rpc('ofc_mn_submit', { p_minutes: id }), 'برای رئیس جلسه فرستاده شد')}><Send size={15} /> ارسال برای رئیس جلسه</button>
           <button type="button" className="ofc-btn is-ghost" onClick={() => setAsk({ kind: 'cancel', text: '' })}><XCircle size={15} /> لغو</button>
         </>}
@@ -193,7 +193,7 @@ export function MinutesView({ id, onEdit, onClose, onOpen }: { id: string; onEdi
       )}
 
       {talk && <section className="ofc-card"><div className="ofc-card-head"><b><AudioLines size={15} aria-hidden /> گفت‌وگوها و صدای جلسه</b><button type="button" className="ofc-x" aria-label="بستن" onClick={() => setTalk(null)}><X size={15} /></button></div>
-        <Suspense fallback={<p className="ofc-hint">…</p>}><VoicePanel key={talk.focus ?? ''} minutesId={id} people={people} topics={(detail?.topics ?? []).map((t) => ({ id: t.id, title: t.title }))} focus={talk.focus} boss={st.boss} /></Suspense></section>}
+        <Suspense fallback={<p className="ofc-hint">…</p>}><VoicePanel key={talk.focus ?? ''} minutesId={id} people={people} topics={(detail?.topics ?? []).map((t) => ({ id: t.id, title: t.title }))} focus={talk.focus} boss={st.boss} onWork={canEdit ? () => void draftOf().then((d) => onEdit(d, true)) : undefined} /></Suspense></section>}
 
       <div className="mn-view-grid">
         <section className="ofc-card">

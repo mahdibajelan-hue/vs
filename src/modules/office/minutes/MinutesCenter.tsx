@@ -34,6 +34,7 @@ export function MinutesCenter({ openId, onOpened, fromMeeting, onFromMeeting }: 
   const [sub, setSub] = useRemembered<Sub>('mn', 'dash', (v) => typeof v === 'string' && SUBS.includes(v as Sub), 'sub')
   const [view, setView] = useState<string | null>(null)
   const [edit, setEdit] = useState<Draft | null>(null)
+  const [onTalk, setOnTalk] = useState<Draft | null>(null)   // the draft that was opened to go on with its talk
   // a final minutes opens as its fixed PDF; office, chair and secretary can still reach its resolutions from there
   const [pdf, setPdf] = useState<string | null>(null)
   const pdfOf = pdf ? st.minutes.find((m) => m.id === pdf) : undefined
@@ -92,8 +93,8 @@ export function MinutesCenter({ openId, onOpened, fromMeeting, onFromMeeting }: 
         ))}
         {st.canCreate && <button type="button" className={`mn-new ${edit && !edit.m.code ? 'is-on' : ''}`} onClick={startNew}><FilePlus2 size={15} aria-hidden /> ثبت صورت‌جلسهٔ جدید</button>}
       </nav>
-      {edit ? <MinutesEditor key={edit.m.id} initial={edit} onClose={() => { setEdit(null); void st.load() }} onSaved={(id) => { setEdit(null); setView(id) }} />
-        : view ? <MinutesView key={view} id={view} onEdit={setEdit} onClose={() => setView(null)} onOpen={open} />
+      {edit ? <MinutesEditor key={edit.m.id} initial={edit} startTalk={onTalk === edit} onClose={() => { setEdit(null); void st.load() }} onSaved={(id) => { setEdit(null); setView(id) }} />
+        : view ? <MinutesView key={view} id={view} onEdit={(d, talk = false) => { setOnTalk(talk ? d : null); setEdit(d) }} onClose={() => setView(null)} onOpen={open} />
         : sub === 'dash' ? <Dashboard onOpen={open} onNew={startNew} />
         : sub === 'list' ? <MinutesList rows={st.minutes.filter((m) => !m.deleted_at)} onOpen={open} onEdit={setEdit} />
         : sub === 'resolutions' ? <Resolutions onOpen={open} />

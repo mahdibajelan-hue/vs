@@ -30,7 +30,7 @@ interface State {
   open: (minutes: string, edit: boolean) => Promise<void>; refresh: () => Promise<void>
   start: (minutes: string, o: { inside: boolean }) => Promise<void>; pause: () => void; stop: () => Promise<void>
   addFile: (minutes: string, f: File, o: { inside: boolean }) => Promise<void>; cancelFile: () => void; retry: () => void
-  write: () => Promise<void>; analyse: () => Promise<void>
+  /** `again`: also the turns for which nothing was written */ write: (again?: boolean) => Promise<void>; /** words, then proposals, in one go */ build: (again?: boolean) => Promise<void>; analyse: () => Promise<void>
   setPerson: (speaker: string, person: string | null, name?: string) => Promise<void>; confirm: (speaker: string) => Promise<void>; merge: (from: string, into: string) => Promise<void>; moveTurn: (segment: string, speaker: string | 'new') => Promise<void>
   setText: (segment: string, text: string) => Promise<void>; setNote: (segment: string, note: string) => Promise<void>; addTyped: (after: number, text: string, speaker: string | null) => Promise<void>; removeTyped: (segment: string) => Promise<void>
   judge: (item: string, patch: Partial<Pick<VItem, 'state' | 'final_title' | 'final_body' | 'resolution_id' | 'topic_id'>>) => Promise<void>
@@ -211,8 +211,9 @@ export const useVoice = create<State>()((set, get) => {
     cancelFile: () => { if (file) file.stop = true },
     retry: () => { wait = 3000; void pump() },
 
-    write: () => act(async () => {
+    write: (again = false) => act(async () => {
       const id = get().minutes; if (!id) return; set({ follow: true })
+      if (again) bad((await supabase.rpc('ofc_vc_again', { p_minutes: id })).error)
       const { error } = await supabase.rpc('ofc_vc_ask', { p_minutes: id, p_again: true }); bad(error); if (get().writing) return
       set({ writing: true, note: '' })
       try {
@@ -226,6 +227,13 @@ export const useVoice = create<State>()((set, get) => {
         await names(id)
       } finally { set({ writing: false }) }
     }),
+    build: async (again = false) => {
+      const id = get().minutes; await get().write(again)
+      const s = get(), left = s.segments.some((x) => x.state === 'wait' || x.state === 'work'), none = !s.segments.some((x) => x.state === 'done')
+      if (s.minutes !== id || left || s.note) return
+      if (none) { set({ error: 'مدل صدا برای هیچ بخشی متنی ننوشت. صدا سالم نگه داشته شده است؛ مدیر سامانه در صفحهٔ «هوش مصنوعی»، «آزمایش با صدای خودم» را بزند و پس از اصلاح مدل، همین دکمه را دوباره بزنید.' }); return }
+      await get().analyse()
+    },
     analyse: () => act(async () => {
       const id = get().minutes; if (!id || get().analysing) return; set({ analysing: true, note: '' })
       try {

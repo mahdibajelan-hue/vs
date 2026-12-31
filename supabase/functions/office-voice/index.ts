@@ -28,8 +28,8 @@ const hint = (terms: string) => 'Transcribe this audio recording exactly as spok
 async function vocabulary(db: Any, minutes: string): Promise<string> {
   const [p, t, m, w] = await Promise.all([db.from('ofc_minutes_people').select('name, position, org').eq('minutes_id', minutes).limit(40), db.from('ofc_minutes_topics').select('title').eq('minutes_id', minutes).order('sort').limit(15), db.from('ofc_minutes_projects').select('im_projects(name)').eq('minutes_id', minutes).limit(6), db.from('cor_terms').select('term').limit(60)])
   const uniq = (x: (string | null | undefined)[]) => [...new Set(x.map((v) => v?.trim()).filter((v): v is string => !!v))]
-  // the speech engines read only the last few hundred letters: the most telling words come last
-  return [`واژه‌ها: ${uniq((w.data ?? []).map((x: Any) => x.term)).slice(0, 30).join('، ')}`, `موضوع‌ها: ${uniq((t.data ?? []).map((x: Any) => x.title)).join('، ')}`, `پروژه‌ها: ${uniq((m.data ?? []).map((x: Any) => x.im_projects?.name)).join('، ')}`, `نام‌ها: ${uniq((p.data ?? []).flatMap((x: Any) => [x.name, x.org])).join('، ')}`].filter((x) => !/: $/.test(x)).join('\n').replace(/[<>]/g, ' ').slice(-900)
+  // a speech engine takes only a short hint, its beginning and its end (`brief` of ai.ts): the names first, the topics last, the rest between
+  return [`نام‌ها: ${uniq((p.data ?? []).map((x: Any) => x.name)).join('، ')}`, `شرکت‌ها: ${uniq((p.data ?? []).map((x: Any) => x.org)).join('، ')}`, `واژه‌ها: ${uniq((w.data ?? []).map((x: Any) => x.term)).slice(0, 30).join('، ')}`, `پروژه‌ها: ${uniq((m.data ?? []).map((x: Any) => x.im_projects?.name)).join('، ')}`, `موضوع‌ها: ${uniq((t.data ?? []).map((x: Any) => x.title)).join('، ')}`].filter((x) => !/: $/.test(x)).join('\n').replace(/[<>]/g, ' ').slice(-900)
 }
 async function write(db: Any, minutes: string | null, until: number) {
   const words = new Map<string, Promise<string>>(), sound = new Map<string, Promise<Uint8Array>>(); let done = 0, failed = 0, stop = ''
@@ -45,7 +45,7 @@ async function write(db: Any, minutes: string | null, until: number) {
         if (!words.has(t.minutes_id)) words.set(t.minutes_id, vocabulary(db, t.minutes_id).catch(() => ''))
         const whole = await file(t), piece = t.mime === 'audio/mpeg' ? cutMp3(whole, t.from_ms - t.part_from - 150, t.to_ms - t.part_from + 150) : whole
         const text = (await ai.hear(e, hint(await words.get(t.minutes_id)!), base64(piece), t.mime === 'audio/mpeg' ? 'audio/mp3' : t.mime, 'fa')).replace(/^[-–—.\s"«»]+$/, '').trim().slice(0, 12000)
-        await db.from('ofc_vc_segments').update({ raw: text, text, state: text ? 'done' : 'empty', engine: e.model, error: '', taken_at: null }).eq('id', t.id); done++
+        await db.from('ofc_vc_segments').update({ raw: text || null, text, state: text ? 'done' : 'empty', engine: e.model, error: '', taken_at: null }).eq('id', t.id); done++
       } catch (x) {
         const limit = limitOf(x); if (limit) { stop = limit; await back('wait', ''); return }
         const why = x instanceof Error ? x.message.slice(0, 80) : 'error', last = t.tries >= TRIES || why === 'sound_missing' || why === 'not_mp3'

@@ -15,6 +15,8 @@ export interface Pieces { turns: Turn[]; /** the mean vector of each voice, leng
 
 /** a turn that has gone on this long ends at the next breath, and at the very latest here: a line one can read, a sound an engine can take */
 const ENOUGH = 25_000, LONG = 45_000
+/** a pause of one speaker shorter than this does not end his turn: engines write a whole sentence far better than its scraps */
+const BREATH = 1500
 const DIM = 192, WIN = 150, STEP = 75, FRAME = 512
 export const cosine = (a: ArrayLike<number>, b: ArrayLike<number>) => { let s = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { s += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i] } return x && y ? s / Math.sqrt(x * y) : 0 }
 export function unit(v: ArrayLike<number>): number[] { let n = 0; for (let i = 0; i < v.length; i++) n += v[i] * v[i]; n = Math.sqrt(n) || 1; return Array.from(v, (x) => x / n) }
@@ -84,7 +86,7 @@ export async function diarize(samples: Float32Array, engine: Engine, tune: Tune 
       const from = j === 0 ? a : ((at[idx[j - 1]] + at[i]) / 2) * 160, to = j === idx.length - 1 ? b : ((at[i] + at[idx[j + 1]]) / 2) * 160, l = turns[turns.length - 1]
       const near = cs.map((c) => cosine(vec[i], c.v)), mine = near[of[i]], other = Math.max(...near.filter((_, x) => x !== of[i]), mine - 0.3), sure = Math.max(0, Math.min(1, (mine - other) / 0.3))
       const ms = (x: number) => Math.round((x / RATE) * 1000)
-      const more = l && l.voice === of[i] && (j ? ms(to) - l.from < LONG : ms(from) - l.to < 700 && l.to - l.from < ENOUGH)
+      const more = l && l.voice === of[i] && (j ? ms(to) - l.from < LONG : ms(from) - l.to < BREATH && l.to - l.from < ENOUGH)
       if (l && more) { const w = l.to - l.from, n = ms(to) - ms(from); l.sure = (l.sure * w + sure * n) / (w + n); l.to = ms(to) } else turns.push({ from: ms(from), to: ms(to), voice: of[i], sure })
     })
   })

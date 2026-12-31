@@ -57,3 +57,8 @@
 .vc-item .mn-check { align-items: flex-start; } .vc-item .mn-check input { flex: none; margin-top: .2rem; }
 .vc-src { display: inline-flex; align-items: center; gap: .35rem; justify-self: start; max-width: 100%; }
 @media (max-width: 760px) { .vc-search { width: 100%; } .vc-search input { width: 100%; } .vc-level { flex-basis: 100%; order: 9; } .vc-bar .ofc-btn, .vc-rec { min-height: 2.75rem; } .vc-play, .vc-acts .ofc-x, .vc-spk header .ofc-x { width: 2.5rem; height: 2.5rem; } }
+
+.vc-stages { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin: 0; padding: 0; } .vc-stages li { display: flex; align-items: center; gap: .45rem; padding: .5rem .65rem; border-radius: var(--ofc-rc); background: var(--ofc-soft); font-size: 12px; font-weight: 700; line-height: 1.6; color: var(--text-muted); } .vc-stages span { flex: none; display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; border: 1px solid var(--ofc-line-2); font-size: 11px; }
+.vc-stages .is-done { color: var(--text-secondary); } .vc-stages .is-done span { border-color: transparent; background: var(--ofc-green); color: #fff; } .vc-stages .is-now { color: var(--text-primary); background: color-mix(in srgb, var(--ofc-accent) 13%, transparent); } .vc-stages .is-now span { border-color: var(--ofc-accent); }
+.vc-next { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .7rem .85rem; border-radius: var(--ofc-r); background: var(--ofc-soft); font-size: 13px; line-height: 1.9; } .vc-next span { flex: 1 1 18rem; }
+@media (max-width: 760px) { .vc-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vc-next .ofc-btn { width: 100%; min-height: 2.75rem; } }

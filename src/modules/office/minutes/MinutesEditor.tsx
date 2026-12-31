@@ -60,7 +60,7 @@ export function draftProblems(d: Draft): string[] {
  * database a moment after each change once it has a title and a date, and a copy is kept in the browser until then;
  * it goes to the chair from the last step.
  */
-export function MinutesEditor({ initial, onClose, onSaved }: { initial: Draft; onClose: () => void; onSaved: (id: string) => void }) {
+export function MinutesEditor({ initial, startTalk = false, onClose, onSaved }: { initial: Draft; /** opens on «دستیار جلسه» */ startTalk?: boolean; onClose: () => void; onSaved: (id: string) => void }) {
   const st = useMinutesStore()
   const [d, setD] = useState<Draft>(() => {
     try { const raw = localStorage.getItem(backupKey(initial.m.id)); if (raw) { const b = JSON.parse(raw) as { at: number; d: Draft }; if (Date.now() - b.at < 7 * 86400000 && !st.minutes.some((m) => m.id === initial.m.id && m.updated_at > new Date(b.at).toISOString())) return b.d } } catch { /* no backup */ }
@@ -115,7 +115,7 @@ export function MinutesEditor({ initial, onClose, onSaved }: { initial: Draft; o
 
   const problems = useMemo(() => draftProblems(d), [d])
   // «دستیار جلسه» stands in the place of the steps while it is open; it writes into this same draft, only what the secretary accepts
-  const [talk, setTalk] = useState<{ focus: string | null } | null>(null)
+  const [talk, setTalk] = useState<{ focus: string | null } | null>(startTalk ? { focus: null } : null)
   const recording = useVoice((s) => s.live?.minutes === id)
   const voice = st.settings?.voice_on !== false
   const openTalk = (focus: string | null) => { if (dirty.current) void save(true).then(() => setTalk({ focus })); else setTalk({ focus }) }
