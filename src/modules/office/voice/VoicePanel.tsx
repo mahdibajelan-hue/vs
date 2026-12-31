@@ -4,7 +4,7 @@ import { formatJalaliFa } from '../../../lib/jalali'
 import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
 import { MicButton, appendText } from '../minutes/Dictation'
 import { newId, useMinutesStore, type Draft, type MPerson, type MRes } from '../minutes/useMinutesStore'
-import { plain } from '../../../../supabase/functions/office-voice/mind'
+import { byName, plain } from '../../../../supabase/functions/office-voice/mind'
 import { sameVoice, useVoice, type VItem, type VSegment, type VSpeaker } from './useVoice'
 import { panelShown } from './pill'
 import './voice.css'
@@ -208,8 +208,12 @@ function Speakers({ people, edit, nameOf, go }: { people: MPerson[]; edit: boole
 }
 
 function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }: { edit: boolean; people: MPerson[]; topics: { id: string; title: string }[]; change?: VoicePanelProps['change']; blankRes?: VoicePanelProps['blankRes']; resIds: string[]; go: (ids: string[]) => void; minutesId: string }) {
-  const v = useVoice(), dir = useMinutesStore((s) => s.directory), [form, setForm] = useState<{ id: string; title: string; body: string; topic: string; owner: string; due: string } | null>(null), [done, setDone] = useState(false)
-  const start = (i: VItem) => ({ id: i.id, title: i.final_title ?? i.title, body: i.final_body ?? i.body, topic: i.topic_id && topics.some((t) => t.id === i.topic_id) ? i.topic_id : i.topic_title ? 'new' : topics.length === 1 ? topics[0].id : '', owner: i.owner_id ?? '', due: i.due_date ?? '' })
+  const v = useVoice(), dir = useMinutesStore((s) => s.directory), [form, setForm] = useState<{ id: string; title: string; body: string; topic: string; owner: string; approver: string; begin: string; due: string } | null>(null), [done, setDone] = useState(false)
+  // somebody who was named but did not attend is looked up among the users of the system, here on the page: that list is not sent to the engine
+  const users = useMemo(() => dir.filter((d) => d.user_id), [dir]), found = (id: string | null, person: string | null, name: string) => { if (id) return id; const k = byName(people.find((x) => x.id === person)?.name || name, users); return k >= 0 ? users[k].user_id! : '' }
+  const who = (id: string, person: string | null, name: string) => people.find((x) => x.id === person)?.name || (id ? personOf(dir, id) : name)
+  const pick = (label: string, none: string, value: string, set: (v: string) => void, not = '') => { const here = people.filter((x) => x.user_id && x.user_id !== not), rest = users.filter((x) => x.user_id !== not && !here.some((h) => h.user_id === x.user_id)); return <label className="vc-f"><span>{label}</span><select className="ofc-input" value={value} onChange={(e) => set(e.target.value)}><option value="">{none}</option><optgroup label="حاضران و مدعوان">{here.map((x) => <option key={x.id} value={x.user_id!}>{x.name}</option>)}</optgroup><optgroup label="سایر کاربران سامانه">{rest.map((x) => <option key={x.user_id} value={x.user_id!}>{x.name}</option>)}</optgroup></select></label> }
+  const start = (i: VItem) => ({ id: i.id, title: i.final_title ?? i.title, body: i.final_body ?? i.body, topic: i.topic_id && topics.some((t) => t.id === i.topic_id) ? i.topic_id : i.topic_title ? 'new' : topics.length === 1 ? topics[0].id : '', owner: found(i.owner_id, i.person_id, i.owner_name), approver: found(i.approver_id, i.approver_person, i.approver_name), begin: i.start_date ?? '', due: i.due_date ?? '' })
   const take = async (i: VItem, f: NonNullable<typeof form>) => {
     if (!change || !blankRes) return
     // several proposals may belong to one new matter: the first one accepted makes its topic, the others go to it
@@ -221,7 +225,9 @@ function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }
       const ts = made ? [...x.topics, { id: made, minutes_id: minutesId, sort: x.topics.length + 1, title: i.topic_title, discussion: '', notes: '', project_id: null, attachments: [] }] : x.topics
       if (asNote) return { ...x, topics: ts.map((t) => (t.id === topic ? { ...t, notes: appendText(t.notes, line) } : t)) }
       const task = i.kind !== 'decision'
-      return { ...x, topics: ts, res: [...x.res, blankRes(minutesId, { id: res!, title: f.title.trim(), body: f.body.trim() || null, topic_id: topic, rtype: GROUPS.find((g) => g.k === i.kind)?.rtype ?? 'executive_action', needs_followup: task, owner_id: f.owner || null, owner_name: f.owner ? null : i.owner_name || null, due_date: f.due || null, project_id: x.projects.length === 1 ? x.projects[0] : null })] }
+      return { ...x, topics: ts, res: [...x.res, blankRes(minutesId, { id: res!, title: f.title.trim(), body: f.body.trim() || null, topic_id: topic, rtype: GROUPS.find((g) => g.k === i.kind)?.rtype ?? 'executive_action', needs_followup: task, owner_id: f.owner || null, owner_name: f.owner ? null : i.owner_name || null, approver_id: f.approver && f.approver !== f.owner ? f.approver : null, start_date: f.begin || null, due_date: f.due || null,
+        // the form has no place for an approver from outside the system: the name is kept in the remarks
+        notes: !f.approver && i.approver_name ? `تأییدکنندهٔ انجام: ${i.approver_name}` : null, project_id: x.projects.length === 1 ? x.projects[0] : null })] }
     })
     setForm(null)
   }
@@ -230,15 +236,16 @@ function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }
     <div className="vc-list">
       {v.items.length === 0 && <p className="ofc-hint">هنوز پیشنهادی نیست.</p>}
       {GROUPS.map((g) => ({ ...g, all: shown.filter((i) => i.kind === g.k) })).filter((g) => g.all.length > 0).map((g) => <section key={g.k} className="vc-group" aria-label={g.t}><h4>{g.t}<em>{fa(g.all.length)}</em><small>{g.say}</small></h4>{g.all.map((i) => {
-        const f = form?.id === i.id ? form : null, p = people.find((x) => x.id === i.person_id), asNote = i.kind === 'disagreement' || i.kind === 'open', seg = v.segments.find((s) => s.id === i.segments[0])
+        const f = form?.id === i.id ? form : null, s0 = start(i), p = people.find((x) => x.id === i.person_id), asNote = i.kind === 'disagreement' || i.kind === 'open', seg = v.segments.find((s) => s.id === i.segments[0])
         return <article key={i.id} className={`vc-item is-${i.state}`}>
           <header><span className="vc-kind" data-k={i.kind}>{KIND[i.kind]}</span><span className="vc-trust" style={{ ['--c' as string]: TRUST[i.trust].c }}>{i.state === 'accepted' ? 'پذیرفته شد' : i.state === 'rejected' ? 'رد شد' : TRUST[i.trust].t}</span></header>
           {f ? <div className="vc-form">
             <input className="ofc-input" value={f.title} aria-label="عنوان" onChange={(e) => setForm({ ...f, title: e.target.value })} /><textarea className="ofc-input" rows={3} value={f.body} aria-label="شرح" onChange={(e) => setForm({ ...f, body: e.target.value })} />
             <select className="ofc-input" aria-label="موضوع مرتبط" value={f.topic} onChange={(e) => setForm({ ...f, topic: e.target.value })}><option value="">بدون موضوع</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}{i.topic_title && <option value="new">موضوع تازه: {i.topic_title}</option>}</select>
-            {!asNote && i.kind !== 'decision' && <><select className="ofc-input" aria-label="مسئول" value={f.owner} onChange={(e) => setForm({ ...f, owner: e.target.value })}><option value="">مسئول تعیین نشده</option>{people.filter((x) => x.user_id).map((x) => <option key={x.id} value={x.user_id!}>{x.name}</option>)}{f.owner && !people.some((x) => x.user_id === f.owner) && <option value={f.owner}>{dir.find((x) => x.user_id === f.owner)?.name ?? '—'}</option>}</select><JalaliDateInput value={f.due} onChange={(d) => setForm({ ...f, due: d || '' })} /></>}
+            {!asNote && i.kind !== 'decision' && <div className="vc-fs">{pick('مسئول اقدام', 'تعیین نشده', f.owner, (owner) => setForm({ ...f, owner, approver: f.approver === owner ? '' : f.approver }))}{pick('تأییدکنندهٔ انجام', 'تعیین نشده', f.approver, (approver) => setForm({ ...f, approver }), f.owner)}
+              <label className="vc-f"><span>شروع</span><JalaliDateInput value={f.begin} onChange={(d) => setForm({ ...f, begin: d || '' })} /></label><label className="vc-f"><span>مهلت</span><JalaliDateInput value={f.due} onChange={(d) => setForm({ ...f, due: d || '' })} /></label></div>}
           </div> : <><b>{i.final_title ?? i.title}</b>{(i.final_body ?? i.body) && <p>{i.final_body ?? i.body}</p>}
-            <dl>{(i.topic_id || i.topic_title) && <div><dt>موضوع</dt><dd>{topics.find((t) => t.id === i.topic_id)?.title ?? `${i.topic_title} (تازه)`}{!i.topic_sure && i.state === 'new' && ' — پیشنهادی'}</dd></div>}{!asNote && i.kind !== 'decision' && <><div><dt>مسئول</dt><dd>{p?.name ?? (i.owner_name || 'گفته نشده')}{p && !p.user_id && ' (خارج از سامانه)'}</dd></div><div><dt>مهلت</dt><dd>{i.due_date ? `${formatJalaliFa(i.due_date)} («${i.due_quote}»)` : i.due_quote || 'گفته نشده'}</dd></div></>}</dl></>}
+            <dl>{(i.topic_id || i.topic_title) && <div><dt>موضوع</dt><dd>{topics.find((t) => t.id === i.topic_id)?.title ?? `${i.topic_title} (تازه)`}{!i.topic_sure && i.state === 'new' && ' — پیشنهادی'}</dd></div>}{!asNote && i.kind !== 'decision' && <><div><dt>مسئول اقدام</dt><dd className={s0.owner || i.owner_name ? '' : 'is-none'}>{who(s0.owner, i.person_id, i.owner_name) || 'گفته نشده'}{(p || i.owner_name) && !s0.owner && ' (خارج از سامانه)'}</dd></div><div><dt>تأییدکننده</dt><dd className={s0.approver || i.approver_name ? '' : 'is-none'}>{who(s0.approver, i.approver_person, i.approver_name) || 'گفته نشده'}{i.approver_name && !s0.approver && ' (خارج از سامانه)'}</dd></div>{i.start_date && <div><dt>شروع</dt><dd>{formatJalaliFa(i.start_date)}</dd></div>}<div><dt>مهلت</dt><dd className={i.due_date || i.due_quote ? '' : 'is-none'}>{i.due_date ? `${formatJalaliFa(i.due_date)} («${i.due_quote}»)` : i.due_quote || 'گفته نشده'}</dd></div></>}</dl></>}
           <button type="button" className="vc-quote" onClick={() => { go(i.segments); if (seg?.part_id) void v.play(seg.id).catch(() => undefined) }}><span>«{i.quote}»</span><small>{i.at_ms !== null && clock(i.at_ms)} · {[...new Set(i.segments.map((id) => { const s = v.speakers.find((k) => k.id === v.segments.find((x) => x.id === id)?.speaker_id); return s ? people.find((x) => x.id === s.person_id)?.name ?? (s.name || `گویندهٔ ${fa(s.n)}`) : '' }).filter(Boolean))].join('، ')} · دیدن و شنیدن</small></button>
           {i.state === 'new' && i.why && <ul className="vc-why">{i.why.split(' · ').map((w) => <li key={w}>{w}</li>)}</ul>}
           {i.state !== 'new' && i.decided_at && <small className="vc-dim">{personOf(dir, i.decided_by)}، {formatJalaliFa(i.decided_at.slice(0, 10))}</small>}

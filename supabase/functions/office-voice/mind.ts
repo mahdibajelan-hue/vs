@@ -8,7 +8,7 @@ export interface Person { id: string; user: string | null; name: string; positio
 export interface Meeting { title: string; /** Gregorian day */ day: string; topics: { id: string; title: string }[]; people: Person[]; terms: string[] }
 export type Kind = 'decision' | 'resolution' | 'commitment' | 'action' | 'followup' | 'disagreement' | 'open'
 export type Trust = 'sure' | 'check' | 'open'
-export interface Item { kind: Kind; title: string; body: string; quote: string; lines: number[]; topic: number; newTopic: string; topicSure: boolean; person: number; ownerText: string; due: string | null; dueText: string; trust: Trust; why: string[] }
+export interface Item { kind: Kind; title: string; body: string; quote: string; lines: number[]; topic: number; newTopic: string; topicSure: boolean; person: number; ownerText: string; /** who is to confirm that it was done */ approver: number; approverText: string; /** «از شنبه» is when it begins, not when it is due */ start: string | null; due: string | null; dueText: string; trust: Trust; why: string[] }
 export interface Talk { topic: number; newTopic: string; text: string; lines: number[] }
 const KINDS: Kind[] = ['decision', 'resolution', 'commitment', 'action', 'followup', 'disagreement', 'open']
 
@@ -48,21 +48,39 @@ export function toGregorian(jy: number, jm: number, jd: number): string {
 export function jalali(day: string): [number, number, number] { const p = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' }).formatToParts(new Date(`${day}T12:00:00Z`)), g = (k: string) => Number(p.find((x) => x.type === k)?.value); return [g('year'), g('month'), g('day')] }
 /** the day a spoken deadline means, counted from the day of the meeting; null: it cannot be told */
 export function dayOf(said: string, from: string): string | null {
-  const t = ` ${plain(said)} `, [jy, jm, jd] = jalali(from), wd = new Date(`${from}T12:00:00Z`).getUTCDay(), n = (s: string) => (/^\d+$/.test(s) ? Number(s) : NUM[s])
+  const t = ` ${plain(said).replace(/(هفته|ماه|جلسه|نیمه) ی(?= )/g, '$1')} `, [jy, jm, jd] = jalali(from), wd = new Date(`${from}T12:00:00Z`).getUTCDay(), n = (s: string) => (/^\d+$/.test(s) ? Number(s) : NUM[s])
   let m = /\b(1[34]\d\d) (\d{1,2}) (\d{1,2})\b/.exec(t); if (m && +m[2] <= 12 && +m[3] <= 31) return toGregorian(+m[1], +m[2], +m[3])
   const nums = Object.keys(NUM).sort((a, b) => b.length - a.length).join('|')
   m = new RegExp(` (\\d{1,2}|${nums})(?: ?م)? (${MONTHS.join('|')})(?: ماه)?(?: (1[34]\\d\\d))? `).exec(t)
   if (m) { const d = n(m[1]), mo = MONTHS.indexOf(m[2]) + 1; if (d >= 1 && d <= 31) { let y = m[3] ? +m[3] : jy; if (!m[3] && (mo < jm || (mo === jm && d < jd))) y++; return toGregorian(y, mo, d) } }
   m = new RegExp(` (?:پایان|اخر|انتهای) (${MONTHS.join('|')})(?: ماه)? `).exec(t); if (m) { const mo = MONTHS.indexOf(m[1]) + 1, y = mo < jm ? jy + 1 : jy; return add(mo === 12 ? toGregorian(y + 1, 1, 1) : toGregorian(y, mo + 1, 1), -1) }
   m = new RegExp(` (\\d{1,3}|${nums}) (روز|هفته|ماه)(?: (?:کاری|دیگر|اینده|بعد|اتی))? `).exec(t); if (m && !/قبل|گذشته|پیش /.test(t)) { const k = n(m[1]); return m[2] === 'روز' ? add(from, k) : m[2] === 'هفته' ? add(from, k * 7) : (() => { const x = jm + k; return toGregorian(jy + div(x - 1, 12), ((x - 1) % 12) + 1, Math.min(jd, 29)) })() }
+  m = /(\d{1,3}|بیست و چهار|چهل و هشت|هفتاد و دو) ساعت /.exec(t); if (m && !/قبل|گذشته/.test(t) && !/ ساعت (\d|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده)/.test(t)) return add(from, Math.ceil((({ 'بیست و چهار': 24, 'چهل و هشت': 48, 'هفتاد و دو': 72 } as Record<string, number>)[m[1]] ?? Number(m[1])) / 24))
+  m = new RegExp(` (\\d{1,2}|${nums}) ?ا?م (?:این |همین )?ماه `).exec(t); if (m) { const d = n(m[1]); if (d >= 1 && d <= 30) { const x = d < jd ? jm + 1 : jm; return x > 12 ? toGregorian(jy + 1, 1, d) : toGregorian(jy, x, d) } }
+  m = new RegExp(` (?:نیمه|اواسط|وسط) (${MONTHS.join('|')}) `).exec(t); if (m) { const mo = MONTHS.indexOf(m[1]) + 1; return toGregorian(mo < jm ? jy + 1 : jy, mo, 15) }
   if (/ پس فردا /.test(t)) return add(from, 2)
   if (/ فردا /.test(t)) return add(from, 1)
   if (/ (پایان|اخر|انتهای) (این |همین )?هفته (اینده|بعد|اتی) /.test(t)) return add(from, ((4 - wd + 7) % 7) + (wd === 5 ? 0 : 7)) // the week ends on Thursday
   if (/ (پایان|اخر|انتهای) (این |همین )?هفته /.test(t)) return add(from, (4 - wd + 7) % 7)
+  if (/ (اول|ابتدای|اوایل) هفته (اینده|بعد|اتی) /.test(t)) return add(from, (6 - wd + 7) % 7 || 7)
+  if (/ ماه (اینده|بعد|اتی) /.test(t)) return add(jm >= 11 ? toGregorian(jy + 1, jm - 10, 1) : toGregorian(jy, jm + 2, 1), -1)
+  if (/ (پایان|اخر|انتهای) (امسال|سال|سال جاری) /.test(t)) return add(toGregorian(jy + 1, 1, 1), -1)
   if (/ (پایان|اخر|انتهای) (این |همین )?ماه /.test(t)) return add(jm === 12 ? toGregorian(jy + 1, 1, 1) : toGregorian(jy, jm + 1, 1), -1)
   for (const k of Object.keys(DAYS).sort((a, b) => b.length - a.length)) if (t.includes(` ${k} `)) { const next = / (هفته )?(اینده|بعد|اتی) /.test(t) && / هفته /.test(t), d = (DAYS[k] - wd + 7) % 7 || 7; return add(from, d + (next && d < ((6 - wd + 7) % 7 || 7) ? 7 : 0)) }
   if (/ امروز /.test(t)) return from
+  // a week without a day: its last working day
+  if (/ هفته (اینده|بعد|اتی) /.test(t)) return add(from, ((4 - wd + 7) % 7) + (wd === 5 ? 0 : 7))
+  if (/ (این|همین) هفته /.test(t)) return add(from, (4 - wd + 7) % 7)
   return null
+}
+/** said without a day of its own: the date is the last day that the words allow */
+const rough = (said: string) => { const t = plain(said); return !/شنبه|جمعه|پایان|اخر|انتهای|اول|ابتدای|\d (روز|هفته|ماه)|(یک|دو|سه|چهار) (هفته|ماه)/.test(t) && /(هفته|ماه) (اینده|بعد|اتی)|(این|همین) هفته/.test(t) }
+const WHEN = /(پایان |آخر |انتهای |اول |ابتدای |اواسط |نیمهٔ? )?(جلس[هۀ]ٔ?(‌ی| ی)? ?(بعدی|بعد|آینده)|(یک|دو|سه|چهار|پنج)?[‌ ]?شنب[هۀ]ٔ?(‌ی| ی)?( هفت[هۀ]ٔ?(‌ی| ی)? ?(آینده|بعد))?|جمعه|(این |همین )?هفت[هۀ]ٔ?(‌ی| ی)? ?(آینده|بعد)|(این |همین )هفته|ماه (آینده|بعد)|(\d{1,2}|[۰-۹]{1,2}|[آ-ی]+)[‌ ]?ا?م (این |همین )?ماه|(\d{1,3}|[۰-۹]{1,3}|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|پانزده|بیست|سی|چهل و هشت) (روز|هفته|ماه|ساعت)( دیگر| آینده| کاری)?|(\d{1,2}|[۰-۹]{1,2}|[آ-ی]+م) (فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)|(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)(?= |$)|پس‌?فردا|فردا|امروز|هفته(?= |$)|ماه(?= |$)|سال(?= |$))/.source
+/** the words of a sentence that say until when, and since when */
+export function whenOf(sentence: string): { due: string; start: string } {
+  const s = sentence.replace(/هر (هفته|ماه|روز)/g, '').replace(/هفت[هۀ]ٔ?(ی| ی)? گذشته/g, ''), of = (lead: string) => new RegExp(`(?<![\\p{L}])(${lead}) (روز )?${WHEN}`, 'u').exec(s)?.[0].trim() ?? ''
+  const due = of('تا|ظرف|حداکثر تا|حداکثر|طی|ظرف مدت'), start = of('از')
+  return { due: due || (start ? '' : /(?<!\p{L})(پس‌?فردا|فردا)(?!\p{L})/u.exec(s)?.[0] ?? ''), start }
 }
 
 // ── asking
@@ -90,8 +108,10 @@ kind — take the FIRST that fits:
  What the chair adds right after a resolution («… هم هر هفته گزارش دهد») is a resolution as well.
 fields: title: at most 15 words · body: one to three sentences: who, what, how much, until when, and why if it was said · lines: the numbers of the lines it rests on (one to eight) · quote: words copied letter by letter from one of those lines, the ones that prove the kind
  topic: the number of the agenda topic, 0 if none fits · new_topic: a short title when the matter is new, else ""
- owner: the number of the person from "people" who is responsible: named in those lines, speaking of himself, or the only one there of the organisation that is named; 0 if it was not said · owner_text: the words that say so
- due_text: the deadline copied as it was said, also a repeated one («هر هفته»), "" if none was said
+ owner: the number of the person from "people" who is responsible: named in those lines, speaking of himself, or the only one there of the organisation or position that is named; 0 if it was not said · owner_text: the name or position as it was said, also of somebody who is not in "people"
+ approver: the number of the person who is to check or confirm that THIS item was done, 0 if it was not said · approver_text: the words that say so. «پیمانکار گزارش را بفرستد و خانم … تأیید کند»: owner is the contractor, approver is خانم …; the confirming is no item of its own. Never the owner himself, and never somebody who only agreed in the meeting.
+ start_text: when it begins, copied as it was said («از شنبه»), "" if not said
+ due_text: the deadline copied as it was said, also a repeated one («هر هفته») or «تا جلسهٔ بعد», "" if none was said; look for it in every line about this matter, also where it was agreed later
  certain: true only when the lines settle it beyond doubt.
 Never: turn a proposal, wish, question or forecast into a resolution or commitment; name a responsible person or a deadline that was not said; add an obligation; list a matter only because it was mentioned.`
 /** the account of what was discussed: asked by itself, at the same time as the items */
@@ -144,6 +164,28 @@ export function ownerOf(said: string, people: Person[]): number {
   const of = people.flatMap((p, i) => (plain(`${p.position} ${p.org}`).includes(side) ? [i] : [])); return of.length === 1 ? of[0] : -1
 }
 
+/** who is to confirm that it was done: «به تأیید مشاور برسد», «خانم … تأیید کند». What somebody agrees to in the meeting («تأیید می‌کنم») is not that. */
+export function approverOf(sentence: string, people: Person[]): { person: number; text: string } {
+  const t = plain(sentence), tail = (s: string) => s.replace(/ (برسد|برساند|برسانند|برسانید|ارسال|شود|قرار|انجام|تحویل|بدهد|داده|و|تا|سپس).*$/, '').trim()
+  const after = /(?:^| )(?:(?:به|پس از|بعد از|با|مورد|منوط به) تایید(?: نهایی)?|برای (?:بررسی و |کنترل و )?تایید(?: نهایی)? (?:به|خدمت|نزد)) ((?:\S+ ?){1,7})/.exec(t), before = /((?:\S+ ){1,9})(?:بررسی و |کنترل و )?تایید (?:نهایی )?(?:کند|بکند|کنند|نماید|نمایند|خواهد کرد)(?: |$)/.exec(t)
+  for (const said of [after && tail(after[1]), before && (before[1].split(/ (?:و|تا|سپس|بعد) /).pop() ?? '').trim()]) { if (!said) continue; const p = ownerOf(said, people); if (p >= 0) return { person: p, text: said } }
+  return { person: -1, text: '' }
+}
+/** the approver of the thing in this sentence: said in it, or in the one right after it */
+function confirms(whole: string, sentence: string, people: Person[]): { person: number; text: string } {
+  const here = approverOf(sentence, people); if (here.person >= 0) return here
+  const all = splits(whole), i = all.findIndex((s) => tight(s).includes(tight(sentence)) || tight(sentence).includes(tight(s))); return i >= 0 && all[i + 1] ? approverOf(all[i + 1], people) : here
+}
+/** the day of the next meeting, if it was said: «تا جلسهٔ بعد» is a deadline then */
+const nextDay = (m: Meeting, lines: Line[]): string | null => { for (const l of [...lines].reverse()) for (const s of splits(l.text)) if (NEXT.test(plain(s)) && !LATER.test(plain(s))) { const d = dayOf(s, m.day); if (d) return d } return null }
+const TILL_NEXT = /جلسه (ی )?(بعد|بعدی|اینده)/
+/** somebody of a longer list meant by these words: only by his name, and only if no other has it */
+export function byName(said: string, all: { name: string }[]): number {
+  const t = plain(said).replace(/^((اقای|خانم|مهندس|دکتر|جناب|سرکار|سید) )+/, ''); if (t.length < 3) return -1
+  const at = (f: (n: string) => boolean) => { const x = all.flatMap((p, i) => (f(p.name) ? [i] : [])); return x.length === 1 ? x[0] : -1 }
+  const full = at((n) => plain(n).replace(/^((اقای|خانم|مهندس|دکتر|جناب|سرکار|سید) )+/, '') === t); return full >= 0 ? full : at((n) => surname(n).length >= 3 && surname(n) === t)
+}
+
 // ── holding it against the talk
 type J = Record<string, unknown>
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : ''), list = (v: unknown) => (Array.isArray(v) ? v : [])
@@ -151,7 +193,7 @@ const numbers = (t: string) => new Set((plain(t).match(/\d+/g) ?? []).map((x) =>
 export function settle(raw: J, m: Meeting, lines: Line[]): { items: Item[]; talk: Talk[] } {
   const refs = (v: unknown) => [...new Set(list(v).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= lines.length).map((n) => n - 1))].slice(0, 12).sort((a, b) => a - b)
   const topicOf = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= m.topics.length ? n - 1 : -1 }
-  const items: Item[] = []
+  const items: Item[] = [], next = nextDay(m, lines)
   for (const x of list(raw.items) as J[]) {
     let kind = KINDS.find((k) => k === x?.kind); const title = str(x?.title, 240), at = refs(x?.lines); if (!kind || title.length < 3 || !at.length) continue
     const said = at.map((i) => lines[i].text).join(' \n '), near = [...new Set(at.flatMap((i) => [i - 1, i, i + 1]))].filter((i) => i >= 0 && i < lines.length).map((i) => lines[i].text).join(' \n '), why: string[] = [], body = str(x.body, 1500)
@@ -174,14 +216,25 @@ export function settle(raw: J, m: Meeting, lines: Line[]): { items: Item[]; talk
     const task = kind === 'resolution' || kind === 'commitment' || kind === 'action' || kind === 'followup'
     if (task && person < 0) { why.push('مسئول آن گفته نشده یا روشن نیست'); trust = trust === 'sure' ? 'check' : trust }
     // when
-    let dueText = str(x.due_text, 120), due: string | null = null
-    if (dueText) { if (!tight(near).includes(tight(dueText))) { why.push('مهلت در متن مذاکرات پیدا نشد'); dueText = '' } else { due = dayOf(dueText, m.day); if (!due && !/هر (روز|هفته|ماه|دو هفته|جلسه)|هفتگی|ماهانه|روزانه|جلسه بعد/.test(plain(dueText))) why.push(`مهلت گفته‌شده («${dueText}») تاریخ روشنی ندارد`) } }
+    const told = task ? whenOf(quote) : { due: '', start: '' }, here = (s: string) => !!s && tight(near).includes(tight(s))
+    let dueText = str(x.due_text, 120) || told.due, startText = here(str(x.start_text, 120)) ? str(x.start_text, 120) : told.start, due: string | null = null
+    // «از شنبه» says when it begins
+    if (/^از /.test(plain(dueText)) && !/ تا /.test(plain(dueText))) { startText ||= dueText; dueText = told.due }
+    const start = task && startText ? dayOf(startText.replace(/^از /, ''), m.day) : null
+    if (dueText) { if (!tight(near).includes(tight(dueText))) { why.push('مهلت در متن مذاکرات پیدا نشد'); dueText = '' } else { due = TILL_NEXT.test(plain(dueText)) ? next : dayOf(dueText, m.day); if (due && rough(dueText)) why.push(`روز دقیق گفته نشده؛ «${dueText}» آخرین روز کاری آن حساب شده است`); if (!due && !/هر (روز|هفته|ماه|دو هفته|جلسه)|هفتگی|ماهانه|روزانه|جلسه بعد/.test(plain(dueText))) why.push(`مهلت گفته‌شده («${dueText}») تاریخ روشنی ندارد`) } }
     if (task && !dueText) why.push('مهلتی گفته نشده است')
+    // who confirms it
+    let approver = Number(x.approver) - 1, approverText = str(x.approver_text, 200); if (!(Number.isInteger(approver) && approver >= 0 && approver < m.people.length)) approver = -1
+    if (approver >= 0 && !named(m.people[approver], near, m.people) && !at.some((i) => lines[i].person === approver)) { approver = -1; approverText = '' }
+    if (approver >= 0 && approver === person) { approver = -1; approverText = '' }
+    if (task && approver < 0) { const c = confirms(lines[from].text, quote, m.people); if (c.person >= 0) { approver = c.person; approverText = c.text } else if (approverText) approver = ownerOf(approverText, m.people) }
+    if (!task || (approver >= 0 && approver === person)) { approver = -1; approverText = '' }
+    if (approver < 0 && approverText && !here(approverText)) approverText = ''
     const known = numbers(`${near} ${dueText}`), odd = [...numbers(`${title} ${body}`)].filter((n) => !known.has(n) && !(due && jalali(due).map(String).includes(n)))
     if (odd.length) { why.push(`عدد ${odd.slice(0, 3).join('، ')} در این بخش مذاکرات نیست`); trust = trust === 'open' ? 'open' : 'check' }
     if (at.some((i) => lines[i].person < 0) && kind === 'commitment') { why.push('گویندهٔ آن هنوز تأیید نشده است'); trust = trust === 'open' ? 'open' : 'check' }
     const topic = topicOf(x.topic), newTopic = topic < 0 ? str(x.new_topic, 160) : ''
-    items.push({ kind, title, body, quote, lines: at, topic, newTopic, topicSure: topic >= 0 && x.certain === true, person, ownerText, due, dueText, trust, why: [...new Set(why)] })
+    items.push({ kind, title, body, quote, lines: at, topic, newTopic, topicSure: topic >= 0 && x.certain === true, person, ownerText, approver, approverText, start, due, dueText, trust, why: [...new Set(why)] })
   }
   const talk = (list(raw.talk) as J[]).map((x) => ({ topic: topicOf(x?.topic), newTopic: topicOf(x?.topic) < 0 ? str(x?.new_topic, 160) : '', text: typeof x?.text === 'string' ? x.text.split(/\n+/).map((l) => str(l, 1500)).filter(Boolean).join('\n').slice(0, 6000) : '', lines: refs(x?.lines) })).filter((x) => x.text.length > 5 && x.lines.length && (x.topic >= 0 || x.newTopic))
   return { items, talk }
@@ -196,6 +249,8 @@ export function join(all: { items: Item[]; talk: Talk[] }[]): { items: Item[]; t
     const old = items.find((y) => (y.kind === x.kind || near(y.title, x.title) > 0.9) && near(y.title, x.title) >= 0.75 && (y.lines.some((l) => x.lines.includes(l)) || near(y.title, x.title) > 0.85) && (y.person === x.person || y.person < 0 || x.person < 0))
     if (!old) { items.push(x); continue }
     const best = rank[x.trust] > rank[old.trust] || (x.trust === old.trust && x.why.length < old.why.length) ? { ...x } : { ...old }
+    // what only one of them knew is kept
+    const other = best.title === x.title ? old : x; if (best.person < 0 && other.person >= 0) { best.person = other.person; best.ownerText = other.ownerText } if (best.approver < 0 && other.approver >= 0 && other.approver !== best.person) { best.approver = other.approver; best.approverText = other.approverText } if (!best.due && other.due) { best.due = other.due; best.dueText = other.dueText } best.start ??= other.start
     best.lines = [...new Set([...old.lines, ...x.lines])].sort((a, b) => a - b).slice(0, 12); items[items.indexOf(old)] = best
   }
   for (const t of all.flatMap((a) => a.talk)) { const old = talk.find((y) => (t.topic >= 0 ? y.topic === t.topic : y.topic < 0 && near(y.newTopic, t.newTopic) >= 0.75)); if (!old) talk.push({ ...t }); else if (near(old.text, t.text) < 0.85) { old.text = `${old.text}\n${t.text}`.slice(0, 6000); old.lines = [...new Set([...old.lines, ...t.lines])].sort((a, b) => a - b) } }
@@ -204,15 +259,17 @@ export function join(all: { items: Item[]; talk: Talk[] }[]): { items: Item[]; t
 }
 const splits = (t: string) => t.split(/[.!؟?؛\n]+/).map((x) => x.trim()).filter((x) => x.length > 12)
 function found(m: Meeting, lines: Line[], why: string): Item[] {
-  const items: Item[] = []
+  const items: Item[] = [], next = nextDay(m, lines)
   lines.forEach((l, i) => {
     for (const s of splits(l.text)) {
       const who = ownerOf(s, m.people), kind = kindIn(l.text, s, who >= 0 || m.people.some((p) => named(p, s, m.people))); if (!kind) continue
+      // «خانم … هم نتیجه را تأیید کند» right after a task belongs to that task
+      const ok = approverOf(s, m.people), prev = items.at(-1); if (ok.person >= 0 && ok.person === who && !whenOf(s).due && prev && prev.lines.at(-1)! >= i - 1 && ['resolution', 'commitment', 'action', 'followup'].includes(prev.kind)) { if (prev.approver < 0 && prev.person !== ok.person) { prev.approver = ok.person; prev.approverText = ok.text } continue }
       const note = kind === 'open' || kind === 'disagreement', person = note || kind === 'decision' ? -1 : kind === 'commitment' ? l.person : who
-      const when = /(پایان |آخر |انتهای )?((این |همین )?(هفتهٔ|هفته‌ی|هفته ی|هفته|ماه) (آینده|بعد)|این هفته|همین هفته|هفته(?= )|(یک|دو|سه|چهار|پنج|ده|\d+) (روز|هفته|ماه)( دیگر| آینده)?|فردا|پس‌?فردا|(یک|دو|سه|چهار|پنج)?[‌ ]?شنبه|ماه|\d{1,2} \S+)/.source, own = s.replace(/هر (هفته|ماه|روز)/g, '')
-      const dm = note || kind === 'decision' ? null : new RegExp(`(تا|ظرف|حداکثر|از) ${when}`).exec(own) ?? /فردا|پس‌?فردا/.exec(own), due = dm ? dayOf(dm[0], m.day) : null
+      const w = note || kind === 'decision' ? { due: '', start: '' } : whenOf(s), due = !w.due ? null : TILL_NEXT.test(plain(w.due)) ? next : dayOf(w.due, m.day), start = w.start ? dayOf(w.start.replace(/^از /, ''), m.day) : null
+      const c = note || kind === 'decision' ? { person: -1, text: '' } : approverOf(s, m.people), approver = c.person === person ? -1 : c.person
       const topic = m.topics.map((t, k) => [near(t.title, l.text), k] as const).sort((a, b) => b[0] - a[0])[0]
-      items.push({ kind, title: s.slice(0, 160), body: kind === 'disagreement' ? `${i > 0 ? `${lines[i - 1].who}: ${lines[i - 1].text}\n` : ''}${l.who}: ${l.text}`.slice(0, 1500) : s, quote: s, lines: kind === 'disagreement' && i > 0 ? [i - 1, i] : [i], topic: topic && topic[0] >= 0.5 ? topic[1] : m.topics.length === 1 ? 0 : -1, newTopic: '', topicSure: false, person, ownerText: '', due, dueText: due && dm ? dm[0].trim() : note ? '' : /هر (روز|هفته|ماه)/.exec(s)?.[0] ?? '', trust: note ? 'open' : 'check', why: [why] })
+      items.push({ kind, title: s.slice(0, 160), body: kind === 'disagreement' ? `${i > 0 ? `${lines[i - 1].who}: ${lines[i - 1].text}\n` : ''}${l.who}: ${l.text}`.slice(0, 1500) : s, quote: s, lines: kind === 'disagreement' && i > 0 ? [i - 1, i] : [i], topic: topic && topic[0] >= 0.5 ? topic[1] : m.topics.length === 1 ? 0 : -1, newTopic: '', topicSure: false, person, ownerText: '', approver, approverText: approver >= 0 ? c.text : '', start, due, dueText: w.due || (note ? '' : /هر (روز|هفته|ماه)/.exec(s)?.[0] ?? ''), trust: note ? 'open' : 'check', why: [why] })
     }
   })
   // «قبول دارم، فردا می‌فرستم» after an order is its acceptance, not a second task

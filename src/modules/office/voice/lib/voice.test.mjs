@@ -4,7 +4,7 @@ import { fbank } from './fbank.ts'
 import { group, speechOf } from './diarize.ts'
 import { piecesOf, name } from './keep.ts'
 import { cutMp3, open } from '../../../../../supabase/functions/office-voice/cut.ts'
-import { ask, byRules, dayOf, jalali, join, kindOf, missed, named, pieces, settle } from '../../../../../supabase/functions/office-voice/mind.ts'
+import { approverOf, ask, byName, byRules, whenOf, dayOf, jalali, join, kindOf, missed, named, pieces, settle } from '../../../../../supabase/functions/office-voice/mind.ts'
 
 // ── voices
 const v = (...x) => { const a = new Array(16).fill(0.01); x.forEach((n, i) => { a[i] = n }); return a }, A = v(1), B = v(0, 1), C = v(0, 0, 1), V = (part, voice, vector, seconds, speaker = null) => ({ part, voice, vector, seconds, speaker })
@@ -57,8 +57,18 @@ const met = introduced([{ speaker: 'a', at: 0, text: 'سلام، بنده رضا
     [0, 'موضوع الکترود در جلسهٔ بعد بررسی شود. مصوب شد پیمانکار از شنبه دو اکیپ جوشکاری اضافه کند. خانم احمدی هم هر هفته گزارش کیفیت جوش را برای کارفرما ارسال کند. جلسهٔ بعد، روز دوشنبه، ساعت ده صبح در کارگاه برگزار می‌شود.']])
   const want = [['commitment', 3], ['commitment', 2], ['action', 2], ['disagreement', -1], ['open', -1], ['resolution', 2], ['resolution', 1], ['decision', -1]], short = (x) => x.map((i) => [i.kind, i.person])
   const all = byRules(mt, said).items; assert.deepEqual(short(all), want)
-  assert.deepEqual(all.map((i) => i.due && jalali(i.due).join('/')), ['1405/10/17', '1405/10/12', '1405/10/10', null, null, '1405/10/12', null, null])
+  assert.deepEqual(all.map((i) => i.due && jalali(i.due).join('/')), ['1405/10/17', '1405/10/12', '1405/10/10', null, null, null, null, null])
+  assert.equal(jalali(all[5].start).join('/'), '1405/10/12', '«از شنبه» is when it begins, not when it is due'); assert.equal(all[6].dueText, 'هر هفته')
   assert.equal(kindOf('مصبب شد پیمانکار از شنبه دو ایکیب جوشگاری اضافه کند'), 'resolution', '«مصوب شد» as it is misheard')
+  // who confirms it, until when
+  const ap = (s) => approverOf(s, P).person, due = (s) => { const w = whenOf(s).due, d = w && dayOf(w, D); return d && jalali(d).join('/') }
+  assert.deepEqual(['پیمانکار گزارش را بفرستد و خانم احمدی تأیید کند', 'نقشه‌ها به تأیید مشاور برسد', 'پس از تأیید آقای کاظمی ابلاغ شود', 'برای تأیید به خانم احمدی بدهد', 'من این را تأیید می‌کنم', 'گزارش را ارسال کند'].map(ap), [1, 1, 0, 1, -1, -1])
+  assert.deepEqual(['ظرف ۴۸ ساعت ارسال می‌کنم', 'تا پایان ماه آینده تحویل می‌دهم', 'تا هفتهٔ آینده ارسال شود', 'تا آخر هفته‌ی بعد', 'تا پانزدهم ماه ارسال کند', 'از شنبه تا پایان دی اجرا کند', 'حداکثر تا روز سه‌شنبه تحویل دهد', 'از انبار مرکزی تأمین شود', 'سه روز عقب است'].map(due), ['1405/10/11', '1405/11/30', '1405/10/17', '1405/10/17', '1405/10/15', '1405/10/30', '1405/10/15', '', ''])
+  const till = say([[0, 'مصوب شد آقای مرادی الکترود را تا جلسهٔ بعد تأمین کند. خانم احمدی هم کیفیت آن را تأیید کند.'], [0, 'جلسهٔ بعد، روز دوشنبه، ساعت ده در کارگاه برگزار می‌شود.']]), one = byRules(mt, till).items
+  assert.deepEqual(one.map((x) => [x.kind, x.person, x.approver, x.due && jalali(x.due).join('/')]), [['resolution', 3, 1, '1405/10/14'], ['decision', -1, -1, null]], 'the approval belongs to the task, and the next meeting has a day')
+  const ai = (o) => settle({ items: [{ kind: 'resolution', title: 'تأمین الکترود', lines: [1], quote: 'مصوب شد آقای مرادی الکترود را تا جلسهٔ بعد تأمین کند', topic: 1, owner: 4, certain: true, ...o }] }, mt, till).items[0]
+  assert.deepEqual([ai({}).approver, ai({}).due && jalali(ai({}).due).join('/')], [1, '1405/10/14'], 'what the model left out is read from the words'); assert.equal(ai({ approver: 3, approver_text: 'کریمی' }).approver, 1, 'an approver nobody named is not taken'); assert.equal(ai({ approver: 4 }).approver, 1, 'nobody confirms his own work')
+  const dir = [{ name: 'مهندس سعید رضوی' }, { name: 'نادر کمالی' }, { name: 'مینا کمالی' }]; assert.deepEqual(['آقای رضوی', 'کمالی', 'مینا کمالی', 'پیمانکار', ''].map((s) => byName(s, dir)), [0, -1, 2, -1, -1])
   // a model that calls everything a resolution, names the owner only in words, and leaves two out
   const raw = { items: [
     { kind: 'resolution', title: 'تحویل لوله‌های باقی‌مانده', lines: [2], quote: 'لوله‌های باقی مانده را تا پایان هفتهٔ آینده به کارگاه تحویل می‌دهم', topic: 1, owner: 0, due_text: 'تا پایان هفتهٔ آینده', certain: true },

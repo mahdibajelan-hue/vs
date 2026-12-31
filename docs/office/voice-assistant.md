@@ -76,3 +76,5 @@
 - **Kind kept on acceptance.** `ofc_minutes_resolutions.rtype` knows `resolution` and `commitment` (office/022); before, all became «اقدام اجرایی».
 - **Speed.** Six turns are written at once (two once the service answers «too many»); items and account are asked in parallel; a request without an answer after 25 s gets a second one beside it.
 - Nothing of this was measured on Arvan's engines from the development side; the times there are to be read from a real meeting.
+
+**Owner, approver, dates.** For each task the assistant also looks for who confirms it (`approverOf`: «به تأیید مشاور برسد», «خانم … هم تأیید کند»), when it begins («از شنبه») and until when (`whenOf`, `dayOf`; «تا جلسهٔ بعد» takes the day of the next meeting if it was said). The model's answer is held against the words; what it left out is read from them. Somebody named who did not attend is matched by name with the users on the page itself, so that list never leaves the system. Nothing unsaid is filled in, and nobody confirms his own work.
