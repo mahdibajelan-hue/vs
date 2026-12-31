@@ -6,6 +6,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { SignOutButton } from '../SignOutButton'
 import { ThemeSwitch } from '../../common/ThemeSwitch'
 import { InboxButton } from '../../../modules/inbox/components/InboxButton'
+import { AssistantButton } from '../../../modules/assistant/AssistantButton'
 import { SearchButton } from '../../search/GlobalSearch'
 import { ToolbarGuide, useToolbarGuide } from '../../common/ToolbarGuide'
 import { ProfileModal } from '../ProfileModal'
@@ -56,6 +57,7 @@ export function Header({ scene }: { scene?: boolean } = {}) {
           </span>
 
           <InboxButton />
+          <AssistantButton />
           {!scene && <><SearchButton /><ThemeSwitch /></>}
 
           <div className="relative">

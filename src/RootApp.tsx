@@ -1,3 +1,4 @@
+import { AssistantHost } from './modules/assistant/AssistantButton'
 import { Fragment, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useNotificationStore } from './store/useNotificationStore'
 import type { ModuleKey } from './store/useModuleStore'
@@ -257,7 +258,7 @@ export function RootApp() {
   const askedInspector = new URLSearchParams(window.location.search).has('inspector')
   if (inspectorOnly || askedInspector) return <><Suspense fallback={pageWait}><InspectorApp onLeave={inspectorOnly ? undefined : () => { window.location.href = window.location.pathname }} /></Suspense><StepUpHost /><ProfileModalHost /></>
 
-  if (!activeModule) return <><ModuleHub onEnterModule={enterModule} /><InboxOverlay /><StepUpHost /><GlobalSearch /><ProfileModalHost /></>
+  if (!activeModule) return <><ModuleHub onEnterModule={enterModule} /><InboxOverlay /><StepUpHost /><GlobalSearch /><AssistantHost /><ProfileModalHost /></>
 
   // مدیریت کاربران هر سه ماژول را کنترل می‌کند، پس فقط ادمین سامانه اجازه ورود دارد.
   if (activeModule === 'admin' && profile && !profile.isAdmin) {
@@ -366,7 +367,7 @@ export function RootApp() {
           : <TickerFrame module={activeModule}><Fragment key={`${activeModule}-${moduleResetKey}`}>{moduleView}</Fragment></TickerFrame>}
       </Suspense>
       {workspace === 'portfolio' && PROJECT_SCOPED_MODULES.has(activeModule) && <PortfolioReturn />}
-      <InboxOverlay /><StepUpHost /><ProfileModalHost />
+      <InboxOverlay /><StepUpHost /><AssistantHost /><ProfileModalHost />
       <GlobalSearch />
     </>
   )

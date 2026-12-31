@@ -20,6 +20,7 @@ assert.deepEqual(disagreements(f, h), [])
 for (const s of sheets) {
   for (const v of s.facts.values) assert.equal(METRICS[v.id].domain, s.domain, v.id)
   if (s.domain !== 'finance') assert.ok(!s.facts.items.some((i) => i.kind === 'change') && !/CPI|VAC|ریال/.test(JSON.stringify(s.facts)), `${s.domain} speaks of money`)
+  if (s.domain !== 'finance') assert.ok(!JSON.stringify(s.facts).includes('وزن رشته'), `${s.domain} gives the money weight of a part`)
   if (s.domain !== 'risk') assert.ok(!JSON.stringify(s.facts).includes('تأخیر تحویل لوله'), `${s.domain} names a risk`)
   if (s.domain !== 'issues') assert.ok(!JSON.stringify(s.facts).includes('تأخیر حمل لوله از بندر'), `${s.domain} names an issue`)
 }

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { create } from 'zustand'
-import { Home, Inbox, LayoutDashboard, Radar, Search, Sun, UserCircle2, X, BookOpenText } from 'lucide-react'
+import { Home, Inbox, LayoutDashboard, Radar, Search, Sun, UserCircle2, X, BookOpenText, Sparkles } from 'lucide-react'
+import { useAssistant } from '../../modules/assistant/store'
 
 const KEY = 'farin.toolbarGuide.v1'
 const seen = () => { try { return localStorage.getItem(KEY) === '1' } catch { return true } }
@@ -13,12 +14,13 @@ export const useToolbarGuide = create<{ open: boolean; show: () => void; close: 
   close: () => { try { localStorage.setItem(KEY, '1') } catch { /* private mode */ } set({ open: false }) },
 }))
 
-export const TOOLBAR_ACCENTS = { user: '#22d3ee', inbox: '#fb7185', search: '#a78bfa', theme: '#fbbf24', module: '#2dd4bf', guide: '#f472b6', radar: '#22c55e', home: '#38bdf8' } as const
+export const TOOLBAR_ACCENTS = { user: '#22d3ee', inbox: '#fb7185', search: '#a78bfa', assistant: '#48b6d9', theme: '#fbbf24', module: '#2dd4bf', guide: '#f472b6', radar: '#22c55e', home: '#38bdf8' } as const
 
 const ROWS = [
   { icon: UserCircle2, c: TOOLBAR_ACCENTS.user, t: 'حساب من', d: 'مشخصات، عکس و امضای شما؛ خروج از حساب. راهنمای همین نوار هم این‌جاست.' },
   { icon: Inbox, c: TOOLBAR_ACCENTS.inbox, t: 'کارتابل', d: 'همهٔ کارهایی که منتظر شماست و هشدارهای سامانه؛ عدد قرمز تعداد آن‌هاست.' },
   { icon: Search, c: TOOLBAR_ACCENTS.search, t: 'جستجو', d: 'پیدا کردن ماژول، پروژه یا کار؛ میانبر Ctrl+K.', bar: true },
+  { icon: Sparkles, c: TOOLBAR_ACCENTS.assistant, t: 'دستیار فرین', d: 'پرسش دربارهٔ پروژه‌ها با نوشته یا صدا؛ فقط برای عضوهای دستیار.', member: true },
   { icon: Sun, c: TOOLBAR_ACCENTS.theme, t: 'تم', d: 'جابه‌جایی بین حالت روشن و تیره.', bar: true },
   { icon: LayoutDashboard, c: TOOLBAR_ACCENTS.module, t: 'صفحهٔ اول', d: 'بازگشت به صفحهٔ اول همین ماژول.', moduleOnly: true },
     { icon: Radar, c: TOOLBAR_ACCENTS.radar, t: 'رادار', d: 'در ماژول‌های یک پروژه: بازگشت به رادار همان پروژه.', moduleOnly: true },
@@ -29,6 +31,7 @@ const ROWS = [
 /** «میانبرهای بالای صفحه» — a small card under the bar that names each shortcut once. */
 export function ToolbarGuide({ inModule = true, scene }: { inModule?: boolean; /** the desktop's home page: no search and theme buttons in its bar */ scene?: boolean }) {
   const open = useToolbarGuide((s) => s.open)
+  const member = useAssistant((s) => !!s.me)
   const show = useToolbarGuide((s) => s.show)
   const close = useToolbarGuide((s) => s.close)
   useEffect(() => { if (!seen()) { const t = setTimeout(show, 900); return () => clearTimeout(t) } }, [show])
@@ -61,7 +64,7 @@ export function ToolbarGuide({ inModule = true, scene }: { inModule?: boolean; /
         <button className="tb-guide-x" onClick={close} aria-label="بستن"><X size={15} /></button>
       </div>
       <ul>
-        {ROWS.filter((r) => (inModule || !r.moduleOnly) && !(scene && r.bar)).map((r) => (
+        {ROWS.filter((r) => (!r.member || member) && (inModule || !r.moduleOnly) && !(scene && r.bar)).map((r) => (
           <li key={r.t} style={{ ['--acc' as string]: r.c }}>
             <span className="tb-ico" aria-hidden><r.icon size={16} /></span>
             <span><b>{r.t}</b><small>{r.d}</small></span>

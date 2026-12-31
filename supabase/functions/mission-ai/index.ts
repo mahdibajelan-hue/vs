@@ -227,7 +227,7 @@ Deno.serve(async (req) => {
 
     const body = (await req.json()) as { task?: string; payload?: Json }
     if (internal && body.task !== 'transcribe' && body.task !== 'ping') return json({ error: 'unauthorized' }, 401)
-    const ai = await aiFor(body.payload?.place === 'letters' ? 'letters' : 'missions', person), older = ai.state === 'off' ? null : activeProvider()
+    const ai = await aiFor(body.payload?.place === 'letters' || body.payload?.place === 'assistant' ? body.payload.place as string : 'missions', person), older = ai.state === 'off' ? null : activeProvider()
     const provider: Provider | null = ai.state !== 'own' ? older : {
       id: 'own', configured: () => true, generateJson: (system, user, hint) => ai.json(body.task === 'compose_report' ? 'strong' : 'light', `${system}\n\n${hint}`, user),
       transcribe: async (audio, mime, lang, hint) => { const e = ears((n) => Deno.env.get(n)); if (e) return await ai.hear(e, TRANSCRIBE_PROMPT(lang, hint), audio, mime, lang); if (older) return await older.transcribe(audio, mime, lang, hint); throw new Error('no model for speech is connected') },

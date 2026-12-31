@@ -7,6 +7,7 @@ import { UserChip } from './UserChip'
 import { ThemeSwitch } from './ThemeSwitch'
 import { ToolbarButton } from './ToolbarButton'
 import { InboxButton } from '../../modules/inbox/components/InboxButton'
+import { AssistantButton } from '../../modules/assistant/AssistantButton'
 import { SearchButton } from '../search/GlobalSearch'
 import { TOOLBAR_ACCENTS, ToolbarGuide } from './ToolbarGuide'
 import { ModuleGuideDrawer } from './ModuleGuideDrawer'
@@ -63,6 +64,7 @@ export function ModuleHeaderActions({ onExitToHub, className = '', hideModuleHom
       <UserChip />
       <InboxButton />
       <SearchButton />
+      <AssistantButton />
       {!scene && <ThemeSwitch />}
       {!hideModuleHome && (
         <ToolbarButton label="صفحهٔ اول این ماژول" caption="صفحهٔ اول" accent={TOOLBAR_ACCENTS.module} onClick={goModuleHome}>

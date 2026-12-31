@@ -12,6 +12,8 @@ interface Night { id: string; name: string; day: string | null; state: 'running'
 interface Draft { id: string; name: string; domains: MemberDomain[]; channels: string[]; day_max: number; until: string; reason: string }
 const fa = (n: number) => n.toLocaleString('fa-IR')
 const plain = (s: string) => s.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\s]+/g, ' ').trim()
+/** how much each member asked; what was asked is shown to nobody else */
+interface Use { id: string; calls: number; voice: number; lost: number; today: number }
 const DOMAINS = Object.entries(MEMBER_DOMAIN_FA) as [MemberDomain, string][]
 const CHANNELS: [string, string][] = [['text', 'نوشتن'], ['voice', 'صدا'], ['neda', 'پیام‌رسان «ندا»']]
 const ACT = { added: 'اضافه شد', changed: 'تغییر کرد', removed: 'برداشته شد' }
@@ -21,11 +23,11 @@ const STATE = { done: 'کامل', partial: 'ناقص', failed: 'ثبت نشد', 
 /** «دستیار مدیریتی فرین»: who may use it, name by name, and how the nightly record of the projects went */
 export function AssistantMembers() {
   const [x, setX] = useState<Look | null>(null), [nights, setNights] = useState<Night[]>([]), [q, setQ] = useState(''), [d, setD] = useState<Draft | null>(null)
-  const [err, setErr] = useState(''), [busy, setBusy] = useState(''), [gone, setGone] = useState<string | null>(null)
+  const [uses, setUses] = useState<Use[]>([]), [err, setErr] = useState(''), [busy, setBusy] = useState(''), [gone, setGone] = useState<string | null>(null)
   const load = useCallback(async () => {
-    const [m, n] = await Promise.all([supabase.rpc('asst_members_look'), supabase.rpc('asst_nights_look')])
+    const [m, n, u] = await Promise.all([supabase.rpc('asst_members_look'), supabase.rpc('asst_nights_look'), supabase.rpc('asst_use_look')])
     if (m.error) setErr('فهرست اعضا خوانده نشد؛ صفحه را دوباره باز کنید.'); else setX(m.data as Look)
-    if (!n.error) setNights(n.data as Night[])
+    if (!n.error) setNights(n.data as Night[]); if (!u.error) setUses((u.data ?? []) as Use[])
   }, [])
   useEffect(() => { void load() }, [load])
   const call = async (key: string, fn: string, args: Record<string, unknown>, done?: () => void) => {
@@ -48,10 +50,10 @@ export function AssistantMembers() {
     <section className="sec-card">
       <h3>دستیار مدیریتی فرین</h3>
       <p className="sec-hint">فقط افراد این فهرست دستیار را می‌بینند؛ مدیر سامانه هم اگر در فهرست نباشد آن را نمی‌بیند. عضویت دسترسی تازه‌ای نمی‌دهد: دستیار به هر کس فقط چیزی را می‌گوید که خودش در صفحه‌های سامانه می‌بیند.</p>
-      {x.members.length > 0 && <ul className="as-members" aria-label="اعضای دستیار">{x.members.map((m) => { const over = !!m.until && m.until < today; return (
+      {x.members.length > 0 && <ul className="as-members" aria-label="اعضای دستیار">{x.members.map((m) => { const over = !!m.until && m.until < today, u = uses.find((v) => v.id === m.id); return (
         <li key={m.id} className={over ? 'is-over' : ''}>
           <span><b>{m.name}</b><small>{[m.title, m.reason].filter(Boolean).join('، ')}</small></span>
-          <span><small>{m.domains.map((k) => MEMBER_DOMAIN_FA[k]).join('، ')}</small><small>{CHANNELS.filter(([k]) => m.channels.includes(k)).map(([, n]) => n).join('، ')}، روزی {fa(m.day_max)} پرسش{m.until ? `، ${over ? 'پایان یافت در' : 'تا'} ${formatJalaliFa(m.until)}` : ''}</small></span>
+          <span><small>{m.domains.map((k) => MEMBER_DOMAIN_FA[k]).join('، ')}</small><small>{CHANNELS.filter(([k]) => m.channels.includes(k)).map(([, n]) => n).join('، ')}، روزی {fa(m.day_max)} پرسش{m.until ? `، ${over ? 'پایان یافت در' : 'تا'} ${formatJalaliFa(m.until)}` : ''}</small>{u && <small>۳۰ روز گذشته {fa(u.calls)} پرسش{u.voice ? `، ${fa(u.voice)} با صدا` : ''}{u.lost ? `، ${fa(u.lost)} بی‌پاسخ` : ''}؛ امروز {fa(u.today)}</small>}</span>
           <span className="as-acts">{gone === m.id
             ? <><button type="button" className="ai-link" disabled={!!busy} onClick={() => void call('gone', 'asst_member_remove', { p_user: m.id }, () => setGone(null))}>برداشتن از فهرست</button><button type="button" className="ai-link" onClick={() => setGone(null)}>انصراف</button></>
             : <><button type="button" aria-label={`ویرایش عضویت ${m.name}`} onClick={() => { setErr(''); setD({ id: m.id, name: m.name, domains: m.domains, channels: m.channels, day_max: m.day_max, until: m.until ?? '', reason: m.reason }) }}><Pencil size={15} aria-hidden /></button><button type="button" aria-label={`برداشتن ${m.name} از فهرست`} onClick={() => setGone(m.id)}><X size={16} aria-hidden /></button></>}</span>

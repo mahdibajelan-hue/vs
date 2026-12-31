@@ -69,7 +69,8 @@ export function sheetsOf(f: ProjectFacts, h: HealthResult): Sheet[] {
   for (const c of rootCauses(f)) {
     if (c.key.startsWith('ev:') || c.key.startsWith('gate:')) continue
     const home = c.key.startsWith('issues:') ? 'issues' : c.key.startsWith('stop:') ? 'execution' : CAUSE_HOME[c.effectDomain]
-    items[home].push({ kind: 'cause', text: c.text, basis: c.basis, evidence: c.evidence })
+    // a discipline's weight is its money
+    items[home].push({ kind: 'cause', text: c.text, basis: c.basis, evidence: c.evidence.filter((e) => home === 'finance' || !e.startsWith('وزن رشته')) })
   }
   items.project.push(...waiting.map((d): Item => ({ kind: 'decision', id: d.id, text: d.title, owner: d.owner, due: d.requiredBy, late: late(d.requiredBy, today) })).sort(byLate).slice(0, LIST_MAX))
   items.project.push(...f.input.actions.filter((a) => isOpenAction(a.status) && a.dueDate && a.dueDate.slice(0, 10) < today)

@@ -21,6 +21,8 @@ export interface Plan {
   /** the name fits several projects: they are offered, nothing is guessed */
   choices?: string[]
   metric?: string
+  /** only this kind of overdue work was asked for */
+  only?: 'decision' | 'action'
   days?: number
   order?: 'worst' | 'best'
   n?: number
@@ -73,6 +75,8 @@ const CLOSED = /شایستگی|شخصیت|روانشناس|رمز( |$)|پسور�
 const ALL = /همه ?ی? پروژه|کل پروژه|تمام پروژه|(کدام|کدوم|چه) (یک از )?پروژه|پروژه ?ها(ی|یی|یمان|مون|یم|مان)?( |$)|سبد|پورتفو|شرکت( |$)|(کدام|کدوم) (بدتر|بهتر)/
 const SAME = /(همین|همان|این|آن|اون) ?(پروژه|یکی|ها|دو|طرح)|آنها|اونها|اینها|(^| )(آن|اون|این)( |$)|همونجا|(^| )(و |خب )?(چرا|علتش|دلیلش)( |$)/
 
+/** words that may stand in a general question about the state of the projects */
+const PLAIN = /^(وضع\S*|اوضاع|احوال|حال\S*|چطور\S*|چگونه|چه|چی|خبر\S*|خلاصه\S*|گزارش\S*|در|از|به|با|تا|را|رو|و|یا|که|برای|درباره|کجا\S*|کار\S*|بگو\S*|بده\S*|بدهید|بفرما\S*|سلام\S*|درود|مرور\S*|نمای?|کلی|کل|جور\S*|طور\S*|پروژه\S*|طرح\S*|خط\S*|ایستگاه\S*|سبد|شرکت|فرین|من|ما|مان|شما|برام|برایم|برایمان|برامون|یک|یه|این|آن|اون|همین|همان|اش|امروز|الان|اکنون|فعلا|فعلی|جاری|است|هست\S*|هستند|باشد|شده|شد|می|دارد|دارند|دارد|داریم|دارم|پیش|رود|ره|میره|کن|کنید|لطفا|کوتاه|سریع|کامل|آخرین|جدید|تازه|مهم|چقدر|چند|روند|اجرا|رفته|پیشرفت|مدیریت\S*|نشان|نشون|بدان\S*|بدون\S*|اینجا|خوب|بد|ها|های|هم)$/
 export function planOf(question: string, list: Named[], ctx: Context | null = null): Plan {
   const n = normalise(question), metric = metricIn(n), days = daysOf(n)
   const has = (r: RegExp) => r.test(n)
@@ -103,13 +107,13 @@ export function planOf(question: string, list: Named[], ctx: Context | null = nu
   if (has(WRITE)) return to('cannot', { why: 'write' })
   if (has(/^(سلام|درود)?( )?(راهنما|کمک)$|چه (کار|سوال|پرسش)(ی|ها|هایی|هایی را|هایی رو)? (می ?توانی|می ?تونی|بلدی|ازت|بپرسم)|چی (بلدی|بپرسم|می ?تونی)|چکار می ?(توانی|تونی|کنی)|تو (کی|چی) هستی/)) return to('help')
   if (has(/کارتابل|(منتظر|معطل)( \S+)? من( |$)|(امضا|تایید|اقدام|کار)( \S+)? من( |$)|(باید|چیزی|چی).*(امضا|تایید|انجام) (کنم|بدهم|بدم)|کارهای (من|خودم|امروزم)|روی میز (من|م)|(دست|پیش) من( |$)|برای (امضا|تایید) دارم/)) return to('inbox')
-  const m = /(?:پیدا کن|بگرد|جستجو کن|سرچ کن|دنبال)(?: دنبال)?(.*)/.exec(n), before = /^(.*?) ?(?:را|رو)? (?:پیدا کن|برایم پیدا|برام پیدا|کجاست|کجا ثبت)/.exec(n)
+  const m = /دنبال (.+) (?:بگرد|می ?گردم|هستم)/.exec(n) ?? /(?:پیدا کن|بگرد|جستجو کن|سرچ کن|دنبال)(?: دنبال)?(.*)/.exec(n), before = /^(.*?) ?(?:را|رو)? (?:پیدا کن|برایم پیدا|برام پیدا|کجاست|کجا ثبت)/.exec(n)
   if (m || before) return to('find', { words: (m?.[1].trim() || before?.[1] || '').replace(/^(برام|برایم|را|رو|یک|به) /, '').replace(/ (را|رو|برام|برایم|برام رو)$/, '').trim(), choices: undefined })
   if (has(/مقایسه|قیاس/) || (plan.projects.length > 1 && has(/ یا | نسبت به | در برابر |بهتر|بدتر|جلوتر|عقب ?تر/))) return to('compare')
   if (has(/(تغییر|فرق|عوض|پیشرفت|جلو|حرکت|اتفاق)\S*.*(هفته|ماه|دیروز|روز (گذشته|پیش|قبل|اخیر))|(هفته|ماه|روز) (گذشته|پیش|قبل|اخیر|جاری).*(تغییر|فرق|چه شد|چی شد|جلو|عوض|پیشرفت|اتفاق|بهتر|بدتر)|نسبت به (هفته|ماه|دیروز|\S+ (روز|هفته|ماه))|(بهتر|بدتر|کم|زیاد|بیشتر|کمتر) شده|(از|توی|در) (هفته|ماه) (گذشته|پیش|قبل).*|روند|از دیروز|چه خبر( جدید| تازه)/) && !has(/درخواست تغییر|تغییرات قرارداد|چرا|علت/)) return to('change', { days: days ?? 7 })
   if (has(/به ?روز( |ه|ند|$)|بروز( |ه|$)|کهنه|قابل اعتماد|قابل استناد|(داده|اطلاعات|آمار|عدد)\S* .*(ناقص|کامل|درست|معتبر|قدیمی|اعتماد)|آخرین (ثبت|گزارش|اطلاعات|بار)|گزارش.*(نداده|نمی ?ده|ثبت نشده|ثبت نکرده)|کی ثبت شده/)) return to('quality')
   if (has(/چرا|علت|علل|دلیل|دلایل|ریشه|مقصر|به خاطر چی|باعث|عامل (اصلی)?|عوامل|از کجا آب/)) return to('causes')
-  if (has(/(تصمیم|اقدام|تعهد|قول|مصوبه|وعده|کار)\S*.*(عقب|معوق|گذشت|مانده|مونده|دیر|نشده|در انتظار|منتظر|باز)|معوق|(مهلت|موعد|سررسید|ددلاین)\S*.*(گذشت|رد شد|تمام)|تصمیم|بدقول/) && !has(/مدارک|نقشه|مدرک|پرداخت معوق|تعهدات پرداخت|شاخص/) ) return to('overdue')
+  if (has(/(تصمیم|اقدام|تعهد|قول|مصوبه|وعده|کار)\S*.*(عقب|معوق|گذشت|مانده|مونده|دیر|نشده|در انتظار|منتظر|باز)|معوق|(مهلت|موعد|سررسید|ددلاین)\S*.*(گذشت|رد شد|تمام)|تصمیم|بدقول/) && !has(/مدارک|نقشه|مدرک|پرداخت معوق|تعهدات پرداخت|شاخص/) ) return to('overdue', has(/تصمیم/) && !has(/اقدام|تعهد|کار|مسئله|مسائل/) ? { only: 'decision' } : has(/اقدام/) && !has(/تصمیم|تعهد|مسئله|مسائل/) ? { only: 'action' } : {})
   if (has(/ریسک|تهدید|خطر/) && !has(/توان پاسخ به ریسک|شدت ریسک/)) return to('risks')
   if (has(/مشکل|مشکلات|مسئله|مسائل|مساله|موانع|مانع|گیر|گرفتاری|گره|معضل|چالش/) && !has(/عمر مسائل|شدت مسائل/)) return to('issues')
   if (has(/وضع(یت)? (مالی|قرارداد|پول)|مالی|قرارداد|صورت ?وضعیت|درخواست تغییر|تغییرات|الحاقیه|پول|بودجه|هزینه|نقدینگی|پرداخت|بدهی|طلب|مطالبات/) && !(metric && METRICS[metric].domain === 'finance' && has(/چند|چقدر|چیه|چیست|مقدار|مبلغ|عدد|cpi/))) return wide && plan.metric && plan.order ? to('portfolio') : to('finance')
@@ -119,6 +123,8 @@ export function planOf(question: string, list: Named[], ctx: Context | null = nu
   if (metric && metric !== 'health') return to('figure')
   if (has(/عقب|انحراف|تاخیر/)) return to('portfolio', { metric: 'gap', order: 'worst' })
   if (plan.order || wide) return to('portfolio', { order: plan.order ?? 'worst', ...(plan.metric ? {} : { metric: 'health' }) })
+  // «چطور» alone does not make a question about projects: with two or more words that belong to no project and no work here, nothing is guessed
+  if (!plan.choices && !named.length && !each.length && n.split(' ').filter((w) => w.length > 1 && !PLAIN.test(w)).length >= 2) return plan
   if (has(/وضع|حال|چطور|چگونه|چه خبر|خلاصه|گزارش|در چه|کجای کار|بگو|سلامت|مرور|نمای کلی|چه جور|چه طور/)) return one ? to('project') : to('portfolio', { metric: 'health' })
   if (one && n.split(' ').length <= 6) return ctx?.tool && !['help', 'cannot', 'find', 'inbox', 'unknown'].includes(ctx.tool) && named.length ? to(ctx.tool, ctx.metric ? { metric: ctx.metric } : {}) : to('project')
   return plan
