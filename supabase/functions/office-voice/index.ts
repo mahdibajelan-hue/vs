@@ -7,15 +7,15 @@
 // The turns were cut on the device by voice (who spoke when), so any engine will do: it only turns a short sound into words.
 // Nothing of the talk, no name and no key is written to the log. A recording marked «inside» never comes here for an engine.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { aiFor, ears, limitOf, LIMITS, loose } from './ai.ts'
+import { type Ai, aiFor, ears, first, limitOf, LIMITS, loose } from './ai.ts'
 import { base64, cutMp3, open } from './cut.ts'
-import { ask, byRules, join, type Line, type Meeting, pieces, RULES, settle } from './mind.ts'
+import { ask, byRules, join, type Line, type Meeting, missed, near, pieces, RULES, settle, TALK_RULES } from './mind.ts'
 import { meter } from './usage.ts'
 
 meter('office-voice')
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } })
-const env = (n: string) => Deno.env.get(n), BUCKET = 'office-audio', PER_GO = 9, AT_ONCE = 3, TRIES = 3
+const env = (n: string) => Deno.env.get(n), BUCKET = 'office-audio', PER_GO = 18, AT_ONCE = 6, TRIES = 3
 // deno-lint-ignore no-explicit-any
 type Any = any
 const service = () => createClient(env('SUPABASE_URL')!, env('SUPABASE_SERVICE_ROLE_KEY')!)
@@ -32,7 +32,7 @@ async function vocabulary(db: Any, minutes: string): Promise<string> {
   return [`نام‌ها: ${uniq((p.data ?? []).map((x: Any) => x.name)).join('، ')}`, `شرکت‌ها: ${uniq((p.data ?? []).map((x: Any) => x.org)).join('، ')}`, `واژه‌ها: ${uniq((w.data ?? []).map((x: Any) => x.term)).slice(0, 30).join('، ')}`, `پروژه‌ها: ${uniq((m.data ?? []).map((x: Any) => x.im_projects?.name)).join('، ')}`, `موضوع‌ها: ${uniq((t.data ?? []).map((x: Any) => x.title)).join('، ')}`].filter((x) => !/: $/.test(x)).join('\n').replace(/[<>]/g, ' ').slice(-900)
 }
 async function write(db: Any, minutes: string | null, until: number) {
-  const words = new Map<string, Promise<string>>(), sound = new Map<string, Promise<Uint8Array>>(); let done = 0, failed = 0, stop = ''
+  const words = new Map<string, Promise<string>>(), ways = new Map<string, Promise<Ai>>(), sound = new Map<string, Promise<Uint8Array>>(); let done = 0, failed = 0, stop = '', busy = 0
   const file = (t: Turn) => { if (!sound.has(t.path)) { if (sound.size > 3) sound.delete([...sound.keys()][0]); sound.set(t.path, (async () => { const { data, error } = await db.storage.from(BUCKET).download(t.path); if (error || !data) throw new Error('sound_missing'); return await open(new Uint8Array(await data.arrayBuffer()), t.key) })()) } return sound.get(t.path)! }
   while (Date.now() < until && !stop) {
     const { data, error } = await db.rpc('ofc_vc_take', { p_n: PER_GO, p_minutes: minutes }); if (error) throw new Error('take_failed')
@@ -41,18 +41,20 @@ async function write(db: Any, minutes: string | null, until: number) {
       const back = (state: string, why: string) => db.from('ofc_vc_segments').update({ state, error: why, taken_at: null, ...(stop ? { tries: Math.max(0, t.tries - 1) } : {}) }).eq('id', t.id)
       if (stop) { await back('wait', ''); return }
       try {
-        const ai = await aiFor('minutes', t.asked_by, true), e = ai.state === 'own' ? ears(env) : null; if (!e) { stop = 'no_engine'; await back('wait', ''); return }
+        const by = t.asked_by ?? ''; if (!ways.has(by)) ways.set(by, aiFor('minutes', t.asked_by, true)); const ai = await ways.get(by)!, e = ai.state === 'own' ? ears(env) : null; if (!e) { stop = 'no_engine'; await back('wait', ''); return }
         if (!words.has(t.minutes_id)) words.set(t.minutes_id, vocabulary(db, t.minutes_id).catch(() => ''))
         const whole = await file(t), piece = t.mime === 'audio/mpeg' ? cutMp3(whole, t.from_ms - t.part_from - 150, t.to_ms - t.part_from + 150) : whole
         const text = (await ai.hear(e, hint(await words.get(t.minutes_id)!), base64(piece), t.mime === 'audio/mpeg' ? 'audio/mp3' : t.mime, 'fa')).replace(/^[-–—.\s"«»]+$/, '').trim().slice(0, 12000)
         await db.from('ofc_vc_segments').update({ raw: text || null, text, state: text ? 'done' : 'empty', engine: e.model, error: '', taken_at: null }).eq('id', t.id); done++
       } catch (x) {
         const limit = limitOf(x); if (limit) { stop = limit; await back('wait', ''); return }
+        // the service asks for fewer at a time: the turn waits, and it is no failed try of its own
+        if (x instanceof Error && /provider (429|503)/.test(x.message) && busy < 30) { busy++; await db.from('ofc_vc_segments').update({ state: 'wait', error: 'busy', taken_at: null, tries: Math.max(0, t.tries - 1) }).eq('id', t.id); await new Promise((ok) => setTimeout(ok, 1500)); return }
         const why = x instanceof Error ? x.message.slice(0, 80) : 'error', last = t.tries >= TRIES || why === 'sound_missing' || why === 'not_mp3'
         await back(last ? 'failed' : 'wait', why); if (last) failed++
       }
     }
-    const queue = [...turns]; await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let t = queue.shift(); t; t = queue.shift()) await one(t) }))
+    const queue = [...turns]; await Promise.all(Array.from({ length: busy ? 2 : AT_ONCE }, async () => { for (let t = queue.shift(); t; t = queue.shift()) await one(t) }))
   }
   return { done, failed, stop }
 }
@@ -63,8 +65,8 @@ async function analyse(db: Any, minutes: string, run: string, person: string) {
   const people = (pp.data ?? []).map((p: Any) => ({ id: p.id, user: p.user_id, name: p.name, position: p.position ?? '', org: p.org ?? '', role: p.role })), m: Meeting = { title: mn.data.title, day: mn.data.held_on, topics: tp.data ?? [], people, terms: (tm.data ?? []).map((x: Any) => x.term) }
   const lines: Line[] = (sg.data ?? []).map((s: Any) => { const k = (sp.data ?? []).find((x: Any) => x.id === s.speaker_id), i = k?.person_id ? people.findIndex((p: Any) => p.id === k.person_id) : -1; return { id: s.id, at: Math.round(Number(s.ord) / 1000), who: i >= 0 ? people[i].name : k ? k.name || `گویندهٔ ${k.n}` : 'نامشخص', person: i, text: s.text } })
   const save = async (r: { items: ReturnType<typeof join>['items']; talk: ReturnType<typeof join>['talk'] }, model: string, note = '') => {
-    const { data: old } = await db.from('ofc_vc_items').select('id, state, title, kind').eq('minutes_id', minutes)
-    const judged = (old ?? []).filter((x: Any) => x.state !== 'new').map((x: Any) => `${x.kind}|${x.title}`), fresh = r.items.filter((x) => !judged.includes(`${x.kind}|${x.title}`))
+    const { data: old } = await db.from('ofc_vc_items').select('id, state, title, kind, segments').eq('minutes_id', minutes)
+    const judged = (old ?? []).filter((x: Any) => x.state !== 'new'), fresh = r.items.filter((x) => !judged.some((y: Any) => y.title === x.title || (near(y.title, x.title) >= 0.7 && x.lines.some((i) => (y.segments ?? []).includes(lines[i].id)))))
     if (fresh.length) { const { error } = await db.from('ofc_vc_items').insert(fresh.map((x) => { const p = x.person >= 0 ? people[x.person] : null; return { minutes_id: minutes, run_id: run, kind: x.kind, title: x.title, body: x.body, quote: x.quote, segments: x.lines.map((i) => lines[i].id), at_ms: lines[x.lines[0]].at * 1000, topic_id: x.topic >= 0 ? m.topics[x.topic].id : null, topic_title: x.newTopic, topic_sure: x.topicSure, person_id: p?.id ?? null, owner_id: p?.user ?? null, owner_name: p?.name ?? x.ownerText, due_date: x.due, due_quote: x.dueText, trust: x.trust, why: x.why.join(' · ') } })); if (error) throw new Error('save_failed') }
     // proposals of an earlier analysis that nobody has judged give way to these; judged ones stay
     const stale = (old ?? []).filter((x: Any) => x.state === 'new').map((x: Any) => x.id); if (stale.length) await db.from('ofc_vc_items').delete().in('id', stale)
@@ -76,12 +78,18 @@ async function analyse(db: Any, minutes: string, run: string, person: string) {
     const inside = ((await db.from('ofc_vc_records').select('id').eq('minutes_id', minutes).eq('inside', true).limit(1)).data ?? []).length > 0, ai = inside ? null : await aiFor('minutes', person)
     if (!ai || ai.state !== 'own') return await save(byRules(m, lines), '', inside ? 'inside' : 'no_engine')
     const cut = pieces(lines), got: ReturnType<typeof settle>[] = [], models = new Set<string>(); let bad = 0, limit = ''
-    for (let i = 0; i < cut.length; i += 3) await Promise.all(cut.slice(i, i + 3).map(async (c) => {
-      for (let go = 0; go < 2; go++) try { const a = await ai.text('strong', RULES, ask(m, lines, c), { json: true, temperature: 0.1, ms: 100_000 }); got.push(settle(loose(a.text), m, lines)); models.add(a.model); return } catch (e) { limit = limitOf(e) ?? limit; if (limit) break }
-      bad++
-    }))
-    if (!got.length) return await save(byRules(m, lines), '', limit || 'no_answer')
-    await save(join(got), [...models].join(' · '), bad ? 'part' : '')
+    // the items and the account of the talk are asked at the same time, each by itself: shorter answers come sooner and each question gets the whole attention.
+    // A request that hangs is not waited for: after `LATE` a second one goes beside it, and the first good answer counts
+    const LATE = 25_000, put = async (rules: string, c: [number, number]) => {
+      const one = async () => { const a = await ai.text('strong', rules, ask(m, lines, c), { json: true, temperature: 0.1, ms: 80_000 }); return { model: a.model, raw: loose(a.text) } }
+      const a = await first([one, one], LATE); models.add(a.model); return a.raw
+    }
+    const jobs = cut.flatMap((c) => [[RULES, c, 'items'], [TALK_RULES, c, 'talk']] as [string, [number, number], 'items' | 'talk'][]); let named = 0
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let j = jobs.shift(); j && !limit; j = jobs.shift()) try { const raw = await put(j[0], j[1]); got.push(settle({ [j[2]]: raw[j[2]] }, m, lines)); if (j[2] === 'items') named++ } catch (e) { limit = Object.keys(LIMITS).find((k) => limitOf(e) === k || (e instanceof Error && e.message.includes(k))) ?? limit; bad++ } }))
+    if (!named) got.push(byRules(m, lines))
+    if (!models.size) return await save(byRules(m, lines), '', limit || 'no_answer')
+    const all = join(got); all.items = [...all.items, ...missed(m, lines, all.items)].sort((a, b) => a.lines[0] - b.lines[0])
+    await save(all, [...models].join(' · '), bad ? 'part' : '')
   } catch (e) { await db.from('ofc_vc_runs').update({ state: 'failed', error: e instanceof Error ? e.message.slice(0, 80) : 'error', turns: lines.length }).eq('id', run) }
 }
 

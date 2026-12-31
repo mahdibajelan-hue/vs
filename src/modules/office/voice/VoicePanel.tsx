@@ -11,7 +11,17 @@ import './voice.css'
 
 const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
 const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), p = (x: number) => String(x).padStart(2, '0'); return fa(`${h ? `${h}:` : ''}${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`) }
-const KIND: Record<VItem['kind'], string> = { resolution: 'مصوبه', decision: 'تصمیم', commitment: 'تعهد', action: 'اقدام', followup: 'نیازمند پیگیری', disagreement: 'اختلاف‌نظر', open: 'تعیین‌تکلیف‌نشده' }
+const KIND: Record<VItem['kind'], string> = { resolution: 'مصوبه', decision: 'تصمیم', commitment: 'تعهد', action: 'اقدام', followup: 'نیازمند پیگیری', disagreement: 'اختلاف‌نظر', open: 'موضوع باز' }
+/** the order of the proposals, with what each kind means and where it goes */
+const GROUPS: { k: VItem['kind']; t: string; say: string; put: string; rtype?: string }[] = [
+  { k: 'resolution', t: 'مصوبه‌ها', say: 'جلسه رسماً تصویب کرد', put: 'ثبت مصوبه', rtype: 'resolution' },
+  { k: 'commitment', t: 'تعهدها', say: 'کسی خودش انجام کاری را پذیرفت', put: 'ثبت تعهد', rtype: 'commitment' },
+  { k: 'action', t: 'اقدام‌ها', say: 'کاری که به دیگری سپرده شد', put: 'ثبت اقدام', rtype: 'executive_action' },
+  { k: 'decision', t: 'تصمیم‌ها', say: 'تصمیمی که کار تازه‌ای برای کسی ندارد', put: 'ثبت تصمیم', rtype: 'decision' },
+  { k: 'followup', t: 'نیازمند پیگیری', say: 'باید دنبال شود، ولی به کسی سپرده نشد', put: 'ثبت برای پیگیری', rtype: 'review_request' },
+  { k: 'disagreement', t: 'اختلاف‌نظرها', say: 'نظرها یکی نشد', put: 'ثبت در توضیحات موضوع' },
+  { k: 'open', t: 'موضوع‌های باز', say: 'مطرح شد و تصمیمی گرفته نشد', put: 'ثبت در توضیحات موضوع' },
+]
 const TRUST = { sure: { t: 'صریح در مذاکرات', c: 'var(--ofc-green)' }, check: { t: 'نیازمند تأیید دبیر', c: 'var(--ofc-amber)' }, open: { t: 'نیازمند تعیین تکلیف', c: 'var(--ofc-rose)' } }
 const TINT = ['var(--ofc-blue)', 'var(--ofc-teal)', 'var(--ofc-amber)', 'var(--ofc-violet)', 'var(--ofc-sky)', 'var(--ofc-rose)', 'var(--ofc-green)', 'var(--ofc-slate)']
 const CONSENT = 'رضایت می‌دهم ویژگی‌های صدای من (نه خود صدا) در سامانهٔ فرین نگه داشته شود تا در جلسات بعدی گویندهٔ بخش‌های من پیشنهاد شود. هر زمان بخواهم آن را حذف می‌کنم.'
@@ -199,10 +209,11 @@ function Speakers({ people, edit, nameOf, go }: { people: MPerson[]; edit: boole
 
 function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }: { edit: boolean; people: MPerson[]; topics: { id: string; title: string }[]; change?: VoicePanelProps['change']; blankRes?: VoicePanelProps['blankRes']; resIds: string[]; go: (ids: string[]) => void; minutesId: string }) {
   const v = useVoice(), dir = useMinutesStore((s) => s.directory), [form, setForm] = useState<{ id: string; title: string; body: string; topic: string; owner: string; due: string } | null>(null), [done, setDone] = useState(false)
-  const start = (i: VItem) => ({ id: i.id, title: i.final_title ?? i.title, body: i.final_body ?? i.body, topic: i.topic_id && topics.some((t) => t.id === i.topic_id) ? i.topic_id : i.topic_title ? 'new' : '', owner: i.owner_id ?? '', due: i.due_date ?? '' })
+  const start = (i: VItem) => ({ id: i.id, title: i.final_title ?? i.title, body: i.final_body ?? i.body, topic: i.topic_id && topics.some((t) => t.id === i.topic_id) ? i.topic_id : i.topic_title ? 'new' : topics.length === 1 ? topics[0].id : '', owner: i.owner_id ?? '', due: i.due_date ?? '' })
   const take = async (i: VItem, f: NonNullable<typeof form>) => {
     if (!change || !blankRes) return
-    let topic: string | null = f.topic || null; const made = topic === 'new' ? newId() : null; if (made) topic = made
+    // several proposals may belong to one new matter: the first one accepted makes its topic, the others go to it
+    let topic: string | null = f.topic === 'new' ? topics.find((t) => plain(t.title) === plain(i.topic_title))?.id ?? 'new' : f.topic || null; const made = topic === 'new' ? newId() : null; if (made) topic = made
     const asNote = i.kind === 'disagreement' || i.kind === 'open', res = asNote ? null : newId(), line = `${KIND[i.kind]}: ${f.title}${f.body ? ` — ${f.body}` : ''}`
     if (asNote && !topic) { useVoice.setState({ error: 'برای این مورد، موضوع مرتبط را انتخاب کنید تا در توضیحات همان موضوع ثبت شود.' }); setForm(f); return }
     try { await v.judge(i.id, { state: 'accepted', final_title: f.title.trim(), final_body: f.body.trim(), resolution_id: res, ...(made ? {} : { topic_id: topic }) }) } catch { return }
@@ -210,7 +221,7 @@ function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }
       const ts = made ? [...x.topics, { id: made, minutes_id: minutesId, sort: x.topics.length + 1, title: i.topic_title, discussion: '', notes: '', project_id: null, attachments: [] }] : x.topics
       if (asNote) return { ...x, topics: ts.map((t) => (t.id === topic ? { ...t, notes: appendText(t.notes, line) } : t)) }
       const task = i.kind !== 'decision'
-      return { ...x, topics: ts, res: [...x.res, blankRes(minutesId, { id: res!, title: f.title.trim(), body: f.body.trim() || null, topic_id: topic, rtype: i.kind === 'decision' ? 'decision' : i.kind === 'followup' ? 'review_request' : 'executive_action', needs_followup: task, owner_id: f.owner || null, owner_name: f.owner ? null : i.owner_name || null, due_date: f.due || null, project_id: x.projects.length === 1 ? x.projects[0] : null })] }
+      return { ...x, topics: ts, res: [...x.res, blankRes(minutesId, { id: res!, title: f.title.trim(), body: f.body.trim() || null, topic_id: topic, rtype: GROUPS.find((g) => g.k === i.kind)?.rtype ?? 'executive_action', needs_followup: task, owner_id: f.owner || null, owner_name: f.owner ? null : i.owner_name || null, due_date: f.due || null, project_id: x.projects.length === 1 ? x.projects[0] : null })] }
     })
     setForm(null)
   }
@@ -218,10 +229,10 @@ function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }
   return (
     <div className="vc-list">
       {v.items.length === 0 && <p className="ofc-hint">هنوز پیشنهادی نیست.</p>}
-      {shown.map((i) => {
+      {GROUPS.map((g) => ({ ...g, all: shown.filter((i) => i.kind === g.k) })).filter((g) => g.all.length > 0).map((g) => <section key={g.k} className="vc-group" aria-label={g.t}><h4>{g.t}<em>{fa(g.all.length)}</em><small>{g.say}</small></h4>{g.all.map((i) => {
         const f = form?.id === i.id ? form : null, p = people.find((x) => x.id === i.person_id), asNote = i.kind === 'disagreement' || i.kind === 'open', seg = v.segments.find((s) => s.id === i.segments[0])
         return <article key={i.id} className={`vc-item is-${i.state}`}>
-          <header><span className="vc-kind">{KIND[i.kind]}</span><span className="vc-trust" style={{ ['--c' as string]: TRUST[i.trust].c }}>{i.state === 'accepted' ? 'پذیرفته شد' : i.state === 'rejected' ? 'رد شد' : TRUST[i.trust].t}</span></header>
+          <header><span className="vc-kind" data-k={i.kind}>{KIND[i.kind]}</span><span className="vc-trust" style={{ ['--c' as string]: TRUST[i.trust].c }}>{i.state === 'accepted' ? 'پذیرفته شد' : i.state === 'rejected' ? 'رد شد' : TRUST[i.trust].t}</span></header>
           {f ? <div className="vc-form">
             <input className="ofc-input" value={f.title} aria-label="عنوان" onChange={(e) => setForm({ ...f, title: e.target.value })} /><textarea className="ofc-input" rows={3} value={f.body} aria-label="شرح" onChange={(e) => setForm({ ...f, body: e.target.value })} />
             <select className="ofc-input" aria-label="موضوع مرتبط" value={f.topic} onChange={(e) => setForm({ ...f, topic: e.target.value })}><option value="">بدون موضوع</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}{i.topic_title && <option value="new">موضوع تازه: {i.topic_title}</option>}</select>
@@ -232,12 +243,12 @@ function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }
           {i.state === 'new' && i.why && <ul className="vc-why">{i.why.split(' · ').map((w) => <li key={w}>{w}</li>)}</ul>}
           {i.state !== 'new' && i.decided_at && <small className="vc-dim">{personOf(dir, i.decided_by)}، {formatJalaliFa(i.decided_at.slice(0, 10))}</small>}
           {edit && i.state === 'new' && <footer>
-            <button type="button" className="ofc-btn is-sm is-primary" disabled={!!f && f.title.trim().length < 3} onClick={() => void take(i, f ?? start(i))}><Check size={13} /> {asNote ? 'ثبت در توضیحات موضوع' : 'افزودن به مصوبات'}</button>
+            <button type="button" className="ofc-btn is-sm is-primary" disabled={!!f && f.title.trim().length < 3} onClick={() => void take(i, f ?? start(i))}><Check size={13} /> {g.put}</button>
             {f ? <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setForm(null)}>انصراف</button> : <button type="button" className="ofc-btn is-sm" onClick={() => setForm(start(i))}><Pencil size={13} /> ویرایش</button>}
             <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => void v.judge(i.id, { state: 'rejected' }).catch(() => undefined)}><X size={13} /> رد</button></footer>}
           {edit && (i.state === 'rejected' || (i.state === 'accepted' && i.resolution_id && !resIds.includes(i.resolution_id))) && <footer>{i.state === 'accepted' && <small className="vc-dim">این مصوبه از پیش‌نویس حذف شده است.</small>}<button type="button" className="ofc-btn is-sm is-ghost" onClick={() => void v.judge(i.id, { state: 'new', resolution_id: null }).catch(() => undefined)}>برگرداندن</button></footer>}
         </article>
-      })}
+      })}</section>)}
       {judged > 0 && <button type="button" className="ofc-link" onClick={() => setDone((x) => !x)}>{done ? 'پنهان کردن بررسی‌شده‌ها' : `دیدن ${fa(judged)} مورد بررسی‌شده`}</button>}
       {edit && v.items.some((i) => i.state === 'accepted' && i.resolution_id) && <p className="ofc-hint">مصوبه‌های پذیرفته‌شده در مرحلهٔ «مصوبات» هستند. مثل همیشه، پس از امضا و ابلاغ، هر مصوبهٔ نیازمند پیگیری به اقدام در «مدیریت موانع و اقدامات» تبدیل می‌شود.</p>}
     </div>

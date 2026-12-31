@@ -33,7 +33,8 @@ export async function readFile(file: File, seconds: number, skip: number, each: 
     if (whole || n > 0 || file.size > 80_000_000) throw e
     fill = 0; await push(await samplesOf(file), 0.5)
   }
-  while (fill > size && !stop()) await give(cut(), 1)
+  // a few seconds more than a piece stay with it: a tail of its own would hold too little of a voice to know it by
+  while (fill > size + RATE * 5 && !stop()) await give(cut(), 1)
   if (fill > RATE / 2 && !stop()) await give(fill, 1)
   return Math.round((at / RATE) * 1000)
 }

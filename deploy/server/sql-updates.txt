@@ -238,3 +238,4 @@ supabase/usermgmt/024_material_levels.sql
 supabase/usermgmt/025_seven_modules_rule.sql
 supabase/usermgmt/026_land_contractor_level.sql
 supabase/office/021_voice_again.sql
+supabase/office/022_resolution_kinds.sql

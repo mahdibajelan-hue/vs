@@ -216,6 +216,8 @@ export const useVoice = create<State>()((set, get) => {
       if (again) bad((await supabase.rpc('ofc_vc_again', { p_minutes: id })).error)
       const { error } = await supabase.rpc('ofc_vc_ask', { p_minutes: id, p_again: true }); bad(error); if (get().writing) return
       set({ writing: true, note: '' })
+      // one call writes for up to 50 seconds; what is ready is shown meanwhile
+      let looking = false; const look = window.setInterval(() => { if (looking || get().minutes !== id) return; looking = true; void get().refresh().finally(() => { looking = false }) }, 5000)
       try {
         for (let quietGo = 0; get().minutes === id && quietGo < 4;) {
           const { data, error: e } = await supabase.functions.invoke('office-voice', { body: { task: 'write', minutes: id } }), d = data as { done?: number; left?: number; stop?: string; error?: string } | null
@@ -225,7 +227,7 @@ export const useVoice = create<State>()((set, get) => {
         }
         await get().refresh()
         await names(id)
-      } finally { set({ writing: false }) }
+      } finally { window.clearInterval(look); set({ writing: false }) }
     }),
     build: async (again = false) => {
       const id = get().minutes; await get().write(again)
@@ -238,7 +240,7 @@ export const useVoice = create<State>()((set, get) => {
       const id = get().minutes; if (!id || get().analysing) return; set({ analysing: true, note: '' })
       try {
         const { data, error } = await supabase.functions.invoke('office-voice', { body: { task: 'analyse', minutes: id } }), run = (data as { run?: string } | null)?.run; if (error || !run) throw new Error('تحلیل شروع نشد؛ کمی بعد دوباره بزنید.')
-        for (let i = 0; i < 160 && get().minutes === id; i++) { await new Promise((ok) => setTimeout(ok, i < 5 ? 2000 : 3500)); const { data: r } = await supabase.from('ofc_vc_runs').select('state, error').eq('id', run).maybeSingle(); if (r && r.state !== 'work') { await get().refresh(); if (r.state === 'failed') throw new Error(r.error === 'no_talk' ? 'هنوز متنی برای تحلیل نیست؛ اول گفتار را به متن تبدیل کنید یا متن را دستی وارد کنید.' : 'تحلیل کامل نشد؛ دوباره بزنید.'); return } }
+        for (let i = 0; i < 160 && get().minutes === id; i++) { await new Promise((ok) => setTimeout(ok, i < 20 ? 1500 : 3500)); const { data: r } = await supabase.from('ofc_vc_runs').select('state, error').eq('id', run).maybeSingle(); if (r && r.state !== 'work') { await get().refresh(); if (r.state === 'failed') throw new Error(r.error === 'no_talk' ? 'هنوز متنی برای تحلیل نیست؛ اول گفتار را به متن تبدیل کنید یا متن را دستی وارد کنید.' : 'تحلیل کامل نشد؛ دوباره بزنید.'); return } }
       } finally { set({ analysing: false }) }
     }),
 

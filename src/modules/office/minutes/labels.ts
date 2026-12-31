@@ -26,7 +26,7 @@ export const SIGN: Record<string, { fa: string; c: string }> = {
 }
 
 export const R_TYPE: Record<string, string> = {
-  decision: 'تصمیم مدیریتی', agreement: 'توافق', executive_action: 'اقدام اجرایی', technical_action: 'اقدام فنی',
+  resolution: 'مصوبه', commitment: 'تعهد', decision: 'تصمیم مدیریتی', agreement: 'توافق', executive_action: 'اقدام اجرایی', technical_action: 'اقدام فنی',
   contractual_action: 'اقدام قراردادی', review_request: 'درخواست بررسی', referral: 'ارجاع', issue_fix: 'رفع مسئله', other: 'سایر',
 }
 export const R_PRIORITY: Record<string, { fa: string; c: string }> = {

@@ -4,7 +4,7 @@ import { fbank } from './fbank.ts'
 import { group, speechOf } from './diarize.ts'
 import { piecesOf, name } from './keep.ts'
 import { cutMp3, open } from '../../../../../supabase/functions/office-voice/cut.ts'
-import { ask, byRules, dayOf, jalali, join, named, pieces, settle } from '../../../../../supabase/functions/office-voice/mind.ts'
+import { ask, byRules, dayOf, jalali, join, kindOf, missed, named, pieces, settle } from '../../../../../supabase/functions/office-voice/mind.ts'
 
 // ── voices
 const v = (...x) => { const a = new Array(16).fill(0.01); x.forEach((n, i) => { a[i] = n }); return a }, A = v(1), B = v(0, 1), C = v(0, 0, 1), V = (part, voice, vector, seconds, speaker = null) => ({ part, voice, vector, seconds, speaker })
@@ -48,4 +48,24 @@ assert.equal(join([{ items: [items[0]], talk: [] }, { items: [{ ...items[0], lin
 const own = byRules(m, lines).items; assert.ok(own.length >= 2 && own.every((x) => x.trust === 'check') && !own.some((x) => /پیشنهاد|احتمال/.test(x.title)))
 assert.ok(ask(m, lines, [0, 5]).includes('5 | 00:00:40')); assert.deepEqual(pieces(Array.from({ length: 100 }, (_, i) => L(0, 'x'.repeat(400), i))).at(-1)[1], 100)
 const met = introduced([{ speaker: 'a', at: 0, text: 'سلام، بنده رضایی هستم مجری طرح' }, { speaker: 'b', at: 9000, text: 'کریمی هستم' }, { speaker: 'c', at: 12000, text: 'آقای کریمی بفرمایند' }], people, 0); assert.deepEqual([met.get('a')?.person, met.get('b')?.person, met.has('c')], [0, 1, false])
+
+// ── the kinds told apart: a made-up meeting of four, once as said and once as a speech model misheard it
+{ const P = [['رضا کاظمی', 'مدیر طرح', 'کارفرما', 'chair'], ['مریم احمدی', 'نمایندهٔ مشاور', 'مشاور', 'member'], ['حسن کریمی', 'مدیر پروژهٔ پیمانکار', 'پیمانکار', 'member'], ['علی مرادی', 'مسئول تدارکات', '', 'member']].map(([name, position, org, role], i) => ({ id: `p${i}`, user: null, name, position, org, role }))
+  const mt = { title: 'جبران تأخیر', day: D, topics: [{ id: 't', title: 'تأخیر در تأمین لوله' }], people: P, terms: [] }, say = (list) => list.map(([p, text], i) => ({ id: `k${i}`, at: i * 9, who: P[p].name, person: p, text }))
+  const said = say([[0, 'آقای مرادی، وضعیت تأمین لوله را توضیح دهید.'], [3, 'پنج کیلومتر باقی مانده در گمرک است. لوله‌های باقی مانده را تا پایان هفتهٔ آینده به کارگاه تحویل می‌دهم.'], [2, 'ما برنامهٔ جبرانی را با دو اکیپ جدید، تا سه روز دیگر ارسال می‌کنیم.'],
+    [1, 'سه سر جوش مردود شد. پیمانکار باید گزارش تعمیر این سه سر جوش را تا فردا ارسال کند.'], [2, 'قبول دارم. گزارش تعمیر را فردا ارسال می‌کنم.'], [3, 'پیشنهاد می‌کنم الکترود هم از انبار مرکزی تأمین شود.'], [1, 'من با این پیشنهاد مخالف هستم. الکترود انبار مرکزی گواهی کیفیت ندارد.'],
+    [0, 'موضوع الکترود در جلسهٔ بعد بررسی شود. مصوب شد پیمانکار از شنبه دو اکیپ جوشکاری اضافه کند. خانم احمدی هم هر هفته گزارش کیفیت جوش را برای کارفرما ارسال کند. جلسهٔ بعد، روز دوشنبه، ساعت ده صبح در کارگاه برگزار می‌شود.']])
+  const want = [['commitment', 3], ['commitment', 2], ['action', 2], ['disagreement', -1], ['open', -1], ['resolution', 2], ['resolution', 1], ['decision', -1]], short = (x) => x.map((i) => [i.kind, i.person])
+  const all = byRules(mt, said).items; assert.deepEqual(short(all), want)
+  assert.deepEqual(all.map((i) => i.due && jalali(i.due).join('/')), ['1405/10/17', '1405/10/12', '1405/10/10', null, null, '1405/10/12', null, null])
+  assert.equal(kindOf('مصبب شد پیمانکار از شنبه دو ایکیب جوشگاری اضافه کند'), 'resolution', '«مصوب شد» as it is misheard')
+  // a model that calls everything a resolution, names the owner only in words, and leaves two out
+  const raw = { items: [
+    { kind: 'resolution', title: 'تحویل لوله‌های باقی‌مانده', lines: [2], quote: 'لوله‌های باقی مانده را تا پایان هفتهٔ آینده به کارگاه تحویل می‌دهم', topic: 1, owner: 0, due_text: 'تا پایان هفتهٔ آینده', certain: true },
+    { kind: 'resolution', title: 'ارسال گزارش تعمیر سه سر جوش', lines: [4, 5], quote: 'گزارش تعمیر را فردا ارسال می‌کنم', topic: 1, owner: 3, due_text: 'فردا', certain: true },
+    { kind: 'resolution', title: 'تأمین الکترود از انبار مرکزی', lines: [6, 7], quote: 'من با این پیشنهاد مخالف هستم', topic: 1, owner: 0, certain: true },
+    { kind: 'action', title: 'افزودن دو اکیپ جوشکاری', lines: [8], quote: 'مصوب شد پیمانکار از شنبه دو اکیپ جوشکاری اضافه کند', topic: 1, owner: 0, owner_text: 'پیمانکار', due_text: 'از شنبه', certain: true },
+    { kind: 'action', title: 'ارسال هفتگی گزارش کیفیت جوش', lines: [8], quote: 'خانم احمدی هم هر هفته گزارش کیفیت جوش را برای کارفرما ارسال کند', topic: 1, owner: 0, owner_text: 'خانم احمدی', due_text: 'هر هفته', certain: true }] }
+  const got = settle(raw, mt, said).items; assert.deepEqual(short(got), [['commitment', 3], ['action', 2], ['disagreement', -1], ['resolution', 2], ['resolution', 1]]); assert.ok(!got[4].why.join().includes('تاریخ روشنی'))
+  assert.deepEqual(missed(mt, said, got).map((x) => x.kind), ['commitment', 'open', 'decision'], 'what the model passed over is added, nothing twice') }
 console.log('office voice ok')

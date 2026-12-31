@@ -68,3 +68,11 @@
 
 ## بخش‌های بی‌متن
 اگر مدل صدا برای بخشی متنی ننویسد، بخش «بی‌متن» می‌ماند و صدای آن حفظ می‌شود. «نوشتن دوباره» (تابع `ofc_vc_again`، فایل `supabase/office/021_voice_again.sql`) همان بخش‌ها را باز به نوبت می‌گذارد؛ دبیر می‌تواند آن‌ها را با مداد نیز بنویسد. پس از نوشته شدن متن، تحلیل خودکار آغاز می‌شود و هیچ پیشنهادی بدون تأیید دبیر وارد صورت‌جلسه نمی‌شود.
+
+## Kinds, completeness and speed (after the first real use)
+
+- **Kinds.** The prompt gives each kind a definition with an example and an order of choice; `kindOf`/`kindIn` in `mind.ts` then read the quoted sentence itself («مصوب شد» → resolution, first person «ارسال می‌کنم» → commitment, «X باید …» → action, «مخالفم» → disagreement, «جلسهٔ بعد بررسی شود» → open) and correct the model. An order that is accepted by the one who got it is one action.
+- **Completeness.** `missed` adds every sentence with the plain words of a resolution, promise, order or objection that no item rests on, marked as found by the rules. The account of the talk is asked by itself (`TALK_RULES`), one headed paragraph per matter.
+- **Kind kept on acceptance.** `ofc_minutes_resolutions.rtype` knows `resolution` and `commitment` (office/022); before, all became «اقدام اجرایی».
+- **Speed.** Six turns are written at once (two once the service answers «too many»); items and account are asked in parallel; a request without an answer after 25 s gets a second one beside it.
+- Nothing of this was measured on Arvan's engines from the development side; the times there are to be read from a real meeting.
