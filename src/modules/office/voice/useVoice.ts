@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { supabase } from '../../../lib/supabaseClient'
 import { friendly } from '../minutes/useMinutesStore'
 import { SAME, introduced, belongs, centre, twins, type Voice } from './lib/voices'
+import { baseOf } from './lib/bars'
 import * as keep from './lib/keep'
 import { readFile, samplesOf, seal, sha, unseal } from './lib/sound'
 import type { Pieces } from './lib/diarize'
@@ -39,14 +40,15 @@ interface State {
   savePrint: (consent: string, onLevel: (left: number) => void) => Promise<void>; dropPrint: () => Promise<void>
 }
 const SLICE = 2000
+/** where in the meeting the sound that is being played is, in milliseconds */
+let placeOf: () => number | null = () => null
+export const heardAt = () => placeOf()
 /** how long a piece of a live recording is: at the first silence after `soft`, at `hard` in any case. Shorter while the words are written along with
  * the talk, the first one shortest; not shorter still, because the voices are told apart by what each says within a piece */
 export const pieceOf = (n: number, along: boolean) => (along ? (n === 0 ? { soft: 35_000, hard: 55_000 } : { soft: 70_000, hard: 105_000 }) : { soft: 100_000, hard: 150_000 })
 const say = (e: unknown) => friendly(e instanceof Error ? e.message : String(e))
 const bad = (e: { message: string } | null) => { if (e) throw new Error(e.message) }
 const newId = () => crypto.randomUUID()
-/** in the order of the meeting: recordings one after another */
-const baseOf = (records: VRecord[], id: string) => { let b = 0; for (const r of [...records].sort((a, c) => a.created_at.localeCompare(c.created_at))) { if (r.id === id) break; b += r.ms } return b }
 
 // ── the workers: telling the voices apart takes about an eighth of the length of the sound on one core, so a computer does several pieces side by side
 export const lanes = (cores = 2, gigabytes = 8, phone = false) => (phone || gigabytes < 4 ? 1 : Math.max(1, Math.min(3, Math.floor(cores / 2))))
@@ -168,6 +170,7 @@ export const useVoice = create<State>()((set, get) => {
   let mic: { stream: MediaStream; ctx: AudioContext | null; rec: MediaRecorder; tick: number; next: () => void; end: () => Promise<void>; lock: { release: () => Promise<void> } | null } | null = null
   let file: { stop: boolean } | null = null, audio: HTMLAudioElement | null = null, audioPart = '', playUntil = 0
   const sounds = new Map<string, Promise<string>>()
+  placeOf = () => { const s = get(), x = s.segments.find((k) => k.id === s.playing), p = s.parts.find((k) => k.id === x?.part_id); return x && p && audio && audioPart === p.id ? x.ord + Math.max(0, audio.currentTime * 1000 + p.from_ms - x.from_ms) : null }
   const patch = <K extends 'speakers' | 'segments' | 'items' | 'records'>(k: K, id: string, p: object) => set((s) => ({ [k]: (s[k] as { id: string }[]).map((x) => (x.id === id ? { ...x, ...p } : x)) }) as unknown as Partial<State>)
   const act = async (f: () => Promise<void>) => { set({ error: '' }); try { await f() } catch (e) { set({ error: say(e) }); throw e } }
   const micError = (e: unknown) => { const n = (e as { name?: string })?.name; return new Error(n === 'NotAllowedError' || n === 'SecurityError' ? 'دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر، اجازهٔ میکروفون را برای این سایت روشن کنید.' : n === 'NotFoundError' ? 'میکروفونی پیدا نشد.' : say(e)) }

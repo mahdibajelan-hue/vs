@@ -2,29 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, ChevronDown, FileAudio, Loader2, Lock, Mic, Pause, Pencil, Play, Plus, Search, Sparkles, Square, StickyNote, Trash2, Upload, UserCheck, Users, WandSparkles, X } from 'lucide-react'
 import { formatJalaliFa } from '../../../lib/jalali'
 import { supabase } from '../../../lib/supabaseClient'
-import { JalaliDateInput } from '../../../components/common/JalaliDateInput'
+import { useDesktop } from '../../../components/Auth/launchpad/home/useDesktop'
 import { MicButton, appendText } from '../minutes/Dictation'
-import { newId, useMinutesStore, type Draft, type MPerson, type MRes } from '../minutes/useMinutesStore'
-import { byName, plain } from '../../../../supabase/functions/office-voice/mind'
-import { sameVoice, useVoice, type VItem, type VSegment, type VSpeaker } from './useVoice'
+import { newId, type Draft, type MPerson, type MRes } from '../minutes/useMinutesStore'
+import { plain } from '../../../../supabase/functions/office-voice/mind'
+import { sameVoice, useVoice, type VSegment, type VSpeaker } from './useVoice'
 import { panelShown } from './pill'
+import { How, Picture, Rosette, Tape, Threads, Working } from './Scene'
+import { useAway } from './useAway'
+import { Review } from './Review'
+import { useProposals } from './useProposals'
+import { GROUPS, KIND, TRUST, clock, fa, heardOf, noteOnly, personOf, tint } from './words'
 import './voice.css'
+import './desk.css'
 
-const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d])
-const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), p = (x: number) => String(x).padStart(2, '0'); return fa(`${h ? `${h}:` : ''}${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`) }
-const KIND: Record<VItem['kind'], string> = { resolution: 'مصوبه', decision: 'تصمیم', commitment: 'تعهد', action: 'اقدام', followup: 'نیازمند پیگیری', disagreement: 'اختلاف‌نظر', open: 'موضوع باز' }
-/** the order of the proposals, with what each kind means and where it goes */
-const GROUPS: { k: VItem['kind']; t: string; say: string; put: string; rtype?: string }[] = [
-  { k: 'resolution', t: 'مصوبه‌ها', say: 'جلسه رسماً تصویب کرد', put: 'ثبت مصوبه', rtype: 'resolution' },
-  { k: 'commitment', t: 'تعهدها', say: 'کسی خودش انجام کاری را پذیرفت', put: 'ثبت تعهد', rtype: 'commitment' },
-  { k: 'action', t: 'اقدام‌ها', say: 'کاری که به دیگری سپرده شد', put: 'ثبت اقدام', rtype: 'executive_action' },
-  { k: 'decision', t: 'تصمیم‌ها', say: 'تصمیمی که کار تازه‌ای برای کسی ندارد', put: 'ثبت تصمیم', rtype: 'decision' },
-  { k: 'followup', t: 'نیازمند پیگیری', say: 'باید دنبال شود، ولی به کسی سپرده نشد', put: 'ثبت برای پیگیری', rtype: 'review_request' },
-  { k: 'disagreement', t: 'اختلاف‌نظرها', say: 'نظرها یکی نشد', put: 'ثبت در توضیحات موضوع' },
-  { k: 'open', t: 'موضوع‌های باز', say: 'مطرح شد و تصمیمی گرفته نشد', put: 'ثبت در توضیحات موضوع' },
-]
-const TRUST = { sure: { t: 'صریح در مذاکرات', c: 'var(--ofc-green)' }, check: { t: 'نیازمند تأیید دبیر', c: 'var(--ofc-amber)' }, open: { t: 'نیازمند تعیین تکلیف', c: 'var(--ofc-rose)' } }
-const TINT = ['var(--ofc-blue)', 'var(--ofc-teal)', 'var(--ofc-amber)', 'var(--ofc-violet)', 'var(--ofc-sky)', 'var(--ofc-rose)', 'var(--ofc-green)', 'var(--ofc-slate)']
 const CONSENT = 'رضایت می‌دهم ویژگی‌های صدای من (نه خود صدا) در سامانهٔ فرین نگه داشته شود تا در جلسات بعدی گویندهٔ بخش‌های من پیشنهاد شود. هر زمان بخواهم آن را حذف می‌کنم.'
 type Side = 'people' | 'items' | 'talk' | 'sound'
 
@@ -35,20 +26,21 @@ export interface VoicePanelProps {
   blankRes?: (minutesId: string, p: Partial<MRes>) => MRes; /** the resolutions that are in the draft now */ resIds?: string[]; /** recording is allowed by the settings */ on?: boolean; /** where the talk is only shown: opens the draft with the assistant */ onWork?: () => void; /** a turn to show first */ focus?: string | null; boss?: boolean
 }
 
-/** the voices that say something, or were given a name by hand; a voice left over from a split has nothing to show */
-const heardOf = (v: { speakers: VSpeaker[]; segments: VSegment[] }) => v.speakers.filter((s) => s.person_id || s.name || v.segments.some((x) => x.speaker_id === s.id))
-
 /**
  * «دستیار جلسه» — records the meeting, shows the talk as one text with its speakers and times, and proposes resolutions from it. It stands beside
  * the five steps of the form and changes nothing in them by itself: what the secretary accepts goes into the same topics and resolutions.
  */
 export function VoicePanel({ minutesId, people, topics, change, ensureSaved, blankRes, resIds, on = true, focus, boss, onWork }: VoicePanelProps) {
-  const v = useVoice(), edit = !!change
+  const v = useVoice(), edit = !!change, desk = useDesktop()
   const [side, setSide] = useState<Side>('people'), [q, setQ] = useState(''), [told, setTold] = useState(false), [inside, setInside] = useState(false), [busy, setBusy] = useState(''), [hot, setHot] = useState<string[]>([])
   const pick = useRef<HTMLInputElement>(null), rows = useRef(new Map<string, HTMLElement>())
   useEffect(() => { void useVoice.getState().open(minutesId, edit); return () => useVoice.getState().quiet() }, [minutesId, edit])
   useEffect(() => panelShown(), [])
-  const go = (ids: string[]) => { setQ(''); setHot(ids); requestAnimationFrame(() => rows.current.get(ids[0])?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })) }
+  const go = (ids: string[]) => { setQ(''); setHot(ids); requestAnimationFrame(() => {
+    const el = rows.current.get(ids[0]), box = el?.closest<HTMLElement>('.vc-main'), behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const; if (!el || !box) return
+    // beside the review desk the talk scrolls by itself, the page stays where it is
+    if (getComputedStyle(box).overflowY === 'auto') box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior }); else el.scrollIntoView({ block: 'center', behavior })
+  }) }
   const ready = v.segments.length > 0
   useEffect(() => { if (focus && ready) go([focus]) }, [focus, ready])
 
@@ -63,9 +55,46 @@ export function VoicePanel({ minutesId, people, topics, change, ensureSaved, bla
   const begin = (f: () => Promise<void>) => did('start', async () => { if (ensureSaved && !(await ensureSaved())) { useVoice.setState({ error: 'اول در «اطلاعات جلسه» عنوان و تاریخ را بنویسید تا پیش‌نویس ذخیره شود.' }); return } await f(); setTold(false) })
   const elsewhere = v.live && !live, hush = !!live && !!v.records.find((r) => r.id === live.record)?.inside, along = !!live && v.follow && !hush
 
+  // the computer: one scene for what is going on, the review of the proposals as a desk of its own
+  const some = v.items.length > 0, working = desk && edit && !live && (v.queue > 0 || v.reading !== null || v.writing || onWay > 0 || (v.analysing && !some)), review = desk && side === 'items'
+  const [more, setMore] = useState(false), [scene, away] = useAway<HTMLElement>(desk && !!live), was = useRef(false), met = useRef('')
+  // the proposals open by themselves when an analysis has ended, and when minutes that wait for a judgement are opened
+  useEffect(() => { if (desk && edit && was.current && !v.analysing && open > 0) setSide('items'); was.current = v.analysing }, [v.analysing, open, desk, edit])
+  useEffect(() => { if (v.minutes !== minutesId || v.loading || met.current === minutesId) return; met.current = minutesId; if (desk && edit && !focus && open > 0) setSide('items') }, [v.minutes, v.loading, minutesId, open, desk, edit, focus])
+  const analyse = () => void did('mind', async () => { await ensureSaved?.(); await v.analyse() }), cannot = !told || busy === 'start' || !!v.live || v.reading !== null
+  const file = <input ref={pick} type="file" hidden accept="audio/*,video/mp4,video/webm,.m4a,.mp3,.wav,.ogg,.opus,.aac,.flac" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void begin(() => v.addFile(minutesId, f, { inside })) }} />
+  const options = <>
+    <label className="mn-check"><input type="checkbox" checked={told} onChange={(e) => setTold(e.target.checked)} /> به حاضران گفته شد که صدای جلسه ضبط می‌شود</label>
+    <label className="mn-check"><input type="checkbox" checked={inside} onChange={(e) => setInside(e.target.checked)} /> جلسهٔ محرمانه است؛ صدا و متن به هوش مصنوعی فرستاده نشود</label>
+    {!told && <small>برای روشن شدن دکمه‌های ضبط، اول گزینهٔ «به حاضران گفته شد…» را بزنید.</small>}
+    {told && inside && <small>در جلسهٔ محرمانه، نوشتن هم‌زمان خاموش است؛ چون صدا نباید به هوش مصنوعی فرستاده شود.</small>}
+    {told && !inside && (v.engine?.voice ? <small>در «نوشتن هم‌زمان»، صدای جلسه همان هنگام ضبط، بخش‌بخش به «{v.engine.engine}» در {v.engine.host} فرستاده می‌شود.</small> : v.engine && <small>نوشتن هم‌زمان در دسترس نیست؛ مدل تبدیل صدا برای جلسات وصل یا روشن نیست.</small>)}
+    {v.toolsReady && <small className="vc-ok"><Check size={12} aria-hidden /> ابزار تشخیص گوینده‌ها روی این دستگاه آماده است.</small>}
+  </>
+  const starters = <div className="vd-start"><div className="vc-opts">{options}</div><div className="vd-acts">
+    <button type="button" className="vc-rec" disabled={cannot || inside || !v.engine?.voice} onClick={() => void begin(() => v.start(minutesId, { inside, along: true }))}>{busy === 'start' ? <Loader2 size={17} className="animate-spin" /> : <WandSparkles size={17} />} ضبط با نوشتن هم‌زمان</button>
+    <button type="button" className={inside || (v.engine && !v.engine.voice) ? 'vc-rec' : 'ofc-btn'} disabled={cannot} onClick={() => void begin(() => v.start(minutesId, { inside }))}><Mic size={16} /> فقط ضبط</button>
+    <button type="button" className="ofc-btn" disabled={cannot} onClick={() => pick.current?.click()}><Upload size={16} /> فایل صوتی</button>{file}</div></div>
+  const saying = !live ? '' : live.paused ? 'ضبط موقتاً متوقف است' : live.ms > 4000 && live.level < 0.03 ? 'صدایی شنیده نمی‌شود؛ میکروفون را نزدیک‌تر بگذارید' : 'در حال ضبط'
+  const top = !desk ? null : live && edit ? <>
+    <section ref={scene} className="vd-scene is-live"><Threads mode="live" />
+      <div className="vd-now"><span className="vd-say" role="status"><span className={`vc-dot${live.paused ? ' is-paused' : ''}`} aria-hidden />{saying}</span><b className="vd-clock" aria-label="زمان ضبط">{clock(live.ms)}</b></div>
+      <div className="vd-count">{along ? <><b>{written ? `${fa(written)} بخش نوشته شد` : 'در انتظار نخستین بخش'}</b><span>{written ? 'با پایان ضبط، مصوبات خودکار پیشنهاد می‌شود.' : 'حدود یک دقیقه پس از آغاز گفتار نوشته می‌شود.'}</span></> : <span>{hush ? 'جلسهٔ محرمانه؛ صدا به هوش مصنوعی فرستاده نمی‌شود.' : 'متن پس از پایان ضبط نوشته می‌شود.'}</span>}</div>
+      <Tape live /></section>
+    <div className={`vd-dock${away ? ' is-away' : ''}`}>
+      <button type="button" className="vc-rec" onClick={() => void v.stop()}><Square size={15} /> پایان ضبط</button>
+      <button type="button" className="ofc-btn" onClick={v.pause}>{live.paused ? <><Play size={16} /> ادامه</> : <><Pause size={16} /> توقف موقت</>}</button>
+      {!hush && <button type="button" className={`ofc-btn${along ? ' vc-along' : ''}`} aria-pressed={along} disabled={!along && !v.engine?.voice} title={along ? 'با زدن دوباره، نوشتن هم‌زمان متوقف می‌شود؛ ضبط ادامه دارد' : undefined} onClick={() => v.along(!along)}>{along ? <Check size={16} /> : <WandSparkles size={16} />} {along ? 'نوشتن هم‌زمان روشن است' : 'نوشتن و تحلیل هم‌زمان'}</button>}
+      {away ? <span className="vd-small"><span className={`vc-dot${live.paused ? ' is-paused' : ''}`} aria-hidden /> {clock(live.ms)}</span> : live.ms < 60_000 && <small>بهتر است هر نفر در آغاز، نام و سمت خود را بگوید («بنده … هستم، …»).</small>}
+    </div></>
+    : working ? <Working cancel={v.cancelFile} />
+    : v.segments.length > 0 || !edit ? (v.segments.length > 0 && <><div className="vd-strip"><Tape />{edit && on && <button type="button" className="ofc-btn" aria-expanded={more} onClick={() => setMore((x) => !x)}><Mic size={15} /> {v.records.length ? 'ضبط دوباره' : 'ضبط جلسه'}</button>}</div>{edit && on && more && <section className="vd-again">{starters}</section>}</>)
+    : on && !v.loading && <><section className="vd-scene is-idle"><Threads mode="idle" /><div><h3>شما جلسه را اداره کنید،<br />نوشتنش با دستیار</h3><p>گفتار را به نام هر گوینده می‌نویسد و مصوبه‌ها را با مسئول و مهلت پیشنهاد می‌دهد. هیچ چیز بدون تأیید شما وارد صورت‌جلسه نمی‌شود.</p>{starters}</div></section><How /></>
+
   return (
-    <section className="vc" aria-label="دستیار جلسه">
-      {edit && (on || live) && <div className={`vc-bar${live ? ' is-live' : ''}`}>
+    <section className={`vc${desk ? ` is-desk${live ? ' is-live' : ''}` : ''}`} aria-label="دستیار جلسه">
+      {top}
+      {!desk && edit && (on || live) && <div className={`vc-bar${live ? ' is-live' : ''}`}>
         {live ? <>
           <span className={`vc-dot${live.paused ? ' is-paused' : ''}`} aria-hidden />
           <b className="vc-clock" aria-label="زمان ضبط">{clock(live.ms)}</b>
@@ -78,22 +107,15 @@ export function VoicePanel({ minutesId, people, topics, change, ensureSaved, bla
           <button type="button" className="vc-rec" disabled={!told || busy === 'start' || !!v.live || v.reading !== null} onClick={() => void begin(() => v.start(minutesId, { inside }))}>{busy === 'start' ? <Loader2 size={17} className="animate-spin" /> : <Mic size={17} />} شروع ضبط جلسه</button>
           <button type="button" className="vc-rec" disabled={!told || inside || !v.engine?.voice || busy === 'start' || !!v.live || v.reading !== null} onClick={() => void begin(() => v.start(minutesId, { inside, along: true }))}><WandSparkles size={17} /> ضبط با نوشتن و تحلیل هم‌زمان</button>
           <button type="button" className="ofc-btn" disabled={!told || busy === 'start' || !!v.live || v.reading !== null} onClick={() => pick.current?.click()}><Upload size={15} /> فایل صوتی</button>
-          <input ref={pick} type="file" hidden accept="audio/*,video/mp4,video/webm,.m4a,.mp3,.wav,.ogg,.opus,.aac,.flac" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void begin(() => v.addFile(minutesId, f, { inside })) }} />
-          <div className="vc-opts">
-            <label className="mn-check"><input type="checkbox" checked={told} onChange={(e) => setTold(e.target.checked)} /> به حاضران گفته شد که صدای جلسه ضبط می‌شود</label>
-            <label className="mn-check"><input type="checkbox" checked={inside} onChange={(e) => setInside(e.target.checked)} /> جلسهٔ محرمانه است؛ صدا و متن به هوش مصنوعی فرستاده نشود</label>
-            {!told && <small>برای روشن شدن دکمه‌های ضبط، اول گزینهٔ «به حاضران گفته شد…» را بزنید.</small>}
-            {told && inside && <small>در جلسهٔ محرمانه، نوشتن هم‌زمان خاموش است؛ چون صدا نباید به هوش مصنوعی فرستاده شود.</small>}
-            {told && !inside && (v.engine?.voice ? <small>در «نوشتن هم‌زمان»، صدای جلسه همان هنگام ضبط، بخش‌بخش به «{v.engine.engine}» در {v.engine.host} فرستاده می‌شود.</small> : v.engine && <small>نوشتن هم‌زمان در دسترس نیست؛ مدل تبدیل صدا برای جلسات وصل یا روشن نیست.</small>)}
-            {v.toolsReady && <small className="vc-ok"><Check size={12} aria-hidden /> ابزار تشخیص گوینده‌ها روی این دستگاه آماده است.</small>}
-          </div>
+          {file}
+          <div className="vc-opts">{options}</div>
         </>}
       </div>}
-      {edit && live && live.ms < 60_000 && <p className="ofc-hint">بهتر است هر نفر در آغاز، نام و سمت خود را بگوید («بنده … هستم، …»)؛ دستیار از آن برای پیشنهاد نام گوینده‌ها استفاده می‌کند.</p>}
-      {along && <p className="vc-note" role="status"><WandSparkles size={14} aria-hidden /> {written ? `تا اینجا ${fa(written)} بخش از گفتار نوشته شده است.` : 'نخستین بخش متن حدود یک دقیقه پس از آغاز گفتار نوشته می‌شود.'} با «پایان ضبط»، بقیهٔ متن نوشته می‌شود و مصوبات خودکار پیشنهاد می‌شود.</p>}
+      {!desk && edit && live && live.ms < 60_000 && <p className="ofc-hint">بهتر است هر نفر در آغاز، نام و سمت خود را بگوید («بنده … هستم، …»)؛ دستیار از آن برای پیشنهاد نام گوینده‌ها استفاده می‌کند.</p>}
+      {!desk && along && <p className="vc-note" role="status"><WandSparkles size={14} aria-hidden /> {written ? `تا اینجا ${fa(written)} بخش از گفتار نوشته شده است.` : 'نخستین بخش متن حدود یک دقیقه پس از آغاز گفتار نوشته می‌شود.'} با «پایان ضبط»، بقیهٔ متن نوشته می‌شود و مصوبات خودکار پیشنهاد می‌شود.</p>}
       {elsewhere && <p className="vc-note"><AlertTriangle size={14} aria-hidden /> ضبط یک صورت‌جلسهٔ دیگر در جریان است؛ اول آن را پایان دهید.</p>}
       {v.tools !== null && <p className="vc-note" role="status"><Loader2 size={14} className="animate-spin" aria-hidden /> دریافت ابزار تشخیص گوینده‌ها: {fa(Math.round(v.tools * 100))}٪؛ فقط بار اول روی این دستگاه لازم است. می‌توانید ضبط را شروع کنید.</p>}
-      {(v.queue > 0 || v.reading !== null || v.stuck) && <p className={`vc-note${v.stuck ? ' is-warn' : ''}`} role="status">{v.stuck ? <AlertTriangle size={14} aria-hidden /> : <Loader2 size={14} className="animate-spin" aria-hidden />}
+      {(v.stuck || ((v.queue > 0 || v.reading !== null) && !working)) && <p className={`vc-note${v.stuck ? ' is-warn' : ''}`} role="status">{v.stuck ? <AlertTriangle size={14} aria-hidden /> : <Loader2 size={14} className="animate-spin" aria-hidden />}
         {v.stuck || (v.reading !== null ? `خواندن فایل: ${fa(Math.round(v.reading * 100))}٪؛ صفحه را باز نگه دارید.` : `${fa(v.queue)} بخش صدا در حال جداسازی گوینده‌ها و بارگذاری است؛ می‌توانید به کار خود ادامه دهید.`)}
         {v.stuck && <button type="button" className="ofc-link" onClick={v.retry}>همین حالا امتحان کن</button>}{v.reading !== null && <button type="button" className="ofc-link" onClick={v.cancelFile}>توقف</button>}</p>}
       {v.error && <p className="vc-note is-bad" role="alert"><AlertTriangle size={14} aria-hidden /> {v.error}<button type="button" className="ofc-x" aria-label="بستن پیام" onClick={() => useVoice.setState({ error: '' })}><X size={13} /></button></p>}
@@ -102,20 +124,20 @@ export function VoicePanel({ minutesId, people, topics, change, ensureSaved, bla
       {(edit || onWork) && v.segments.length > 0 && <ol className="vc-stages" aria-label="از صدا تا صورت‌جلسه">{['صدا و گوینده‌ها', 'نوشتن متن', 'استخراج مصوبات', 'تأیید شما و ورود به صورت‌جلسه'].map((t, i) => <li key={t} className={i < stage ? 'is-done' : i === stage ? 'is-now' : ''} aria-current={i === stage ? 'step' : undefined}><span>{i < stage ? <Check size={12} aria-hidden /> : fa(i + 1)}</span>{t}</li>)}</ol>}
       {onWork && v.segments.length > 0 && <div className="vc-next"><span>{stage === 1 ? `هنوز متنی از این ${fa(v.segments.length)} بخش نوشته نشده است.` : stage === 2 ? 'متن آماده است و هنوز مصوبه‌ای از آن استخراج نشده است.' : open > 0 ? `${fa(open)} پیشنهاد منتظر تأیید شماست.` : 'پیشنهادها بررسی شده است.'} این صفحه فقط نمایش است؛ ادامهٔ کار در پیش‌نویس انجام می‌شود.</span><button type="button" className="ofc-btn is-primary" onClick={onWork}><WandSparkles size={15} /> ادامه در پیش‌نویس</button></div>}
 
-      <div className="vc-cols">
+      {!(desk && edit && on && !live && !working && !v.segments.length && !v.loading && !v.records.length) ? <div className={`vc-cols${review ? ' is-review' : ''}`}>
         <div className="vc-main">
           <header className="vc-h">
             <b>شرح مذاکرات یکپارچه</b>{v.segments.length > 0 && <small>{fa(v.segments.length)} بخش · {fa(heardOf(v).length)} صدا</small>}
             <label className="vc-search"><Search size={14} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجو در متن" aria-label="جستجو در متن مذاکرات" /></label>
           </header>
-          {edit && (fresh > 0 || onWay > 0 || none > 0) && !(along && !onWay && !v.writing) && <div className="vc-write">
+          {edit && (fresh > 0 || onWay > 0 || none > 0) && !(along && !onWay && !v.writing) && !working && <div className="vc-write">
             {v.writing || onWay > 0 ? <span role="status"><Loader2 size={14} className="animate-spin" aria-hidden /> گفتار در حال نوشته شدن است: {fa(written)} از {fa(written + onWay + fresh)} بخش. بستن صفحه کار را متوقف نمی‌کند.</span>
               : <><button type="button" className="ofc-btn is-primary" disabled={!v.engine?.voice} onClick={() => void build(none > 0)}><WandSparkles size={15} /> {fresh > 0 ? 'نوشتن متن و استخراج مصوبات' : `نوشتن دوبارهٔ ${fa(none)} بخش بی‌متن`}</button>
                 {none > 0 && <small>برای {fa(none)} بخش متنی نوشته نشده بود؛ صدای آن‌ها مانده است و دوباره نوشته می‌شود.</small>}
                 <small>{v.engine === null ? '…' : v.engine.voice ? `صدای هر بخش برای نوشته شدن به «${v.engine.engine}» در ${v.engine.host} فرستاده می‌شود؛ نام گوینده‌ها فرستاده نمی‌شود، ولی نام‌های فهرست شرکت‌کنندگان برای املای درست همراه آن است.` : 'مدل تبدیل صدا برای جلسات وصل یا روشن نیست؛ متن را دستی بنویسید یا به مدیر سامانه خبر دهید.'}</small></>}
           </div>}
-          {v.loading ? <p className="ofc-hint">…</p> : v.segments.length === 0 ? <div className="vc-empty"><Mic size={22} aria-hidden /><b>هنوز گفتاری ثبت نشده است</b><span>{edit ? 'جلسه را ضبط کنید، فایل صوتی آن را بدهید، یا مذاکرات را از پایین همین صفحه بنویسید.' : 'برای این صورت‌جلسه صدایی ضبط نشده است.'}</span></div>
-            : <ol className="vc-turns">{found.map((s) => <Turn key={s.id} s={s} edit={edit} hot={hot.includes(s.id)} name={nameOf(speaker(s.speaker_id))} spk={speaker(s.speaker_id)} nameOf={nameOf} hold={(el) => { if (el) rows.current.set(s.id, el); else rows.current.delete(s.id) }} sound={!!s.part_id && !v.records.find((r) => r.id === s.record_id)?.sound_gone_at} />)}</ol>}
+          {v.loading ? <p className="ofc-hint">…</p> : v.segments.length === 0 ? desk && (live || working) ? <div className="vd-none"><Picture of="words" /><b>نخستین سطرها در راه است</b><p>{live && !along ? 'متن پس از پایان ضبط نوشته می‌شود.' : 'متن هر بخش، همین که نوشته شود اینجا می‌آید.'}</p></div> : <div className="vc-empty"><Mic size={22} aria-hidden /><b>هنوز گفتاری ثبت نشده است</b><span>{edit ? 'جلسه را ضبط کنید، فایل صوتی آن را بدهید، یا مذاکرات را از پایین همین صفحه بنویسید.' : 'برای این صورت‌جلسه صدایی ضبط نشده است.'}</span></div>
+            : <div role={live ? 'log' : undefined}><ol className="vc-turns">{found.map((s) => <Turn key={s.id} s={s} desk={desk} edit={edit} hot={hot.includes(s.id)} name={nameOf(speaker(s.speaker_id))} spk={speaker(s.speaker_id)} nameOf={nameOf} hold={(el) => { if (el) rows.current.set(s.id, el); else rows.current.delete(s.id) }} sound={!!s.part_id && !v.records.find((r) => r.id === s.record_id)?.sound_gone_at} />)}</ol></div>}
           {q && !found.length && <p className="ofc-hint">چیزی پیدا نشد.</p>}
           {edit && !live && <Typed people={people} nameOf={nameOf} />}
         </div>
@@ -124,30 +146,31 @@ export function VoicePanel({ minutesId, people, topics, change, ensureSaved, bla
           <div className="vc-tabs" role="tablist" aria-label="بخش‌های دستیار">
             {([['people', 'گوینده‌ها', heardOf(v).length], ['items', 'پیشنهادها', open], ['talk', 'متن رسمی', run?.talk.length ?? 0], ['sound', 'ضبط‌ها', v.records.length]] as const).map(([k, t, n]) => <button key={k} type="button" role="tab" aria-selected={side === k} className={side === k ? 'is-on' : ''} onClick={() => setSide(k)}>{t}{n > 0 && <em>{fa(n)}</em>}</button>)}
           </div>
-          {side === 'people' && <Speakers people={people} edit={edit} nameOf={nameOf} go={go} />}
-          {(side === 'items' || side === 'talk') && edit && <div className="vc-ask">
-            <button type="button" className="ofc-btn is-primary" disabled={v.analysing || !written || v.writing} onClick={() => void did('mind', async () => { await ensureSaved?.(); await v.analyse() })}>{v.analysing ? <><Loader2 size={15} className="animate-spin" /> در حال تحلیل…</> : <><Sparkles size={15} /> {run ? 'تحلیل دوباره' : 'تحلیل مذاکرات و استخراج مصوبات'}</>}</button>
+          {side === 'people' && <Speakers desk={desk} people={people} edit={edit} nameOf={nameOf} go={go} />}
+          {(side === 'talk' || (side === 'items' && !desk)) && edit && <div className="vc-ask">
+            <button type="button" className="ofc-btn is-primary" disabled={v.analysing || !written || v.writing} onClick={analyse}>{v.analysing ? <><Loader2 size={15} className="animate-spin" /> در حال تحلیل…</> : <><Sparkles size={15} /> {run ? 'تحلیل دوباره' : 'تحلیل مذاکرات و استخراج مصوبات'}</>}</button>
             <small>{v.analysing ? 'برای جلسهٔ بلند چند دقیقه طول می‌کشد.' : run?.state === 'done' ? `آخرین تحلیل: ${formatJalaliFa(run.at.slice(0, 10))}${run.error === 'inside' ? '؛ چون جلسه محرمانه است فقط با قواعد داخلی' : run.error === 'part' ? '؛ بخشی از متن پاسخ نگرفت، دوباره بزنید' : run.error ? '؛ هوش مصنوعی پاسخ نداد و قواعد داخلی به کار رفت' : ''}` : 'همهٔ نتیجه‌ها پیشنهاد است و فقط با تأیید شما وارد صورت‌جلسه می‌شود.'}</small>
           </div>}
-          {side === 'items' && <Items edit={edit} people={people} topics={topics} change={change} blankRes={blankRes} resIds={resIds ?? []} go={go} minutesId={minutesId} />}
+          {review ? <Review edit={edit} people={people} topics={topics} change={change} blankRes={blankRes} resIds={resIds ?? []} minutesId={minutesId} show={go} analyse={analyse} canAsk={!v.analysing && written > 0 && !v.writing} /> : side === 'items' && <Items edit={edit} people={people} topics={topics} change={change} blankRes={blankRes} resIds={resIds ?? []} go={go} minutesId={minutesId} />}
           {side === 'talk' && <Formal edit={edit} topics={topics} change={change} go={go} minutesId={minutesId} />}
           {side === 'sound' && <Sounds edit={edit} boss={!!boss} />}
         </aside>
-      </div>
+      </div> : edit && <Typed people={people} nameOf={nameOf} />}
     </section>
   )
 }
 
-function Turn({ s, name, spk, nameOf, edit, hot, hold, sound }: { s: VSegment; name: string; spk?: VSpeaker; nameOf: (s?: VSpeaker) => string; edit: boolean; hot: boolean; hold: (el: HTMLElement | null) => void; sound: boolean }) {
+function Turn({ s, name, spk, nameOf, edit, hot, hold, sound, desk }: { desk: boolean; s: VSegment; name: string; spk?: VSpeaker; nameOf: (s?: VSpeaker) => string; edit: boolean; hot: boolean; hold: (el: HTMLElement | null) => void; sound: boolean }) {
   const v = useVoice(), [text, setText] = useState<string | null>(null), [note, setNote] = useState<string | null>(null), [raw, setRaw] = useState(false), on = v.playing === s.id
   const guess = !!spk?.person_id && !spk.confirmed_at, changed = s.raw !== null && s.raw !== s.text
   // a word the company writes otherwise is only offered; what is unclear is never corrected by itself
   const hints = edit && s.text ? v.terms.flatMap((t) => t.wrong.filter((w) => w.length > 2 && new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u').test(s.text)).map((w) => [w, t.term] as const)).slice(0, 3) : []
   const save = () => { if (text !== null && text.trim() !== s.text) void v.setText(s.id, text).catch(() => undefined); setText(null) }
   return (
-    <li ref={hold} className={`vc-turn${hot ? ' is-hot' : ''}${on ? ' is-on' : ''}`} style={{ ['--t' as string]: spk ? TINT[(spk.n - 1) % TINT.length] : 'var(--ofc-slate)' }}>
+    <li ref={hold} className={`vc-turn${hot ? ' is-hot' : ''}${on ? ' is-on' : ''}`} style={{ ['--t' as string]: tint(spk) }}>
       <div className="vc-turn-h">
-        {sound ? <button type="button" className="vc-play" aria-label={on ? 'توقف پخش' : `پخش از ${clock(s.ord)}`} onClick={() => void v.play(s.id, true).catch(() => undefined)}>{on ? <Pause size={13} /> : <Play size={13} />}</button> : <span className="vc-play is-none" aria-hidden>{s.typed ? <Pencil size={12} /> : <Mic size={12} />}</span>}
+        {sound ? <button type="button" className={desk ? 'vd-say1' : 'vc-play'} aria-label={on ? 'توقف پخش' : `پخش از ${clock(s.ord)}`} onClick={() => void v.play(s.id, true).catch(() => undefined)}>{desk ? <Rosette n={spk?.n ?? 0}>{on ? <Pause size={12} /> : <Play size={12} />}</Rosette> : on ? <Pause size={13} /> : <Play size={13} />}</button>
+          : desk ? <span className="vd-say1"><Rosette n={spk?.n ?? 0}>{s.typed && <Pencil size={11} aria-hidden />}</Rosette></span> : <span className="vc-play is-none" aria-hidden>{s.typed ? <Pencil size={12} /> : <Mic size={12} />}</span>}
         {edit ? <span className="vc-who"><select aria-label="گویندهٔ این بخش" value={s.speaker_id ?? ''} onChange={(e) => { if (e.target.value) void v.moveTurn(s.id, e.target.value as 'new').catch(() => undefined) }}>
           {!s.speaker_id && <option value="">نامشخص</option>}{heardOf(v).map((x) => <option key={x.id} value={x.id}>{nameOf(x)}</option>)}<option value="new">+ گویندهٔ تازه</option></select><ChevronDown size={12} aria-hidden /></span> : <b className="vc-who">{name}</b>}
         {guess && <i className="vc-tag" title={spk?.why || 'پیشنهاد دستیار است'}>نیازمند تأیید</i>}
@@ -187,7 +210,7 @@ function Typed({ people, nameOf }: { people: MPerson[]; nameOf: (s?: VSpeaker) =
   )
 }
 
-function Speakers({ people, edit, nameOf, go }: { people: MPerson[]; edit: boolean; nameOf: (s?: VSpeaker) => string; go: (ids: string[]) => void }) {
+function Speakers({ people, edit, nameOf, go, desk }: { desk: boolean; people: MPerson[]; edit: boolean; nameOf: (s?: VSpeaker) => string; go: (ids: string[]) => void }) {
   const v = useVoice(), [custom, setCustom] = useState<{ id: string; text: string } | null>(null), [agree, setAgree] = useState(false), [left, setLeft] = useState<number | null>(null)
   const time = new Map<string, number>(); for (const s of v.segments) if (s.speaker_id) time.set(s.speaker_id, (time.get(s.speaker_id) ?? 0) + s.to_ms - s.from_ms)
   const all = [...time.values()].reduce((a, b) => a + b, 0) || 1, pairs = edit ? sameVoice(v.speakers, v.voices).slice(0, 3) : []
@@ -195,12 +218,13 @@ function Speakers({ people, edit, nameOf, go }: { people: MPerson[]; edit: boole
   return (
     <div className="vc-list">
       {pairs.map(([a, b, s]) => { const x = v.speakers.find((k) => k.id === a), y = v.speakers.find((k) => k.id === b); return x && y && !(x.person_id && y.person_id) && <div key={a + b} className="vc-same"><span>«{nameOf(x)}» و «{nameOf(y)}» صدای نزدیکی دارند ({fa(Math.round(s * 100))}٪). یک نفرند؟</span><button type="button" className="ofc-btn is-sm" onClick={() => quiet(() => v.merge(y.person_id ? a : b, y.person_id ? b : a))}>یکی کن</button></div> })}
-      {heardOf(v).length === 0 && <p className="ofc-hint">گوینده‌ها پس از ضبط یا دادن فایل صوتی اینجا می‌آیند.</p>}
+      {heardOf(v).length === 0 && desk ? <div className="vd-none"><Picture of="voices" /><b>هر صدا، نقش خودش را دارد</b><p>گوینده‌ها پس از ضبط یا دادن فایل صوتی اینجا می‌آیند.</p></div> : heardOf(v).length === 0 && <p className="ofc-hint">گوینده‌ها پس از ضبط یا دادن فایل صوتی اینجا می‌آیند.</p>}
       {heardOf(v).map((s) => {
         const first = v.segments.find((x) => x.speaker_id === s.id && x.part_id), t = time.get(s.id) ?? 0
-        return <article key={s.id} className="vc-spk" style={{ ['--t' as string]: TINT[(s.n - 1) % TINT.length] }}>
-          <header><span className="vc-num" aria-hidden>{fa(s.n)}</span><b>{nameOf(s)}</b><small>{t ? `${clock(t)} · ${fa(Math.round((t / all) * 100))}٪` : ''}</small>
+        return <article key={s.id} className="vc-spk" style={{ ['--t' as string]: tint(s) }}>
+          <header>{desk ? <Rosette n={s.n} /> : <span className="vc-num" aria-hidden>{fa(s.n)}</span>}<b>{nameOf(s)}</b><small>{t ? `${clock(t)} · ${fa(Math.round((t / all) * 100))}٪` : ''}</small>
             {first && <button type="button" className="ofc-x" aria-label={`شنیدن صدای ${nameOf(s)}`} onClick={() => { go([first.id]); quiet(() => v.play(first.id)) }}><Play size={13} /></button>}</header>
+          {desk && t > 0 && <span className="vd-part" aria-hidden><i style={{ transform: `scaleX(${t / all})` }} /></span>}
           {s.person_id && !s.confirmed_at && <p className="vc-guess">پیشنهاد دستیار است{s.why ? `؛ ${s.why}` : ''}{edit && <button type="button" className="ofc-btn is-sm" onClick={() => quiet(() => v.confirm(s.id))}><UserCheck size={13} /> خودش است</button>}</p>}
           {edit && (custom?.id === s.id ? <span className="vc-edit"><input className="ofc-input" autoFocus value={custom.text} maxLength={120} placeholder="نام و سمت" aria-label="نام گوینده" onChange={(e) => setCustom({ id: s.id, text: e.target.value })} /><span><button type="button" className="ofc-btn is-sm is-primary" disabled={custom.text.trim().length < 2} onClick={() => { quiet(() => v.setPerson(s.id, null, custom.text)); setCustom(null) }}><Check size={13} /> ثبت</button><button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setCustom(null)}>انصراف</button></span></span>
             : <div className="vc-set"><select className="ofc-input" aria-label={`${nameOf(s)} کیست؟`} value={s.person_id ?? ''} onChange={(e) => { if (e.target.value === '+') setCustom({ id: s.id, text: s.name }); else quiet(() => v.setPerson(s.id, e.target.value || null)) }}><option value="">این صدا کیست؟</option>{people.map((p) => <option key={p.id} value={p.id}>{[p.name, p.position].filter(Boolean).join('، ')}</option>)}<option value="+">نام دیگری…</option></select>
@@ -217,43 +241,16 @@ function Speakers({ people, edit, nameOf, go }: { people: MPerson[]; edit: boole
 }
 
 function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }: { edit: boolean; people: MPerson[]; topics: { id: string; title: string }[]; change?: VoicePanelProps['change']; blankRes?: VoicePanelProps['blankRes']; resIds: string[]; go: (ids: string[]) => void; minutesId: string }) {
-  const v = useVoice(), dir = useMinutesStore((s) => s.directory), [form, setForm] = useState<{ id: string; title: string; body: string; topic: string; owner: string; approver: string; begin: string; due: string } | null>(null), [done, setDone] = useState(false)
-  // somebody who was named but did not attend is looked up among the users of the system, here on the page: that list is not sent to the engine
-  const users = useMemo(() => dir.filter((d) => d.user_id), [dir]), found = (id: string | null, person: string | null, name: string) => { if (id) return id; const k = byName(people.find((x) => x.id === person)?.name || name, users); return k >= 0 ? users[k].user_id! : '' }
-  const who = (id: string, person: string | null, name: string) => people.find((x) => x.id === person)?.name || (id ? personOf(dir, id) : name)
-  const pick = (label: string, none: string, value: string, set: (v: string) => void, not = '') => { const here = people.filter((x) => x.user_id && x.user_id !== not), rest = users.filter((x) => x.user_id !== not && !here.some((h) => h.user_id === x.user_id)); return <label className="vc-f"><span>{label}</span><select className="ofc-input" value={value} onChange={(e) => set(e.target.value)}><option value="">{none}</option><optgroup label="حاضران و مدعوان">{here.map((x) => <option key={x.id} value={x.user_id!}>{x.name}</option>)}</optgroup><optgroup label="سایر کاربران سامانه">{rest.map((x) => <option key={x.user_id} value={x.user_id!}>{x.name}</option>)}</optgroup></select></label> }
-  const start = (i: VItem) => ({ id: i.id, title: i.final_title ?? i.title, body: i.final_body ?? i.body, topic: i.topic_id && topics.some((t) => t.id === i.topic_id) ? i.topic_id : i.topic_title ? 'new' : topics.length === 1 ? topics[0].id : '', owner: found(i.owner_id, i.person_id, i.owner_name), approver: found(i.approver_id, i.approver_person, i.approver_name), begin: i.start_date ?? '', due: i.due_date ?? '' })
-  const take = async (i: VItem, f: NonNullable<typeof form>) => {
-    if (!change || !blankRes) return
-    // several proposals may belong to one new matter: the first one accepted makes its topic, the others go to it
-    let topic: string | null = f.topic === 'new' ? topics.find((t) => plain(t.title) === plain(i.topic_title))?.id ?? 'new' : f.topic || null; const made = topic === 'new' ? newId() : null; if (made) topic = made
-    const asNote = i.kind === 'disagreement' || i.kind === 'open', res = asNote ? null : newId(), line = `${KIND[i.kind]}: ${f.title}${f.body ? ` — ${f.body}` : ''}`
-    if (asNote && !topic) { useVoice.setState({ error: 'برای این مورد، موضوع مرتبط را انتخاب کنید تا در توضیحات همان موضوع ثبت شود.' }); setForm(f); return }
-    try { await v.judge(i.id, { state: 'accepted', final_title: f.title.trim(), final_body: f.body.trim(), resolution_id: res, ...(made ? {} : { topic_id: topic }) }) } catch { return }
-    change((x) => {
-      const ts = made ? [...x.topics, { id: made, minutes_id: minutesId, sort: x.topics.length + 1, title: i.topic_title, discussion: '', notes: '', project_id: null, attachments: [] }] : x.topics
-      if (asNote) return { ...x, topics: ts.map((t) => (t.id === topic ? { ...t, notes: appendText(t.notes, line) } : t)) }
-      const task = i.kind !== 'decision'
-      return { ...x, topics: ts, res: [...x.res, blankRes(minutesId, { id: res!, title: f.title.trim(), body: f.body.trim() || null, topic_id: topic, rtype: GROUPS.find((g) => g.k === i.kind)?.rtype ?? 'executive_action', needs_followup: task, owner_id: f.owner || null, owner_name: f.owner ? null : i.owner_name || null, approver_id: f.approver && f.approver !== f.owner ? f.approver : null, start_date: f.begin || null, due_date: f.due || null,
-        // the form has no place for an approver from outside the system: the name is kept in the remarks
-        notes: !f.approver && i.approver_name ? `تأییدکنندهٔ انجام: ${i.approver_name}` : null, project_id: x.projects.length === 1 ? x.projects[0] : null })] }
-    })
-    setForm(null)
-  }
+  const v = useVoice(), { dir, form, setForm, who, start, take, reject, restore, fields } = useProposals({ people, topics, change, blankRes, minutesId }), [done, setDone] = useState(false)
   const shown = v.items.filter((i) => done || i.state === 'new'), judged = v.items.length - v.items.filter((i) => i.state === 'new').length
   return (
     <div className="vc-list">
       {v.items.length === 0 && <p className="ofc-hint">هنوز پیشنهادی نیست.</p>}
       {GROUPS.map((g) => ({ ...g, all: shown.filter((i) => i.kind === g.k) })).filter((g) => g.all.length > 0).map((g) => <section key={g.k} className="vc-group" aria-label={g.t}><h4>{g.t}<em>{fa(g.all.length)}</em><small>{g.say}</small></h4>{g.all.map((i) => {
-        const f = form?.id === i.id ? form : null, s0 = start(i), p = people.find((x) => x.id === i.person_id), asNote = i.kind === 'disagreement' || i.kind === 'open', seg = v.segments.find((s) => s.id === i.segments[0])
+        const f = form?.id === i.id ? form : null, s0 = start(i), p = people.find((x) => x.id === i.person_id), asNote = noteOnly(i.kind), seg = v.segments.find((s) => s.id === i.segments[0])
         return <article key={i.id} className={`vc-item is-${i.state}`}>
           <header><span className="vc-kind" data-k={i.kind}>{KIND[i.kind]}</span><span className="vc-trust" style={{ ['--c' as string]: TRUST[i.trust].c }}>{i.state === 'accepted' ? 'پذیرفته شد' : i.state === 'rejected' ? 'رد شد' : TRUST[i.trust].t}</span></header>
-          {f ? <div className="vc-form">
-            <input className="ofc-input" value={f.title} aria-label="عنوان" onChange={(e) => setForm({ ...f, title: e.target.value })} /><textarea className="ofc-input" rows={3} value={f.body} aria-label="شرح" onChange={(e) => setForm({ ...f, body: e.target.value })} />
-            <select className="ofc-input" aria-label="موضوع مرتبط" value={f.topic} onChange={(e) => setForm({ ...f, topic: e.target.value })}><option value="">بدون موضوع</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}{i.topic_title && <option value="new">موضوع تازه: {i.topic_title}</option>}</select>
-            {!asNote && i.kind !== 'decision' && <div className="vc-fs">{pick('مسئول اقدام', 'تعیین نشده', f.owner, (owner) => setForm({ ...f, owner, approver: f.approver === owner ? '' : f.approver }))}{pick('تأییدکنندهٔ انجام', 'تعیین نشده', f.approver, (approver) => setForm({ ...f, approver }), f.owner)}
-              <label className="vc-f"><span>شروع</span><JalaliDateInput value={f.begin} onChange={(d) => setForm({ ...f, begin: d || '' })} /></label><label className="vc-f"><span>مهلت</span><JalaliDateInput value={f.due} onChange={(d) => setForm({ ...f, due: d || '' })} /></label></div>}
-          </div> : <><b>{i.final_title ?? i.title}</b>{(i.final_body ?? i.body) && <p>{i.final_body ?? i.body}</p>}
+          {f ? fields(i, f) : <><b>{i.final_title ?? i.title}</b>{(i.final_body ?? i.body) && <p>{i.final_body ?? i.body}</p>}
             <dl>{(i.topic_id || i.topic_title) && <div><dt>موضوع</dt><dd>{topics.find((t) => t.id === i.topic_id)?.title ?? `${i.topic_title} (تازه)`}{!i.topic_sure && i.state === 'new' && ' — پیشنهادی'}</dd></div>}{!asNote && i.kind !== 'decision' && <><div><dt>مسئول اقدام</dt><dd className={s0.owner || i.owner_name ? '' : 'is-none'}>{who(s0.owner, i.person_id, i.owner_name) || 'گفته نشده'}{(p || i.owner_name) && !s0.owner && ' (خارج از سامانه)'}</dd></div><div><dt>تأییدکننده</dt><dd className={s0.approver || i.approver_name ? '' : 'is-none'}>{who(s0.approver, i.approver_person, i.approver_name) || 'گفته نشده'}{i.approver_name && !s0.approver && ' (خارج از سامانه)'}</dd></div>{i.start_date && <div><dt>شروع</dt><dd>{formatJalaliFa(i.start_date)}</dd></div>}<div><dt>مهلت</dt><dd className={i.due_date || i.due_quote ? '' : 'is-none'}>{i.due_date ? `${formatJalaliFa(i.due_date)} («${i.due_quote}»)` : i.due_quote || 'گفته نشده'}</dd></div></>}</dl></>}
           <button type="button" className="vc-quote" onClick={() => { go(i.segments); if (seg?.part_id) void v.play(seg.id).catch(() => undefined) }}><span>«{i.quote}»</span><small>{i.at_ms !== null && clock(i.at_ms)} · {[...new Set(i.segments.map((id) => { const s = v.speakers.find((k) => k.id === v.segments.find((x) => x.id === id)?.speaker_id); return s ? people.find((x) => x.id === s.person_id)?.name ?? (s.name || `گویندهٔ ${fa(s.n)}`) : '' }).filter(Boolean))].join('، ')} · دیدن و شنیدن</small></button>
           {i.state === 'new' && i.why && <ul className="vc-why">{i.why.split(' · ').map((w) => <li key={w}>{w}</li>)}</ul>}
@@ -261,8 +258,8 @@ function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }
           {edit && i.state === 'new' && <footer>
             <button type="button" className="ofc-btn is-sm is-primary" disabled={!!f && f.title.trim().length < 3} onClick={() => void take(i, f ?? start(i))}><Check size={13} /> {g.put}</button>
             {f ? <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => setForm(null)}>انصراف</button> : <button type="button" className="ofc-btn is-sm" onClick={() => setForm(start(i))}><Pencil size={13} /> ویرایش</button>}
-            <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => void v.judge(i.id, { state: 'rejected' }).catch(() => undefined)}><X size={13} /> رد</button></footer>}
-          {edit && (i.state === 'rejected' || (i.state === 'accepted' && i.resolution_id && !resIds.includes(i.resolution_id))) && <footer>{i.state === 'accepted' && <small className="vc-dim">این مصوبه از پیش‌نویس حذف شده است.</small>}<button type="button" className="ofc-btn is-sm is-ghost" onClick={() => void v.judge(i.id, { state: 'new', resolution_id: null }).catch(() => undefined)}>برگرداندن</button></footer>}
+            <button type="button" className="ofc-btn is-sm is-ghost" onClick={() => void reject(i)}><X size={13} /> رد</button></footer>}
+          {edit && (i.state === 'rejected' || (i.state === 'accepted' && i.resolution_id && !resIds.includes(i.resolution_id))) && <footer>{i.state === 'accepted' && <small className="vc-dim">این مصوبه از پیش‌نویس حذف شده است.</small>}<button type="button" className="ofc-btn is-sm is-ghost" onClick={() => restore(i)}>برگرداندن</button></footer>}
         </article>
       })}</section>)}
       {judged > 0 && <button type="button" className="ofc-link" onClick={() => setDone((x) => !x)}>{done ? 'پنهان کردن بررسی‌شده‌ها' : `دیدن ${fa(judged)} مورد بررسی‌شده`}</button>}
@@ -270,7 +267,6 @@ function Items({ edit, people, topics, change, blankRes, resIds, go, minutesId }
     </div>
   )
 }
-const personOf = (dir: { user_id: string | null; name: string }[], id: string | null) => dir.find((p) => p.user_id === id)?.name ?? '—'
 
 function Formal({ edit, topics, change, go, minutesId }: { edit: boolean; topics: { id: string; title: string }[]; change?: VoicePanelProps['change']; go: (ids: string[]) => void; minutesId: string }) {
   const talk = useVoice((s) => s.runs[0]?.talk) ?? [], [put, setPut] = useState<string[]>([])
