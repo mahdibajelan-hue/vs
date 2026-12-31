@@ -25,10 +25,10 @@ export interface Live { minutes: string; record: string; paused: boolean; ms: nu
 interface State {
   minutes: string | null; loading: boolean; error: string; note: string
   records: VRecord[]; parts: VPart[]; speakers: VSpeaker[]; voices: Voice[]; segments: VSegment[]; items: VItem[]; runs: VRun[]; terms: { term: string; wrong: string[] }[]; engine: Engine | null; print: string | null
-  live: Live | null; /** pieces of sound on their way to the server */ queue: number; stuck: string; /** share of the voice models that has come, the first time on this device */ tools: number | null; /** share of a file that is read, 0…1 */ reading: number | null; writing: boolean; /** goes on writing as new pieces come in */ follow: boolean; analysing: boolean
+  live: Live | null; /** pieces of sound on their way to the server */ queue: number; stuck: string; /** share of the voice models that has come, the first time on this device */ tools: number | null; /** the models are on this device and answered */ toolsReady: boolean; /** share of a file that is read, 0…1 */ reading: number | null; writing: boolean; /** goes on writing as new pieces come in */ follow: boolean; analysing: boolean
   playing: string | null
   open: (minutes: string, edit: boolean) => Promise<void>; refresh: () => Promise<void>
-  start: (minutes: string, o: { inside: boolean }) => Promise<void>; pause: () => void; stop: () => Promise<void>
+  start: (minutes: string, o: { inside: boolean; /** words are written while the recording goes on, proposals when it ends */ along?: boolean }) => Promise<void>; along: (on: boolean) => void; pause: () => void; stop: () => Promise<void>
   addFile: (minutes: string, f: File, o: { inside: boolean }) => Promise<void>; cancelFile: () => void; retry: () => void
   /** `again`: also the turns for which nothing was written */ write: (again?: boolean) => Promise<void>; /** words, then proposals, in one go */ build: (again?: boolean) => Promise<void>; analyse: () => Promise<void>
   setPerson: (speaker: string, person: string | null, name?: string) => Promise<void>; confirm: (speaker: string) => Promise<void>; merge: (from: string, into: string) => Promise<void>; moveTurn: (segment: string, speaker: string | 'new') => Promise<void>
@@ -38,7 +38,10 @@ interface State {
   play: (segment: string, on?: boolean) => Promise<void>; quiet: () => void
   savePrint: (consent: string, onLevel: (left: number) => void) => Promise<void>; dropPrint: () => Promise<void>
 }
-const PIECE = 100_000, HARD = 150_000, SLICE = 2000
+const SLICE = 2000
+/** how long a piece of a live recording is: at the first silence after `soft`, at `hard` in any case. Shorter while the words are written along with
+ * the talk, the first one shortest; not shorter still, because the voices are told apart by what each says within a piece */
+export const pieceOf = (n: number, along: boolean) => (along ? (n === 0 ? { soft: 35_000, hard: 55_000 } : { soft: 70_000, hard: 105_000 }) : { soft: 100_000, hard: 150_000 })
 const say = (e: unknown) => friendly(e instanceof Error ? e.message : String(e))
 const bad = (e: { message: string } | null) => { if (e) throw new Error(e.message) }
 const newId = () => crypto.randomUUID()
@@ -51,13 +54,13 @@ const PHONE = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.te
 const LANES = typeof navigator === 'undefined' ? 1 : lanes(navigator.hardwareConcurrency, (navigator as { deviceMemory?: number }).deviceMemory, PHONE)
 let jobs = 0
 /** told how much of the models has come; null: they are here */
-let onShare: (share: number | null) => void = () => undefined
+let onShare: (share: number | null) => void = () => undefined, onReady: () => void = () => undefined
 interface Hand { worker: Worker; waiting: Map<number, (d: Done) => void> }
 const hands: Hand[] = []
 function hand(): Hand {
   const idle = [...hands].sort((a, b) => a.waiting.size - b.waiting.size)[0]; if (idle && (!idle.waiting.size || hands.length >= LANES)) return idle
   const h: Hand = { worker: new Worker(new URL('./lib/work.ts', import.meta.url), { type: 'module' }), waiting: new Map() }; hands.push(h)
-  h.worker.onmessage = (e: MessageEvent<Done | Share>) => { if ('share' in e.data) { onShare(e.data.share); return } onShare(null); h.waiting.get(e.data.id)?.(e.data); h.waiting.delete(e.data.id) }
+  h.worker.onmessage = (e: MessageEvent<Done | Share>) => { if ('share' in e.data) { onShare(e.data.share); return } onShare(null); if (!e.data.error) onReady(); h.waiting.get(e.data.id)?.(e.data); h.waiting.delete(e.data.id) }
   h.worker.onerror = () => { onShare(null); hands.splice(hands.indexOf(h), 1); h.worker.terminate(); for (const [id, f] of h.waiting) f({ id, mp3: null, pieces: null, error: 'worker' }); h.waiting.clear() }
   return h
 }
@@ -132,7 +135,7 @@ export const useVoice = create<State>()((set, get) => {
   }
   /** the secretary asked for words and proposals while sound was still coming: the proposals are made when all of it is in */
   let whole = ''
-  const rest = (m: string) => { if (whole === m && !list.length && !get().live) { whole = ''; void get().build().catch(() => undefined) } }
+  const rest = (m: string) => { if (whole === m && get().minutes === m && !list.length && !get().live) { whole = ''; void get().build().catch(() => undefined) } }
   // when all the sound of a recording is in: one person who was given two numbers in two pieces becomes one; what a person has set is left alone
   let last = ''
   async function tidy(minutes: string) {
@@ -159,6 +162,7 @@ export const useVoice = create<State>()((set, get) => {
   if (typeof window !== 'undefined') window.addEventListener('online', () => { wait = 3000; void pump() })
 
   onShare = (share) => { const s = share === null ? null : Math.floor(share * 100) / 100; if (get().tools !== s) set({ tools: s }) }
+  onReady = () => { if (!get().toolsReady) set({ toolsReady: true }) }
 
   // ── the microphone
   let mic: { stream: MediaStream; ctx: AudioContext | null; rec: MediaRecorder; tick: number; next: () => void; end: () => Promise<void>; lock: { release: () => Promise<void> } | null } | null = null
@@ -169,10 +173,10 @@ export const useVoice = create<State>()((set, get) => {
   const micError = (e: unknown) => { const n = (e as { name?: string })?.name; return new Error(n === 'NotAllowedError' || n === 'SecurityError' ? 'دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر، اجازهٔ میکروفون را برای این سایت روشن کنید.' : n === 'NotFoundError' ? 'میکروفونی پیدا نشد.' : say(e)) }
 
   return {
-    minutes: null, loading: false, error: '', note: '', records: [], parts: [], speakers: [], voices: [], segments: [], items: [], runs: [], terms: [], engine: null, print: null, live: null, queue: 0, stuck: '', tools: null, reading: null, writing: false, follow: false, analysing: false, playing: null,
+    minutes: null, loading: false, error: '', note: '', records: [], parts: [], speakers: [], voices: [], segments: [], items: [], runs: [], terms: [], engine: null, print: null, live: null, queue: 0, stuck: '', tools: null, toolsReady: false, reading: null, writing: false, follow: false, analysing: false, playing: null,
 
     open: async (minutes, edit) => {
-      if (get().minutes !== minutes) { get().quiet(); set({ minutes, records: [], parts: [], speakers: [], voices: [], segments: [], items: [], runs: [], error: '', note: '', follow: false, loading: true }) }
+      if (get().minutes !== minutes) { get().quiet(); set({ minutes, records: [], parts: [], speakers: [], voices: [], segments: [], items: [], runs: [], error: '', note: '', follow: whole === minutes, loading: true }) }
       await get().refresh(); set({ loading: false })
       if (!edit) return
       // a computer has the models ready before anybody speaks; a phone fetches them only when a recording begins
@@ -183,6 +187,8 @@ export const useVoice = create<State>()((set, get) => {
       const left = keep.piecesOf(await keep.ofMinutes(minutes).catch(() => [])).filter((x) => x.record !== get().live?.record)
       if (left.length) { set({ note: 'بخشی از ضبط قبلی روی همین دستگاه مانده بود؛ در حال بارگذاری است.' }); for (const x of left) add({ minutes, record: x.record, n: x.piece, from: x.from, load: () => samplesOf(x.blob), raw: x.blob, local: true }) }
       const wait_ = get().segments.some((s) => s.state === 'wait' || s.state === 'work'); if (wait_) void get().write()
+      // asked for during a recording, and another page was open when its last sound came in
+      rest(minutes)
       const run = get().runs[0]; if (run?.state === 'work' && Date.now() - new Date(run.at).getTime() < 8 * 60_000) void get().analyse()
     },
     refresh: async () => {
@@ -205,6 +211,7 @@ export const useVoice = create<State>()((set, get) => {
       warm(); void navigator.storage?.persist?.().catch(() => false)
       let ctx: AudioContext | null = null, ear: AnalyserNode | null = null; try { ctx = new AudioContext(); void ctx.resume(); ear = ctx.createAnalyser(); ear.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(ear) } catch { ear = null }
       const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)), wave = new Float32Array(1024)
+      if (o.along && !o.inside) { set({ follow: true }); whole = minutes }
       let piece = 0, gone = 0, last = performance.now(), begun = 0, still = 0, floor = 0.01, shown = 0
       // each piece is a recording of its own, begun before the one before it ends, so each can be opened by itself and no word falls between
       const begin = () => {
@@ -219,7 +226,7 @@ export const useVoice = create<State>()((set, get) => {
         const l = get().live; if (!l) return; const t = performance.now(), dt = t - last; last = t; if (l.paused) return
         gone += dt; let level = 0; if (ear) { ear.getFloatTimeDomainData(wave); for (const x of wave) level += x * x; level = Math.sqrt(level / wave.length); floor = level < floor ? Math.max(level, 0.0005) : Math.min(0.02, floor * 1.002); still = level < Math.max(floor * 2.2, 0.005) ? still + dt : 0 }
         if (t - shown > 180) { shown = t; set({ live: { ...l, ms: gone, level: Math.min(1, Math.sqrt(level) * 2.4) } }) }
-        const age = gone - begun; if (age > HARD || (age > PIECE && still > 350)) next()
+        const age = gone - begun, long = pieceOf(piece - 1, get().follow); if (age > long.hard || (age > long.soft && still > 350)) next()
       }, 60)
       let lock: { release: () => Promise<void> } | null = null
       const stay = () => (navigator as { wakeLock?: { request: (k: string) => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen').then((x) => { lock = x; if (mic) mic.lock = x }).catch(() => undefined); void stay()
@@ -230,6 +237,11 @@ export const useVoice = create<State>()((set, get) => {
       stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (mic) { set({ note: 'میکروفون قطع شد و ضبط تا همین‌جا نگه داشته شد؛ برای ادامه دوباره ضبط را شروع کنید.' }); void get().stop() } })
       set({ live: { minutes, record, paused: false, ms: 0, level: 0 }, note: '' }); await get().refresh()
     }),
+    along: (on) => {
+      const id = get().minutes; if (!id) return
+      if (!on) { whole = ''; set({ follow: false }); return }
+      whole = id; set({ follow: true, note: '' }); if (get().segments.some((s) => s.state === 'new' && s.part_id)) void get().write().catch(() => undefined)
+    },
     pause: () => { const l = get().live; if (!l || !mic) return; if (l.paused) mic.rec.resume(); else mic.rec.pause(); set({ live: { ...l, paused: !l.paused, level: 0 } }) },
     stop: async () => { const m = mic; if (!m) return; mic = null; const l = get().live; if (l?.paused && m.rec.state === 'paused') m.rec.resume(); await m.end(); set({ live: null }) },
 

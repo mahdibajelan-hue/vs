@@ -40,7 +40,7 @@ export interface Share { share: number }
 export interface Done { id: number; mp3: Uint8Array | null; pieces: Pieces | null; error: string }
 self.onmessage = async (e: MessageEvent<Job>) => {
   const { id, samples, base, keep } = e.data, out: Done = { id, mp3: null, pieces: null, error: '' }
-  if (!samples.length) { await load(base).catch(() => undefined); self.postMessage(out); return }
+  if (!samples.length) { await load(base).catch(() => { out.error = 'engine' }); self.postMessage(out); return }
   try { if (keep) out.mp3 = encodeMp3(samples, 16000) } catch (x) { out.error = x instanceof Error ? x.message : 'mp3' }
   // without the models the sound is still kept and written down, as one unknown voice
   try { out.pieces = await diarize(samples, await load(base)) } catch (x) { out.error = x instanceof Error ? x.message : 'engine' }

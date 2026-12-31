@@ -64,3 +64,6 @@
 .vc-stages .is-done { color: var(--text-secondary); } .vc-stages .is-done span { border-color: transparent; background: var(--ofc-green); color: #fff; } .vc-stages .is-now { color: var(--text-primary); background: color-mix(in srgb, var(--ofc-accent) 13%, transparent); } .vc-stages .is-now span { border-color: var(--ofc-accent); }
 .vc-next { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .7rem .85rem; border-radius: var(--ofc-r); background: var(--ofc-soft); font-size: 13px; line-height: 1.9; } .vc-next span { flex: 1 1 18rem; }
 @media (max-width: 760px) { .vc-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vc-next .ofc-btn { width: 100%; min-height: 2.75rem; } }
+
+.vc-opts small { font-size: 11.5px; line-height: 1.8; color: var(--text-muted); } .vc-opts .vc-ok { display: inline-flex; align-items: center; gap: .3rem; color: var(--ofc-green); }
+.ofc-btn.vc-along { color: var(--ofc-green); border-color: color-mix(in srgb, var(--ofc-green) 55%, var(--ofc-line)); }

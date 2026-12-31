@@ -61,7 +61,7 @@ export function VoicePanel({ minutesId, people, topics, change, ensureSaved, bla
   const did = async (k: string, f: () => Promise<unknown>) => { setBusy(k); try { await f() } catch { /* the message is in the store */ } finally { setBusy('') } }
   const build = (again: boolean) => did('write', async () => { setSide('items'); await ensureSaved?.(); await v.build(again) })
   const begin = (f: () => Promise<void>) => did('start', async () => { if (ensureSaved && !(await ensureSaved())) { useVoice.setState({ error: 'اول در «اطلاعات جلسه» عنوان و تاریخ را بنویسید تا پیش‌نویس ذخیره شود.' }); return } await f(); setTold(false) })
-  const elsewhere = v.live && !live
+  const elsewhere = v.live && !live, hush = !!live && !!v.records.find((r) => r.id === live.record)?.inside, along = !!live && v.follow && !hush
 
   return (
     <section className="vc" aria-label="دستیار جلسه">
@@ -71,19 +71,26 @@ export function VoicePanel({ minutesId, people, topics, change, ensureSaved, bla
           <b className="vc-clock" aria-label="زمان ضبط">{clock(live.ms)}</b>
           <span className="vc-level" aria-hidden><i style={{ transform: `scaleX(${live.level})` }} /></span>
           <span className="vc-say" role="status">{live.paused ? 'ضبط موقتاً متوقف است' : live.ms > 4000 && live.level < 0.03 ? 'صدایی شنیده نمی‌شود؛ میکروفون را نزدیک‌تر بگذارید' : 'در حال ضبط'}</span>
+          {!hush && <button type="button" className={`ofc-btn${along ? ' vc-along' : ''}`} aria-pressed={along} disabled={!along && !v.engine?.voice} title={along ? 'با زدن دوباره، نوشتن هم‌زمان متوقف می‌شود؛ ضبط ادامه دارد' : undefined} onClick={() => v.along(!along)}>{along ? <Check size={15} /> : <WandSparkles size={15} />} {along ? 'نوشتن هم‌زمان روشن است' : 'نوشتن و تحلیل هم‌زمان'}</button>}
           <button type="button" className="ofc-btn" onClick={v.pause}>{live.paused ? <><Play size={15} /> ادامه</> : <><Pause size={15} /> توقف موقت</>}</button>
           <button type="button" className="ofc-btn is-primary" onClick={() => void v.stop()}><Square size={14} /> پایان ضبط</button>
         </> : <>
           <button type="button" className="vc-rec" disabled={!told || busy === 'start' || !!v.live || v.reading !== null} onClick={() => void begin(() => v.start(minutesId, { inside }))}>{busy === 'start' ? <Loader2 size={17} className="animate-spin" /> : <Mic size={17} />} شروع ضبط جلسه</button>
+          <button type="button" className="vc-rec" disabled={!told || inside || !v.engine?.voice || busy === 'start' || !!v.live || v.reading !== null} onClick={() => void begin(() => v.start(minutesId, { inside, along: true }))}><WandSparkles size={17} /> ضبط با نوشتن و تحلیل هم‌زمان</button>
           <button type="button" className="ofc-btn" disabled={!told || busy === 'start' || !!v.live || v.reading !== null} onClick={() => pick.current?.click()}><Upload size={15} /> فایل صوتی</button>
           <input ref={pick} type="file" hidden accept="audio/*,video/mp4,video/webm,.m4a,.mp3,.wav,.ogg,.opus,.aac,.flac" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void begin(() => v.addFile(minutesId, f, { inside })) }} />
           <div className="vc-opts">
             <label className="mn-check"><input type="checkbox" checked={told} onChange={(e) => setTold(e.target.checked)} /> به حاضران گفته شد که صدای جلسه ضبط می‌شود</label>
             <label className="mn-check"><input type="checkbox" checked={inside} onChange={(e) => setInside(e.target.checked)} /> جلسهٔ محرمانه است؛ صدا و متن به هوش مصنوعی فرستاده نشود</label>
+            {!told && <small>برای روشن شدن دکمه‌های ضبط، اول گزینهٔ «به حاضران گفته شد…» را بزنید.</small>}
+            {told && inside && <small>در جلسهٔ محرمانه، نوشتن هم‌زمان خاموش است؛ چون صدا نباید به هوش مصنوعی فرستاده شود.</small>}
+            {told && !inside && (v.engine?.voice ? <small>در «نوشتن هم‌زمان»، صدای جلسه همان هنگام ضبط، بخش‌بخش به «{v.engine.engine}» در {v.engine.host} فرستاده می‌شود.</small> : v.engine && <small>نوشتن هم‌زمان در دسترس نیست؛ مدل تبدیل صدا برای جلسات وصل یا روشن نیست.</small>)}
+            {v.toolsReady && <small className="vc-ok"><Check size={12} aria-hidden /> ابزار تشخیص گوینده‌ها روی این دستگاه آماده است.</small>}
           </div>
         </>}
       </div>}
       {edit && live && live.ms < 60_000 && <p className="ofc-hint">بهتر است هر نفر در آغاز، نام و سمت خود را بگوید («بنده … هستم، …»)؛ دستیار از آن برای پیشنهاد نام گوینده‌ها استفاده می‌کند.</p>}
+      {along && <p className="vc-note" role="status"><WandSparkles size={14} aria-hidden /> {written ? `تا اینجا ${fa(written)} بخش از گفتار نوشته شده است.` : 'نخستین بخش متن حدود یک دقیقه پس از آغاز گفتار نوشته می‌شود.'} با «پایان ضبط»، بقیهٔ متن نوشته می‌شود و مصوبات خودکار پیشنهاد می‌شود.</p>}
       {elsewhere && <p className="vc-note"><AlertTriangle size={14} aria-hidden /> ضبط یک صورت‌جلسهٔ دیگر در جریان است؛ اول آن را پایان دهید.</p>}
       {v.tools !== null && <p className="vc-note" role="status"><Loader2 size={14} className="animate-spin" aria-hidden /> دریافت ابزار تشخیص گوینده‌ها: {fa(Math.round(v.tools * 100))}٪؛ فقط بار اول روی این دستگاه لازم است. می‌توانید ضبط را شروع کنید.</p>}
       {(v.queue > 0 || v.reading !== null || v.stuck) && <p className={`vc-note${v.stuck ? ' is-warn' : ''}`} role="status">{v.stuck ? <AlertTriangle size={14} aria-hidden /> : <Loader2 size={14} className="animate-spin" aria-hidden />}
@@ -101,7 +108,7 @@ export function VoicePanel({ minutesId, people, topics, change, ensureSaved, bla
             <b>شرح مذاکرات یکپارچه</b>{v.segments.length > 0 && <small>{fa(v.segments.length)} بخش · {fa(heardOf(v).length)} صدا</small>}
             <label className="vc-search"><Search size={14} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجو در متن" aria-label="جستجو در متن مذاکرات" /></label>
           </header>
-          {edit && (fresh > 0 || onWay > 0 || none > 0) && <div className="vc-write">
+          {edit && (fresh > 0 || onWay > 0 || none > 0) && !(along && !onWay && !v.writing) && <div className="vc-write">
             {v.writing || onWay > 0 ? <span role="status"><Loader2 size={14} className="animate-spin" aria-hidden /> گفتار در حال نوشته شدن است: {fa(written)} از {fa(written + onWay + fresh)} بخش. بستن صفحه کار را متوقف نمی‌کند.</span>
               : <><button type="button" className="ofc-btn is-primary" disabled={!v.engine?.voice} onClick={() => void build(none > 0)}><WandSparkles size={15} /> {fresh > 0 ? 'نوشتن متن و استخراج مصوبات' : `نوشتن دوبارهٔ ${fa(none)} بخش بی‌متن`}</button>
                 {none > 0 && <small>برای {fa(none)} بخش متنی نوشته نشده بود؛ صدای آن‌ها مانده است و دوباره نوشته می‌شود.</small>}
