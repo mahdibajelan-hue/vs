@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BrainCircuit, Loader2, PlugZap } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { AssistantMembers } from './AssistantMembers'
 import { AiAccess } from './AiAccess'
 import { AiLimits } from './AiLimits'
 import { AiVoiceSpeed } from './AiVoiceSpeed'
@@ -80,6 +81,7 @@ export function AiStatusPage() {
         </section>
         <AiAccess parts={x.routes.map((r) => [r.id, PART[r.id]?.[0] ?? r.id])} />
         <AiLimits models={models.map((m) => m.model)} />
+        <AssistantMembers />
         <section className="sec-card">
           <div className="sec-loghead"><h3>مصرف</h3><select aria-label="بازهٔ مصرف" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1, 7, 30, 90].map((n) => <option key={n} value={n}>{n === 1 ? 'امروز' : `${fa(n)} روز گذشته`}</option>)}</select></div>
           {!use?.length ? <p className="sec-hint">در این بازه درخواستی ثبت نشده است. شمارش از همین نسخهٔ سامانه آغاز می‌شود و گذشته را نشان نمی‌دهد.</p> : <div className="sec-log"><table><thead><tr><th>بخش</th><th>سرویس</th><th>مدل</th><th>درخواست</th><th>ناموفق</th><th>توکن ورودی</th><th>توکن خروجی</th><th>آخرین</th></tr></thead>

@@ -17,6 +17,8 @@ call() {
 }
 # «دستیار جلسه»: speech that still waits to be written goes on even after the page was closed; sound past its keeping time is removed
 call office-voice '{"task":"tick"}' 55 &
+# the nightly record of the projects: from one o'clock at night, every five minutes until each has today's (the function itself knows which are left)
+[ $(( 10#$(date +%M) % 5 )) -lt 2 ] && call farin-night '{"action":"tick"}' 58 &
 # the calendar first (quick), then the bot, which keeps listening to Bale for ~52 s so answers go out within seconds
 grep -q '^GOOGLE_CLIENT_ID=' "$FENV" && call office-gcal '{"action":"sync"}' 50
 # the office bot's tick also sends the meetings' SMS notices: it runs when there is a Bale bot or an SMS panel key

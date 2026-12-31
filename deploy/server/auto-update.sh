@@ -253,7 +253,7 @@ if [ "$(git -C "$WEB_SRC" rev-parse HEAD)" != "$(git -C "$WEB_SRC" rev-parse FET
   SITE_URL=$(grep '^SITE_URL=' "$SUPA_DIR/.env" | head -1 | cut -d= -f2-)
   ANON=$(grep '^ANON_KEY=' "$SUPA_DIR/.env" | head -1 | cut -d= -f2-)
   rm -rf "$WEB_DIR.new" && mkdir -p "$WEB_DIR.new"
-  (cd "$WEB_SRC" && tar cf - --exclude=.git .) | tar xf - -C "$WEB_DIR.new"
+  (cd "$WEB_SRC" && tar cf - --exclude=.git --exclude=./night .) | tar xf - -C "$WEB_DIR.new"
   printf 'window.__FARIN_CONFIG__ = { supabaseUrl: "%s", supabaseAnonKey: "%s" };\n' "$SITE_URL" "$ANON" > "$WEB_DIR.new/config.js"
   [ -f "$WEB_DIR.new/index.html" ] || die "the downloaded app has no index.html; the old app stays"
   rm -rf "$WEB_DIR.old"
@@ -272,7 +272,14 @@ if [ -n "$fn_new" ] && [ "$fn_new" != "$(cat "$STATE/functions" 2>/dev/null)" ];
     n=$(basename "$d"); rm -rf "$SUPA_DIR/volumes/functions/$n" && cp -r "$d" "$SUPA_DIR/volumes/functions/$n"
   done
   cp "$SRC_DIR/deploy/server/supabase-docker/volumes/functions/main/index.ts" "$SUPA_DIR/volumes/functions/main/index.ts"
+  fn_changed=1
+fi
+# the engine of the nightly record is built with the app and stands beside its function
+if [ -f "$WEB_SRC/night/engine.js" ] && [ -d "$SUPA_DIR/volumes/functions/farin-night" ] && ! cmp -s "$WEB_SRC/night/engine.js" "$SUPA_DIR/volumes/functions/farin-night/engine.js"; then
+  cp "$WEB_SRC/night/engine.js" "$SUPA_DIR/volumes/functions/farin-night/engine.js" && fn_changed=1
+fi
+if [ -n "${fn_changed:-}" ]; then
   (cd "$SUPA_DIR" && docker compose restart functions >/dev/null 2>&1)
-  echo "$fn_new" > "$STATE/functions"
+  [ -z "$fn_new" ] || echo "$fn_new" > "$STATE/functions"
   log "functions: updated"
 fi

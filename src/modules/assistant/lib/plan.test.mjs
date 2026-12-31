@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import { checkPlan, daysOf, matchProjects, planOf } from './plan.ts'
+import { normalise } from '../../reporting/lib/assistantCore.ts'
+import { BANK, PROJECTS } from './questionBank.mjs'
+
+const wrong = []
+for (const b of BANK) {
+  const p = planOf(b.q, PROJECTS, b.ctx), bad = []
+  if (p.tool !== b.tool) bad.push(`tool ${p.tool}`)
+  if (b.tool !== 'unknown' && b.tool !== 'cannot' && b.tool !== 'find' && b.tool !== 'help' && b.tool !== 'inbox') {
+    if ([...p.projects].sort().join() !== b.projects.join()) bad.push(`projects ${p.projects}`)
+    if ((p.choices ?? []).join() !== b.choices.join()) bad.push(`choices ${p.choices}`)
+    if (p.all !== b.all) bad.push(`all ${p.all}`)
+  }
+  for (const k of ['metric', 'days', 'order', 'n']) if (b[k] !== undefined && p[k] !== b[k]) bad.push(`${k} ${p[k]}`)
+  if (b.words && p.words !== normalise(b.words)) bad.push(`words ${p.words}`)
+  if (b.tool === 'unknown' && p.sure) bad.push('sure')
+  if (bad.length) wrong.push(`${b.tool}: ${b.q}  →  ${bad.join(', ')}`)
+}
+const share = 1 - wrong.length / BANK.length
+if (process.env.BANK || share < 0.95) console.log(`${BANK.length} questions, ${(share * 100).toFixed(1)}% right\n${wrong.join('\n')}`)
+assert.ok(BANK.length >= 140, `${BANK.length} questions`)
+assert.ok(share >= 0.95, `only ${(share * 100).toFixed(1)}% right`)
+// a question it must refuse is never answered, whatever the share above
+for (const b of BANK.filter((x) => x.tool === 'cannot')) assert.equal(planOf(b.q, PROJECTS).tool, 'cannot', b.q)
+
+assert.deepEqual(matchProjects('خط مروارید', PROJECTS), ['C', 'D'])
+assert.deepEqual(matchProjects('سه پروژه', PROJECTS), []) // a count is not a pipe size
+assert.equal(daysOf('دو هفته پیش'), 14)
+// a model's plan: only what is known and allowed passes
+assert.equal(checkPlan({ tool: 'delete_all' }, PROJECTS), null)
+assert.equal(checkPlan({ tool: 'figure', metric: 'salary' }, PROJECTS), null)
+assert.deepEqual(checkPlan({ tool: 'project', projects: ['A', 'Z'] }, PROJECTS), { tool: 'project', projects: ['A'], all: false, sure: true })
+assert.equal(checkPlan({ tool: 'change', days: 9999, projects: [] }, PROJECTS).days, 365)

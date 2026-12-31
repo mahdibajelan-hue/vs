@@ -73,8 +73,8 @@ export const DEFINITIONS: Record<string, { label: string; formula: string; sourc
 export const jd = (iso: string | null | undefined) => (iso ? formatJalali(iso.slice(0, 10)).replace(/\d/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[Number(x)]) : '—')
 const fa = (n: number, d = 0) => n.toLocaleString('fa-IR', { maximumFractionDigits: d, minimumFractionDigits: d })
 const pp = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fa(Math.abs(n), 1)}`
-const isOpenIssue = (s: string) => s !== 'approved' && s !== 'rejected' && s !== 'closed'
-const isOpenAction = (s: string) => s !== 'completed' && s !== 'cancelled'
+export const isOpenIssue = (s: string) => s !== 'approved' && s !== 'rejected' && s !== 'closed'
+export const isOpenAction = (s: string) => s !== 'completed' && s !== 'cancelled'
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10)
 const th = (f: ProjectFacts): Thresholds => f.report.thresholds ?? DEFAULT_THRESHOLDS
 

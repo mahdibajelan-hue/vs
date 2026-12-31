@@ -5,6 +5,7 @@
  */
 import { supabase } from '../../../lib/supabaseClient'
 import { useMasterDataStore } from '../../masterdata/store/useMasterDataStore'
+import type { ProjectFacts } from '../../reporting/lib/analyticsCore'
 import { factsOf } from '../../reporting/store/useAnalyticsStore'
 import { loadSiteInput } from '../../reporting/lib/periodReportLoader'
 import { allPages } from '../../../lib/pages'
@@ -77,6 +78,10 @@ export function asPrevious(s: Snapshot | null): HealthResult | null {
 
 /** compute a project's health now and keep today's snapshot */
 export async function computeProjectHealth(projectId: string, settings: HealthSettings, history: Snapshot[], store = true): Promise<HealthResult> {
+  return (await measureProject(projectId, settings, history, store)).result
+}
+/** the same, with the facts it was counted from (the server's nightly record keeps both); whole = the site's records did arrive */
+export async function measureProject(projectId: string, settings: HealthSettings, history: Snapshot[], store = true): Promise<{ result: HealthResult; facts: ProjectFacts; whole: boolean }> {
   const md = useMasterDataStore.getState()
   if (!md.loaded) await md.fetchAll()
   const p = useMasterDataStore.getState().projects.find((x) => x.id === projectId)
@@ -89,7 +94,7 @@ export async function computeProjectHealth(projectId: string, settings: HealthSe
   // an answer that did not arrive is no measurement; the day's snapshot stays as it was (the database also refuses one
   // from a person who does not see every module the index reads)
   if (store && site) await saveSnapshot(result)
-  return result
+  return { result, facts, whole: !!site }
 }
 
 export async function saveSnapshot(r: HealthResult): Promise<void> {
