@@ -1,10 +1,50 @@
 import { useState } from 'react'
-import { Gauge, Loader2 } from 'lucide-react'
+import { Gauge, Loader2, Mic } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { blobToSound } from '../../modules/missions/lib/wav'
 import sample from './voice-sample.mp3?url'
 
 const sec = (ms: number) => (ms / 1000).toLocaleString('fa-IR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })
 interface Go { /** there and back */ all: number; /** the model alone */ model: number | null; text: string; err: string }
+
+type Mine = { step: 'rec' | 'send' } | { step: 'done'; url: string; /** loudness of the recording, 0…1 */ loud: number; plain: string; told: string; err: string }
+const TALK = 8000, HINT = 'موضوع: گزارش پیشرفت عملیات اجرایی\nنام‌ها: پیمانکار، ایستگاه تقویت فشار گاز، دستگاه نظارت، مشاور کارفرما، خط لولهٔ ۴۸ اینچ'
+const ask = async (sound: { audio: string; mime: string }, hint?: string) => {
+  const { data, error } = await supabase.functions.invoke('mission-ai', { body: { task: 'transcribe', payload: { ...sound, lang: 'fa', ...(hint ? { hint, place: 'letters' } : {}) } } })
+  const d = data as { available?: boolean; text?: string; error?: string; detail?: string } | null
+  if (error) throw new Error('سرور پاسخ نداد'); if (!d?.available) throw new Error('تبدیل صدا روی سرور فعال نیست'); if (d.error) throw new Error(d.detail ?? d.error)
+  return d.text ?? ''
+}
+/** The person's own voice, along the way every dictation goes: which step fails (microphone, server, model) is said, and the recording can be played back. */
+function OwnVoice() {
+  const [m, setM] = useState<Mine | null>(null)
+  const run = async () => {
+    if (m?.step === 'done') URL.revokeObjectURL(m.url)
+    let stream: MediaStream
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }) } catch { setM({ step: 'done', url: '', loud: 0, plain: '', told: '', err: 'میکروفون در دسترس نیست؛ اجازهٔ آن را در مرورگر بررسی کنید.' }); return }
+    setM({ step: 'rec' })
+    const rec = new MediaRecorder(stream), chunks: Blob[] = [], over = new Promise<void>((ok) => { rec.onstop = () => ok() })
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
+    rec.start(); setTimeout(() => { if (rec.state !== 'inactive') rec.stop() }, TALK); await over; stream.getTracks().forEach((t) => t.stop()); setM({ step: 'send' })
+    const blob = new Blob(chunks, { type: rec.mimeType }), out = { step: 'done' as const, url: URL.createObjectURL(blob), loud: 0, plain: '', told: '', err: '' }
+    try {
+      const d = (await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0); let x = 0; for (const v of d) x += v * v
+      out.loud = Math.sqrt(x / Math.max(1, d.length))
+      const sound = await blobToSound(blob); out.plain = await ask(sound); out.told = await ask(sound, HINT)
+    } catch (e) { out.err = e instanceof Error ? e.message : String(e) }
+    setM(out)
+  }
+  const done = m?.step === 'done' ? m : null, busy = !!m && !done
+  const verdict = !done ? '' : done.err ? `خطا: ${done.err}` : done.loud < 0.002 ? 'صدایی از میکروفون نیامد؛ در تنظیمات مرورگر میکروفون دیگری را انتخاب کنید.' : !done.plain && !done.told ? 'صدا سالم به سرور رسید، ولی مدل چیزی ننوشت؛ ایراد از مدل صداست.' : !done.told ? 'مدل با متن راهنمای نامه چیزی ننوشت؛ مدل صدا را عوض کنید.' : 'همهٔ مسیر کار می‌کند. اگر متن زیر با گفتهٔ شما فرق زیادی دارد، مدل صدا برای فارسی دقیق نیست.'
+  return <div>
+    <button type="button" className="ai-try" disabled={busy} onClick={() => void run()}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Mic size={15} aria-hidden />} {m?.step === 'rec' ? 'هشت ثانیه صحبت کنید…' : m?.step === 'send' ? 'در حال نوشتن…' : 'آزمایش با صدای خودم'}</button>
+    {done && <>
+      <p role={done.err ? 'alert' : undefined}>{verdict}</p>
+      {!done.err && <><p>متن ساده: «{done.plain || '—'}»</p><p>متن با راهنمای نامه: «{done.told || '—'}»</p></>}
+      {done.url && <audio controls src={done.url} aria-label="صدای ضبط‌شده" />}
+    </>}
+  </div>
+}
 
 /** How long dictation takes on this very server: the same six seconds of speech three times, along the way every dictation goes. */
 export function AiVoiceSpeed() {
@@ -29,6 +69,7 @@ export function AiVoiceSpeed() {
   const word = all === undefined ? '' : model > 5000 ? 'کندی از سرویس مدل است، نه اینترنت شما؛ با دستور زیر مدل‌های دیگر را با همین صدا بسنجید.' : model > 2500 ? 'سرویس مدل متوسط است؛ با دستور زیر می‌توانید مدل‌های دیگر را بسنجید.' : all - model > 2500 ? 'مدل سریع است؛ بیشتر زمان در مسیر اینترنت تا سرور می‌گذرد.' : 'سریع است.'
   return (
     <div className="sec-msg" role="status">
+      <OwnVoice />
       <button type="button" className="ai-try" disabled={busy} onClick={() => void run()}>{busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Gauge size={15} aria-hidden />} {busy ? 'در حال سنجش…' : 'سنجش سرعت تایپ صوتی'}</button>
       {goes && goes.length > 0 && <>
         <p>شش ثانیه گفتار نمونه: {goes.filter((g) => !g.err).map((g, i) => <span key={i}>{i > 0 && '، '}<b>{sec(g.all)}</b> ثانیه{g.model !== null && ` (مدل ${sec(g.model)})`}</span>)}{!busy && word && ` — ${word}`}</p>

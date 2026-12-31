@@ -130,11 +130,24 @@ export const ears = (env: Env): Slot | null => slot(env, 'voice') ?? (() => { co
 /** how long a piece usually takes here: a second request is sent only when the first is clearly late */
 let usual = 1400
 export async function hear(s: Slot, prompt: string, audio: string, mime: string, lang: string, used?: Used, /** who is asked beside it when it is late */ other: Slot = s): Promise<string> {
-  const began = Date.now()
-  const text = await first([s, other, s].map((x) => (signal: AbortSignal) => once(x, prompt, audio, mime, lang, signal, used, other !== s)), Math.min(12_000, Math.max(2500, usual * 2.5)))
+  const began = Date.now(); let mute = 0
+  // «nothing was said» is believed only when both models say so: an empty answer must not win over the words the other one is still writing
+  const text = await first([s, other, s].map((x) => async (signal: AbortSignal) => {
+    if (mute > 1) throw new Error(MUTE)
+    const t = await once(x, prompt, audio, mime, lang, signal, used, other !== s)
+    if (!t && other !== s) { mute++; throw new Error(MUTE) }
+    return t
+  }), Math.min(12_000, Math.max(2500, usual * 2.5))).catch((e) => { if (mute > 1) return ''; throw e })
   usual = usual * 0.7 + (Date.now() - began) * 0.3
   return text
 }
+const MUTE = 'no words'
+/** Whisper keeps 223 tokens of what it is told, and Persian takes nearly one for each letter: more is refused by some services and answered with nothing by others */
+const ROOM = 150
+/** the beginning (subject and names) and the end (the words just before) of what is told, cut at spaces */
+export const brief = (all: string, room: number) => (all.length <= room ? all : `${all.slice(0, room * 0.6).replace(/\S*$/, '').trim()}\n${all.slice(-room * 0.4).replace(/^\S*/, '').trim()}`)
+/** what Whisper writes when it hears only noise */
+export const noise = (text: string) => /^[\[(♪\s]*(موسیقی|موزیک|زیرنویس.{0,40}|ترجمه و زیرنویس.{0,40}|(با )?تشکر از (تماشای|توجه) شما)[\])♪\s.!]*$/.test(text)
 /** what a speech model is told: these take no orders, only words in the manner of the answer. Without them Persian came back in Latin letters. */
 const MANNER = 'گفتار فارسی است و با خط فارسی نوشته می‌شود؛ عددها با رقم.'
 /** Persian speech written down in Latin letters; a few English terms in a Persian sentence, or alone, are not */
@@ -142,7 +155,7 @@ export const foreign = (text: string) => !/[\u0600-\u06FF]/.test(text) && (text.
 async function once(s: Slot, prompt: string, audio: string, mime: string, lang: string, stop: AbortSignal, used?: Used, /** another model can be asked instead */ picky = false): Promise<string> {
   const mp3 = /mp3|mpeg/.test(mime)
   if (/whisper|transcribe/i.test(s.model)) {
-    const about = (/<context>([\s\S]*)<\/context>/.exec(prompt)?.[1] ?? '').trim().slice(-400)
+    const about = brief((/<context>([\s\S]*)<\/context>/.exec(prompt)?.[1] ?? '').trim(), /whisper/i.test(s.model) ? ROOM : 400)
     for (let told = lang === 'fa'; ; told = false) {
       const form = new FormData(); form.append('file', new Blob([Uint8Array.from(atob(audio), (c) => c.charCodeAt(0))], { type: mime }), mp3 ? 'voice.mp3' : 'voice.wav'); form.append('model', s.model); form.append('language', lang); form.append('response_format', 'json')
       if (told) form.append('prompt', `${MANNER}${about ? `\n${about}` : ''}`)
@@ -150,7 +163,10 @@ async function once(s: Slot, prompt: string, audio: string, mime: string, lang: 
       if (!res.ok) { await res.body?.cancel(); if (told && ![401, 402, 403, 429].includes(res.status)) continue; throw new Error(`provider ${res.status}`) }
       const d = await res.json(), text = String(d?.text ?? '').replace(MANNER, '').trim(); await used?.(s.model, ...tokens(d))
       // where nothing is said these models repeat what they were told
-      if (about && text === about) return ''
+      const none = !text || (about && text === about) || noise(text)
+      // or nothing at all, because of what they were told: once more without it
+      if (none && told) continue
+      if (none) return ''
       if (picky && lang === 'fa' && foreign(text)) throw new Error('wrong script')
       return text
     }

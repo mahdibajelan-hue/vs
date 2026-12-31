@@ -105,29 +105,29 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
 
   const owe = useCallback((n: number) => { owed.current += n; if (alive.current) setPending(owed.current) }, [])
   /** One recorded piece into text. ok: written, or nothing was said in it. */
-  const hearPiece = useCallback(async (blob: Blob, to: string, tries: number): Promise<{ ok: boolean; text: string; why?: string }> => {
+  const hearPiece = useCallback(async (blob: Blob, to: string, tries: number): Promise<{ ok: boolean; text: string; why?: string; /** the server was asked and wrote nothing */ mute?: boolean }> => {
     if (blob.size < 1500) return { ok: true, text: '' }
     let sound: Sound
     const ready = async () => { sound = await blobToSound(blob, noMp3) }
     try { await ready() } catch (e) { return { ok: true, text: '', why: `پردازش صدای ضبط‌شده در این مرورگر ممکن نبود (${(e instanceof Error ? e.message : String(e)).slice(0, 120)}). متن را تایپ کنید.` } }
     for (let i = 1; ; i++) {
-      try { return { ok: true, text: await transcribeViaGateway(sound!, { hint: opt.current.hint?.(to), place: opt.current.place }) } } catch (e) {
+      try { const text = await transcribeViaGateway(sound!, { hint: opt.current.hint?.(to), place: opt.current.place }); return { ok: true, text, mute: !text } } catch (e) {
         const why = e instanceof Error ? e.message : String(e), limit = /سهم امروز|سقف مصرف|فعال نیست/.exec(why)
         if (!limit && sound!.mime === 'audio/mp3' && /\b(400|415|422)\b/.test(why)) { noMp3 = true; await ready(); i--; continue }
         if (!limit && i < tries) { await new Promise((ok) => setTimeout(ok, i * 800)); continue }
-        return { ok: false, text: '', why: limit ? why.replace(/^\w+: /, '').slice(0, 200) : 'بخشی از گفتار نوشته نشد، ولی صدای آن نگه داشته شده است.' }
+        return { ok: false, text: '', why: limit ? why.replace(/^\w+: /, '').slice(0, 200) : `بخشی از گفتار نوشته نشد، ولی صدای آن نگه داشته شده است (${why.replace(/^\w+: /, '').slice(0, 90)}).` }
       }
     }
   }, [])
   /** sends a piece on its way; its text is written after that of the pieces before it, in the box it was spoken into */
-  const send = useCallback((blob: Blob, to: string, tries: number, then?: (ok: boolean) => void) => {
+  const send = useCallback((blob: Blob, to: string, tries: number, then?: (ok: boolean, mute: boolean) => void) => {
     owe(1)
     void put.current(() => hearPiece(blob, to, tries), (x) => {
       if (!alive.current) return
       if (x.text) cb.current(x.text, '', to)
       if (x.why) setError(x.why)
       if (!x.ok) { failed.current.push({ blob, to }); setKept(failed.current.length) }
-      then?.(x.ok); owe(-1)
+      then?.(x.ok, !!x.mute); owe(-1)
       if (!owed.current && !mediaRef.current) setState((v) => (v === 'transcribing' ? 'idle' : v))
     })
   }, [hearPiece, owe])
@@ -146,17 +146,23 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
     }
     if (press.current !== mine || !alive.current) { stream.getTracks().forEach((t) => t.stop()); return }
     wantRef.current = true
-    let total = 0, wrote = false, sent = 0
+    let total = 0, wrote = false, sent = 0, mute = 0
     // how loud it is, to find the pauses
     let ctx: AudioContext | null = null, ear: AnalyserNode | null = null
     try { ctx = new AudioContext(); void ctx.resume(); ear = ctx.createAnalyser(); ear.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(ear) } catch { ear = null }
     const wave = new Float32Array(1024), level = () => { if (!ear || ctx?.state !== 'running') return null; ear.getFloatTimeDomainData(wave); let x = 0; for (const v of wave) x += v * v; return Math.sqrt(x / wave.length) }
     const cuts = cutter(Date.now())
     /** the server does not answer at all: the talk goes on with the browser's recogniser, and what was said is kept */
-    const giveUp = () => {
+    const giveUp = (why = 'سرویس تبدیل صدا پاسخ نداد؛ تایپ صوتی با تشخیص گفتار مرورگر ادامه دارد.') => {
       if (wrote || !wantRef.current || !nativeCtor() || nativeBroken.current) return
       cloudBroken.current = true; wantRef.current = false; stopMedia(); native0.current(toRef.current)
-      setError('سرویس تبدیل صدا پاسخ نداد؛ تایپ صوتی با تشخیص گفتار مرورگر ادامه دارد.')
+      setError(why)
+    }
+    /** speech was sent and nothing came back: said aloud, for to the person it looks as if the microphone were dead */
+    const heardNothing = () => {
+      if (wrote || ++mute < 2 && wantRef.current) return
+      setError('صدای شما به سرور رسید، ولی مدل متنی برای آن ننوشت. با مرورگر بنویسید، یا به مدیر سامانه خبر دهید.')
+      giveUp('مدل سرور برای گفتهٔ شما متنی ننوشت؛ تایپ صوتی با تشخیص گفتار مرورگر ادامه دارد. جملهٔ آخر را دوباره بگویید.')
     }
     // the talk is cut into pieces on the same microphone stream: the next piece starts before this one is closed, so no word falls between
     const begin = () => {
@@ -165,7 +171,7 @@ export function useSpeech(onText: (finalChunk: string, interim: string, to: stri
       rec.onstop = () => {
         const last = mediaRef.current?.rec === rec
         if (last) { mediaRef.current?.close(); mediaRef.current = null; if (!cloudBroken.current) setState('transcribing') }
-        if (use) { sent++; send(new Blob(chunks, { type: rec.mimeType || 'audio/mp4' }), at, wrote ? 3 : 2, (ok) => { if (ok) wrote = true; else giveUp() }) }
+        if (use) { sent++; send(new Blob(chunks, { type: rec.mimeType || 'audio/mp4' }), at, wrote ? 3 : 2, (ok, none) => { if (none) heardNothing(); else if (ok) wrote = true; else giveUp() }) }
         if (last && !owed.current) setState((x) => (x === 'transcribing' ? 'idle' : x))
         if (last && !sent && !cloudBroken.current) setError('صدایی شنیده نشد؛ نزدیک‌تر به میکروفون صحبت کنید.')
       }
