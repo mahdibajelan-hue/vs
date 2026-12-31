@@ -4,12 +4,14 @@
  * and no permission: every tool reads with the person's own rights. Pure.
  */
 import { normalise } from '../../reporting/lib/assistantCore'
+import { shareIn, workOf } from './claim'
 import { METRICS } from './metrics'
 
 export const TOOLS = {
   portfolio: 'مرور یا رتبه‌بندی همهٔ پروژه‌ها', project: 'وضعیت یک پروژه', deviations: 'انحراف‌های یک پروژه از برنامه', causes: 'علت عقب‌ماندگی', figure: 'مقدار یک شاخص',
   issues: 'مسائل و موانع مهم باز', overdue: 'تصمیم‌ها، اقدام‌ها و مسائل از مهلت گذشته', inbox: 'کارتابل خود شخص', risks: 'مهم‌ترین ریسک‌ها', finance: 'وضعیت مالی و قرارداد', compare: 'مقایسهٔ چند پروژه',
-  change: 'تغییر نسبت به چند روز پیش', quality: 'به‌روز و کامل بودن داده', find: 'پیدا کردن یک سابقه با نام یا شماره', help: 'راهنمای توانایی دستیار', cannot: 'خارج از کار دستیار', unknown: 'نامفهوم',
+  change: 'تغییر نسبت به چند روز پیش', quality: 'به‌روز و کامل بودن داده', meeting: 'جلسه‌های پیش رو و آماده‌سازی برای یک جلسه', visit: 'آماده‌سازی برای بازدید و مأموریت', claim: 'سنجش درصدی که کسی دربارهٔ یک کار ادعا کرده است',
+  contract: 'جست‌وجوی موضوعی در متن قرارداد', resolutions: 'مصوبه‌های جلسات', find: 'پیدا کردن یک سابقه با نام یا شماره', help: 'راهنمای توانایی دستیار', cannot: 'خارج از کار دستیار', unknown: 'نامفهوم',
 } as const
 export type Tool = keyof typeof TOOLS
 export interface Named { id: string; name: string; short?: string | null }
@@ -28,6 +30,14 @@ export interface Plan {
   n?: number
   words?: string
   why?: 'write' | 'closed'
+  /** a claim: the share that was said (0..100) and the work it was said about */
+  claimed?: number
+  work?: string
+  /** meetings of which days, and whether a file for one of them is wanted */
+  when?: 'today' | 'tomorrow' | 'week' | 'next'
+  prep?: boolean
+  /** only what is past its date */
+  late?: boolean
   /** the rules are certain; otherwise the model may be asked */
   sure: boolean
 }
@@ -70,10 +80,23 @@ export function daysOf(n: string): number | undefined {
 const LABELS = Object.values(METRICS).flatMap((m) => [m.label, m.id.length > 2 && /^[a-z]+$/.test(m.id) ? m.id : '', ...m.words].filter(Boolean).map((w) => ({ id: m.id, w: normalise(w.replace(/\(.*?\)/g, '')) }))).sort((a, b) => b.w.length - a.w.length)
 export const metricIn = (n: string): string | undefined => LABELS.find((l) => ` ${n} `.includes(` ${l.w} `) || (l.w.length > 5 && n.includes(l.w)))?.id
 
-const WRITE = /(ثبت|ارسال|تایید|حذف|پاک|ایجاد|امضا|ابلاغ|ویرایش|رد|اصلاح|تعریف) (کن|کنید|بکن|بزن)( |$)|بفرست|فرستاده شود|(نامه|پیام|دستور) (بنویس|بده|بزن)|تغییر بده|ببند(ش)?( |$)|زنگ بزن|یادآوری (کن|بفرست)|جلسه (بذار|بگذار|تنظیم)/
+const WRITE = /(ثبت|ارسال|تایید|حذف|پاک|ایجاد|امضا|ابلاغ|ویرایش|رد|اصلاح|تعریف) (کن|کنید|بکن|بزن)( |$)|بفرست|فرستاده شود|(نامه|پیام|دستور) (بنویس|بده|بزن)|تغییر بده|ببند(ش)?( |$)|زنگ بزن|یادآوری (کن|بفرست)|جلسه (بذار|بگذار|تنظیم)|جلسه.* (بذار|بگذار|تنظیم کن|لغو کن)/
 const CLOSED = /شایستگی|شخصیت|روانشناس|رمز( |$)|پسورد|حقوق و دستمزد|فیش حقوق|چهره|لاگ (ورود|امنیت)|(چه کسی|کی) (وارد|ورود)/
 const ALL = /همه ?ی? پروژه|کل پروژه|تمام پروژه|(کدام|کدوم|چه) (یک از )?پروژه|پروژه ?ها(ی|یی|یمان|مون|یم|مان)?( |$)|سبد|پورتفو|شرکت( |$)|(کدام|کدوم) (بدتر|بهتر)/
 const SAME = /(همین|همان|این|آن|اون) ?(پروژه|یکی|ها|دو|طرح)|آنها|اونها|اینها|(^| )(آن|اون|این)( |$)|همونجا|(^| )(و |خب )?(چرا|علتش|دلیلش)( |$)/
+
+const SAYS = /می ?گوی|می ?گه|میگ|می ?گن|گفت|ادعا|مدعی|اعلام|راست|درست( است| میگ| می ?گ|ه)|واقعا|حقیقت/
+const DONE = /(تمام|انجام|اجرا|تکمیل|پیش|کامل)( \S+)? ?(شده|رفته|است|کرده|شد( |$))|پیشرفت (داشته|کرده|دارد|داره)/
+/** a subject of the contract's text, and the ways of asking for it */
+const CLAUSE = /(چه|چی) (می ?گوید|می ?گه|میگه|نوشته|گفته|امده|اومده)|متن|(^| )بند|(^| )ماده|طبق|شرط|شرایط|جریمه|تضمین|ضمانت|پیش ?پرداخت|فورس|قاهره|قهری|خسارت|تمدید|فسخ|تعلیق|خاتمه|اختلاف|داوری|بیمه|مالیات|کسور|حسن انجام|تعدیل|تحویل|مدت (پیمان|قرارداد)|کار اضافی|واگذاری/
+const LAW = /جریمه تاخیر|خسارت تاخیر|(^| )فسخ|فورس ?ماژور|قوه قاهره|حوادث قهری|حسن انجام کار|ضمانت ?نامه|پیش ?پرداخت|وجه التزام|حل اختلاف|شرایط (عمومی|خصوصی)|دوره تضمین/
+const FILLER = new Set('خط در از به با تا را رو و یا که برای درباره درمورد مورد این آن اون همین ما من شما چه چی چیه چیست چقدر چند کدام کدوم آیا است هست هستند شده شد می گوید میگوید میگه گفته نوشته آمده اومده بگو بده نشان کن کنید بگرد پیدا متن قرارداد قراردادها پیمان طبق مطابق بند بندهای مصوبه مصوبات ها های هایی باز پروژه پروژه‌ها طرح جلسه جلسات برام برایم لطفا یک یه دارد داره داریم کجا کجای هنوز همه تمام ی پیمانکار کارفرما ناظر'.split(' ').map(normalise))
+/** what is left of a question when the project's name and the words of asking are taken away */
+function topic(question: string, list: Named[], ids: string[]): string {
+  const own = new Set(ids.flatMap((id) => { const p = list.find((x) => x.id === id); return p ? [...words(p.name), ...words(p.short ?? '')] : [] }))
+  return normalise(question).replace(/[-–—/\\+_٪%]/g, ' ').split(' ').filter((w) => w && !FILLER.has(w) && !own.has(w) && !/^(اینچ|اینچی|درصد)$/.test(w)).join(' ').trim()
+}
+const whenOf = (n: string): Plan['when'] => (/امروز|امشب|الان/.test(n) ? 'today' : /فردا/.test(n) && !/پس ?فردا/.test(n) ? 'tomorrow' : /هفته|پس ?فردا|روزهای اینده/.test(n) ? 'week' : 'next')
 
 /** words that may stand in a general question about the state of the projects */
 const PLAIN = /^(وضع\S*|اوضاع|احوال|حال\S*|چطور\S*|چگونه|چه|چی|خبر\S*|خلاصه\S*|گزارش\S*|در|از|به|با|تا|را|رو|و|یا|که|برای|درباره|کجا\S*|کار\S*|بگو\S*|بده\S*|بدهید|بفرما\S*|سلام\S*|درود|مرور\S*|نمای?|کلی|کل|جور\S*|طور\S*|پروژه\S*|طرح\S*|خط\S*|ایستگاه\S*|سبد|شرکت|فرین|من|ما|مان|شما|برام|برایم|برایمان|برامون|یک|یه|این|آن|اون|همین|همان|اش|امروز|الان|اکنون|فعلا|فعلی|جاری|است|هست\S*|هستند|باشد|شده|شد|می|دارد|دارند|دارد|داریم|دارم|پیش|رود|ره|میره|کن|کنید|لطفا|کوتاه|سریع|کامل|آخرین|جدید|تازه|مهم|چقدر|چند|روند|اجرا|رفته|پیشرفت|مدیریت\S*|نشان|نشون|بدان\S*|بدون\S*|اینجا|خوب|بد|ها|های|هم)$/
@@ -97,7 +120,7 @@ export function planOf(question: string, list: Named[], ctx: Context | null = nu
   const one = plan.projects.length > 0 || !!plan.choices
   const to = (tool: Tool, extra: Partial<Plan> = {}): Plan => {
     const p = { ...plan, tool, sure: true, ...extra }
-    if (!p.projects.length && !p.choices && !['inbox', 'help', 'cannot', 'find'].includes(tool)) p.all = true
+    if (!p.projects.length && !p.choices && !['inbox', 'help', 'cannot', 'find', 'meeting', 'visit'].includes(tool)) p.all = true
     if (tool !== 'figure' && tool !== 'portfolio' && tool !== 'change' && tool !== 'compare') delete p.metric
     return p
   }
@@ -105,7 +128,17 @@ export function planOf(question: string, list: Named[], ctx: Context | null = nu
   if (!n) return plan
   if (has(CLOSED)) return to('cannot', { why: 'closed' })
   if (has(WRITE)) return to('cannot', { why: 'write' })
-  if (has(/^(سلام|درود)?( )?(راهنما|کمک)$|چه (کار|سوال|پرسش)(ی|ها|هایی|هایی را|هایی رو)? (می ?توانی|می ?تونی|بلدی|ازت|بپرسم)|چی (بلدی|بپرسم|می ?تونی)|چکار می ?(توانی|تونی|کنی)|تو (کی|چی) هستی/)) return to('help')
+  if (has(/^(سلام|درود)?( )?(راهنما|کمک)$|چه (کار|سوال|پرسش)(ی|ها|هایی|هایی را|هایی رو)? (می ?توانی|می ?تونی|بلدی|ازت|بپرسم)|چی (بلدی|بپرسم|می ?تونی)|چکار می ?(توانی|تونی|کنی)|تو (کی|چی) هستی/) && !has(/بازدید|ماموریت|سایت|کارگاه|جلسه/)) return to('help')
+  const mine = has(/(تایید|امضا|اقدام) (کنم|بکنم|من)|منتظر (من|تایید من|امضای من)|کارتابل/), share = shareIn(question), work = workOf(question)
+  // «هفتاد درصد لوله‌گذاری تمام شده»: something said in a meeting, to be put beside what is approved
+  if (!mine && !has(/قرارداد|چند درصد|چرا|علت/) && ((share != null && (has(SAYS) || has(DONE))) || (has(SAYS) && has(/(تمام|تکمیل|کامل) شد/) && work))) return to('claim', { claimed: share ?? 100, work, ...(work ? {} : { words: topic(question, list, plan.projects).replace(new RegExp(`(${SAYS.source}|تمام|انجام|تکمیل|\\d+)\\S*`, 'g'), '').replace(/\s+/g, ' ').trim() }) })
+  if (!mine && has(/مصوب/)) { const late = has(/معوق|عقب|گذشت|دیر|بدقول|رد شد/), w = has(/درباره|در مورد|راجع|موضوع/) ? topic(question.replace(/^.*?(درباره|دربارهٔ|در مورد|راجع به|موضوع)/, ''), list, plan.projects) : ''; return to('resolutions', { ...(late ? { late } : {}), ...(w ? { words: w } : {}) }) }
+  if (!mine && has(/بازدید|ماموریت|سرکشی|می ?ر(وم|م) (سایت|کارگاه|سر پروژه)|(سایت|کارگاه|سر پروژه) می ?ر(وم|م)( |$)/) && !has(/چند (بازدید|ماموریت)|هزینه|مسئله|مشکل/)) return to('visit', { prep: true })
+  if (!mine && (has(LAW) || (has(/قرارداد|(^| )پیمان( |$)/) && has(CLAUSE))) && !has(/درخواست تغییر|ریسک|پرداخت معوق/)) { const w = topic(question, list, plan.projects); if (w) return to('contract', { words: w }) }
+  if (!mine && has(/جلسه|جلسات|ملاقات|دیدار|تقویم|برنامه (امروز|فردا|هفته|فردای|امروز) ?(من|م|ام)?( |$)/) && !has(/صورت ?جلسه|خلاصه (وضع|پروژه)/)) {
+    const prep = has(/اماده|خلاصه|پرونده|بپرسم|بدانم|لازم است|چه بگویم|مرور کن/), who = /(?:جلسه|ملاقات|دیدار)(?: (?:امروز|فردا|این هفته|بعدی?|پیش رو))? (?:با|درباره|در مورد|راجع به) (.+?)(?: (?:اماده|چه|چی|کی|ساعت|هست|است|دارم|داریم|فردا|امروز|را|رو|مرا|منو|من|اماده)( |$)|$)/.exec(n)?.[1]
+    return to('meeting', { when: whenOf(n), ...(prep ? { prep } : {}), ...(who ? { words: who.replace(/^(اقای|خانم|مهندس|دکتر) /, '') } : {}) })
+  }
   if (has(/کارتابل|(منتظر|معطل)( \S+)? من( |$)|(امضا|تایید|اقدام|کار)( \S+)? من( |$)|(باید|چیزی|چی).*(امضا|تایید|انجام) (کنم|بدهم|بدم)|کارهای (من|خودم|امروزم)|روی میز (من|م)|(دست|پیش) من( |$)|برای (امضا|تایید) دارم/)) return to('inbox')
   const m = /دنبال (.+) (?:بگرد|می ?گردم|هستم)/.exec(n) ?? /(?:پیدا کن|بگرد|جستجو کن|سرچ کن|دنبال)(?: دنبال)?(.*)/.exec(n), before = /^(.*?) ?(?:را|رو)? (?:پیدا کن|برایم پیدا|برام پیدا|کجاست|کجا ثبت)/.exec(n)
   if (m || before) return to('find', { words: (m?.[1].trim() || before?.[1] || '').replace(/^(برام|برایم|را|رو|یک|به) /, '').replace(/ (را|رو|برام|برایم|برام رو)$/, '').trim(), choices: undefined })
@@ -145,5 +178,11 @@ export function checkPlan(raw: unknown, list: Named[]): Plan | null {
   if (tool === 'find' && !p.words) return null
   if (tool === 'cannot') p.why = r.why === 'closed' ? 'closed' : 'write'
   if (tool === 'change') p.days ??= 7
+  if (tool === 'meeting') { p.when = r.when === 'today' || r.when === 'tomorrow' || r.when === 'week' ? r.when : 'next'; if (r.prep === true) p.prep = true }
+  if (tool === 'visit') p.prep = true
+  if (tool === 'resolutions' && r.late === true) p.late = true
+  if (tool === 'claim') { const c = Number(r.claimed); if (r.claimed == null || !Number.isFinite(c) || c < 0 || c > 100 || !p.words) return null; p.claimed = c; p.work = workOf(p.words) }
+  if (tool === 'contract' && !p.words) return null
+  if ((tool === 'meeting' || tool === 'visit') && !ids.length) p.all = false
   return p
 }

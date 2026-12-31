@@ -32,3 +32,7 @@ assert.equal(checkPlan({ tool: 'delete_all' }, PROJECTS), null)
 assert.equal(checkPlan({ tool: 'figure', metric: 'salary' }, PROJECTS), null)
 assert.deepEqual(checkPlan({ tool: 'project', projects: ['A', 'Z'] }, PROJECTS), { tool: 'project', projects: ['A'], all: false, sure: true })
 assert.equal(checkPlan({ tool: 'change', days: 9999, projects: [] }, PROJECTS).days, 365)
+
+for (const [q, prep, when] of [['برای جلسهٔ فردا آماده‌ام کن', true, 'tomorrow'], ['جلسه‌های امروز من چیست؟', undefined, 'today'], ['جلسات این هفته را بگو', undefined, 'week']]) { const p = planOf(q, PROJECTS); assert.equal(p.tool, 'meeting', q); assert.equal(p.prep, prep, q); assert.equal(p.when, when, q) }
+assert.deepEqual(checkPlan({ tool: 'claim', projects: ['A'], words: 'لوله‌گذاری', claimed: 70 }, PROJECTS), { tool: 'claim', projects: ['A'], all: false, sure: true, words: 'لوله‌گذاری', claimed: 70, work: 'lower' })
+assert.equal(checkPlan({ tool: 'claim', words: 'جوش', claimed: 700 }, PROJECTS), null); assert.equal(checkPlan({ tool: 'contract', projects: ['A'] }, PROJECTS), null)

@@ -25,7 +25,7 @@ const LV = [[0, 'ندارد'], [1, 'کم'], [2, 'متوسط'], [3, 'زیاد']] 
 type FieldKey = 'project' | 'title' | 'category' | 'days' | 'pursuer'
 
 /** Registration form: every required field is marked, a missing/invalid one is explained under the field itself and stays editable. */
-export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaultProjectId: string | null; onClose: () => void; onCreated?: (id: string) => void }) {
+export function NewIssueModal({ defaultProjectId, draft, onClose, onCreated }: { defaultProjectId: string | null; /** words brought from another part of the app; the person completes and registers them */ draft?: { title: string; description: string }; onClose: () => void; onCreated?: (id: string) => void }) {
   const allProjects = useIssuesStore((s) => s.projects)
   const may = useMayRegister()
   const projects = allProjects.filter((p) => may(p.id))
@@ -40,8 +40,8 @@ export function NewIssueModal({ defaultProjectId, onClose, onCreated }: { defaul
 
   const [projectId, setProjectId] = useState(defaultProjectId ?? (scope !== 'all' ? scope : '') ?? '')
   const [templateKey, setTemplateKey] = useState('')
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+  const [title, setTitle] = useState(draft?.title ?? '')
+  const [description, setDescription] = useState(draft?.description ?? '')
   const [category, setCategory] = useState('')
   const [location, setLocation] = useState('')
   const [discipline, setDiscipline] = useState('')

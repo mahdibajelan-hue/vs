@@ -127,6 +127,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
   const tab: Tab = rawTab === 'home' && desktop ? 'home' : MOVED[rawTab]?.tab ?? rawTab
   const setTab = (t: Tab) => { if (t === 'home' && desktop) { setRawTab('home'); return } const m = MOVED[t]; if (m?.sub && m.tab === 'tower') setTowerView(m.sub as 'kpi' | 'insights'); if (m?.sub === 'late') setTrackView('late'); setRawTab(m?.tab ?? t) }
   const [newIssueProjectId, setNewIssueProjectId] = useState<string | null | 'pick'>(null)
+  const [issueDraft, setIssueDraft] = useState<{ title: string; description: string } | undefined>(undefined)
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null)
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('overview')
   const [registerFilter, setRegisterFilter] = useState<Partial<IssueFilter> | undefined>(undefined)
@@ -176,7 +177,10 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
   const pendingLink = useDeepLinkStore((s) => s.pending)
   const clearLink = useDeepLinkStore((s) => s.clear)
   useEffect(() => {
-    if (!loading && pendingLink?.module === 'issues') { openIssue(pendingLink.recordId); clearLink() }
+    if (!loading && pendingLink?.module === 'issues' && pendingLink.draft) {
+      const { draft, masterProjectId } = pendingLink; clearLink()
+      void fetchModuleProjectMappings('issues').catch(() => new Map<string, string>()).then((m) => { setIssueDraft(draft); setNewIssueProjectId((masterProjectId && m.get(masterProjectId)) || 'pick') })
+    } else if (!loading && pendingLink?.module === 'issues') { openIssue(pendingLink.recordId); clearLink() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, pendingLink, clearLink])
 
@@ -217,7 +221,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
   const over = (
     <Suspense fallback={null}>
     {newIssueProjectId !== null && (
-      <NewIssueModal defaultProjectId={newIssueProjectId === 'pick' ? null : newIssueProjectId} onClose={() => setNewIssueProjectId(null)} onCreated={(id) => openIssue(id)} />
+      <NewIssueModal defaultProjectId={newIssueProjectId === 'pick' ? null : newIssueProjectId} draft={issueDraft} onClose={() => { setNewIssueProjectId(null); setIssueDraft(undefined) }} onCreated={(id) => openIssue(id)} />
     )}
     {selectedIssueId && <IssueDrawer key={selectedIssueId + drawerTab} issueId={selectedIssueId} initialTab={drawerTab} onClose={() => setSelectedIssueId(null)} />}
     </Suspense>

@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { create } from 'zustand'
+import { supabase } from '../../lib/supabaseClient'
+
+/** how the voice sounds on this device; 1 is the voice as it is */
+export interface VoiceSet { voice: string; speed: number; pitch: number; tone: number; rhythm: number; pause: number; volume: number }
+export const NORMAL: VoiceSet = { voice: 'gyro', speed: 1, pitch: 1, tone: 0.65, rhythm: 0.8, pause: 0.25, volume: 1 }
+export const RANGE: Record<Exclude<keyof VoiceSet, 'voice'>, [number, number, number]> = { speed: [0.7, 1.5, 0.05], pitch: [0.85, 1.2, 0.01], tone: [0, 1.2, 0.05], rhythm: [0, 1.2, 0.05], pause: [0, 1.5, 0.05], volume: [0.2, 2, 0.1] }
+export type Mode = 'normal' | 'car' | 'meeting'
+const KEY = 'farin.assistant.sound'
+function kept(): { set: VoiceSet; mode: Mode } {
+  try {
+    const r = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { set?: Partial<VoiceSet>; mode?: Mode }, set = { ...NORMAL }
+    for (const [k, [lo, hi]] of Object.entries(RANGE) as [keyof typeof RANGE, number[]][]) { const v = Number(r.set?.[k]); if (r.set?.[k] != null && Number.isFinite(v)) set[k] = Math.min(hi, Math.max(lo, v)) }
+    if (typeof r.set?.voice === 'string') set.voice = r.set.voice.slice(0, 20)
+    return { set, mode: r.mode === 'car' || r.mode === 'meeting' ? r.mode : 'normal' }
+  } catch { return { set: { ...NORMAL }, mode: 'normal' } }
+}
+export const useSound = create<{ set: VoiceSet; mode: Mode; change: (v: Partial<VoiceSet>) => void; setMode: (m: Mode) => void }>()((put, get) => {
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ set: get().set, mode: get().mode })) } catch { /* a private window */ } }
+  return { ...kept(), change: (v) => { put({ set: { ...get().set, ...v } }); keep() }, setMode: (mode) => { put({ mode }); keep() } }
+})
+
+/** Reads aloud with Farin's own voice from the server; when it is not there, with a Persian voice of the device, when it has one. */
+export function useSpeech(open: boolean) {
+  const [voices, setVoices] = useState<string[] | null>(null), [own, setOwn] = useState<SpeechSynthesisVoice | null>(null), [on, setOn] = useState<string | null>(null), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false)
+  const ctx = useRef<AudioContext | null>(null), src = useRef<AudioBufferSourceNode | null>(null), turn = useRef(0)
+  useEffect(() => {
+    if (!open || voices) return
+    let live = true; void supabase.functions.invoke('farin-voice', { body: { look: true } }).then(({ data }) => { if (live) setVoices((data as { voices?: string[] } | null)?.voices ?? []) }, () => { if (live) setVoices([]) })
+    return () => { live = false }
+  }, [open, voices])
+  useEffect(() => {
+    const s = window.speechSynthesis; if (!s) return
+    const look = () => setOwn(s.getVoices().find((v) => /^fa/i.test(v.lang)) ?? null)
+    look(); s.addEventListener?.('voiceschanged', look); return () => s.removeEventListener?.('voiceschanged', look)
+  }, [])
+  const stop = useCallback(() => { turn.current++; try { src.current?.stop() } catch { /* already ended */ } src.current = null; window.speechSynthesis?.cancel(); setOn(null); setBusy(false) }, [])
+  useEffect(() => () => { turn.current++; try { src.current?.stop() } catch { /* already ended */ } window.speechSynthesis?.cancel(); void ctx.current?.close().catch(() => undefined) }, [])
+  /** phones allow sound only after a touch: every press that may lead to a spoken answer calls this */
+  const ready = useCallback(() => { try { ctx.current ??= new AudioContext(); if (ctx.current.state !== 'running') void ctx.current.resume() } catch { /* no sound on this device */ } }, [])
+  const farin = !!voices?.length
+  const say = useCallback(async (id: string, text: string) => {
+    stop(); const mine = turn.current, set = useSound.getState().set; if (!text) return
+    const { spoken } = await import('./lib/speech'); if (turn.current !== mine) return
+    setOn(id); setFailed(false)
+    if (farin) {
+      setBusy(true)
+      try {
+        const { data, error } = await supabase.functions.invoke('farin-voice', { body: { text: spoken(text), ...set, volume: undefined } })
+        if (turn.current !== mine) return
+        if (error || !(data instanceof Blob)) throw new Error('voice')
+        ctx.current ??= new AudioContext(); const c = ctx.current, sound = await c.decodeAudioData(await data.arrayBuffer()); if (turn.current !== mine) return
+        const s = c.createBufferSource(), g = c.createGain(); g.gain.value = set.volume; s.buffer = sound; s.connect(g).connect(c.destination); s.onended = () => { if (turn.current === mine) { src.current = null; setOn(null) } }
+        src.current = s; setBusy(false); s.start(); return
+      } catch { if (turn.current !== mine) return; setBusy(false) }
+    }
+    const v = own, s = window.speechSynthesis
+    if (!v || !s) { setOn(null); setFailed(true); return }
+    const u = new SpeechSynthesisUtterance(spoken(text)); u.lang = 'fa-IR'; u.voice = v; u.rate = set.speed; u.pitch = set.pitch; u.volume = Math.min(1, set.volume); u.onend = u.onerror = () => { if (turn.current === mine) setOn(null) }; s.speak(u)
+  }, [farin, own, stop])
+  return { can: farin || !!own, farin, voices: voices ?? [], on, busy, failed, say, stop, ready }
+}
+export type Speech = ReturnType<typeof useSpeech>

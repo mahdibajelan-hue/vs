@@ -12,6 +12,8 @@ export interface DeepLink {
   masterProjectId?: string
   /** one document inside the record; for a mission, the later form (return ticket, cancellation, …) */
   sub?: string
+  /** no record yet: the module opens its own form with these words in it; nothing is saved until the person registers it there */
+  draft?: { title: string; description: string }
 }
 
 interface DeepLinkState {

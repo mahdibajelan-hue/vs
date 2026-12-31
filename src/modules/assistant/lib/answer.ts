@@ -5,19 +5,18 @@
  */
 import { STATUS_FA } from '../../healthcenter/lib/healthCore'
 import { formatJalaliFa } from '../../../lib/jalali'
-import type { ModuleKey } from '../../../store/useModuleStore'
 import { METRICS, type SheetDomain } from './metrics'
 import { BASIS_FA } from '../../reporting/lib/analyticsCore'
 import type { Context, Named, Plan, Tool } from './plan'
-import type { Fact, Item, SheetFacts } from './sheets'
+import type { Item } from './sheets'
+import { fa, figure, HOME, isoIn, items, lateText, nice, proof, quoted, read, say, TONE, type Go, type Line, type Page } from './read'
+import { brief, SPECIAL, type Extra } from './brief'
+export { fa, read, say } from './read'
+export type { Evidence, Go, Line, Page } from './read'
 
-export interface Page { id: string; name: string; /** the day the figures were counted */ day: string; /** counted just now */ live?: boolean; sheets: Partial<Record<SheetDomain, SheetFacts>> }
-export interface Go { module: ModuleKey; tab?: string; projectId?: string | null; /** the record to open there */ record?: string; deep?: 'issues' | 'risk' | 'change' }
-export interface Evidence { label: string; value: string; asOf: string | null; source: string; formula: string }
-export interface Line { text: string; tone?: 'good' | 'warn' | 'bad'; sub?: string; evidence?: Evidence[]; go?: Go }
 export interface Found { kind: string; title: string; project?: string; go?: Go }
 export interface Work { title: string; project: string; due: string | null; urgent: boolean; key: string }
-export interface Material { today: string; names: Named[]; pages: Page[]; /** the same projects some days ago */ before?: Page[]; work?: Work[]; found?: Found[] }
+export interface Material extends Extra { today: string; names: Named[]; pages: Page[]; /** the same projects some days ago */ before?: Page[]; work?: Work[]; found?: Found[] }
 export interface Reply {
   tool: Tool
   /** what was understood, shown above every answer */
@@ -33,35 +32,6 @@ export interface Reply {
   context: Context
 }
 
-export const fa = (n: number, d = 0) => n.toLocaleString('fa-IR', { maximumFractionDigits: d, minimumFractionDigits: 0 })
-const BARE = new Set(['نسبت', 'نسبت به برنامه', 'امتیاز'])
-export function say(id: string, v: number): string {
-  const m = METRICS[id]
-  if (id === 'gap' || id === 'proc_gap') return Math.abs(v) < 0.05 ? 'هم‌گام با برنامه' : `${fa(Math.abs(v), 1)} واحد درصد ${v < 0 ? 'عقب‌تر از' : 'جلوتر از'} برنامه`
-  if (m.unit === 'ریال') { const a = Math.abs(v); return a >= 1e9 ? `${fa(v / 1e9, a >= 1e11 ? 0 : 1)} میلیارد ریال` : a >= 1e6 ? `${fa(v / 1e6, 1)} میلیون ریال` : `${fa(v)} ریال` }
-  return BARE.has(m.unit) ? fa(v, m.digits) : `${fa(v, m.digits)} ${m.unit}`
-}
-const nice = (id: string) => METRICS[id].label.replace(/ \(.*\)$/, '')
-const quoted = (name: string) => `«${name}»`
-const isoIn = (t: string) => t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => formatJalaliFa(d))
-
-type Got = { state: 'ok'; fact: Fact; value: number } | { state: 'none' | 'closed' }
-export function read(p: Page, id: string): Got {
-  const s = p.sheets[METRICS[id].domain]
-  if (!s) return { state: 'closed' }
-  const f = s.values.find((x) => x.id === id)
-  return f?.value == null ? { state: 'none' } : { state: 'ok', fact: f, value: f.value }
-}
-const proof = (id: string, f: Fact): Evidence => ({ label: METRICS[id].label, value: say(id, f.value as number), asOf: f.asOf, source: METRICS[id].source, formula: METRICS[id].formula })
-const TONE: Record<string, Line['tone']> = { good: 'good', watch: 'warn', bad: 'bad', critical: 'bad' }
-/** one figure as a line; null when it is not there */
-function figure(p: Page, id: string, named = false): Line | null {
-  const g = read(p, id); if (g.state !== 'ok') return null
-  return { text: `${named ? `${quoted(p.name)}: ` : ''}${nice(id)}: ${say(id, g.value)}`, tone: g.fact.status ? TONE[g.fact.status] : undefined, evidence: [proof(id, g.fact)], go: { ...HOME[METRICS[id].domain], projectId: p.id } }
-}
-const HOME: Record<SheetDomain, { module: ModuleKey }> = { project: { module: 'projectdashboard' }, finance: { module: 'finance' }, risk: { module: 'risk' }, issues: { module: 'issues' }, execution: { module: 'execution' }, quality: { module: 'weldqc' }, supply: { module: 'material' } }
-const items = (p: Page, d: SheetDomain, kind: Item['kind']): Item[] => p.sheets[d]?.items.filter((i) => i.kind === kind) ?? []
-const lateText = (n: number | null | undefined) => (n == null ? '' : n > 0 ? `${fa(n)} روز از مهلت گذشته` : n === 0 ? 'مهلت امروز است' : `${fa(-n)} روز تا مهلت`)
 const LEVEL: Record<string, string> = { critical: 'بحرانی', high: 'مهم', medium: 'متوسط', low: 'کم' }
 const WHAT: Partial<Record<Item['kind'], string>> = { decision: 'تصمیم', action: 'اقدام', issue: 'مسئله', risk: 'ریسک', change: 'درخواست تغییر' }
 function record(p: Page, i: Item, named: boolean, kind = false): Line {
@@ -87,7 +57,7 @@ export function answer(plan: Plan, m: Material): Reply {
   const about = plan.projects.length ? plan.projects.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? 'پروژه')).join(' و ') : 'همهٔ پروژه‌های شما'
   const end = (): Reply => {
     const live = pages.filter((p) => p.live).length, days = [...new Set(pages.filter((p) => !p.live).map((p) => p.day))].sort()
-    if (pages.length && !['inbox', 'help', 'cannot', 'unknown'].includes(plan.tool)) {
+    if (pages.length && !['inbox', 'help', 'cannot', 'unknown', 'contract', 'resolutions'].includes(plan.tool)) {
       if (days.length) out.notes.push(days.length === 1 ? `عددها از ثبت شبانهٔ ${formatJalaliFa(days[0])} است.` : `عددها از ثبت شبانهٔ ${formatJalaliFa(days[0])} تا ${formatJalaliFa(days[days.length - 1])} است.`)
       if (live) out.notes.push('عددها همین حالا شمرده شد.')
       const old = days.length && (Date.parse(m.today) - Date.parse(days[0])) / 864e5
@@ -96,9 +66,9 @@ export function answer(plan: Plan, m: Material): Reply {
       if (low.length) out.notes.push(one ? 'بخشی از داده‌های این پروژه کهنه یا ناقص است؛ با احتیاط استفاده کنید.' : `دادهٔ ${fa(low.length)} پروژه کهنه یا ناقص است.`)
     }
     const known = pages.map((p) => p.id), gone = (plan.projects.length ? plan.projects : plan.all ? m.names.map((n) => n.id) : []).filter((id) => !known.includes(id))
-    if (gone.length && !['inbox', 'help', 'cannot', 'unknown', 'find'].includes(plan.tool)) out.notes.push(gone.length <= 2 ? `برای ${gone.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? '')).join(' و ')} هنوز عددی ثبت نشده است.` : `برای ${fa(gone.length)} پروژه هنوز عددی ثبت نشده است.`)
+    if (gone.length && !['inbox', 'help', 'cannot', 'unknown', 'find', 'meeting', 'visit', 'contract', 'resolutions', 'claim'].includes(plan.tool)) out.notes.push(gone.length <= 2 ? `برای ${gone.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? '')).join(' و ')} هنوز عددی ثبت نشده است.` : `برای ${fa(gone.length)} پروژه هنوز عددی ثبت نشده است.`)
     const clean = (t: string) => t.replace(/[«»]/g, '').replace(/ \([^)]*سهم\)/g, '').replace(/[.،]+$/, '')
-    out.say = [out.lead, ...(plan.tool === 'figure' && one ? [] : plan.tool === 'portfolio' || (plan.tool === 'project' && out.lines[0]?.text.startsWith(nice('health'))) ? out.lines.slice(1, 3) : out.lines.slice(0, 2)).map((l) => l.text)].filter(Boolean).map(clean).slice(0, 3).join('. ')
+    out.say = [out.lead, ...((plan.tool === 'figure' && one) || SPECIAL.includes(plan.tool) ? [] : plan.tool === 'portfolio' || (plan.tool === 'project' && out.lines[0]?.text.startsWith(nice('health'))) ? out.lines.slice(1, 3) : out.lines.slice(0, 2)).map((l) => l.text)].filter(Boolean).map(clean).slice(0, 3).join('. ')
     return out
   }
   const closed = (d: SheetDomain) => pages.length > 0 && pages.every((p) => !p.sheets[d])
@@ -111,7 +81,7 @@ export function answer(plan: Plan, m: Material): Reply {
   }
   if (plan.tool === 'help' || plan.tool === 'unknown') {
     out.understood = plan.tool === 'help' ? 'راهنمای دستیار' : 'منظور پرسش روشن نشد'
-    out.lead = plan.tool === 'help' ? 'دربارهٔ وضعیت پروژه‌ها، علت عقب‌ماندگی، مسائل، ریسک‌ها، تعهدهای معوق، وضعیت مالی، مقایسه و تغییر نسبت به گذشته بپرسید.' : 'این پرسش را نفهمیدم یا جوابش در سامانه نیست. پرسش را با نام پروژه و موضوع بنویسید.'
+    out.lead = plan.tool === 'help' ? 'دربارهٔ وضعیت پروژه‌ها، علت عقب‌ماندگی، مسائل، ریسک‌ها، تعهدهای معوق، وضعیت مالی، مقایسه و تغییر نسبت به گذشته بپرسید؛ یا جلسهٔ فردا، بازدید، مصوبه‌ها، متن قرارداد و درستی یک ادعا را.' : 'این پرسش را نفهمیدم یا جوابش در سامانه نیست. پرسش را با نام پروژه و موضوع بنویسید.'
     out.next = ['وضعیت همهٔ پروژه‌ها چطور است؟', 'کدام پروژه بیشترین عقب‌ماندگی را دارد؟', 'چه چیزی منتظر تأیید من است؟']
     return end()
   }
@@ -135,6 +105,12 @@ export function answer(plan: Plan, m: Material): Reply {
     out.lead = f.length ? `${fa(f.length)} مورد پیدا شد.` : 'چیزی با این عبارت پیدا نشد.'
     out.lines = f.slice(0, 10).map((x) => ({ text: x.title, sub: [x.kind, x.project].filter(Boolean).join('، '), go: x.go }))
     out.notes.push('در پروژه‌ها، مسائل، ریسک‌ها و درخواست‌های تغییر گشته شد؛ متن نامه‌ها و مدارک هنوز جست‌وجو نمی‌شود.')
+    return end()
+  }
+
+  if (brief(plan, { ...m, pages }, out, about, shut)) {
+    // the next question is about the project of this meeting or visit
+    if (!out.context.projects.length && pages.length === 1) out.context.projects = [pages[0].id]
     return end()
   }
 

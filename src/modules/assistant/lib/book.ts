@@ -7,6 +7,8 @@ import type { Found, Material, Page } from './answer'
 import { OPENED_BY, type MemberDomain, type SheetDomain } from './metrics'
 import type { Named, Plan } from './plan'
 import type { SheetFacts } from './sheets'
+import { SPECIAL } from './brief'
+import { prepare } from './sources'
 
 export async function projectNames(): Promise<Named[]> {
   const md = useMasterDataStore.getState(); if (!md.loaded) await md.fetchAll()
@@ -51,14 +53,22 @@ export async function gather(plan: Plan, names: Named[], domains: MemberDomain[]
     return out
   }
   if (plan.tool === 'find') { out.found = await find(plan.words ?? '', names, domains); return out }
-  const open = await openTo(domains), ids = (plan.projects.length ? plan.projects : names.map((n) => n.id)).filter((id) => open.has(id))
+  const open = await openTo(domains), special = SPECIAL.includes(plan.tool)
+  let of = plan.projects
+  if (special) {
+    const { project, ...extra } = await prepare(plan, names, domains, open, today); Object.assign(out, extra)
+    // the sheets stand beside a meeting, a visit and a claim about a whole discipline; the rest is answered from its own records
+    if (!project || extra.shut || extra.ask || plan.tool === 'contract' || plan.tool === 'resolutions') return out
+    of = [project]
+  }
+  const ids = (of.length ? of : names.map((n) => n.id)).filter((id) => open.has(id))
   if (!ids.length) return out
   // the light list first: which day is the newest of each project
   const pick = async (from: string, to: string, up = false) => {
     const rows = must(await supabase.from('asst_sheets').select('project_id, day').in('project_id', ids).eq('domain', 'project').gte('day', from).lte('day', to).order('day', { ascending: up }).limit(1000)) as { project_id: string; day: string }[]
     const m = new Map<string, string>(); for (const r of rows ?? []) if (!m.has(r.project_id)) m.set(r.project_id, r.day); return m
   }
-  const last = await pick(back(today, TOLD), today), count = plan.projects.length === 1 && (fresh || !last.has(ids[0]) || (last.get(ids[0]) as string) < back(today, 1))
+  const last = await pick(back(today, TOLD), today), count = of.length === 1 && (fresh || !last.has(ids[0]) || (last.get(ids[0]) as string) < back(today, 1))
   if (count) out.pages = [await live(ids[0], names.find((n) => n.id === ids[0])?.name ?? '', open.get(ids[0]) ?? [])]
   else out.pages = await sheetsOn(last, open, names)
   if (plan.tool === 'change') {
