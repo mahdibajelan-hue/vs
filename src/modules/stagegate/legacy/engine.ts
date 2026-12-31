@@ -6,6 +6,8 @@
 // took from its host page are injected through `env`.
 import { SG_PHASE_GUIDE, SG_SOURCE_LABEL } from '../sgGuide'
 import { todayTehran } from '../../../lib/today'
+import { onlyLooks, useTableLevels } from '../../../lib/tableLevel'
+import { useProjectContextStore } from '../../../store/useProjectContextStore'
 
 export function createStageGateEngine(env) {
   const { _supabase, currentUser, currentProfile, onGotoClientReport } = env
@@ -438,7 +440,7 @@ export function createStageGateEngine(env) {
             lcState.scheduleVersions = scheduleVersions || [];
             lcState.strategyDraft = null;
             lcState.successTemplates = successTemplates || [];
-            lcState.canEdit = isAdminUser() || myProjectAccess.some(a => a.project_name === projectName);
+            lcState.canEdit = isAdminUser() || (myProjectAccess.some(a => a.project_name === projectName) && !onlyLooks(useTableLevels.getState().by.stagegate, useProjectContextStore.getState().projectId));
             // lcState.selectedPhase was already reset to null at the top of
             // this function so every fresh open lands on the orbit (all 9
             // planets visible) — this used to be re-pointed at the current

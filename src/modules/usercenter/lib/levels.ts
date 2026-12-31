@@ -23,9 +23,36 @@ export const innerRole = (module: string) => BY_ROLE[module] ?? null
 export const PLAIN_LEVELS: Level[] = ['none', 'view', 'entry', 'approve', 'manage']
 export const plainLevel = (l: Level): Level => (l === 'submit' ? 'entry' : l === 'review' ? 'approve' : l)
 /** the consultant's review and the employer's approval are two different steps here, so the table keeps both */
-const TWO_STEP = new Set(['execution', 'scheduling', 'engineering', 'basicdesign'])
+const TWO_STEP = new Set(['execution', 'scheduling', 'engineering', 'basicdesign', 'statements', 'change', 'material', 'landacq', 'pssr', 'testing'])
 const TWO_STEP_LEVELS: Level[] = ['none', 'view', 'entry', 'review', 'approve', 'manage']
+const SEES_OR_WORKS = { view: 'می‌بیند؛ چیزی ثبت نمی‌کند', entry: 'می‌بیند، ثبت و ویرایش می‌کند', approve: 'مثل «ثبت»؛ تأیید جداگانه در این ماژول نیست', manage: 'می‌بیند، ثبت و ویرایش می‌کند' }
 const RULED: Record<string, Partial<Record<Level, string>>> = {
+  statements: {
+    view: 'صورت‌وضعیت‌ها و گزارش‌ها را می‌بیند', entry: 'صورت‌وضعیت را می‌سازد، می‌فرستد و باطل می‌کند', review: 'صورت‌وضعیت ارسال‌شده را با ذکر علت برمی‌گرداند؛ تأیید نهایی با او نیست',
+    approve: 'با امضای مالی تأیید می‌کند، برمی‌گرداند و تنظیمات قرارداد با اوست؛ خودش صورت‌وضعیت نمی‌سازد', manage: 'همهٔ کارها',
+  },
+  change: {
+    view: 'درخواست‌ها و مسیر تصویب را می‌بیند', entry: 'درخواست تغییر را ثبت و ارسال می‌کند', review: 'ثبت و ارسال می‌کند و در مرحلهٔ سمت خودش تصمیم می‌گیرد؛ سمت کارفرما ارزیابی و اجرا را هم پیش می‌برد',
+    approve: 'علاوه بر آن، تغییر را ارزیابی می‌کند و اجرایش را پیش می‌برد', manage: 'همهٔ کارها، با قواعد مسیر و تصمیم به‌جای نقشی که کسی ندارد',
+  },
+  material: {
+    view: 'اقلام، سفارش‌ها و موجودی را می‌بیند', entry: 'اقلام، سفارش، ورود و حواله را ثبت می‌کند', review: 'مرحله‌ها را بررسی می‌کند، کالا را بازرسی می‌کند، مغایرت را تعیین تکلیف و ضایعات را تأیید می‌کند',
+    approve: 'علاوه بر بررسی، مرحله، تغییر مقدار و قیمت و مبنا را تأیید می‌کند؛ خودش ثبت نمی‌کند', manage: 'همهٔ کارهای پروژهٔ خودش',
+  },
+  landacq: {
+    view: 'قطعه‌ها، نقشه و پیشرفت را می‌بیند', entry: 'قطعه، مدرک و مرحله را ثبت و برای بررسی می‌فرستد', review: 'در نوبت نقش خودش (مشاور یا حقوقی کارفرما) قطعه را تأیید یا برگشت می‌دهد؛ ثبت نمی‌کند',
+    approve: 'علاوه بر بررسی، پرداخت‌ها و تأیید نهایی با اوست', manage: 'همهٔ کارها، با حذف',
+  },
+  pssr: {
+    view: 'آمادگی و پانچ‌ها را می‌بیند؛ اگر امضاکنندهٔ نامبرده باشد، امضای خودش را می‌زند', entry: 'چک‌لیست، جلسه و پانچ را ثبت و پانچ را می‌بندد', review: 'علاوه بر ثبت، بسته شدن پانچ را تأیید می‌کند',
+    approve: 'مثل «بررسی»؛ امضاهای راه‌اندازی به نام افراد است', manage: 'همهٔ کارها، با الگوی چک‌لیست',
+  },
+  testing: {
+    view: 'آزمون‌ها، قرائت‌ها و پوشش را می‌بیند', entry: 'آزمون، قرائت، فرم و عیب پوشش را ثبت می‌کند؛ پذیرش با او نیست', review: 'علاوه بر ثبت، پذیرش قطعهٔ خط با اوست',
+    approve: 'علاوه بر آن، پذیرش بستهٔ آزمون ایستگاه با اوست', manage: 'همهٔ کارها',
+  },
+  stagegate: { view: 'چرخهٔ عمر، معیارها و گیت‌ها را می‌بیند', entry: 'پیشرفت، معیار و برنامه را ثبت می‌کند', approve: 'علاوه بر ثبت، تصمیم گیت را می‌گیرد', manage: 'همهٔ کارها، با تعریف فازها و معیارها' },
+  stakeholders: SEES_OR_WORKS, pipelinedigitaltwin: SEES_OR_WORKS, stationpiping: SEES_OR_WORKS,
   execution: {
     view: 'گزارش‌ها، فعالیت‌ها و احجام را می‌بیند؛ چیزی ثبت نمی‌کند',
     entry: 'گزارش روزانه، فعالیت و نسخهٔ مبنا را ثبت و ارسال می‌کند',
@@ -78,6 +105,13 @@ export function moduleLevels(module: string, ruled: boolean, role: string | null
   }
 }
 
+/** the modules without projects: what a level adds to a person's own work */
+const OWN_WORK: Record<string, Partial<Record<Level, string>> & { any: string }> = {
+  missions: { any: 'مأموریت خودش را درخواست و گزارش می‌کند', review: 'مأموریت همه را می‌بیند و بررسی می‌کند', approve: 'مأموریت همه را می‌بیند و تأیید می‌کند', manage: 'مأموریت همه را می‌بیند و تأیید می‌کند؛ الگوها هم با اوست' },
+  reporting: { any: 'گزارش‌های پروژه‌هایی را که می‌بیند می‌سازد و الگوی خودش را نگه می‌دارد', review: 'علاوه بر گزارش، یافته‌ها و علت‌ها را بررسی می‌کند', approve: 'علاوه بر گزارش، یافته‌ها و علت‌ها را بررسی می‌کند', manage: 'علاوه بر بررسی، آستانه‌ها را تنظیم می‌کند' },
+  estimator: { any: 'فقط برآوردهای خودش را می‌سازد و می‌بیند؛ سطح بالاتر چیزی اضافه نمی‌کند' },
+  competency: { any: 'نتایج را می‌بیند و در ارزیابی‌ای که عضو پنل آن است کار می‌کند', manage: 'علاوه بر آن، ارزیابی و آزمون را طراحی می‌کند' },
+}
 /** what a level really does in one module; plain = the general meaning holds there */
 export function levelIn(module: string, l: Level): { does: string; plain: boolean } {
   const only = (does: string) => ({ does, plain: false })
@@ -92,6 +126,7 @@ export function levelIn(module: string, l: Level): { does: string; plain: boolea
     return only('هم می‌بیند و هم ثبت می‌کند')
   }
   if (module === 'stationpiping' && l !== 'view') return only('هم می‌بیند و هم ثبت می‌کند')
+  if (OWN_WORK[module]) return only(OWN_WORK[module][l] ?? OWN_WORK[module].any)
   if (module === 'pipepulse') return only('فقط ماژول را باز می‌کند؛ کارش با عضویت در هر خط است')
   if (module === 'statements' && l === 'review') return only('فقط می‌بیند؛ بررسی جدا از تأیید در این ماژول نیست')
   return { does: LEVEL[l].does, plain: true }

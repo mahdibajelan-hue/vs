@@ -6,7 +6,7 @@ import { roleFa, SIDE, type PositionDef, type RoleModule, type Side } from '../l
 import { ConfirmDialog, Drawer, Popover, useToast } from '../components/ui'
 import { faNum } from '../lib/format'
 import { innerRole, isLevel, LEVEL, LEVELS, moduleLevels, type Level } from '../lib/levels'
-import { NOT_YET, RULE_MODULES, useModuleRules } from '../lib/rules'
+import { BY_OWN, RULE_MODULES, useModuleRules } from '../lib/rules'
 import { useTruth } from '../lib/truth'
 import { ModuleRule } from '../components/ModuleRule'
 
@@ -177,7 +177,7 @@ export function PositionAccess({ positions, roles, reloadPositions }: { position
               <tr key={`g-${g.title}`} className="uc-pa-group"><th colSpan={flat.length + 1}>{g.title}</th></tr>,
               ...g.items.map((m) => (
                 <tr key={m.key}>
-                  <th className="uc-pa-mod">{m.label}{RULE_MODULES.includes(m.key) && <ModuleRule module={m.key} labels={labels} base={enforce} />}{NOT_YET.has(m.key) && <span className="uc-rule is-later" title="در این ماژول بعضی خانه‌های جدول هنوز دقیقاً اجرا نمی‌شود؛ «نقشهٔ دسترسی» وضع واقعی هر نفر را نشان می‌دهد">هنوز کامل نیست</span>}</th>
+                  <th className="uc-pa-mod">{m.label}{RULE_MODULES.includes(m.key) && <ModuleRule module={m.key} labels={labels} base={enforce} />}{BY_OWN.has(m.key) && <span className="uc-rule is-later" title="این ماژول پروژه‌محور نیست و کلید ندارد: هر کس روی کار خودش کار می‌کند. معنی هر سطح را با زدن خانهٔ جدول ببینید">بر پایهٔ کار خود شخص</span>}</th>
                   {cols.flatMap((col) => col.items.map((p, i) => {
                     const raw = level(p.key, m.key)
                     const inner = innerRole(m.key)

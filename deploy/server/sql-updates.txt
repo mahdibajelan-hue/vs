@@ -235,3 +235,4 @@ supabase/supervision/020_face_review_history.sql
 supabase/office/020_voice.sql
 supabase/usermgmt/023_money_goods_change_rule.sql
 supabase/usermgmt/024_material_levels.sql
+supabase/usermgmt/025_seven_modules_rule.sql

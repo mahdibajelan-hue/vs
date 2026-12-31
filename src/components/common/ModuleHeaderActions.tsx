@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { BookOpenText, Home, LayoutDashboard, Radar } from 'lucide-react'
+import { onlyLooks, useTableLevels } from '../../lib/tableLevel'
+import { BookOpenText, Eye, Home, LayoutDashboard, Radar } from 'lucide-react'
 import { PROJECT_SCOPED_MODULES, useModuleStore } from '../../store/useModuleStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
 import { UserChip } from './UserChip'
@@ -42,6 +43,10 @@ export function ModuleHeaderActions({ onExitToHub, className = '', hideModuleHom
   const inProject = useModuleStore((s) => !!s.activeModule && PROJECT_SCOPED_MODULES.has(s.activeModule))
   const hasProject = useProjectContextStore((s) => !!s.projectId)
   const activeModule = useModuleStore((s) => s.activeModule)
+  // a module that follows the table of positions says so when his level here is only to look: what he tries to write would be refused
+  const projectId = useProjectContextStore((s) => s.projectId)
+  const looks = useTableLevels((s) => onlyLooks(activeModule ? s.by[activeModule] : null, projectId))
+  useEffect(() => { if (activeModule) void useTableLevels.getState().load(activeModule) }, [activeModule])
   const sharedKey = (guideKey ?? (activeModule && REGISTRY.has(activeModule) ? activeModule : null)) as GuideKey | null
   const [shared, setShared] = useState(false)
   const openGuide = onGuide ?? (sharedKey ? () => setShared((v) => !v) : null)
@@ -54,6 +59,7 @@ export function ModuleHeaderActions({ onExitToHub, className = '', hideModuleHom
   }, [sharedKey, onGuide])
   return (
     <div className={`tb-bar relative flex shrink-0 items-center gap-1 ${className}`} role="toolbar" aria-label="میانبرهای سامانه">
+      {looks && <span className="tb-looks" role="status" title="سطح شما در این پروژه «مشاهده» است؛ ثبت و تغییر پذیرفته نمی‌شود"><Eye size={14} aria-hidden /> فقط مشاهده</span>}
       <UserChip />
       <InboxButton />
       <SearchButton />
