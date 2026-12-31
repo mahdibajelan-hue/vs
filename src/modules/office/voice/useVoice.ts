@@ -5,7 +5,7 @@ import { SAME, introduced, belongs, centre, twins, type Voice } from './lib/voic
 import * as keep from './lib/keep'
 import { readFile, samplesOf, seal, sha, unseal } from './lib/sound'
 import type { Pieces } from './lib/diarize'
-import type { Done, Job } from './lib/work'
+import type { Done, Job, Share } from './lib/work'
 import type { Person } from '../../../../supabase/functions/office-voice/mind'
 
 /**
@@ -25,7 +25,7 @@ export interface Live { minutes: string; record: string; paused: boolean; ms: nu
 interface State {
   minutes: string | null; loading: boolean; error: string; note: string
   records: VRecord[]; parts: VPart[]; speakers: VSpeaker[]; voices: Voice[]; segments: VSegment[]; items: VItem[]; runs: VRun[]; terms: { term: string; wrong: string[] }[]; engine: Engine | null; print: string | null
-  live: Live | null; /** pieces of sound on their way to the server */ queue: number; stuck: string; /** share of a file that is read, 0…1 */ reading: number | null; writing: boolean; /** goes on writing as new pieces come in */ follow: boolean; analysing: boolean
+  live: Live | null; /** pieces of sound on their way to the server */ queue: number; stuck: string; /** share of the voice models that has come, the first time on this device */ tools: number | null; /** share of a file that is read, 0…1 */ reading: number | null; writing: boolean; /** goes on writing as new pieces come in */ follow: boolean; analysing: boolean
   playing: string | null
   open: (minutes: string, edit: boolean) => Promise<void>; refresh: () => Promise<void>
   start: (minutes: string, o: { inside: boolean }) => Promise<void>; pause: () => void; stop: () => Promise<void>
@@ -47,15 +47,18 @@ const baseOf = (records: VRecord[], id: string) => { let b = 0; for (const r of 
 
 // ── the workers: telling the voices apart takes about an eighth of the length of the sound on one core, so a computer does several pieces side by side
 export const lanes = (cores = 2, gigabytes = 8, phone = false) => (phone || gigabytes < 4 ? 1 : Math.max(1, Math.min(3, Math.floor(cores / 2))))
-const LANES = typeof navigator === 'undefined' ? 1 : lanes(navigator.hardwareConcurrency, (navigator as { deviceMemory?: number }).deviceMemory, /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent))
+const PHONE = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
+const LANES = typeof navigator === 'undefined' ? 1 : lanes(navigator.hardwareConcurrency, (navigator as { deviceMemory?: number }).deviceMemory, PHONE)
 let jobs = 0
+/** told how much of the models has come; null: they are here */
+let onShare: (share: number | null) => void = () => undefined
 interface Hand { worker: Worker; waiting: Map<number, (d: Done) => void> }
 const hands: Hand[] = []
 function hand(): Hand {
   const idle = [...hands].sort((a, b) => a.waiting.size - b.waiting.size)[0]; if (idle && (!idle.waiting.size || hands.length >= LANES)) return idle
   const h: Hand = { worker: new Worker(new URL('./lib/work.ts', import.meta.url), { type: 'module' }), waiting: new Map() }; hands.push(h)
-  h.worker.onmessage = (e: MessageEvent<Done>) => { h.waiting.get(e.data.id)?.(e.data); h.waiting.delete(e.data.id) }
-  h.worker.onerror = () => { hands.splice(hands.indexOf(h), 1); h.worker.terminate(); for (const [id, f] of h.waiting) f({ id, mp3: null, pieces: null, error: 'worker' }); h.waiting.clear() }
+  h.worker.onmessage = (e: MessageEvent<Done | Share>) => { if ('share' in e.data) { onShare(e.data.share); return } onShare(null); h.waiting.get(e.data.id)?.(e.data); h.waiting.delete(e.data.id) }
+  h.worker.onerror = () => { onShare(null); hands.splice(hands.indexOf(h), 1); h.worker.terminate(); for (const [id, f] of h.waiting) f({ id, mp3: null, pieces: null, error: 'worker' }); h.waiting.clear() }
   return h
 }
 function compute(samples: Float32Array, keepSound: boolean): Promise<Done> {
@@ -155,6 +158,8 @@ export const useVoice = create<State>()((set, get) => {
   const add = (p: Piece) => { if (list.some((x) => x.record === p.record && x.n === p.n)) return; list.push(p); count(); if (busy) ahead(); void pump() }
   if (typeof window !== 'undefined') window.addEventListener('online', () => { wait = 3000; void pump() })
 
+  onShare = (share) => { const s = share === null ? null : Math.floor(share * 100) / 100; if (get().tools !== s) set({ tools: s }) }
+
   // ── the microphone
   let mic: { stream: MediaStream; ctx: AudioContext | null; rec: MediaRecorder; tick: number; next: () => void; end: () => Promise<void>; lock: { release: () => Promise<void> } | null } | null = null
   let file: { stop: boolean } | null = null, audio: HTMLAudioElement | null = null, audioPart = '', playUntil = 0
@@ -164,12 +169,14 @@ export const useVoice = create<State>()((set, get) => {
   const micError = (e: unknown) => { const n = (e as { name?: string })?.name; return new Error(n === 'NotAllowedError' || n === 'SecurityError' ? 'دسترسی به میکروفون مجاز نشد. در تنظیمات مرورگر، اجازهٔ میکروفون را برای این سایت روشن کنید.' : n === 'NotFoundError' ? 'میکروفونی پیدا نشد.' : say(e)) }
 
   return {
-    minutes: null, loading: false, error: '', note: '', records: [], parts: [], speakers: [], voices: [], segments: [], items: [], runs: [], terms: [], engine: null, print: null, live: null, queue: 0, stuck: '', reading: null, writing: false, follow: false, analysing: false, playing: null,
+    minutes: null, loading: false, error: '', note: '', records: [], parts: [], speakers: [], voices: [], segments: [], items: [], runs: [], terms: [], engine: null, print: null, live: null, queue: 0, stuck: '', tools: null, reading: null, writing: false, follow: false, analysing: false, playing: null,
 
     open: async (minutes, edit) => {
       if (get().minutes !== minutes) { get().quiet(); set({ minutes, records: [], parts: [], speakers: [], voices: [], segments: [], items: [], runs: [], error: '', note: '', follow: false, loading: true }) }
       await get().refresh(); set({ loading: false })
       if (!edit) return
+      // a computer has the models ready before anybody speaks; a phone fetches them only when a recording begins
+      if (!PHONE && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) warm()
       void supabase.functions.invoke('office-voice', { body: { task: 'ping' } }).then(({ data }) => set({ engine: (data as Engine | null) ?? { available: false, voice: false, engine: '', host: '' } }), () => set({ engine: { available: false, voice: false, engine: '', host: '' } }))
       void supabase.rpc('ofc_vc_terms').then(({ data }) => set({ terms: (data ?? []) as State['terms'] })); void supabase.rpc('ofc_vc_my_print').then(({ data }) => set({ print: (data as string | null) ?? null }))
       // sound of an earlier visit that did not reach the server

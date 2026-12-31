@@ -85,6 +85,7 @@ export function VoicePanel({ minutesId, people, topics, change, ensureSaved, bla
       </div>}
       {edit && live && live.ms < 60_000 && <p className="ofc-hint">بهتر است هر نفر در آغاز، نام و سمت خود را بگوید («بنده … هستم، …»)؛ دستیار از آن برای پیشنهاد نام گوینده‌ها استفاده می‌کند.</p>}
       {elsewhere && <p className="vc-note"><AlertTriangle size={14} aria-hidden /> ضبط یک صورت‌جلسهٔ دیگر در جریان است؛ اول آن را پایان دهید.</p>}
+      {v.tools !== null && <p className="vc-note" role="status"><Loader2 size={14} className="animate-spin" aria-hidden /> دریافت ابزار تشخیص گوینده‌ها: {fa(Math.round(v.tools * 100))}٪؛ فقط بار اول روی این دستگاه لازم است. می‌توانید ضبط را شروع کنید.</p>}
       {(v.queue > 0 || v.reading !== null || v.stuck) && <p className={`vc-note${v.stuck ? ' is-warn' : ''}`} role="status">{v.stuck ? <AlertTriangle size={14} aria-hidden /> : <Loader2 size={14} className="animate-spin" aria-hidden />}
         {v.stuck || (v.reading !== null ? `خواندن فایل: ${fa(Math.round(v.reading * 100))}٪؛ صفحه را باز نگه دارید.` : `${fa(v.queue)} بخش صدا در حال جداسازی گوینده‌ها و بارگذاری است؛ می‌توانید به کار خود ادامه دهید.`)}
         {v.stuck && <button type="button" className="ofc-link" onClick={v.retry}>همین حالا امتحان کن</button>}{v.reading !== null && <button type="button" className="ofc-link" onClick={v.cancelFile}>توقف</button>}</p>}
