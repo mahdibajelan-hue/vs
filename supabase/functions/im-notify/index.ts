@@ -86,12 +86,12 @@ Deno.serve(async (req) => {
   const monthStart = () => { const t = new Date(Date.now() + 3.5 * 3600_000); return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) - 3.5 * 3600_000).toISOString() }
   const smsUsed = async () => (await db.from('sms_log').select('id', { count: 'exact', head: true }).eq('ok', true).gte('at', monthStart())).count ?? 0
   /** send one SMS by the panel and log it; returns '' or the reason it did not go */
-  async function panelSms(phone: string, text: string, kind: string, ref: string | null, who: string | null): Promise<string> {
+  async function panelSms(phone: string, text: string, kind: string, ref: string | null, who: string | null, title?: string): Promise<string> {
     if (!secS?.sms_enabled) return 'sms_disabled'
     if (!smsKey) return 'sms_key_missing'
     if (await smsUsed() >= (secS.sms_monthly_cap ?? 0)) return 'sms_cap_reached'
     try {
-      const sent = await smsDispatch(secS, smsKey, phone, kind, text, {})
+      const sent = await smsDispatch(secS, smsKey, phone, kind, text, { title })
       await db.from('sms_log').insert({ user_id: who, phone, kind, ref, body: text, provider: secS.sms_provider, ok: true, provider_ref: sent.ref, via: sent.via })
       return ''
     } catch (e) {
@@ -267,7 +267,7 @@ Deno.serve(async (req) => {
       const phone = normPhone(to)
       if (phone) {
         const text = `فرین | ${r.title}${r.body ? `\n${r.body}` : ''}`.slice(0, 200)
-        error = await panelSms(phone, text, 'issue_alert', r.issue_id ?? r.risk_id, r.recipient_id)
+        error = await panelSms(phone, text, 'issue_alert', r.issue_id ?? r.risk_id, r.recipient_id, r.title)
         ok = !error
       }
       await settle(r, outcomeOf({ configured: true, hasContact: !!phone, ok, error, attempts: r.attempts, channel: ch }))

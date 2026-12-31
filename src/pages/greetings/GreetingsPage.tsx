@@ -6,14 +6,16 @@ import { JalaliDateInput } from '../../components/common/JalaliDateInput'
 import { useAuthStore } from '../../store/useAuthStore'
 import { baleGreetNow, baleGreetTest } from '../../modules/missions/repo/travelRepo'
 import { dayAt, fillText, isBirthday, jalaliOf, tehranIso, upcoming, type GreetText, type Occasion } from '../../../supabase/functions/bale-bot/greet.ts'
+import { smsGreeting, smsParts } from '../../../supabase/functions/bale-bot/greetSms.ts'
 import '../security/security.css'
 import './greetings.css'
 
-interface Settings { enabled: boolean; signature: string; sender_id: string | null; hijri_shift: number; channels: string[] }
-interface Person { user_id: string; full_name: string | null; call_name: string | null; birth_date: string | null; chat_id: number | null; excluded: boolean }
-interface LogRow { id: number; user_id: string; occasion_key: string; on_date: string; ok: boolean; error: string | null; preview: string | null; sent_at: string }
+interface Settings { enabled: boolean; signature: string; sender_id: string | null; hijri_shift: number; channels: string[]; sms_sender: string; sms_signature: string }
+interface Person { phone?: boolean; user_id: string; full_name: string | null; call_name: string | null; birth_date: string | null; chat_id: number | null; excluded: boolean }
+interface LogRow { id: number; user_id: string; occasion_key: string; on_date: string; channel: string; ok: boolean; error: string | null; preview: string | null; sent_at: string }
 interface Pin { occasion_key: string; jyear: number; on_date: string }
-type Occ = Occasion & { note: string | null; sort: number }
+type Occ = Occasion & { note: string | null; sort: number; by_sms: boolean }
+const SMS_WHY: Record<string, string> = { sms_line_missing: 'شمارهٔ خط پیامک تبریک ثبت نشده است', sms_disabled: 'ارسال پیامک در «امنیت و پیامک» خاموش است', sms_key_missing: 'کلید پنل پیامک روی سرور ثبت نشده است', sms_cap_reached: 'سقف پیامک این ماه پر شده است', no_phone: 'شمارهٔ موبایل معتبری در حساب شما ثبت نیست', no_text: 'متن فعالی برای این مناسبت نیست' }
 
 const fa = (n: number) => n.toLocaleString('fa-IR')
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
@@ -41,18 +43,20 @@ export function GreetingsPage() {
   const [q, setQ] = useState('')
 
   const load = useCallback(async () => {
-    const [a, b, c, d, e, f] = await Promise.all([
-      supabase.from('neda_greet_settings').select('enabled, signature, sender_id, hijri_shift, channels').eq('id', 1).maybeSingle(),
-      supabase.from('neda_occasions').select('key, title, kind, month, day, send_hour, enabled, sort, note').order('sort'),
+    const [a, b, c, d, e, f, g] = await Promise.all([
+      supabase.from('neda_greet_settings').select('enabled, signature, sender_id, hijri_shift, channels, sms_sender, sms_signature').eq('id', 1).maybeSingle(),
+      supabase.from('neda_occasions').select('key, title, kind, month, day, send_hour, enabled, sort, note, by_sms').order('sort'),
       supabase.from('neda_greet_texts').select('id, occasion_key, body, active, sort').order('sort'),
       supabase.rpc('neda_greet_people_list'),
       supabase.from('neda_occasion_dates').select('occasion_key, jyear, on_date'),
-      supabase.from('neda_greet_log').select('id, user_id, occasion_key, on_date, ok, error, preview, sent_at').order('sent_at', { ascending: false }).limit(60),
+      supabase.from('neda_greet_log').select('id, user_id, occasion_key, on_date, channel, ok, error, preview, sent_at').order('sent_at', { ascending: false }).limit(60),
+      supabase.rpc('neda_greet_sms_ready'),
     ])
-    const err = a.error ?? b.error ?? c.error ?? d.error ?? e.error ?? f.error
+    const err = a.error ?? b.error ?? c.error ?? d.error ?? e.error ?? f.error ?? g.error
     if (err) { setMsg({ ok: false, t: `بارگیری نشد: ${err.message}` }); return }
     setS(a.data as Settings); setOcc((b.data ?? []) as Occ[]); setTexts((c.data ?? []) as GreetText[])
-    setPeople((d.data ?? []) as Person[]); setPins((e.data ?? []) as Pin[]); setLog((f.data ?? []) as LogRow[])
+    const ready = new Set((g.data ?? []) as string[])
+    setPeople(((d.data ?? []) as Person[]).map((p) => ({ ...p, phone: ready.has(p.user_id) }))); setPins((e.data ?? []) as Pin[]); setLog((f.data ?? []) as LogRow[])
   }, [])
   useEffect(() => { void load() }, [load])
 
@@ -82,6 +86,7 @@ export function GreetingsPage() {
     return m
   }, [pins])
   const live = people.filter((p) => !p.excluded && p.user_id !== (s?.sender_id ?? me))
+  const bySms = !!s?.channels.includes('sms'), reachSms = live.filter((p) => p.phone).length
   const reach = live.filter((p) => p.chat_id).length
   const coming = useMemo(() => {
     if (!s) return []
@@ -103,6 +108,7 @@ export function GreetingsPage() {
   const withBirth = people.filter((p) => p.birth_date).length
   const myName = people.find((p) => p.user_id === me)
   const sample = (body: string) => fillText(body, { full: myName?.full_name ?? 'مهدی باجلان', call: myName?.call_name }, now, s.signature)
+  const smsText = (body: string) => smsGreeting(body, { full: myName?.full_name ?? 'مهدی باجلان', call: myName?.call_name }, now, s)
   const nameOf = (id: string) => { const p = people.find((x) => x.user_id === id); return p?.call_name || p?.full_name || '—' }
   const titleOf = (k: string) => occ.find((o) => o.key === k)?.title ?? k
 
@@ -111,9 +117,10 @@ export function GreetingsPage() {
     try { flash(true, await f()) } catch (e) { flash(false, e instanceof Error ? e.message : String(e)) } finally { setBusy(null) }
   }
   const test = (key: string, textId?: string) => run(`t-${textId ?? key}`, async () => { await baleGreetTest(key, textId); return 'نمونهٔ پیام با نام خودتان در بله برایتان فرستاده شد.' })
+  const testSms = (key: string, textId?: string) => run(`s-${textId ?? key}`, async () => { const r = await baleGreetTest(key, textId, 'sms'); if (!r.sent) throw new Error(`پیامک فرستاده نشد: ${SMS_WHY[r.error ?? ''] ?? r.error}`); return 'پنل پیامک نمونه را پذیرفت؛ به شمارهٔ موبایل حساب خودتان فرستاده می‌شود.' })
   const sendNow = (o: Occ) => {
-    if (!window.confirm(`پیام «${o.title}» همین حالا برای ${o.key === 'birthday' ? 'کسانی که امروز تولدشان است' : `${fa(reach)} نفر`} در بله فرستاده شود؟ (کسی که امروز پیامش را گرفته، دوباره نمی‌گیرد.)`)) return
-    void run(`n-${o.key}`, async () => { const r = await baleGreetNow(o.key); await load(); return `${fa(r.sent)} پیام فرستاده شد${r.failed ? `؛ ${fa(r.failed)} پیام به بله نرسید (گزارش پایین صفحه)` : ''}.` })
+    if (!window.confirm(`پیام «${o.title}» همین حالا برای ${o.key === 'birthday' ? 'کسانی که امروز تولدشان است' : `${fa(reach)} نفر`} در بله${bySms && o.by_sms ? ` و با پیامک${o.key === 'birthday' ? '' : ` برای ${fa(reachSms)} نفر`}` : ''} فرستاده شود؟ (کسی که امروز پیامش را گرفته، دوباره نمی‌گیرد.)`)) return
+    void run(`n-${o.key}`, async () => { const r = await baleGreetNow(o.key); await load(); return `${fa(r.sent)} پیام فرستاده شد${r.failed ? `؛ ${fa(r.failed)} پیام به بله نرسید (گزارش پایین صفحه)` : ''}${r.sms && (r.sms.sent || r.sms.failed || r.sms.error) ? `؛ ${fa(r.sms.sent)} پیامک پذیرفته شد${r.sms.failed ? ` و ${fa(r.sms.failed)} پیامک ناموفق بود` : ''}${r.sms.error ? ` (${SMS_WHY[r.sms.error] ?? r.sms.error})` : ''}${r.sms.more ? '؛ برای بقیهٔ پیامک‌ها دوباره همین دکمه را بزنید' : ''}` : ''}.` })
   }
   const setPin = async (key: string, iso: string) => {
     const jy = jalaliOf(dayAt(iso)).y
@@ -197,6 +204,7 @@ export function GreetingsPage() {
             <label className="sec-switch"><input type="checkbox" checked={o.enabled} onChange={(e) => void saveOcc(o.key, { enabled: e.target.checked })} /><span>«{o.title}» فرستاده شود</span></label>
             <label className="sec-field grt-inline">ساعت ارسال (تهران)
               <select value={o.send_hour} onChange={(e) => void saveOcc(o.key, { send_hour: Number(e.target.value) })}>{HOURS.map((h) => <option key={h} value={h}>{fa(h)}:۰۰</option>)}</select></label>
+            <label className="sec-switch"><input type="checkbox" checked={o.by_sms} disabled={!bySms} onChange={(e) => void saveOcc(o.key, { by_sms: e.target.checked })} /><span>با پیامک هم فرستاده شود{!bySms && <small> (اول «پیامک» را در «امضا و راه ارسال» روشن کنید)</small>}</span></label>
             {o.note && <span className="sec-hint">{o.note}</span>}
           </div>
         ))}
@@ -205,10 +213,11 @@ export function GreetingsPage() {
           {mine.map((t) => (
             <article key={t.id} className={`grt-text ${t.active ? '' : 'is-off'}`}>
               <textarea dir="rtl" rows={4} defaultValue={t.body} onBlur={(e) => { if (e.target.value.trim() && e.target.value !== t.body) void saveText(t, { body: e.target.value }) }} aria-label="متن پیام" />
-              <div className="grt-preview"><b>پیش‌نمایش با نام شما</b><p>{sample(t.body)}</p></div>
+              <div className="grt-preview"><b>پیش‌نمایش با نام شما</b><p>{sample(t.body)}</p>{bySms && <small>پیامک این متن (بدون شکلک): {fa(smsParts(smsText(t.body)))} بخش، {fa(smsText(t.body).length)} نویسه</small>}</div>
               <footer>
                 <label className="sec-switch"><input type="checkbox" checked={t.active} onChange={(e) => void saveText(t, { active: e.target.checked })} /><span>فعال</span></label>
                 <button type="button" className="grt-btn is-ghost" disabled={!!busy} onClick={() => void test(pick, t.id)}>{busy === `t-${t.id}` ? <Loader2 className="animate-spin" size={14} /> : <Send size={14} aria-hidden />} آزمایش در بله</button>
+                {bySms && <button type="button" className="grt-btn is-ghost" disabled={!!busy || !s.sms_sender} onClick={() => void testSms(pick, t.id)}>{busy === `s-${t.id}` ? <Loader2 className="animate-spin" size={14} /> : <Send size={14} aria-hidden />} آزمایش پیامک</button>}
                 <button type="button" className="grt-btn is-ghost is-bad" onClick={() => void delText(t)} aria-label="حذف متن"><Trash2 size={14} aria-hidden /></button>
               </footer>
             </article>
@@ -227,9 +236,17 @@ export function GreetingsPage() {
           <div className="sec-field">راه ارسال
             <ul className="sec-ready grt-ch">
               <li className="is-ok"><CheckCircle2 size={14} aria-hidden /><b>بله («ندا»)</b><span>روشن</span></li>
+              <li className={bySms ? 'is-ok' : ''}>{bySms ? <CheckCircle2 size={14} aria-hidden /> : <CircleDashed size={14} aria-hidden />}<b>پیامک</b><label className="sec-switch"><input type="checkbox" checked={bySms} onChange={(e) => void saveSettings({ channels: e.target.checked ? [...s.channels, 'sms'] : s.channels.filter((c) => c !== 'sms') })} /><span>{bySms ? 'روشن' : 'خاموش'}</span></label></li>
               <li><CircleDashed size={14} aria-hidden /><b>پیام‌رسان سامانه</b><span>پس از راه‌اندازی پیام‌رسان اضافه می‌شود</span></li>
             </ul></div>
         </div>
+        {bySms && <div className="sec-grid">
+          <label className="sec-field">شمارهٔ خط پیامک تبریک (خط اختصاصی خودتان)
+            <input dir="ltr" inputMode="numeric" defaultValue={s.sms_sender} placeholder="1000xxxxxxxxxxx" onBlur={(e) => { const v = e.target.value.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\D/g, ''); if (v !== s.sms_sender) void saveSettings({ sms_sender: v }) }} /></label>
+          <label className="sec-field">امضای کوتاه پیامک (خالی: همان امضای بالا)
+            <input dir="rtl" defaultValue={s.sms_signature} placeholder="مثلاً نام شما" onBlur={(e) => { if (e.target.value.trim() !== s.sms_signature) void saveSettings({ sms_signature: e.target.value.trim() }) }} /></label>
+        </div>}
+        {bySms && <p className="sec-hint">پیامک از همین خط، جدا از خط عمومی، برای کسانی می‌رود که در حسابشان موبایل ثبت است ({fa(reachSms)} نفر) و از سقف پیامک ماهانه کم می‌شود. تا خط «تبلیغاتی» است، به شماره‌های لیست سیاه نمی‌رسد؛ آن را در پنل پیامک خدماتی کنید.</p>}
         <p className="sec-hint">به خود شما (امضاکنندهٔ پیام‌ها) پیامی فرستاده نمی‌شود.</p>
       </section>
 
@@ -259,11 +276,11 @@ export function GreetingsPage() {
         <h3><History size={16} aria-hidden /> گزارش ارسال</h3>
         {log.length === 0 ? <p className="sec-hint">هنوز پیامی فرستاده نشده است.</p> : (
           <div className="sec-log"><table>
-            <thead><tr><th>زمان</th><th>مناسبت</th><th>گیرنده</th><th>نتیجه</th><th>متن</th></tr></thead>
+            <thead><tr><th>زمان</th><th>مناسبت</th><th>راه</th><th>گیرنده</th><th>نتیجه</th><th>متن</th></tr></thead>
             <tbody>{log.map((r) => (
               <tr key={r.id}><td>{formatJalaliFa(r.sent_at.slice(0, 10))} {new Date(r.sent_at).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tehran' })}</td>
-                <td>{titleOf(r.occasion_key)}</td><td>{nameOf(r.user_id)}</td>
-                <td>{r.ok ? <span className="ok">رسید</span> : <span className="bad" title={r.error ?? ''}><X size={12} aria-hidden /> نرسید</span>}</td>
+                <td>{titleOf(r.occasion_key)}</td><td>{r.channel === 'sms' ? 'پیامک' : 'بله'}</td><td>{nameOf(r.user_id)}</td>
+                <td>{r.ok ? <span className="ok">{r.channel === 'sms' ? 'پذیرفته شد' : 'رسید'}</span> : <span className="bad" title={r.error ?? ''}><X size={12} aria-hidden /> نرسید</span>}</td>
                 <td className="sec-body">{r.preview?.split('\n')[0]}</td></tr>
             ))}</tbody>
           </table></div>

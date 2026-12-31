@@ -30,6 +30,8 @@ export interface Deps {
   emailOf(id: string): Promise<string | null>
   /** takes every authenticator off an account and ends its sessions; how many there were */
   removeFactors(id: string): Promise<{ removed: number; error: { message: string } | null }>
+  /** sends the sign-in details by SMS to the number in the account; the masked number, or why it did not go */
+  sendAccess(id: string, x: { email: string; password?: string; link?: string; site: string }): Promise<{ phone: string } | { error: string }>
   updateProfile(id: string, patch: Record<string, unknown>): Promise<{ error: { message: string } | null }>
 }
 
@@ -50,7 +52,7 @@ function json(status: number, body: Record<string, unknown>): Response {
 
 const str = (v: unknown, max = 200): string => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 /** where a sign-in link lands: the app's own address, as the admin's browser sees it (http/https only) */
-const redirectOf = (v: unknown): string | undefined => { const s = str(v, 500); return /^https?:\/\/[^\s]+$/i.test(s) ? s : undefined }
+const redirectOf = (v: unknown): string | undefined => { const s = str(v, 1000); return /^https?:\/\/[^\s]+$/i.test(s) ? s : undefined }
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
@@ -136,6 +138,19 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       const link = g.data?.properties?.action_link
       if (g.error || !link) return json(500, { ok: false, error: 'ساخت لینک انجام نشد — ' + (g.error?.message ?? 'خطای ناشناخته') })
       return json(200, { ok: true, link })
+    }
+
+    case 'send_access': {
+      const userId = str(body.user_id), site = redirectOf(body.site), link = redirectOf(typeof body.link === 'string' && body.link.length <= 1000 ? body.link : ''), password = typeof body.password === 'string' ? body.password : ''
+      if (!UUID_RE.test(userId)) return json(400, { ok: false, error: 'شناسه کاربر نامعتبر است' })
+      if (!site || (!link && password.length < MIN_PASSWORD) || password.length > 100) return json(400, { ok: false, error: 'مشخصات ورود کامل نیست' })
+      const email = await deps.emailOf(userId).catch(() => null)
+      if (!email) return json(404, { ok: false, error: 'حساب کاربر پیدا نشد' })
+      // a password that stood in an SMS is for the first sign-in only
+      const flag = link ? { error: null } : await deps.updateUserById(userId, { user_metadata: { must_change_password: true } })
+      if (flag.error) return json(500, { ok: false, error: 'پیامک فرستاده نشد — ' + flag.error.message })
+      const r = await deps.sendAccess(userId, { email, site, ...(link ? { link } : { password }) })
+      return 'error' in r ? json(502, { ok: false, error: r.error }) : json(200, { ok: true, phone: r.phone })
     }
 
     case 'reset_second_step': {

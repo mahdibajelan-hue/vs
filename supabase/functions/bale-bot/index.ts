@@ -22,6 +22,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { bareCode, chatName, isBareStart, linkKeyboard, ownContact, issueMessage, missionLink, morningMessage, nightMessage, planLink, STAGE_EVENT, stageMessage, startCode, tehranNow, TICKET_GREETING, ticketFileKind, type BaleUpdate, type Station, type TicketLine, type TripRequest } from './logic.ts'
 import { runGreetings, trialGreeting } from './greetRun.ts'
+import { runSmsGreetings, trialSmsGreeting } from './greetSms.ts'
 import { botUsername } from './botName.ts'
 import { retireOldBot, sendThroughOld } from './moved.ts'
 import { HELP, inviteToken, isHelp, isOfficeCallback, menuChoice, menuMarkup, NEDA, setNedaUser, staffMarkup, TODAY } from '../office-bot/logic.ts'
@@ -78,11 +79,12 @@ Deno.serve(async (req) => {
       const notices = await plan.stageNotices().catch((e) => { console.error('bale-bot notices', e); return -1 })
       // birthdays and occasions («تبریک‌ها»): once per person and day, after the occasion's hour
       const greetings = await runGreetings(db, send, ctx, { limit: 40 }).catch((e) => { console.error('bale-bot greetings', e); return null })
+      const greetSms = await runSmsGreetings(db, env.SMS_API_KEY ?? '', { limit: 20 }).catch((e) => { console.error('bale-bot greetings sms', e); return null })
       // the old «ندا» during the move: answers with the new bot's link, and sends each linked person one notice
       const moved = oldToken ? await retireOldBot(db, oldToken, bot) : null
       // the timer calls every minute: listen for most of it, so answers (the office's conversations too) go out within seconds
       const read = await plan.listen(started + Math.min(55, Math.max(3, Number(body.listenSec) || 50)) * 1000)
-      return json({ ok: true, read, reminders, notices, greetings: greetings?.sent ?? -1, moved })
+      return json({ ok: true, read, reminders, notices, greetings: greetings?.sent ?? -1, greetSms: greetSms?.sent ?? -1, moved })
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 502) }
   }
 
@@ -131,7 +133,9 @@ Deno.serve(async (req) => {
       if (!admin) return json({ error: 'not_allowed' }, 403)
       const key = String(body.key ?? '')
       if (!/^[a-z0-9_]{2,40}$/.test(key)) return json({ error: 'bad_occasion' }, 400)
-      if (body.action === 'greet_now') return json(await runGreetings(db, send, ctx, { only: key, limit: 400 }))
+      const smsKey = env.SMS_API_KEY ?? ''
+      if (body.action === 'greet_now') return json({ ...await runGreetings(db, send, ctx, { only: key, limit: 400 }), sms: await runSmsGreetings(db, smsKey, { only: key, limit: 60 }) })
+      if (body.channel === 'sms') return json(await trialSmsGreeting(db, smsKey, { userId: me, key, textId: typeof body.textId === 'string' ? body.textId : undefined }))
       const l = await linkOf(me)
       if (!l) return json({ error: 'not_linked' }, 400)
       return json(await trialGreeting(db, send, ctx, { userId: me, chatId: l.chat_id, key, textId: typeof body.textId === 'string' ? body.textId : undefined }))

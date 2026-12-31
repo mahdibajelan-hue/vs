@@ -118,7 +118,7 @@ export function PasswordDialog({ user, onClose }: { user: UcUser; onClose: () =>
                 )}
               </div>
             </div>
-            {done.kind !== 'email' && <div className="mt-3"><AccessShare name={displayName(user)} email={user.email} password={done.password} link={done.link} mustChange={mustChange} /></div>}
+            {done.kind !== 'email' && <div className="mt-3"><AccessShare userId={user.id} phone={user.phone ?? ''} name={displayName(user)} email={user.email} password={done.password} link={done.link} mustChange={mustChange} /></div>}
             <div className="mt-5 flex justify-end">
               <button className="uc-btn uc-btn-primary" onClick={onClose}>
                 بستن

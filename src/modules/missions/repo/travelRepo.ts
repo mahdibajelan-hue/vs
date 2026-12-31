@@ -361,8 +361,8 @@ export const baleStatus = () => bale<BaleStatus>({ action: 'status', linkBase: p
 export const baleLink = () => bale<{ linked: boolean; baleName: string }>({ action: 'link' })
 export const baleTest = () => bale<{ sent: boolean }>({ action: 'test' })
 /** «تبریک‌ها» (system admin): an occasion's text to oneself in Bale, or today's occasion to everyone now */
-export const baleGreetTest = (key: string, textId?: string) => bale<{ sent: boolean; text?: string; error?: string }>({ action: 'greet_test', key, textId })
-export const baleGreetNow = (key: string) => bale<{ sent: number; failed: number; due: string[]; more?: boolean }>({ action: 'greet_now', key })
+export const baleGreetTest = (key: string, textId?: string, channel?: 'sms') => bale<{ sent: boolean; text?: string; error?: string }>({ action: 'greet_test', key, textId, channel })
+export const baleGreetNow = (key: string) => bale<{ sent: number; failed: number; due: string[]; more?: boolean; sms?: { sent: number; failed: number; more?: boolean; error?: string } }>({ action: 'greet_now', key })
 /** send one card image to people of the mission (default: the applicant); returns who got it and who has not linked Bale */
 /** one travel card to Bale; ticketId adds the scanned original of that ticket when there is one, greet sends the greeting first */
 export const baleSendPhoto = (missionId: string, image: string, caption: string, to?: string[], opts: { ticketId?: string; greet?: boolean | string[] } = {}) =>

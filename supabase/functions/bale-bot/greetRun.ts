@@ -7,17 +7,20 @@ type Db = any
 type Send = (chatId: number, text: string) => Promise<unknown>
 interface Ctx { kind: string; ref: string | null }
 interface Person { user_id: string; full_name: string | null; call_name: string | null; birth_date: string | null; chat_id: number | null; excluded: boolean }
-export interface GreetSettings { enabled: boolean; signature: string; sender_id: string | null; hijri_shift: number; channels: string[] }
+export interface GreetSettings { enabled: boolean; signature: string; sender_id: string | null; hijri_shift: number; channels: string[]; /** bale/005 */ sms_sender: string; sms_signature: string }
 
-async function load(db: Db, now: Date) {
-  const { data: s } = await db.from('neda_greet_settings').select('enabled, signature, sender_id, hijri_shift, channels').eq('id', 1).maybeSingle()
-  const { data: occ } = await db.from('neda_occasions').select('key, title, kind, month, day, send_hour, enabled').order('sort')
+export async function loadGreet(db: Db, now: Date) {
+  const { data: s } = await db.from('neda_greet_settings').select('*').eq('id', 1).maybeSingle()
+  const { data: occ } = await db.from('neda_occasions').select('*').order('sort')
   const jy = jalaliOf(now).y
   const { data: pinRows } = await db.from('neda_occasion_dates').select('occasion_key, jyear, on_date').eq('jyear', jy)
   const pins: Record<string, Record<number, string>> = {}
   for (const r of (pinRows ?? []) as { occasion_key: string; jyear: number; on_date: string }[]) (pins[r.occasion_key] ??= {})[r.jyear] = r.on_date
-  return { s: s as GreetSettings | null, occ: (occ ?? []) as Occasion[], pins, jy }
+  return { s: s as GreetSettings | null, occ: (occ ?? []) as (Occasion & { by_sms?: boolean })[], pins, jy }
 }
+/** the occasions whose hour has come today */
+export const dueNow = ({ s, occ, pins }: Awaited<ReturnType<typeof loadGreet>>, now: Date, only?: string) => occ.filter((o) => only ? o.key === only : o.enabled && tehranHour(now) >= o.send_hour)
+  .filter((o) => o.kind === 'birthday' || occasionOn(o, now, s!.hijri_shift, pins[o.key]))
 
 /**
  * Send today's greetings. only: one occasion (the admin's «همین حالا»; its hour and switch are not waited for);
@@ -25,12 +28,10 @@ async function load(db: Db, now: Date) {
  */
 export async function runGreetings(db: Db, send: Send, ctx: Ctx, opts: { now?: Date; only?: string; limit?: number } = {}) {
   const now = opts.now ?? new Date()
-  const { s, occ, pins, jy } = await load(db, now)
+  const g = await loadGreet(db, now), { s, jy } = g
   if (!s || !s.channels.includes('bale')) return { sent: 0, failed: 0, due: [] as string[] }
   if (!opts.only && !s.enabled) return { sent: 0, failed: 0, due: [] as string[] }
-  const hour = tehranHour(now), iso = tehranIso(now)
-  const due = occ.filter((o) => opts.only ? o.key === opts.only : o.enabled && hour >= o.send_hour)
-    .filter((o) => o.kind === 'birthday' || occasionOn(o, now, s.hijri_shift, pins[o.key]))
+  const iso = tehranIso(now), due = dueNow(g, now, opts.only)
   if (!due.length) return { sent: 0, failed: 0, due: [] as string[] }
 
   const { data: people, error } = await db.rpc('neda_greet_people_list')
@@ -65,7 +66,7 @@ export async function runGreetings(db: Db, send: Send, ctx: Ctx, opts: { now?: D
 /** one greeting of an occasion to one chat (the admin's trial to themself), with their own name; nothing is logged */
 export async function trialGreeting(db: Db, send: Send, ctx: Ctx, p: { userId: string; chatId: number; key: string; textId?: string }) {
   const now = new Date()
-  const { s } = await load(db, now)
+  const { s } = await loadGreet(db, now)
   const { data: texts } = await db.from('neda_greet_texts').select('id, occasion_key, body, active, sort').eq('occasion_key', p.key)
   const all = (texts ?? []) as GreetText[]
   const t = p.textId ? all.find((x) => x.id === p.textId) ?? null : pickText(all, `${p.userId}:${p.key}:${Date.now()}`)

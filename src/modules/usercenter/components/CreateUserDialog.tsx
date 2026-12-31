@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Check, Copy, KeyRound, LayoutGrid, Link2, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Check, Copy, KeyRound, LayoutGrid, Link2, MessageSquareText, ShieldCheck } from 'lucide-react'
 import { useAccessStore } from '../../masterdata/store/useAccessStore'
 import type { ModuleKeyRef } from '../../masterdata/rbacTypes'
 import { Modal } from '../../../components/common/Modal'
@@ -17,17 +17,23 @@ async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); return true } catch { return false }
 }
 
+const isMobile = (p: string) => /^(\+?98|0098|0)?9\d{9}$/.test(p.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[\s-]/g, ''))
+const smsResult = (r: { ok: boolean; error?: string; phone?: string }) => (r.ok ? { ok: true, t: `پنل پیامک، پیامک مشخصات ورود به ${r.phone} را پذیرفت. رسیدن به گوشی در «امنیت و پیامک» دیده می‌شود.` } : { ok: false, t: `پیامک فرستاده نشد: ${r.error}` })
+
 /**
  * What the admin hands to the person: the sign-in address and either the initial password or the one-time invite link,
  * as rows to copy one by one and as one ready message (for SMS, a messenger or an e-mail of the admin's own).
  */
-export function AccessShare({ name, email, password, link, mustChange }: { name: string; email: string; password?: string; link?: string; mustChange: boolean }) {
+export function AccessShare({ userId, phone, name, email, password, link, mustChange, sent: before }: { userId: string; phone: string; sent?: { ok: boolean; t: string }; name: string; email: string; password?: string; link?: string; mustChange: boolean }) {
   const [copied, setCopied] = useState<string | null>(null)
   const notify = useToast()
   const mark = async (key: string, text: string) => {
     if (await copy(text)) { setCopied(key); setTimeout(() => setCopied((k) => (k === key ? null : k)), 1500) } else notify('مرورگر اجازهٔ کپی نداد؛ متن را انتخاب و کپی کنید', 'bad')
   }
   const url = appUrl()
+  const sendAccess = useUserCenterStore((s) => s.sendAccess)
+  const [sent, setSent] = useState<{ ok: boolean; t: string } | null>(before ?? null), [sending, setSending] = useState(false)
+  const sms = async () => { setSending(true); const r = await sendAccess(userId, { password, link }); setSending(false); setSent(smsResult(r)) }
   const message = link
     ? `${name} عزیز، حساب کاربری شما در سامانهٔ مدیریت پروژه ساخته شد.\nبرای فعال‌سازی و تعیین رمز عبور، این لینک یک‌بارمصرف را باز کنید:\n${link}\nپس از آن با ایمیل ${email} از نشانی ${url} وارد شوید.`
     : `${name} عزیز، حساب کاربری شما در سامانهٔ مدیریت پروژه ساخته شد.\nنشانی ورود: ${url}\nنام کاربری: ${email}\nرمز عبور اولیه: ${password}${mustChange ? '\nدر اولین ورود، رمز عبور تازه‌ای برای خود انتخاب می‌کنید.' : ''}`
@@ -47,6 +53,8 @@ export function AccessShare({ name, email, password, link, mustChange }: { name:
       <button type="button" className="uc-btn mt-3 w-full justify-center" onClick={() => mark('msg', message)}>
         {copied === 'msg' ? <Check size={15} style={{ color: 'var(--uc-ok)' }} /> : <Copy size={15} />} کپی پیام آماده برای ارسال به کاربر
       </button>
+      {isMobile(phone) && <button type="button" className="uc-btn mt-2 w-full justify-center" disabled={sending} onClick={() => void sms()}><MessageSquareText size={15} /> {sending ? 'در حال ارسال…' : sent?.ok ? 'ارسال دوبارهٔ پیامک' : `ارسال مشخصات با پیامک به ${phone}`}</button>}
+      {sent && <p className="uc-hint" role="status" style={{ color: sent.ok ? 'var(--uc-ok)' : 'var(--uc-bad)' }}>{sent.t}</p>}
       <p className="uc-hint">
         {link ? 'لینک یک‌بارمصرف است و پس از مدتی منقضی می‌شود؛ اگر منقضی شد، از پروفایل کاربر «رمز عبور ← لینک ورود» را بزنید تا لینک تازه ساخته شود.' : 'این رمز دوباره نمایش داده نمی‌شود؛ آن را از راهی امن (پیامک یا پیام‌رسان) به کاربر بدهید.'}
       </p>
@@ -69,9 +77,11 @@ export function CreateUserDialog({ onClose, onCreated, initial }: { onClose: () 
   const [mode, setMode] = useState<'password' | 'link'>('password')
   const [password, setPassword] = useState(() => generatePassword(12))
   const [mustChange, setMustChange] = useState(true)
+  const [bySms, setBySms] = useState(true), smsOn = bySms && isMobile(f.phone)
+  const sendAccess = useUserCenterStore((s) => s.sendAccess)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<{ id: string; password?: string; link?: string } | null>(null)
+  const [done, setDone] = useState<{ id: string; password?: string; link?: string; sms?: { ok: boolean; t: string } } | null>(null)
 
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }))
   const email = f.email.trim().toLowerCase()
@@ -87,15 +97,17 @@ export function CreateUserDialog({ onClose, onCreated, initial }: { onClose: () 
     setTouched(true)
     if (invalid) return
     setBusy(true)
-    const res = await createUser({ ...f, email, mode, must_change: mustChange, password: mode === 'password' ? password : undefined })
-    setBusy(false)
-    if (!res.ok) { notify(res.error ?? 'ساخت حساب انجام نشد', 'bad'); return }
+    const res = await createUser({ ...f, email, mode, must_change: mustChange || smsOn, password: mode === 'password' ? password : undefined })
+    if (!res.ok) { setBusy(false); notify(res.error ?? 'ساخت حساب انجام نشد', 'bad'); return }
     if (res.id && !f.is_admin) for (const k of mods) await useAccessStore.getState().setUserModuleAccess(res.id, k, true)
     // the database closed every module for the new account; read that back so its profile shows the real state
     await useAccessStore.getState().fetchAll()
-    if (mode === 'link' && !res.link) { notify('حساب ساخته شد ولی لینک دعوت برنگشت؛ از پروفایل کاربر لینک ورود بسازید', 'bad'); onCreated(res.id ?? ''); return }
-    notify('حساب ساخته شد')
-    setDone({ id: res.id ?? '', password: mode === 'password' ? password : undefined, link: res.link })
+    if (mode === 'link' && !res.link) { setBusy(false); notify('حساب ساخته شد ولی لینک دعوت برنگشت؛ از پروفایل کاربر لینک ورود بسازید', 'bad'); onCreated(res.id ?? ''); return }
+    const pass = mode === 'password' ? password : undefined
+    const sms = smsOn && res.id ? smsResult(await sendAccess(res.id, { password: pass, link: res.link })) : undefined
+    setBusy(false)
+    notify(sms && !sms.ok ? 'حساب ساخته شد ولی پیامک فرستاده نشد' : 'حساب ساخته شد', sms && !sms.ok ? 'bad' : undefined)
+    setDone({ id: res.id ?? '', password: pass, link: res.link, sms })
   }
 
   return (
@@ -107,7 +119,7 @@ export function CreateUserDialog({ onClose, onCreated, initial }: { onClose: () 
               <Check size={18} style={{ color: 'var(--uc-ok)', marginTop: 3 }} />
               <p className="text-[13px] leading-7">حساب <b>{f.full_name.trim()}</b>{!f.is_admin ? ` با ${mods.size ? `${mods.size.toLocaleString('fa-IR')} ماژول باز` : 'همهٔ ماژول‌ها بسته'}` : ''} فعال است{done.link ? ' و پس از باز کردن لینک دعوت قابل استفاده می‌شود' : mustChange ? '؛ کاربر در اولین ورود رمز تازه‌ای انتخاب می‌کند' : ''}.</p>
             </div>
-            <AccessShare name={f.full_name.trim()} email={email} password={done.password} link={done.link} mustChange={mustChange} />
+            <AccessShare userId={done.id} phone={f.phone} sent={done.sms} name={f.full_name.trim()} email={email} password={done.password} link={done.link} mustChange={mustChange || smsOn} />
             <div className="mt-5 flex justify-end">
               <button className="uc-btn uc-btn-primary" onClick={() => onCreated(done.id)}>ادامه: سطح دسترسی و پروژه‌ها <ArrowLeft size={15} /></button>
             </div>
@@ -155,13 +167,19 @@ export function CreateUserDialog({ onClose, onCreated, initial }: { onClose: () 
                   {touched && errors.password && <p className="uc-field-err">{errors.password}</p>}
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <span className="text-[12.5px]" style={{ color: 'var(--uc-ink-2)' }}>کاربر در اولین ورود رمز تازه‌ای انتخاب کند</span>
-                    <Switch checked={mustChange} onChange={setMustChange} label="تغییر رمز در اولین ورود" />
+                    <Switch checked={mustChange || smsOn} onChange={setMustChange} label="تغییر رمز در اولین ورود" />
                   </div>
                   <p className="uc-hint">حساب بلافاصله آماده است. پس از ساخت، نام کاربری و رمز را کپی و برای کاربر بفرستید.</p>
                 </div>
               ) : (
                 <p className="uc-hint">یک لینک یک‌بارمصرف ساخته می‌شود که خودتان (با پیامک، پیام‌رسان یا ایمیل) برای کاربر می‌فرستید؛ کاربر با باز کردن آن وارد می‌شود و رمز عبورش را خودش تعیین می‌کند. شما هیچ رمزی را نمی‌بینید.</p>
               )}
+            </div>
+
+            <div className="uc-card-flat mt-3 flex items-center justify-between gap-3 p-3.5">
+              <div><p className="inline-flex items-center gap-1.5 text-[12.5px] font-bold"><MessageSquareText size={14} /> ارسال مشخصات ورود با پیامک</p>
+                <p className="uc-hint">{!isMobile(f.phone) ? 'برای ارسال، شمارهٔ موبایل کاربر را وارد کنید.' : `نشانی سامانه، نام کاربری و ${mode === 'link' ? 'لینک ورود' : 'رمز اولیه'} پس از ساخت حساب به ${f.phone} فرستاده می‌شود${mode === 'password' ? ' و تعیین رمز تازه در اولین ورود الزامی است' : ''}.`}</p></div>
+              <Switch checked={smsOn} onChange={setBySms} label="ارسال مشخصات ورود با پیامک" />
             </div>
 
             {!f.is_admin && (

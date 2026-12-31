@@ -17,6 +17,7 @@ function deps(over = {}) {
     updateProfile: async (id, p) => (calls.push(['profile', id, p]), { error: null }),
     removeFactors: async (id) => (calls.push(['factors', id]), { removed: 1, error: null }),
     generateLink: async (a) => (calls.push(['link', a]), { data: { user: { id: 'lnk-id' }, properties: { action_link: 'https://auth/verify?token=t&type=' + a.type } }, error: null }),
+    sendAccess: async (id, x) => (calls.push(['sms', id, x]), { phone: '0912***000' }),
     emailOf: async (id) => (id === OTHER ? 'o@x.co' : null),
     ...over,
   }
@@ -83,6 +84,15 @@ assert.deepEqual(r.d.calls[0], ['update', OTHER, { user_metadata: { must_change_
 assert.equal((await run(req({ action: 'access_link', user_id: ADMIN }))).status, 404)
 assert.equal((await run(req({ action: 'access_link', user_id: OTHER }, 'user-jwt'))).status, 403)
 assert.equal((await run(req({ action: 'set_password', user_id: 'not-a-uuid', password: 'longenough' }))).status, 400)
+
+// send_access: the server takes the name from the account, and a password that went by SMS must be changed
+const SITE = 'https://app.example/'
+r = await run(req({ action: 'send_access', user_id: OTHER, password: 'abcdefgh1', site: SITE }))
+assert.deepEqual([r.status, r.body.phone, r.d.calls], [200, '0912***000', [['update', OTHER, { user_metadata: { must_change_password: true } }], ['sms', OTHER, { email: 'o@x.co', site: SITE, password: 'abcdefgh1' }]]])
+r = await run(req({ action: 'send_access', user_id: OTHER, link: 'https://auth/verify?token=t', site: SITE })); assert.deepEqual(r.d.calls, [['sms', OTHER, { email: 'o@x.co', site: SITE, link: 'https://auth/verify?token=t' }]])
+assert.equal((await run(req({ action: 'send_access', user_id: OTHER, site: SITE }))).status, 400)
+assert.equal((await run(req({ action: 'send_access', user_id: OTHER, password: 'abcdefgh1', site: SITE }, 'user-jwt'))).status, 403)
+r = await run(req({ action: 'send_access', user_id: OTHER, password: 'abcdefgh1', site: SITE }), deps({ sendAccess: async () => ({ error: 'خاموش' }) })); assert.deepEqual([r.status, r.body.error], [502, 'خاموش'])
 
 // set_ban
 r = await run(req({ action: 'set_ban', user_id: OTHER, banned: true }))

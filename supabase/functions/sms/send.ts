@@ -50,14 +50,17 @@ export async function sendSmsirTemplate(key: string, phone: string, templateId: 
   return { ref: b?.data?.messageId != null ? String(b.data.messageId) : null, via: 'template' }
 }
 
-/** the template's parameter values for each kind (names the admin uses in the SMS.ir template) */
-export function templateParams(kind: string, p: { code?: string; no?: string; token?: string; title?: string; starts_at?: string; location?: string | null }): Record<string, string> {
+/** the template's parameter values for each kind (the texts: src/pages/security/smsTemplates.ts). SMS.ir refuses a value longer than 25 characters (code 114). */
+export function templateParams(kind: string, p: { code?: string; no?: string; token?: string; title?: string; starts_at?: string; location?: string | null; email?: string; password?: string }): Record<string, string> {
   if (kind === 'otp' || kind === 'test') return { CODE: p.code ?? '123456' }
   // a letter for somebody outside: the address of the site stands in the template itself, «…/?letter=#TOKEN#»
-  if (kind === 'letter') return { NUMBER: p.no ?? '', TOKEN: p.token ?? '' }
+  if (kind === 'letter') return { NUMBER: short(p.no || '—', 25), TOKEN: p.token ?? '' }
+  // the sign-in details of an account: the name is sent in two parts, because an e-mail is often longer than one value may be
+  if (kind === 'account') { const [u, h] = (p.email ?? '').split('@'); return { USER: u, HOST: h ?? '', PASS: p.password ?? '' } }
+  if (kind === 'issue_alert') return { TITLE: short(p.title || 'یک مورد تازه', 25) }
   const at = p.starts_at ?? new Date().toISOString()
-  const base = { TITLE: short(p.title ?? 'جلسه', 30), TIME: fmt(at, { hour: '2-digit', minute: '2-digit', hour12: false }) }
-  return kind === 'meeting_reminder' ? { ...base, PLACE: short(p.location || 'دفتر مجری طرح', 24) } : { ...base, DATE: fmt(at, { weekday: 'long', day: 'numeric', month: 'long' }) }
+  const base = { TITLE: short(p.title || 'جلسه', 25), TIME: fmt(at, { hour: '2-digit', minute: '2-digit', hour12: false }) }
+  return kind === 'meeting_reminder' ? { ...base, PLACE: short(p.location || 'طبق دعوت‌نامه', 25) } : { ...base, DATE: fmt(at, { weekday: 'long', day: 'numeric', month: 'long' }) }
 }
 
 /** send by the template for this kind when one is set (SMS.ir), otherwise as plain text */
@@ -71,7 +74,11 @@ export const hideKey = (m: string, key: string) => (key ? m.replaceAll(key, '***
 async function dispatchRaw(s: any, key: string, phone: string, kind: string, text: string, p: Parameters<typeof templateParams>[1]): Promise<SendResult> {
   const tplKind = kind === 'test' ? 'otp' : kind
   const tpl = Number(s.sms_templates?.[tplKind] ?? 0)
-  if (s.sms_provider === 'smsir' && tpl > 0) return await sendSmsirTemplate(key, phone, tpl, templateParams(kind, p))
+  if (s.sms_provider === 'smsir' && tpl > 0) {
+    const params = templateParams(kind, p)
+    // a password or an address is never shortened: what does not fit a template goes as plain text
+    if (Object.values(params).every((v) => v.length > 0 && v.length <= 25)) return await sendSmsirTemplate(key, phone, tpl, params)
+  }
   return await sendSms(s.sms_provider, key, s.sms_sender ?? '', phone, text)
 }
 
@@ -84,7 +91,7 @@ export async function smsirDelivery(key: string, messageId: string): Promise<num
 }
 
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', ...o }).format(new Date(iso))
-const short = (t: string, n = 32) => (t.length > n ? `${t.slice(0, n - 1)}…` : t)
+const short = (s: string, n = 32) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t }
 
 /** the text of an office notice: short on purpose (a Persian SMS part is 70 characters); details are in Bale */
 export function meetingText(kind: string, p: { title?: string; starts_at: string; location?: string | null; personal?: boolean; host?: string | null }): string {

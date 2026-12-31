@@ -240,3 +240,4 @@ supabase/usermgmt/026_land_contractor_level.sql
 supabase/office/021_voice_again.sql
 supabase/office/022_resolution_kinds.sql
 supabase/office/023_voice_approver.sql
+supabase/bale/005_greetings_sms.sql

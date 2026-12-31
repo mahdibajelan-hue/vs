@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, KeyRound, Loader2, MessageSquareText, PenLine, Send, ShieldCheck, TriangleAlert, UserCheck } from 'lucide-react'
+import { CheckCircle2, Copy, KeyRound, Loader2, MessageSquareText, PenLine, Send, ShieldCheck, TriangleAlert, UserCheck } from 'lucide-react'
 import { AccountChannels } from './AccountChannels'
+import { smsTemplates, type TemplateKind } from './smsTemplates'
+import { siteUrl } from '../../lib/esign'
 import { supabase } from '../../lib/supabaseClient'
 import { explain } from '../../lib/twoStep'
 import '../../components/Auth/twostep/twostep.css'
@@ -14,19 +16,13 @@ interface Settings {
   otp_bale?: boolean; otp_email?: boolean; require_identity?: boolean; require_contact?: boolean
   /** security/009: the password reset asks for the national id and birth date too */
   reset_identity?: boolean
-  sms_templates?: { otp?: number; meeting_confirmed?: number; meeting_reminder?: number; letter?: number }
+  sms_templates?: Partial<Record<TemplateKind, number>>
 }
 interface LogRow { id: number; at: string; phone: string; kind: string; body: string; provider: string; ok: boolean; error: string | null; via: string | null; provider_ref: string | null; delivery: number | null }
 /** SMS.ir delivery states (گزارش تحویل) */
 const DELIVERY: Record<number, [string, 'ok' | 'bad' | 'wait']> = { 1: ['رسیده به گوشی', 'ok'], 2: ['نرسیده به گوشی', 'bad'], 3: ['در پردازش مخابرات', 'wait'], 4: ['نرسیده به مخابرات', 'bad'], 5: ['رسیده به اپراتور', 'wait'], 6: ['ناموفق', 'bad'], 7: ['لیست سیاه (دریافت پیامک تبلیغاتی بسته است)', 'bad'] }
-const TEMPLATES: [keyof NonNullable<Settings['sms_templates']>, string, string][] = [
-  ['otp', 'کد یک‌بارمصرف (و پیامک آزمایشی)', '#CODE#'],
-  ['meeting_confirmed', 'هماهنگی جلسه', '#TITLE#، #DATE#، #TIME#'],
-  ['meeting_reminder', 'یادآوری جلسه', '#TITLE#، #TIME#، #PLACE#'],
-  ['letter', 'لینک نامه برای گیرندهٔ بیرونی (در متن قالب: نشانی سایت و سپس ‎/?letter=#TOKEN#)', '#NUMBER#، #TOKEN#'],
-]
 const PROVIDERS: [Settings['sms_provider'], string][] = [['kavenegar', 'کاوه‌نگار'], ['smsir', 'SMS.ir (اس‌ام‌اس دات آی‌آر)'], ['melipayamak', 'ملی‌پیامک'], ['ghasedak', 'قاصدک']]
-const KIND_FA: Record<string, string> = { otp: 'کد یک‌بارمصرف', test: 'آزمایشی', issue_alert: 'هشدار موانع و اقدامات', meeting_confirmed: 'هماهنگی جلسه', meeting_reminder: 'یادآوری جلسه', letter: 'لینک نامه' }
+const KIND_FA: Record<string, string> = { otp: 'کد یک‌بارمصرف', test: 'آزمایشی', issue_alert: 'هشدار موانع و اقدامات', account: 'مشخصات ورود', greeting: 'تبریک', meeting_confirmed: 'هماهنگی جلسه', meeting_reminder: 'یادآوری جلسه', letter: 'لینک نامه' }
 const fa = (n: number) => n.toLocaleString('fa-IR')
 
 /**
@@ -45,6 +41,8 @@ export function SecurityAdminPage() {
   const [testPhone, setTestPhone] = useState('')
   const [testing, setTesting] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [copied, setCopied] = useState<TemplateKind | null>(null)
+  const copy = async (k: TemplateKind, text: string) => { try { await navigator.clipboard.writeText(text); setCopied(k) } catch { setMsg({ ok: false, t: 'مرورگر اجازهٔ کپی نداد؛ متن را انتخاب و دستی کپی کنید.' }) } }
 
   const load = async () => {
     const { data } = await supabase.from('sec_settings').select('*').eq('id', 1).maybeSingle()
@@ -172,11 +170,13 @@ export function SecurityAdminPage() {
         {s.sms_provider === 'smsir' && (
           <div className={`sec-tpl ${s.sms_enabled ? '' : 'is-off'}`}>
             <b>ارسال سریع با قالب (پیشنهادی برای SMS.ir)</b>
-            <p className="sec-hint">پیامکی که از خط عمومی ۳۰۰۰/۵۰۰۰ به‌صورت متن آزاد فرستاده شود، به شماره‌هایی که دریافت پیامک تبلیغاتی را بسته‌اند نمی‌رسد. در پنل SMS.ir بخش «ارسال سریع»، برای هر کاربرد یک قالب با متغیرهای زیر بسازید و پس از تأیید، شناسهٔ قالب را اینجا وارد کنید. اگر خالی بماند، همان متن آزاد فرستاده می‌شود.</p>
+            <p className="sec-hint">پیامکی که از خط عمومی ۳۰۰۰/۵۰۰۰ به‌صورت متن آزاد فرستاده شود، به شماره‌هایی که دریافت پیامک تبلیغاتی را بسته‌اند نمی‌رسد. ساده‌ترین راه «خدماتی سازی» خط در پنل SMS.ir (شماره‌های من) است. راه دیگر: در بخش «ارسال سریع»، برای هر کاربرد متن زیر را عیناً (با همان نام‌های میان دو #) ثبت کنید و پس از تأیید، شناسهٔ قالب را اینجا وارد و تنظیمات را ذخیره کنید. اگر خالی بماند، همان متن آزاد فرستاده می‌شود.</p>
             <div className="sec-grid">
-              {TEMPLATES.map(([k, l, vars]) => (
-                <label key={k} className="sec-field">{l} <small dir="ltr">{vars}</small>
-                  <input dir="ltr" inputMode="numeric" placeholder="شناسهٔ قالب" value={s.sms_templates?.[k] ?? ''} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); set('sms_templates', { ...(s.sms_templates ?? {}), [k]: n || undefined }) }} /></label>
+              {smsTemplates(siteUrl()).map(({ kind: k, label, text }) => (
+                <div key={k} className="sec-field"><span className="sec-tplhead">{label}
+                  <button type="button" className="ts-btn is-ghost" onClick={() => void copy(k, text)}><Copy size={13} aria-hidden /> {copied === k ? 'کپی شد' : 'کپی متن'}</button></span>
+                  <pre>{text}</pre>
+                  <input dir="ltr" inputMode="numeric" placeholder="شناسهٔ قالب" aria-label={`شناسهٔ قالب ${label}`} value={s.sms_templates?.[k] ?? ''} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); set('sms_templates', { ...(s.sms_templates ?? {}), [k]: n || undefined }) }} /></div>
               ))}
             </div>
           </div>

@@ -44,3 +44,7 @@
 .sec-ready li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; color: var(--text-muted); }
 .sec-ready li b { color: var(--text-primary); font-weight: 700; }
 .sec-ready li.is-ok { color: #16a34a; }
+
+.sec-tpl .sec-grid { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+.sec-tpl .sec-field { grid-template-rows: auto 1fr auto; } .sec-tplhead { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.sec-tpl pre { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgb(127 127 127 / .1); color: var(--text-primary); font: inherit; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; }

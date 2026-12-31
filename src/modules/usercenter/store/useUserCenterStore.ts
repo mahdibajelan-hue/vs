@@ -139,6 +139,8 @@ interface UcState {
   /** a one-time sign-in link (no e-mail): the person opens it and chooses a new password */
   accessLink: (userId: string) => Promise<Result & { link?: string }>
   sendResetEmail: (email: string) => Promise<Result>
+  /** the sign-in details by SMS to the number in the account */
+  sendAccess: (userId: string, x: { password?: string; link?: string }) => Promise<Result & { phone?: string }>
   /** takes the authenticator off an account (a lost or changed phone) */
   resetSecondStep: (userId: string) => Promise<{ ok: boolean; error?: string; removed?: number }>
   createUser: (args: { email: string; full_name: string; password?: string; mode?: 'password' | 'link' | 'email'; must_change?: boolean; position_title?: string; phone?: string; organization?: string; user_type?: UserType; is_admin?: boolean }) => Promise<Result & { id?: string; link?: string }>
@@ -314,6 +316,11 @@ export const useUserCenterStore = create<UcState>()((set, get) => {
       if (!res.ok) return { ok: false, error: res.error }
       await get().loadAudit(userId)
       return { ok: true, link: res.data?.link as string | undefined }
+    },
+
+    sendAccess: async (userId, x) => {
+      const res = await edgeCall({ action: 'send_access', user_id: userId, site: appUrl(), ...x })
+      return res.ok ? { ok: true, phone: String(res.data?.phone ?? '') } : { ok: false, error: res.error }
     },
 
     sendResetEmail: async (email) => {
