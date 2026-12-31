@@ -131,6 +131,8 @@ export function LoginCard() {
               {status === 'submitting' ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={15} />}
               {status === 'submitting' ? 'در حال بررسی...' : 'ورود'}
             </button>
+            {/* for visitors without an account (an SMS panel's reviewer, a new colleague): what this site is, without signing in */}
+            <a href={`${import.meta.env.BASE_URL}about.html`} className="fp-link !mx-auto block w-fit text-center">سامانهٔ فرین چیست؟</a>
           </div>
         </>
       )}

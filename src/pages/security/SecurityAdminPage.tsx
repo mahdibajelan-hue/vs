@@ -171,6 +171,7 @@ export function SecurityAdminPage() {
           <div className={`sec-tpl ${s.sms_enabled ? '' : 'is-off'}`}>
             <b>ارسال سریع با قالب (پیشنهادی برای SMS.ir)</b>
             <p className="sec-hint">پیامکی که از خط عمومی ۳۰۰۰/۵۰۰۰ به‌صورت متن آزاد فرستاده شود، به شماره‌هایی که دریافت پیامک تبلیغاتی را بسته‌اند نمی‌رسد. ساده‌ترین راه «خدماتی سازی» خط در پنل SMS.ir (شماره‌های من) است. راه دیگر: در بخش «ارسال سریع»، برای هر کاربرد متن زیر را عیناً (با همان نام‌های میان دو #) ثبت کنید و پس از تأیید، شناسهٔ قالب را اینجا وارد و تنظیمات را ذخیره کنید. اگر خالی بماند، همان متن آزاد فرستاده می‌شود.</p>
+            <p className="sec-hint">در خانهٔ «لینک وب‌سایت» قالب، این نشانی را بنویسید؛ بدون ورود باز می‌شود و کارشناس پنل کاربرد سامانه و پیامک‌ها را در آن می‌بیند: <code dir="ltr">{siteUrl()}about.html</code></p>
             <div className="sec-grid">
               {smsTemplates(siteUrl()).map(({ kind: k, label, text }) => (
                 <div key={k} className="sec-field"><span className="sec-tplhead">{label}
