@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;var e=(e,t=0)=>e.toLocaleString(`fa-IR`,{maximumFractionDigits:t}),t=[`صفر`,`یک`,`دو`,`سه`,`چهار`,`پنج`,`شش`,`هفت`,`هشت`,`نه`,`ده`],n=n=>t[n]??e(n),r=e=>e.toLocaleString(`fa-IR`);export{n,r,e as t};

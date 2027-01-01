@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;import{s as e,u as t}from"./supabaseClient-DFjydeiP.js";function n(n){return{from:(r=>{let i=e.from(r),a=i.select.bind(i);return i.select=(...e)=>a(...e).setHeader(t,n),i})}}export{n as t};

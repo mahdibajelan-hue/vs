@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /*?
+Allow: /site/
+
+Sitemap: https://farin-pmis.ir/sitemap.xml

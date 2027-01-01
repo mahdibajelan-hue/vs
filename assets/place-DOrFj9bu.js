@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;function e(e){let t=new URL(window.location.href);e?t.searchParams.set(`qd`,e):t.searchParams.delete(`qd`),window.history.replaceState(window.history.state,``,t)}var t=()=>new URLSearchParams(window.location.search).get(`qd`),n=null,r=e=>{n=e},i=()=>{let e=n;return n=null,e};export{i,t as n,e as r,r as t};

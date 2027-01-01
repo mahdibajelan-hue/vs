@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;var e=new URL(`vazirmatn-arabic-wght-normal-Cafbb7Zc.woff2`,import.meta.url).href,t=new URL(`vazirmatn-latin-wght-normal-BFexNX-K.woff2`,import.meta.url).href;export{e as n,t};
