@@ -29,7 +29,7 @@ esac
 
 if ! docker ps --format '{{.Names}}' | grep -qx "$NAME"; then
   free=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); echo "free memory: $free MB"
-  [ "$free" -ge 900 ] || { echo "Less than 900 MB is free. Nothing was changed."; exit 1; }
+  [ "$free" -ge 1200 ] || { echo "Less than 1200 MB is free. Nothing was changed."; exit 1; }
 fi
 net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$FN" | awk '{print $1}'); [ -n "$net" ] || { echo "The container $FN was not found."; exit 1; }
 
@@ -51,7 +51,7 @@ chmod -R a+rX "$DIR"
 echo "building the container"
 docker build -q -t "$NAME" ${PIP_INDEX_URL:+--build-arg PIP_INDEX_URL="$PIP_INDEX_URL"} "$HERE/voice-out" >/dev/null
 docker rm -f "$NAME" >/dev/null 2>&1 || true
-docker run -d --name "$NAME" --restart unless-stopped --network "$net" --memory 700m --cpus 2 --pids-limit 64 --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges \
+docker run -d --name "$NAME" --restart unless-stopped --network "$net" --memory 1g --cpus 2 --pids-limit 64 --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges \
   --log-opt max-size=1m --log-opt max-file=2 -v "$DIR/voices:/voices:ro" "$NAME" >/dev/null
 for _ in $(seq 20); do sleep 1; ask <<<'import urllib.request as u; u.urlopen("http://127.0.0.1:8080/health", timeout=2)' 2>/dev/null && break; done
 status || { echo "The voice did not start:"; docker logs --tail 20 "$NAME"; exit 1; }
