@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { supabase } from '../../lib/supabaseClient'
+import { listenTo, stopListening } from './avid/voiceMeter'
 
 /** how the voice sounds on this device; 1 is the voice as it is */
 export interface VoiceSet { voice: string; speed: number; pitch: number; tone: number; rhythm: number; pause: number; volume: number }
@@ -23,7 +24,7 @@ export const useSound = create<{ set: VoiceSet; mode: Mode; change: (v: Partial<
 
 /** Reads aloud with Farin's own voice from the server; when it is not there, with a Persian voice of the device, when it has one. */
 export function useSpeech(open: boolean) {
-  const [voices, setVoices] = useState<string[] | null>(null), [own, setOwn] = useState<SpeechSynthesisVoice | null>(null), [on, setOn] = useState<string | null>(null), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false)
+  const [voices, setVoices] = useState<string[] | null>(null), [own, setOwn] = useState<SpeechSynthesisVoice | null>(null), [on, setOn] = useState<string | null>(null), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [reading, setReading] = useState<string | null>(null)
   const ctx = useRef<AudioContext | null>(null), src = useRef<AudioBufferSourceNode | null>(null), turn = useRef(0)
   useEffect(() => {
     if (!open || voices) return
@@ -35,8 +36,8 @@ export function useSpeech(open: boolean) {
     const look = () => setOwn(s.getVoices().find((v) => /^fa/i.test(v.lang)) ?? null)
     look(); s.addEventListener?.('voiceschanged', look); return () => s.removeEventListener?.('voiceschanged', look)
   }, [])
-  const stop = useCallback(() => { turn.current++; try { src.current?.stop() } catch { /* already ended */ } src.current = null; window.speechSynthesis?.cancel(); setOn(null); setBusy(false) }, [])
-  useEffect(() => () => { turn.current++; try { src.current?.stop() } catch { /* already ended */ } window.speechSynthesis?.cancel(); void ctx.current?.close().catch(() => undefined) }, [])
+  const stop = useCallback(() => { turn.current++; try { src.current?.stop() } catch { /* already ended */ } if (src.current) stopListening(); src.current = null; window.speechSynthesis?.cancel(); setOn(null); setBusy(false); setReading(null) }, [])
+  useEffect(() => () => { turn.current++; try { src.current?.stop() } catch { /* already ended */ } if (src.current) stopListening(); window.speechSynthesis?.cancel(); void ctx.current?.close().catch(() => undefined) }, [])
   /** phones allow sound only after a touch: every press that may lead to a spoken answer calls this */
   const ready = useCallback(() => { try { ctx.current ??= new AudioContext(); if (ctx.current.state !== 'running') void ctx.current.resume() } catch { /* no sound on this device */ } }, [])
   const farin = !!voices?.length
@@ -51,14 +52,14 @@ export function useSpeech(open: boolean) {
         if (turn.current !== mine) return
         if (error || !(data instanceof Blob)) throw new Error('voice')
         ctx.current ??= new AudioContext(); const c = ctx.current, sound = await c.decodeAudioData(await data.arrayBuffer()); if (turn.current !== mine) return
-        const s = c.createBufferSource(), g = c.createGain(); g.gain.value = set.volume; s.buffer = sound; s.connect(g).connect(c.destination); s.onended = () => { if (turn.current === mine) { src.current = null; setOn(null) } }
+        const s = c.createBufferSource(), g = c.createGain(); g.gain.value = set.volume; s.buffer = sound; s.connect(g).connect(c.destination); listenTo(c, s); s.onended = () => { if (turn.current === mine) { src.current = null; stopListening(); setOn(null) } }
         src.current = s; setBusy(false); s.start(); return
       } catch { if (turn.current !== mine) return; setBusy(false) }
     }
     const v = own, s = window.speechSynthesis
     if (!v || !s) { setOn(null); setFailed(true); return }
-    const u = new SpeechSynthesisUtterance(spoken(text)); u.lang = 'fa-IR'; u.voice = v; u.rate = set.speed; u.pitch = set.pitch; u.volume = Math.min(1, set.volume); u.onend = u.onerror = () => { if (turn.current === mine) setOn(null) }; s.speak(u)
+    const u = new SpeechSynthesisUtterance(spoken(text)); u.lang = 'fa-IR'; u.voice = v; u.rate = set.speed; u.pitch = set.pitch; u.volume = Math.min(1, set.volume); u.onstart = () => { if (turn.current === mine) setReading(u.text) }; u.onend = u.onerror = () => { if (turn.current === mine) { setOn(null); setReading(null) } }; s.speak(u)
   }, [farin, own, stop])
-  return { can: farin || !!own, farin, voices: voices ?? [], on, busy, failed, say, stop, ready }
+  return { can: farin || !!own, farin, voices: voices ?? [], on, busy, failed, /** the text the device's own voice is reading; its sound cannot be measured */ reading, say, stop, ready }
 }
 export type Speech = ReturnType<typeof useSpeech>

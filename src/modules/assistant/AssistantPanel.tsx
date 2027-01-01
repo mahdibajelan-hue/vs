@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, History, Loader2, Mic, NotebookPen, RefreshCw, SlidersHorizontal, Sparkles, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, History, Loader2, Mic, NotebookPen, RefreshCw, SlidersHorizontal, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { formatJalaliFa } from '../../lib/jalali'
 import { tehranDateTime } from '../../lib/today'
@@ -7,13 +7,14 @@ import { deepLink, goPlace, goRow } from '../../lib/openRecord'
 import { useInboxStore } from '../inbox/store/useInboxStore'
 import { ModalPortal } from '../../components/common/ModalPortal'
 import type { Go, Line } from './lib/answer'
+import { FIRST } from './lib/first'
+import { AvidMark } from './avid/AvidMark'
 import { MEMBER_DOMAIN_FA } from './lib/metrics'
 import { useAssistant, type Turn } from './store'
 import { useAskVoice } from './useAskVoice'
 import { useSound, useSpeech, type Mode, type Speech } from './useSpeech'
 import './assistant.css'
 
-const FIRST = ['وضعیت همهٔ پروژه‌ها چطور است؟', 'کدام پروژه بیشترین عقب‌ماندگی را دارد؟', 'چه چیزی منتظر تأیید من است؟', 'چه تصمیم‌هایی معوق است؟']
 const phone = () => window.matchMedia('(max-width: 767px)').matches
 function go(g: Go) {
   if (phone()) useAssistant.getState().setOpen(false)
@@ -38,7 +39,7 @@ function Row({ l }: { l: Line }) {
     </li>
   </>)
 }
-function Answer({ t, out, silent, voiceOk }: { t: Turn; out: Speech; /** in a meeting nothing is read aloud */ silent: boolean; voiceOk: boolean }) {
+export function Answer({ t, out, silent, voiceOk }: { t: Turn; out: Speech; /** in a meeting nothing is read aloud */ silent: boolean; voiceOk: boolean }) {
   const [note, setNote] = useState(false), key = `t${t.id}`
   const ask = useAssistant((s) => s.ask), busy = useAssistant((s) => s.busy), r = t.reply, one = !!r && !!t.plan && t.plan.projects.length === 1 && !['find', 'inbox', 'cannot', 'help', 'unknown', 'change', 'meeting', 'contract', 'resolutions', 'visit'].includes(r.tool)
   return (
@@ -95,8 +96,8 @@ export function AssistantPanel() {
   const send = () => { const q = text.trim(); if (!q || busy) return; setText(''); setSide(''); out.ready(); quiet(); void ask(q) }
   return (
     <ModalPortal>
-      <aside className="fa-panel" role="dialog" aria-label="دستیار فرین" dir="rtl">
-        <header><Sparkles size={17} aria-hidden /><b>دستیار فرین</b>
+      <aside className="fa-panel" role="dialog" aria-label="آوید، دستیار فرین" dir="rtl">
+        <header><AvidMark size={20} /><b>آوید، دستیار فرین</b>
           <button type="button" aria-label="گفت‌وگوهای پیشین" aria-pressed={past} onClick={() => setSide(past ? '' : 'past')}><History size={17} aria-hidden /></button>
           <button type="button" aria-label="تنظیم صدا" aria-pressed={side === 'sound'} onClick={() => setSide(side === 'sound' ? '' : 'sound')}><SlidersHorizontal size={17} aria-hidden /></button>
           <button type="button" aria-label="بستن دستیار" onClick={() => setOpen(false)}><X size={18} aria-hidden /></button></header>

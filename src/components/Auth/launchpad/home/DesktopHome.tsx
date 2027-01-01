@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { ArrowLeft, Inbox, Mail, Radar, Search } from 'lucide-react'
 import type { ModuleKey } from '../../../../store/useModuleStore'
 import { useSearchStore } from '../../../search/GlobalSearch'
@@ -7,6 +7,7 @@ import { useCorStore } from '../../../../modules/correspondence/store/useCorStor
 import { computeStats } from '../../../../modules/inbox/lib/stats'
 import { selectVisible, useInboxStore } from '../../../../modules/inbox/store/useInboxStore'
 import { SOURCE_LABEL_FA } from '../../../../modules/inbox/types'
+import { useAssistant } from '../../../../modules/assistant/store'
 import { IcAttendance, IcCompetency, IcEstimate, IcMission, IcOffice, IcPortfolio, IcRoutePlanner, IcSmartReport, IcUsersAdmin } from '../hubIcons'
 import { IcLetter } from '../../radar/industryIcons'
 import { Header } from '../Header'
@@ -15,6 +16,8 @@ import { aimRadar, type HomeModule, useHomeModules } from './homeModules'
 import scene from './scene.webp'
 import './desktopHome.css'
 
+// the picture of the assistant is fetched only for its members
+const AvidHome = lazy(() => import('../../../../modules/assistant/avid/AvidHome').then((m) => ({ default: m.AvidHome })))
 const fa = (n: number) => n.toLocaleString('fa-IR')
 const TOOL: Record<HomeModule, { name: string; Icon: typeof IcLetter }> = {
   executive: { name: 'سبد پروژه‌ها', Icon: IcPortfolio }, reporting: { name: 'گزارش هوشمند', Icon: IcSmartReport }, routeplanner: { name: 'مسیریابی', Icon: IcRoutePlanner }, estimator: { name: 'برآورد', Icon: IcEstimate },
@@ -35,7 +38,7 @@ export function DesktopHome({ onSelect }: { onSelect: (key: 'radar' | ModuleKey)
   const items = useInboxStore((s) => s.items), snoozed = useInboxStore((s) => s.snoozed), loaded = useInboxStore((s) => s.loadedOnce), setOpen = useInboxStore((s) => s.setOpen), setFilter = useInboxStore((s) => s.setFilter)
   const letters = useCorStore((s) => s.work.length)
   const st = useMemo(() => computeStats(selectVisible({ items, snoozed })), [items, snoozed])
-  const [shown, setShown] = useState(false)
+  const [shown, setShown] = useState(false), member = useAssistant((s) => !!s.me)
   const inbox = (source = 'all') => { setFilter({ source: source as never, group: 'all', bucket: 'all', urgentOnly: false, project: '', q: '' }); setOpen(true, null, 'inbox') }
   const top = st.bySource.slice(0, 4), rest = st.total - top.reduce((n, [, v]) => n + v, 0), groups = GROUPS.map((g) => g.filter((k) => visible.includes(k))).filter((g) => g.length)
   return (
@@ -60,6 +63,7 @@ export function DesktopHome({ onSelect }: { onSelect: (key: 'radar' | ModuleKey)
           {loaded && rest > 0 && <button type="button" className="dh-press" onClick={() => inbox()}><b>{fa(rest)}</b> سایر</button>}
         </div>
       </main>
+      {member && <Suspense fallback={null}><AvidHome /></Suspense>}
       {groups.length > 0 && <nav className="dh-dock" aria-label="ابزارهای سازمانی">{groups.map((g) => <div key={g[0]}>{g.map((k) => { const { name, Icon } = TOOL[k], full = MODULE_CATALOG.find((m) => m.key === k)?.fa ?? name, n = countFor(k); return (
         <button key={k} type="button" className="dh-press" onClick={() => onSelect(k)} aria-label={n ? `${full}، ${fa(n)} مورد منتظر شما` : full}><Icon size={30} aria-hidden /><span>{name}</span>{n > 0 && <i>{fa(n)}</i>}{full !== name && <small role="presentation">{full}</small>}</button>) })}</div>)}</nav>}
     </div>
