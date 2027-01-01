@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react'
-import { ArrowRight, ArrowUp, ChevronDown, CircleHelp, History, Loader2, Maximize2, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type PointerEvent as Press, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowRight, ArrowUp, ChartSpline, ChevronDown, CircleHelp, History, Loader2, Maximize2, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { Answer } from '../AssistantPanel'
 import { Guide } from '../Guide'
 import { plain } from '../lib/places'
@@ -13,6 +14,7 @@ import type { Character } from './engine'
 import { Figure } from './Figure'
 import { AFTER_ANSWER_MS, moodOf, type Mood } from './moods'
 import { homeSpot, opensTo, shiftWithin, within, type Shift } from './stand'
+import type { ProjectionProps } from './Projection'
 import './companion.css'
 
 const UNSURE = new Set(['unknown', 'cannot'])
@@ -32,14 +34,16 @@ export interface CompanionProps {
   /** small, called from a button and put anywhere on the page; without it he belongs to the page itself */
   stand?: { open: boolean; from: DOMRect | null; /** the answer he comes with (0: none) */ told: number; close: () => void; gone: () => void }
   /** belongs to the page, yet he and the button that stands for him can be put elsewhere on it (`at`: how far from his own place) */
+  /** an answer about one project's progress is shown by this on the page, in the place of the card */
+  stage?: ComponentType<ProjectionProps>
   place?: { open: boolean; setOpen: (v: boolean) => void; at: Shift; put: (at: Shift) => void; called: number }
 }
 /**
  * A figure that answers on the page itself. Questions, rights, the daily share and the history are the assistant's own (store.ts): each figure is another
  * face of the same conversation, so the panel goes on where he stopped and the other way round.
  */
-export function Companion({ id, who, emblem, offers: questions, stand, place }: CompanionProps) {
-  const [hello, setHello] = useState(false)
+export function Companion({ id, who, emblem, offers: questions, stand, place, stage: Stage }: CompanionProps) {
+  const [hello, setHello] = useState(false), [words, setWords] = useState(0), [flat, setFlat] = useState({ id: 0, why: '' }), [picture, setPicture] = useState({ id: 0, say: '' }), described = useRef(0)
   const { me, open: panel, setOpen: setPanel, turns, busy, ask } = useAssistant()
   const full = useAuthStore((s) => s.profile?.fullName ?? ''), greeting = useMemo(() => greet({ who: id, hour: tehranHour(), name: full, turn: 0 }), // eslint-disable-next-line react-hooks/exhaustive-deps
     [id, full, hello])
@@ -58,6 +62,8 @@ export function Companion({ id, who, emblem, offers: questions, stand, place }: 
     if (!last?.reply || told.current === last.id || panel || !card || looking) return
     told.current = last.id; if (can && !silent && !mute) void say(`t${last.id}`, hasMoney(last.reply.say) ? MONEY : last.reply.say)
   }, [last, can, looking, silent, mute, say, panel, card])
+  // when the picture stands and he has finished the answer, he says what it shows
+  useEffect(() => { if (!picture.id || picture.id !== last?.id || described.current === picture.id || told.current !== picture.id || out.on || out.busy || !card || panel) return; described.current = picture.id; if (can && !silent && !mute) void say(`p${picture.id}`, picture.say) }, [picture, last, out.on, out.busy, card, panel, can, silent, mute, say])
   // a form that was opened must be seen whole: the card steps aside, the voice goes on
   const filled = last?.reply?.form ? last.id : 0
   useEffect(() => { if (!filled) return; const t = window.setTimeout(() => { setCard(false); setNear(false) }, 2500); return () => window.clearTimeout(t) }, [filled])
@@ -115,6 +121,8 @@ export function Companion({ id, who, emblem, offers: questions, stand, place }: 
     quiet(); deaf(true); setCard(false); setNear(false); setHello(false); place?.setOpen(false) }
   const comeBack = () => { if (dragged.current) { dragged.current = false; return } setShown(true); place?.setOpen(true); setNear(true); window.setTimeout(() => box.current?.focus(), 60) }
   const r = last?.reply, speaking = !!out.on && !out.busy
+  // the picture stands until it is closed or the words are asked for; without data for it, the card says why
+  const curve = Stage && r?.curve && last && flat.id !== last.id ? r.curve : null, shows = !!curve && card && !help && !panel && shown && present && words !== last?.id, page = shows ? root.current?.parentElement ?? null : null
   const mood: Mood = hello && !busy ? 'greeting' : moodOf({ hearing: voice.state === 'hearing', working: busy || voice.state === 'writing' || out.busy, speaking, long: (r?.lines.length ?? 0) > 1, chat: fresh && card && r?.tool === 'chat', fresh: fresh && card ? { error: !!last?.error, unsure: !!r && (r.choices.length > 0 || UNSURE.has(r.tool)), bad: !!r?.lines.some((l) => l.tone === 'bad') } : null })
   const answer = card && last && !help, offers = !answer && !help && near && write, asked = [...new Set([...turns].reverse().map((t) => t.q))].filter((q, i, l) => !questions.slice(0, 3).some((x) => plain(x) === plain(q)) && l.findIndex((x) => plain(x) === plain(q)) === i).slice(0, 2), asking = !small || near || help || !!answer || voice.state !== 'idle', open = () => { setNear(true); setHello(false); window.setTimeout(() => box.current?.focus(), 60) }
   // to the questions he offers, with the last ones of the person among them
@@ -129,13 +137,15 @@ export function Companion({ id, who, emblem, offers: questions, stand, place }: 
             <header><button type="button" aria-label="بازگشت به پرسش‌ها" title="بازگشت به پرسش‌ها" onClick={back}><ArrowRight size={18} aria-hidden /></button><b>راهنمای {who.name}</b>
               <button type="button" aria-label="بستن راهنما" onClick={() => setHelp(false)}><X size={18} aria-hidden /></button></header>
             <div className="av-body"><Guide busy={busy} write={write} onAsk={(q) => { out.ready(); send(q) }} onFill={(q) => { setHelp(false); setCard(false); setNear(true); setText(q); window.setTimeout(() => { const b = box.current, i = q.indexOf('…'); b?.focus(); b?.setSelectionRange(i, i + 1) }, 60) }} /></div>
-          </div> : answer ? <div className="fa-panel av-card" role="region" aria-label={`پاسخ ${who.name}`}>
+          </div> : page && Stage && curve && last ? createPortal(<Suspense fallback={null}><Stage key={last.id} project={curve.project} part={curve.part} name={curve.name} at={shift} page={page} onWords={() => setWords(last.id)} onClose={() => { setCard(false); quiet() }} onDrawn={(t) => setPicture({ id: last.id, say: t })} onNone={(why) => setFlat({ id: last.id, why })} /></Suspense>, page) : answer ? <div className="fa-panel av-card" role="region" aria-label={`پاسخ ${who.name}`}>
             <header><button type="button" aria-label="بازگشت به پرسش‌ها" title="بازگشت به پرسش‌ها" onClick={back}><ArrowRight size={18} aria-hidden /></button><b>{who.name}</b>
               {can && !silent && <button type="button" aria-pressed={!mute} aria-label={mute ? 'صدا خاموش است؛ روشن شود' : 'صدا روشن است؛ خاموش شود'} title={mute ? 'روشن کردن صدا' : 'خاموش کردن صدا'} onClick={() => { const m = !mute; setMute(m); try { if (m) localStorage.setItem(MUTE, '1'); else localStorage.removeItem(MUTE) } catch { /* a private window */ } if (m) quiet(); else if (r) { out.ready(); void say(`t${last.id}`, hasMoney(r.say) ? MONEY : r.say) } }}>{mute ? <VolumeX size={17} aria-hidden /> : <Volume2 size={17} aria-hidden />}</button>}
+              {curve && <button type="button" aria-label="نمایش منحنی S" title="نمایش منحنی S" onClick={() => setWords(0)}><ChartSpline size={17} aria-hidden /></button>}
               <button type="button" aria-label="ادامه در پنجرهٔ کامل گفت‌وگو" title="پنجرهٔ کامل گفت‌وگو" onClick={() => { setCard(false); setPanel(true) }}><Maximize2 size={16} aria-hidden /></button>
               <button type="button" aria-label="بستن پاسخ" onClick={() => { setCard(false); quiet() }}><X size={18} aria-hidden /></button></header>
             <div ref={list} className="av-body" aria-live="polite"><Answer key={last.id} t={last} out={out} silent={silent} voiceOk={speak} />
               {r && !looking && !can && <p className="fa-notes">صدای فارسی روی این سامانه هنوز فعال نیست؛ پاسخ فقط نوشته می‌شود.</p>}
+              {flat.why && flat.id === last.id && <p className="fa-notes">{flat.why}</p>}
               {out.failed && <p className="fa-notes" role="alert">صدا پخش نشد؛ با «بخوان» دوباره امتحان کنید.</p>}</div>
           </div> : offers ? <div className="av-offers">{small && <p>{greeting}</p>}{questions.slice(0, 3).map((q) => <button key={q} type="button" disabled={busy} onClick={() => { out.ready(); send(q) }}>{q}</button>)}
             {asked.map((q) => <button key={q} type="button" className="is-past" disabled={busy} title="دوباره پرسیده شود" onClick={() => { out.ready(); send(q) }}><History size={14} aria-hidden /><span>{q}</span></button>)}

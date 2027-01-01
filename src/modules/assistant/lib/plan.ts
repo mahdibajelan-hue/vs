@@ -155,7 +155,10 @@ export function planOf(question: string, list: Named[], ctx: Context | null = nu
 
   if (!n) return plan
   const chat = chatIn(question); if (chat) return to('chat', { chat, projects: [], choices: undefined })
-  const command = commandIn(question, list, at, todayTehran()); if (command) return to('command', { command, projects: [], choices: command.choices?.length ? command.choices : undefined })
+  // «منحنی اس پروژهٔ …», also as the microphone writes it; «باز کن» opens the page of that name, when there is one
+  const command = commandIn(question, list, at, todayTehran())
+  if (one && has(/منحنی ?(ی )?(پیشرفت|اس( |$)|s( |$)|epc)|نمودار (پیشرفت|اس( |$)|s( |$)|epc)|(^| )(s|اس)[ -]?(curve|کرو|کرب|کارو)|اسک?کر[وب]/i) && (!command || !has(/باز کن|باز شو|(^| )برو( |$)/))) return to('project')
+  if (command) return to('command', { command, projects: [], choices: command.choices?.length ? command.choices : undefined })
   if (has(CLOSED)) return to('cannot', { why: 'closed' })
   if (has(DRAFT) && !has(/(^| )(این|همین|ان|همان) (مسئله|مشکل|اقدام|کار)/)) {
     const ids = projectOfDraft(question, list), stands = at.project ?? (ctx?.projects.length === 1 ? ctx.projects[0] : null)

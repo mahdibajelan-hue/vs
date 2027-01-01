@@ -34,20 +34,20 @@ const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
 const add = (d: string, n: number) => iso(ms(d) + Math.round(n) * DAY)
 const days = (a: string, b: string) => Math.round((ms(b) - ms(a)) / DAY)
 
-/** the dates a curve is drawn on: about every two weeks (never more than ~60 points), plus the window ends and today */
-export function curveTicks(from: string, to: string, today: string): string[] {
-  const span = Math.max(1, days(from, to)), step = Math.max(7, Math.ceil(span / 60 / 7) * 7)
+/** the dates a curve is drawn on: about every two weeks (never more than ~60 points, or `most`), plus the window ends and today */
+export function curveTicks(from: string, to: string, today: string, most = 60): string[] {
+  const span = Math.max(1, days(from, to)), step = Math.max(7, Math.ceil(span / most / 7) * 7)
   const out = new Set<string>([from, to, today])
   for (let t = from; t <= to; t = add(t, step)) out.add(t)
   return [...out].filter((d) => d >= from && d <= to).sort()
 }
 
 /** E, P, C and total curves from the shared source; actual stops at today. null per discipline without data. */
-export function epcCurves(at: (date: string) => EpcProgress, window: { start: string; finish: string } | null, today: string): Curves | null {
+export function epcCurves(at: (date: string) => EpcProgress, window: { start: string; finish: string } | null, today: string, most = 60): Curves | null {
   if (!window) return null
   const from = window.start < today ? window.start : today
   const to = window.finish > today ? window.finish : today
-  const pts = curveTicks(from, to, today).map((d) => ({ d, p: at(d) }))
+  const pts = curveTicks(from, to, today, most).map((d) => ({ d, p: at(d) }))
   const pick = (k: 'eng' | 'proc' | 'cons') => (pts.some((x) => x.p[k]) ? pts.map(({ d, p }) => ({ date: d, planned: p[k]?.planned ?? null, actual: d <= today ? p[k]?.actual ?? 0 : null })) : null)
   const total = pts.some((x) => x.p.overall) ? pts.map(({ d, p }) => ({ date: d, planned: p.overall?.planned ?? null, actual: d <= today ? p.overall?.actual ?? 0 : null })) : null
   return { eng: pick('eng'), proc: pick('proc'), cons: pick('cons'), total }

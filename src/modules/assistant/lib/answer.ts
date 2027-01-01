@@ -31,6 +31,8 @@ export interface Reply {
   next: string[]
   /** a form was opened with the person's words: the answer makes room for it */
   form?: boolean
+  /** one project's progress: its S-curve can be shown with the answer (`part`: the discipline asked about) */
+  curve?: { project: string; name: string; part?: 'eng' | 'proc' | 'cons' }
   /** something that waits for the person's yes; until then nothing is written */
   offer?: Offer
   /** the subject a search of the files themselves would take */
@@ -54,7 +56,7 @@ function record(p: Page, i: Item, named: boolean, kind = false): Line {
 /** the figures compared over time and between projects, most telling first */
 const KEY = ['health', 'actual', 'gap', 'spi', 'cpi', 'cons', 'proc', 'eng', 'issues_critical', 'issues_overdue', 'risks_critical', 'act_overdue', 'dec_overdue', 'weld_repair', 'changes_cost']
 const step = (id: string) => (METRICS[id].digits >= 2 ? 0.01 : METRICS[id].unit === 'ریال' ? 1 : METRICS[id].digits === 1 ? 0.1 : 1)
-const FRESH_DAYS = 14
+const FRESH_DAYS = 14, PART = /^(eng|proc|cons)$/, CURVED = /^(actual|planned|gap|eng|proc|cons)$/
 
 export function answer(plan: Plan, m: Material): Reply {
   // a note in brackets at the end of a name is left out of the sentences, unless two projects differ only in it
@@ -64,6 +66,7 @@ export function answer(plan: Plan, m: Material): Reply {
   const out: Reply = { tool: plan.tool, understood: '', lead: '', lines: [], notes: [], choices: [], next: [], say: '', context: { projects: plan.projects, tool: plan.tool, ...(plan.metric ? { metric: plan.metric } : {}) } }
   const about = plan.projects.length ? plan.projects.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? 'پروژه')).join(' و ') : 'همهٔ پروژه‌های شما'
   const end = (): Reply => {
+    if (one && one.sheets.project && (plan.tool === 'project' || plan.tool === 'deviations' || (plan.tool === 'figure' && CURVED.test(plan.metric ?? '')))) out.curve = { project: one.id, name: one.name, ...(PART.test(plan.metric ?? '') ? { part: plan.metric as 'eng' } : {}) }
     const live = pages.filter((p) => p.live).length, days = [...new Set(pages.filter((p) => !p.live).map((p) => p.day))].sort()
     if (pages.length && !['inbox', 'help', 'cannot', 'unknown', 'contract', 'resolutions', 'watch', 'command'].includes(plan.tool)) {
       if (days.length) out.notes.push(days.length === 1 ? `عددها از ثبت شبانهٔ ${formatJalaliFa(days[0])} است.` : `عددها از ثبت شبانهٔ ${formatJalaliFa(days[0])} تا ${formatJalaliFa(days[days.length - 1])} است.`)
@@ -152,7 +155,7 @@ export function answer(plan: Plan, m: Material): Reply {
       const p = pages[0], h = read(p, 'health')
       out.understood = `وضعیت ${about}`
       const gap = read(p, 'gap'), act = read(p, 'actual')
-      out.lead = [h.state === 'ok' ? `شاخص سلامت ${quoted(p.name)} ${fa(h.value)} از ۱۰۰ و ${STATUS_FA[h.fact.status ?? 'none']} است` : `شاخص سلامت ${quoted(p.name)} ثبت نشده است`, act.state === 'ok' ? `پیشرفت آن ${say('actual', act.value)}${gap.state === 'ok' ? `، ${say('gap', gap.value)}` : ''} است` : ''].filter(Boolean).join('؛ ') + '.'
+      out.lead = [h.state === 'ok' ? `شاخص سلامت ${quoted(p.name)} ${fa(h.value)} از ۱۰۰ و ${STATUS_FA[h.fact.status ?? 'none']} است` : `شاخص سلامت ${quoted(p.name)} ثبت نشده است`, act.state === 'ok' ? `پیشرفت کل چرخهٔ عمر آن ${say('actual', act.value)}${gap.state === 'ok' ? `، ${say('gap', gap.value)}` : ''} است` : ''].filter(Boolean).join('؛ ') + '.'
       out.lines = ['spi', 'cpi', 'eng', 'proc', 'cons', 'issues_critical', 'issues_overdue', 'risks_critical', 'act_overdue', 'dec_overdue'].map((id) => figure(p, id)).filter((x): x is Line => !!x)
       const cause = items(p, 'project', 'cause')[0]; if (cause) out.lines.unshift({ text: `مهم‌ترین علت عقب‌ماندگی: ${isoIn(cause.text)}`, tone: 'bad', go: { module: 'reporting', projectId: p.id } })
       if (h.state === 'ok') out.lines.unshift({ ...(figure(p, 'health') as Line), go: { module: 'healthcenter', projectId: p.id } })

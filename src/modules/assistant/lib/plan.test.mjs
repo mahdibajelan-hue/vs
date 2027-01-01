@@ -36,3 +36,9 @@ assert.equal(checkPlan({ tool: 'change', days: 9999, projects: [] }, PROJECTS).d
 for (const [q, prep, when] of [['برای جلسهٔ فردا آماده‌ام کن', true, 'tomorrow'], ['جلسه‌های امروز من چیست؟', undefined, 'today'], ['جلسات این هفته را بگو', undefined, 'week']]) { const p = planOf(q, PROJECTS); assert.equal(p.tool, 'meeting', q); assert.equal(p.prep, prep, q); assert.equal(p.when, when, q) }
 assert.deepEqual(checkPlan({ tool: 'claim', projects: ['A'], words: 'لوله‌گذاری', claimed: 70 }, PROJECTS), { tool: 'claim', projects: ['A'], all: false, sure: true, words: 'لوله‌گذاری', claimed: 70, work: 'lower' })
 assert.equal(checkPlan({ tool: 'claim', words: 'جوش', claimed: 700 }, PROJECTS), null); assert.equal(checkPlan({ tool: 'contract', projects: ['A'] }, PROJECTS), null)
+// the curve of a project, as it is written and as the microphone hears it; the page of that name can still be opened
+{
+  const N = [{ id: 'k', name: 'خط انتقال گاز ۴۸ اینچ کوهدشت–سرخس' }, { id: 'a', name: 'خط لوله عجب شیر تبریز' }], t = (q) => { const p = planOf(q, N); return [p.tool, p.projects.join()] }
+  for (const q of ['منحنی S پروژه کوهدشت را نشان بده', 'منحنی اس پروژه کوهدشت', 'اس کرو پروژه کوهدشت رو نشون بده', 'اسکرب پروژه کوهدشت', 'S-Curve پروژه کوهدشت', 'نمودار پیشرفت پروژه کوهدشت', 'وضعیت پروژه کوهدشت چطور است؟']) assert.deepEqual(t(q), ['project', 'k'], q)
+  assert.deepEqual(t('منحنی S پروژه کوهدشت را باز کن'), ['project', 'k']); assert.equal(t('سلامت و منحنی S در زمان‌بندی پروژه کوهدشت را باز کن')[0], 'command')
+}

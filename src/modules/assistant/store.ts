@@ -37,6 +37,7 @@ export const tehranHour = () => Number(new Date().toLocaleString('en-GB', { hour
 /** where the person stands, for «open the dashboard» and «only the critical ones» */
 const at = () => { const m = useModuleStore.getState(); return { module: m.activeModule, project: here()?.projects[0] ?? null } }
 /** he unrolls his drawing and looks into it before he answers */
+const CURVED = new Set(['project', 'deviations'])
 const LOOKS_MS = 1500, looks = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 let n = 0, asked: Promise<void> | null = null, names: Named[] = []
 
@@ -76,6 +77,8 @@ export const useAssistant = create<S>()((set, get) => ({
       // a name that was heard wrong: the nearest projects are offered, none is guessed
       if (channel === 'voice' && !how.plan && !plan.projects.length && !plan.choices?.length && /پروژه|خط |ایستگاه/.test(q) && !/همه|کدام|کدوم/.test(q)) { const near = nearProjects(q, names); if (near.length) plan = { ...plan, choices: near } }
       if (plan.tool === 'chat') { put({ plan, reply: answer(plan, { today: '', names, pages: [], talk: { who: how.who ?? 'avid', hour: tehranHour(), name: useAuthStore.getState().profile?.fullName ?? '', turn: id } }) }); return }
+      // Avid draws the curve of one project: its reading, the longest part, begins with the question
+      if (how.who === 'avid' && me.domains.includes('project') && CURVED.has(plan.tool) && plan.projects.length === 1 && !plan.choices?.length) void import('../epc/loadEpcCurves').then((m) => m.loadEpcCurves(plan.projects[0])).catch(() => undefined)
       const { data: no, error } = await supabase.rpc('asst_take', { p_channel: channel, p_tool: plan.tool })
       if (error) throw new Error('دستیار هنوز روی سرور آماده نشده است؛ چند دقیقهٔ دیگر دوباره بپرسید.')
       if (no) { put({ error: REFUSED[no as string] ?? 'پرسش پذیرفته نشد.' }); return }
