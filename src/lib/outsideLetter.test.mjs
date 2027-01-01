@@ -6,5 +6,5 @@ for (const s of ['http://a.ir', 'javascript:alert(1)', 'https://a.ir/?x=', 'http
 const x = { name: 'جناب آقای <b>الف</b>', org: 'شرکت & ب', no: '1405/خ/0012', subject: 'موضوع "نمونه"', secret: false, way: 'sms', until: '2027-01-20T00:00:00Z', attach: true }, link = linkOf('https://a.ir/', 'T0k'), m = mail(x, link)
 assert.ok(!m.html.includes('<b>الف') && m.html.includes('&amp; ب') && m.html.includes('https://a.ir/?letter=T0k') && /پیوست/.test(m.text) && /تلفن همراه/.test(m.text) && m.subject.includes('۱۴۰۵/خ/۰۰۱۲') && !/[\r\n]/.test(m.subject))
 // a confidential letter: its subject is nowhere
-const y = mail({ ...x, subject: null, secret: true, attach: false, way: 'pin' }, link); assert.ok(!y.text.includes('موضوع') && !/پیوست/.test(y.text) && /رمزی را که فرستنده/.test(y.text)); assert.ok(smsText(x, link).endsWith(link) && !smsText(x, link).includes('موضوع'))
+const y = mail({ ...x, subject: null, secret: true, attach: false, way: 'pin' }, link); assert.ok(!y.text.includes('موضوع') && !/پیوست/.test(y.text) && /رمزی را که فرستنده/.test(y.text)); assert.ok(smsText(x, link).startsWith('سامانه فرین\n') && smsText(x, link).endsWith(link) && !smsText(x, link).includes('موضوع'))
 console.log('letters to the outside ok')

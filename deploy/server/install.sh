@@ -228,7 +228,7 @@ $SITE_BLOCK {
 		root * $WEB_DIR
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
-		try_files {path} /index.html
+		try_files {path} {path}.html /index.html
 		file_server
 	}
 }

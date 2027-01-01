@@ -7,7 +7,7 @@ const day = (iso: string) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { tim
 /** only an address of a site, without anything that could be more than that */
 export const siteOf = (own: string | undefined, asked: unknown): string | null => { const s = own || String(asked ?? ''); return /^https:\/\/[a-z0-9.-]+(:\d+)?(\/[\w-]+)*\/?$/i.test(s) ? s.replace(/\/?$/, '/') : null }
 export const linkOf = (site: string, token: string): string => `${site}?letter=${token}`
-export const smsText = (x: Send, link: string): string => `${COMPANY}\nنامهٔ شمارهٔ ${fa(x.no)} برای شما صادر شده است:\n${link}`
+export const smsText = (x: Send, link: string): string => `سامانه فرین\nنامهٔ شمارهٔ ${fa(x.no)} برای شما صادر شده است:\n${link}`
 const how = (x: Send) => (x.way === 'pin' ? 'برای دیدن نامه، رمزی را که فرستنده به شما می‌دهد وارد کنید.' : `برای دیدن نامه، کدی را که پس از باز کردن لینک به ${x.way === 'sms' ? 'تلفن همراه' : 'ایمیل'} شما فرستاده می‌شود وارد کنید.`)
 export function mail(x: Send, link: string): { subject: string; text: string; html: string } {
   const head = [x.name || x.org, x.name && x.org].filter(Boolean).join('، '), what = `نامهٔ شمارهٔ ${fa(x.no)}${x.subject ? ` با موضوع «${x.subject}»` : ''} برای شما صادر شده است.`

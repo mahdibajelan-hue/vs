@@ -3,7 +3,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import * as cesiumPluginModule from 'vite-plugin-cesium'
-import { execSync } from 'node:child_process'
+import { execFileSync, execSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 
 // Short commit id shown in the Missions header so it is obvious which deployed build a browser is running.
@@ -32,6 +32,13 @@ const pdfjsAssets = (): Plugin => {
   }
 }
 
+// The public site (website/): its own static pages beside the app, in the same folder. It is written by its own script, so
+// it can also be built and hosted alone (npm run site).
+const publicSite = (): Plugin => {
+  let out = 'dist'
+  return { name: 'public-site', apply: 'build', configResolved(c) { out = c.build.outDir }, closeBundle() { execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'website/build.mjs', out], { stdio: 'inherit' }) } }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   define: { __BUILD_ID__: JSON.stringify(buildId) },
@@ -48,7 +55,7 @@ export default defineConfig({
   // when that module is actually opened.
   // The plugin also puts Cesium's widgets.css into index.html for every page; the viewer imports it itself
   // (PipelineViewer.tsx), so the global link is dropped and the file loads only with that module.
-  plugins: [react(), tailwindcss(), cesium({ rebuildCesium: true }), pdfjsAssets(), {
+  plugins: [react(), tailwindcss(), cesium({ rebuildCesium: true }), pdfjsAssets(), publicSite(), {
     name: 'drop-global-cesium-css',
     enforce: 'post',
     transformIndexHtml: (html: string) => html.replace(/\s*<link rel="stylesheet" href="[^"]*cesium\/Widgets\/widgets\.css">/, ''),

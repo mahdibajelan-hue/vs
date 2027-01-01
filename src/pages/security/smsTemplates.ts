@@ -5,6 +5,6 @@ export const smsTemplates = (site: string): { kind: TemplateKind; label: string;
   { kind: 'account', label: 'مشخصات ورود حساب تازه', text: `سامانه فرین\nمشخصات ورود شما\nنشانی: ${site}\nنام کاربری: #USER#@#HOST#\nرمز اولیه: #PASS#\nدر اولین ورود، رمز تازه‌ای انتخاب کنید.` },
   { kind: 'meeting_confirmed', label: 'هماهنگی جلسه', text: 'سامانه فرین\nجلسه «#TITLE#» برای #DATE# ساعت #TIME# هماهنگ شد.\nجزئیات در پیام‌رسان بله.' },
   { kind: 'meeting_reminder', label: 'یادآوری جلسه', text: 'سامانه فرین\nیادآوری: جلسه «#TITLE#» ساعت #TIME#\nمحل: #PLACE#' },
-  { kind: 'letter', label: 'لینک نامه برای گیرندهٔ بیرونی', text: `شرکت مهندسی و توسعه گاز ایران\nنامه شماره #NUMBER# برای شما صادر شده است:\n${site}?letter=#TOKEN#` },
+  { kind: 'letter', label: 'لینک نامه برای گیرندهٔ بیرونی', text: `سامانه فرین\nنامه شماره #NUMBER# برای شما صادر شده است:\n${site}?letter=#TOKEN#` },
   { kind: 'issue_alert', label: 'هشدار موانع و اقدامات', text: 'سامانه فرین\nهشدار تازه: #TITLE#\nجزئیات در بخش موانع و اقدامات سامانه.' },
 ]
