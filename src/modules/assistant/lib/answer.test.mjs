@@ -15,7 +15,7 @@ const text = (r) => JSON.stringify([r.lead, r.lines, r.say, r.notes])
 // every tool answers, says what it understood, and speaks at most three sentences' worth of lines
 const EXTRA = { chat: { chat: 'hi' }, topic: { topic: 'land' }, draft: { draft: { kind: 'action', title: 'پیگیری نقشه', due: null } } }
 for (const tool of Object.keys(TOOLS)) for (const p of [one(tool, { metric: 'gap', ...EXTRA[tool] }), all(tool, { metric: 'gap', ...EXTRA[tool] })]) {
-  const r = answer(p, m(p.all ? [A, B] : [A])); assert.ok((r.understood || tool === 'chat') && r.lead && r.say, tool); assert.ok(!/undefined|NaN|null/.test(text(r)), `${tool}: ${text(r)}`)
+  const r = answer(p, m(p.all ? [A, B] : [A])); assert.ok((r.understood || ['chat', 'command'].includes(tool)) && r.lead && r.say, tool); assert.ok(!/undefined|NaN|null/.test(text(r)), `${tool}: ${text(r)}`)
 }
 // a figure in a line is the figure of the sheet, with its date, source and formula
 for (const tool of ['project', 'deviations', 'finance', 'portfolio', 'compare', 'figure']) for (const l of answer(tool === 'portfolio' || tool === 'compare' ? all(tool) : one(tool, { metric: 'gap' }), m(tool === 'portfolio' || tool === 'compare' ? [A, B] : [A])).lines) for (const e of l.evidence ?? []) {

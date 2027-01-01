@@ -46,8 +46,9 @@ export function watchIn(n: string, metric: string | undefined): Watch | null {
   if (/زیر|کمتر|پایین|کم ?تر|افت/.test(n.replace(/زیر نظر/g, ''))) return { op: 'below', value: v }
   return /بالا|بیشتر|بیش|فراتر|گذشت|رد شد|رسید|برسد|برسه/.test(n) ? { op: 'above', value: v } : null
 }
-export interface Draft { kind: 'issue' | 'action'; title: string; due: string | null }
-export const DRAFT = /(^| )(مسئله|مساله|مشکل|مانع|اقدام|کار|پیگیری|وظیفه)(ی|ای)?( \S+)*? (ثبت|ایجاد|تعریف|یادداشت|اضافه) (کن|کنید|بکن|شود|بشه)|(^| )(ثبت|ایجاد|تعریف) (یک |یه )?(مسئله|مساله|مشکل|مانع|اقدام|پیگیری|وظیفه)( |$)/
+export type Level = 'critical' | 'high' | 'medium' | 'low'
+export interface Draft { kind: 'issue' | 'action' | 'risk'; title: string; due: string | null; /** the name as it was said; the form looks for it among its own people */ owner?: string; level?: Level }
+export const DRAFT = /(^| )(مسئله|مساله|مشکل|مانع|اقدام|کار|پیگیری|وظیفه|ریسک)(ی|ای)?( \S+)*? (ثبت|ایجاد|تعریف|یادداشت|اضافه) (کن|کنید|بکن|شود|بشه)|(^| )(ثبت|ایجاد|تعریف) (یک |یه )?(مسئله|مساله|مشکل|مانع|اقدام|پیگیری|وظیفه|ریسک)( |$)/
 const plus = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10)
 /** «تا فردا»، «تا ده روز دیگر»، «تا آخر ماه»، «تا ۱۵ بهمن» */
 export function dueIn(n: string, today: string): string | null {
@@ -63,10 +64,27 @@ export function dueIn(n: string, today: string): string | null {
   const jm = JALALI_MONTHS.map(normalise).indexOf(d[2]) + 1, jd = Number(d[1]) || NUM[d[1]], jy = jm < j.jm || (jm === j.jm && jd < j.jd) ? j.jy + 1 : j.jy
   return jd >= 1 && jd <= jalaliMonthLength(jy, jm) ? jalaliToIso(jy, jm, jd) : null
 }
-/** the words the person wants written, as he said them: what follows «:» or «که»، without the asking and the date */
+const PERSON = '((?:آقای |خانم |مهندس |دکتر )?[^\\s،,.؛:]+(?: [^\\s،,.؛:]+){0,2}?)(?: (?:باشد|باشه|است|بشه|شود))?(?=\\s*[،,.؛]| و | (?:با )?(?:مهلت|موعد|سررسید|شدت|سطح)| تا |$)'
+/** «مسئولش رضا احمدی»، «با مسئولیت خانم کاظمی» */
+const OWNER = new RegExp(`(?:^|[\\s،,.؛])(?:و )?(?:(?:مسئول|مسوول|مالک|پیگیر|متولی)(?: ?(?:ش|اش|آن|ان)| (?:انجام|پیگیری)(?: ?ش| ?اش| آن)?) (?:هم )?|با مسئولیت )${PERSON}`)
+const OWNER_AFTER = new RegExp(`[،,.؛]\\s*(?:و )?(?:مسئول|مسوول|مالک|پیگیر|متولی) ${PERSON}`)
+const DUE = /[،,]?\s*(?:و )?(?:(?:با )?(?:مهلت|موعد|سررسید)(?: ?ش| ?اش| آن)? (?:هم )?)?(?:تا|برای) (?:پس ?فردا|فردا|(?:آخر|پایان)(?: این)? (?:هفته|ماه)|\S+ (?:روز|هفته|ماه) (?:دیگر|دیگه|آینده|بعد)|[۰-۹\d]{1,2}(?: ?ام)? (?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند))(?=[\s،,.؛]|$)/
+const LEVEL_IN = /(?:سطح|شدت|اهمیت)(?: ?ش| ?اش| آن)? (?:هم )?(بحرانی|خیلی زیاد|زیاد|بالا|متوسط|کم|پایین)/
+/** «…، بحرانی»: said alone at the end */
+const LEVEL_LAST = /(?<=[،,]\s*)(بحرانی|خیلی زیاد|متوسط)\s*[.،]?\s*$/
+const levelOf = (w: string): Level => (/بحرانی/.test(w) ? 'critical' : /متوسط/.test(w) ? 'medium' : /کم|پایین/.test(w) ? 'low' : 'high')
+/** the words the person wants written, as he said them: what follows «:» or «که»، without the asking, the person in charge, the date and the level */
 export function draftIn(question: string, today: string): Draft {
-  const n = normalise(question), kind = /مسئله|مساله|مشکل|مانع/.test(n.split(/ که | تا /)[0]) ? 'issue' : 'action'
-  const q = question.replace(/\s+/g, ' ').trim(), after = /[:：]\s*(.+)$/.exec(q)?.[1] ?? /(?:ثبت|ایجاد|تعریف|یادداشت|اضافه) (?:کن|کنید|بکن|شود|بشه)\s*(?:که|،)?\s+(.{4,})$/.exec(q)?.[1] ?? /(?:^| )(?:که|با عنوان|با موضوع|برای اینکه) (.{4,}?)(?: (?:را|رو))? ?(?:ثبت|ایجاد|تعریف|یادداشت|اضافه) /.exec(q)?.[1] ?? ''
-  const title = after.replace(/[،,]?\s*تا (?:پس‌?فردا|فردا|(?:آخر|پایان)(?: این)? (?:هفته|ماه)|\S+ (?:روز|هفته|ماه) (?:دیگر|دیگه|آینده|بعد)|[۰-۹\d]{1,2}(?:‌?ام)? \S+)\s*/, ' ').replace(/\s+/g, ' ').replace(/^[،\s]+|[.،؟!\s]+$/g, '').slice(0, 200)
-  return { kind, title, due: dueIn(n, today) }
+  const flat = question.replace(/[\u200c\s]+/g, (m) => (m === '\u200c' ? m : ' ')).trim()
+  // the same letters with spaces for half spaces, so that every place found in it is the place in what was said
+  const spaced = flat.replace(/\u200c/g, ' '), n = normalise(question), head = n.split(/ که | تا /)[0]
+  const kind: Draft['kind'] = /ریسک/.test(head.split(/ (?:ثبت|ایجاد|تعریف|یادداشت|اضافه) /)[0]) || /(?:ثبت|ایجاد|تعریف) (?:یک |یه )?ریسک/.test(head) ? 'risk' : /مسئله|مساله|مشکل|مانع/.test(head) ? 'issue' : 'action'
+  const cuts: [number, number][] = [], who = OWNER.exec(spaced) ?? OWNER_AFTER.exec(spaced), lv = LEVEL_IN.exec(spaced) ?? LEVEL_LAST.exec(spaced), adj = /(?:ریسک|مسئله|مشکل|مانع)(?: ?ی| ?ای)? (بحرانی|مهم)(?= )/.exec(spaced.split(/ (?:ثبت|ایجاد|تعریف|اضافه) /)[0]), when = DUE.exec(spaced)
+  for (const m of [who, lv, when]) if (m) cuts.push([m.index, m.index + m[0].length])
+  let q = flat; for (const [a, b] of cuts.sort((x, y) => y[0] - x[0])) q = `${q.slice(0, a)}، ${q.slice(b)}`
+  q = q.replace(/،(\s*،)+/g, '،').replace(/\s+/g, ' ').trim()
+  const after = /[:：]\s*(.+)$/.exec(q)?.[1] ?? /(?:ثبت|ایجاد|تعریف|یادداشت|اضافه) (?:کن|کنید|بکن|شود|بشه)\s*(?:که|،)?\s+(.{4,})$/.exec(q)?.[1] ?? /(?:^| )(?:که|با عنوان|با موضوع|برای اینکه) (.{4,}?)(?: (?:را|رو))? ?(?:ثبت|ایجاد|تعریف|یادداشت|اضافه) /.exec(q)?.[1] ?? ''
+  const title = after.replace(/\s*،\s*/g, '، ').replace(/\s+/g, ' ').replace(/^(?:[،\s]|(?:با )?(?:عنوان|موضوع)(?: ?ش| ?اش)? )+|[.،؟!\s]+$/g, '').slice(0, 200)
+  const owner = who?.[1].replace(/^(آقای|خانم|مهندس|دکتر) /, '').trim(), level = lv ? levelOf(lv[1]) : adj ? levelOf(adj[1]) : undefined
+  return { kind, title, due: dueIn(n, today), ...(owner ? { owner } : {}), ...(level ? { level } : {}) }
 }

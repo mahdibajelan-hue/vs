@@ -122,6 +122,8 @@ export function useLeaveGuard(active: boolean, message: string) {
   useEffect(() => { if (!active) return; guards.set(id, message); return () => { guards.delete(id) } }, [id, active, message])
 }
 const guardMessage = () => [...guards.values()].pop()
+/** what would be lost by leaving the page now, or nothing */
+export const leaveMessage = guardMessage
 
 /* ── the shell (module, radar, workspace) — provided by urlNav.ts ──────────────────────────────── */
 export interface Shell { read: () => Pick<Loc, 'module' | 'radar' | 'w'> & { ctxProject: string }; apply: (x: Loc) => void }

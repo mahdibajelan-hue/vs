@@ -1,5 +1,5 @@
 import { StorageErrorBanner } from '../../components/Layout/StorageErrorBanner'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BookMarked, Calculator, Compass, FileSliders, FileStack, FileText, FunctionSquare, Gauge, Home, Layers3, ListChecks, Loader2, SlidersHorizontal, TrendingUp, Workflow } from 'lucide-react'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -71,11 +71,14 @@ export function EstimatorApp({ onExitToHub, onBackToRadar }: { onExitToHub: () =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const opened = useRef(false)
   // every project opens on its composition; the pipeline estimate starts from the current bases and asks for the day's euro rate again
   useEffect(() => {
     if (!loadingAssumptions) setInputs(buildDefaultInputs(assumptions, currentProject ?? undefined))
     setOpenVersion(undefined)
-    setView(currentProjectId ? 'plan' : 'home')
+    // the page that was asked for (a refresh, a link, the assistant) stands when nothing but the module was opened
+    if (opened.current || currentProjectId) setView(currentProjectId ? 'plan' : 'home')
+    opened.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentProjectId])
 

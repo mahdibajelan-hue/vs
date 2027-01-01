@@ -1,9 +1,10 @@
 /**
  * Radin: one picture bent in the browser, as Avid's is (../avid/shader.ts). Coordinates are those of the picture (120..945 across, 5..975 down).
- * T: the whole figure. The drawing and both hands move together, as one holds a sheet.
+ * T: the whole figure with the drawing open. HT: what is behind the drawing, from y 545 down. MT: where the drawing is and no finger.
+ * `fold` opens the drawing: at 0 it is a roll held between both hands, at 1 it is the painting itself. The drawing and both hands move together, as one holds a sheet.
  */
 export const FRAGMENT = `precision highp float;
-varying vec2 v;uniform sampler2D T;uniform float breath,yaw,pitch,roll,blinkL,blinkR,gx,gy,brow,frown,smile,open_,wide,glow,show;uniform vec4 arm;
+varying vec2 v;uniform sampler2D T,HT,MT;uniform float fold,breath,yaw,pitch,roll,blinkL,blinkR,gx,gy,brow,frown,smile,open_,wide,glow,show;uniform vec4 arm;
 const float PI=3.14159265;
 float ga(vec2 p,vec2 c,vec2 s){vec2 d=(p-c)/s;return exp(-dot(d,d));}
 float ss(float a,float b,float x){return smoothstep(a,b,x);}
@@ -18,6 +19,18 @@ vec2 eye(vec2 p,vec2 a,vec2 b,float up,float lo,float c,out float inE){
   return p;}
 // the painting is handed over with its colour already weighed by its opacity, so that hair and cloth have no dark rim when made small
 vec4 art(sampler2D s,vec2 u){vec4 c=texture2D(s,u);if(c.a>.002)c.rgb/=c.a;return c;}
+// over: b lies on a, in the strength m
+vec4 over(vec4 a,vec3 b,float m){float n=m+a.a*(1.-m);return vec4((b*m+a.rgb*a.a*(1.-m))/max(n,.0001),n);}
+// q is a place on the painting, from its own corner
+vec4 drawing(vec2 q,vec4 c){
+  if(fold>.999||q.y<542.)return c;
+  vec2 u=vec2(q.x/825.,(q.y-540.)/430.);float on=texture2D(MT,u).r;if(on<.004)return c;
+  float x=q.x,top=((2.745e-7*x-.0015556)*x+1.2108)*x+452.7,low=(-.00049841*x+.37581)*x+832.2,k=(x-440.)/300.,roll=797.-28.*k-24.*k*k,f=ss(.9,1.,fold),r=mix(16.,5.,fold);
+  float yt=mix(roll,top,fold)-40.*f,yb=mix(roll,low,fold)+40.*f;
+  vec4 o=art(HT,u);o.rgb*=1.-.35*on*(1.-f)*step(yb,q.y)*exp(-max(q.y-yb-r,0.)/10.);
+  o=over(o,c.rgb,clamp(min(q.y-yt,yb-q.y)+.5,0.,1.)*on*c.a);
+  for(int i=0;i<2;i++){float n=(q.y-(i==0?yt:yb))/r,l=.70+.32*sqrt(max(0.,1.-(n+.35)*(n+.35)/1.9))-.1*exp(-(n-.25)*(n-.25)/.0049);o=over(o,min(vec3(1.),vec3(.9,.91,1.)*l),clamp((1.-abs(n))*r,0.,1.)*on*(1.-f));}
+  return mix(c,o,ss(0.,.5,on));}
 vec4 shade(vec2 v){
   vec2 p=vec2(120.+v.x*825.,5.+v.y*970.);
   p.y+=breath*2.6*ss(900.,420.,p.y);p.x+=breath*1.*ss(330.,430.,p.y)*ss(700.,520.,p.y)*((p.x-520.)/300.);
@@ -40,7 +53,7 @@ vec4 shade(vec2 v){
   else{if(s>-up)dark=ss(0.,1.2,min(lo-s,s+up));else p.y+=up*ss(-14.,-2.,s);}
   float iL,iR;p=eye(p,vec2(444.,208.),vec2(486.,209.5),16.5,5.,blinkL,iL);p=eye(p,vec2(520.,204.5),vec2(561.,194.5),16.,6.5,blinkR,iR);
   p-=vec2(gx*3.6,gy*2.4)*(iL+iR);
-  vec2 tc=(p-vec2(120.,5.))/vec2(825.,970.);if(tc.x<0.||tc.x>1.||tc.y<0.||tc.y>1.)return vec4(0.);vec4 c=art(T,tc);
+  vec2 tc=(p-vec2(120.,5.))/vec2(825.,970.);if(tc.x<0.||tc.x>1.||tc.y<0.||tc.y>1.)return vec4(0.);vec4 c=drawing(p-vec2(120.,5.),art(T,tc));
   c.rgb=mix(c.rgb,mix(vec3(.2,.07,.06),vec3(.11,.03,.03),sh),dark*.96);c.rgb=mix(c.rgb,vec3(.93,.9,.86),teeth*.9);
   c.rgb+=c.rgb*glow*.12*ga(p,vec2(560.,790.),vec2(260.,110.));
   return vec4(c.rgb*c.a,c.a)*ss(0.,1.,show);}

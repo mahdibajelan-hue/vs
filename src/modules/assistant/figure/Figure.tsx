@@ -3,9 +3,6 @@ import { bringToLife, lightSize, type Character, type Living } from './engine'
 import type { Mood } from './moods'
 
 const calmly = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-/** the treasury opens once in a visit; later he only steps out of the light */
-const SEEN = 'farin.avid.seen'
-const firstTime = () => { try { const first = !sessionStorage.getItem(SEEN); sessionStorage.setItem(SEEN, '1'); return first } catch { return false } }
 
 /** The living picture, and nothing else: what he shows is told to him. Where it cannot be drawn, a still picture stands in its place. */
 export function Figure({ who, mood, present, paused, reading, onGone }: { who: Character; mood: Mood; present: boolean; /** hidden behind something: no work is done */ paused?: boolean; reading: string | null; onGone: () => void }) {
@@ -18,7 +15,7 @@ export function Figure({ who, mood, present, paused, reading, onGone }: { who: C
   useEffect(() => {
     if (flat) { if (!present) onGone(); return }
     if (!ready) return
-    if (present) { living.current?.appear(firstTime()); return }
+    if (present) { living.current?.appear(); return }
     living.current?.leave(); const t = window.setTimeout(onGone, calmly() ? 0 : 320); return () => window.clearTimeout(t)
   }, [ready, flat, present, onGone])
   useEffect(() => { living.current?.mood(mood) }, [mood, ready])

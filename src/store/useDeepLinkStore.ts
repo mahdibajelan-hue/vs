@@ -13,7 +13,7 @@ export interface DeepLink {
   /** one document inside the record; for a mission, the later form (return ticket, cancellation, …) */
   sub?: string
   /** no record yet: the module opens its own form with these words in it; nothing is saved until the person registers it there */
-  draft?: { title: string; description: string }
+  draft?: { title: string; description: string; /** a name as it was said; the form looks for it among its own people */ owner?: string; due?: string | null; level?: 'critical' | 'high' | 'medium' | 'low' }
 }
 
 interface DeepLinkState {

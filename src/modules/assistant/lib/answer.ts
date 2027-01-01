@@ -29,6 +29,8 @@ export interface Reply {
   choices: Named[]
   /** a natural next question */
   next: string[]
+  /** a form was opened with the person's words: the answer makes room for it */
+  form?: boolean
   /** something that waits for the person's yes; until then nothing is written */
   offer?: Offer
   /** the subject a search of the files themselves would take */
@@ -63,7 +65,7 @@ export function answer(plan: Plan, m: Material): Reply {
   const about = plan.projects.length ? plan.projects.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? 'پروژه')).join(' و ') : 'همهٔ پروژه‌های شما'
   const end = (): Reply => {
     const live = pages.filter((p) => p.live).length, days = [...new Set(pages.filter((p) => !p.live).map((p) => p.day))].sort()
-    if (pages.length && !['inbox', 'help', 'cannot', 'unknown', 'contract', 'resolutions', 'watch'].includes(plan.tool)) {
+    if (pages.length && !['inbox', 'help', 'cannot', 'unknown', 'contract', 'resolutions', 'watch', 'command'].includes(plan.tool)) {
       if (days.length) out.notes.push(days.length === 1 ? `عددها از ثبت شبانهٔ ${formatJalaliFa(days[0])} است.` : `عددها از ثبت شبانهٔ ${formatJalaliFa(days[0])} تا ${formatJalaliFa(days[days.length - 1])} است.`)
       if (live) out.notes.push('عددها همین حالا شمرده شد.')
       const old = days.length && (Date.parse(m.today) - Date.parse(days[0])) / 864e5
@@ -72,7 +74,7 @@ export function answer(plan: Plan, m: Material): Reply {
       if (low.length) out.notes.push(one ? 'بخشی از داده‌های این پروژه کهنه یا ناقص است؛ با احتیاط استفاده کنید.' : `دادهٔ ${fa(low.length)} پروژه کهنه یا ناقص است.`)
     }
     const known = pages.map((p) => p.id), gone = (plan.projects.length ? plan.projects : plan.all ? m.names.map((n) => n.id) : []).filter((id) => !known.includes(id))
-    if (gone.length && !['inbox', 'help', 'cannot', 'unknown', 'find', 'meeting', 'visit', 'contract', 'resolutions', 'claim', 'chat', 'topic', 'promises', 'morning', 'watch', 'draft', 'report'].includes(plan.tool)) out.notes.push(gone.length <= 2 ? `برای ${gone.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? '')).join(' و ')} هنوز عددی ثبت نشده است.` : `برای ${fa(gone.length)} پروژه هنوز عددی ثبت نشده است.`)
+    if (gone.length && !['inbox', 'help', 'cannot', 'unknown', 'find', 'meeting', 'visit', 'contract', 'resolutions', 'claim', 'chat', 'topic', 'promises', 'morning', 'watch', 'draft', 'report', 'command'].includes(plan.tool)) out.notes.push(gone.length <= 2 ? `برای ${gone.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? '')).join(' و ')} هنوز عددی ثبت نشده است.` : `برای ${fa(gone.length)} پروژه هنوز عددی ثبت نشده است.`)
     const clean = (t: string) => t.replace(/[«»]/g, '').replace(/ \([^)]*سهم\)/g, '').replace(/[.،]+$/, '')
     out.say = [out.lead, ...((plan.tool === 'figure' && one) || SPECIAL.includes(plan.tool) || ['topic', 'promises', 'morning', 'watch', 'report', 'draft', 'chat', 'unknown', 'find'].includes(plan.tool) ? [] : plan.tool === 'portfolio' || (plan.tool === 'project' && out.lines[0]?.text.startsWith(nice('health'))) ? out.lines.slice(1, 3) : out.lines.slice(0, 2)).map((l) => l.text)].filter(Boolean).map(clean).slice(0, 3).join('. ')
     return out
@@ -82,7 +84,8 @@ export function answer(plan: Plan, m: Material): Reply {
 
   if (plan.choices?.length) {
     out.understood = 'نام چند پروژه به این پرسش می‌خورد'; out.lead = 'کدام پروژه را می‌گویید؟'
-    out.choices = plan.choices.map((id) => m.names.find((n) => n.id === id)).filter((x): x is Named => !!x).slice(0, 6)
+    out.choices = plan.choices.map((id) => m.names.find((n) => n.id === id)).filter((x): x is Named => !!x).slice(0, plan.tool === 'command' ? 12 : 6)
+    if (plan.tool === 'command') { out.understood = ''; if (plan.choices.length > 12) out.notes.push('اگر پروژه در این فهرست نیست، نام آن را هم در فرمان بگویید.') }
     return end()
   }
   if (plan.tool === 'chat') {
@@ -99,15 +102,18 @@ export function answer(plan: Plan, m: Material): Reply {
       { head: 'رکوردهای هر بخش', text: 'زمین و مجوز تقاطع، نامه‌ها، کارگاه و نیرو، سفارش و محموله، نقشه و مدرک، مدیر و پیمانکار، صورت‌وضعیت، ضمانت‌نامه، آزمون فشار، اهالی، نقاط عطف و عدم انطباق' },
       { head: 'کارهای شما', text: 'خلاصهٔ صبح، کارتابل، جلسهٔ فردا، بازدید، مصوبه‌ها و دفتر قول‌ها' },
       { head: 'جست‌وجو', text: '«دنبال … بگرد»، و جست‌وجوی عمیق در متن قراردادها و فایل‌ها' },
-      { head: 'با تأیید شما', text: 'ساختن دیده‌بان، آماده کردن مسئله یا اقدام برای ثبت و گزارش یک‌برگی چاپی' }]
+      { head: 'فرمان', text: '«برو پروژهٔ …، مدیریت ریسک را باز کن»، «فقط بحرانی‌ها را نشان بده»، «یک ریسک ثبت کن»' },
+      { head: 'با تأیید شما', text: 'ساختن دیده‌بان، ثبت مسئله، ریسک یا اقدام و گزارش یک‌برگی چاپی' }]
     out.next = ['وضعیت همهٔ پروژه‌ها چطور است؟', 'خلاصهٔ صبح را بگو', 'دفتر قول‌ها را باز کن']
     return end()
   }
   if (plan.tool === 'cannot') {
     out.understood = plan.why === 'closed' ? 'پرسش دربارهٔ اطلاعات محرمانه' : 'درخواست انجام کار'
-    out.lead = plan.why === 'closed' ? 'این موضوع برای همه در دستیار بسته است.' : 'تأیید، ارسال، امضا و حذف را خودتان در صفحهٔ همان کار انجام دهید. از من می‌توانید بخواهید یک مسئله یا اقدام را برای ثبت آماده کنم.'
+    out.lead = plan.why === 'closed' ? 'این موضوع برای همه در دستیار بسته است.' : 'تأیید، ارسال، امضا و حذف را خودتان در صفحهٔ همان کار انجام دهید. از من می‌توانید بخواهید صفحه‌ای را باز کنم، فیلتر بزنم یا فرم مسئله، ریسک و اقدام را پر کنم.'
     return end()
   }
+  // done on the page itself (act.ts); without the page there is nothing to answer
+  if (plan.tool === 'command') { out.lead = 'این فرمان را در خود سامانه بگویید.'; return end() }
   if (plan.tool === 'inbox') {
     const w = m.work ?? []
     out.understood = 'کارتابل شما'

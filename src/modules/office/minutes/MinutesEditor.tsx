@@ -333,7 +333,7 @@ function TopicsStep({ d, change, multi, projOpts, ensureSaved }: { d: Draft; cha
               <button type="button" className="ofc-x" aria-label="حذف موضوع" onClick={() => change((x) => ({ ...x, topics: x.topics.filter((y) => y.id !== t.id), res: x.res.map((r) => (r.topic_id === t.id ? { ...r, topic_id: null } : r)) }))}><Trash2 size={14} /></button>
             </span>
           </header>
-          {multi && <Field label="پروژهٔ این موضوع"><select className="ofc-input" value={t.project_id ?? ''} onChange={(e) => setT(t.id, { project_id: e.target.value || null })}><option value="">همهٔ پروژه‌های جلسه</option>{projOpts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
+          {multi && <Field label="پروژهٔ این موضوع"><select data-entry className="ofc-input" value={t.project_id ?? ''} onChange={(e) => setT(t.id, { project_id: e.target.value || null })}><option value="">همهٔ پروژه‌های جلسه</option>{projOpts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
           <Field label="شرح مذاکرات" wide><textarea className="ofc-input mn-discussion" dir="rtl" rows={5} value={t.discussion ?? ''} onChange={(e) => setT(t.id, { discussion: e.target.value })} placeholder="آنچه در جلسه دربارهٔ این موضوع گفته شد… (یا با دکمهٔ تایپ صوتی بگویید)" />
             <MicButton label="تایپ صوتی مذاکرات" onText={(txt) => sayT(t.id, 'discussion', txt)} /></Field>
           <Field label="توضیحات تکمیلی" wide><textarea className="ofc-input" rows={2} value={t.notes ?? ''} onChange={(e) => setT(t.id, { notes: e.target.value })} /></Field>

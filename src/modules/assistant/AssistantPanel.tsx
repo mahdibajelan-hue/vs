@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, FileSearch, History, Loader2, Mic, NotebookPen, RefreshCw, SlidersHorizontal, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowRight, ArrowUp, ChevronDown, CircleHelp, FileSearch, History, Loader2, Mic, NotebookPen, RefreshCw, SlidersHorizontal, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { formatJalaliFa } from '../../lib/jalali'
 import { tehranDateTime } from '../../lib/today'
@@ -8,6 +8,8 @@ import { useInboxStore } from '../inbox/store/useInboxStore'
 import { ModalPortal } from '../../components/common/ModalPortal'
 import type { Go, Line } from './lib/answer'
 import { FIRST } from './lib/first'
+import { Guide } from './Guide'
+import { useModuleStore } from '../../store/useModuleStore'
 import { Offers, WatchTools } from './Offers'
 import { AvidMark } from './figure/marks'
 import { MEMBER_DOMAIN_FA } from './lib/metrics'
@@ -43,7 +45,7 @@ function Row({ l }: { l: Line }) {
 }
 export function Answer({ t, out, silent, voiceOk }: { t: Turn; out: Speech; /** in a meeting nothing is read aloud */ silent: boolean; voiceOk: boolean }) {
   const [note, setNote] = useState(false), key = `t${t.id}`
-  const ask = useAssistant((s) => s.ask), busy = useAssistant((s) => s.busy), r = t.reply, one = !!r && !!t.plan && t.plan.projects.length === 1 && !['find', 'inbox', 'cannot', 'help', 'unknown', 'change', 'meeting', 'contract', 'resolutions', 'visit', 'chat', 'topic', 'promises', 'morning', 'watch', 'draft'].includes(r.tool)
+  const ask = useAssistant((s) => s.ask), busy = useAssistant((s) => s.busy), r = t.reply, one = !!r && !!t.plan && t.plan.projects.length === 1 && !['find', 'inbox', 'cannot', 'help', 'unknown', 'change', 'meeting', 'contract', 'resolutions', 'visit', 'chat', 'topic', 'promises', 'morning', 'watch', 'draft', 'command'].includes(r.tool)
   return (
     <article className="fa-turn">
       <p className="fa-q">{t.q}</p>
@@ -84,9 +86,9 @@ function Past({ onAsk }: { onAsk: (q: string) => void }) {
 
 /** «دستیار فرین»: beside the page on a computer, a page of its own with one big microphone on a phone */
 export function AssistantPanel() {
-  const { me, open, setOpen, turns, busy, ask } = useAssistant(), [text, setText] = useState(''), [side, setSide] = useState<'' | 'past' | 'sound'>('')
-  const box = useRef<HTMLTextAreaElement>(null), end = useRef<HTMLDivElement>(null), out = useSpeech(open && !!me), { mode, setMode } = useSound()
-  const voice = useAskVoice((t) => void ask(t, 'voice'), () => 'نام پروژه‌ها، پیشرفت، عقب‌ماندگی، صورت‌وضعیت، ریسک، مسئله'), speak = !!me?.channels.includes('voice') && voice.can, write = !!me?.channels.includes('text')
+  const { me, open, setOpen, turns, busy, ask } = useAssistant(), [text, setText] = useState(''), [side, setSide] = useState<'' | 'past' | 'sound' | 'first' | 'guide'>('')
+  const box = useRef<HTMLTextAreaElement>(null), end = useRef<HTMLDivElement>(null), home = useModuleStore((s) => !s.activeModule && !s.radarOpen), out = useSpeech(open && !!me, home || phone() ? 'avid' : 'radin'), { mode, setMode } = useSound()
+  const voice = useAskVoice((t) => { setSide(''); void ask(t, 'voice') }, () => 'نام پروژه‌ها، پیشرفت، عقب‌ماندگی، صورت‌وضعیت، ریسک، مسئله'), speak = !!me?.channels.includes('voice') && voice.can, write = !!me?.channels.includes('text')
   const stop = voice.stop, quiet = out.stop, past = side === 'past'
   useEffect(() => { if (!open) { stop(true); quiet(); return } if (!phone()) box.current?.focus() }, [open, stop, quiet])
   useEffect(() => {
@@ -94,6 +96,9 @@ export function AssistantPanel() {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setOpen(false) }
     document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k)
   }, [open, setOpen])
+  // on a phone the panel covers the page that a command opened; while driving it stays
+  const moved = useAssistant((s) => s.moved), was = useRef(moved)
+  useEffect(() => { if (moved === was.current) return; was.current = moved; if (phone() && mode !== 'car') setOpen(false) }, [moved, mode, setOpen])
   const last = turns[turns.length - 1]
   useEffect(() => { end.current?.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'auto' }) }, [turns.length, last?.reply, last?.error])
   if (!open || !me) return null
@@ -101,16 +106,18 @@ export function AssistantPanel() {
   return (
     <ModalPortal>
       <aside className="fa-panel" role="dialog" aria-label="دستیار فرین" dir="rtl">
-        <header><AvidMark size={20} /><b>دستیار فرین</b>
+        <header>{side || turns.length > 0 ? <button type="button" aria-label={side && side !== 'first' ? 'بازگشت' : side ? 'بازگشت به گفت‌وگو' : 'بازگشت به پرسش‌های پیشنهادی'} title="بازگشت" disabled={side === 'first' && !turns.length} onClick={() => { quiet(); setSide(side ? '' : 'first') }}><ArrowRight size={18} aria-hidden /></button> : <AvidMark size={20} />}<b>دستیار فرین</b>
+          <button type="button" aria-label="راهنمای دستیار" title="راهنما" aria-pressed={side === 'guide'} onClick={() => setSide(side === 'guide' ? '' : 'guide')}><CircleHelp size={17} aria-hidden /></button>
           <button type="button" aria-label="گفت‌وگوهای پیشین" aria-pressed={past} onClick={() => setSide(past ? '' : 'past')}><History size={17} aria-hidden /></button>
           <button type="button" aria-label="تنظیم صدا" aria-pressed={side === 'sound'} onClick={() => setSide(side === 'sound' ? '' : 'sound')}><SlidersHorizontal size={17} aria-hidden /></button>
           <button type="button" aria-label="بستن دستیار" onClick={() => setOpen(false)}><X size={18} aria-hidden /></button></header>
         <div className="fa-modes" role="group" aria-label="حالت دستیار">{MODES.map(([k, w]) => <button key={k} type="button" aria-pressed={mode === k} onClick={() => { out.ready(); if (k !== mode) { quiet(); stop(true) } setMode(k); setSide('') }}>{w}</button>)}</div>
         <div className="fa-body" ref={end}>
-          {side === 'sound' ? <Suspense fallback={null}><SoundSettings out={out} /></Suspense> : past ? <Past onAsk={(q) => { setSide(''); void ask(q) }} /> : mode === 'car' ? <Suspense fallback={null}><CarView t={last} out={out} /></Suspense> : !turns.length ? <div className="fa-hello">
+          {side === 'guide' ? <Guide busy={busy} write={write} onAsk={(q) => { setSide(''); out.ready(); quiet(); void ask(q) }} onFill={(q) => { setSide(''); setText(q); window.setTimeout(() => { const i = q.indexOf('…'); box.current?.focus(); box.current?.setSelectionRange(i, i + 1) }, 60) }} /> : side === 'sound' ? <Suspense fallback={null}><SoundSettings out={out} /></Suspense> : past ? <Past onAsk={(q) => { setSide(''); void ask(q) }} /> : mode === 'car' ? <Suspense fallback={null}><CarView t={last} out={out} /></Suspense> : !turns.length || side === 'first' ? <div className="fa-hello">
             <h2>چه می‌خواهید بدانید؟</h2>
             <p>{mode === 'meeting' ? 'در این حالت چیزی با صدا خوانده یا شنیده نمی‌شود. ادعایی را که می‌شنوید بنویسید تا مقدار تأییدشده را کنار آن بگذارم.' : 'جواب‌ها از داده‌های خود سامانه و با دسترسی خود شماست. دستیار جز با تأیید شما چیزی ثبت نمی‌کند.'}</p>
-            <div className="fa-firsts">{[...(me.domains.includes('office') ? ['برای جلسهٔ بعدی آماده‌ام کن'] : []), ...(mode === 'meeting' ? ['می‌گوید هفتاد درصد لوله‌گذاری تمام شده', 'مصوبه‌های از مهلت گذشته کدام‌اند؟'] : FIRST)].map((q) => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>
+            <div className="fa-firsts">{[...(me.domains.includes('office') ? ['برای جلسهٔ بعدی آماده‌ام کن'] : []), ...(mode === 'meeting' ? ['می‌گوید هفتاد درصد لوله‌گذاری تمام شده', 'مصوبه‌های از مهلت گذشته کدام‌اند؟'] : FIRST), ...(side === 'first' ? [...new Set([...turns].reverse().map((t) => t.q))].slice(0, 3) : [])].filter((q, i, l) => l.indexOf(q) === i).map((q) => <button key={q} type="button" disabled={busy} onClick={() => { setSide(''); void ask(q) }}>{q}</button>)}</div>
+            <div className="fa-chips"><button type="button" onClick={() => setSide('guide')}><CircleHelp size={14} aria-hidden />راهنما: چه کارهایی از دستیار برمی‌آید</button></div>
             <small>حوزه‌های شما: {me.domains.map((d) => MEMBER_DOMAIN_FA[d]).join('، ')}{me.until ? `؛ عضویت تا ${formatJalaliFa(me.until)}` : ''}</small>
           </div> : turns.map((t) => <Answer key={t.id} t={t} out={out} silent={mode === 'meeting'} voiceOk={speak} />)}
         </div>

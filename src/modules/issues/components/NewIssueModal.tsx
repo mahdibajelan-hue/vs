@@ -15,6 +15,8 @@ import { useKnowledgeStore } from '../store/useKnowledgeStore'
 import { HelpButton } from './Help'
 import { JalaliDateField } from './JalaliDateField'
 import { todayIso } from '../lib/issueRing'
+import { personIn } from '../../assistant/lib/pick'
+import type { DeepLink } from '../../../store/useDeepLinkStore'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 
 const toEn = (v: string) => v.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
@@ -25,7 +27,7 @@ const LV = [[0, 'ندارد'], [1, 'کم'], [2, 'متوسط'], [3, 'زیاد']] 
 type FieldKey = 'project' | 'title' | 'category' | 'days' | 'pursuer'
 
 /** Registration form: every required field is marked, a missing/invalid one is explained under the field itself and stays editable. */
-export function NewIssueModal({ defaultProjectId, draft, onClose, onCreated }: { defaultProjectId: string | null; /** words brought from another part of the app; the person completes and registers them */ draft?: { title: string; description: string }; onClose: () => void; onCreated?: (id: string) => void }) {
+export function NewIssueModal({ defaultProjectId, draft, onClose, onCreated }: { defaultProjectId: string | null; /** words brought from another part of the app; the person completes and registers them */ draft?: DeepLink['draft']; onClose: () => void; onCreated?: (id: string) => void }) {
   const allProjects = useIssuesStore((s) => s.projects)
   const may = useMayRegister()
   const projects = allProjects.filter((p) => may(p.id))
@@ -52,16 +54,16 @@ export function NewIssueModal({ defaultProjectId, draft, onClose, onCreated }: {
   // the first action, in the same form: most issues are followed without separate actions unless asking for one is this easy
   const [firstAction, setFirstAction] = useState('')
   const [firstDays, setFirstDays] = useState(3)
-  const [severity, setSeverity] = useState<ImIssuePriority>('medium')
+  const [severity, setSeverity] = useState<ImIssuePriority>(draft?.level ?? 'medium')
   const [urgency, setUrgency] = useState<ImIssuePriority>('medium')
-  const [days, setDays] = useState(7)
+  const [days, setDays] = useState(() => (draft?.due ? Math.max(1, Math.round((Date.parse(draft.due) - Date.parse(todayIso())) / 864e5)) : 7))
   const [identifiedOn, setIdentifiedOn] = useState(todayIso())
   const [criteria, setCriteria] = useState('')
   const [imp, setImp] = useState({ timeDays: 0, cost: 0, quality: 0, safety: 0, contract: 0, objectives: '' })
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({})
   const [serverError, setServerError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [touchedSeverity, setTouchedSeverity] = useState(false)
+  const [touchedSeverity, setTouchedSeverity] = useState(!!draft?.level)
   const lessons = useKnowledgeStore((s) => s.lessons)
   const lessonsLoaded = useKnowledgeStore((s) => s.loaded)
   const fetchLessons = useKnowledgeStore((s) => s.fetchAll)
@@ -74,6 +76,9 @@ export function NewIssueModal({ defaultProjectId, draft, onClose, onCreated }: {
   useEffect(() => { if (projectId && !(projectId in membersByProject)) fetchMembers(projectId) }, [projectId, membersByProject, fetchMembers])
 
   const members = membersByProject[projectId] ?? []
+  // the person in charge was said by name: chosen only when one member has it, and only once
+  const said = draft?.owner ?? '', meant = said ? personIn(said, members, (m) => m.fullName) : null, chosen = useRef(false)
+  useEffect(() => { if (!meant || chosen.current) return; chosen.current = true; setPursuerId((v) => v || meant.userId) }, [meant])
   const label = (m: { fullName: string; email: string; position: string }) => `${m.fullName || m.email}${m.position ? ' · ' + m.position : ''}`
 
   const suggestion = useMemo(() => suggestSeverity({ time: timeLevel(imp.timeDays) as ImpactLevel, cost: costLevel(imp.cost) as ImpactLevel, quality: imp.quality as ImpactLevel, safety: imp.safety as ImpactLevel, contract: imp.contract as ImpactLevel, objectives: (imp.objectives.trim() ? 1 : 0) as ImpactLevel }), [imp])
@@ -162,6 +167,7 @@ export function NewIssueModal({ defaultProjectId, draft, onClose, onCreated }: {
           <div className="im-modal-title">ثبت مسئلهٔ جدید</div>
           <div className="im-actions"><HelpButton topic="newIssue" /><button className="im-modal-close" onClick={onClose} aria-label="بستن">✕</button></div>
         </div>
+        {said && projectId && projectId in membersByProject && !meant && !pursuerId && <div className="im-notice" role="status" style={{ marginBottom: 12 }}>«{said}» در افراد این پروژه پیدا نشد یا چند نفر این نام را دارند؛ مسئول انجام را خودتان انتخاب کنید.</div>}
 
         {projects.length === 0 ? <div className="im-empty" style={{ padding: '20px 10px' }}>پروژه‌ای برای شما قابل‌دسترس نیست. پروژه‌ها در «اطلاعات پایه» تعریف و در «مدیریت کاربران» به شما اختصاص داده می‌شوند.</div> : (
           <>

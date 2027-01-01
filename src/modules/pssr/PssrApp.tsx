@@ -851,7 +851,7 @@ function Settings({ chain }: { chain: SignerRow[] }) {
           <tbody>{st.templates.filter((x) => x.active).sort((a, b) => (a.refNo ?? 999) - (b.refNo ?? 999) || a.seq - b.seq).map((x) => <tr key={x.id}><td>{x.refNo != null ? fa(x.refNo) : '—'}</td><td>{x.kinds?.length ? x.kinds.map((k) => (k === 'all' ? 'همه' : KIND_FA[k as PssrKind] ?? k)).join('، ') : x.kind === 'all' ? 'همه' : KIND_FA[x.kind]}</td><td>{x.area ? `${x.area} · ` : ''}{x.category}</td><td>{x.title}</td><td>{x.priority || (x.mandatory ? 'الزامی' : '—')}</td></tr>)}</tbody></table></div>
         {isAdmin && (
           <div className="ps-inline-form">
-            <Field label="نوع"><select value={t.kind} onChange={(e) => setT({ ...t, kind: e.target.value as PssrKind | 'all' })}><option value="all">همه</option>{Object.entries(KIND_FA).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+            <Field label="نوع"><select data-entry value={t.kind} onChange={(e) => setT({ ...t, kind: e.target.value as PssrKind | 'all' })}><option value="all">همه</option>{Object.entries(KIND_FA).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
             <Field label="دسته"><input value={t.category} onChange={(e) => setT({ ...t, category: e.target.value })} /></Field>
             <Field label="عنوان بند" wide><input value={t.title} onChange={(e) => setT({ ...t, title: e.target.value })} /></Field>
             <label className="ps-checkbox"><input type="checkbox" checked={t.mandatory} onChange={(e) => setT({ ...t, mandatory: e.target.checked })} /> الزامی</label>

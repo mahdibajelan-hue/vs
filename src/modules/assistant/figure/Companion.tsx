@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react'
-import { ArrowUp, ChevronDown, Loader2, Maximize2, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowRight, ArrowUp, ChevronDown, CircleHelp, History, Loader2, Maximize2, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { Answer } from '../AssistantPanel'
+import { Guide } from '../Guide'
+import { plain } from '../lib/places'
 import { greet } from '../lib/chat'
 import { hasMoney } from '../lib/speech'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -28,7 +30,7 @@ export interface CompanionProps {
   /** questions offered when the box is opened */
   offers: string[]
   /** small, called from a button and put anywhere on the page; without it he belongs to the page itself */
-  stand?: { open: boolean; from: DOMRect | null; close: () => void; gone: () => void }
+  stand?: { open: boolean; from: DOMRect | null; /** the answer he comes with (0: none) */ told: number; close: () => void; gone: () => void }
   /** belongs to the page, yet he and the button that stands for him can be put elsewhere on it (`at`: how far from his own place) */
   place?: { open: boolean; setOpen: (v: boolean) => void; at: Shift; put: (at: Shift) => void; called: number }
 }
@@ -41,12 +43,12 @@ export function Companion({ id, who, emblem, offers: questions, stand, place }: 
   const { me, open: panel, setOpen: setPanel, turns, busy, ask } = useAssistant()
   const full = useAuthStore((s) => s.profile?.fullName ?? ''), greeting = useMemo(() => greet({ who: id, hour: tehranHour(), name: full, turn: 0 }), // eslint-disable-next-line react-hooks/exhaustive-deps
     [id, full, hello])
-  const small = !!stand, present = (stand ?? place)?.open ?? true, [shown, setShown] = useState(present), [card, setCard] = useState(false), [near, setNear] = useState(small), [text, setText] = useState(''), [mute, setMute] = useState(wasMute)
+  const small = !!stand, present = (stand ?? place)?.open ?? true, [shown, setShown] = useState(present), [card, setCard] = useState(!!stand?.told), [near, setNear] = useState(small && !stand?.told), [help, setHelp] = useState(false), [text, setText] = useState(''), [mute, setMute] = useState(wasMute)
   const box = useRef<HTMLInputElement>(null), root = useRef<HTMLElement>(null), list = useRef<HTMLDivElement>(null), told = useRef(0)
-  const last = turns[turns.length - 1], out = useSpeech(!!me && shown), mode = useSound((s) => s.mode), silent = mode === 'meeting'
+  const last = turns[turns.length - 1], out = useSpeech(!!me && shown, id), mode = useSound((s) => s.mode), silent = mode === 'meeting'
   const voice = useAskVoice((t) => send(t, 'voice'), () => 'نام پروژه‌ها، پیشرفت، عقب‌ماندگی، صورت‌وضعیت، ریسک، مسئله'), speak = !!me?.channels.includes('voice') && voice.can && !silent, write = !!me?.channels.includes('text')
   const { stop: quiet, say, can, looking } = out, { stop: deaf } = voice
-  function send(q: string, channel: 'text' | 'voice' = 'text') { const t = q.trim(); if (!t || busy) return; setText(''); setCard(true); setHello(false); quiet(); void ask(t, channel, { who: id }) }
+  function send(q: string, channel: 'text' | 'voice' = 'text') { const t = q.trim(); if (!t || busy) return; setText(''); setHelp(false); setCard(true); setHello(false); quiet(); void ask(t, channel, { who: id }) }
 
   // the look of a new answer stays a few seconds
   const done = last && (last.reply || last.error) ? last.id : 0, [seen, setSeen] = useState(done), fresh = done > 0 && done !== seen
@@ -56,6 +58,9 @@ export function Companion({ id, who, emblem, offers: questions, stand, place }: 
     if (!last?.reply || told.current === last.id || panel || !card || looking) return
     told.current = last.id; if (can && !silent && !mute) void say(`t${last.id}`, hasMoney(last.reply.say) ? MONEY : last.reply.say)
   }, [last, can, looking, silent, mute, say, panel, card])
+  // a form that was opened must be seen whole: the card steps aside, the voice goes on
+  const filled = last?.reply?.form ? last.id : 0
+  useEffect(() => { if (!filled) return; const t = window.setTimeout(() => { setCard(false); setNear(false) }, 2500); return () => window.clearTimeout(t) }, [filled])
   useEffect(() => { list.current?.scrollTo({ top: 0 }) }, [last?.id])
   // he greets once, when he first appears
   useEffect(() => { if (small || !present || turns.length || greeted(id)) return; const a = window.setTimeout(() => setHello(true), 1500), b = window.setTimeout(() => setHello(false), 9500); return () => { window.clearTimeout(a); window.clearTimeout(b) } // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -63,13 +68,16 @@ export function Companion({ id, who, emblem, offers: questions, stand, place }: 
   useEffect(() => { if (panel) { quiet(); deaf(true); setHello(false) } }, [panel, quiet, deaf])
   // pressing elsewhere puts the suggestions away; the answer stays until it is closed
   useEffect(() => { if (!near) return; const f = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node) && voiceOn.current === 'idle') setNear(false) }; document.addEventListener('pointerdown', f); return () => document.removeEventListener('pointerdown', f) }, [near])
+  // a command took the person to another page: the answer comes along
+  const told_ = stand?.told ?? 0, comes = useRef(told_); comes.current = told_
+  useEffect(() => { if (told_) { setHelp(false); setCard(true); setNear(false) } }, [told_])
   const voiceOn = useRef(voice.state); voiceOn.current = voice.state
   const sentBack = stand?.gone, gone = useCallback(() => { setShown(false); sentBack?.() }, [sentBack])
   // he comes out of the button in the bar and goes back into it
   const from = stand?.from ?? null, came = useRef(false)
   useLayoutEffect(() => {
     if (!small) return
-    const el = root.current?.querySelector('.av-figure'), r = el?.getBoundingClientRect(); if (!present) { quiet(); deaf(true); setCard(false); setNear(false) } else { setShown(true); setNear(true); window.setTimeout(() => box.current?.focus({ preventScroll: true }), 60) }
+    const el = root.current?.querySelector('.av-figure'), r = el?.getBoundingClientRect(); if (!present) { quiet(); deaf(true); setCard(false); setHelp(false); setNear(false) } else if (comes.current) setShown(true); else { setShown(true); setNear(true); window.setTimeout(() => box.current?.focus({ preventScroll: true }), 60) }
     if (!el || !r || !from || (!present && !came.current) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { came.current = present; return }
     came.current = present; el.getAnimations().forEach((a) => a.cancel())
     const far = { transform: `translate(${from.left + from.width / 2 - r.left - r.width / 2}px, ${from.top + from.height / 2 - r.top - r.height / 2}px) scale(.3)`, opacity: .2 }, near_ = { transform: 'none', opacity: 1 }
@@ -108,22 +116,30 @@ export function Companion({ id, who, emblem, offers: questions, stand, place }: 
   const comeBack = () => { if (dragged.current) { dragged.current = false; return } setShown(true); place?.setOpen(true); setNear(true); window.setTimeout(() => box.current?.focus(), 60) }
   const r = last?.reply, speaking = !!out.on && !out.busy
   const mood: Mood = hello && !busy ? 'greeting' : moodOf({ hearing: voice.state === 'hearing', working: busy || voice.state === 'writing' || out.busy, speaking, long: (r?.lines.length ?? 0) > 1, chat: fresh && card && r?.tool === 'chat', fresh: fresh && card ? { error: !!last?.error, unsure: !!r && (r.choices.length > 0 || UNSURE.has(r.tool)), bad: !!r?.lines.some((l) => l.tone === 'bad') } : null })
-  const answer = card && last, offers = !answer && near && write, asking = !small || near || !!answer || voice.state !== 'idle', open = () => { setNear(true); setHello(false); window.setTimeout(() => box.current?.focus(), 60) }
+  const answer = card && last && !help, offers = !answer && !help && near && write, asked = [...new Set([...turns].reverse().map((t) => t.q))].filter((q, i, l) => !questions.slice(0, 3).some((x) => plain(x) === plain(q)) && l.findIndex((x) => plain(x) === plain(q)) === i).slice(0, 2), asking = !small || near || help || !!answer || voice.state !== 'idle', open = () => { setNear(true); setHello(false); window.setTimeout(() => box.current?.focus(), 60) }
+  // to the questions he offers, with the last ones of the person among them
+  const back = () => { setHelp(false); setCard(false); quiet(); setNear(true); if (write) window.setTimeout(() => box.current?.focus({ preventScroll: true }), 60) }
   return (
-    <section ref={root} className={small ? 'av is-small' : 'av'} aria-label={`${who.name}، دستیار فرین`} data-panel={panel || undefined} dir="rtl" {...(small ? { 'data-side': to.side, 'data-way': to.way, style: { left: spot.x, top: spot.y, ['--room' as string]: `${to.room}px` } } : moved ? { 'data-moved': true, 'data-side': beside.side, 'data-way': beside.way, style: { left: shift.x, bottom: -shift.y, ['--room' as string]: `${beside.room}px`, ['--wide' as string]: `${beside.wide}px`, ['--tall' as string]: `${beside.tall}px` } } : {})} onKeyDown={(e) => { if (e.key !== 'Escape') return; if (voice.state === 'hearing') deaf(true); else if (answer) { setCard(false); quiet() } else setNear(false) }}>
+    <section ref={root} className={small ? 'av is-small' : 'av'} aria-label={`${who.name}، دستیار فرین`} data-panel={panel || undefined} dir="rtl" {...(small ? { 'data-side': to.side, 'data-way': to.way, style: { left: spot.x, top: spot.y, ['--room' as string]: `${to.room}px` } } : moved ? { 'data-moved': true, 'data-side': beside.side, 'data-way': beside.way, style: { left: shift.x, bottom: -shift.y, ['--room' as string]: `${beside.room}px`, ['--wide' as string]: `${beside.wide}px`, ['--tall' as string]: `${beside.tall}px` } } : {})} onKeyDown={(e) => { if (e.key !== 'Escape') return; if (voice.state === 'hearing') deaf(true); else if (help) back(); else if (answer) { setCard(false); quiet() } else setNear(false) }}>
       {shown ? <>
         <Figure who={who} mood={mood} present={present} paused={panel} reading={out.reading} onGone={gone} />
-        {(small || place) && present && <button type="button" className="av-call" aria-expanded={small ? asking : near} aria-label={small && asking ? `بستن کادر پرسش ${who.name}` : `پرسیدن از ${who.name}`} title="برای جابه‌جایی بکشید" {...drag} onClick={() => { if (dragged.current) { dragged.current = false; return } if (small ? !asking : !near) return open(); setNear(false); setCard(false); quiet(); deaf(true) }} />}
+        {(small || place) && present && <button type="button" className="av-call" aria-expanded={small ? asking : near} aria-label={small && asking ? `بستن کادر پرسش ${who.name}` : `پرسیدن از ${who.name}`} title="برای جابه‌جایی بکشید" {...drag} onClick={() => { if (dragged.current) { dragged.current = false; return } if (small ? !asking : !near) return open(); setNear(false); setCard(false); setHelp(false); quiet(); deaf(true) }} />}
         {present && <>
-          {answer ? <div className="fa-panel av-card" role="region" aria-label={`پاسخ ${who.name}`}>
-            <header><b>{who.name}</b>
+          {help ? <div className="fa-panel av-card" role="region" aria-label={`راهنمای ${who.name}`}>
+            <header><button type="button" aria-label="بازگشت به پرسش‌ها" title="بازگشت به پرسش‌ها" onClick={back}><ArrowRight size={18} aria-hidden /></button><b>راهنمای {who.name}</b>
+              <button type="button" aria-label="بستن راهنما" onClick={() => setHelp(false)}><X size={18} aria-hidden /></button></header>
+            <div className="av-body"><Guide busy={busy} write={write} onAsk={(q) => { out.ready(); send(q) }} onFill={(q) => { setHelp(false); setCard(false); setNear(true); setText(q); window.setTimeout(() => { const b = box.current, i = q.indexOf('…'); b?.focus(); b?.setSelectionRange(i, i + 1) }, 60) }} /></div>
+          </div> : answer ? <div className="fa-panel av-card" role="region" aria-label={`پاسخ ${who.name}`}>
+            <header><button type="button" aria-label="بازگشت به پرسش‌ها" title="بازگشت به پرسش‌ها" onClick={back}><ArrowRight size={18} aria-hidden /></button><b>{who.name}</b>
               {can && !silent && <button type="button" aria-pressed={!mute} aria-label={mute ? 'صدا خاموش است؛ روشن شود' : 'صدا روشن است؛ خاموش شود'} title={mute ? 'روشن کردن صدا' : 'خاموش کردن صدا'} onClick={() => { const m = !mute; setMute(m); try { if (m) localStorage.setItem(MUTE, '1'); else localStorage.removeItem(MUTE) } catch { /* a private window */ } if (m) quiet(); else if (r) { out.ready(); void say(`t${last.id}`, hasMoney(r.say) ? MONEY : r.say) } }}>{mute ? <VolumeX size={17} aria-hidden /> : <Volume2 size={17} aria-hidden />}</button>}
               <button type="button" aria-label="ادامه در پنجرهٔ کامل گفت‌وگو" title="پنجرهٔ کامل گفت‌وگو" onClick={() => { setCard(false); setPanel(true) }}><Maximize2 size={16} aria-hidden /></button>
               <button type="button" aria-label="بستن پاسخ" onClick={() => { setCard(false); quiet() }}><X size={18} aria-hidden /></button></header>
             <div ref={list} className="av-body" aria-live="polite"><Answer key={last.id} t={last} out={out} silent={silent} voiceOk={speak} />
               {r && !looking && !can && <p className="fa-notes">صدای فارسی روی این سامانه هنوز فعال نیست؛ پاسخ فقط نوشته می‌شود.</p>}
               {out.failed && <p className="fa-notes" role="alert">صدا پخش نشد؛ با «بخوان» دوباره امتحان کنید.</p>}</div>
-          </div> : offers ? <div className="av-offers">{small && <p>{greeting}</p>}{questions.slice(0, 3).map((q) => <button key={q} type="button" disabled={busy} onClick={() => { out.ready(); send(q) }}>{q}</button>)}</div>
+          </div> : offers ? <div className="av-offers">{small && <p>{greeting}</p>}{questions.slice(0, 3).map((q) => <button key={q} type="button" disabled={busy} onClick={() => { out.ready(); send(q) }}>{q}</button>)}
+            {asked.map((q) => <button key={q} type="button" className="is-past" disabled={busy} title="دوباره پرسیده شود" onClick={() => { out.ready(); send(q) }}><History size={14} aria-hidden /><span>{q}</span></button>)}
+            <button type="button" className="is-guide" onClick={() => { setHelp(true); setHello(false) }}><CircleHelp size={15} aria-hidden />راهنما: چه کارهایی از من برمی‌آید</button></div>
             : hello ? <p className="av-hello" role="status">{greeting}</p> : null}
           {voice.error && <p className="av-err" role="alert">{voice.error}</p>}
           {asking && <form className="av-ask" data-on={voice.state} onSubmit={(e) => { e.preventDefault(); out.ready(); send(text) }}>

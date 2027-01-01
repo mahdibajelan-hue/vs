@@ -134,12 +134,12 @@ export function ownAnswer(plan: Plan, m: M, out: Reply, about: string, shut: (wh
   }
   // a draft
   const d = plan.draft; if (!d) return false
-  const word = d.kind === 'issue' ? 'مسئله' : 'اقدام'
+  const word = d.kind === 'issue' ? 'مسئله' : d.kind === 'risk' ? 'ریسک' : 'اقدام'
   out.understood = `پیش‌نویس ${word}`
-  if (!d.title) { out.lead = `چه ${word}‌ای ثبت شود؟ این‌طور بگویید: یک ${word} برای پروژه ثبت کن: متن ${word}.`; return true }
+  if (!d.title && (d.kind === 'action' || plan.projects.length)) { out.lead = `چه ${word}‌ای ثبت شود؟ این‌طور بگویید: یک ${word} برای پروژه ثبت کن: متن ${word}.`; return true }
   if (!plan.projects.length) { out.lead = 'برای کدام پروژه؟'; out.choices = m.names.slice(0, 12); if (m.names.length > 12) out.notes.push('اگر پروژه در این فهرست نیست، نام آن را هم بگویید.'); return true }
   out.lead = `این ${word} برای ${about} آماده است؛ هنوز چیزی ثبت نشده.`
   out.lines = [{ text: d.title }, { text: d.due ? `مهلت ${formatJalaliFa(d.due)}` : 'مهلت گفته نشد' }]
-  out.notes.push(d.kind === 'issue' ? 'فرم ثبت مسئله با همین متن باز می‌شود و خودتان آن را کامل و ثبت می‌کنید.' : 'با زدن «ثبت شود» به نام شما در اقدام‌های پروژه نوشته می‌شود.'); out.offer = { kind: 'draft', draft: d, projectId: plan.projects[0] }
+  out.notes.push(d.kind !== 'action' ? `فرم ثبت ${word} با همین متن باز می‌شود و خودتان آن را کامل و ثبت می‌کنید.` : 'با زدن «ثبت شود» به نام شما در اقدام‌های پروژه نوشته می‌شود.'); out.offer = { kind: 'draft', draft: d, projectId: plan.projects[0] }
   return true
 }

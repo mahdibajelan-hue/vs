@@ -7,8 +7,8 @@ import { useRadin } from './stand'
 
 /** Radin, on the projects' page and inside the modules of a computer: work on site, quality, goods and schedule. He comes when the button in the bar calls him. */
 export function RadinDock() {
-  const module = useModuleStore((s) => s.activeModule), { open, from, close } = useRadin(), [alive, setAlive] = useState(open)
+  const module = useModuleStore((s) => s.activeModule), { open, from, told, close } = useRadin(), [alive, setAlive] = useState(open)
   if (open && !alive) setAlive(true)
-  const gone = useCallback(() => setAlive(false), []), stand = useMemo(() => ({ open, from, close, gone }), [open, from, close, gone])
+  const gone = useCallback(() => setAlive(false), []), stand = useMemo(() => ({ open, from, told, close, gone }), [open, from, told, close, gone])
   return alive ? <Companion id="radin" who={RADIN_FIGURE} offers={industrialQuestions(module)} stand={stand} /> : null
 }

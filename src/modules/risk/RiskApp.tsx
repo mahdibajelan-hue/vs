@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Bell, Bot, CircleHelp, FileBarChart, Gauge, Home, Layers, Loader2, Network, Plus, ScanSearch, Settings2, ShieldAlert, ShieldCheck, TrendingUp, ArrowLeftRight, Dices } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
-import { useDeepLinkStore } from '../../store/useDeepLinkStore'
+import { useDeepLinkStore, type DeepLink } from '../../store/useDeepLinkStore'
 import { StorageErrorBanner } from '../../components/Layout/StorageErrorBanner'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { fetchModuleProjectMappings } from '../masterdata/lib/hierarchyRollup'
@@ -77,6 +77,8 @@ export function RiskApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => voi
   const desktop = useDesktop()
   const [openRisk, setOpenRisk] = useState<{ id: string; tab: RiskTabId } | null>(null)
   const [newOpen, setNewOpen] = useState(false)
+  /** words brought by the assistant; the person completes and registers them */
+  const [draft, setDraft] = useState<(NonNullable<DeepLink['draft']> & { projectId: string }) | null>(null)
   const role = useRiskRole(scope === 'all' ? null : scope)
 
   // Arrived from Project Radar with a project in context: the whole module is scoped to that project, and only that
@@ -92,7 +94,7 @@ export function RiskApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => voi
       const [, map] = await Promise.all([first ? syncProjects() : Promise.resolve(), contextProjectId ? fetchModuleProjectMappings('risk') : Promise.resolve(null)])
       if (!live) return
       const resolved = contextProjectId ? map?.get(contextProjectId) : undefined
-      if (resolved) { setScope(resolved); if (first && !desktop) setTab('register'); setLocked(true) }
+      if (resolved) { setScope(resolved); if (first && !desktop && !useModuleStore.getState().entryTab) setTab('register'); setLocked(true) }
       else { setLocked(false); if (useRiskStore.getState().scopeProjectId !== 'all' && !first) setScope('all') }
       await fetchAll({ project: resolved ?? 'all' })
     })()
@@ -106,7 +108,10 @@ export function RiskApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => voi
   const pendingLink = useDeepLinkStore((s) => s.pending)
   const clearLink = useDeepLinkStore((s) => s.clear)
   useEffect(() => {
-    if (!loading && pendingLink?.module === 'risk') { setOpenRisk({ id: pendingLink.recordId, tab: 'overview' }); clearLink() }
+    if (!loading && pendingLink?.module === 'risk' && pendingLink.draft) {
+      const { draft, masterProjectId } = pendingLink; clearLink()
+      void fetchModuleProjectMappings('risk').catch(() => new Map<string, string>()).then((m) => { setDraft({ ...draft, projectId: (masterProjectId && m.get(masterProjectId)) || '' }); setNewOpen(true) })
+    } else if (!loading && pendingLink?.module === 'risk') { setOpenRisk({ id: pendingLink.recordId, tab: 'overview' }); clearLink() }
   }, [loading, pendingLink, clearLink])
 
   // The Scheduling module asked to open the quantitative analysis of a project.
@@ -139,7 +144,7 @@ export function RiskApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => voi
     </Suspense>
   )
   const over = <>
-    {newOpen && <RiskFormModal defaultProjectId={scope !== 'all' ? scope : undefined} onClose={() => setNewOpen(false)} onSaved={(id) => setOpenRisk({ id, tab: 'overview' })} />}
+    {newOpen && <RiskFormModal defaultProjectId={draft?.projectId || (scope !== 'all' ? scope : undefined)} draft={draft ?? undefined} onClose={() => { setNewOpen(false); setDraft(null) }} onSaved={(id) => setOpenRisk({ id, tab: 'overview' })} />}
     {openRisk && <RiskDrawer key={openRisk.id + openRisk.tab} riskId={openRisk.id} initialTab={openRisk.tab} onClose={() => setOpenRisk(null)} />}
   </>
   if (desktop) return (

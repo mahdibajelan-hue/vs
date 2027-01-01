@@ -1,10 +1,11 @@
 import { create } from 'zustand'
 
 /** Whether Radin is on the page. He is called and sent back by the one button in the bar; `from` is where that button stands, so that he comes out of it and goes back into it. */
-export const useRadin = create<{ open: boolean; from: DOMRect | null; toggle: (from: DOMRect) => void; close: () => void }>()((set) => ({
-  open: false, from: null,
-  toggle: (from) => set((s) => ({ open: !s.open, from })),
-  close: () => set({ open: false }),
+export const useRadin = create<{ open: boolean; from: DOMRect | null; /** the answer he comes with, after a command that changed the page */ told: number; tell: (turn: number) => void; toggle: (from: DOMRect) => void; close: () => void }>()((set) => ({
+  open: false, from: null, told: 0,
+  tell: (told) => set((s) => ({ told, open: true, from: s.open ? s.from : null })),
+  toggle: (from) => set((s) => ({ open: !s.open, from, told: 0 })),
+  close: () => set({ open: false, told: 0 }),
 }))
 
 const AT = 'farin.avid.at', AWAY = 'farin.avid.away'

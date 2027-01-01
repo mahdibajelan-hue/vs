@@ -21,6 +21,9 @@ export const LOOKS: Record<Mood, Look> = {
   uncertain: { face: { roll: .075, brow: .95, frown: .3, yaw: -.4 }, hand: [8, -7, .07, -.12, .1, .6] },
   error: { face: { frown: .55, brow: .5, pitch: .45, roll: -.035, lid: .12 }, hand: [-3, 5, .07, .02, .03, 0] },
 }
+/** the one with a drawing opens it when he is asked and rolls it up when he rests; he bends well over it while he looks for the answer */
+export const opensDrawing = (m: Mood) => m !== 'idle' && m !== 'greeting'
+export const OVER_DRAWING: Partial<Face> = { pitch: 1.75, yaw: .2, lid: .62, gy: 1.3, gx: 0, frown: .45 }
 /** places the hand visits while he speaks */
 export const GESTURES: Hand[] = [[3, -9, -.07, -.05, .04, .5], [9, -4, .05, -.09, .06, .9], [-3, -14, -.11, .03, -.02, .3], [6, -11, -.02, -.11, .08, .8], [-5, -5, .08, .05, .02, .1], [2, -2, .03, -.03, 0, .3]]
 

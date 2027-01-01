@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { ToolbarButton } from '../../components/common/ToolbarButton'
 import { TOOLBAR_ACCENTS } from '../../components/common/ToolbarGuide'
 import { useDesktop } from '../../components/Auth/launchpad/home/useDesktop'
@@ -19,6 +19,13 @@ export function AssistantButton() {
   const calls = desktop && (!home || avidHere), out = home ? avid : radin, name = desktop && !home ? 'رادین' : desktop ? 'آوید' : 'دستیار'
   return <ToolbarButton label={desktop ? `${name}، دستیار فرین` : 'دستیار فرین'} caption={name} accent={TOOLBAR_ACCENTS.assistant} aria-expanded={calls ? out : open} onClick={(e) => { if (!calls) return setOpen(!open); if (open) setOpen(false); if (open && out) return; if (home) useAvid.getState().toggle(); else useRadin.getState().toggle((e.currentTarget as HTMLElement).getBoundingClientRect()) }}><AvidMark size={18} /></ToolbarButton>
 }
+/** on a phone or tablet the panel has stepped aside for the page a command opened; what was done is said in one strip over it */
+function Strip() {
+  const t = useAssistant((s) => (s.moved && !s.open ? s.turns.find((x) => x.id === s.moved) : undefined)), [away, setAway] = useState(0), said = t?.error || t?.reply?.lead
+  useEffect(() => { if (!t || !said) return; const id = window.setTimeout(() => setAway(t.id), 9000); return () => window.clearTimeout(id) }, [t, said])
+  if (!t || away === t.id) return null
+  return <div className="fa-strip" role="status" dir="rtl"><span>{said || 'در حال انجام'}</span><button type="button" onClick={() => { setAway(t.id); useAssistant.getState().setOpen(true) }}>دستیار</button></div>
+}
 /** the host is mounted anew between the projects' page and a module; the conversation is emptied only when the person changes */
 let whose: string | undefined
 /** One panel for the whole app: it stays open while the person moves between modules. On a computer Radin comes on every page but the home page, where Avid is;
@@ -26,5 +33,5 @@ let whose: string | undefined
 export function AssistantHost() {
   const user = useAuthStore((s) => s.profile?.id), open = useAssistant((s) => s.open), member = useAssistant((s) => !!s.me), desktop = useDesktop(), home = useModuleStore((s) => !s.activeModule && !s.radarOpen)
   useEffect(() => { if (whose !== user) { whose = user; useAssistant.getState().reset(); useRadin.getState().close() } if (user) void useAssistant.getState().whoAmI() }, [user])
-  return <>{open && <Suspense fallback={null}><Panel /></Suspense>}{member && desktop && !home && <Suspense fallback={null}><Radin /></Suspense>}</>
+  return <>{open && <Suspense fallback={null}><Panel /></Suspense>}{member && !desktop && <Strip />}{member && desktop && !home && <Suspense fallback={null}><Radin /></Suspense>}</>
 }

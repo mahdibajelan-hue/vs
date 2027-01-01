@@ -1,7 +1,7 @@
-import { GESTURES, LOOKS, REST_FACE, REST_HAND, type Face, type Hand, type Mood } from './moods'
+import { GESTURES, LOOKS, opensDrawing, OVER_DRAWING, REST_FACE, REST_HAND, type Face, type Hand, type Mood } from './moods'
 import { lips } from './voiceMeter'
 
-const TAU = Math.PI * 2, LEAF_S = 1.25, RISE_S = 1.5, PAD = .09
+const TAU = Math.PI * 2, LEAF_S = 1.25, RISE_S = 2.1, PAD = .09
 const VERTEX = 'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}'
 
 /** who is drawn: his picture, how it bends, and what belongs to him alone */
@@ -21,14 +21,16 @@ export interface Character {
   pathColor: string
   /** he comes out of the treasury of wisdom, and his book turns its pages */
   treasury?: boolean
+  /** he holds a drawing that can be rolled up */
+  folds?: boolean
 }
 /** the light around the figure reaches this far beyond each side */
 export const lightSize = (c: Character): [number, number] => [Math.round(c.w * (1 + PAD * 2)), Math.round(c.h * (1 + PAD * 2))]
 
 export interface Living {
   mood: (m: Mood) => void
-  /** he comes out of the light; `full` adds the treasury (arches and drifting pages) */
-  appear: (full: boolean) => void
+  /** he comes: the sage of the treasury through its door of light, every time */
+  appear: () => void
   leave: () => void
   /** he speaks without sound that can be measured (the device's own voice): the lips follow the letters */
   words: (text: string | null) => void
@@ -68,7 +70,7 @@ function paperOf(): HTMLCanvasElement {
   return c
 }
 
-const UNIFORMS = ['t', 'breath', 'yaw', 'pitch', 'roll', 'blinkL', 'blinkR', 'gx', 'gy', 'brow', 'frown', 'smile', 'open_', 'wide', 'glow', 'show', 'swing', 'glint', 'arm', 'hnd'] as const
+const UNIFORMS = ['t', 'breath', 'yaw', 'pitch', 'roll', 'blinkL', 'blinkR', 'gx', 'gy', 'brow', 'frown', 'smile', 'open_', 'wide', 'glow', 'show', 'swing', 'glint', 'arm', 'hnd', 'fold'] as const
 type Uniform = typeof UNIFORMS[number]
 function program(gl: WebGLRenderingContext, fragment: string, pieces: number): Record<Uniform, WebGLUniformLocation | null> {
   const part = (kind: number, src: string) => { const s = gl.createShader(kind); if (!s) throw new Error('shader'); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'shader'); return s }
@@ -90,7 +92,7 @@ function brought(im: HTMLImageElement, wide: number): TexImageSource {
 }
 /** throws when the browser cannot draw him; the caller then shows the still picture */
 export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement; /** behind him: the turning sheets */ behind: HTMLCanvasElement; /** before him: light */ light: HTMLCanvasElement; calm: boolean; onLost: () => void }): Promise<Living> {
-  const { w: W, h: H, path, treasury = false } = who, [FX_W, FX_H] = lightSize(who)
+  const { w: W, h: H, path, treasury = false, folds = false } = who, [FX_W, FX_H] = lightSize(who)
   const gl = o.figure.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false }), back = o.behind.getContext('2d'), front = o.light.getContext('2d')
   if (!gl || !back || !front) throw new Error('no_webgl')
   const art = await Promise.all(who.art.map(async (src) => { const i = new Image(); i.decoding = 'async'; i.src = src; await i.decode(); return i }))
@@ -104,6 +106,7 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
   let mouth = 0, round = 0, text: ReturnType<typeof lettersOf> | null = null, textAt = 0, talking = false, px = 0, py = 0
   let nextHand = 0, beat = -9, nextHead = 0, blinkAt = 1.6, blinkOn = -9, glintOn = -9, nextGlint = 6, swing = 0, swingV = 0, armWas = 0
   let sheets: { a: number; r: number; z: number; s: number; h: number; ph: number }[] = [], motes: { x: number; y: number; vx: number; vy: number; l: number; d: number; r: number; gold: boolean }[] = [], leaves: number[] = [], nextLeaf = 0, pathOn = 0
+  const roll = new Glide([0]); let fold = 0
 
   function moveHand(dt: number) {
     if (calm) return
@@ -121,7 +124,7 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
     if (now > nextGlint) { glintOn = now; nextGlint = now + 9 + Math.random() * 8 }
   }
   function step(dt: number) {
-    const look = LOOKS[mood], age = now - since, to: Face = { ...REST_FACE, ...look.face }, live = calm ? 0 : 1 - (look.still ?? 0)
+    const look = LOOKS[mood], age = now - since, to: Face = { ...REST_FACE, ...look.face, ...(folds && look.reads ? OVER_DRAWING : {}) }, live = calm ? 0 : 1 - (look.still ?? 0)
     // the head rests, then goes to a new place; it does not sway
     if (now > nextHead) { const len = .7 + Math.random() * .8; head.go([any(.62), any(.36), any(.034)], now, len); nextHead = now + len + .8 + Math.random() * 2.6 }
     const h = head.read(now); to.yaw += live * h[0]; to.pitch += live * h[1]; to.roll += live * h[2]
@@ -135,20 +138,20 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
     for (const k of KEYS) { const s = k === 'gx' || k === 'gy' ? 260 : 46; speed[k] += ((to[k] - face[k]) * s - speed[k] * 2 * Math.sqrt(s)) * dt; face[k] += speed[k] * dt }
     if (now > blinkAt) { blinkOn = now; blinkAt = now + (Math.random() < .14 ? .32 : 2.4 + Math.random() * 3.4) }
     const q = (now % 4.6) / 4.6; breath = calm ? 0 : q < .4 ? ease(q / .4) * 2 - 1 : 1 - 2 * ease((q - .4) / .52)
-    moveHand(dt)
-    show = gone ? Math.max(0, show - dt * 3.2) : calm ? 1 : Math.max(show, Math.min(1, (now - rise - (full ? .28 : .05)) / (full ? 1.05 : .6)))
+    moveHand(dt); fold = roll.read(now)[0]
+    show = gone ? Math.max(0, show - dt * 3.2) : calm ? 1 : Math.max(show, Math.min(1, (now - rise - (full ? .55 : .05)) / (full ? 1.05 : .6)))
   }
   function drawFigure(c: WebGLRenderingContext) {
     c.clearColor(0, 0, 0, 0); c.clear(c.COLOR_BUFFER_BIT); if (show <= 0) return
     const b = now - blinkOn, shut = b < 0 || b > .25 ? 0 : b < .075 ? b / .075 : b < .11 ? 1 : 1 - (b - .11) / .14, lid = Math.max(0, face.lid), eye = Math.min(1, Math.max(shut, lid + (1 - lid) * shut))
-    const v: Partial<Record<Uniform, number>> = { t: now, breath, yaw: face.yaw, pitch: face.pitch, roll: face.roll, blinkL: eye, blinkR: eye, gx: face.gx, gy: face.gy, brow: face.brow - shut * .12, frown: face.frown, smile: face.smile, open_: mouth, wide: round, glow: face.glow, show, swing, glint: between((now - glintOn) / 1.3, 0, 1) }
+    const v: Partial<Record<Uniform, number>> = { t: now, breath, yaw: face.yaw, pitch: face.pitch, roll: face.roll, blinkL: eye, blinkR: eye, gx: face.gx, gy: face.gy, brow: face.brow - shut * .12, frown: face.frown, smile: face.smile, open_: mouth, wide: round, glow: face.glow, show, swing, fold, glint: between((now - glintOn) / 1.3, 0, 1) }
     for (const k in v) c.uniform1f(at[k as Uniform], v[k as Uniform] as number)
     c.uniform4f(at.arm, arm.x, arm.y, arm.wrist, arm.fingers); c.uniform3f(at.hnd, arm.thumb, arm.near, 0); c.drawArrays(c.TRIANGLES, 0, 3)
   }
   /** a sheet of the book itself, hinged at the spine. It is drawn behind him, so covers, page blocks and fingers hide it as they hide the other pages: it leaves the right block and lies down on the left one */
   function drawSheets(c: CanvasRenderingContext2D) {
     if (!treasury) return
-    c.clearRect(0, 0, W, H); if (gone || show < 1) return
+    c.clearRect(0, 0, W, H); const q = (now - rise) / RISE_S; if (!gone && !calm && q >= 0 && q < 1) drawDoor(c, q); if (gone || show < 1) return
     const sx = 977, sy = 600 - breath * 2.3, dx = -46, dy = 190
     for (const born of leaves) {
       const k = ease((now - born) / LEAF_S), u = 1 - k, v = Math.sin(Math.PI * k), ex = sx + u * u * 96 - 124 * u * k - k * k * 207, ey = sy - u * u * 122 - 472 * u * k - k * k * 52, mx = (sx + ex) / 2 + v * 32, my = (sy + ey) / 2 - v * 19.5
@@ -164,6 +167,23 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
       c.setLineDash([]); c.strokeStyle = 'rgba(176,124,44,.6)'; c.lineWidth = 1.4; top(.055); c.stroke(); c.restore()
       c.strokeStyle = 'rgba(255,242,206,.75)'; c.lineWidth = 1.3; top(0); c.stroke(); c.strokeStyle = 'rgba(120,80,36,.35)'; c.lineWidth = .8; c.beginPath(); c.moveTo(ex, ey); c.lineTo(ex + dx, ey + dy); c.stroke()
     }
+  }
+  /** the door he comes through: a pointed arch of light that opens from a slit, and closes again behind him */
+  function drawDoor(c: CanvasRenderingContext2D, q: number) {
+    const wide = ease(q / .34) * (1 - ease((q - .72) / .28) * .9), lit = Math.min(1, q * 7) * (1 - ease((q - .74) / .26)), cx = 600 - who.x, foot = 905 - who.y, w = 20 + 325 * wide, tip = 10, side = 330
+    if (lit <= 0) return
+    const arch = (k: number) => { const u = w * k, t = tip + (1 - k) * -40; c.beginPath(); c.moveTo(cx - u, foot); c.lineTo(cx - u, side); c.bezierCurveTo(cx - u, side - 150, cx - u * .42, t + 70, cx, t); c.bezierCurveTo(cx + u * .42, t + 70, cx + u, side - 150, cx + u, side); c.lineTo(cx + u, foot); c.closePath() }
+    c.save(); c.globalAlpha = lit
+    const halo = c.createRadialGradient(cx, 480, 40, cx, 480, 560); halo.addColorStop(0, 'rgba(255,224,150,.55)'); halo.addColorStop(.55, 'rgba(96,206,208,.16)'); halo.addColorStop(1, 'rgba(40,110,170,0)'); c.fillStyle = halo; c.fillRect(0, 0, W, H)
+    arch(1); const g = c.createLinearGradient(0, tip, 0, foot); g.addColorStop(0, '#fff3cf'); g.addColorStop(.45, '#ffe1a0'); g.addColorStop(.82, 'rgba(255,205,120,.85)'); g.addColorStop(1, 'rgba(255,196,104,0)'); c.fillStyle = g; c.fill()
+    c.save(); arch(1); c.clip(); const heart = c.createRadialGradient(cx, 470, 10, cx, 470, 330); heart.addColorStop(0, 'rgba(255,255,246,.95)'); heart.addColorStop(1, 'rgba(255,250,226,0)'); c.fillStyle = heart; c.fillRect(0, 0, W, H)
+    // rays from the depth of the room
+    for (let i = 0; i < 9; i++) { const a = (i - 4) * .17 + Math.sin(now * .7 + i) * .02; c.beginPath(); c.moveTo(cx, 430); c.lineTo(cx + Math.sin(a - .03) * 900, 430 + Math.cos(a - .03) * 900); c.lineTo(cx + Math.sin(a + .03) * 900, 430 + Math.cos(a + .03) * 900); c.fillStyle = 'rgba(255,255,255,.16)'; c.fill() }
+    c.restore()
+    // its two frames: gold, and turquoise around it
+    const fade = (r: string) => { const s = c.createLinearGradient(0, tip, 0, foot); s.addColorStop(0, `rgba(${r},1)`); s.addColorStop(.75, `rgba(${r},.9)`); s.addColorStop(1, `rgba(${r},0)`); return s }
+    c.lineWidth = 9; c.strokeStyle = fade('240,190,84'); arch(1); c.stroke(); c.lineWidth = 3; c.strokeStyle = fade('88,213,210'); arch(1.07); c.stroke()
+    c.restore()
   }
   const mote = (x: number, y: number, v: number, gold: boolean) => { motes.push({ x, y, vx: any(v), vy: -(.25 + Math.random()) * v, l: 1, d: .45 + Math.random() * .7, r: .8 + Math.random() * 2, gold }) }
   function drawTreasury(c: CanvasRenderingContext2D, q: number) {
@@ -186,7 +206,7 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
   }
   /** while he thinks, a light runs along the critical path on the cover */
   function drawPath(c: CanvasRenderingContext2D) {
-    pathOn += ((LOOKS[mood].reads && !gone && show >= 1 && !calm ? 1 : 0) - pathOn) * .06; if (pathOn < .02) return
+    pathOn += ((LOOKS[mood].reads && !gone && show >= 1 && !calm && (!folds || fold > .95) ? 1 : 0) - pathOn) * .06; if (pathOn < .02) return
     const head_ = (now * .42) % 1.25 * path.length, lift = -breath * 1.9 + (treasury ? 0 : arm.y * .6), side = treasury ? 0 : arm.x * .55; c.save(); c.globalCompositeOperation = treasury ? 'lighter' : 'source-over'; c.lineCap = 'round'
     for (let i = 1; i < path.length; i++) {
       const d = head_ - i; if (d < 0 || d > 20) continue
@@ -216,15 +236,15 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
   const tick = (ms: number) => {
     frame = requestAnimationFrame(tick); const t = ms / 1000
     // at rest thirty pictures a second are enough; movement gets all of them
-    if (mood === 'idle' && show >= 1 && !motes.length && !leaves.length && !talking && t - last < .03) return
+    if (mood === 'idle' && show >= 1 && !motes.length && !leaves.length && !talking && (!folds || fold === 0) && t - last < .03) return
     const dt = Math.min(.05, t - last || .016); last = t; now += dt; step(dt / 2); step(dt / 2)
     leaves = leaves.filter((b) => now - b < LEAF_S); drawFigure(gl); drawSheets(back); drawLight(front, dt)
     if (gone && show <= 0 && !motes.length) run(false)
   }
   function run(v: boolean) { if (v === on) return; on = v; cancelAnimationFrame(frame); if (v) { last = 0; frame = requestAnimationFrame(tick) } }
   return {
-    mood: (m) => { if (m === mood) return; mood = m; since = now; nextHand = now + (m === 'idle' ? .25 : .05); if (LOOKS[m].nods || m === 'greeting') nextGlint = now + .9 },
-    appear: (f) => { full = f && treasury; gone = false; rise = now; show = calm ? 1 : 0; motes = []; sheets = full && !calm ? Array.from({ length: 13 }, (_, i) => ({ a: i / 13 * TAU, r: 240 + Math.random() * 230, z: .6 + Math.random() * .7, s: 1.5 + Math.random(), h: Math.random() * .16, ph: Math.random() * 6 })) : []; run(true) },
+    mood: (m) => { if (m === mood) return; const was = opensDrawing(mood), opens = opensDrawing(m); if (folds && was !== opens) roll.go([opens ? 1 : 0], now, calm ? .001 : opens ? .75 : .9); mood = m; since = now; nextHand = now + (m === 'idle' ? .25 : .05); if (LOOKS[m].nods || m === 'greeting') nextGlint = now + .9 },
+    appear: () => { full = treasury; gone = false; rise = now; show = calm ? 1 : 0; motes = []; sheets = full && !calm ? Array.from({ length: 13 }, (_, i) => ({ a: i / 13 * TAU, r: 240 + Math.random() * 230, z: .6 + Math.random() * .7, s: 1.5 + Math.random(), h: Math.random() * .16, ph: Math.random() * 6 })) : []; run(true) },
     leave: () => { gone = true; text = null },
     words: (t) => { text = t ? lettersOf(t) : null; textAt = now },
     look: (x, y) => { px = between(x, -1, 1); py = between(y, -1, 1) },

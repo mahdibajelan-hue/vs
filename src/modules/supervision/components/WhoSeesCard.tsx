@@ -46,7 +46,7 @@ export function WhoSeesCard() {
             <tr key={r.user_id}>
               <td><b>{r.full_name}</b>{r.title && <div className="sv-note" style={{ fontSize: 11 }}>{r.title}</div>}</td>
               <td>{r.sees_all ? <><b className="sv-warn">همه را</b><div className="sv-note" style={{ fontSize: 11 }}>{r.reason}</div></> : 'فقط خودش را'}</td>
-              <td><select value={r.choice ?? ''} disabled={!!busy} aria-label={`دسترسی ${r.full_name}`} onChange={(e) => void set(r, (e.target.value || null) as Row['choice'])}><option value="">طبق سمت و مجوز</option><option value="own">فقط خودش</option><option value="all">همه</option></select></td>
+              <td><select data-entry value={r.choice ?? ''} disabled={!!busy} aria-label={`دسترسی ${r.full_name}`} onChange={(e) => void set(r, (e.target.value || null) as Row['choice'])}><option value="">طبق سمت و مجوز</option><option value="own">فقط خودش</option><option value="all">همه</option></select></td>
               <td>{r.is_person ? 'ثبت می‌شود' : <button className="im-btn im-btn-ghost im-btn-sm" disabled={!!busy} onClick={() => void set(r, r.choice ?? 'own', true)}><UserPlus size={14} aria-hidden /> افزودن به فهرست حضور</button>}</td>
             </tr>
           ))}</tbody>

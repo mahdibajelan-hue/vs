@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Plus, Bell, CalendarDays, ClipboardCheck, Gauge, ListChecks, Loader2, OctagonAlert, Scale, Settings2, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
-import { useDeepLinkStore } from '../../store/useDeepLinkStore'
+import { useDeepLinkStore, type DeepLink } from '../../store/useDeepLinkStore'
 import { StorageErrorBanner } from '../../components/Layout/StorageErrorBanner'
 import { ModuleHeaderActions } from '../../components/common/ModuleHeaderActions'
 import { fetchModuleProjectMappings } from '../masterdata/lib/hierarchyRollup'
@@ -127,7 +127,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
   const tab: Tab = rawTab === 'home' && desktop ? 'home' : MOVED[rawTab]?.tab ?? rawTab
   const setTab = (t: Tab) => { if (t === 'home' && desktop) { setRawTab('home'); return } const m = MOVED[t]; if (m?.sub && m.tab === 'tower') setTowerView(m.sub as 'kpi' | 'insights'); if (m?.sub === 'late') setTrackView('late'); setRawTab(m?.tab ?? t) }
   const [newIssueProjectId, setNewIssueProjectId] = useState<string | null | 'pick'>(null)
-  const [issueDraft, setIssueDraft] = useState<{ title: string; description: string } | undefined>(undefined)
+  const [issueDraft, setIssueDraft] = useState<DeepLink['draft']>(undefined)
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null)
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('overview')
   const [registerFilter, setRegisterFilter] = useState<Partial<IssueFilter> | undefined>(undefined)
@@ -163,7 +163,7 @@ export function IssuesApp({ onExitToHub, onBackToRadar }: { onExitToHub: () => v
       const first = firstEntry.current; firstEntry.current = false
       const resolved = contextProjectId ? (await fetchModuleProjectMappings('issues')).get(contextProjectId) : undefined
       if (!live) return
-      if (resolved) { setScope(resolved); if (first && !desktop) setTab('tracking'); setLocked(true) }
+      if (resolved) { setScope(resolved); if (first && !desktop && !useModuleStore.getState().entryTab) setTab('tracking'); setLocked(true) }
       else { setLocked(false); if (!first && useIssuesStore.getState().scopeProjectId !== 'all') setScope('all') }
       const project = resolved ?? 'all'
       await Promise.all([fetchAll({ project }), fetchWork({ project })])

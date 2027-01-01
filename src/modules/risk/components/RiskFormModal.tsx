@@ -14,6 +14,9 @@ import {
   type RmImpactDim, type RmRisk,
 } from '../types'
 import { Field, PersonSelect, Scale, Section, ScoreBox, digitsOnly, nf } from './rk'
+import { formatJalaliFa } from '../../../lib/jalali'
+import { personIn } from '../../assistant/lib/pick'
+import type { DeepLink } from '../../../store/useDeepLinkStore'
 import { ModalPortal } from '../../../components/common/ModalPortal'
 
 type Errs = Partial<Record<'project' | 'title' | 'category' | 'probability' | 'impact' | 'identified' | 'general', string>>
@@ -26,7 +29,7 @@ const blank = (projectId: string): RiskDraft & { projectId: string } => ({
 })
 
 /** Create or edit a risk. Required fields are marked; a missing/invalid one is explained under the field and stays editable. The inherent score is frozen after creation. */
-export function RiskFormModal({ risk, defaultProjectId, onClose, onSaved }: { risk?: RmRisk; defaultProjectId?: string; onClose: () => void; onSaved?: (id: string) => void }) {
+export function RiskFormModal({ risk, defaultProjectId, draft, onClose, onSaved }: { risk?: RmRisk; defaultProjectId?: string; /** words brought by the assistant; the person completes and registers them */ draft?: DeepLink['draft']; onClose: () => void; onSaved?: (id: string) => void }) {
   const projects = useRiskStore((s) => s.projects)
   const categories = useRiskStore((s) => s.categories)
   const policies = useRiskStore((s) => s.policies)
@@ -45,7 +48,7 @@ export function RiskFormModal({ risk, defaultProjectId, onClose, onSaved }: { ri
     timeToImpactDays: risk.timeToImpactDays, probability: risk.initialProbability, impact: risk.initialImpact, impactDims: risk.impactDims, impactTimeDays: risk.impactTimeDays, impactCost: risk.impactCost, impactObjectives: risk.impactObjectives,
     responseStrategy: risk.responseStrategy, strategyDetails: risk.strategyDetails, assumptions: risk.assumptions, assessmentBasis: risk.assessmentBasis, kmFrom: risk.kmFrom, kmTo: risk.kmTo, routeSegment: risk.routeSegment,
     station: risk.station, workFront: risk.workFront, contractor: risk.contractor, workPackage: risk.workPackage, execStage: risk.execStage, reviewIntervalDays: risk.reviewIntervalDays, tags: risk.tags,
-  } : blank(defaultProjectId ?? (scope !== 'all' ? scope : '')))
+  } : { ...blank(defaultProjectId ?? (scope !== 'all' ? scope : '')), ...(draft ? { title: draft.title, description: draft.description.length > draft.title.length ? draft.description : '' } : {}) })
   const [errs, setErrs] = useState<Errs>({})
   const [busy, setBusy] = useState(false)
   const refs = { project: useRef<HTMLSelectElement>(null), title: useRef<HTMLInputElement>(null), category: useRef<HTMLSelectElement>(null) }
@@ -54,8 +57,11 @@ export function RiskFormModal({ risk, defaultProjectId, onClose, onSaved }: { ri
 
   useEffect(() => { fetchAllPeople() }, [fetchAllPeople])
   useEffect(() => { if (f.projectId) fetchProject(f.projectId) }, [f.projectId, fetchProject])
-  const { canManage } = useRiskRole(f.projectId || null)
+  const { canManage, canEdit } = useRiskRole(f.projectId || null)
   const pool = (f.projectId && people[f.projectId]?.length ? people[f.projectId] : allPeople).map((p) => ({ userId: p.userId, name: p.name, position: p.position }))
+  // the owner was said by name: chosen only when one person here has it, and only once
+  const said = draft?.owner ?? '', meant = said ? personIn(said, pool, (p) => p.name) : null, chosen = useRef(false)
+  useEffect(() => { if (!meant || chosen.current) return; chosen.current = true; setF((o) => (o.ownerId ? o : { ...o, ownerId: meant.userId })) }, [meant])
   const policy = effectivePolicy(policies, f.projectId || null)
 
   const score = f.probability * f.impact
@@ -107,6 +113,7 @@ export function RiskFormModal({ risk, defaultProjectId, onClose, onSaved }: { ri
 
         {errList.length > 0 && <div className="im-notice bad" role="alert" style={{ marginBottom: 12 }}>{errs.general ? errs.general : <>برای ثبت، این موارد را تکمیل کنید:<ul style={{ margin: '4px 0 0', paddingInlineStart: 18, listStyle: 'disc' }}>{errList.map((m) => <li key={m}>{m}</li>)}</ul></>}</div>}
 
+        {draft && <div className="im-notice" role="status" style={{ marginBottom: 12 }}>این فرم را دستیار با گفتهٔ شما پر کرده و هنوز چیزی ثبت نشده است.{f.projectId && !canEdit ? ' شما در این پروژه اجازهٔ ثبت ریسک ندارید.' : ''}{said && !meant ? ` مالک «${said}» در فهرست افراد پیدا نشد یا چند نفر این نام را دارند؛ خودتان انتخاب کنید.` : ''}{draft.level ? ' سطح ریسک از احتمال و اثر به دست می‌آید؛ آن دو را خودتان تعیین کنید.' : ''}{draft.due ? ` مهلت ${formatJalaliFa(draft.due)} را گفتید؛ ریسک مهلت ندارد و مهلت روی اقدام آن، پس از ثبت، نوشته می‌شود.` : ''}</div>}
         <Section title="شناسنامهٔ ریسک" icon={<Target size={15} />}>
           <div className="rk-grid2">
             <Field label="پروژه *" error={errs.project} htmlFor="rk-project">

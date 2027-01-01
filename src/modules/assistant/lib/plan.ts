@@ -5,6 +5,7 @@
  */
 import { normalise } from '../../reporting/lib/assistantCore'
 import { chatIn, type Chat } from './chat'
+import { commandIn, type At, type Command } from './command'
 import { DRAFT, draftIn, topicIn, TOPICS, WATCH, watchIn, type Draft, type TopicId, type Watch } from './asks'
 import { todayTehran } from '../../../lib/today'
 import { shareIn, workOf } from './claim'
@@ -15,7 +16,7 @@ export const TOOLS = {
   issues: 'مسائل و موانع مهم باز', overdue: 'تصمیم‌ها، اقدام‌ها و مسائل از مهلت گذشته', inbox: 'کارتابل خود شخص', risks: 'مهم‌ترین ریسک‌ها', finance: 'وضعیت مالی و قرارداد', compare: 'مقایسهٔ چند پروژه',
   change: 'تغییر نسبت به چند روز پیش', quality: 'به‌روز و کامل بودن داده', meeting: 'جلسه‌های پیش رو و آماده‌سازی برای یک جلسه', visit: 'آماده‌سازی برای بازدید و مأموریت', claim: 'سنجش درصدی که کسی دربارهٔ یک کار ادعا کرده است',
   contract: 'جست‌وجوی موضوعی در متن قرارداد', resolutions: 'مصوبه‌های جلسات', find: 'جست‌وجو در سابقه‌ها، نامه‌ها و مدارک با یک موضوع، نام یا شماره', topic: 'رکوردهای یک بخش: زمین، نامه، کارگاه و نیرو، سفارش و محموله، نقشه و مدرک، افراد، شرکت‌ها، صورت‌وضعیت، ضمانت‌نامه، آزمون فشار، اهالی، نقاط عطف، عدم انطباق',
-  promises: 'دفتر قول‌ها: چه کسی چه قولی داد و سر وقت انجام شد یا نه', morning: 'خلاصهٔ صبح خود شخص', watch: 'دیده‌بان: زیر نظر گرفتن یک عدد', report: 'گزارش یک‌برگی چاپی یک پروژه', draft: 'آماده کردن یک مسئله یا اقدام برای ثبت', help: 'راهنمای توانایی دستیار', chat: 'سلام، احوال‌پرسی و شوخی', cannot: 'خارج از کار دستیار', unknown: 'نامفهوم',
+  promises: 'دفتر قول‌ها: چه کسی چه قولی داد و سر وقت انجام شد یا نه', morning: 'خلاصهٔ صبح خود شخص', watch: 'دیده‌بان: زیر نظر گرفتن یک عدد', report: 'گزارش یک‌برگی چاپی یک پروژه', draft: 'آماده کردن یک مسئله، ریسک یا اقدام برای ثبت', command: 'انجام یک فرمان در سامانه: رفتن به یک صفحه، فیلتر و پر کردن فرم', help: 'راهنمای توانایی دستیار', chat: 'سلام، احوال‌پرسی و شوخی', cannot: 'خارج از کار دستیار', unknown: 'نامفهوم',
 } as const
 export type Tool = keyof typeof TOOLS
 export interface Named { id: string; name: string; short?: string | null }
@@ -50,6 +51,8 @@ export interface Plan {
   watch?: Watch
   /** to be written down once the person agrees */
   draft?: Draft
+  /** to be done in the app, one after the other */
+  command?: Command
   /** the rules are certain; otherwise the model may be asked */
   sure: boolean
 }
@@ -57,6 +60,8 @@ export interface Context { projects: string[]; tool: Tool | null; metric?: strin
 
 const COMMON = new Set('پروژه پروژه‌های پروژه‌ی پروژهٔ احداث خط لوله اینچ انتقال گاز و از تا طرح فاز شماره واحد حدفاصل کیلومتر ایستگاه کار های ها ی به بر روی با کارهای تکمیلی فرضی آزمایشی داده تاسیسات تاسیس ساخت اجرای سامانه'.split(' ').map(normalise))
 const words = (s: string) => normalise(s).replace(/[-–—/\\+_]/g, ' ').split(' ').filter((w) => w && !COMMON.has(w))
+/** the words that tell this project from the others */
+export const ownWords = (p: Named) => [...words(p.name), ...words(p.short ?? '')]
 /** «پروژهٔ مارون» → the projects whose distinctive words are said; the best ones when several share them */
 export function matchProjects(question: string, list: Named[]): string[] {
   const n = ` ${normalise(question).replace(/[-–—/\\+_]/g, ' ')} `, said = new Set(n.trim().split(' '))
@@ -70,6 +75,17 @@ export function matchProjects(question: string, list: Named[]): string[] {
   }, 0) })).filter((h) => h.s > 0)
   const best = Math.max(0, ...hits.map((h) => h.s))
   return hits.filter((h) => h.s >= best - 1e-9).map((h) => h.id)
+}
+/**
+ * The project something is to be written for. Only what is said about the project counts («برای …»، «پروژهٔ …» before the text begins): a word of the
+ * text itself («نشتی شیر») may stand in a project's name («عجب‌شیر») and must not carry the record there.
+ */
+export function projectOfDraft(question: string, list: Named[]): string[] {
+  const head = / (?:که|متن) |[:،,؛]/.exec(question.replace(/\u200c/g, ' ')), n = normalise(head ? question.slice(0, head.index) : question), at = /(?:^| )(?:برای|پروژه|طرح|خط|ایستگاه) (.+)$/.exec(n)
+  const ids = at ? matchProjects(at[1].split(/ (?:ثبت|ایجاد|تعریف|یادداشت|اضافه) /)[0], list) : []; if (ids.length) return ids
+  // «… در پروژهٔ کوهدشت» after the text; and a project nobody knows is asked for, not replaced by the one that is open
+  const named = /(?:^| )پروژه (?!ها|های|ای|ثبت|ایجاد|تعریف|یادداشت|اضافه|که|را|رو|ما)(\S+(?: \S+){0,3})/.exec(normalise(question)); if (!named || /(^| )(این|همین|همان|ان) پروژه /.test(normalise(question))) return []
+  const said = matchProjects(named[1], list); return said.length ? said : list.map((p) => p.id)
 }
 /** two or more projects named in one question: each part between the joining words is matched by itself */
 function matchEach(question: string, list: Named[]): string[] {
@@ -112,7 +128,7 @@ const whenOf = (n: string): Plan['when'] => (/امروز|امشب|الان/.test
 
 /** words that may stand in a general question about the state of the projects */
 const PLAIN = /^(وضع\S*|اوضاع|احوال|حال\S*|چطور\S*|چگونه|چه|چی|خبر\S*|خلاصه\S*|گزارش\S*|در|از|به|با|تا|را|رو|و|یا|که|برای|درباره|کجا\S*|کار\S*|بگو\S*|بده\S*|بدهید|بفرما\S*|سلام\S*|درود|مرور\S*|نمای?|کلی|کل|جور\S*|طور\S*|پروژه\S*|طرح\S*|خط\S*|ایستگاه\S*|سبد|شرکت|فرین|من|ما|مان|شما|برام|برایم|برایمان|برامون|یک|یه|این|آن|اون|همین|همان|اش|امروز|الان|اکنون|فعلا|فعلی|جاری|است|هست\S*|هستند|باشد|شده|شد|می|دارد|دارند|دارد|داریم|دارم|پیش|رود|ره|میره|کن|کنید|لطفا|کوتاه|سریع|کامل|آخرین|جدید|تازه|مهم|چقدر|چند|روند|اجرا|رفته|پیشرفت|مدیریت\S*|نشان|نشون|بدان\S*|بدون\S*|اینجا|خوب|بد|ها|های|هم)$/
-export function planOf(question: string, list: Named[], ctx: Context | null = null): Plan {
+export function planOf(question: string, list: Named[], ctx: Context | null = null, at: At = { module: null, project: null }): Plan {
   const n = normalise(question), metric = metricIn(n) ?? (/محموله\S* دیر|دیر ?کرد\S* محموله/.test(n) ? 'late_shipments' : undefined), days = daysOf(n)
   const has = (r: RegExp) => r.test(n)
   const worst = /بدترین|بیشترین (انحراف|تاخیر|عقب|ریسک|مشکل|مسئله|توقف|مغایرت|بدهی)|عقب ?تر|بحرانی|ضعیف|وخیم|نگران|پایین ?ترین|کمترین (پیشرفت|سلامت)|خطر|بدتر/, best = /بهترین|جلوتر|موفق|بالاترین (پیشرفت|سلامت)|بیشترین (پیشرفت|سلامت)|بهتر/
@@ -132,15 +148,19 @@ export function planOf(question: string, list: Named[], ctx: Context | null = nu
   const one = plan.projects.length > 0 || !!plan.choices
   const to = (tool: Tool, extra: Partial<Plan> = {}): Plan => {
     const p = { ...plan, tool, sure: true, ...extra }
-    if (!p.projects.length && !p.choices && !['inbox', 'help', 'chat', 'cannot', 'find', 'meeting', 'visit', 'morning', 'draft', 'watch'].includes(tool)) p.all = true
+    if (!p.projects.length && !p.choices && !['inbox', 'help', 'chat', 'cannot', 'find', 'meeting', 'visit', 'morning', 'draft', 'watch', 'command'].includes(tool)) p.all = true
     if (tool !== 'figure' && tool !== 'portfolio' && tool !== 'change' && tool !== 'compare' && tool !== 'watch') delete p.metric
     return p
   }
 
   if (!n) return plan
   const chat = chatIn(question); if (chat) return to('chat', { chat, projects: [], choices: undefined })
+  const command = commandIn(question, list, at, todayTehran()); if (command) return to('command', { command, projects: [], choices: command.choices?.length ? command.choices : undefined })
   if (has(CLOSED)) return to('cannot', { why: 'closed' })
-  if (has(DRAFT) && !has(/(^| )(این|همین|ان|همان) (مسئله|مشکل|اقدام|کار)/)) return to('draft', { draft: draftIn(question, todayTehran()) })
+  if (has(DRAFT) && !has(/(^| )(این|همین|ان|همان) (مسئله|مشکل|اقدام|کار)/)) {
+    const ids = projectOfDraft(question, list), stands = at.project ?? (ctx?.projects.length === 1 ? ctx.projects[0] : null)
+    return to('draft', { draft: draftIn(question, todayTehran()), projects: ids.length === 1 ? ids : ids.length || !stands ? [] : [stands], choices: ids.length > 1 ? ids : undefined, all: false })
+  }
   if (has(WATCH)) { const w = watchIn(n, metric); return to('watch', w ? { watch: w, ...(w.op === 'silent' ? { metric: 'report_age' } : {}) } : {}) }
   if (has(WRITE)) return to('cannot', { why: 'write' })
   if (has(/^(سلام|درود)?( )?(راهنما|کمک)$|چه (کار|سوال|پرسش)(ی|ها|هایی|هایی را|هایی رو)? (می ?توانی|می ?تونی|بلدی|ازت|بپرسم)|چی (بلدی|بپرسم|می ?تونی)|چکار می ?(توانی|تونی|کنی)|تو (کی|چی) هستی/) && !has(/بازدید|ماموریت|سایت|کارگاه|جلسه/)) return to('help')
@@ -196,7 +216,7 @@ export function planOf(question: string, list: Named[], ctx: Context | null = nu
   const lost = (): Plan => { const w = topic(question, list, plan.projects); return w ? { ...plan, words: w } : plan }
   if (!plan.choices && !named.length && !each.length && n.split(' ').filter((w) => w.length > 1 && !PLAIN.test(w)).length >= 2) return lost()
   if (has(/وضع|حال|چطور|چگونه|چه خبر|خلاصه|گزارش|در چه|کجای کار|بگو|سلامت|مرور|نمای کلی|چه جور|چه طور/)) return one ? to('project') : to('portfolio', { metric: 'health' })
-  if (one && n.split(' ').length <= 6) return ctx?.tool && !['help', 'cannot', 'find', 'inbox', 'unknown', 'chat', 'topic', 'morning', 'watch', 'draft'].includes(ctx.tool) && named.length ? to(ctx.tool, ctx.metric ? { metric: ctx.metric } : {}) : to('project')
+  if (one && n.split(' ').length <= 6) return ctx?.tool && !['help', 'cannot', 'find', 'inbox', 'unknown', 'chat', 'topic', 'morning', 'watch', 'draft', 'command'].includes(ctx.tool) && named.length ? to(ctx.tool, ctx.metric ? { metric: ctx.metric } : {}) : to('project')
   return lost()
 }
 
@@ -213,7 +233,7 @@ export function checkPlan(raw: unknown, list: Named[]): Plan | null {
   if (typeof r.words === 'string') p.words = r.words.slice(0, 80)
   if (tool === 'figure' && !p.metric) return null
   if (tool === 'find' && !p.words) return null
-  if (tool === 'chat' || tool === 'draft' || tool === 'watch') return null
+  if (tool === 'chat' || tool === 'draft' || tool === 'watch' || tool === 'command') return null
   if (tool === 'topic') { if (typeof r.topic !== 'string' || !Object.hasOwn(TOPICS, r.topic)) return null; p.topic = r.topic as TopicId }
   if (tool === 'cannot') p.why = r.why === 'closed' ? 'closed' : 'write'
   if (tool === 'change') p.days ??= 7

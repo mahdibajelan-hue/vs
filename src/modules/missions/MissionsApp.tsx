@@ -6,6 +6,7 @@ import { useMissionStore } from './store/useMissionStore'
 import { useMsTheme } from './store/useMsTheme'
 import type { MissionRepo } from './repo/types'
 import { NavContext, type View } from './nav'
+import { useModuleStore } from '../../store/useModuleStore'
 import { TopNav } from './components/TopNav'
 import { ErrorBanner } from './components/ui'
 import { PhotoPrompt } from './components/PhotoPrompt'
@@ -62,7 +63,9 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
     // an address that names a mission (a link from Bale: /missions/mission/plan?r=<id>)
     const r = urlInit('r'), tab = urlInit('tab'), sub = urlInit('sub')
     if (r && tab === 'mission') return { kind: 'mission', id: r, focus: sub === 'plan' ? 'plan' : undefined }
-    return initialView ?? { kind: 'dashboard' }
+    // a page asked for by name; the pages of a few people are not opened this way
+    const asked = useModuleStore.getState().entryTab
+    return initialView ?? NAV.find((n) => n.key === asked && !n.adminOnly && !n.staff)?.view ?? { kind: 'dashboard' }
   })
   // also while the module is already open: a notice clicked in the bell goes to its mission
   const link = useDeepLinkStore((s) => s.pending)
@@ -71,6 +74,13 @@ export function MissionsApp({ onExitToHub, onBackToRadar, repo, initialView, emb
     setView({ kind: 'mission', id: link.recordId, req: link.sub })
     useDeepLinkStore.getState().clear()
   }, [link])
+  // asked for by name (the assistant) while the module is open
+  const entry = useModuleStore((s) => s.entryTab)
+  useEffect(() => {
+    if (!entry) return
+    useModuleStore.setState({ entryTab: null })
+    const to = NAV.find((n) => n.key === entry && !n.adminOnly && !n.staff); if (to) setView(to.view)
+  }, [entry])
   const dark = useMsTheme((s) => s.dark)
   const init = useMissionStore((s) => s.init)
   const setRepo = useMissionStore((s) => s.setRepo)

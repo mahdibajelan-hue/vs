@@ -483,7 +483,7 @@ function PanelGroupPicker({
         <div className="space-y-2 rounded-lg border border-purple-400/20 bg-purple-500/[0.04] p-2.5">
           <div className="flex flex-wrap gap-2">
             <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="نام گروه (مثلاً برق و ابزار دقیق)" className="input flex-1 !py-1 text-[11px]" />
-            <select value={newRole} onChange={(e) => setNewRole(e.target.value as JobRole | '')} className="input max-w-[12rem] !py-1 text-[11px]">
+            <select data-entry value={newRole} onChange={(e) => setNewRole(e.target.value as JobRole | '')} className="input max-w-[12rem] !py-1 text-[11px]">
               <option value="">همه مشاغل</option>
               {sortedJobRoles(jobRoleConfigs).map((c) => (
                 <option key={c.jobRole} value={c.jobRole}>
