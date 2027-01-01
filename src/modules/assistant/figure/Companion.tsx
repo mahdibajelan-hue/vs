@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, Loader2, Maximize2, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { Answer } from '../AssistantPanel'
 import { hasMoney } from '../lib/speech'
@@ -8,6 +8,7 @@ import { useSound, useSpeech } from '../useSpeech'
 import type { Character } from './engine'
 import { Figure } from './Figure'
 import { AFTER_ANSWER_MS, moodOf, type Mood } from './moods'
+import { homeSpot, opensTo, within } from './stand'
 import './companion.css'
 
 const UNSURE = new Set(['unknown', 'cannot'])
@@ -22,20 +23,21 @@ const greeted = (id: string) => { try { const was = sessionStorage.getItem(`fari
 export interface CompanionProps {
   id: 'avid' | 'radin'
   who: Character
-  emblem: ReactNode
+  /** what stands in his place while he is away */
+  emblem?: ReactNode
   hello: string
   /** questions offered when the box is opened */
   offers: string[]
-  /** stands small in a corner and opens his question box only when he is pressed */
-  small?: boolean
+  /** small, called from a button and put anywhere on the page; without it he belongs to the page itself */
+  stand?: { open: boolean; from: DOMRect | null; close: () => void; gone: () => void }
 }
 /**
  * A figure that answers on the page itself. Questions, rights, the daily share and the history are the assistant's own (store.ts): each figure is another
  * face of the same conversation, so the panel goes on where he stopped and the other way round.
  */
-export function Companion({ id, who, emblem, hello: greeting, offers: questions, small }: CompanionProps) {
+export function Companion({ id, who, emblem, hello: greeting, offers: questions, stand }: CompanionProps) {
   const { me, open: panel, setOpen: setPanel, turns, busy, ask } = useAssistant()
-  const [present, setPresent] = useState(() => !wasAway(id)), [shown, setShown] = useState(present), [card, setCard] = useState(false), [near, setNear] = useState(false), [text, setText] = useState(''), [hello, setHello] = useState(false), [mute, setMute] = useState(wasMute)
+  const small = !!stand, [here, setPresent] = useState(() => !wasAway(id)), present = stand ? stand.open : here, [shown, setShown] = useState(present), [card, setCard] = useState(false), [near, setNear] = useState(small), [text, setText] = useState(''), [hello, setHello] = useState(false), [mute, setMute] = useState(wasMute)
   const box = useRef<HTMLInputElement>(null), root = useRef<HTMLElement>(null), list = useRef<HTMLDivElement>(null), told = useRef(0)
   const last = turns[turns.length - 1], out = useSpeech(!!me && shown), mode = useSound((s) => s.mode), silent = mode === 'meeting'
   const voice = useAskVoice((t) => send(t, 'voice'), () => 'نام پروژه‌ها، پیشرفت، عقب‌ماندگی، صورت‌وضعیت، ریسک، مسئله'), speak = !!me?.channels.includes('voice') && voice.can && !silent, write = !!me?.channels.includes('text')
@@ -52,25 +54,45 @@ export function Companion({ id, who, emblem, hello: greeting, offers: questions,
   }, [last, can, looking, silent, mute, say, panel, card])
   useEffect(() => { list.current?.scrollTo({ top: 0 }) }, [last?.id])
   // he greets once, when he first appears
-  useEffect(() => { if (!present || turns.length || greeted(id)) return; const a = window.setTimeout(() => setHello(true), 1500), b = window.setTimeout(() => setHello(false), 8500); return () => { window.clearTimeout(a); window.clearTimeout(b) } // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (small || !present || turns.length || greeted(id)) return; const a = window.setTimeout(() => setHello(true), 1500), b = window.setTimeout(() => setHello(false), 8500); return () => { window.clearTimeout(a); window.clearTimeout(b) } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [present])
   useEffect(() => { if (panel) { quiet(); deaf(true); setHello(false) } }, [panel, quiet, deaf])
   // pressing elsewhere puts the suggestions away; the answer stays until it is closed
   useEffect(() => { if (!near) return; const f = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node) && voiceOn.current === 'idle') setNear(false) }; document.addEventListener('pointerdown', f); return () => document.removeEventListener('pointerdown', f) }, [near])
   const voiceOn = useRef(voice.state); voiceOn.current = voice.state
-  const gone = useCallback(() => setShown(false), [])
+  const sentBack = stand?.gone, gone = useCallback(() => { setShown(false); sentBack?.() }, [sentBack])
+  // he comes out of the button in the bar and goes back into it
+  const from = stand?.from ?? null, came = useRef(false)
+  useLayoutEffect(() => {
+    if (!small) return
+    const el = root.current?.querySelector('.av-figure'), r = el?.getBoundingClientRect(); if (!present) { quiet(); deaf(true); setCard(false); setNear(false) } else { setShown(true); setNear(true); window.setTimeout(() => box.current?.focus({ preventScroll: true }), 60) }
+    if (!el || !r || !from || (!present && !came.current) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { came.current = present; return }
+    came.current = present; el.getAnimations().forEach((a) => a.cancel())
+    const far = { transform: `translate(${from.left + from.width / 2 - r.left - r.width / 2}px, ${from.top + from.height / 2 - r.top - r.height / 2}px) scale(.3)`, opacity: .2 }, near_ = { transform: 'none', opacity: 1 }
+    el.animate(present ? [far, near_] : [near_, far], { duration: present ? 340 : 280, easing: 'cubic-bezier(.32, .72, 0, 1)', fill: present ? 'none' : 'forwards' })
+  }, [small, present, from, quiet, deaf])
+  // he can be put anywhere; closing him forgets the place
+  const [spot, setSpot] = useState(() => homeSpot(window.innerWidth, window.innerHeight)), grab = useRef<{ dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null), dragged = useRef(false)
+  useEffect(() => { if (!small) return; const f = () => setSpot((s) => within(s.x, s.y, window.innerWidth, window.innerHeight)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f) }, [small])
+  const put = (x: number, y: number) => setSpot(within(x, y, window.innerWidth, window.innerHeight)), to = opensTo(spot.x, spot.y, window.innerWidth, window.innerHeight)
+  const drag = {
+    onPointerDown: (e: Press<HTMLButtonElement>) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); dragged.current = false; grab.current = { dx: e.clientX - spot.x, dy: e.clientY - spot.y, x: e.clientX, y: e.clientY, moved: false } },
+    onPointerMove: (e: Press<HTMLButtonElement>) => { const g = grab.current; if (!g) return; if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return; g.moved = dragged.current = true; put(e.clientX - g.dx, e.clientY - g.dy) },
+    onPointerUp: () => { grab.current = null }, onPointerCancel: () => { grab.current = null },
+  }
   if (!me) return null
 
-  const leave = () => { quiet(); deaf(true); setCard(false); setNear(false); setHello(false); setPresent(false); keepAway(id, true) }
+  const leave = () => { if (stand) return stand.close()
+    quiet(); deaf(true); setCard(false); setNear(false); setHello(false); setPresent(false); keepAway(id, true) }
   const comeBack = () => { setShown(true); setPresent(true); keepAway(id, false); setNear(true); window.setTimeout(() => box.current?.focus(), 60) }
   const r = last?.reply, speaking = !!out.on && !out.busy
   const mood: Mood = hello && !busy ? 'greeting' : moodOf({ hearing: voice.state === 'hearing', working: busy || voice.state === 'writing' || out.busy, speaking, long: (r?.lines.length ?? 0) > 1, fresh: fresh && card ? { error: !!last?.error, unsure: !!r && (r.choices.length > 0 || UNSURE.has(r.tool)), bad: !!r?.lines.some((l) => l.tone === 'bad') } : null })
   const answer = card && last, offers = !answer && near && write, asking = !small || near || !!answer || voice.state !== 'idle', open = () => { setNear(true); setHello(false); window.setTimeout(() => box.current?.focus(), 60) }
   return (
-    <section ref={root} className={small ? 'av is-small' : 'av'} aria-label={`${who.name}، دستیار فرین`} data-panel={panel || undefined} dir="rtl" onKeyDown={(e) => { if (e.key !== 'Escape') return; if (voice.state === 'hearing') deaf(true); else if (answer) { setCard(false); quiet() } else setNear(false) }}>
+    <section ref={root} className={small ? 'av is-small' : 'av'} aria-label={`${who.name}، دستیار فرین`} data-panel={panel || undefined} dir="rtl" {...(small ? { 'data-side': to.side, 'data-way': to.way, style: { left: spot.x, top: spot.y, ['--room' as string]: `${to.room}px` } } : {})} onKeyDown={(e) => { if (e.key !== 'Escape') return; if (voice.state === 'hearing') deaf(true); else if (answer) { setCard(false); quiet() } else setNear(false) }}>
       {shown ? <>
         <Figure who={who} mood={mood} present={present} paused={panel} reading={out.reading} onGone={gone} />
-        {small && present && <button type="button" className="av-call" aria-expanded={asking} aria-label={asking ? `بستن ${who.name}` : `پرسیدن از ${who.name}`} onClick={() => { if (!asking) return open(); setNear(false); setCard(false); quiet(); deaf(true) }} />}
+        {small && present && <button type="button" className="av-call" aria-expanded={asking} aria-label={asking ? `بستن کادر پرسش ${who.name}` : `پرسیدن از ${who.name}`} title="برای جابه‌جایی بکشید" {...drag} onKeyDown={(e) => { const d = ({ ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] } as Record<string, number[]>)[e.key]; if (d) { e.preventDefault(); put(spot.x + d[0], spot.y + d[1]) } }} onClick={() => { if (dragged.current) { dragged.current = false; return } if (!asking) return open(); setNear(false); setCard(false); quiet(); deaf(true) }} />}
         {present && <>
           {answer ? <div className="fa-panel av-card" role="region" aria-label={`پاسخ ${who.name}`}>
             <header><b>{who.name}</b>
@@ -80,7 +102,7 @@ export function Companion({ id, who, emblem, hello: greeting, offers: questions,
             <div ref={list} className="av-body" aria-live="polite"><Answer key={last.id} t={last} out={out} silent={silent} voiceOk={speak} />
               {r && !looking && !can && <p className="fa-notes">صدای فارسی روی این سامانه هنوز فعال نیست؛ پاسخ فقط نوشته می‌شود.</p>}
               {out.failed && <p className="fa-notes" role="alert">صدا پخش نشد؛ با «بخوان» دوباره امتحان کنید.</p>}</div>
-          </div> : offers ? <div className="av-offers">{questions.slice(0, 3).map((q) => <button key={q} type="button" disabled={busy} onClick={() => { out.ready(); send(q) }}>{q}</button>)}</div>
+          </div> : offers ? <div className="av-offers">{small && <p>{greeting}</p>}{questions.slice(0, 3).map((q) => <button key={q} type="button" disabled={busy} onClick={() => { out.ready(); send(q) }}>{q}</button>)}</div>
             : hello ? <p className="av-hello" role="status">{greeting}</p> : null}
           {voice.error && <p className="av-err" role="alert">{voice.error}</p>}
           {asking && <form className="av-ask" data-on={voice.state} onSubmit={(e) => { e.preventDefault(); out.ready(); send(text) }}>

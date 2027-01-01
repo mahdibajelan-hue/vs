@@ -21,7 +21,7 @@ const ROWS = [
   { icon: UserCircle2, c: TOOLBAR_ACCENTS.user, t: 'حساب من', d: 'مشخصات، عکس و امضای شما؛ خروج از حساب. راهنمای همین نوار هم این‌جاست.' },
   { icon: Inbox, c: TOOLBAR_ACCENTS.inbox, t: 'کارتابل', d: 'همهٔ کارهایی که منتظر شماست و هشدارهای سامانه؛ عدد قرمز تعداد آن‌هاست.' },
   { icon: Search, c: TOOLBAR_ACCENTS.search, t: 'جستجو', d: 'پیدا کردن ماژول، پروژه یا کار؛ میانبر Ctrl+K.', bar: true },
-  { icon: AvidMark, c: TOOLBAR_ACCENTS.assistant, t: 'دستیار فرین', d: 'پرسش دربارهٔ پروژه‌ها با نوشته یا صدا؛ فقط برای عضوهای دستیار.', member: true },
+  { icon: AvidMark, c: TOOLBAR_ACCENTS.assistant, t: 'دستیار فرین', d: 'پرسش دربارهٔ پروژه‌ها با نوشته یا صدا: آوید در خانه و رادین در صفحه‌های دیگر؛ فقط برای عضوهای دستیار.', member: true },
   { icon: Sun, c: TOOLBAR_ACCENTS.theme, t: 'تم', d: 'جابه‌جایی بین حالت روشن و تیره.', bar: true },
   { icon: LayoutDashboard, c: TOOLBAR_ACCENTS.module, t: 'صفحهٔ اول', d: 'بازگشت به صفحهٔ اول همین ماژول.', moduleOnly: true },
     { icon: Radar, c: TOOLBAR_ACCENTS.radar, t: 'رادار', d: 'در ماژول‌های یک پروژه: بازگشت به رادار همان پروژه.', moduleOnly: true },
