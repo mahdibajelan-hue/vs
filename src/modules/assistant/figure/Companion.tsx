@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, ChevronDown, Loader2, Maximize2, Mic, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, Loader2, Maximize2, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { Answer } from '../AssistantPanel'
 import { hasMoney } from '../lib/speech'
 import { useAssistant } from '../store'
@@ -14,6 +14,9 @@ const UNSURE = new Set(['unknown', 'cannot'])
 /** what this browser remembers of a companion: sent away or not, greeted in this visit or not */
 const wasAway = (id: string) => { try { return localStorage.getItem(`farin.${id}.away`) === '1' } catch { return false } }
 const keepAway = (id: string, v: boolean) => { try { if (v) localStorage.setItem(`farin.${id}.away`, '1'); else localStorage.removeItem(`farin.${id}.away`) } catch { /* a private window */ } }
+/** one choice for both figures: they answer aloud until somebody turns it off on this device */
+const MUTE = 'farin.companions.mute', wasMute = () => { try { return localStorage.getItem(MUTE) === '1' } catch { return false } }
+const MONEY = 'پاسخ مبلغ دارد؛ آن را روی صفحه ببینید.'
 const greeted = (id: string) => { try { const was = sessionStorage.getItem(`farin.${id}.greeted`) === '1'; sessionStorage.setItem(`farin.${id}.greeted`, '1'); return was } catch { return false } }
 
 export interface CompanionProps {
@@ -32,21 +35,21 @@ export interface CompanionProps {
  */
 export function Companion({ id, who, emblem, hello: greeting, offers: questions, small }: CompanionProps) {
   const { me, open: panel, setOpen: setPanel, turns, busy, ask } = useAssistant()
-  const [present, setPresent] = useState(() => !wasAway(id)), [shown, setShown] = useState(present), [card, setCard] = useState(false), [near, setNear] = useState(false), [text, setText] = useState(''), [hello, setHello] = useState(false)
+  const [present, setPresent] = useState(() => !wasAway(id)), [shown, setShown] = useState(present), [card, setCard] = useState(false), [near, setNear] = useState(false), [text, setText] = useState(''), [hello, setHello] = useState(false), [mute, setMute] = useState(wasMute)
   const box = useRef<HTMLInputElement>(null), root = useRef<HTMLElement>(null), list = useRef<HTMLDivElement>(null), told = useRef(0)
   const last = turns[turns.length - 1], out = useSpeech(!!me && shown), mode = useSound((s) => s.mode), silent = mode === 'meeting'
   const voice = useAskVoice((t) => send(t, 'voice'), () => 'نام پروژه‌ها، پیشرفت، عقب‌ماندگی، صورت‌وضعیت، ریسک، مسئله'), speak = !!me?.channels.includes('voice') && voice.can && !silent, write = !!me?.channels.includes('text')
-  const { stop: quiet, say, can } = out, { stop: deaf } = voice
+  const { stop: quiet, say, can, looking } = out, { stop: deaf } = voice
   function send(q: string, channel: 'text' | 'voice' = 'text') { const t = q.trim(); if (!t || busy) return; setText(''); setCard(true); setHello(false); quiet(); void ask(t, channel) }
 
   // the look of a new answer stays a few seconds
   const done = last && (last.reply || last.error) ? last.id : 0, [seen, setSeen] = useState(done), fresh = done > 0 && done !== seen
   useEffect(() => { if (!fresh) return; const t = window.setTimeout(() => setSeen(done), AFTER_ANSWER_MS); return () => window.clearTimeout(t) }, [fresh, done])
-  // what was asked aloud here is answered aloud; amounts of money are not read out by themselves
+  // what was asked here is answered aloud; amounts of money are not read out by themselves, others may be in the room
   useEffect(() => {
-    if (!last?.reply || last.channel !== 'voice' || told.current === last.id || panel || !card) return
-    told.current = last.id; if (can && !silent && !hasMoney(last.reply.say)) void say(`t${last.id}`, last.reply.say)
-  }, [last, can, silent, say, panel, card])
+    if (!last?.reply || told.current === last.id || panel || !card || looking) return
+    told.current = last.id; if (can && !silent && !mute) void say(`t${last.id}`, hasMoney(last.reply.say) ? MONEY : last.reply.say)
+  }, [last, can, looking, silent, mute, say, panel, card])
   useEffect(() => { list.current?.scrollTo({ top: 0 }) }, [last?.id])
   // he greets once, when he first appears
   useEffect(() => { if (!present || turns.length || greeted(id)) return; const a = window.setTimeout(() => setHello(true), 1500), b = window.setTimeout(() => setHello(false), 8500); return () => { window.clearTimeout(a); window.clearTimeout(b) } // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,9 +74,12 @@ export function Companion({ id, who, emblem, hello: greeting, offers: questions,
         {present && <>
           {answer ? <div className="fa-panel av-card" role="region" aria-label={`پاسخ ${who.name}`}>
             <header><b>{who.name}</b>
+              {can && !silent && <button type="button" aria-pressed={!mute} aria-label={mute ? 'صدا خاموش است؛ روشن شود' : 'صدا روشن است؛ خاموش شود'} title={mute ? 'روشن کردن صدا' : 'خاموش کردن صدا'} onClick={() => { const m = !mute; setMute(m); try { if (m) localStorage.setItem(MUTE, '1'); else localStorage.removeItem(MUTE) } catch { /* a private window */ } if (m) quiet(); else if (r) { out.ready(); void say(`t${last.id}`, hasMoney(r.say) ? MONEY : r.say) } }}>{mute ? <VolumeX size={17} aria-hidden /> : <Volume2 size={17} aria-hidden />}</button>}
               <button type="button" aria-label="ادامه در پنجرهٔ کامل گفت‌وگو" title="پنجرهٔ کامل گفت‌وگو" onClick={() => { setCard(false); setPanel(true) }}><Maximize2 size={16} aria-hidden /></button>
               <button type="button" aria-label="بستن پاسخ" onClick={() => { setCard(false); quiet() }}><X size={18} aria-hidden /></button></header>
-            <div ref={list} className="av-body" aria-live="polite"><Answer key={last.id} t={last} out={out} silent={silent} voiceOk={speak} /></div>
+            <div ref={list} className="av-body" aria-live="polite"><Answer key={last.id} t={last} out={out} silent={silent} voiceOk={speak} />
+              {r && !looking && !can && <p className="fa-notes">صدای فارسی روی این سامانه هنوز فعال نیست؛ پاسخ فقط نوشته می‌شود.</p>}
+              {out.failed && <p className="fa-notes" role="alert">صدا پخش نشد؛ با «بخوان» دوباره امتحان کنید.</p>}</div>
           </div> : offers ? <div className="av-offers">{questions.slice(0, 3).map((q) => <button key={q} type="button" disabled={busy} onClick={() => { out.ready(); send(q) }}>{q}</button>)}</div>
             : hello ? <p className="av-hello" role="status">{greeting}</p> : null}
           {voice.error && <p className="av-err" role="alert">{voice.error}</p>}

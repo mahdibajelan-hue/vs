@@ -60,6 +60,6 @@ export function useSpeech(open: boolean) {
     if (!v || !s) { setOn(null); setFailed(true); return }
     const u = new SpeechSynthesisUtterance(spoken(text)); u.lang = 'fa-IR'; u.voice = v; u.rate = set.speed; u.pitch = set.pitch; u.volume = Math.min(1, set.volume); u.onstart = () => { if (turn.current === mine) setReading(u.text) }; u.onend = u.onerror = () => { if (turn.current === mine) { setOn(null); setReading(null) } }; s.speak(u)
   }, [farin, own, stop])
-  return { can: farin || !!own, farin, voices: voices ?? [], on, busy, failed, /** the text the device's own voice is reading; its sound cannot be measured */ reading, say, stop, ready }
+  return { can: farin || !!own, /** the server has not yet said which voices it has */ looking: voices === null, farin, voices: voices ?? [], on, busy, failed, /** the text the device's own voice is reading; its sound cannot be measured */ reading, say, stop, ready }
 }
 export type Speech = ReturnType<typeof useSpeech>
