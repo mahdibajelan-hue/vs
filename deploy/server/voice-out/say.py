@@ -18,8 +18,29 @@ FIRST = "gyro" if "gyro" in NAMES else (NAMES[0] if NAMES else "")
 loaded, lock, turn, seats = {}, threading.Lock(), threading.Lock(), threading.BoundedSemaphore(2)
 
 
-LONG = 90  # sounds spoken in one go: the memory needed grows with the length, and one long sentence alone once took more than the container has
+LONG = 100  # sounds spoken in one go: the memory needed grows with the length, and one long sentence alone once took more than the container has
 reader = open_reader()
+# syllables in a second at each length the engine is asked for: it rounds every sound up, so half the speed is not twice the length, and the voices differ
+PACE = {"gyro": [(8.58, .6), (6.73, .8), (6.05, 1), (5.44, 1.2), (4.82, 1.4), (4.29, 1.6), (3.93, 1.8), (3.41, 2.1)],
+        "mana": [(7.43, .6), (5.83, .8), (4.98, 1), (4.44, 1.2), (3.96, 1.4), (3.58, 1.6), (3.16, 1.8), (2.87, 2.1)]}
+CALM = 4.9  # speed 1: a calm reader of news
+
+
+def length_for(name, speed):
+    row = sorted(PACE.get(name) or [(a / b, b) for a, b in ((CALM, x) for x in (.6, 1, 1.5, 2.1))])
+    return float(np.interp(CALM * speed, [a for a, _ in row], [b for _, b in row]))
+
+
+def even(a, rate):
+    """a part as loud as the others, its ends without a click"""
+    a = np.asarray(a, np.float32); top = float(np.max(np.abs(a))) if len(a) else 0.0
+    if top < 1e-6:
+        return np.zeros(len(a), np.int16)
+    loud = float(np.sqrt(np.mean(np.square(a[np.abs(a) > top * 0.05]))))
+    a = a * min(0.97 / top, 0.2 / loud); n = min(len(a) // 2, int(rate * 0.004))
+    if n:
+        a[:n] *= np.linspace(0, 1, n); a[-n:] *= np.linspace(1, 0, n)
+    return (a * 32767).astype(np.int16)
 
 
 def voice(name):
@@ -42,30 +63,26 @@ def within(v, low, high, normal):
 
 
 def say(b):
-    v = voice(b.get("voice") if b.get("voice") in NAMES else FIRST)
+    name = b.get("voice") if b.get("voice") in NAMES else FIRST; v = voice(name)
     speed, pitch = within(b.get("speed"), 0.6, 1.6, 1.0), within(b.get("pitch"), 0.8, 1.25, 1.0)
     pause, rate = within(b.get("pause"), 0, 1.5, 0.25), v.config.sample_rate
     # a higher pitch is the same speech played faster, so it is first spoken slower by as much
-    conf = SynthesisConfig(length_scale=pitch / speed, noise_scale=within(b.get("tone"), 0, 1.2, 0.667), noise_w_scale=within(b.get("rhythm"), 0, 1.2, 0.8))
-    parts, gap = [], np.zeros(int(rate * pause), np.int16)
+    conf = SynthesisConfig(length_scale=length_for(name, speed / pitch), noise_scale=within(b.get("tone"), 0, 1.2, 0.667), noise_w_scale=within(b.get("rhythm"), 0, 1.2, 0.8))
+    parts = []
     with turn:
         try:
             todo = reader.chunks((b.get("raw") or b["text"])[:1500], LONG)
         except Exception as e:  # a text the reader cannot manage is still read, the way the engine alone does it
-            print("reading:", type(e).__name__, flush=True); todo = [(x, True) for x in v.phonemize(b["text"][:1500])]
-    for letters, end in todo:
+            print("reading:", type(e).__name__, flush=True); todo = [(x, 1.0) for x in v.phonemize(b["text"][:1500])]
+    for letters, rest in todo:
         with turn:
             a = v.phoneme_ids_to_audio(v.phonemes_to_ids(list(letters)), conf)
-        # each part as loud as the others, as the engine itself does it
-        top = float(np.max(np.abs(a))) if len(a) else 0.0
-        a = (np.clip(a / top if top > 1e-8 else a, -1, 1) * 32767).astype(np.int16)
+        a = even(a, rate)
         if abs(pitch - 1) > 0.005 and len(a) > 1:
             a = np.interp(np.arange(0, len(a) - 1, pitch), np.arange(len(a)), a).astype(np.int16)
         parts.append(a)
-        if end:
-            parts.append(gap)
-    if len(parts) > 1 and parts[-1] is gap:
-        parts.pop()
+        parts.append(np.zeros(int(rate * pause * rest), np.int16))
+    parts = parts[:-1]  # no silence at the very end
     pcm = np.concatenate(parts) if parts else np.zeros(1, np.int16)
     if b.get("kind") == "wav":
         out = io.BytesIO()

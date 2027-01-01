@@ -391,6 +391,11 @@ TURNS = {"شد", "شده", "نشد", "نشده", "شود", "نشود", "می‌�
 MEASURES = {"کیلومتر", "متر", "درصد", "روز", "ماه", "نفر", "تن", "بار", "میلیمِتر", "milimetr", "kilometr", "metr", "bAr"}
 
 
+# words that begin a new thought, and verbs after which «و» does
+TURNING = {"که", "تا", "ولی", "اما", "زیرا", "چون", "اگر", "بنابراین", "البته", "همچنین", "هرچند"}
+# words that belong to what follows them
+LEADING = {"از", "به", "در", "با", "و", "بر", "برای", "تا", "یا", "که", "این", "آن", "هر", "هیچ", "چند", "اگر", "بی", "بدون", "هم", "نه", "یک", "خیلی", "بسیار", "حدود", "تقریباً"}
+VERBS = {"است", "نیست", "شد", "شده", "نشد", "نشده", "بود", "نبود", "دارد", "ندارد", "کرد", "نکرد", "داد", "می‌شود", "نمی‌شود", "می‌کند", "می‌دهد", "رسید", "رسیده", "هستند", "شدند", "دارند", "کردند"}
 DAYS_OF = {m for m, _ in MONTHS}
 
 
@@ -557,19 +562,30 @@ class Reader:
         return out
 
     def chunks(self, text, size):
-        """[(letters for the voice, ends a sentence)]: a long sentence is parted at its marks, or between two words that are not joined"""
+        """[(letters for the voice, how long to be silent after it)]: 1 after a sentence, 0.6 at a comma, 0.35 where a speaker takes breath, 0.2 where a sentence is parted
+        because it is long. Parted where nothing is joined, so each part gets its own fall of the voice."""
         out = []
         for ws in self.sentences(text):
             part = []; length = 0; done = []
             for i, w in enumerate(ws):
                 part.append(w); length += len(w.sound) + 1
+                nxt = ws[i + 1] if i + 1 < len(ws) else None
                 left = sum(len(x.sound) + 1 for x in ws[i + 1:])
-                if left and (length >= size or (length >= size * 0.55 and w.after and left > 15) or (length >= size * 0.8 and not w.ez and not w.num and w.from_ != "sign")):
-                    done.append(part); part, length = [], 0
+                if not nxt:
+                    break
+                free = not w.ez and not w.num and w.from_ != "sign"
+                if w.after and length >= 8 and left >= 6:
+                    rest = 0.6
+                elif free and length >= 22 and left >= 14 and (nxt.fa in TURNING or nxt.fa == "و" and w.fa in VERBS):
+                    rest = 0.35
+                elif length >= size * 1.4 or left >= 24 and length >= size * 0.7 and free and w.fa not in LEADING and nxt.fa not in VERBS and nxt.fa != "را":
+                    rest = 0.2
+                else:
+                    continue
+                done.append((part, rest)); part, length = [], 0
             if part:
-                done.append(part)
-            for j, p in enumerate(done):
-                out.append((" ".join(self.voice_letters(w) + w.after for w in p), j == len(done) - 1))
+                done.append((part, 1.0))
+            out += [(" ".join(self.voice_letters(w) + w.after for w in p), rest) for p, rest in done]
         return out
 
     def told(self, text):
