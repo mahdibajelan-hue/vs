@@ -10,7 +10,7 @@ const ROWS: { k: keyof typeof RANGE; label: string; low: string; high: string; o
   { k: 'pause', label: 'مکث میان جمله‌ها', low: 'بی‌مکث', high: 'بلند', only: true }, { k: 'volume', label: 'بلندی', low: 'آرام', high: 'بلند' },
 ]
 const NAME: Record<string, string> = { gyro: 'صدای ۱ (gyro)', mana: 'صدای ۲ (mana)', amir: 'صدای ۳ (amir)' }
-const SAMPLE = 'خط چهل و هشت اینچ دوازده واحد از برنامه عقب است. مهم‌ترین علت، تأخیر تحویل لوله است. ادامه بدهم؟'
+const SAMPLE = 'پیشرفت کل پروژه ۶۰٫۴٪ و ۹ درصد عقب‌تر از برنامه است. مهم‌ترین علت، تأخیر تحویل فلنج و نتیجه هیدروتست خط ۴۸ اینچ است. ادامه بدهم؟'
 const shown = (k: keyof typeof RANGE, v: number) => (k === 'pause' ? `${v.toLocaleString('fa-IR', { maximumFractionDigits: 2 })} ثانیه` : `${Math.round(v * 100).toLocaleString('fa-IR')}٪`)
 
 export function SoundSettings({ out, first = 'avid' }: { out: Speech; /** whose voice is shown first */ first?: Who }) {

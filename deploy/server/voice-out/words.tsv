@@ -1,0 +1,500 @@
+# واژه‌نامهٔ گفتار فرین. هر سطر چهار ستون دارد که با Tab از هم جدا می‌شوند:
+#   نوشته	خوانده	شرط	یادداشت
+# خوانده: یا فارسی با اعراب (فِلَنج)، یا آوای دقیق میان دو خط کج: /felanj/
+#   a=َ  e=ِ  o=ُ  A=آ  i=ای  u=او  S=ش  C=چ  Z=ژ  x=خ  q=ق،غ  ?=ع،ء  y=ی    کسرهٔ اضافه در پایان: -e یا -ye
+#   کسره در پایان واژهٔ فارسی یعنی حتماً به واژهٔ بعد می‌چسبد؛ سکون (ْ) یعنی هرگز نمی‌چسبد.
+# شرط (اختیاری): عدد = فقط پس از عدد؛  قبل:الف|ب = واژهٔ پیش از آن؛  بعد:الف|ب = واژهٔ پس از آن؛  نه‌بعد:الف|ب؛  جمله:الف|ب = یکی از این‌ها در جمله باشد. «بعد:لاتین» یعنی پیش از یک مخفف انگلیسی و «بعد:رقم» یعنی پیش از عدد. چند شرط با ؛ جدا می‌شوند.
+# عبارت بلندتر و سطر شرط‌دار مقدم است. واژه‌های خود سرور در /opt/farin-voice/words/my-words.tsv نوشته می‌شوند و بر این فایل مقدم‌اند؛ بی‌نیاز به نصب دوباره.
+#
+# --- واحدها (پس از عدد)
+psi	/pi ?es ?Ay/	عدد
+psig	/pi ?es ?Ay geyj/	عدد
+psia	/pi ?es ?Ay motlaq/	عدد
+psi	/pi ?es ?Ay/
+bar	/bAr/	عدد
+barg	/bAr geyj/	عدد
+bara	/bAr-e motlaq/	عدد
+mbar	/milibAr/	عدد
+kPa	/kilopAskAl/	عدد
+MPa	/megApAskAl/	عدد
+Pa	/pAskAl/	عدد
+ksi	/key ?es ?Ay/	عدد
+mm	/milimetr/
+cm	/sAntimetr/
+km	/kilometr/
+m	/metr/	عدد
+µm	/mikron/	عدد
+mm2	/milimetr-e morabba?/
+cm2	/sAntimetr-e morabba?/
+m2	/metr-e morabba?/
+m3	/metr-e moka??ab/
+km2	/kilometr-e morabba?/
+Nm3	/metr-e moka??ab-e normAl/
+Sm3	/metr-e moka??ab-e ?estAndArd/
+m 2	/metr-e morabba?/	عدد
+inch	/?inC/
+in	/?inC/	عدد
+ft	/fut/	عدد
+kg	/kilogaram/
+g	/garam/	عدد
+ton	/ton/	عدد
+kN	/kilo niyuton/	عدد
+N	/niyuton/	عدد
+kJ	/kilo Zul/	عدد
+J	/Zul/	عدد
+kW	/kilovAt/	عدد
+MW	/megAvAt/	عدد
+kV	/kilovolt/	عدد
+kVA	/kilovolt ?Amper/	عدد
+V	/volt/	عدد
+Hz	/hertz/	عدد
+rpm	/dor dar daqiqe/	عدد
+ppm	/pi pi ?em/	عدد
+h	/sA?at/	عدد
+hr	/sA?at/	عدد
+min	/daqiqe/	عدد
+s	/sAniye/	عدد
+° C	/daraje-ye sAntigerAd/
+° F	/daraje-ye fArenhAyt/
+°C	/daraje-ye sAntigerAd/
+C	/daraje-ye sAntigerAd/	عدد؛ جمله:دما|حرارت
+MMSCFD	/milyon fut moka??ab dar ruz/	عدد
+MMSCFD	/?em ?em ?es si ?ef di/
+MMSCMD	/milyon metr moka??ab dar ruz/	عدد
+MMSCMD	/?em ?em ?es si ?em di/
+MSCM	/hezAr metr moka??ab/	عدد
+BCM	/milyArd metr moka??ab/	عدد
+BPD	/boSke dar ruz/	عدد
+BBL	/boSke/	عدد
+bbl	/boSke/	عدد
+kg / m3	/kilogaram bar metr-e moka??ab/
+kg / cm2	/kilogaram bar sAntimetr-e morabba?/
+m3 / h	/metr moka??ab dar sA?at/
+m3 / hr	/metr moka??ab dar sA?at/
+m3 / day	/metr moka??ab dar ruz/
+km / h	/kilometr dar sA?at/
+m / s	/metr bar sAniye/
+kJ / mm	/kilo Zul bar milimetr/
+ID	/?Ay di/
+OD	/?o di/
+WT	/zexAmat-e divAre/	جمله:لوله|ضخامت
+#
+# --- مخفف‌های پروژه
+P & ID	/pi ?end ?Ay di/
+P & IDs	/pi ?end ?Ay di hA/
+PFD	/pi ?ef di/
+EPC	/?i pi si/
+EPCC	/?i pi si si/
+EPCM	/?i pi si ?em/
+EPCF	/?i pi si ?ef/
+BOT	/bi ?o ti/
+BOO	/bi ?o ?o/
+BOQ	/bi ?o kiyu/
+MC	/?em si/
+PC	/pi si/
+GC	/ji si/
+QA / QC	/kiyu ?ey kiyu si/
+HSE	/?eC ?es ?i/
+HAZOP	/hazAp/
+HAZID	/hazid/
+SIL	/sil/
+SCADA	/?eskAdA/
+ESD	/?i ?es di/
+ESDV	/?i ?es di vi/
+LBV	/?el bi vi/
+PIG	/pig/
+pig	/pig/
+NDT	/?en di ti/
+WPS	/dabelyu pi ?es/
+PQR	/pi kiyu ?Ar/
+WBS	/dabelyu bi ?es/
+SPI	/?es pi ?Ay/
+CPI	/si pi ?Ay/
+KPI	/key pi ?Ay/
+CPM	/si pi ?em/
+PMIS	/pi ?em ?Ay ?es/
+MTO	/?em ti ?o/
+MDR	/?em di ?Ar/
+VDR	/vi di ?Ar/
+ITP	/?Ay ti pi/
+IFC	/?Ay ?ef si/
+AFC	/?ey ?ef si/
+AFD	/?ey ?ef di/
+NCR	/?en si ?Ar/
+API	/?ey pi ?Ay/
+ASME	/?asme/
+ASTM	/?ey ?es ti ?em/
+ANSI	/?ansi/
+AWS	/?ey dabelyu ?es/
+ISO	/?izo/
+IPS	/?Ay pi ?es/
+NACE	/neys/
+IGAT	/?Aygat/
+NIGC	/?en ?Ay ji si/
+NIOC	/?en ?Ay ?o si/
+LNG	/?el ?en ji/
+LPG	/?el pi ji/
+CNG	/si ?en ji/
+NGL	/?en ji ?el/
+GRP	/ji ?Ar pi/
+PE	/poli ?etilen/	جمله:لوله|پوشش
+3LPE	/se lAye poli ?etilen/
+3 LPE	/se lAye poli ?etilen/
+FBE	/?ef bi ?i/
+PO	/pi ?o/
+S-Curve	/?es kerv/
+S Curve	/?es kerv/
+AI	/huS-e masnu?i/
+PDF	/pi di ?ef/
+Excel	/?eksel/
+GPS	/ji pi ?es/
+VIP	/vi ?Ay pi/
+No	/SomAre-ye/
+Rev	/virAyeS-e/
+vs	/dar barAbar-e/
+OK	/?okey/
+Ok	/?okey/
+SMLS	/bedun-e darz/
+ERW	/?i ?Ar dabelyu/
+SAW	/?es ?ey dabelyu/
+Class	/kelAs-e/
+Grade	/gereyd-e/
+Sch	/?eskejul-e/
+SCH	/?eskejul-e/
+DN	/di ?en/
+NPS	/?en pi ?es/
+#
+# --- واژه‌های انگلیسی
+Ball Valve	/bAl valv/
+Gate Valve	/geyt valv/
+Check Valve	/Cek valv/
+Control Valve	/kontorol valv/
+Valve	/valv/
+Tie-in	/tAy ?in/
+Tie in	/tAy ?in/
+Shop Drawing	/SAp deroying/
+Hot Tap	/hAt tap/
+Punch List	/pAnC list/
+Punch	/pAnC/
+Checklist	/Cek list/
+Flange	/felanj/
+Gasket	/gasket/
+Elbow	/zAnu?i/
+Launcher	/lAnCer/
+Receiver	/resiver/
+Package	/pakeyj/
+Site	/sAyt/
+Vendor	/vendor/
+Package Boiler	/pakeyj boyler/
+Pipeline	/pAyp lAyn/
+Piping	/pAyping/
+Welding	/juSkAri/
+Holiday Test	/hAlidey test/
+Milestone	/mAylston/
+Baseline	/beys lAyn/
+Progress	/peroges/
+Claim	/keleym/
+Invoice	/?invoys/
+Online	/?AnlAyn/
+Email	/?imeyl/
+#
+# --- نفت، گاز و خط لوله
+فلنج	/felanj/
+فلنج‌بندی	/felanjbandi/
+هیدروتست	/hidrotest/
+هیدرواستاتیک	/hidro?estAtik/
+پیگ	/pig/
+پیگ‌رانی	/pigrAni/
+پیگرانی	/pigrAni/
+پیگینگ	/piging/
+لانچر	/lAnCer/
+رسیور	/resiver/
+ولو	/valv/	قبل:بال|گیت|چک|کنترل|شیر|بلوک
+بال ولو	/bAl valv/
+گیت ولو	/geyt valv/
+گسکت	/gasket/
+کوپلینگ	/kupling/
+زانویی	/zAnuyi/
+سه‌راهی	/serAhi/
+ردیوسر	/redyuser/
+اسپول	/?espul/
+اسپولینگ	/?espuling/
+منیفولد	/manifold/
+هدر	/heder/	بعد:گاز|ورودی|خروجی|اصلی
+فلر	/feler/
+اسکید	/?eskid/
+اسکرابر	/?eskerAber/
+سپراتور	/separAtor/
+رادیوگرافی	/rAdyogerAfi/
+اولتراسونیک	/?olterAsonik/
+التراسونیک	/?olterAsonik/
+غیرمخرب	/qeyr-e moxarreb/
+سرجوش	/sarjuS/
+سندبلاست	/sandbelAst/
+شات‌بلاست	/SAtbelAst/
+پرایمر	/perAymer/
+کاتدیک	/kAtodik/
+کاتدی	/kAtodi/
+هات‌تپ	/hAt tap/
+تای‌این	/tAy ?in/
+رایزر	/rAyzer/
+کمپرسور	/komperesor/
+توربوکمپرسور	/turbokomperesor/
+توربین	/turbin/
+ترانشه	/terAnSe/
+لوله‌گذاری	/lulegozAri/
+ریسه	/rise/
+ریسه‌کردن	/risekardan/
+رشته‌کردن	/reStekardan/
+خاک‌برداری	/xAkbardAri/
+خاک‌ریزی	/xAkrizi/
+بک‌فیل	/bakfil/
+خم‌کاری	/xamkAri/
+عایق‌کاری	/?AyeqkAri/
+عایق	/?Ayeq/
+حریم	/harim/
+تحصیل اراضی	/tahsil-e ?arAzi/
+میعانات	/may?AnAt/
+پالایشگاه	/pAlAyeSgAh/
+پتروشیمی	/petroSimi/
+هیدروکربن	/hidrokarbon/
+نم‌زدایی	/namzodAyi/
+شیرین‌سازی	/SirinsAzi/
+تقلیل فشار	/taqlil-e feSAr/
+تقویت فشار	/taqviyat-e feSAr/
+دبی	/debi/	نه‌بعد:امارات
+اسکادا	/?eskAdA/
+تلمتری	/telemetri/
+جوشکاری	/juSkAri/
+الکترود	/?elektrod/
+آند	/?Anod/	جمله:حفاظت|کاتد|خوردگی
+والو	/valv/
+ساپورت	/sAport/
+پایپینگ	/pAyping/
+پایپ‌رک	/pAyprak/
+استراکچر	/?esterAkCer/
+فونداسیون	/fondAsyon/
+اینچ	/?inC/
+متر مکعب	/metr moka??ab/
+مترمکعب	/metr moka??ab/
+متر مربع	/metr morabba?/
+مترمربع	/metr morabba?/
+فوت مکعب	/fut moka??ab/
+بشکه	/boSke/
+بار	/bAr/	عدد
+#
+# --- مدیریت پروژه
+پروژه	/proZe/
+پروژهٔ	/proZe-ye/
+پیمانکار	/peymAnkAr/
+کارفرما	/kArfarmA/
+مشاور	/moSAver/
+مناقصه	/monAqese/
+صورت‌وضعیت	/suratvaz?iyat/
+صورت وضعیت	/suratvaz?iyat/
+صورت‌جلسه	/suratjalase/
+صورتجلسه	/suratjalase/
+عقب‌ماندگی	/?aqabmAndegi/
+عقب‌افتادگی	/?aqab?oftAdegi/
+عقب	/?aqab/
+مدیرعامل	/modir?Amel/
+زمان‌بندی	/zamAnbandi/
+برنامه‌ریزی	/barnAmerizi/
+مهندسی	/mohandesi/
+تدارکات	/tadArokAt/
+تأخیر	/ta?xir/
+تاخیر	/ta?xir/
+ضمانت‌نامه	/zemAnatnAme/
+پیش‌پرداخت	/piSpardAxt/
+تعدیل	/ta?dil/
+متمم	/motammem/
+الحاقیه	/?elhAqiye/
+ریسک	/risk/
+گلوگاه	/galugAh/
+اس کرو	/?es kerv/
+اس‌کرو	/?es kerv/
+ترنسمیتال	/terAnsmitAl/
+وندور	/vendor/
+پانچ لیست	/pAnC list/
+چک‌لیست	/Cek list/
+بیس‌لاین	/beys lAyn/
+مگاپروژه	/megAproZe/
+راه‌اندازی	/rAh?andAzi/
+پیش‌راه‌اندازی	/piSrAh?andAzi/
+متره	/metre/
+ذی‌نفع	/zinaf?/
+ذی‌نفعان	/zinaf?An/
+مکاتبات	/mokAtebAt/
+بهره‌برداری	/bahrebardAri/
+سه‌ماهه	/semAhe/
+علی‌الحساب	/?alalhesAb/
+حسن انجام کار	/hosn-e ?anjAm-e kAr/
+کسورات	/kosurAt/
+آوید	/?Avid/
+رادین	/rAdin/
+فرین	/farin/
+#
+# --- هم‌نگاره‌ها و واژه‌های پرکاربرد
+نه	/noh/	بعد:مسئله|ریسک|قرارداد|اقدام|سرجوش|جلسه|قطعه|فلنج|ایستگاه|گزارش|نقشه|شاخه|درصد|نفر|روز|ماه|سال|متر|کیلومتر|اینچ|هزار|میلیون|میلیارد|صدم|دهم|مورد|پروژه|واحد|هفته|ساعت|دقیقه|بار|تن|فقره|دستگاه|عدد
+نه	/noh/	قبل:ساعت|شماره|بند|ماده|فاز
+نهم	/nohom/
+کرم	/kerm/	جمله:خاک|میوه|ضدکرم
+کرم	/kerem/	قبل:رنگ
+سر پروژه	/sar-e proZe/
+سر کار	/sar-e kAr/
+سر جلسه	/sar-e jalase/
+سر وقت	/sar-e vaqt/
+قبل از ظهر	/qabl ?az zohr/
+بعد از ظهر	/ba?d ?az zohr/
+بعدازظهر	/ba?d ?az zohr/
+مشخص	/moSaxxas/
+ملک	/melk/	جمله:زمین|اراضی|حریم|تملک|مالک|سند
+مهر	/mohr/	جمله:امضا|امضای|شرکت
+مهر	/mehr/	قبل:یک|دو|سه|ده|پانزده|بیست|سی|اول|ماه
+برش	/boreS/	جمله:لوله|ورق|فلز|دستگاه
+گل	/gel/	جمله:باران|جاده|خاک|ماشین‌آلات
+سد	/sad/
+کمی	/kamiyat/	بعد:و
+مسئله	/mas?ale/
+مسئله‌ها	/mas?alehA/
+مسئلهٔ	/mas?ale-ye/
+شماره	/SomAre/
+شمارهٔ	/SomAre-ye/
+سؤال	/so?Al/
+مؤثر	/mo?asser/
+قرارداد	/qarArdAd/
+منظور	/manzur/
+موجب	/mujeb/
+جلسه هماهنگی	/jalase-ye hamAhangi/
+مدیر پروژه	/modir-e proZe/
+مدیر پروژهٔ	/modir-e proZe-ye/
+رئیس کارگاه	/ra?is-e kArgAh/
+خط لوله	/xat-e lule/
+خط لولهٔ	/xat-e lule-ye/
+خط انتقال	/xat-e ?enteqAl/
+انتقال گاز	/?enteqAl-e gAz/
+خط انتقال گاز	/xat-e ?enteqAl-e gAz/
+مسیر بحرانی	/masir-e bohrAni/
+گزارش کار	/gozAreS-e kAr/
+پیشرفت کل	/piSraft-e kol/
+پیشرفت واقعی	/piSraft-e vAqe?i/
+پیشرفت برنامه‌ای	/piSraft-e barnAmeyi/
+پیشرفت فیزیکی	/piSraft-e fiziki/
+مهم‌ترین علت	/mohemtarin ?ellat/
+بیشترین عقب‌ماندگی	/biStarin ?aqabmAndegi/
+ادامه بدهم	/?edAme bedaham/
+و غیره	/va qeyre/
+ان‌شاءالله	/?enSA?allAh/
+ریال	/riyAl/
+تومان	/tumAn/
+#
+# --- کسرهٔ اضافهٔ پرکاربرد
+قرارداد	/qarArdAd-e/	بعد:لاتین|پیمانکار|مشاور|اصلی|جدید|خرید|اجرا
+پیمانکار	/peymAnkAr-e/	بعد:لاتین|اصلی|خط|پروژه|جدید|عمومی|ساختمانی
+نقشه	/naqSe-ye/	بعد:لاتین|مسیر
+لوله	/lule-ye/	بعد:لاتین
+هیدروتست	/hidrotest-e/	بعد:خط|قطعه|لوله|ایستگاه|مسیر|بخش
+پیگ‌رانی	/pigrAni-ye/	بعد:خط|قطعه|لوله|مسیر|بخش
+رادیوگرافی	/rAdyogerAfi-ye/	بعد:سرجوش‌ها|سرجوش|جوش‌ها|خط|قطعه
+ریسه‌کردن	/risekardan-e/	بعد:لوله‌ها|لوله|خط
+خم‌کاری	/xamkAri-ye/	بعد:سرد|گرم|لوله|لوله‌ها
+جوشکاری	/juSkAri-ye/	بعد:خط|لوله|لوله‌ها|قطعه|اتوماتیک|دستی|بدنه
+لوله‌گذاری	/lulegozAri-ye/	بعد:خط|قطعه|مسیر
+بال ولو	/bAl valv-e/	بعد:ایستگاه|ورودی|خروجی|خط|اصلی
+Ball Valve	/bAl valv-e/	بعد:ایستگاه|ورودی|خروجی|خط|اصلی
+توربوکمپرسور	/turbokomperesor-e/	بعد:واحد|ایستگاه|اول|دوم|سوم|گازی
+کمپرسور	/komperesor-e/	بعد:واحد|ایستگاه|اول|دوم|سوم|گاز
+شیرآلات	/SirAlAt-e/	بعد:ایستگاه|خط|اصلی
+میعانات	/may?AnAt-e/	بعد:گازی
+غیرمخرب	/qeyr-e moxarreb-e/	بعد:جوش|جوش‌ها|سرجوش‌ها|خط|لوله
+آماده	/?AmAde-ye/	بعد:راه‌اندازی|بهره‌برداری|نصب|اجرا|تحویل|ارسال|امضا|بارگیری|تصمیم
+تأخیر	/ta?xir-e/	بعد:تحویل|پیمانکار|پروژه|پرداخت|ساخت|تأمین|خرید|حمل
+سه‌ماهه	/semAhe-ye/	بعد:اول|دوم|سوم|چهارم|گذشته|آینده
+صورت‌جلسه	/suratjalase-ye/	بعد:هفته|جلسه|هفتگی|هماهنگی|قبلی
+زمین	/zamin-e/	بعد:سنگی|مسیر|کشاورزی|کارگاه|ایستگاه
+بودجه	/budje-ye/	بعد:مصوب|سالانه|پروژه|طرح
+#
+# --- تلفظ‌هایی که مدل گاهی اشتباه می‌خواند
+قطعه	/qet?e/
+قطعهٔ	/qet?e-ye/
+قطعات	/qata?At/
+تغییر	/taqyir/
+تغییرات	/taqyirAt/
+ثالث	/sAles/
+شخص ثالث	/Saxs-e sAles/
+به‌موقع	/bemoqe?/
+بهت	/behet/
+نمی‌دونم	/nemidunam/
+می‌دونم	/midunam/
+می‌دونی	/miduni/
+سی	/si/	بعد:درصد|نفر|روز|متر|کیلومتر|اینچ
+بعد	/ba?d/
+بعدی	/ba?di/
+بعدش	/ba?deS/
+قبلی	/qabli/
+بدون	/bedun-e/
+برای	/barA-ye/
+ماده	/mAdde/
+مادهٔ	/mAdde-ye/
+ولوها	/valvhA/
+ولوهای	/valvhA-ye/
+تهیه	/tahiyye/
+جاده	/jAdde/
+جاده	/jAdde-ye/	بعد:دسترسی|اصلی|سرویس|روستا
+فشار کاری	/feSAr-e kAri/
+فشار کاری	/feSAr-e kAri-ye/	بعد:خط|لوله|ایستگاه
+فشار طراحی	/feSAr-e tarrAhi/
+دمای طراحی	/damA-ye tarrAhi/
+ارتفاع	/?ertefA?/
+سطح	/sath/
+قطع	/qat?/
+وضع	/vaz?/
+شروع	/Soru?/
+موضوع	/mozu?/
+منبع	/manba?/
+منابع	/manAbe?/
+نوع	/no?/
+جمع	/jam?/
+طرح	/tarh/
+شرح	/Sarh/
+رفع	/raf?/
+دفع	/daf?/
+منع	/man?/
+نفع	/naf?/
+اطلاع	/?ettelA?/
+اجماع	/?ejmA?/
+ارجاع	/?erjA?/
+مرجع	/marja?/
+مربع	/morabba?/
+ربع	/rob?/
+سریع	/sari?/
+وسیع	/vasi?/
+تجمع	/tajammo?/
+توقف	/tavaqqof/
+متوقف	/motevaqqef/
+اصلاح	/?eslAh/
+صحیح	/sahih/
+واضح	/vAzeh/
+پیشنهاد	/piSnahAd/
+پیشنهادات	/piSnahAdAt/
+محل	/mahall/
+خط	/xat/
+حل	/hal/
+کل	/kol/
+برام	/barAm/
+برات	/barAt/
+دستت	/dastet/
+تاریخ	/tArix-e/	بعد:رقم
+شمارهٔ	/SomAre-ye/
+مالی	/mAli-ye/	بعد:طرح|پروژه|شرکت|پیمانکار
+روستا	/rustA/
+خوردگی	/xordegi/
+ماده	/mAdde-ye/	بعد:رقم
+بند	/band-e/	بعد:رقم
+شماره	/SomAre-ye/	بعد:رقم
+فاز	/fAz-e/	بعد:رقم
+در حال	/dar hAl-e/	بعد:انجام|اجرا|بررسی|پیگیری|ساخت|نصب|خرید|تحویل|تکمیل|مذاکره
+کنار	/kenAr/
+درباره	/darbAre/
+دربارهٔ	/darbAre-ye/
+ممنوع	/mamnu?/

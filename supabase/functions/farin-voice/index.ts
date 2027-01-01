@@ -1,6 +1,7 @@
 // The spoken answer of the managers' assistant: text to Farin's own voice (the container farin-tts beside the database, deploy/server/voice-out.sh). Members of
 // the assistant only. The text goes to no outside service and is not kept or logged. Without the container the function says { available: false } and
-// the app uses the voice of the device, when it has one.
+// the app uses a voice that works inside the device, when it has one. raw is the sentence as it is written, read by the container itself
+// (deploy/server/voice-out/reading.py); text is the same in words, for a container that is older than that.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
@@ -22,7 +23,7 @@ Deno.serve(async (req) => {
     if (b.look === true) { const r = await fetch(`${TTS}/health`, { signal: AbortSignal.timeout(4000) }), v = (await r.json()).voices; return json({ available: Array.isArray(v) && v.length > 0, voices: v ?? [] }) }
     const text = String(b.text ?? '').trim().slice(0, 1500); if (!text) return json({ error: 'bad_request' }, 400)
     const num = (k: string) => (Number.isFinite(Number(b[k])) && b[k] != null ? Number(b[k]) : undefined)
-    const r = await fetch(`${TTS}/say`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30_000), body: JSON.stringify({ text, voice: String(b.voice ?? '').slice(0, 20), speed: num('speed'), pitch: num('pitch'), tone: num('tone'), rhythm: num('rhythm'), pause: num('pause') }) })
+    const r = await fetch(`${TTS}/say`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30_000), body: JSON.stringify({ text, raw: String(b.raw ?? '').trim().slice(0, 1500) || undefined, voice: String(b.voice ?? '').slice(0, 20), speed: num('speed'), pitch: num('pitch'), tone: num('tone'), rhythm: num('rhythm'), pause: num('pause') }) })
     if (!r.ok) return json({ available: false, error: r.status === 503 ? 'busy' : 'voice' })
     // mp3; named as plain bytes because the app's client reads any other kind as text
     return new Response(r.body, { headers: { ...CORS, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } })

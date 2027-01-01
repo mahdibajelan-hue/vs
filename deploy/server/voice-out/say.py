@@ -1,12 +1,15 @@
 """Farin's Persian voice: text in, mp3 out. Stands inside the server's own network only (no published port); nothing is stored or logged.
-POST /say {text, voice, speed, pitch, tone, rhythm, pause} -> audio/mpeg      GET /health -> {"voices": [...]}"""
-import glob, json, os, re, threading
+POST /say {text, raw, voice, speed, pitch, tone, rhythm, pause, kind} -> audio/mpeg or audio/wav      GET /health -> {"voices": [...], "reads": true}
+raw is the text as it was written: it is read by reading.py. text is the one older apps put into words themselves, used when there is no raw."""
+import glob, io, json, os, threading, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import lameenc
 import numpy as np
 import onnxruntime as ort
 from piper_tts import PiperVoice, SynthesisConfig
+
+from reading import open_reader
 
 DIR = os.environ.get("VOICES", "/voices")
 NAMES = sorted(os.path.basename(p)[:-5] for p in glob.glob(f"{DIR}/*.onnx") if os.path.exists(p + ".json"))
@@ -15,29 +18,8 @@ FIRST = "gyro" if "gyro" in NAMES else (NAMES[0] if NAMES else "")
 loaded, lock, turn, seats = {}, threading.Lock(), threading.Lock(), threading.BoundedSemaphore(2)
 
 
-LONG = 140  # letters spoken in one go: the memory needed grows with the length, and a sentence of 500 letters alone took more than the container has
-
-
-def pieces(text):
-    """[(part, ends a sentence)]: whole sentences; a long one is parted at its commas, and between two words when it has none"""
-    out = []
-    for sent in re.split(r"(?<=[.؟?!])\s+|\n+", text.strip()):
-        cut = []
-        for bit in re.split(r"(?<=[،؛,;])\s+", sent):
-            for w in bit.split():
-                while len(w) > LONG:
-                    cut.append(w[:LONG]); w = w[LONG:]
-                if cut and len(cut[-1]) + 1 + len(w) <= LONG:
-                    cut[-1] += " " + w
-                elif w:
-                    # go back to the last comma, when it is not too near the beginning
-                    k = max((cut[-1].rfind(c) for c in "،؛,;"), default=-1) if cut else -1
-                    if 50 < k < len(cut[-1]) - 1:
-                        rest = cut[-1][k + 1:].strip(); cut[-1] = cut[-1][:k + 1]; cut.append(f"{rest} {w}")
-                    else:
-                        cut.append(w)
-        out += [(c, i == len(cut) - 1) for i, c in enumerate(cut)]
-    return [(c, end) for c, end in out if re.search(r"\w", c)]
+LONG = 90  # sounds spoken in one go: the memory needed grows with the length, and one long sentence alone once took more than the container has
+reader = open_reader(DIR)
 
 
 def voice(name):
@@ -66,21 +48,32 @@ def say(b):
     # a higher pitch is the same speech played faster, so it is first spoken slower by as much
     conf = SynthesisConfig(length_scale=pitch / speed, noise_scale=within(b.get("tone"), 0, 1.2, 0.667), noise_w_scale=within(b.get("rhythm"), 0, 1.2, 0.8))
     parts, gap = [], np.zeros(int(rate * pause), np.int16)
-    for text, end in pieces(b["text"][:1500]):
+    with turn:
+        try:
+            todo = reader.chunks((b.get("raw") or b["text"])[:1500], LONG)
+        except Exception as e:  # a text the reader cannot manage is still read, the way the engine alone does it
+            print("reading:", type(e).__name__, flush=True); todo = [(x, True) for x in v.phonemize(b["text"][:1500])]
+    for letters, end in todo:
         with turn:
-            spoken = list(v.synthesize(text, conf))
-        for c in spoken:
-            a = np.frombuffer(c.audio_int16_bytes, np.int16)
-            if abs(pitch - 1) > 0.005 and len(a) > 1:
-                a = np.interp(np.arange(0, len(a) - 1, pitch), np.arange(len(a)), a).astype(np.int16)
-            parts.append(a)
+            a = v.phoneme_ids_to_audio(v.phonemes_to_ids(list(letters)), conf)
+        # each part as loud as the others, as the engine itself does it
+        top = float(np.max(np.abs(a))) if len(a) else 0.0
+        a = (np.clip(a / top if top > 1e-8 else a, -1, 1) * 32767).astype(np.int16)
+        if abs(pitch - 1) > 0.005 and len(a) > 1:
+            a = np.interp(np.arange(0, len(a) - 1, pitch), np.arange(len(a)), a).astype(np.int16)
+        parts.append(a)
         if end:
             parts.append(gap)
     if len(parts) > 1 and parts[-1] is gap:
         parts.pop()
     pcm = np.concatenate(parts) if parts else np.zeros(1, np.int16)
+    if b.get("kind") == "wav":
+        out = io.BytesIO()
+        with wave.open(out, "wb") as f:
+            f.setnchannels(1); f.setsampwidth(2); f.setframerate(rate); f.writeframes(pcm.tobytes())
+        return out.getvalue()
     enc = lameenc.Encoder()
-    enc.set_bit_rate(48); enc.set_in_sample_rate(rate); enc.set_channels(1); enc.set_quality(5); enc.silence()
+    enc.set_bit_rate(96); enc.set_in_sample_rate(rate); enc.set_channels(1); enc.set_quality(5); enc.silence()
     return bytes(enc.encode(pcm.tobytes()) + enc.flush())
 
 
@@ -89,20 +82,20 @@ class Door(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
 
     def do_GET(self):
-        self.out(200, json.dumps({"voices": [FIRST] + [n for n in NAMES if n != FIRST] if FIRST else []}).encode())
+        self.out(200, json.dumps({"voices": [FIRST] + [n for n in NAMES if n != FIRST] if FIRST else [], "reads": reader.model is not None}).encode())
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
-        if self.path != "/say" or not 0 < size <= 16000:
+        if self.path != "/say" or not 0 < size <= 24000:
             return self.out(400, b'{"error":"bad_request"}')
         try:
-            b = json.loads(self.rfile.read(size)); assert isinstance(b, dict) and isinstance(b.get("text"), str) and b["text"].strip()
+            b = json.loads(self.rfile.read(size)); assert isinstance(b, dict) and isinstance(b.get("text"), str) and b["text"].strip() and isinstance(b.get("raw", ""), str)
         except Exception:
             return self.out(400, b'{"error":"bad_request"}')
         if not seats.acquire(timeout=20):
             return self.out(503, b'{"error":"busy"}')
         try:
-            self.out(200, say(b), "audio/mpeg")
+            self.out(200, say(b), "audio/wav" if b.get("kind") == "wav" else "audio/mpeg")
         except Exception as e:
             print("say:", type(e).__name__, flush=True); self.out(500, b'{"error":"voice"}')
         finally:

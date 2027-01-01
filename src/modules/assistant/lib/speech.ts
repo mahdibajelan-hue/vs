@@ -26,6 +26,18 @@ export function spoken(text: string): string {
     .replace(/[-−]\s?(?=\d)/g, ' منفی ').replace(/٪|%/g, ' درصد').replace(/\d+(?:\.\d+)?/g, (d) => ` ${decimal(d)} `)
     .replace(/\b[A-Z]{2,5}\b/g, (w) => [...w].map((c) => LETTER[c]).join(' ')).replace(/[«»()[\]"*_|]/g, ' ').replace(/[؛:]/g, '، ').replace(/\s*[–—-]\s*/g, ' ').replace(/\s+([،.؟])/g, '$1').replace(/\s+/g, ' ').trim()
 }
+/** an answer in sentences, each asked from the voice by itself; very short ones go with the next, very long ones are parted at a comma */
+export function sentencesOf(text: string): string[] {
+  const out: string[] = []
+  for (const s of text.split(/(?<=[؟?!…])\s+|(?<=\.)\s+|\n+/).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]/u.test(x))) {
+    const last = out[out.length - 1]
+    if (last !== undefined && last.length < 25 && last.length + s.length < 260) { out[out.length - 1] = `${/[.؟?!…،:؛]$/.test(last) ? last : `${last}.`} ${s}`; continue }
+    let rest = s
+    while (rest.length > 400) { const part = rest.slice(0, 400), at = Math.max(part.lastIndexOf('،'), part.lastIndexOf('؛')), cutAt = at > 120 ? at + 1 : Math.max(part.lastIndexOf(' '), 200); out.push(rest.slice(0, cutAt).trim()); rest = rest.slice(cutAt).trim() }
+    if (rest) out.push(rest)
+  }
+  return out
+}
 /** rials are spoken aloud only when the person says so: others may be in the car or the room */
 export const hasMoney = (t: string) => /ریال|تومان/.test(t)
 const cut = (t: string, n = 260) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s\S*$/, '')}`)
