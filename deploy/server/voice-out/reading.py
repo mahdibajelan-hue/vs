@@ -579,9 +579,9 @@ class Reader:
         return words, " ".join(full(w) + w.after for ws in rows for w in ws)
 
 
-def open_reader(voices="/voices"):
+def open_reader():
     from piper_tts.phonemize_espeak import EspeakPhonemizer
-    path = os.path.join(voices, "persian-g2p-tiny.safetensors"); model = None
+    path = os.path.join(HERE, "persian-g2p-tiny.safetensors"); model = None
     if os.path.exists(path):
         from g2p import G2P
         model = G2P(path)
@@ -589,7 +589,7 @@ def open_reader(voices="/voices"):
 
 
 if __name__ == "__main__":
-    r = open_reader(os.environ.get("VOICES", "/voices"))
+    r = open_reader()
     for line in ([" ".join(sys.argv[1:])] if len(sys.argv) > 1 else sys.stdin):
         if line.strip():
             fa, s = r.told(line); print("نوشته: ", line.strip()); print("خوانده:", fa); print("آوا:   ", s); print()

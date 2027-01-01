@@ -22,7 +22,7 @@ def run(reader):
 
 if __name__ == "__main__":
     sums, parts, good, took = {}, 0, 0, 0
-    for group, text, read, sounds, want, miss, t in run(open_reader(os.environ.get("VOICES", "/voices"))):
+    for group, text, read, sounds, want, miss, t in run(open_reader()):
         s = sums.setdefault(group, [0, 0]); s[0] += not miss; s[1] += 1; n = len(want.split("|")); parts += n; good += n - len(miss); took += t
         if miss or "--all" in sys.argv:
             print(("x " if miss else "  ") + text, "  " + read, "  " + sounds, *(["  expected: " + " | ".join(miss)] if miss else []), "", sep="\n")

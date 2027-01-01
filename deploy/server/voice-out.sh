@@ -62,8 +62,6 @@ MANA=$HF/MahtaFetrat/Mana-Persian-Piper/resolve/ad9dd8518bedf517bd7cbc9f63b8e5c8
 get gyro.onnx "$GYRO" 37dfae43c82ee38ca9e6aac4ffef76a74d6b282ccbc397b27761f35d355c99ba && get gyro.onnx.json "$GYRO.json" 4cd0ca01824b460f490224e284f9b68ecf07f91f3c654ba3bce59d4eb7646082 || { echo "The voice could not be installed. Nothing else was changed."; exit 1; }
 # the second voice is a choice in the settings; without it the first one works
 get mana.onnx "$MANA" e390c0e74ba71fd97c49ba662ee0c6e1724b462ba2d4561698af4f564840f126 && get mana.onnx.json "$MANA.json" d102276a05436613a05e1fbad8f125abcf8f56759aaf4fd36adf216653949997 || echo "  the second voice is left out"
-# the small model that reads Persian (MIT, 33 MB); without it the word list and the rules still work
-get persian-g2p-tiny.safetensors $HF/mehdi-hf/persian-g2p-tiny/resolve/3f6994c82e52628fe948102a7009d281fc9aa99d/model.safetensors ae2161d5062610ad9d12071cb6fc98c54c92703c31944fce04e0a3cea0a8158f || echo "  the reading model is left out; run this again later"
 mkdir -p "$DIR/words"; [ -f "$DIR/words/my-words.tsv" ] || sed -n '/^# واژه‌نامه/,/^$/{/^# ---/q;p}' "$HERE/voice-out/words.tsv" > "$DIR/words/my-words.tsv"
 chmod -R a+rX "$DIR"
 

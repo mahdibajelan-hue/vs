@@ -1,5 +1,6 @@
 """Persian writing to Persian sounds, with the ezafe («کتابِ من» → ketAb-e man). Runs the small model persian-g2p-tiny (ByT5, 2+2 layers, MIT licence) with
-numpy alone, so the container needs no new library. Sounds: a A e o i u, S=ش C=چ Z=ژ q=ق/غ x=خ ?=ع/ء, and -e / -ye for the ezafe."""
+numpy alone, so the container needs no new library. The model (huggingface.co/mehdi-hf/persian-g2p-tiny, kept beside this file with 16-bit
+numbers) comes with Farin itself, because the server cannot always reach the place it is from. Sounds: a A e o i u, S=ش C=چ Z=ژ q=ق/غ x=خ ?=ع/ء, and -e / -ye for the ezafe."""
 import json, math, struct
 
 import numpy as np
@@ -11,7 +12,8 @@ def read(path):
     with open(path, "rb") as f:
         size = struct.unpack("<Q", f.read(8))[0]
         head = json.loads(f.read(size)); body = f.read()
-    return {k: np.frombuffer(body, np.float32, count=int(np.prod(v["shape"])), offset=v["data_offsets"][0]).reshape(v["shape"]).copy() for k, v in head.items() if k != "__metadata__"}
+    kind = {"F16": np.float16, "F32": np.float32}
+    return {k: np.frombuffer(body, kind[v["dtype"]], count=int(np.prod(v["shape"])), offset=v["data_offsets"][0]).reshape(v["shape"]).astype(np.float32) for k, v in head.items() if k != "__metadata__"}
 
 
 def soft(x):

@@ -19,7 +19,7 @@ loaded, lock, turn, seats = {}, threading.Lock(), threading.Lock(), threading.Bo
 
 
 LONG = 90  # sounds spoken in one go: the memory needed grows with the length, and one long sentence alone once took more than the container has
-reader = open_reader(DIR)
+reader = open_reader()
 
 
 def voice(name):
