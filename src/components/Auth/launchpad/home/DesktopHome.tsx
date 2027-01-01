@@ -17,7 +17,7 @@ import scene from './scene.webp'
 import './desktopHome.css'
 
 // the picture of the assistant is fetched only for its members
-const AvidHome = lazy(() => import('../../../../modules/assistant/avid/AvidHome').then((m) => ({ default: m.AvidHome })))
+const AvidHome = lazy(() => import('../../../../modules/assistant/figure/AvidHome').then((m) => ({ default: m.AvidHome })))
 const fa = (n: number) => n.toLocaleString('fa-IR')
 const TOOL: Record<HomeModule, { name: string; Icon: typeof IcLetter }> = {
   executive: { name: 'سبد پروژه‌ها', Icon: IcPortfolio }, reporting: { name: 'گزارش هوشمند', Icon: IcSmartReport }, routeplanner: { name: 'مسیریابی', Icon: IcRoutePlanner }, estimator: { name: 'برآورد', Icon: IcEstimate },

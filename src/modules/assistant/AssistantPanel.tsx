@@ -8,7 +8,7 @@ import { useInboxStore } from '../inbox/store/useInboxStore'
 import { ModalPortal } from '../../components/common/ModalPortal'
 import type { Go, Line } from './lib/answer'
 import { FIRST } from './lib/first'
-import { AvidMark } from './avid/AvidMark'
+import { AvidMark } from './figure/marks'
 import { MEMBER_DOMAIN_FA } from './lib/metrics'
 import { useAssistant, type Turn } from './store'
 import { useAskVoice } from './useAskVoice'
@@ -96,8 +96,8 @@ export function AssistantPanel() {
   const send = () => { const q = text.trim(); if (!q || busy) return; setText(''); setSide(''); out.ready(); quiet(); void ask(q) }
   return (
     <ModalPortal>
-      <aside className="fa-panel" role="dialog" aria-label="آوید، دستیار فرین" dir="rtl">
-        <header><AvidMark size={20} /><b>آوید، دستیار فرین</b>
+      <aside className="fa-panel" role="dialog" aria-label="دستیار فرین" dir="rtl">
+        <header><AvidMark size={20} /><b>دستیار فرین</b>
           <button type="button" aria-label="گفت‌وگوهای پیشین" aria-pressed={past} onClick={() => setSide(past ? '' : 'past')}><History size={17} aria-hidden /></button>
           <button type="button" aria-label="تنظیم صدا" aria-pressed={side === 'sound'} onClick={() => setSide(side === 'sound' ? '' : 'sound')}><SlidersHorizontal size={17} aria-hidden /></button>
           <button type="button" aria-label="بستن دستیار" onClick={() => setOpen(false)}><X size={18} aria-hidden /></button></header>

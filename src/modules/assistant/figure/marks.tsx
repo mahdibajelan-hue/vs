@@ -8,7 +8,16 @@ export function AvidEmblem({ size = 72 }: { size?: number }) {
     </svg>
   )
 }
-/** the same sign where there is no room for letters (toolbar chips, headings): the shamsa with its star, in the colour of the text */
+/** Radin's sign: a safety helmet, readable at a small size */
+export function RadinEmblem({ size = 44 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden focusable="false">
+      <circle cx="50" cy="50" r="48" fill="#123359" stroke="#f4b81c" strokeWidth="3" />
+      <path d="M24 60a26 26 0 0 1 52 0Z" fill="#fbc71d" /><path d="M43 33.5h14v17H43Z" fill="#ffdf70" /><rect x="17" y="60" width="66" height="9" rx="4.5" fill="#f4a90b" />
+    </svg>
+  )
+}
+/** the assistant's sign for both of them, where there is no room for letters (toolbar chips, headings): the shamsa with its star, in the colour of the text */
 export function AvidMark({ size = 16 }: { size?: number }) {
   return <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden focusable="false"><path d="M50.0 19.0C49.4 11.6 57.3 11.8 66.5 10.3C71.9 17.8 77.6 23.2 71.9 28.1C76.8 22.4 82.2 28.1 89.7 33.5C88.2 42.7 88.4 50.6 81.0 50.0C88.4 49.4 88.2 57.3 89.7 66.5C82.2 71.9 76.8 77.6 71.9 71.9C77.6 76.8 71.9 82.2 66.5 89.7C57.3 88.2 49.4 88.4 50.0 81.0C50.6 88.4 42.7 88.2 33.5 89.7C28.1 82.2 22.4 76.8 28.1 71.9C23.2 77.6 17.8 71.9 10.3 66.5C11.8 57.3 11.6 49.4 19.0 50.0C11.6 50.6 11.8 42.7 10.3 33.5C17.8 28.1 23.2 22.4 28.1 28.1C22.4 23.2 28.1 17.8 33.5 10.3C42.7 11.8 50.6 11.6 50.0 19.0Z" fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="round" /><path d="M50.0 33.0L55.0 45.0L67.0 50.0L55.0 55.0L50.0 67.0L45.0 55.0L33.0 50.0L45.0 45.0Z" fill="currentColor" /></svg>
 }

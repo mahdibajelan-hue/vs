@@ -1,14 +1,29 @@
-import { CRITICAL_PATH } from './criticalPath'
 import { GESTURES, LOOKS, REST_FACE, REST_HAND, type Face, type Hand, type Mood } from './moods'
-import { FRAGMENT, VERTEX } from './shader'
 import { lips } from './voiceMeter'
 
-/** the size of the picture, and how far the light around it reaches beyond each side */
-export const W = 1160, H = 960
-const PAD_X = 104.4, PAD_Y = 86.4, TAU = Math.PI * 2, LEAF_S = 1.25, RISE_S = 1.5
-export const FX_W = Math.round(W + PAD_X * 2), FX_H = Math.round(H + PAD_Y * 2)
+const TAU = Math.PI * 2, LEAF_S = 1.25, RISE_S = 1.5, PAD = .09
+const VERTEX = 'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}'
 
-export interface Avid {
+/** who is drawn: his picture, how it bends, and what belongs to him alone */
+export interface Character {
+  name: string
+  /** the picture's size, and the coordinates of its upper left corner */
+  w: number; h: number; x: number; y: number
+  /** the textures T, HT, MT of his shader */
+  art: string[]
+  still: string
+  fragment: string
+  /** a light runs along this line while he thinks */
+  path: [number, number][]
+  /** the colour of that line's head */
+  pathColor: string
+  /** he comes out of the treasury of wisdom, and his book turns its pages */
+  treasury?: boolean
+}
+/** the light around the figure reaches this far beyond each side */
+export const lightSize = (c: Character): [number, number] => [Math.round(c.w * (1 + PAD * 2)), Math.round(c.h * (1 + PAD * 2))]
+
+export interface Living {
   mood: (m: Mood) => void
   /** he comes out of the light; `full` adds the treasury (arches and drifting pages) */
   appear: (full: boolean) => void
@@ -53,9 +68,9 @@ function paperOf(): HTMLCanvasElement {
 
 const UNIFORMS = ['t', 'breath', 'yaw', 'pitch', 'roll', 'blinkL', 'blinkR', 'gx', 'gy', 'brow', 'frown', 'smile', 'open_', 'wide', 'glow', 'show', 'swing', 'glint', 'arm', 'hnd'] as const
 type Uniform = typeof UNIFORMS[number]
-function program(gl: WebGLRenderingContext, art: HTMLImageElement[]): Record<Uniform, WebGLUniformLocation | null> {
+function program(gl: WebGLRenderingContext, fragment: string, art: HTMLImageElement[]): Record<Uniform, WebGLUniformLocation | null> {
   const part = (kind: number, src: string) => { const s = gl.createShader(kind); if (!s) throw new Error('shader'); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'shader'); return s }
-  const p = gl.createProgram(); gl.attachShader(p, part(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(p, part(gl.FRAGMENT_SHADER, FRAGMENT)); gl.linkProgram(p); gl.useProgram(p)
+  const p = gl.createProgram(); gl.attachShader(p, part(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(p, part(gl.FRAGMENT_SHADER, fragment)); gl.linkProgram(p); gl.useProgram(p)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
   const a = gl.getAttribLocation(p, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0)
   art.forEach((im, n) => {
@@ -65,14 +80,15 @@ function program(gl: WebGLRenderingContext, art: HTMLImageElement[]): Record<Uni
   return Object.fromEntries(UNIFORMS.map((k) => [k, gl.getUniformLocation(p, k)])) as Record<Uniform, WebGLUniformLocation | null>
 }
 /** throws when the browser cannot draw him; the caller then shows the still picture */
-export async function createAvid(o: { figure: HTMLCanvasElement; /** behind him: the turning sheets */ behind: HTMLCanvasElement; /** before him: light */ light: HTMLCanvasElement; art: [string, string, string]; calm: boolean; onLost: () => void }): Promise<Avid> {
+export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement; /** behind him: the turning sheets */ behind: HTMLCanvasElement; /** before him: light */ light: HTMLCanvasElement; calm: boolean; onLost: () => void }): Promise<Living> {
+  const { w: W, h: H, path, treasury = false } = who, [FX_W, FX_H] = lightSize(who)
   const gl = o.figure.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false }), back = o.behind.getContext('2d'), front = o.light.getContext('2d')
   if (!gl || !back || !front) throw new Error('no_webgl')
-  const art = await Promise.all(o.art.map(async (src) => { const i = new Image(); i.decoding = 'async'; i.src = src; await i.decode(); return i }))
-  const at = program(gl, art), paper = back.createPattern(paperOf(), 'repeat'), { calm } = o
+  const art = await Promise.all(who.art.map(async (src) => { const i = new Image(); i.decoding = 'async'; i.src = src; await i.decode(); return i }))
+  const at = program(gl, who.fragment, art), paper = back.createPattern(paperOf(), 'repeat'), { calm } = o
   const lost = (e: Event) => { e.preventDefault(); run(false); o.onLost() }; o.figure.addEventListener('webglcontextlost', lost)
 
-  const X = (x: number) => x - 60 + PAD_X, Y = (y: number) => y + PAD_Y, KEYS = Object.keys(REST_FACE) as (keyof Face)[]
+  const X = (x: number) => x - who.x + W * PAD, Y = (y: number) => y - who.y + H * PAD, KEYS = Object.keys(REST_FACE) as (keyof Face)[]
   const face: Face = { ...REST_FACE }, speed: Face = { ...REST_FACE }, arm = { x: 0, y: 0, wrist: 0, fingers: 0, thumb: 0, near: 0 }
   const hand = new Glide(REST_HAND), head = new Glide([0, 0, 0])
   let mood: Mood = 'idle', since = 0, now = 0, show = 0, rise = -9, full = false, gone = true, breath = 0
@@ -122,6 +138,7 @@ export async function createAvid(o: { figure: HTMLCanvasElement; /** behind him:
   }
   /** a sheet of the book itself, hinged at the spine. It is drawn behind him, so covers, page blocks and fingers hide it as they hide the other pages: it leaves the right block and lies down on the left one */
   function drawSheets(c: CanvasRenderingContext2D) {
+    if (!treasury) return
     c.clearRect(0, 0, W, H); if (gone || show < 1) return
     const sx = 977, sy = 600 - breath * 2.3, dx = -46, dy = 190
     for (const born of leaves) {
@@ -161,18 +178,18 @@ export async function createAvid(o: { figure: HTMLCanvasElement; /** behind him:
   /** while he thinks, a light runs along the critical path on the cover */
   function drawPath(c: CanvasRenderingContext2D) {
     pathOn += ((LOOKS[mood].reads && !gone && show >= 1 && !calm ? 1 : 0) - pathOn) * .06; if (pathOn < .02) return
-    const head_ = (now * .42) % 1.25 * CRITICAL_PATH.length, lift = -breath * 1.9; c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'
-    for (let i = 1; i < CRITICAL_PATH.length; i++) {
+    const head_ = (now * .42) % 1.25 * path.length, lift = -breath * 1.9 + (treasury ? 0 : arm.y * .6), side = treasury ? 0 : arm.x * .55; c.save(); c.globalCompositeOperation = treasury ? 'lighter' : 'source-over'; c.lineCap = 'round'
+    for (let i = 1; i < path.length; i++) {
       const d = head_ - i; if (d < 0 || d > 20) continue
-      const a = (1 - d / 20) * pathOn, [x0, y0] = CRITICAL_PATH[i - 1], [x1, y1] = CRITICAL_PATH[i]
-      c.beginPath(); c.moveTo(X(x0), Y(y0 + lift)); c.lineTo(X(x1), Y(y1 + lift)); c.strokeStyle = `rgba(96,232,220,${.16 * a})`; c.lineWidth = 9; c.stroke(); c.strokeStyle = `rgba(190,255,246,${.75 * a})`; c.lineWidth = 2.2; c.stroke()
+      const a = (1 - d / 20) * pathOn, [x0, y0] = path[i - 1], [x1, y1] = path[i]
+      c.beginPath(); c.moveTo(X(x0 + side), Y(y0 + lift)); c.lineTo(X(x1 + side), Y(y1 + lift)); c.strokeStyle = `rgb(${who.pathColor} / ${.16 * a})`; c.lineWidth = treasury ? 9 : 16; c.stroke(); c.strokeStyle = `rgb(${who.pathColor} / ${.9 * a})`; c.lineWidth = treasury ? 2.2 : 4; c.stroke()
     }
     c.restore()
   }
   function drawLight(c: CanvasRenderingContext2D, dt: number) {
     c.clearRect(0, 0, FX_W, FX_H); const q = (now - rise) / (full ? RISE_S : .8)
-    if (!calm && !gone && q >= 0 && q < 1) drawTreasury(c, q)
-    if (!gone && show >= 1 && !calm) {
+    if (treasury && !calm && !gone && q >= 0 && q < 1) drawTreasury(c, q)
+    if (treasury && !gone && show >= 1 && !calm) {
       if (face.glow > .12 && Math.random() < face.glow * .3) mote(X(850 + Math.random() * 260), Y(560 - Math.random() * 20), 46, Math.random() < .8)
       if (LOOKS[mood].reads && now > nextLeaf) { leaves.push(now); nextLeaf = now + (Math.random() < .45 ? .42 : 1.5 + Math.random() * .9) }
     }
@@ -181,7 +198,7 @@ export async function createAvid(o: { figure: HTMLCanvasElement; /** behind him:
     c.restore(); motes = motes.filter((m) => m.l > 0)
   }
 
-  const fit = () => { const w = Math.round(between(o.figure.clientWidth * Math.min(2, window.devicePixelRatio || 1), 480, 1740)); if (Math.abs(o.figure.width - w) > 8) { o.figure.width = w; o.figure.height = Math.round(w * H / W); gl.viewport(0, 0, o.figure.width, o.figure.height) } }
+  const fit = () => { const w = Math.round(between(o.figure.clientWidth * Math.min(2, window.devicePixelRatio || 1), 160, 1740)); if (Math.abs(o.figure.width - w) > 8) { o.figure.width = w; o.figure.height = Math.round(w * H / W); gl.viewport(0, 0, o.figure.width, o.figure.height) } }
   const sizes = new ResizeObserver(fit); sizes.observe(o.figure); fit()
   let frame = 0, last = 0, on = false
   const tick = (ms: number) => {
@@ -195,7 +212,7 @@ export async function createAvid(o: { figure: HTMLCanvasElement; /** behind him:
   function run(v: boolean) { if (v === on) return; on = v; cancelAnimationFrame(frame); if (v) { last = 0; frame = requestAnimationFrame(tick) } }
   return {
     mood: (m) => { if (m === mood) return; mood = m; since = now; nextHand = now + (m === 'idle' ? .25 : .05); if (LOOKS[m].nods || m === 'greeting') nextGlint = now + .9 },
-    appear: (f) => { full = f; gone = false; rise = now; show = calm ? 1 : 0; motes = []; sheets = f && !calm ? Array.from({ length: 13 }, (_, i) => ({ a: i / 13 * TAU, r: 240 + Math.random() * 230, z: .6 + Math.random() * .7, s: 1.5 + Math.random(), h: Math.random() * .16, ph: Math.random() * 6 })) : []; run(true) },
+    appear: (f) => { full = f && treasury; gone = false; rise = now; show = calm ? 1 : 0; motes = []; sheets = full && !calm ? Array.from({ length: 13 }, (_, i) => ({ a: i / 13 * TAU, r: 240 + Math.random() * 230, z: .6 + Math.random() * .7, s: 1.5 + Math.random(), h: Math.random() * .16, ph: Math.random() * 6 })) : []; run(true) },
     leave: () => { gone = true; text = null },
     words: (t) => { text = t ? lettersOf(t) : null; textAt = now },
     look: (x, y) => { px = between(x, -1, 1); py = between(y, -1, 1) },

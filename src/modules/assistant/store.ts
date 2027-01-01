@@ -35,10 +35,11 @@ async function planByModel(q: string): Promise<Plan | null> {
   const raw = (data as { plan?: Record<string, unknown> } | null)?.plan; if (error || !raw) return null
   return checkPlan({ ...raw, projects: (Array.isArray(raw.projects) ? raw.projects : []).map((k) => alias.get(String(k))?.id ?? '') }, names)
 }
-/** the project whose room the person stands in is meant when none is named */
+/** the project whose room the person stands in, or that is chosen on the projects' page, is meant when none is named */
 function here(): Context | null {
   const m = useModuleStore.getState(), p = useProjectContextStore.getState().projectId
-  return p && m.activeModule && m.workspace === 'project' && PROJECT_SCOPED_MODULES.has(m.activeModule) ? { projects: [p], tool: null } : null
+  const room = m.activeModule ? m.workspace === 'project' && PROJECT_SCOPED_MODULES.has(m.activeModule) : m.radarOpen
+  return p && room ? { projects: [p], tool: null } : null
 }
 
 export const useAssistant = create<S>()((set, get) => ({

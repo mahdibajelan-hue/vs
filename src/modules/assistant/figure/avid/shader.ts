@@ -81,4 +81,3 @@ vec4 shade(vec2 v){
 void main(){vec2 f=vec2(60.+v.x*1160.,v.y*960.);
   if(f.x>575.&&f.x<745.&&f.y>150.&&f.y<325.){vec4 s=vec4(0.);for(int i=0;i<3;i++)for(int j=0;j<3;j++)s+=shade(v+(vec2(float(i),float(j))-1.)*vec2(.36/1160.,.36/960.));gl_FragColor=s/9.;}
   else gl_FragColor=shade(v);}`
-export const VERTEX = 'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}'

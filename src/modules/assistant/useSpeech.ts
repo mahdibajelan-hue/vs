@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { supabase } from '../../lib/supabaseClient'
-import { listenTo, stopListening } from './avid/voiceMeter'
+import { listenTo, stopListening } from './figure/voiceMeter'
 
 /** how the voice sounds on this device; 1 is the voice as it is */
 export interface VoiceSet { voice: string; speed: number; pitch: number; tone: number; rhythm: number; pause: number; volume: number }
