@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { viewAs } from '../../lib/viewAs'
 import { PROJECT_SCOPED_MODULES, useModuleStore } from '../../store/useModuleStore'
 import { useProjectContextStore } from '../../store/useProjectContextStore'
+import { useAuthStore } from '../../store/useAuthStore'
+import { nearProjects, sizes } from './lib/hearing'
 import type { Reply } from './lib/answer'
 import type { MemberDomain } from './lib/metrics'
 import type { Context, Named, Plan } from './lib/plan'
@@ -22,10 +24,12 @@ interface S {
   turns: Turn[]
   setOpen: (v: boolean) => void
   whoAmI: () => Promise<void>
-  ask: (q: string, channel?: Turn['channel'], how?: { plan?: Plan; fresh?: boolean }) => Promise<void>
+  ask: (q: string, channel?: Turn['channel'], how?: { plan?: Plan; fresh?: boolean; /** which of the two is asked */ who?: 'avid' | 'radin' }) => Promise<void>
   clear: () => void
   reset: () => void
 }
+/** 0 to 23 in Tehran */
+export const tehranHour = () => Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Tehran' })) % 24
 let n = 0, asked: Promise<void> | null = null, names: Named[] = []
 
 /** the model is asked only for a plan, and only about a question the rules did not understand */
@@ -51,7 +55,7 @@ export const useAssistant = create<S>()((set, get) => ({
     set({ me: error ? null : (data as Me | null) }); if (error) asked = null
   })()),
   ask: async (text, channel = 'text', how = {}) => {
-    const q = text.replace(/\s+/g, ' ').trim().slice(0, 500), me = get().me
+    const q = (channel === 'voice' ? sizes(text) : text).replace(/\s+/g, ' ').trim().slice(0, 500), me = get().me
     if (!q || !me || get().busy) return
     const id = ++n, put = (t: Partial<Turn>) => set((s) => ({ turns: s.turns.map((x) => (x.id === id ? { ...x, ...t } : x)) }))
     const before = [...get().turns].reverse().find((t) => t.reply && t.reply.context.projects.length)?.reply?.context ?? null, last = [...get().turns].reverse().find((t) => t.reply)?.reply?.context ?? null
@@ -61,6 +65,9 @@ export const useAssistant = create<S>()((set, get) => ({
       if (!names.length) names = await projectNames()
       let plan = how.plan ?? planOf(q, names, last?.projects.length ? last : before ?? here())
       if (!plan.sure) plan = (await planByModel(q).catch(() => null)) ?? plan
+      // a name that was heard wrong: the nearest projects are offered, none is guessed
+      if (channel === 'voice' && !how.plan && !plan.projects.length && !plan.choices?.length && /پروژه|خط |ایستگاه/.test(q) && !/همه|کدام|کدوم/.test(q)) { const near = nearProjects(q, names); if (near.length) plan = { ...plan, choices: near } }
+      if (plan.tool === 'chat') { put({ plan, reply: answer(plan, { today: '', names, pages: [], talk: { who: how.who ?? 'avid', hour: tehranHour(), name: useAuthStore.getState().profile?.fullName ?? '', turn: id } }) }); return }
       const { data: no, error } = await supabase.rpc('asst_take', { p_channel: channel, p_tool: plan.tool })
       if (error) throw new Error('دستیار هنوز روی سرور آماده نشده است؛ چند دقیقهٔ دیگر دوباره بپرسید.')
       if (no) { put({ error: REFUSED[no as string] ?? 'پرسش پذیرفته نشد.' }); return }

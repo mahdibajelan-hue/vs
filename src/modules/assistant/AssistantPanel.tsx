@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, History, Loader2, Mic, NotebookPen, RefreshCw, SlidersHorizontal, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, FileSearch, History, Loader2, Mic, NotebookPen, RefreshCw, SlidersHorizontal, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { formatJalaliFa } from '../../lib/jalali'
 import { tehranDateTime } from '../../lib/today'
@@ -8,6 +8,7 @@ import { useInboxStore } from '../inbox/store/useInboxStore'
 import { ModalPortal } from '../../components/common/ModalPortal'
 import type { Go, Line } from './lib/answer'
 import { FIRST } from './lib/first'
+import { Offers, WatchTools } from './Offers'
 import { AvidMark } from './figure/marks'
 import { MEMBER_DOMAIN_FA } from './lib/metrics'
 import { useAssistant, type Turn } from './store'
@@ -34,6 +35,7 @@ function Row({ l }: { l: Line }) {
         <span>{l.text}{l.sub && <small>{l.sub}</small>}</span>
         {e.length > 0 && <button type="button" className="fa-src" aria-expanded={open} onClick={() => setOpen((v) => !v)}>منبع<ChevronDown size={13} aria-hidden /></button>}
         {l.go && <button type="button" className="fa-src" onClick={() => go(l.go as Go)}>باز کردن</button>}
+        {l.watch && <WatchTools id={l.watch} />}
       </div>
       {open && <dl className="fa-proof">{e.map((x, i) => <div key={i}><dt>{x.label}: {x.value}</dt><dd>{x.formula}<br />{x.source}{x.asOf ? `، ${formatJalaliFa(x.asOf.slice(0, 10))}` : '، تاریخ ثبت ندارد'}</dd></div>)}</dl>}
     </li>
@@ -41,24 +43,26 @@ function Row({ l }: { l: Line }) {
 }
 export function Answer({ t, out, silent, voiceOk }: { t: Turn; out: Speech; /** in a meeting nothing is read aloud */ silent: boolean; voiceOk: boolean }) {
   const [note, setNote] = useState(false), key = `t${t.id}`
-  const ask = useAssistant((s) => s.ask), busy = useAssistant((s) => s.busy), r = t.reply, one = !!r && !!t.plan && t.plan.projects.length === 1 && !['find', 'inbox', 'cannot', 'help', 'unknown', 'change', 'meeting', 'contract', 'resolutions', 'visit'].includes(r.tool)
+  const ask = useAssistant((s) => s.ask), busy = useAssistant((s) => s.busy), r = t.reply, one = !!r && !!t.plan && t.plan.projects.length === 1 && !['find', 'inbox', 'cannot', 'help', 'unknown', 'change', 'meeting', 'contract', 'resolutions', 'visit', 'chat', 'topic', 'promises', 'morning', 'watch', 'draft'].includes(r.tool)
   return (
     <article className="fa-turn">
       <p className="fa-q">{t.q}</p>
       {t.error && <p className="fa-err" role="alert">{t.error}</p>}
       {!r && !t.error && <p className="fa-wait" role="status"><Loader2 size={15} className="animate-spin" aria-hidden />در حال خواندن داده‌ها</p>}
       {r && <>
-        <p className="fa-und">فهمیدم: {r.understood}</p>
+        {r.understood && <p className="fa-und">فهمیدم: {r.understood}</p>}
         <p className="fa-lead">{r.lead}</p>
         {r.choices.length > 0 && <div className="fa-chips">{r.choices.map((c) => <button key={c.id} type="button" disabled={busy} onClick={() => void ask(`${t.q} (${c.name})`, t.channel, { plan: { ...(t.plan as NonNullable<Turn['plan']>), choices: undefined, projects: [c.id], all: false } })}>{c.name}</button>)}</div>}
         {r.lines.length > 0 && <ul className="fa-lines">{r.lines.map((l, i) => <Row key={i} l={l} />)}</ul>}
+        {r.offer && <Offers offer={r.offer} q={t.q} />}
         {r.notes.length > 0 && <p className="fa-notes">{r.notes.join(' ')}</p>}
         <div className="fa-chips">
           {r.next.map((q) => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}
-          {r.tool === 'inbox' && <button type="button" onClick={() => { if (phone()) useAssistant.getState().setOpen(false); useInboxStore.getState().setOpen(true) }}>باز کردن کارتابل</button>}
+          {r.deep && <button type="button" disabled={busy} title="متن قراردادها و فایل‌های خوانده‌شده هم گشته می‌شود" onClick={() => void ask(t.q, t.channel, { plan: { tool: 'find', words: r.deep, projects: t.plan?.projects ?? [], all: false, deep: true, sure: true } })}><FileSearch size={14} aria-hidden />جست‌وجوی عمیق در فایل‌ها</button>}
+          {(r.tool === 'inbox' || r.tool === 'morning') && <button type="button" onClick={() => { if (phone()) useAssistant.getState().setOpen(false); useInboxStore.getState().setOpen(true) }}>باز کردن کارتابل</button>}
           {one && <button type="button" disabled={busy} title="عددها دوباره از روی داده‌های همین لحظه شمرده می‌شود" onClick={() => void ask(t.q, t.channel, { plan: t.plan as NonNullable<Turn['plan']>, fresh: true })}><RefreshCw size={13} aria-hidden />شمارش همین لحظه</button>}
 {r.tool === 'visit' && <button type="button" aria-expanded={note} onClick={() => setNote((v) => !v)}><NotebookPen size={14} aria-hidden />یادداشت بازدید</button>}
-          {out.can && !silent && <button type="button" aria-pressed={out.on === key} onClick={() => { out.ready(); if (out.on === key) return out.stop(); void import('./lib/speech').then(({ partsOf }) => out.say(key, r.tool === 'visit' || r.tool === 'meeting' ? partsOf(r).join(' ').slice(0, 1400) : r.say)) }}>{out.on !== key ? <Volume2 size={14} aria-hidden /> : out.busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <VolumeX size={14} aria-hidden />}{out.on === key ? 'قطع صدا' : 'بخوان'}</button>}
+          {out.can && !silent && <button type="button" aria-pressed={out.on === key} onClick={() => { out.ready(); if (out.on === key) return out.stop(); void import('./lib/speech').then(({ partsOf }) => out.say(key, ['visit', 'meeting', 'morning', 'promises'].includes(r.tool) ? partsOf(r).join(' ').slice(0, 1400) : r.say)) }}>{out.on !== key ? <Volume2 size={14} aria-hidden /> : out.busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <VolumeX size={14} aria-hidden />}{out.on === key ? 'قطع صدا' : 'بخوان'}</button>}
         </div>
         {note && <Suspense fallback={null}><VisitNote projectId={r.context.projects[0] ?? null} voiceOk={voiceOk && !silent} onLeave={() => useAssistant.getState().setOpen(false)} /></Suspense>}
       </>}
@@ -105,7 +109,7 @@ export function AssistantPanel() {
         <div className="fa-body" ref={end}>
           {side === 'sound' ? <Suspense fallback={null}><SoundSettings out={out} /></Suspense> : past ? <Past onAsk={(q) => { setSide(''); void ask(q) }} /> : mode === 'car' ? <Suspense fallback={null}><CarView t={last} out={out} /></Suspense> : !turns.length ? <div className="fa-hello">
             <h2>چه می‌خواهید بدانید؟</h2>
-            <p>{mode === 'meeting' ? 'در این حالت چیزی با صدا خوانده یا شنیده نمی‌شود. ادعایی را که می‌شنوید بنویسید تا مقدار تأییدشده را کنار آن بگذارم.' : 'جواب‌ها از داده‌های خود سامانه و با دسترسی خود شماست. دستیار چیزی را ثبت، تأیید یا ارسال نمی‌کند.'}</p>
+            <p>{mode === 'meeting' ? 'در این حالت چیزی با صدا خوانده یا شنیده نمی‌شود. ادعایی را که می‌شنوید بنویسید تا مقدار تأییدشده را کنار آن بگذارم.' : 'جواب‌ها از داده‌های خود سامانه و با دسترسی خود شماست. دستیار جز با تأیید شما چیزی ثبت نمی‌کند.'}</p>
             <div className="fa-firsts">{[...(me.domains.includes('office') ? ['برای جلسهٔ بعدی آماده‌ام کن'] : []), ...(mode === 'meeting' ? ['می‌گوید هفتاد درصد لوله‌گذاری تمام شده', 'مصوبه‌های از مهلت گذشته کدام‌اند؟'] : FIRST)].map((q) => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>
             <small>حوزه‌های شما: {me.domains.map((d) => MEMBER_DOMAIN_FA[d]).join('، ')}{me.until ? `؛ عضویت تا ${formatJalaliFa(me.until)}` : ''}</small>
           </div> : turns.map((t) => <Answer key={t.id} t={t} out={out} silent={mode === 'meeting'} voiceOk={speak} />)}
@@ -114,7 +118,7 @@ export function AssistantPanel() {
           {voice.error && <p className="fa-err" role="alert">{voice.error}</p>}
           {speak && mode !== 'meeting' && <div className={`fa-mic${mode === 'car' ? ' is-car' : ''}`} data-on={voice.state} style={{ ['--lv' as string]: voice.level }}>
             <button type="button" disabled={busy || voice.state === 'writing'} aria-label={voice.state === 'hearing' ? 'پایان صحبت و پرسیدن' : 'پرسیدن با صدا'} onClick={() => (voice.state === 'hearing' ? voice.stop() : (setSide(''), out.ready(), quiet(), void voice.start()))}>{voice.state === 'writing' ? <Loader2 className="animate-spin" aria-hidden /> : voice.state === 'hearing' ? <Square aria-hidden /> : <Mic aria-hidden />}</button>
-            <span role="status">{voice.state === 'hearing' ? 'می‌شنوم؛ پس از پایان دوباره بزنید' : voice.state === 'writing' ? 'در حال نوشتن گفتار' : 'برای پرسیدن بزنید'}</span>
+            <span role="status">{voice.state === 'hearing' ? voice.words || (voice.live ? 'می‌شنوم؛ حرفتان که تمام شد خودم می‌پرسم' : 'می‌شنوم؛ پس از پایان دوباره بزنید') : voice.state === 'writing' ? 'در حال نوشتن گفتار' : 'برای پرسیدن بزنید'}</span>
             {voice.state === 'hearing' && <button type="button" className="fa-cancel" onClick={() => voice.stop(true)}>انصراف</button>}
           </div>}
           {write && (mode !== 'car' || !speak) && <form onSubmit={(e) => { e.preventDefault(); send() }}>

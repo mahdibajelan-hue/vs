@@ -11,6 +11,8 @@ export interface Character {
   w: number; h: number; x: number; y: number
   /** the textures T, HT, MT of his shader */
   art: string[]
+  /** how wide each of them lies in the picture */
+  wide: number[]
   still: string
   fragment: string
   /** a light runs along this line while he thinks */
@@ -68,16 +70,23 @@ function paperOf(): HTMLCanvasElement {
 
 const UNIFORMS = ['t', 'breath', 'yaw', 'pitch', 'roll', 'blinkL', 'blinkR', 'gx', 'gy', 'brow', 'frown', 'smile', 'open_', 'wide', 'glow', 'show', 'swing', 'glint', 'arm', 'hnd'] as const
 type Uniform = typeof UNIFORMS[number]
-function program(gl: WebGLRenderingContext, fragment: string, art: HTMLImageElement[]): Record<Uniform, WebGLUniformLocation | null> {
+function program(gl: WebGLRenderingContext, fragment: string, pieces: number): Record<Uniform, WebGLUniformLocation | null> {
   const part = (kind: number, src: string) => { const s = gl.createShader(kind); if (!s) throw new Error('shader'); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'shader'); return s }
   const p = gl.createProgram(); gl.attachShader(p, part(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(p, part(gl.FRAGMENT_SHADER, fragment)); gl.linkProgram(p); gl.useProgram(p)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
   const a = gl.getAttribLocation(p, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0)
-  art.forEach((im, n) => {
-    gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.uniform1i(gl.getUniformLocation(p, ['T', 'HT', 'MT'][n]), n)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+  for (let n = 0; n < pieces; n++) {
+    gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.uniform1i(gl.getUniformLocation(p, ['T', 'HT', 'MT'][n]), n)
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-  })
+  }
   return Object.fromEntries(UNIFORMS.map((k) => [k, gl.getUniformLocation(p, k)])) as Record<Uniform, WebGLUniformLocation | null>
+}
+/** The painting is several times larger than he stands on the page; read as it is, its gold threads and hair break up into dots. It is brought down by halves to the size he is drawn in. */
+function brought(im: HTMLImageElement, wide: number): TexImageSource {
+  let from: HTMLImageElement | HTMLCanvasElement = im, w = im.naturalWidth, h = im.naturalHeight; if (wide >= w * .9) return im
+  while (w > wide) { const k = Math.max(.5, wide / w), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const x = c.getContext('2d'); if (!x) return im; x.imageSmoothingQuality = 'high'; x.drawImage(from, 0, 0, c.width, c.height); from = c; if (c.width >= w) break; w = c.width; h = c.height }
+  return from
 }
 /** throws when the browser cannot draw him; the caller then shows the still picture */
 export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement; /** behind him: the turning sheets */ behind: HTMLCanvasElement; /** before him: light */ light: HTMLCanvasElement; calm: boolean; onLost: () => void }): Promise<Living> {
@@ -85,7 +94,7 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
   const gl = o.figure.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false }), back = o.behind.getContext('2d'), front = o.light.getContext('2d')
   if (!gl || !back || !front) throw new Error('no_webgl')
   const art = await Promise.all(who.art.map(async (src) => { const i = new Image(); i.decoding = 'async'; i.src = src; await i.decode(); return i }))
-  const at = program(gl, who.fragment, art), paper = back.createPattern(paperOf(), 'repeat'), { calm } = o
+  const at = program(gl, who.fragment, art.length), paper = back.createPattern(paperOf(), 'repeat'), { calm } = o
   const lost = (e: Event) => { e.preventDefault(); run(false); o.onLost() }; o.figure.addEventListener('webglcontextlost', lost)
 
   const X = (x: number) => x - who.x + W * PAD, Y = (y: number) => y - who.y + H * PAD, KEYS = Object.keys(REST_FACE) as (keyof Face)[]
@@ -198,7 +207,10 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
     c.restore(); motes = motes.filter((m) => m.l > 0)
   }
 
-  const fit = () => { const w = Math.round(between(o.figure.clientWidth * Math.min(2, window.devicePixelRatio || 1), 160, 1740)); if (Math.abs(o.figure.width - w) > 8) { o.figure.width = w; o.figure.height = Math.round(w * H / W); gl.viewport(0, 0, o.figure.width, o.figure.height) } }
+  // drawn at twice his size on every screen, so that fine patterns stay whole when the browser brings them down
+  let drawn = 0
+  const fit = () => { const w = Math.round(between(o.figure.clientWidth * 2, 160, 1740)); if (gl.isContextLost()) return; if (Math.abs(drawn - w) > 8) { drawn = o.figure.width = w; o.figure.height = Math.round(w * H / W); gl.viewport(0, 0, w, o.figure.height)
+    art.forEach((im, n) => { gl.activeTexture(gl.TEXTURE0 + n); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, brought(im, Math.round(who.wide[n] * w / W * 1.1))) }) } }
   const sizes = new ResizeObserver(fit); sizes.observe(o.figure); fit()
   let frame = 0, last = 0, on = false
   const tick = (ms: number) => {

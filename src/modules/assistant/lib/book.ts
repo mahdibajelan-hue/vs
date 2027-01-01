@@ -8,7 +8,9 @@ import { OPENED_BY, type MemberDomain, type SheetDomain } from './metrics'
 import type { Named, Plan } from './plan'
 import type { SheetFacts } from './sheets'
 import { SPECIAL } from './brief'
-import { prepare } from './sources'
+import { meetings, prepare } from './sources'
+import { reportedOn, myWatches, promisesOf, QUICK, searchLibrary, topicRows, topicShut } from './records'
+import { TOPICS } from './asks'
 
 export async function projectNames(): Promise<Named[]> {
   const md = useMasterDataStore.getState(); if (!md.loaded) await md.fetchAll()
@@ -44,15 +46,29 @@ async function live(id: string, name: string, open: SheetDomain[]): Promise<Page
 const TOLD = 10
 export async function gather(plan: Plan, names: Named[], domains: MemberDomain[], fresh = false): Promise<Material> {
   const today = todayTehran(), out: Material = { today, names, pages: [] }
-  if (plan.choices?.length || ['help', 'cannot', 'unknown'].includes(plan.tool)) return out
-  if (plan.tool === 'inbox') {
+  if (plan.choices?.length || ['help', 'cannot', 'chat', 'draft'].includes(plan.tool)) return out
+  const inbox = async () => {
     await useInboxStore.getState().refreshIfStale()
     for (let i = 0; useInboxStore.getState().loading && i < 80; i++) await new Promise((r) => setTimeout(r, 150))
     const s = useInboxStore.getState(); if (s.error || !s.loadedOnce) throw new Error(s.error ?? 'inbox')
-    out.work = selectVisible(s).map((x) => ({ title: x.title, project: x.projectName, due: x.due, urgent: x.urgent, key: x.key }))
-    return out
+    return selectVisible(s).map((x) => ({ title: x.title, project: x.projectName, due: x.due, urgent: x.urgent, key: x.key }))
   }
-  if (plan.tool === 'find') { out.found = await find(plan.words ?? '', names, domains); return out }
+  const ids0 = names.map((n) => n.id)
+  if (plan.tool === 'inbox') { out.work = await inbox(); return out }
+  if (plan.tool === 'find' || plan.tool === 'unknown') {
+    if (!plan.words) return out
+    const [found, lib] = await Promise.all([plan.tool === 'find' && !plan.projects.length ? find(plan.words, names, domains) : Promise.resolve([]), searchLibrary(plan.words, { projects: plan.projects, kinds: plan.deep ? undefined : QUICK, deep: plan.deep })])
+    return Object.assign(out, { found }, lib)
+  }
+  if (plan.tool === 'topic' && plan.topic) {
+    const shut = topicShut(plan.topic, domains); if (shut) return { ...out, shut }
+    const [topicData, lib] = await Promise.all([topicRows(plan.topic, plan.projects, ids0, today), plan.words && TOPICS[plan.topic].kinds.length ? searchLibrary(plan.words, { projects: plan.projects, kinds: TOPICS[plan.topic].kinds }) : Promise.resolve({})])
+    return Object.assign(out, { topicData }, lib)
+  }
+  if (plan.tool === 'promises') { out.promises = await promisesOf(plan, ids0, domains, today); return out }
+  // each part of the morning stands by itself: one that cannot be read must not take the others with it, but it is said
+  const some = async <T,>(p: Promise<T>, what: string, lost: string[]): Promise<T | undefined> => p.catch(() => { lost.push(what); return undefined }), lost: string[] = []
+  const aside = plan.tool === 'morning' ? Promise.all([some(inbox(), 'کارتابل', lost), domains.includes('office') ? some(meetings({ ...plan, when: 'today' }, today), 'تقویم', lost) : undefined, some(promisesOf(plan, ids0, domains, today), 'قول‌ها', lost), myWatches()]) : plan.tool === 'watch' ? myWatches().then((w) => [undefined, undefined, undefined, w] as const) : null
   const open = await openTo(domains), special = SPECIAL.includes(plan.tool)
   let of = plan.projects
   if (special) {
@@ -62,7 +78,8 @@ export async function gather(plan: Plan, names: Named[], domains: MemberDomain[]
     of = [project]
   }
   const ids = (of.length ? of : names.map((n) => n.id)).filter((id) => open.has(id))
-  if (!ids.length) return out
+  const finish = async () => { if (aside) { const [work, meet, promises, watches] = await aside, quiet = [...(watches ?? []).filter((w) => w.op === 'silent').map((w) => w.project_id), ...(plan.watch?.op === 'silent' ? [plan.projects[0] ?? null] : [])]; Object.assign(out, { work, meetings: meet?.meetings, promises, watches }); if (quiet.length && domains.includes('project')) out.reported = await reportedOn(quiet.includes(null) ? out.pages.map((p) => p.id) : quiet as string[]); if (lost.length) out.lost = lost } return out }
+  if (!ids.length) return finish()
   // the light list first: which day is the newest of each project
   const pick = async (from: string, to: string, up = false) => {
     const rows = must(await supabase.from('asst_sheets').select('project_id, day').in('project_id', ids).eq('domain', 'project').gte('day', from).lte('day', to).order('day', { ascending: up }).limit(1000)) as { project_id: string; day: string }[]
@@ -71,12 +88,12 @@ export async function gather(plan: Plan, names: Named[], domains: MemberDomain[]
   const last = await pick(back(today, TOLD), today), count = of.length === 1 && (fresh || !last.has(ids[0]) || (last.get(ids[0]) as string) < back(today, 1))
   if (count) out.pages = [await live(ids[0], names.find((n) => n.id === ids[0])?.name ?? '', open.get(ids[0]) ?? [])]
   else out.pages = await sheetsOn(last, open, names)
-  if (plan.tool === 'change') {
-    const target = back(today, plan.days ?? 7), near = await pick(back(target, TOLD), target)
+  if (plan.tool === 'change' || plan.tool === 'morning') {
+    const target = back(today, plan.tool === 'morning' ? 2 : plan.days ?? 7), near = await pick(back(target, TOLD), target)
     if (near.size < ids.length) for (const [id, day] of await pick(target, back(today, 1), true)) if (!near.has(id)) near.set(id, day)
     out.before = await sheetsOn(near, open, names)
   }
-  return out
+  return finish()
 }
 
 /** letters and digits that are written in two ways match either; a space matches anything between two words */

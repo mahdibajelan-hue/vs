@@ -9,6 +9,7 @@ import { loadHistory, loadSettings, measureProject, saveSnapshot as saveIndex } 
 import { disagreements, sheetsOf } from '../../modules/assistant/lib/sheets'
 
 export { supabase }
+export { readFiles, textOf } from './files'
 export interface Night { state: 'done' | 'partial' | 'failed'; note: string | null; index: number | null; ms: number }
 
 /** reads that did not come back: a figure without them would look like «nothing is recorded», so the night is marked partial and tried again */

@@ -34,11 +34,14 @@ export interface Now {
   speaking: boolean
   /** the last turn, when its answer or error came less than AFTER_ANSWER_MS ago */
   fresh: { error: boolean; unsure: boolean; bad: boolean } | null
+  /** the last turn was small talk */
+  chat?: boolean
   /** the answer has several parts */
   long: boolean
 }
 export function moodOf(n: Now): Mood {
   if (n.hearing) return 'listening'
+  if (n.chat) return 'greeting'
   if (n.speaking) return n.long ? 'explaining' : 'speaking'
   if (n.working) return 'thinking'
   if (!n.fresh) return 'idle'

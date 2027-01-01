@@ -5,9 +5,9 @@ import { METRICS, type SheetDomain } from './metrics'
 import type { Fact, Item, SheetFacts } from './sheets'
 
 export interface Page { id: string; name: string; /** the day the figures were counted */ day: string; /** counted just now */ live?: boolean; sheets: Partial<Record<SheetDomain, SheetFacts>> }
-export interface Go { module: ModuleKey; tab?: string; sub?: string; projectId?: string | null; /** the record to open there */ record?: string; deep?: 'issues' | 'risk' | 'change' | 'office' | 'missions' }
+export interface Go { module: ModuleKey; tab?: string; sub?: string; projectId?: string | null; /** the record to open there */ record?: string; deep?: 'issues' | 'risk' | 'change' | 'office' | 'missions' | 'correspondence' }
 export interface Evidence { label: string; value: string; asOf: string | null; source: string; formula: string }
-export interface Line { text: string; /** the heading this line begins */ /** of a confidential meeting: shown, never read aloud */ quiet?: boolean; head?: string; tone?: 'good' | 'warn' | 'bad'; sub?: string; evidence?: Evidence[]; go?: Go }
+export interface Line { /** a watch of the person, to be judged or removed */ watch?: string; text: string; /** the heading this line begins */ /** of a confidential meeting: shown, never read aloud */ quiet?: boolean; head?: string; tone?: 'good' | 'warn' | 'bad'; sub?: string; evidence?: Evidence[]; go?: Go }
 
 export const fa = (n: number, d = 0) => n.toLocaleString('fa-IR', { maximumFractionDigits: d, minimumFractionDigits: 0 })
 const BARE = new Set(['نسبت', 'نسبت به برنامه', 'امتیاز'])

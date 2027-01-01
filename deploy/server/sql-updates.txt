@@ -245,3 +245,4 @@ supabase/office/024_voice_times.sql
 supabase/bale/006_greet_sms_rescue.sql
 supabase/assistant/001_night_record.sql
 supabase/assistant/002_questions.sql
+supabase/assistant/003_library.sql

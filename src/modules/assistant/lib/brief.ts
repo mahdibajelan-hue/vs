@@ -8,7 +8,7 @@ import type { Named, Plan } from './plan'
 import { fa, figure, isoIn, items, lateText, proof, quoted, read, say, type Line, type Page } from './read'
 
 export interface Meeting { id: string; title: string; day: string; time: string; place: string; people: string; agenda: string; confidential: boolean; projectId: string | null; /** invited, no answer yet */ waiting: string[]; declined: string[] }
-export interface Resolution { id: string; minutesId: string; code: string; text: string; owner: string; due: string | null; late: number | null; done: boolean; projectId: string | null; minutes: string; day: string | null }
+export interface Resolution { id: string; minutesId: string; code: string; text: string; owner: string; due: string | null; late: number | null; done: boolean; /** the day it was approved as done; approved ones cannot be edited any more */ doneOn?: string | null; projectId: string | null; minutes: string; day: string | null }
 export interface Clause { docId: string; doc: string; no: string; article: string; heading: string; text: string; projectId: string }
 export interface Visit { id: string; code: string; destination: string; start: string; end: string; projectId: string | null; topics: string }
 export interface Extra {

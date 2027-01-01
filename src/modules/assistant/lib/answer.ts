@@ -11,12 +11,14 @@ import type { Context, Named, Plan, Tool } from './plan'
 import type { Item } from './sheets'
 import { fa, figure, HOME, isoIn, items, lateText, nice, proof, quoted, read, say, TONE, type Go, type Line, type Page } from './read'
 import { brief, SPECIAL, type Extra } from './brief'
+import { chatReply, type ChatNow } from './chat'
+import { ownAnswer, type Offer, type Own } from './own'
 export { fa, read, say } from './read'
 export type { Evidence, Go, Line, Page } from './read'
 
 export interface Found { kind: string; title: string; project?: string; go?: Go }
 export interface Work { title: string; project: string; due: string | null; urgent: boolean; key: string }
-export interface Material extends Extra { today: string; names: Named[]; pages: Page[]; /** the same projects some days ago */ before?: Page[]; work?: Work[]; found?: Found[] }
+export interface Material extends Extra, Own { /** who speaks, and when: only small talk uses it */ talk?: ChatNow; today: string; names: Named[]; pages: Page[]; /** the same projects some days ago */ before?: Page[]; work?: Work[]; found?: Found[] }
 export interface Reply {
   tool: Tool
   /** what was understood, shown above every answer */
@@ -27,6 +29,10 @@ export interface Reply {
   choices: Named[]
   /** a natural next question */
   next: string[]
+  /** something that waits for the person's yes; until then nothing is written */
+  offer?: Offer
+  /** the subject a search of the files themselves would take */
+  deep?: string
   /** at most three sentences, for the ear */
   say: string
   context: Context
@@ -57,7 +63,7 @@ export function answer(plan: Plan, m: Material): Reply {
   const about = plan.projects.length ? plan.projects.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? 'پروژه')).join(' و ') : 'همهٔ پروژه‌های شما'
   const end = (): Reply => {
     const live = pages.filter((p) => p.live).length, days = [...new Set(pages.filter((p) => !p.live).map((p) => p.day))].sort()
-    if (pages.length && !['inbox', 'help', 'cannot', 'unknown', 'contract', 'resolutions'].includes(plan.tool)) {
+    if (pages.length && !['inbox', 'help', 'cannot', 'unknown', 'contract', 'resolutions', 'watch'].includes(plan.tool)) {
       if (days.length) out.notes.push(days.length === 1 ? `عددها از ثبت شبانهٔ ${formatJalaliFa(days[0])} است.` : `عددها از ثبت شبانهٔ ${formatJalaliFa(days[0])} تا ${formatJalaliFa(days[days.length - 1])} است.`)
       if (live) out.notes.push('عددها همین حالا شمرده شد.')
       const old = days.length && (Date.parse(m.today) - Date.parse(days[0])) / 864e5
@@ -66,9 +72,9 @@ export function answer(plan: Plan, m: Material): Reply {
       if (low.length) out.notes.push(one ? 'بخشی از داده‌های این پروژه کهنه یا ناقص است؛ با احتیاط استفاده کنید.' : `دادهٔ ${fa(low.length)} پروژه کهنه یا ناقص است.`)
     }
     const known = pages.map((p) => p.id), gone = (plan.projects.length ? plan.projects : plan.all ? m.names.map((n) => n.id) : []).filter((id) => !known.includes(id))
-    if (gone.length && !['inbox', 'help', 'cannot', 'unknown', 'find', 'meeting', 'visit', 'contract', 'resolutions', 'claim'].includes(plan.tool)) out.notes.push(gone.length <= 2 ? `برای ${gone.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? '')).join(' و ')} هنوز عددی ثبت نشده است.` : `برای ${fa(gone.length)} پروژه هنوز عددی ثبت نشده است.`)
+    if (gone.length && !['inbox', 'help', 'cannot', 'unknown', 'find', 'meeting', 'visit', 'contract', 'resolutions', 'claim', 'chat', 'topic', 'promises', 'morning', 'watch', 'draft', 'report'].includes(plan.tool)) out.notes.push(gone.length <= 2 ? `برای ${gone.map((id) => quoted(m.names.find((n) => n.id === id)?.name ?? '')).join(' و ')} هنوز عددی ثبت نشده است.` : `برای ${fa(gone.length)} پروژه هنوز عددی ثبت نشده است.`)
     const clean = (t: string) => t.replace(/[«»]/g, '').replace(/ \([^)]*سهم\)/g, '').replace(/[.،]+$/, '')
-    out.say = [out.lead, ...((plan.tool === 'figure' && one) || SPECIAL.includes(plan.tool) ? [] : plan.tool === 'portfolio' || (plan.tool === 'project' && out.lines[0]?.text.startsWith(nice('health'))) ? out.lines.slice(1, 3) : out.lines.slice(0, 2)).map((l) => l.text)].filter(Boolean).map(clean).slice(0, 3).join('. ')
+    out.say = [out.lead, ...((plan.tool === 'figure' && one) || SPECIAL.includes(plan.tool) || ['topic', 'promises', 'morning', 'watch', 'report', 'draft', 'chat', 'unknown', 'find'].includes(plan.tool) ? [] : plan.tool === 'portfolio' || (plan.tool === 'project' && out.lines[0]?.text.startsWith(nice('health'))) ? out.lines.slice(1, 3) : out.lines.slice(0, 2)).map((l) => l.text)].filter(Boolean).map(clean).slice(0, 3).join('. ')
     return out
   }
   const closed = (d: SheetDomain) => pages.length > 0 && pages.every((p) => !p.sheets[d])
@@ -79,15 +85,27 @@ export function answer(plan: Plan, m: Material): Reply {
     out.choices = plan.choices.map((id) => m.names.find((n) => n.id === id)).filter((x): x is Named => !!x).slice(0, 6)
     return end()
   }
+  if (plan.tool === 'chat') {
+    out.lead = chatReply(plan.chat ?? 'hi', m.talk ?? { who: 'avid', hour: 12, name: '', turn: 0 })
+    if (plan.chat === 'hi' || plan.chat === 'how') out.next = ['خلاصهٔ صبح را بگو', 'دفتر قول‌ها را باز کن']
+    return end()
+  }
+  if (ownAnswer(plan, { ...m, pages }, out, about, shut)) return end()
   if (plan.tool === 'help' || plan.tool === 'unknown') {
     out.understood = plan.tool === 'help' ? 'راهنمای دستیار' : 'منظور پرسش روشن نشد'
-    out.lead = plan.tool === 'help' ? 'دربارهٔ وضعیت پروژه‌ها، علت عقب‌ماندگی، مسائل، ریسک‌ها، تعهدهای معوق، وضعیت مالی، مقایسه و تغییر نسبت به گذشته بپرسید؛ یا جلسهٔ فردا، بازدید، مصوبه‌ها، متن قرارداد و درستی یک ادعا را.' : 'این پرسش را نفهمیدم یا جوابش در سامانه نیست. پرسش را با نام پروژه و موضوع بنویسید.'
-    out.next = ['وضعیت همهٔ پروژه‌ها چطور است؟', 'کدام پروژه بیشترین عقب‌ماندگی را دارد؟', 'چه چیزی منتظر تأیید من است؟']
+    out.lead = plan.tool === 'help' ? 'از هر کدام از این‌ها بپرسید؛ جواب همیشه از داده‌های سامانه و با دسترسی خود شماست.' : 'این پرسش را نفهمیدم یا جوابش در سامانه نیست. پرسش را با نام پروژه و موضوع بنویسید.'
+    if (plan.tool === 'help') out.lines = [
+      { head: 'پروژه‌ها', text: 'وضعیت، پیشرفت، عقب‌ماندگی و علت آن، مسائل، ریسک‌ها، مالی، مقایسه و تغییر نسبت به گذشته' },
+      { head: 'رکوردهای هر بخش', text: 'زمین و مجوز تقاطع، نامه‌ها، کارگاه و نیرو، سفارش و محموله، نقشه و مدرک، مدیر و پیمانکار، صورت‌وضعیت، ضمانت‌نامه، آزمون فشار، اهالی، نقاط عطف و عدم انطباق' },
+      { head: 'کارهای شما', text: 'خلاصهٔ صبح، کارتابل، جلسهٔ فردا، بازدید، مصوبه‌ها و دفتر قول‌ها' },
+      { head: 'جست‌وجو', text: '«دنبال … بگرد»، و جست‌وجوی عمیق در متن قراردادها و فایل‌ها' },
+      { head: 'با تأیید شما', text: 'ساختن دیده‌بان، آماده کردن مسئله یا اقدام برای ثبت و گزارش یک‌برگی چاپی' }]
+    out.next = ['وضعیت همهٔ پروژه‌ها چطور است؟', 'خلاصهٔ صبح را بگو', 'دفتر قول‌ها را باز کن']
     return end()
   }
   if (plan.tool === 'cannot') {
     out.understood = plan.why === 'closed' ? 'پرسش دربارهٔ اطلاعات محرمانه' : 'درخواست انجام کار'
-    out.lead = plan.why === 'closed' ? 'این موضوع برای همه در دستیار بسته است.' : 'دستیار فقط می‌خواند و پاسخ می‌دهد؛ ثبت، تأیید، ارسال و حذف را خودتان در صفحهٔ همان کار انجام دهید.'
+    out.lead = plan.why === 'closed' ? 'این موضوع برای همه در دستیار بسته است.' : 'تأیید، ارسال، امضا و حذف را خودتان در صفحهٔ همان کار انجام دهید. از من می‌توانید بخواهید یک مسئله یا اقدام را برای ثبت آماده کنم.'
     return end()
   }
   if (plan.tool === 'inbox') {
@@ -99,15 +117,6 @@ export function answer(plan: Plan, m: Material): Reply {
     if (rows.length > out.lines.length) out.notes.push(`${fa(rows.length - out.lines.length)} مورد دیگر در کارتابل است.`)
     return end()
   }
-  if (plan.tool === 'find') {
-    const f = m.found ?? []
-    out.understood = `جست‌وجوی «${plan.words ?? ''}»`
-    out.lead = f.length ? `${fa(f.length)} مورد پیدا شد.` : 'چیزی با این عبارت پیدا نشد.'
-    out.lines = f.slice(0, 10).map((x) => ({ text: x.title, sub: [x.kind, x.project].filter(Boolean).join('، '), go: x.go }))
-    out.notes.push('در پروژه‌ها، مسائل، ریسک‌ها و درخواست‌های تغییر گشته شد؛ متن نامه‌ها و مدارک هنوز جست‌وجو نمی‌شود.')
-    return end()
-  }
-
   if (brief(plan, { ...m, pages }, out, about, shut)) {
     // the next question is about the project of this meeting or visit
     if (!out.context.projects.length && pages.length === 1) out.context.projects = [pages[0].id]

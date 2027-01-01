@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { Loader2, RotateCcw, Square, Volume2 } from 'lucide-react'
+import { chooseEngine, type Engine } from '../missions/lib/voiceEngine'
+import { bothEngines, engineNow } from './useAskVoice'
 import { NORMAL, RANGE, useSound, type Speech, type VoiceSet } from './useSpeech'
 
 const ROWS: { k: keyof typeof RANGE; label: string; low: string; high: string; only?: boolean }[] = [
@@ -11,7 +14,7 @@ const SAMPLE = 'خط چهل و هشت اینچ دوازده واحد از برن
 const shown = (k: keyof typeof RANGE, v: number) => (k === 'pause' ? `${v.toLocaleString('fa-IR', { maximumFractionDigits: 2 })} ثانیه` : `${Math.round(v * 100).toLocaleString('fa-IR')}٪`)
 
 export function SoundSettings({ out }: { out: Speech }) {
-  const { set, change } = useSound(), same = (Object.keys(NORMAL) as (keyof VoiceSet)[]).every((k) => NORMAL[k] === set[k]), on = out.on === 'sample'
+  const { set, change } = useSound(), same = (Object.keys(NORMAL) as (keyof VoiceSet)[]).every((k) => NORMAL[k] === set[k]), on = out.on === 'sample', [ear, setEar] = useState<Engine>(engineNow)
   return (
     <div className="fa-sound">
       <h2>صدای دستیار</h2>
@@ -25,6 +28,9 @@ export function SoundSettings({ out }: { out: Speech }) {
         <button type="button" disabled={!out.can} onClick={() => { out.ready(); if (on) out.stop(); else void out.say('sample', SAMPLE) }}>{on && out.busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : on ? <Square size={14} aria-hidden /> : <Volume2 size={14} aria-hidden />}{on ? 'قطع نمونه' : 'شنیدن نمونه'}</button>
         <button type="button" disabled={same} onClick={() => change(NORMAL)}><RotateCcw size={14} aria-hidden />بازگشت به حالت اولیه</button>
       </div>
+      {bothEngines() && <fieldset><legend>نوشتن گفتار شما</legend>
+        <div className="fa-chips">{([['browser', 'مرورگر (دقیق‌تر)'], ['server', 'سرور فرین']] as [Engine, string][]).map(([k, w]) => <button key={k} type="button" aria-pressed={ear === k} onClick={() => { chooseEngine(k); setEar(k) }}>{w}</button>)}</div>
+        <p className="fa-notes">{ear === 'browser' ? 'صدای پرسش شما برای نوشته‌شدن به سازندهٔ مرورگر (گوگل یا مایکروسافت) می‌رود. برای پرسش محرمانه، سرور فرین را انتخاب کنید یا سؤال را بنویسید.' : 'صدای پرسش فقط به سرور فرین می‌رود و نگه داشته نمی‌شود؛ غلط نوشتاری آن بیشتر از مرورگر است.'}</p></fieldset>}
       {out.failed && <p className="fa-err" role="alert">صدا پخش نشد؛ کمی بعد دوباره بزنید.</p>}
     </div>
   )

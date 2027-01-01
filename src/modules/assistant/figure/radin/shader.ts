@@ -16,6 +16,8 @@ vec2 eye(vec2 p,vec2 a,vec2 b,float up,float lo,float c,out float inE){
   if(p.y>top&&p.y<line)return vec2(p.x,mix(top,yu,(p.y-top)/max(line-top,.01)));
   if(p.y>=line&&p.y<yl)inE=ss(0.,3.,yl-p.y)*ss(0.,3.,p.y-yu)*ss(0.,.2,uc)*ss(0.,.2,1.-uc);
   return p;}
+// the painting is handed over with its colour already weighed by its opacity, so that hair and cloth have no dark rim when made small
+vec4 art(sampler2D s,vec2 u){vec4 c=texture2D(s,u);if(c.a>.002)c.rgb/=c.a;return c;}
 vec4 shade(vec2 v){
   vec2 p=vec2(120.+v.x*825.,5.+v.y*970.);
   p.y+=breath*2.6*ss(900.,420.,p.y);p.x+=breath*1.*ss(330.,430.,p.y)*ss(700.,520.,p.y)*((p.x-520.)/300.);
@@ -38,7 +40,7 @@ vec4 shade(vec2 v){
   else{if(s>-up)dark=ss(0.,1.2,min(lo-s,s+up));else p.y+=up*ss(-14.,-2.,s);}
   float iL,iR;p=eye(p,vec2(444.,208.),vec2(486.,209.5),16.5,5.,blinkL,iL);p=eye(p,vec2(520.,204.5),vec2(561.,194.5),16.,6.5,blinkR,iR);
   p-=vec2(gx*3.6,gy*2.4)*(iL+iR);
-  vec2 tc=(p-vec2(120.,5.))/vec2(825.,970.);if(tc.x<0.||tc.x>1.||tc.y<0.||tc.y>1.)return vec4(0.);vec4 c=texture2D(T,tc);
+  vec2 tc=(p-vec2(120.,5.))/vec2(825.,970.);if(tc.x<0.||tc.x>1.||tc.y<0.||tc.y>1.)return vec4(0.);vec4 c=art(T,tc);
   c.rgb=mix(c.rgb,mix(vec3(.2,.07,.06),vec3(.11,.03,.03),sh),dark*.96);c.rgb=mix(c.rgb,vec3(.93,.9,.86),teeth*.9);
   c.rgb+=c.rgb*glow*.12*ga(p,vec2(560.,790.),vec2(260.,110.));
   return vec4(c.rgb*c.a,c.a)*ss(0.,1.,show);}

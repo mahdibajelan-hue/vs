@@ -16,32 +16,32 @@ const like = (w: string) => `%${w.replace(/[%_\\,()]/g, ' ').trim().replace(/[0-
 const ACTIVE = ['published', 'in_progress', 'returned', 'done_pending']
 
 /** the office knows projects by the ids of the issues module */
-async function officeIds(): Promise<{ toMaster: Map<string, string>; toOffice: Map<string, string> }> {
+export async function officeIds(): Promise<{ toMaster: Map<string, string>; toOffice: Map<string, string> }> {
   const rows = must(await supabase.from('im_projects').select('id, master_ref_id').not('master_ref_id', 'is', null).limit(1000)) as { id: string; master_ref_id: string }[]
   return { toMaster: new Map(rows.map((r) => [r.id, r.master_ref_id])), toOffice: new Map(rows.map((r) => [r.master_ref_id, r.id])) }
 }
-type ResRow = { id: string; minutes_id: string; code: string | null; title: string; body: string | null; owner_name: string | null; due_date: string | null; status: string; project_id: string | null; ofc_minutes: { title: string; held_on: string | null; deleted_at: string | null } | null }
-async function resolutionsOf(o: { office?: string[]; words?: string; late?: boolean; today: string }, master: Map<string, string>): Promise<Resolution[]> {
+type ResRow = { id: string; minutes_id: string; code: string | null; title: string; body: string | null; owner_name: string | null; due_date: string | null; status: string; project_id: string | null; updated_at: string | null; ofc_minutes: { title: string; held_on: string | null; deleted_at: string | null } | null }
+export async function resolutionsOf(o: { office?: string[]; words?: string; late?: boolean; /** also those finished since this day */ done?: string; today: string }, master: Map<string, string>): Promise<Resolution[]> {
   let extra: string[] = []
   // a resolution without a project of its own belongs to the projects of its minutes
   if (o.office) extra = [...new Set((must(await supabase.from('ofc_minutes_projects').select('minutes_id').in('project_id', o.office).limit(300)) as { minutes_id: string }[]).map((r) => r.minutes_id))]
   const base = () => {
-    let q = supabase.from('ofc_minutes_resolutions').select('id, minutes_id, code, title, body, owner_name, due_date, status, project_id, ofc_minutes!inner(title, held_on, deleted_at)').is('ofc_minutes.deleted_at', null)
-    q = o.words ? q.in('status', [...ACTIVE, 'approved']) : q.in('status', ACTIVE)
+    let q = supabase.from('ofc_minutes_resolutions').select('id, minutes_id, code, title, body, owner_name, due_date, status, project_id, updated_at, ofc_minutes!inner(title, held_on, deleted_at)').is('ofc_minutes.deleted_at', null)
+    q = o.done ? q.not('due_date', 'is', null).or(`status.in.(${ACTIVE.join(',')}),and(status.eq.approved,updated_at.gte.${o.done})`) : o.words ? q.in('status', [...ACTIVE, 'approved']) : q.in('status', ACTIVE)
     if (o.late) q = q.lt('due_date', o.today)
-    return q.order('due_date', { ascending: true, nullsFirst: false }).limit(200)
+    return q.order('due_date', { ascending: true, nullsFirst: false }).limit(o.done ? 1000 : 200)
   }
   const ask = o.office ? [base().in('project_id', o.office), ...(extra.length ? [base().is('project_id', null).in('minutes_id', extra.slice(0, 100))] : [])] : [base()]
   const p = o.words ? like(o.words) : '', runs = o.words ? [...ask.map((q) => q.ilike('title', p)), ...(o.office ? [base().in('project_id', o.office)] : [base()]).map((q) => q.ilike('body', p))] : ask
   const rows = (await Promise.all(runs)).flatMap((r) => must(r as unknown as Answered<ResRow[]>) ?? [])
   return [...new Map(rows.map((r) => [r.id, r])).values()].map((r): Resolution => ({
-    id: r.id, minutesId: r.minutes_id, code: r.code ?? '', text: r.title || r.body || '', owner: r.owner_name ?? '', due: r.due_date, done: r.status === 'approved', projectId: master.get(r.project_id ?? '') ?? null,
+    id: r.id, minutesId: r.minutes_id, code: r.code ?? '', text: r.title || r.body || '', owner: r.owner_name ?? '', due: r.due_date, done: r.status === 'approved', doneOn: r.status === 'approved' ? (r.updated_at ?? '').slice(0, 10) || null : null, projectId: master.get(r.project_id ?? '') ?? null,
     late: r.due_date && r.status !== 'approved' ? Math.round((Date.parse(o.today) - Date.parse(r.due_date)) / 864e5) : null, minutes: r.ofc_minutes?.title ?? '', day: r.ofc_minutes?.held_on ?? null,
   })).sort((a, b) => Number(a.done) - Number(b.done) || (b.late ?? -9e3) - (a.late ?? -9e3))
 }
 
 type MeetRow = { id: string; title: string; starts_at: string; all_day: boolean; location: string | null; participants: string | null; agenda: string | null; confidential: boolean; project_id: string | null }
-async function meetings(plan: Plan, today: string): Promise<Extra & { project?: string }> {
+export async function meetings(plan: Plan, today: string): Promise<Extra & { project?: string }> {
   const { toMaster, toOffice } = await officeIds(), at = (d: string) => `${d}T00:00:00+03:30`
   const [from, to] = plan.when === 'today' ? [today, plus(today, 1)] : plan.when === 'tomorrow' ? [plus(today, 1), plus(today, 2)] : [today, plus(today, plan.when === 'week' ? 7 : 30)]
   // for the next ones, those that ended are left out

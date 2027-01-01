@@ -10,5 +10,5 @@ export function RadinDock() {
   const module = useModuleStore((s) => s.activeModule), { open, from, close } = useRadin(), [alive, setAlive] = useState(open)
   if (open && !alive) setAlive(true)
   const gone = useCallback(() => setAlive(false), []), stand = useMemo(() => ({ open, from, close, gone }), [open, from, close, gone])
-  return alive ? <Companion id="radin" who={RADIN_FIGURE} hello="رادین هستم؛ از کارگاه و پروژه بپرسید." offers={industrialQuestions(module)} stand={stand} /> : null
+  return alive ? <Companion id="radin" who={RADIN_FIGURE} offers={industrialQuestions(module)} stand={stand} /> : null
 }

@@ -18,7 +18,9 @@ vec2 eye(vec2 p,vec2 a,vec2 b,float up,float lo,float c,out float inE){
   if(p.y>top&&p.y<line)return vec2(p.x,mix(top,yu,(p.y-top)/max(line-top,.01)));
   if(p.y>=line&&p.y<yl)inE=ss(0.,2.5,yl-p.y)*ss(0.,2.5,p.y-yu)*ss(0.,.2,uc)*ss(0.,.2,1.-uc);
   return p;}
-vec4 tex(sampler2D s,vec2 u){return u.x<0.||u.x>1.||u.y<0.||u.y>1.?vec4(0.):texture2D(s,u);}
+// the painting is handed over with its colour already weighed by its opacity, so that hair and cloth have no dark rim when made small
+vec4 art(sampler2D s,vec2 u){vec4 c=texture2D(s,u);if(c.a>.002)c.rgb/=c.a;return c;}
+vec4 tex(sampler2D s,vec2 u){return u.x<0.||u.x>1.||u.y<0.||u.y>1.?vec4(0.):art(s,u);}
 vec2 turn(vec2 p,vec2 o,float a){vec2 d=p-o;return o+vec2(d.x*cos(a)-d.y*sin(a),d.x*sin(a)+d.y*cos(a));}
 // forearm, then wrist, then fingers and thumb: each bends about its own joint and carries what is beyond it
 vec2 handUV(vec2 p){p-=arm.xy;vec2 W=vec2(312.,775.);float w=ss(302.,372.,p.x+.25*(775.-p.y));
@@ -60,7 +62,7 @@ vec4 shade(vec2 v){
   // eyes
   float iL,iR;p=eye(p,vec2(599.,178.5),vec2(641.,190.5),10.6,5.5,blinkL,iL);p=eye(p,vec2(675.,200.),vec2(711.,212.),9.6,3.,blinkR,iR);
   p-=vec2(gx*3.,gy*1.6)*(iL+iR*.8);
-  vec2 tc=(p-vec2(60.,0.))/vec2(1160.,960.);vec4 c=texture2D(T,tc);c.rgb*=1.-.3*shadeHand(pb+vec2(9.,-15.))*ss(0.,1.,1.);if(tc.x<0.||tc.x>1.||tc.y<0.||tc.y>1.)c=vec4(0.);
+  vec2 tc=(p-vec2(60.,0.))/vec2(1160.,960.);vec4 c=art(T,tc);c.rgb*=1.-.3*shadeHand(pb+vec2(9.,-15.))*ss(0.,1.,1.);if(tc.x<0.||tc.x>1.||tc.y<0.||tc.y>1.)c=vec4(0.);
   c.rgb=mix(c.rgb,mix(vec3(.16,.055,.05),vec3(.09,.03,.03),sh),dark*.96);c.rgb=mix(c.rgb,vec3(.74,.67,.6),teeth*.5);
   // light from the pages on the book, the robe and the beard
   float gl=ga(q,vec2(905.,590.),vec2(150.,90.))*.55+ga(q,vec2(1060.,560.),vec2(60.,80.))*.6+ga(q,vec2(700.,600.),vec2(90.,160.))*.16;
