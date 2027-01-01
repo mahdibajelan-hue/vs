@@ -13,8 +13,8 @@ const NAME: Record<string, string> = { gyro: 'صدای ۱ (gyro)', mana: 'صدا
 const SAMPLE = 'خط چهل و هشت اینچ دوازده واحد از برنامه عقب است. مهم‌ترین علت، تأخیر تحویل لوله است. ادامه بدهم؟'
 const shown = (k: keyof typeof RANGE, v: number) => (k === 'pause' ? `${v.toLocaleString('fa-IR', { maximumFractionDigits: 2 })} ثانیه` : `${Math.round(v * 100).toLocaleString('fa-IR')}٪`)
 
-export function SoundSettings({ out }: { out: Speech }) {
-  const [who, setWho] = useState<Who>('avid'), { sets, change: put } = useSound(), set = sets[who], change = (v: Partial<VoiceSet>) => put(who, v), same = (Object.keys(set) as (keyof VoiceSet)[]).every((k) => NORMAL[who][k] === set[k]), on = out.on === 'sample', [ear, setEar] = useState<Engine>(engineNow)
+export function SoundSettings({ out, first = 'avid' }: { out: Speech; /** whose voice is shown first */ first?: Who }) {
+  const [who, setWho] = useState<Who>(first), { sets, change: put } = useSound(), set = sets[who], change = (v: Partial<VoiceSet>) => put(who, v), same = (Object.keys(set) as (keyof VoiceSet)[]).every((k) => NORMAL[who][k] === set[k]), on = out.on === 'sample', [ear, setEar] = useState<Engine>(engineNow)
   return (
     <div className="fa-sound">
       <h2>صدای دستیار</h2>

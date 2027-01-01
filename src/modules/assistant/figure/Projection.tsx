@@ -5,23 +5,23 @@ import type { DiscKey } from '../../epc/epcCurves'
 import type { EpcPicture } from '../../epc/loadEpcCurves'
 import { shines } from '../lib/heard'
 import { paintBeam, paintSource, sheetBox, smooth, sourceOf, type Box, type Spot } from './beam'
-import { circling, Simorgh, swoop } from './simorgh'
+import { Glow, Simorgh, swoop } from './simorgh'
 import './projection.css'
 
 const PARTS: { k: DiscKey; name: string }[] = [{ k: 'total', name: 'کل EPC' }, { k: 'eng', name: 'مهندسی (E)' }, { k: 'proc', name: 'تأمین کالا (P)' }, { k: 'cons', name: 'اجرا (C)' }]
 const fa = (v: number, d = 1) => v.toLocaleString('fa-IR', { maximumFractionDigits: d }), ms = (d: string) => Date.parse(`${d}T00:00:00Z`)
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const ease = (x: number) => { const v = Math.min(1, Math.max(0, x)); return v < .5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2 }
-/** how long the bird takes from the medallion to the sheet, to the beginning of the plan, back to the beginning of what was done, and away */
-const RISE = 1000, GO = 640, BACK = 860, AWAY = 1300
+/** the flight of the bird, how long it grows after it has left the medallion, how long each curve takes to come up meanwhile, and how long the light stays after it */
+const FLIGHT = 4200, RISE = 1100, DRAW = 1900, LINGER = 1100
 /** the sheet unfolds, the plan is drawn, then what was really done; the numbers come last */
 const OPEN = 560, UNFOLD = 900, PLAN = 1350, REAL = 1350, OVERLAP = 300, COUNT = 650, REST = 1100
 const PAD = { l: 16, r: 46, t: 46, b: 30 }
 
 export interface ProjectionProps { project: string; part?: DiscKey; name: string; /** where he stands now; a new value measures him again */ at: unknown; page: HTMLElement; onWords: () => void; onClose: () => void; /** there is nothing to draw */ onNone: (why: string) => void; /** everything is drawn: what the picture says, for the ear */ onDrawn: (say: string) => void }
 /**
- * Avid's answer about one project, thrown into the air of the home page by the light of his medallion: the S-curve of the EPC contract, planned and actual, drawn
- * by the simorgh that flies out of it and leaves the page when it is done, with the day and the distance between the two. The numbers are the project dashboard's own (loadEpcCurves).
+ * Avid's answer about one project, thrown into the air of the home page by the light of his medallion: the S-curve of the EPC contract, planned and actual, while
+ * a simorgh flies out of it, scatters light over the page and fades away where the curve ends, with the day and the distance between the two. The numbers are the project dashboard's own (loadEpcCurves).
  */
 export function Projection({ project, part, name, at, page, onWords, onClose, onNone, onDrawn }: ProjectionProps) {
   const [data, setData] = useState<EpcPicture | null>(null), [chosen, setChosen] = useState<DiscKey>(part ?? 'total'), [run, setRun] = useState(0), [done, setDone] = useState(false), [out, setOut] = useState(false), [near, setNear] = useState<number | null>(null)
@@ -65,36 +65,28 @@ export function Projection({ project, part, name, at, page, onWords, onClose, on
     // without motion, or when only the window has changed: everything stands at once
     if (calm() || (shape && stood.current === mine)) { bird.current = null; light(0, { open: 1, power: .5, dust: 0, pen: null }); if (shape) { show(P, planFill.current, lp, 1); show(R, realFill.current, lr, 1); write(1); stood.current = mine; setDone(true) } return }
     show(P, planFill.current, lp, 0); show(R, realFill.current, lr, 0); write(0); setDone(false)
-    const flies = !plain.current, big = Math.max(120, Math.min(190, sheet.w * .17)), mid: Spot = { x: sheet.x + sheet.w / 2, y: sheet.y + sheet.h * .46 }
+    const flies = !plain.current, big = Math.max(120, Math.min(190, sheet.w * .17)), glow = new Glow()
     // from the layout, not from the screen: the sheet may still be unfolding
     const off: Spot = { x: sheet.x + (plot.current?.offsetLeft ?? 0), y: sheet.y + (plot.current?.offsetTop ?? 0) }
-    const on = (e: SVGPathElement, l: number): Spot => { const q = e.getPointAtLength(l); return { x: off.x + q.x, y: off.y + q.y } }, towards = (e: SVGPathElement, l: number, v: number): Spot => { const m = e.getTotalLength(), u = on(e, Math.max(0, l - 3)), w = on(e, Math.min(m, l + 3)), d = Math.hypot(w.x - u.x, w.y - u.y) || 1; return { x: ((w.x - u.x) / d) * v, y: ((w.y - u.y) / d) * v } }
-    // what the bird does, one after the other; each leg begins where it is at that moment
-    type Leg = { ms: number; at: (k: number, s: { p: Spot; v: Spot }) => Spot; during?: (k: number) => void; draws?: boolean }
-    const legs: Leg[] = []
-    if (shape && flies) {
-      if (P && lp) legs.push({ ms: GO, at: (k, s) => swoop(s.p, s.v, on(P, 0), towards(P, 0, 260), k, GO / 1000) }, { ms: PLAN, draws: true, at: (k) => on(P, lp * ease(k)), during: (k) => show(P, planFill.current, lp, ease(k)) })
-      if (R && lr) legs.push({ ms: BACK, at: (k, s) => swoop(s.p, legs.length > 3 ? { x: 900, y: -520 } : s.v, on(R, 0), towards(R, 0, 260), k, BACK / 1000) }, { ms: REAL, draws: true, at: (k) => on(R, lr * ease(k)), during: (k) => show(R, realFill.current, lr, ease(k)) })
-    }
-    const drawn_ = legs.reduce((n, l) => n + l.ms, 0), out_: Spot = { x: place.page.w + big, y: -big * .6 }
-    if (legs.length) legs.push({ ms: AWAY, at: (k, s) => swoop(s.p, { x: 160, y: 60 }, out_, { x: 1500, y: -700 }, k * k * (1.6 - .6 * k), AWAY / 1000) })
+    const on = (e: SVGPathElement, l: number): Spot => { const q = e.getPointAtLength(l); return { x: off.x + q.x, y: off.y + q.y } }
+    // one calm flight: out of the medallion, over the sheet, and away at the upper corner that is farthest from him, where the curve ends
+    const way = sheet.side === 'right' ? 1 : -1, corner: Spot = { x: way > 0 ? sheet.x + sheet.w - big * .3 : sheet.x + big * .3, y: sheet.y + big * .3 }
+    const path = (k: number) => swoop(from, { x: way * sheet.w * .5, y: -sheet.h * .75 }, corner, { x: way * sheet.w * .95, y: -sheet.h * .5 }, .6 * k + .4 * k * k * (3 - 2 * k), 1)
     let paint: (() => void) | null = null
-    let id = 0, start = 0, told = false, was = 0, leg = -1, begun = 0, since = { p: { ...from }, v: { x: 0, y: 0 } }
+    let id = 0, start = 0, told = false, was = 0
     const finish = () => { if (told) return; told = true; stood.current = mine; setDone(true) }
     const frame = (t: number) => {
       const age = t - born.current, open = 1 - (1 - Math.min(1, age / OPEN)) ** 3, dt = Math.min(.05, was ? (t - was) / 1000 : .016); let pen: Spot | null = null, power = open, dust = 1, over = false; was = t; paint = null
       if (flies) {
-        const b = (bird.current ??= new Simorgh(from)), grown = 1 - (1 - Math.min(1, age / RISE)) ** 3; let to: Spot, far = 0
         if (shape) start ||= Math.max(t, born.current + UNFOLD)
-        if (!shape || t < start || !legs.length) { const [p, v] = circling(mid, sheet.w * .27, sheet.h * .15, Math.max(0, age - RISE) / 1000); to = age < RISE ? swoop(from, { x: (mid.x - from.x) * .5, y: -420 }, p, v, age / RISE, RISE / 1000) : p; if (shape && t >= start) finish() }
-        else {
-          const s = t - start; let n = 0, head = 0; while (n < legs.length - 1 && s >= head + legs[n].ms) head += legs[n++].ms
-          if (n !== leg) { for (let i = Math.max(0, leg); i < n; i++) legs[i].during?.(1); leg = n; begun = head; since = { p: { x: b.x, y: b.y }, v: { x: b.vx, y: b.vy } } }
-          const l = legs[n], k = Math.min(1, (s - begun) / l.ms); to = l.at(k, since); l.during?.(k); if (l.draws) pen = to; far = n === legs.length - 1 ? k : 0
-          if (s >= drawn_) { const q = Math.min(1, (s - drawn_) / COUNT); write(1 - (1 - q) ** 3); finish() }
-          power = open * (1 - .5 * far); dust = 1 - far; over = far >= 1
+        if (shape && t >= start) {
+          const s = t - start, k = Math.min(1, s / FLIGHT), b = (bird.current ??= new Simorgh(from)), z = big * (.08 + .92 * ease(s / RISE)), seen = Math.min(1, s / 260) * (1 - ease((k - .84) / .16)), after = Math.min(1, Math.max(0, (s - FLIGHT) / LINGER)), at = path(k)
+          b.move(at, dt, z); glow.move(k < .97 ? at : null, dt, z)
+          // the curves come up by themselves in its light
+          show(P, planFill.current, lp, ease((s - FLIGHT * .2) / DRAW)); show(R, realFill.current, lr, ease((s - FLIGHT * .36) / DRAW))
+          const q = Math.min(1, Math.max(0, (s - FLIGHT * .36 - DRAW) / COUNT)); write(1 - (1 - q) ** 3); if (q > 0) finish()
+          power = open * (1 - .5 * after); dust = 1 - after; over = after >= 1; paint = () => { glow.draw(air, 1 - after); b.draw(air, z, seen) }; if (over) { paint = null; bird.current = null }
         }
-        if (!over) { const z = big * (.1 + .9 * grown); b.move(to, dt, z); paint = () => b.draw(air, z, Math.min(1, age / 220)) } else bird.current = null
       } else if (shape) {
         start ||= Math.max(t, born.current + UNFOLD)
         const s = (t - start) / .62, a_ = ease(s / PLAN), begin = lp ? PLAN - OVERLAP : 0, b = ease((s - begin) / REAL), end = begin + REAL

@@ -1,4 +1,4 @@
-/** The bird of Avid's medallion, drawn with light: wings of three rows of feathers that beat, and five long plumes that follow its flight. Knows nothing of the page or of the curve it draws. */
+/** The bird of Avid's medallion, drawn with light: wings of three rows of feathers that beat, and five long plumes that follow its flight. Knows nothing of the page it flies over. */
 import type { Spot } from './beam'
 
 const TAU = Math.PI * 2, PLUMES = 5, NODES = 16
@@ -7,10 +7,6 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k, unit = (x: nu
 export function swoop(a: Spot, va: Spot, b: Spot, vb: Spot, k: number, secs: number): Spot {
   const q = Math.min(1, Math.max(0, k)), q2 = q * q, q3 = q2 * q, h0 = 2 * q3 - 3 * q2 + 1, h1 = (q3 - 2 * q2 + q) * secs, h2 = 3 * q2 - 2 * q3, h3 = (q3 - q2) * secs
   return { x: h0 * a.x + h1 * va.x + h2 * b.x + h3 * vb.x, y: h0 * a.y + h1 * va.y + h2 * b.y + h3 * vb.y }
-}
-/** it waits in a lying eight; the second value is its speed there */
-export function circling(at: Spot, wide: number, high: number, secs: number): [Spot, Spot] {
-  const w = TAU / 5.2, a = secs * w; return [{ x: at.x + Math.sin(a) * wide, y: at.y + Math.sin(a * 2) * high }, { x: Math.cos(a) * wide * w, y: 2 * Math.cos(a * 2) * high * w }]
 }
 
 const ROWS: { n: number; long: number; wide: number; root: string; tip: string }[] = [
@@ -32,7 +28,7 @@ export class Simorgh {
     this.face = Math.max(-1, Math.min(1, this.face + Math.sign(want - this.face) * Math.min(Math.abs(want - this.face), dt * 9)))
     this.tilt = lerp(this.tilt, Math.max(-.62, Math.min(.5, Math.atan2(this.vy, Math.abs(this.vx) + 120) * .85)), 1 - Math.exp(-dt * 7))
     // it works its wings when it climbs, and sails when it comes down
-    this.ease = lerp(this.ease, this.vy > 140 ? .35 : 1, 1 - Math.exp(-dt * 4)); this.beat += dt * TAU * (1.35 + Math.min(1, fast / 900) * .8) * (.55 + .45 * this.ease)
+    this.ease = lerp(this.ease, this.vy > 140 ? .35 : 1, 1 - Math.exp(-dt * 4)); this.beat += dt * TAU * (.95 + Math.min(1, fast / 900) * .8) * (.55 + .45 * this.ease)
     this.plumes.forEach((p, j) => {
       const root = this.put(-.2, .018 + (j - 2) * .009, size), seg = size * (.062 + .012 * (2 - Math.abs(j - 2))), side = (j - 2) * size * .55
       p.forEach((q, i) => {
@@ -92,5 +88,32 @@ export class Simorgh {
     c.bezierCurveTo(.325, -.112, .343, -.1, .338, -.078); c.bezierCurveTo(.327, -.092, .312, -.092, .298, -.09); c.bezierCurveTo(.262, -.082, .24, -.045, .19, -.002); c.bezierCurveTo(.12, .058, -.06, .064, -.23, .018); c.closePath(); c.fill()
     c.strokeStyle = 'rgba(150,62,20,.35)'; c.lineWidth = .004; for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(.13 - i * .05, -.006, .032, -.9, 1.1); c.stroke() }
     c.fillStyle = '#3a1608'; c.beginPath(); c.arc(.281, -.114, .0072, 0, TAU); c.fill()
+  }
+}
+
+/** one round light, made once and laid down many times */
+function disc(r: number, g: number, b: number): HTMLCanvasElement {
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 128
+  if (x) { const f = x.createRadialGradient(64, 64, 0, 64, 64, 64); f.addColorStop(0, `rgba(${r},${g},${b},.55)`); f.addColorStop(.35, `rgba(${r},${g},${b},.2)`); f.addColorStop(1, `rgba(${r},${g},${b},0)`); x.fillStyle = f; x.fillRect(0, 0, 128, 128) }
+  return c
+}
+/** The light the bird scatters: wide soft pools that open where it passed, and sparks that drift away from there */
+export class Glow {
+  pools: { x: number; y: number; l: number; r: number; gold: boolean }[] = []; sparks: { x: number; y: number; vx: number; vy: number; l: number; r: number; ph: number; gold: boolean }[] = []
+  private wait = 0; private gold = true; private ink: HTMLCanvasElement[] = []
+  /** `at`: where the bird is; without it nothing new is scattered */
+  move(at: Spot | null, dt: number, size: number) {
+    this.wait -= dt
+    if (at && this.wait <= 0) { this.wait = .17; this.gold = !this.gold; this.pools.push({ x: at.x, y: at.y, l: 1, r: size * (1.5 + Math.random() * .7), gold: this.gold }); for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, v = size * (.25 + Math.random() * .85); this.sparks.push({ x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, r: 1 + Math.random() * 1.9, ph: Math.random() * TAU, gold: Math.random() < .6 }) } }
+    for (const p of this.pools) p.l -= dt / 2; for (const s of this.sparks) { s.l -= dt / 2.3; const slow = Math.exp(-dt * .9); s.vx *= slow; s.vy = s.vy * slow + 9 * dt; s.x += s.vx * dt; s.y += s.vy * dt }
+    this.pools = this.pools.filter((p) => p.l > 0); this.sparks = this.sparks.filter((s) => s.l > 0)
+  }
+  draw(c: CanvasRenderingContext2D, alpha: number) {
+    if (alpha <= 0) return
+    if (!this.ink.length) this.ink = [disc(255, 200, 110), disc(90, 226, 232)]
+    c.save(); c.globalCompositeOperation = 'lighter'
+    for (const p of this.pools) { const q = 1 - p.l, r = p.r * (.35 + .65 * (1 - p.l ** 3)); c.globalAlpha = alpha * .5 * Math.min(1, q * 6) * p.l ** 1.4; c.drawImage(this.ink[p.gold ? 0 : 1], p.x - r, p.y - r, r * 2, r * 2) }
+    for (const s of this.sparks) { const r = s.r * 3.4; c.globalAlpha = alpha * Math.min(1, s.l * 1.6) * (.65 + .35 * Math.sin(s.l * 16 + s.ph)); c.drawImage(this.ink[s.gold ? 0 : 1], s.x - r, s.y - r, r * 2, r * 2); c.fillStyle = s.gold ? '#ffeec2' : '#c9fbf8'; c.beginPath(); c.arc(s.x, s.y, s.r * .55, 0, TAU); c.fill() }
+    c.restore()
   }
 }

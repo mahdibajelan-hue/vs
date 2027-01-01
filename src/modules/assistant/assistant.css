@@ -30,3 +30,9 @@
 @media (hover: hover) and (pointer: fine) { .fa-panel .fa-chips button:hover:not(:disabled), .fa-panel .fa-src:hover, .fa-panel > header button:hover { background: var(--fa-fill); } .fa-firsts button:hover:not(:disabled), .fa-past li button:hover b { color: var(--fa-sea); } }
 @media (max-width: 767px) { .fa-panel { width: 100vw; border: 0; } .fa-mic { flex-direction: column; gap: 8px; padding: 6px 0 2px; } .fa-panel .fa-mic > button:first-child { width: 84px; height: 84px; } .fa-mic svg { width: 32px; height: 32px; } .fa-panel .fa-cancel { margin: 0; } .fa-panel .fa-src { min-height: 44px; } .fa-panel .fa-chips button { min-height: 42px; } .fa-panel textarea { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .fa-panel { transition: opacity 200ms ease-out; transform: none !important; } .fa-src svg { transition: none; } }
+/* the settings on a computer: how he works, then how he sounds */
+.fa-set { display: grid; gap: 14px; } .fa-set h2 { margin: 0; font-size: 15px; }
+.fa-ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .fa-ways button { display: grid; justify-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; border: 1px solid var(--fa-line); color: var(--fa-soft); font-size: 13.5px; transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease-out; } .fa-ways button:active { transform: scale(.97); }
+.fa-ways button[aria-pressed="true"] { border-color: var(--fa-sea); background: var(--fa-fill); color: var(--fa-sea); }
+.fa-aloud { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 13.5px; cursor: pointer; } .fa-aloud input { width: 18px; height: 18px; accent-color: var(--fa-sea); }
+.fa-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 6px 16px; border-bottom: 1px solid var(--fa-line); color: var(--fa-soft); font-size: 13px; } .fa-now button { min-height: 32px; color: var(--fa-sea); }

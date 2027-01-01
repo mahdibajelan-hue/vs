@@ -1,4 +1,4 @@
-/* Avid's projection on the home scene: the evening grows darker, his medallion throws a cone of light, the sheet hangs in it and the simorgh draws on it. Planned runs from turquoise to blue, actual from gold to vermilion, everywhere. */
+/* Avid's projection on the home scene: the evening grows darker, his medallion throws a cone of light, the sheet hangs in it and the curves come up in the light of the simorgh that flies over it. Planned runs from turquoise to blue, actual from gold to vermilion, everywhere. */
 .dh:has(> .pj) :is(.dh-main, .dh-sign) { opacity: 0; visibility: hidden; } .dh :is(.dh-main, .dh-sign) { transition: opacity 260ms ease, visibility 260ms; }
 .pj { --plan: #3aa0ff; --plan-a: #1fd3e0; --plan-b: #5b82ff; --real: #ee7f1c; --real-a: #ffbe2e; --real-b: #f4552f; --o: cubic-bezier(.23, 1, .32, 1); position: absolute; inset: 0; z-index: 3; color: var(--ink); background: rgb(5 11 27 / .66); animation: pj-dim 420ms ease both; transition: opacity 180ms ease; } .pj[data-out] { opacity: 0; }
 .pj > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

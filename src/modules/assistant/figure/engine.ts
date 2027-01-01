@@ -261,7 +261,7 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
   }
   function run(v: boolean) { if (v === on) return; on = v; cancelAnimationFrame(frame); if (v) { last = 0; frame = requestAnimationFrame(tick) } }
   return {
-    mood: (m) => { if (m === mood) return; const was = opensDrawing(mood), opens = opensDrawing(m); if (folds && was !== opens) roll.go([opens ? 1 : 0], now, calm ? .001 : opens ? .75 : .9); mood = m; since = now; nextHand = now + (m === 'idle' ? .25 : .05); if (LOOKS[m].nods || m === 'greeting') nextGlint = now + .9 },
+    mood: (m) => { if (m === mood) return; const was = opensDrawing(mood), opens = opensDrawing(m); if (folds && was !== opens) roll.go([opens ? 1 : 0], now, calm ? .001 : opens ? 1.05 : 1.15); mood = m; since = now; nextHand = now + (m === 'idle' ? .25 : .05); if (LOOKS[m].nods || m === 'greeting') nextGlint = now + .9 },
     appear: () => { full = treasury; gone = false; rise = now; show = calm ? 1 : 0; motes = []; sheets = full && !calm ? Array.from({ length: 13 }, (_, i) => ({ a: i / 13 * TAU, r: 240 + Math.random() * 230, z: .6 + Math.random() * .7, s: 1.5 + Math.random(), h: Math.random() * .16, ph: Math.random() * 6 })) : []; run(true) },
     leave: () => { gone = true; text = null },
     words: (t) => { text = t ? lettersOf(t) : null; textAt = now },

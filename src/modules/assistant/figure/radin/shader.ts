@@ -1,7 +1,7 @@
 /**
  * Radin: one picture bent in the browser, as Avid's is (../avid/shader.ts). Coordinates are those of the picture (120..945 across, 5..975 down).
- * T: the whole figure with the drawing open. HT: what is behind the drawing, from y 545 down. MT: where the drawing is and no finger.
- * `fold` opens the drawing: at 0 it is a roll held between both hands, at 1 it is the painting itself. The drawing and both hands move together, as one holds a sheet.
+ * T: the whole figure with the drawing open. HT: what is behind the drawing, from y 545 down. MT: red where the drawing is and no finger, green where skin is, which lies before the closed drawing.
+ * `fold` opens the drawing: at 0 it is a closed tube held in both fists, at 1 it is the painting itself. The drawing and both hands move together, as one holds a sheet.
  */
 export const FRAGMENT = `precision highp float;
 varying vec2 v;uniform sampler2D T,HT,MT;uniform float fold,breath,yaw,pitch,roll,blinkL,blinkR,gx,gy,brow,frown,smile,open_,wide,glow,show;uniform vec4 arm;
@@ -21,16 +21,30 @@ vec2 eye(vec2 p,vec2 a,vec2 b,float up,float lo,float c,out float inE){
 vec4 art(sampler2D s,vec2 u){vec4 c=texture2D(s,u);if(c.a>.002)c.rgb/=c.a;return c;}
 // over: b lies on a, in the strength m
 vec4 over(vec4 a,vec3 b,float m){float n=m+a.a*(1.-m);return vec4((b*m+a.rgb*a.a*(1.-m))/max(n,.0001),n);}
-// q is a place on the painting, from its own corner
+// paper wound into a tube, looked at from the side: n runs over it from -1 to 1
+vec3 wound(float n){float z=sqrt(max(0.,1.-n*n)),l=.52+.5*pow(max(0.,z*.86-n*.42),.8);
+  vec3 c=vec3(.93,.94,1.)*l;c=mix(c,vec3(.36,.47,.72),.5*exp(-(n-.34)*(n-.34)/.0016));c*=1.-.2*exp(-(n-.41)*(n-.41)/.0035);return c+.1*exp(-(n+.36)*(n+.36)/.012);}
+// its open end: the turns of the paper, the inmost ones in the dark
+vec3 end_(vec2 e){float d=length(e),w=fract(d*4.2-atan(e.y,e.x)/(2.*PI));vec3 c=mix(vec3(.42,.47,.62),vec3(.95,.96,1.),ss(0.,.3,w)*ss(1.,.72,w));return mix(vec3(.16,.19,.3),c,ss(.12,.34,d));}
+// q is a place on the painting, from its own corner. Closed, the drawing is a tube with a band round it, held in both fists; opened, the band slips off, the tube parts in two and the sheet stands between them
 vec4 drawing(vec2 q,vec4 c){
   if(fold>.999||q.y<542.)return c;
-  vec2 u=vec2(q.x/825.,(q.y-540.)/430.);float on=texture2D(MT,u).r;if(on<.004)return c;
-  float x=q.x,top=((2.745e-7*x-.0015556)*x+1.2108)*x+452.7,low=(-.00049841*x+.37581)*x+832.2,k=(x-440.)/300.,roll=797.-28.*k-24.*k*k,f=ss(.9,1.,fold),r=mix(16.,5.,fold);
-  float yt=mix(roll,top,fold)-40.*f,yb=mix(roll,low,fold)+40.*f;
-  vec4 o=art(HT,u);o.rgb*=1.-.35*on*(1.-f)*step(yb,q.y)*exp(-max(q.y-yb-r,0.)/10.);
-  o=over(o,c.rgb,clamp(min(q.y-yt,yb-q.y)+.5,0.,1.)*on*c.a);
-  for(int i=0;i<2;i++){float n=(q.y-(i==0?yt:yb))/r,l=.70+.32*sqrt(max(0.,1.-(n+.35)*(n+.35)/1.9))-.1*exp(-(n-.25)*(n-.25)/.0049);o=over(o,min(vec3(1.),vec3(.9,.91,1.)*l),clamp((1.-abs(n))*r,0.,1.)*on*(1.-f));}
-  return mix(c,o,ss(0.,.5,on));}
+  vec2 u=vec2(q.x/825.,(q.y-540.)/430.);vec3 m=texture2D(MT,u).rgb;float on=m.r,hand=m.g,x=q.x;
+  float axis=806.-.108*(x-165.),top=((2.745e-7*x-.0015556)*x+1.2108)*x+452.7,low=(-.00049841*x+.37581)*x+832.2;
+  float k=ss(.1,1.,fold),f=ss(.74,.97,fold),r=mix(mix(41.,20.,ss(.06,.42,fold)),6.,ss(.5,1.,fold)),yt=mix(axis,top,k)-40.*ss(.9,1.,fold),yb=mix(axis,low,k)+40.*ss(.9,1.,fold);
+  if(on<.004&&abs(q.y-axis)>90.)return c;
+  // behind it: the shirt, and the shade the drawing throws on it
+  vec4 o=art(HT,u);o.rgb*=1.-.42*(1.-f)*step(yb,q.y)*exp(-max(q.y-yb-r*.7,0.)/15.)*(1.-hand);
+  o=over(o,c.rgb,clamp(min(q.y-yt,yb-q.y)+.5,0.,1.)*on*c.a);o=mix(c,o,ss(0.,.5,on));
+  // the tube reaches out of both fists and draws back into them as it opens
+  float out_=ss(.04,.3,fold),xl=mix(28.,112.,out_),xr=mix(794.,742.,out_),vis=(1.-f)*(1.-hand*(1.-on*ss(.08,.3,fold)));
+  for(int i=0;i<2;i++){float n=(q.y-(i==0?yt:yb))/r,bow=r*.3*sqrt(max(0.,1.-n*n));
+    float in_=clamp((1.-abs(n))*r+.5,0.,1.)*clamp(x-xl+bow+.5,0.,1.)*clamp(xr-x+.5,0.,1.);vec3 w=wound(n);
+    w*=1.-.3*(1.-out_)*(exp(-abs(x-200.)/20.)+exp(-abs(x-700.)/20.));
+    float band=ss(0.,.1,fold),bx=(x-452.-7.*(1.-n*n)-band*60.)/17.;w=mix(w,vec3(.98,.66,.1)*(.5+.62*pow(max(0.,sqrt(max(0.,1.-n*n))*.86-n*.42),.8)),clamp((1.-abs(bx))*17.,0.,1.)*(1.-band));
+    o=over(o,w,in_*vis);
+    vec2 e=vec2((x-xr)/(r*.34),n);o=over(o,end_(e)*(.84+.16*-n),clamp((1.-length(e))*r*.5,0.,1.)*vis);}
+  return o;}
 vec4 shade(vec2 v){
   vec2 p=vec2(120.+v.x*825.,5.+v.y*970.);
   p.y+=breath*2.6*ss(900.,420.,p.y);p.x+=breath*1.*ss(330.,430.,p.y)*ss(700.,520.,p.y)*((p.x-520.)/300.);
