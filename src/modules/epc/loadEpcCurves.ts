@@ -31,7 +31,7 @@ async function read(projectId: string): Promise<EpcPicture | null> {
   const w = weightsFromReport(lc?.clientReport), today = todayTehran(), window_ = epcWindowOf(projectId); if (!window_) return null
   const known = new Map<string, EpcProgress>(), at = (d: string) => { let p = known.get(d); if (!p) known.set(d, (p = epcProgressOf(projectId, w, d))); return p }
   let began = performance.now()
-  for (const d of curveTicks(window_.start < today ? window_.start : today, window_.finish > today ? window_.finish : today, today, POINTS)) { at(d); if (performance.now() - began > 45) { await new Promise((r) => window.setTimeout(r, 0)); began = performance.now() } }
+  for (const d of curveTicks(window_.start < today ? window_.start : today, window_.finish > today ? window_.finish : today, today, POINTS)) { at(d); if (performance.now() - began > 16) { await new Promise((r) => window.setTimeout(r, 0)); began = performance.now() } }
   const curves = epcCurves(at, window_, today, POINTS)
   return curves && (curves.total || curves.eng || curves.proc || curves.cons) ? { today, now: at(today), curves } : null
 }

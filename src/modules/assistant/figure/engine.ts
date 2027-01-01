@@ -1,4 +1,5 @@
 import { GESTURES, LOOKS, opensDrawing, OVER_DRAWING, REST_FACE, REST_HAND, type Face, type Hand, type Mood } from './moods'
+import { heard, shining } from '../lib/heard'
 import { lips } from './voiceMeter'
 
 const TAU = Math.PI * 2, LEAF_S = 1.25, RISE_S = 2.1, PAD = .09
@@ -21,6 +22,8 @@ export interface Character {
   pathColor: string
   /** he comes out of the treasury of wisdom, and his book turns its pages */
   treasury?: boolean
+  /** the medallion on his chest, in the picture's coordinates: it lights up while he hears somebody */
+  medal?: { x: number; y: number; rx: number; ry: number }
   /** he holds a drawing that can be rolled up */
   folds?: boolean
 }
@@ -70,7 +73,7 @@ function paperOf(): HTMLCanvasElement {
   return c
 }
 
-const UNIFORMS = ['t', 'breath', 'yaw', 'pitch', 'roll', 'blinkL', 'blinkR', 'gx', 'gy', 'brow', 'frown', 'smile', 'open_', 'wide', 'glow', 'show', 'swing', 'glint', 'arm', 'hnd', 'fold'] as const
+const UNIFORMS = ['t', 'breath', 'yaw', 'pitch', 'roll', 'blinkL', 'blinkR', 'gx', 'gy', 'brow', 'frown', 'smile', 'open_', 'wide', 'glow', 'show', 'swing', 'glint', 'arm', 'hnd', 'fold', 'lamp'] as const
 type Uniform = typeof UNIFORMS[number]
 function program(gl: WebGLRenderingContext, fragment: string, pieces: number): Record<Uniform, WebGLUniformLocation | null> {
   const part = (kind: number, src: string) => { const s = gl.createShader(kind); if (!s) throw new Error('shader'); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'shader'); return s }
@@ -106,7 +109,7 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
   let mouth = 0, round = 0, text: ReturnType<typeof lettersOf> | null = null, textAt = 0, talking = false, px = 0, py = 0
   let nextHand = 0, beat = -9, nextHead = 0, blinkAt = 1.6, blinkOn = -9, glintOn = -9, nextGlint = 6, swing = 0, swingV = 0, armWas = 0
   let sheets: { a: number; r: number; z: number; s: number; h: number; ph: number }[] = [], motes: { x: number; y: number; vx: number; vy: number; l: number; d: number; r: number; gold: boolean }[] = [], leaves: number[] = [], nextLeaf = 0, pathOn = 0
-  const roll = new Glide([0]); let fold = 0
+  const roll = new Glide([0]); let fold = 0, lamp = 0, hearing = false, woke = -9, nextRing = 0, rings: { at: number; k: number }[] = []
 
   function moveHand(dt: number) {
     if (calm) return
@@ -144,7 +147,7 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
   function drawFigure(c: WebGLRenderingContext) {
     c.clearColor(0, 0, 0, 0); c.clear(c.COLOR_BUFFER_BIT); if (show <= 0) return
     const b = now - blinkOn, shut = b < 0 || b > .25 ? 0 : b < .075 ? b / .075 : b < .11 ? 1 : 1 - (b - .11) / .14, lid = Math.max(0, face.lid), eye = Math.min(1, Math.max(shut, lid + (1 - lid) * shut))
-    const v: Partial<Record<Uniform, number>> = { t: now, breath, yaw: face.yaw, pitch: face.pitch, roll: face.roll, blinkL: eye, blinkR: eye, gx: face.gx, gy: face.gy, brow: face.brow - shut * .12, frown: face.frown, smile: face.smile, open_: mouth, wide: round, glow: face.glow, show, swing, fold, glint: between((now - glintOn) / 1.3, 0, 1) }
+    const v: Partial<Record<Uniform, number>> = { t: now, breath, yaw: face.yaw, pitch: face.pitch, roll: face.roll, blinkL: eye, blinkR: eye, gx: face.gx, gy: face.gy, brow: face.brow - shut * .12, frown: face.frown, smile: face.smile, open_: mouth, wide: round, glow: face.glow, show, swing, fold, lamp, glint: between((now - glintOn) / 1.3, 0, 1) }
     for (const k in v) c.uniform1f(at[k as Uniform], v[k as Uniform] as number)
     c.uniform4f(at.arm, arm.x, arm.y, arm.wrist, arm.fingers); c.uniform3f(at.hnd, arm.thumb, arm.near, 0); c.drawArrays(c.TRIANGLES, 0, 3)
   }
@@ -204,6 +207,21 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
     }
     for (let i = 0; i < (full ? 3 : 1); i++) mote(X(600 + any(760)), Y(700 + any(360)), 190, Math.random() < .6)
   }
+  /** the medallion listens: a short flash when the microphone opens, light and rings while a voice is heard, dark in a pause */
+  function listen(dt: number) {
+    const v = heard(); if ((v !== null) !== hearing) { hearing = v !== null; if (hearing) { woke = now; nextRing = now } }
+    const flash = Math.max(0, 1 - (now - woke) / .7), to = Math.max(shining(), !v ? flash * .9 : Math.max(.5 + v * .5, flash * .9)), blink = calm || v === null ? 1 : .86 + .14 * Math.sin(now * 13)
+    lamp += (to * blink - lamp) * (1 - Math.exp(-dt * (to > lamp ? 22 : 7))); if (lamp < .004) lamp = 0
+    if (!calm && v && v > .28 && now > nextRing) { rings.push({ at: now, k: v }); nextRing = now + .34 } rings = rings.filter((r) => now - r.at < 1.1)
+  }
+  function drawLamp(c: CanvasRenderingContext2D) {
+    const m = who.medal; if (!m || gone || show < 1 || (!lamp && !rings.length)) return
+    c.save(); c.globalCompositeOperation = 'lighter'; c.translate(X(m.x - Math.sin(swing) * (m.y - 560)), Y(m.y - breath * 2.6)); c.rotate(.06)
+    const g = c.createRadialGradient(0, 0, m.rx * .3, 0, 0, m.ry * 3.1); g.addColorStop(0, `rgba(150,255,246,${.7 * lamp})`); g.addColorStop(.3, `rgba(84,232,230,${.55 * lamp})`); g.addColorStop(.58, `rgba(96,214,226,${.2 * lamp})`); g.addColorStop(1, 'rgba(80,200,220,0)'); c.fillStyle = g; c.fillRect(-m.ry * 3.1, -m.ry * 3.1, m.ry * 6.2, m.ry * 6.2)
+    c.strokeStyle = `rgba(190,255,248,${.9 * lamp})`; c.lineWidth = 3; c.beginPath(); c.ellipse(0, 0, m.rx, m.ry, 0, 0, TAU); c.stroke()
+    for (const r of rings) { const k = (now - r.at) / 1.1, z = 1 + k * (1.3 + r.k * .9); c.strokeStyle = `rgba(112,236,232,${(1 - k) ** 2 * (.5 + .5 * r.k)})`; c.lineWidth = 5 - k * 3; c.beginPath(); c.ellipse(0, 0, m.rx * 1.15 * z, m.ry * 1.12 * z, 0, 0, TAU); c.stroke() }
+    c.restore()
+  }
   /** while he thinks, a light runs along the critical path on the cover */
   function drawPath(c: CanvasRenderingContext2D) {
     pathOn += ((LOOKS[mood].reads && !gone && show >= 1 && !calm && (!folds || fold > .95) ? 1 : 0) - pathOn) * .06; if (pathOn < .02) return
@@ -222,7 +240,7 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
       if (face.glow > .12 && Math.random() < face.glow * .3) mote(X(850 + Math.random() * 260), Y(560 - Math.random() * 20), 46, Math.random() < .8)
       if (LOOKS[mood].reads && now > nextLeaf) { leaves.push(now); nextLeaf = now + (Math.random() < .45 ? .42 : 1.5 + Math.random() * .9) }
     }
-    drawPath(c); c.save(); c.globalCompositeOperation = 'lighter'
+    drawPath(c); drawLamp(c); c.save(); c.globalCompositeOperation = 'lighter'
     for (const m of motes) { m.l -= dt * m.d; m.x += m.vx * dt; m.y += m.vy * dt; m.vx += Math.sin(now * 3 + m.y * .02) * 14 * dt; if (m.l <= 0) continue; c.globalAlpha = Math.min(1, m.l * 1.6) * .85; c.fillStyle = m.gold ? '#ffd98a' : '#7be6e2'; c.beginPath(); c.arc(m.x, m.y, m.r, 0, TAU); c.fill() }
     c.restore(); motes = motes.filter((m) => m.l > 0)
   }
@@ -236,8 +254,8 @@ export async function bringToLife(who: Character, o: { figure: HTMLCanvasElement
   const tick = (ms: number) => {
     frame = requestAnimationFrame(tick); const t = ms / 1000
     // at rest thirty pictures a second are enough; movement gets all of them
-    if (mood === 'idle' && show >= 1 && !motes.length && !leaves.length && !talking && (!folds || fold === 0) && t - last < .03) return
-    const dt = Math.min(.05, t - last || .016); last = t; now += dt; step(dt / 2); step(dt / 2)
+    if (mood === 'idle' && !lamp && !shining() && heard() === null && show >= 1 && !motes.length && !leaves.length && !talking && (!folds || fold === 0) && t - last < .03) return
+    const dt = Math.min(.05, t - last || .016); last = t; now += dt; step(dt / 2); step(dt / 2); listen(dt)
     leaves = leaves.filter((b) => now - b < LEAF_S); drawFigure(gl); drawSheets(back); drawLight(front, dt)
     if (gone && show <= 0 && !motes.length) run(false)
   }

@@ -4,6 +4,7 @@ import { dictation, type SpeechRec } from '../missions/lib/dictation'
 import { engineFailed, firstEngine, type Engine } from '../missions/lib/voiceEngine'
 import { blobToSound } from '../missions/lib/wav'
 import { sizes } from './lib/hearing'
+import { hears, meterOf } from './lib/heard'
 
 /** the longest question that is heard */
 const MAX_MS = 45_000
@@ -15,6 +16,9 @@ const records = () => typeof navigator !== 'undefined' && !!navigator.mediaDevic
 /** who will write the next question down: the browser where it can, the server where it cannot or where the person chose so */
 export const engineNow = (): Engine => (own() && (!records() || firstEngine(navigator.userAgent) === 'browser') ? 'browser' : 'server')
 export const bothEngines = () => own() !== null && records()
+/** a second opening of the microphone disturbs the recogniser of phones; there the words alone tell that somebody speaks */
+const PHONE = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
+const allowed = async () => { try { return (await navigator.permissions.query({ name: 'microphone' as PermissionName })).state === 'granted' } catch { return false } }
 const DENIED = 'اجازهٔ میکروفون داده نشد؛ آن را در تنظیمات مرورگر برای این سایت باز کنید.'
 /**
  * One spoken question. The browser's own recogniser hears it first: its Persian is the best there is and the words are seen while one speaks; its maker
@@ -30,7 +34,7 @@ export function useAskVoice(onText: (t: string) => void, hint: () => string) {
     if (ear.current) { ear.current.stop(); return }
     press.current++; if (rec.current?.state === 'recording') rec.current.stop(); else setState((s) => (s === 'hearing' ? 'idle' : s))
   }, [])
-  useEffect(() => () => { press.current++; drop.current = true; ear.current?.stop(); if (rec.current?.state === 'recording') rec.current.stop() }, [])
+  useEffect(() => () => { press.current++; drop.current = true; hears(null); ear.current?.stop(); if (rec.current?.state === 'recording') rec.current.stop() }, [])
 
   const record = useCallback(async () => {
     const mine = ++press.current; setError(''); setWords(''); setState('hearing'); drop.current = false
@@ -38,14 +42,10 @@ export function useAskVoice(onText: (t: string) => void, hint: () => string) {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }) } catch { if (press.current === mine) { setState('idle'); setError(DENIED) } return }
     if (press.current !== mine) { stream.getTracks().forEach((t) => t.stop()); return }
     const r = new MediaRecorder(stream), parts: Blob[] = [], limit = window.setTimeout(() => stop(), MAX_MS); rec.current = r
-    let ctx: AudioContext | null = null, timer = 0
-    try {
-      ctx = new AudioContext(); const meter = ctx.createAnalyser(), buf = new Uint8Array(512); meter.fftSize = 512; ctx.createMediaStreamSource(stream).connect(meter)
-      timer = window.setInterval(() => { meter.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += (v - 128) ** 2; setLevel(Math.min(1, Math.sqrt(s / buf.length) / 28)) }, 90)
-    } catch { /* only the picture of the sound */ }
+    hears(0); const still = meterOf(stream, setLevel)
     r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data) }
     r.onstop = async () => {
-      window.clearTimeout(limit); window.clearInterval(timer); void ctx?.close().catch(() => undefined); stream.getTracks().forEach((t) => t.stop()); setLevel(0); rec.current = null
+      window.clearTimeout(limit); still(); hears(null); stream.getTracks().forEach((t) => t.stop()); setLevel(0); rec.current = null
       const cancelled = drop.current, blob = new Blob(parts, { type: r.mimeType })
       if (cancelled || blob.size < 1500) { setState('idle'); if (!cancelled) setError('صدایی ضبط نشد؛ دکمه را بزنید و پس از روشن‌شدن آن صحبت کنید.'); return }
       setState('writing')
@@ -60,17 +60,25 @@ export function useAskVoice(onText: (t: string) => void, hint: () => string) {
 
   const listen = useCallback((C: Ctor) => {
     press.current++; setError(''); setWords(''); setState('hearing'); setLevel(.12); drop.current = false
-    let text = '', part = '', quiet = 0, calm = 0
+    let text = '', part = '', quiet = 0, calm = 0, over = false, asked = false, still: (() => void) | null = null
+    hears(0)
+    // the recogniser does not tell how loud it is; the microphone is measured beside it, once it has been allowed
+    const measure = async () => {
+      if (asked || PHONE || !navigator.mediaDevices?.getUserMedia) return; asked = true
+      try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }), end = () => s.getTracks().forEach((t) => t.stop()); if (over) return end(); const m = meterOf(s, setLevel); still = () => { m(); end() } } catch { /* the words tell it */ }
+    }
+    void allowed().then((y) => { if (y && !over) void measure() })
     const clear = () => { window.clearTimeout(quiet); window.clearTimeout(calm) }
     ear.current = dictation({
       // Chrome on Android repeats earlier words when it goes on by itself
       make: () => new C(), continuous: !/Android/i.test(navigator.userAgent), maxMs: MAX_MS,
       onText: (settled, rest) => {
-        text = [text, settled.trim()].filter(Boolean).join(' '); part = rest.trim(); setWords([text, part].filter(Boolean).join(' ')); setLevel(.35 + Math.random() * .5)
-        clear(); calm = window.setTimeout(() => setLevel(.12), 350); quiet = window.setTimeout(() => ear.current?.stop(), QUIET_MS)
+        text = [text, settled.trim()].filter(Boolean).join(' '); part = rest.trim(); setWords([text, part].filter(Boolean).join(' ')); void measure()
+        if (!still) { const v = .35 + Math.random() * .5; setLevel(v); hears(v) }
+        clear(); calm = window.setTimeout(() => { if (!still) { setLevel(.12); hears(0) } }, 650); quiet = window.setTimeout(() => ear.current?.stop(), QUIET_MS)
       },
       onEnd: (why, heard) => {
-        clear(); ear.current = null; setLevel(0); setWords('')
+        over = true; still?.(); hears(null); clear(); ear.current = null; setLevel(0); setWords('')
         if (drop.current) { setState('idle'); return }
         const said = [text, part].filter(Boolean).join(' ').trim()
         if (said) { setState('idle'); cb.current.onText(sizes(said)); return }

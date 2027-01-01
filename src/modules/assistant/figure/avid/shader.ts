@@ -4,7 +4,7 @@
  * T: body, with the robe filled in behind the hand · HT: the open hand · MT: the medallion with the lower end of its chain
  */
 export const FRAGMENT = `precision highp float;
-varying vec2 v;uniform sampler2D T;uniform float t,breath,yaw,pitch,roll,blinkL,blinkR,gx,gy,brow,frown,smile,open_,wide,glow,show,swing,glint;uniform vec4 arm;uniform vec3 hnd;uniform sampler2D HT,MT;
+varying vec2 v;uniform sampler2D T;uniform float t,breath,yaw,pitch,roll,blinkL,blinkR,gx,gy,brow,frown,smile,open_,wide,glow,show,swing,glint,lamp;uniform vec4 arm;uniform vec3 hnd;uniform sampler2D HT,MT;
 const float PI=3.14159265;
 float ga(vec2 p,vec2 c,vec2 s){vec2 d=(p-c)/s;return exp(-dot(d,d));}
 float ss(float a,float b,float x){return smoothstep(a,b,x);}
@@ -74,6 +74,8 @@ vec4 shade(vec2 v){
      float sh=0.;for(int k=0;k<5;k++){float f=float(k)*1.2566;sh+=tex(MT,us+vec2(cos(f),sin(f))*.018).a;}c.rgb*=1.-.11*sh*edge*ss(.99,.9,uvm.y);
      vec4 q=tex(MT,uvm);float lum=dot(q.rgb,vec3(.4,.45,.15));vec3 mc=q.rgb;
      float band=ga(vec2(uvm.x*.8+uvm.y*.6,0.),vec2(glint*2.4-.5,0.),vec2(.09,1.));mc+=vec3(.9,.7,.5)*band*ss(.3,.8,lum)*.3;
+     // it hears a voice: the enamel glows turquoise and the golden bird stands bright in it
+     float in_=ss(1.05,.8,length((uvm-vec2(.545,.685))/vec2(.2,.24))),gold=ss(.05,.3,q.r-q.b);mc+=lamp*in_*mix(vec3(.02,.62,.72),vec3(1.,.78,.36)*(.35+lum),gold);mc+=lamp*(1.-in_)*q.rgb*vec3(.7,.75,.6);
      c.rgb=mix(c.rgb,mc,q.a*edge);}}
   {vec4 hd=hand4(pb);c.rgb=mix(c.rgb,hd.rgb,hd.a);}
   // appearing out of the light, from the book upwards

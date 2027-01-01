@@ -2,9 +2,9 @@
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Spot { x: number; y: number }
 
-/** the light rises from the open pages of his book (share of the figure's box) */
-const BOOK = { x: .87, y: .56 }
-export const sourceOf = (figure: Box): Spot => ({ x: figure.x + figure.w * BOOK.x, y: figure.y + figure.h * BOOK.y })
+/** the light comes out of the medallion on his chest (share of the figure's box) */
+const MEDAL = { x: .526, y: .708 }
+export const sourceOf = (figure: Box): Spot => ({ x: figure.x + figure.w * MEDAL.x, y: figure.y + figure.h * MEDAL.y })
 
 /** beside him, on the side with more room, between the header and the dock; never wider than it reads well */
 export function sheetBox(page: { w: number; h: number }, figure: Box, top: number, bottom: number): Box & { side: 'left' | 'right' } {
@@ -20,6 +20,17 @@ export function smooth(p: Spot[]): string {
   const r = (v: number) => Math.round(v * 100) / 100, s = p.slice(1).map((b, i) => (b.y - p[i].y) / Math.max(1e-6, b.x - p[i].x))
   const m = p.map((_, i) => (i === 0 ? s[0] : i === p.length - 1 ? s[i - 1] : s[i - 1] * s[i] <= 0 ? 0 : (2 * s[i - 1] * s[i]) / (s[i - 1] + s[i])))
   return p.slice(1).reduce((d, b, i) => { const a = p[i], dx = (b.x - a.x) / 3; return `${d}C${r(a.x + dx)},${r(a.y + m[i] * dx)} ${r(b.x - dx)},${r(b.y - m[i + 1] * dx)} ${r(b.x)},${r(b.y)}` }, `M${r(p[0].x)},${r(p[0].y)}`)
+}
+
+/** the part of the light that lies before him: it leaves the medallion over his robe and the book and thins out towards the sheet */
+export function paintSource(c: CanvasRenderingContext2D, from: Spot, sheet: Box & { side: 'left' | 'right' }, power: number) {
+  if (power <= 0) return
+  const near = sheet.side === 'right' ? sheet.x : sheet.x + sheet.w, far = Math.abs(near - from.x), at = (y: number) => c.lineTo(near, y)
+  c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = power
+  const g = c.createRadialGradient(from.x, from.y, 2, from.x, from.y, far * .95); g.addColorStop(0, 'rgba(190,255,246,.62)'); g.addColorStop(.18, 'rgba(160,232,255,.26)'); g.addColorStop(.55, 'rgba(130,200,250,.1)'); g.addColorStop(1, 'rgba(110,180,240,0)')
+  c.fillStyle = g; c.beginPath(); c.moveTo(from.x, from.y); at(sheet.y); at(sheet.y + sheet.h); c.closePath(); c.fill()
+  const s = c.createRadialGradient(from.x, from.y, 0, from.x, from.y, 52); s.addColorStop(0, 'rgba(240,255,250,.75)'); s.addColorStop(.22, 'rgba(150,246,238,.4)'); s.addColorStop(.6, 'rgba(255,206,120,.14)'); s.addColorStop(1, 'rgba(255,190,90,0)'); c.fillStyle = s; c.beginPath(); c.arc(from.x, from.y, 52, 0, 6.283); c.fill()
+  c.restore()
 }
 
 const DUST = Array.from({ length: 46 }, (_, i) => { const f = (n: number) => { const v = Math.sin((i + 1) * n) * 43758.5453; return v - Math.floor(v) }; return { u: f(12.9898), v: f(78.233), s: .4 + f(37.719) * .9, p: f(4.1414) * 6.28 } })
@@ -43,6 +54,6 @@ export function paintBeam(c: CanvasRenderingContext2D, size: { w: number; h: num
     c.strokeStyle = l; c.lineWidth = 1.4; c.beginPath(); c.moveTo(from.x, from.y); c.lineTo(o.pen.x, o.pen.y); c.stroke()
     const p = c.createRadialGradient(o.pen.x, o.pen.y, 0, o.pen.x, o.pen.y, 26); p.addColorStop(0, 'rgba(255,255,255,.95)'); p.addColorStop(.16, 'rgba(214,236,255,.6)'); p.addColorStop(1, 'rgba(120,190,255,0)'); c.fillStyle = p; c.beginPath(); c.arc(o.pen.x, o.pen.y, 26, 0, 6.283); c.fill()
   }
-  const s = c.createRadialGradient(from.x, from.y, 0, from.x, from.y, 64); s.addColorStop(0, `rgba(255,246,224,${.95 * a})`); s.addColorStop(.25, `rgba(255,222,160,${.42 * a})`); s.addColorStop(1, 'rgba(255,200,120,0)'); c.fillStyle = s; c.beginPath(); c.arc(from.x, from.y, 64, 0, 6.283); c.fill()
+  const s = c.createRadialGradient(from.x, from.y, 0, from.x, from.y, 46); s.addColorStop(0, `rgba(255,246,224,${.95 * a})`); s.addColorStop(.25, `rgba(255,222,160,${.42 * a})`); s.addColorStop(1, 'rgba(255,200,120,0)'); c.fillStyle = s; c.beginPath(); c.arc(from.x, from.y, 46, 0, 6.283); c.fill()
   c.restore()
 }
