@@ -8,16 +8,14 @@ import { useSound, useSpeech } from '../useSpeech'
 import type { Character } from './engine'
 import { Figure } from './Figure'
 import { AFTER_ANSWER_MS, moodOf, type Mood } from './moods'
-import { homeSpot, opensTo, within } from './stand'
+import { homeSpot, opensTo, shiftWithin, within, type Shift } from './stand'
 import './companion.css'
 
 const UNSURE = new Set(['unknown', 'cannot'])
-/** what this browser remembers of a companion: sent away or not, greeted in this visit or not */
-const wasAway = (id: string) => { try { return localStorage.getItem(`farin.${id}.away`) === '1' } catch { return false } }
-const keepAway = (id: string, v: boolean) => { try { if (v) localStorage.setItem(`farin.${id}.away`, '1'); else localStorage.removeItem(`farin.${id}.away`) } catch { /* a private window */ } }
 /** one choice for both figures: they answer aloud until somebody turns it off on this device */
 const MUTE = 'farin.companions.mute', wasMute = () => { try { return localStorage.getItem(MUTE) === '1' } catch { return false } }
 const MONEY = 'پاسخ مبلغ دارد؛ آن را روی صفحه ببینید.'
+/** greeted in this visit or not */
 const greeted = (id: string) => { try { const was = sessionStorage.getItem(`farin.${id}.greeted`) === '1'; sessionStorage.setItem(`farin.${id}.greeted`, '1'); return was } catch { return false } }
 
 export interface CompanionProps {
@@ -30,14 +28,16 @@ export interface CompanionProps {
   offers: string[]
   /** small, called from a button and put anywhere on the page; without it he belongs to the page itself */
   stand?: { open: boolean; from: DOMRect | null; close: () => void; gone: () => void }
+  /** belongs to the page, yet he and the button that stands for him can be put elsewhere on it (`at`: how far from his own place) */
+  place?: { open: boolean; setOpen: (v: boolean) => void; at: Shift; put: (at: Shift) => void; called: number }
 }
 /**
  * A figure that answers on the page itself. Questions, rights, the daily share and the history are the assistant's own (store.ts): each figure is another
  * face of the same conversation, so the panel goes on where he stopped and the other way round.
  */
-export function Companion({ id, who, emblem, hello: greeting, offers: questions, stand }: CompanionProps) {
+export function Companion({ id, who, emblem, hello: greeting, offers: questions, stand, place }: CompanionProps) {
   const { me, open: panel, setOpen: setPanel, turns, busy, ask } = useAssistant()
-  const small = !!stand, [here, setPresent] = useState(() => !wasAway(id)), present = stand ? stand.open : here, [shown, setShown] = useState(present), [card, setCard] = useState(false), [near, setNear] = useState(small), [text, setText] = useState(''), [hello, setHello] = useState(false), [mute, setMute] = useState(wasMute)
+  const small = !!stand, present = (stand ?? place)?.open ?? true, [shown, setShown] = useState(present), [card, setCard] = useState(false), [near, setNear] = useState(small), [text, setText] = useState(''), [hello, setHello] = useState(false), [mute, setMute] = useState(wasMute)
   const box = useRef<HTMLInputElement>(null), root = useRef<HTMLElement>(null), list = useRef<HTMLDivElement>(null), told = useRef(0)
   const last = turns[turns.length - 1], out = useSpeech(!!me && shown), mode = useSound((s) => s.mode), silent = mode === 'meeting'
   const voice = useAskVoice((t) => send(t, 'voice'), () => 'نام پروژه‌ها، پیشرفت، عقب‌ماندگی، صورت‌وضعیت، ریسک، مسئله'), speak = !!me?.channels.includes('voice') && voice.can && !silent, write = !!me?.channels.includes('text')
@@ -74,25 +74,42 @@ export function Companion({ id, who, emblem, hello: greeting, offers: questions,
   // he can be put anywhere; closing him forgets the place
   const [spot, setSpot] = useState(() => homeSpot(window.innerWidth, window.innerHeight)), grab = useRef<{ dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null), dragged = useRef(false)
   useEffect(() => { if (!small) return; const f = () => setSpot((s) => within(s.x, s.y, window.innerWidth, window.innerHeight)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f) }, [small])
-  const put = (x: number, y: number) => setSpot(within(x, y, window.innerWidth, window.innerHeight)), to = opensTo(spot.x, spot.y, window.innerWidth, window.innerHeight)
+  // on the page itself he is shifted from his own place, and always kept wholly inside the window; the box beside him opens towards the room there is
+  const [shift, setShift] = useState<Shift>({ x: 0, y: 0 }), [beside, setBeside] = useState({ side: 'right', way: 'up', room: 0, wide: 0, tall: 0 }), now = useRef(shift), wish = place?.at, called = place?.called ?? 0
+  const settle = useCallback((want: Shift) => {
+    const all = [...(root.current?.querySelectorAll('.av-figure, .av-ask, .av-sign') ?? [])].map((e) => e.getBoundingClientRect()); if (!all.length || (!want.x && !want.y && !now.current.x && !now.current.y)) return now.current
+    const b = { left: Math.min(...all.map((r) => r.left)), top: Math.min(...all.map((r) => r.top)), right: Math.max(...all.map((r) => r.right)), bottom: Math.max(...all.map((r) => r.bottom)) }, w = window.innerWidth, h = window.innerHeight, roof = Math.max(0, document.querySelector('.launchpad-header')?.getBoundingClientRect().bottom ?? 0)
+    const s = want.x || want.y ? shiftWithin(want, now.current, b, w, h, roof) : want, dx = s.x - now.current.x, dy = s.y - now.current.y, left = b.left + dx, right = b.right + dx, top = b.top + dy, bottom = b.bottom + dy
+    const side = left + right > w ? 'left' : 'right', way = top + bottom > roof + h * .9 ? 'up' : 'down'
+    now.current = s; setShift(s); setBeside({ side, way, room: Math.round(way === 'up' ? bottom - roof - 12 : h - top - 12), wide: Math.round((side === 'left' ? left : w - right) - 24), tall: Math.round(b.bottom - b.top) }); return s
+  }, [])
+  useLayoutEffect(() => { if (!wish) return; settle(wish); const f = () => settle(wish); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f) }, [wish, shown, present, settle])
+  useEffect(() => { if (!called) return; setShown(true); setNear(true); const t = window.setTimeout(() => box.current?.focus({ preventScroll: true }), 60); return () => window.clearTimeout(t) }, [called])
+  // sent away from the bar too: he falls silent
+  useEffect(() => { if (place && !present) { quiet(); deaf(true); setCard(false); setNear(false); setHello(false) } // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [present])
+  const moved = !!place && (shift.x !== 0 || shift.y !== 0), at = small ? spot : shift, to = opensTo(spot.x, spot.y, window.innerWidth, window.innerHeight)
+  const put = (x: number, y: number) => { if (small) setSpot(within(x, y, window.innerWidth, window.innerHeight)); else settle({ x, y }) }
+  const arrows = (e: { key: string; preventDefault: () => void }) => { const d = ({ ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] } as Record<string, number[]>)[e.key]; if (d) { e.preventDefault(); put(at.x + d[0], at.y + d[1]); place?.put(now.current) } }
+  const drop = () => { if (grab.current?.moved) place?.put(now.current); grab.current = null }
   const drag = {
-    onPointerDown: (e: Press<HTMLButtonElement>) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); dragged.current = false; grab.current = { dx: e.clientX - spot.x, dy: e.clientY - spot.y, x: e.clientX, y: e.clientY, moved: false } },
+    onPointerDown: (e: Press<HTMLButtonElement>) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); dragged.current = false; grab.current = { dx: e.clientX - at.x, dy: e.clientY - at.y, x: e.clientX, y: e.clientY, moved: false } },
     onPointerMove: (e: Press<HTMLButtonElement>) => { const g = grab.current; if (!g) return; if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return; g.moved = dragged.current = true; put(e.clientX - g.dx, e.clientY - g.dy) },
-    onPointerUp: () => { grab.current = null }, onPointerCancel: () => { grab.current = null },
+    onPointerUp: drop, onPointerCancel: drop, onKeyDown: arrows,
   }
   if (!me) return null
 
   const leave = () => { if (stand) return stand.close()
-    quiet(); deaf(true); setCard(false); setNear(false); setHello(false); setPresent(false); keepAway(id, true) }
-  const comeBack = () => { setShown(true); setPresent(true); keepAway(id, false); setNear(true); window.setTimeout(() => box.current?.focus(), 60) }
+    quiet(); deaf(true); setCard(false); setNear(false); setHello(false); place?.setOpen(false) }
+  const comeBack = () => { if (dragged.current) { dragged.current = false; return } setShown(true); place?.setOpen(true); setNear(true); window.setTimeout(() => box.current?.focus(), 60) }
   const r = last?.reply, speaking = !!out.on && !out.busy
   const mood: Mood = hello && !busy ? 'greeting' : moodOf({ hearing: voice.state === 'hearing', working: busy || voice.state === 'writing' || out.busy, speaking, long: (r?.lines.length ?? 0) > 1, fresh: fresh && card ? { error: !!last?.error, unsure: !!r && (r.choices.length > 0 || UNSURE.has(r.tool)), bad: !!r?.lines.some((l) => l.tone === 'bad') } : null })
   const answer = card && last, offers = !answer && near && write, asking = !small || near || !!answer || voice.state !== 'idle', open = () => { setNear(true); setHello(false); window.setTimeout(() => box.current?.focus(), 60) }
   return (
-    <section ref={root} className={small ? 'av is-small' : 'av'} aria-label={`${who.name}، دستیار فرین`} data-panel={panel || undefined} dir="rtl" {...(small ? { 'data-side': to.side, 'data-way': to.way, style: { left: spot.x, top: spot.y, ['--room' as string]: `${to.room}px` } } : {})} onKeyDown={(e) => { if (e.key !== 'Escape') return; if (voice.state === 'hearing') deaf(true); else if (answer) { setCard(false); quiet() } else setNear(false) }}>
+    <section ref={root} className={small ? 'av is-small' : 'av'} aria-label={`${who.name}، دستیار فرین`} data-panel={panel || undefined} dir="rtl" {...(small ? { 'data-side': to.side, 'data-way': to.way, style: { left: spot.x, top: spot.y, ['--room' as string]: `${to.room}px` } } : moved ? { 'data-moved': true, 'data-side': beside.side, 'data-way': beside.way, style: { left: shift.x, bottom: -shift.y, ['--room' as string]: `${beside.room}px`, ['--wide' as string]: `${beside.wide}px`, ['--tall' as string]: `${beside.tall}px` } } : {})} onKeyDown={(e) => { if (e.key !== 'Escape') return; if (voice.state === 'hearing') deaf(true); else if (answer) { setCard(false); quiet() } else setNear(false) }}>
       {shown ? <>
         <Figure who={who} mood={mood} present={present} paused={panel} reading={out.reading} onGone={gone} />
-        {small && present && <button type="button" className="av-call" aria-expanded={asking} aria-label={asking ? `بستن کادر پرسش ${who.name}` : `پرسیدن از ${who.name}`} title="برای جابه‌جایی بکشید" {...drag} onKeyDown={(e) => { const d = ({ ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] } as Record<string, number[]>)[e.key]; if (d) { e.preventDefault(); put(spot.x + d[0], spot.y + d[1]) } }} onClick={() => { if (dragged.current) { dragged.current = false; return } if (!asking) return open(); setNear(false); setCard(false); quiet(); deaf(true) }} />}
+        {(small || place) && present && <button type="button" className="av-call" aria-expanded={small ? asking : near} aria-label={small && asking ? `بستن کادر پرسش ${who.name}` : `پرسیدن از ${who.name}`} title="برای جابه‌جایی بکشید" {...drag} onClick={() => { if (dragged.current) { dragged.current = false; return } if (small ? !asking : !near) return open(); setNear(false); setCard(false); quiet(); deaf(true) }} />}
         {present && <>
           {answer ? <div className="fa-panel av-card" role="region" aria-label={`پاسخ ${who.name}`}>
             <header><b>{who.name}</b>
@@ -113,7 +130,7 @@ export function Companion({ id, who, emblem, hello: greeting, offers: questions,
           </form>}
           <button type="button" className="av-away" aria-label={`کنار رفتن ${who.name}`} title={`کنار رفتن ${who.name}`} onClick={leave}><ChevronDown size={16} aria-hidden /></button>
         </>}
-      </> : <button type="button" className="av-sign" aria-label={`باز کردن ${who.name}، دستیار فرین`} title={`${who.name}، دستیار فرین`} onClick={comeBack}>{emblem}</button>}
+      </> : <button type="button" className="av-sign" aria-label={`باز کردن ${who.name}، دستیار فرین`} title={`${who.name}؛ برای جابه‌جایی بکشید`} {...(place ? drag : {})} onClick={comeBack}>{emblem}</button>}
     </section>
   )
 }
