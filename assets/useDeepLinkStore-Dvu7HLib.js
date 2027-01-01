@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;import{n as e}from"./rolldown-runtime-CoNBjzGB.js";import{t}from"./react-CpXTjGmZ.js";var n=e({useDeepLinkStore:()=>i}),r=2e4,i=t()((e,t)=>({pending:null,request:n=>{e({pending:n}),setTimeout(()=>{t().pending===n&&e({pending:null})},r)},clear:()=>e({pending:null})}));export{n,i as t};

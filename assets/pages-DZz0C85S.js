@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;async function e(e){let t=[];for(let n=0;;n+=1e3){let{data:r,error:i}=await e(n,n+999);if(i)throw i;let a=r??[];if(t.push(...a),a.length<1e3)return t}}export{e as t};

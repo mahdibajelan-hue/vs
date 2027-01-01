@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;function e(e,t,n,r){let i=[...e];for(let e=0;e<i.length;e++)i[e]=Math.min(i[e],e?i[e-1]-t:r);for(let e=i.length-1;e>=0;e--)i[e]=Math.max(i[e],e===i.length-1?n:i[e+1]+t);return i}export{e as t};

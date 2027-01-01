@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+<script>
+(function () {
+  var K = 'farin.preview', H = 'd9309cfcd551f41cd1e150428a8c461d9abf9cce43500903ad62bf01f6098ec8', T = 'https://server-0ae6cb7a-30d4-4bdf-8d51-a88737331c80.ir-thr-si1.arvancompute.ir/';
+  var q = new URLSearchParams(location.search), p = q.get('preview');
+  q.delete('preview');
+  var rest = (q.toString() ? '?' + q.toString() : '') + location.hash;
+  function go() { location.replace(T + rest); }
+  var saved = null; try { saved = localStorage.getItem(K); } catch (e) {}
+  if (p === 'off') { try { localStorage.removeItem(K); } catch (e) {} go(); return; }
+  var code = p || saved;
+  if (!code || !window.crypto || !crypto.subtle) { go(); return; }
+  document.documentElement.style.visibility = 'hidden';
+  crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)).then(function (b) {
+    var hex = Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    if (hex !== H) { try { localStorage.removeItem(K); } catch (e) {} go(); return; }
+    try { localStorage.setItem(K, code); } catch (e) {}
+    if (p) history.replaceState(null, '', location.pathname + rest);
+    document.documentElement.style.visibility = '';
+  }, go);
+})();
+</script>
+
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="فرین سامانهٔ مدیریت پروژه‌های مهندسی و خطوط لوله است. معرفی سامانه بدون نیاز به ورود: about.html" />
+    <title>فرین PMIS | راهکار جامع مدیریت پروژه و توسعه نیروی انسانی</title>
+    <script type="module" crossorigin src="./assets/index-CAh364NU.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-CoNBjzGB.js">
+    <link rel="modulepreload" crossorigin href="./assets/supabaseClient-DFjydeiP.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-DFcHvYE6.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-dom-bXshrL8U.js">
+    <link rel="modulepreload" crossorigin href="./assets/jsx-runtime-DN6MKmMy.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-CpXTjGmZ.js">
+    <link rel="modulepreload" crossorigin href="./assets/createLucideIcon-DtqAw9kC.js">
+    <link rel="modulepreload" crossorigin href="./assets/house-RLeeDG6v.js">
+    <link rel="modulepreload" crossorigin href="./assets/inbox-D8Jxty7I.js">
+    <link rel="modulepreload" crossorigin href="./assets/layout-dashboard-CzsjNnjp.js">
+    <link rel="modulepreload" crossorigin href="./assets/radar-DCOzY7CL.js">
+    <link rel="modulepreload" crossorigin href="./assets/search-yYPjVibQ.js">
+    <link rel="modulepreload" crossorigin href="./assets/sun-DJbVTNVM.js">
+    <link rel="modulepreload" crossorigin href="./assets/x-CrKW2nXi.js">
+    <link rel="modulepreload" crossorigin href="./assets/useProjectContextStore-DnxzqlLL.js">
+    <link rel="modulepreload" crossorigin href="./assets/useModuleStore-alH-WOuu.js">
+    <link rel="modulepreload" crossorigin href="./assets/useAuthStore-qlYuEmQn.js">
+    <link rel="modulepreload" crossorigin href="./assets/jalali-BPppikGv.js">
+    <link rel="modulepreload" crossorigin href="./assets/today-BpUYqFqN.js">
+    <link rel="modulepreload" crossorigin href="./assets/riskScore-4Rdw789H.js">
+    <link rel="modulepreload" crossorigin href="./assets/faNum-7fP42bAh.js">
+    <link rel="modulepreload" crossorigin href="./assets/analyticsCore-DJxTdOru.js">
+    <link rel="modulepreload" crossorigin href="./assets/assistantCore-C0r-yaiI.js">
+    <link rel="modulepreload" crossorigin href="./assets/preload-helper-DIxetCeT.js">
+    <link rel="modulepreload" crossorigin href="./assets/store-DLSjyuJT.js">
+    <link rel="modulepreload" crossorigin href="./assets/ToolbarGuide-CGgjoAKJ.js">
+    <link rel="modulepreload" crossorigin href="./assets/useNotificationStore-CYLDgLyG.js">
+    <link rel="modulepreload" crossorigin href="./assets/welds-CyBwg4Uo.js">
+    <link rel="modulepreload" crossorigin href="./assets/registers-Bte6m_4r.js">
+    <link rel="modulepreload" crossorigin href="./assets/formCatalog-D3Lee7DX.js">
+    <link rel="modulepreload" crossorigin href="./assets/keepReads-txwYT4X_.js">
+    <link rel="modulepreload" crossorigin href="./assets/projectProfile-H6AJQxhS.js">
+    <link rel="modulepreload" crossorigin href="./assets/friendlyError-DRRmOnzw.js">
+    <link rel="modulepreload" crossorigin href="./assets/useSystemStore-C0lM-llw.js">
+    <link rel="modulepreload" crossorigin href="./assets/useMasterDataStore-C5ilwduW.js">
+    <link rel="modulepreload" crossorigin href="./assets/priceBookImport-CiMCfDbe.js">
+    <link rel="modulepreload" crossorigin href="./assets/projectScope-D5YuvXg2.js">
+    <link rel="modulepreload" crossorigin href="./assets/types-B0NPNpKZ.js">
+    <link rel="modulepreload" crossorigin href="./assets/useExecutionStore-3XRZvWLv.js">
+    <link rel="modulepreload" crossorigin href="./assets/useDeepLinkStore-Dvu7HLib.js">
+    <link rel="modulepreload" crossorigin href="./assets/useInboxStore-Ei7eHsG9.js">
+    <link rel="modulepreload" crossorigin href="./assets/shield-check-Cf87V4p9.js">
+    <link rel="modulepreload" crossorigin href="./assets/id-DkWWwnT2.js">
+    <link rel="modulepreload" crossorigin href="./assets/purify.es-CmxUBOVk.js">
+    <link rel="modulepreload" crossorigin href="./assets/supabaseData-BUYjuoOV.js">
+    <link rel="modulepreload" crossorigin href="./assets/useStore-BuzgDbo0.js">
+    <link rel="modulepreload" crossorigin href="./assets/briefcase-BCaDSTZD.js">
+    <link rel="modulepreload" crossorigin href="./assets/handshake-CKNpKgSs.js">
+    <link rel="modulepreload" crossorigin href="./assets/calendar-clock-CK1SNQT_.js">
+    <link rel="modulepreload" crossorigin href="./assets/droplets-BdXbCU4X.js">
+    <link rel="modulepreload" crossorigin href="./assets/git-pull-request-arrow-DVO60Wpw.js">
+    <link rel="modulepreload" crossorigin href="./assets/landmark-BIy-dI6N.js">
+    <link rel="modulepreload" crossorigin href="./assets/hard-hat-BQI72-lY.js">
+    <link rel="modulepreload" crossorigin href="./assets/list-checks-DEy8wWcM.js">
+    <link rel="modulepreload" crossorigin href="./assets/package-D1776s2f.js">
+    <link rel="modulepreload" crossorigin href="./assets/shield-alert-B6q3o9tK.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-VRwHofoZ.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="./config.js"></script>
+  </body>
+</html>

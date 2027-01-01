@@ -1,0 +1,1 @@
+window.CESIUM_BASE_URL=`cesium/`;import{s as e}from"./supabaseClient-DFjydeiP.js";async function t(t){let n=await e.rpc(`pssr_hydro`,{p_project:t}),r=new Map;if(n.error){if(n.error.code===`PGRST202`||n.error.code===`42883`)return r;throw n.error}for(let e of n.data??[])r.set(e.system_id,[...r.get(e.system_id)??[],e.failed?`${e.code} (مردود)`:e.code]);return r}export{t};
